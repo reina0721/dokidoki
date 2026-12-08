@@ -1,6 +1,6 @@
 // Package api defines the pure domain models, sentinel errors, unnamed-struct
-// narrow cross-leaf ports (growth.exp@1, growth.coins@1, growth.fan-medals@1),
-// and persistence contract owned by domains.growth.
+// narrow cross-leaf ports (growth.exp@1, growth.coins@1, growth.escrow@1,
+// growth.fan-medals@1), and persistence contract owned by domains.growth.
 package api
 
 import (
@@ -51,12 +51,19 @@ const (
 	CoinReasonRetroactiveCard = "retroactive_card"
 	CoinReasonAdminGrant      = "admin_grant"
 	CoinReasonContestReward   = "contest_reward"
+	CoinReasonVIPMonthlyGrant = "vip_monthly_grant"
 
 	// Coin ledger directions and system counterparty accounts.
-	CoinDirectionCredit  = "credit"
-	CoinDirectionDebit   = "debit"
-	SystemTreasuryAcct   = "system:treasury"
-	SystemBurnAcct       = "system:burn"
+	CoinDirectionCredit = "credit"
+	CoinDirectionDebit  = "debit"
+	SystemTreasuryAcct  = "system:treasury"
+	SystemBurnAcct      = "system:burn"
+	SystemEscrowPrefix  = "system:escrow:"
+
+	// Coin escrow lifecycle statuses.
+	EscrowStatusHeld     = "held"
+	EscrowStatusSettled  = "settled"
+	EscrowStatusRefunded = "refunded"
 
 	// Heavy background job kind for annual footprint aggregation.
 	JobKindGenerateAnnualReport = "growth.generate-annual-report"
@@ -102,6 +109,9 @@ var (
 	ErrInvalidCoinAmount           = errors.New("invalid coin amount")
 	ErrInsufficientCoins           = errors.New("insufficient virtual coin balance")
 	ErrInvalidIdempotencyKey       = errors.New("invalid idempotency key")
+	ErrEscrowNotFound              = errors.New("coin escrow not found")
+	ErrEscrowAlreadySettled        = errors.New("coin escrow already settled")
+	ErrInvalidEscrowPayouts        = errors.New("invalid coin escrow payouts")
 	ErrInvalidMedalName            = errors.New("fanclub medal name must be 2 to 6 characters")
 	ErrFanclubAlreadyExists        = errors.New("creator fanclub already exists")
 	ErrFanclubNotFound             = errors.New("creator fanclub not found")
@@ -124,7 +134,8 @@ func ValidCoinReason(r string) bool {
 		CoinReasonRename,
 		CoinReasonRetroactiveCard,
 		CoinReasonAdminGrant,
-		CoinReasonContestReward:
+		CoinReasonContestReward,
+		CoinReasonVIPMonthlyGrant:
 		return true
 	default:
 		return false
@@ -238,6 +249,66 @@ type CoinLedger interface {
 	Credit(ctx context.Context, in CoinTransferInput) (CoinTransferResult, error)
 	Debit(ctx context.Context, in CoinTransferInput) (CoinTransferResult, error)
 	GetBalance(ctx context.Context, accountID string) (CoinBalance, error)
+}
+
+// EscrowHoldInput is an unnamed struct alias exposed via growth.escrow@1 for
+// atomically locking a payer's coins into an escrow hold.
+type EscrowHoldInput = struct {
+	EscrowID       string
+	PayerAccountID string
+	Amount         int64
+	Reason         string
+	RefKind        string
+	RefID          string
+	IdempotencyKey string
+	Now            int64
+}
+
+// EscrowPayout is an unnamed struct alias describing one recipient share in an
+// escrow settlement.
+type EscrowPayout = struct {
+	RecipientAccountID string
+	Amount             int64
+}
+
+// EscrowSettleInput is an unnamed struct alias exposed via growth.escrow@1 for
+// atomically distributing a held escrow to one or more recipients.
+type EscrowSettleInput = struct {
+	EscrowID       string
+	Payouts        []EscrowPayout
+	IdempotencyKey string
+	Now            int64
+}
+
+// EscrowRefundInput is an unnamed struct alias exposed via growth.escrow@1 for
+// atomically returning a held escrow back to its original payer.
+type EscrowRefundInput = struct {
+	EscrowID       string
+	IdempotencyKey string
+	Now            int64
+}
+
+// EscrowRecord is an unnamed struct alias returned by growth.escrow@1 describing
+// an escrow hold and its current lifecycle status.
+type EscrowRecord = struct {
+	EscrowID       string
+	PayerAccountID string
+	Amount         int64
+	Reason         string
+	RefKind        string
+	RefID          string
+	Status         string // "held", "settled", "refunded"
+	CreatedAt      int64
+	SettledAt      int64
+	Idempotent     bool
+}
+
+// CoinEscrow is the narrow cross-leaf port provided as growth.escrow@1.0.0.
+type CoinEscrow interface {
+	Hold(ctx context.Context, in EscrowHoldInput) (EscrowRecord, error)
+	Settle(ctx context.Context, in EscrowSettleInput) (EscrowRecord, error)
+	Refund(ctx context.Context, in EscrowRefundInput) (EscrowRecord, error)
+	GetEscrow(ctx context.Context, escrowID string) (EscrowRecord, bool, error)
 }
 
 // EquippedFanMedal is an unnamed struct alias exposed via growth.fan-medals@1
@@ -723,6 +794,7 @@ type ExportBundle struct {
 type Store interface {
 	ExpAwarder
 	CoinLedger
+	CoinEscrow
 	FanMedalHydrator
 
 	// EXP & Leveling

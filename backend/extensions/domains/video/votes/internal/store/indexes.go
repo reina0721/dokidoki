@@ -1,21 +1,45 @@
 package store
 
 import (
-	"context"
-
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
-type Indexes interface {
-	EnsureIndexes(context.Context, *mongo.Collection, bool, ...[]string) error
-}
+const (
+	VotesCollection    = "video-votes"
+	CountersCollection = "video-vote-counters"
+)
 
-func EnsureVoteIndexes(indexes Indexes) func(context.Context, *mongo.Database) error {
-	return func(ctx context.Context, db *mongo.Database) error {
-		col := db.Collection("video-votes")
-		if err := indexes.EnsureIndexes(ctx, col, true, []string{"videoUuid", "accountId"}); err != nil {
-			return err
-		}
-		return indexes.EnsureIndexes(ctx, col, false, []string{"videoUuid", "direction"})
+func Schema() datastore.SchemaSpec {
+	return datastore.SchemaSpec{
+		ID:       "video-vote",
+		Order:    70,
+		Suborder: 0,
+		Collections: []datastore.CollectionSpec{
+			{
+				Name:       VotesCollection,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name: "videoUuid_accountId_unique",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("videoUuid"),
+							datastore.AscKey("accountId"),
+						},
+						Unique: true,
+					},
+					{
+						Name: "videoUuid_direction",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("videoUuid"),
+							datastore.AscKey("direction"),
+						},
+					},
+				},
+			},
+			{
+				Name:       CountersCollection,
+				PrimaryKey: "_id",
+			},
+		},
 	}
 }

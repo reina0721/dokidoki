@@ -8,180 +8,181 @@ import (
 )
 
 type quizQuestionDoc struct {
-	Prompt       string   `bson:"prompt"`
-	Options      []string `bson:"options"`
-	CorrectIndex int      `bson:"correctIndex"`
+	Prompt       string   `store:"prompt"`
+	Options      []string `store:"options"`
+	CorrectIndex int      `store:"correctIndex"`
 }
 
 type rankTierDoc struct {
-	Level  int    `bson:"level"`
-	Title  string `bson:"title"`
-	MinExp int64  `bson:"minExp"`
+	Level  int    `store:"level"`
+	Title  string `store:"title"`
+	MinExp int64  `store:"minExp"`
 }
 
 type circleDoc struct {
-	CircleID          string            `bson:"circleId"`
-	Slug              string            `bson:"slug"`
-	Name              string            `bson:"name"`
-	Description       string            `bson:"description"`
-	Category          string            `bson:"category"`
-	Icon              string            `bson:"icon,omitempty"`
-	Banner            string            `bson:"banner,omitempty"`
-	Rules             string            `bson:"rules,omitempty"`
-	JoinMode          string            `bson:"joinMode"`
-	QuizQuestions     []quizQuestionDoc `bson:"quizQuestions,omitempty"`
-	QuizPassScore     int               `bson:"quizPassScore,omitempty"`
-	ApplicationPrompt string            `bson:"applicationPrompt,omitempty"`
-	RankLadder        []rankTierDoc     `bson:"rankLadder,omitempty"`
-	Status            string            `bson:"status"`
-	RejectReason      string            `bson:"rejectReason,omitempty"`
-	OwnerAccountID    string            `bson:"ownerAccountId"`
-	OwnerUID          int64             `bson:"ownerUid"`
-	MemberCount       int64             `bson:"memberCount"`
-	PostCount         int64             `bson:"postCount"`
-	CreatedAt         int64             `bson:"createdAt"`
-	UpdatedAt         int64             `bson:"updatedAt"`
+	CircleID          string            `store:"circleId"`
+	Slug              string            `store:"slug"`
+	Name              string            `store:"name"`
+	Description       string            `store:"description"`
+	Category          string            `store:"category"`
+	Icon              string            `store:"icon,omitempty"`
+	Banner            string            `store:"banner,omitempty"`
+	Rules             string            `store:"rules,omitempty"`
+	JoinMode          string            `store:"joinMode"`
+	QuizQuestions     []quizQuestionDoc `store:"quizQuestions,omitempty"`
+	QuizPassScore     int               `store:"quizPassScore,omitempty"`
+	ApplicationPrompt string            `store:"applicationPrompt,omitempty"`
+	RankLadder        []rankTierDoc     `store:"rankLadder,omitempty"`
+	Status            string            `store:"status"`
+	RejectReason      string            `store:"rejectReason,omitempty"`
+	OwnerAccountID    string            `store:"ownerAccountId"`
+	OwnerUID          int64             `store:"ownerUid"`
+	MemberCount       int64             `store:"memberCount"`
+	PostCount         int64             `store:"postCount"`
+	CreatedAt         int64             `store:"createdAt"`
+	UpdatedAt         int64             `store:"updatedAt"`
 }
 
 type memberDoc struct {
-	CircleID       string `bson:"circleId"`
-	AccountID      string `bson:"accountId"`
-	UID            int64  `bson:"uid"`
-	Role           string `bson:"role"`
-	Exp            int64  `bson:"exp"`
-	RankLevel      int    `bson:"rankLevel"`
-	RankTitle      string `bson:"rankTitle"`
-	StreakDays     int    `bson:"streakDays"`
-	TotalCheckins  int64  `bson:"totalCheckins"`
-	LastCheckinDay string `bson:"lastCheckinDay,omitempty"`
-	JoinedAt       int64  `bson:"joinedAt"`
-	UpdatedAt      int64  `bson:"updatedAt"`
+	CircleID       string `store:"circleId"`
+	AccountID      string `store:"accountId"`
+	UID            int64  `store:"uid"`
+	Role           string `store:"role"`
+	Exp            int64  `store:"exp"`
+	RankLevel      int    `store:"rankLevel"`
+	RankTitle      string `store:"rankTitle"`
+	StreakDays     int    `store:"streakDays"`
+	TotalCheckins  int64  `store:"totalCheckins"`
+	LastCheckinDay string `store:"lastCheckinDay,omitempty"`
+	JoinedAt       int64  `store:"joinedAt"`
+	UpdatedAt      int64  `store:"updatedAt"`
 }
 
 type joinRequestDoc struct {
-	RequestID         string `bson:"requestId"`
-	CircleID          string `bson:"circleId"`
-	AccountID         string `bson:"accountId"`
-	UID               int64  `bson:"uid"`
-	Message           string `bson:"message"`
-	Status            string `bson:"status"`
-	ReviewNote        string `bson:"reviewNote,omitempty"`
-	ReviewerAccountID string `bson:"reviewerAccountId,omitempty"`
-	CreatedAt         int64  `bson:"createdAt"`
-	ReviewedAt        int64  `bson:"reviewedAt,omitempty"`
+	RequestID         string `store:"requestId"`
+	CircleID          string `store:"circleId"`
+	AccountID         string `store:"accountId"`
+	UID               int64  `store:"uid"`
+	Message           string `store:"message"`
+	Status            string `store:"status"`
+	ReviewNote        string `store:"reviewNote,omitempty"`
+	ReviewerAccountID string `store:"reviewerAccountId,omitempty"`
+	CreatedAt         int64  `store:"createdAt"`
+	ReviewedAt        int64  `store:"reviewedAt,omitempty"`
 }
 
 type inviteDoc struct {
-	InviteID         string `bson:"inviteId"`
-	CircleID         string `bson:"circleId"`
-	Code             string `bson:"code"`
-	CreatorAccountID string `bson:"creatorAccountId"`
-	CreatorUID       int64  `bson:"creatorUid"`
-	Note             string `bson:"note,omitempty"`
-	MaxUses          int    `bson:"maxUses"`
-	UsedCount        int    `bson:"usedCount"`
-	ExpiresAt        int64  `bson:"expiresAt,omitempty"`
-	Revoked          bool   `bson:"revoked"`
-	CreatedAt        int64  `bson:"createdAt"`
+	InviteID         string `store:"inviteId"`
+	CircleID         string `store:"circleId"`
+	Code             string `store:"code"`
+	CreatorAccountID string `store:"creatorAccountId"`
+	CreatorUID       int64  `store:"creatorUid"`
+	Note             string `store:"note,omitempty"`
+	MaxUses          int    `store:"maxUses"`
+	UsedCount        int    `store:"usedCount"`
+	ExpiresAt        int64  `store:"expiresAt,omitempty"`
+	Revoked          bool   `store:"revoked"`
+	CreatedAt        int64  `store:"createdAt"`
 }
 
 type templateFieldDoc struct {
-	Key      string   `bson:"key"`
-	Label    string   `bson:"label"`
-	Type     string   `bson:"type"`
-	Required bool     `bson:"required"`
-	Options  []string `bson:"options,omitempty"`
-	Pattern  string   `bson:"pattern,omitempty"`
+	Key      string   `store:"key"`
+	Label    string   `store:"label"`
+	Type     string   `store:"type"`
+	Required bool     `store:"required"`
+	Options  []string `store:"options,omitempty"`
+	Pattern  string   `store:"pattern,omitempty"`
 }
 
 type flairDoc struct {
-	FlairID        string             `bson:"flairId"`
-	CircleID       string             `bson:"circleId"`
-	Name           string             `bson:"name"`
-	Description    string             `bson:"description,omitempty"`
-	Color          string             `bson:"color,omitempty"`
-	SortOrder      int                `bson:"sortOrder"`
-	TemplateFields []templateFieldDoc `bson:"templateFields,omitempty"`
-	CreatedAt      int64              `bson:"createdAt"`
-	UpdatedAt      int64              `bson:"updatedAt"`
+	FlairID        string             `store:"flairId"`
+	CircleID       string             `store:"circleId"`
+	Name           string             `store:"name"`
+	Description    string             `store:"description,omitempty"`
+	Color          string             `store:"color,omitempty"`
+	SortOrder      int                `store:"sortOrder"`
+	TemplateFields []templateFieldDoc `store:"templateFields,omitempty"`
+	CreatedAt      int64              `store:"createdAt"`
+	UpdatedAt      int64              `store:"updatedAt"`
 }
 
 type ipRegionDoc struct {
-	CountryCode string `bson:"countryCode,omitempty"`
-	RegionName  string `bson:"regionName,omitempty"`
+	CountryCode string `store:"countryCode,omitempty"`
+	RegionName  string `store:"regionName,omitempty"`
 }
 
 type circlePostDoc struct {
-	PostID          string            `bson:"postId"`
-	CircleID        string            `bson:"circleId"`
-	FlairID         string            `bson:"flairId,omitempty"`
-	AuthorAccountID string            `bson:"authorAccountId"`
-	AuthorUID       int64             `bson:"authorUid"`
-	Title           string            `bson:"title"`
-	Body            string            `bson:"body"`
-	TemplateValues  map[string]string `bson:"templateValues,omitempty"`
-	MediaKeys       []string          `bson:"mediaKeys,omitempty"`
-	Status          string            `bson:"status"`
-	Pinned          bool              `bson:"pinned"`
-	Essence         bool              `bson:"essence"`
-	EssenceCategory string            `bson:"essenceCategory,omitempty"`
-	Locked          bool              `bson:"locked"`
-	Flagged         bool              `bson:"flagged"`
-	ReplyCount      int64             `bson:"replyCount"`
-	LikeCount       int64             `bson:"likeCount"`
-	ViewCount       int64             `bson:"viewCount"`
-	HotScore        float64           `bson:"hotScore"`
-	IPRegion        *ipRegionDoc      `bson:"ipRegion,omitempty"`
-	LastRepliedAt   int64             `bson:"lastRepliedAt"`
-	CreatedAt       int64             `bson:"createdAt"`
-	UpdatedAt       int64             `bson:"updatedAt"`
+	PostID          string            `store:"postId"`
+	CircleID        string            `store:"circleId"`
+	FlairID         string            `store:"flairId,omitempty"`
+	AuthorAccountID string            `store:"authorAccountId"`
+	AuthorUID       int64             `store:"authorUid"`
+	Title           string            `store:"title"`
+	Body            string            `store:"body"`
+	TemplateValues  map[string]string `store:"templateValues,omitempty"`
+	MediaKeys       []string          `store:"mediaKeys,omitempty"`
+	TagIDs          []int64           `store:"tagIds,omitempty"`
+	Status          string            `store:"status"`
+	Pinned          bool              `store:"pinned"`
+	Essence         bool              `store:"essence"`
+	EssenceCategory string            `store:"essenceCategory,omitempty"`
+	Locked          bool              `store:"locked"`
+	Flagged         bool              `store:"flagged"`
+	ReplyCount      int64             `store:"replyCount"`
+	LikeCount       int64             `store:"likeCount"`
+	ViewCount       int64             `store:"viewCount"`
+	HotScore        float64           `store:"hotScore"`
+	IPRegion        *ipRegionDoc      `store:"ipRegion,omitempty"`
+	LastRepliedAt   int64             `store:"lastRepliedAt"`
+	CreatedAt       int64             `store:"createdAt"`
+	UpdatedAt       int64             `store:"updatedAt"`
 }
 
 type removedPostDoc struct {
-	PostID       string        `bson:"postId"`
-	CircleID     string        `bson:"circleId"`
-	Snapshot     circlePostDoc `bson:"snapshot"`
-	RemovedBy    string        `bson:"removedBy"`
-	RemoveReason string        `bson:"removeReason,omitempty"`
-	RemovedAt    int64         `bson:"removedAt"`
-	MediaKeys    []string      `bson:"mediaKeys,omitempty"`
+	PostID       string        `store:"postId"`
+	CircleID     string        `store:"circleId"`
+	Snapshot     circlePostDoc `store:"snapshot"`
+	RemovedBy    string        `store:"removedBy"`
+	RemoveReason string        `store:"removeReason,omitempty"`
+	RemovedAt    int64         `store:"removedAt"`
+	MediaKeys    []string      `store:"mediaKeys,omitempty"`
 }
 
 type circleBanDoc struct {
-	BanID          string `bson:"banId"`
-	CircleID       string `bson:"circleId"`
-	AccountID      string `bson:"accountId"`
-	UID            int64  `bson:"uid"`
-	Kind           string `bson:"kind"`
-	Reason         string `bson:"reason,omitempty"`
-	ActorAccountID string `bson:"actorAccountId"`
-	ActorUID       int64  `bson:"actorUid"`
-	ExpiresAt      int64  `bson:"expiresAt,omitempty"`
-	CreatedAt      int64  `bson:"createdAt"`
+	BanID          string `store:"banId"`
+	CircleID       string `store:"circleId"`
+	AccountID      string `store:"accountId"`
+	UID            int64  `store:"uid"`
+	Kind           string `store:"kind"`
+	Reason         string `store:"reason,omitempty"`
+	ActorAccountID string `store:"actorAccountId"`
+	ActorUID       int64  `store:"actorUid"`
+	ExpiresAt      int64  `store:"expiresAt,omitempty"`
+	CreatedAt      int64  `store:"createdAt"`
 }
 
 type modLogDoc struct {
-	LogID          string `bson:"logId"`
-	CircleID       string `bson:"circleId"`
-	ActorAccountID string `bson:"actorAccountId"`
-	ActorUID       int64  `bson:"actorUid"`
-	Action         string `bson:"action"`
-	TargetType     string `bson:"targetType"`
-	TargetID       string `bson:"targetId"`
-	TargetUID      int64  `bson:"targetUid,omitempty"`
-	Reason         string `bson:"reason,omitempty"`
-	Detail         string `bson:"detail,omitempty"`
-	CreatedAt      int64  `bson:"createdAt"`
+	LogID          string `store:"logId"`
+	CircleID       string `store:"circleId"`
+	ActorAccountID string `store:"actorAccountId"`
+	ActorUID       int64  `store:"actorUid"`
+	Action         string `store:"action"`
+	TargetType     string `store:"targetType"`
+	TargetID       string `store:"targetId"`
+	TargetUID      int64  `store:"targetUid,omitempty"`
+	Reason         string `store:"reason,omitempty"`
+	Detail         string `store:"detail,omitempty"`
+	CreatedAt      int64  `store:"createdAt"`
 }
 
 type checkinDoc struct {
-	CircleID   string `bson:"circleId"`
-	AccountID  string `bson:"accountId"`
-	UID        int64  `bson:"uid"`
-	DayKey     string `bson:"dayKey"`
-	ExpAwarded int64  `bson:"expAwarded"`
-	StreakDays int    `bson:"streakDays"`
-	CreatedAt  int64  `bson:"createdAt"`
+	CircleID   string `store:"circleId"`
+	AccountID  string `store:"accountId"`
+	UID        int64  `store:"uid"`
+	DayKey     string `store:"dayKey"`
+	ExpAwarded int64  `store:"expAwarded"`
+	StreakDays int    `store:"streakDays"`
+	CreatedAt  int64  `store:"createdAt"`
 }
 
 func toQuizQuestionDocs(in []api.QuizQuestion) []quizQuestionDoc {
@@ -421,6 +422,7 @@ func toPostDoc(p api.CirclePost) circlePostDoc {
 		Body:            p.Body,
 		TemplateValues:  maps.Clone(p.TemplateValues),
 		MediaKeys:       slices.Clone(p.MediaKeys),
+		TagIDs:          slices.Clone(p.TagIDs),
 		Status:          p.Status,
 		Pinned:          p.Pinned,
 		Essence:         p.Essence,
@@ -454,6 +456,10 @@ func fromPostDoc(d circlePostDoc) api.CirclePost {
 	if media == nil {
 		media = []string{}
 	}
+	tagIDs := slices.Clone(d.TagIDs)
+	if tagIDs == nil {
+		tagIDs = []int64{}
+	}
 	return api.CirclePost{
 		PostID:          d.PostID,
 		CircleID:        d.CircleID,
@@ -464,6 +470,7 @@ func fromPostDoc(d circlePostDoc) api.CirclePost {
 		Body:            d.Body,
 		TemplateValues:  vals,
 		MediaKeys:       media,
+		TagIDs:          tagIDs,
 		Status:          d.Status,
 		Pinned:          d.Pinned,
 		Essence:         d.Essence,

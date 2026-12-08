@@ -2,12 +2,13 @@ package verification
 
 import (
 	"context"
+	"time"
+
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
 	settings "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal"
 	storage "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/maintenance"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"time"
 )
 
 type RetentionSettings struct {
@@ -24,11 +25,11 @@ func LoadRetention(ctx context.Context, section config.Section) (RetentionSettin
 }
 
 type RetentionInputs struct {
-	Connection docconn.Connection
-	Reports    port.RetentionSink
-	Settings   RetentionSettings
+	Store    datastore.Store
+	Reports  port.RetentionSink
+	Settings RetentionSettings
 }
 
 func RegisterRetention(in RetentionInputs) error {
-	return in.Reports.AddReport(storage.Retention(in.Connection, in.Settings.general, in.Settings.factor, in.Settings.invalid))
+	return in.Reports.AddReport(storage.Retention(in.Store, in.Settings.general, in.Settings.factor, in.Settings.invalid))
 }

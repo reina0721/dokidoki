@@ -1,31 +1,36 @@
 package interactive
 
 import (
+	"errors"
+
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/interactive/api"
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/video/interactive/internal/http"
 	persistence "github.com/reina0721/dokidoki/backend/extensions/domains/video/interactive/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type SetupInputs struct {
-	Setups docconn.Preparations
+	Schemas datastore.SchemaSink
 }
 
 func RegisterSetup(in SetupInputs) error {
-	return in.Setups.AddSetup(persistence.Preparation())
+	if in.Schemas == nil {
+		return errors.New("domains.interactive.setup requires datastore schema sink")
+	}
+	return in.Schemas.AddSchema(persistence.Schema())
 }
 
 type StoreInputs struct {
-	Connection docconn.Connection
-	Clock      clock.Source
+	Store datastore.Store
+	Clock clock.Source
 }
 
 func BindStore(in StoreInputs) (result api.Store, err error) {
 	return &persistence.InteractiveStore{
-		DB:    in.Connection,
+		Store: in.Store,
 		Clock: in.Clock,
 	}, nil
 }

@@ -5,13 +5,13 @@ import (
 	"io"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/mediaproc"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/internal/issue"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type ImageInputs struct {
@@ -62,20 +62,31 @@ type PurposeInputs struct {
 	Objects      objectstore.Store
 	ImageAdapter api.ImageAdapter
 	Journal      api.Journal
+	Enqueuer     jobs.Enqueuer
 }
 
-func BindPurpose(in PurposeInputs) (purpose api.PurposeSigner, err error) {
-	return issue.PurposeUploads{
+type PurposeOutputs struct {
+	Purpose    api.PurposeSigner
+	Processing api.ImageProcessorEnqueuer
+}
+
+func BindPurpose(in PurposeInputs) (out PurposeOutputs, err error) {
+	svc := issue.PurposeUploads{
 		Clock:        in.Clock,
 		Random:       in.Random,
 		Objects:      in.Objects,
 		ImageAdapter: in.ImageAdapter,
 		Journal:      in.Journal,
+		Enqueuer:     in.Enqueuer,
+	}
+	return PurposeOutputs{
+		Purpose:    svc,
+		Processing: svc,
 	}, nil
 }
 
 type MultipartInputs struct {
-	Database docconn.Connection
+	Store    datastore.Store
 	Objects  objectstore.Store
 	Enqueuer jobs.Enqueuer
 	Clock    clock.Source
@@ -86,14 +97,14 @@ func BindMultipart(in MultipartInputs) (mp api.MultipartManager, err error) {
 	return issue.MultipartService{
 		Clock:    in.Clock,
 		Random:   in.Random,
-		Store:    store.New(in.Database),
+		Store:    store.New(in.Store),
 		Objects:  in.Objects,
 		Enqueuer: in.Enqueuer,
 	}, nil
 }
 
 type ImageWorkerInputs struct {
-	Database  docconn.Connection
+	Store     datastore.Store
 	Objects   objectstore.Store
 	Processor mediaproc.Processor
 	Clock     clock.Source
@@ -101,5 +112,5 @@ type ImageWorkerInputs struct {
 }
 
 func RegisterImageWorker(in ImageWorkerInputs) error {
-	return in.Handlers.AddHandler(issue.ImageProcessHandler(store.New(in.Database), in.Objects, in.Processor, in.Clock))
+	return in.Handlers.AddHandler(issue.ImageProcessHandler(store.New(in.Store), in.Objects, in.Processor, in.Clock))
 }

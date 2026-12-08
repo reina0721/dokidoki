@@ -207,19 +207,21 @@ func stringConstant(info *types.Info, x ast.Expr) string {
 	return constant.StringVal(v)
 }
 
+func isPluggableStorageDriverLeaf(owner string) bool {
+	return owner == "extensions/integrations/datastore_sqlite" ||
+		owner == "extensions/integrations/datastore_postgres" ||
+		owner == "extensions/integrations/datastore_mongo"
+}
+
 func storageImplementation(pkg string) bool {
 	local := strings.TrimPrefix(pkg, product+"/")
 	owner := leaf(local)
 	sub := strings.TrimPrefix(local, owner+"/")
 	switch {
-	case under(local, "extensions/internal/docconn"), under(local, "extensions/internal/sqlconn"):
-		return true
-	case owner == "extensions/system/docstore", owner == "extensions/system/sqlstore":
+	case isPluggableStorageDriverLeaf(owner):
 		return under(sub, "internal")
-	case owner == "extensions/system/controlconfig", owner == "extensions/system/auditstore", owner == "extensions/system/jobs":
+	case owner == "extensions/system/controlconfig":
 		return under(sub, "internal/store")
-	case strings.HasPrefix(owner, "extensions/domains/"):
-		return under(sub, "internal/store") || under(sub, "internal/maintenance")
 	}
 	return false
 }
@@ -237,12 +239,6 @@ func neutralScope(pkg string) (string, bool) {
 	local := strings.TrimPrefix(pkg, product+"/")
 	if under(local, "contracts") || under(local, "kernel") {
 		return local, true
-	}
-	if under(local, "extensions/internal/docconn") {
-		return "extensions/internal/docconn", true
-	}
-	if under(local, "extensions/internal/sqlconn") {
-		return "extensions/internal/sqlconn", true
 	}
 	if owner := leaf(local); owner != "" {
 		return owner, true
@@ -350,7 +346,7 @@ func portDeclaration(issues portIssues, owner, pkg, file, symbol string, typ typ
 			if !ownsProtocolWord(pkg, symbol, v) {
 				issues.add(owner, file, symbol, "provider wire protocol", v)
 			}
-			if native {
+			if native || isPluggableStorageDriverLeaf(owner) {
 				return true
 			}
 			tag := supplier(v)
@@ -433,9 +429,8 @@ func allowedConnectionUse(pkg, symbol, op string) bool {
 	case "Connection", "Preparation", "Preparations", "AddSetup", "ID", "Order", "Suborder", "Ensure":
 		return true
 	case "New", "NewScoped":
-		return under(local, "extensions/internal/docconn") || under(local, "extensions/internal/sqlconn") ||
-			local == "extensions/system/docstore" && symbol == "RegisterPool" || under(local, "extensions/system/docstore/internal") ||
-			local == "extensions/system/sqlstore" && symbol == "RegisterPool" || under(local, "extensions/system/sqlstore/internal")
+		return under(local, "extensions/system/datastore/internal") ||
+			(local == "extensions/system/datastore" && symbol == "Register")
 	default:
 		return storageImplementation(pkg)
 	}

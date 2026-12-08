@@ -1,0 +1,1144 @@
+paths:
+  /api/v1/wiki/image-upload-sessions:
+    post:
+      operationId: wikiCreateImageUploadSession
+      tags: [community, wiki]
+      summary: Issue a signed direct-upload session for wiki entry images (purpose wiki-image)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WikiImageUploadSessionRequest'
+      responses:
+        "201":
+          description: Direct-upload grant issued for wiki-image
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WikiImageUploadGrantEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/wiki/entries:
+    get:
+      operationId: wikiListEntries
+      tags: [community, wiki]
+      summary: List published community wiki entries with keyword, category, tag, and lock filters
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: category
+          in: query
+          schema:
+            type: string
+            maxLength: 64
+        - name: tagIds
+          in: query
+          description: Comma-separated positive integer tag IDs (expanded via tags.resolve when wired)
+          schema:
+            type: string
+        - name: locked
+          in: query
+          schema:
+            type: boolean
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated wiki entries
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WikiEntrySummaryListEnvelope'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: wikiCreateEntry
+      tags: [community, wiki]
+      summary: Create a community wiki entry and its initial revision 1 atomically
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WikiCreateEntryRequest'
+      responses:
+        "201":
+          description: Wiki entry created with initial revision 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WikiEntryDetailEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/wiki/entries/{entryRef}:
+    get:
+      operationId: wikiGetEntry
+      tags: [community, wiki]
+      summary: Retrieve a published wiki entry by UUIDv7 entryId or normalized slug
+      parameters:
+        - name: entryRef
+          in: path
+          required: true
+          description: UUIDv7 entryId or normalized lowercase slug
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Wiki entry detail including sanitized HTML and heading TOC
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WikiEntryDetailEnvelope'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/wiki/entries/{entryRef}/proposals:
+    post:
+      operationId: wikiCreateProposal
+      tags: [community, wiki]
+      summary: Submit a collaborator edit proposal targeting an unlocked entry (or locked entry for moderators)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: entryRef
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WikiCreateProposalRequest'
+      responses:
+        "201":
+          description: Edit proposal created with semantic diff against base and current revisions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WikiProposalDetailEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: wikiListProposals
+      tags: [community, wiki]
+      summary: List edit proposals for a wiki entry filtered by optional status
+      parameters:
+        - name: entryRef
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [all, pending, approved, rejected, withdrawn]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated edit proposals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WikiProposalSummaryListEnvelope'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/wiki/proposals/{proposalId}:
+    get:
+      operationId: wikiGetProposal
+      tags: [community, wiki]
+      summary: Retrieve an edit proposal with semantic diffs against baseRevision and currentRevision
+      parameters:
+        - name: proposalId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Proposal detail with semantic diffs and staleness indicator
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WikiProposalDetailEnvelope'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: wikiWithdrawProposal
+      tags: [community, wiki]
+      summary: Withdraw a pending edit proposal owned by the authenticated proposer
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: proposalId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Pending proposal withdrawn
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/wiki/entries/{entryRef}/revisions:
+    get:
+      operationId: wikiListRevisions
+      tags: [community, wiki]
+      summary: List append-only immutable revision snapshots for a wiki entry
+      parameters:
+        - name: entryRef
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated revision summaries
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WikiRevisionSummaryListEnvelope'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/wiki/entries/{entryRef}/revisions/diff:
+    get:
+      operationId: wikiDiffRevisions
+      tags: [community, wiki]
+      summary: Compute semantic diff between two revision numbers of a wiki entry
+      parameters:
+        - name: entryRef
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Semantic diff between from and to revision snapshots
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WikiRevisionDiffEnvelope'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/wiki/glossary/batch:
+    post:
+      operationId: wikiBatchGlossary
+      tags: [community, wiki]
+      summary: Batch-resolve compact glossary cards by entryId, normalized slug, or normalized alias
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WikiBatchGlossaryRequest'
+      responses:
+        "200":
+          description: Resolved glossary cards keyed by requested lookup keys
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WikiBatchGlossaryEnvelope'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/wiki/proposals/{proposalId}/approve:
+    post:
+      operationId: wikiAdminApproveProposal
+      tags: [community, wiki, admin]
+      summary: Atomically approve and merge a pending wiki edit proposal with optimistic revision concurrency check
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: proposalId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WikiApproveProposalRequest'
+      responses:
+        "200":
+          description: Proposal merged, live entry updated, and immutable revision appended
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WikiApproveProposalEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/wiki/proposals/{proposalId}/reject:
+    post:
+      operationId: wikiAdminRejectProposal
+      tags: [community, wiki, admin]
+      summary: Reject a pending wiki edit proposal with an optional review note
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: proposalId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WikiRejectProposalRequest'
+      responses:
+        "200":
+          description: Proposal marked rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WikiProposalSummaryEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/wiki/entries/{entryRef}/rollback:
+    post:
+      operationId: wikiAdminRollbackEntry
+      tags: [community, wiki, admin]
+      summary: Restore a wiki entry to a historical revision by appending a new revision N+1
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: entryRef
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WikiRollbackEntryRequest'
+      responses:
+        "200":
+          description: Entry rolled back via append-only new revision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WikiRollbackEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/wiki/entries/{entryRef}/lock:
+    put:
+      operationId: wikiAdminLockEntry
+      tags: [community, wiki, admin]
+      summary: Lock a wiki entry against non-moderator edit proposals
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: entryRef
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WikiLockEntryRequest'
+      responses:
+        "200":
+          description: Wiki entry locked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WikiEntryDetailEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: wikiAdminUnlockEntry
+      tags: [community, wiki, admin]
+      summary: Unlock a wiki entry to re-enable community edit proposals
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: entryRef
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Wiki entry unlocked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WikiEntryDetailEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    WikiTOCItem:
+      type: object
+      required: [id, level, text]
+      properties:
+        id:
+          type: string
+        level:
+          type: integer
+          minimum: 1
+          maximum: 6
+        text:
+          type: string
+
+    WikiTagCard:
+      type: object
+      required: [tagId, canonicalTagId, displayName, locked]
+      properties:
+        tagId:
+          type: integer
+          format: int64
+        canonicalTagId:
+          type: integer
+          format: int64
+        defaultLocale:
+          type: string
+        displayName:
+          type: string
+        mergedIntoTagId:
+          type: integer
+          format: int64
+        locked:
+          type: boolean
+
+    WikiAuthorCard:
+      type: object
+      required: [uid]
+      properties:
+        uid:
+          type: integer
+          format: int64
+        username:
+          type: string
+        nickname:
+          type: string
+        avatar:
+          type: string
+
+    WikiDiffSegment:
+      type: object
+      required: [op, text]
+      properties:
+        op:
+          type: string
+          enum: [equal, insert, delete]
+        text:
+          type: string
+
+    WikiDiffSummary:
+      type: object
+      required: [addedChars, removedChars, unchangedChars, addedLines, removedLines, changeCount]
+      properties:
+        addedChars:
+          type: integer
+        removedChars:
+          type: integer
+        unchangedChars:
+          type: integer
+        addedLines:
+          type: integer
+        removedLines:
+          type: integer
+        changeCount:
+          type: integer
+
+    WikiDiffResult:
+      type: object
+      required: [titleChanged, summaryChanged, aliasesChanged, tagsChanged, segments, summary]
+      properties:
+        titleChanged:
+          type: boolean
+        summaryChanged:
+          type: boolean
+        aliasesChanged:
+          type: boolean
+        tagsChanged:
+          type: boolean
+        segments:
+          type: array
+          items:
+            $ref: '#/components/schemas/WikiDiffSegment'
+        summary:
+          $ref: '#/components/schemas/WikiDiffSummary'
+
+    WikiEntrySummary:
+      type: object
+      required: [entryId, slug, title, aliases, summary, tagIds, tags, currentRevision, creatorUid, lastEditorUid, locked, status, createdAt, updatedAt]
+      properties:
+        entryId:
+          type: string
+        slug:
+          type: string
+        title:
+          type: string
+        aliases:
+          type: array
+          items:
+            type: string
+        summary:
+          type: string
+        coverKey:
+          type: string
+        tagIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+        tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/WikiTagCard'
+        category:
+          type: string
+        currentRevision:
+          type: integer
+        creatorUid:
+          type: integer
+          format: int64
+        creator:
+          $ref: '#/components/schemas/WikiAuthorCard'
+        lastEditorUid:
+          type: integer
+          format: int64
+        lastEditor:
+          $ref: '#/components/schemas/WikiAuthorCard'
+        locked:
+          type: boolean
+        lockReason:
+          type: string
+        lockedAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [published, removed]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    WikiEntryDetail:
+      allOf:
+        - $ref: '#/components/schemas/WikiEntrySummary'
+        - type: object
+          required: [bodyMarkdown, bodyHtml, toc, imageKeys]
+          properties:
+            bodyMarkdown:
+              type: string
+            bodyHtml:
+              type: string
+            toc:
+              type: array
+              items:
+                $ref: '#/components/schemas/WikiTOCItem'
+            imageKeys:
+              type: array
+              items:
+                type: string
+
+    WikiCreateEntryRequest:
+      type: object
+      required: [title, bodyMarkdown]
+      properties:
+        slug:
+          type: string
+          maxLength: 120
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        aliases:
+          type: array
+          items:
+            type: string
+        summary:
+          type: string
+          maxLength: 500
+        bodyMarkdown:
+          type: string
+          minLength: 1
+        coverKey:
+          type: string
+          maxLength: 256
+        imageKeys:
+          type: array
+          items:
+            type: string
+        tagIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+        category:
+          type: string
+          maxLength: 64
+        changeSummary:
+          type: string
+          maxLength: 300
+
+    WikiImageUploadSessionRequest:
+      type: object
+      properties:
+        contentType:
+          type: string
+          default: image/*
+        maxBytes:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 20971520
+
+    WikiImageUploadGrant:
+      type: object
+      required: [assetKey, uploadUrl, method, expiresAt, purpose]
+      properties:
+        assetKey:
+          type: string
+        uploadUrl:
+          type: string
+          format: uri
+        method:
+          type: string
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        expiresAt:
+          type: string
+          format: date-time
+        purpose:
+          type: string
+          enum: [wiki-image]
+
+    WikiCreateProposalRequest:
+      type: object
+      properties:
+        baseRevision:
+          type: integer
+          minimum: 0
+        proposedTitle:
+          type: string
+          maxLength: 200
+        proposedSummary:
+          type: string
+          maxLength: 500
+        proposedAliases:
+          type: array
+          items:
+            type: string
+        proposedBodyMarkdown:
+          type: string
+        proposedTagIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+        changeSummary:
+          type: string
+          maxLength: 300
+
+    WikiProposalSummary:
+      type: object
+      required: [proposalId, entryId, baseRevision, proposerUid, proposedTitle, proposedSummary, proposedAliases, proposedTagIds, proposedTags, status, createdAt]
+      properties:
+        proposalId:
+          type: string
+        entryId:
+          type: string
+        baseRevision:
+          type: integer
+        proposerUid:
+          type: integer
+          format: int64
+        proposer:
+          $ref: '#/components/schemas/WikiAuthorCard'
+        proposedTitle:
+          type: string
+        proposedSummary:
+          type: string
+        proposedAliases:
+          type: array
+          items:
+            type: string
+        proposedTagIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+        proposedTags:
+          type: array
+          items:
+            $ref: '#/components/schemas/WikiTagCard'
+        changeSummary:
+          type: string
+        status:
+          type: string
+          enum: [pending, approved, rejected, withdrawn]
+        reviewNote:
+          type: string
+        mergedRevision:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        reviewedAt:
+          type: string
+          format: date-time
+
+    WikiProposalDetail:
+      allOf:
+        - $ref: '#/components/schemas/WikiProposalSummary'
+        - type: object
+          required: [proposedBodyMarkdown, currentRevision, isStale, diffFromBase, diffFromCurrent]
+          properties:
+            proposedBodyMarkdown:
+              type: string
+            currentRevision:
+              type: integer
+            isStale:
+              type: boolean
+            diffFromBase:
+              $ref: '#/components/schemas/WikiDiffResult'
+            diffFromCurrent:
+              $ref: '#/components/schemas/WikiDiffResult'
+
+    WikiApproveProposalRequest:
+      type: object
+      properties:
+        reviewNote:
+          type: string
+          maxLength: 500
+        forceMerge:
+          type: boolean
+          default: false
+
+    WikiApproveProposalResponse:
+      type: object
+      required: [proposal, entry, revision]
+      properties:
+        proposal:
+          $ref: '#/components/schemas/WikiProposalSummary'
+        entry:
+          $ref: '#/components/schemas/WikiEntryDetail'
+        revision:
+          $ref: '#/components/schemas/WikiRevisionDetail'
+
+    WikiRejectProposalRequest:
+      type: object
+      properties:
+        reviewNote:
+          type: string
+          maxLength: 500
+
+    WikiRevisionSummary:
+      type: object
+      required: [entryId, revisionNumber, title, summary, aliases, tagIds, editorUid, createdAt]
+      properties:
+        entryId:
+          type: string
+        revisionNumber:
+          type: integer
+        title:
+          type: string
+        summary:
+          type: string
+        aliases:
+          type: array
+          items:
+            type: string
+        tagIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+        editorUid:
+          type: integer
+          format: int64
+        editor:
+          $ref: '#/components/schemas/WikiAuthorCard'
+        proposalId:
+          type: string
+        rollbackFromRevision:
+          type: integer
+        changeSummary:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    WikiRevisionDetail:
+      allOf:
+        - $ref: '#/components/schemas/WikiRevisionSummary'
+        - type: object
+          required: [bodyMarkdown, bodyHtml, toc, imageKeys]
+          properties:
+            bodyMarkdown:
+              type: string
+            bodyHtml:
+              type: string
+            toc:
+              type: array
+              items:
+                $ref: '#/components/schemas/WikiTOCItem'
+            imageKeys:
+              type: array
+              items:
+                type: string
+
+    WikiRevisionDiff:
+      type: object
+      required: [entryId, slug, fromRevision, toRevision, diff]
+      properties:
+        entryId:
+          type: string
+        slug:
+          type: string
+        fromRevision:
+          type: integer
+        toRevision:
+          type: integer
+        diff:
+          $ref: '#/components/schemas/WikiDiffResult'
+
+    WikiRollbackEntryRequest:
+      type: object
+      required: [targetRevision]
+      properties:
+        targetRevision:
+          type: integer
+          minimum: 1
+        reason:
+          type: string
+          maxLength: 300
+
+    WikiRollbackResponse:
+      type: object
+      required: [entry, revision]
+      properties:
+        entry:
+          $ref: '#/components/schemas/WikiEntryDetail'
+        revision:
+          $ref: '#/components/schemas/WikiRevisionDetail'
+
+    WikiLockEntryRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 300
+
+    WikiBatchGlossaryRequest:
+      type: object
+      required: [keys]
+      properties:
+        keys:
+          type: array
+          items:
+            type: string
+            maxLength: 120
+
+    WikiGlossaryCard:
+      type: object
+      required: [entryId, slug, title, summary, aliases, canonicalPath, locked]
+      properties:
+        entryId:
+          type: string
+        slug:
+          type: string
+        title:
+          type: string
+        summary:
+          type: string
+        aliases:
+          type: array
+          items:
+            type: string
+        canonicalPath:
+          type: string
+        locked:
+          type: boolean
+
+    WikiBatchGlossaryResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/WikiGlossaryCard'
+
+    WikiImageUploadGrantEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/WikiImageUploadGrant'
+
+    WikiEntryDetailEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/WikiEntryDetail'
+
+    WikiEntrySummaryListEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/WikiEntrySummary'
+
+    WikiProposalSummaryEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/WikiProposalSummary'
+
+    WikiProposalDetailEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/WikiProposalDetail'
+
+    WikiProposalSummaryListEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/WikiProposalSummary'
+
+    WikiApproveProposalEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/WikiApproveProposalResponse'
+
+    WikiRevisionSummaryListEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/WikiRevisionSummary'
+
+    WikiRevisionDiffEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/WikiRevisionDiff'
+
+    WikiRollbackEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/WikiRollbackResponse'
+
+    WikiBatchGlossaryEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/WikiBatchGlossaryResponse'

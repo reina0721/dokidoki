@@ -7,6 +7,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/extlink"
@@ -18,13 +19,16 @@ type WorkerSettings struct {
 }
 
 func LoadWorkerSettings(_ context.Context, section config.Section) (WorkerSettings, error) {
-	rootURL, _ := section.Lookup("SERVER_ROOT_URL")
+	var rootURL string
+	if section != nil {
+		rootURL, _ = section.Lookup("SERVER_ROOT_URL")
+	}
 	return WorkerSettings{ServerRootURL: strings.TrimSpace(rootURL)}, nil
 }
 
 type WorkerInputs struct {
 	Settings  WorkerSettings
-	Database  Connection
+	Store     datastore.Store
 	Clock     clock.Source
 	Cards     api.CardInvalidator
 	SafeHTTP  SafeHTTPClient
@@ -37,18 +41,18 @@ func RegisterWorker(in WorkerInputs) error {
 		HTTPClient:    in.SafeHTTP,
 		ServerRootURL: in.Settings.ServerRootURL,
 	}
-	if err := in.Handlers.AddHandler(store.VerifyExtLinkHandler(in.Database, in.Clock, verifier)); err != nil {
+	if err := in.Handlers.AddHandler(store.VerifyExtLinkHandler(in.Store, in.Clock, verifier)); err != nil {
 		return err
 	}
-	if err := in.Handlers.AddHandler(store.ExpireMoodsHandler(in.Database, in.Cards, in.Clock)); err != nil {
+	if err := in.Handlers.AddHandler(store.ExpireMoodsHandler(in.Store, in.Cards, in.Clock)); err != nil {
 		return err
 	}
 	return in.Schedules.AddSchedule(store.MoodSweepSchedule())
 }
 
 type ExportInputs struct {
-	Database Connection
-	Out      content.ExportSink
+	Store datastore.Store
+	Out   content.ExportSink
 }
 
 func RegisterDataExport(in ExportInputs) error {
@@ -56,23 +60,23 @@ func RegisterDataExport(in ExportInputs) error {
 		ID:       "profiles",
 		Filename: "profiles-data.json",
 		Export: func(ctx context.Context, accountID string) ([]byte, error) {
-			return store.ExportAccountData(ctx, in.Database, accountID)
+			return store.ExportAccountData(ctx, in.Store, accountID)
 		},
 	})
 }
 
 type CleanupInputs struct {
-	Database Connection
-	Cards    api.CardInvalidator
-	Clock    clock.Source
-	Out      content.CleanupSink
+	Store datastore.Store
+	Cards api.CardInvalidator
+	Clock clock.Source
+	Out   content.CleanupSink
 }
 
 func RegisterCleanup(in CleanupInputs) error {
 	return in.Out.AddCleanupHook(content.CleanupHook{
 		ID: "profiles",
 		AnonymizeAccount: func(ctx context.Context, accountID string) error {
-			return store.AnonymizeAccount(ctx, in.Database, in.Cards, in.Clock, accountID)
+			return store.AnonymizeAccount(ctx, in.Store, in.Cards, in.Clock, accountID)
 		},
 	})
 }

@@ -1,6 +1,7 @@
 package cors
 
 import (
+	"context"
 	"net"
 	"net/http"
 	"slices"
@@ -13,6 +14,12 @@ import (
 )
 
 func CORS(cfg Settings) func(http.Handler) http.Handler {
+	return CORSWithRuntime(cfg, nil)
+}
+
+// CORSWithRuntime constructs the CORS middleware with an optional dynamic allowed-origins supplier.
+// When originsFn returns a non-nil slice, its sanitized valid origins replace cfg.AllowedOrigins.
+func CORSWithRuntime(cfg Settings, originsFn func(context.Context) []string) func(http.Handler) http.Handler {
 	methods := []string{"GET", "HEAD", "POST", "DELETE", "OPTIONS", "PATCH", "PUT", "CONNECT", "TRACE"}
 	policy := cors.New(cors.Options{
 		AllowedMethods: methods, AllowedHeaders: []string{"*"},
@@ -23,8 +30,14 @@ func CORS(cfg Settings) func(http.Handler) http.Handler {
 			if !ok {
 				return false
 			}
-			if len(cfg.AllowedOrigins) != 0 {
-				return slices.Contains(cfg.AllowedOrigins, strings.ToLower(origin))
+			allowedOrigins := cfg.AllowedOrigins
+			if originsFn != nil {
+				if dyn := originsFn(r.Context()); dyn != nil {
+					allowedOrigins = sanitizeDynamicOrigins(dyn)
+				}
+			}
+			if len(allowedOrigins) != 0 {
+				return slices.Contains(allowedOrigins, strings.ToLower(origin))
 			}
 			host := strings.ToLower(u.Hostname())
 			if u.Scheme == "https" && (strings.EqualFold(u.Host, r.Host) || cfg.RootDomain != "" && (host == cfg.RootDomain || strings.HasSuffix(host, "."+cfg.RootDomain))) {
@@ -69,4 +82,20 @@ func CORS(cfg Settings) func(http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 		}))
 	}
+}
+
+func sanitizeDynamicOrigins(raw []string) []string {
+	out := make([]string, 0, len(raw))
+	for _, item := range raw {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		u, ok := HTTPOrigin(item)
+		if !ok || strings.Contains(u.Host, "*") {
+			continue
+		}
+		out = append(out, strings.ToLower(item))
+	}
+	return out
 }

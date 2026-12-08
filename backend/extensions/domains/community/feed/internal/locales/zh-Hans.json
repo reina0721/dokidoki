@@ -6,7 +6,7 @@
   "feed.group_not_found": "未找到该动态分组。",
   "feed.invalid_cursor": "动态流分页游标不合法。",
   "feed.invalid_input": "动态流请求参数不合法。",
-  "feed.invalid_kind": "动态流类型不合法，仅支持 all、video、moment、article、post、repost、live 或 answer。",
+  "feed.invalid_kind": "动态流类型不合法，仅支持 all、video、moment、article、post、repost、live、answer、illustration、manga、photo、question 或 entry。",
   "feed.invalid_pagination": "分页参数不合法。",
   "feed.service_unavailable": "动态流服务暂不可用。"
 }

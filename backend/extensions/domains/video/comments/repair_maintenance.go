@@ -1,24 +1,24 @@
 package comments
 
 import (
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
 	storage "github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/maintenance"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type RepairSink interface{ AddRepair(port.Repair) error }
 type RepairInputs struct {
-	Connection docconn.Connection
-	Out        RepairSink
+	Store datastore.Store
+	Out   RepairSink
 }
 
 func RegisterRepair(in RepairInputs) error {
-	for _, fn := range []func(docconn.Connection) (port.Repair, error){
+	for _, fn := range []func(datastore.Store) (port.Repair, error){
 		storage.Repair,
 		storage.RepairUUIDFloor,
 		storage.RepairVoteCounters,
 	} {
-		action, err := fn(in.Connection)
+		action, err := fn(in.Store)
 		if err != nil {
 			return err
 		}

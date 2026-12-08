@@ -13,14 +13,19 @@ import (
 )
 
 const (
-	KindAll     = "all"
-	KindVideo   = "video"
-	KindMoment  = "moment"
-	KindArticle = "article"
-	KindPost    = "post"
-	KindRepost  = "repost"
-	KindLive    = "live"
-	KindAnswer  = "answer"
+	KindAll          = "all"
+	KindVideo        = "video"
+	KindMoment       = "moment"
+	KindArticle      = "article"
+	KindPost         = "post"
+	KindRepost       = "repost"
+	KindLive         = "live"
+	KindAnswer       = "answer"
+	KindIllustration = "illustration"
+	KindManga        = "manga"
+	KindPhoto        = "photo"
+	KindQuestion     = "question"
+	KindEntry        = "entry"
 
 	ModePushEnqueued  = "push_enqueued"
 	ModePushDirect    = "push_direct"
@@ -36,7 +41,8 @@ var (
 )
 
 // NormalizeKind maps query/request feed kind inputs (including plural aliases
-// such as "videos", "moments", "articles", "posts") to their canonical form.
+// such as "videos", "moments", "articles", "posts", "illustrations", "photos",
+// "questions", "entries", "wiki") to their canonical form.
 func NormalizeKind(raw string) (string, bool) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case KindAll:
@@ -55,6 +61,16 @@ func NormalizeKind(raw string) (string, bool) {
 		return KindLive, true
 	case KindAnswer, "answers":
 		return KindAnswer, true
+	case KindIllustration, "illustrations":
+		return KindIllustration, true
+	case KindManga:
+		return KindManga, true
+	case KindPhoto, "photos":
+		return KindPhoto, true
+	case KindQuestion, "questions":
+		return KindQuestion, true
+	case KindEntry, "entries", "wiki":
+		return KindEntry, true
 	default:
 		return "", false
 	}

@@ -4,64 +4,51 @@ import (
 	"context"
 	"strconv"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 // AssetReader scans studio-owned media references (drafts, cover experiments,
 // watermark images, DMCA evidence attachments, and exported reports) for assets.uses@1.
 type AssetReader struct {
-	Database docconn.Connection
+	Store datastore.Store
 }
 
 // AssetUses streams bounded pages of asset reference fingerprints owned by domains.studio.
 func (r AssetReader) AssetUses(ctx context.Context, limit int, visit media.Visit) error {
 	return media.ReadPages(ctx, limit, visit, func(emit func(media.Use) error) error {
-		if err := r.scanDrafts(ctx, limit, emit); err != nil {
+		if err := r.scanDrafts(ctx, emit); err != nil {
 			return err
 		}
-		if err := r.scanCoverExperiments(ctx, limit, emit); err != nil {
+		if err := r.scanCoverExperiments(ctx, emit); err != nil {
 			return err
 		}
-		if err := r.scanWatermarks(ctx, limit, emit); err != nil {
+		if err := r.scanWatermarks(ctx, emit); err != nil {
 			return err
 		}
-		if err := r.scanDMCAAttachments(ctx, limit, emit); err != nil {
+		if err := r.scanDMCAAttachments(ctx, emit); err != nil {
 			return err
 		}
-		return r.scanReportExports(ctx, limit, emit)
+		return r.scanReportExports(ctx, emit)
 	})
 }
 
-func (r AssetReader) scanDrafts(ctx context.Context, limit int, emit func(media.Use) error) error {
-	db := docconn.Database(r.Database)
-	if db == nil {
+func (r AssetReader) scanDrafts(ctx context.Context, emit func(media.Use) error) error {
+	if r.Store == nil {
 		return nil
 	}
-	cur, err := db.Collection(colDrafts).Find(
-		ctx,
-		bson.M{},
-		options.Find().SetSort(bson.D{{Key: "_id", Value: 1}}).SetBatchSize(int32(limit)).
-			SetProjection(bson.M{"draftId": 1, "coverAssetKey": 1, "mediaKeys": 1}),
-	)
-	if err != nil {
+	var rows []struct {
+		DraftID       string   `store:"draftId"`
+		CoverAssetKey string   `store:"coverAssetKey"`
+		MediaKeys     []string `store:"mediaKeys"`
+	}
+	if err := r.Store.Collection(colDrafts).Find(ctx, datastore.All(), datastore.FindOptions{
+		Sort:       []datastore.SortField{datastore.Asc("_id")},
+		Projection: []string{"draftId", "coverAssetKey", "mediaKeys"},
+	}, &rows); err != nil {
 		return err
 	}
-	defer func() {
-		// Cursor close failure after inventory scan does not invalidate emitted entries.
-		_ = cur.Close(ctx)
-	}()
-	for cur.Next(ctx) {
-		var row struct {
-			DraftID       string   `bson:"draftId"`
-			CoverAssetKey string   `bson:"coverAssetKey"`
-			MediaKeys     []string `bson:"mediaKeys"`
-		}
-		if err := cur.Decode(&row); err != nil {
-			return err
-		}
+	for _, row := range rows {
 		if row.DraftID == "" {
 			continue
 		}
@@ -80,36 +67,25 @@ func (r AssetReader) scanDrafts(ctx context.Context, limit int, emit func(media.
 			}
 		}
 	}
-	return cur.Err()
+	return nil
 }
 
-func (r AssetReader) scanCoverExperiments(ctx context.Context, limit int, emit func(media.Use) error) error {
-	db := docconn.Database(r.Database)
-	if db == nil {
+func (r AssetReader) scanCoverExperiments(ctx context.Context, emit func(media.Use) error) error {
+	if r.Store == nil {
 		return nil
 	}
-	cur, err := db.Collection(colCoverExperiments).Find(
-		ctx,
-		bson.M{},
-		options.Find().SetSort(bson.D{{Key: "_id", Value: 1}}).SetBatchSize(int32(limit)).
-			SetProjection(bson.M{"experimentId": 1, "variantACoverKey": 1, "variantBCoverKey": 1}),
-	)
-	if err != nil {
+	var rows []struct {
+		ExperimentID string `store:"experimentId"`
+		CovA         string `store:"variantACoverKey"`
+		CovB         string `store:"variantBCoverKey"`
+	}
+	if err := r.Store.Collection(colCoverExperiments).Find(ctx, datastore.All(), datastore.FindOptions{
+		Sort:       []datastore.SortField{datastore.Asc("_id")},
+		Projection: []string{"experimentId", "variantACoverKey", "variantBCoverKey"},
+	}, &rows); err != nil {
 		return err
 	}
-	defer func() {
-		// Cursor close failure after scanning experiments does not invalidate emitted entries.
-		_ = cur.Close(ctx)
-	}()
-	for cur.Next(ctx) {
-		var row struct {
-			ExperimentID string `bson:"experimentId"`
-			CovA         string `bson:"variantACoverKey"`
-			CovB         string `bson:"variantBCoverKey"`
-		}
-		if err := cur.Decode(&row); err != nil {
-			return err
-		}
+	for _, row := range rows {
 		if row.ExperimentID == "" {
 			continue
 		}
@@ -125,35 +101,24 @@ func (r AssetReader) scanCoverExperiments(ctx context.Context, limit int, emit f
 			}
 		}
 	}
-	return cur.Err()
+	return nil
 }
 
-func (r AssetReader) scanWatermarks(ctx context.Context, limit int, emit func(media.Use) error) error {
-	db := docconn.Database(r.Database)
-	if db == nil {
+func (r AssetReader) scanWatermarks(ctx context.Context, emit func(media.Use) error) error {
+	if r.Store == nil {
 		return nil
 	}
-	cur, err := db.Collection(colWatermarkTemplates).Find(
-		ctx,
-		bson.M{"imageAssetKey": bson.M{"$ne": ""}},
-		options.Find().SetSort(bson.D{{Key: "_id", Value: 1}}).SetBatchSize(int32(limit)).
-			SetProjection(bson.M{"authorAccountId": 1, "imageAssetKey": 1}),
-	)
-	if err != nil {
+	var rows []struct {
+		AuthorAccountID string `store:"authorAccountId"`
+		ImageAssetKey   string `store:"imageAssetKey"`
+	}
+	if err := r.Store.Collection(colWatermarkTemplates).Find(ctx, datastore.Gt("imageAssetKey", ""), datastore.FindOptions{
+		Sort:       []datastore.SortField{datastore.Asc("_id")},
+		Projection: []string{"authorAccountId", "imageAssetKey"},
+	}, &rows); err != nil {
 		return err
 	}
-	defer func() {
-		// Cursor close failure after scanning watermarks does not invalidate emitted entries.
-		_ = cur.Close(ctx)
-	}()
-	for cur.Next(ctx) {
-		var row struct {
-			AuthorAccountID string `bson:"authorAccountId"`
-			ImageAssetKey   string `bson:"imageAssetKey"`
-		}
-		if err := cur.Decode(&row); err != nil {
-			return err
-		}
+	for _, row := range rows {
 		if row.AuthorAccountID == "" || row.ImageAssetKey == "" {
 			continue
 		}
@@ -165,35 +130,24 @@ func (r AssetReader) scanWatermarks(ctx context.Context, limit int, emit func(me
 			return err
 		}
 	}
-	return cur.Err()
+	return nil
 }
 
-func (r AssetReader) scanDMCAAttachments(ctx context.Context, limit int, emit func(media.Use) error) error {
-	db := docconn.Database(r.Database)
-	if db == nil {
+func (r AssetReader) scanDMCAAttachments(ctx context.Context, emit func(media.Use) error) error {
+	if r.Store == nil {
 		return nil
 	}
-	cur, err := db.Collection(colDMCAClaims).Find(
-		ctx,
-		bson.M{},
-		options.Find().SetSort(bson.D{{Key: "_id", Value: 1}}).SetBatchSize(int32(limit)).
-			SetProjection(bson.M{"claimId": 1, "attachmentKeys": 1}),
-	)
-	if err != nil {
+	var rows []struct {
+		ClaimID        string   `store:"claimId"`
+		AttachmentKeys []string `store:"attachmentKeys"`
+	}
+	if err := r.Store.Collection(colDMCAClaims).Find(ctx, datastore.All(), datastore.FindOptions{
+		Sort:       []datastore.SortField{datastore.Asc("_id")},
+		Projection: []string{"claimId", "attachmentKeys"},
+	}, &rows); err != nil {
 		return err
 	}
-	defer func() {
-		// Cursor close failure after scanning DMCA attachments does not invalidate emitted entries.
-		_ = cur.Close(ctx)
-	}()
-	for cur.Next(ctx) {
-		var row struct {
-			ClaimID        string   `bson:"claimId"`
-			AttachmentKeys []string `bson:"attachmentKeys"`
-		}
-		if err := cur.Decode(&row); err != nil {
-			return err
-		}
+	for _, row := range rows {
 		if row.ClaimID == "" {
 			continue
 		}
@@ -207,35 +161,24 @@ func (r AssetReader) scanDMCAAttachments(ctx context.Context, limit int, emit fu
 			}
 		}
 	}
-	return cur.Err()
+	return nil
 }
 
-func (r AssetReader) scanReportExports(ctx context.Context, limit int, emit func(media.Use) error) error {
-	db := docconn.Database(r.Database)
-	if db == nil {
+func (r AssetReader) scanReportExports(ctx context.Context, emit func(media.Use) error) error {
+	if r.Store == nil {
 		return nil
 	}
-	cur, err := db.Collection(colReportExports).Find(
-		ctx,
-		bson.M{"objectKey": bson.M{"$ne": ""}},
-		options.Find().SetSort(bson.D{{Key: "_id", Value: 1}}).SetBatchSize(int32(limit)).
-			SetProjection(bson.M{"exportId": 1, "objectKey": 1}),
-	)
-	if err != nil {
+	var rows []struct {
+		ExportID  string `store:"exportId"`
+		ObjectKey string `store:"objectKey"`
+	}
+	if err := r.Store.Collection(colReportExports).Find(ctx, datastore.Gt("objectKey", ""), datastore.FindOptions{
+		Sort:       []datastore.SortField{datastore.Asc("_id")},
+		Projection: []string{"exportId", "objectKey"},
+	}, &rows); err != nil {
 		return err
 	}
-	defer func() {
-		// Cursor close failure after scanning report exports does not invalidate emitted entries.
-		_ = cur.Close(ctx)
-	}()
-	for cur.Next(ctx) {
-		var row struct {
-			ExportID  string `bson:"exportId"`
-			ObjectKey string `bson:"objectKey"`
-		}
-		if err := cur.Decode(&row); err != nil {
-			return err
-		}
+	for _, row := range rows {
 		if row.ExportID == "" || row.ObjectKey == "" {
 			continue
 		}
@@ -247,5 +190,5 @@ func (r AssetReader) scanReportExports(ctx context.Context, limit int, emit func
 			return err
 		}
 	}
-	return cur.Err()
+	return nil
 }

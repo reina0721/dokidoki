@@ -5,20 +5,15 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/circles/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/circles/internal/config"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 // AssetReferences structurally matches assets.references@1 without cross-leaf Go imports.
@@ -28,31 +23,33 @@ type AssetReferences interface {
 	Detach(ctx context.Context, owner, purpose, entity, slot string) error
 }
 
-// CircleStore implements api.Store over the ten MongoDB collections owned by domains.circles.
+// CircleStore implements api.Store over the ten datastore collections owned by domains.circles.
 type CircleStore struct {
-	DB         docconn.Connection
-	Tx         transaction.Transactor
+	Store      datastore.Store
 	Clock      clock.Source
 	Random     io.Reader
 	References AssetReferences
 }
 
-func (s *CircleStore) database() (*mongo.Database, error) {
-	if s == nil || s.DB == nil {
-		return nil, errors.New("circles database unavailable")
+func (s *CircleStore) ds() (datastore.Store, error) {
+	if s == nil || s.Store == nil {
+		return nil, errors.New("circles datastore unavailable")
 	}
-	db := docconn.Database(s.DB)
-	if db == nil {
-		return nil, errors.New("circles database unavailable")
-	}
-	return db, nil
+	return s.Store, nil
 }
 
 func (s *CircleStore) withTx(ctx context.Context, fn func(context.Context) error) error {
-	if s.Tx != nil {
-		return s.Tx.Within(ctx, fn)
+	if s != nil && s.Store != nil {
+		return s.Store.WithinTx(ctx, fn)
 	}
 	return fn(ctx)
+}
+
+func (s *CircleStore) detachTx(ctx context.Context) context.Context {
+	if s != nil && s.Store != nil {
+		return s.Store.DetachTx(ctx)
+	}
+	return ctx
 }
 
 func (s *CircleStore) nowMillis(explicit int64) int64 {
@@ -88,25 +85,26 @@ func (s *CircleStore) syncCircleAssets(ctx context.Context, owner, circleID, old
 	if s.References == nil {
 		return nil
 	}
+	extCtx := s.detachTx(ctx)
 	entity := "circle/" + circleID
 	if newIcon != oldIcon {
 		if newIcon != "" {
-			if err := s.References.Attach(ctx, owner, api.PurposeCircleIcon, entity, "icon", newIcon); err != nil {
+			if err := s.References.Attach(extCtx, owner, api.PurposeCircleIcon, entity, "icon", newIcon); err != nil {
 				return mapAssetRefError(err)
 			}
 		} else if oldIcon != "" {
-			if err := s.References.Detach(ctx, owner, api.PurposeCircleIcon, entity, "icon"); err != nil {
+			if err := s.References.Detach(extCtx, owner, api.PurposeCircleIcon, entity, "icon"); err != nil {
 				return mapAssetRefError(err)
 			}
 		}
 	}
 	if newBanner != oldBanner {
 		if newBanner != "" {
-			if err := s.References.Attach(ctx, owner, api.PurposeCircleBanner, entity, "banner", newBanner); err != nil {
+			if err := s.References.Attach(extCtx, owner, api.PurposeCircleBanner, entity, "banner", newBanner); err != nil {
 				return mapAssetRefError(err)
 			}
 		} else if oldBanner != "" {
-			if err := s.References.Detach(ctx, owner, api.PurposeCircleBanner, entity, "banner"); err != nil {
+			if err := s.References.Detach(extCtx, owner, api.PurposeCircleBanner, entity, "banner"); err != nil {
 				return mapAssetRefError(err)
 			}
 		}
@@ -118,30 +116,31 @@ func (s *CircleStore) syncPostAssets(ctx context.Context, owner, postID string, 
 	if s.References == nil {
 		return nil
 	}
+	extCtx := s.detachTx(ctx)
 	entity := "circle-post/" + postID
 	for i, key := range newKeys {
 		if key == "" {
 			continue
 		}
-		if err := s.References.Attach(ctx, owner, api.PurposeCirclePostImage, entity, "media/"+strconv.Itoa(i), key); err != nil {
+		if err := s.References.Attach(extCtx, owner, api.PurposeCirclePostImage, entity, "media/"+strconv.Itoa(i), key); err != nil {
 			return mapAssetRefError(err)
 		}
 	}
 	for i := len(newKeys); i < len(oldKeys); i++ {
-		if err := s.References.Detach(ctx, owner, api.PurposeCirclePostImage, entity, "media/"+strconv.Itoa(i)); err != nil {
+		if err := s.References.Detach(extCtx, owner, api.PurposeCirclePostImage, entity, "media/"+strconv.Itoa(i)); err != nil {
 			return mapAssetRefError(err)
 		}
 	}
 	return nil
 }
 
-func (s *CircleStore) appendModLog(ctx context.Context, db *mongo.Database, in api.ModLogInput) error {
+func (s *CircleStore) appendModLog(ctx context.Context, ds datastore.Store, in api.ModLogInput) error {
 	now := s.nowMillis(in.Now)
 	logID, err := s.newUUID(now)
 	if err != nil {
 		return err
 	}
-	_, err = db.Collection(circleModLogsCollection).InsertOne(ctx, modLogDoc{
+	return ds.Collection(circleModLogsCollection).InsertOne(ctx, modLogDoc{
 		LogID:          logID,
 		CircleID:       in.CircleID,
 		ActorAccountID: in.ActorAccountID,
@@ -154,12 +153,11 @@ func (s *CircleStore) appendModLog(ctx context.Context, db *mongo.Database, in a
 		Detail:         in.Detail,
 		CreatedAt:      now,
 	})
-	return err
 }
 
 // CreateCircle inserts a circle and its founding owner membership atomically.
 func (s *CircleStore) CreateCircle(ctx context.Context, in api.CreateCircleInput) (api.Circle, api.Member, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.Circle{}, api.Member{}, err
 	}
@@ -208,10 +206,10 @@ func (s *CircleStore) CreateCircle(ctx context.Context, in api.CreateCircleInput
 
 	err = s.withTx(ctx, func(txCtx context.Context) error {
 		if in.MaxCirclesPerUser > 0 {
-			ownedCount, countErr := db.Collection(circlesCollection).CountDocuments(txCtx, bson.M{
-				"ownerAccountId": in.OwnerAccountID,
-				"status":         bson.M{"$in": []string{api.CircleStatusPending, api.CircleStatusActive}},
-			})
+			ownedCount, countErr := ds.Collection(circlesCollection).Count(txCtx, datastore.And(
+				datastore.Eq("ownerAccountId", in.OwnerAccountID),
+				datastore.In("status", []string{api.CircleStatusPending, api.CircleStatusActive}),
+			))
 			if countErr != nil {
 				return countErr
 			}
@@ -219,18 +217,27 @@ func (s *CircleStore) CreateCircle(ctx context.Context, in api.CreateCircleInput
 				return api.ErrCircleLimitReached
 			}
 		}
-		if _, insErr := db.Collection(circlesCollection).InsertOne(txCtx, toCircleDoc(circle)); insErr != nil {
-			if mongo.IsDuplicateKeyError(insErr) {
+		if insErr := ds.Collection(circlesCollection).InsertOne(txCtx, toCircleDoc(circle)); insErr != nil {
+			if errors.Is(insErr, datastore.ErrDuplicateKey) {
 				return api.ErrCircleSlugTaken
 			}
 			return insErr
 		}
-		if _, memErr := db.Collection(circleMembersCollection).InsertOne(txCtx, toMemberDoc(ownerMember)); memErr != nil {
-			return memErr
-		}
-		return s.syncCircleAssets(txCtx, in.OwnerAccountID, circleID, "", in.Icon, "", in.Banner)
+		return ds.Collection(circleMembersCollection).InsertOne(txCtx, toMemberDoc(ownerMember))
 	})
 	if err != nil {
+		return api.Circle{}, api.Member{}, err
+	}
+	if err := s.syncCircleAssets(ctx, in.OwnerAccountID, circleID, "", in.Icon, "", in.Banner); err != nil {
+		cleanupCtx := s.detachTx(context.WithoutCancel(ctx))
+		_ = s.withTx(cleanupCtx, func(txCtx context.Context) error {
+			_, _ = ds.Collection(circleMembersCollection).DeleteOne(txCtx, datastore.And(
+				datastore.Eq("circleId", circleID),
+				datastore.Eq("accountId", in.OwnerAccountID),
+			))
+			_, _ = ds.Collection(circlesCollection).DeleteOne(txCtx, datastore.Eq("circleId", circleID))
+			return nil
+		})
 		return api.Circle{}, api.Member{}, err
 	}
 	return circle, ownerMember, nil
@@ -238,18 +245,16 @@ func (s *CircleStore) CreateCircle(ctx context.Context, in api.CreateCircleInput
 
 // GetCircle retrieves a circle by circleId or slug.
 func (s *CircleStore) GetCircle(ctx context.Context, circleID string) (api.Circle, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.Circle{}, err
 	}
 	var doc circleDoc
-	err = db.Collection(circlesCollection).FindOne(ctx, bson.M{
-		"$or": []bson.M{
-			{"circleId": circleID},
-			{"slug": circleID},
-		},
-	}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(circlesCollection).FindOne(ctx, datastore.Or(
+		datastore.Eq("circleId", circleID),
+		datastore.Eq("slug", circleID),
+	), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.Circle{}, api.ErrCircleNotFound
 	}
 	if err != nil {
@@ -260,209 +265,192 @@ func (s *CircleStore) GetCircle(ctx context.Context, circleID string) (api.Circl
 
 // BatchGetCircles fetches multiple circles by circleId.
 func (s *CircleStore) BatchGetCircles(ctx context.Context, circleIDs []string) (map[string]api.Circle, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, err
 	}
 	if len(circleIDs) == 0 {
 		return map[string]api.Circle{}, nil
 	}
-	cursor, err := db.Collection(circlesCollection).Find(ctx, bson.M{"circleId": bson.M{"$in": circleIDs}})
-	if err != nil {
+	var docs []circleDoc
+	if err := ds.Collection(circlesCollection).Find(ctx, datastore.In("circleId", circleIDs), datastore.FindOptions{}, &docs); err != nil {
 		return nil, err
 	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate decoded circle records.
-		_ = cursor.Close(ctx)
-	}()
-	out := make(map[string]api.Circle, len(circleIDs))
-	for cursor.Next(ctx) {
-		var doc circleDoc
-		if err := cursor.Decode(&doc); err != nil {
-			return nil, err
-		}
+	out := make(map[string]api.Circle, len(docs))
+	for _, doc := range docs {
 		c := fromCircleDoc(doc)
 		out[c.CircleID] = c
 	}
-	return out, cursor.Err()
+	return out, nil
 }
 
 // ListCircles returns paginated active public (non-invite_private) circles for directory browsing.
 func (s *CircleStore) ListCircles(ctx context.Context, q api.ListCirclesQuery) ([]api.Circle, int64, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, 0, err
 	}
 	page, pageSize := normalizePage(q.Page, q.PageSize)
-	filter := bson.M{
-		"status":   api.CircleStatusActive,
-		"joinMode": bson.M{"$ne": api.JoinModeInvitePrivate},
+	clauses := []datastore.Filter{
+		datastore.Eq("status", api.CircleStatusActive),
+		datastore.Ne("joinMode", api.JoinModeInvitePrivate),
 	}
 	if q.Category != "" {
-		filter["category"] = q.Category
+		clauses = append(clauses, datastore.Eq("category", q.Category))
 	}
 	if q.Query != "" {
-		rx := bson.M{"$regex": regexp.QuoteMeta(q.Query), "$options": "i"}
-		filter["$or"] = []bson.M{
-			{"name": rx},
-			{"description": rx},
-			{"slug": rx},
-		}
+		clauses = append(clauses, datastore.Or(
+			datastore.Contains("name", q.Query, true),
+			datastore.Contains("description", q.Query, true),
+			datastore.Contains("slug", q.Query, true),
+		))
 	}
+	filter := datastore.And(clauses...)
 
-	sortSpec := bson.D{{Key: "memberCount", Value: -1}, {Key: "createdAt", Value: -1}, {Key: "circleId", Value: -1}}
+	sortSpec := []datastore.SortField{
+		datastore.Desc("memberCount"),
+		datastore.Desc("createdAt"),
+		datastore.Desc("circleId"),
+	}
 	if q.Sort == api.CircleSortLatest {
-		sortSpec = bson.D{{Key: "createdAt", Value: -1}, {Key: "circleId", Value: -1}}
-	}
-
-	col := db.Collection(circlesCollection)
-	total, err := col.CountDocuments(ctx, filter)
-	if err != nil {
-		return nil, 0, err
-	}
-	cursor, err := col.Find(ctx, filter, options.Find().
-		SetSort(sortSpec).
-		SetSkip(int64((page-1)*pageSize)).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate decoded directory rows.
-		_ = cursor.Close(ctx)
-	}()
-
-	rows := make([]api.Circle, 0, pageSize)
-	for cursor.Next(ctx) {
-		var doc circleDoc
-		if err := cursor.Decode(&doc); err != nil {
-			return nil, 0, err
+		sortSpec = []datastore.SortField{
+			datastore.Desc("createdAt"),
+			datastore.Desc("circleId"),
 		}
+	}
+
+	col := ds.Collection(circlesCollection)
+	total, err := col.Count(ctx, filter)
+	if err != nil {
+		return nil, 0, err
+	}
+	var docs []circleDoc
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  sortSpec,
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
+		return nil, 0, err
+	}
+
+	rows := make([]api.Circle, 0, len(docs))
+	for _, doc := range docs {
 		rows = append(rows, fromCircleDoc(doc))
 	}
-	return rows, total, cursor.Err()
+	return rows, total, nil
 }
 
 // UpdateCircle updates mutable profile, rules, and admission settings for a circle.
 func (s *CircleStore) UpdateCircle(ctx context.Context, in api.UpdateCircleInput) (api.Circle, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.Circle{}, err
 	}
 	now := s.nowMillis(in.Now)
-	var updated api.Circle
-	err = s.withTx(ctx, func(txCtx context.Context) error {
-		var cur circleDoc
-		if err := db.Collection(circlesCollection).FindOne(txCtx, bson.M{"circleId": in.CircleID}).Decode(&cur); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
-				return api.ErrCircleNotFound
-			}
-			return err
+
+	var cur circleDoc
+	if err := ds.Collection(circlesCollection).FindOne(ctx, datastore.Eq("circleId", in.CircleID), datastore.FindOneOptions{}, &cur); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
+			return api.Circle{}, api.ErrCircleNotFound
 		}
-		set := bson.M{"updatedAt": now}
-		newIcon := cur.Icon
-		newBanner := cur.Banner
-		if in.Name != nil {
-			set["name"] = *in.Name
-			cur.Name = *in.Name
-		}
-		if in.Description != nil {
-			set["description"] = *in.Description
-			cur.Description = *in.Description
-		}
-		if in.Category != nil {
-			set["category"] = *in.Category
-			cur.Category = *in.Category
-		}
-		if in.Icon != nil {
-			set["icon"] = *in.Icon
-			newIcon = *in.Icon
-		}
-		if in.Banner != nil {
-			set["banner"] = *in.Banner
-			newBanner = *in.Banner
-		}
-		if in.Rules != nil {
-			set["rules"] = *in.Rules
-			cur.Rules = *in.Rules
-		}
-		if in.JoinMode != nil {
-			set["joinMode"] = *in.JoinMode
-			cur.JoinMode = *in.JoinMode
-		}
-		if in.QuizQuestionsSet {
-			qDocs := toQuizQuestionDocs(in.QuizQuestions)
-			set["quizQuestions"] = qDocs
-			cur.QuizQuestions = qDocs
-		}
-		if in.QuizPassScore != nil {
-			set["quizPassScore"] = *in.QuizPassScore
-			cur.QuizPassScore = *in.QuizPassScore
-		}
-		if in.ApplicationPrompt != nil {
-			set["applicationPrompt"] = *in.ApplicationPrompt
-			cur.ApplicationPrompt = *in.ApplicationPrompt
-		}
-		if err := s.syncCircleAssets(txCtx, in.ActorAccountID, cur.CircleID, cur.Icon, newIcon, cur.Banner, newBanner); err != nil {
-			return err
-		}
-		cur.Icon = newIcon
-		cur.Banner = newBanner
-		cur.UpdatedAt = now
-		if _, err := db.Collection(circlesCollection).UpdateOne(txCtx, bson.M{"circleId": in.CircleID}, bson.M{"$set": set}); err != nil {
-			return err
-		}
-		updated = fromCircleDoc(cur)
-		return nil
-	})
-	return updated, err
+		return api.Circle{}, err
+	}
+
+	mut := datastore.NewMutation().Set("updatedAt", now)
+	newIcon := cur.Icon
+	newBanner := cur.Banner
+	if in.Name != nil {
+		mut = mut.Set("name", *in.Name)
+		cur.Name = *in.Name
+	}
+	if in.Description != nil {
+		mut = mut.Set("description", *in.Description)
+		cur.Description = *in.Description
+	}
+	if in.Category != nil {
+		mut = mut.Set("category", *in.Category)
+		cur.Category = *in.Category
+	}
+	if in.Icon != nil {
+		mut = mut.Set("icon", *in.Icon)
+		newIcon = *in.Icon
+	}
+	if in.Banner != nil {
+		mut = mut.Set("banner", *in.Banner)
+		newBanner = *in.Banner
+	}
+	if in.Rules != nil {
+		mut = mut.Set("rules", *in.Rules)
+		cur.Rules = *in.Rules
+	}
+	if in.JoinMode != nil {
+		mut = mut.Set("joinMode", *in.JoinMode)
+		cur.JoinMode = *in.JoinMode
+	}
+	if in.QuizQuestionsSet {
+		qDocs := toQuizQuestionDocs(in.QuizQuestions)
+		mut = mut.Set("quizQuestions", qDocs)
+		cur.QuizQuestions = qDocs
+	}
+	if in.QuizPassScore != nil {
+		mut = mut.Set("quizPassScore", *in.QuizPassScore)
+		cur.QuizPassScore = *in.QuizPassScore
+	}
+	if in.ApplicationPrompt != nil {
+		mut = mut.Set("applicationPrompt", *in.ApplicationPrompt)
+		cur.ApplicationPrompt = *in.ApplicationPrompt
+	}
+
+	if err := s.syncCircleAssets(ctx, in.ActorAccountID, cur.CircleID, cur.Icon, newIcon, cur.Banner, newBanner); err != nil {
+		return api.Circle{}, err
+	}
+	cur.Icon = newIcon
+	cur.Banner = newBanner
+	cur.UpdatedAt = now
+	if _, err := ds.Collection(circlesCollection).UpdateOne(ctx, datastore.Eq("circleId", in.CircleID), mut, false); err != nil {
+		return api.Circle{}, err
+	}
+	return fromCircleDoc(cur), nil
 }
 
 // ListPendingCircles returns circles awaiting site administrator review.
 func (s *CircleStore) ListPendingCircles(ctx context.Context, page, pageSize int) ([]api.Circle, int64, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, 0, err
 	}
 	page, pageSize = normalizePage(page, pageSize)
-	filter := bson.M{"status": api.CircleStatusPending}
-	col := db.Collection(circlesCollection)
-	total, err := col.CountDocuments(ctx, filter)
+	filter := datastore.Eq("status", api.CircleStatusPending)
+	col := ds.Collection(circlesCollection)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
-	cursor, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "createdAt", Value: 1}, {Key: "circleId", Value: 1}}).
-		SetSkip(int64((page-1)*pageSize)).
-		SetLimit(int64(pageSize)))
-	if err != nil {
+	var docs []circleDoc
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Asc("createdAt"), datastore.Asc("circleId")},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate decoded pending circles.
-		_ = cursor.Close(ctx)
-	}()
-	rows := make([]api.Circle, 0, pageSize)
-	for cursor.Next(ctx) {
-		var doc circleDoc
-		if err := cursor.Decode(&doc); err != nil {
-			return nil, 0, err
-		}
+	rows := make([]api.Circle, 0, len(docs))
+	for _, doc := range docs {
 		rows = append(rows, fromCircleDoc(doc))
 	}
-	return rows, total, cursor.Err()
+	return rows, total, nil
 }
 
 // ApproveCircle activates a pending or rejected circle.
 func (s *CircleStore) ApproveCircle(ctx context.Context, circleID string, now int64) (api.Circle, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.Circle{}, err
 	}
 	ts := s.nowMillis(now)
 	var cur circleDoc
-	err = db.Collection(circlesCollection).FindOne(ctx, bson.M{"circleId": circleID}).Decode(&cur)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(circlesCollection).FindOne(ctx, datastore.Eq("circleId", circleID), datastore.FindOneOptions{}, &cur)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.Circle{}, api.ErrCircleNotFound
 	}
 	if err != nil {
@@ -471,14 +459,21 @@ func (s *CircleStore) ApproveCircle(ctx context.Context, circleID string, now in
 	if cur.Status == api.CircleStatusActive {
 		return api.Circle{}, api.ErrAlreadyReviewed
 	}
-	res, err := db.Collection(circlesCollection).UpdateOne(ctx,
-		bson.M{"circleId": circleID, "status": bson.M{"$in": []string{api.CircleStatusPending, api.CircleStatusRejected}}},
-		bson.M{"$set": bson.M{"status": api.CircleStatusActive, "rejectReason": "", "updatedAt": ts}},
+	res, err := ds.Collection(circlesCollection).UpdateOne(ctx,
+		datastore.And(
+			datastore.Eq("circleId", circleID),
+			datastore.In("status", []string{api.CircleStatusPending, api.CircleStatusRejected}),
+		),
+		datastore.NewMutation().
+			Set("status", api.CircleStatusActive).
+			Set("rejectReason", "").
+			Set("updatedAt", ts),
+		false,
 	)
 	if err != nil {
 		return api.Circle{}, err
 	}
-	if res.MatchedCount == 0 {
+	if res.Matched == 0 {
 		return api.Circle{}, api.ErrAlreadyReviewed
 	}
 	cur.Status = api.CircleStatusActive
@@ -489,14 +484,14 @@ func (s *CircleStore) ApproveCircle(ctx context.Context, circleID string, now in
 
 // RejectCircle rejects a pending circle with an optional reason.
 func (s *CircleStore) RejectCircle(ctx context.Context, circleID, reason string, now int64) (api.Circle, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.Circle{}, err
 	}
 	ts := s.nowMillis(now)
 	var cur circleDoc
-	err = db.Collection(circlesCollection).FindOne(ctx, bson.M{"circleId": circleID}).Decode(&cur)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(circlesCollection).FindOne(ctx, datastore.Eq("circleId", circleID), datastore.FindOneOptions{}, &cur)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.Circle{}, api.ErrCircleNotFound
 	}
 	if err != nil {
@@ -505,14 +500,21 @@ func (s *CircleStore) RejectCircle(ctx context.Context, circleID, reason string,
 	if cur.Status != api.CircleStatusPending {
 		return api.Circle{}, api.ErrAlreadyReviewed
 	}
-	res, err := db.Collection(circlesCollection).UpdateOne(ctx,
-		bson.M{"circleId": circleID, "status": api.CircleStatusPending},
-		bson.M{"$set": bson.M{"status": api.CircleStatusRejected, "rejectReason": reason, "updatedAt": ts}},
+	res, err := ds.Collection(circlesCollection).UpdateOne(ctx,
+		datastore.And(
+			datastore.Eq("circleId", circleID),
+			datastore.Eq("status", api.CircleStatusPending),
+		),
+		datastore.NewMutation().
+			Set("status", api.CircleStatusRejected).
+			Set("rejectReason", reason).
+			Set("updatedAt", ts),
+		false,
 	)
 	if err != nil {
 		return api.Circle{}, err
 	}
-	if res.MatchedCount == 0 {
+	if res.Matched == 0 {
 		return api.Circle{}, api.ErrAlreadyReviewed
 	}
 	cur.Status = api.CircleStatusRejected
@@ -523,13 +525,16 @@ func (s *CircleStore) RejectCircle(ctx context.Context, circleID, reason string,
 
 // GetMember returns one account's membership in circleID.
 func (s *CircleStore) GetMember(ctx context.Context, circleID, accountID string) (api.Member, bool, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.Member{}, false, err
 	}
 	var doc memberDoc
-	err = db.Collection(circleMembersCollection).FindOne(ctx, bson.M{"circleId": circleID, "accountId": accountID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(circleMembersCollection).FindOne(ctx, datastore.And(
+		datastore.Eq("circleId", circleID),
+		datastore.Eq("accountId", accountID),
+	), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.Member{}, false, nil
 	}
 	if err != nil {
@@ -540,13 +545,16 @@ func (s *CircleStore) GetMember(ctx context.Context, circleID, accountID string)
 
 // GetMemberByUID returns one UID's membership in circleID.
 func (s *CircleStore) GetMemberByUID(ctx context.Context, circleID string, uid int64) (api.Member, bool, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.Member{}, false, err
 	}
 	var doc memberDoc
-	err = db.Collection(circleMembersCollection).FindOne(ctx, bson.M{"circleId": circleID, "uid": uid}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(circleMembersCollection).FindOne(ctx, datastore.And(
+		datastore.Eq("circleId", circleID),
+		datastore.Eq("uid", uid),
+	), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.Member{}, false, nil
 	}
 	if err != nil {
@@ -557,42 +565,32 @@ func (s *CircleStore) GetMemberByUID(ctx context.Context, circleID string, uid i
 
 // ListMyCircles returns paginated circles joined by accountID.
 func (s *CircleStore) ListMyCircles(ctx context.Context, accountID string, page, pageSize int) ([]api.MyCircleItem, int64, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, 0, err
 	}
 	page, pageSize = normalizePage(page, pageSize)
-	col := db.Collection(circleMembersCollection)
-	filter := bson.M{"accountId": accountID}
-	total, err := col.CountDocuments(ctx, filter)
+	col := ds.Collection(circleMembersCollection)
+	filter := datastore.Eq("accountId", accountID)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
-	cursor, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "joinedAt", Value: -1}}).
-		SetSkip(int64((page-1)*pageSize)).
-		SetLimit(int64(pageSize)))
-	if err != nil {
+	var docs []memberDoc
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("joinedAt")},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate decoded membership rows.
-		_ = cursor.Close(ctx)
-	}()
 
-	var members []api.Member
-	circleIDs := make([]string, 0, pageSize)
-	for cursor.Next(ctx) {
-		var doc memberDoc
-		if err := cursor.Decode(&doc); err != nil {
-			return nil, 0, err
-		}
+	members := make([]api.Member, 0, len(docs))
+	circleIDs := make([]string, 0, len(docs))
+	for _, doc := range docs {
 		m := fromMemberDoc(doc)
 		members = append(members, m)
 		circleIDs = append(circleIDs, m.CircleID)
-	}
-	if err := cursor.Err(); err != nil {
-		return nil, 0, err
 	}
 	circlesMap, err := s.BatchGetCircles(ctx, circleIDs)
 	if err != nil {
@@ -611,7 +609,7 @@ func (s *CircleStore) ListMyCircles(ctx context.Context, accountID string, page,
 
 // JoinDirect adds a user directly to an active circle (used by open and quiz join modes).
 func (s *CircleStore) JoinDirect(ctx context.Context, circleID, accountID string, uid int64, ladder []api.RankTier, now int64) (api.Member, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.Member{}, err
 	}
@@ -629,15 +627,16 @@ func (s *CircleStore) JoinDirect(ctx context.Context, circleID, accountID string
 		UpdatedAt: ts,
 	}
 	err = s.withTx(ctx, func(txCtx context.Context) error {
-		if _, err := db.Collection(circleMembersCollection).InsertOne(txCtx, toMemberDoc(member)); err != nil {
-			if mongo.IsDuplicateKeyError(err) {
+		if err := ds.Collection(circleMembersCollection).InsertOne(txCtx, toMemberDoc(member)); err != nil {
+			if errors.Is(err, datastore.ErrDuplicateKey) {
 				return api.ErrAlreadyMember
 			}
 			return err
 		}
-		_, err := db.Collection(circlesCollection).UpdateOne(txCtx,
-			bson.M{"circleId": circleID},
-			bson.M{"$inc": bson.M{"memberCount": 1}, "$set": bson.M{"updatedAt": ts}},
+		_, err := ds.Collection(circlesCollection).UpdateOne(txCtx,
+			datastore.Eq("circleId", circleID),
+			datastore.NewMutation().Inc("memberCount", int64(1)).Set("updatedAt", ts),
+			false,
 		)
 		return err
 	})
@@ -646,7 +645,7 @@ func (s *CircleStore) JoinDirect(ctx context.Context, circleID, accountID string
 
 // RedeemInviteAndJoin atomically consumes an invite use and inserts membership.
 func (s *CircleStore) RedeemInviteAndJoin(ctx context.Context, circleID, code, accountID string, uid int64, ladder []api.RankTier, now int64) (api.Member, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.Member{}, err
 	}
@@ -664,34 +663,37 @@ func (s *CircleStore) RedeemInviteAndJoin(ctx context.Context, circleID, code, a
 		UpdatedAt: ts,
 	}
 	err = s.withTx(ctx, func(txCtx context.Context) error {
-		filter := bson.M{
-			"circleId": circleID,
-			"code":     code,
-			"revoked":  false,
-			"$and": []bson.M{
-				{"$or": []bson.M{{"expiresAt": int64(0)}, {"expiresAt": bson.M{"$gt": ts}}}},
-				{"$or": []bson.M{
-					{"maxUses": 0},
-					{"$expr": bson.M{"$lt": []string{"$usedCount", "$maxUses"}}},
-				}},
-			},
-		}
-		res, updErr := db.Collection(circleInvitesCollection).UpdateOne(txCtx, filter, bson.M{"$inc": bson.M{"usedCount": 1}})
+		filter := datastore.And(
+			datastore.Eq("circleId", circleID),
+			datastore.Eq("code", code),
+			datastore.Eq("revoked", false),
+			datastore.Or(
+				datastore.Exists("expiresAt", false),
+				datastore.Eq("expiresAt", int64(0)),
+				datastore.Gt("expiresAt", ts),
+			),
+			datastore.Or(
+				datastore.Eq("maxUses", int64(0)),
+				datastore.FieldCmp("usedCount", datastore.OpLt, "maxUses"),
+			),
+		)
+		res, updErr := ds.Collection(circleInvitesCollection).UpdateOne(txCtx, filter, datastore.NewMutation().Inc("usedCount", int64(1)), false)
 		if updErr != nil {
 			return updErr
 		}
-		if res.MatchedCount == 0 {
+		if res.Matched == 0 {
 			return api.ErrInvalidInvite
 		}
-		if _, insErr := db.Collection(circleMembersCollection).InsertOne(txCtx, toMemberDoc(member)); insErr != nil {
-			if mongo.IsDuplicateKeyError(insErr) {
+		if insErr := ds.Collection(circleMembersCollection).InsertOne(txCtx, toMemberDoc(member)); insErr != nil {
+			if errors.Is(insErr, datastore.ErrDuplicateKey) {
 				return api.ErrAlreadyMember
 			}
 			return insErr
 		}
-		_, updCircleErr := db.Collection(circlesCollection).UpdateOne(txCtx,
-			bson.M{"circleId": circleID},
-			bson.M{"$inc": bson.M{"memberCount": 1}, "$set": bson.M{"updatedAt": ts}},
+		_, updCircleErr := ds.Collection(circlesCollection).UpdateOne(txCtx,
+			datastore.Eq("circleId", circleID),
+			datastore.NewMutation().Inc("memberCount", int64(1)).Set("updatedAt", ts),
+			false,
 		)
 		return updCircleErr
 	})
@@ -700,15 +702,19 @@ func (s *CircleStore) RedeemInviteAndJoin(ctx context.Context, circleID, code, a
 
 // LeaveCircle removes a non-owner member and decrements memberCount.
 func (s *CircleStore) LeaveCircle(ctx context.Context, circleID, accountID string, now int64) error {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return err
 	}
 	ts := s.nowMillis(now)
 	return s.withTx(ctx, func(txCtx context.Context) error {
+		memberFilter := datastore.And(
+			datastore.Eq("circleId", circleID),
+			datastore.Eq("accountId", accountID),
+		)
 		var mem memberDoc
-		err := db.Collection(circleMembersCollection).FindOne(txCtx, bson.M{"circleId": circleID, "accountId": accountID}).Decode(&mem)
-		if errors.Is(err, mongo.ErrNoDocuments) {
+		err := ds.Collection(circleMembersCollection).FindOne(txCtx, memberFilter, datastore.FindOneOptions{}, &mem)
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.ErrNotMember
 		}
 		if err != nil {
@@ -717,16 +723,20 @@ func (s *CircleStore) LeaveCircle(ctx context.Context, circleID, accountID strin
 		if mem.Role == api.RoleOwner {
 			return api.ErrOwnerCannotLeave
 		}
-		res, err := db.Collection(circleMembersCollection).DeleteOne(txCtx, bson.M{"circleId": circleID, "accountId": accountID})
+		deleted, err := ds.Collection(circleMembersCollection).DeleteOne(txCtx, memberFilter)
 		if err != nil {
 			return err
 		}
-		if res.DeletedCount == 0 {
+		if deleted == 0 {
 			return api.ErrNotMember
 		}
-		_, err = db.Collection(circlesCollection).UpdateOne(txCtx,
-			bson.M{"circleId": circleID, "memberCount": bson.M{"$gt": 0}},
-			bson.M{"$inc": bson.M{"memberCount": -1}, "$set": bson.M{"updatedAt": ts}},
+		_, err = ds.Collection(circlesCollection).UpdateOne(txCtx,
+			datastore.And(
+				datastore.Eq("circleId", circleID),
+				datastore.Gt("memberCount", int64(0)),
+			),
+			datastore.NewMutation().Inc("memberCount", int64(-1)).Set("updatedAt", ts),
+			false,
 		)
 		return err
 	})
@@ -734,7 +744,7 @@ func (s *CircleStore) LeaveCircle(ctx context.Context, circleID, accountID strin
 
 // CreateJoinRequest records a pending application for an application-mode circle.
 func (s *CircleStore) CreateJoinRequest(ctx context.Context, in api.CreateJoinRequestInput) (api.JoinRequest, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.JoinRequest{}, err
 	}
@@ -753,64 +763,57 @@ func (s *CircleStore) CreateJoinRequest(ctx context.Context, in api.CreateJoinRe
 		CreatedAt: ts,
 	}
 	err = s.withTx(ctx, func(txCtx context.Context) error {
-		existing, countErr := db.Collection(circleJoinRequestCollection).CountDocuments(txCtx, bson.M{
-			"circleId":  in.CircleID,
-			"accountId": in.AccountID,
-			"status":    api.JoinRequestPending,
-		})
+		existing, countErr := ds.Collection(circleJoinRequestCollection).Count(txCtx, datastore.And(
+			datastore.Eq("circleId", in.CircleID),
+			datastore.Eq("accountId", in.AccountID),
+			datastore.Eq("status", api.JoinRequestPending),
+		))
 		if countErr != nil {
 			return countErr
 		}
 		if existing > 0 {
 			return api.ErrJoinRequestPending
 		}
-		_, insErr := db.Collection(circleJoinRequestCollection).InsertOne(txCtx, doc)
-		return insErr
+		return ds.Collection(circleJoinRequestCollection).InsertOne(txCtx, doc)
 	})
 	return fromJoinRequestDoc(doc), err
 }
 
 // ListJoinRequests returns paginated join requests for circleID, optionally filtered by status.
 func (s *CircleStore) ListJoinRequests(ctx context.Context, circleID, status string, page, pageSize int) ([]api.JoinRequest, int64, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, 0, err
 	}
 	page, pageSize = normalizePage(page, pageSize)
-	filter := bson.M{"circleId": circleID}
+	clauses := []datastore.Filter{datastore.Eq("circleId", circleID)}
 	if status != "" && status != "all" {
-		filter["status"] = status
+		clauses = append(clauses, datastore.Eq("status", status))
 	}
-	col := db.Collection(circleJoinRequestCollection)
-	total, err := col.CountDocuments(ctx, filter)
+	filter := datastore.And(clauses...)
+	col := ds.Collection(circleJoinRequestCollection)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
-	cursor, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "requestId", Value: -1}}).
-		SetSkip(int64((page-1)*pageSize)).
-		SetLimit(int64(pageSize)))
-	if err != nil {
+	var docs []joinRequestDoc
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("requestId")},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate decoded join requests.
-		_ = cursor.Close(ctx)
-	}()
-	rows := make([]api.JoinRequest, 0, pageSize)
-	for cursor.Next(ctx) {
-		var doc joinRequestDoc
-		if err := cursor.Decode(&doc); err != nil {
-			return nil, 0, err
-		}
+	rows := make([]api.JoinRequest, 0, len(docs))
+	for _, doc := range docs {
 		rows = append(rows, fromJoinRequestDoc(doc))
 	}
-	return rows, total, cursor.Err()
+	return rows, total, nil
 }
 
 // ApproveJoinRequest marks a pending request approved, adds the applicant as a member, and logs the action.
 func (s *CircleStore) ApproveJoinRequest(ctx context.Context, circleID, requestID, reviewerAccountID string, reviewerUID int64, note string, ladder []api.RankTier, now int64) (api.JoinRequest, api.Member, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.JoinRequest{}, api.Member{}, err
 	}
@@ -819,8 +822,11 @@ func (s *CircleStore) ApproveJoinRequest(ctx context.Context, circleID, requestI
 	var outMem api.Member
 	err = s.withTx(ctx, func(txCtx context.Context) error {
 		var req joinRequestDoc
-		if err := db.Collection(circleJoinRequestCollection).FindOne(txCtx, bson.M{"circleId": circleID, "requestId": requestID}).Decode(&req); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := ds.Collection(circleJoinRequestCollection).FindOne(txCtx, datastore.And(
+			datastore.Eq("circleId", circleID),
+			datastore.Eq("requestId", requestID),
+		), datastore.FindOneOptions{}, &req); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrJoinRequestNotFound
 			}
 			return err
@@ -828,19 +834,23 @@ func (s *CircleStore) ApproveJoinRequest(ctx context.Context, circleID, requestI
 		if req.Status != api.JoinRequestPending {
 			return api.ErrJoinRequestReviewed
 		}
-		res, err := db.Collection(circleJoinRequestCollection).UpdateOne(txCtx,
-			bson.M{"circleId": circleID, "requestId": requestID, "status": api.JoinRequestPending},
-			bson.M{"$set": bson.M{
-				"status":            api.JoinRequestApproved,
-				"reviewNote":        note,
-				"reviewerAccountId": reviewerAccountID,
-				"reviewedAt":        ts,
-			}},
+		res, err := ds.Collection(circleJoinRequestCollection).UpdateOne(txCtx,
+			datastore.And(
+				datastore.Eq("circleId", circleID),
+				datastore.Eq("requestId", requestID),
+				datastore.Eq("status", api.JoinRequestPending),
+			),
+			datastore.NewMutation().
+				Set("status", api.JoinRequestApproved).
+				Set("reviewNote", note).
+				Set("reviewerAccountId", reviewerAccountID).
+				Set("reviewedAt", ts),
+			false,
 		)
 		if err != nil {
 			return err
 		}
-		if res.MatchedCount == 0 {
+		if res.Matched == 0 {
 			return api.ErrJoinRequestReviewed
 		}
 		req.Status = api.JoinRequestApproved
@@ -860,26 +870,30 @@ func (s *CircleStore) ApproveJoinRequest(ctx context.Context, circleID, requestI
 			JoinedAt:  ts,
 			UpdatedAt: ts,
 		}
-		_, insErr := db.Collection(circleMembersCollection).InsertOne(txCtx, toMemberDoc(mem))
+		insErr := ds.Collection(circleMembersCollection).InsertOne(txCtx, toMemberDoc(mem))
 		if insErr != nil {
-			if !mongo.IsDuplicateKeyError(insErr) {
+			if !errors.Is(insErr, datastore.ErrDuplicateKey) {
 				return insErr
 			}
 			var existing memberDoc
-			if err := db.Collection(circleMembersCollection).FindOne(txCtx, bson.M{"circleId": circleID, "accountId": req.AccountID}).Decode(&existing); err != nil {
+			if err := ds.Collection(circleMembersCollection).FindOne(txCtx, datastore.And(
+				datastore.Eq("circleId", circleID),
+				datastore.Eq("accountId", req.AccountID),
+			), datastore.FindOneOptions{}, &existing); err != nil {
 				return err
 			}
 			outMem = fromMemberDoc(existing)
 		} else {
 			outMem = mem
-			if _, err := db.Collection(circlesCollection).UpdateOne(txCtx,
-				bson.M{"circleId": circleID},
-				bson.M{"$inc": bson.M{"memberCount": 1}, "$set": bson.M{"updatedAt": ts}},
+			if _, err := ds.Collection(circlesCollection).UpdateOne(txCtx,
+				datastore.Eq("circleId", circleID),
+				datastore.NewMutation().Inc("memberCount", int64(1)).Set("updatedAt", ts),
+				false,
 			); err != nil {
 				return err
 			}
 		}
-		return s.appendModLog(txCtx, db, api.ModLogInput{
+		return s.appendModLog(txCtx, ds, api.ModLogInput{
 			CircleID:       circleID,
 			ActorAccountID: reviewerAccountID,
 			ActorUID:       reviewerUID,
@@ -896,7 +910,7 @@ func (s *CircleStore) ApproveJoinRequest(ctx context.Context, circleID, requestI
 
 // RejectJoinRequest marks a pending request rejected and logs the moderation action.
 func (s *CircleStore) RejectJoinRequest(ctx context.Context, circleID, requestID, reviewerAccountID string, reviewerUID int64, note string, now int64) (api.JoinRequest, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.JoinRequest{}, err
 	}
@@ -904,8 +918,11 @@ func (s *CircleStore) RejectJoinRequest(ctx context.Context, circleID, requestID
 	var outReq api.JoinRequest
 	err = s.withTx(ctx, func(txCtx context.Context) error {
 		var req joinRequestDoc
-		if err := db.Collection(circleJoinRequestCollection).FindOne(txCtx, bson.M{"circleId": circleID, "requestId": requestID}).Decode(&req); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := ds.Collection(circleJoinRequestCollection).FindOne(txCtx, datastore.And(
+			datastore.Eq("circleId", circleID),
+			datastore.Eq("requestId", requestID),
+		), datastore.FindOneOptions{}, &req); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrJoinRequestNotFound
 			}
 			return err
@@ -913,19 +930,23 @@ func (s *CircleStore) RejectJoinRequest(ctx context.Context, circleID, requestID
 		if req.Status != api.JoinRequestPending {
 			return api.ErrJoinRequestReviewed
 		}
-		res, err := db.Collection(circleJoinRequestCollection).UpdateOne(txCtx,
-			bson.M{"circleId": circleID, "requestId": requestID, "status": api.JoinRequestPending},
-			bson.M{"$set": bson.M{
-				"status":            api.JoinRequestRejected,
-				"reviewNote":        note,
-				"reviewerAccountId": reviewerAccountID,
-				"reviewedAt":        ts,
-			}},
+		res, err := ds.Collection(circleJoinRequestCollection).UpdateOne(txCtx,
+			datastore.And(
+				datastore.Eq("circleId", circleID),
+				datastore.Eq("requestId", requestID),
+				datastore.Eq("status", api.JoinRequestPending),
+			),
+			datastore.NewMutation().
+				Set("status", api.JoinRequestRejected).
+				Set("reviewNote", note).
+				Set("reviewerAccountId", reviewerAccountID).
+				Set("reviewedAt", ts),
+			false,
 		)
 		if err != nil {
 			return err
 		}
-		if res.MatchedCount == 0 {
+		if res.Matched == 0 {
 			return api.ErrJoinRequestReviewed
 		}
 		req.Status = api.JoinRequestRejected
@@ -933,7 +954,7 @@ func (s *CircleStore) RejectJoinRequest(ctx context.Context, circleID, requestID
 		req.ReviewerAccountID = reviewerAccountID
 		req.ReviewedAt = ts
 		outReq = fromJoinRequestDoc(req)
-		return s.appendModLog(txCtx, db, api.ModLogInput{
+		return s.appendModLog(txCtx, ds, api.ModLogInput{
 			CircleID:       circleID,
 			ActorAccountID: reviewerAccountID,
 			ActorUID:       reviewerUID,
@@ -950,7 +971,7 @@ func (s *CircleStore) RejectJoinRequest(ctx context.Context, circleID, requestID
 
 // CreateInvite creates a bounded-use / bounded-expiry private invite code for circleID.
 func (s *CircleStore) CreateInvite(ctx context.Context, in api.CreateInviteInput) (api.Invite, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.Invite{}, err
 	}
@@ -976,7 +997,7 @@ func (s *CircleStore) CreateInvite(ctx context.Context, in api.CreateInviteInput
 		Revoked:          false,
 		CreatedAt:        ts,
 	}
-	if _, err := db.Collection(circleInvitesCollection).InsertOne(ctx, doc); err != nil {
+	if err := ds.Collection(circleInvitesCollection).InsertOne(ctx, doc); err != nil {
 		return api.Invite{}, err
 	}
 	return fromInviteDoc(doc), nil
@@ -985,7 +1006,7 @@ func (s *CircleStore) CreateInvite(ctx context.Context, in api.CreateInviteInput
 // UpdateMemberRole updates a member's autonomous governance role and writes an immutable mod log.
 // When newRole == "owner", ownership transfers atomically and the prior owner becomes "admin".
 func (s *CircleStore) UpdateMemberRole(ctx context.Context, circleID string, targetUID int64, newRole, actorAccountID string, actorUID int64, reason string, now int64) (api.Member, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.Member{}, err
 	}
@@ -993,37 +1014,52 @@ func (s *CircleStore) UpdateMemberRole(ctx context.Context, circleID string, tar
 	var updated api.Member
 	err = s.withTx(ctx, func(txCtx context.Context) error {
 		var target memberDoc
-		if err := db.Collection(circleMembersCollection).FindOne(txCtx, bson.M{"circleId": circleID, "uid": targetUID}).Decode(&target); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := ds.Collection(circleMembersCollection).FindOne(txCtx, datastore.And(
+			datastore.Eq("circleId", circleID),
+			datastore.Eq("uid", targetUID),
+		), datastore.FindOneOptions{}, &target); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotMember
 			}
 			return err
 		}
 		oldRole := target.Role
 		if newRole == api.RoleOwner {
-			if _, err := db.Collection(circleMembersCollection).UpdateOne(txCtx,
-				bson.M{"circleId": circleID, "accountId": actorAccountID},
-				bson.M{"$set": bson.M{"role": api.RoleAdmin, "updatedAt": ts}},
+			if _, err := ds.Collection(circleMembersCollection).UpdateOne(txCtx,
+				datastore.And(
+					datastore.Eq("circleId", circleID),
+					datastore.Eq("accountId", actorAccountID),
+				),
+				datastore.NewMutation().Set("role", api.RoleAdmin).Set("updatedAt", ts),
+				false,
 			); err != nil {
 				return err
 			}
-			if _, err := db.Collection(circlesCollection).UpdateOne(txCtx,
-				bson.M{"circleId": circleID},
-				bson.M{"$set": bson.M{"ownerAccountId": target.AccountID, "ownerUid": target.UID, "updatedAt": ts}},
+			if _, err := ds.Collection(circlesCollection).UpdateOne(txCtx,
+				datastore.Eq("circleId", circleID),
+				datastore.NewMutation().
+					Set("ownerAccountId", target.AccountID).
+					Set("ownerUid", target.UID).
+					Set("updatedAt", ts),
+				false,
 			); err != nil {
 				return err
 			}
 		}
-		if _, err := db.Collection(circleMembersCollection).UpdateOne(txCtx,
-			bson.M{"circleId": circleID, "uid": targetUID},
-			bson.M{"$set": bson.M{"role": newRole, "updatedAt": ts}},
+		if _, err := ds.Collection(circleMembersCollection).UpdateOne(txCtx,
+			datastore.And(
+				datastore.Eq("circleId", circleID),
+				datastore.Eq("uid", targetUID),
+			),
+			datastore.NewMutation().Set("role", newRole).Set("updatedAt", ts),
+			false,
 		); err != nil {
 			return err
 		}
 		target.Role = newRole
 		target.UpdatedAt = ts
 		updated = fromMemberDoc(target)
-		return s.appendModLog(txCtx, db, api.ModLogInput{
+		return s.appendModLog(txCtx, ds, api.ModLogInput{
 			CircleID:       circleID,
 			ActorAccountID: actorAccountID,
 			ActorUID:       actorUID,

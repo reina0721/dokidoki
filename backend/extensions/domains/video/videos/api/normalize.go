@@ -14,6 +14,12 @@ func NormalizeVisibility(v string) string {
 		return VisibilityPassword
 	case VisibilityPrivate:
 		return VisibilityPrivate
+	case VisibilitySponsorsOnly:
+		return VisibilitySponsorsOnly
+	case VisibilityVIPOnly:
+		return VisibilityVIPOnly
+	case VisibilityPaid:
+		return VisibilityPaid
 	default:
 		return ""
 	}

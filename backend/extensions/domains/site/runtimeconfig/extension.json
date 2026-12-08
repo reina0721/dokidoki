@@ -25,6 +25,13 @@
           "to": "in.Topology"
         },
         {
+          "name": "storage.manager",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Manager"
+        },
+        {
           "name": "sessionguard.decisions",
           "range": "1.0",
           "to": "in.Guard"
@@ -63,6 +70,13 @@
           "ids": [
             "GET /api/v1/admin/runtime-config/schemas",
             "GET /api/v1/admin/runtime-config/topology",
+            "POST /api/v1/admin/runtime-config/stores/probe",
+            "PUT /api/v1/admin/runtime-config/stores/{storeId}",
+            "DELETE /api/v1/admin/runtime-config/stores/{storeId}",
+            "PUT /api/v1/admin/runtime-config/bindings",
+            "POST /api/v1/admin/runtime-config/migrations",
+            "GET /api/v1/admin/runtime-config/migrations",
+            "GET /api/v1/admin/runtime-config/migrations/{migrationId}",
             "POST /api/v1/admin/runtime-config/reload",
             "GET /api/v1/admin/runtime-config/{namespace}",
             "PUT /api/v1/admin/runtime-config/{namespace}",

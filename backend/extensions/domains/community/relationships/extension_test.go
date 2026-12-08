@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/internal/locales"
 	"go.yaml.in/yaml/v3"
@@ -22,6 +23,11 @@ func (c *captureSchemas) AddSchema(spec runtimecfg.SchemaSpec) error {
 }
 
 func TestBindReadStoreAndSchemaWiring(t *testing.T) {
+	cfg, err := LoadStoreSettings(t.Context(), config.Values{})
+	if err != nil || cfg.MaxFollowing <= 0 {
+		t.Fatalf("LoadStoreSettings zero-config: cfg=%+v err=%v", cfg, err)
+	}
+
 	readOut, err := BindRead(nil)
 	if err != nil {
 		t.Fatalf("BindRead: %v", err)

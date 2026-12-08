@@ -12,27 +12,11 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/reactions/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
-
-type mongoTx struct{ client *mongo.Client }
-
-func (t mongoTx) Within(ctx context.Context, fn func(context.Context) error) error {
-	sess, err := t.client.StartSession()
-	if err != nil {
-		return err
-	}
-	defer sess.EndSession(ctx)
-	_, err = sess.WithTransaction(ctx, func(txCtx context.Context) (any, error) {
-		return nil, fn(txCtx)
-	})
-	return err
-}
 
 type stubVideos map[string]ResolvedVideo
 
@@ -196,18 +180,14 @@ func (f *memCacheFactory) Namespace(hotcache.Spec) (hotcache.Namespace, error) {
 	return f.ns, nil
 }
 
-func newTestStore(t *testing.T, deps Dependencies) (context.Context, *mongo.Database, *ReactionStore) {
+func newTestStore(t *testing.T, deps Dependencies) (context.Context, datastore.Store, *ReactionStore) {
 	t.Helper()
-	ctx, db := mongotest.MongoDatabase(t, 45*time.Second)
-	if err := EnsureIndexes(ctx, db); err != nil {
-		t.Fatalf("EnsureIndexes failed: %v", err)
-	}
-	conn := docconn.New(func() *mongo.Database { return db })
-	st, err := New(conn, mongoTx{client: db.Client()}, deps)
+	ds := datastoretest.NewStore(t, "domains.reactions", Schema())
+	st, err := New(ds, deps)
 	if err != nil {
 		t.Fatalf("New store failed: %v", err)
 	}
-	return ctx, db, st
+	return t.Context(), ds, st
 }
 
 func TestReactionsEmojiAndPolymorphicTargets(t *testing.T) {
@@ -569,7 +549,10 @@ func TestCoinTippingTransactionsDailyGrantAndConcurrentRaces(t *testing.T) {
 	if err != nil || wRacer2.Balance != 8 || wRacer2.TotalSpent != 2 {
 		t.Fatalf("racer-2 wallet invariant broken: %+v err=%v", wRacer2, err)
 	}
-	ledgerTipCount, err := db.Collection(colCoinLedger).CountDocuments(ctx, bson.M{"accountId": "racer-2", "kind": api.LedgerKindTipDebit})
+	ledgerTipCount, err := db.Collection(colCoinLedger).Count(ctx, datastore.And(
+		datastore.Eq("accountId", "racer-2"),
+		datastore.Eq("kind", api.LedgerKindTipDebit),
+	))
 	if err != nil || ledgerTipCount != 2 {
 		t.Fatalf("expected exactly 2 tip_debit ledger entries for racer-2, got %d err=%v", ledgerTipCount, err)
 	}
@@ -835,12 +818,12 @@ func TestPrivacyGuardedHistoryHydrationExportAndCleanup(t *testing.T) {
 		t.Fatalf("expected creator-1 earned metrics preserved after giver anonymization, got %+v err=%v", creatorWallet, err)
 	}
 	for _, colName := range []string{colReactions, colCoinGifts, colCoinLedger} {
-		cnt, err := db.Collection(colName).CountDocuments(ctx, bson.M{"accountId": "owner-1"})
+		cnt, err := db.Collection(colName).Count(ctx, datastore.Eq("accountId", "owner-1"))
 		if err != nil || cnt != 0 {
 			t.Fatalf("expected 0 docs in %s for anonymized owner-1, got %d err=%v", colName, cnt, err)
 		}
 	}
-	wCount, err := db.Collection(colCoinWallets).CountDocuments(ctx, bson.M{"_id": "owner-1"})
+	wCount, err := db.Collection(colCoinWallets).Count(ctx, datastore.Eq("_id", "owner-1"))
 	if err != nil || wCount != 0 {
 		t.Fatalf("expected wallet deleted for anonymized owner-1, got %d err=%v", wCount, err)
 	}

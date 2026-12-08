@@ -17,7 +17,7 @@
 
 - **双探针职责边界**：
   - `/healthz` 仅确认当前 Go 进程与 HTTP 监听协程处于可响应状态，不访问任何存储引擎或外部组件；响应直接输出顶层 JSON 对象（不包裹 `{"data": ...}` 业务信封）。
-  - `/readyz` 用于控制实例是否继续接收外部业务流量。当选集启用 `domains.probes.require-writer` 单元时，`storage.write` 探针自动接入 `system.storage.readiness` 提供的引擎中立聚合能力 `storage.write-readiness@1`，汇总检查全部已激活存储宿主（`controlconfig`、`docstore`、`sqlstore`）经 `storage.probes@1` 注册的可写就绪状态。
+  - `/readyz` 用于控制实例是否继续接收外部业务流量。当选集启用 `domains.probes.require-writer` 单元时，`storage.write` 探针自动接入 `system.storage.readiness` 提供的引擎中立聚合能力 `storage.write-readiness@1`，汇总检查全部已激活存储宿主（`controlconfig`、`datastore`）经 `storage.probes@1` 注册的可写就绪状态。
 - **并发请求合并与 `2s` 预算（防探测风暴）**：
   - 每个宿主实例仅运行一个受监管的后台探测协程，单次检查硬预算为 `2s`（`readiness.Budget`）；
   - 同一时刻到达的多个并发 `/readyz` 请求共享同一次在途依赖探测（Single-flight Coalescing），不会对数据库叠加并发 Ping；若所有等待中的 HTTP 调用方均提前断开，该次在途探测上下文会自动取消。
@@ -84,6 +84,6 @@ Host: dokidoki.example
 
 | 响应状态与载荷 | 触发条件 | 运维与客户端处理建议 |
 |---|---|---|
-| `503` `{"status":"unavailable"}` | 任一已注册 `transport.http.probes`（如 `storage.write` 聚合的 `controlconfig` / `docstore` / `sqlstore` 可写探测）返回错误或触发 panic 隔离 | 保持实例进程存活并从负载均衡摘流，排查对应存储引擎主节点选举、控制面库连通性或连接池状态 |
+| `503` `{"status":"unavailable"}` | 任一已注册 `transport.http.probes`（如 `storage.write` 聚合的 `controlconfig` / `datastore` 可写探测）返回错误或触发 panic 隔离 | 保持实例进程存活并从负载均衡摘流，排查对应存储引擎主节点选举、控制面库连通性或连接池状态 |
 | `503` `{"status":"unavailable"}` | 依赖探测耗时超出 `2s` 硬预算（`readiness.Budget`） | 检查数据库慢响应或连接池耗尽，避免调小上游探针间隔造成无效轮询 |
 | `503` `{"status":"unavailable"}` | `PROBES_REQUIRE_HOST_READY=true` 且宿主尚未完成启动或已进入停机排空阶段 | 属于启动预热或滚动下线的正常生命周期过渡，等待新实例就绪接管流量 |

@@ -4,48 +4,38 @@ import (
 	"context"
 	"strconv"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 // AssetReader scans favorite folder cover keys for the multi-provider assets.uses@1 slot.
 type AssetReader struct {
-	Database docconn.Connection
+	Store datastore.Store
 }
 
 // AssetUses streams bounded pages of favorite cover fingerprints to protect them from orphan GC.
 func (r AssetReader) AssetUses(ctx context.Context, limit int, visit media.Visit) error {
 	return media.ReadPages(ctx, limit, visit, func(emit func(media.Use) error) error {
-		db := docconn.Database(r.Database)
-		if db == nil {
+		if r.Store == nil {
 			return nil
 		}
-		cursor, err := db.Collection(collectionFavorites).Find(
+		var rows []struct {
+			FavoriteID int64  `store:"favoritesId"`
+			Cover      string `store:"cover"`
+		}
+		err := r.Store.Collection(collectionFavorites).Find(
 			ctx,
-			bson.M{"cover": bson.M{"$ne": ""}},
-			options.Find().
-				SetSort(bson.D{{Key: "_id", Value: 1}}).
-				SetBatchSize(int32(limit)).
-				SetProjection(bson.M{"favoritesId": 1, "cover": 1}),
+			datastore.And(datastore.Exists("cover", true), datastore.Ne("cover", "")),
+			datastore.FindOptions{
+				Sort:       []datastore.SortField{datastore.Asc("favoritesId")},
+				Projection: []string{"favoritesId", "cover"},
+			},
+			&rows,
 		)
 		if err != nil {
 			return err
 		}
-		defer func() {
-			// Cursor close errors on read completion do not invalidate already emitted inventory entries.
-			_ = cursor.Close(ctx)
-		}()
-
-		for cursor.Next(ctx) {
-			var row struct {
-				FavoriteID int64  `bson:"favoritesId"`
-				Cover      string `bson:"cover"`
-			}
-			if err := cursor.Decode(&row); err != nil {
-				return err
-			}
+		for _, row := range rows {
 			if row.FavoriteID <= 0 || row.Cover == "" {
 				continue
 			}
@@ -57,6 +47,6 @@ func (r AssetReader) AssetUses(ctx context.Context, limit int, visit media.Visit
 				return err
 			}
 		}
-		return cursor.Err()
+		return nil
 	})
 }

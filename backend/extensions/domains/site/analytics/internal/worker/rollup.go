@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
@@ -288,6 +289,8 @@ func (w *RollupWorker) computeDaily(ctx context.Context, dayKey string, cfg poli
 		backlog = max(v, 0)
 	}
 
+	collectorGrossCents, collectorCoinIssued, collectorCoinSpent := foldRevenueCounters(liveCounters)
+
 	createdByGenre := agg.ContentCreated
 	if createdByGenre == nil {
 		createdByGenre = map[string]int64{}
@@ -307,12 +310,36 @@ func (w *RollupWorker) computeDaily(ctx context.Context, dayKey string, cfg poli
 		ModerationResolved:      agg.ModerationResolved,
 		ModerationAvgSLASeconds: metrics.AvgSLASeconds(agg.ModerationTotalSLASecs, agg.ModerationResolved),
 		ModerationBreachedSLA:   agg.ModerationBreachedSLA,
-		RevenueGrossCents:       agg.RevenueGrossCents,
-		CoinIssued:              agg.CoinIssued,
-		CoinSpent:               agg.CoinSpent,
+		RevenueGrossCents:       agg.RevenueGrossCents + collectorGrossCents,
+		CoinIssued:              agg.CoinIssued + collectorCoinIssued,
+		CoinSpent:               agg.CoinSpent + collectorCoinSpent,
 		CollectorCounters:       liveCounters,
 		ComputedAt:              now,
 	}, nil
+}
+
+func foldRevenueCounters(counters map[string]int64) (grossCents, coinIssued, coinSpent int64) {
+	for rawKey, v := range counters {
+		if v <= 0 {
+			continue
+		}
+		switch {
+		case matchesCounterMetric(rawKey, "revenue.gross_cents"):
+			grossCents += v
+		case matchesCounterMetric(rawKey, "revenue.coin_issued"):
+			coinIssued += v
+		case matchesCounterMetric(rawKey, "revenue.coin_spent"):
+			coinSpent += v
+		}
+	}
+	return grossCents, coinIssued, coinSpent
+}
+
+func matchesCounterMetric(rawKey, canonical string) bool {
+	key := strings.ToLower(strings.TrimSpace(rawKey))
+	return key == canonical ||
+		strings.HasSuffix(key, "."+canonical) ||
+		strings.HasPrefix(key, canonical+".")
 }
 
 func (w *RollupWorker) computeCohort(ctx context.Context, cohortDay string) (api.CohortSnapshot, error) {

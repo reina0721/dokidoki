@@ -3,17 +3,20 @@ package interactive
 import (
 	"testing"
 
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
-type captureSetup struct{ items []docconn.Preparation }
+type captureSchemas struct{ items []datastore.SchemaSpec }
 
-func (c *captureSetup) AddSetup(p docconn.Preparation) error { c.items = append(c.items, p); return nil }
+func (c *captureSchemas) AddSchema(s datastore.SchemaSpec) error {
+	c.items = append(c.items, s)
+	return nil
+}
 
 func TestInteractiveExtensionBindings(t *testing.T) {
-	setup := &captureSetup{}
-	if err := RegisterSetup(SetupInputs{Setups: setup}); err != nil || len(setup.items) != 1 || setup.items[0].ID != "interactive-video" {
-		t.Fatalf("RegisterSetup unexpected: %+v err=%v", setup.items, err)
+	schemas := &captureSchemas{}
+	if err := RegisterSetup(SetupInputs{Schemas: schemas}); err != nil || len(schemas.items) != 1 || schemas.items[0].ID != "interactive-video" {
+		t.Fatalf("RegisterSetup unexpected: %+v err=%v", schemas.items, err)
 	}
 	st, err := BindStore(StoreInputs{})
 	if err != nil || st == nil {

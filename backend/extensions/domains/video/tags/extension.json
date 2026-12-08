@@ -13,12 +13,113 @@
       "register": "RegisterSetup",
       "contributes": [
         {
-          "slot": "docstore.setup",
+          "slot": "datastore.schemas",
           "major": 1,
           "ids": [
             "video-tag"
           ],
-          "to": "in.Setups"
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
+      "id": "domains.tags.schema",
+      "register": "RegisterSchema",
+      "contributes": [
+        {
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "tags"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
+      "id": "domains.tags.repository",
+      "register": "BindRepository",
+      "requires": [
+        {
+          "name": "datastore.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "telemetry.observe",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Observer"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Clock"
+        }
+      ],
+      "provides": [
+        {
+          "name": "tags.repository",
+          "version": "1.0.0",
+          "from": "out.Repository"
+        },
+        {
+          "name": "tags.cards",
+          "version": "1.0.0",
+          "from": "out.Cards"
+        },
+        {
+          "name": "tags.resolve",
+          "version": "1.0.0",
+          "from": "out.Resolve"
+        }
+      ],
+      "load": "LoadSearch",
+      "config": [
+        "TAG_SEARCH_QUERY_TIMEOUT"
+      ],
+      "settings": "in.Settings",
+      "loadMode": "section"
+    },
+    {
+      "id": "domains.tags.syndication",
+      "register": "BindSyndication",
+      "accepts": [
+        {
+          "slot": "tags.content-sources",
+          "major": 1,
+          "factory": "NewContentSources",
+          "method": "AddTagContentSource",
+          "identity": "SourceKind",
+          "afterContributors": true,
+          "to": "in.ContentSources"
+        }
+      ],
+      "requires": [
+        {
+          "name": "tags.repository",
+          "range": "1.0",
+          "to": "in.Repository"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "syndication.sources",
+          "major": 1,
+          "ids": [
+            "tag"
+          ],
+          "to": "in.Syndication"
+        }
+      ],
+      "provides": [
+        {
+          "name": "tags.content-registry",
+          "version": "1.0.0",
+          "from": "out.Registry"
         }
       ]
     },
@@ -40,6 +141,41 @@
           "name": "webpolicy.responder",
           "range": "1.0",
           "to": "in.Responder"
+        },
+        {
+          "name": "tags.content-registry",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.ContentSources"
+        },
+        {
+          "name": "space.work-lookup",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Works"
+        },
+        {
+          "name": "blocking.content-policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.ContentPolicy"
+        },
+        {
+          "name": "rbac.path",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Permissions"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
         },
         {
           "name": "admission.policy",
@@ -72,9 +208,107 @@
             "POST /api/v1/tags",
             "GET /api/v1/tags/{tagId}",
             "PATCH /api/v1/tags/{tagId}",
-            "DELETE /api/v1/admin/tags/{tagId}"
+            "DELETE /api/v1/admin/tags/{tagId}",
+            "GET /api/v1/tags/{tagId}/wiki",
+            "PATCH /api/v1/tags/{tagId}/wiki",
+            "PUT /api/v1/tags/{tagId}/subscription",
+            "DELETE /api/v1/tags/{tagId}/subscription",
+            "GET /api/v1/me/subscribed-tags",
+            "GET /api/v1/tags/{tagId}/works",
+            "PUT /api/v1/admin/tags/{tagId}/parents/{parentTagId}",
+            "DELETE /api/v1/admin/tags/{tagId}/parents/{parentTagId}",
+            "POST /api/v1/admin/tags/{tagId}/merge",
+            "DELETE /api/v1/admin/tags/{tagId}/merge",
+            "PUT /api/v1/admin/tags/{tagId}/lock",
+            "DELETE /api/v1/admin/tags/{tagId}/lock",
+            "PUT /api/v1/admin/tags/{tagId}/featured",
+            "DELETE /api/v1/admin/tags/{tagId}/featured/{kind}/{workId}"
           ],
           "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.tags.search-source",
+      "register": "RegisterSearchSource",
+      "requires": [
+        {
+          "name": "tags.repository",
+          "range": "1.0",
+          "to": "in.Repository"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "search.sources",
+          "major": 1,
+          "ids": [
+            "tag"
+          ],
+          "to": "in.Sources"
+        }
+      ]
+    },
+    {
+      "id": "domains.tags.embed-metadata",
+      "register": "RegisterEmbedMetadata",
+      "requires": [
+        {
+          "name": "tags.repository",
+          "range": "1.0",
+          "to": "in.Repository"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "embed.metadata",
+          "major": 1,
+          "ids": [
+            "tag"
+          ],
+          "to": "in.Metadata"
+        }
+      ]
+    },
+    {
+      "id": "domains.tags.export",
+      "register": "RegisterExport",
+      "requires": [
+        {
+          "name": "tags.repository",
+          "range": "1.0",
+          "to": "in.Repository"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "tags"
+          ],
+          "to": "in.Sources"
+        }
+      ]
+    },
+    {
+      "id": "domains.tags.cleanup",
+      "register": "RegisterCleanup",
+      "requires": [
+        {
+          "name": "tags.repository",
+          "range": "1.0",
+          "to": "in.Repository"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "accounts.cleanup",
+          "major": 1,
+          "ids": [
+            "tags"
+          ],
+          "to": "in.Hooks"
         }
       ]
     },
@@ -93,59 +327,11 @@
       ],
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Connection"
+          "to": "in.Store"
         }
       ]
-    },
-    {
-      "id": "domains.tags.repository",
-      "register": "BindRepository",
-      "requires": [
-        {
-          "name": "docstore.connection",
-          "range": "1.0",
-          "to": "in.Connection"
-        },
-        {
-          "name": "docstore.transactions",
-          "range": "1.0",
-          "to": "in.Transactions"
-        },
-        {
-          "name": "telemetry.observe",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Observer"
-        },
-        {
-          "name": "time.clock",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Clock"
-        }
-      ],
-      "provides": [
-        {
-          "name": "tags.repository",
-          "version": "1.0.0",
-          "from": "out.Repository"
-        },
-        {
-          "name": "tags.cards",
-          "version": "1.0.0",
-          "from": "out.Cards"
-        }
-      ],
-      "load": "LoadSearch",
-      "config": [
-        "TAG_SEARCH_QUERY_TIMEOUT"
-      ],
-      "settings": "in.Settings",
-      "loadMode": "section"
     }
   ]
 }

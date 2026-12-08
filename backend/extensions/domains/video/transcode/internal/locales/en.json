@@ -6,6 +6,7 @@
   "transcode.invalid_pagination": "Invalid pagination parameters.",
   "transcode.video_not_found": "Video not found.",
   "transcode.video_access_denied": "Access to this video is restricted.",
+  "transcode.entitlement_required": "An active sponsorship, VIP membership, or purchase is required to access playback for this video.",
   "transcode.forbidden": "You do not have permission to manage transcoding for this video.",
   "transcode.renditions_not_found": "Playback manifest is not available yet for this video part.",
   "transcode.sprites_not_found": "Preview sprites are not available yet for this video part.",

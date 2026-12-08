@@ -1,6 +1,6 @@
 // Package runtimeconfig exposes the Console HTTP management facade for dynamic
-// configuration namespaces, cluster reload, storage topology inspection, feature
-// flags, and lock-free security header policy loading.
+// configuration namespaces, dynamic storage infrastructure orchestration, cluster
+// reload, feature flags, and lock-free security header policy loading.
 package runtimeconfig
 
 import (
@@ -23,6 +23,7 @@ type HTTPInputs struct {
 	Routes    transport.Routes
 	Admin     runtimecfg.AdminStore
 	Topology  storageport.Router
+	Manager   storageport.Manager
 	Guard     Guard
 	Responder transport.Responder
 	Audit     audit.Recorder
@@ -37,6 +38,7 @@ func RegisterHTTP(in HTTPInputs) error {
 	return httpapi.Handlers{
 		Admin:     in.Admin,
 		Topology:  in.Topology,
+		Manager:   in.Manager,
 		Guard:     in.Guard,
 		Responder: in.Responder,
 		Audit:     in.Audit,

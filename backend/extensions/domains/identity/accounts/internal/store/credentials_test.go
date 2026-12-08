@@ -5,19 +5,18 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
 func TestCredentialChangesRequireTheOriginalSessionAndLoginState(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 0)
-	s := New(mongoadapters.ForDatabase(db).Connection(), nil)
+	ctx := t.Context()
+	ds := datastoretest.NewStore(t, "domains.accounts", Schema())
+	s := New(ds)
 	uid := int64(0)
 	previous := api.Credentials{UUID: "actor", UID: &uid, Email: "Member@example.test", EmailLower: "member@example.test", Password: "old-hash", Token: "old-token", Hint: "old-hint", Factor: "email"}
-	if _, err := s.accounts().InsertOne(ctx, document(previous)); err != nil {
+	if err := s.accounts().InsertOne(ctx, document(previous)); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -33,7 +32,7 @@ func TestCredentialChangesRequireTheOriginalSessionAndLoginState(t *testing.T) {
 			stale := previous
 			tc.update(&stale)
 			err := s.SetEmail(ctx, stale, "wrong@example.test", 1)
-			if !errors.Is(err, mongo.ErrNoDocuments) {
+			if !errors.Is(err, datastore.ErrNotFound) {
 				t.Fatalf("credential compare-and-swap accepted stale %s: %v", tc.name, err)
 			}
 		})
@@ -41,7 +40,7 @@ func TestCredentialChangesRequireTheOriginalSessionAndLoginState(t *testing.T) {
 	if err := s.SetEmail(ctx, previous, "Next@example.test", 2); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetPassword(ctx, previous, "new-hash", "new-token", "new-hint", 3); !errors.Is(err, mongo.ErrNoDocuments) {
+	if err := s.SetPassword(ctx, previous, "new-hash", "new-token", "new-hint", 3); !errors.Is(err, datastore.ErrNotFound) {
 		t.Fatal("password write used outdated email", err)
 	}
 	current, err := s.ByEmail(ctx, "NEXT@example.test")
@@ -58,7 +57,7 @@ func TestCredentialChangesRequireTheOriginalSessionAndLoginState(t *testing.T) {
 	if err != nil || got.Password != "new-hash" || got.PasswordUpdated != 3 || got.Edited != 3 {
 		t.Fatal("idempotent old logout affected rotated credentials", err)
 	}
-	if _, err = s.accounts().UpdateOne(ctx, bson.M{"UUID": previous.UUID}, bson.M{"$unset": bson.M{"authenticatorType": ""}}); err != nil {
+	if _, err = s.accounts().UpdateOne(ctx, datastore.Eq("UUID", previous.UUID), datastore.NewMutation().Unset("authenticatorType"), false); err != nil {
 		t.Fatal(err)
 	}
 	legacy, err := s.ByEmail(ctx, "Next@example.test")
@@ -71,14 +70,15 @@ func TestCredentialChangesRequireTheOriginalSessionAndLoginState(t *testing.T) {
 }
 
 func TestConcurrentEmailAndPasswordChangesCommitOneCredentialSnapshot(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 0)
-	store := New(mongoadapters.ForDatabase(db).Connection(), nil)
+	ctx := t.Context()
+	ds := datastoretest.NewStore(t, "domains.accounts", Schema())
+	store := New(ds)
 	uid := int64(7)
 	original := api.Credentials{
 		UUID: "actor", UID: &uid, Email: "Actor@example.test", EmailLower: "actor@example.test",
 		Password: "old-hash", Token: "old-session", Hint: "old-hint", Factor: "email", PasswordUpdated: 10, Edited: 10,
 	}
-	if _, err := store.accounts().InsertOne(ctx, document(original)); err != nil {
+	if err := store.accounts().InsertOne(ctx, document(original)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -98,9 +98,9 @@ func TestConcurrentEmailAndPasswordChangesCommitOneCredentialSnapshot(t *testing
 
 	want := original
 	switch {
-	case emailErr == nil && errors.Is(passwordErr, mongo.ErrNoDocuments):
+	case emailErr == nil && errors.Is(passwordErr, datastore.ErrNotFound):
 		want.Email, want.EmailLower, want.Edited = "Changed@example.test", "changed@example.test", 20
-	case passwordErr == nil && errors.Is(emailErr, mongo.ErrNoDocuments):
+	case passwordErr == nil && errors.Is(emailErr, datastore.ErrNotFound):
 		want.Password, want.Token, want.Hint = "new-hash", "new-session", "new-hint"
 		want.PasswordUpdated, want.Edited = 30, 30
 	default:

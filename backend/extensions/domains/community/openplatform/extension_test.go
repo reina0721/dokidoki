@@ -12,17 +12,20 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/expression"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/openplatform"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.yaml.in/yaml/v3"
 )
 
-type captureSetups struct{ items []docconn.Preparation }
+type captureSetups struct{ items []datastore.SchemaSpec }
 
-func (c *captureSetups) AddSetup(p docconn.Preparation) error { c.items = append(c.items, p); return nil }
+func (c *captureSetups) AddSchema(s datastore.SchemaSpec) error {
+	c.items = append(c.items, s)
+	return nil
+}
 
 type captureSchemas struct{ items []runtimecfg.SchemaSpec }
 
@@ -73,7 +76,7 @@ func (noopGuard) RequirePermission(string, func(http.ResponseWriter, *http.Reque
 
 func TestOpenPlatformExtensionRegistrationAndManifestParity(t *testing.T) {
 	setups := &captureSetups{}
-	if err := openplatform.RegisterSetup(openplatform.SetupInputs{Setups: setups}); err != nil || len(setups.items) != 1 || setups.items[0].ID != "openplatform" {
+	if err := openplatform.RegisterSetup(openplatform.SetupInputs{Schemas: setups}); err != nil || len(setups.items) != 1 || setups.items[0].ID != "openplatform" {
 		t.Fatalf("RegisterSetup: %+v err=%v", setups.items, err)
 	}
 

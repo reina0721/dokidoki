@@ -11,9 +11,9 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/openplatform/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/openplatform/internal/config"
@@ -22,7 +22,6 @@ import (
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/community/openplatform/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/openplatform/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/openplatform/internal/worker"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type Guard = httpapi.Guard
@@ -36,14 +35,14 @@ func NewSyndicationSources() *SyndicationSources {
 }
 
 type SetupInputs struct {
-	Setups docconn.Preparations
+	Schemas datastore.SchemaSink
 }
 
 func RegisterSetup(in SetupInputs) error {
-	if in.Setups == nil {
-		return errors.New("domains.openplatform.setup requires database setup receiver")
+	if in.Schemas == nil {
+		return errors.New("domains.openplatform.setup requires datastore schema sink")
 	}
-	return in.Setups.AddSetup(store.Preparation())
+	return in.Schemas.AddSchema(store.Schema())
 }
 
 type SchemaInputs struct {
@@ -58,10 +57,9 @@ func RegisterSchema(in SchemaInputs) error {
 }
 
 type StoreInputs struct {
-	Database     docconn.Connection
-	Transactions transaction.Transactor
-	Clock        clock.Source
-	Random       io.Reader
+	Store  datastore.Store
+	Clock  clock.Source
+	Random io.Reader
 }
 
 type StoreOutputs struct {
@@ -71,8 +69,7 @@ type StoreOutputs struct {
 func BindStore(in StoreInputs) (out StoreOutputs, err error) {
 	return StoreOutputs{
 		Store: &store.OpenPlatformStore{
-			DB:     in.Database,
-			Tx:     in.Transactions,
+			Store:  in.Store,
 			Clock:  in.Clock,
 			Random: in.Random,
 		},

@@ -2,25 +2,29 @@ package moments
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/api"
 	persistence "github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/internal/visibility"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type SpaceInputs struct {
-	Store      api.Store
-	Following  Following
-	Mutual     Mutual
-	FeedGroups FeedGroups
-	Blocking   BlockRelations
-	Works      content.SpaceSink
-	Embeds     content.EmbedSink
+	Store        api.Store
+	Following    Following
+	Mutual       Mutual
+	FeedGroups   FeedGroups
+	Blocking     BlockRelations
+	Entitlements entitlement.Evaluator
+	Works        content.SpaceSink
+	Embeds       content.EmbedSink
+	TagSources   content.TagContentSink
 }
 
 func firstCoverURL(media []api.MediaItem) string {
@@ -48,121 +52,170 @@ func summarySnippet(body string, maxRunes int) string {
 	return b.String()
 }
 
-// RegisterSpace contributes space.works@1 (Kind: "moment") and content.embed-resolvers@1 (Kind: "moment")
-// from a thin unit depending solely on moments.store@1 and optional relationship/blocking ports.
+// RegisterSpace contributes space.works@1 (Kind: "moment"), content.embed-resolvers@1 (Kind: "moment"),
+// and tags.content-sources@1 (Kind: "moment") from a thin unit depending solely on moments.store@1
+// and optional relationship/blocking/entitlement ports.
 func RegisterSpace(in SpaceInputs) error {
 	chk := visibility.Checker{
-		Following:  in.Following,
-		Mutual:     in.Mutual,
-		FeedGroups: in.FeedGroups,
-		Blocking:   in.Blocking,
+		Following:    in.Following,
+		Mutual:       in.Mutual,
+		FeedGroups:   in.FeedGroups,
+		Blocking:     in.Blocking,
+		Entitlements: in.Entitlements,
 	}
-	if err := in.Works.AddSpaceProvider(content.SpaceProvider{
-		Kind:       "moment",
-		ListWorks:  in.Store.ListSpaceWorks,
-		CountWorks: in.Store.CountSpaceWorks,
-		ResolveWorks: func(ctx context.Context, viewerAccountID string, ids []string) (map[string]content.WorkSummary, error) {
-			byID, err := in.Store.BatchGetByIDs(ctx, ids)
-			if err != nil {
-				return nil, err
-			}
-			out := make(map[string]content.WorkSummary, len(byID))
-			for _, id := range ids {
-				m, ok := byID[id]
-				if !ok || m.Status != api.StatusPublished {
-					continue
+	if in.Works != nil {
+		if err := in.Works.AddSpaceProvider(content.SpaceProvider{
+			Kind:       "moment",
+			ListWorks:  in.Store.ListSpaceWorks,
+			CountWorks: in.Store.CountSpaceWorks,
+			ResolveWorks: func(ctx context.Context, viewerAccountID string, ids []string) (map[string]content.WorkSummary, error) {
+				byID, err := in.Store.BatchGetByIDs(ctx, ids)
+				if err != nil {
+					return nil, err
 				}
-				allowed, _, visErr := chk.CanView(ctx, viewerAccountID, m, false)
-				if visErr != nil {
-					return nil, visErr
+				out := make(map[string]content.WorkSummary, len(byID))
+				for _, id := range ids {
+					m, ok := byID[id]
+					if !ok || m.Status != api.StatusPublished {
+						continue
+					}
+					allowed, _, visErr := chk.CanView(ctx, viewerAccountID, m, false)
+					if visErr != nil {
+						return nil, visErr
+					}
+					if !allowed {
+						continue
+					}
+					out[id] = content.WorkSummary{
+						Kind:            "moment",
+						ID:              m.MomentID,
+						Title:           m.Title,
+						Summary:         summarySnippet(m.Body, 200),
+						CoverURL:        firstCoverURL(m.Media),
+						AuthorAccountID: m.AuthorAccountID,
+						AuthorUID:       m.AuthorUID,
+						Visibility:      m.Visibility,
+						AgeRating:       m.AgeRating,
+						YouthApproved:   m.YouthPoolApproved,
+						Popularity:      m.LikeCount + m.RepostCount + m.CommentCount,
+						CreatedAt:       m.CreatedAt,
+						UpdatedAt:       m.UpdatedAt,
+					}
 				}
-				if !allowed {
-					continue
-				}
-				out[id] = content.WorkSummary{
-					Kind:            "moment",
-					ID:              m.MomentID,
-					Title:           m.Title,
-					Summary:         summarySnippet(m.Body, 200),
-					CoverURL:        firstCoverURL(m.Media),
-					AuthorAccountID: m.AuthorAccountID,
-					AuthorUID:       m.AuthorUID,
-					Visibility:      m.Visibility,
-					AgeRating:       m.AgeRating,
-					YouthApproved:   m.YouthPoolApproved,
-					Popularity:      m.LikeCount + m.RepostCount + m.CommentCount,
-					CreatedAt:       m.CreatedAt,
-					UpdatedAt:       m.UpdatedAt,
-				}
-			}
-			return out, nil
-		},
-	}); err != nil {
-		return err
+				return out, nil
+			},
+		}); err != nil {
+			return err
+		}
 	}
-	return in.Embeds.AddEmbedResolver(content.EmbedResolver{
-		Kind: "moment",
-		BatchResolve: func(ctx context.Context, viewerAccountID string, ids []string) (map[string]content.EmbedCard, error) {
-			byID, err := in.Store.BatchGetByIDs(ctx, ids)
-			if err != nil {
-				return nil, err
-			}
-			out := make(map[string]content.EmbedCard, len(ids))
-			for _, id := range ids {
-				m, ok := byID[id]
-				if !ok || m.Status != api.StatusPublished {
+	if in.Embeds != nil {
+		if err := in.Embeds.AddEmbedResolver(content.EmbedResolver{
+			Kind: "moment",
+			BatchResolve: func(ctx context.Context, viewerAccountID string, ids []string) (map[string]content.EmbedCard, error) {
+				byID, err := in.Store.BatchGetByIDs(ctx, ids)
+				if err != nil {
+					return nil, err
+				}
+				out := make(map[string]content.EmbedCard, len(ids))
+				for _, id := range ids {
+					m, ok := byID[id]
+					if !ok || m.Status != api.StatusPublished {
+						out[id] = content.EmbedCard{
+							Kind:      "moment",
+							ID:        id,
+							Available: false,
+							Reason:    "unavailable",
+						}
+						continue
+					}
+					allowed, _, visErr := chk.CanView(ctx, viewerAccountID, m, false)
+					if visErr != nil {
+						return nil, visErr
+					}
+					if !allowed {
+						out[id] = content.EmbedCard{
+							Kind:      "moment",
+							ID:        id,
+							Available: false,
+							Reason:    "unavailable",
+						}
+						continue
+					}
 					out[id] = content.EmbedCard{
 						Kind:      "moment",
-						ID:        id,
-						Available: false,
-						Reason:    "unavailable",
+						ID:        m.MomentID,
+						Title:     m.Title,
+						Summary:   summarySnippet(m.Body, 200),
+						CoverURL:  firstCoverURL(m.Media),
+						AuthorUID: m.AuthorUID,
+						Available: true,
 					}
-					continue
 				}
-				allowed, _, visErr := chk.CanView(ctx, viewerAccountID, m, false)
-				if visErr != nil {
-					return nil, visErr
+				return out, nil
+			},
+		}); err != nil {
+			return err
+		}
+	}
+	if in.TagSources != nil {
+		if err := in.TagSources.AddTagContentSource(content.TagContentSource{
+			Kind: "moment",
+			ListByTagIDs: func(ctx context.Context, q content.TagContentQuery) ([]content.TagWorkItem, bool, error) {
+				if in.Store == nil || len(q.TagIDs) == 0 {
+					return []content.TagWorkItem{}, false, nil
 				}
-				if !allowed {
-					out[id] = content.EmbedCard{
-						Kind:      "moment",
-						ID:        id,
-						Available: false,
-						Reason:    "unavailable",
-					}
-					continue
+				rows, hasMore, err := in.Store.ListMomentsByTagIDs(ctx, q)
+				if err != nil {
+					return nil, false, err
 				}
-				out[id] = content.EmbedCard{
-					Kind:      "moment",
-					ID:        m.MomentID,
-					Title:     m.Title,
-					Summary:   summarySnippet(m.Body, 200),
-					CoverURL:  firstCoverURL(m.Media),
-					AuthorUID: m.AuthorUID,
-					Available: true,
+				out := make([]content.TagWorkItem, 0, len(rows))
+				for _, m := range rows {
+					out = append(out, content.TagWorkItem{
+						Kind:            "moment",
+						ID:              m.MomentID,
+						Title:           m.Title,
+						Summary:         summarySnippet(m.Body, 200),
+						CoverURL:        firstCoverURL(m.Media),
+						AuthorAccountID: m.AuthorAccountID,
+						AuthorUID:       m.AuthorUID,
+						TagIDs:          slices.Clone(m.TagIDs),
+						Popularity:      m.LikeCount + m.RepostCount + m.CommentCount,
+						PublishedAt:     m.CreatedAt,
+					})
 				}
-			}
-			return out, nil
-		},
-	})
+				return out, hasMore, nil
+			},
+			CountByTags: func(ctx context.Context, tagIDs []int64) (int64, error) {
+				if in.Store == nil || len(tagIDs) == 0 {
+					return 0, nil
+				}
+				return in.Store.CountMomentsByTagIDs(ctx, tagIDs)
+			},
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type CommentTargetInputs struct {
-	Store      api.Store
-	Following  Following
-	Mutual     Mutual
-	FeedGroups FeedGroups
-	Blocking   BlockRelations
-	Targets    content.TargetSink
+	Store        api.Store
+	Following    Following
+	Mutual       Mutual
+	FeedGroups   FeedGroups
+	Blocking     BlockRelations
+	Entitlements entitlement.Evaluator
+	Targets      content.TargetSink
 }
 
 // RegisterCommentTarget contributes comments.targets@1 (TargetType: "moment").
 func RegisterCommentTarget(in CommentTargetInputs) error {
 	chk := visibility.Checker{
-		Following:  in.Following,
-		Mutual:     in.Mutual,
-		FeedGroups: in.FeedGroups,
-		Blocking:   in.Blocking,
+		Following:    in.Following,
+		Mutual:       in.Mutual,
+		FeedGroups:   in.FeedGroups,
+		Blocking:     in.Blocking,
+		Entitlements: in.Entitlements,
 	}
 	return in.Targets.AddTargetResolver(content.TargetResolver{
 		TargetType: "moment",
@@ -196,15 +249,15 @@ func RegisterCommentTarget(in CommentTargetInputs) error {
 }
 
 type AssetUseInputs struct {
-	Database docconn.Connection
-	Out      media.SourceSink
+	Store datastore.Store
+	Out   media.SourceSink
 }
 
 // RegisterAssetUses contributes assets.uses@1 ("moments") scanning all image & motion-video slots.
 func RegisterAssetUses(in AssetUseInputs) error {
 	return in.Out.AddSource(media.Source{
 		ID:     "moments",
-		Reader: persistence.AssetReader{Database: in.Database},
+		Reader: persistence.AssetReader{Store: in.Store},
 	})
 }
 

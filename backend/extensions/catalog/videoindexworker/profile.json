@@ -1,19 +1,22 @@
 {
-    "format":  1,
-    "id":  "videoindexworker",
-    "selected":  [
-                     "domains.tags.repository",
-                     "domains.videos.index-intents",
-                     "domains.videos.index-inventory",
-                     "domains.videos.index-restorer",
-                     "domains.videos.index-worker",
-                     "integrations.videosearch.index",
-                     "system.config.source",
-                     "system.dependency.channels",
-                     "system.docstore.pool",
-                     "system.outboundhttp.client",
-                     "system.primitives.clock",
-                     "system.storage.readiness",
-                     "system.storage.router"
-                 ]
+  "format": 1,
+  "id": "videoindexworker",
+  "selected": [
+    "domains.tags.repository",
+    "domains.videos.index-intents",
+    "domains.videos.index-inventory",
+    "domains.videos.index-restorer",
+    "domains.videos.index-worker",
+    "integrations.datastore-mongo.driver",
+    "integrations.datastore-postgres.driver",
+    "integrations.datastore-sqlite.driver",
+    "integrations.videosearch.index",
+    "system.config.source",
+    "system.datastore.coordinator",
+    "system.dependency.channels",
+    "system.outboundhttp.client",
+    "system.primitives.clock",
+    "system.storage.readiness",
+    "system.storage.router"
+  ]
 }

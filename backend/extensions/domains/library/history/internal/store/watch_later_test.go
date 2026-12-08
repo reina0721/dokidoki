@@ -17,15 +17,15 @@ func (s stubRuntimeCfg) GetRaw(_ context.Context, namespace string) ([]byte, int
 }
 
 func TestWatchLaterMaxQueueSizeRuntimeCfgOverride(t *testing.T) {
-	rDefault := NewWatchLaterRepo(nil, nil, nil)
+	rDefault := NewWatchLaterRepo(nil, nil)
 	if got := rDefault.maxQueueSize(context.Background()); got != defaultWatchLaterMaxItems {
 		t.Fatalf("default maxQueueSize = %d, want %d", got, defaultWatchLaterMaxItems)
 	}
-	rCustom := NewWatchLaterRepo(nil, nil, stubRuntimeCfg{raw: []byte(`{"watchLaterMaxItems":50}`)})
+	rCustom := NewWatchLaterRepo(nil, stubRuntimeCfg{raw: []byte(`{"watchLaterMaxItems":50}`)})
 	if got := rCustom.maxQueueSize(context.Background()); got != 50 {
 		t.Fatalf("overridden maxQueueSize = %d, want 50", got)
 	}
-	rInvalid := NewWatchLaterRepo(nil, nil, stubRuntimeCfg{raw: []byte(`{"watchLaterMaxItems":0}`)})
+	rInvalid := NewWatchLaterRepo(nil, stubRuntimeCfg{raw: []byte(`{"watchLaterMaxItems":0}`)})
 	if got := rInvalid.maxQueueSize(context.Background()); got != defaultWatchLaterMaxItems {
 		t.Fatalf("zero override should fallback to %d, got %d", defaultWatchLaterMaxItems, got)
 	}

@@ -1,0 +1,477 @@
+{
+  "format": 2,
+  "id": "domains.visualworks",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.visualworks.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "datastore.schemas",
+          "major": 1,
+          "ids": [
+            "visualworks"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
+      "id": "domains.visualworks.schema",
+      "register": "RegisterSchema",
+      "contributes": [
+        {
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "visualworks"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
+      "id": "domains.visualworks.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "datastore.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Random"
+        },
+        {
+          "name": "assets.references",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.References"
+        },
+        {
+          "name": "assets.metadata",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.AssetMeta"
+        },
+        {
+          "name": "relationships.following",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Following"
+        },
+        {
+          "name": "blocking.relations",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Blocking"
+        },
+        {
+          "name": "commerce.entitlements",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Entitlements"
+        }
+      ],
+      "provides": [
+        {
+          "name": "visualworks.store",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.visualworks.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "visualworks.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "assets.purpose-upload",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.PurposeUpload"
+        },
+        {
+          "name": "assets.metadata",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.AssetMeta"
+        },
+        {
+          "name": "assets.processing",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Processing"
+        },
+        {
+          "name": "storage.objects",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Objects"
+        },
+        {
+          "name": "commerce.entitlements",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Entitlements"
+        },
+        {
+          "name": "tags.resolve",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Tags"
+        },
+        {
+          "name": "topics.ensure",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Topics"
+        },
+        {
+          "name": "profiles.interaction-privacy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Privacy"
+        },
+        {
+          "name": "profiles.cards",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Profiles"
+        },
+        {
+          "name": "relationships.following",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Following"
+        },
+        {
+          "name": "blocking.relations",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Blocking"
+        },
+        {
+          "name": "blocking.content-policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.ContentPolicy"
+        },
+        {
+          "name": "contentfilter.checker",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.ContentFilter"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "webpolicy.client-peer",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.PeerExtractor"
+        },
+        {
+          "name": "geoip.lookup",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.GeoIP"
+        },
+        {
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Audit"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "POST /api/v1/visual-works/upload-sessions",
+            "POST /api/v1/visual-works",
+            "GET /api/v1/visual-works",
+            "GET /api/v1/me/visual-works",
+            "GET /api/v1/visual-works/{workId}",
+            "PATCH /api/v1/visual-works/{workId}",
+            "DELETE /api/v1/visual-works/{workId}",
+            "GET /api/v1/visual-works/{workId}/navigation",
+            "POST /api/v1/visual-works/{workId}/pages/{pageId}/original-download",
+            "POST /api/v1/manga-series",
+            "GET /api/v1/manga-series",
+            "GET /api/v1/manga-series/{seriesId}",
+            "PATCH /api/v1/manga-series/{seriesId}",
+            "DELETE /api/v1/manga-series/{seriesId}",
+            "GET /api/v1/manga-series/{seriesId}/directory",
+            "GET /api/v1/admin/visual-works",
+            "POST /api/v1/admin/visual-works/{workId}/approve",
+            "POST /api/v1/admin/visual-works/{workId}/reject"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.visualworks.contributions",
+      "register": "RegisterContributions",
+      "requires": [
+        {
+          "name": "visualworks.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "relationships.following",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Following"
+        },
+        {
+          "name": "blocking.relations",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Blocking"
+        },
+        {
+          "name": "commerce.entitlements",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Entitlements"
+        },
+        {
+          "name": "profiles.cards",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Profiles"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "comments.targets",
+          "major": 1,
+          "ids": [
+            "visual_work"
+          ],
+          "to": "in.CommentTargets"
+        },
+        {
+          "slot": "space.works",
+          "major": 1,
+          "ids": [
+            "visual_work"
+          ],
+          "to": "in.SpaceWorks"
+        },
+        {
+          "slot": "content.embed-resolvers",
+          "major": 1,
+          "ids": [
+            "visual_work"
+          ],
+          "to": "in.EmbedResolvers"
+        },
+        {
+          "slot": "feed.sources",
+          "major": 1,
+          "ids": [
+            "visual_work"
+          ],
+          "to": "in.FeedSources"
+        },
+        {
+          "slot": "search.sources",
+          "major": 1,
+          "ids": [
+            "visual_work"
+          ],
+          "to": "in.SearchSources"
+        },
+        {
+          "slot": "tags.content-sources",
+          "major": 1,
+          "ids": [
+            "visual_work"
+          ],
+          "to": "in.TagSources"
+        },
+        {
+          "slot": "moderation.targets",
+          "major": 1,
+          "ids": [
+            "visual_work"
+          ],
+          "to": "in.ModerationTargets"
+        },
+        {
+          "slot": "embed.metadata",
+          "major": 1,
+          "ids": [
+            "visual_work"
+          ],
+          "to": "in.EmbedMetadata"
+        }
+      ]
+    },
+    {
+      "id": "domains.visualworks.assets",
+      "register": "RegisterAssets",
+      "requires": [
+        {
+          "name": "datastore.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "assets.uses",
+          "major": 1,
+          "ids": [
+            "visualworks"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    },
+    {
+      "id": "domains.visualworks.export",
+      "register": "RegisterExport",
+      "requires": [
+        {
+          "name": "visualworks.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "visualworks"
+          ],
+          "to": "in.Sources"
+        }
+      ]
+    },
+    {
+      "id": "domains.visualworks.cleanup",
+      "register": "RegisterCleanup",
+      "requires": [
+        {
+          "name": "visualworks.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "accounts.cleanup",
+          "major": 1,
+          "ids": [
+            "visualworks"
+          ],
+          "to": "in.Hooks"
+        }
+      ]
+    },
+    {
+      "id": "domains.visualworks.index-inspections",
+      "register": "RegisterIndexInspections",
+      "requires": [
+        {
+          "name": "datastore.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "visualworks"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    }
+  ]
+}

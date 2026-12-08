@@ -4,30 +4,27 @@ import (
 	"context"
 	"errors"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 const collectionConsumptionProgress = "consumption-progress"
 
 type consumptionDoc struct {
-	AccountID              string  `bson:"accountId"`
-	UID                    int64   `bson:"uid"`
-	TargetType             string  `bson:"targetType"`
-	TargetID               string  `bson:"targetId"`
-	ReadPercent            float64 `bson:"readPercent,omitempty"`
-	ParagraphHash          string  `bson:"paragraphHash,omitempty"`
-	PositionSeconds        float64 `bson:"positionSeconds,omitempty"`
-	DurationSeconds        float64 `bson:"durationSeconds,omitempty"`
-	WatchedDurationSeconds float64 `bson:"watchedDurationSeconds,omitempty"`
-	Completed              bool    `bson:"completed"`
-	Title                  string  `bson:"title,omitempty"`
-	DeviceID               string  `bson:"deviceId,omitempty"`
-	ClientUpdatedAt        int64   `bson:"clientUpdatedAt"`
-	UpdatedAt              int64   `bson:"updatedAt"`
+	AccountID              string  `store:"accountId"`
+	UID                    int64   `store:"uid"`
+	TargetType             string  `store:"targetType"`
+	TargetID               string  `store:"targetId"`
+	ReadPercent            float64 `store:"readPercent,omitempty"`
+	ParagraphHash          string  `store:"paragraphHash,omitempty"`
+	PositionSeconds        float64 `store:"positionSeconds,omitempty"`
+	DurationSeconds        float64 `store:"durationSeconds,omitempty"`
+	WatchedDurationSeconds float64 `store:"watchedDurationSeconds,omitempty"`
+	Completed              bool    `store:"completed"`
+	Title                  string  `store:"title,omitempty"`
+	DeviceID               string  `store:"deviceId,omitempty"`
+	ClientUpdatedAt        int64   `store:"clientUpdatedAt"`
+	UpdatedAt              int64   `store:"updatedAt"`
 }
 
 func toConsumptionAPI(d consumptionDoc) api.ConsumptionProgress {
@@ -50,92 +47,113 @@ func toConsumptionAPI(d consumptionDoc) api.ConsumptionProgress {
 }
 
 type ConsumptionRepo struct {
-	conn docconn.Connection
+	store datastore.Store
 }
 
-func NewConsumptionRepo(conn docconn.Connection) ConsumptionRepo {
-	return ConsumptionRepo{conn: conn}
+func NewConsumptionRepo(store datastore.Store) ConsumptionRepo {
+	return ConsumptionRepo{store: store}
 }
 
 // Sync atomically upserts cross-genre consumption progress while enforcing monotonic
-// clientUpdatedAt ordering directly in MongoDB so out-of-order pings never regress state.
+// clientUpdatedAt ordering so out-of-order pings never regress state.
 func (r ConsumptionRepo) Sync(ctx context.Context, in api.ConsumptionSyncInput) (api.ConsumptionProgress, bool, error) {
-	db, err := database(r.conn)
-	if err != nil {
-		return api.ConsumptionProgress{}, false, err
+	if r.store == nil {
+		return api.ConsumptionProgress{}, false, errors.New("history datastore unavailable")
 	}
-	col := db.Collection(collectionConsumptionProgress)
-	match := bson.M{
-		"accountId":  in.AccountID,
-		"targetType": in.TargetType,
-		"targetId":   in.TargetID,
-	}
-	isMonotonicNewer := bson.M{
-		"$gte": bson.A{
-			in.ClientUpdatedAt,
-			bson.M{"$ifNull": bson.A{"$clientUpdatedAt", int64(-1)}},
-		},
-	}
-	pick := func(incoming any, field string, fallback any) bson.M {
-		return bson.M{
-			"$cond": bson.A{
-				isMonotonicNewer,
-				incoming,
-				bson.M{"$ifNull": bson.A{"$" + field, fallback}},
-			},
-		}
-	}
-	titleExpr := bson.M{
-		"$cond": bson.A{
-			bson.M{"$and": bson.A{isMonotonicNewer, bson.M{"$ne": bson.A{in.Title, ""}}}},
-			in.Title,
-			bson.M{"$ifNull": bson.A{"$title", ""}},
-		},
-	}
-	pipeline := mongo.Pipeline{
-		{{Key: "$set", Value: bson.M{
-			"accountId":              in.AccountID,
-			"uid":                    in.UID,
-			"targetType":             in.TargetType,
-			"targetId":               in.TargetID,
-			"readPercent":            pick(in.ReadPercent, "readPercent", float64(0)),
-			"paragraphHash":          pick(in.ParagraphHash, "paragraphHash", ""),
-			"positionSeconds":        pick(in.PositionSeconds, "positionSeconds", float64(0)),
-			"durationSeconds":        pick(in.DurationSeconds, "durationSeconds", float64(0)),
-			"watchedDurationSeconds": pick(in.WatchedDurationSeconds, "watchedDurationSeconds", float64(0)),
-			"completed":              pick(in.Completed, "completed", false),
-			"title":                  titleExpr,
-			"deviceId":               pick(in.DeviceID, "deviceId", ""),
-			"clientUpdatedAt":        pick(in.ClientUpdatedAt, "clientUpdatedAt", in.ClientUpdatedAt),
-			"updatedAt":              pick(in.UpdatedAt, "updatedAt", in.UpdatedAt),
-		}}},
-	}
+	col := r.store.Collection(collectionConsumptionProgress)
+	match := datastore.And(
+		datastore.Eq("accountId", in.AccountID),
+		datastore.Eq("targetType", in.TargetType),
+		datastore.Eq("targetId", in.TargetID),
+	)
 
-	var doc consumptionDoc
-	opts := options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After)
-	err = col.FindOneAndUpdate(ctx, match, pipeline, opts).Decode(&doc)
-	if mongo.IsDuplicateKeyError(err) {
-		err = col.FindOneAndUpdate(ctx, match, pipeline, options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&doc)
+	var result consumptionDoc
+	var accepted bool
+	runOnce := func() error {
+		return r.store.WithinTx(ctx, func(txCtx context.Context) error {
+			var existing consumptionDoc
+			err := col.FindOne(txCtx, match, datastore.FindOneOptions{}, &existing)
+			if errors.Is(err, datastore.ErrNotFound) {
+				doc := consumptionDoc{
+					AccountID:              in.AccountID,
+					UID:                    in.UID,
+					TargetType:             in.TargetType,
+					TargetID:               in.TargetID,
+					ReadPercent:            in.ReadPercent,
+					ParagraphHash:          in.ParagraphHash,
+					PositionSeconds:        in.PositionSeconds,
+					DurationSeconds:        in.DurationSeconds,
+					WatchedDurationSeconds: in.WatchedDurationSeconds,
+					Completed:              in.Completed,
+					Title:                  in.Title,
+					DeviceID:               in.DeviceID,
+					ClientUpdatedAt:        in.ClientUpdatedAt,
+					UpdatedAt:              in.UpdatedAt,
+				}
+				if err := col.InsertOne(txCtx, doc); err != nil {
+					return err
+				}
+				result = doc
+				accepted = true
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			if in.ClientUpdatedAt < existing.ClientUpdatedAt {
+				result = existing
+				accepted = false
+				return nil
+			}
+			next := consumptionDoc{
+				AccountID:              in.AccountID,
+				UID:                    in.UID,
+				TargetType:             in.TargetType,
+				TargetID:               in.TargetID,
+				ReadPercent:            in.ReadPercent,
+				ParagraphHash:          in.ParagraphHash,
+				PositionSeconds:        in.PositionSeconds,
+				DurationSeconds:        in.DurationSeconds,
+				WatchedDurationSeconds: in.WatchedDurationSeconds,
+				Completed:              in.Completed,
+				Title:                  existing.Title,
+				DeviceID:               in.DeviceID,
+				ClientUpdatedAt:        in.ClientUpdatedAt,
+				UpdatedAt:              in.UpdatedAt,
+			}
+			if in.Title != "" {
+				next.Title = in.Title
+			}
+			if _, err := col.ReplaceOne(txCtx, match, next, false); err != nil {
+				return err
+			}
+			result = next
+			accepted = true
+			return nil
+		})
+	}
+	err := runOnce()
+	if errors.Is(err, datastore.ErrDuplicateKey) {
+		err = runOnce()
 	}
 	if err != nil {
 		return api.ConsumptionProgress{}, false, err
 	}
-	accepted := doc.ClientUpdatedAt == in.ClientUpdatedAt && doc.UpdatedAt == in.UpdatedAt
-	return toConsumptionAPI(doc), accepted, nil
+	return toConsumptionAPI(result), accepted, nil
 }
 
 func (r ConsumptionRepo) Get(ctx context.Context, accountID, targetType, targetID string) (api.ConsumptionProgress, bool, error) {
-	db, err := database(r.conn)
+	col, err := collection(r.store, collectionConsumptionProgress)
 	if err != nil {
 		return api.ConsumptionProgress{}, false, err
 	}
 	var doc consumptionDoc
-	err = db.Collection(collectionConsumptionProgress).FindOne(ctx, bson.M{
-		"accountId":  accountID,
-		"targetType": targetType,
-		"targetId":   targetID,
-	}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = col.FindOne(ctx, datastore.And(
+		datastore.Eq("accountId", accountID),
+		datastore.Eq("targetType", targetType),
+		datastore.Eq("targetId", targetID),
+	), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.ConsumptionProgress{}, false, nil
 	}
 	if err != nil {
@@ -145,16 +163,15 @@ func (r ConsumptionRepo) Get(ctx context.Context, accountID, targetType, targetI
 }
 
 func (r ConsumptionRepo) List(ctx context.Context, q api.ConsumptionListQuery) ([]api.ConsumptionProgress, int64, error) {
-	db, err := database(r.conn)
+	col, err := collection(r.store, collectionConsumptionProgress)
 	if err != nil {
 		return nil, 0, err
 	}
-	col := db.Collection(collectionConsumptionProgress)
-	filter := bson.M{"accountId": q.AccountID}
+	filter := datastore.Eq("accountId", q.AccountID)
 	if q.TargetType != "" {
-		filter["targetType"] = q.TargetType
+		filter = datastore.And(filter, datastore.Eq("targetType", q.TargetType))
 	}
-	total, err := col.CountDocuments(ctx, filter)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -162,18 +179,13 @@ func (r ConsumptionRepo) List(ctx context.Context, q api.ConsumptionListQuery) (
 		return []api.ConsumptionProgress{}, 0, nil
 	}
 	skip := int64((q.Page - 1) * q.PageSize)
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "updatedAt", Value: -1}, {Key: "targetId", Value: 1}}).
-		SetSkip(skip).
-		SetLimit(int64(q.PageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		_ = cur.Close(ctx) // Consumption list cursor drained or errored; close error cannot alter decoded entries.
-	}()
 	var docs []consumptionDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	err = col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("updatedAt"), datastore.Asc("targetId")},
+		Skip:  skip,
+		Limit: int64(q.PageSize),
+	}, &docs)
+	if err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.ConsumptionProgress, 0, len(docs))

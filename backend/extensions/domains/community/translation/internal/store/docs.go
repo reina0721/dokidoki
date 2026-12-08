@@ -7,17 +7,17 @@ import (
 )
 
 type cacheDoc struct {
-	TextHash           string    `bson:"textHash"`
-	SourceLang         string    `bson:"sourceLang"`
-	TargetLang         string    `bson:"targetLang"`
-	TranslatedText     string    `bson:"translatedText"`
-	DetectedSourceLang string    `bson:"detectedSourceLang"`
-	Provider           string    `bson:"provider"`
-	Hits               int64     `bson:"hits"`
-	CreatedAt          time.Time `bson:"createdAt"`
-	UpdatedAt          time.Time `bson:"updatedAt"`
-	LastAccessedAt     time.Time `bson:"lastAccessedAt"`
-	ExpiresAt          time.Time `bson:"expiresAt"`
+	TextHash           string    `store:"textHash"`
+	SourceLang         string    `store:"sourceLang"`
+	TargetLang         string    `store:"targetLang"`
+	TranslatedText     string    `store:"translatedText"`
+	DetectedSourceLang string    `store:"detectedSourceLang"`
+	Provider           string    `store:"provider"`
+	Hits               int64     `store:"hits"`
+	CreatedAt          time.Time `store:"createdAt"`
+	UpdatedAt          time.Time `store:"updatedAt"`
+	LastAccessedAt     time.Time `store:"lastAccessedAt"`
+	ExpiresAt          time.Time `store:"expiresAt"`
 }
 
 func (d cacheDoc) toAPI() api.CacheEntry {
@@ -35,16 +35,15 @@ func (d cacheDoc) toAPI() api.CacheEntry {
 }
 
 type dailyUsageDoc struct {
-	ActorKey  string    `bson:"actorKey"`
-	DayKey    string    `bson:"dayKey"`
-	Count     int       `bson:"count"`
-	CreatedAt time.Time `bson:"createdAt"`
-	UpdatedAt time.Time `bson:"updatedAt"`
-	ExpiresAt time.Time `bson:"expiresAt"`
+	ActorKey  string    `store:"actorKey"`
+	DayKey    string    `store:"dayKey"`
+	Count     int       `store:"count"`
+	CreatedAt time.Time `store:"createdAt"`
+	UpdatedAt time.Time `store:"updatedAt"`
+	ExpiresAt time.Time `store:"expiresAt"`
 }
 
 type statsAggDoc struct {
-	TotalEntries  int64 `bson:"totalEntries"`
-	ActiveEntries int64 `bson:"activeEntries"`
-	TotalHits     int64 `bson:"totalHits"`
+	TotalEntries int64 `store:"totalEntries"`
+	TotalHits    int64 `store:"totalHits"`
 }

@@ -25,6 +25,11 @@
           "name": "config.local-policy",
           "version": "1.0.0",
           "from": "result.LocalPolicy"
+        },
+        {
+          "name": "storage.router-mutator",
+          "version": "1.0.0",
+          "from": "result.Mutator"
         }
       ],
       "config": [
@@ -39,6 +44,7 @@
         "CONTROL_STORE_TIMEOUT",
         "CONTROL_STORE_URI",
         "CONTROL_STORE_USERNAME",
+        "DATA_DIR",
         "DATABASE_MAX_POOL_SIZE",
         "DATABASE_NAME",
         "DATABASE_PASSWORD",
@@ -52,6 +58,111 @@
       ]
     },
     {
+      "id": "system.storage.sync",
+      "register": "RegisterSync",
+      "unitSink": "in.Units",
+      "requires": [
+        {
+          "name": "storage.topology",
+          "range": "1.0",
+          "to": "in.Topology"
+        },
+        {
+          "name": "storage.router-mutator",
+          "range": "1.0",
+          "to": "in.Mutator"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "to": "in.Reader"
+        },
+        {
+          "name": "runtimecfg.admin",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admin"
+        },
+        {
+          "name": "telemetry.logger",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Logger"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "system.topology"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
+      "id": "system.storage.manager",
+      "register": "RegisterManager",
+      "afterIfSelected": [
+        "system.storage.sync"
+      ],
+      "requires": [
+        {
+          "name": "storage.topology",
+          "range": "1.0",
+          "to": "in.Topology"
+        },
+        {
+          "name": "storage.router-mutator",
+          "range": "1.0",
+          "to": "in.Mutator"
+        },
+        {
+          "name": "runtimecfg.admin",
+          "range": "1.0",
+          "to": "in.Admin"
+        },
+        {
+          "name": "datastore.migrator",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Migrator"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "storage.prober-registry",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Probers"
+        },
+        {
+          "name": "storage.slot-reporter-registry",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.SlotReporters"
+        }
+      ],
+      "provides": [
+        {
+          "name": "storage.manager",
+          "version": "1.0.0",
+          "from": "manager"
+        }
+      ]
+    },
+    {
       "id": "system.storage.readiness",
       "register": "RegisterReadiness",
       "accepts": [
@@ -62,13 +173,39 @@
           "method": "AddProbe",
           "identity": "ProbeID",
           "to": "in.Probes"
+        },
+        {
+          "slot": "storage.probers",
+          "major": 1,
+          "factory": "NewProbers",
+          "method": "AddProber",
+          "identity": "ProberID",
+          "to": "in.Probers"
+        },
+        {
+          "slot": "storage.slot-reporters",
+          "major": 1,
+          "factory": "NewSlotReporters",
+          "method": "AddSlotReporter",
+          "identity": "ReporterID",
+          "to": "in.SlotReporters"
         }
       ],
       "provides": [
         {
           "name": "storage.write-readiness",
           "version": "1.0.0",
-          "from": "check"
+          "from": "result.Check"
+        },
+        {
+          "name": "storage.prober-registry",
+          "version": "1.0.0",
+          "from": "result.Probers"
+        },
+        {
+          "name": "storage.slot-reporter-registry",
+          "version": "1.0.0",
+          "from": "result.SlotReporters"
         }
       ]
     }

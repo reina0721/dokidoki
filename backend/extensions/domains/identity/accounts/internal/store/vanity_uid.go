@@ -4,10 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/identifier"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 type uidConflictError struct{ cause error }
@@ -30,14 +28,16 @@ func (s *Store) SwapUID(ctx context.Context, accountID string, newUID int64) (in
 	var oldUID int64
 	run := func(opCtx context.Context) error {
 		var current struct {
-			UUID string `bson:"UUID"`
-			UID  *int64 `bson:"uid"`
+			UUID string `store:"UUID"`
+			UID  *int64 `store:"uid"`
 		}
-		err := s.accounts().FindOne(opCtx,
-			bson.M{"UUID": accountID},
-			options.FindOne().SetProjection(bson.M{"_id": 0, "UUID": 1, "uid": 1}),
-		).Decode(&current)
-		if errors.Is(err, mongo.ErrNoDocuments) {
+		err := s.accounts().FindOne(
+			opCtx,
+			datastore.Eq("UUID", accountID),
+			datastore.FindOneOptions{Projection: []string{"UUID", "uid"}},
+			&current,
+		)
+		if errors.Is(err, datastore.ErrNotFound) {
 			return absentAccount{err}
 		}
 		if err != nil {
@@ -51,59 +51,67 @@ func (s *Store) SwapUID(ctx context.Context, accountID string, newUID int64) (in
 		}
 
 		// Pre-check uniqueness before mutating user-auths so callers receive a
-		// deterministic conflict error even in setups without replica-set rollbacks.
-		clashErr := s.accounts().FindOne(opCtx,
-			bson.M{"uid": newUID, "UUID": bson.M{"$ne": accountID}},
-			options.FindOne().SetProjection(bson.M{"_id": 1}),
-		).Err()
+		// deterministic conflict error across all datastore backends.
+		var clash struct {
+			UUID string `store:"UUID"`
+		}
+		clashErr := s.accounts().FindOne(
+			opCtx,
+			datastore.And(datastore.Eq("uid", newUID), datastore.Ne("UUID", accountID)),
+			datastore.FindOneOptions{Projection: []string{"UUID"}},
+			&clash,
+		)
 		if clashErr == nil {
 			return uidConflictError{}
 		}
-		if !errors.Is(clashErr, mongo.ErrNoDocuments) {
+		if !errors.Is(clashErr, datastore.ErrNotFound) {
 			return clashErr
 		}
 
-		filter := bson.M{"UUID": accountID}
+		conds := []datastore.Filter{datastore.Eq("UUID", accountID)}
 		if current.UID != nil {
-			filter["uid"] = *current.UID
+			conds = append(conds, datastore.Eq("uid", *current.UID))
 		}
-		res, err := s.accounts().UpdateOne(opCtx, filter, bson.M{
-			"$set": bson.M{
-				"uid":          newUID,
-				"editDateTime": s.nowMillis(),
-			},
-		})
+		res, err := s.accounts().UpdateOne(
+			opCtx,
+			datastore.And(conds...),
+			datastore.NewMutation().Set("uid", newUID).Set("editDateTime", s.nowMillis()),
+			false,
+		)
 		if err != nil {
-			if mongo.IsDuplicateKeyError(err) {
+			if errors.Is(err, datastore.ErrDuplicateKey) {
 				return uidConflictError{cause: err}
 			}
 			return err
 		}
-		if res.MatchedCount != 1 {
-			existsErr := s.accounts().FindOne(opCtx, bson.M{"UUID": accountID}, options.FindOne().SetProjection(bson.M{"_id": 1})).Err()
-			if errors.Is(existsErr, mongo.ErrNoDocuments) {
+		if res.Matched != 1 {
+			var probe struct {
+				UUID string `store:"UUID"`
+			}
+			existsErr := s.accounts().FindOne(
+				opCtx,
+				datastore.Eq("UUID", accountID),
+				datastore.FindOneOptions{Projection: []string{"UUID"}},
+				&probe,
+			)
+			if errors.Is(existsErr, datastore.ErrNotFound) {
 				return absentAccount{existsErr}
 			}
 			return uidConflictError{}
 		}
 
-		if _, err := s.sessions().UpdateMany(opCtx,
-			bson.M{"accountId": accountID, "revokedAt": nil},
-			bson.M{"$set": bson.M{"uid": newUID}},
+		if _, err := s.sessions().UpdateMany(
+			opCtx,
+			datastore.And(datastore.Eq("accountId", accountID), datastore.Eq("revokedAt", nil)),
+			datastore.NewMutation().Set("uid", newUID),
 		); err != nil {
 			return err
 		}
 		return nil
 	}
 
-	if s.tx != nil {
-		if err := s.tx.Within(ctx, run); err != nil {
-			return 0, err
-		}
-	} else {
-		if err := run(ctx); err != nil {
-			return 0, err
-		}
+	if err := s.store.WithinTx(ctx, run); err != nil {
+		return 0, err
 	}
 
 	s.invalidateAccountSessions(ctx, accountID)

@@ -470,7 +470,7 @@ func (StorageAndControlPlaneFacet) Verify(ctx *SyncContext) []string {
 		relSlash := filepath.ToSlash(rel)
 		for _, tok := range retiredStorageTokens {
 			if strings.Contains(text, tok) {
-				issues = append(issues, fmt.Sprintf("%s: contains retired single-DB symbol %q; migrate to storage.*/docstore.*/sqlstore.*", relSlash, tok))
+				issues = append(issues, fmt.Sprintf("%s: contains retired single-DB symbol %q; migrate to storage.*/datastore.*", relSlash, tok))
 			}
 		}
 	}

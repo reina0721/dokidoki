@@ -9,15 +9,10 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/favorites/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 const (
@@ -113,48 +108,47 @@ type Dependencies struct {
 }
 
 type Store struct {
-	conn docconn.Connection
-	tx   transaction.Transactor
-	deps Dependencies
+	store datastore.Store
+	deps  Dependencies
 }
 
-func New(conn docconn.Connection, tx transaction.Transactor, deps ...Dependencies) Store {
+func New(store datastore.Store, deps ...Dependencies) Store {
 	var d Dependencies
 	if len(deps) > 0 {
 		d = deps[0]
 	}
-	return Store{conn: conn, tx: tx, deps: d}
+	return Store{store: store, deps: d}
 }
 
 type folderDoc struct {
-	FavoriteID      int64  `bson:"favoritesId"`
-	OwnerAccountID  string `bson:"ownerAccountId"`
-	OwnerUID        int64  `bson:"creator"`
-	Title           string `bson:"title"`
-	Description     string `bson:"description,omitempty"`
-	Cover           string `bson:"cover,omitempty"`
-	Visibility      string `bson:"visibility"`
-	SubscriberCount int64  `bson:"subscriberCount,omitempty"`
-	CreatedAt       int64  `bson:"createdAt"`
-	UpdatedAt       int64  `bson:"updatedAt"`
+	FavoriteID      int64  `store:"favoritesId"`
+	OwnerAccountID  string `store:"ownerAccountId"`
+	OwnerUID        int64  `store:"creator"`
+	Title           string `store:"title"`
+	Description     string `store:"description,omitempty"`
+	Cover           string `store:"cover,omitempty"`
+	Visibility      string `store:"visibility"`
+	SubscriberCount int64  `store:"subscriberCount,omitempty"`
+	CreatedAt       int64  `store:"createdAt"`
+	UpdatedAt       int64  `store:"updatedAt"`
 }
 
 type favoriteItemDoc struct {
-	FavoriteID       int64   `bson:"favoriteId"`
-	TargetType       string  `bson:"targetType,omitempty"`
-	TargetRef        string  `bson:"targetRef,omitempty"`
-	VideoUUID        string  `bson:"videoUuid"`
-	VideoID          int64   `bson:"videoId,omitempty"`
-	Title            string  `bson:"title,omitempty"`
-	Cover            string  `bson:"cover,omitempty"`
-	Duration         float64 `bson:"duration,omitempty"`
-	AuthorAccountID  string  `bson:"authorAccountId,omitempty"`
-	AuthorUID        int64   `bson:"authorUid,omitempty"`
-	Note             string  `bson:"note,omitempty"`
-	SortWeight       int64   `bson:"sortWeight,omitempty"`
-	AddedByAccountID string  `bson:"addedByAccountId,omitempty"`
-	AddedAt          int64   `bson:"addedAt"`
-	UpdatedAt        int64   `bson:"updatedAt,omitempty"`
+	FavoriteID       int64   `store:"favoriteId"`
+	TargetType       string  `store:"targetType,omitempty"`
+	TargetRef        string  `store:"targetRef,omitempty"`
+	VideoUUID        string  `store:"videoUuid"`
+	VideoID          int64   `store:"videoId,omitempty"`
+	Title            string  `store:"title,omitempty"`
+	Cover            string  `store:"cover,omitempty"`
+	Duration         float64 `store:"duration,omitempty"`
+	AuthorAccountID  string  `store:"authorAccountId,omitempty"`
+	AuthorUID        int64   `store:"authorUid,omitempty"`
+	Note             string  `store:"note,omitempty"`
+	SortWeight       int64   `store:"sortWeight,omitempty"`
+	AddedByAccountID string  `store:"addedByAccountId,omitempty"`
+	AddedAt          int64   `store:"addedAt"`
+	UpdatedAt        int64   `store:"updatedAt,omitempty"`
 }
 
 type libraryRuntimePolicy struct {
@@ -226,15 +220,23 @@ func mapAssetRefError(err error) error {
 	return err
 }
 
+func (s Store) detachTx(ctx context.Context) context.Context {
+	if s.store != nil {
+		return s.store.DetachTx(ctx)
+	}
+	return ctx
+}
+
 func (s Store) syncCoverAsset(ctx context.Context, ownerAccountID string, favoriteID int64, oldCover, newCover string) error {
 	if s.deps.References == nil || oldCover == newCover {
 		return nil
 	}
+	extCtx := s.detachTx(ctx)
 	entity := folderEntityID(favoriteID)
 	if newCover != "" {
-		return mapAssetRefError(s.deps.References.Attach(ctx, ownerAccountID, api.PurposeFavoriteCover, entity, "cover", newCover))
+		return mapAssetRefError(s.deps.References.Attach(extCtx, ownerAccountID, api.PurposeFavoriteCover, entity, "cover", newCover))
 	}
-	return mapAssetRefError(s.deps.References.Detach(ctx, ownerAccountID, api.PurposeFavoriteCover, entity, "cover"))
+	return mapAssetRefError(s.deps.References.Detach(extCtx, ownerAccountID, api.PurposeFavoriteCover, entity, "cover"))
 }
 
 func (s Store) newLogID(nowMillis int64) string {
@@ -264,17 +266,16 @@ func toAPIFolder(d folderDoc) api.Folder {
 	}
 }
 
-func (s Store) database() (*mongo.Database, error) {
-	db := docconn.Database(s.conn)
-	if db == nil {
-		return nil, errors.New("favorites database unavailable")
+func (s Store) ds() (datastore.Store, error) {
+	if s.store == nil {
+		return nil, errors.New("favorites datastore unavailable")
 	}
-	return db, nil
+	return s.store, nil
 }
 
 func (s Store) withTx(ctx context.Context, fn func(context.Context) error) error {
-	if s.tx != nil {
-		return s.tx.Within(ctx, fn)
+	if s.store != nil {
+		return s.store.WithinTx(ctx, fn)
 	}
 	return fn(ctx)
 }
@@ -283,8 +284,9 @@ func (s Store) checkViewerAccess(ctx context.Context, targetAccountID string, ta
 	if viewerAccountID == targetAccountID {
 		return nil
 	}
+	extCtx := s.detachTx(ctx)
 	if s.deps.Blocking != nil && viewerAccountID != "" {
-		blocked, byOther, _, err := s.deps.Blocking.BlockRelations(ctx, viewerAccountID, targetAccountID, targetUID)
+		blocked, byOther, _, err := s.deps.Blocking.BlockRelations(extCtx, viewerAccountID, targetAccountID, targetUID)
 		if err != nil {
 			return err
 		}
@@ -295,7 +297,7 @@ func (s Store) checkViewerAccess(ctx context.Context, targetAccountID string, ta
 	if s.deps.Privacy == nil {
 		return nil
 	}
-	entries, err := s.deps.Privacy.RelationshipPrivacy(ctx, targetAccountID)
+	entries, err := s.deps.Privacy.RelationshipPrivacy(extCtx, targetAccountID)
 	if err != nil {
 		var absent interface{ PrivacySettingsAbsent() bool }
 		if errors.As(err, &absent) && absent.PrivacySettingsAbsent() {
@@ -319,7 +321,7 @@ func (s Store) checkViewerAccess(ctx context.Context, targetAccountID string, ta
 		if viewerAccountID == "" || s.deps.Following == nil {
 			return api.ErrPrivacyRestricted
 		}
-		ok, err := s.deps.Following.IsFollowing(ctx, viewerAccountID, targetAccountID)
+		ok, err := s.deps.Following.IsFollowing(extCtx, viewerAccountID, targetAccountID)
 		if err != nil {
 			return err
 		}
@@ -335,11 +337,11 @@ func (s Store) checkViewerAccess(ctx context.Context, targetAccountID string, ta
 func (s Store) Create(ctx context.Context, in api.CreateFolderInput) (api.Folder, error) {
 	var saved folderDoc
 	err := s.withTx(ctx, func(tx context.Context) error {
-		db, err := s.database()
+		ds, err := s.ds()
 		if err != nil {
 			return err
 		}
-		id, err := next(tx, db)
+		id, err := next(tx, ds)
 		if err != nil {
 			return err
 		}
@@ -354,34 +356,37 @@ func (s Store) Create(ctx context.Context, in api.CreateFolderInput) (api.Folder
 			CreatedAt:      in.Now,
 			UpdatedAt:      in.Now,
 		}
-		if _, err := db.Collection(collectionFavorites).InsertOne(tx, saved); err != nil {
+		if err := ds.Collection(collectionFavorites).InsertOne(tx, saved); err != nil {
 			return err
 		}
-		return s.syncCoverAsset(tx, in.OwnerAccountID, id, "", in.Cover)
+		return nil
 	})
 	if err != nil {
+		return api.Folder{}, err
+	}
+	if err := s.syncCoverAsset(ctx, in.OwnerAccountID, saved.FavoriteID, "", in.Cover); err != nil {
+		if ds, dsErr := s.ds(); dsErr == nil {
+			_, _ = ds.Collection(collectionFavorites).DeleteOne(context.WithoutCancel(ctx), datastore.Eq("favoritesId", saved.FavoriteID))
+		}
 		return api.Folder{}, err
 	}
 	return toAPIFolder(saved), nil
 }
 
-func (s Store) listFolders(ctx context.Context, filter bson.M, page, pageSize int, sortBy, sortOrder string) ([]api.Folder, int64, error) {
-	db, err := s.database()
+func (s Store) listFolders(ctx context.Context, filter datastore.Filter, page, pageSize int, sortBy, sortOrder string) ([]api.Folder, int64, error) {
+	ds, err := s.ds()
 	if err != nil {
 		return nil, 0, err
 	}
-	col := db.Collection(collectionFavorites, options.Collection().SetReadPreference(readpref.SecondaryPreferred()))
-	total, err := col.CountDocuments(ctx, filter)
+	col := ds.Collection(collectionFavorites)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
 	if total == 0 {
 		return []api.Folder{}, 0, nil
 	}
-	dir := int32(-1)
-	if sortOrder == "asc" {
-		dir = 1
-	}
+	desc := sortOrder != "asc"
 	sortField := "createdAt"
 	switch sortBy {
 	case "updatedAt":
@@ -389,17 +394,17 @@ func (s Store) listFolders(ctx context.Context, filter bson.M, page, pageSize in
 	case "favoriteId":
 		sortField = "favoritesId"
 	}
-	sortSpec := bson.D{{Key: sortField, Value: dir}, {Key: "favoritesId", Value: dir}}
-	skip := int64((page - 1) * pageSize)
-	cur, err := col.Find(ctx, filter, options.Find().SetSort(sortSpec).SetSkip(skip).SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
+	sortSpec := []datastore.SortField{
+		{Field: sortField, Desc: desc},
+		{Field: "favoritesId", Desc: desc},
 	}
-	defer func() {
-		_ = cur.Close(ctx) // Folder list cursor drained or errored; close error cannot alter decoded rows.
-	}()
+	skip := int64((page - 1) * pageSize)
 	var docs []folderDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  sortSpec,
+		Skip:  skip,
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.Folder, 0, len(docs))
@@ -410,7 +415,7 @@ func (s Store) listFolders(ctx context.Context, filter bson.M, page, pageSize in
 }
 
 func (s Store) ListByOwner(ctx context.Context, q api.ListQuery) ([]api.Folder, int64, error) {
-	return s.listFolders(ctx, bson.M{"ownerAccountId": q.OwnerAccountID}, q.Page, q.PageSize, q.SortBy, q.SortOrder)
+	return s.listFolders(ctx, datastore.Eq("ownerAccountId", q.OwnerAccountID), q.Page, q.PageSize, q.SortBy, q.SortOrder)
 }
 
 func (s Store) ListPublicByUID(ctx context.Context, q api.PublicListQuery) ([]api.Folder, int64, error) {
@@ -427,24 +432,27 @@ func (s Store) ListPublicByUID(ctx context.Context, q api.PublicListQuery) ([]ap
 	if err := s.checkViewerAccess(ctx, target.AccountID, target.UID, q.ViewerAccountID); err != nil {
 		return nil, 0, err
 	}
-	filter := bson.M{"ownerAccountId": target.AccountID}
+	filter := datastore.Eq("ownerAccountId", target.AccountID)
 	if q.ViewerAccountID != target.AccountID {
-		filter["visibility"] = bson.M{"$in": bson.A{api.VisibilityPublic, ""}}
+		filter = datastore.And(filter, datastore.In("visibility", []string{api.VisibilityPublic, ""}))
 	}
 	return s.listFolders(ctx, filter, q.Page, q.PageSize, q.SortBy, q.SortOrder)
 }
 
 func (s Store) Update(ctx context.Context, in api.UpdateFolderInput) (api.Folder, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.Folder{}, err
 	}
-	var updated folderDoc
+	var (
+		existing folderDoc
+		updated  folderDoc
+		newCover string
+	)
 	err = s.withTx(ctx, func(tx context.Context) error {
-		col := db.Collection(collectionFavorites, options.Collection().SetReadPreference(readpref.Primary()))
-		var existing folderDoc
-		err := col.FindOne(tx, bson.M{"favoritesId": in.FavoriteID}).Decode(&existing)
-		if errors.Is(err, mongo.ErrNoDocuments) {
+		col := ds.Collection(collectionFavorites)
+		err := col.FindOne(tx, datastore.Eq("favoritesId", in.FavoriteID), datastore.FindOneOptions{}, &existing)
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.ErrNotFound
 		}
 		if err != nil {
@@ -453,50 +461,57 @@ func (s Store) Update(ctx context.Context, in api.UpdateFolderInput) (api.Folder
 		if existing.OwnerAccountID != in.OwnerAccountID {
 			return api.ErrForbidden
 		}
-		set := bson.M{"updatedAt": in.Now}
+		mut := datastore.NewMutation().Set("updatedAt", in.Now)
 		if in.Title != nil {
-			set["title"] = *in.Title
+			mut = mut.Set("title", *in.Title)
 		}
 		if in.Description != nil {
-			set["description"] = *in.Description
+			mut = mut.Set("description", *in.Description)
 		}
-		newCover := existing.Cover
+		newCover = existing.Cover
 		if in.Cover != nil {
-			set["cover"] = *in.Cover
+			mut = mut.Set("cover", *in.Cover)
 			newCover = *in.Cover
 		}
 		if in.Visibility != nil {
-			set["visibility"] = *in.Visibility
+			mut = mut.Set("visibility", *in.Visibility)
 		}
 		err = col.FindOneAndUpdate(
 			tx,
-			bson.M{"favoritesId": in.FavoriteID, "ownerAccountId": in.OwnerAccountID},
-			bson.M{"$set": set},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&updated)
-		if errors.Is(err, mongo.ErrNoDocuments) {
+			datastore.And(datastore.Eq("favoritesId", in.FavoriteID), datastore.Eq("ownerAccountId", in.OwnerAccountID)),
+			mut,
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&updated,
+		)
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.ErrNotFound
 		}
-		if err != nil {
-			return err
-		}
-		return s.syncCoverAsset(tx, existing.OwnerAccountID, existing.FavoriteID, existing.Cover, newCover)
+		return err
 	})
 	if err != nil {
+		return api.Folder{}, err
+	}
+	if err := s.syncCoverAsset(ctx, existing.OwnerAccountID, existing.FavoriteID, existing.Cover, newCover); err != nil {
+		_, _ = ds.Collection(collectionFavorites).UpdateOne(
+			context.WithoutCancel(ctx),
+			datastore.And(datastore.Eq("favoritesId", existing.FavoriteID), datastore.Eq("ownerAccountId", existing.OwnerAccountID)),
+			datastore.NewMutation().Set("cover", existing.Cover),
+			false,
+		)
 		return api.Folder{}, err
 	}
 	return toAPIFolder(updated), nil
 }
 
 func (s Store) Delete(ctx context.Context, ownerAccountID string, favoriteID int64) error {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return err
 	}
-	col := db.Collection(collectionFavorites)
+	col := ds.Collection(collectionFavorites)
 	var existing folderDoc
-	err = col.FindOne(ctx, bson.M{"favoritesId": favoriteID}).Decode(&existing)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = col.FindOne(ctx, datastore.Eq("favoritesId", favoriteID), datastore.FindOneOptions{}, &existing)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.ErrNotFound
 	}
 	if err != nil {
@@ -505,31 +520,34 @@ func (s Store) Delete(ctx context.Context, ownerAccountID string, favoriteID int
 	if existing.OwnerAccountID != ownerAccountID {
 		return api.ErrForbidden
 	}
-	return s.withTx(ctx, func(tx context.Context) error {
-		res, err := col.DeleteOne(tx, bson.M{"favoritesId": favoriteID, "ownerAccountId": ownerAccountID})
+	if err := s.withTx(ctx, func(tx context.Context) error {
+		deleted, err := col.DeleteOne(tx, datastore.And(datastore.Eq("favoritesId", favoriteID), datastore.Eq("ownerAccountId", ownerAccountID)))
 		if err != nil {
 			return err
 		}
-		if res.DeletedCount == 0 {
+		if deleted == 0 {
 			return api.ErrNotFound
 		}
-		if _, err := db.Collection(collectionFavoriteItems).DeleteMany(tx, bson.M{"favoriteId": favoriteID}); err != nil {
+		if _, err := ds.Collection(collectionFavoriteItems).DeleteMany(tx, datastore.Eq("favoriteId", favoriteID)); err != nil {
 			return err
 		}
-		if _, err := db.Collection(collectionFavoriteSubs).DeleteMany(tx, bson.M{"favoriteId": favoriteID}); err != nil {
+		if _, err := ds.Collection(collectionFavoriteSubs).DeleteMany(tx, datastore.Eq("favoriteId", favoriteID)); err != nil {
 			return err
 		}
-		if _, err := db.Collection(collectionFavoriteCollabs).DeleteMany(tx, bson.M{"favoriteId": favoriteID}); err != nil {
+		if _, err := ds.Collection(collectionFavoriteCollabs).DeleteMany(tx, datastore.Eq("favoriteId", favoriteID)); err != nil {
 			return err
 		}
-		if _, err := db.Collection(collectionFavoriteCollabLogs).DeleteMany(tx, bson.M{"favoriteId": favoriteID}); err != nil {
+		if _, err := ds.Collection(collectionFavoriteCollabLogs).DeleteMany(tx, datastore.Eq("favoriteId", favoriteID)); err != nil {
 			return err
-		}
-		if existing.Cover != "" {
-			return s.syncCoverAsset(tx, existing.OwnerAccountID, existing.FavoriteID, existing.Cover, "")
 		}
 		return nil
-	})
+	}); err != nil {
+		return err
+	}
+	if existing.Cover != "" {
+		return s.syncCoverAsset(ctx, existing.OwnerAccountID, existing.FavoriteID, existing.Cover, "")
+	}
+	return nil
 }
 
 func (s Store) AddVideo(ctx context.Context, ownerAccountID string, favoriteID int64, videoRef string, now int64) (api.FavoriteVideo, error) {
@@ -565,7 +583,7 @@ func (s Store) AddVideoToDefault(ctx context.Context, ownerAccountID string, own
 	if s.deps.Videos == nil {
 		return 0, false, errors.New("video resolver unavailable")
 	}
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return 0, false, err
 	}
@@ -577,15 +595,16 @@ func (s Store) AddVideoToDefault(ctx context.Context, ownerAccountID string, own
 		return 0, false, api.ErrVideoNotFound
 	}
 	var folder folderDoc
-	findErr := db.Collection(collectionFavorites).FindOne(
+	findErr := ds.Collection(collectionFavorites).FindOne(
 		ctx,
-		bson.M{"ownerAccountId": ownerAccountID},
-		options.FindOne().SetSort(bson.D{{Key: "createdAt", Value: 1}, {Key: "favoritesId", Value: 1}}),
-	).Decode(&folder)
+		datastore.Eq("ownerAccountId", ownerAccountID),
+		datastore.FindOneOptions{Sort: []datastore.SortField{datastore.Asc("createdAt"), datastore.Asc("favoritesId")}},
+		&folder,
+	)
 	switch {
 	case findErr == nil:
 		favoriteID = folder.FavoriteID
-	case errors.Is(findErr, mongo.ErrNoDocuments):
+	case errors.Is(findErr, datastore.ErrNotFound):
 		created, cErr := s.Create(ctx, api.CreateFolderInput{
 			OwnerAccountID: ownerAccountID,
 			OwnerUID:       ownerUID,
@@ -600,35 +619,33 @@ func (s Store) AddVideoToDefault(ctx context.Context, ownerAccountID string, own
 	default:
 		return 0, false, findErr
 	}
-	res, err := db.Collection(collectionFavoriteItems).UpdateOne(
+	res, err := ds.Collection(collectionFavoriteItems).UpdateOne(
 		ctx,
-		bson.M{"favoriteId": favoriteID, "videoUuid": v.VideoUUID},
-		bson.M{
-			"$setOnInsert": bson.M{
-				"favoriteId":       favoriteID,
-				"targetType":       api.TargetVideo,
-				"targetRef":        v.VideoUUID,
-				"videoUuid":        v.VideoUUID,
-				"videoId":          v.VideoID,
-				"authorAccountId":  v.AuthorAccountID,
-				"authorUid":        v.AuthorUID,
-				"addedByAccountId": ownerAccountID,
-				"addedAt":          now,
-				"updatedAt":        now,
-			},
-		},
-		options.UpdateOne().SetUpsert(true),
+		datastore.And(datastore.Eq("favoriteId", favoriteID), datastore.Eq("videoUuid", v.VideoUUID)),
+		datastore.NewMutation().
+			SetOnInsert("favoriteId", favoriteID).
+			SetOnInsert("targetType", api.TargetVideo).
+			SetOnInsert("targetRef", v.VideoUUID).
+			SetOnInsert("videoUuid", v.VideoUUID).
+			SetOnInsert("videoId", v.VideoID).
+			SetOnInsert("authorAccountId", v.AuthorAccountID).
+			SetOnInsert("authorUid", v.AuthorUID).
+			SetOnInsert("addedByAccountId", ownerAccountID).
+			SetOnInsert("addedAt", now).
+			SetOnInsert("updatedAt", now),
+		true,
 	)
-	if err != nil && !mongo.IsDuplicateKeyError(err) {
+	if err != nil && !errors.Is(err, datastore.ErrDuplicateKey) {
 		return 0, false, err
 	}
-	if res != nil && res.UpsertedCount > 0 {
+	if res.Upserted > 0 {
 		added = true
 		// Best-effort folder mtime update after item insertion succeeds.
-		_, _ = db.Collection(collectionFavorites).UpdateOne(
+		_, _ = ds.Collection(collectionFavorites).UpdateOne(
 			ctx,
-			bson.M{"favoritesId": favoriteID, "ownerAccountId": ownerAccountID},
-			bson.M{"$set": bson.M{"updatedAt": now}},
+			datastore.And(datastore.Eq("favoritesId", favoriteID), datastore.Eq("ownerAccountId", ownerAccountID)),
+			datastore.NewMutation().Set("updatedAt", now),
+			false,
 		)
 	}
 	return favoriteID, added, nil

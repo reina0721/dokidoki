@@ -2,21 +2,17 @@ package accounts
 
 import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
-type Connection = docconn.Connection
-
 type StoreInputs struct {
-	Database     Connection
-	Transactions transaction.Transactor
-	Cache        hotcache.Factory
-	Clock        clock.Source
-	IDPolicy     interface{ NextEligible(int64) int64 }
+	Store    datastore.Store
+	Cache    hotcache.Factory
+	Clock    clock.Source
+	IDPolicy interface{ NextEligible(int64) int64 }
 }
 
 type StoreOutputs struct {
@@ -32,7 +28,7 @@ type StoreOutputs struct {
 }
 
 func BindStore(in StoreInputs) (result StoreOutputs, err error) {
-	s, err := store.NewWithCache(in.Database, in.Transactions, in.Cache, in.Clock)
+	s, err := store.NewWithCache(in.Store, in.Cache, in.Clock)
 	if err != nil {
 		return StoreOutputs{}, err
 	}

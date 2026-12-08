@@ -12,10 +12,10 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	captchacontract "github.com/reina0721/dokidoki/backend/contracts/infra/captcha"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/riskcontrol/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/riskcontrol/internal/antifraud"
@@ -25,7 +25,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/riskcontrol/internal/registry"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/riskcontrol/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/riskcontrol/internal/worker"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type Guard = httpapi.Guard
@@ -42,11 +41,11 @@ func NewRollbackHooks() *RollbackHooks {
 }
 
 type SetupInputs struct {
-	Setups docconn.Preparations
+	Schemas datastore.SchemaSink
 }
 
 func RegisterSetup(in SetupInputs) error {
-	return in.Setups.AddSetup(store.Preparation())
+	return in.Schemas.AddSchema(store.Schema())
 }
 
 type SchemaInputs struct {
@@ -58,18 +57,25 @@ func RegisterSchema(in SchemaInputs) error {
 }
 
 type StoreInputs struct {
-	Database     docconn.Connection
-	Transactions transaction.Transactor
-	Clock        clock.Source
-	Random       io.Reader
+	Store  datastore.Store
+	Clock  clock.Source
+	Random io.Reader
 }
 
-func BindStore(in StoreInputs) (result api.Store, err error) {
-	return &store.RiskStore{
-		DB:     in.Database,
-		Tx:     in.Transactions,
+type StoreOutputs struct {
+	Store        api.Store
+	TrustSignals api.TrustSignalReader
+}
+
+func BindStore(in StoreInputs) (out StoreOutputs, err error) {
+	st := &store.RiskStore{
+		Store:  in.Store,
 		Clock:  in.Clock,
 		Random: in.Random,
+	}
+	return StoreOutputs{
+		Store:        st,
+		TrustSignals: st,
 	}, nil
 }
 

@@ -1,18 +1,19 @@
 package store
 
-import (
-	"context"
+import "github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-)
-
-func Preparation() docconn.Preparation {
-	return docconn.Preparation{
+// Schema returns the engine-agnostic datastore.schemas@1 specification for domains.bookmarks.
+func Schema() datastore.SchemaSpec {
+	return datastore.SchemaSpec{
 		ID:       "bookmarks",
 		Order:    115,
 		Suborder: 0,
-		Ensure: func(ctx context.Context, connection docconn.Connection) error {
-			return EnsureIndexes(ctx, docconn.Database(connection))
+		Collections: []datastore.CollectionSpec{
+			{
+				Name:       collectionBookmarks,
+				PrimaryKey: "_id",
+				Indexes:    bookmarkIndexes(),
+			},
 		},
 	}
 }

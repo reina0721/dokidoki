@@ -19,6 +19,7 @@ const (
 	// Social and subscription event types.
 	EventCommentReply     = "comment_reply"
 	EventMention          = "mention"
+	EventQuestionInvite   = "question_invite"
 	EventLike             = "like"
 	EventCoin             = "coin"
 	EventFavorite         = "favorite"
@@ -39,6 +40,13 @@ const (
 	EventPenalty       = "penalty"
 	EventAppealResult  = "appeal_result"
 	EventSystemNotice  = "system_notice"
+
+	// Cross-domain lifecycle system event types.
+	EventBountySettled = "bounty_settled"
+	EventWikiProposal  = "wiki_proposal"
+	EventBrandDeal     = "brand_deal"
+	EventSponsorship   = "sponsorship"
+	EventCommerceOrder = "commerce_order"
 
 	// Delivery priority tiers.
 	PriorityNormal   = "normal"
@@ -98,7 +106,7 @@ func CategoryForEvent(eventType string) (string, bool) {
 	switch eventType {
 	case EventCommentReply:
 		return CategoryReply, true
-	case EventMention:
+	case EventMention, EventQuestionInvite:
 		return CategoryMention, true
 	case EventLike, EventCoin, EventFavorite, EventRepost:
 		return CategoryInteraction, true
@@ -106,7 +114,8 @@ func CategoryForEvent(eventType string) (string, bool) {
 		return CategoryFollow, true
 	case EventSpecialPublish, EventLiveStart, EventQuestionAnswer, EventCollectionUpdate, EventAnthologyUpdate, EventSeriesUpdate:
 		return CategorySubscription, true
-	case EventReviewResult, EventBadgeGrant, EventSecurityAlert, EventReportReceipt, EventPenalty, EventAppealResult, EventSystemNotice:
+	case EventReviewResult, EventBadgeGrant, EventSecurityAlert, EventReportReceipt, EventPenalty, EventAppealResult, EventSystemNotice,
+		EventBountySettled, EventWikiProposal, EventBrandDeal, EventSponsorship, EventCommerceOrder:
 		return CategorySystem, true
 	default:
 		return "", false

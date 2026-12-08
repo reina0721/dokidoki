@@ -4,7 +4,6 @@
 package store
 
 import (
-	"context"
 	"hash/fnv"
 	"slices"
 	"strconv"
@@ -13,42 +12,10 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 )
 
-// ChangeEvent records one durable control-plane mutation ordered by strictly increasing Seq.
-type ChangeEvent struct {
-	Seq           int64
-	Kind          string // "namespace" or "flag"
-	TargetKey     string
-	TargetVersion int64
-	ReloadMode    runtimecfg.ReloadMode
-	CreatedAt     int64
-}
-
-// Backend abstracts control-plane storage across SQLite, PostgreSQL, and dedicated MongoDB.
-type Backend interface {
-	Open(ctx context.Context) error
-	Close(ctx context.Context) error
-	Ping(ctx context.Context) error
-
-	GetNamespace(ctx context.Context, namespace string) (runtimecfg.NamespaceRecord, bool, error)
-	SaveNamespace(ctx context.Context, rec runtimecfg.NamespaceRecord, rev runtimecfg.NamespaceRevision, expectedVersion *int64, reloadMode runtimecfg.ReloadMode) (changeSeq int64, err error)
-	GetNamespaceRevision(ctx context.Context, namespace string, version int64) (runtimecfg.NamespaceRevision, bool, error)
-	ListNamespaceRevisions(ctx context.Context, namespace string, page, pageSize int) ([]runtimecfg.NamespaceRevision, int64, error)
-
-	ListFlags(ctx context.Context, page, pageSize int) ([]runtimecfg.FeatureFlag, int64, error)
-	GetFlag(ctx context.Context, key string) (runtimecfg.FeatureFlag, bool, error)
-	InsertFlag(ctx context.Context, flag runtimecfg.FeatureFlag, rev runtimecfg.FeatureFlagRevision) (changeSeq int64, err error)
-	SaveFlag(ctx context.Context, flag runtimecfg.FeatureFlag, rev runtimecfg.FeatureFlagRevision, expectedVersion *int64) (changeSeq int64, err error)
-	DeleteFlag(ctx context.Context, key string, rev runtimecfg.FeatureFlagRevision) (changeSeq int64, err error)
-
-	LatestChangeSeq(ctx context.Context) (int64, error)
-	ListChangeEventsSince(ctx context.Context, afterSeq int64, limit int) ([]ChangeEvent, error)
-}
-
-// PushWatcher is optionally implemented by cluster-capable backends (PostgreSQL LISTEN/NOTIFY,
-// MongoDB ChangeStream) to deliver low-latency wakeup signals to stateless replicas.
-type PushWatcher interface {
-	WatchPush(ctx context.Context, onWakeup func(seq int64)) error
-}
+// ChangeEvent, Backend, and PushWatcher alias the vendor-neutral contracts in contracts/infra/runtimecfg.
+type ChangeEvent = runtimecfg.ChangeEvent
+type Backend = runtimecfg.Backend
+type PushWatcher = runtimecfg.PushWatcher
 
 // RolloutBucket computes a deterministic bucket in [0, 99] using FNV-1a 64-bit hashing.
 func RolloutBucket(flagKey, identity string) int {

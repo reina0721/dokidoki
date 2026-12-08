@@ -4,33 +4,38 @@ import (
 	"context"
 	"errors"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
-func lockRBACReferences(ctx context.Context, c *mongo.Collection, key string, values []string) error {
+func lockRBACReferences(ctx context.Context, c datastore.Collection, key string, values []string) error {
 	if len(values) == 0 {
 		return nil
 	}
-	names := bson.M{"$in": values}
-	marker := "_rbacRef_" + bson.NewObjectID().Hex()
-	filter := bson.M{key: names, marker: bson.M{"$exists": false}}
-	matched, err := c.UpdateMany(ctx, filter, bson.M{"$set": bson.M{marker: true}})
+	marker := "_rbacRef_" + datastore.NewID()
+	matched, err := c.UpdateMany(
+		ctx,
+		datastore.And(datastore.In(key, values), datastore.Exists(marker, false)),
+		datastore.NewMutation().Set(marker, true),
+	)
 	if err != nil {
 		return err
 	}
-	if matched.MatchedCount != int64(len(values)) {
+	if matched.Matched != int64(len(values)) {
 		return api.ErrRBACReference
 	}
-	_, err = c.UpdateMany(ctx, bson.M{key: names, marker: true}, bson.M{"$unset": bson.M{marker: ""}})
+	_, err = c.UpdateMany(
+		ctx,
+		datastore.And(datastore.In(key, values), datastore.Eq(marker, true)),
+		datastore.NewMutation().Unset(marker),
+	)
 	return err
 }
 
 func (r *RBAC) SetUserRoles(ctx context.Context, uid int64, roles []string, now int64) error {
+	if r.Store == nil {
+		return errors.New("rbac store unavailable")
+	}
 	if r.Accounts == nil {
 		return errors.New("account directory unavailable")
 	}
@@ -44,8 +49,7 @@ func (r *RBAC) SetUserRoles(ctx context.Context, uid int64, roles []string, now 
 	// Verify referenced roles exist in rbac's own store before updating accounts' store
 	// (no cross-extension shared database transaction).
 	if len(roles) > 0 {
-		col := docconn.Database(r.DB).Collection(rbacRoles, options.Collection().SetReadPreference(readpref.Primary()))
-		count, err := col.CountDocuments(ctx, bson.M{"roleName": bson.M{"$in": roles}})
+		count, err := r.Store.Collection(rbacRoles).Count(ctx, datastore.In("roleName", roles))
 		if err != nil {
 			return err
 		}
@@ -61,6 +65,9 @@ func (r *RBAC) SetUserRoles(ctx context.Context, uid int64, roles []string, now 
 }
 
 func (r *RBAC) GetUserRoles(ctx context.Context, uid int64) (api.UserRolesRecord, error) {
+	if r.Store == nil {
+		return api.UserRolesRecord{}, errors.New("rbac store unavailable")
+	}
 	if r.Accounts == nil {
 		return api.UserRolesRecord{}, errors.New("account directory unavailable")
 	}
@@ -84,13 +91,8 @@ func (r *RBAC) GetUserRoles(ctx context.Context, uid int64) (api.UserRolesRecord
 	if len(summary.Roles) == 0 {
 		return out, nil
 	}
-	col := docconn.Database(r.DB).Collection(rbacRoles, options.Collection().SetReadPreference(readpref.Primary()))
-	cur, err := col.Find(ctx, bson.M{"roleName": bson.M{"$in": summary.Roles}})
-	if err != nil {
-		return api.UserRolesRecord{}, err
-	}
 	var docs []roleDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := r.Store.Collection(rbacRoles).Find(ctx, datastore.In("roleName", summary.Roles), datastore.FindOptions{}, &docs); err != nil {
 		return api.UserRolesRecord{}, err
 	}
 	for _, d := range docs {

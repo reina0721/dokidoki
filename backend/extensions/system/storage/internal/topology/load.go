@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -12,14 +13,23 @@ import (
 )
 
 const (
+	DefaultDataDir          = "./data"
 	DefaultControlStoreID   = "control_local"
 	DefaultControlStorePath = "./data/control.db"
+	DefaultDataStoreID      = "data_local"
+	DefaultJobsStoreID      = "jobs_local"
+	DefaultAuditLocalID     = "audit_local"
+	DefaultBlobStoreID      = "blob_local"
+	DefaultCacheStoreID     = "cache_local"
+	DefaultPubSubStoreID    = "pubsub_local"
+	DefaultSearchStoreID    = "search_local"
 	DefaultDocStoreID       = "default_doc"
 	DefaultAuditStoreID     = "audit_doc"
 )
 
 // Settings holds the parsed Tier 0 storage topology and local-key lock policy.
 type Settings struct {
+	DataDir     string
 	Topology    storageport.Topology
 	LocalPolicy configport.LocalKeyPolicy
 }
@@ -42,20 +52,24 @@ type rawTopologyDoc struct {
 		Options     map[string]string `json:"options"`
 	} `json:"stores"`
 	Bindings struct {
-		Config     string            `json:"config"`
-		Audit      string            `json:"audit"`
-		Jobs       string            `json:"jobs"`
-		Blob       string            `json:"blob"`
-		Cache      string            `json:"cache"`
-		PubSub     string            `json:"pubsub"`
-		Default    string            `json:"default"`
-		Groups     map[string]string `json:"groups"`
-		Extensions map[string]string `json:"extensions"`
+		Config       string            `json:"config"`
+		Audit        string            `json:"audit"`
+		Jobs         string            `json:"jobs"`
+		Blob         string            `json:"blob"`
+		Cache        string            `json:"cache"`
+		PubSub       string            `json:"pubsub"`
+		Search       string            `json:"search"`
+		Default      string            `json:"default"`
+		Groups       map[string]string `json:"groups"`
+		Extensions   map[string]string `json:"extensions"`
+		DomainBlobs  map[string]string `json:"domainBlobs"`
+		DomainSearch map[string]string `json:"domainSearch"`
 	} `json:"bindings"`
 }
 
 // Parse resolves the Tier 0 storage topology from STORAGE_TOPOLOGY_JSON (populated
-// from CONFIG_FILE or directly in tests/deployments) layered with explicit env vars.
+// from CONFIG_FILE or directly in tests/deployments) layered with explicit env vars,
+// synthesizing isolated single-node zero-config defaults under DATA_DIR when omitted.
 func Parse(ctx context.Context, section configport.Section) (Settings, error) {
 	if err := ctx.Err(); err != nil {
 		return Settings{}, err
@@ -68,16 +82,25 @@ func Parse(ctx context.Context, section configport.Section) (Settings, error) {
 		return strings.TrimSpace(v)
 	}
 
+	dataDir := lookup("DATA_DIR")
+	if dataDir == "" {
+		dataDir = DefaultDataDir
+	}
+
 	top := storageport.Topology{
 		ClusterMode: storageport.ClusterSingleNode,
 		Stores:      map[string]storageport.Endpoint{},
 		Bindings: storageport.Bindings{
-			Groups:     map[string]string{},
-			Extensions: map[string]string{},
+			Groups:       map[string]string{},
+			Extensions:   map[string]string{},
+			DomainBlobs:  map[string]string{},
+			DomainSearch: map[string]string{},
 		},
 	}
 
-	if rawJSON := lookup("STORAGE_TOPOLOGY_JSON"); rawJSON != "" {
+	rawJSON := lookup("STORAGE_TOPOLOGY_JSON")
+	hasTopologyJSON := rawJSON != ""
+	if hasTopologyJSON {
 		var doc rawTopologyDoc
 		if err := json.Unmarshal([]byte(rawJSON), &doc); err != nil {
 			return Settings{}, &configport.FieldError{Field: "STORAGE_TOPOLOGY_JSON"}
@@ -90,7 +113,7 @@ func Parse(ctx context.Context, section configport.Section) (Settings, error) {
 			if driver == "" {
 				driver = strings.ToLower(strings.TrimSpace(st.Type))
 			}
-			kind, locality, canonicalDriver, ok := classifyDriver(driver)
+			kind, locality, canonicalDriver, ok := ClassifyDriver(driver)
 			if !ok {
 				return Settings{}, &configport.FieldError{Field: "STORAGE_TOPOLOGY_JSON"}
 			}
@@ -119,12 +142,19 @@ func Parse(ctx context.Context, section configport.Section) (Settings, error) {
 		top.Bindings.Blob = strings.TrimSpace(doc.Bindings.Blob)
 		top.Bindings.Cache = strings.TrimSpace(doc.Bindings.Cache)
 		top.Bindings.PubSub = strings.TrimSpace(doc.Bindings.PubSub)
+		top.Bindings.Search = strings.TrimSpace(doc.Bindings.Search)
 		top.Bindings.Default = strings.TrimSpace(doc.Bindings.Default)
 		if doc.Bindings.Groups != nil {
 			maps.Copy(top.Bindings.Groups, doc.Bindings.Groups)
 		}
 		if doc.Bindings.Extensions != nil {
 			maps.Copy(top.Bindings.Extensions, doc.Bindings.Extensions)
+		}
+		if doc.Bindings.DomainBlobs != nil {
+			maps.Copy(top.Bindings.DomainBlobs, doc.Bindings.DomainBlobs)
+		}
+		if doc.Bindings.DomainSearch != nil {
+			maps.Copy(top.Bindings.DomainSearch, doc.Bindings.DomainSearch)
 		}
 	}
 
@@ -141,14 +171,14 @@ func Parse(ctx context.Context, section configport.Section) (Settings, error) {
 				ctrlDriver = "sqlite"
 			}
 		}
-		kind, locality, canonicalDriver, ok := classifyDriver(ctrlDriver)
+		kind, locality, canonicalDriver, ok := ClassifyDriver(ctrlDriver)
 		if !ok {
 			return Settings{}, &configport.FieldError{Field: "CONTROL_STORE_DRIVER"}
 		}
 		storeID := "control_env"
 		path := lookup("CONTROL_STORE_PATH")
 		if canonicalDriver == "sqlite" && path == "" {
-			path = DefaultControlStorePath
+			path = filepath.Join(dataDir, "control.db")
 		}
 		top.Stores[storeID] = storageport.Endpoint{
 			ID:       storeID,
@@ -165,19 +195,19 @@ func Parse(ctx context.Context, section configport.Section) (Settings, error) {
 		top.Bindings.Config = storeID
 	}
 
-	// Zero-dependency Stalwart-style default: storage.config always isolates onto embedded SQLite if unbound.
+	// Zero-dependency default: storage.config always isolates onto embedded SQLite if unbound.
 	if top.Bindings.Config == "" {
 		top.Stores[DefaultControlStoreID] = storageport.Endpoint{
 			ID:       DefaultControlStoreID,
 			Driver:   "sqlite",
 			Kind:     storageport.KindRelational,
 			Locality: storageport.LocalityEmbeddedLocal,
-			Path:     DefaultControlStorePath,
+			Path:     filepath.Join(dataDir, "control.db"),
 		}
 		top.Bindings.Config = DefaultControlStoreID
 	}
 
-	// Backward-compatible legacy bridge: synthesize default document store from DATABASE_URI/DATABASE_NAME when no default is bound.
+	// Backward-compatible legacy bridge: synthesize default store from DATABASE_URI/DATABASE_NAME when no default is bound.
 	if top.Bindings.Default == "" {
 		dbURI := lookup("DATABASE_URI")
 		dbName := lookup("DATABASE_NAME")
@@ -194,7 +224,7 @@ func Parse(ctx context.Context, section configport.Section) (Settings, error) {
 			if driver == "" {
 				driver = "mongodb"
 			}
-			kind, locality, canonicalDriver, ok := classifyDriver(driver)
+			kind, locality, canonicalDriver, ok := ClassifyDriver(driver)
 			if !ok {
 				return Settings{}, &configport.FieldError{Field: "DATABASE_URI"}
 			}
@@ -230,6 +260,77 @@ func Parse(ctx context.Context, section configport.Section) (Settings, error) {
 		}
 	}
 
+	// Zero-config isolated single-node defaults when STORAGE_TOPOLOGY_JSON is not explicitly supplied.
+	if !hasTopologyJSON && top.ClusterMode == storageport.ClusterSingleNode {
+		if top.Bindings.Default == "" {
+			top.Stores[DefaultDataStoreID] = storageport.Endpoint{
+				ID:       DefaultDataStoreID,
+				Driver:   "sqlite",
+				Kind:     storageport.KindRelational,
+				Locality: storageport.LocalityEmbeddedLocal,
+				Path:     filepath.Join(dataDir, "data.db"),
+			}
+			top.Bindings.Default = DefaultDataStoreID
+		}
+		if top.Bindings.Jobs == "" {
+			top.Stores[DefaultJobsStoreID] = storageport.Endpoint{
+				ID:       DefaultJobsStoreID,
+				Driver:   "sqlite",
+				Kind:     storageport.KindRelational,
+				Locality: storageport.LocalityEmbeddedLocal,
+				Path:     filepath.Join(dataDir, "jobs.db"),
+			}
+			top.Bindings.Jobs = DefaultJobsStoreID
+		}
+		if top.Bindings.Audit == "" {
+			top.Stores[DefaultAuditLocalID] = storageport.Endpoint{
+				ID:       DefaultAuditLocalID,
+				Driver:   "sqlite",
+				Kind:     storageport.KindRelational,
+				Locality: storageport.LocalityEmbeddedLocal,
+				Path:     filepath.Join(dataDir, "audit.db"),
+			}
+			top.Bindings.Audit = DefaultAuditLocalID
+		}
+		if top.Bindings.Blob == "" {
+			top.Stores[DefaultBlobStoreID] = storageport.Endpoint{
+				ID:       DefaultBlobStoreID,
+				Driver:   "local",
+				Kind:     storageport.KindBlob,
+				Locality: storageport.LocalityEmbeddedLocal,
+				Path:     filepath.Join(dataDir, "blobs"),
+			}
+			top.Bindings.Blob = DefaultBlobStoreID
+		}
+		if top.Bindings.Cache == "" {
+			top.Stores[DefaultCacheStoreID] = storageport.Endpoint{
+				ID:       DefaultCacheStoreID,
+				Driver:   "memory",
+				Kind:     storageport.KindEphemeral,
+				Locality: storageport.LocalityEmbeddedLocal,
+			}
+			top.Bindings.Cache = DefaultCacheStoreID
+		}
+		if top.Bindings.PubSub == "" {
+			top.Stores[DefaultPubSubStoreID] = storageport.Endpoint{
+				ID:       DefaultPubSubStoreID,
+				Driver:   "memory",
+				Kind:     storageport.KindEphemeral,
+				Locality: storageport.LocalityEmbeddedLocal,
+			}
+			top.Bindings.PubSub = DefaultPubSubStoreID
+		}
+		if top.Bindings.Search == "" {
+			top.Stores[DefaultSearchStoreID] = storageport.Endpoint{
+				ID:       DefaultSearchStoreID,
+				Driver:   "embedded",
+				Kind:     storageport.KindSearch,
+				Locality: storageport.LocalityEmbeddedLocal,
+			}
+			top.Bindings.Search = DefaultSearchStoreID
+		}
+	}
+
 	if err := top.Validate(); err != nil {
 		return Settings{}, &configport.FieldError{Field: "STORAGE_TOPOLOGY_JSON"}
 	}
@@ -244,12 +345,14 @@ func Parse(ctx context.Context, section configport.Section) (Settings, error) {
 	}
 
 	return Settings{
+		DataDir:     dataDir,
 		Topology:    top,
 		LocalPolicy: configport.NewLocalKeyPolicy(extraLocal),
 	}, nil
 }
 
-func classifyDriver(raw string) (storageport.EngineKind, storageport.Locality, string, bool) {
+// ClassifyDriver maps driver aliases to canonical EngineKind, Locality, and driver name.
+func ClassifyDriver(raw string) (storageport.EngineKind, storageport.Locality, string, bool) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "sqlite", "sqlite3":
 		return storageport.KindRelational, storageport.LocalityEmbeddedLocal, "sqlite", true
@@ -267,6 +370,14 @@ func classifyDriver(raw string) (storageport.EngineKind, storageport.Locality, s
 		return storageport.KindEphemeral, storageport.LocalityNetworkShared, "redis", true
 	case "nats":
 		return storageport.KindEphemeral, storageport.LocalityNetworkShared, "nats", true
+	case "embedded":
+		return storageport.KindSearch, storageport.LocalityEmbeddedLocal, "embedded", true
+	case "meilisearch":
+		return storageport.KindSearch, storageport.LocalityNetworkShared, "meilisearch", true
+	case "elasticsearch":
+		return storageport.KindSearch, storageport.LocalityNetworkShared, "elasticsearch", true
+	case "opensearch":
+		return storageport.KindSearch, storageport.LocalityNetworkShared, "opensearch", true
 	default:
 		return "", "", "", false
 	}
@@ -284,48 +395,4 @@ func inferDriverFromURI(uri string) string {
 	default:
 		return ""
 	}
-}
-
-// Router wraps a validated immutable Topology implementing storage.Router.
-type Router struct {
-	topology storageport.Topology
-}
-
-func NewRouter(t storageport.Topology) *Router {
-	return &Router{topology: t}
-}
-
-func (r *Router) ClusterMode() storageport.ClusterMode {
-	if r == nil || r.topology.ClusterMode == "" {
-		return storageport.ClusterSingleNode
-	}
-	return r.topology.ClusterMode
-}
-
-func (r *Router) ResolveRole(role string) (storageport.Endpoint, bool) {
-	if r == nil {
-		return storageport.Endpoint{}, false
-	}
-	return r.topology.ResolveRole(role)
-}
-
-func (r *Router) ResolveExtension(manifestID, group string, supported ...storageport.EngineKind) (storageport.Endpoint, error) {
-	if r == nil {
-		return storageport.Endpoint{}, storageport.ErrSlotUnbound
-	}
-	return r.topology.ResolveExtension(manifestID, group, supported...)
-}
-
-func (r *Router) StoresByKind(kind storageport.EngineKind) []storageport.Endpoint {
-	if r == nil {
-		return nil
-	}
-	return r.topology.StoresByKind(kind)
-}
-
-func (r *Router) RedactedView() storageport.TopologyView {
-	if r == nil {
-		return storageport.TopologyView{}
-	}
-	return r.topology.RedactedView()
 }

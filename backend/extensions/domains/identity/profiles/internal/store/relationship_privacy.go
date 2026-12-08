@@ -4,23 +4,26 @@ import (
 	"context"
 	"errors"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
-type RelationshipPrivacy struct{ Database Source }
+type RelationshipPrivacy struct{ Store datastore.Store }
 
 func (p RelationshipPrivacy) RelationshipPrivacy(ctx context.Context, uuid string) ([]struct{ Key, Visibility string }, error) {
-	var doc struct {
-		Privacy privacyDoc `bson:"privacy"`
+	if p.Store == nil {
+		return nil, errors.New("profiles datastore unavailable")
 	}
-	col := docconn.Database(p.Database).Collection("user-settings", options.Collection().SetReadPreference(readpref.Primary()))
-	err := col.FindOne(ctx, bson.M{"UUID": uuid}, options.FindOne().SetProjection(bson.M{"privacy": 1})).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	var doc struct {
+		Privacy privacyDoc `store:"privacy"`
+	}
+	err := p.Store.Collection("user-settings").FindOne(
+		ctx,
+		datastore.Eq("UUID", uuid),
+		datastore.FindOneOptions{Projection: []string{"privacy"}},
+		&doc,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return nil, missingPrivacy{err}
 	}
 	if err != nil {
@@ -71,12 +74,19 @@ func (p RelationshipPrivacy) InteractionPrivacy(ctx context.Context, accountID s
 	if accountID == "" {
 		return defaultInteractionPrivacy(privacyDoc{}), nil
 	}
-	var doc struct {
-		Privacy privacyDoc `bson:"privacy"`
+	if p.Store == nil {
+		return api.InteractionPrivacy{}, errors.New("profiles datastore unavailable")
 	}
-	col := docconn.Database(p.Database).Collection("user-settings", options.Collection().SetReadPreference(readpref.Primary()))
-	err := col.FindOne(ctx, bson.M{"UUID": accountID}, options.FindOne().SetProjection(bson.M{"privacy": 1})).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	var doc struct {
+		Privacy privacyDoc `store:"privacy"`
+	}
+	err := p.Store.Collection("user-settings").FindOne(
+		ctx,
+		datastore.Eq("UUID", accountID),
+		datastore.FindOneOptions{Projection: []string{"privacy"}},
+		&doc,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return defaultInteractionPrivacy(privacyDoc{}), nil
 	}
 	if err != nil {

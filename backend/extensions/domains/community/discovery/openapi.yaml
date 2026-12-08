@@ -1112,7 +1112,7 @@ components:
           type: string
         kind:
           type: string
-          enum: [video, article, moment, circle_post, activity]
+          enum: [video, article, moment, circle_post, activity, visual_work, promoted]
         targetId:
           type: string
         shortCode:
@@ -1171,6 +1171,25 @@ components:
           format: double
         publishedAt:
           type: string
+    DiscoverySponsoredInfo:
+      type: object
+      required: [isSponsored, badge, disclosureText, campaignId, creativeId, impressionToken]
+      properties:
+        isSponsored:
+          type: boolean
+        badge:
+          type: string
+          enum: [sponsored, promoted]
+        disclosureText:
+          type: string
+        campaignId:
+          type: string
+        creativeId:
+          type: string
+        impressionToken:
+          type: string
+        landingUrl:
+          type: string
     DiscoveryForYouEntry:
       allOf:
         - $ref: '#/components/schemas/DiscoveryItem'
@@ -1186,6 +1205,8 @@ components:
                 type: string
             coldStart:
               type: boolean
+            sponsored:
+              $ref: '#/components/schemas/DiscoverySponsoredInfo'
     DiscoveryRelatedEntry:
       allOf:
         - $ref: '#/components/schemas/DiscoveryItem'

@@ -1,0 +1,1614 @@
+paths:
+  /api/v1/visual-works/upload-sessions:
+    post:
+      operationId: visualworksCreateUploadSession
+      tags: [community, visualworks]
+      summary: Issue a presigned direct upload session for an illustration image, manga page, or original photograph
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisualWorksUploadSessionRequest'
+      responses:
+        "201":
+          description: Presigned upload grant issued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VisualWorksUploadSessionData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/visual-works:
+    post:
+      operationId: visualworksCreateWork
+      tags: [community, visualworks]
+      summary: Publish an illustration portfolio, manga chapter, or photography set with EXIF extraction, palette analysis, sensitivity rating, and AIGC disclosure
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisualWorksCreateWorkRequest'
+      responses:
+        "201":
+          description: Created visual work
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VisualWorksWork'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: visualworksListPublicWorks
+      tags: [community, visualworks]
+      summary: Browse public visual works with kind, sensitivity, AIGC, color palette, tag, author, and series filters
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [illustration, manga, photo]
+        - name: sensitivity
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all_ages, sensitive_mask, spoiler]
+        - name: excludeAigc
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: aigcOnly
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: colorHex
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Dominant color filter in #RGB or #RRGGBB format.
+        - name: tagIds
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Comma-separated positive integer tag IDs (expanded via tags.resolve@1).
+        - name: authorUid
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: seriesId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [latest, popular]
+            default: latest
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated list of public visual works
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/VisualWorksWork'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/me/visual-works:
+    get:
+      operationId: visualworksListMyWorks
+      tags: [community, visualworks]
+      summary: List visual works owned by the authenticated author across all moderation statuses
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [illustration, manga, photo]
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [published, pending, rejected]
+        - name: seriesId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated list of the caller's visual works
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/VisualWorksWork'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/visual-works/{workId}:
+    get:
+      operationId: visualworksGetWork
+      tags: [community, visualworks]
+      summary: Retrieve one visual work with hydrated EXIF, palette, image variants, author card, and localized tags
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: workId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Hydrated visual work detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VisualWorksWork'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: visualworksUpdateWork
+      tags: [community, visualworks]
+      summary: Partially update mutable metadata, pages, visibility, sensitivity, AIGC disclosure, or download policy on an owned work
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: workId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisualWorksUpdateWorkRequest'
+      responses:
+        "200":
+          description: Updated visual work
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VisualWorksWork'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: visualworksDeleteWork
+      tags: [community, visualworks]
+      summary: Archive and remove an owned visual work
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: workId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Visual work archived
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/visual-works/{workId}/navigation:
+    get:
+      operationId: visualworksGetNavigation
+      tags: [community, visualworks]
+      summary: Retrieve manga series context and previous/next chapter navigation pointers for a work
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: workId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Chapter navigation payload
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VisualWorksNavigation'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/visual-works/{workId}/pages/{pageId}/original-download:
+    post:
+      operationId: visualworksPresignOriginalDownload
+      tags: [community, visualworks]
+      summary: Authorize and issue a short-lived presigned download URL for a work page original or EXIF-scrubbed original
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: workId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: pageId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Presigned original image download grant
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VisualWorksOriginalDownload'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/manga-series:
+    post:
+      operationId: visualworksCreateSeries
+      tags: [community, visualworks]
+      summary: Create a serialized manga series container with reading direction, sensitivity rating, and AIGC disclosure
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisualWorksCreateSeriesRequest'
+      responses:
+        "201":
+          description: Created manga series
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VisualWorksMangaSeries'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: visualworksListSeries
+      tags: [community, visualworks]
+      summary: Browse serialized manga series with author, status, sensitivity, AIGC, and tag filters
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: authorUid
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [ongoing, completed, hiatus]
+        - name: sensitivity
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all_ages, sensitive_mask, spoiler]
+        - name: excludeAigc
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: aigcOnly
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: tagIds
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated manga series list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/VisualWorksMangaSeries'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/manga-series/{seriesId}:
+    get:
+      operationId: visualworksGetSeries
+      tags: [community, visualworks]
+      summary: Retrieve metadata for one manga series
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: seriesId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Manga series detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VisualWorksMangaSeries'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: visualworksUpdateSeries
+      tags: [community, visualworks]
+      summary: Partially update an owned manga series
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: seriesId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisualWorksUpdateSeriesRequest'
+      responses:
+        "200":
+          description: Updated manga series
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VisualWorksMangaSeries'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: visualworksDeleteSeries
+      tags: [community, visualworks]
+      summary: Delete an owned manga series and detach chapters from the series container
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: seriesId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Manga series deleted
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/manga-series/{seriesId}/directory:
+    get:
+      operationId: visualworksGetSeriesDirectory
+      tags: [community, visualworks]
+      summary: Retrieve the ordered table of contents of published chapters in a manga series
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: seriesId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Ordered series chapter directory
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VisualWorksSeriesDirectory'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/visual-works:
+    get:
+      operationId: visualworksAdminListWorks
+      tags: [admin, visualworks]
+      summary: Paginate visual works for moderation review by status, kind, and sensitivity rating
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [pending, published, rejected]
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [illustration, manga, photo]
+        - name: sensitivity
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all_ages, sensitive_mask, spoiler]
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated visual works moderation queue
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/VisualWorksWork'
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        $ref: '#/components/schemas/PageMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/visual-works/{workId}/approve:
+    post:
+      operationId: visualworksAdminApproveWork
+      tags: [admin, visualworks]
+      summary: Approve a pending or rejected visual work and optionally override ageRating and youthPoolApproved
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: workId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisualWorksAdminApproveRequest'
+      responses:
+        "200":
+          description: Approved visual work
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VisualWorksWork'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/visual-works/{workId}/reject:
+    post:
+      operationId: visualworksAdminRejectWork
+      tags: [admin, visualworks]
+      summary: Reject a pending or published visual work with a moderation reason
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: workId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisualWorksAdminRejectRequest'
+      responses:
+        "200":
+          description: Rejected visual work
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VisualWorksWork'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    VisualWorksUploadSessionRequest:
+      type: object
+      required: [purpose, contentType]
+      properties:
+        purpose:
+          type: string
+          enum: [illustration-image, manga-page, photo-original]
+        contentType:
+          type: string
+          example: image/png
+        fileSizeBytes:
+          type: integer
+          format: int64
+          minimum: 1
+
+    VisualWorksUploadSessionData:
+      type: object
+      required: [assetKey, purpose, uploadUrl, method, expiresAt, maxBytes]
+      properties:
+        assetKey:
+          type: string
+        purpose:
+          type: string
+          enum: [illustration-image, manga-page, photo-original]
+        uploadUrl:
+          type: string
+          format: uri
+        method:
+          type: string
+          example: PUT
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        expiresAt:
+          type: string
+          format: date-time
+        maxBytes:
+          type: integer
+          format: int64
+
+    VisualWorksPageInput:
+      type: object
+      required: [assetKey]
+      properties:
+        pageId:
+          type: string
+          format: uuid
+        assetKey:
+          type: string
+        caption:
+          type: string
+          maxLength: 500
+        width:
+          type: integer
+          minimum: 0
+        height:
+          type: integer
+          minimum: 0
+
+    VisualWorksCommercialDisclosureInput:
+      type: object
+      required: [containsCommercialPromotion]
+      properties:
+        containsCommercialPromotion:
+          type: boolean
+        disclosureLabel:
+          type: string
+          maxLength: 200
+        brandDealId:
+          type: string
+          maxLength: 128
+        brandName:
+          type: string
+          maxLength: 120
+
+    VisualWorksCommentPolicy:
+      type: object
+      required: [mode]
+      properties:
+        mode:
+          type: string
+          enum: [open, followers_only, followers_min_days, pre_moderation, closed]
+        minFollowDays:
+          type: integer
+          minimum: 1
+          maximum: 3650
+
+    VisualWorksCreateWorkRequest:
+      type: object
+      required: [kind, title, pages]
+      properties:
+        kind:
+          type: string
+          enum: [illustration, manga, photo]
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 5000
+        coverKey:
+          type: string
+        seriesId:
+          type: string
+          format: uuid
+        volumeNumber:
+          type: integer
+          minimum: 0
+        chapterNumber:
+          type: number
+          minimum: 0
+        readingDirection:
+          type: string
+          enum: [webtoon, rtl, ltr]
+        pages:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/VisualWorksPageInput'
+        tagIds:
+          type: array
+          maxItems: 20
+          items:
+            type: integer
+            format: int64
+        topics:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+        sensitivityRating:
+          type: string
+          enum: [all_ages, sensitive_mask, spoiler]
+          default: all_ages
+        spoilerReason:
+          type: string
+          maxLength: 200
+        aigcDeclaration:
+          type: string
+          enum: [none, assisted, generated]
+          default: none
+        aigcModelNote:
+          type: string
+          maxLength: 200
+        visibility:
+          type: string
+          enum: [public, followers_only, private, sponsors_only, vip_only, paid]
+          default: public
+        requiredTierId:
+          type: string
+          maxLength: 128
+        downloadPolicy:
+          type: string
+          enum: [inherit_profile, allow, followers, sponsors, paid, deny]
+          default: inherit_profile
+        scrubOriginalExif:
+          type: boolean
+        commercialDisclosure:
+          $ref: '#/components/schemas/VisualWorksCommercialDisclosureInput'
+        commentPolicy:
+          $ref: '#/components/schemas/VisualWorksCommentPolicy'
+        ageRating:
+          type: string
+          enum: [all, teen, mature, adult]
+          default: all
+
+    VisualWorksUpdateWorkRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 5000
+        coverKey:
+          type: string
+        seriesId:
+          type: string
+        volumeNumber:
+          type: integer
+          minimum: 0
+        chapterNumber:
+          type: number
+          minimum: 0
+        readingDirection:
+          type: string
+          enum: [webtoon, rtl, ltr]
+        pages:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/VisualWorksPageInput'
+        tagIds:
+          type: array
+          maxItems: 20
+          items:
+            type: integer
+            format: int64
+        topics:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+        sensitivityRating:
+          type: string
+          enum: [all_ages, sensitive_mask, spoiler]
+        spoilerReason:
+          type: string
+          maxLength: 200
+        aigcDeclaration:
+          type: string
+          enum: [none, assisted, generated]
+        aigcModelNote:
+          type: string
+          maxLength: 200
+        visibility:
+          type: string
+          enum: [public, followers_only, private, sponsors_only, vip_only, paid]
+        requiredTierId:
+          type: string
+          maxLength: 128
+        downloadPolicy:
+          type: string
+          enum: [inherit_profile, allow, followers, sponsors, paid, deny]
+        scrubOriginalExif:
+          type: boolean
+        commercialDisclosure:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/VisualWorksCommercialDisclosureInput'
+        commentPolicy:
+          $ref: '#/components/schemas/VisualWorksCommentPolicy'
+
+    VisualWorksAuthorSummary:
+      type: object
+      required: [uid]
+      properties:
+        uid:
+          type: integer
+          format: int64
+        username:
+          type: string
+        nickname:
+          type: string
+        avatar:
+          type: string
+
+    VisualWorksTagSummary:
+      type: object
+      required: [tagId, canonicalTagId, displayName]
+      properties:
+        tagId:
+          type: integer
+          format: int64
+        canonicalTagId:
+          type: integer
+          format: int64
+        displayName:
+          type: string
+        defaultLocale:
+          type: string
+
+    VisualWorksImageVariant:
+      type: object
+      required: [preset, format, width, height, key, bytes]
+      properties:
+        preset:
+          type: string
+        format:
+          type: string
+        width:
+          type: integer
+        height:
+          type: integer
+        key:
+          type: string
+        bytes:
+          type: integer
+          format: int64
+
+    VisualWorksEXIF:
+      type: object
+      required: [hasGps, gpsScrubbed]
+      properties:
+        cameraMake:
+          type: string
+        cameraModel:
+          type: string
+        lensModel:
+          type: string
+        focalLength:
+          type: string
+        aperture:
+          type: string
+        exposureTime:
+          type: string
+        iso:
+          type: integer
+        takenAt:
+          type: string
+          format: date-time
+        orientation:
+          type: integer
+        colorSpace:
+          type: string
+        hasGps:
+          type: boolean
+        gpsScrubbed:
+          type: boolean
+
+    VisualWorksPage:
+      type: object
+      required: [pageId, pageOrder, assetKey, exifScrubbed, variants, dominantColors]
+      properties:
+        pageId:
+          type: string
+          format: uuid
+        pageOrder:
+          type: integer
+          minimum: 1
+        assetKey:
+          type: string
+        scrubbedKey:
+          type: string
+        exifScrubbed:
+          type: boolean
+        caption:
+          type: string
+        width:
+          type: integer
+        height:
+          type: integer
+        blurHash:
+          type: string
+        variants:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisualWorksImageVariant'
+        exif:
+          $ref: '#/components/schemas/VisualWorksEXIF'
+        dominantColors:
+          type: array
+          items:
+            type: string
+        primaryColorHex:
+          type: string
+        processingStatus:
+          type: string
+
+    VisualWorksCommercialDisclosure:
+      type: object
+      required: [containsCommercialPromotion, locked]
+      properties:
+        containsCommercialPromotion:
+          type: boolean
+        disclosureLabel:
+          type: string
+        brandDealId:
+          type: string
+        brandName:
+          type: string
+        locked:
+          type: boolean
+
+    VisualWorksIPRegion:
+      type: object
+      properties:
+        countryCode:
+          type: string
+        regionName:
+          type: string
+
+    VisualWorksWork:
+      type: object
+      required:
+        - workId
+        - authorUid
+        - kind
+        - title
+        - pages
+        - pageCount
+        - dominantColors
+        - tagIds
+        - tags
+        - topics
+        - sensitivityRating
+        - aigcDeclaration
+        - visibility
+        - downloadPolicy
+        - scrubOriginalExif
+        - commentPolicy
+        - status
+        - ageRating
+        - youthPoolApproved
+        - viewCount
+        - likeCount
+        - commentCount
+        - createdAt
+        - updatedAt
+      properties:
+        workId:
+          type: string
+          format: uuid
+        authorUid:
+          type: integer
+          format: int64
+        author:
+          $ref: '#/components/schemas/VisualWorksAuthorSummary'
+        kind:
+          type: string
+          enum: [illustration, manga, photo]
+        title:
+          type: string
+        description:
+          type: string
+        coverKey:
+          type: string
+        seriesId:
+          type: string
+        volumeNumber:
+          type: integer
+        chapterNumber:
+          type: number
+        readingDirection:
+          type: string
+          enum: [webtoon, rtl, ltr]
+        pages:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisualWorksPage'
+        pageCount:
+          type: integer
+        dominantColors:
+          type: array
+          items:
+            type: string
+        primaryColorHex:
+          type: string
+        tagIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+        tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisualWorksTagSummary'
+        topics:
+          type: array
+          items:
+            type: string
+        sensitivityRating:
+          type: string
+          enum: [all_ages, sensitive_mask, spoiler]
+        spoilerReason:
+          type: string
+        aigcDeclaration:
+          type: string
+          enum: [none, assisted, generated]
+        aigcModelNote:
+          type: string
+        visibility:
+          type: string
+          enum: [public, followers_only, private, sponsors_only, vip_only, paid]
+        requiredTierId:
+          type: string
+        downloadPolicy:
+          type: string
+          enum: [inherit_profile, allow, followers, sponsors, paid, deny]
+        scrubOriginalExif:
+          type: boolean
+        commercialDisclosure:
+          $ref: '#/components/schemas/VisualWorksCommercialDisclosure'
+        commentPolicy:
+          $ref: '#/components/schemas/VisualWorksCommentPolicy'
+        status:
+          type: string
+          enum: [published, pending, rejected, archived]
+        rejectReason:
+          type: string
+        ageRating:
+          type: string
+          enum: [all, teen, mature, adult]
+        youthPoolApproved:
+          type: boolean
+        ipRegion:
+          $ref: '#/components/schemas/VisualWorksIPRegion'
+        viewCount:
+          type: integer
+          format: int64
+        likeCount:
+          type: integer
+          format: int64
+        commentCount:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    VisualWorksCreateSeriesRequest:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        summary:
+          type: string
+          maxLength: 2000
+        coverKey:
+          type: string
+        readingDirection:
+          type: string
+          enum: [webtoon, rtl, ltr]
+          default: rtl
+        status:
+          type: string
+          enum: [ongoing, completed, hiatus]
+          default: ongoing
+        sensitivityRating:
+          type: string
+          enum: [all_ages, sensitive_mask, spoiler]
+          default: all_ages
+        aigcDeclaration:
+          type: string
+          enum: [none, assisted, generated]
+          default: none
+        tagIds:
+          type: array
+          maxItems: 20
+          items:
+            type: integer
+            format: int64
+
+    VisualWorksUpdateSeriesRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        summary:
+          type: string
+          maxLength: 2000
+        coverKey:
+          type: string
+        readingDirection:
+          type: string
+          enum: [webtoon, rtl, ltr]
+        status:
+          type: string
+          enum: [ongoing, completed, hiatus]
+        sensitivityRating:
+          type: string
+          enum: [all_ages, sensitive_mask, spoiler]
+        aigcDeclaration:
+          type: string
+          enum: [none, assisted, generated]
+        tagIds:
+          type: array
+          maxItems: 20
+          items:
+            type: integer
+            format: int64
+
+    VisualWorksMangaSeries:
+      type: object
+      required:
+        - seriesId
+        - authorUid
+        - title
+        - readingDirection
+        - status
+        - sensitivityRating
+        - aigcDeclaration
+        - tagIds
+        - tags
+        - chapterCount
+        - createdAt
+        - updatedAt
+      properties:
+        seriesId:
+          type: string
+          format: uuid
+        authorUid:
+          type: integer
+          format: int64
+        author:
+          $ref: '#/components/schemas/VisualWorksAuthorSummary'
+        title:
+          type: string
+        summary:
+          type: string
+        coverKey:
+          type: string
+        readingDirection:
+          type: string
+          enum: [webtoon, rtl, ltr]
+        status:
+          type: string
+          enum: [ongoing, completed, hiatus]
+        sensitivityRating:
+          type: string
+          enum: [all_ages, sensitive_mask, spoiler]
+        aigcDeclaration:
+          type: string
+          enum: [none, assisted, generated]
+        tagIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+        tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisualWorksTagSummary'
+        chapterCount:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    VisualWorksChapterRef:
+      type: object
+      required:
+        - workId
+        - title
+        - volumeNumber
+        - chapterNumber
+        - pageCount
+        - sensitivityRating
+        - visibility
+        - createdAt
+      properties:
+        workId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        coverKey:
+          type: string
+        volumeNumber:
+          type: integer
+        chapterNumber:
+          type: number
+        pageCount:
+          type: integer
+        readingDirection:
+          type: string
+          enum: [webtoon, rtl, ltr]
+        sensitivityRating:
+          type: string
+          enum: [all_ages, sensitive_mask, spoiler]
+        visibility:
+          type: string
+          enum: [public, followers_only, private, sponsors_only, vip_only, paid]
+        createdAt:
+          type: string
+          format: date-time
+
+    VisualWorksSeriesDirectory:
+      type: object
+      required: [series, chapters, totalChapters]
+      properties:
+        series:
+          $ref: '#/components/schemas/VisualWorksMangaSeries'
+        chapters:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisualWorksChapterRef'
+        totalChapters:
+          type: integer
+          format: int64
+
+    VisualWorksNavigation:
+      type: object
+      required: [currentChapter, totalChapters]
+      properties:
+        series:
+          $ref: '#/components/schemas/VisualWorksMangaSeries'
+        currentChapter:
+          $ref: '#/components/schemas/VisualWorksChapterRef'
+        previousChapter:
+          $ref: '#/components/schemas/VisualWorksChapterRef'
+        nextChapter:
+          $ref: '#/components/schemas/VisualWorksChapterRef'
+        totalChapters:
+          type: integer
+          format: int64
+
+    VisualWorksOriginalDownload:
+      type: object
+      required: [downloadUrl, method, expiresAt, filename, exifScrubbed, effectivePolicy]
+      properties:
+        downloadUrl:
+          type: string
+          format: uri
+        method:
+          type: string
+          example: GET
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        expiresAt:
+          type: string
+          format: date-time
+        filename:
+          type: string
+        exifScrubbed:
+          type: boolean
+        effectivePolicy:
+          type: string
+          enum: [allow, followers, sponsors, paid, deny]
+
+    VisualWorksAdminApproveRequest:
+      type: object
+      properties:
+        ageRating:
+          type: string
+          enum: [all, teen, mature, adult]
+        youthPoolApproved:
+          type: boolean
+
+    VisualWorksAdminRejectRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500

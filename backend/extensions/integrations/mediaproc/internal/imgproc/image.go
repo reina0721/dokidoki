@@ -51,13 +51,26 @@ func New(maxPixels int64, encoder StillEncoder) *Engine {
 	}
 }
 
-// ProcessImage validates pixel bounds before decoding, normalizes EXIF orientation (stripping EXIF metadata),
-// computes BlurHash, applies optional watermarking, and generates multi-size image derivatives.
+// ProcessImage validates pixel bounds before decoding, normalizes EXIF orientation (stripping EXIF metadata
+// from re-encoded variants), computes BlurHash, optionally extracts structured camera EXIF and dominant colors,
+// optionally losslessly scrubs the original file, applies optional watermarking, and generates multi-size derivatives.
 func (e *Engine) ProcessImage(ctx context.Context, req mediaprocport.ImageRequest) (mediaprocport.ImageResult, error) {
 	if err := ctx.Err(); err != nil {
 		return mediaprocport.ImageResult{}, err
 	}
-	if strings.TrimSpace(req.InputPath) == "" || strings.TrimSpace(req.OutputDir) == "" {
+
+	hasExtraOps := req.ExtractEXIF || req.ExtractPalette || req.ScrubOriginalEXIF
+	sizes := req.Sizes
+	if len(sizes) == 0 && !hasExtraOps {
+		sizes = []mediaprocport.ImageSizeSpec{{
+			Preset:  "original",
+			Format:  "jpeg",
+			Quality: defaultImageQuality,
+		}}
+	}
+	needsOutputDir := len(sizes) > 0 || req.ScrubOriginalEXIF
+
+	if strings.TrimSpace(req.InputPath) == "" || (needsOutputDir && strings.TrimSpace(req.OutputDir) == "") {
 		return mediaprocport.ImageResult{}, fmt.Errorf("%w: input path and output directory are required", mediaprocport.ErrInvalidMedia)
 	}
 
@@ -81,17 +94,44 @@ func (e *Engine) ProcessImage(ctx context.Context, req mediaprocport.ImageReques
 		return mediaprocport.ImageResult{}, fmt.Errorf("compute blurhash: %w", err)
 	}
 
-	if err := os.MkdirAll(req.OutputDir, 0o755); err != nil {
-		return mediaprocport.ImageResult{}, fmt.Errorf("create image output directory: %w", err)
+	var exifMeta *mediaprocport.EXIFMetadata
+	if req.ExtractEXIF {
+		if err := ctx.Err(); err != nil {
+			return mediaprocport.ImageResult{}, err
+		}
+		exifMeta, err = extractEXIF(req.InputPath, req.StripGPS || req.ScrubOriginalEXIF)
+		if err != nil {
+			return mediaprocport.ImageResult{}, err
+		}
 	}
 
-	sizes := req.Sizes
-	if len(sizes) == 0 {
-		sizes = []mediaprocport.ImageSizeSpec{{
-			Preset:  "original",
-			Format:  "jpeg",
-			Quality: defaultImageQuality,
-		}}
+	var dominantColors []string
+	if req.ExtractPalette {
+		if err := ctx.Err(); err != nil {
+			return mediaprocport.ImageResult{}, err
+		}
+		dominantColors = extractDominantColors(src, req.PaletteMaxColors)
+	}
+
+	if needsOutputDir {
+		if err := os.MkdirAll(req.OutputDir, 0o755); err != nil {
+			return mediaprocport.ImageResult{}, fmt.Errorf("create image output directory: %w", err)
+		}
+	}
+
+	var (
+		exifScrubbed bool
+		scrubbedPath string
+	)
+	if req.ScrubOriginalEXIF {
+		if err := ctx.Err(); err != nil {
+			return mediaprocport.ImageResult{}, err
+		}
+		scrubbedPath, err = scrubOriginalEXIF(req.InputPath, req.OutputDir, src)
+		if err != nil {
+			return mediaprocport.ImageResult{}, err
+		}
+		exifScrubbed = true
 	}
 
 	variants := make([]mediaprocport.ImageVariant, 0, len(sizes))
@@ -107,10 +147,14 @@ func (e *Engine) ProcessImage(ctx context.Context, req mediaprocport.ImageReques
 	}
 
 	return mediaprocport.ImageResult{
-		Width:    srcW,
-		Height:   srcH,
-		BlurHash: hash,
-		Variants: variants,
+		Width:                srcW,
+		Height:               srcH,
+		BlurHash:             hash,
+		Variants:             variants,
+		EXIF:                 exifMeta,
+		DominantColors:       dominantColors,
+		EXIFScrubbed:         exifScrubbed,
+		ScrubbedOriginalPath: scrubbedPath,
 	}, nil
 }
 
@@ -379,7 +423,7 @@ func writeJPEG(outPath string, img image.Image, quality int) error {
 		return fmt.Errorf("create jpeg %s: %w", outPath, err)
 	}
 	if err := jpeg.Encode(f, img, &jpeg.Options{Quality: quality}); err != nil {
-		_ = f.Close()      // Close follows failed JPEG encode before deleting partial output.
+		_ = f.Close()          // Close follows failed JPEG encode before deleting partial output.
 		_ = os.Remove(outPath) // Partial JPEG output is deleted after encode error.
 		return fmt.Errorf("encode jpeg %s: %w", outPath, err)
 	}
@@ -395,7 +439,7 @@ func writePNG(outPath string, img image.Image) error {
 		return fmt.Errorf("create png %s: %w", outPath, err)
 	}
 	if err := png.Encode(f, img); err != nil {
-		_ = f.Close()      // Close follows failed PNG encode before deleting partial output.
+		_ = f.Close()          // Close follows failed PNG encode before deleting partial output.
 		_ = os.Remove(outPath) // Partial PNG output is deleted after encode error.
 		return fmt.Errorf("encode png %s: %w", outPath, err)
 	}

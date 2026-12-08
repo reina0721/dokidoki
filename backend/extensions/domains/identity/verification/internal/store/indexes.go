@@ -1,41 +1,52 @@
 package store
 
-import (
-	"context"
+import "github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-)
-
-type Indexes interface {
-	EnsureUniqueFields(context.Context, *mongo.Collection, ...string) error
-	EnsureIndexes(context.Context, *mongo.Collection, bool, ...[]string) error
-}
-
-func EnsureUserFactorIndexes(ctx context.Context, db *mongo.Database, indexes Indexes) error {
-	if err := indexes.EnsureUniqueFields(ctx, db.Collection("general-email-verification-codes"), "email", "emailLowerCase"); err != nil {
-		return err
-	}
-	if err := indexes.EnsureUniqueFields(ctx, db.Collection("general-2fa-email-verification-codes"), "uuid"); err != nil {
-		return err
-	}
-	if err := indexes.EnsureIndexes(ctx, db.Collection("user-totp-authenticators"), true, []string{"otpAuth"}, []string{"UUID", "secret"}); err != nil {
-		return err
-	}
-	magic := db.Collection("magic-login-tokens")
-	if err := indexes.EnsureUniqueFields(ctx, magic, "tokenHash"); err != nil {
-		return err
-	}
-	_, err := magic.Indexes().CreateMany(ctx, []mongo.IndexModel{
+func collections() []datastore.CollectionSpec {
+	return []datastore.CollectionSpec{
 		{
-			Keys:    bson.D{{Key: "expiresAt", Value: 1}},
-			Options: options.Index().SetName("magic_link_expires_ttl").SetExpireAfterSeconds(0),
+			Name: "general-email-verification-codes",
+			Indexes: []datastore.IndexSpec{
+				{Name: "email_1", Keys: []datastore.IndexKey{datastore.AscKey("email")}, Unique: true},
+				{Name: "emailLowerCase_1", Keys: []datastore.IndexKey{datastore.AscKey("emailLowerCase")}, Unique: true},
+			},
 		},
 		{
-			Keys:    bson.D{{Key: "emailLowerCase", Value: 1}, {Key: "createdAt", Value: -1}},
-			Options: options.Index().SetName("magic_link_email_created"),
+			Name: "general-2fa-email-verification-codes",
+			Indexes: []datastore.IndexSpec{
+				{Name: "uuid_1", Keys: []datastore.IndexKey{datastore.AscKey("uuid")}, Unique: true},
+			},
 		},
-	})
-	return err
+		{
+			Name: "user-totp-authenticators",
+			Indexes: []datastore.IndexSpec{
+				{Name: "otpAuth_1", Keys: []datastore.IndexKey{datastore.AscKey("otpAuth")}, Unique: true},
+				{
+					Name:   "UUID_1_secret_1",
+					Keys:   []datastore.IndexKey{datastore.AscKey("UUID"), datastore.AscKey("secret")},
+					Unique: true,
+				},
+			},
+		},
+		{
+			Name:        "magic-login-tokens",
+			RetentionAt: "expiresAt",
+			Indexes: []datastore.IndexSpec{
+				{Name: "tokenHash_1", Keys: []datastore.IndexKey{datastore.AscKey("tokenHash")}, Unique: true},
+				{
+					Name: "magic_link_email_created",
+					Keys: []datastore.IndexKey{datastore.AscKey("emailLowerCase"), datastore.DescKey("createdAt")},
+				},
+			},
+		},
+		{
+			Name: "verification-delivery-statements",
+			Indexes: []datastore.IndexSpec{
+				{
+					Name: "open_1_reservedAt_1__id_1",
+					Keys: []datastore.IndexKey{datastore.AscKey("open"), datastore.AscKey("reservedAt"), datastore.AscKey("_id")},
+				},
+			},
+		},
+	}
 }

@@ -14,8 +14,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/system/jobs/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/system/jobs/internal/worker"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 )
 
 func TestLoadSettingsDefaultsAndValidation(t *testing.T) {
@@ -433,11 +431,9 @@ func TestWorkerQuiesceCancelsActiveJobAndReleasesLease(t *testing.T) {
 }
 
 func TestMediaWorkerHeartbeatKeepsLongRunningJobAlive(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 20*time.Second)
-	s := store.New(mongoadapters.ForDatabase(db).Connection(), nil)
-	if err := s.EnsureIndexes(ctx); err != nil {
-		t.Fatal(err)
-	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	s := store.New(newMemStore("system.jobs", "jobs-mem", store.Schema()), nil)
 
 	jobID, err := s.Enqueue(ctx, jobs.Request{
 		Queue:   jobs.QueueMedia,
@@ -541,11 +537,9 @@ func TestMediaWorkerHeartbeatKeepsLongRunningJobAlive(t *testing.T) {
 }
 
 func TestGeneralWorkerScheduleAndRetryToManualEndToEnd(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 20*time.Second)
-	s := store.New(mongoadapters.ForDatabase(db).Connection(), nil)
-	if err := s.EnsureIndexes(ctx); err != nil {
-		t.Fatal(err)
-	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	s := store.New(newMemStore("system.jobs", "jobs-mem", store.Schema()), nil)
 
 	schedExecuted := make(chan struct{}, 2)
 	var failCount atomic.Int32
@@ -651,11 +645,9 @@ func TestGeneralWorkerScheduleAndRetryToManualEndToEnd(t *testing.T) {
 }
 
 func TestRealHostQuiesceDrainsAndReleasesLeaseForTakeover(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 20*time.Second)
-	s := store.New(mongoadapters.ForDatabase(db).Connection(), nil)
-	if err := s.EnsureIndexes(ctx); err != nil {
-		t.Fatal(err)
-	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	s := store.New(newMemStore("system.jobs", "jobs-mem", store.Schema()), nil)
 
 	jobID, err := s.Enqueue(ctx, jobs.Request{
 		Queue:       jobs.QueueGeneral,

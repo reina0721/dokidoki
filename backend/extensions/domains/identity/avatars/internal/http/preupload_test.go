@@ -5,15 +5,15 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"github.com/reina0721/dokidoki/backend/tests/compat/fixtures"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
-	"go.mongodb.org/mongo-driver/v2/bson"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
 	"testing"
 	"time"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/tests/compat/fixtures"
 )
 
 func TestAvatarImagesContract(t *testing.T) {
@@ -34,13 +34,24 @@ func TestAvatarImagesContract(t *testing.T) {
 		fmt.Fprint(w, `{"success":true,"result":{"uploadURL":"https://upload.example.test/once"}}`)
 	}))
 	defer provider.Close()
-	ctx, db := mongotest.MongoDatabase(t, 45*time.Second)
-	if _, err := db.Collection("user-auths").InsertOne(ctx, bson.M{"uid": int64(7), "UUID": "viewer", "token": "signed-in", "email": "viewer@invalid.test", "emailLowerCase": "viewer@invalid.test"}); err != nil {
+	ctx := t.Context()
+	server := fixtures.StartZeroConfig(t, "dev", map[string]string{
+		"IMAGE_UPLOAD_ENDPOINT":     provider.URL,
+		"IMAGE_UPLOAD_BEARER_TOKEN": "images-test",
+	})
+	store := server.DataStore(t)
+	if err := store.Collection("user-auths").InsertOne(ctx, datastore.Document{
+		"uid":            int64(7),
+		"UUID":           "viewer",
+		"token":          "signed-in",
+		"email":          "viewer@invalid.test",
+		"emailLowerCase": "viewer@invalid.test",
+	}); err != nil {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256([]byte("signed-in"))
 	now := time.Now().UnixMilli()
-	if _, err := db.Collection("user_sessions").InsertOne(ctx, bson.M{
+	if err := store.Collection("user_sessions").InsertOne(ctx, datastore.Document{
 		"sessionId":  "sess-avatar-test",
 		"accountId":  "viewer",
 		"uid":        int64(7),
@@ -51,9 +62,8 @@ func TestAvatarImagesContract(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	server := fixtures.StartWithConfig(t, "dev", db, map[string]string{"IMAGE_UPLOAD_ENDPOINT": provider.URL, "IMAGE_UPLOAD_BEARER_TOKEN": "images-test"})
 	for _, valid := range []bool{false, true} {
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, server.URL+"/api/v1/avatars/upload-sessions", nil)
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, server.URL+"/api/v1/avatars/upload-sessions", nil)
 		if err != nil {
 			t.Fatal(err)
 		}

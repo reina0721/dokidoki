@@ -2,17 +2,19 @@ package store
 
 import (
 	"errors"
-	"go.mongodb.org/mongo-driver/v2/mongo"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
-// absentAccount retains the native no-match cause for independent Go embedders.
+// absentAccount retains the datastore no-match cause for independent Go embedders.
 type absentAccount struct{ cause error }
 
 func (e absentAccount) Error() string     { return "account not found" }
 func (e absentAccount) Unwrap() error     { return e.cause }
 func (absentAccount) AccountAbsent() bool { return true }
+
 func normalizeMissing(err error) error {
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	if errors.Is(err, datastore.ErrNotFound) {
 		return absentAccount{err}
 	}
 	return err

@@ -5,19 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/identifier"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/shortcode"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 func buildReplacementParts(existing []videoPartDoc, incoming []api.StudioPartSource) ([]videoPartDoc, float64, error) {
@@ -153,12 +149,12 @@ func (s *VideoStore) ReplaceStreamSource(ctx context.Context, videoUUID string, 
 		if trimmed == "" {
 			return 0, api.ErrInvalidInput
 		}
-		filter = bson.M{"videoUuid": trimmed}
+		filter = datastore.Eq("videoUuid", trimmed)
 	}
 	if len(parts) == 0 {
 		return 0, api.ErrInvalidInput
 	}
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return 0, err
 	}
@@ -167,10 +163,10 @@ func (s *VideoStore) ReplaceStreamSource(ctx context.Context, videoUUID string, 
 	}
 	var updated videoDoc
 	err = s.withTx(ctx, func(tx context.Context) error {
-		col := db.Collection("videos", options.Collection().SetReadPreference(readpref.Primary()))
+		col := st.Collection("videos")
 		var cur videoDoc
-		if err := col.FindOne(tx, filter).Decode(&cur); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := col.FindOne(tx, filter, datastore.FindOneOptions{}, &cur); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotFound
 			}
 			return err
@@ -179,19 +175,19 @@ func (s *VideoStore) ReplaceStreamSource(ctx context.Context, videoUUID string, 
 		if buildErr != nil {
 			return buildErr
 		}
-		set := bson.M{
-			"videoPart":    newParts,
-			"editDateTime": now,
-		}
+		mut := datastore.NewMutation().
+			Set("videoPart", newParts).
+			Set("editDateTime", now)
 		if totalDur > 0 {
-			set["duration"] = totalDur
+			mut = mut.Set("duration", totalDur)
 		}
 		if err := col.FindOneAndUpdate(
 			tx,
-			bson.M{"videoUuid": cur.VideoUUID},
-			bson.M{"$set": set},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&updated); err != nil {
+			datastore.Eq("videoUuid", cur.VideoUUID),
+			mut,
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&updated,
+		); err != nil {
 			return err
 		}
 		if s.References != nil {
@@ -247,7 +243,7 @@ func (s *VideoStore) BatchUpdate(ctx context.Context, authorAccountID string, vi
 	if len(uniqueUUIDs) == 0 {
 		return 0, api.ErrInvalidInput
 	}
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return 0, err
 	}
@@ -256,17 +252,9 @@ func (s *VideoStore) BatchUpdate(ctx context.Context, authorAccountID string, vi
 	}
 	var updatedDocs []videoDoc
 	err = s.withTx(ctx, func(tx context.Context) error {
-		col := db.Collection("videos", options.Collection().SetReadPreference(readpref.Primary()))
-		cur, findErr := col.Find(tx, bson.M{"videoUuid": bson.M{"$in": uniqueUUIDs}})
-		if findErr != nil {
-			return findErr
-		}
-		defer func() {
-			// Cursor close failure after reading docs inside transaction does not affect already-decoded rows.
-			_ = cur.Close(tx)
-		}()
+		col := st.Collection("videos")
 		var docs []videoDoc
-		if err := cur.All(tx, &docs); err != nil {
+		if err := col.Find(tx, datastore.In("videoUuid", uniqueUUIDs), datastore.FindOptions{}, &docs); err != nil {
 			return err
 		}
 		if len(docs) != len(uniqueUUIDs) {
@@ -279,39 +267,34 @@ func (s *VideoStore) BatchUpdate(ctx context.Context, authorAccountID string, vi
 		}
 		updatedDocs = make([]videoDoc, 0, len(docs))
 		for _, d := range docs {
-			set := bson.M{"editDateTime": now}
-			unset := bson.M{}
+			mut := datastore.NewMutation().Set("editDateTime", now)
 			if len(patch.AddTags) > 0 || len(patch.RemoveTags) > 0 {
-				set["tagIds"] = mergeVideoTagIDs(d.TagIDs, patch.AddTags, patch.RemoveTags)
+				mut = mut.Set("tagIds", mergeVideoTagIDs(d.TagIDs, patch.AddTags, patch.RemoveTags))
 			}
 			if patch.Partition != nil {
 				p := strings.TrimSpace(*patch.Partition)
-				set["partition"] = p
+				mut = mut.Set("partition", p)
 				if p != "" {
-					set["videoCategory"] = p
+					mut = mut.Set("videoCategory", p)
 				}
 			}
 			if patch.SubPartition != nil {
-				set["subPartition"] = strings.TrimSpace(*patch.SubPartition)
+				mut = mut.Set("subPartition", strings.TrimSpace(*patch.SubPartition))
 			}
 			if normVis != nil {
-				set["visibility"] = *normVis
+				mut = mut.Set("visibility", *normVis)
 				if *normVis != api.VisibilityPassword {
-					unset["accessPasswordHash"] = ""
-					unset["unlockSecret"] = ""
+					mut = mut.Unset("accessPasswordHash", "unlockSecret")
 				}
-			}
-			update := bson.M{"$set": set}
-			if len(unset) > 0 {
-				update["$unset"] = unset
 			}
 			var nextDoc videoDoc
 			if err := col.FindOneAndUpdate(
 				tx,
-				bson.M{"videoUuid": d.VideoUUID, "uploaderUUID": authorAccountID},
-				update,
-				options.FindOneAndUpdate().SetReturnDocument(options.After),
-			).Decode(&nextDoc); err != nil {
+				datastore.And(datastore.Eq("videoUuid", d.VideoUUID), datastore.Eq("uploaderUUID", authorAccountID)),
+				mut,
+				datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+				&nextDoc,
+			); err != nil {
 				return err
 			}
 			if nextDoc.VideoID > 0 && s.Intents != nil && s.Index != nil && s.Index.Enabled() {
@@ -358,7 +341,7 @@ func scoreSearchVideo(d videoDoc, keyword string) float64 {
 
 // SearchLocalVideos serves passive search.sources@1 (Kind: "video") for federated fallback search.
 func (s *VideoStore) SearchLocalVideos(ctx context.Context, q content.SearchFallbackQuery, now int64) ([]content.SearchItem, error) {
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return nil, err
 	}
@@ -372,63 +355,56 @@ func (s *VideoStore) SearchLocalVideos(ctx context.Context, q content.SearchFall
 	if limit > 100 {
 		limit = 100
 	}
-	clauses := bson.A{
+	clauses := []datastore.Filter{
 		publishedStatusFilter(),
 		publicVisibilityFilter(),
 		activeStoryFilter(now),
 	}
 	if kw := strings.TrimSpace(q.Keyword); kw != "" {
-		re := bson.Regex{Pattern: regexp.QuoteMeta(kw), Options: "i"}
-		clauses = append(clauses, bson.M{"$or": bson.A{
-			bson.M{"title": re},
-			bson.M{"description": re},
-			bson.M{"partition": re},
-			bson.M{"subPartition": re},
-			bson.M{"videoCategory": re},
-		}})
+		clauses = append(clauses, datastore.Or(
+			datastore.Contains("title", kw, true),
+			datastore.Contains("description", kw, true),
+			datastore.Contains("partition", kw, true),
+			datastore.Contains("subPartition", kw, true),
+			datastore.Contains("videoCategory", kw, true),
+		))
 	}
 	if q.AuthorUID != nil {
-		clauses = append(clauses, bson.M{"$or": bson.A{
-			bson.M{"uploaderId": *q.AuthorUID},
-			bson.M{"acceptedParticipantUids": *q.AuthorUID},
-		}})
+		clauses = append(clauses, datastore.Or(
+			datastore.Eq("uploaderId", *q.AuthorUID),
+			datastore.Eq("acceptedParticipantUids", *q.AuthorUID),
+		))
 	}
 	if p := strings.TrimSpace(q.Partition); p != "" {
-		clauses = append(clauses, bson.M{"$or": bson.A{
-			bson.M{"partition": p},
-			bson.M{"videoCategory": p},
-		}})
+		clauses = append(clauses, datastore.Or(
+			datastore.Eq("partition", p),
+			datastore.Eq("videoCategory", p),
+		))
 	}
 	if q.MinDuration != nil {
-		clauses = append(clauses, bson.M{"duration": bson.M{"$gte": *q.MinDuration}})
+		clauses = append(clauses, datastore.Gte("duration", *q.MinDuration))
 	}
 	if q.MaxDuration != nil {
-		clauses = append(clauses, bson.M{"duration": bson.M{"$lte": *q.MaxDuration}})
+		clauses = append(clauses, datastore.Lte("duration", *q.MaxDuration))
 	}
 	if q.PublishedFrom != nil {
-		clauses = append(clauses, bson.M{"uploadDate": bson.M{"$gte": *q.PublishedFrom}})
+		clauses = append(clauses, datastore.Gte("uploadDate", *q.PublishedFrom))
 	}
 	if q.PublishedTo != nil {
-		clauses = append(clauses, bson.M{"uploadDate": bson.M{"$lte": *q.PublishedTo}})
+		clauses = append(clauses, datastore.Lte("uploadDate", *q.PublishedTo))
 	}
-	sortSpec := bson.D{{Key: "watchedCount", Value: -1}, {Key: "uploadDate", Value: -1}}
+	sortSpec := []datastore.SortField{datastore.Desc("watchedCount"), datastore.Desc("uploadDate")}
 	switch strings.ToLower(strings.TrimSpace(q.SortBy)) {
 	case "latest":
-		sortSpec = bson.D{{Key: "uploadDate", Value: -1}, {Key: "videoId", Value: -1}}
+		sortSpec = []datastore.SortField{datastore.Desc("uploadDate"), datastore.Desc("videoId")}
 	case "views":
-		sortSpec = bson.D{{Key: "watchedCount", Value: -1}, {Key: "videoId", Value: -1}}
+		sortSpec = []datastore.SortField{datastore.Desc("watchedCount"), datastore.Desc("videoId")}
 	}
-	cur, err := db.Collection("videos", options.Collection().SetReadPreference(readpref.SecondaryPreferred())).
-		Find(ctx, bson.M{"$and": clauses}, options.Find().SetSort(sortSpec).SetLimit(int64(limit)))
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		// Cursor close failure after search read does not affect already-collected candidates.
-		_ = cur.Close(ctx)
-	}()
 	var docs []videoDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := st.Collection("videos").Find(ctx, datastore.And(clauses...), datastore.FindOptions{
+		Sort:  sortSpec,
+		Limit: int64(limit),
+	}, &docs); err != nil {
 		return nil, err
 	}
 	out := make([]content.SearchItem, 0, len(docs))
@@ -483,7 +459,7 @@ func (s *VideoStore) PublishFromStudio(ctx context.Context, authorAccountID, tar
 	if authorAccountID == "" {
 		return "", api.ErrInvalidInput
 	}
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return "", err
 	}
@@ -494,14 +470,14 @@ func (s *VideoStore) PublishFromStudio(ctx context.Context, authorAccountID, tar
 	var published videoDoc
 	var foundExisting bool
 	err = s.withTx(ctx, func(tx context.Context) error {
-		col := db.Collection("videos", options.Collection().SetReadPreference(readpref.Primary()))
+		col := st.Collection("videos")
 		if targetID != "" {
 			filter, _, ok := parseVideoRefFilter(targetID)
 			if !ok {
-				filter = bson.M{"videoUuid": strings.ToLower(targetID)}
+				filter = datastore.Eq("videoUuid", strings.ToLower(targetID))
 			}
 			var cur videoDoc
-			findErr := col.FindOne(tx, filter).Decode(&cur)
+			findErr := col.FindOne(tx, filter, datastore.FindOneOptions{}, &cur)
 			if findErr == nil {
 				foundExisting = true
 				if cur.AuthorAccountID != authorAccountID {
@@ -513,7 +489,7 @@ func (s *VideoStore) PublishFromStudio(ctx context.Context, authorAccountID, tar
 				}
 				vidID := cur.VideoID
 				if vidID <= 0 {
-					allocated, allocErr := s.allocateVideoID(tx, db, nil)
+					allocated, allocErr := s.allocateVideoID(tx, st, nil)
 					if allocErr != nil {
 						return allocErr
 					}
@@ -521,22 +497,17 @@ func (s *VideoStore) PublishFromStudio(ctx context.Context, authorAccountID, tar
 				}
 				if err := col.FindOneAndUpdate(
 					tx,
-					bson.M{"videoUuid": cur.VideoUUID},
-					bson.M{
-						"$set": bson.M{
-							"videoId":       vidID,
-							"status":        api.StatusPublished,
-							"pendingReview": false,
-							"uploadDate":    now,
-							"editDateTime":  now,
-						},
-						"$unset": bson.M{
-							"scheduledPublishAt": "",
-							"rejectReason":       "",
-						},
-					},
-					options.FindOneAndUpdate().SetReturnDocument(options.After),
-				).Decode(&published); err != nil {
+					datastore.Eq("videoUuid", cur.VideoUUID),
+					datastore.NewMutation().
+						Set("videoId", vidID).
+						Set("status", api.StatusPublished).
+						Set("pendingReview", false).
+						Set("uploadDate", now).
+						Set("editDateTime", now).
+						Unset("scheduledPublishAt", "rejectReason"),
+					datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+					&published,
+				); err != nil {
 					return err
 				}
 				if s.References != nil {
@@ -551,7 +522,7 @@ func (s *VideoStore) PublishFromStudio(ctx context.Context, authorAccountID, tar
 				}
 				return nil
 			}
-			if !errors.Is(findErr, mongo.ErrNoDocuments) {
+			if !errors.Is(findErr, datastore.ErrNotFound) {
 				return findErr
 			}
 		}
@@ -575,7 +546,7 @@ func (s *VideoStore) PublishFromStudio(ctx context.Context, authorAccountID, tar
 		if uuidErr != nil {
 			return uuidErr
 		}
-		vidID, allocErr := s.allocateVideoID(tx, db, nil)
+		vidID, allocErr := s.allocateVideoID(tx, st, nil)
 		if allocErr != nil {
 			return allocErr
 		}
@@ -631,7 +602,7 @@ func (s *VideoStore) PublishFromStudio(ctx context.Context, authorAccountID, tar
 			UploadedAt:                    now,
 			UpdatedAt:                     now,
 		}
-		if _, err := col.InsertOne(tx, published); err != nil {
+		if err := col.InsertOne(tx, published); err != nil {
 			return err
 		}
 		if published.VideoID > 0 && s.Intents != nil && s.Index != nil && s.Index.Enabled() && isSearchIndexable(published, now) {

@@ -7,11 +7,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/reactions/api"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 func (s *ReactionStore) mirrorCoinCredit(
@@ -24,7 +22,7 @@ func (s *ReactionStore) mirrorCoinCredit(
 	if s.Coins == nil || amount <= 0 {
 		return nil
 	}
-	_, err := s.Coins.Credit(ctx, CoinTransferInput{
+	_, err := s.Coins.Credit(s.detachTx(ctx), CoinTransferInput{
 		AccountID:      accountID,
 		Counterparty:   counterparty,
 		Amount:         amount,
@@ -47,7 +45,7 @@ func (s *ReactionStore) mirrorCoinDebit(
 	if s.Coins == nil || amount <= 0 {
 		return nil
 	}
-	_, err := s.Coins.Debit(ctx, CoinTransferInput{
+	_, err := s.Coins.Debit(s.detachTx(ctx), CoinTransferInput{
 		AccountID:      accountID,
 		Counterparty:   counterparty,
 		Amount:         amount,
@@ -60,12 +58,12 @@ func (s *ReactionStore) mirrorCoinDebit(
 	return err
 }
 
-func (s *ReactionStore) readWalletBalance(ctx context.Context, walletsCol *mongo.Collection, accountID string) (int64, error) {
+func (s *ReactionStore) readWalletBalance(ctx context.Context, walletsCol datastore.Collection, accountID string) (int64, error) {
 	var row struct {
-		Balance int64 `bson:"balance"`
+		Balance int64 `store:"balance"`
 	}
-	err := walletsCol.FindOne(ctx, bson.M{"_id": accountID}, options.FindOne().SetProjection(bson.M{"balance": 1})).Decode(&row)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := walletsCol.FindOne(ctx, datastore.Eq("_id", accountID), datastore.FindOneOptions{Projection: []string{"balance"}}, &row)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return 0, nil
 	}
 	if err != nil {
@@ -78,13 +76,13 @@ func (s *ReactionStore) readWalletBalance(ctx context.Context, walletsCol *mongo
 func (s *ReactionStore) GetWallet(ctx context.Context, accountID string, uid int64, now int64) (api.CoinWallet, error) {
 	now = s.nowMilli(now)
 	today := utcDateString(now)
-	walletsCol, err := s.colPrimary(colCoinWallets)
+	walletsCol, err := s.col(colCoinWallets)
 	if err != nil {
 		return api.CoinWallet{}, err
 	}
 	var doc coinWalletDoc
-	err = walletsCol.FindOne(ctx, bson.M{"_id": accountID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = walletsCol.FindOne(ctx, datastore.Eq("_id", accountID), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.CoinWallet{
 			AccountID:              accountID,
 			UID:                    uid,
@@ -120,17 +118,17 @@ func (s *ReactionStore) ClaimDailyGrant(ctx context.Context, accountID string, u
 	var out api.DailyGrantResult
 	err := s.withTxRetry(ctx, func(txCtx context.Context) error {
 		out = api.DailyGrantResult{GrantDate: grantDate}
-		walletsCol, colErr := s.colPrimary(colCoinWallets)
+		walletsCol, colErr := s.col(colCoinWallets)
 		if colErr != nil {
 			return colErr
 		}
-		ledgerCol, colErr := s.colPrimary(colCoinLedger)
+		ledgerCol, colErr := s.col(colCoinLedger)
 		if colErr != nil {
 			return colErr
 		}
 
 		var existing coinWalletDoc
-		findErr := walletsCol.FindOne(txCtx, bson.M{"_id": accountID}).Decode(&existing)
+		findErr := walletsCol.FindOne(txCtx, datastore.Eq("_id", accountID), datastore.FindOneOptions{}, &existing)
 		switch {
 		case findErr == nil:
 			if existing.LastDailyGrantDate == grantDate {
@@ -139,30 +137,26 @@ func (s *ReactionStore) ClaimDailyGrant(ctx context.Context, accountID string, u
 				out.Balance = existing.Balance
 				return nil
 			}
-			var updated coinWalletDoc
-			setFields := bson.M{
-				"lastDailyGrantDate": grantDate,
-				"updatedAt":          now,
-			}
+			mut := datastore.NewMutation().
+				Inc("balance", api.DailyGrantCoins).
+				Inc("totalEarned", api.DailyGrantCoins).
+				Set("lastDailyGrantDate", grantDate).
+				Set("updatedAt", now)
 			if uid > 0 {
-				setFields["uid"] = uid
+				mut = mut.Set("uid", uid)
 			}
+			var updated coinWalletDoc
 			upErr := walletsCol.FindOneAndUpdate(
 				txCtx,
-				bson.M{
-					"_id":                accountID,
-					"lastDailyGrantDate": bson.M{"$ne": grantDate},
-				},
-				bson.M{
-					"$inc": bson.M{
-						"balance":     api.DailyGrantCoins,
-						"totalEarned": api.DailyGrantCoins,
-					},
-					"$set": setFields,
-				},
-				options.FindOneAndUpdate().SetReturnDocument(options.After),
-			).Decode(&updated)
-			if errors.Is(upErr, mongo.ErrNoDocuments) {
+				datastore.And(
+					datastore.Eq("_id", accountID),
+					datastore.Ne("lastDailyGrantDate", grantDate),
+				),
+				mut,
+				datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+				&updated,
+			)
+			if errors.Is(upErr, datastore.ErrNotFound) {
 				bal, balErr := s.readWalletBalance(txCtx, walletsCol, accountID)
 				if balErr != nil {
 					return balErr
@@ -179,7 +173,7 @@ func (s *ReactionStore) ClaimDailyGrant(ctx context.Context, accountID string, u
 			out.Amount = api.DailyGrantCoins
 			out.Balance = updated.Balance
 
-		case errors.Is(findErr, mongo.ErrNoDocuments):
+		case errors.Is(findErr, datastore.ErrNotFound):
 			newDoc := coinWalletDoc{
 				ID:                 accountID,
 				AccountID:          accountID,
@@ -189,8 +183,8 @@ func (s *ReactionStore) ClaimDailyGrant(ctx context.Context, accountID string, u
 				LastDailyGrantDate: grantDate,
 				UpdatedAt:          now,
 			}
-			if _, insErr := walletsCol.InsertOne(txCtx, newDoc); insErr != nil {
-				return insErr
+			if err := walletsCol.InsertOne(txCtx, newDoc); err != nil {
+				return err
 			}
 			out.Granted = true
 			out.Amount = api.DailyGrantCoins
@@ -204,7 +198,7 @@ func (s *ReactionStore) ClaimDailyGrant(ctx context.Context, accountID string, u
 		if idErr != nil {
 			return idErr
 		}
-		_, insErr := ledgerCol.InsertOne(txCtx, coinLedgerDoc{
+		return ledgerCol.InsertOne(txCtx, coinLedgerDoc{
 			EntryID:      entryID,
 			AccountID:    accountID,
 			UID:          uid,
@@ -214,7 +208,6 @@ func (s *ReactionStore) ClaimDailyGrant(ctx context.Context, accountID string, u
 			Reason:       "daily_grant:" + grantDate,
 			CreatedAt:    now,
 		})
-		return insErr
 	})
 	if err != nil {
 		return api.DailyGrantResult{}, err
@@ -243,7 +236,7 @@ func (s *ReactionStore) AdminGrantCoins(ctx context.Context, in api.AdminGrantIn
 	if s.Accounts == nil {
 		return api.AdminGrantResult{}, api.ErrAccountDirectoryUnavailable
 	}
-	acct, found, err := s.Accounts.ByUID(ctx, in.TargetUID)
+	acct, found, err := s.Accounts.ByUID(s.detachTx(ctx), in.TargetUID)
 	if err != nil {
 		return api.AdminGrantResult{}, err
 	}
@@ -255,37 +248,31 @@ func (s *ReactionStore) AdminGrantCoins(ctx context.Context, in api.AdminGrantIn
 	var out api.AdminGrantResult
 	err = s.withTxRetry(ctx, func(txCtx context.Context) error {
 		out = api.AdminGrantResult{}
-		walletsCol, colErr := s.colPrimary(colCoinWallets)
+		walletsCol, colErr := s.col(colCoinWallets)
 		if colErr != nil {
 			return colErr
 		}
-		ledgerCol, colErr := s.colPrimary(colCoinLedger)
+		ledgerCol, colErr := s.col(colCoinLedger)
 		if colErr != nil {
 			return colErr
 		}
 		var updated coinWalletDoc
 		upErr := walletsCol.FindOneAndUpdate(
 			txCtx,
-			bson.M{"_id": acct.AccountID},
-			bson.M{
-				"$setOnInsert": bson.M{
-					"accountId":            acct.AccountID,
-					"totalSpent":           int64(0),
-					"creatorExp":           int64(0),
-					"creatorRevenueWeight": int64(0),
-					"lastDailyGrantDate":   "",
-				},
-				"$inc": bson.M{
-					"balance":     in.Amount,
-					"totalEarned": in.Amount,
-				},
-				"$set": bson.M{
-					"uid":       acct.UID,
-					"updatedAt": now,
-				},
-			},
-			options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After),
-		).Decode(&updated)
+			datastore.Eq("_id", acct.AccountID),
+			datastore.NewMutation().
+				SetOnInsert("accountId", acct.AccountID).
+				SetOnInsert("totalSpent", int64(0)).
+				SetOnInsert("creatorExp", int64(0)).
+				SetOnInsert("creatorRevenueWeight", int64(0)).
+				SetOnInsert("lastDailyGrantDate", "").
+				Inc("balance", in.Amount).
+				Inc("totalEarned", in.Amount).
+				Set("uid", acct.UID).
+				Set("updatedAt", now),
+			datastore.FindOneAndUpdateOptions{Upsert: true, ReturnAfter: true},
+			&updated,
+		)
 		if upErr != nil {
 			return upErr
 		}
@@ -293,7 +280,7 @@ func (s *ReactionStore) AdminGrantCoins(ctx context.Context, in api.AdminGrantIn
 		if idErr != nil {
 			return idErr
 		}
-		if _, insErr := ledgerCol.InsertOne(txCtx, coinLedgerDoc{
+		if insErr := ledgerCol.InsertOne(txCtx, coinLedgerDoc{
 			EntryID:               entryID,
 			AccountID:             acct.AccountID,
 			UID:                   acct.UID,
@@ -331,66 +318,52 @@ func (s *ReactionStore) AdminGrantCoins(ctx context.Context, in api.AdminGrantIn
 	return out, nil
 }
 
-func (s *ReactionStore) creditCreatorMetrics(ctx context.Context, walletsCol *mongo.Collection, ownerAccountID string, ownerUID, amount, now int64) (expAdded, weightAdded int64, err error) {
+func (s *ReactionStore) creditCreatorMetrics(ctx context.Context, walletsCol datastore.Collection, ownerAccountID string, ownerUID, amount, now int64) (expAdded, weightAdded int64, err error) {
 	if ownerAccountID == "" || amount <= 0 {
 		return 0, 0, nil
 	}
 	expAdded = amount * api.CreatorExpPerCoin
 	weightAdded = amount * api.RevenueWeightPerCoin
-	setFields := bson.M{"updatedAt": now}
-	setOnInsert := bson.M{
-		"accountId":          ownerAccountID,
-		"balance":            int64(0),
-		"totalEarned":        int64(0),
-		"totalSpent":         int64(0),
-		"lastDailyGrantDate": "",
-	}
+	mut := datastore.NewMutation().
+		SetOnInsert("accountId", ownerAccountID).
+		SetOnInsert("balance", int64(0)).
+		SetOnInsert("totalEarned", int64(0)).
+		SetOnInsert("totalSpent", int64(0)).
+		SetOnInsert("lastDailyGrantDate", "").
+		Inc("creatorExp", expAdded).
+		Inc("creatorRevenueWeight", weightAdded).
+		Set("updatedAt", now)
 	if ownerUID > 0 {
-		setFields["uid"] = ownerUID
+		mut = mut.Set("uid", ownerUID)
 	} else {
-		setOnInsert["uid"] = int64(0)
+		mut = mut.SetOnInsert("uid", int64(0))
 	}
-	_, err = walletsCol.UpdateOne(
-		ctx,
-		bson.M{"_id": ownerAccountID},
-		bson.M{
-			"$setOnInsert": setOnInsert,
-			"$inc": bson.M{
-				"creatorExp":           expAdded,
-				"creatorRevenueWeight": weightAdded,
-			},
-			"$set": setFields,
-		},
-		options.UpdateOne().SetUpsert(true),
-	)
+	_, err = walletsCol.UpdateOne(ctx, datastore.Eq("_id", ownerAccountID), mut, true)
 	if err != nil {
 		return 0, 0, err
 	}
 	return expAdded, weightAdded, nil
 }
 
-func (s *ReactionStore) incrementCoinCounter(ctx context.Context, countsCol *mongo.Collection, targetType, targetID string, amount, now int64) error {
+func (s *ReactionStore) incrementCoinCounter(ctx context.Context, countsCol datastore.Collection, targetType, targetID string, amount, now int64) error {
 	_, err := countsCol.UpdateOne(
 		ctx,
-		bson.M{"_id": countDocID(targetType, targetID)},
-		bson.M{
-			"$setOnInsert": bson.M{
-				"targetType":     targetType,
-				"targetId":       targetID,
-				"likeCount":      int64(0),
-				"totalReactions": int64(0),
-				"counts":         bson.M{},
-			},
-			"$inc": bson.M{"coinCount": amount},
-			"$set": bson.M{"updatedAt": now},
-		},
-		options.UpdateOne().SetUpsert(true),
+		datastore.Eq("_id", countDocID(targetType, targetID)),
+		datastore.NewMutation().
+			SetOnInsert("targetType", targetType).
+			SetOnInsert("targetId", targetID).
+			SetOnInsert("likeCount", int64(0)).
+			SetOnInsert("totalReactions", int64(0)).
+			SetOnInsert("counts", datastore.Document{}).
+			Inc("coinCount", amount).
+			Set("updatedAt", now),
+		true,
 	)
 	return err
 }
 
 // TipCoins atomically verifies coin cap & balance, debits the giver, records the gift and ledger,
-// increments target coinCount, and credits creator EXP & revenue weight inside one MongoDB transaction.
+// increments target coinCount, and credits creator EXP & revenue weight inside one transaction.
 func (s *ReactionStore) TipCoins(ctx context.Context, in api.TipCoinsInput) (api.TipCoinsResult, error) {
 	if in.Amount < api.MinTipCoins || in.Amount > api.MaxTipCoins {
 		return api.TipCoinsResult{}, api.ErrInvalidCoinAmount
@@ -421,30 +394,30 @@ func (s *ReactionStore) TipCoins(ctx context.Context, in api.TipCoinsInput) (api
 		weightAdded = 0
 		ledgerEntryID = ""
 
-		walletsCol, colErr := s.colPrimary(colCoinWallets)
+		walletsCol, colErr := s.col(colCoinWallets)
 		if colErr != nil {
 			return colErr
 		}
-		giftsCol, colErr := s.colPrimary(colCoinGifts)
+		giftsCol, colErr := s.col(colCoinGifts)
 		if colErr != nil {
 			return colErr
 		}
-		countsCol, colErr := s.colPrimary(colReactionCounts)
+		countsCol, colErr := s.col(colReactionCounts)
 		if colErr != nil {
 			return colErr
 		}
-		ledgerCol, colErr := s.colPrimary(colCoinLedger)
+		ledgerCol, colErr := s.col(colCoinLedger)
 		if colErr != nil {
 			return colErr
 		}
 
 		// 1. Check current cumulative gift amount for this (target, giver).
 		var existingGift coinGiftDoc
-		giftErr := giftsCol.FindOne(txCtx, bson.M{
-			"targetType": target.Type,
-			"targetId":   target.ID,
-			"accountId":  in.ActorAccountID,
-		}).Decode(&existingGift)
+		giftErr := giftsCol.FindOne(txCtx, datastore.And(
+			datastore.Eq("targetType", target.Type),
+			datastore.Eq("targetId", target.ID),
+			datastore.Eq("accountId", in.ActorAccountID),
+		), datastore.FindOneOptions{}, &existingGift)
 		hasGift := false
 		switch {
 		case giftErr == nil:
@@ -452,7 +425,7 @@ func (s *ReactionStore) TipCoins(ctx context.Context, in api.TipCoinsInput) (api
 			if existingGift.Amount+in.Amount > api.MaxCoinsPerTarget {
 				return api.ErrCoinLimitReached
 			}
-		case errors.Is(giftErr, mongo.ErrNoDocuments):
+		case errors.Is(giftErr, datastore.ErrNotFound):
 			hasGift = false
 		default:
 			return giftErr
@@ -460,26 +433,24 @@ func (s *ReactionStore) TipCoins(ctx context.Context, in api.TipCoinsInput) (api
 
 		// 2. Atomically verify balance >= amount and debit wallet (acquires per-user document lock).
 		var updatedWallet coinWalletDoc
-		walletSet := bson.M{"updatedAt": now}
+		walletMut := datastore.NewMutation().
+			Inc("balance", -in.Amount).
+			Inc("totalSpent", in.Amount).
+			Set("updatedAt", now)
 		if in.ActorUID > 0 {
-			walletSet["uid"] = in.ActorUID
+			walletMut = walletMut.Set("uid", in.ActorUID)
 		}
 		debitErr := walletsCol.FindOneAndUpdate(
 			txCtx,
-			bson.M{
-				"_id":     in.ActorAccountID,
-				"balance": bson.M{"$gte": in.Amount},
-			},
-			bson.M{
-				"$inc": bson.M{
-					"balance":    -in.Amount,
-					"totalSpent": in.Amount,
-				},
-				"$set": walletSet,
-			},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&updatedWallet)
-		if errors.Is(debitErr, mongo.ErrNoDocuments) {
+			datastore.And(
+				datastore.Eq("_id", in.ActorAccountID),
+				datastore.Gte("balance", in.Amount),
+			),
+			walletMut,
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&updatedWallet,
+		)
+		if errors.Is(debitErr, datastore.ErrNotFound) {
 			return api.ErrInsufficientCoins
 		}
 		if debitErr != nil {
@@ -489,33 +460,34 @@ func (s *ReactionStore) TipCoins(ctx context.Context, in api.TipCoinsInput) (api
 
 		// 3. Persist per-target cumulative gift under cap guard.
 		if hasGift {
-			giftSet := bson.M{"lastCoinedAt": now}
+			giftMut := datastore.NewMutation().
+				Inc("amount", in.Amount).
+				Set("lastCoinedAt", now)
 			if target.OwnerAccountID != "" && existingGift.RecipientAccountID == "" {
-				giftSet["recipientAccountId"] = target.OwnerAccountID
-				giftSet["recipientUid"] = target.OwnerUID
+				giftMut = giftMut.
+					Set("recipientAccountId", target.OwnerAccountID).
+					Set("recipientUid", target.OwnerUID)
 			}
 			res, upErr := giftsCol.UpdateOne(
 				txCtx,
-				bson.M{
-					"targetType": target.Type,
-					"targetId":   target.ID,
-					"accountId":  in.ActorAccountID,
-					"amount":     bson.M{"$lte": api.MaxCoinsPerTarget - in.Amount},
-				},
-				bson.M{
-					"$inc": bson.M{"amount": in.Amount},
-					"$set": giftSet,
-				},
+				datastore.And(
+					datastore.Eq("targetType", target.Type),
+					datastore.Eq("targetId", target.ID),
+					datastore.Eq("accountId", in.ActorAccountID),
+					datastore.Lte("amount", api.MaxCoinsPerTarget-in.Amount),
+				),
+				giftMut,
+				false,
 			)
 			if upErr != nil {
 				return upErr
 			}
-			if res.MatchedCount == 0 {
+			if res.Matched == 0 {
 				return api.ErrCoinLimitReached
 			}
 			totalGiven = existingGift.Amount + in.Amount
 		} else {
-			if _, insErr := giftsCol.InsertOne(txCtx, coinGiftDoc{
+			if insErr := giftsCol.InsertOne(txCtx, coinGiftDoc{
 				AccountID:          in.ActorAccountID,
 				UID:                in.ActorUID,
 				TargetType:         target.Type,
@@ -550,7 +522,7 @@ func (s *ReactionStore) TipCoins(ctx context.Context, in api.TipCoinsInput) (api
 			return idErr
 		}
 		ledgerEntryID = entryID
-		_, insErr := ledgerCol.InsertOne(txCtx, coinLedgerDoc{
+		return ledgerCol.InsertOne(txCtx, coinLedgerDoc{
 			EntryID:               entryID,
 			AccountID:             in.ActorAccountID,
 			UID:                   in.ActorUID,
@@ -562,7 +534,6 @@ func (s *ReactionStore) TipCoins(ctx context.Context, in api.TipCoinsInput) (api
 			CounterpartyAccountID: target.OwnerAccountID,
 			CreatedAt:             now,
 		})
-		return insErr
 	})
 	if err != nil {
 		return api.TipCoinsResult{}, err

@@ -8,6 +8,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
 )
@@ -21,11 +22,12 @@ type BlockRelationsReader interface {
 }
 
 type SpaceInputs struct {
-	Store     api.Store
-	Following FollowingReader
-	Clock     clock.Source
-	Space     content.SpaceSink
-	Embeds    content.EmbedSink
+	Store      api.Store
+	Following  FollowingReader
+	Clock      clock.Source
+	Space      content.SpaceSink
+	Embeds     content.EmbedSink
+	TagSources content.TagContentSink
 }
 
 func RegisterSpace(in SpaceInputs) error {
@@ -70,15 +72,29 @@ func RegisterSpace(in SpaceInputs) error {
 			return err
 		}
 	}
+	if in.TagSources != nil {
+		if err := in.TagSources.AddTagContentSource(content.TagContentSource{
+			Kind: "video",
+			ListByTagIDs: func(ctx context.Context, q content.TagContentQuery) ([]content.TagWorkItem, bool, error) {
+				return in.Store.ListVideosByTagIDs(ctx, q, clock.Now(in.Clock).UnixMilli())
+			},
+			CountByTags: func(ctx context.Context, tagIDs []int64) (int64, error) {
+				return in.Store.CountVideosByTagIDs(ctx, tagIDs, clock.Now(in.Clock).UnixMilli())
+			},
+		}); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
 type CommentTargetInputs struct {
-	Store     api.Store
-	Following FollowingReader
-	Blocking  BlockRelationsReader
-	Clock     clock.Source
-	Targets   content.TargetSink
+	Store        api.Store
+	Following    FollowingReader
+	Blocking     BlockRelationsReader
+	Entitlements entitlement.Evaluator
+	Clock        clock.Source
+	Targets      content.TargetSink
 }
 
 func RegisterCommentTarget(in CommentTargetInputs) error {
@@ -123,6 +139,24 @@ func RegisterCommentTarget(in CommentTargetInputs) error {
 						} else if ok, uErr := in.Store.VerifyUnlockToken(ctx, v.VideoUUID, unlockToken); uErr != nil || !ok {
 							accessible = false
 							denyingReason = "password_required"
+						}
+					case api.VisibilitySponsorsOnly, api.VisibilityVIPOnly, api.VisibilityPaid:
+						if !v.IsTrialPreview {
+							if in.Entitlements == nil {
+								accessible = false
+								denyingReason = "entitlement_required"
+							} else if dec, eErr := in.Entitlements.CheckWorkAccess(ctx, entitlement.WorkAccessRequest{
+								ViewerAccountID:  viewerAccountID,
+								CreatorAccountID: v.AuthorAccountID,
+								WorkKind:         "video",
+								WorkID:           v.VideoUUID,
+								RequiredGate:     v.Visibility,
+								RequiredTierID:   v.RequiredTierID,
+								IsTrialPreview:   v.IsTrialPreview,
+							}); eErr != nil || !dec.Allowed {
+								accessible = false
+								denyingReason = "entitlement_required"
+							}
 						}
 					}
 				}

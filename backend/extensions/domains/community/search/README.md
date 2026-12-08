@@ -2,13 +2,13 @@
 
 [← 业务域目录](../../../../docs/specs/domain-catalog.md) · [HTTP 协议与认证规范](../../../../docs/specs/http-and-auth.md) · [OpenAPI 契约](openapi.yaml)
 
-承载 DokiDoki 十一类跨体裁联邦搜索、结构化高级检索语法与 `DK1` 短码直达、中日韩繁简归一与拼音联想纠错、反刷量实时热搜榜、云端搜索历史同步、混合语义向量倒数排名融合（RRF）搜索以及基于感知哈希（pHash/dHash）的以图搜图能力，对外暴露索引写入端口 `search.indexer@1` 并汇聚各内容叶贡献的回退数据源槽位 `search.sources@1`。
+承载 DokiDoki 十八类跨体裁联邦搜索、结构化高级检索语法与 `DK1` 短码直达、中日韩繁简归一与拼音联想纠错、反刷量实时热搜榜、云端搜索历史同步、混合语义向量倒数排名融合（RRF）搜索以及基于感知哈希（pHash/dHash）的以图搜图能力，对外暴露索引写入端口 `search.indexer@1` 并汇聚各内容叶贡献的回退数据源槽位 `search.sources@1`。
 
 ## 接口与鉴权
 
 | 方法与路径 | 鉴权与前置守卫 | 幂等与频控 | 说明 |
 |---|---|---|---|
-| `GET /api/v1/search` | `Optional` | 只读 · `Cache-Control: no-store`（首屏非空查询附带热搜计数与历史同步旁路） | 跨 11 种内容体裁联邦检索，解析结构化搜索算子、视频号/`DK1` 直跳与多维过滤，外部引擎故障时按配置自动降级本地回退 |
+| `GET /api/v1/search` | `Optional` | 只读 · `Cache-Control: no-store`（首屏非空查询附带热搜计数与历史同步旁路） | 跨 18 种内容体裁联邦检索，解析结构化搜索算子、视频号/`DK1` 直跳与多维过滤，外部引擎故障时按配置自动降级本地回退 |
 | `GET /api/v1/search/suggest` | `Optional` | 只读 · `public, max-age=15` · L1 缓存 30 秒 | 中日韩繁简归一、拼音前缀联想补全及基于 Levenshtein 编辑距离的拼写纠错（`didYouMean`） |
 | `GET /api/v1/search/hot` | `Optional` | 只读 · `public, max-age=<ttl>` · L1 热缓存 | 读取按小时桶独立访客去重并指数衰减的实时热搜榜（含运营置顶、加权与黑名单剔除） |
 | `POST /api/v1/search/semantic` | `Optional` | 只读 · `Cache-Control: no-store` | 执行关键词词法检索与稠密嵌入向量的混合语义检索，通过 RRF 融合排序 |
@@ -26,9 +26,9 @@
 
 ## 能力详解与调用示例
 
-### 十一类联邦检索、结构化算子与 `DK1` 短码直达
+### 十八类联邦检索、结构化算子与 `DK1` 短码直达
 
-- **跨体裁范围（`type`）**：支持 `all`（默认）或逗号分隔的任意组合，规范体裁枚举为 `video`、`moment`、`article`、`qa`、`post`、`user`、`favorite`、`live`、`entry`、`topic`、`subtitle` 共 11 类（兼容复数别名如 `videos`、`entries`、`wiki`、`circle_post`）。
+- **跨体裁范围（`type`）**：支持 `all`（默认）或逗号分隔的任意组合，规范体裁枚举为 `video`、`moment`、`article`、`qa`、`post`、`user`、`favorite`、`live`、`entry`、`topic`、`subtitle`、`illustration`、`manga`、`photo`、`poll`、`debate`、`form`、`tag` 共 18 类（兼容复数别名如 `videos`、`illustrations`、`photos`、`polls`、`debates`、`forms`、`tags`、`entries`、`wiki`、`circle_post`）。
 - **内联结构化查询语法（`q`，上限 `300` 字符）**：查询解析器自动从 `q` 中剥离以下四类高级算子并在响应 `data.parsed` 中回显解析结果：
   - `from:<uid>`：限定作者公开正整数 `uid`（例如 `from:10086`）；
   - `"精确短语"`：双引号包裹的词组必须连续完整命中；
@@ -165,7 +165,7 @@ Content-Type: application/json
   1. `PUT /api/v1/admin/search/synonyms` 中某组写成 `{"groupId": "g1", "terms": ["MMD", "mmd"]}`（大小写归一后仅剩 1 个唯一词项）；
   2. 调用 `DELETE /api/v1/admin/search/documents/all/123`（把仅限检索聚合的 `all` 当成具体存储体裁）。
 - **错误响应（`422 Unprocessable Entity`）**：同义词去重后不足 2 词返回 `search.invalid_input`；文档增删接口传入 `all` 或未知类型返回 `search.invalid_kind`。
-- **正确写法**：每组同义词至少包含两个规范化后互异的词项（如 `["初音未来", "Hatsune Miku", "miku"]`）；单文档增删的 `kind` 必须指定 11 种具体体裁之一。
+- **正确写法**：每组同义词至少包含两个规范化后互异的词项（如 `["初音未来", "Hatsune Miku", "miku"]`）；单文档增删的 `kind` 必须指定 18 种具体体裁之一。
 
 ### 业务错误码对照
 
@@ -174,7 +174,7 @@ Content-Type: application/json
 | `search.history_not_found` | `404` | `DELETE /api/v1/me/search-history/{termId}` 目标记录不存在或不属于当前账号 | 视为已删除并同步移除本地历史条目 |
 | `search.document_not_found` | `404` | 管理端删除的 `<kind>:<id>` 检索文档不存在 | 确认文档主键与体裁是否匹配，无需重复删除 |
 | `search.invalid_input` | `422` | `q` 超过 300 字符、历史词为空或超过 200 字符、`alpha` 超出 `[0,1]`、`maxDistance` 超出 `[0,64]`、同义词组不足 2 词或超 500 组、热词变更列表为空或超 200 条 | 按字段长度与数值范围修正请求参数 |
-| `search.invalid_kind` | `422` | `type`/`kinds` 含未知体裁名，或在单文档增删路径/消息体中使用 `all` | 限制在 11 种标准内容体裁枚举内 |
+| `search.invalid_kind` | `422` | `type`/`kinds` 含未知体裁名，或在单文档增删路径/消息体中使用 `all` | 限制在 18 种标准内容体裁枚举内 |
 | `search.invalid_time_range` | `422` | `publishedFrom` / `publishedTo` 不是合法非负毫秒数或 `RFC3339` 时间，或起始时间晚于结束时间 | 统一格式化为 `RFC3339` UTC 时间并校验起止顺序 |
 | `search.invalid_duration` | `422` | `durationBucket` 枚举未知、`minDuration`/`maxDuration` 为负数，或最小时长大于最大时长 | 使用四档标准桶名或非负递增秒数区间 |
 | `search.invalid_sort` | `422` | `sort` 不属于 `relevance`、`views`、`latest`、`danmaku`、`favorites`（及其兼容别名） | 回退为默认排序 `relevance` |

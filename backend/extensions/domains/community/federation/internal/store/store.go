@@ -8,30 +8,24 @@ import (
 	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/federation/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
-// FederationStore implements api.Store on MongoDB collections owned by domains.federation.
+// FederationStore implements api.Store on engine-agnostic datastore collections owned by domains.federation.
 type FederationStore struct {
-	DB     docconn.Connection
-	Tx     transaction.Transactor
+	Store  datastore.Store
 	Clock  clock.Source
 	Random io.Reader
 }
 
-func (s *FederationStore) col(name string) *mongo.Collection {
-	return docconn.Database(s.DB).Collection(name, options.Collection().SetReadPreference(readpref.Primary()))
+func (s *FederationStore) col(name string) datastore.Collection {
+	return s.Store.Collection(name)
 }
 
-func (s *FederationStore) requireDB() error {
-	if s.DB == nil {
-		return errors.New("federation store database unavailable")
+func (s *FederationStore) requireStore() error {
+	if s.Store == nil {
+		return errors.New("federation datastore unavailable")
 	}
 	return nil
 }
@@ -39,36 +33,34 @@ func (s *FederationStore) requireDB() error {
 // --- Actors ---
 
 func (s *FederationStore) UpsertActor(ctx context.Context, in api.UpsertActorInput) (api.ActorRecord, error) {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return api.ActorRecord{}, err
 	}
 	handleLower := strings.ToLower(strings.TrimSpace(in.Handle))
+	mut := datastore.NewMutation().
+		Set("uid", in.UID).
+		Set("handle", in.Handle).
+		Set("handleLower", handleLower).
+		Set("displayName", in.DisplayName).
+		Set("summary", in.Summary).
+		Set("enabled", in.Enabled).
+		Set("did", in.DID).
+		Set("updatedAt", in.Now).
+		SetOnInsert("accountId", in.AccountID).
+		SetOnInsert("publicKeyPem", in.PublicKeyPEM).
+		SetOnInsert("privateKeyPem", in.PrivateKeyPEM).
+		SetOnInsert("createdAt", in.Now)
+
 	var doc actorDoc
 	err := s.col(colActors).FindOneAndUpdate(
 		ctx,
-		bson.M{"accountId": in.AccountID},
-		bson.M{
-			"$set": bson.M{
-				"uid":         in.UID,
-				"handle":      in.Handle,
-				"handleLower": handleLower,
-				"displayName": in.DisplayName,
-				"summary":     in.Summary,
-				"enabled":     in.Enabled,
-				"did":         in.DID,
-				"updatedAt":   in.Now,
-			},
-			"$setOnInsert": bson.M{
-				"accountId":     in.AccountID,
-				"publicKeyPem":  in.PublicKeyPEM,
-				"privateKeyPem": in.PrivateKeyPEM,
-				"createdAt":     in.Now,
-			},
-		},
-		options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After),
-	).Decode(&doc)
+		datastore.Eq("accountId", in.AccountID),
+		mut,
+		datastore.FindOneAndUpdateOptions{Upsert: true, ReturnAfter: true},
+		&doc,
+	)
 	if err != nil {
-		if mongo.IsDuplicateKeyError(err) {
+		if errors.Is(err, datastore.ErrDuplicateKey) {
 			return api.ActorRecord{}, api.ErrHandleTaken
 		}
 		return api.ActorRecord{}, err
@@ -77,15 +69,15 @@ func (s *FederationStore) UpsertActor(ctx context.Context, in api.UpsertActorInp
 }
 
 func (s *FederationStore) GetActorByAccount(ctx context.Context, accountID string) (api.ActorRecord, bool, error) {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return api.ActorRecord{}, false, err
 	}
 	if accountID == "" {
 		return api.ActorRecord{}, false, nil
 	}
 	var doc actorDoc
-	err := s.col(colActors).FindOne(ctx, bson.M{"accountId": accountID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := s.col(colActors).FindOne(ctx, datastore.Eq("accountId", accountID), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.ActorRecord{}, false, nil
 	}
 	if err != nil {
@@ -95,7 +87,7 @@ func (s *FederationStore) GetActorByAccount(ctx context.Context, accountID strin
 }
 
 func (s *FederationStore) GetActorByHandle(ctx context.Context, handle string) (api.ActorRecord, bool, error) {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return api.ActorRecord{}, false, err
 	}
 	lower := strings.ToLower(strings.TrimSpace(handle))
@@ -103,8 +95,8 @@ func (s *FederationStore) GetActorByHandle(ctx context.Context, handle string) (
 		return api.ActorRecord{}, false, nil
 	}
 	var doc actorDoc
-	err := s.col(colActors).FindOne(ctx, bson.M{"handleLower": lower}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := s.col(colActors).FindOne(ctx, datastore.Eq("handleLower", lower), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.ActorRecord{}, false, nil
 	}
 	if err != nil {
@@ -116,87 +108,83 @@ func (s *FederationStore) GetActorByHandle(ctx context.Context, handle string) (
 // --- Followers ---
 
 func (s *FederationStore) UpsertFollower(ctx context.Context, rec api.FollowerRecord) error {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return err
 	}
 	lower := strings.ToLower(strings.TrimSpace(rec.LocalHandle))
+	mut := datastore.NewMutation().
+		Set("localHandle", rec.LocalHandle).
+		Set("localHandleLower", lower).
+		Set("remoteInboxUrl", rec.RemoteInboxURL).
+		Set("remoteDomain", strings.ToLower(rec.RemoteDomain)).
+		Set("status", rec.Status).
+		Set("updatedAt", rec.UpdatedAt).
+		SetOnInsert("remoteActorId", rec.RemoteActorID).
+		SetOnInsert("createdAt", rec.CreatedAt)
+
 	_, err := s.col(colFollowers).UpdateOne(
 		ctx,
-		bson.M{"localHandleLower": lower, "remoteActorId": rec.RemoteActorID},
-		bson.M{
-			"$set": bson.M{
-				"localHandle":      rec.LocalHandle,
-				"localHandleLower": lower,
-				"remoteInboxUrl":   rec.RemoteInboxURL,
-				"remoteDomain":     strings.ToLower(rec.RemoteDomain),
-				"status":           rec.Status,
-				"updatedAt":        rec.UpdatedAt,
-			},
-			"$setOnInsert": bson.M{
-				"remoteActorId": rec.RemoteActorID,
-				"createdAt":     rec.CreatedAt,
-			},
-		},
-		options.UpdateOne().SetUpsert(true),
+		datastore.And(datastore.Eq("localHandleLower", lower), datastore.Eq("remoteActorId", rec.RemoteActorID)),
+		mut,
+		true,
 	)
 	return err
 }
 
 func (s *FederationStore) RemoveFollower(ctx context.Context, localHandle, remoteActorID string) error {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return err
 	}
 	lower := strings.ToLower(strings.TrimSpace(localHandle))
-	_, err := s.col(colFollowers).DeleteOne(ctx, bson.M{
-		"localHandleLower": lower,
-		"remoteActorId":    remoteActorID,
-	})
+	_, err := s.col(colFollowers).DeleteOne(ctx, datastore.And(
+		datastore.Eq("localHandleLower", lower),
+		datastore.Eq("remoteActorId", remoteActorID),
+	))
 	return err
 }
 
 func (s *FederationStore) ListFollowers(ctx context.Context, localHandle string, limit int) ([]api.FollowerRecord, error) {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return nil, err
 	}
 	if limit <= 0 || limit > 500 {
 		limit = 100
 	}
 	lower := strings.ToLower(strings.TrimSpace(localHandle))
-	cur, err := s.col(colFollowers).Find(
+	var rows []followerDoc
+	if err := s.col(colFollowers).Find(
 		ctx,
-		bson.M{"localHandleLower": lower, "status": api.FollowerStatusAccepted},
-		options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}).SetLimit(int64(limit)),
-	)
-	if err != nil {
+		datastore.And(datastore.Eq("localHandleLower", lower), datastore.Eq("status", api.FollowerStatusAccepted)),
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("createdAt")},
+			Limit: int64(limit),
+		},
+		&rows,
+	); err != nil {
 		return nil, err
 	}
-	defer func() {
-		// Cursor iteration completed or failed; close error does not alter decoded followers.
-		_ = cur.Close(ctx)
-	}()
-	out := []api.FollowerRecord{}
-	for cur.Next(ctx) {
-		var row followerDoc
-		if err := cur.Decode(&row); err != nil {
-			return nil, err
-		}
+	out := make([]api.FollowerRecord, 0, len(rows))
+	for _, row := range rows {
 		out = append(out, row.toAPI())
 	}
-	return out, cur.Err()
+	return out, nil
 }
 
 func (s *FederationStore) CountFollowers(ctx context.Context, localHandle string) (int64, error) {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return 0, err
 	}
 	lower := strings.ToLower(strings.TrimSpace(localHandle))
-	return s.col(colFollowers).CountDocuments(ctx, bson.M{"localHandleLower": lower, "status": api.FollowerStatusAccepted})
+	return s.col(colFollowers).Count(ctx, datastore.And(
+		datastore.Eq("localHandleLower", lower),
+		datastore.Eq("status", api.FollowerStatusAccepted),
+	))
 }
 
 // --- Activities ---
 
 func (s *FederationStore) SaveActivity(ctx context.Context, rec api.ActivityRecord) (bool, error) {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return false, err
 	}
 	doc := activityDoc{
@@ -216,9 +204,8 @@ func (s *FederationStore) SaveActivity(ctx context.Context, rec api.ActivityReco
 		DeliveryStatus:   rec.DeliveryStatus,
 		CreatedAt:        rec.CreatedAt,
 	}
-	_, err := s.col(colActivities).InsertOne(ctx, doc)
-	if err != nil {
-		if mongo.IsDuplicateKeyError(err) {
+	if err := s.col(colActivities).InsertOne(ctx, doc); err != nil {
+		if errors.Is(err, datastore.ErrDuplicateKey) {
 			return false, nil
 		}
 		return false, err
@@ -227,71 +214,67 @@ func (s *FederationStore) SaveActivity(ctx context.Context, rec api.ActivityReco
 }
 
 func (s *FederationStore) ListOutboxActivities(ctx context.Context, localHandle string, limit int) ([]api.ActivityRecord, error) {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return nil, err
 	}
 	if limit <= 0 || limit > 100 {
 		limit = 50
 	}
 	lower := strings.ToLower(strings.TrimSpace(localHandle))
-	cur, err := s.col(colActivities).Find(
+	var rows []activityDoc
+	if err := s.col(colActivities).Find(
 		ctx,
-		bson.M{"localHandleLower": lower, "direction": api.DirectionOutbound},
-		options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}).SetLimit(int64(limit)),
-	)
-	if err != nil {
+		datastore.And(datastore.Eq("localHandleLower", lower), datastore.Eq("direction", api.DirectionOutbound)),
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("createdAt")},
+			Limit: int64(limit),
+		},
+		&rows,
+	); err != nil {
 		return nil, err
 	}
-	defer func() {
-		// Cursor iteration completed or failed; close error does not alter decoded activities.
-		_ = cur.Close(ctx)
-	}()
-	out := []api.ActivityRecord{}
-	for cur.Next(ctx) {
-		var row activityDoc
-		if err := cur.Decode(&row); err != nil {
-			return nil, err
-		}
+	out := make([]api.ActivityRecord, 0, len(rows))
+	for _, row := range rows {
 		out = append(out, row.toAPI())
 	}
-	return out, cur.Err()
+	return out, nil
 }
 
 func (s *FederationStore) CountOutboxActivities(ctx context.Context, localHandle string) (int64, error) {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return 0, err
 	}
 	lower := strings.ToLower(strings.TrimSpace(localHandle))
-	return s.col(colActivities).CountDocuments(ctx, bson.M{"localHandleLower": lower, "direction": api.DirectionOutbound})
+	return s.col(colActivities).Count(ctx, datastore.And(
+		datastore.Eq("localHandleLower", lower),
+		datastore.Eq("direction", api.DirectionOutbound),
+	))
 }
 
 // --- Domain Policies ---
 
 func (s *FederationStore) ListDomainPolicies(ctx context.Context) ([]api.DomainPolicy, error) {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return nil, err
 	}
-	cur, err := s.col(colDomainPolicies).Find(ctx, bson.M{}, options.Find().SetSort(bson.D{{Key: "domain", Value: 1}}))
-	if err != nil {
+	var rows []domainPolicyDoc
+	if err := s.col(colDomainPolicies).Find(
+		ctx,
+		datastore.All(),
+		datastore.FindOptions{Sort: []datastore.SortField{datastore.Asc("domain")}},
+		&rows,
+	); err != nil {
 		return nil, err
 	}
-	defer func() {
-		// Cursor iteration completed or failed; close error does not alter decoded policies.
-		_ = cur.Close(ctx)
-	}()
-	out := []api.DomainPolicy{}
-	for cur.Next(ctx) {
-		var row domainPolicyDoc
-		if err := cur.Decode(&row); err != nil {
-			return nil, err
-		}
+	out := make([]api.DomainPolicy, 0, len(rows))
+	for _, row := range rows {
 		out = append(out, row.toAPI())
 	}
-	return out, cur.Err()
+	return out, nil
 }
 
 func (s *FederationStore) GetDomainPolicy(ctx context.Context, domain string) (api.DomainPolicy, bool, error) {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return api.DomainPolicy{}, false, err
 	}
 	d := strings.ToLower(strings.TrimSpace(domain))
@@ -299,8 +282,8 @@ func (s *FederationStore) GetDomainPolicy(ctx context.Context, domain string) (a
 		return api.DomainPolicy{}, false, nil
 	}
 	var doc domainPolicyDoc
-	err := s.col(colDomainPolicies).FindOne(ctx, bson.M{"domain": d}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := s.col(colDomainPolicies).FindOne(ctx, datastore.Eq("domain", d), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.DomainPolicy{}, false, nil
 	}
 	if err != nil {
@@ -310,7 +293,7 @@ func (s *FederationStore) GetDomainPolicy(ctx context.Context, domain string) (a
 }
 
 func (s *FederationStore) UpsertDomainPolicy(ctx context.Context, p api.DomainPolicy) (api.DomainPolicy, error) {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return api.DomainPolicy{}, err
 	}
 	d := strings.ToLower(strings.TrimSpace(p.Domain))
@@ -321,7 +304,7 @@ func (s *FederationStore) UpsertDomainPolicy(ctx context.Context, p api.DomainPo
 		UpdatedBy: p.UpdatedBy,
 		UpdatedAt: p.UpdatedAt,
 	}
-	_, err := s.col(colDomainPolicies).ReplaceOne(ctx, bson.M{"domain": d}, doc, options.Replace().SetUpsert(true))
+	_, err := s.col(colDomainPolicies).ReplaceOne(ctx, datastore.Eq("domain", d), doc, true)
 	if err != nil {
 		return api.DomainPolicy{}, err
 	}
@@ -329,15 +312,15 @@ func (s *FederationStore) UpsertDomainPolicy(ctx context.Context, p api.DomainPo
 }
 
 func (s *FederationStore) DeleteDomainPolicy(ctx context.Context, domain string) error {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return err
 	}
 	d := strings.ToLower(strings.TrimSpace(domain))
-	res, err := s.col(colDomainPolicies).DeleteOne(ctx, bson.M{"domain": d})
+	deleted, err := s.col(colDomainPolicies).DeleteOne(ctx, datastore.Eq("domain", d))
 	if err != nil {
 		return err
 	}
-	if res.DeletedCount == 0 {
+	if deleted == 0 {
 		return api.ErrNotFound
 	}
 	return nil
@@ -346,7 +329,7 @@ func (s *FederationStore) DeleteDomainPolicy(ctx context.Context, domain string)
 // --- Export & Cleanup ---
 
 func (s *FederationStore) ExportAccountData(ctx context.Context, accountID string) (api.ExportBundle, error) {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return api.ExportBundle{}, err
 	}
 	actor, found, err := s.GetActorByAccount(ctx, accountID)
@@ -373,7 +356,7 @@ func (s *FederationStore) ExportAccountData(ctx context.Context, accountID strin
 }
 
 func (s *FederationStore) CleanupAccountData(ctx context.Context, accountID string) error {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return err
 	}
 	actor, found, err := s.GetActorByAccount(ctx, accountID)
@@ -382,12 +365,12 @@ func (s *FederationStore) CleanupAccountData(ctx context.Context, accountID stri
 	}
 	if found {
 		lower := strings.ToLower(strings.TrimSpace(actor.Handle))
-		_, _ = s.col(colFollowers).DeleteMany(ctx, bson.M{"localHandleLower": lower})
-		_, _ = s.col(colActivities).DeleteMany(ctx, bson.M{"localHandleLower": lower})
+		_, _ = s.col(colFollowers).DeleteMany(ctx, datastore.Eq("localHandleLower", lower))
+		_, _ = s.col(colActivities).DeleteMany(ctx, datastore.Eq("localHandleLower", lower))
 	}
-	if _, err := s.col(colActors).DeleteOne(ctx, bson.M{"accountId": accountID}); err != nil {
+	if _, err := s.col(colActors).DeleteOne(ctx, datastore.Eq("accountId", accountID)); err != nil {
 		return err
 	}
-	_, _ = s.col(colActivities).DeleteMany(ctx, bson.M{"accountId": accountID})
+	_, _ = s.col(colActivities).DeleteMany(ctx, datastore.Eq("accountId", accountID))
 	return nil
 }

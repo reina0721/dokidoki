@@ -122,7 +122,7 @@ func (httpTransportRippleProjector) Project(top *Topology, plan *ImpactPlan) []C
 			out = append(out, ContextRipple{
 				Facet:  "http-contract-usage",
 				Target: "docs/specs/surface-lock.json",
-				Reason: "refresh surface-lock.json when routes, OpenAPI fragments, config keys, or BSON fields change",
+				Reason: "refresh surface-lock.json when routes, OpenAPI fragments, config keys, runtimecfg/datastore schemas, or persisted store fields change",
 			})
 		}
 	}
@@ -235,11 +235,11 @@ func (controlPlaneStorageRippleProjector) Project(top *Topology, plan *ImpactPla
 					if len(c.IDs) > 0 {
 						contributesSchema = true
 					}
-				case "storage.probes":
+				case "storage.probes", "storage.probers", "storage.slot-reporters", "datastore.drivers", "controlconfig.backends":
 					if len(c.IDs) > 0 {
 						contributesStorageProbe = true
 					}
-				case "docstore.setup", "sqlstore.setup":
+				case "datastore.schemas":
 					if len(c.IDs) > 0 {
 						contributesStoreSetup = true
 					}
@@ -257,14 +257,14 @@ func (controlPlaneStorageRippleProjector) Project(top *Topology, plan *ImpactPla
 			out = append(out, ContextRipple{
 				Facet:  "storage-control-plane",
 				Target: "docs/architecture/data-and-integrations.md",
-				Reason: fmt.Sprintf("leaf %s contributes storage.probes@1; verify multi-store readiness topology documentation", leaf),
+				Reason: fmt.Sprintf("leaf %s contributes storage probes/drivers/backends; verify multi-store readiness and driver topology documentation", leaf),
 			})
 		}
 		if contributesStoreSetup {
 			out = append(out, ContextRipple{
 				Facet:  "storage-control-plane",
 				Target: "docs/specs/surface-lock.json",
-				Reason: fmt.Sprintf("leaf %s contributes docstore.setup@1 or sqlstore.setup@1; verify persistence setup surface lock", leaf),
+				Reason: fmt.Sprintf("leaf %s contributes datastore.schemas@1; verify persistence schema surface lock", leaf),
 			})
 		}
 	}
@@ -309,15 +309,17 @@ func (baseFoundationRippleProjector) Project(_ *Topology, plan *ImpactPlan) []Co
 			add("docs/specs/configuration.md", "control-plane configuration contract changed")
 			add("extensions/domains/site/runtimeconfig/README.md", "control-plane admin contract changed; verify Console HTTP facade manual")
 		case strings.HasPrefix(f, "contracts/infra/storage/") ||
+			strings.HasPrefix(f, "contracts/infra/datastore/") ||
+			strings.HasPrefix(f, "contracts/infra/eventbus/") ||
 			strings.HasPrefix(f, "contracts/infra/transaction/") ||
 			strings.HasPrefix(f, "extensions/system/storage/") ||
-			strings.HasPrefix(f, "extensions/system/docstore/") ||
-			strings.HasPrefix(f, "extensions/system/sqlstore/") ||
+			strings.HasPrefix(f, "extensions/system/datastore/") ||
+			strings.HasPrefix(f, "extensions/system/eventbus/") ||
 			strings.HasPrefix(f, "extensions/system/auditstore/") ||
 			strings.HasPrefix(f, "extensions/system/jobs/") ||
 			strings.HasPrefix(f, "extensions/internal/") ||
 			strings.HasPrefix(f, "extensions/integrations/"):
-			add("docs/architecture/data-and-integrations.md", "multi-store router, storage engine host, job queue, or integration foundation changed")
+			add("docs/architecture/data-and-integrations.md", "multi-store router, engine-agnostic datastore, eventbus, job queue, or integration foundation changed")
 			add("docs/specs/configuration.md", "storage topology or backend connection configuration changed")
 		case strings.HasPrefix(f, "cmd/"):
 			add("docs/guides/operations-and-release.md", "deliverable process entrypoint changed")

@@ -1230,6 +1230,22 @@ components:
         reason:
           type: string
 
+    ArticlesCommercialDisclosure:
+      type: object
+      required: [containsCommercialPromotion, locked]
+      properties:
+        containsCommercialPromotion:
+          type: boolean
+        disclosureLabel:
+          type: string
+          maxLength: 120
+        brandDealId:
+          type: string
+        brandName:
+          type: string
+        locked:
+          type: boolean
+
     ArticlesSummary:
       type: object
       required:
@@ -1241,7 +1257,10 @@ components:
         - wordCount
         - readingTimeSeconds
         - tags
+        - tagIds
         - visibility
+        - isTrialPreview
+        - containsCommercialPromotion
         - status
         - ageRating
         - youthPoolApproved
@@ -1276,9 +1295,26 @@ components:
           type: array
           items:
             type: string
+        tagIds:
+          type: array
+          items:
+            type: integer
+            format: int64
         visibility:
           type: string
-          enum: [public, followers_only, unlisted, private]
+          enum: [public, followers_only, sponsors_only, vip_only, paid, unlisted, private]
+        requiredTierId:
+          type: string
+          maxLength: 128
+        isTrialPreview:
+          type: boolean
+        containsCommercialPromotion:
+          type: boolean
+        disclosureLabel:
+          type: string
+          maxLength: 120
+        commercialDisclosure:
+          $ref: '#/components/schemas/ArticlesCommercialDisclosure'
         status:
           type: string
           enum: [draft, pending, published, rejected, archived]
@@ -1317,7 +1353,10 @@ components:
         - wordCount
         - readingTimeSeconds
         - tags
+        - tagIds
         - visibility
+        - isTrialPreview
+        - containsCommercialPromotion
         - status
         - ageRating
         - youthPoolApproved
@@ -1358,9 +1397,26 @@ components:
           type: array
           items:
             type: string
+        tagIds:
+          type: array
+          items:
+            type: integer
+            format: int64
         visibility:
           type: string
-          enum: [public, followers_only, unlisted, private]
+          enum: [public, followers_only, sponsors_only, vip_only, paid, unlisted, private]
+        requiredTierId:
+          type: string
+          maxLength: 128
+        isTrialPreview:
+          type: boolean
+        containsCommercialPromotion:
+          type: boolean
+        disclosureLabel:
+          type: string
+          maxLength: 120
+        commercialDisclosure:
+          $ref: '#/components/schemas/ArticlesCommercialDisclosure'
         status:
           type: string
           enum: [draft, pending, published, rejected, archived]
@@ -1447,9 +1503,26 @@ components:
           items:
             type: string
             maxLength: 40
+        tagIds:
+          type: array
+          maxItems: 20
+          items:
+            type: integer
+            format: int64
+            minimum: 1
         visibility:
           type: string
-          enum: [public, followers_only, unlisted, private]
+          enum: [public, followers_only, sponsors_only, vip_only, paid, unlisted, private]
+        requiredTierId:
+          type: string
+          maxLength: 128
+        isTrialPreview:
+          type: boolean
+        containsCommercialPromotion:
+          type: boolean
+        disclosureLabel:
+          type: string
+          maxLength: 120
         status:
           type: string
           enum: [draft, pending, published]
@@ -1496,9 +1569,26 @@ components:
           items:
             type: string
             maxLength: 40
+        tagIds:
+          type: array
+          maxItems: 20
+          items:
+            type: integer
+            format: int64
+            minimum: 1
         visibility:
           type: string
-          enum: [public, followers_only, unlisted, private]
+          enum: [public, followers_only, sponsors_only, vip_only, paid, unlisted, private]
+        requiredTierId:
+          type: string
+          maxLength: 128
+        isTrialPreview:
+          type: boolean
+        containsCommercialPromotion:
+          type: boolean
+        disclosureLabel:
+          type: string
+          maxLength: 120
         status:
           type: string
           enum: [draft, pending, published, archived]

@@ -7,176 +7,198 @@ import (
 )
 
 type accountDoc struct {
-	ID                 string   `bson:"_id"`
-	AccountID          string   `bson:"accountId"`
-	UID                int64    `bson:"uid"`
-	TotalExp           int64    `bson:"totalExp"`
-	Level              int      `bson:"level"`
-	IsFormalMember     bool     `bson:"isFormalMember"`
-	UnlockedPartitions []string `bson:"unlockedPartitions"`
-	RetroactiveCards   int64    `bson:"retroactiveCards"`
-	CurrentStreak      int      `bson:"currentStreak"`
-	LongestStreak      int      `bson:"longestStreak"`
-	LastCheckinDay     string   `bson:"lastCheckinDay"`
-	UpdatedAt          int64    `bson:"updatedAt"`
+	ID                 string   `store:"_id"`
+	AccountID          string   `store:"accountId"`
+	UID                int64    `store:"uid"`
+	TotalExp           int64    `store:"totalExp"`
+	Level              int      `store:"level"`
+	IsFormalMember     bool     `store:"isFormalMember"`
+	UnlockedPartitions []string `store:"unlockedPartitions"`
+	RetroactiveCards   int64    `store:"retroactiveCards"`
+	CurrentStreak      int      `store:"currentStreak"`
+	LongestStreak      int      `store:"longestStreak"`
+	LastCheckinDay     string   `store:"lastCheckinDay"`
+	UpdatedAt          int64    `store:"updatedAt"`
 }
 
 type expLedgerDoc struct {
-	EventID      string `bson:"eventId"`
-	AccountID    string `bson:"accountId"`
-	Action       string `bson:"action"`
-	Amount       int64  `bson:"amount"`
-	DayKey       string `bson:"dayKey"`
-	RefID        string `bson:"refId,omitempty"`
-	BalanceAfter int64  `bson:"balanceAfter"`
-	LevelAfter   int    `bson:"levelAfter"`
-	Reason       string `bson:"reason,omitempty"`
-	CreatedAt    int64  `bson:"createdAt"`
+	EventID      string `store:"eventId"`
+	AccountID    string `store:"accountId"`
+	Action       string `store:"action"`
+	Amount       int64  `store:"amount"`
+	DayKey       string `store:"dayKey"`
+	RefID        string `store:"refId,omitempty"`
+	BalanceAfter int64  `store:"balanceAfter"`
+	LevelAfter   int    `store:"levelAfter"`
+	Reason       string `store:"reason,omitempty"`
+	CreatedAt    int64  `store:"createdAt"`
 }
 
 type dailyExpDoc struct {
-	AccountID string `bson:"accountId"`
-	DayKey    string `bson:"dayKey"`
-	Action    string `bson:"action"`
-	Earned    int64  `bson:"earned"`
-	UpdatedAt int64  `bson:"updatedAt"`
+	AccountID string `store:"accountId"`
+	DayKey    string `store:"dayKey"`
+	Action    string `store:"action"`
+	Earned    int64  `store:"earned"`
+	UpdatedAt int64  `store:"updatedAt"`
 }
 
 type quizQuestionDoc struct {
-	QuestionID   string   `bson:"questionId"`
-	Category     string   `bson:"category"`
-	Prompt       string   `bson:"prompt"`
-	Options      []string `bson:"options"`
-	CorrectIndex int      `bson:"correctIndex"`
-	Difficulty   string   `bson:"difficulty"`
-	Active       bool     `bson:"active"`
-	CreatedAt    int64    `bson:"createdAt"`
-	UpdatedAt    int64    `bson:"updatedAt"`
+	QuestionID   string   `store:"questionId"`
+	Category     string   `store:"category"`
+	Prompt       string   `store:"prompt"`
+	Options      []string `store:"options"`
+	CorrectIndex int      `store:"correctIndex"`
+	Difficulty   string   `store:"difficulty"`
+	Active       bool     `store:"active"`
+	CreatedAt    int64    `store:"createdAt"`
+	UpdatedAt    int64    `store:"updatedAt"`
 }
 
 type quizSessionDoc struct {
-	SessionID    string   `bson:"sessionId"`
-	AccountID    string   `bson:"accountId"`
-	UID          int64    `bson:"uid"`
-	Category     string   `bson:"category"`
-	QuestionIDs  []string `bson:"questionIds"`
-	StartedAt    int64    `bson:"startedAt"`
-	ExpiresAt    int64    `bson:"expiresAt"`
-	SubmittedAt  int64    `bson:"submittedAt,omitempty"`
-	Score        int      `bson:"score"`
-	CorrectCount int      `bson:"correctCount"`
-	TotalCount   int      `bson:"totalCount"`
-	PassScore    int      `bson:"passScore"`
-	Passed       bool     `bson:"passed"`
-	Status       string   `bson:"status"`
+	SessionID    string   `store:"sessionId"`
+	AccountID    string   `store:"accountId"`
+	UID          int64    `store:"uid"`
+	Category     string   `store:"category"`
+	QuestionIDs  []string `store:"questionIds"`
+	StartedAt    int64    `store:"startedAt"`
+	ExpiresAt    int64    `store:"expiresAt"`
+	SubmittedAt  int64    `store:"submittedAt,omitempty"`
+	Score        int      `store:"score"`
+	CorrectCount int      `store:"correctCount"`
+	TotalCount   int      `store:"totalCount"`
+	PassScore    int      `store:"passScore"`
+	Passed       bool     `store:"passed"`
+	Status       string   `store:"status"`
 }
 
 type checkinDoc struct {
-	AccountID    string `bson:"accountId"`
-	UID          int64  `bson:"uid"`
-	DayKey       string `bson:"dayKey"`
-	MonthKey     string `bson:"monthKey"`
-	Retroactive  bool   `bson:"retroactive"`
-	StreakAfter  int    `bson:"streakAfter"`
-	ExpAwarded   int64  `bson:"expAwarded"`
-	CoinsAwarded int64  `bson:"coinsAwarded"`
-	CreatedAt    int64  `bson:"createdAt"`
+	AccountID    string `store:"accountId"`
+	UID          int64  `store:"uid"`
+	DayKey       string `store:"dayKey"`
+	MonthKey     string `store:"monthKey"`
+	Retroactive  bool   `store:"retroactive"`
+	StreakAfter  int    `store:"streakAfter"`
+	ExpAwarded   int64  `store:"expAwarded"`
+	CoinsAwarded int64  `store:"coinsAwarded"`
+	CreatedAt    int64  `store:"createdAt"`
 }
 
 type taskDefDoc struct {
-	TaskID      string `bson:"taskId"`
-	Kind        string `bson:"kind"`
-	Title       string `bson:"title"`
-	Description string `bson:"description,omitempty"`
-	ActionKey   string `bson:"actionKey"`
-	TargetCount int64  `bson:"targetCount"`
-	ExpReward   int64  `bson:"expReward"`
-	CoinReward  int64  `bson:"coinReward"`
-	Active      bool   `bson:"active"`
-	CreatedAt   int64  `bson:"createdAt"`
-	UpdatedAt   int64  `bson:"updatedAt"`
+	TaskID      string `store:"taskId"`
+	Kind        string `store:"kind"`
+	Title       string `store:"title"`
+	Description string `store:"description,omitempty"`
+	ActionKey   string `store:"actionKey"`
+	TargetCount int64  `store:"targetCount"`
+	ExpReward   int64  `store:"expReward"`
+	CoinReward  int64  `store:"coinReward"`
+	Active      bool   `store:"active"`
+	CreatedAt   int64  `store:"createdAt"`
+	UpdatedAt   int64  `store:"updatedAt"`
 }
 
 type taskProgressDoc struct {
-	AccountID   string `bson:"accountId"`
-	TaskID      string `bson:"taskId"`
-	PeriodKey   string `bson:"periodKey"`
-	Progress    int64  `bson:"progress"`
-	TargetCount int64  `bson:"targetCount"`
-	Completed   bool   `bson:"completed"`
-	CompletedAt int64  `bson:"completedAt,omitempty"`
-	Claimed     bool   `bson:"claimed"`
-	ClaimedAt   int64  `bson:"claimedAt,omitempty"`
-	UpdatedAt   int64  `bson:"updatedAt"`
+	AccountID   string `store:"accountId"`
+	TaskID      string `store:"taskId"`
+	PeriodKey   string `store:"periodKey"`
+	Progress    int64  `store:"progress"`
+	TargetCount int64  `store:"targetCount"`
+	Completed   bool   `store:"completed"`
+	CompletedAt int64  `store:"completedAt,omitempty"`
+	Claimed     bool   `store:"claimed"`
+	ClaimedAt   int64  `store:"claimedAt,omitempty"`
+	UpdatedAt   int64  `store:"updatedAt"`
 }
 
 type coinAccountDoc struct {
-	ID            string `bson:"_id"`
-	AccountID     string `bson:"accountId"`
-	Balance       int64  `bson:"balance"`
-	TotalCredited int64  `bson:"totalCredited"`
-	TotalDebited  int64  `bson:"totalDebited"`
-	Version       int64  `bson:"version"`
-	UpdatedAt     int64  `bson:"updatedAt"`
+	ID            string `store:"_id"`
+	AccountID     string `store:"accountId"`
+	Balance       int64  `store:"balance"`
+	TotalCredited int64  `store:"totalCredited"`
+	TotalDebited  int64  `store:"totalDebited"`
+	Version       int64  `store:"version"`
+	UpdatedAt     int64  `store:"updatedAt"`
 }
 
 type coinJournalDoc struct {
-	EntryID        string `bson:"entryId"`
-	TxID           string `bson:"txId"`
-	DebitAccount   string `bson:"debitAccount"`
-	CreditAccount  string `bson:"creditAccount"`
-	AccountID      string `bson:"accountId"`
-	Direction      string `bson:"direction"`
-	Amount         int64  `bson:"amount"`
-	Reason         string `bson:"reason"`
-	RefKind        string `bson:"refKind,omitempty"`
-	RefID          string `bson:"refId,omitempty"`
-	BalanceAfter   int64  `bson:"balanceAfter"`
-	IdempotencyKey string `bson:"idempotencyKey,omitempty"`
-	CreatedAt      int64  `bson:"createdAt"`
+	EntryID        string `store:"entryId"`
+	TxID           string `store:"txId"`
+	DebitAccount   string `store:"debitAccount"`
+	CreditAccount  string `store:"creditAccount"`
+	AccountID      string `store:"accountId"`
+	Direction      string `store:"direction"`
+	Amount         int64  `store:"amount"`
+	Reason         string `store:"reason"`
+	RefKind        string `store:"refKind,omitempty"`
+	RefID          string `store:"refId,omitempty"`
+	BalanceAfter   int64  `store:"balanceAfter"`
+	IdempotencyKey string `store:"idempotencyKey,omitempty"`
+	CreatedAt      int64  `store:"createdAt"`
+}
+
+type escrowPayoutDoc struct {
+	RecipientAccountID string `store:"recipientAccountId"`
+	Amount             int64  `store:"amount"`
+}
+
+type coinEscrowDoc struct {
+	ID                   string            `store:"_id"`
+	EscrowID             string            `store:"escrowId"`
+	PayerAccountID       string            `store:"payerAccountId"`
+	Amount               int64             `store:"amount"`
+	Reason               string            `store:"reason"`
+	RefKind              string            `store:"refKind,omitempty"`
+	RefID                string            `store:"refId,omitempty"`
+	Status               string            `store:"status"`
+	HoldIdempotencyKey   string            `store:"holdIdempotencyKey,omitempty"`
+	SettleIdempotencyKey string            `store:"settleIdempotencyKey,omitempty"`
+	Payouts              []escrowPayoutDoc `store:"payouts,omitempty"`
+	CreatedAt            int64             `store:"createdAt"`
+	SettledAt            int64             `store:"settledAt,omitempty"`
+	UpdatedAt            int64             `store:"updatedAt"`
 }
 
 type fanclubDoc struct {
-	ID               string `bson:"_id"`
-	CreatorAccountID string `bson:"creatorAccountId"`
-	CreatorUID       int64  `bson:"creatorUid"`
-	MedalName        string `bson:"medalName"`
-	Description      string `bson:"description,omitempty"`
-	MemberCount      int64  `bson:"memberCount"`
-	Active           bool   `bson:"active"`
-	CreatedAt        int64  `bson:"createdAt"`
-	UpdatedAt        int64  `bson:"updatedAt"`
+	ID               string `store:"_id"`
+	CreatorAccountID string `store:"creatorAccountId"`
+	CreatorUID       int64  `store:"creatorUid"`
+	MedalName        string `store:"medalName"`
+	Description      string `store:"description,omitempty"`
+	MemberCount      int64  `store:"memberCount"`
+	Active           bool   `store:"active"`
+	CreatedAt        int64  `store:"createdAt"`
+	UpdatedAt        int64  `store:"updatedAt"`
 }
 
 type fanclubMemberDoc struct {
-	CreatorAccountID string `bson:"creatorAccountId"`
-	CreatorUID       int64  `bson:"creatorUid"`
-	MemberAccountID  string `bson:"memberAccountId"`
-	MemberUID        int64  `bson:"memberUid"`
-	Intimacy         int64  `bson:"intimacy"`
-	DailyIntimacy    int64  `bson:"dailyIntimacy"`
-	LastIntimacyDay  string `bson:"lastIntimacyDay"`
-	Level            int    `bson:"level"`
-	Equipped         bool   `bson:"equipped"`
-	JoinedAt         int64  `bson:"joinedAt"`
-	UpdatedAt        int64  `bson:"updatedAt"`
+	CreatorAccountID string `store:"creatorAccountId"`
+	CreatorUID       int64  `store:"creatorUid"`
+	MemberAccountID  string `store:"memberAccountId"`
+	MemberUID        int64  `store:"memberUid"`
+	Intimacy         int64  `store:"intimacy"`
+	DailyIntimacy    int64  `store:"dailyIntimacy"`
+	LastIntimacyDay  string `store:"lastIntimacyDay"`
+	Level            int    `store:"level"`
+	Equipped         bool   `store:"equipped"`
+	JoinedAt         int64  `store:"joinedAt"`
+	UpdatedAt        int64  `store:"updatedAt"`
 }
 
 type annualReportDoc struct {
-	AccountID      string   `bson:"accountId"`
-	UID            int64    `bson:"uid"`
-	Year           int      `bson:"year"`
-	TotalExpEarned int64    `bson:"totalExpEarned"`
-	LevelReached   int      `bson:"levelReached"`
-	CheckinDays    int      `bson:"checkinDays"`
-	LongestStreak  int      `bson:"longestStreak"`
-	CoinsEarned    int64    `bson:"coinsEarned"`
-	CoinsSpent     int64    `bson:"coinsSpent"`
-	FanclubsJoined int      `bson:"fanclubsJoined"`
-	QuizzesPassed  int      `bson:"quizzesPassed"`
-	TopTags        []string `bson:"topTags"`
-	Highlights     []string `bson:"highlights"`
-	GeneratedAt    int64    `bson:"generatedAt"`
+	AccountID      string   `store:"accountId"`
+	UID            int64    `store:"uid"`
+	Year           int      `store:"year"`
+	TotalExpEarned int64    `store:"totalExpEarned"`
+	LevelReached   int      `store:"levelReached"`
+	CheckinDays    int      `store:"checkinDays"`
+	LongestStreak  int      `store:"longestStreak"`
+	CoinsEarned    int64    `store:"coinsEarned"`
+	CoinsSpent     int64    `store:"coinsSpent"`
+	FanclubsJoined int      `store:"fanclubsJoined"`
+	QuizzesPassed  int      `store:"quizzesPassed"`
+	TopTags        []string `store:"topTags"`
+	Highlights     []string `store:"highlights"`
+	GeneratedAt    int64    `store:"generatedAt"`
 }
 
 func toExpLedgerEntry(d expLedgerDoc) api.ExpLedgerEntry {
@@ -283,6 +305,21 @@ func toCoinJournalEntry(d coinJournalDoc) api.CoinJournalEntry {
 		BalanceAfter:   d.BalanceAfter,
 		IdempotencyKey: d.IdempotencyKey,
 		CreatedAt:      d.CreatedAt,
+	}
+}
+
+func toEscrowRecord(d coinEscrowDoc, idempotent bool) api.EscrowRecord {
+	return api.EscrowRecord{
+		EscrowID:       d.EscrowID,
+		PayerAccountID: d.PayerAccountID,
+		Amount:         d.Amount,
+		Reason:         d.Reason,
+		RefKind:        d.RefKind,
+		RefID:          d.RefID,
+		Status:         d.Status,
+		CreatedAt:      d.CreatedAt,
+		SettledAt:      d.SettledAt,
+		Idempotent:     idempotent,
 	}
 }
 

@@ -2,45 +2,39 @@ package store
 
 import (
 	"context"
+	"errors"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 // AssetReader scans topic cover keys owned by domains.topics for assets.uses@1.
 type AssetReader struct {
-	Database docconn.Connection
+	Store datastore.Store
 }
 
 // AssetUses streams bounded pages of asset reference fingerprints for topic covers.
 func (r AssetReader) AssetUses(ctx context.Context, limit int, visit media.Visit) error {
+	if r.Store == nil {
+		return errors.New("topics datastore unavailable")
+	}
 	return media.ReadPages(ctx, limit, visit, func(emit func(media.Use) error) error {
-		cursor, err := docconn.Database(r.Database).Collection(topicsCollection).Find(
+		var rows []struct {
+			TopicID string `store:"topicId"`
+			Cover   string `store:"cover"`
+		}
+		if err := r.Store.Collection(topicsCollection).Find(
 			ctx,
-			bson.M{"cover": bson.M{"$exists": true, "$ne": ""}},
-			options.Find().
-				SetSort(bson.D{{Key: "_id", Value: 1}}).
-				SetBatchSize(int32(limit)).
-				SetProjection(bson.M{"topicId": 1, "cover": 1}),
-		)
-		if err != nil {
+			datastore.Gt("cover", ""),
+			datastore.FindOptions{
+				Sort:       []datastore.SortField{datastore.Asc("_id")},
+				Projection: []string{"topicId", "cover"},
+			},
+			&rows,
+		); err != nil {
 			return err
 		}
-		defer func() {
-			// Cursor close errors on read completion do not invalidate already emitted inventory entries.
-			_ = cursor.Close(ctx)
-		}()
-
-		for cursor.Next(ctx) {
-			var row struct {
-				TopicID string `bson:"topicId"`
-				Cover   string `bson:"cover"`
-			}
-			if err := cursor.Decode(&row); err != nil {
-				return err
-			}
+		for _, row := range rows {
 			if row.TopicID == "" || row.Cover == "" {
 				continue
 			}
@@ -52,6 +46,6 @@ func (r AssetReader) AssetUses(ctx context.Context, limit int, visit media.Visit
 				return err
 			}
 		}
-		return cursor.Err()
+		return nil
 	})
 }

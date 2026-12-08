@@ -230,3 +230,122 @@ func TestRollupDayComputesDAUMAUCohortsAndPassiveCollectorBacklog(t *testing.T) 
 		t.Fatalf("expected disabled scheduled rollup no-op, got summary=%+v err=%v", summary, err)
 	}
 }
+
+func TestRollupDayFoldsMultipleCommerceCollectorRevenueCounters(t *testing.T) {
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	st := newStubStore()
+	st.aggBy["2026-12-07"] = api.DayEventAggregate{
+		RevenueGrossCents: 1000,
+		CoinIssued:        500,
+		CoinSpent:         100,
+	}
+
+	cols := collector.NewCollectors()
+	collectors := []api.CollectorSpec{
+		{
+			Name: "orders",
+			Collect: func(context.Context, string) (map[string]int64, error) {
+				return map[string]int64{
+					"orders.revenue.gross_cents": 15000,
+					"orders.paid_count":          12,
+				}, nil
+			},
+		},
+		{
+			Name: "membership",
+			Collect: func(context.Context, string) (map[string]int64, error) {
+				return map[string]int64{
+					"membership.revenue.gross_cents": 8900,
+					"revenue.gross_cents":            500,
+				}, nil
+			},
+		},
+		{
+			Name: "wallet",
+			Collect: func(context.Context, string) (map[string]int64, error) {
+				return map[string]int64{
+					"wallet.revenue.coin_issued": 4000,
+					"wallet.revenue.coin_spent":  1750,
+					"revenue.coin_issued":        300,
+					"revenue.coin_spent":         250,
+				}, nil
+			},
+		},
+		{
+			Name: "tips",
+			Collect: func(context.Context, string) (map[string]int64, error) {
+				return map[string]int64{
+					"revenue.gross_cents":       700,
+					"revenue.gross_cents.gifts": 1200,
+					"revenue.coin_issued.bonus": 200,
+					"revenue.coin_spent.gifts":  600,
+				}, nil
+			},
+		},
+		{
+			Name: "unrelated",
+			Collect: func(context.Context, string) (map[string]int64, error) {
+				return map[string]int64{
+					"revenue.gross_cents_refunded": 9999,
+					"foo_revenue.gross_cents":      8888,
+					"negative.revenue.gross_cents": -500,
+				}, nil
+			},
+		},
+	}
+	for _, spec := range collectors {
+		if err := cols.AddCollector(spec); err != nil {
+			t.Fatalf("AddCollector(%s): %v", spec.Name, err)
+		}
+	}
+
+	w := &RollupWorker{
+		Store:      st,
+		Collectors: cols.Seal(),
+		Clock:      fixedClock{now: now},
+	}
+
+	res, err := w.RollupDay(t.Context(), "2026-12-07")
+	if err != nil {
+		t.Fatalf("RollupDay failed: %v", err)
+	}
+
+	// 1000 (agg) + 15000 (orders) + 8900 (membership) + 500+700 (exact revenue.gross_cents) + 1200 (gifts) = 27300
+	if res.Daily.RevenueGrossCents != 27300 {
+		t.Fatalf("expected RevenueGrossCents=27300, got %d (counters=%+v)", res.Daily.RevenueGrossCents, res.Daily.CollectorCounters)
+	}
+	// 500 (agg) + 4000 (wallet) + 300 (exact) + 200 (bonus) = 5000
+	if res.Daily.CoinIssued != 5000 {
+		t.Fatalf("expected CoinIssued=5000, got %d (counters=%+v)", res.Daily.CoinIssued, res.Daily.CollectorCounters)
+	}
+	// 100 (agg) + 1750 (wallet) + 250 (exact) + 600 (gifts) = 2700
+	if res.Daily.CoinSpent != 2700 {
+		t.Fatalf("expected CoinSpent=2700, got %d (counters=%+v)", res.Daily.CoinSpent, res.Daily.CollectorCounters)
+	}
+
+	// Preserve existing CollectorCounters map intact.
+	wantCounters := map[string]int64{
+		"orders.revenue.gross_cents":     15000,
+		"orders.paid_count":              12,
+		"membership.revenue.gross_cents": 8900,
+		"revenue.gross_cents":            1200,
+		"wallet.revenue.coin_issued":     4000,
+		"wallet.revenue.coin_spent":      1750,
+		"revenue.coin_issued":            300,
+		"revenue.coin_spent":             250,
+		"revenue.gross_cents.gifts":      1200,
+		"revenue.coin_issued.bonus":      200,
+		"revenue.coin_spent.gifts":       600,
+		"revenue.gross_cents_refunded":   9999,
+		"foo_revenue.gross_cents":        8888,
+		"negative.revenue.gross_cents":   -500,
+	}
+	if len(res.Daily.CollectorCounters) != len(wantCounters) {
+		t.Fatalf("expected %d CollectorCounters entries, got %d: %+v", len(wantCounters), len(res.Daily.CollectorCounters), res.Daily.CollectorCounters)
+	}
+	for k, want := range wantCounters {
+		if got, ok := res.Daily.CollectorCounters[k]; !ok || got != want {
+			t.Fatalf("CollectorCounters[%q]=%d (present=%v), want %d", k, got, ok, want)
+		}
+	}
+}

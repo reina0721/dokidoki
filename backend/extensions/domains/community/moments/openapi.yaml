@@ -745,6 +745,13 @@ components:
           items:
             type: string
             maxLength: 40
+        tagIds:
+          type: array
+          maxItems: 20
+          items:
+            type: integer
+            format: int64
+            minimum: 1
         media:
           type: array
           maxItems: 18
@@ -759,7 +766,7 @@ components:
           $ref: '#/components/schemas/MomentsRepostInput'
         visibility:
           type: string
-          enum: [public, followers_only, mutual_only, groups_only, private]
+          enum: [public, followers_only, mutual_only, groups_only, private, sponsors_only, vip_only, paid]
           default: public
         allowedGroupIds:
           type: array
@@ -767,6 +774,18 @@ components:
           items:
             type: string
             format: uuid
+        requiredTierId:
+          type: string
+          maxLength: 128
+        isTrialPreview:
+          type: boolean
+          default: false
+        containsCommercialPromotion:
+          type: boolean
+          default: false
+        disclosureLabel:
+          type: string
+          maxLength: 120
         status:
           type: string
           enum: [published, pending]
@@ -793,6 +812,13 @@ components:
           items:
             type: string
             maxLength: 40
+        tagIds:
+          type: array
+          maxItems: 20
+          items:
+            type: integer
+            format: int64
+            minimum: 1
         media:
           type: array
           maxItems: 18
@@ -805,7 +831,7 @@ components:
             $ref: '#/components/schemas/MomentsAttachmentInput'
         visibility:
           type: string
-          enum: [public, followers_only, mutual_only, groups_only, private]
+          enum: [public, followers_only, mutual_only, groups_only, private, sponsors_only, vip_only, paid]
           default: public
         allowedGroupIds:
           type: array
@@ -813,6 +839,18 @@ components:
           items:
             type: string
             format: uuid
+        requiredTierId:
+          type: string
+          maxLength: 128
+        isTrialPreview:
+          type: boolean
+          default: false
+        containsCommercialPromotion:
+          type: boolean
+          default: false
+        disclosureLabel:
+          type: string
+          maxLength: 120
         ageRating:
           type: string
           enum: [all, teen, mature, adult]
@@ -834,6 +872,13 @@ components:
           items:
             type: string
             maxLength: 40
+        tagIds:
+          type: [array, "null"]
+          maxItems: 20
+          items:
+            type: integer
+            format: int64
+            minimum: 1
         media:
           type: [array, "null"]
           maxItems: 18
@@ -846,13 +891,23 @@ components:
             $ref: '#/components/schemas/MomentsAttachmentInput'
         visibility:
           type: string
-          enum: [public, followers_only, mutual_only, groups_only, private]
+          enum: [public, followers_only, mutual_only, groups_only, private, sponsors_only, vip_only, paid]
         allowedGroupIds:
           type: [array, "null"]
           maxItems: 20
           items:
             type: string
             format: uuid
+        requiredTierId:
+          type: [string, "null"]
+          maxLength: 128
+        isTrialPreview:
+          type: boolean
+        containsCommercialPromotion:
+          type: boolean
+        disclosureLabel:
+          type: [string, "null"]
+          maxLength: 120
         ageRating:
           type: string
           enum: [all, teen, mature, adult]
@@ -1087,9 +1142,23 @@ components:
           type: string
         regionName:
           type: string
+    MomentsCommercialDisclosure:
+      type: object
+      required: [containsCommercialPromotion, locked]
+      properties:
+        containsCommercialPromotion:
+          type: boolean
+        disclosureLabel:
+          type: string
+        brandDealId:
+          type: string
+        brandName:
+          type: string
+        locked:
+          type: boolean
     MomentsMoment:
       type: object
-      required: [momentId, authorUid, kind, topics, media, attachments, visibility, status, ageRating, youthPoolApproved, commentPolicy, repostCount, likeCount, commentCount, viewerLiked]
+      required: [momentId, authorUid, kind, topics, tagIds, media, attachments, visibility, isTrialPreview, containsCommercialPromotion, status, ageRating, youthPoolApproved, commentPolicy, repostCount, likeCount, commentCount, viewerLiked]
       properties:
         momentId:
           type: string
@@ -1114,6 +1183,11 @@ components:
           type: array
           items:
             type: string
+        tagIds:
+          type: array
+          items:
+            type: integer
+            format: int64
         media:
           type: array
           items:
@@ -1126,12 +1200,22 @@ components:
           $ref: '#/components/schemas/MomentsRepost'
         visibility:
           type: string
-          enum: [public, followers_only, mutual_only, groups_only, private]
+          enum: [public, followers_only, mutual_only, groups_only, private, sponsors_only, vip_only, paid]
         allowedGroupIds:
           type: array
           items:
             type: string
             format: uuid
+        requiredTierId:
+          type: string
+        isTrialPreview:
+          type: boolean
+        containsCommercialPromotion:
+          type: boolean
+        disclosureLabel:
+          type: string
+        commercialDisclosure:
+          $ref: '#/components/schemas/MomentsCommercialDisclosure'
         status:
           type: string
           enum: [published, pending, rejected, archived]

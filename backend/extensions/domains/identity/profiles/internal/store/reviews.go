@@ -5,30 +5,29 @@ import (
 	"errors"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-// AdminListUsers always applies $match BEFORE $sort BEFORE $skip/$limit, and enriches
-// account roles/emails via accounts.directory@1 (zero direct user-auths reads).
+// AdminListUsers always filters before sort and pagination, and enriches account roles/emails
+// via accounts.directory@1 (zero direct user-auths reads).
 // When BlockedOnly is set, authoritative restriction rows are read via accounts.restrictions@1.
 func (p *Profiles) AdminListUsers(ctx context.Context, q api.AdminUsersQuery) ([]api.Profile, int64, error) {
 	if q.BlockedOnly && p.Restrictions != nil {
 		return p.adminListRestrictedUsers(ctx, q)
 	}
-	filter := bson.M{}
-	if q.UID != nil {
-		filter["uid"] = *q.UID
-	}
-	if q.PendingOnly {
-		filter["isUpdatedAfterReview"] = true
-	}
 	if q.BlockedOnly {
 		return []api.Profile{}, 0, nil
 	}
-	total, err := p.infos().CountDocuments(ctx, filter)
+	var parts []datastore.Filter
+	if q.UID != nil {
+		parts = append(parts, datastore.Eq("uid", *q.UID))
+	}
+	if q.PendingOnly {
+		parts = append(parts, datastore.Eq("isUpdatedAfterReview", true))
+	}
+	filter := datastore.And(parts...)
+	total, err := p.infos().Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -39,21 +38,22 @@ func (p *Profiles) AdminListUsers(ctx context.Context, q api.AdminUsersQuery) ([
 	if q.SortBy == "updatedAt" {
 		sortField = "editDateTime"
 	}
-	dir := 1
-	if q.SortOrder == "desc" {
-		dir = -1
-	}
-	sortDoc := bson.D{{Key: sortField, Value: dir}, {Key: "UUID", Value: dir}}
-	opts := options.Find().
-		SetSort(sortDoc).
-		SetSkip(int64(q.Page-1) * int64(q.PageSize)).
-		SetLimit(int64(q.PageSize))
-	cur, err := p.infos().Find(ctx, filter, opts)
-	if err != nil {
-		return nil, 0, err
+	desc := q.SortOrder == "desc"
+	sortFields := []datastore.SortField{
+		{Field: sortField, Desc: desc},
+		{Field: "UUID", Desc: desc},
 	}
 	var docs []profileDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := p.infos().Find(
+		ctx,
+		filter,
+		datastore.FindOptions{
+			Sort:  sortFields,
+			Skip:  int64(q.Page-1) * int64(q.PageSize),
+			Limit: int64(q.PageSize),
+		},
+		&docs,
+	); err != nil {
 		return nil, 0, err
 	}
 	ids := make([]string, 0, len(docs))
@@ -113,12 +113,8 @@ func (p *Profiles) adminListRestrictedUsers(ctx context.Context, q api.AdminUser
 	for _, r := range rows {
 		ids = append(ids, r.AccountID)
 	}
-	cur, err := p.infos().Find(ctx, bson.M{"UUID": bson.M{"$in": ids}})
-	if err != nil {
-		return nil, 0, err
-	}
 	var docs []profileDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := p.infos().Find(ctx, datastore.In("UUID", ids), datastore.FindOptions{}, &docs); err != nil {
 		return nil, 0, err
 	}
 	byID := make(map[string]profileDoc, len(docs))
@@ -146,12 +142,16 @@ func (p *Profiles) AdminApproveProfile(ctx context.Context, uid int64, editorID 
 	var saved profileDoc
 	err := p.infos().FindOneAndUpdate(
 		ctx,
-		bson.M{"uid": uid},
-		bson.M{"$set": bson.M{"isUpdatedAfterReview": false, "editOperatorUUID": editorID, "editDateTime": now}},
-		options.FindOneAndUpdate().SetReturnDocument(options.After).SetProjection(bson.M{"UUID": 1, "uid": 1}),
-	).Decode(&saved)
-	if errors.Is(err, mongo.ErrNoDocuments) {
-		return errors.Join(api.ErrNotFound, mongo.ErrNoDocuments)
+		datastore.Eq("uid", uid),
+		datastore.NewMutation().
+			Set("isUpdatedAfterReview", false).
+			Set("editOperatorUUID", editorID).
+			Set("editDateTime", now),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true, Projection: []string{"UUID", "uid"}},
+		&saved,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
+		return errors.Join(api.ErrNotFound, datastore.ErrNotFound)
 	}
 	if err != nil {
 		return err
@@ -166,22 +166,20 @@ func (p *Profiles) AdminClearProfile(ctx context.Context, uid int64, editorID st
 	var saved profileDoc
 	err := p.infos().FindOneAndUpdate(
 		ctx,
-		bson.M{"uid": uid},
-		bson.M{
-			"$set": bson.M{
-				"userNickname":         "",
-				"signature":            "",
-				"avatar":               "",
-				"userBannerImage":      "",
-				"isUpdatedAfterReview": false,
-				"editOperatorUUID":     editorID,
-				"editDateTime":         now,
-			},
-		},
-		options.FindOneAndUpdate().SetReturnDocument(options.After).SetProjection(bson.M{"UUID": 1, "uid": 1}),
-	).Decode(&saved)
-	if errors.Is(err, mongo.ErrNoDocuments) {
-		return errors.Join(api.ErrNotFound, mongo.ErrNoDocuments)
+		datastore.Eq("uid", uid),
+		datastore.NewMutation().
+			Set("userNickname", "").
+			Set("signature", "").
+			Set("avatar", "").
+			Set("userBannerImage", "").
+			Set("isUpdatedAfterReview", false).
+			Set("editOperatorUUID", editorID).
+			Set("editDateTime", now),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true, Projection: []string{"UUID", "uid"}},
+		&saved,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
+		return errors.Join(api.ErrNotFound, datastore.ErrNotFound)
 	}
 	if err != nil {
 		return err

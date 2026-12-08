@@ -99,6 +99,9 @@ func Load(ctx context.Context, s configport.Section) (Verification, error) {
 }
 
 func readLimit(s configport.Section, key string, max int64) (int, error) {
+	if s == nil {
+		return 0, nil
+	}
 	value, ok := s.Lookup(key)
 	if !ok || value == "" {
 		return 0, nil

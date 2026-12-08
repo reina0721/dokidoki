@@ -2,7 +2,7 @@
 
 [← 业务域目录](../../../../docs/specs/domain-catalog.md) · [HTTP 协议与认证规范](../../../../docs/specs/http-and-auth.md) · [OpenAPI 契约](openapi.yaml)
 
-承载 DokiDoki 视频稿件全生命周期（草稿、待审、退回、定时发布、正式公开）、TUS 断点直传与封面授权、多类型寻址（`videoUuid` / `videoId` / `DK1` 短码）、可见性与密码解锁、联合投稿握手、分 P 章节与片头片尾跳段、100 桶高能重播热力图以及竖屏短片与限时快拍流，并向兄弟扩展叶暴露 `videos.resolver@1`、`videos.access@1`、`videos.cards@1`、`videos.studio@1` 与 `videos.author-feed@1`。
+承载 DokiDoki 视频稿件全生命周期（草稿、待审、退回、定时发布、正式公开）、TUS 断点直传与封面授权、多类型寻址（`videoUuid` / `videoId` / `DK1` 短码）、可见性与商业权益守卫、商业推广强制披露叠加、标签同义词归一化与聚合贡献（`tags.content-sources@1`）、联合投稿握手、分 P 章节与片头片尾跳段、100 桶高能重播热力图以及竖屏短片与限时快拍流，并向兄弟扩展叶暴露 `videos.resolver@1`、`videos.access@1`、`videos.cards@1`、`videos.studio@1` 与 `videos.author-feed@1`。
 
 ## 接口与鉴权
 
@@ -141,14 +141,18 @@ Cookie: dokidoki_session=<opaque-session>
 }
 ```
 
-### 可见性分级、密码解锁与阅读计数分离
+### 可见性分级、商业权益守卫与披露叠加
 
-- **五档可见性与解锁握手**：
-  - `public`：全站列表、搜索、推荐流与详情均公开可见；
+- **可见性与访问校验**：
+  - `public`：全站列表、搜索、标签聚合流与详情均公开可见；
   - `unlisted`：不进入公开列表与搜索索引，自动附加禁止搜索引擎抓取响应头，持有链接即可访问；
   - `followers_only`：仅主创、共创者或已关注主创的登录观众可访问，否则返回 `403 videos.followers_only`；
   - `password`：创建或提审时须配置 `4–128` 字节访问密码（服务端以 Argon2id 存储哈希）。非创作者访问前须调用 `POST /api/v1/videos/{videoRef}/unlock` 换取 24 小时有效的 HMAC-SHA256 签名 `accessToken`，并在后续调用详情、播放计数、章节、热力图以及兄弟扩展（转码清单、字幕、互动图）时通过请求头 `X-Video-Access-Token` 携带；
+  - `sponsors_only` / `vip_only` / `paid`：面向创作者赞助者（可选绑定最低赞助档位 `requiredTierId`）、大会员或已购付费专栏/课程用户开放，响应自动附加禁止搜索引擎抓取头。主创与已接受共创者及标记 `isTrialPreview: true` 的试看视频直接放行；其余访问委派 `commerce.entitlements@1.CheckWorkAccess` 校验，若权益服务未装配或校验拒绝则闭环返回 `403 videos.entitlement_required`；
   - `private`：仅主创与已接受共创者可访问，其他访客返回 `403 videos.private_video`。
+- **商业推广披露与标签协同**：
+  - 创作者可在投稿与编辑时声明 `containsCommercialPromotion` 与 `disclosureLabel`；在视频列表与详情水合阶段，服务端批量调用 `promotions.disclosures@1.BatchWorkDisclosures` 查询键 `"video:<videoUuid>"`，将官方品牌商单产生的不可撤销锁定披露（`brandDealId`、`brandName`、`locked: true`）与作者声明合并输出至 `commercialDisclosure`。
+  - 装配 `tags.resolve@1` 时，创建与更新稿件自动对 `tagIds` 执行同义词规范化（`CanonicalizeIDs`），`GET /api/v1/videos?tagIds=...` 自动展开同义词与子标签（`ExpandQueryIDs`）；同时 `domains.videos.space` 向被动槽位 `tags.content-sources@1` 贡献 `kind: "video"` 公开视频聚合源，支持 `YouthOnly`、`BlockedAuthors` 与 `BlockedTagIDs` 过滤。
 - **读写副作用严格分离**：
   `GET /api/v1/videos/{videoRef}` 是纯只读端点，已发布稿件命中进程内有界 L1 缓存，不产生播放量或历史记录写入。播放器实际起播后应单独调用 `POST /api/v1/videos/{videoRef}/views`：服务端按登录账号（或匿名 `IP + User-Agent` 摘要）在 `VIDEOS_VIEW_DEDUP_WINDOW` 去重窗口内合并计数；若观众被作者拉黑则静默跳过播放量累加，若观众偏好开启了 `NoViewHistory` 则跳过历史记录落库。
 
@@ -261,6 +265,7 @@ Authorization: Bearer <session-or-pat-token>
 | `videos.password_required` | `403` | 访问 `visibility=password` 稿件时未传 `X-Video-Access-Token` 或令牌已过期/签名不匹配 | 弹出密码输入框调用 `/unlock` 获取新令牌后重试 |
 | `videos.invalid_password` | `403` | `POST /api/v1/videos/{videoRef}/unlock` 提交的密码错误 | 提示密码错误，允许用户重新输入（注意频控退避） |
 | `videos.followers_only` | `403` | 匿名或未关注作者的观众访问 `visibility=followers_only` 稿件 | 引导观众登录并关注创作者后刷新 |
+| `videos.entitlement_required` | `403` | 非创作者访问非试看的 `sponsors_only`、`vip_only` 或 `paid` 稿件，且未持有对应权益或权益服务未装配 | 按可见性类型引导开通创作者赞助、大会员或购买付费课程/单集 |
 | `videos.private_video` | `403` | 非创作者访问 `visibility=private` 稿件或已过期的限时快拍（`format=story`） | 提示该视频仅创作者可见或快拍已过期 |
 | `videos.blocked` | `403` | 邀请联合创作者时双方存在任意方向的拉黑关系 | 提示由于隐私或屏蔽设置无法发起邀请 |
 | `videos.origin_denied` | `403` | 申请视频流或封面直传会话时 `Origin` 未通过上传签名白名单校验 | 确保从受信任站点同源发起直传签名请求 |

@@ -5,9 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
 type exportedWallet struct {
@@ -56,19 +54,19 @@ type exportedAccountPayload struct {
 
 // ExportAccountData serializes the user's reactions, wallet, coin gifts, and coin ledger for dataexport.sources@1.
 func (s *ReactionStore) ExportAccountData(ctx context.Context, accountID string) ([]byte, error) {
-	walletsCol, err := s.colRead(colCoinWallets)
+	walletsCol, err := s.col(colCoinWallets)
 	if err != nil {
 		return nil, err
 	}
-	reactionsCol, err := s.colRead(colReactions)
+	reactionsCol, err := s.col(colReactions)
 	if err != nil {
 		return nil, err
 	}
-	giftsCol, err := s.colRead(colCoinGifts)
+	giftsCol, err := s.col(colCoinGifts)
 	if err != nil {
 		return nil, err
 	}
-	ledgerCol, err := s.colRead(colCoinLedger)
+	ledgerCol, err := s.col(colCoinLedger)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +78,7 @@ func (s *ReactionStore) ExportAccountData(ctx context.Context, accountID string)
 	}
 
 	var wDoc coinWalletDoc
-	wErr := walletsCol.FindOne(ctx, bson.M{"_id": accountID}).Decode(&wDoc)
+	wErr := walletsCol.FindOne(ctx, datastore.Eq("_id", accountID), datastore.FindOneOptions{}, &wDoc)
 	if wErr == nil {
 		payload.Wallet = &exportedWallet{
 			Balance:              wDoc.Balance,
@@ -91,23 +89,20 @@ func (s *ReactionStore) ExportAccountData(ctx context.Context, accountID string)
 			LastDailyGrantDate:   wDoc.LastDailyGrantDate,
 			UpdatedAt:            wDoc.UpdatedAt,
 		}
-	} else if !errors.Is(wErr, mongo.ErrNoDocuments) {
+	} else if !errors.Is(wErr, datastore.ErrNotFound) {
 		return nil, wErr
 	}
 
-	rCur, err := reactionsCol.Find(ctx, bson.M{"accountId": accountID}, options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}))
-	if err != nil {
+	var reactionDocs []reactionDoc
+	if err := reactionsCol.Find(
+		ctx,
+		datastore.Eq("accountId", accountID),
+		datastore.FindOptions{Sort: []datastore.SortField{datastore.Desc("createdAt")}},
+		&reactionDocs,
+	); err != nil {
 		return nil, err
 	}
-	defer func() {
-		// Cursor close errors cannot alter already decoded reaction export rows.
-		_ = rCur.Close(ctx)
-	}()
-	for rCur.Next(ctx) {
-		var d reactionDoc
-		if err := rCur.Decode(&d); err != nil {
-			return nil, err
-		}
+	for _, d := range reactionDocs {
 		payload.Reactions = append(payload.Reactions, exportedReaction{
 			TargetType:  d.TargetType,
 			TargetID:    d.TargetID,
@@ -115,23 +110,17 @@ func (s *ReactionStore) ExportAccountData(ctx context.Context, accountID string)
 			CreatedAt:   d.CreatedAt,
 		})
 	}
-	if err := rCur.Err(); err != nil {
-		return nil, err
-	}
 
-	gCur, err := giftsCol.Find(ctx, bson.M{"accountId": accountID}, options.Find().SetSort(bson.D{{Key: "lastCoinedAt", Value: -1}}))
-	if err != nil {
+	var giftDocs []coinGiftDoc
+	if err := giftsCol.Find(
+		ctx,
+		datastore.Eq("accountId", accountID),
+		datastore.FindOptions{Sort: []datastore.SortField{datastore.Desc("lastCoinedAt")}},
+		&giftDocs,
+	); err != nil {
 		return nil, err
 	}
-	defer func() {
-		// Cursor close errors cannot alter already decoded coin gift export rows.
-		_ = gCur.Close(ctx)
-	}()
-	for gCur.Next(ctx) {
-		var d coinGiftDoc
-		if err := gCur.Decode(&d); err != nil {
-			return nil, err
-		}
+	for _, d := range giftDocs {
 		payload.CoinGifts = append(payload.CoinGifts, exportedCoinGift{
 			TargetType:    d.TargetType,
 			TargetID:      d.TargetID,
@@ -141,23 +130,17 @@ func (s *ReactionStore) ExportAccountData(ctx context.Context, accountID string)
 			LastCoinedAt:  d.LastCoinedAt,
 		})
 	}
-	if err := gCur.Err(); err != nil {
-		return nil, err
-	}
 
-	lCur, err := ledgerCol.Find(ctx, bson.M{"accountId": accountID}, options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}))
-	if err != nil {
+	var ledgerDocs []coinLedgerDoc
+	if err := ledgerCol.Find(
+		ctx,
+		datastore.Eq("accountId", accountID),
+		datastore.FindOptions{Sort: []datastore.SortField{datastore.Desc("createdAt")}},
+		&ledgerDocs,
+	); err != nil {
 		return nil, err
 	}
-	defer func() {
-		// Cursor close errors cannot alter already decoded coin ledger export rows.
-		_ = lCur.Close(ctx)
-	}()
-	for lCur.Next(ctx) {
-		var d coinLedgerDoc
-		if err := lCur.Decode(&d); err != nil {
-			return nil, err
-		}
+	for _, d := range ledgerDocs {
 		payload.CoinLedger = append(payload.CoinLedger, exportedLedgerEntry{
 			EntryID:      d.EntryID,
 			Kind:         d.Kind,
@@ -168,9 +151,6 @@ func (s *ReactionStore) ExportAccountData(ctx context.Context, accountID string)
 			Reason:       d.Reason,
 			CreatedAt:    d.CreatedAt,
 		})
-	}
-	if err := lCur.Err(); err != nil {
-		return nil, err
 	}
 
 	return json.MarshalIndent(payload, "", "  ")
@@ -189,59 +169,48 @@ func (s *ReactionStore) AnonymizeAccount(ctx context.Context, accountID string) 
 	var affectedTargets [][2]string
 	err := s.withTx(ctx, func(txCtx context.Context) error {
 		affectedTargets = nil
-		reactionsCol, colErr := s.colPrimary(colReactions)
+		reactionsCol, colErr := s.col(colReactions)
 		if colErr != nil {
 			return colErr
 		}
-		countsCol, colErr := s.colPrimary(colReactionCounts)
+		countsCol, colErr := s.col(colReactionCounts)
 		if colErr != nil {
 			return colErr
 		}
-		walletsCol, colErr := s.colPrimary(colCoinWallets)
+		walletsCol, colErr := s.col(colCoinWallets)
 		if colErr != nil {
 			return colErr
 		}
-		giftsCol, colErr := s.colPrimary(colCoinGifts)
+		giftsCol, colErr := s.col(colCoinGifts)
 		if colErr != nil {
 			return colErr
 		}
-		ledgerCol, colErr := s.colPrimary(colCoinLedger)
+		ledgerCol, colErr := s.col(colCoinLedger)
 		if colErr != nil {
 			return colErr
 		}
 
-		cur, findErr := reactionsCol.Find(
+		var rows []struct {
+			TargetType  string `store:"targetType"`
+			TargetID    string `store:"targetId"`
+			ReactionKey string `store:"reactionKey"`
+		}
+		if findErr := reactionsCol.Find(
 			txCtx,
-			bson.M{"accountId": accountID},
-			options.Find().SetProjection(bson.M{"targetType": 1, "targetId": 1, "reactionKey": 1}),
-		)
-		if findErr != nil {
+			datastore.Eq("accountId", accountID),
+			datastore.FindOptions{Projection: []string{"targetType", "targetId", "reactionKey"}},
+			&rows,
+		); findErr != nil {
 			return findErr
 		}
 		deltas := map[targetReactionTuple]int64{}
-		for cur.Next(txCtx) {
-			var row struct {
-				TargetType  string `bson:"targetType"`
-				TargetID    string `bson:"targetId"`
-				ReactionKey string `bson:"reactionKey"`
-			}
-			if decErr := cur.Decode(&row); decErr != nil {
-				// Close cursor before returning decode failure from anonymization transaction.
-				_ = cur.Close(txCtx)
-				return decErr
-			}
+		for _, row := range rows {
 			key := targetReactionTuple{targetType: row.TargetType, targetID: row.TargetID, reactionKey: row.ReactionKey}
 			deltas[key]++
 		}
-		curErr := cur.Err()
-		// Cursor fully drained; close error cannot change collected counter deltas.
-		_ = cur.Close(txCtx)
-		if curErr != nil {
-			return curErr
-		}
 
 		if len(deltas) > 0 {
-			if _, delErr := reactionsCol.DeleteMany(txCtx, bson.M{"accountId": accountID}); delErr != nil {
+			if _, delErr := reactionsCol.DeleteMany(txCtx, datastore.Eq("accountId", accountID)); delErr != nil {
 				return delErr
 			}
 			seen := map[[2]string]bool{}
@@ -257,13 +226,13 @@ func (s *ReactionStore) AnonymizeAccount(ctx context.Context, accountID string) 
 			}
 		}
 
-		if _, delErr := walletsCol.DeleteOne(txCtx, bson.M{"_id": accountID}); delErr != nil {
+		if _, delErr := walletsCol.DeleteOne(txCtx, datastore.Eq("_id", accountID)); delErr != nil {
 			return delErr
 		}
-		if _, delErr := giftsCol.DeleteMany(txCtx, bson.M{"accountId": accountID}); delErr != nil {
+		if _, delErr := giftsCol.DeleteMany(txCtx, datastore.Eq("accountId", accountID)); delErr != nil {
 			return delErr
 		}
-		if _, delErr := ledgerCol.DeleteMany(txCtx, bson.M{"accountId": accountID}); delErr != nil {
+		if _, delErr := ledgerCol.DeleteMany(txCtx, datastore.Eq("accountId", accountID)); delErr != nil {
 			return delErr
 		}
 		return nil

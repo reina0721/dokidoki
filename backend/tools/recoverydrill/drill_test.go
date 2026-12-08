@@ -20,6 +20,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/tests/compat/fixtures"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 var configPath = flag.String("drill-config", "", "explicit isolated exercise configuration")
@@ -121,7 +122,7 @@ func TestIsolatedRecovery(t *testing.T) {
 	// A restored checkpoint must survive; a separate unfinished video sequence
 	// must still be detectable before normal server startup repairs it.
 	require(t, db.Collection("maintenance-checkpoints").FindOne(ctx, bson.M{"_id": "accounts.uid", "status": "complete"}).Err(), "confirmed source checkpoint")
-	_, err = db.Collection("sequence-values").UpdateOne(ctx, bson.M{"_id": "video"}, bson.M{"$set": bson.M{"sequenceValue": int64(1)}})
+	_, err = db.Collection("_dokidoki_sequences").UpdateOne(ctx, bson.M{"_id": "video"}, bson.M{"$set": bson.M{"value": int64(1)}}, options.UpdateOne().SetUpsert(true))
 	require(t, err, "prepare known sequence gap")
 	firstStart := time.Now()
 	mark(t, ctx, db, 1)
@@ -205,7 +206,7 @@ func TestIsolatedRecovery(t *testing.T) {
 	evidence["actualRPO"] = rpo.String()
 	evidence["rpoMet"] = rpo >= 0 && rpo <= p.RPO
 	// Exercise a restored host with a missing nonunique index and a legacy counter.
-	err = dst.Collection("videos").Indexes().DropOne(ctx, "pendingReview_1")
+	err = dst.Collection("videos").Indexes().DropOne(ctx, "pendingReview_1_editDateTime_1_videoUuid_1")
 	require(t, err, "remove isolated nonunique read index")
 	findings := maintain(t, ctx, maintenance, private, reader, "inspect", "", 0)
 	missing := false

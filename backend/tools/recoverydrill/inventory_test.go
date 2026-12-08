@@ -21,6 +21,9 @@ func seed(t testing.TB, db *mongo.Database, token string) {
 	t.Helper()
 	reservation := bson.NewObjectID()
 	stamp := time.Now().Add(-48 * time.Hour).UTC().Truncate(time.Millisecond)
+	now := time.Now().UTC().UnixMilli()
+	tokenSum := sha256.Sum256([]byte(token))
+	tokenHash := hex.EncodeToString(tokenSum[:])
 	secret := rand.Text()
 	sets := map[string][]any{
 		"general-email-verification-codes":     {bson.M{"email": "used@example.test", "emailLowerCase": "used@example.test", "used": true, "verificationCode": "004321", "verificationCreatedDate": stamp.UnixMilli(), "totalCreateTimesToday": 0, "totalVerifierTimesToday": 0}},
@@ -28,11 +31,12 @@ func seed(t testing.TB, db *mongo.Database, token string) {
 		"user-totp-authenticators":             {bson.M{"UUID": "drill-factors", "enabled": true, "secret": secret, "otpAuth": "otpauth://totp/drill?secret=" + secret}},
 		"verification-delivery-statements":     {bson.M{"_id": reservation, "kind": "factor", "outcome": "reserved", "restoration": "pending", "open": true, "revision": int64(1), "reservedAt": stamp}},
 		"user-auths":                           {bson.M{"UUID": "drill-viewer", "uid": int64(7), "token": token, "roles": bson.A{"drill-reviewer"}}},
+		"user_sessions":                        {bson.M{"sessionId": "drill-session", "accountId": "drill-viewer", "uid": int64(7), "tokenHash": tokenHash, "createdAt": now, "lastSeenAt": now, "expiresAt": now + int64(time.Hour/time.Millisecond), "revokedAt": nil}},
 		"user-infos":                           {bson.M{"UUID": "drill-viewer", "uid": int64(7), "username": "Restored Viewer"}},
-		"rbac-roles":                           {bson.M{"roleUuid": "drill-role", "roleName": "drill-reviewer", "apiPathPermissions": bson.A{"/rbac/getRbacApiPath", "/video/pending/approved"}}},
-		"rbac-api-lists":                       {bson.M{"apiPath": "/fixture/drill", "creatorUUID": "drill-viewer", "isAssignedOnce": false}},
+		"rbac-roles":                           {bson.M{"roleUuid": "drill-role", "roleName": "drill-reviewer", "apiPathPermissions": bson.A{"admin.rbac.permissions.read", "admin.videos.moderate"}}},
+		"rbac-api-lists":                       {bson.M{"apiPathUuid": "drill-perm", "apiPath": "admin.drill.read", "apiPathType": "drill", "creatorUuid": "drill-viewer", "isAssignedOnce": false}},
 		"browsing-histories":                   {bson.M{"_id": bson.NewObjectID(), "UUID": "drill-viewer", "uid": int32(7), "id": "4", "category": "video", "anchor": nil, "lastUpdateDateTime": int64(8)}},
-		"videos":                               {bson.M{"videoId": int64(4), "pendingReview": false, "uploaderUUID": "drill-viewer", "uploaderId": int64(7), "title": "drill", "uploadDate": int64(100)}, bson.M{"videoId": int64(5), "pendingReview": true, "uploaderUUID": "drill-viewer", "uploaderId": int64(7), "title": "drill", "uploadDate": int64(121)}},
+		"videos":                               {bson.M{"videoUuid": "01950000-0000-7000-8000-000000000004", "videoId": int64(4), "status": "published", "visibility": "public", "pendingReview": false, "uploaderUUID": "drill-viewer", "uploaderId": int64(7), "title": "drill", "uploadDate": int64(100)}, bson.M{"videoUuid": "01950000-0000-7000-8000-000000000005", "videoId": int64(5), "status": "pending", "visibility": "public", "pendingReview": true, "uploaderUUID": "drill-viewer", "uploaderId": int64(7), "title": "drill", "uploadDate": int64(121)}},
 		"removed-videos":                       {bson.M{"videoId": int64(88), "title": "archived", "_operatorUid_": int32(0), "_operatorUUID_": "drill-viewer"}},
 		"video-comments":                       {bson.M{"videoId": float64(4), "commentIndex": int64(1), "commentRoute": "4.1", "text": "legacy"}},
 		"removed-video-comments":               {bson.M{"videoId": float64(4), "commentIndex": int32(11), "commentRoute": "4.11", "_operatorUUID_": "drill-viewer"}},
@@ -113,8 +117,8 @@ func inventory(t testing.TB, db *mongo.Database) map[string]contents {
 func counter(t testing.TB, db *mongo.Database, id string) int64 {
 	t.Helper()
 	var row struct {
-		Value int64 `bson:"sequenceValue"`
+		Value int64 `bson:"value"`
 	}
-	require(t, db.Collection("sequence-values").FindOne(t.Context(), bson.M{"_id": id}).Decode(&row), "counter "+id)
+	require(t, db.Collection("_dokidoki_sequences").FindOne(t.Context(), bson.M{"_id": id}).Decode(&row), "counter "+id)
 	return row.Value
 }

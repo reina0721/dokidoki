@@ -3,19 +3,14 @@ package store
 import (
 	"context"
 	"errors"
-	"regexp"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku/internal/masksvg"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 const (
@@ -74,8 +69,7 @@ type BlockRelations interface {
 }
 
 type DanmakuStore struct {
-	DB         docconn.Connection
-	Tx         transaction.Transactor
+	Store      datastore.Store
 	Resolver   VideoResolver
 	AuthorFeed AuthorVideos
 	Blocking   ContentPolicy
@@ -83,83 +77,83 @@ type DanmakuStore struct {
 }
 
 type scriptDoc struct {
-	X           float64 `bson:"x"`
-	Y           float64 `bson:"y"`
-	EndX        float64 `bson:"endX"`
-	EndY        float64 `bson:"endY"`
-	DurationMs  int     `bson:"durationMs"`
-	Opacity     float64 `bson:"opacity"`
-	FontFamily  string  `bson:"fontFamily,omitempty"`
-	ZIndex      int     `bson:"zIndex"`
-	Anchor      string  `bson:"anchor,omitempty"`
-	RotationDeg float64 `bson:"rotationDeg"`
+	X           float64 `store:"x"`
+	Y           float64 `store:"y"`
+	EndX        float64 `store:"endX"`
+	EndY        float64 `store:"endY"`
+	DurationMs  int     `store:"durationMs"`
+	Opacity     float64 `store:"opacity"`
+	FontFamily  string  `store:"fontFamily,omitempty"`
+	ZIndex      int     `store:"zIndex"`
+	Anchor      string  `store:"anchor,omitempty"`
+	RotationDeg float64 `store:"rotationDeg"`
 }
 
 type danmakuDoc struct {
-	DanmakuID     string     `bson:"danmakuId"`
-	VideoUUID     string     `bson:"videoUuid"`
-	VideoID       int64      `bson:"videoId"`
-	PartID        int        `bson:"partId"`
-	AccountID     string     `bson:"accountId"`
-	UID           int64      `bson:"uid"`
-	TimeSeconds   float64    `bson:"timeSeconds"`
-	Text          string     `bson:"text"`
-	Color         string     `bson:"color"`
-	Mode          string     `bson:"mode"`
-	FontSize      string     `bson:"fontSize"`
-	EnableRainbow bool       `bson:"enableRainbow,omitempty"`
-	Pool          string     `bson:"pool,omitempty"`
-	Script        *scriptDoc `bson:"script,omitempty"`
-	UpvoteCount   int64      `bson:"upvoteCount,omitempty"`
-	DayKey        string     `bson:"dayKey,omitempty"`
-	CreatedAt     int64      `bson:"createdAt"`
+	DanmakuID     string     `store:"danmakuId"`
+	VideoUUID     string     `store:"videoUuid"`
+	VideoID       int64      `store:"videoId"`
+	PartID        int        `store:"partId"`
+	AccountID     string     `store:"accountId"`
+	UID           int64      `store:"uid"`
+	TimeSeconds   float64    `store:"timeSeconds"`
+	Text          string     `store:"text"`
+	Color         string     `store:"color"`
+	Mode          string     `store:"mode"`
+	FontSize      string     `store:"fontSize"`
+	EnableRainbow bool       `store:"enableRainbow,omitempty"`
+	Pool          string     `store:"pool,omitempty"`
+	Script        *scriptDoc `store:"script,omitempty"`
+	UpvoteCount   int64      `store:"upvoteCount,omitempty"`
+	DayKey        string     `store:"dayKey,omitempty"`
+	CreatedAt     int64      `store:"createdAt"`
 }
 
 type removedDanmakuDoc struct {
-	DanmakuID     string     `bson:"danmakuId"`
-	VideoUUID     string     `bson:"videoUuid"`
-	VideoID       int64      `bson:"videoId"`
-	PartID        int        `bson:"partId,omitempty"`
-	AccountID     string     `bson:"accountId"`
-	UID           int64      `bson:"uid"`
-	TimeSeconds   float64    `bson:"timeSeconds"`
-	Text          string     `bson:"text"`
-	Color         string     `bson:"color"`
-	Mode          string     `bson:"mode"`
-	FontSize      string     `bson:"fontSize"`
-	EnableRainbow bool       `bson:"enableRainbow,omitempty"`
-	Pool          string     `bson:"pool,omitempty"`
-	Script        *scriptDoc `bson:"script,omitempty"`
-	UpvoteCount   int64      `bson:"upvoteCount,omitempty"`
-	DayKey        string     `bson:"dayKey,omitempty"`
-	CreatedAt     int64      `bson:"createdAt"`
-	RemovedAt     int64      `bson:"removedAt"`
-	RemovedBy     string     `bson:"removedBy"`
+	DanmakuID     string     `store:"danmakuId"`
+	VideoUUID     string     `store:"videoUuid"`
+	VideoID       int64      `store:"videoId"`
+	PartID        int        `store:"partId,omitempty"`
+	AccountID     string     `store:"accountId"`
+	UID           int64      `store:"uid"`
+	TimeSeconds   float64    `store:"timeSeconds"`
+	Text          string     `store:"text"`
+	Color         string     `store:"color"`
+	Mode          string     `store:"mode"`
+	FontSize      string     `store:"fontSize"`
+	EnableRainbow bool       `store:"enableRainbow,omitempty"`
+	Pool          string     `store:"pool,omitempty"`
+	Script        *scriptDoc `store:"script,omitempty"`
+	UpvoteCount   int64      `store:"upvoteCount,omitempty"`
+	DayKey        string     `store:"dayKey,omitempty"`
+	CreatedAt     int64      `store:"createdAt"`
+	RemovedAt     int64      `store:"removedAt"`
+	RemovedBy     string     `store:"removedBy"`
 }
 
 type danmakuUpvoteDoc struct {
-	DanmakuID string `bson:"danmakuId"`
-	VideoUUID string `bson:"videoUuid"`
-	AccountID string `bson:"accountId"`
-	CreatedAt int64  `bson:"createdAt"`
+	DanmakuID string `store:"danmakuId"`
+	VideoUUID string `store:"videoUuid"`
+	AccountID string `store:"accountId"`
+	CreatedAt int64  `store:"createdAt"`
 }
 
 type maskKeyframeDoc struct {
-	TimeMs int64  `bson:"timeMs"`
-	SVG    string `bson:"svg"`
+	TimeMs int64  `store:"timeMs"`
+	SVG    string `store:"svg"`
 }
 
 type maskSegmentDoc struct {
-	VideoUUID    string            `bson:"videoUuid"`
-	PartID       int               `bson:"partId"`
-	SegmentIndex int               `bson:"segmentIndex"`
-	Format       string            `bson:"format"`
-	StartMs      int64             `bson:"startMs"`
-	EndMs        int64             `bson:"endMs"`
-	Version      int64             `bson:"version"`
-	Keyframes    []maskKeyframeDoc `bson:"keyframes"`
-	UpdatedBy    string            `bson:"updatedBy"`
-	UpdatedAt    int64             `bson:"updatedAt"`
+	VideoUUID    string            `store:"videoUuid"`
+	PartID       int               `store:"partId"`
+	SegmentIndex int               `store:"segmentIndex"`
+	Format       string            `store:"format"`
+	StartMs      int64             `store:"startMs"`
+	EndMs        int64             `store:"endMs"`
+	Version      int64             `store:"version"`
+	Keyframes    []maskKeyframeDoc `store:"keyframes"`
+	UpdatedBy    string            `store:"updatedBy"`
+	UpdatedAt    int64             `store:"updatedAt"`
 }
 
 func dayKeyUTC(millis int64) string {
@@ -242,95 +236,35 @@ func toAPIItem(d danmakuDoc, threshold int) api.Item {
 	}
 }
 
-func partFilterClause(partID int) bson.M {
+func partFilterClause(partID int) datastore.Filter {
 	p := api.NormalizePartID(partID)
 	if p == 1 {
-		return bson.M{"$or": bson.A{
-			bson.M{"partId": 1},
-			bson.M{"partId": bson.M{"$exists": false}},
-			bson.M{"partId": 0},
-		}}
+		return datastore.Or(
+			datastore.Eq("partId", 1),
+			datastore.Exists("partId", false),
+			datastore.Eq("partId", 0),
+		)
 	}
-	return bson.M{"partId": p}
+	return datastore.Eq("partId", p)
 }
 
-func poolFilterClause(pool string) bson.M {
+func poolFilterClause(pool string) datastore.Filter {
 	p := api.NormalizePool(pool)
 	if p == api.PoolStandard {
-		return bson.M{"$or": bson.A{
-			bson.M{"pool": api.PoolStandard},
-			bson.M{"pool": bson.M{"$exists": false}},
-			bson.M{"pool": ""},
-		}}
+		return datastore.Or(
+			datastore.Eq("pool", api.PoolStandard),
+			datastore.Exists("pool", false),
+			datastore.Eq("pool", ""),
+		)
 	}
-	return bson.M{"pool": p}
+	return datastore.Eq("pool", p)
 }
 
-func combineFilter(clauses ...bson.M) bson.M {
-	nonEmpty := make([]bson.M, 0, len(clauses))
-	for _, c := range clauses {
-		if len(c) > 0 {
-			nonEmpty = append(nonEmpty, c)
-		}
+func (s *DanmakuStore) requireStore() (datastore.Store, error) {
+	if s == nil || s.Store == nil {
+		return nil, errors.New("danmaku datastore unavailable")
 	}
-	if len(nonEmpty) == 0 {
-		return bson.M{}
-	}
-	if len(nonEmpty) == 1 {
-		return nonEmpty[0]
-	}
-	arr := make(bson.A, 0, len(nonEmpty))
-	for _, c := range nonEmpty {
-		arr = append(arr, c)
-	}
-	return bson.M{"$and": arr}
-}
-
-func (s *DanmakuStore) database() (*mongo.Database, error) {
-	db := docconn.Database(s.DB)
-	if db == nil {
-		return nil, errors.New("danmaku database unavailable")
-	}
-	return db, nil
-}
-
-func (s *DanmakuStore) col() (*mongo.Collection, error) {
-	db, err := s.database()
-	if err != nil {
-		return nil, err
-	}
-	return db.Collection("danmakus"), nil
-}
-
-func (s *DanmakuStore) readCol() (*mongo.Collection, error) {
-	db, err := s.database()
-	if err != nil {
-		return nil, err
-	}
-	return db.Collection("danmakus", options.Collection().SetReadPreference(readpref.SecondaryPreferred())), nil
-}
-
-func (s *DanmakuStore) upvoteReadCol() (*mongo.Collection, error) {
-	db, err := s.database()
-	if err != nil {
-		return nil, err
-	}
-	return db.Collection("danmaku-upvotes", options.Collection().SetReadPreference(readpref.SecondaryPreferred())), nil
-}
-
-func (s *DanmakuStore) maskReadCol() (*mongo.Collection, error) {
-	db, err := s.database()
-	if err != nil {
-		return nil, err
-	}
-	return db.Collection("danmaku-mask-segments", options.Collection().SetReadPreference(readpref.SecondaryPreferred())), nil
-}
-
-func (s *DanmakuStore) withTx(ctx context.Context, fn func(context.Context) error) error {
-	if s.Tx != nil {
-		return s.Tx.Within(ctx, fn)
-	}
-	return fn(ctx)
+	return s.Store, nil
 }
 
 func (s *DanmakuStore) resolveVideo(ctx context.Context, ref string) (ResolvedVideo, error) {
@@ -400,18 +334,19 @@ func (s *DanmakuStore) Emit(ctx context.Context, in api.EmitInput) (api.Item, er
 		}
 	}
 
-	col, err := s.col()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.Item{}, err
 	}
+	col := st.Collection(DanmakuCollection)
 
 	// Enforce independent per-video and per-user quotas for privileged pools,
 	// or bounded standard-pool eviction that NEVER touches protected/script pools.
 	switch pool {
 	case api.PoolAdvancedScript:
-		videoFilter := combineFilter(bson.M{"videoUuid": v.VideoUUID}, partFilterClause(partID), poolFilterClause(api.PoolAdvancedScript))
+		videoFilter := datastore.And(datastore.Eq("videoUuid", v.VideoUUID), partFilterClause(partID), poolFilterClause(api.PoolAdvancedScript))
 		if in.QuotasConfigured || in.AdvancedQuotaPerVideo > 0 {
-			cnt, cErr := col.CountDocuments(ctx, videoFilter)
+			cnt, cErr := col.Count(ctx, videoFilter)
 			if cErr != nil {
 				return api.Item{}, cErr
 			}
@@ -420,8 +355,8 @@ func (s *DanmakuStore) Emit(ctx context.Context, in api.EmitInput) (api.Item, er
 			}
 		}
 		if in.QuotasConfigured || in.AdvancedQuotaPerUser > 0 {
-			userFilter := combineFilter(videoFilter, bson.M{"accountId": in.AccountID})
-			cnt, cErr := col.CountDocuments(ctx, userFilter)
+			userFilter := datastore.And(videoFilter, datastore.Eq("accountId", in.AccountID))
+			cnt, cErr := col.Count(ctx, userFilter)
 			if cErr != nil {
 				return api.Item{}, cErr
 			}
@@ -431,8 +366,8 @@ func (s *DanmakuStore) Emit(ctx context.Context, in api.EmitInput) (api.Item, er
 		}
 	case api.PoolSubtitleProtected:
 		if in.QuotasConfigured || in.ProtectedQuotaPerVideo > 0 {
-			protFilter := combineFilter(bson.M{"videoUuid": v.VideoUUID}, partFilterClause(partID), poolFilterClause(api.PoolSubtitleProtected))
-			cnt, cErr := col.CountDocuments(ctx, protFilter)
+			protFilter := datastore.And(datastore.Eq("videoUuid", v.VideoUUID), partFilterClause(partID), poolFilterClause(api.PoolSubtitleProtected))
+			cnt, cErr := col.Count(ctx, protFilter)
 			if cErr != nil {
 				return api.Item{}, cErr
 			}
@@ -442,8 +377,8 @@ func (s *DanmakuStore) Emit(ctx context.Context, in api.EmitInput) (api.Item, er
 		}
 	case api.PoolStandard:
 		if in.StandardPoolLimit > 0 {
-			stdFilter := combineFilter(bson.M{"videoUuid": v.VideoUUID}, partFilterClause(partID), poolFilterClause(api.PoolStandard))
-			cnt, cErr := col.CountDocuments(ctx, stdFilter)
+			stdFilter := datastore.And(datastore.Eq("videoUuid", v.VideoUUID), partFilterClause(partID), poolFilterClause(api.PoolStandard))
+			cnt, cErr := col.Count(ctx, stdFilter)
 			if cErr != nil {
 				return api.Item{}, cErr
 			}
@@ -452,23 +387,15 @@ func (s *DanmakuStore) Emit(ctx context.Context, in api.EmitInput) (api.Item, er
 				if evictCount > maxEvictPerEmit {
 					evictCount = maxEvictPerEmit
 				}
-				cur, fErr := col.Find(ctx, stdFilter, options.Find().
-					SetSort(bson.D{{Key: "createdAt", Value: 1}}).
-					SetLimit(evictCount).
-					SetProjection(bson.M{"_id": 0, "danmakuId": 1}))
-				if fErr != nil {
-					return api.Item{}, fErr
-				}
 				var victims []struct {
-					DanmakuID string `bson:"danmakuId"`
+					DanmakuID string `store:"danmakuId"`
 				}
-				allErr := cur.All(ctx, &victims)
-				closeErr := cur.Close(ctx)
-				if allErr != nil {
-					return api.Item{}, allErr
-				}
-				if closeErr != nil {
-					return api.Item{}, closeErr
+				if fErr := col.Find(ctx, stdFilter, datastore.FindOptions{
+					Sort:       []datastore.SortField{datastore.Asc("createdAt")},
+					Limit:      evictCount,
+					Projection: []string{"danmakuId"},
+				}, &victims); fErr != nil {
+					return api.Item{}, fErr
 				}
 				if len(victims) > 0 {
 					ids := make([]string, 0, len(victims))
@@ -478,7 +405,7 @@ func (s *DanmakuStore) Emit(ctx context.Context, in api.EmitInput) (api.Item, er
 						}
 					}
 					if len(ids) > 0 {
-						if _, dErr := col.DeleteMany(ctx, combineFilter(bson.M{"danmakuId": bson.M{"$in": ids}}, poolFilterClause(api.PoolStandard))); dErr != nil {
+						if _, dErr := col.DeleteMany(ctx, datastore.And(datastore.In("danmakuId", ids), poolFilterClause(api.PoolStandard))); dErr != nil {
 							return api.Item{}, dErr
 						}
 					}
@@ -510,21 +437,21 @@ func (s *DanmakuStore) Emit(ctx context.Context, in api.EmitInput) (api.Item, er
 		DayKey:        dayKeyUTC(in.Now),
 		CreatedAt:     in.Now,
 	}
-	if _, err := col.InsertOne(ctx, doc); err != nil {
+	if err := col.InsertOne(ctx, doc); err != nil {
 		return api.Item{}, err
 	}
 	return toAPIItem(doc, in.HighUpvoteThreshold), nil
 }
 
 func (s *DanmakuStore) Delete(ctx context.Context, danmakuID, actorAccountID string, isAdmin bool, now int64) error {
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return err
 	}
-	col := db.Collection("danmakus")
+	col := st.Collection(DanmakuCollection)
 	var doc danmakuDoc
-	err = col.FindOne(ctx, bson.M{"danmakuId": danmakuID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = col.FindOne(ctx, datastore.Eq("danmakuId", danmakuID), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.ErrNotFound
 	}
 	if err != nil {
@@ -542,16 +469,16 @@ func (s *DanmakuStore) Delete(ctx context.Context, danmakuID, actorAccountID str
 		}
 	}
 	archived := toRemovedDoc(doc, actorAccountID, now)
-	return s.withTx(ctx, func(tx context.Context) error {
-		res, err := col.DeleteOne(tx, bson.M{"danmakuId": danmakuID})
+	return st.WithinTx(ctx, func(tx context.Context) error {
+		deleted, err := col.DeleteOne(tx, datastore.Eq("danmakuId", danmakuID))
 		if err != nil {
 			return err
 		}
-		if res.DeletedCount == 0 {
+		if deleted == 0 {
 			return api.ErrNotFound
 		}
-		_, err = db.Collection("removed-danmakus").InsertOne(tx, archived)
-		if mongo.IsDuplicateKeyError(err) {
+		err = st.Collection(RemovedDanmakuCollection).InsertOne(tx, archived)
+		if errors.Is(err, datastore.ErrDuplicateKey) {
 			return nil
 		}
 		return err
@@ -583,36 +510,29 @@ func toRemovedDoc(doc danmakuDoc, actorAccountID string, now int64) removedDanma
 }
 
 func (s *DanmakuStore) MigrateLegacyPartIDs(ctx context.Context, limit int) (api.MigrationReport, error) {
-	col, err := s.col()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.MigrationReport{}, err
 	}
+	col := st.Collection(DanmakuCollection)
 	if limit <= 0 {
 		limit = 1000
 	}
 	if limit > 50000 {
 		limit = 50000
 	}
-	legacyFilter := bson.M{"$or": bson.A{
-		bson.M{"partId": bson.M{"$exists": false}},
-		bson.M{"partId": 0},
-	}}
-	cur, err := col.Find(ctx, legacyFilter, options.Find().
-		SetLimit(int64(limit)).
-		SetProjection(bson.M{"_id": 0, "danmakuId": 1}))
-	if err != nil {
-		return api.MigrationReport{}, err
-	}
+	legacyFilter := datastore.Or(
+		datastore.Exists("partId", false),
+		datastore.Eq("partId", 0),
+	)
 	var batch []struct {
-		DanmakuID string `bson:"danmakuId"`
+		DanmakuID string `store:"danmakuId"`
 	}
-	allErr := cur.All(ctx, &batch)
-	closeErr := cur.Close(ctx)
-	if allErr != nil {
-		return api.MigrationReport{}, allErr
-	}
-	if closeErr != nil {
-		return api.MigrationReport{}, closeErr
+	if err := col.Find(ctx, legacyFilter, datastore.FindOptions{
+		Limit:      int64(limit),
+		Projection: []string{"danmakuId"},
+	}, &batch); err != nil {
+		return api.MigrationReport{}, err
 	}
 
 	var report api.MigrationReport
@@ -624,18 +544,19 @@ func (s *DanmakuStore) MigrateLegacyPartIDs(ctx context.Context, limit int) (api
 			}
 		}
 		if len(ids) > 0 {
-			res, uErr := col.UpdateMany(ctx,
-				combineFilter(bson.M{"danmakuId": bson.M{"$in": ids}}, legacyFilter),
-				bson.M{"$set": bson.M{"partId": 1}},
+			res, uErr := col.UpdateMany(
+				ctx,
+				datastore.And(datastore.In("danmakuId", ids), legacyFilter),
+				datastore.NewMutation().Set("partId", 1),
 			)
 			if uErr != nil {
 				return api.MigrationReport{}, uErr
 			}
-			report.MatchedCount = res.MatchedCount
-			report.ModifiedCount = res.ModifiedCount
+			report.MatchedCount = res.Matched
+			report.ModifiedCount = res.Modified
 		}
 	}
-	remaining, err := col.CountDocuments(ctx, legacyFilter)
+	remaining, err := col.Count(ctx, legacyFilter)
 	if err != nil {
 		return report, err
 	}
@@ -644,16 +565,16 @@ func (s *DanmakuStore) MigrateLegacyPartIDs(ctx context.Context, limit int) (api
 }
 
 func (s *DanmakuStore) Upvote(ctx context.Context, danmakuID, accountID string, now int64) (api.UpvoteState, error) {
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.UpvoteState{}, err
 	}
-	col := db.Collection("danmakus")
-	upvotes := db.Collection("danmaku-upvotes")
+	col := st.Collection(DanmakuCollection)
+	upvotes := st.Collection(DanmakuUpvotesCollection)
 
 	var existing danmakuDoc
-	err = col.FindOne(ctx, bson.M{"danmakuId": danmakuID}).Decode(&existing)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = col.FindOne(ctx, datastore.Eq("danmakuId", danmakuID), datastore.FindOneOptions{}, &existing)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.UpvoteState{}, api.ErrNotFound
 	}
 	if err != nil {
@@ -661,17 +582,17 @@ func (s *DanmakuStore) Upvote(ctx context.Context, danmakuID, accountID string, 
 	}
 
 	var state api.UpvoteState
-	err = s.withTx(ctx, func(tx context.Context) error {
-		_, insErr := upvotes.InsertOne(tx, danmakuUpvoteDoc{
+	err = st.WithinTx(ctx, func(tx context.Context) error {
+		insErr := upvotes.InsertOne(tx, danmakuUpvoteDoc{
 			DanmakuID: danmakuID,
 			VideoUUID: existing.VideoUUID,
 			AccountID: accountID,
 			CreatedAt: now,
 		})
-		if mongo.IsDuplicateKeyError(insErr) {
+		if errors.Is(insErr, datastore.ErrDuplicateKey) {
 			var cur danmakuDoc
-			if fErr := col.FindOne(tx, bson.M{"danmakuId": danmakuID}).Decode(&cur); fErr != nil {
-				if errors.Is(fErr, mongo.ErrNoDocuments) {
+			if fErr := col.FindOne(tx, datastore.Eq("danmakuId", danmakuID), datastore.FindOneOptions{}, &cur); fErr != nil {
+				if errors.Is(fErr, datastore.ErrNotFound) {
 					return api.ErrNotFound
 				}
 				return fErr
@@ -689,11 +610,12 @@ func (s *DanmakuStore) Upvote(ctx context.Context, danmakuID, accountID string, 
 		var updated danmakuDoc
 		uErr := col.FindOneAndUpdate(
 			tx,
-			bson.M{"danmakuId": danmakuID},
-			bson.M{"$inc": bson.M{"upvoteCount": 1}},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&updated)
-		if errors.Is(uErr, mongo.ErrNoDocuments) {
+			datastore.Eq("danmakuId", danmakuID),
+			datastore.NewMutation().Inc("upvoteCount", int64(1)),
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&updated,
+		)
+		if errors.Is(uErr, datastore.ErrNotFound) {
 			return api.ErrNotFound
 		}
 		if uErr != nil {
@@ -710,16 +632,16 @@ func (s *DanmakuStore) Upvote(ctx context.Context, danmakuID, accountID string, 
 }
 
 func (s *DanmakuStore) RemoveUpvote(ctx context.Context, danmakuID, accountID string) (api.UpvoteState, error) {
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.UpvoteState{}, err
 	}
-	col := db.Collection("danmakus")
-	upvotes := db.Collection("danmaku-upvotes")
+	col := st.Collection(DanmakuCollection)
+	upvotes := st.Collection(DanmakuUpvotesCollection)
 
 	var existing danmakuDoc
-	err = col.FindOne(ctx, bson.M{"danmakuId": danmakuID}).Decode(&existing)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = col.FindOne(ctx, datastore.Eq("danmakuId", danmakuID), datastore.FindOneOptions{}, &existing)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.UpvoteState{}, api.ErrNotFound
 	}
 	if err != nil {
@@ -727,15 +649,18 @@ func (s *DanmakuStore) RemoveUpvote(ctx context.Context, danmakuID, accountID st
 	}
 
 	var state api.UpvoteState
-	err = s.withTx(ctx, func(tx context.Context) error {
-		delRes, dErr := upvotes.DeleteOne(tx, bson.M{"danmakuId": danmakuID, "accountId": accountID})
+	err = st.WithinTx(ctx, func(tx context.Context) error {
+		deleted, dErr := upvotes.DeleteOne(tx, datastore.And(
+			datastore.Eq("danmakuId", danmakuID),
+			datastore.Eq("accountId", accountID),
+		))
 		if dErr != nil {
 			return dErr
 		}
-		if delRes.DeletedCount == 0 {
+		if deleted == 0 {
 			var cur danmakuDoc
-			if fErr := col.FindOne(tx, bson.M{"danmakuId": danmakuID}).Decode(&cur); fErr != nil {
-				if errors.Is(fErr, mongo.ErrNoDocuments) {
+			if fErr := col.FindOne(tx, datastore.Eq("danmakuId", danmakuID), datastore.FindOneOptions{}, &cur); fErr != nil {
+				if errors.Is(fErr, datastore.ErrNotFound) {
 					return api.ErrNotFound
 				}
 				return fErr
@@ -750,11 +675,15 @@ func (s *DanmakuStore) RemoveUpvote(ctx context.Context, danmakuID, accountID st
 		var updated danmakuDoc
 		uErr := col.FindOneAndUpdate(
 			tx,
-			bson.M{"danmakuId": danmakuID, "upvoteCount": bson.M{"$gt": 0}},
-			bson.M{"$inc": bson.M{"upvoteCount": -1}},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&updated)
-		if errors.Is(uErr, mongo.ErrNoDocuments) {
+			datastore.And(
+				datastore.Eq("danmakuId", danmakuID),
+				datastore.Gt("upvoteCount", int64(0)),
+			),
+			datastore.NewMutation().Inc("upvoteCount", int64(-1)),
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&updated,
+		)
+		if errors.Is(uErr, datastore.ErrNotFound) {
 			state = api.UpvoteState{
 				DanmakuID:     danmakuID,
 				UpvoteCount:   0,
@@ -779,7 +708,7 @@ func (s *DanmakuStore) populateViewerUpvotes(ctx context.Context, viewerAccountI
 	if viewerAccountID == "" || len(items) == 0 {
 		return
 	}
-	col, err := s.upvoteReadCol()
+	st, err := s.requireStore()
 	if err != nil {
 		return
 	}
@@ -792,18 +721,18 @@ func (s *DanmakuStore) populateViewerUpvotes(ctx context.Context, viewerAccountI
 	if len(ids) == 0 {
 		return
 	}
-	cur, err := col.Find(ctx,
-		bson.M{"accountId": viewerAccountID, "danmakuId": bson.M{"$in": ids}},
-		options.Find().SetProjection(bson.M{"_id": 0, "danmakuId": 1}),
-	)
-	if err != nil {
-		return
-	}
-	defer cur.Close(ctx)
 	var rows []struct {
-		DanmakuID string `bson:"danmakuId"`
+		DanmakuID string `store:"danmakuId"`
 	}
-	if err := cur.All(ctx, &rows); err != nil {
+	if err := st.Collection(DanmakuUpvotesCollection).Find(
+		ctx,
+		datastore.And(
+			datastore.Eq("accountId", viewerAccountID),
+			datastore.In("danmakuId", ids),
+		),
+		datastore.FindOptions{Projection: []string{"danmakuId"}},
+		&rows,
+	); err != nil {
 		return
 	}
 	upvoted := make(map[string]bool, len(rows))
@@ -822,26 +751,23 @@ func (s *DanmakuStore) List(ctx context.Context, q api.RangeQuery) ([]api.Item, 
 	if err != nil {
 		return nil, err
 	}
-	col, err := s.readCol()
+	st, err := s.requireStore()
 	if err != nil {
 		return nil, err
 	}
-	clauses := []bson.M{
-		{"videoUuid": v.VideoUUID},
+	col := st.Collection(DanmakuCollection)
+	clauses := []datastore.Filter{
+		datastore.Eq("videoUuid", v.VideoUUID),
 		partFilterClause(q.PartID),
 	}
 	if q.Pool != "" {
 		clauses = append(clauses, poolFilterClause(q.Pool))
 	}
-	if q.FromSeconds != nil || q.ToSeconds != nil {
-		rng := bson.M{}
-		if q.FromSeconds != nil {
-			rng["$gte"] = *q.FromSeconds
-		}
-		if q.ToSeconds != nil {
-			rng["$lte"] = *q.ToSeconds
-		}
-		clauses = append(clauses, bson.M{"timeSeconds": rng})
+	if q.FromSeconds != nil {
+		clauses = append(clauses, datastore.Gte("timeSeconds", *q.FromSeconds))
+	}
+	if q.ToSeconds != nil {
+		clauses = append(clauses, datastore.Lte("timeSeconds", *q.ToSeconds))
 	}
 	var textMatch func(string) bool
 	if q.ViewerAccountID != "" && s.Blocking != nil {
@@ -853,26 +779,25 @@ func (s *DanmakuStore) List(ctx context.Context, q api.RangeQuery) ([]api.Item, 
 				}
 			}
 			if len(blocked) > 0 {
-				clauses = append(clauses, bson.M{"accountId": bson.M{"$nin": blocked}})
+				clauses = append(clauses, datastore.Nin("accountId", blocked))
 			}
 		}
 		textMatch, _ = s.Blocking.TextFilter(ctx, q.ViewerAccountID)
 	}
-	filter := combineFilter(clauses...)
+	filter := datastore.And(clauses...)
 
 	limit := int64(q.Limit)
 	if limit <= 0 || limit > 2000 {
 		limit = 500
 	}
-	sortSpec := bson.D{{Key: "timeSeconds", Value: 1}, {Key: "createdAt", Value: 1}}
+	sortSpec := []datastore.SortField{datastore.Asc("timeSeconds"), datastore.Asc("createdAt")}
 	fetch := func(skip int64) ([]danmakuDoc, error) {
-		cur, err := col.Find(ctx, filter, options.Find().SetSort(sortSpec).SetSkip(skip).SetLimit(limit))
-		if err != nil {
-			return nil, err
-		}
-		defer cur.Close(ctx)
 		var docs []danmakuDoc
-		if err := cur.All(ctx, &docs); err != nil {
+		if err := col.Find(ctx, filter, datastore.FindOptions{
+			Sort:  sortSpec,
+			Skip:  skip,
+			Limit: limit,
+		}, &docs); err != nil {
 			return nil, err
 		}
 		return docs, nil
@@ -918,28 +843,35 @@ func (s *DanmakuStore) UpsertMaskSegments(ctx context.Context, in api.UpsertMask
 	if err != nil {
 		return api.MaskBatchMeta{}, api.ErrInvalidInput
 	}
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.MaskBatchMeta{}, err
 	}
-	col := db.Collection("danmaku-mask-segments")
+	col := st.Collection(MaskSegmentsCollection)
 	partID := api.NormalizePartID(in.PartID)
 
 	var nextVersion int64
-	err = s.withTx(ctx, func(tx context.Context) error {
+	err = st.WithinTx(ctx, func(tx context.Context) error {
 		var latest maskSegmentDoc
 		fErr := col.FindOne(
 			tx,
-			bson.M{"videoUuid": v.VideoUUID, "partId": partID},
-			options.FindOne().SetSort(bson.D{{Key: "version", Value: -1}}),
-		).Decode(&latest)
-		if fErr != nil && !errors.Is(fErr, mongo.ErrNoDocuments) {
+			datastore.And(
+				datastore.Eq("videoUuid", v.VideoUUID),
+				datastore.Eq("partId", partID),
+			),
+			datastore.FindOneOptions{Sort: []datastore.SortField{datastore.Desc("version")}},
+			&latest,
+		)
+		if fErr != nil && !errors.Is(fErr, datastore.ErrNotFound) {
 			return fErr
 		}
 		nextVersion = latest.Version + 1
 
 		if in.ReplaceAll {
-			if _, dErr := col.DeleteMany(tx, bson.M{"videoUuid": v.VideoUUID, "partId": partID}); dErr != nil {
+			if _, dErr := col.DeleteMany(tx, datastore.And(
+				datastore.Eq("videoUuid", v.VideoUUID),
+				datastore.Eq("partId", partID),
+			)); dErr != nil {
 				return dErr
 			}
 		}
@@ -966,9 +898,13 @@ func (s *DanmakuStore) UpsertMaskSegments(ctx context.Context, in api.UpsertMask
 			}
 			_, uErr := col.ReplaceOne(
 				tx,
-				bson.M{"videoUuid": v.VideoUUID, "partId": partID, "segmentIndex": seg.SegmentIndex},
+				datastore.And(
+					datastore.Eq("videoUuid", v.VideoUUID),
+					datastore.Eq("partId", partID),
+					datastore.Eq("segmentIndex", seg.SegmentIndex),
+				),
 				doc,
-				options.Replace().SetUpsert(true),
+				true,
 			)
 			if uErr != nil {
 				return uErr
@@ -992,34 +928,35 @@ func (s *DanmakuStore) ListMaskSegments(ctx context.Context, q api.MaskQuery) (a
 	if err != nil {
 		return api.MaskList{}, err
 	}
-	col, err := s.maskReadCol()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.MaskList{}, err
 	}
 	partID := api.NormalizePartID(q.PartID)
-	clauses := []bson.M{
-		{"videoUuid": v.VideoUUID},
-		{"partId": partID},
+	clauses := []datastore.Filter{
+		datastore.Eq("videoUuid", v.VideoUUID),
+		datastore.Eq("partId", partID),
 	}
 	if q.FromMs != nil {
-		clauses = append(clauses, bson.M{"endMs": bson.M{"$gte": *q.FromMs}})
+		clauses = append(clauses, datastore.Gte("endMs", *q.FromMs))
 	}
 	if q.ToMs != nil {
-		clauses = append(clauses, bson.M{"startMs": bson.M{"$lte": *q.ToMs}})
+		clauses = append(clauses, datastore.Lte("startMs", *q.ToMs))
 	}
 	limit := int64(q.Limit)
 	if limit <= 0 || limit > 200 {
 		limit = 200
 	}
-	cur, err := col.Find(ctx, combineFilter(clauses...), options.Find().
-		SetSort(bson.D{{Key: "segmentIndex", Value: 1}}).
-		SetLimit(limit))
-	if err != nil {
-		return api.MaskList{}, err
-	}
-	defer cur.Close(ctx)
 	var docs []maskSegmentDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := st.Collection(MaskSegmentsCollection).Find(
+		ctx,
+		datastore.And(clauses...),
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Asc("segmentIndex")},
+			Limit: limit,
+		},
+		&docs,
+	); err != nil {
 		return api.MaskList{}, err
 	}
 
@@ -1057,52 +994,70 @@ func (s *DanmakuStore) ListHistoryDates(ctx context.Context, videoRef string, pa
 	if err != nil {
 		return nil, err
 	}
-	col, err := s.readCol()
+	st, err := s.requireStore()
 	if err != nil {
 		return nil, err
 	}
 	if limit <= 0 || limit > 366 {
 		limit = 90
 	}
-	matchFilter := combineFilter(bson.M{"videoUuid": v.VideoUUID}, partFilterClause(partID))
-	dayExpr := bson.M{"$cond": bson.A{
-		bson.M{"$and": bson.A{
-			bson.M{"$ne": bson.A{"$dayKey", ""}},
-			bson.M{"$ne": bson.A{"$dayKey", nil}},
-		}},
-		"$dayKey",
-		bson.M{"$cond": bson.A{
-			bson.M{"$gt": bson.A{"$createdAt", 0}},
-			bson.M{"$dateToString": bson.M{
-				"format": "%Y-%m-%d",
-				"date":   bson.M{"$toDate": "$createdAt"},
-			}},
-			"",
-		}},
-	}}
-	pipeline := mongo.Pipeline{
-		{{Key: "$match", Value: matchFilter}},
-		{{Key: "$project", Value: bson.M{"resolvedDay": dayExpr}}},
-		{{Key: "$match", Value: bson.M{"resolvedDay": bson.M{"$ne": ""}}}},
-		{{Key: "$group", Value: bson.M{"_id": "$resolvedDay", "count": bson.M{"$sum": 1}}}},
-		{{Key: "$sort", Value: bson.D{{Key: "_id", Value: -1}}}},
-		{{Key: "$limit", Value: limit}},
+	col := st.Collection(DanmakuCollection)
+	matchFilter := datastore.And(datastore.Eq("videoUuid", v.VideoUUID), partFilterClause(partID))
+
+	var grouped []struct {
+		Date  string `store:"_id"`
+		Count int64  `store:"count"`
 	}
-	cur, err := col.Aggregate(ctx, pipeline)
-	if err != nil {
+	if err := col.AggregateGroup(ctx, datastore.GroupQuery{
+		Match: datastore.And(
+			matchFilter,
+			datastore.Exists("dayKey", true),
+			datastore.NinAny("dayKey", "", nil),
+		),
+		GroupBy: []string{"dayKey"},
+		Metrics: []datastore.GroupMetric{{As: "count", Func: datastore.AggCount}},
+		Sort:    []datastore.SortField{datastore.Desc("dayKey")},
+	}, &grouped); err != nil {
 		return nil, err
 	}
-	defer cur.Close(ctx)
-	var rows []struct {
-		Date  string `bson:"_id"`
-		Count int64  `bson:"count"`
+
+	countsByDate := make(map[string]int64, len(grouped))
+	for _, r := range grouped {
+		if r.Date != "" {
+			countsByDate[r.Date] += r.Count
+		}
 	}
-	if err := cur.All(ctx, &rows); err != nil {
+
+	// Fold legacy documents written without dayKey using UTC day derived from createdAt.
+	var legacy []struct {
+		CreatedAt int64 `store:"createdAt"`
+	}
+	if err := col.Find(ctx, datastore.And(
+		matchFilter,
+		datastore.Or(
+			datastore.Exists("dayKey", false),
+			datastore.Eq("dayKey", ""),
+			datastore.Eq("dayKey", nil),
+		),
+		datastore.Gt("createdAt", int64(0)),
+	), datastore.FindOptions{Projection: []string{"createdAt"}}, &legacy); err != nil {
 		return nil, err
 	}
-	out := make([]api.HistoryDate, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, api.HistoryDate{Date: r.Date, Count: r.Count})
+	for _, row := range legacy {
+		if d := dayKeyUTC(row.CreatedAt); d != "" {
+			countsByDate[d]++
+		}
+	}
+
+	out := make([]api.HistoryDate, 0, len(countsByDate))
+	for date, count := range countsByDate {
+		out = append(out, api.HistoryDate{Date: date, Count: count})
+	}
+	slices.SortFunc(out, func(a, b api.HistoryDate) int {
+		return strings.Compare(b.Date, a.Date)
+	})
+	if len(out) > limit {
+		out = out[:limit]
 	}
 	return out, nil
 }
@@ -1112,14 +1067,14 @@ func (s *DanmakuStore) ListHistory(ctx context.Context, q api.HistoryQuery) ([]a
 	if err != nil {
 		return nil, err
 	}
-	col, err := s.readCol()
+	st, err := s.requireStore()
 	if err != nil {
 		return nil, err
 	}
-	clauses := []bson.M{
-		{"videoUuid": v.VideoUUID},
+	clauses := []datastore.Filter{
+		datastore.Eq("videoUuid", v.VideoUUID),
 		partFilterClause(q.PartID),
-		{"createdAt": bson.M{"$lt": q.EndOfDayExclusiveMs}},
+		datastore.Lt("createdAt", q.EndOfDayExclusiveMs),
 	}
 	var textMatch func(string) bool
 	if q.ViewerAccountID != "" && s.Blocking != nil {
@@ -1131,7 +1086,7 @@ func (s *DanmakuStore) ListHistory(ctx context.Context, q api.HistoryQuery) ([]a
 				}
 			}
 			if len(blocked) > 0 {
-				clauses = append(clauses, bson.M{"accountId": bson.M{"$nin": blocked}})
+				clauses = append(clauses, datastore.Nin("accountId", blocked))
 			}
 		}
 		textMatch, _ = s.Blocking.TextFilter(ctx, q.ViewerAccountID)
@@ -1140,15 +1095,16 @@ func (s *DanmakuStore) ListHistory(ctx context.Context, q api.HistoryQuery) ([]a
 	if limit <= 0 || limit > 2000 {
 		limit = 500
 	}
-	cur, err := col.Find(ctx, combineFilter(clauses...), options.Find().
-		SetSort(bson.D{{Key: "timeSeconds", Value: 1}, {Key: "createdAt", Value: 1}}).
-		SetLimit(limit))
-	if err != nil {
-		return nil, err
-	}
-	defer cur.Close(ctx)
 	var docs []danmakuDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := st.Collection(DanmakuCollection).Find(
+		ctx,
+		datastore.And(clauses...),
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Asc("timeSeconds"), datastore.Asc("createdAt")},
+			Limit: limit,
+		},
+		&docs,
+	); err != nil {
 		return nil, err
 	}
 	out := make([]api.Item, 0, len(docs))
@@ -1193,12 +1149,13 @@ func (s *DanmakuStore) SearchStudio(ctx context.Context, q api.StudioSearchQuery
 		}
 	}
 
-	col, err := s.readCol()
+	st, err := s.requireStore()
 	if err != nil {
 		return nil, 0, err
 	}
-	clauses := []bson.M{
-		{"videoUuid": bson.M{"$in": videoUUIDs}},
+	col := st.Collection(DanmakuCollection)
+	clauses := []datastore.Filter{
+		datastore.In("videoUuid", videoUUIDs),
 	}
 	if q.PartID > 0 {
 		clauses = append(clauses, partFilterClause(q.PartID))
@@ -1207,14 +1164,11 @@ func (s *DanmakuStore) SearchStudio(ctx context.Context, q api.StudioSearchQuery
 		clauses = append(clauses, poolFilterClause(q.Pool))
 	}
 	if kw := strings.TrimSpace(q.Query); kw != "" {
-		clauses = append(clauses, bson.M{"text": bson.M{
-			"$regex":   regexp.QuoteMeta(kw),
-			"$options": "i",
-		}})
+		clauses = append(clauses, datastore.Contains("text", kw, true))
 	}
-	filter := combineFilter(clauses...)
+	filter := datastore.And(clauses...)
 
-	total, err := col.CountDocuments(ctx, filter)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -1224,16 +1178,12 @@ func (s *DanmakuStore) SearchStudio(ctx context.Context, q api.StudioSearchQuery
 		pageSize = 20
 	}
 	skip := int64(page-1) * int64(pageSize)
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "createdAt", Value: -1}}).
-		SetSkip(skip).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer cur.Close(ctx)
 	var docs []danmakuDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createdAt")},
+		Skip:  skip,
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.Item, 0, len(docs))
@@ -1253,23 +1203,14 @@ func (s *DanmakuStore) BatchAction(ctx context.Context, in api.BatchActionInput)
 	if len(ids) == 0 || len(ids) > maxBatchActionIDs {
 		return api.BatchActionReport{}, api.ErrInvalidInput
 	}
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.BatchActionReport{}, err
 	}
-	col := db.Collection("danmakus")
-	cur, err := col.Find(ctx, bson.M{"danmakuId": bson.M{"$in": ids}})
-	if err != nil {
-		return api.BatchActionReport{}, err
-	}
+	col := st.Collection(DanmakuCollection)
 	var docs []danmakuDoc
-	allErr := cur.All(ctx, &docs)
-	closeErr := cur.Close(ctx)
-	if allErr != nil {
-		return api.BatchActionReport{}, allErr
-	}
-	if closeErr != nil {
-		return api.BatchActionReport{}, closeErr
+	if err := col.Find(ctx, datastore.In("danmakuId", ids), datastore.FindOptions{}, &docs); err != nil {
+		return api.BatchActionReport{}, err
 	}
 
 	// Verify ownership of every video referenced by matched danmaku BEFORE any mutation.
@@ -1314,39 +1255,44 @@ func (s *DanmakuStore) BatchAction(ctx context.Context, in api.BatchActionInput)
 		return report, nil
 	}
 
-	err = s.withTx(ctx, func(tx context.Context) error {
+	err = st.WithinTx(ctx, func(tx context.Context) error {
 		switch in.Action {
 		case api.BatchActionDelete:
-			res, dErr := col.DeleteMany(tx, bson.M{"danmakuId": bson.M{"$in": matchedIDs}})
+			deleted, dErr := col.DeleteMany(tx, datastore.In("danmakuId", matchedIDs))
 			if dErr != nil {
 				return dErr
 			}
-			report.AffectedCount = res.DeletedCount
-			removedCol := db.Collection("removed-danmakus")
+			report.AffectedCount = deleted
+			removedCol := st.Collection(RemovedDanmakuCollection)
 			for _, doc := range docs {
-				_, insErr := removedCol.InsertOne(tx, toRemovedDoc(doc, in.ActorAccountID, in.Now))
-				if insErr != nil && !mongo.IsDuplicateKeyError(insErr) {
+				insErr := removedCol.InsertOne(tx, toRemovedDoc(doc, in.ActorAccountID, in.Now))
+				if insErr != nil && !errors.Is(insErr, datastore.ErrDuplicateKey) {
 					return insErr
 				}
 			}
 		case api.BatchActionProtect:
-			res, uErr := col.UpdateMany(tx,
-				bson.M{"danmakuId": bson.M{"$in": matchedIDs}},
-				bson.M{"$set": bson.M{"pool": api.PoolSubtitleProtected}},
+			res, uErr := col.UpdateMany(
+				tx,
+				datastore.In("danmakuId", matchedIDs),
+				datastore.NewMutation().Set("pool", api.PoolSubtitleProtected),
 			)
 			if uErr != nil {
 				return uErr
 			}
-			report.AffectedCount = res.ModifiedCount
+			report.AffectedCount = res.Modified
 		case api.BatchActionUnprotect:
-			res, uErr := col.UpdateMany(tx,
-				bson.M{"danmakuId": bson.M{"$in": matchedIDs}, "pool": api.PoolSubtitleProtected},
-				bson.M{"$set": bson.M{"pool": api.PoolStandard}},
+			res, uErr := col.UpdateMany(
+				tx,
+				datastore.And(
+					datastore.In("danmakuId", matchedIDs),
+					datastore.Eq("pool", api.PoolSubtitleProtected),
+				),
+				datastore.NewMutation().Set("pool", api.PoolStandard),
 			)
 			if uErr != nil {
 				return uErr
 			}
-			report.AffectedCount = res.ModifiedCount
+			report.AffectedCount = res.Modified
 		}
 		return nil
 	})

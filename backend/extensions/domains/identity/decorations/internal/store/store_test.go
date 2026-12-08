@@ -10,9 +10,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/decorations/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
 type fakeClock struct {
@@ -94,33 +92,14 @@ func (f *fakeCacheFactory) Namespace(spec hotcache.Spec) (hotcache.Namespace, er
 	return f.ns, nil
 }
 
-type mongoTransactor struct {
-	client *mongo.Client
-}
-
-func (t mongoTransactor) Within(ctx context.Context, fn func(context.Context) error) error {
-	session, err := t.client.StartSession()
-	if err != nil {
-		return err
-	}
-	defer session.EndSession(ctx)
-	_, err = session.WithTransaction(ctx, func(txCtx context.Context) (any, error) {
-		return nil, fn(txCtx)
-	})
-	return err
-}
-
 func TestDecorationsStoreBackpackEquipExpiryStickersAndRevoke(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
-	conn := docconn.New(func() *mongo.Database { return db })
-	if err := Preparation().Ensure(ctx, conn); err != nil {
-		t.Fatalf("prepare decorations indexes: %v", err)
-	}
+	ctx := t.Context()
+	ds := datastoretest.NewStore(t, "domains.decorations", Schema())
 
 	clk := &fakeClock{now: time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)}
 	ns := newFakeNamespace()
 	factory := &fakeCacheFactory{ns: ns}
-	s, err := New(conn, mongoTransactor{client: db.Client()}, factory, clk)
+	s, err := New(ds, factory, clk)
 	if err != nil {
 		t.Fatalf("New store: %v", err)
 	}
@@ -280,5 +259,344 @@ func TestDecorationsStoreBackpackEquipExpiryStickersAndRevoke(t *testing.T) {
 	backpackAfterAnon, _, err := s.GetMyDecorations(ctx, "acct-1")
 	if err != nil || len(backpackAfterAnon) != 0 {
 		t.Fatalf("expected empty backpack after anonymize, got %d err=%v", len(backpackAfterAnon), err)
+	}
+}
+
+func TestMonotonicExpiryHelpers(t *testing.T) {
+	now := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC).UnixMilli()
+	d10 := 10 * dayMillis
+	d30 := 30 * dayMillis
+	d60 := 60 * dayMillis
+
+	if got := mergeAbsoluteExpiry(false, 0, now+d30); got != now+d30 {
+		t.Fatalf("new finite: got %d want %d", got, now+d30)
+	}
+	if got := mergeAbsoluteExpiry(false, 0, 0); got != 0 {
+		t.Fatalf("new permanent: got %d want 0", got)
+	}
+	if got := mergeAbsoluteExpiry(true, 0, now+d30); got != 0 {
+		t.Fatalf("permanent + finite must preserve permanent: got %d want 0", got)
+	}
+	if got := mergeAbsoluteExpiry(true, now+d30, 0); got != 0 {
+		t.Fatalf("finite + permanent must upgrade to permanent: got %d want 0", got)
+	}
+	if got := mergeAbsoluteExpiry(true, now+d30, now+d10); got != now+d30 {
+		t.Fatalf("finite + shorter finite must never shorten: got %d want %d", got, now+d30)
+	}
+	if got := mergeAbsoluteExpiry(true, now+d10, now+d30); got != now+d30 {
+		t.Fatalf("finite + longer finite must extend: got %d want %d", got, now+d30)
+	}
+
+	if got := computeDurationExpiry(false, 0, now, 30); got != now+d30 {
+		t.Fatalf("new + 30d: got %d want %d", got, now+d30)
+	}
+	if got := computeDurationExpiry(true, now+d30, now, 30); got != now+d60 {
+		t.Fatalf("30d + 30d must yield 60d: got %d want %d", got, now+d60)
+	}
+	if got := computeDurationExpiry(true, now-d10, now, 30); got != now+d30 {
+		t.Fatalf("expired + 30d must yield now+30d: got %d want %d", got, now+d30)
+	}
+	if got := computeDurationExpiry(true, 0, now, 30); got != 0 {
+		t.Fatalf("permanent + 30d must stay permanent: got %d want 0", got)
+	}
+	if got := computeDurationExpiry(true, now+d30, now, 0); got != 0 {
+		t.Fatalf("finite + 0d (permanent) must upgrade to permanent: got %d want 0", got)
+	}
+}
+
+func TestGrantServiceInputValidationWithoutDB(t *testing.T) {
+	s, err := New(nil, nil, nil)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	ctx := context.Background()
+
+	cats, err := s.BatchCatalogItems(ctx, []string{"", "   "})
+	if err != nil || len(cats) != 0 {
+		t.Fatalf("empty BatchCatalogItems: cats=%+v err=%v", cats, err)
+	}
+	res, err := s.GrantItems(ctx, api.GrantItemsInput{AccountID: "acct-1", ItemIDs: nil})
+	if err != nil || len(res) != 0 {
+		t.Fatalf("empty GrantItems: res=%+v err=%v", res, err)
+	}
+	if _, err := s.GrantItems(ctx, api.GrantItemsInput{AccountID: " ", ItemIDs: []string{"x"}}); !errors.Is(err, api.ErrInvalidInput) {
+		t.Fatalf("expected ErrInvalidInput for blank accountID, got %v", err)
+	}
+	if _, err := s.GrantItems(ctx, api.GrantItemsInput{AccountID: "acct-1", ItemIDs: []string{"x"}, DurationDays: -1}); !errors.Is(err, api.ErrInvalidInput) {
+		t.Fatalf("expected ErrInvalidInput for negative DurationDays, got %v", err)
+	}
+	if _, err := s.GrantItems(ctx, api.GrantItemsInput{AccountID: "acct-1", ItemIDs: []string{"x", "  "}}); !errors.Is(err, api.ErrInvalidInput) {
+		t.Fatalf("expected ErrInvalidInput for blank itemID in batch, got %v", err)
+	}
+	revoked, err := s.RevokeItems(ctx, "acct-1", []string{"", "  "})
+	if err != nil || revoked != 0 {
+		t.Fatalf("empty RevokeItems: revoked=%d err=%v", revoked, err)
+	}
+}
+
+func TestDecorationsStoreMonotonicGrantAndGrantService(t *testing.T) {
+	ctx := t.Context()
+	ds := datastoretest.NewStore(t, "domains.decorations", Schema())
+
+	t0 := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	clk := &fakeClock{now: t0}
+	ns := newFakeNamespace()
+	factory := &fakeCacheFactory{ns: ns}
+	s, err := New(ds, factory, clk)
+	if err != nil {
+		t.Fatalf("New store: %v", err)
+	}
+
+	// Seed active, inactive, and free catalog items.
+	for _, item := range []api.UpsertCatalogInput{
+		{ItemID: "frame-gold", Slot: api.SlotAvatarFrame, Name: "Gold Frame", AssetKey: "decorations/frame-gold.png", Active: true},
+		{ItemID: "bg-star", Slot: api.SlotSpaceBg, Name: "Starry Sky", AssetKey: "decorations/bg-star.png", Active: true},
+		{ItemID: "bubble-sakura", Slot: api.SlotCommentBubble, Name: "Sakura Bubble", AssetKey: "decorations/bubble.png", Active: true},
+		{ItemID: "color-pink", Slot: api.SlotNicknameColor, Name: "Sakura Pink", ColorHex: "#FF66AA", FreeForAll: true, Active: true},
+		{ItemID: "frame-retired", Slot: api.SlotAvatarFrame, Name: "Retired Frame", AssetKey: "decorations/retired.png", Active: false},
+	} {
+		if _, err := s.UpsertCatalog(ctx, item); err != nil {
+			t.Fatalf("upsert %s: %v", item.ItemID, err)
+		}
+	}
+
+	// 1. BatchCatalogItems returns both active and inactive items, omits unknown IDs.
+	summaries, err := s.BatchCatalogItems(ctx, []string{" frame-gold ", "frame-retired", "color-pink", "frame-gold", "missing-id", ""})
+	if err != nil {
+		t.Fatalf("BatchCatalogItems: %v", err)
+	}
+	if len(summaries) != 3 {
+		t.Fatalf("expected 3 summaries, got %d: %+v", len(summaries), summaries)
+	}
+	if got := summaries["frame-gold"]; got.Slot != api.SlotAvatarFrame || got.Name != "Gold Frame" || got.AssetKey != "decorations/frame-gold.png" || !got.Active || got.FreeForAll {
+		t.Fatalf("unexpected frame-gold summary: %+v", got)
+	}
+	if got := summaries["frame-retired"]; got.ItemID != "frame-retired" || got.Active {
+		t.Fatalf("expected inactive frame-retired summary, got %+v", got)
+	}
+	if got := summaries["color-pink"]; got.ColorHex != "#FF66AA" || !got.FreeForAll || !got.Active {
+		t.Fatalf("unexpected color-pink summary: %+v", got)
+	}
+
+	// 2. Store.Grant enforces monotonic expiry extension and invalidates L1 cache.
+	t0Millis := t0.UnixMilli()
+	exp30 := t0Millis + 30*dayMillis
+	exp10 := t0Millis + 10*dayMillis
+	exp45 := t0Millis + 45*dayMillis
+
+	g1, err := s.Grant(ctx, api.GrantDecorationInput{AccountID: "acct-1", ItemID: "frame-gold", ExpiresAt: exp30, Source: "promo"})
+	if err != nil || g1.ExpiresAt != exp30 {
+		t.Fatalf("initial Grant: got=%+v err=%v", g1, err)
+	}
+	if _, err := s.Equip(ctx, "acct-1", api.EquipInput{AvatarFrameItemID: "frame-gold"}); err != nil {
+		t.Fatalf("equip frame-gold: %v", err)
+	}
+	if _, err := s.BatchEquippedByAccountIDs(ctx, []string{"acct-1"}); err != nil {
+		t.Fatalf("warm cache: %v", err)
+	}
+	if _, cached := ns.entries["acct-1"]; !cached {
+		t.Fatalf("expected acct-1 cached before monotonic grant")
+	}
+
+	// Shorter expiry must NOT shorten existing grant; L1 cache must still invalidate.
+	gShort, err := s.Grant(ctx, api.GrantDecorationInput{AccountID: "acct-1", ItemID: "frame-gold", ExpiresAt: exp10, Source: "promo-short"})
+	if err != nil || gShort.ExpiresAt != exp30 {
+		t.Fatalf("shorter Grant must preserve %d, got=%+v err=%v", exp30, gShort, err)
+	}
+	if _, cached := ns.entries["acct-1"]; cached {
+		t.Fatalf("expected Grant to invalidate decorations-equipped L1 cache")
+	}
+
+	// Longer expiry extends.
+	gLong, err := s.Grant(ctx, api.GrantDecorationInput{AccountID: "acct-1", ItemID: "frame-gold", ExpiresAt: exp45, Source: "promo-long"})
+	if err != nil || gLong.ExpiresAt != exp45 {
+		t.Fatalf("longer Grant must extend to %d, got=%+v err=%v", exp45, gLong, err)
+	}
+
+	// Permanent grant (0) upgrades finite grant to permanent.
+	gPerm, err := s.Grant(ctx, api.GrantDecorationInput{AccountID: "acct-1", ItemID: "frame-gold", ExpiresAt: 0, Source: "vip"})
+	if err != nil || gPerm.ExpiresAt != 0 {
+		t.Fatalf("permanent Grant must upgrade to 0, got=%+v err=%v", gPerm, err)
+	}
+
+	// Finite grant on permanent item MUST preserve permanent (0).
+	gAfterPerm, err := s.Grant(ctx, api.GrantDecorationInput{AccountID: "acct-1", ItemID: "frame-gold", ExpiresAt: t0Millis + 90*dayMillis, Source: "promo-after-perm"})
+	if err != nil || gAfterPerm.ExpiresAt != 0 {
+		t.Fatalf("finite Grant after permanent must stay 0, got=%+v err=%v", gAfterPerm, err)
+	}
+
+	// 3. GrantItems validates every itemID exists & is active BEFORE writing any item.
+	if _, err := s.GrantItems(ctx, api.GrantItemsInput{
+		AccountID:    "acct-1",
+		ItemIDs:      []string{"bg-star", "missing-item"},
+		DurationDays: 30,
+		Source:       "shop",
+		Now:          t0Millis,
+	}); !errors.Is(err, api.ErrItemNotFound) {
+		t.Fatalf("expected ErrItemNotFound for missing item in batch, got %v", err)
+	}
+	if _, err := s.GrantItems(ctx, api.GrantItemsInput{
+		AccountID:    "acct-1",
+		ItemIDs:      []string{"bg-star", "frame-retired"},
+		DurationDays: 30,
+		Source:       "shop",
+		Now:          t0Millis,
+	}); !errors.Is(err, api.ErrItemNotFound) {
+		t.Fatalf("expected ErrItemNotFound for inactive item in batch, got %v", err)
+	}
+	// Verify bg-star was NOT granted when batch validation failed.
+	backpackCheck, _, err := s.GetMyDecorations(ctx, "acct-1")
+	if err != nil {
+		t.Fatalf("GetMyDecorations: %v", err)
+	}
+	for _, b := range backpackCheck {
+		if b.ItemID == "bg-star" {
+			t.Fatalf("bg-star must not have been granted when batch validation failed")
+		}
+	}
+
+	// 4. GrantItems monotonic duration semantics: 30d + 30d -> 60d.
+	r1, err := s.GrantItems(ctx, api.GrantItemsInput{
+		AccountID:    "acct-1",
+		ItemIDs:      []string{"bg-star", "bubble-sakura"},
+		DurationDays: 30,
+		Source:       "shop",
+		Now:          t0Millis,
+	})
+	if err != nil || len(r1) != 2 {
+		t.Fatalf("GrantItems first 30d: res=%+v err=%v", r1, err)
+	}
+	if r1[0].ItemID != "bg-star" || r1[0].Slot != api.SlotSpaceBg || r1[0].ExpiresAt != t0Millis+30*dayMillis || r1[0].GrantedAt != t0Millis {
+		t.Fatalf("unexpected r1[0]: %+v", r1[0])
+	}
+	if r1[1].ItemID != "bubble-sakura" || r1[1].Slot != api.SlotCommentBubble || r1[1].ExpiresAt != t0Millis+30*dayMillis {
+		t.Fatalf("unexpected r1[1]: %+v", r1[1])
+	}
+
+	// Warm cache before second GrantItems call to verify invalidation.
+	if _, err := s.BatchEquippedByAccountIDs(ctx, []string{"acct-1"}); err != nil {
+		t.Fatalf("warm cache: %v", err)
+	}
+	r2, err := s.GrantItems(ctx, api.GrantItemsInput{
+		AccountID:    "acct-1",
+		ItemIDs:      []string{"bg-star", "bubble-sakura"},
+		DurationDays: 30,
+		Source:       "shop",
+		Now:          t0Millis,
+	})
+	if err != nil || len(r2) != 2 {
+		t.Fatalf("GrantItems second 30d: res=%+v err=%v", r2, err)
+	}
+	if r2[0].ExpiresAt != t0Millis+60*dayMillis || r2[1].ExpiresAt != t0Millis+60*dayMillis {
+		t.Fatalf("expected 30d + 30d -> 60d (%d), got %+v", t0Millis+60*dayMillis, r2)
+	}
+	if _, cached := ns.entries["acct-1"]; cached {
+		t.Fatalf("expected GrantItems to invalidate decorations-equipped L1 cache")
+	}
+
+	// 5. Expired + 30d -> now + 30d (not old expired timestamp + 30d).
+	tExpiredNow := t0Millis + 90*dayMillis
+	clk.Advance(90 * 24 * time.Hour)
+	rExpired, err := s.GrantItems(ctx, api.GrantItemsInput{
+		AccountID:    "acct-1",
+		ItemIDs:      []string{"bg-star"},
+		DurationDays: 30,
+		Source:       "shop-renew",
+		Now:          tExpiredNow,
+	})
+	if err != nil || len(rExpired) != 1 || rExpired[0].ExpiresAt != tExpiredNow+30*dayMillis {
+		t.Fatalf("expected expired + 30d -> now+30d (%d), got %+v err=%v", tExpiredNow+30*dayMillis, rExpired, err)
+	}
+
+	// 6. Permanent + 30d -> stays permanent (and finite -> permanent upgrades cleanly).
+	rUpgradePerm, err := s.GrantItems(ctx, api.GrantItemsInput{
+		AccountID:    "acct-1",
+		ItemIDs:      []string{"bubble-sakura"},
+		DurationDays: 0,
+		Source:       "membership-lifetime",
+		Now:          tExpiredNow,
+	})
+	if err != nil || len(rUpgradePerm) != 1 || rUpgradePerm[0].ExpiresAt != 0 {
+		t.Fatalf("expected DurationDays=0 to upgrade to permanent, got %+v err=%v", rUpgradePerm, err)
+	}
+	rStayPerm, err := s.GrantItems(ctx, api.GrantItemsInput{
+		AccountID:    "acct-1",
+		ItemIDs:      []string{"bubble-sakura"},
+		DurationDays: 30,
+		Source:       "shop-30d",
+		Now:          tExpiredNow,
+	})
+	if err != nil || len(rStayPerm) != 1 || rStayPerm[0].ExpiresAt != 0 {
+		t.Fatalf("expected permanent + 30d to stay permanent (0), got %+v err=%v", rStayPerm, err)
+	}
+
+	// 7. Concurrent GrantItems (+30d and +30d) accumulate monotonically to +60d without lost updates.
+	var wg sync.WaitGroup
+	errs := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, callErr := s.GrantItems(ctx, api.GrantItemsInput{
+				AccountID:    "acct-conc",
+				ItemIDs:      []string{"frame-gold"},
+				DurationDays: 30,
+				Source:       "concurrent-shop",
+				Now:          tExpiredNow,
+			})
+			errs <- callErr
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for callErr := range errs {
+		if callErr != nil {
+			t.Fatalf("concurrent GrantItems error: %v", callErr)
+		}
+	}
+	concBackpack, _, err := s.GetMyDecorations(ctx, "acct-conc")
+	if err != nil || len(concBackpack) != 1 || concBackpack[0].ExpiresAt != tExpiredNow+60*dayMillis {
+		t.Fatalf("expected concurrent 30d+30d -> 60d (%d), got %+v err=%v", tExpiredNow+60*dayMillis, concBackpack, err)
+	}
+
+	// 8. RevokeItems removes owned grants, unequips matching slots, preserves others, and invalidates L1 cache.
+	if _, err := s.Equip(ctx, "acct-1", api.EquipInput{
+		AvatarFrameItemID:   "frame-gold",
+		SpaceBgItemID:       "bg-star",
+		CommentBubbleItemID: "bubble-sakura",
+		NicknameColorItemID: "color-pink",
+	}); err != nil {
+		t.Fatalf("equip before RevokeItems: %v", err)
+	}
+	if _, err := s.BatchEquippedByAccountIDs(ctx, []string{"acct-1"}); err != nil {
+		t.Fatalf("warm cache before RevokeItems: %v", err)
+	}
+	if _, cached := ns.entries["acct-1"]; !cached {
+		t.Fatalf("expected acct-1 cached before RevokeItems")
+	}
+
+	revokedCount, err := s.RevokeItems(ctx, "acct-1", []string{"bg-star", "bubble-sakura", "not-owned-item"})
+	if err != nil || revokedCount != 2 {
+		t.Fatalf("expected RevokeItems to delete 2 grants, got %d err=%v", revokedCount, err)
+	}
+	if _, cached := ns.entries["acct-1"]; cached {
+		t.Fatalf("expected RevokeItems to invalidate decorations-equipped L1 cache")
+	}
+	backpackAfter, eqAfter, err := s.GetMyDecorations(ctx, "acct-1")
+	if err != nil {
+		t.Fatalf("GetMyDecorations after RevokeItems: %v", err)
+	}
+	if len(backpackAfter) != 1 || backpackAfter[0].ItemID != "frame-gold" {
+		t.Fatalf("expected only frame-gold left in backpack, got %+v", backpackAfter)
+	}
+	if eqAfter.AvatarFrameItemID != "frame-gold" || eqAfter.NicknameColorItemID != "color-pink" || eqAfter.SpaceBgItemID != "" || eqAfter.CommentBubbleItemID != "" {
+		t.Fatalf("unexpected equipped state after RevokeItems: %+v", eqAfter)
+	}
+	batchAfter, err := s.BatchEquippedByAccountIDs(ctx, []string{"acct-1"})
+	if err != nil {
+		t.Fatalf("BatchEquippedByAccountIDs after RevokeItems: %v", err)
+	}
+	if got := batchAfter["acct-1"]; got.AvatarFrame != "decorations/frame-gold.png" || got.NicknameColor != "#FF66AA" || got.SpaceBg != "" || got.CommentBubble != "" {
+		t.Fatalf("unexpected equipped projection after RevokeItems: %+v", got)
 	}
 }

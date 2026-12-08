@@ -23,6 +23,14 @@ func ownsSDK(pkg, dep string) bool {
 	owner := leaf(pkg)
 	private := under(pkg, owner+"/internal")
 	switch {
+	case under(dep, "go.mongodb.org/mongo-driver"):
+		return private && owner == "extensions/integrations/datastore_mongo"
+	case under(dep, "modernc.org/sqlite"):
+		return private && (owner == "extensions/integrations/datastore_sqlite" || owner == "extensions/system/controlconfig")
+	case under(dep, "github.com/jackc/pgx"):
+		return private && (owner == "extensions/integrations/datastore_postgres" || owner == "extensions/system/controlconfig")
+	case dep == "database/sql":
+		return private && (owner == "extensions/integrations/datastore_sqlite" || owner == "extensions/integrations/datastore_postgres" || owner == "extensions/system/controlconfig")
 	case under(dep, "net/smtp"), under(dep, "github.com/wneessen/go-mail"):
 		return private && owner == "extensions/integrations/maildelivery"
 	case under(dep, "github.com/aws/aws-sdk-go"), under(dep, "github.com/aws/aws-sdk-go-v2"):
@@ -34,7 +42,7 @@ func ownsSDK(pkg, dep string) bool {
 	case under(dep, "github.com/redis/go-redis"), under(dep, "github.com/gomodule/redigo"), under(dep, "github.com/rueian/rueidis"), under(dep, "github.com/nats-io"):
 		return private && strings.HasPrefix(owner, "extensions/integrations/")
 	}
-	return storageImplementation(product + "/" + pkg)
+	return false
 }
 
 func layoutViolations(file string, src []byte) []string {
@@ -63,9 +71,13 @@ func layoutViolations(file string, src []byte) []string {
 			return true
 		})
 	}
+	owner := leaf(dir)
 	for _, part := range strings.Split(dir, "/") {
 		if part == "internal" {
 			break
+		}
+		if isPluggableStorageDriverLeaf(owner) && part == path.Base(owner) {
+			continue
 		}
 		if supplier(part) != "" {
 			problems = append(problems, "vendor directory: "+part)
@@ -182,7 +194,13 @@ func TestCapabilityBoundaryExamples(t *testing.T) {
 	}{
 		{"extensions/domains/video/comments/internal/httpapi", "database/sql", false},
 		{"extensions/domains/video/comments/internal/httpapi", "database/sql/driver", true},
-		{"extensions/domains/video/comments/internal/store", "go.mongodb.org/mongo-driver/v2/bson", true},
+		{"extensions/domains/video/comments/internal/store", "go.mongodb.org/mongo-driver/v2/bson", false},
+		{"extensions/domains/video/comments/internal/store", "modernc.org/sqlite", false},
+		{"extensions/domains/video/comments/internal/store", "github.com/jackc/pgx/v5", false},
+		{"extensions/integrations/datastore_mongo/internal/driver", "go.mongodb.org/mongo-driver/v2/bson", true},
+		{"extensions/integrations/datastore_sqlite/internal/driver", "modernc.org/sqlite", true},
+		{"extensions/integrations/datastore_sqlite/internal/driver", "go.mongodb.org/mongo-driver/v2/mongo", false},
+		{"extensions/integrations/datastore_postgres/internal/driver", "github.com/jackc/pgx/v5", true},
 		{"extensions/integrations/maildelivery/internal/client", "go.mongodb.org/mongo-driver/v2/bson", false},
 		{"extensions/domains/video/comments/internal/store", "net/smtp", false},
 		{"extensions/integrations/maildelivery/internal/client", "net/smtp", true},
@@ -193,7 +211,8 @@ func TestCapabilityBoundaryExamples(t *testing.T) {
 		{"extensions/integrations/realtimebus/internal/client", "github.com/nats-io/nats.go", true},
 		{"extensions/integrations/objectstorage/internal/s3driver", "github.com/aws/aws-sdk-go-v2/service/s3", true},
 		{"extensions/domains/library/assets/internal/store", "github.com/aws/aws-sdk-go-v2/service/s3", false},
-		{"extensions/system/jobs/internal/store", "go.mongodb.org/mongo-driver/v2/bson", true},
+		{"extensions/system/jobs/internal/store", "go.mongodb.org/mongo-driver/v2/bson", false},
+		{"extensions/system/datastore/internal/coord", "go.mongodb.org/mongo-driver/v2/mongo", false},
 		{"extensions/domains/video/videos/internal/viewcount", "container/list", false},
 		{"extensions/domains/video/videos/internal/store", "container/ring", false},
 		{"extensions/domains/video/videos/internal/store", "golang.org/x/sync/singleflight", false},
@@ -210,10 +229,10 @@ func TestCapabilityBoundaryExamples(t *testing.T) {
 		{"extensions/domains/video/comments", "Bind", "Connection", true},
 		{"extensions/domains/video/comments", "Bind", "Database", false},
 		{"extensions/platform/audit/internal/service", "Write", "Database", false},
-		{"extensions/domains/video/comments/internal/store", "Find", "Database", true},
+		{"extensions/domains/video/comments/internal/store", "Find", "Database", false},
+		{"extensions/integrations/datastore_mongo/internal/driver", "Find", "Database", true},
 		{"extensions/domains/video/comments/internal/store", "Find", "New", false},
-		{"extensions/system/docstore", "RegisterPool", "New", true},
-		{"extensions/system/sqlstore", "RegisterPool", "NewScoped", true},
+		{"extensions/system/datastore", "Register", "New", true},
 	} {
 		if allowedConnectionUse(product+"/"+tc.pkg, tc.symbol, tc.operation) != tc.ok {
 			t.Errorf("%s.%s access to %s", tc.pkg, tc.symbol, tc.operation)
@@ -332,7 +351,9 @@ func TestPureCapabilityClosures(t *testing.T) {
 				}
 				sub := strings.TrimPrefix(local, owner+"/")
 				if strings.HasPrefix(owner, "extensions/domains/") {
-					if local == owner || storageImplementation(cleanPath) || !under(sub, "api") && !under(sub, "internal") {
+					// All domain packages — including internal/store and internal/maintenance —
+					// must remain 100% engine-agnostic with zero database or middleware SDKs.
+					if local == owner || !under(sub, "api") && !under(sub, "internal") {
 						continue
 					}
 				} else if !strings.HasPrefix(owner, "extensions/platform/") {

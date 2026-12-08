@@ -13,6 +13,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/heatmap"
@@ -27,17 +28,19 @@ type shortsCursor struct {
 // ExtendedHandlers owns the Wave 3A & Wave 4 routes (draft submit, scheduling,
 // password unlock, shorts/stories feeds, multi-creator collaborations, and part chapters).
 type ExtendedHandlers struct {
-	Store     api.Store
-	Profiles  ProfileCards
-	Accounts  AccountDirectory
-	Privacy   InteractionPrivacyReader
-	Blocking  ContentPolicy
-	Relations BlockRelations
-	Following Following
-	Guard     Guard
-	Responder transport.Responder
-	Admission admission.Policy
-	Clock     clock.Source
+	Store        api.Store
+	Profiles     ProfileCards
+	Accounts     AccountDirectory
+	Privacy      InteractionPrivacyReader
+	Blocking     ContentPolicy
+	Relations    BlockRelations
+	Following    Following
+	Entitlements entitlement.Evaluator
+	Disclosures  DisclosureReader
+	Guard        Guard
+	Responder    transport.Responder
+	Admission    admission.Policy
+	Clock        clock.Source
 }
 
 func (h ExtendedHandlers) Register(routes transport.Routes) error {
@@ -281,7 +284,7 @@ func (h ExtendedHandlers) listShorts(w http.ResponseWriter, r *http.Request, vie
 		nextCursor, _ = transport.EncodeCursor(shortsCursor{UploadedAt: last.UploadedAt, VideoID: last.VideoID})
 	}
 	filtered := filterVideosText(rows, textMatch)
-	out := hydrateVideoList(r.Context(), filtered, h.Profiles)
+	out := hydrateVideoList(r.Context(), filtered, h.Profiles, h.Disclosures)
 	h.Responder.OK(w, r, out, &transport.Meta{Page: &transport.PageMeta{
 		PageSize: cp.Limit, NextCursor: nextCursor, HasMore: hasMore,
 	}})
@@ -310,7 +313,7 @@ func (h ExtendedHandlers) listStories(w http.ResponseWriter, r *http.Request, vi
 		h.writeErr(w, r, http.StatusServiceUnavailable, "videos.service_unavailable")
 		return
 	}
-	out := hydrateVideoList(r.Context(), filterVideosText(rows, textMatch), h.Profiles)
+	out := hydrateVideoList(r.Context(), filterVideosText(rows, textMatch), h.Profiles, h.Disclosures)
 	h.Responder.OK(w, r, out, &transport.Meta{Page: &transport.PageMeta{
 		Page: pg.Page, PageSize: pg.PageSize, Total: total, HasMore: int64(pg.Page*pg.PageSize) < total,
 	}})
@@ -355,7 +358,7 @@ func (h ExtendedHandlers) listUserStories(w http.ResponseWriter, r *http.Request
 		h.writeErr(w, r, http.StatusServiceUnavailable, "videos.service_unavailable")
 		return
 	}
-	out := hydrateVideoList(r.Context(), rows, h.Profiles)
+	out := hydrateVideoList(r.Context(), rows, h.Profiles, h.Disclosures)
 	h.Responder.OK(w, r, out, &transport.Meta{Page: &transport.PageMeta{
 		Page: pg.Page, PageSize: pg.PageSize, Total: total, HasMore: int64(pg.Page*pg.PageSize) < total,
 	}})
@@ -373,7 +376,7 @@ func (h ExtendedHandlers) listMyArchivedStories(w http.ResponseWriter, r *http.R
 		h.writeErr(w, r, http.StatusServiceUnavailable, "videos.service_unavailable")
 		return
 	}
-	out := hydrateVideoList(r.Context(), rows, h.Profiles)
+	out := hydrateVideoList(r.Context(), rows, h.Profiles, h.Disclosures)
 	h.Responder.OK(w, r, out, &transport.Meta{Page: &transport.PageMeta{
 		Page: pg.Page, PageSize: pg.PageSize, Total: total, HasMore: int64(pg.Page*pg.PageSize) < total,
 	}})
@@ -457,7 +460,7 @@ func (h ExtendedHandlers) inviteCollaborator(w http.ResponseWriter, r *http.Requ
 	})
 	switch {
 	case err == nil:
-		h.Responder.Created(w, r, hydrateVideoList(r.Context(), []api.Video{updated}, h.Profiles)[0])
+		h.Responder.Created(w, r, hydrateVideoList(r.Context(), []api.Video{updated}, h.Profiles, h.Disclosures)[0])
 	case errors.Is(err, api.ErrNotFound):
 		h.writeErr(w, r, http.StatusNotFound, "videos.not_found")
 	case errors.Is(err, api.ErrForbidden):
@@ -527,7 +530,7 @@ func (h ExtendedHandlers) listMyCollaborations(w http.ResponseWriter, r *http.Re
 	for _, e := range entries {
 		videos = append(videos, e.Video)
 	}
-	hydrated := hydrateVideoList(r.Context(), videos, h.Profiles)
+	hydrated := hydrateVideoList(r.Context(), videos, h.Profiles, h.Disclosures)
 	out := make([]CollaborationItemData, 0, len(entries))
 	for i, e := range entries {
 		out = append(out, CollaborationItemData{
@@ -564,7 +567,7 @@ func (h ExtendedHandlers) respondCollaboration(accept bool) func(http.ResponseWr
 		updated, err := h.Store.RespondCollaboration(r.Context(), vidUUID, p.AccountID, p.UID, accept, clock.Now(h.Clock).UnixMilli())
 		switch {
 		case err == nil:
-			h.Responder.OK(w, r, hydrateVideoList(r.Context(), []api.Video{updated}, h.Profiles)[0])
+			h.Responder.OK(w, r, hydrateVideoList(r.Context(), []api.Video{updated}, h.Profiles, h.Disclosures)[0])
 		case errors.Is(err, api.ErrNotFound):
 			h.writeErr(w, r, http.StatusNotFound, "videos.not_found")
 		case errors.Is(err, api.ErrCollaboratorNotFound):
@@ -599,7 +602,7 @@ func (h ExtendedHandlers) getPartChapters(w http.ResponseWriter, r *http.Request
 		h.writeErr(w, r, http.StatusServiceUnavailable, "videos.service_unavailable")
 		return
 	}
-	if !checkViewerVideoAccess(w, r, v, viewer, h.Store, h.Following, h.Guard, h.Responder, h.Clock) {
+	if !checkViewerVideoAccess(w, r, v, viewer, h.Store, h.Following, h.Entitlements, h.Guard, h.Responder, h.Clock) {
 		return
 	}
 	for _, part := range v.Parts {
@@ -698,13 +701,14 @@ func (h ExtendedHandlers) putPartChapters(w http.ResponseWriter, r *http.Request
 
 // HeatmapHandlers serves the audience replay/seek heatmap routes owned by domains.videos.heatmap.
 type HeatmapHandlers struct {
-	Store     api.Store
-	Buffer    api.HeatmapService
-	Following Following
-	Guard     Guard
-	Responder transport.Responder
-	Admission admission.Policy
-	Clock     clock.Source
+	Store        api.Store
+	Buffer       api.HeatmapService
+	Following    Following
+	Entitlements entitlement.Evaluator
+	Guard        Guard
+	Responder    transport.Responder
+	Admission    admission.Policy
+	Clock        clock.Source
 }
 
 func (h HeatmapHandlers) Register(routes transport.Routes) error {
@@ -781,7 +785,7 @@ func (h HeatmapHandlers) recordHeatmapEvents(w http.ResponseWriter, r *http.Requ
 		h.writeErr(w, r, http.StatusServiceUnavailable, "videos.service_unavailable")
 		return
 	}
-	if !checkViewerVideoAccess(w, r, v, viewer, h.Store, h.Following, h.Guard, h.Responder, h.Clock) {
+	if !checkViewerVideoAccess(w, r, v, viewer, h.Store, h.Following, h.Entitlements, h.Guard, h.Responder, h.Clock) {
 		return
 	}
 	if !hasPart(v, partID) {
@@ -816,7 +820,7 @@ func (h HeatmapHandlers) getHeatmap(w http.ResponseWriter, r *http.Request, view
 		h.writeErr(w, r, http.StatusServiceUnavailable, "videos.service_unavailable")
 		return
 	}
-	if !checkViewerVideoAccess(w, r, v, viewer, h.Store, h.Following, h.Guard, h.Responder, h.Clock) {
+	if !checkViewerVideoAccess(w, r, v, viewer, h.Store, h.Following, h.Entitlements, h.Guard, h.Responder, h.Clock) {
 		return
 	}
 	if !hasPart(v, partID) {

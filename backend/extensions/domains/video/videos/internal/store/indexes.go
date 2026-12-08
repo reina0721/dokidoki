@@ -4,91 +4,183 @@ import (
 	"context"
 	"errors"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
-type Indexes interface {
-	EnsureUniqueFields(context.Context, *mongo.Collection, ...string) error
-}
-
-// EnsureIndexes installs unique videoUuid indexes, a Mongo partial unique index on
-// positive videoId ({videoId: {$gt: 0}}), read indexes for feeds/scheduling/stories/collaborators,
-// and the unique (videoUuid, partId) index on video-heatmaps.
-func EnsureIndexes(ctx context.Context, db *mongo.Database, indexes Indexes) error {
-	var highest int64
-	for _, name := range []string{"videos", "removed-videos"} {
-		col := db.Collection(name)
-		if err := indexes.EnsureUniqueFields(ctx, col, "videoUuid"); err != nil {
-			return err
-		}
-		_, err := col.Indexes().CreateOne(ctx, mongo.IndexModel{
-			Keys: bson.D{{Key: "videoId", Value: 1}},
-			Options: options.Index().
-				SetName("videoId_partial_unique").
-				SetUnique(true).
-				SetPartialFilterExpression(bson.M{"videoId": bson.M{"$gt": 0}}),
-		})
-		if err != nil {
-			return err
-		}
-		var last struct {
-			ID int64 `bson:"videoId"`
-		}
-		err = col.FindOne(ctx, bson.M{"videoId": bson.M{"$gt": 0}}, options.FindOne().SetSort(bson.D{{Key: "videoId", Value: -1}}).SetProjection(bson.M{"videoId": 1})).Decode(&last)
-		if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
-			return err
-		}
-		if last.ID > highest {
-			highest = last.ID
-		}
-	}
-	_, err := db.Collection("sequence-values").UpdateOne(ctx, bson.M{"_id": "video"}, bson.M{"$max": bson.M{"sequenceValue": highest}}, options.UpdateOne().SetUpsert(true))
-	if err != nil {
-		return err
-	}
-	// Unique (videoUuid, partId) index for audience replay/seek heatmaps.
-	if _, err := db.Collection("video-heatmaps").Indexes().CreateOne(ctx, mongo.IndexModel{
-		Keys:    bson.D{{Key: "videoUuid", Value: 1}, {Key: "partId", Value: 1}},
-		Options: options.Index().SetName("videoUuid_partId_unique").SetUnique(true),
-	}); err != nil {
-		return err
-	}
-	// Compound index serving partition & subPartition filtering on GET /api/v1/videos.
-	if _, err := db.Collection("videos").Indexes().CreateOne(ctx, mongo.IndexModel{
-		Keys: bson.D{
-			{Key: "status", Value: 1},
-			{Key: "visibility", Value: 1},
-			{Key: "partition", Value: 1},
-			{Key: "subPartition", Value: 1},
-			{Key: "uploadDate", Value: -1},
+// Schema declares all collections, indexes, and sequence seed logic owned by the videos domain.
+func Schema() datastore.SchemaSpec {
+	return datastore.SchemaSpec{
+		ID:       "video-management",
+		Order:    50,
+		Suborder: 0,
+		Collections: []datastore.CollectionSpec{
+			{
+				Name: "videos",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "videoUuid_1",
+						Keys:   []datastore.IndexKey{datastore.AscKey("videoUuid")},
+						Unique: true,
+					},
+					{
+						Name:          "videoId_partial_unique",
+						Keys:          []datastore.IndexKey{datastore.AscKey("videoId")},
+						Unique:        true,
+						PartialFilter: datastore.Gt("videoId", int64(0)),
+					},
+					{
+						Name: "videos_status_visibility_partition_sub_upload",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("status"),
+							datastore.AscKey("visibility"),
+							datastore.AscKey("partition"),
+							datastore.AscKey("subPartition"),
+							datastore.DescKey("uploadDate"),
+						},
+					},
+					{
+						Name: "pendingReview_1_uploadDate_1_videoId_1",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("pendingReview"),
+							datastore.AscKey("uploadDate"),
+							datastore.AscKey("videoId"),
+						},
+					},
+					{
+						Name: "uploaderUUID_1_pendingReview_1_uploadDate_1_videoId_1",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("uploaderUUID"),
+							datastore.AscKey("pendingReview"),
+							datastore.AscKey("uploadDate"),
+							datastore.AscKey("videoId"),
+						},
+					},
+					{
+						Name: "pendingReview_1_watchedCount_1_videoId_1",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("pendingReview"),
+							datastore.AscKey("watchedCount"),
+							datastore.AscKey("videoId"),
+						},
+					},
+					{
+						Name: "pendingReview_1_editDateTime_1_videoUuid_1",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("pendingReview"),
+							datastore.AscKey("editDateTime"),
+							datastore.AscKey("videoUuid"),
+						},
+					},
+					{
+						Name: "pendingReview_1_tagIds_1_uploadDate_1",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("pendingReview"),
+							datastore.AscKey("tagIds"),
+							datastore.AscKey("uploadDate"),
+						},
+					},
+					{
+						Name: "status_1_scheduledPublishAt_1",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("status"),
+							datastore.AscKey("scheduledPublishAt"),
+						},
+					},
+					{
+						Name: "format_1_expiresAt_1",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("format"),
+							datastore.AscKey("expiresAt"),
+						},
+					},
+					{
+						Name: "format_1_status_1_visibility_1_uploadDate_1_videoId_1",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("format"),
+							datastore.AscKey("status"),
+							datastore.AscKey("visibility"),
+							datastore.AscKey("uploadDate"),
+							datastore.AscKey("videoId"),
+						},
+					},
+					{
+						Name: "acceptedParticipantUids_1_status_1_uploadDate_1_videoId_1",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("acceptedParticipantUids"),
+							datastore.AscKey("status"),
+							datastore.AscKey("uploadDate"),
+							datastore.AscKey("videoId"),
+						},
+					},
+					{
+						Name: "acceptedParticipantAccountIds_1_status_1_uploadDate_1_videoId_1",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("acceptedParticipantAccountIds"),
+							datastore.AscKey("status"),
+							datastore.AscKey("uploadDate"),
+							datastore.AscKey("videoId"),
+						},
+					},
+					{
+						Name: "collaborators.accountId_1_editDateTime_1",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("collaborators.accountId"),
+							datastore.AscKey("editDateTime"),
+						},
+					},
+				},
+			},
+			{
+				Name: "removed-videos",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "videoUuid_1",
+						Keys:   []datastore.IndexKey{datastore.AscKey("videoUuid")},
+						Unique: true,
+					},
+					{
+						Name:          "videoId_partial_unique",
+						Keys:          []datastore.IndexKey{datastore.AscKey("videoId")},
+						Unique:        true,
+						PartialFilter: datastore.Gt("videoId", int64(0)),
+					},
+				},
+			},
+			{
+				Name: "video-heatmaps",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "videoUuid_partId_unique",
+						Keys:   []datastore.IndexKey{datastore.AscKey("videoUuid"), datastore.AscKey("partId")},
+						Unique: true,
+					},
+				},
+			},
 		},
-		Options: options.Index().SetName("videos_status_visibility_partition_sub_upload"),
-	}); err != nil {
-		return err
-	}
-	if readIndexes, ok := indexes.(interface {
-		EnsureReadIndex(context.Context, *mongo.Collection, ...string) error
-	}); ok {
-		videosCol := db.Collection("videos")
-		for _, fields := range [][]string{
-			{"pendingReview", "uploadDate", "videoId"},
-			{"uploaderUUID", "pendingReview", "uploadDate", "videoId"},
-			{"pendingReview", "watchedCount", "videoId"},
-			{"pendingReview", "editDateTime", "videoUuid"},
-			{"pendingReview", "tagIds", "uploadDate"},
-			{"status", "scheduledPublishAt"},
-			{"format", "expiresAt"},
-			{"format", "status", "visibility", "uploadDate", "videoId"},
-			{"acceptedParticipantUids", "status", "uploadDate", "videoId"},
-			{"acceptedParticipantAccountIds", "status", "uploadDate", "videoId"},
-			{"collaborators.accountId", "editDateTime"},
-		} {
-			if err := readIndexes.EnsureReadIndex(ctx, videosCol, fields...); err != nil {
-				return err
+		Seed: func(ctx context.Context, st datastore.Store) error {
+			var highest int64
+			for _, name := range []string{"videos", "removed-videos"} {
+				var last struct {
+					ID int64 `store:"videoId"`
+				}
+				err := st.Collection(name).FindOne(
+					ctx,
+					datastore.Gt("videoId", int64(0)),
+					datastore.FindOneOptions{
+						Sort:       []datastore.SortField{datastore.Desc("videoId")},
+						Projection: []string{"videoId"},
+					},
+					&last,
+				)
+				if err != nil && !errors.Is(err, datastore.ErrNotFound) {
+					return err
+				}
+				if last.ID > highest {
+					highest = last.ID
+				}
 			}
-		}
+			_, err := st.EnsureSequenceAtLeast(ctx, "video", highest)
+			return err
+		},
 	}
-	return nil
 }

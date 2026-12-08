@@ -3,8 +3,17 @@
   "tags.invalid_locale": "Tag locale must be a valid BCP-47 language tag.",
   "tags.invalid_id": "Tag ID must be a positive integer.",
   "tags.invalid_pagination": "Invalid pagination parameters.",
+  "tags.invalid_cursor": "Invalid pagination cursor.",
   "tags.duplicate_name": "A tag with this primary name already exists.",
   "tags.not_found": "Tag not found.",
+  "tags.locked": "This tag is locked and requires moderator permission to edit.",
+  "tags.tag_merged": "This tag has been merged into another canonical tag.",
+  "tags.hierarchy_cycle": "Tag hierarchy or synonym merge cannot form a cycle.",
+  "tags.parent_depth_exceeded": "Adding this parent exceeds the maximum tag hierarchy depth.",
+  "tags.parent_limit_reached": "This tag has reached the maximum number of parent tags.",
+  "tags.subscription_limit_reached": "You have reached the maximum number of subscribed tags.",
+  "tags.featured_limit_reached": "Featured works count exceeds the allowed limit for a tag.",
+  "tags.user_creation_disabled": "Creating new tags is currently restricted to moderators.",
   "tags.rate_limited": "Too many tag requests. Please try again later.",
   "tags.service_unavailable": "Tags service is temporarily unavailable."
 }

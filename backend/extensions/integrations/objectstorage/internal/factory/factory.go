@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
@@ -27,6 +28,7 @@ type Bundle struct {
 	Store       objectstore.Store
 	LocalTokens LocalTokenHandler
 	openFn      func(context.Context) error
+	verifyFn    func(context.Context) error
 	closeFn     func() error
 }
 
@@ -37,6 +39,13 @@ func (b *Bundle) Open(ctx context.Context) error {
 	return b.openFn(ctx)
 }
 
+func (b *Bundle) Verify(ctx context.Context) error {
+	if b.verifyFn == nil {
+		return nil
+	}
+	return b.verifyFn(ctx)
+}
+
 func (b *Bundle) Close() error {
 	if b.closeFn == nil {
 		return nil
@@ -44,15 +53,32 @@ func (b *Bundle) Close() error {
 	return b.closeFn()
 }
 
+func isS3Driver(driver string) bool {
+	switch strings.ToLower(strings.TrimSpace(driver)) {
+	case config.DriverS3, config.DriverR2, config.DriverMinIO:
+		return true
+	default:
+		return false
+	}
+}
+
 func Build(cfg config.Settings, borrowedHTTP *http.Client, gate dependency.Gate, clk clock.Source, rnd io.Reader) *Bundle {
-	if cfg.Driver == config.DriverS3 {
+	if isS3Driver(cfg.Driver) {
+		pathStyle := cfg.PathStyle
+		if strings.EqualFold(strings.TrimSpace(cfg.Driver), config.DriverMinIO) && !pathStyle {
+			pathStyle = true
+		}
+		region := cfg.Region
+		if region == "" && strings.EqualFold(strings.TrimSpace(cfg.Driver), config.DriverR2) {
+			region = "auto"
+		}
 		st := s3driver.New(s3driver.Options{
 			Endpoint:        cfg.Endpoint,
 			Bucket:          cfg.Bucket,
-			Region:          cfg.Region,
+			Region:          region,
 			AccessKeyID:     cfg.AccessKeyID,
 			SecretAccessKey: cfg.SecretAccessKey,
-			PathStyle:       cfg.PathStyle,
+			PathStyle:       pathStyle,
 			HTTPClient:      borrowedHTTP,
 			Gate:            gate,
 			Clock:           clk,
@@ -61,12 +87,17 @@ func Build(cfg config.Settings, borrowedHTTP *http.Client, gate dependency.Gate,
 			Store:       st,
 			LocalTokens: disabledLocalTokens{},
 			openFn:      st.Open,
+			verifyFn:    st.HeadBucket,
 			closeFn:     st.Close,
 		}
 	}
 
+	rootDir := strings.TrimSpace(cfg.LocalRoot)
+	if rootDir == "" {
+		rootDir = config.DefaultLocalRoot
+	}
 	st := localdriver.New(localdriver.Options{
-		RootDir:       cfg.LocalRoot,
+		RootDir:       rootDir,
 		PublicBaseURL: cfg.PublicBaseURL,
 		SigningSecret: cfg.SigningSecret,
 		Clock:         clk,

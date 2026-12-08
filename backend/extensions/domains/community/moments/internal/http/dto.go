@@ -76,42 +76,57 @@ type CommentPolicyInput struct {
 }
 
 type CreateMomentRequest struct {
-	Kind            string              `json:"kind"`
-	Title           string              `json:"title"`
-	Body            string              `json:"body"`
-	Topics          []string            `json:"topics"`
-	Media           []MediaItemInput    `json:"media"`
-	Attachments     []AttachmentInput   `json:"attachments"`
-	Repost          *RepostInput        `json:"repost"`
-	Visibility      string              `json:"visibility"`
-	AllowedGroupIDs []string            `json:"allowedGroupIds"`
-	Status          string              `json:"status"`
-	AgeRating       string              `json:"ageRating"`
-	CommentPolicy   *CommentPolicyInput `json:"commentPolicy"`
+	Kind                        string              `json:"kind"`
+	Title                       string              `json:"title"`
+	Body                        string              `json:"body"`
+	Topics                      []string            `json:"topics"`
+	TagIDs                      []int64             `json:"tagIds,omitempty"`
+	Media                       []MediaItemInput    `json:"media"`
+	Attachments                 []AttachmentInput   `json:"attachments"`
+	Repost                      *RepostInput        `json:"repost"`
+	Visibility                  string              `json:"visibility"`
+	AllowedGroupIDs             []string            `json:"allowedGroupIds"`
+	RequiredTierID              string              `json:"requiredTierId,omitempty"`
+	IsTrialPreview              bool                `json:"isTrialPreview,omitempty"`
+	ContainsCommercialPromotion bool                `json:"containsCommercialPromotion,omitempty"`
+	DisclosureLabel             string              `json:"disclosureLabel,omitempty"`
+	Status                      string              `json:"status"`
+	AgeRating                   string              `json:"ageRating"`
+	CommentPolicy               *CommentPolicyInput `json:"commentPolicy"`
 }
 
 type RepostMomentRequest struct {
-	Mode            string              `json:"mode"`
-	Body            string              `json:"body"`
-	Topics          []string            `json:"topics"`
-	Media           []MediaItemInput    `json:"media"`
-	Attachments     []AttachmentInput   `json:"attachments"`
-	Visibility      string              `json:"visibility"`
-	AllowedGroupIDs []string            `json:"allowedGroupIds"`
-	AgeRating       string              `json:"ageRating"`
-	CommentPolicy   *CommentPolicyInput `json:"commentPolicy"`
+	Mode                        string              `json:"mode"`
+	Body                        string              `json:"body"`
+	Topics                      []string            `json:"topics"`
+	TagIDs                      []int64             `json:"tagIds,omitempty"`
+	Media                       []MediaItemInput    `json:"media"`
+	Attachments                 []AttachmentInput   `json:"attachments"`
+	Visibility                  string              `json:"visibility"`
+	AllowedGroupIDs             []string            `json:"allowedGroupIds"`
+	RequiredTierID              string              `json:"requiredTierId,omitempty"`
+	IsTrialPreview              bool                `json:"isTrialPreview,omitempty"`
+	ContainsCommercialPromotion bool                `json:"containsCommercialPromotion,omitempty"`
+	DisclosureLabel             string              `json:"disclosureLabel,omitempty"`
+	AgeRating                   string              `json:"ageRating"`
+	CommentPolicy               *CommentPolicyInput `json:"commentPolicy"`
 }
 
 type UpdateMomentRequest struct {
-	Title           transport.Optional[string]              `json:"title"`
-	Body            transport.Optional[string]              `json:"body"`
-	Topics          transport.Optional[[]string]            `json:"topics"`
-	Media           transport.Optional[[]MediaItemInput]    `json:"media"`
-	Attachments     transport.Optional[[]AttachmentInput]   `json:"attachments"`
-	Visibility      transport.Optional[string]              `json:"visibility"`
-	AllowedGroupIDs transport.Optional[[]string]            `json:"allowedGroupIds"`
-	AgeRating       transport.Optional[string]              `json:"ageRating"`
-	CommentPolicy   transport.Optional[*CommentPolicyInput] `json:"commentPolicy"`
+	Title                       transport.Optional[string]              `json:"title"`
+	Body                        transport.Optional[string]              `json:"body"`
+	Topics                      transport.Optional[[]string]            `json:"topics"`
+	TagIDs                      transport.Optional[[]int64]             `json:"tagIds"`
+	Media                       transport.Optional[[]MediaItemInput]    `json:"media"`
+	Attachments                 transport.Optional[[]AttachmentInput]   `json:"attachments"`
+	Visibility                  transport.Optional[string]              `json:"visibility"`
+	AllowedGroupIDs             transport.Optional[[]string]            `json:"allowedGroupIds"`
+	RequiredTierID              transport.Optional[string]              `json:"requiredTierId"`
+	IsTrialPreview              transport.Optional[bool]                `json:"isTrialPreview"`
+	ContainsCommercialPromotion transport.Optional[bool]                `json:"containsCommercialPromotion"`
+	DisclosureLabel             transport.Optional[string]              `json:"disclosureLabel"`
+	AgeRating                   transport.Optional[string]              `json:"ageRating"`
+	CommentPolicy               transport.Optional[*CommentPolicyInput] `json:"commentPolicy"`
 }
 
 type ApproveMomentRequest struct {
@@ -230,33 +245,47 @@ type IPRegionDTO struct {
 	RegionName  string `json:"regionName,omitempty"`
 }
 
+type CommercialDisclosureDTO struct {
+	ContainsCommercialPromotion bool   `json:"containsCommercialPromotion"`
+	DisclosureLabel             string `json:"disclosureLabel,omitempty"`
+	BrandDealID                 string `json:"brandDealId,omitempty"`
+	BrandName                   string `json:"brandName,omitempty"`
+	Locked                      bool   `json:"locked"`
+}
+
 type MomentData struct {
-	MomentID          string           `json:"momentId"`
-	AuthorUID         int64            `json:"authorUid"`
-	AuthorUsername    string           `json:"authorUsername,omitempty"`
-	AuthorNickname    string           `json:"authorNickname,omitempty"`
-	AuthorAvatar      string           `json:"authorAvatar,omitempty"`
-	Kind              string           `json:"kind"`
-	Title             string           `json:"title,omitempty"`
-	Body              string           `json:"body,omitempty"`
-	Topics            []string         `json:"topics"`
-	Media             []MediaItemDTO   `json:"media"`
-	Attachments       []AttachmentDTO  `json:"attachments"`
-	Repost            *RepostDTO       `json:"repost,omitempty"`
-	Visibility        string           `json:"visibility"`
-	AllowedGroupIDs   []string         `json:"allowedGroupIds,omitempty"`
-	Status            string           `json:"status"`
-	RejectReason      string           `json:"rejectReason,omitempty"`
-	AgeRating         string           `json:"ageRating"`
-	YouthPoolApproved bool             `json:"youthPoolApproved"`
-	CommentPolicy     CommentPolicyDTO `json:"commentPolicy"`
-	IPRegion          *IPRegionDTO     `json:"ipRegion,omitempty"`
-	RepostCount       int64            `json:"repostCount"`
-	LikeCount         int64            `json:"likeCount"`
-	CommentCount      int64            `json:"commentCount"`
-	ViewerLiked       bool             `json:"viewerLiked"`
-	CreatedAt         string           `json:"createdAt,omitempty"`
-	UpdatedAt         string           `json:"updatedAt,omitempty"`
+	MomentID                    string                   `json:"momentId"`
+	AuthorUID                   int64                    `json:"authorUid"`
+	AuthorUsername              string                   `json:"authorUsername,omitempty"`
+	AuthorNickname              string                   `json:"authorNickname,omitempty"`
+	AuthorAvatar                string                   `json:"authorAvatar,omitempty"`
+	Kind                        string                   `json:"kind"`
+	Title                       string                   `json:"title,omitempty"`
+	Body                        string                   `json:"body,omitempty"`
+	Topics                      []string                 `json:"topics"`
+	TagIDs                      []int64                  `json:"tagIds"`
+	Media                       []MediaItemDTO           `json:"media"`
+	Attachments                 []AttachmentDTO          `json:"attachments"`
+	Repost                      *RepostDTO               `json:"repost,omitempty"`
+	Visibility                  string                   `json:"visibility"`
+	AllowedGroupIDs             []string                 `json:"allowedGroupIds,omitempty"`
+	RequiredTierID              string                   `json:"requiredTierId,omitempty"`
+	IsTrialPreview              bool                     `json:"isTrialPreview"`
+	ContainsCommercialPromotion bool                     `json:"containsCommercialPromotion"`
+	DisclosureLabel             string                   `json:"disclosureLabel,omitempty"`
+	CommercialDisclosure        *CommercialDisclosureDTO `json:"commercialDisclosure,omitempty"`
+	Status                      string                   `json:"status"`
+	RejectReason                string                   `json:"rejectReason,omitempty"`
+	AgeRating                   string                   `json:"ageRating"`
+	YouthPoolApproved           bool                     `json:"youthPoolApproved"`
+	CommentPolicy               CommentPolicyDTO         `json:"commentPolicy"`
+	IPRegion                    *IPRegionDTO             `json:"ipRegion,omitempty"`
+	RepostCount                 int64                    `json:"repostCount"`
+	LikeCount                   int64                    `json:"likeCount"`
+	CommentCount                int64                    `json:"commentCount"`
+	ViewerLiked                 bool                     `json:"viewerLiked"`
+	CreatedAt                   string                   `json:"createdAt,omitempty"`
+	UpdatedAt                   string                   `json:"updatedAt,omitempty"`
 }
 
 type LikeData struct {

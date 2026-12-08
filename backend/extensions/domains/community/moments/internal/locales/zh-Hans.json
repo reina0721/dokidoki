@@ -13,6 +13,7 @@
   "moments.not_found": "未找到该动态。",
   "moments.forbidden": "您无权访问或修改此动态。",
   "moments.visibility_restricted": "根据可见范围设置，当前账号无权查看此动态。",
+  "moments.entitlement_required": "查看该动态需要有效的创作者赞助、大会员或付费购买权益。",
   "moments.user_blocked": "由于拉黑设置，无法查看该用户的动态。",
   "moments.youth_restricted": "受青少年模式或内容分级限制，当前无法访问此动态。",
   "moments.anchor_mention_forbidden": "受隐私设置或拉黑关系限制，无法在图片中标注部分用户。",

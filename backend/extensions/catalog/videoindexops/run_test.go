@@ -17,8 +17,11 @@ func TestIndexInspectionUsesOnlyDomainIntentsAndDatabase(t *testing.T) {
 		"domains.videos.index-intents",
 		"domains.videos.index-inventory",
 		"domains.videos.index-ops",
+		"integrations.datastore-mongo.driver",
+		"integrations.datastore-postgres.driver",
+		"integrations.datastore-sqlite.driver",
 		"system.config.source",
-		"system.docstore.pool",
+		"system.datastore.coordinator",
 		"system.storage.readiness",
 		"system.storage.router",
 	}

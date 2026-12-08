@@ -40,7 +40,7 @@ func joinedViewReplacement(t *testing.T, model string) {
 		if alt {
 			selected = append(selected, "domains.feedfixture.views")
 		} else {
-			selected = append(selected, "system.storage.router", "system.storage.readiness", "system.docstore.pool")
+			selected = append(selected, "system.storage.router", "system.storage.readiness", "system.datastore.coordinator", "integrations.datastore-sqlite.driver")
 			if model == "profile" {
 				selected = append(selected, "domains.profiles.composite")
 			} else {
@@ -126,7 +126,7 @@ func joinedViewReplacement(t *testing.T, model string) {
 	original := build("original-readviews")
 	env := []string{"MONGODB_URI=" + os.Getenv("DOKIDOKI_TEST_MONGODB_URI"), "MONGODB_NAME=" + db.Name()}
 	before := serveReadRequests(t, original, env, cases)
-	for _, path := range append(slices.Clone(paths), "extensions/system/docstore") {
+	for _, path := range append(slices.Clone(paths), "extensions/system/datastore") {
 		f.remove(path)
 	}
 	catalog(true)

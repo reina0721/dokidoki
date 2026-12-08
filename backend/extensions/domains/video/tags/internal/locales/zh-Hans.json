@@ -3,8 +3,17 @@
   "tags.invalid_locale": "标签语言代码必须为合法的 BCP-47 格式。",
   "tags.invalid_id": "标签编号必须为正整数。",
   "tags.invalid_pagination": "分页参数不合法。",
+  "tags.invalid_cursor": "分页游标不合法。",
   "tags.duplicate_name": "已存在同名标签。",
   "tags.not_found": "未找到该标签。",
+  "tags.locked": "该标签已锁定，需要管理员权限才能编辑。",
+  "tags.tag_merged": "该标签已合并至其他主标签，不能直接修改。",
+  "tags.hierarchy_cycle": "标签父子层级或同义合并不能构成循环引用。",
+  "tags.parent_depth_exceeded": "添加该父标签会超出允许的最大层级深度。",
+  "tags.parent_limit_reached": "该标签的父标签数量已达上限。",
+  "tags.subscription_limit_reached": "订阅的标签数量已达上限。",
+  "tags.featured_limit_reached": "精选作品数量超出单个标签的允许上限。",
+  "tags.user_creation_disabled": "当前已限制普通用户直接新建标签。",
   "tags.rate_limited": "操作过于频繁，请稍后再试。",
   "tags.service_unavailable": "标签服务暂不可用。"
 }

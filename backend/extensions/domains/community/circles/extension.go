@@ -11,17 +11,16 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/contentfilter"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/geoip"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/circles/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/circles/internal/config"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/circles/internal/contributions"
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/community/circles/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/circles/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type Guard = httpapi.Guard
@@ -29,29 +28,29 @@ type AccountDirectory = httpapi.AccountDirectory
 type ProfileCards = httpapi.ProfileCards
 type PurposeUpload = httpapi.PurposeUploadSigner
 type PatternClassifier = httpapi.PatternClassifier
+type ContentPolicy = httpapi.ContentPolicy
+type TagResolver = httpapi.TagResolver
 type Blocking = contributions.BlockingRelations
 type AssetReferences = store.AssetReferences
 
 type SetupInputs struct {
-	Setups docconn.Preparations
+	Schemas datastore.SchemaSink
 }
 
 func RegisterSetup(in SetupInputs) error {
-	return in.Setups.AddSetup(store.Preparation())
+	return in.Schemas.AddSchema(store.Schema())
 }
 
 type StoreInputs struct {
-	Database     docconn.Connection
-	Transactions transaction.Transactor
-	Clock        clock.Source
-	Random       io.Reader
-	References   AssetReferences
+	Store      datastore.Store
+	Clock      clock.Source
+	Random     io.Reader
+	References AssetReferences
 }
 
 func BindStore(in StoreInputs) (result api.Store, err error) {
 	return &store.CircleStore{
-		DB:         in.Database,
-		Tx:         in.Transactions,
+		Store:      in.Store,
 		Clock:      in.Clock,
 		Random:     in.Random,
 		References: in.References,
@@ -76,6 +75,8 @@ type RouteInputs struct {
 	Patterns      PatternClassifier
 	Accounts      AccountDirectory
 	Profiles      ProfileCards
+	ContentPolicy ContentPolicy
+	Tags          TagResolver
 	PurposeUpload PurposeUpload
 	PeerExtractor geoip.PeerExtractor
 	GeoIP         geoip.Lookup
@@ -94,6 +95,8 @@ func RegisterHTTP(in RouteInputs) error {
 		Patterns:      in.Patterns,
 		Accounts:      in.Accounts,
 		Profiles:      in.Profiles,
+		ContentPolicy: in.ContentPolicy,
+		Tags:          in.Tags,
 		PurposeUpload: in.PurposeUpload,
 		PeerExtractor: in.PeerExtractor,
 		GeoIP:         in.GeoIP,
@@ -104,19 +107,32 @@ func RegisterHTTP(in RouteInputs) error {
 }
 
 type SpaceInputs struct {
-	Store  api.Store
-	Space  content.SpaceSink
-	Embeds content.EmbedSink
+	Store      api.Store
+	Space      content.SpaceSink
+	Embeds     content.EmbedSink
+	TagSources content.TagContentSink
 }
 
 func RegisterSpace(in SpaceInputs) error {
-	if err := in.Space.AddSpaceProvider(contributions.NewSpaceProvider(in.Store)); err != nil {
-		return err
+	if in.Space != nil {
+		if err := in.Space.AddSpaceProvider(contributions.NewSpaceProvider(in.Store)); err != nil {
+			return err
+		}
 	}
-	if err := in.Embeds.AddEmbedResolver(contributions.NewCircleEmbedResolver(in.Store)); err != nil {
-		return err
+	if in.Embeds != nil {
+		if err := in.Embeds.AddEmbedResolver(contributions.NewCircleEmbedResolver(in.Store)); err != nil {
+			return err
+		}
+		if err := in.Embeds.AddEmbedResolver(contributions.NewPostEmbedResolver(in.Store)); err != nil {
+			return err
+		}
 	}
-	return in.Embeds.AddEmbedResolver(contributions.NewPostEmbedResolver(in.Store))
+	if in.TagSources != nil {
+		if err := in.TagSources.AddTagContentSource(contributions.NewTagContentSource(in.Store)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type CommentTargetInputs struct {
@@ -143,14 +159,14 @@ func RegisterEmbedMetadata(in EmbedMetadataInputs) error {
 }
 
 type AssetInputs struct {
-	Database docconn.Connection
-	Out      media.SourceSink
+	Store datastore.Store
+	Out   media.SourceSink
 }
 
 func RegisterAssets(in AssetInputs) error {
 	return in.Out.AddSource(media.Source{
 		ID:     "circles",
-		Reader: store.AssetReader{Database: in.Database},
+		Reader: store.AssetReader{Store: in.Store},
 	})
 }
 

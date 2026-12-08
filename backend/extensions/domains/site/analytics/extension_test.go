@@ -6,16 +6,16 @@ import (
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/analytics/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
-type setupSink struct{ items []docconn.Preparation }
+type setupSink struct{ items []datastore.SchemaSpec }
 
-func (s *setupSink) AddSetup(p docconn.Preparation) error {
+func (s *setupSink) AddSchema(p datastore.SchemaSpec) error {
 	s.items = append(s.items, p)
 	return nil
 }
@@ -89,7 +89,7 @@ func (stubStore) ListCohortSnapshots(context.Context, string, string) ([]api.Coh
 
 func TestRegisterAllAnalyticsUnits(t *testing.T) {
 	setups := &setupSink{}
-	if err := RegisterSetup(SetupInputs{Setups: setups}); err != nil || len(setups.items) != 1 || setups.items[0].ID != "analytics" {
+	if err := RegisterSetup(SetupInputs{Schemas: setups}); err != nil || len(setups.items) != 1 || setups.items[0].ID != "analytics" {
 		t.Fatalf("RegisterSetup failed: items=%+v err=%v", setups.items, err)
 	}
 

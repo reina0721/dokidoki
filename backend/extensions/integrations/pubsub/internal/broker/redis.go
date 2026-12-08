@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
+	"strings"
 	"sync"
 
 	"github.com/redis/go-redis/v9"
@@ -15,11 +17,11 @@ func (b *Broker) openRedis(ctx context.Context) error {
 	if b.cfg.Addr == "" {
 		return ErrMissingAddr
 	}
-	client := redis.NewClient(&redis.Options{
-		Addr:     b.cfg.Addr,
-		Password: b.cfg.Password,
-		DB:       b.cfg.DB,
-	})
+	opts, err := parseRedisOpts(b.cfg)
+	if err != nil {
+		return err
+	}
+	client := redis.NewClient(opts)
 
 	callCtx, finish, err := dependency.Begin(ctx, b.gate)
 	if err != nil {
@@ -142,4 +144,37 @@ func (b *Broker) subscribeRedis(ctx context.Context, qualified string, handler f
 		})
 	}
 	return unsubscribe, nil
+}
+
+func parseRedisOpts(cfg Settings) (*redis.Options, error) {
+	raw := strings.TrimSpace(cfg.Addr)
+	var opts *redis.Options
+	if strings.Contains(raw, "://") {
+		normalized := raw
+		lower := strings.ToLower(normalized)
+		switch {
+		case strings.HasPrefix(lower, "valkey://"):
+			normalized = "redis://" + normalized[len("valkey://"):]
+		case strings.HasPrefix(lower, "valkeys://"):
+			normalized = "rediss://" + normalized[len("valkeys://"):]
+		}
+		parsed, err := redis.ParseURL(normalized)
+		if err != nil {
+			u, uErr := url.Parse(normalized)
+			if uErr != nil || u.Host == "" {
+				return nil, fmt.Errorf("pubsub redis uri: %w", err)
+			}
+			parsed = &redis.Options{Addr: u.Host}
+		}
+		opts = parsed
+	} else {
+		opts = &redis.Options{Addr: raw}
+	}
+	if cfg.Password != "" {
+		opts.Password = cfg.Password
+	}
+	if cfg.DB != 0 {
+		opts.DB = cfg.DB
+	}
+	return opts, nil
 }

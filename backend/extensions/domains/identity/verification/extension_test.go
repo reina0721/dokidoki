@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/contracts/expression"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 )
@@ -118,3 +119,20 @@ func TestStandaloneTemplateViewIsInitializedOnceAndSafeForConcurrentMail(t *test
 }
 
 var _ func(transport.Routes, State, *Runtime, *Sender, Guard, transport.Responder) error = RegisterHTTP
+
+func TestStaticLoadersSucceedOnEmptyConfig(t *testing.T) {
+	ctx := t.Context()
+	empty := config.Values{}
+	if _, err := Load(ctx, empty); err != nil {
+		t.Fatalf("Load(empty): %v", err)
+	}
+	if ret, err := LoadRetention(ctx, empty); err != nil || ret.invalid != nil {
+		t.Fatalf("LoadRetention(empty): err=%v invalid=%v", err, ret.invalid)
+	}
+	if _, err := LoadDeliveryOps(ctx, empty); err != nil {
+		t.Fatalf("LoadDeliveryOps(empty): %v", err)
+	}
+	if ml, err := LoadMagicLinkSettings(ctx, empty); err != nil || ml.RootURL == "" {
+		t.Fatalf("LoadMagicLinkSettings(empty): %+v err=%v", ml, err)
+	}
+}

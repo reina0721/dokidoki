@@ -1,0 +1,2020 @@
+paths:
+  /api/v1/me/commerce/wallet:
+    get:
+      operationId: monetizationGetMyWallet
+      tags: [commerce, monetization]
+      summary: Get current account prepaid balance, escrowed balance, creator earnings, and paginated double-entry ledger
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: currency
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Wallet summary and ledger entries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MonetizationWalletPageData'
+                  meta:
+                    $ref: '#/components/schemas/MonetizationResponseMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/commerce/wallets/{uid}/credit:
+    post:
+      operationId: monetizationAdminCreditWallet
+      tags: [commerce, monetization, admin]
+      summary: Administratively credit a user prepaid wallet with strict idempotency (RequireBearerOnly + admin.commerce.wallet.write)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MonetizationAdminCreditWalletRequest'
+      responses:
+        "200":
+          description: Wallet credit settled or replayed idempotently
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MonetizationAdminCreditWalletData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/commerce/payments/callback:
+    post:
+      operationId: monetizationPaymentCallback
+      tags: [commerce, monetization]
+      summary: Receive and verify HMAC-SHA256 signed payment gateway callback to settle pending orders idempotently
+      security: []
+      parameters:
+        - name: X-Payment-Signature
+          in: header
+          required: false
+          description: Hex HMAC-SHA256 signature of "<timestamp>.<rawBody>" (optional "sha256=" prefix)
+          schema:
+            type: string
+        - name: X-Payment-Timestamp
+          in: header
+          required: false
+          description: Unix timestamp in seconds or milliseconds within +/-300s of server clock
+          schema:
+            type: string
+        - name: provider
+          in: query
+          required: false
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MonetizationPaymentCallbackRequest'
+      responses:
+        "200":
+          description: Callback processed and order settled or updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MonetizationPaymentCallbackData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/monetization/charges:
+    post:
+      operationId: monetizationCreateCharge
+      tags: [commerce, monetization]
+      summary: Create a single creator tip or work charging order in immediate wallet mode or signed callback mode
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MonetizationCreateChargeRequest'
+      responses:
+        "201":
+          description: Charge created (settled for wallet mode, pending with paymentIntent for callback mode)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MonetizationCreateChargeData'
+        "200":
+          description: Idempotent replay of existing charge order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MonetizationCreateChargeData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/monetization/charges/{orderId}:
+    get:
+      operationId: monetizationGetCharge
+      tags: [commerce, monetization]
+      summary: Get a charge order visible only to the buyer or recipient
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Charge order details
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MonetizationChargeData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/monetization/creators/{uid}/thank-you-board:
+    get:
+      operationId: monetizationGetCreatorThankYouBoard
+      tags: [commerce, monetization]
+      summary: Get monthly or all-time pre-aggregated thank-you supporter leaderboard for a creator
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: period
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [monthly, all_time]
+            default: monthly
+        - name: month
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: '^\d{4}-\d{2}$'
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: Ranked supporter thank-you board
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MonetizationThankYouBoardData'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/monetization/works/{workKind}/{workId}/thank-you-board:
+    get:
+      operationId: monetizationGetWorkThankYouBoard
+      tags: [commerce, monetization]
+      summary: Get monthly or all-time pre-aggregated thank-you supporter leaderboard for a specific work
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: workKind
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [video, moment, article, visual_work, audio, course]
+        - name: workId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: period
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [monthly, all_time]
+            default: monthly
+        - name: month
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: '^\d{4}-\d{2}$'
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: Ranked work thank-you board
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MonetizationThankYouBoardData'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/creator/sponsorship-tiers:
+    post:
+      operationId: monetizationCreateSponsorshipTier
+      tags: [commerce, monetization]
+      summary: Create a new creator monthly sponsorship tier
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MonetizationCreateSponsorshipTierRequest'
+      responses:
+        "201":
+          description: Sponsorship tier created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MonetizationSponsorshipTierData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: monetizationListMySponsorshipTiers
+      tags: [commerce, monetization]
+      summary: List all sponsorship tiers owned by the authenticated creator
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Creator sponsorship tiers ordered by rank
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MonetizationSponsorshipTierData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/creator/sponsorship-tiers/{tierId}:
+    patch:
+      operationId: monetizationUpdateSponsorshipTier
+      tags: [commerce, monetization]
+      summary: Partially update an owned creator sponsorship tier
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: tierId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MonetizationUpdateSponsorshipTierRequest'
+      responses:
+        "200":
+          description: Sponsorship tier updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MonetizationSponsorshipTierData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: monetizationDeleteSponsorshipTier
+      tags: [commerce, monetization]
+      summary: Delete an owned sponsorship tier that has no active or grace-period subscribers
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: tierId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Sponsorship tier deleted
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/creators/{uid}/sponsorship-tiers:
+    get:
+      operationId: monetizationListCreatorPublicTiers
+      tags: [commerce, monetization]
+      summary: List active public monthly sponsorship tiers for a creator
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "200":
+          description: Active creator sponsorship tiers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MonetizationSponsorshipTierData'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/creators/{uid}/sponsorships:
+    post:
+      operationId: monetizationSubscribeSponsorship
+      tags: [commerce, monetization]
+      summary: Subscribe to or upgrade a creator monthly sponsorship tier via atomic wallet settlement
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MonetizationSubscribeSponsorshipRequest'
+      responses:
+        "201":
+          description: Sponsorship activated or upgraded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MonetizationSponsorshipMutationData'
+        "200":
+          description: Idempotent replay of sponsorship subscription
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MonetizationSponsorshipMutationData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/me/sponsorships/{sponsorshipId}/cancel:
+    post:
+      operationId: monetizationCancelSponsorship
+      tags: [commerce, monetization]
+      summary: Cancel an owned sponsorship subscription and disable auto-renewal
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: sponsorshipId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Sponsorship canceled
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MonetizationSponsorshipData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/me/sponsorships/{sponsorshipId}/renew:
+    post:
+      operationId: monetizationRenewSponsorship
+      tags: [commerce, monetization]
+      summary: Manually renew or reactivate an owned sponsorship subscription
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: sponsorshipId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MonetizationRenewSponsorshipRequest'
+      responses:
+        "200":
+          description: Sponsorship renewed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MonetizationSponsorshipMutationData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/me/sponsorships:
+    get:
+      operationId: monetizationListMySponsorships
+      tags: [commerce, monetization]
+      summary: List paginated sponsorships held by the authenticated subscriber
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [active, grace_period, expired, canceled]
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated list of sponsorships
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MonetizationSponsorshipData'
+                  meta:
+                    $ref: '#/components/schemas/MonetizationResponseMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/creator/sponsorships/subscribers:
+    get:
+      operationId: monetizationListCreatorSubscribers
+      tags: [commerce, monetization]
+      summary: List paginated subscribers supporting the authenticated creator
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [active, grace_period, expired, canceled]
+        - name: tierId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated list of creator subscribers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MonetizationSponsorshipData'
+                  meta:
+                    $ref: '#/components/schemas/MonetizationResponseMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/monetization/incentives/telemetry:
+    post:
+      operationId: monetizationAdminIngestTelemetry
+      tags: [commerce, monetization, admin]
+      summary: Ingest period-scoped work completion and interaction telemetry for incentive settlement (RequireBearerOnly + admin.commerce.incentives.write)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MonetizationIngestTelemetryRequest'
+      responses:
+        "200":
+          description: Work telemetry batch ingested
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MonetizationIngestTelemetryData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/monetization/incentives/runs:
+    post:
+      operationId: monetizationAdminTriggerIncentiveRun
+      tags: [commerce, monetization, admin]
+      summary: Trigger periodic traffic-sharing creator incentive settlement with anti-fraud adjustment and split routing (RequireBearerOnly + admin.commerce.incentives.write)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MonetizationTriggerIncentiveRunRequest'
+      responses:
+        "201":
+          description: Incentive settlement run completed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MonetizationIncentiveRunData'
+        "200":
+          description: Idempotent replay of already completed incentive settlement run
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MonetizationIncentiveRunData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: monetizationAdminListIncentiveRuns
+      tags: [commerce, monetization, admin]
+      summary: List paginated periodic creator incentive settlement runs (RequireBearerOnly + admin.commerce.incentives.read)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated list of incentive settlement runs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MonetizationIncentiveRunData'
+                  meta:
+                    $ref: '#/components/schemas/MonetizationResponseMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/creator/incentives/statements:
+    get:
+      operationId: monetizationListCreatorIncentiveStatements
+      tags: [commerce, monetization]
+      summary: List paginated monthly creator incentive payout statements for the authenticated creator
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated incentive payout statements
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MonetizationIncentiveStatementData'
+                  meta:
+                    $ref: '#/components/schemas/MonetizationResponseMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/creator/works/{workKind}/{workId}/split-agreement:
+    put:
+      operationId: monetizationProposeSplitAgreement
+      tags: [commerce, monetization]
+      summary: Propose or replace a multi-creator co-authored work revenue split agreement (sum of shareBps == 10000)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: workKind
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [video, moment, article, visual_work, audio, course]
+        - name: workId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MonetizationProposeSplitAgreementRequest'
+      responses:
+        "200":
+          description: Split agreement created in pending_acceptance or active state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MonetizationSplitAgreementData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: monetizationGetWorkSplitAgreement
+      tags: [commerce, monetization]
+      summary: Get active and pending co-creator split agreements for a work (participants only)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: workKind
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [video, moment, article, visual_work, audio, course]
+        - name: workId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Work split agreement view
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MonetizationWorkSplitAgreementData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/me/split-agreements/{agreementId}/respond:
+    post:
+      operationId: monetizationRespondSplitAgreement
+      tags: [commerce, monetization]
+      summary: Accept or reject a pending co-creator split agreement proposal
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: agreementId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MonetizationRespondSplitAgreementRequest'
+      responses:
+        "200":
+          description: Updated split agreement (activates once all participants accept)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MonetizationSplitAgreementData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/me/split-agreements:
+    get:
+      operationId: monetizationListMySplitAgreements
+      tags: [commerce, monetization]
+      summary: List paginated co-creator split agreements involving the authenticated account
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [pending_acceptance, active, superseded, rejected]
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated list of split agreements
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MonetizationSplitAgreementData'
+                  meta:
+                    $ref: '#/components/schemas/MonetizationResponseMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/creator/split-ledger:
+    get:
+      operationId: monetizationListCreatorSplitLedger
+      tags: [commerce, monetization]
+      summary: List paginated per-transaction co-creator revenue split payout entries for the authenticated creator
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: workKind
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: workId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated co-creator split payout ledger
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MonetizationSplitLedgerEntryData'
+                  meta:
+                    $ref: '#/components/schemas/MonetizationResponseMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    MonetizationPageMeta:
+      type: object
+      required: [page, pageSize, total, hasMore]
+      properties:
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+          format: int64
+        hasMore:
+          type: boolean
+
+    MonetizationResponseMeta:
+      type: object
+      properties:
+        page:
+          $ref: '#/components/schemas/MonetizationPageMeta'
+
+    MonetizationWalletData:
+      type: object
+      required: [accountId, currency, balanceCents, frozenCents, earningsAvailableCents, totalCreditedCents, totalDebitedCents, version, updatedAt]
+      properties:
+        accountId:
+          type: string
+        currency:
+          type: string
+        balanceCents:
+          type: integer
+          format: int64
+        frozenCents:
+          type: integer
+          format: int64
+        earningsAvailableCents:
+          type: integer
+          format: int64
+        totalCreditedCents:
+          type: integer
+          format: int64
+        totalDebitedCents:
+          type: integer
+          format: int64
+        version:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+
+    MonetizationLedgerEntryData:
+      type: object
+      required: [entryId, txId, debitAccount, creditAccount, amountCents, currency, category, createdAt]
+      properties:
+        entryId:
+          type: string
+        txId:
+          type: string
+        debitAccount:
+          type: string
+        creditAccount:
+          type: string
+        amountCents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        category:
+          type: string
+        orderId:
+          type: string
+        workKind:
+          type: string
+        workId:
+          type: string
+        createdAt:
+          type: integer
+          format: int64
+
+    MonetizationWalletPageData:
+      type: object
+      required: [wallet, entries]
+      properties:
+        wallet:
+          $ref: '#/components/schemas/MonetizationWalletData'
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/MonetizationLedgerEntryData'
+
+    MonetizationAdminCreditWalletRequest:
+      type: object
+      additionalProperties: false
+      required: [amountCents, idempotencyKey]
+      properties:
+        amountCents:
+          type: integer
+          format: int64
+          minimum: 1
+        currency:
+          type: string
+        reason:
+          type: string
+        idempotencyKey:
+          type: string
+
+    MonetizationAdminCreditWalletData:
+      type: object
+      required: [txId, orderId, accountId, uid, currency, amountCents, balanceAfter, idempotent, createdAt]
+      properties:
+        txId:
+          type: string
+        orderId:
+          type: string
+        accountId:
+          type: string
+        uid:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        amountCents:
+          type: integer
+          format: int64
+        balanceAfter:
+          type: integer
+          format: int64
+        idempotent:
+          type: boolean
+        createdAt:
+          type: integer
+          format: int64
+
+    MonetizationPaymentCallbackRequest:
+      type: object
+      required: [orderId, eventId, status, amountCents, currency]
+      properties:
+        orderId:
+          type: string
+        provider:
+          type: string
+        providerTxId:
+          type: string
+        eventId:
+          type: string
+        status:
+          type: string
+          enum: [paid, failed, refunded]
+        amountCents:
+          type: integer
+          format: int64
+          minimum: 1
+        currency:
+          type: string
+        settledAtMillis:
+          type: integer
+          format: int64
+
+    MonetizationPaymentCallbackData:
+      type: object
+      required: [orderId, eventId, status, grossCents, platformFeeCents, netCents, currency, splitApplied, idempotent]
+      properties:
+        orderId:
+          type: string
+        txId:
+          type: string
+        eventId:
+          type: string
+        status:
+          type: string
+        grossCents:
+          type: integer
+          format: int64
+        platformFeeCents:
+          type: integer
+          format: int64
+        netCents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        splitApplied:
+          type: boolean
+        idempotent:
+          type: boolean
+        settledAt:
+          type: integer
+          format: int64
+
+    MonetizationCreateChargeRequest:
+      type: object
+      additionalProperties: false
+      required: [recipientUid, amountCents, idempotencyKey]
+      properties:
+        recipientUid:
+          type: integer
+          format: int64
+          minimum: 1
+        workKind:
+          type: string
+        workId:
+          type: string
+        amountCents:
+          type: integer
+          format: int64
+          minimum: 1
+        currency:
+          type: string
+        payMode:
+          type: string
+          enum: [wallet, callback]
+        anonymous:
+          type: boolean
+        message:
+          type: string
+          maxLength: 200
+        idempotencyKey:
+          type: string
+
+    MonetizationPaymentIntentData:
+      type: object
+      required: [provider, providerRef, orderId, status]
+      properties:
+        provider:
+          type: string
+        providerRef:
+          type: string
+        orderId:
+          type: string
+        status:
+          type: string
+        checkoutUrl:
+          type: string
+        clientPayload:
+          type: object
+          additionalProperties:
+            type: string
+        expiresAt:
+          type: integer
+          format: int64
+
+    MonetizationChargeData:
+      type: object
+      required: [orderId, recipientAccountId, recipientUid, amountCents, platformFeeCents, netCents, currency, payMode, status, anonymous, splitApplied, monthKey, createdAt]
+      properties:
+        orderId:
+          type: string
+        buyerAccountId:
+          type: string
+        buyerUid:
+          type: integer
+          format: int64
+        recipientAccountId:
+          type: string
+        recipientUid:
+          type: integer
+          format: int64
+        workKind:
+          type: string
+        workId:
+          type: string
+        amountCents:
+          type: integer
+          format: int64
+        platformFeeCents:
+          type: integer
+          format: int64
+        netCents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        payMode:
+          type: string
+        status:
+          type: string
+        anonymous:
+          type: boolean
+        message:
+          type: string
+        txId:
+          type: string
+        splitApplied:
+          type: boolean
+        monthKey:
+          type: string
+        createdAt:
+          type: integer
+          format: int64
+        settledAt:
+          type: integer
+          format: int64
+
+    MonetizationCreateChargeData:
+      type: object
+      required: [charge, buyerBalanceAfter, idempotent]
+      properties:
+        charge:
+          $ref: '#/components/schemas/MonetizationChargeData'
+        buyerBalanceAfter:
+          type: integer
+          format: int64
+        idempotent:
+          type: boolean
+        paymentIntent:
+          $ref: '#/components/schemas/MonetizationPaymentIntentData'
+
+    MonetizationThankYouSupporterData:
+      type: object
+      required: [rank, anonymous, totalCents, chargeCount, lastChargedAt]
+      properties:
+        rank:
+          type: integer
+        anonymous:
+          type: boolean
+        supporterUid:
+          type: integer
+          format: int64
+        username:
+          type: string
+        nickname:
+          type: string
+        avatar:
+          type: string
+        totalCents:
+          type: integer
+          format: int64
+        chargeCount:
+          type: integer
+          format: int64
+        lastMessage:
+          type: string
+        lastChargedAt:
+          type: integer
+          format: int64
+
+    MonetizationThankYouBoardData:
+      type: object
+      required: [scope, period, periodKey, targetId, items]
+      properties:
+        scope:
+          type: string
+          enum: [creator, work]
+        period:
+          type: string
+          enum: [monthly, all_time]
+        periodKey:
+          type: string
+        targetId:
+          type: string
+        workKind:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MonetizationThankYouSupporterData'
+
+    MonetizationCreateSponsorshipTierRequest:
+      type: object
+      additionalProperties: false
+      required: [name, priceCents, rank]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        priceCents:
+          type: integer
+          format: int64
+          minimum: 1
+        currency:
+          type: string
+        rank:
+          type: integer
+          minimum: 1
+        allowOriginalDownload:
+          type: boolean
+        perks:
+          type: array
+          items:
+            type: string
+        active:
+          type: boolean
+
+    MonetizationUpdateSponsorshipTierRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        priceCents:
+          type: integer
+          format: int64
+          minimum: 1
+        rank:
+          type: integer
+          minimum: 1
+        allowOriginalDownload:
+          type: boolean
+        perks:
+          type: array
+          items:
+            type: string
+        active:
+          type: boolean
+
+    MonetizationSponsorshipTierData:
+      type: object
+      required: [tierId, creatorUid, name, priceCents, currency, rank, allowOriginalDownload, perks, active, createdAt, updatedAt]
+      properties:
+        tierId:
+          type: string
+        creatorUid:
+          type: integer
+          format: int64
+        name:
+          type: string
+        description:
+          type: string
+        priceCents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        rank:
+          type: integer
+        allowOriginalDownload:
+          type: boolean
+        perks:
+          type: array
+          items:
+            type: string
+        active:
+          type: boolean
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+
+    MonetizationSubscribeSponsorshipRequest:
+      type: object
+      additionalProperties: false
+      required: [tierId, idempotencyKey]
+      properties:
+        tierId:
+          type: string
+        autoRenew:
+          type: boolean
+        idempotencyKey:
+          type: string
+
+    MonetizationRenewSponsorshipRequest:
+      type: object
+      additionalProperties: false
+      required: [idempotencyKey]
+      properties:
+        idempotencyKey:
+          type: string
+
+    MonetizationSponsorshipData:
+      type: object
+      required: [sponsorshipId, subscriberUid, creatorUid, tierId, tierName, tierRank, priceCents, currency, allowOriginalDownload, status, autoRenew, currentPeriodStart, currentPeriodEnd, renewalCount, createdAt, updatedAt]
+      properties:
+        sponsorshipId:
+          type: string
+        subscriberUid:
+          type: integer
+          format: int64
+        subscriberNickname:
+          type: string
+        subscriberAvatar:
+          type: string
+        creatorUid:
+          type: integer
+          format: int64
+        creatorNickname:
+          type: string
+        creatorAvatar:
+          type: string
+        tierId:
+          type: string
+        tierName:
+          type: string
+        tierRank:
+          type: integer
+        priceCents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        allowOriginalDownload:
+          type: boolean
+        status:
+          type: string
+          enum: [active, grace_period, expired, canceled]
+        autoRenew:
+          type: boolean
+        currentPeriodStart:
+          type: integer
+          format: int64
+        currentPeriodEnd:
+          type: integer
+          format: int64
+        graceEndsAt:
+          type: integer
+          format: int64
+        canceledAt:
+          type: integer
+          format: int64
+        renewalCount:
+          type: integer
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+
+    MonetizationSponsorshipMutationData:
+      type: object
+      required: [sponsorship, txId, orderId, grossCents, platformFeeCents, netCents, buyerBalanceAfter, idempotent]
+      properties:
+        sponsorship:
+          $ref: '#/components/schemas/MonetizationSponsorshipData'
+        txId:
+          type: string
+        orderId:
+          type: string
+        grossCents:
+          type: integer
+          format: int64
+        platformFeeCents:
+          type: integer
+          format: int64
+        netCents:
+          type: integer
+          format: int64
+        buyerBalanceAfter:
+          type: integer
+          format: int64
+        idempotent:
+          type: boolean
+
+    MonetizationTelemetryItemRequest:
+      type: object
+      additionalProperties: false
+      required: [workKind, workId, effectiveCompletionSeconds, weightedInteractions]
+      properties:
+        workKind:
+          type: string
+        workId:
+          type: string
+        creatorUid:
+          type: integer
+          format: int64
+        creatorAccountId:
+          type: string
+        effectiveCompletionSeconds:
+          type: number
+        weightedInteractions:
+          type: number
+        windowStart:
+          type: integer
+          format: int64
+        windowEnd:
+          type: integer
+          format: int64
+
+    MonetizationIngestTelemetryRequest:
+      type: object
+      additionalProperties: false
+      required: [periodKey, items]
+      properties:
+        periodKey:
+          type: string
+          pattern: '^\d{4}-\d{2}$'
+        mode:
+          type: string
+          enum: [replace, increment]
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MonetizationTelemetryItemRequest'
+
+    MonetizationIngestTelemetryData:
+      type: object
+      required: [periodKey, upserted]
+      properties:
+        periodKey:
+          type: string
+        upserted:
+          type: integer
+
+    MonetizationTriggerIncentiveRunRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        periodKey:
+          type: string
+          pattern: '^\d{4}-\d{2}$'
+
+    MonetizationIncentiveRunData:
+      type: object
+      required: [runId, periodKey, poolBudgetCents, currency, distributedCents, totalQualityScore, eligibleWorkCount, excludedWorkCount, settledCreatorCount, status, triggeredBy, idempotent, startedAt]
+      properties:
+        runId:
+          type: string
+        periodKey:
+          type: string
+        poolBudgetCents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        distributedCents:
+          type: integer
+          format: int64
+        totalQualityScore:
+          type: number
+        eligibleWorkCount:
+          type: integer
+        excludedWorkCount:
+          type: integer
+        settledCreatorCount:
+          type: integer
+        status:
+          type: string
+        triggeredBy:
+          type: string
+        idempotent:
+          type: boolean
+        startedAt:
+          type: integer
+          format: int64
+        completedAt:
+          type: integer
+          format: int64
+
+    MonetizationIncentiveWorkLineData:
+      type: object
+      required: [workKind, workId, rawScore, fraudFactor, adjustedScore, grossWorkCents, creatorShareCents, splitApplied]
+      properties:
+        workKind:
+          type: string
+        workId:
+          type: string
+        rawScore:
+          type: number
+        fraudFactor:
+          type: number
+        adjustedScore:
+          type: number
+        grossWorkCents:
+          type: integer
+          format: int64
+        creatorShareCents:
+          type: integer
+          format: int64
+        splitApplied:
+          type: boolean
+        role:
+          type: string
+
+    MonetizationIncentiveStatementData:
+      type: object
+      required: [statementId, runId, periodKey, currency, totalPayoutCents, totalAdjustedScore, workBreakdown, txIds, settledAt]
+      properties:
+        statementId:
+          type: string
+        runId:
+          type: string
+        periodKey:
+          type: string
+        currency:
+          type: string
+        totalPayoutCents:
+          type: integer
+          format: int64
+        totalAdjustedScore:
+          type: number
+        workBreakdown:
+          type: array
+          items:
+            $ref: '#/components/schemas/MonetizationIncentiveWorkLineData'
+        txIds:
+          type: array
+          items:
+            type: string
+        settledAt:
+          type: integer
+          format: int64
+
+    MonetizationSplitRuleInput:
+      type: object
+      additionalProperties: false
+      required: [shareBps]
+      properties:
+        uid:
+          type: integer
+          format: int64
+        accountId:
+          type: string
+        role:
+          type: string
+        shareBps:
+          type: integer
+          minimum: 1
+          maximum: 10000
+
+    MonetizationProposeSplitAgreementRequest:
+      type: object
+      additionalProperties: false
+      required: [rules]
+      properties:
+        rules:
+          type: array
+          items:
+            $ref: '#/components/schemas/MonetizationSplitRuleInput'
+
+    MonetizationRespondSplitAgreementRequest:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [accept, reject]
+
+    MonetizationSplitRuleData:
+      type: object
+      required: [accountId, shareBps, accepted]
+      properties:
+        accountId:
+          type: string
+        uid:
+          type: integer
+          format: int64
+        role:
+          type: string
+        shareBps:
+          type: integer
+        accepted:
+          type: boolean
+        acceptedAt:
+          type: integer
+          format: int64
+
+    MonetizationSplitAgreementData:
+      type: object
+      required: [agreementId, workKind, workId, proposerAccountId, status, rules, createdAt, updatedAt]
+      properties:
+        agreementId:
+          type: string
+        workKind:
+          type: string
+        workId:
+          type: string
+        proposerAccountId:
+          type: string
+        status:
+          type: string
+          enum: [pending_acceptance, active, superseded, rejected]
+        rules:
+          type: array
+          items:
+            $ref: '#/components/schemas/MonetizationSplitRuleData'
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+        activatedAt:
+          type: integer
+          format: int64
+
+    MonetizationWorkSplitAgreementData:
+      type: object
+      required: [workKind, workId]
+      properties:
+        workKind:
+          type: string
+        workId:
+          type: string
+        active:
+          $ref: '#/components/schemas/MonetizationSplitAgreementData'
+        pending:
+          $ref: '#/components/schemas/MonetizationSplitAgreementData'
+        latest:
+          $ref: '#/components/schemas/MonetizationSplitAgreementData'
+
+    MonetizationSplitLedgerEntryData:
+      type: object
+      required: [splitEntryId, txId, workKind, workId, category, shareBps, grossNetCents, amountCents, currency, createdAt]
+      properties:
+        splitEntryId:
+          type: string
+        txId:
+          type: string
+        orderId:
+          type: string
+        agreementId:
+          type: string
+        workKind:
+          type: string
+        workId:
+          type: string
+        category:
+          type: string
+        role:
+          type: string
+        shareBps:
+          type: integer
+        grossNetCents:
+          type: integer
+          format: int64
+        amountCents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        createdAt:
+          type: integer
+          format: int64

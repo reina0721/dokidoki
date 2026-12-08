@@ -18,7 +18,8 @@
       "config": [
         "CONFIG_MASTER_KEY",
         "CONFIG_MASTER_KEY_ID",
-        "CONFIG_SYNC_INTERVAL"
+        "CONFIG_SYNC_INTERVAL",
+        "DATA_DIR"
       ],
       "requires": [
         {
@@ -72,6 +73,14 @@
           "method": "AddWakeupBroker",
           "identity": "WakeupBrokerID",
           "to": "in.WakeupBrokers"
+        },
+        {
+          "slot": "controlconfig.backends",
+          "major": 1,
+          "factory": "NewBackends",
+          "method": "AddBackend",
+          "identity": "BackendID",
+          "to": "in.Backends"
         }
       ],
       "contributes": [

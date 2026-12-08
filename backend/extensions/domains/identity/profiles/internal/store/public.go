@@ -8,64 +8,66 @@ import (
 	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/profile"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-type Names struct{ Database Source }
+type Names struct{ Store datastore.Store }
 
 // NameAvailable performs an indexed case-insensitive username uniqueness check via
 // usernameLowerCase, with an anchored ReDoS-safe regex fallback for legacy documents.
 func (p Names) NameAvailable(ctx context.Context, name, exclude string) (bool, error) {
+	if p.Store == nil {
+		return false, errors.New("profiles datastore unavailable")
+	}
 	norm := profile.NormalizeUsername(name)
 	lower := strings.ToLower(norm)
 	if lower == "" {
 		return false, nil
 	}
-	filter := bson.M{
-		"$or": bson.A{
-			bson.M{"usernameLowerCase": lower},
-			bson.M{
-				"usernameLowerCase": bson.M{"$in": bson.A{nil, ""}},
-				"username":          bson.Regex{Pattern: "^" + regexp.QuoteMeta(norm) + "$", Options: "i"},
-			},
-		},
-	}
+	matchName := datastore.Or(
+		datastore.Eq("usernameLowerCase", lower),
+		datastore.And(
+			datastore.Or(datastore.Eq("usernameLowerCase", nil), datastore.Eq("usernameLowerCase", "")),
+			datastore.Regex("username", "^"+regexp.QuoteMeta(norm)+"$", true),
+		),
+	)
+	filter := matchName
 	if exclude != "" {
-		filter["UUID"] = bson.M{"$ne": exclude}
+		filter = datastore.And(matchName, datastore.Ne("UUID", exclude))
 	}
-	err := docconn.Database(p.Database).Collection("user-infos").FindOne(ctx, filter, options.FindOne().SetProjection(bson.M{"_id": 1})).Err()
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := p.Store.Collection("user-infos").FindOne(ctx, filter, datastore.FindOneOptions{Projection: []string{"_id"}}, nil)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return true, nil
 	}
 	return false, err
 }
 
 func (p Names) ResolveByUsername(ctx context.Context, username string) (api.UsernameMatch, bool, error) {
+	if p.Store == nil {
+		return api.UsernameMatch{}, false, errors.New("profiles datastore unavailable")
+	}
 	norm := profile.NormalizeUsername(username)
 	lower := strings.ToLower(norm)
 	if lower == "" {
 		return api.UsernameMatch{}, false, nil
 	}
-	col := docconn.Database(p.Database).Collection("user-infos")
-	proj := options.FindOne().SetProjection(bson.M{"UUID": 1, "uid": 1, "username": 1})
+	col := p.Store.Collection("user-infos")
+	opts := datastore.FindOneOptions{Projection: []string{"UUID", "uid", "username"}}
 	var row struct {
-		UUID     string `bson:"UUID"`
-		UID      int64  `bson:"uid"`
-		Username string `bson:"username"`
+		UUID     string `store:"UUID"`
+		UID      int64  `store:"uid"`
+		Username string `store:"username"`
 	}
-	err := col.FindOne(ctx, bson.M{"usernameLowerCase": lower}, proj).Decode(&row)
-	if errors.Is(err, mongo.ErrNoDocuments) {
-		err = col.FindOne(ctx, bson.M{
-			"usernameLowerCase": bson.M{"$in": bson.A{nil, ""}},
-			"username":          bson.Regex{Pattern: "^" + regexp.QuoteMeta(norm) + "$", Options: "i"},
-		}, proj).Decode(&row)
+	err := col.FindOne(ctx, datastore.Eq("usernameLowerCase", lower), opts, &row)
+	if errors.Is(err, datastore.ErrNotFound) {
+		err = col.FindOne(ctx, datastore.And(
+			datastore.Or(datastore.Eq("usernameLowerCase", nil), datastore.Eq("usernameLowerCase", "")),
+			datastore.Regex("username", "^"+regexp.QuoteMeta(norm)+"$", true),
+		), opts, &row)
 	}
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.UsernameMatch{}, false, nil
 	}
 	if err != nil {
@@ -85,6 +87,9 @@ func (p Names) BatchByUsernames(ctx context.Context, usernames []string) (map[st
 	if len(usernames) == 0 {
 		return out, nil
 	}
+	if p.Store == nil {
+		return nil, errors.New("profiles datastore unavailable")
+	}
 	lowers := make([]string, 0, len(usernames))
 	normByLower := make(map[string]string, len(usernames))
 	for _, raw := range usernames {
@@ -102,26 +107,22 @@ func (p Names) BatchByUsernames(ctx context.Context, usernames []string) (map[st
 	if len(lowers) == 0 {
 		return out, nil
 	}
-	col := docconn.Database(p.Database).Collection("user-infos")
-	cur, err := col.Find(
+	col := p.Store.Collection("user-infos")
+	var rows []struct {
+		UUID              string `store:"UUID"`
+		UID               int64  `store:"uid"`
+		Username          string `store:"username"`
+		UsernameLowerCase string `store:"usernameLowerCase"`
+	}
+	if err := col.Find(
 		ctx,
-		bson.M{"usernameLowerCase": bson.M{"$in": lowers}},
-		options.Find().SetProjection(bson.M{"UUID": 1, "uid": 1, "username": 1, "usernameLowerCase": 1}),
-	)
-	if err != nil {
+		datastore.In("usernameLowerCase", lowers),
+		datastore.FindOptions{Projection: []string{"UUID", "uid", "username", "usernameLowerCase"}},
+		&rows,
+	); err != nil {
 		return nil, err
 	}
-	defer cur.Close(ctx)
-	for cur.Next(ctx) {
-		var row struct {
-			UUID              string `bson:"UUID"`
-			UID               int64  `bson:"uid"`
-			Username          string `bson:"username"`
-			UsernameLowerCase string `bson:"usernameLowerCase"`
-		}
-		if err := cur.Decode(&row); err != nil {
-			return nil, err
-		}
+	for _, row := range rows {
 		key := row.UsernameLowerCase
 		if key == "" {
 			key = strings.ToLower(profile.NormalizeUsername(row.Username))
@@ -132,9 +133,6 @@ func (p Names) BatchByUsernames(ctx context.Context, usernames []string) (map[st
 			Username:  row.Username,
 		}
 	}
-	if err := cur.Err(); err != nil {
-		return nil, err
-	}
 	// Fallback for any requested names not yet matched (legacy docs lacking usernameLowerCase).
 	for _, lower := range lowers {
 		if _, ok := out[lower]; ok {
@@ -142,19 +140,20 @@ func (p Names) BatchByUsernames(ctx context.Context, usernames []string) (map[st
 		}
 		norm := normByLower[lower]
 		var row struct {
-			UUID     string `bson:"UUID"`
-			UID      int64  `bson:"uid"`
-			Username string `bson:"username"`
+			UUID     string `store:"UUID"`
+			UID      int64  `store:"uid"`
+			Username string `store:"username"`
 		}
 		err := col.FindOne(
 			ctx,
-			bson.M{
-				"usernameLowerCase": bson.M{"$in": bson.A{nil, ""}},
-				"username":          bson.Regex{Pattern: "^" + regexp.QuoteMeta(norm) + "$", Options: "i"},
-			},
-			options.FindOne().SetProjection(bson.M{"UUID": 1, "uid": 1, "username": 1}),
-		).Decode(&row)
-		if errors.Is(err, mongo.ErrNoDocuments) {
+			datastore.And(
+				datastore.Or(datastore.Eq("usernameLowerCase", nil), datastore.Eq("usernameLowerCase", "")),
+				datastore.Regex("username", "^"+regexp.QuoteMeta(norm)+"$", true),
+			),
+			datastore.FindOneOptions{Projection: []string{"UUID", "uid", "username"}},
+			&row,
+		)
+		if errors.Is(err, datastore.ErrNotFound) {
 			continue
 		}
 		if err != nil {
@@ -170,99 +169,84 @@ func (p Names) BatchByUsernames(ctx context.Context, usernames []string) (map[st
 }
 
 func (p *Profiles) UpdateProfile(ctx context.Context, accountID string, uid int64, patch api.ProfilePatch) (api.Profile, error) {
-	set := bson.M{"editDateTime": patch.EditedAt}
-	unset := bson.M{}
+	if p.Store == nil {
+		return api.Profile{}, errors.New("profiles datastore unavailable")
+	}
+	nowMillis := clock.Now(p.Clock).UnixMilli()
+	mut := datastore.NewMutation().
+		Set("editDateTime", patch.EditedAt).
+		SetOnInsert("UUID", accountID).
+		SetOnInsert("uid", uid).
+		SetOnInsert("createDateTime", nowMillis)
+
 	if patch.Username != nil {
-		set["username"] = *patch.Username
-		set["usernameLowerCase"] = strings.ToLower(profile.NormalizeUsername(*patch.Username))
+		mut = mut.
+			Set("username", *patch.Username).
+			Set("usernameLowerCase", strings.ToLower(profile.NormalizeUsername(*patch.Username)))
 	}
 	if patch.Nickname != nil {
-		set["userNickname"] = *patch.Nickname
+		mut = mut.Set("userNickname", *patch.Nickname)
 	}
 	if patch.Avatar != nil {
-		set["avatar"] = *patch.Avatar
+		mut = mut.Set("avatar", *patch.Avatar)
 	}
 	if patch.BannerImage != nil {
-		set["userBannerImage"] = *patch.BannerImage
+		mut = mut.Set("userBannerImage", *patch.BannerImage)
 	}
 	if patch.ClearBannerCrop {
-		unset["bannerCrop"] = ""
+		mut = mut.Unset("bannerCrop")
 	} else if patch.BannerCrop != nil {
-		set["bannerCrop"] = bannerCropDoc{
+		mut = mut.Set("bannerCrop", bannerCropDoc{
 			FocusX: patch.BannerCrop.FocusX,
 			FocusY: patch.BannerCrop.FocusY,
 			Zoom:   patch.BannerCrop.Zoom,
-		}
+		})
 	}
 	if patch.Signature != nil {
-		set["signature"] = *patch.Signature
+		mut = mut.Set("signature", *patch.Signature)
 	}
 	if patch.Gender != nil {
-		set["gender"] = *patch.Gender
+		mut = mut.Set("gender", *patch.Gender)
 	}
 	if patch.Birthday != nil {
-		set["userBirthday"] = *patch.Birthday
+		mut = mut.Set("userBirthday", *patch.Birthday)
 	}
 	if patch.PendingReview != nil {
-		set["isUpdatedAfterReview"] = *patch.PendingReview
+		mut = mut.Set("isUpdatedAfterReview", *patch.PendingReview)
 	}
 	if patch.EditorID != "" {
-		set["editOperatorUUID"] = patch.EditorID
-	}
-
-	nowMillis := clock.Now(p.Clock).UnixMilli()
-	updateDoc := bson.M{
-		"$set":         set,
-		"$setOnInsert": bson.M{"UUID": accountID, "uid": uid, "createDateTime": nowMillis},
-	}
-	if len(unset) > 0 {
-		updateDoc["$unset"] = unset
-	}
-
-	writeDoc := func(wctx context.Context) (profileDoc, error) {
-		var saved profileDoc
-		err := p.infos().FindOneAndUpdate(
-			wctx,
-			bson.M{"UUID": accountID},
-			updateDoc,
-			options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After),
-		).Decode(&saved)
-		if mongo.IsDuplicateKeyError(err) {
-			return profileDoc{}, api.ErrUsernameTaken
-		}
-		return saved, err
+		mut = mut.Set("editOperatorUUID", patch.EditorID)
 	}
 
 	var saved profileDoc
-	var err error
-	needsAssetTx := (patch.Avatar != nil || patch.BannerImage != nil) && p.References != nil && p.Tx != nil
-	if needsAssetTx {
-		err = p.Tx.Within(ctx, func(tx context.Context) error {
-			saved, err = writeDoc(tx)
-			if err != nil {
-				return err
-			}
-			if patch.Avatar != nil {
-				owner := strconv.FormatInt(uid, 10)
-				if uid <= 0 {
-					owner = accountID
-				}
-				if err := p.References.Attach(tx, owner, "avatar", "profile/"+accountID, "avatar", *patch.Avatar); err != nil {
-					return err
-				}
-			}
-			if patch.BannerImage != nil {
-				if err := p.References.Attach(tx, accountID, "profile-banner", "profile/"+accountID, "banner", *patch.BannerImage); err != nil {
-					return err
-				}
-			}
-			return nil
-		})
-	} else {
-		saved, err = writeDoc(ctx)
+	err := p.infos().FindOneAndUpdate(
+		ctx,
+		datastore.Eq("UUID", accountID),
+		mut,
+		datastore.FindOneAndUpdateOptions{Upsert: true, ReturnAfter: true},
+		&saved,
+	)
+	if errors.Is(err, datastore.ErrDuplicateKey) {
+		return api.Profile{}, api.ErrUsernameTaken
 	}
 	if err != nil {
 		return api.Profile{}, err
+	}
+	if p.References != nil {
+		if patch.Avatar != nil {
+			owner := strconv.FormatInt(uid, 10)
+			if uid <= 0 {
+				owner = accountID
+			}
+			if err := p.References.Attach(ctx, owner, "avatar", "profile/"+accountID, "avatar", *patch.Avatar); err != nil {
+				return api.Profile{}, err
+			}
+		}
+		if patch.BannerImage != nil {
+			if err := p.References.Attach(ctx, accountID, "profile-banner", "profile/"+accountID, "banner", *patch.BannerImage); err != nil {
+				return api.Profile{}, err
+			}
+		}
 	}
 	if p.Cards != nil {
 		p.Cards.InvalidateCard(accountID, uid)
@@ -300,8 +284,8 @@ func (p *Profiles) GetPublicProfile(ctx context.Context, uid int64, viewerAccoun
 		}
 	}
 	var doc profileDoc
-	err = p.infos().FindOne(ctx, bson.M{"uid": uid}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = p.infos().FindOne(ctx, datastore.Eq("uid", uid), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.Profile{}, api.ErrNotFound
 	}
 	if err != nil {

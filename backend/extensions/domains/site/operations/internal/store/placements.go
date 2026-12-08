@@ -6,30 +6,28 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/operations/api"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 type placementDoc struct {
-	ID                string `bson:"id"`
-	Kind              string `bson:"kind"`
-	PartitionID       string `bson:"partitionId"`
-	Title             string `bson:"title"`
-	Subtitle          string `bson:"subtitle"`
-	ImageURL          string `bson:"imageUrl"`
-	LinkURL           string `bson:"linkUrl"`
-	Priority          int    `bson:"priority"`
-	Locale            string `bson:"locale"`
-	Enabled           bool   `bson:"enabled"`
-	StartAt           int64  `bson:"startAt"`
-	EndAt             int64  `bson:"endAt"`
-	Dismissible       bool   `bson:"dismissible"`
-	FrequencyCapHours int    `bson:"frequencyCapHours"`
-	CreatedAt         int64  `bson:"createdAt"`
-	UpdatedAt         int64  `bson:"updatedAt"`
-	UpdatedBy         string `bson:"updatedBy"`
+	ID                string `store:"id"`
+	Kind              string `store:"kind"`
+	PartitionID       string `store:"partitionId"`
+	Title             string `store:"title"`
+	Subtitle          string `store:"subtitle"`
+	ImageURL          string `store:"imageUrl"`
+	LinkURL           string `store:"linkUrl"`
+	Priority          int    `store:"priority"`
+	Locale            string `store:"locale"`
+	Enabled           bool   `store:"enabled"`
+	StartAt           int64  `store:"startAt"`
+	EndAt             int64  `store:"endAt"`
+	Dismissible       bool   `store:"dismissible"`
+	FrequencyCapHours int    `store:"frequencyCapHours"`
+	CreatedAt         int64  `store:"createdAt"`
+	UpdatedAt         int64  `store:"updatedAt"`
+	UpdatedBy         string `store:"updatedBy"`
 }
 
 func toPlacementModel(d placementDoc) api.Placement {
@@ -84,24 +82,19 @@ func validatePlacement(p api.Placement) error {
 
 // ListEnabledPlacements returns all enabled placements sorted by priority DESC, updatedAt DESC.
 func (s *OperationsStore) ListEnabledPlacements(ctx context.Context) ([]api.Placement, error) {
-	col, err := s.colRead(colPlacements)
+	col, err := s.col(colPlacements)
 	if err != nil {
 		return nil, err
 	}
-	cur, err := col.Find(ctx, bson.M{"enabled": true}, options.Find().SetSort(bson.D{
-		{Key: "priority", Value: -1},
-		{Key: "updatedAt", Value: -1},
-		{Key: "id", Value: 1},
-	}))
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		_ = cur.Close(ctx) // Cursor decoding finished; releasing server cursor preserves returned slice.
-	}()
-
 	var docs []placementDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	err = col.Find(ctx, datastore.Eq("enabled", true), datastore.FindOptions{
+		Sort: []datastore.SortField{
+			datastore.Desc("priority"),
+			datastore.Desc("updatedAt"),
+			datastore.Asc("id"),
+		},
+	}, &docs)
+	if err != nil {
 		return nil, err
 	}
 	out := make([]api.Placement, 0, len(docs))
@@ -113,46 +106,41 @@ func (s *OperationsStore) ListEnabledPlacements(ctx context.Context) ([]api.Plac
 
 // ListPlacementsAdmin lists placements with optional administrative filters and pagination.
 func (s *OperationsStore) ListPlacementsAdmin(ctx context.Context, q api.ListPlacementsQuery) ([]api.Placement, int64, error) {
-	col, err := s.colPrimary(colPlacements)
+	col, err := s.col(colPlacements)
 	if err != nil {
 		return nil, 0, err
 	}
-	filter := bson.M{}
+	var conds []datastore.Filter
 	if kind := strings.TrimSpace(q.Kind); kind != "" {
-		filter["kind"] = kind
+		conds = append(conds, datastore.Eq("kind", kind))
 	}
 	if pid := strings.TrimSpace(q.PartitionID); pid != "" {
-		filter["partitionId"] = pid
+		conds = append(conds, datastore.Eq("partitionId", pid))
 	}
 	if loc := strings.TrimSpace(q.Locale); loc != "" {
-		filter["locale"] = loc
+		conds = append(conds, datastore.Eq("locale", loc))
 	}
 	if q.Enabled != nil {
-		filter["enabled"] = *q.Enabled
+		conds = append(conds, datastore.Eq("enabled", *q.Enabled))
 	}
+	filter := datastore.And(conds...)
 
-	total, err := col.CountDocuments(ctx, filter)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
 	page, pageSize := normalizePagination(q.Page, q.PageSize)
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{
-			{Key: "priority", Value: -1},
-			{Key: "updatedAt", Value: -1},
-			{Key: "id", Value: 1},
-		}).
-		SetSkip(int64((page-1)*pageSize)).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		_ = cur.Close(ctx) // Cursor decoding finished; releasing server cursor preserves returned slice.
-	}()
-
 	var docs []placementDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	err = col.Find(ctx, filter, datastore.FindOptions{
+		Sort: []datastore.SortField{
+			datastore.Desc("priority"),
+			datastore.Desc("updatedAt"),
+			datastore.Asc("id"),
+		},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs)
+	if err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.Placement, 0, len(docs))
@@ -200,11 +188,11 @@ func (s *OperationsStore) CreatePlacement(ctx context.Context, in api.Placement)
 		UpdatedAt:         now,
 		UpdatedBy:         in.UpdatedBy,
 	}
-	col, err := s.colPrimary(colPlacements)
+	col, err := s.col(colPlacements)
 	if err != nil {
 		return api.Placement{}, err
 	}
-	if _, err := col.InsertOne(ctx, doc); err != nil {
+	if err := col.InsertOne(ctx, doc); err != nil {
 		return api.Placement{}, err
 	}
 	return toPlacementModel(doc), nil
@@ -216,13 +204,13 @@ func (s *OperationsStore) UpdatePlacement(ctx context.Context, placementID strin
 	if placementID == "" {
 		return api.Placement{}, api.ErrPlacementNotFound
 	}
-	col, err := s.colPrimary(colPlacements)
+	col, err := s.col(colPlacements)
 	if err != nil {
 		return api.Placement{}, err
 	}
 	var existing placementDoc
-	if err := col.FindOne(ctx, bson.M{"id": placementID}).Decode(&existing); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := col.FindOne(ctx, datastore.Eq("id", placementID), datastore.FindOneOptions{}, &existing); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.Placement{}, api.ErrPlacementNotFound
 		}
 		return api.Placement{}, err
@@ -275,26 +263,23 @@ func (s *OperationsStore) UpdatePlacement(ctx context.Context, placementID strin
 		return api.Placement{}, err
 	}
 
-	update := bson.M{
-		"$set": bson.M{
-			"kind":              merged.Kind,
-			"partitionId":       merged.PartitionID,
-			"title":             merged.Title,
-			"subtitle":          merged.Subtitle,
-			"imageUrl":          merged.ImageURL,
-			"linkUrl":           merged.LinkURL,
-			"priority":          merged.Priority,
-			"locale":            merged.Locale,
-			"enabled":           merged.Enabled,
-			"startAt":           merged.StartAt,
-			"endAt":             merged.EndAt,
-			"dismissible":       merged.Dismissible,
-			"frequencyCapHours": merged.FrequencyCapHours,
-			"updatedAt":         merged.UpdatedAt,
-			"updatedBy":         merged.UpdatedBy,
-		},
-	}
-	if _, err := col.UpdateOne(ctx, bson.M{"id": placementID}, update); err != nil {
+	mut := datastore.NewMutation().
+		Set("kind", merged.Kind).
+		Set("partitionId", merged.PartitionID).
+		Set("title", merged.Title).
+		Set("subtitle", merged.Subtitle).
+		Set("imageUrl", merged.ImageURL).
+		Set("linkUrl", merged.LinkURL).
+		Set("priority", merged.Priority).
+		Set("locale", merged.Locale).
+		Set("enabled", merged.Enabled).
+		Set("startAt", merged.StartAt).
+		Set("endAt", merged.EndAt).
+		Set("dismissible", merged.Dismissible).
+		Set("frequencyCapHours", merged.FrequencyCapHours).
+		Set("updatedAt", merged.UpdatedAt).
+		Set("updatedBy", merged.UpdatedBy)
+	if _, err := col.UpdateOne(ctx, datastore.Eq("id", placementID), mut, false); err != nil {
 		return api.Placement{}, err
 	}
 	return merged, nil
@@ -306,15 +291,15 @@ func (s *OperationsStore) DeletePlacement(ctx context.Context, placementID strin
 	if placementID == "" {
 		return api.ErrPlacementNotFound
 	}
-	col, err := s.colPrimary(colPlacements)
+	col, err := s.col(colPlacements)
 	if err != nil {
 		return err
 	}
-	res, err := col.DeleteOne(ctx, bson.M{"id": placementID})
+	deleted, err := col.DeleteOne(ctx, datastore.Eq("id", placementID))
 	if err != nil {
 		return err
 	}
-	if res.DeletedCount == 0 {
+	if deleted == 0 {
 		return api.ErrPlacementNotFound
 	}
 	return nil

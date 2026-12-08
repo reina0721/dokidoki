@@ -5,17 +5,15 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/studio/api"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 func (s *StudioStore) CreateSourceReplacement(ctx context.Context, in api.CreateSourceReplacementInput) (api.SourceReplacement, error) {
 	if strings.TrimSpace(in.VideoUUID) == "" || strings.TrimSpace(in.AuthorAccountID) == "" || len(in.Parts) == 0 {
 		return api.SourceReplacement{}, api.ErrInvalidInput
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.SourceReplacement{}, err
 	}
@@ -53,43 +51,36 @@ func (s *StudioStore) CreateSourceReplacement(ctx context.Context, in api.Create
 		Status:          api.ReplacementStatusPending,
 		CreatedAt:       now,
 	}
-	if _, err := s.primaryCol(db, colSourceReplacements).InsertOne(ctx, doc); err != nil {
+	if err := ds.Collection(colSourceReplacements).InsertOne(ctx, doc); err != nil {
 		return api.SourceReplacement{}, err
 	}
 	return toAPISourceReplacement(doc), nil
 }
 
 func (s *StudioStore) ListVideoSourceReplacements(ctx context.Context, videoUUID, authorAccountID string, page, pageSize int) ([]api.SourceReplacement, int64, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, 0, err
 	}
 	page, pageSize = normalizePage(page, pageSize)
-	filter := bson.M{
-		"videoUuid":       strings.ToLower(strings.TrimSpace(videoUUID)),
-		"authorAccountId": strings.TrimSpace(authorAccountID),
-	}
-	col := s.primaryCol(db, colSourceReplacements)
-	total, err := col.CountDocuments(ctx, filter)
+	filter := datastore.And(
+		datastore.Eq("videoUuid", strings.ToLower(strings.TrimSpace(videoUUID))),
+		datastore.Eq("authorAccountId", strings.TrimSpace(authorAccountID)),
+	)
+	col := ds.Collection(colSourceReplacements)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
 	if total == 0 {
 		return []api.SourceReplacement{}, 0, nil
 	}
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "replacementId", Value: -1}}).
-		SetSkip(int64((page-1)*pageSize)).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		// Cursor close failure after reading replacements does not invalidate decoded items.
-		_ = cur.Close(ctx)
-	}()
 	var docs []sourceReplacementDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("replacementId")},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.SourceReplacement, 0, len(docs))
@@ -100,36 +91,29 @@ func (s *StudioStore) ListVideoSourceReplacements(ctx context.Context, videoUUID
 }
 
 func (s *StudioStore) ListAdminSourceReplacements(ctx context.Context, status string, page, pageSize int) ([]api.SourceReplacement, int64, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, 0, err
 	}
 	page, pageSize = normalizePage(page, pageSize)
-	filter := bson.M{}
+	filter := datastore.All()
 	if st := strings.TrimSpace(status); st != "" && st != "all" {
-		filter["status"] = st
+		filter = datastore.Eq("status", st)
 	}
-	col := s.primaryCol(db, colSourceReplacements)
-	total, err := col.CountDocuments(ctx, filter)
+	col := ds.Collection(colSourceReplacements)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
 	if total == 0 {
 		return []api.SourceReplacement{}, 0, nil
 	}
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "createdAt", Value: 1}, {Key: "replacementId", Value: 1}}).
-		SetSkip(int64((page-1)*pageSize)).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		// Cursor close failure after admin listing does not affect decoded items.
-		_ = cur.Close(ctx)
-	}()
 	var docs []sourceReplacementDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Asc("createdAt"), datastore.Asc("replacementId")},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.SourceReplacement, 0, len(docs))
@@ -140,13 +124,13 @@ func (s *StudioStore) ListAdminSourceReplacements(ctx context.Context, status st
 }
 
 func (s *StudioStore) GetSourceReplacement(ctx context.Context, replacementID string) (api.SourceReplacement, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.SourceReplacement{}, err
 	}
 	var doc sourceReplacementDoc
-	err = s.primaryCol(db, colSourceReplacements).FindOne(ctx, bson.M{"replacementId": strings.TrimSpace(replacementID)}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(colSourceReplacements).FindOne(ctx, datastore.Eq("replacementId", strings.TrimSpace(replacementID)), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.SourceReplacement{}, api.ErrNotFound
 	}
 	if err != nil {
@@ -156,28 +140,31 @@ func (s *StudioStore) GetSourceReplacement(ctx context.Context, replacementID st
 }
 
 func (s *StudioStore) MarkSourceReplacementApproved(ctx context.Context, replacementID, reviewerID, reviewNote string, videoID, now int64) (api.SourceReplacement, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.SourceReplacement{}, err
 	}
 	now = s.nowMillis(now)
-	set := bson.M{
-		"status":     api.ReplacementStatusApproved,
-		"reviewerId": strings.TrimSpace(reviewerID),
-		"reviewNote": strings.TrimSpace(reviewNote),
-		"reviewedAt": now,
-	}
+	mut := datastore.NewMutation().
+		Set("status", api.ReplacementStatusApproved).
+		Set("reviewerId", strings.TrimSpace(reviewerID)).
+		Set("reviewNote", strings.TrimSpace(reviewNote)).
+		Set("reviewedAt", now)
 	if videoID > 0 {
-		set["videoId"] = videoID
+		mut = mut.Set("videoId", videoID)
 	}
 	var updated sourceReplacementDoc
-	err = s.primaryCol(db, colSourceReplacements).FindOneAndUpdate(
+	err = ds.Collection(colSourceReplacements).FindOneAndUpdate(
 		ctx,
-		bson.M{"replacementId": strings.TrimSpace(replacementID), "status": api.ReplacementStatusPending},
-		bson.M{"$set": set},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&updated)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.And(
+			datastore.Eq("replacementId", strings.TrimSpace(replacementID)),
+			datastore.Eq("status", api.ReplacementStatusPending),
+		),
+		mut,
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		if _, gErr := s.GetSourceReplacement(ctx, replacementID); errors.Is(gErr, api.ErrNotFound) {
 			return api.SourceReplacement{}, api.ErrNotFound
 		}
@@ -190,24 +177,27 @@ func (s *StudioStore) MarkSourceReplacementApproved(ctx context.Context, replace
 }
 
 func (s *StudioStore) MarkSourceReplacementRejected(ctx context.Context, replacementID, reviewerID, reviewNote string, now int64) (api.SourceReplacement, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.SourceReplacement{}, err
 	}
 	now = s.nowMillis(now)
 	var updated sourceReplacementDoc
-	err = s.primaryCol(db, colSourceReplacements).FindOneAndUpdate(
+	err = ds.Collection(colSourceReplacements).FindOneAndUpdate(
 		ctx,
-		bson.M{"replacementId": strings.TrimSpace(replacementID), "status": api.ReplacementStatusPending},
-		bson.M{"$set": bson.M{
-			"status":     api.ReplacementStatusRejected,
-			"reviewerId": strings.TrimSpace(reviewerID),
-			"reviewNote": strings.TrimSpace(reviewNote),
-			"reviewedAt": now,
-		}},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&updated)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.And(
+			datastore.Eq("replacementId", strings.TrimSpace(replacementID)),
+			datastore.Eq("status", api.ReplacementStatusPending),
+		),
+		datastore.NewMutation().
+			Set("status", api.ReplacementStatusRejected).
+			Set("reviewerId", strings.TrimSpace(reviewerID)).
+			Set("reviewNote", strings.TrimSpace(reviewNote)).
+			Set("reviewedAt", now),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		if _, gErr := s.GetSourceReplacement(ctx, replacementID); errors.Is(gErr, api.ErrNotFound) {
 			return api.SourceReplacement{}, api.ErrNotFound
 		}
@@ -233,7 +223,7 @@ func (s *StudioStore) CreateCoverExperiment(ctx context.Context, in api.CreateCo
 	if targetSample < 10 {
 		targetSample = 1000
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.CoverExperiment{}, err
 	}
@@ -255,33 +245,26 @@ func (s *StudioStore) CreateCoverExperiment(ctx context.Context, in api.CreateCo
 		CreatedAt:        now,
 		UpdatedAt:        now,
 	}
-	if _, err := s.primaryCol(db, colCoverExperiments).InsertOne(ctx, doc); err != nil {
+	if err := ds.Collection(colCoverExperiments).InsertOne(ctx, doc); err != nil {
 		return api.CoverExperiment{}, err
 	}
 	return toAPICoverExperiment(doc), nil
 }
 
 func (s *StudioStore) ListCoverExperiments(ctx context.Context, authorAccountID, workKind, workRef string) ([]api.CoverExperiment, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, err
 	}
-	filter := bson.M{
-		"authorAccountId": strings.TrimSpace(authorAccountID),
-		"workKind":        strings.ToLower(strings.TrimSpace(workKind)),
-		"workRef":         strings.TrimSpace(workRef),
-		"status":          bson.M{"$ne": api.ExperimentStatusDeleted},
-	}
-	cur, err := s.primaryCol(db, colCoverExperiments).Find(ctx, filter, options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}))
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		// Cursor close failure after reading cover experiments does not affect decoded items.
-		_ = cur.Close(ctx)
-	}()
 	var docs []coverExperimentDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := ds.Collection(colCoverExperiments).Find(ctx, datastore.And(
+		datastore.Eq("authorAccountId", strings.TrimSpace(authorAccountID)),
+		datastore.Eq("workKind", strings.ToLower(strings.TrimSpace(workKind))),
+		datastore.Eq("workRef", strings.TrimSpace(workRef)),
+		datastore.Ne("status", api.ExperimentStatusDeleted),
+	), datastore.FindOptions{
+		Sort: []datastore.SortField{datastore.Desc("createdAt")},
+	}, &docs); err != nil {
 		return nil, err
 	}
 	out := make([]api.CoverExperiment, 0, len(docs))
@@ -292,34 +275,34 @@ func (s *StudioStore) ListCoverExperiments(ctx context.Context, authorAccountID,
 }
 
 func (s *StudioStore) DeleteCoverExperiments(ctx context.Context, authorAccountID, workKind, workRef string, now int64) (int, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return 0, err
 	}
-	res, err := s.primaryCol(db, colCoverExperiments).UpdateMany(
+	res, err := ds.Collection(colCoverExperiments).UpdateMany(
 		ctx,
-		bson.M{
-			"authorAccountId": strings.TrimSpace(authorAccountID),
-			"workKind":        strings.ToLower(strings.TrimSpace(workKind)),
-			"workRef":         strings.TrimSpace(workRef),
-			"status":          bson.M{"$ne": api.ExperimentStatusDeleted},
-		},
-		bson.M{"$set": bson.M{"status": api.ExperimentStatusDeleted, "updatedAt": s.nowMillis(now)}},
+		datastore.And(
+			datastore.Eq("authorAccountId", strings.TrimSpace(authorAccountID)),
+			datastore.Eq("workKind", strings.ToLower(strings.TrimSpace(workKind))),
+			datastore.Eq("workRef", strings.TrimSpace(workRef)),
+			datastore.Ne("status", api.ExperimentStatusDeleted),
+		),
+		datastore.NewMutation().Set("status", api.ExperimentStatusDeleted).Set("updatedAt", s.nowMillis(now)),
 	)
 	if err != nil {
 		return 0, err
 	}
-	return int(res.ModifiedCount), nil
+	return int(res.Modified), nil
 }
 
 func (s *StudioStore) GetCoverExperiment(ctx context.Context, experimentID string) (api.CoverExperiment, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.CoverExperiment{}, err
 	}
 	var doc coverExperimentDoc
-	err = s.primaryCol(db, colCoverExperiments).FindOne(ctx, bson.M{"experimentId": strings.TrimSpace(experimentID)}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(colCoverExperiments).FindOne(ctx, datastore.Eq("experimentId", strings.TrimSpace(experimentID)), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.CoverExperiment{}, api.ErrNotFound
 	}
 	if err != nil {
@@ -338,21 +321,22 @@ func (s *StudioStore) RecordCoverExposure(ctx context.Context, experimentID, var
 	default:
 		return api.CoverExperiment{}, api.ErrInvalidInput
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.CoverExperiment{}, err
 	}
 	var updated coverExperimentDoc
-	err = s.primaryCol(db, colCoverExperiments).FindOneAndUpdate(
+	err = ds.Collection(colCoverExperiments).FindOneAndUpdate(
 		ctx,
-		bson.M{"experimentId": strings.TrimSpace(experimentID), "status": api.ExperimentStatusRunning},
-		bson.M{
-			"$inc": bson.M{incField: int64(1)},
-			"$set": bson.M{"updatedAt": s.nowMillis(now)},
-		},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&updated)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.And(
+			datastore.Eq("experimentId", strings.TrimSpace(experimentID)),
+			datastore.Eq("status", api.ExperimentStatusRunning),
+		),
+		datastore.NewMutation().Inc(incField, int64(1)).Set("updatedAt", s.nowMillis(now)),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		if _, gErr := s.GetCoverExperiment(ctx, experimentID); errors.Is(gErr, api.ErrNotFound) {
 			return api.CoverExperiment{}, api.ErrNotFound
 		}
@@ -374,21 +358,22 @@ func (s *StudioStore) RecordCoverClick(ctx context.Context, experimentID, varian
 	default:
 		return api.CoverExperiment{}, api.ErrInvalidInput
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.CoverExperiment{}, err
 	}
 	var updated coverExperimentDoc
-	err = s.primaryCol(db, colCoverExperiments).FindOneAndUpdate(
+	err = ds.Collection(colCoverExperiments).FindOneAndUpdate(
 		ctx,
-		bson.M{"experimentId": strings.TrimSpace(experimentID), "status": api.ExperimentStatusRunning},
-		bson.M{
-			"$inc": bson.M{incField: int64(1)},
-			"$set": bson.M{"updatedAt": s.nowMillis(now)},
-		},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&updated)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.And(
+			datastore.Eq("experimentId", strings.TrimSpace(experimentID)),
+			datastore.Eq("status", api.ExperimentStatusRunning),
+		),
+		datastore.NewMutation().Inc(incField, int64(1)).Set("updatedAt", s.nowMillis(now)),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		if _, gErr := s.GetCoverExperiment(ctx, experimentID); errors.Is(gErr, api.ErrNotFound) {
 			return api.CoverExperiment{}, api.ErrNotFound
 		}
@@ -401,15 +386,15 @@ func (s *StudioStore) RecordCoverClick(ctx context.Context, experimentID, varian
 }
 
 func (s *StudioStore) ConcludeCoverExperiment(ctx context.Context, experimentID, authorAccountID, winner string, ctrA, ctrB, zScore, confidence float64, now int64) (api.CoverExperiment, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.CoverExperiment{}, err
 	}
 	now = s.nowMillis(now)
-	col := s.primaryCol(db, colCoverExperiments)
+	col := ds.Collection(colCoverExperiments)
 	var cur coverExperimentDoc
-	if err := col.FindOne(ctx, bson.M{"experimentId": strings.TrimSpace(experimentID)}).Decode(&cur); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := col.FindOne(ctx, datastore.Eq("experimentId", strings.TrimSpace(experimentID)), datastore.FindOneOptions{}, &cur); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.CoverExperiment{}, api.ErrNotFound
 		}
 		return api.CoverExperiment{}, err
@@ -423,20 +408,24 @@ func (s *StudioStore) ConcludeCoverExperiment(ctx context.Context, experimentID,
 	var updated coverExperimentDoc
 	err = col.FindOneAndUpdate(
 		ctx,
-		bson.M{"experimentId": cur.ExperimentID, "authorAccountId": cur.AuthorAccountID, "status": api.ExperimentStatusRunning},
-		bson.M{"$set": bson.M{
-			"status":        api.ExperimentStatusConcluded,
-			"winnerVariant": winner,
-			"ctrA":          ctrA,
-			"ctrB":          ctrB,
-			"zScore":        zScore,
-			"confidence":    confidence,
-			"concludedAt":   now,
-			"updatedAt":     now,
-		}},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&updated)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.And(
+			datastore.Eq("experimentId", cur.ExperimentID),
+			datastore.Eq("authorAccountId", cur.AuthorAccountID),
+			datastore.Eq("status", api.ExperimentStatusRunning),
+		),
+		datastore.NewMutation().
+			Set("status", api.ExperimentStatusConcluded).
+			Set("winnerVariant", winner).
+			Set("ctrA", ctrA).
+			Set("ctrB", ctrB).
+			Set("zScore", zScore).
+			Set("confidence", confidence).
+			Set("concludedAt", now).
+			Set("updatedAt", now),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.CoverExperiment{}, api.ErrInvalidState
 	}
 	if err != nil {
@@ -447,13 +436,13 @@ func (s *StudioStore) ConcludeCoverExperiment(ctx context.Context, experimentID,
 
 func (s *StudioStore) GetWatermarkTemplate(ctx context.Context, authorAccountID string) (api.WatermarkTemplate, error) {
 	authorAccountID = strings.TrimSpace(authorAccountID)
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.WatermarkTemplate{}, err
 	}
 	var doc watermarkTemplateDoc
-	err = s.primaryCol(db, colWatermarkTemplates).FindOne(ctx, bson.M{"authorAccountId": authorAccountID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(colWatermarkTemplates).FindOne(ctx, datastore.Eq("authorAccountId", authorAccountID), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.WatermarkTemplate{
 			AuthorAccountID: authorAccountID,
 			Enabled:         false,
@@ -474,7 +463,7 @@ func (s *StudioStore) UpsertWatermarkTemplate(ctx context.Context, tpl api.Water
 	if authorID == "" || !ok || tpl.Opacity < 0.1 || tpl.Opacity > 1.0 || tpl.Scale < 0.1 || tpl.Scale > 2.0 {
 		return api.WatermarkTemplate{}, api.ErrInvalidInput
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.WatermarkTemplate{}, err
 	}
@@ -489,11 +478,19 @@ func (s *StudioStore) UpsertWatermarkTemplate(ctx context.Context, tpl api.Water
 		Scale:           tpl.Scale,
 		UpdatedAt:       now,
 	}
-	_, err = s.primaryCol(db, colWatermarkTemplates).UpdateOne(
+	_, err = ds.Collection(colWatermarkTemplates).UpdateOne(
 		ctx,
-		bson.M{"authorAccountId": authorID},
-		bson.M{"$set": doc},
-		options.UpdateOne().SetUpsert(true),
+		datastore.Eq("authorAccountId", authorID),
+		datastore.NewMutation().
+			Set("authorAccountId", doc.AuthorAccountID).
+			Set("enabled", doc.Enabled).
+			Set("position", doc.Position).
+			Set("text", doc.Text).
+			Set("imageAssetKey", doc.ImageAssetKey).
+			Set("opacity", doc.Opacity).
+			Set("scale", doc.Scale).
+			Set("updatedAt", doc.UpdatedAt),
+		true,
 	)
 	if err != nil {
 		return api.WatermarkTemplate{}, err

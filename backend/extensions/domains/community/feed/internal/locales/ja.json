@@ -6,7 +6,7 @@
   "feed.group_not_found": "フィードグループが見つかりません。",
   "feed.invalid_cursor": "フィードのページネーションカーソルが無効です。",
   "feed.invalid_input": "フィードのリクエストパラメータが無効です。",
-  "feed.invalid_kind": "フィード種別が無効です。all、video、moment、article、post、repost、live、または answer を指定してください。",
+  "feed.invalid_kind": "フィード種別が無効です。all、video、moment、article、post、repost、live、answer、illustration、manga、photo、question、または entry を指定してください。",
   "feed.invalid_pagination": "ページネーションパラメータが無効です。",
   "feed.service_unavailable": "フィードサービスは現在利用できません。"
 }

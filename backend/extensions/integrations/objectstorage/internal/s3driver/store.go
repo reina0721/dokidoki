@@ -98,6 +98,23 @@ func (s *Store) Open(context.Context) error { return nil }
 
 func (s *Store) Close() error { return nil }
 
+// HeadBucket verifies bucket reachability and credentials against the configured S3 endpoint.
+func (s *Store) HeadBucket(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := s.configured(); err != nil {
+		return err
+	}
+	return s.runGated(ctx, func(callCtx context.Context) (bool, error) {
+		_, callErr := s.client.HeadBucket(callCtx, &s3.HeadBucketInput{
+			Bucket: aws.String(s.bucket),
+		})
+		mapped, failed := mapS3Error(callErr)
+		return failed, mapped
+	})
+}
+
 func (s *Store) configured() error {
 	if s.client == nil || s.presigner == nil || s.bucket == "" {
 		return objectstore.ErrUnavailable

@@ -1,0 +1,1283 @@
+paths:
+  /api/v1/questions/image-upload-sessions:
+    post:
+      operationId: qaCreateImageUploadSession
+      tags: [community, qa]
+      summary: Issue a direct upload session for a qa-image asset
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QAImageUploadSessionRequest'
+      responses:
+        "201":
+          description: Direct upload grant issued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/QAImageUploadGrant'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/questions:
+    post:
+      operationId: qaCreateQuestion
+      tags: [community, qa]
+      summary: Publish a structured Q&A question with optional escrow-backed coin bounty
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QACreateQuestionRequest'
+      responses:
+        "201":
+          description: Question created (and bounty held when bountyCoins > 0)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QAQuestionDetailEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: qaListQuestions
+      tags: [community, qa]
+      summary: Browse questions with topic, tag, bounty, status, and author filters excluding blocked authors and tags
+      parameters:
+        - name: topic
+          in: query
+          schema:
+            type: string
+            maxLength: 40
+        - name: tagIds
+          in: query
+          description: Comma-separated positive integer tag IDs (expanded via tags.resolve@1)
+          schema:
+            type: string
+        - name: bountyOnly
+          in: query
+          schema:
+            type: boolean
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [open, resolved, closed]
+        - name: authorUid
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [latest, hot, bounty]
+            default: latest
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated question list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QAQuestionSummaryListEnvelope'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/questions/{questionId}:
+    get:
+      operationId: qaGetQuestion
+      tags: [community, qa]
+      summary: Fetch one question with sanitized HTML, supplements, tags, and bounty state
+      parameters:
+        - $ref: '#/components/parameters/QuestionId'
+      responses:
+        "200":
+          description: Question detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QAQuestionDetailEnvelope'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: qaUpdateQuestion
+      tags: [community, qa]
+      summary: Partially edit a question owned by the caller
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/QuestionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QAUpdateQuestionRequest'
+      responses:
+        "200":
+          description: Updated question detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QAQuestionDetailEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: qaDeleteQuestion
+      tags: [community, qa]
+      summary: Soft-delete a question owned by the caller when no bounty escrow is currently held
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/QuestionId'
+      responses:
+        "204":
+          description: Question soft-deleted
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/questions/{questionId}/supplements:
+    post:
+      operationId: qaCreateSupplement
+      tags: [community, qa]
+      summary: Append an immutable clarification supplement to a question owned by the caller
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/QuestionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QACreateSupplementRequest'
+      responses:
+        "201":
+          description: Clarification supplement appended
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/QAQuestionSupplement'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/questions/{questionId}/invitations:
+    post:
+      operationId: qaCreateInvitation
+      tags: [community, qa]
+      summary: Invite a user by UID to answer a question while enforcing block, privacy, uniqueness, and quota rules
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/QuestionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QACreateInvitationRequest'
+      responses:
+        "201":
+          description: Targeted answer invitation recorded and notified
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/QAInvitation'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: qaListInvitations
+      tags: [community, qa]
+      summary: List targeted answer invitations sent for a question
+      parameters:
+        - $ref: '#/components/parameters/QuestionId'
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated question invitations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QAInvitationListEnvelope'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/questions/{questionId}/accept-answer:
+    post:
+      operationId: qaAcceptAnswer
+      tags: [community, qa]
+      summary: Accept a non-self answer, resolve the question, cancel expiry job, and settle held bounty escrow
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/QuestionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QAAcceptAnswerRequest'
+      responses:
+        "200":
+          description: Answer accepted and bounty settled
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/QAAcceptAnswerResponse'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/questions/{questionId}/answers:
+    post:
+      operationId: qaCreateAnswer
+      tags: [community, qa]
+      summary: Submit the caller's single active answer to a question
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/QuestionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QACreateAnswerRequest'
+      responses:
+        "201":
+          description: Answer created with initial revision #1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QAAnswerEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: qaListAnswers
+      tags: [community, qa]
+      summary: List active answers for a question sorted by Wilson weighted score, recency, or net votes
+      parameters:
+        - $ref: '#/components/parameters/QuestionId'
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [weighted, latest, votes]
+            default: weighted
+        - name: includeCollapsed
+          in: query
+          schema:
+            type: boolean
+            default: false
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated question answers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QAAnswerListEnvelope'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/answers/{answerId}:
+    get:
+      operationId: qaGetAnswer
+      tags: [community, qa]
+      summary: Fetch one active answer with author card and viewer vote state
+      parameters:
+        - $ref: '#/components/parameters/AnswerId'
+      responses:
+        "200":
+          description: Answer detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QAAnswerEnvelope'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: qaUpdateAnswer
+      tags: [community, qa]
+      summary: Amend an active answer owned by the caller and append an immutable revision snapshot
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AnswerId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QAUpdateAnswerRequest'
+      responses:
+        "200":
+          description: Updated answer with incremented currentRevision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QAAnswerEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: qaDeleteAnswer
+      tags: [community, qa]
+      summary: Soft-delete a non-accepted active answer owned by the caller
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AnswerId'
+      responses:
+        "204":
+          description: Answer soft-deleted
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/answers/{answerId}/revisions:
+    get:
+      operationId: qaListAnswerRevisions
+      tags: [community, qa]
+      summary: List immutable edit revision snapshots for an active answer
+      parameters:
+        - $ref: '#/components/parameters/AnswerId'
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated answer revision history
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QAAnswerRevisionListEnvelope'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/answers/{answerId}/vote:
+    put:
+      operationId: qaVoteAnswer
+      tags: [community, qa]
+      summary: Cast or change an upvote or downvote on an active answer, recalculating weighted score and auto-collapse
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AnswerId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QAVoteAnswerRequest'
+      responses:
+        "200":
+          description: Updated answer vote tallies, weightedScore, and collapse state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QAAnswerVoteResultEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: qaUnvoteAnswer
+      tags: [community, qa]
+      summary: Remove the caller's vote from an active answer
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AnswerId'
+      responses:
+        "200":
+          description: Updated answer vote tallies after removing caller vote
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QAAnswerVoteResultEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/answers/{answerId}/collapse:
+    put:
+      operationId: qaAdminCollapseAnswer
+      tags: [community, qa, admin]
+      summary: Manually collapse an answer as a moderator (preserved across subsequent votes)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AnswerId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QAAdminCollapseAnswerRequest'
+      responses:
+        "200":
+          description: Answer manually collapsed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QAAnswerEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: qaAdminUncollapseAnswer
+      tags: [community, qa, admin]
+      summary: Clear manual or automatic collapse state on an answer as a moderator
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AnswerId'
+      responses:
+        "200":
+          description: Answer uncollapsed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QAAnswerEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  parameters:
+    QuestionId:
+      name: questionId
+      in: path
+      required: true
+      description: Immutable UUIDv7 question identifier
+      schema:
+        type: string
+    AnswerId:
+      name: answerId
+      in: path
+      required: true
+      description: Immutable UUIDv7 answer identifier
+      schema:
+        type: string
+
+  schemas:
+    QAAuthorCard:
+      type: object
+      required: [uid]
+      properties:
+        uid:
+          type: integer
+          format: int64
+        username:
+          type: string
+        nickname:
+          type: string
+        avatar:
+          type: string
+
+    QATagCard:
+      type: object
+      required: [tagId]
+      properties:
+        tagId:
+          type: integer
+          format: int64
+        defaultLocale:
+          type: string
+        displayName:
+          type: string
+
+    QAImageUploadSessionRequest:
+      type: object
+      properties:
+        contentType:
+          type: string
+          default: image/*
+        maxBytes:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 20971520
+
+    QAImageUploadGrant:
+      type: object
+      required: [assetKey, uploadUrl, method, expiresAt, purpose]
+      properties:
+        assetKey:
+          type: string
+        uploadUrl:
+          type: string
+          format: uri
+        method:
+          type: string
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        expiresAt:
+          type: string
+          format: date-time
+        purpose:
+          type: string
+          enum: [qa-image]
+
+    QACreateQuestionRequest:
+      type: object
+      required: [title, bodyMarkdown]
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 200
+        bodyMarkdown:
+          type: string
+        topics:
+          type: array
+          maxItems: 5
+          items:
+            type: string
+            maxLength: 40
+        tagIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+        imageKeys:
+          type: array
+          maxItems: 16
+          items:
+            type: string
+        bountyCoins:
+          type: integer
+          format: int64
+          minimum: 0
+        bountyTTLHours:
+          type: integer
+          minimum: 0
+
+    QAUpdateQuestionRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 200
+        bodyMarkdown:
+          type: string
+        topics:
+          type: array
+          maxItems: 5
+          items:
+            type: string
+        tagIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+        imageKeys:
+          type: array
+          maxItems: 16
+          items:
+            type: string
+        status:
+          type: string
+          enum: [open, closed]
+
+    QACreateSupplementRequest:
+      type: object
+      required: [bodyMarkdown]
+      properties:
+        bodyMarkdown:
+          type: string
+
+    QACreateInvitationRequest:
+      type: object
+      required: [inviteeUid]
+      properties:
+        inviteeUid:
+          type: integer
+          format: int64
+          minimum: 1
+        message:
+          type: string
+          maxLength: 300
+
+    QAAcceptAnswerRequest:
+      type: object
+      required: [answerId]
+      properties:
+        answerId:
+          type: string
+
+    QACreateAnswerRequest:
+      type: object
+      required: [bodyMarkdown]
+      properties:
+        bodyMarkdown:
+          type: string
+        imageKeys:
+          type: array
+          maxItems: 16
+          items:
+            type: string
+        changeSummary:
+          type: string
+          maxLength: 300
+
+    QAUpdateAnswerRequest:
+      type: object
+      required: [bodyMarkdown]
+      properties:
+        bodyMarkdown:
+          type: string
+        imageKeys:
+          type: array
+          maxItems: 16
+          items:
+            type: string
+        changeSummary:
+          type: string
+          maxLength: 300
+
+    QAVoteAnswerRequest:
+      type: object
+      required: [vote]
+      properties:
+        vote:
+          type: string
+          enum: [up, down]
+
+    QAAdminCollapseAnswerRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 200
+
+    QAQuestionSupplement:
+      type: object
+      required: [supplementId, bodyMarkdown, bodyHtml, createdAt]
+      properties:
+        supplementId:
+          type: string
+        bodyMarkdown:
+          type: string
+        bodyHtml:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    QABountyPayout:
+      type: object
+      required: [amount, settledAt]
+      properties:
+        answerId:
+          type: string
+        recipientUid:
+          type: integer
+          format: int64
+        amount:
+          type: integer
+          format: int64
+        netVotes:
+          type: integer
+          format: int64
+        settledAt:
+          type: string
+          format: date-time
+
+    QAQuestionSummary:
+      type: object
+      required:
+        - questionId
+        - authorUid
+        - title
+        - topics
+        - tagIds
+        - imageKeys
+        - status
+        - bountyCoins
+        - bountyStatus
+        - answerCount
+        - viewCount
+        - createdAt
+        - updatedAt
+      properties:
+        questionId:
+          type: string
+        authorUid:
+          type: integer
+          format: int64
+        author:
+          $ref: '#/components/schemas/QAAuthorCard'
+        title:
+          type: string
+        topics:
+          type: array
+          items:
+            type: string
+        tagIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+        tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/QATagCard'
+        imageKeys:
+          type: array
+          items:
+            type: string
+        status:
+          type: string
+          enum: [open, resolved, closed, deleted]
+        bountyCoins:
+          type: integer
+          format: int64
+        bountyStatus:
+          type: string
+          enum: [none, held, settled_accepted, settled_auto_split, refunded]
+        bountyExpiresAt:
+          type: string
+          format: date-time
+        acceptedAnswerId:
+          type: string
+        answerCount:
+          type: integer
+          format: int64
+        viewCount:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    QAQuestionDetail:
+      allOf:
+        - $ref: '#/components/schemas/QAQuestionSummary'
+        - type: object
+          required: [bodyMarkdown, bodyHtml, supplements, bountyPayouts]
+          properties:
+            bodyMarkdown:
+              type: string
+            bodyHtml:
+              type: string
+            supplements:
+              type: array
+              items:
+                $ref: '#/components/schemas/QAQuestionSupplement'
+            bountyEscrowId:
+              type: string
+            bountyPayouts:
+              type: array
+              items:
+                $ref: '#/components/schemas/QABountyPayout'
+
+    QAInvitation:
+      type: object
+      required: [invitationId, questionId, inviterUid, inviteeUid, createdAt]
+      properties:
+        invitationId:
+          type: string
+        questionId:
+          type: string
+        inviterUid:
+          type: integer
+          format: int64
+        inviter:
+          $ref: '#/components/schemas/QAAuthorCard'
+        inviteeUid:
+          type: integer
+          format: int64
+        invitee:
+          $ref: '#/components/schemas/QAAuthorCard'
+        message:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    QAAnswer:
+      type: object
+      required:
+        - answerId
+        - questionId
+        - authorUid
+        - bodyMarkdown
+        - bodyHtml
+        - imageKeys
+        - currentRevision
+        - upvotes
+        - downvotes
+        - netVotes
+        - weightedScore
+        - accepted
+        - collapsed
+        - status
+        - createdAt
+        - updatedAt
+      properties:
+        answerId:
+          type: string
+        questionId:
+          type: string
+        authorUid:
+          type: integer
+          format: int64
+        author:
+          $ref: '#/components/schemas/QAAuthorCard'
+        bodyMarkdown:
+          type: string
+        bodyHtml:
+          type: string
+        imageKeys:
+          type: array
+          items:
+            type: string
+        currentRevision:
+          type: integer
+        upvotes:
+          type: integer
+          format: int64
+        downvotes:
+          type: integer
+          format: int64
+        netVotes:
+          type: integer
+          format: int64
+        weightedScore:
+          type: number
+          format: double
+        accepted:
+          type: boolean
+        collapsed:
+          type: boolean
+        collapseReason:
+          type: string
+        status:
+          type: string
+          enum: [active, deleted]
+        viewerVote:
+          type: string
+          enum: [up, down]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    QAAnswerRevision:
+      type: object
+      required:
+        - answerId
+        - questionId
+        - revisionNumber
+        - bodyMarkdown
+        - bodyHtml
+        - imageKeys
+        - editorUid
+        - createdAt
+      properties:
+        answerId:
+          type: string
+        questionId:
+          type: string
+        revisionNumber:
+          type: integer
+        bodyMarkdown:
+          type: string
+        bodyHtml:
+          type: string
+        imageKeys:
+          type: array
+          items:
+            type: string
+        changeSummary:
+          type: string
+        editorUid:
+          type: integer
+          format: int64
+        editor:
+          $ref: '#/components/schemas/QAAuthorCard'
+        createdAt:
+          type: string
+          format: date-time
+
+    QAAnswerVoteResult:
+      type: object
+      required: [answerId, upvotes, downvotes, netVotes, weightedScore, collapsed]
+      properties:
+        answerId:
+          type: string
+        upvotes:
+          type: integer
+          format: int64
+        downvotes:
+          type: integer
+          format: int64
+        netVotes:
+          type: integer
+          format: int64
+        weightedScore:
+          type: number
+          format: double
+        collapsed:
+          type: boolean
+        collapseReason:
+          type: string
+        viewerVote:
+          type: string
+          enum: [up, down]
+
+    QAAcceptAnswerResponse:
+      type: object
+      required: [question, answer]
+      properties:
+        question:
+          $ref: '#/components/schemas/QAQuestionDetail'
+        answer:
+          $ref: '#/components/schemas/QAAnswer'
+
+    QAPageMeta:
+      type: object
+      required: [page, pageSize, total, hasMore]
+      properties:
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+          format: int64
+        hasMore:
+          type: boolean
+
+    QAQuestionDetailEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/QAQuestionDetail'
+
+    QAQuestionSummaryListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/QAQuestionSummary'
+        meta:
+          type: object
+          properties:
+            page:
+              $ref: '#/components/schemas/QAPageMeta'
+
+    QAInvitationListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/QAInvitation'
+        meta:
+          type: object
+          properties:
+            page:
+              $ref: '#/components/schemas/QAPageMeta'
+
+    QAAnswerEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/QAAnswer'
+
+    QAAnswerListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/QAAnswer'
+        meta:
+          type: object
+          properties:
+            page:
+              $ref: '#/components/schemas/QAPageMeta'
+
+    QAAnswerRevisionListEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/QAAnswerRevision'
+        meta:
+          type: object
+          properties:
+            page:
+              $ref: '#/components/schemas/QAPageMeta'
+
+    QAAnswerVoteResultEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/QAAnswerVoteResult'

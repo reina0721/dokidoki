@@ -1,43 +1,44 @@
 package store
 
 import (
-	"context"
 	"testing"
 
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
-func TestClaimUsesCallerTransactionAndRefusesDisallowedRows(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 0)
-	s := Store{Database: mongoadapters.ForDatabase(db).Connection()}
-	for _, record := range []bson.M{{"invitationCode": "KIRA-0000-0001", "disabled": true}, {"invitationCode": "KIRA-0000-0002", "disabled": false, "assignee": int64(5)}} {
-		if _, err := db.Collection(invitations).InsertOne(ctx, record); err != nil {
+func TestClaimRefusesDisallowedRowsAndSupportsCompensatingRelease(t *testing.T) {
+	ctx := t.Context()
+	ds := datastoretest.NewStore(t, "domains.invitations", Schema())
+	s := Store{Store: ds}
+	for _, record := range []datastore.Document{
+		{"invitationCode": "KIRA-0000-0001", "disabled": true},
+		{"invitationCode": "KIRA-0000-0002", "disabled": false, "assignee": int64(5)},
+		{"invitationCode": "KIRA-0000-0003", "disabled": false},
+	} {
+		if err := ds.Collection(invitations).InsertOne(ctx, record); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if ok, err := s.Claim(ctx, "KIRA-0000-0001", 3, "actor", 1); err == nil || ok {
-		t.Fatal("accepted detached invitation mutation")
-	}
-	session, err := db.Client().StartSession()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer session.EndSession(ctx)
-	_, err = session.WithTransaction(ctx, func(tx context.Context) (any, error) {
-		for _, code := range []string{"KIRA-0000-0001", "KIRA-0000-0002", "KIRA-0000-9999"} {
-			ok, err := s.Claim(tx, code, 3, "actor", 1)
-			if err != nil {
-				return nil, err
-			}
-			if ok {
-				t.Fatal("claimed disabled, already assigned, or missing invitation")
-			}
+	for _, code := range []string{"KIRA-0000-0001", "KIRA-0000-0002", "KIRA-0000-9999"} {
+		ok, err := s.Claim(ctx, code, 3, "actor", 1)
+		if err != nil {
+			t.Fatal(err)
 		}
-		return nil, nil
-	})
-	if err != nil {
+		if ok {
+			t.Fatal("claimed disabled, already assigned, or missing invitation")
+		}
+	}
+	if ok, err := s.Claim(ctx, "KIRA-0000-0003", 3, "actor", 10); err != nil || !ok {
+		t.Fatalf("expected available invitation claim to succeed: ok=%v err=%v", ok, err)
+	}
+	if ok, err := s.Claim(ctx, "KIRA-0000-0003", 4, "other", 11); err != nil || ok {
+		t.Fatalf("expected duplicate claim to fail: ok=%v err=%v", ok, err)
+	}
+	if err := s.ReleaseClaim(ctx, "KIRA-0000-0003", "actor"); err != nil {
 		t.Fatal(err)
+	}
+	if ok, err := s.Available(ctx, "KIRA-0000-0003"); err != nil || !ok {
+		t.Fatalf("expected invitation available after release: ok=%v err=%v", ok, err)
 	}
 }

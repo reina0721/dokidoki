@@ -4,25 +4,22 @@ import (
 	"context"
 	"errors"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-type Writer struct{ conn docconn.Connection }
+type Writer struct{ store datastore.Store }
 
-func NewWriter(conn docconn.Connection) Writer { return Writer{conn: conn} }
+func NewWriter(store datastore.Store) Writer { return Writer{store: store} }
 
 type historyDoc struct {
-	AccountID  string `bson:"accountId"`
-	UID        int64  `bson:"uid"`
-	TargetType string `bson:"targetType"`
-	TargetID   string `bson:"targetId"`
-	Anchor     string `bson:"anchor,omitempty"`
-	Title      string `bson:"title,omitempty"`
-	UpdatedAt  int64  `bson:"updatedAt"`
+	AccountID  string `store:"accountId"`
+	UID        int64  `store:"uid"`
+	TargetType string `store:"targetType"`
+	TargetID   string `store:"targetId"`
+	Anchor     string `store:"anchor,omitempty"`
+	Title      string `store:"title,omitempty"`
+	UpdatedAt  int64  `store:"updatedAt"`
 }
 
 func toAPIEntry(d historyDoc) api.Entry {
@@ -37,50 +34,44 @@ func toAPIEntry(d historyDoc) api.Entry {
 	}
 }
 
-func database(conn docconn.Connection) (*mongo.Database, error) {
-	db := docconn.Database(conn)
-	if db == nil {
-		return nil, errors.New("history database unavailable")
+func collection(ds datastore.Store, name string) (datastore.Collection, error) {
+	if ds == nil {
+		return nil, errors.New("history datastore unavailable")
 	}
-	return db, nil
+	return ds.Collection(name), nil
 }
 
 // Upsert records or refreshes a browsing history entry without clobbering existing
 // anchor or title fields when omitted (nil).
 func (w Writer) Upsert(ctx context.Context, in api.UpsertInput) (api.Entry, error) {
-	db, err := database(w.conn)
+	coll, err := collection(w.store, "browsing-histories")
 	if err != nil {
 		return api.Entry{}, err
 	}
-	match := bson.M{
-		"accountId":  in.AccountID,
-		"targetType": in.TargetType,
-		"targetId":   in.TargetID,
-	}
-	set := bson.M{
-		"uid":       in.UID,
-		"updatedAt": in.Now,
-	}
+	match := datastore.And(
+		datastore.Eq("accountId", in.AccountID),
+		datastore.Eq("targetType", in.TargetType),
+		datastore.Eq("targetId", in.TargetID),
+	)
+	setMut := datastore.NewMutation().
+		Set("uid", in.UID).
+		Set("updatedAt", in.Now)
 	if in.Anchor != nil {
-		set["anchor"] = *in.Anchor
+		setMut = setMut.Set("anchor", *in.Anchor)
 	}
 	if in.Title != nil {
-		set["title"] = *in.Title
+		setMut = setMut.Set("title", *in.Title)
 	}
-	opts := options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After)
-	coll := db.Collection("browsing-histories")
+	upsertMut := setMut.
+		SetOnInsert("accountId", in.AccountID).
+		SetOnInsert("targetType", in.TargetType).
+		SetOnInsert("targetId", in.TargetID).
+		SetOnInsert("createdAt", in.Now)
+
 	var doc historyDoc
-	err = coll.FindOneAndUpdate(ctx, match, bson.M{
-		"$set": set,
-		"$setOnInsert": bson.M{
-			"accountId":  in.AccountID,
-			"targetType": in.TargetType,
-			"targetId":   in.TargetID,
-			"createdAt":  in.Now,
-		},
-	}, opts).Decode(&doc)
-	if mongo.IsDuplicateKeyError(err) {
-		err = coll.FindOneAndUpdate(ctx, match, bson.M{"$set": set}, options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&doc)
+	err = coll.FindOneAndUpdate(ctx, match, upsertMut, datastore.FindOneAndUpdateOptions{Upsert: true, ReturnAfter: true}, &doc)
+	if errors.Is(err, datastore.ErrDuplicateKey) {
+		err = coll.FindOneAndUpdate(ctx, match, setMut, datastore.FindOneAndUpdateOptions{ReturnAfter: true}, &doc)
 	}
 	if err != nil {
 		return api.Entry{}, err
@@ -89,25 +80,23 @@ func (w Writer) Upsert(ctx context.Context, in api.UpsertInput) (api.Entry, erro
 }
 
 func (w Writer) DeleteEntry(ctx context.Context, accountID, targetType, targetID string) error {
-	db, err := database(w.conn)
+	coll, err := collection(w.store, "browsing-histories")
 	if err != nil {
 		return err
 	}
-	_, err = db.Collection("browsing-histories").DeleteOne(ctx, bson.M{
-		"accountId":  accountID,
-		"targetType": targetType,
-		"targetId":   targetID,
-	})
+	_, err = coll.DeleteOne(ctx, datastore.And(
+		datastore.Eq("accountId", accountID),
+		datastore.Eq("targetType", targetType),
+		datastore.Eq("targetId", targetID),
+	))
 	return err
 }
 
 func (w Writer) ClearAll(ctx context.Context, accountID string) error {
-	db, err := database(w.conn)
+	coll, err := collection(w.store, "browsing-histories")
 	if err != nil {
 		return err
 	}
-	_, err = db.Collection("browsing-histories").DeleteMany(ctx, bson.M{
-		"accountId": accountID,
-	})
+	_, err = coll.DeleteMany(ctx, datastore.Eq("accountId", accountID))
 	return err
 }

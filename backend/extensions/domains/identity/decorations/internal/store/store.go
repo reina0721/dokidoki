@@ -4,59 +4,57 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/decorations/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 const (
 	equippedCacheNamespace  = "decorations-equipped"
 	equippedCacheMaxEntries = 8192
 	equippedCacheDefaultTTL = 30 * time.Second
+	dayMillis               = int64(24 * time.Hour / time.Millisecond)
 )
 
 var errDatabaseUnavailable = errors.New("decorations database unavailable")
 
 type catalogDoc struct {
-	ItemID      string `bson:"itemId"`
-	Slot        string `bson:"slot"`
-	Name        string `bson:"name"`
-	Description string `bson:"description"`
-	AssetKey    string `bson:"assetKey"`
-	ColorHex    string `bson:"colorHex"`
-	FreeForAll  bool   `bson:"freeForAll"`
-	Active      bool   `bson:"active"`
-	CreatedAt   int64  `bson:"createdAt"`
-	UpdatedAt   int64  `bson:"updatedAt"`
+	ItemID      string `store:"itemId"`
+	Slot        string `store:"slot"`
+	Name        string `store:"name"`
+	Description string `store:"description"`
+	AssetKey    string `store:"assetKey"`
+	ColorHex    string `store:"colorHex"`
+	FreeForAll  bool   `store:"freeForAll"`
+	Active      bool   `store:"active"`
+	CreatedAt   int64  `store:"createdAt"`
+	UpdatedAt   int64  `store:"updatedAt"`
 }
 
 type userDecorationDoc struct {
-	AccountID string `bson:"accountId"`
-	ItemID    string `bson:"itemId"`
-	Slot      string `bson:"slot"`
-	GrantedAt int64  `bson:"grantedAt"`
-	ExpiresAt int64  `bson:"expiresAt,omitempty"`
-	Source    string `bson:"source"`
+	AccountID string `store:"accountId"`
+	ItemID    string `store:"itemId"`
+	Slot      string `store:"slot"`
+	GrantedAt int64  `store:"grantedAt"`
+	ExpiresAt int64  `store:"expiresAt,omitempty"`
+	Source    string `store:"source"`
 }
 
 type equippedDoc struct {
-	AccountID           string `bson:"accountId"`
-	AvatarFrameItemID   string `bson:"avatarFrameItemId"`
-	SpaceBgItemID       string `bson:"spaceBgItemId"`
-	CommentBubbleItemID string `bson:"commentBubbleItemId"`
-	NicknameColorItemID string `bson:"nicknameColorItemId"`
-	FanBadgeItemID      string `bson:"fanBadgeItemId"`
-	UpdatedAt           int64  `bson:"updatedAt"`
+	AccountID           string `store:"accountId"`
+	AvatarFrameItemID   string `store:"avatarFrameItemId"`
+	SpaceBgItemID       string `store:"spaceBgItemId"`
+	CommentBubbleItemID string `store:"commentBubbleItemId"`
+	NicknameColorItemID string `store:"nicknameColorItemId"`
+	FanBadgeItemID      string `store:"fanBadgeItemId"`
+	UpdatedAt           int64  `store:"updatedAt"`
 }
 
 type cachedSlotValue struct {
@@ -129,19 +127,24 @@ func hasAnyEquipped(e api.EquippedDecorations) bool {
 	return e.AvatarFrame != "" || e.SpaceBg != "" || e.CommentBubble != "" || e.NicknameColor != "" || e.FanBadge != ""
 }
 
-// Store implements api.Store, api.DecorationReader, and api.StickerValidator.
+// Store implements api.Store, api.DecorationReader, api.StickerValidator, and api.GrantService.
 type Store struct {
-	db    docconn.Connection
-	tx    transaction.Transactor
+	ds    datastore.Store
 	cache hotcache.Namespace
 	clock clock.Source
 }
 
-// New builds a decorations store backed by MongoDB and an optional hotcache namespace.
-func New(db docconn.Connection, tx transaction.Transactor, cache hotcache.Factory, clk clock.Source) (*Store, error) {
+var (
+	_ api.Store            = (*Store)(nil)
+	_ api.DecorationReader = (*Store)(nil)
+	_ api.StickerValidator = (*Store)(nil)
+	_ api.GrantService     = (*Store)(nil)
+)
+
+// New builds a decorations store backed by datastore.Store and an optional hotcache namespace.
+func New(ds datastore.Store, cache hotcache.Factory, clk clock.Source) (*Store, error) {
 	s := &Store{
-		db:    db,
-		tx:    tx,
+		ds:    ds,
 		clock: clk,
 	}
 	if cache != nil {
@@ -162,12 +165,11 @@ func (s *Store) now() time.Time {
 	return clock.Now(s.clock)
 }
 
-func (s *Store) database() (*mongo.Database, error) {
-	db := docconn.Database(s.db)
-	if db == nil {
+func (s *Store) store() (datastore.Store, error) {
+	if s == nil || s.ds == nil {
 		return nil, errDatabaseUnavailable
 	}
-	return db, nil
+	return s.ds, nil
 }
 
 func (s *Store) invalidate(accountID string) {
@@ -185,8 +187,8 @@ func (s *Store) purgeCache() {
 }
 
 func (s *Store) withinTx(ctx context.Context, fn func(context.Context) error) error {
-	if s.tx != nil {
-		return s.tx.Within(ctx, fn)
+	if s.ds != nil {
+		return s.ds.WithinTx(ctx, fn)
 	}
 	return fn(ctx)
 }
@@ -289,17 +291,13 @@ func (s *Store) BatchEquippedByAccountIDs(ctx context.Context, accountIDs []stri
 		return out, nil
 	}
 
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, err
 	}
 
-	eqCur, err := db.Collection("user-equipped-decorations").Find(ctx, bson.M{"accountId": bson.M{"$in": misses}})
-	if err != nil {
-		return nil, err
-	}
 	var eqDocs []equippedDoc
-	if err := eqCur.All(ctx, &eqDocs); err != nil {
+	if err := ds.Collection("user-equipped-decorations").Find(ctx, datastore.In("accountId", misses), datastore.FindOptions{}, &eqDocs); err != nil {
 		return nil, err
 	}
 
@@ -321,30 +319,26 @@ func (s *Store) BatchEquippedByAccountIDs(ctx context.Context, accountIDs []stri
 		for id := range itemSet {
 			itemIDs = append(itemIDs, id)
 		}
-		catCur, err := db.Collection("decoration-catalog").Find(ctx, bson.M{
-			"itemId": bson.M{"$in": itemIDs},
-			"active": true,
-		})
-		if err != nil {
-			return nil, err
-		}
 		var catDocs []catalogDoc
-		if err := catCur.All(ctx, &catDocs); err != nil {
+		if err := ds.Collection("decoration-catalog").Find(
+			ctx,
+			datastore.And(datastore.In("itemId", itemIDs), datastore.Eq("active", true)),
+			datastore.FindOptions{},
+			&catDocs,
+		); err != nil {
 			return nil, err
 		}
 		for _, c := range catDocs {
 			catalogByID[c.ItemID] = c
 		}
 
-		grantCur, err := db.Collection("user-decorations").Find(ctx, bson.M{
-			"accountId": bson.M{"$in": misses},
-			"itemId":    bson.M{"$in": itemIDs},
-		})
-		if err != nil {
-			return nil, err
-		}
 		var grantDocs []userDecorationDoc
-		if err := grantCur.All(ctx, &grantDocs); err != nil {
+		if err := ds.Collection("user-decorations").Find(
+			ctx,
+			datastore.And(datastore.In("accountId", misses), datastore.In("itemId", itemIDs)),
+			datastore.FindOptions{},
+			&grantDocs,
+		); err != nil {
 			return nil, err
 		}
 		for _, g := range grantDocs {
@@ -405,17 +399,18 @@ func (s *Store) StickerAllowed(ctx context.Context, accountID, stickerID string)
 	if stickerID == "" {
 		return false, nil
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return false, err
 	}
 	var cat catalogDoc
-	err = db.Collection("decoration-catalog").FindOne(ctx, bson.M{
-		"itemId": stickerID,
-		"slot":   api.SlotSticker,
-		"active": true,
-	}).Decode(&cat)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection("decoration-catalog").FindOne(
+		ctx,
+		datastore.And(datastore.Eq("itemId", stickerID), datastore.Eq("slot", api.SlotSticker), datastore.Eq("active", true)),
+		datastore.FindOneOptions{},
+		&cat,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return false, nil
 	}
 	if err != nil {
@@ -429,11 +424,13 @@ func (s *Store) StickerAllowed(ctx context.Context, accountID, stickerID string)
 		return false, nil
 	}
 	var grant userDecorationDoc
-	err = db.Collection("user-decorations").FindOne(ctx, bson.M{
-		"accountId": accountID,
-		"itemId":    stickerID,
-	}).Decode(&grant)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection("user-decorations").FindOne(
+		ctx,
+		datastore.And(datastore.Eq("accountId", accountID), datastore.Eq("itemId", stickerID)),
+		datastore.FindOneOptions{},
+		&grant,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return false, nil
 	}
 	if err != nil {
@@ -447,24 +444,23 @@ func (s *Store) ListCatalog(ctx context.Context, slot string) ([]api.CatalogItem
 	if slot != "" && !api.ValidSlot(slot) {
 		return nil, api.ErrInvalidSlot
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, err
 	}
-	filter := bson.M{"active": true}
+	filter := datastore.Eq("active", true)
 	if slot != "" {
-		filter["slot"] = slot
-	}
-	cur, err := db.Collection("decoration-catalog").Find(
-		ctx,
-		filter,
-		options.Find().SetSort(bson.D{{Key: "slot", Value: 1}, {Key: "createdAt", Value: -1}, {Key: "itemId", Value: 1}}),
-	)
-	if err != nil {
-		return nil, err
+		filter = datastore.And(filter, datastore.Eq("slot", slot))
 	}
 	var docs []catalogDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := ds.Collection("decoration-catalog").Find(
+		ctx,
+		filter,
+		datastore.FindOptions{
+			Sort: []datastore.SortField{datastore.Asc("slot"), datastore.Desc("createdAt"), datastore.Asc("itemId")},
+		},
+		&docs,
+	); err != nil {
 		return nil, err
 	}
 	out := make([]api.CatalogItem, 0, len(docs))
@@ -494,32 +490,28 @@ func (s *Store) UpsertCatalog(ctx context.Context, in api.UpsertCatalogInput) (a
 		}
 		itemID = id
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.CatalogItem{}, err
 	}
 	var saved catalogDoc
-	err = db.Collection("decoration-catalog").FindOneAndUpdate(
+	err = ds.Collection("decoration-catalog").FindOneAndUpdate(
 		ctx,
-		bson.M{"itemId": itemID},
-		bson.M{
-			"$set": bson.M{
-				"slot":        in.Slot,
-				"name":        name,
-				"description": desc,
-				"assetKey":    strings.TrimSpace(in.AssetKey),
-				"colorHex":    strings.TrimSpace(in.ColorHex),
-				"freeForAll":  in.FreeForAll,
-				"active":      in.Active,
-				"updatedAt":   nowMillis,
-			},
-			"$setOnInsert": bson.M{
-				"itemId":    itemID,
-				"createdAt": nowMillis,
-			},
-		},
-		options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After),
-	).Decode(&saved)
+		datastore.Eq("itemId", itemID),
+		datastore.NewMutation().
+			Set("slot", in.Slot).
+			Set("name", name).
+			Set("description", desc).
+			Set("assetKey", strings.TrimSpace(in.AssetKey)).
+			Set("colorHex", strings.TrimSpace(in.ColorHex)).
+			Set("freeForAll", in.FreeForAll).
+			Set("active", in.Active).
+			Set("updatedAt", nowMillis).
+			SetOnInsert("itemId", itemID).
+			SetOnInsert("createdAt", nowMillis),
+		datastore.FindOneAndUpdateOptions{Upsert: true, ReturnAfter: true},
+		&saved,
+	)
 	if err != nil {
 		return api.CatalogItem{}, err
 	}
@@ -529,44 +521,43 @@ func (s *Store) UpsertCatalog(ctx context.Context, in api.UpsertCatalogInput) (a
 
 // DeleteCatalog deletes a catalog item and purges equipped cache.
 func (s *Store) DeleteCatalog(ctx context.Context, itemID string) (bool, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return false, err
 	}
-	res, err := db.Collection("decoration-catalog").DeleteOne(ctx, bson.M{"itemId": itemID})
+	deleted, err := ds.Collection("decoration-catalog").DeleteOne(ctx, datastore.Eq("itemId", itemID))
 	if err != nil {
 		return false, err
 	}
-	if res.DeletedCount > 0 {
+	if deleted > 0 {
 		s.purgeCache()
 	}
-	return res.DeletedCount > 0, nil
+	return deleted > 0, nil
 }
 
 // GetMyDecorations returns the user's backpack items (with expired flags) and current valid equipped map.
 func (s *Store) GetMyDecorations(ctx context.Context, accountID string) ([]api.UserDecoration, api.EquippedState, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, api.EquippedState{}, err
 	}
 	nowMillis := s.now().UnixMilli()
 
-	grantCur, err := db.Collection("user-decorations").Find(
-		ctx,
-		bson.M{"accountId": accountID},
-		options.Find().SetSort(bson.D{{Key: "slot", Value: 1}, {Key: "grantedAt", Value: -1}}),
-	)
-	if err != nil {
-		return nil, api.EquippedState{}, err
-	}
 	var grants []userDecorationDoc
-	if err := grantCur.All(ctx, &grants); err != nil {
+	if err := ds.Collection("user-decorations").Find(
+		ctx,
+		datastore.Eq("accountId", accountID),
+		datastore.FindOptions{
+			Sort: []datastore.SortField{datastore.Asc("slot"), datastore.Desc("grantedAt")},
+		},
+		&grants,
+	); err != nil {
 		return nil, api.EquippedState{}, err
 	}
 
 	var eqDoc equippedDoc
-	eqErr := db.Collection("user-equipped-decorations").FindOne(ctx, bson.M{"accountId": accountID}).Decode(&eqDoc)
-	if eqErr != nil && !errors.Is(eqErr, mongo.ErrNoDocuments) {
+	eqErr := ds.Collection("user-equipped-decorations").FindOne(ctx, datastore.Eq("accountId", accountID), datastore.FindOneOptions{}, &eqDoc)
+	if eqErr != nil && !errors.Is(eqErr, datastore.ErrNotFound) {
 		return nil, api.EquippedState{}, eqErr
 	}
 
@@ -588,12 +579,8 @@ func (s *Store) GetMyDecorations(ctx context.Context, accountID string) ([]api.U
 		for id := range itemSet {
 			ids = append(ids, id)
 		}
-		catCur, err := db.Collection("decoration-catalog").Find(ctx, bson.M{"itemId": bson.M{"$in": ids}})
-		if err != nil {
-			return nil, api.EquippedState{}, err
-		}
 		var cats []catalogDoc
-		if err := catCur.All(ctx, &cats); err != nil {
+		if err := ds.Collection("decoration-catalog").Find(ctx, datastore.In("itemId", ids), datastore.FindOptions{}, &cats); err != nil {
 			return nil, api.EquippedState{}, err
 		}
 		for _, c := range cats {
@@ -651,7 +638,7 @@ func (s *Store) GetMyDecorations(ctx context.Context, accountID string) ([]api.U
 // Equip validates ownership and expiry for every requested slot item, persists the equipped map atomically,
 // and immediately invalidates the account's L1 cache entry.
 func (s *Store) Equip(ctx context.Context, accountID string, in api.EquipInput) (api.EquippedState, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.EquippedState{}, err
 	}
@@ -681,15 +668,13 @@ func (s *Store) Equip(ctx context.Context, accountID string, in api.EquipInput) 
 	}
 
 	if len(nonEmptyIDs) > 0 {
-		catCur, err := db.Collection("decoration-catalog").Find(ctx, bson.M{
-			"itemId": bson.M{"$in": nonEmptyIDs},
-			"active": true,
-		})
-		if err != nil {
-			return api.EquippedState{}, err
-		}
 		var cats []catalogDoc
-		if err := catCur.All(ctx, &cats); err != nil {
+		if err := ds.Collection("decoration-catalog").Find(
+			ctx,
+			datastore.And(datastore.In("itemId", nonEmptyIDs), datastore.Eq("active", true)),
+			datastore.FindOptions{},
+			&cats,
+		); err != nil {
 			return api.EquippedState{}, err
 		}
 		catByID := make(map[string]catalogDoc, len(cats))
@@ -715,15 +700,13 @@ func (s *Store) Equip(ctx context.Context, accountID string, in api.EquipInput) 
 		}
 
 		if len(needGrantIDs) > 0 {
-			grantCur, err := db.Collection("user-decorations").Find(ctx, bson.M{
-				"accountId": accountID,
-				"itemId":    bson.M{"$in": needGrantIDs},
-			})
-			if err != nil {
-				return api.EquippedState{}, err
-			}
 			var grants []userDecorationDoc
-			if err := grantCur.All(ctx, &grants); err != nil {
+			if err := ds.Collection("user-decorations").Find(
+				ctx,
+				datastore.And(datastore.Eq("accountId", accountID), datastore.In("itemId", needGrantIDs)),
+				datastore.FindOptions{},
+				&grants,
+			); err != nil {
 				return api.EquippedState{}, err
 			}
 			grantByID := make(map[string]userDecorationDoc, len(grants))
@@ -752,20 +735,20 @@ func (s *Store) Equip(ctx context.Context, accountID string, in api.EquipInput) 
 		UpdatedAt:           nowMillis,
 	}
 	var saved equippedDoc
-	err = db.Collection("user-equipped-decorations").FindOneAndUpdate(
+	err = ds.Collection("user-equipped-decorations").FindOneAndUpdate(
 		ctx,
-		bson.M{"accountId": accountID},
-		bson.M{"$set": bson.M{
-			"accountId":           doc.AccountID,
-			"avatarFrameItemId":   doc.AvatarFrameItemID,
-			"spaceBgItemId":       doc.SpaceBgItemID,
-			"commentBubbleItemId": doc.CommentBubbleItemID,
-			"nicknameColorItemId": doc.NicknameColorItemID,
-			"fanBadgeItemId":      doc.FanBadgeItemID,
-			"updatedAt":           doc.UpdatedAt,
-		}},
-		options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After),
-	).Decode(&saved)
+		datastore.Eq("accountId", accountID),
+		datastore.NewMutation().
+			Set("accountId", doc.AccountID).
+			Set("avatarFrameItemId", doc.AvatarFrameItemID).
+			Set("spaceBgItemId", doc.SpaceBgItemID).
+			Set("commentBubbleItemId", doc.CommentBubbleItemID).
+			Set("nicknameColorItemId", doc.NicknameColorItemID).
+			Set("fanBadgeItemId", doc.FanBadgeItemID).
+			Set("updatedAt", doc.UpdatedAt),
+		datastore.FindOneAndUpdateOptions{Upsert: true, ReturnAfter: true},
+		&saved,
+	)
 	if err != nil {
 		return api.EquippedState{}, err
 	}
@@ -780,18 +763,183 @@ func (s *Store) Equip(ctx context.Context, accountID string, in api.EquipInput) 
 	}, nil
 }
 
-// Grant grants or refreshes a decoration item for a user and invalidates L1 cache.
+func dedupeTrimmedIDs(ids []string) []string {
+	if len(ids) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(ids))
+	out := make([]string, 0, len(ids))
+	for _, raw := range ids {
+		id := strings.TrimSpace(raw)
+		if id == "" {
+			continue
+		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	return out
+}
+
+func mergeAbsoluteExpiry(hasExisting bool, existingExpiresAt, requestedExpiresAt int64) int64 {
+	if requestedExpiresAt <= 0 {
+		return 0
+	}
+	if hasExisting && existingExpiresAt <= 0 {
+		return 0
+	}
+	if hasExisting && existingExpiresAt > requestedExpiresAt {
+		return existingExpiresAt
+	}
+	return requestedExpiresAt
+}
+
+func computeDurationExpiry(hasExisting bool, existingExpiresAt, nowMillis int64, durationDays int) int64 {
+	if durationDays <= 0 {
+		return 0
+	}
+	if hasExisting && existingExpiresAt <= 0 {
+		return 0
+	}
+	base := nowMillis
+	if hasExisting && existingExpiresAt > base {
+		base = existingExpiresAt
+	}
+	return base + int64(durationDays)*dayMillis
+}
+
+type grantExpirySpec struct {
+	permanent      bool
+	absoluteMillis int64
+	durationDays   int
+}
+
+func upsertGrantDoc(ctx context.Context, col datastore.Collection, accountID string, cat catalogDoc, nowMillis int64, source string, spec grantExpirySpec) (userDecorationDoc, error) {
+	filter := datastore.And(datastore.Eq("accountId", accountID), datastore.Eq("itemId", cat.ItemID))
+	if spec.permanent {
+		var saved userDecorationDoc
+		err := col.FindOneAndUpdate(
+			ctx,
+			filter,
+			datastore.NewMutation().
+				Set("accountId", accountID).
+				Set("itemId", cat.ItemID).
+				Set("slot", cat.Slot).
+				Set("grantedAt", nowMillis).
+				Set("source", source).
+				Unset("expiresAt"),
+			datastore.FindOneAndUpdateOptions{Upsert: true, ReturnAfter: true},
+			&saved,
+		)
+		return saved, err
+	}
+
+	var existing userDecorationDoc
+	findErr := col.FindOne(ctx, filter, datastore.FindOneOptions{}, &existing)
+	hasExisting := findErr == nil
+	if findErr != nil && !errors.Is(findErr, datastore.ErrNotFound) {
+		return userDecorationDoc{}, findErr
+	}
+
+	var nextExp int64
+	if spec.durationDays > 0 {
+		nextExp = computeDurationExpiry(hasExisting, existing.ExpiresAt, nowMillis, spec.durationDays)
+	} else {
+		nextExp = mergeAbsoluteExpiry(hasExisting, existing.ExpiresAt, spec.absoluteMillis)
+	}
+
+	if !hasExisting {
+		doc := userDecorationDoc{
+			AccountID: accountID,
+			ItemID:    cat.ItemID,
+			Slot:      cat.Slot,
+			GrantedAt: nowMillis,
+			ExpiresAt: nextExp,
+			Source:    source,
+		}
+		if err := col.InsertOne(ctx, doc); err != nil {
+			return userDecorationDoc{}, err
+		}
+		return doc, nil
+	}
+
+	mut := datastore.NewMutation().
+		Set("accountId", accountID).
+		Set("itemId", cat.ItemID).
+		Set("slot", cat.Slot).
+		Set("grantedAt", nowMillis).
+		Set("source", source)
+	if nextExp > 0 {
+		mut = mut.Set("expiresAt", nextExp)
+	} else {
+		mut = mut.Unset("expiresAt")
+	}
+	var saved userDecorationDoc
+	err := col.FindOneAndUpdate(
+		ctx,
+		filter,
+		mut,
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&saved,
+	)
+	return saved, err
+}
+
+// BatchCatalogItems returns catalog metadata for the requested itemIDs, including inactive entries.
+func (s *Store) BatchCatalogItems(ctx context.Context, itemIDs []string) (map[string]api.DecorationCatalogSummary, error) {
+	out := make(map[string]api.DecorationCatalogSummary, len(itemIDs))
+	uniqueIDs := dedupeTrimmedIDs(itemIDs)
+	if len(uniqueIDs) == 0 {
+		return out, nil
+	}
+	ds, err := s.store()
+	if err != nil {
+		return nil, err
+	}
+	var docs []catalogDoc
+	if err := ds.Collection("decoration-catalog").Find(ctx, datastore.In("itemId", uniqueIDs), datastore.FindOptions{}, &docs); err != nil {
+		return nil, err
+	}
+	for _, c := range docs {
+		out[c.ItemID] = api.DecorationCatalogSummary{
+			ItemID:     c.ItemID,
+			Slot:       c.Slot,
+			Name:       c.Name,
+			AssetKey:   c.AssetKey,
+			ColorHex:   c.ColorHex,
+			FreeForAll: c.FreeForAll,
+			Active:     c.Active,
+		}
+	}
+	return out, nil
+}
+
+// Grant grants or monotonically extends a decoration item for a user and invalidates L1 cache.
+// Existing permanent grants remain permanent, requested permanent grants (ExpiresAt <= 0) upgrade
+// existing grants to permanent, and finite grants preserve max(existing.ExpiresAt, new.ExpiresAt).
 func (s *Store) Grant(ctx context.Context, in api.GrantDecorationInput) (api.UserDecoration, error) {
-	db, err := s.database()
+	accountID := strings.TrimSpace(in.AccountID)
+	if accountID == "" {
+		return api.UserDecoration{}, api.ErrInvalidInput
+	}
+	itemID := strings.TrimSpace(in.ItemID)
+	if itemID == "" {
+		return api.UserDecoration{}, api.ErrItemNotFound
+	}
+	ds, err := s.store()
 	if err != nil {
 		return api.UserDecoration{}, err
 	}
 	var cat catalogDoc
-	err = db.Collection("decoration-catalog").FindOne(ctx, bson.M{
-		"itemId": in.ItemID,
-		"active": true,
-	}).Decode(&cat)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection("decoration-catalog").FindOne(
+		ctx,
+		datastore.And(datastore.Eq("itemId", itemID), datastore.Eq("active", true)),
+		datastore.FindOneOptions{},
+		&cat,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.UserDecoration{}, api.ErrItemNotFound
 	}
 	if err != nil {
@@ -802,30 +950,26 @@ func (s *Store) Grant(ctx context.Context, in api.GrantDecorationInput) (api.Use
 	if source == "" {
 		source = "admin_grant"
 	}
-	setDoc := bson.M{
-		"accountId": in.AccountID,
-		"itemId":    cat.ItemID,
-		"slot":      cat.Slot,
-		"grantedAt": nowMillis,
-		"source":    source,
-	}
-	update := bson.M{"$set": setDoc}
+	spec := grantExpirySpec{permanent: true}
 	if in.ExpiresAt > 0 {
-		setDoc["expiresAt"] = in.ExpiresAt
-	} else {
-		update["$unset"] = bson.M{"expiresAt": ""}
+		spec = grantExpirySpec{absoluteMillis: in.ExpiresAt}
 	}
+	col := ds.Collection("user-decorations")
 	var saved userDecorationDoc
-	err = db.Collection("user-decorations").FindOneAndUpdate(
-		ctx,
-		bson.M{"accountId": in.AccountID, "itemId": cat.ItemID},
-		update,
-		options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After),
-	).Decode(&saved)
+	for attempt := 0; attempt < 5; attempt++ {
+		err = s.withinTx(ctx, func(txCtx context.Context) error {
+			var upsertErr error
+			saved, upsertErr = upsertGrantDoc(txCtx, col, accountID, cat, nowMillis, source, spec)
+			return upsertErr
+		})
+		if err == nil || !errors.Is(err, datastore.ErrDuplicateKey) {
+			break
+		}
+	}
 	if err != nil {
 		return api.UserDecoration{}, err
 	}
-	s.invalidate(in.AccountID)
+	s.invalidate(accountID)
 	return api.UserDecoration{
 		AccountID:   saved.AccountID,
 		ItemID:      saved.ItemID,
@@ -841,66 +985,187 @@ func (s *Store) Grant(ctx context.Context, in api.GrantDecorationInput) (api.Use
 	}, nil
 }
 
-// Revoke removes a user's decoration grant, atomically unequips it if currently equipped,
-// and invalidates L1 cache.
-func (s *Store) Revoke(ctx context.Context, accountID, itemID string) (bool, error) {
-	db, err := s.database()
+// GrantItems validates that every requested itemID exists and is active, then grants or
+// monotonically extends each item for accountID and invalidates the account's equipped L1 cache.
+func (s *Store) GrantItems(ctx context.Context, in api.GrantItemsInput) ([]api.DecorationGrantResult, error) {
+	accountID := strings.TrimSpace(in.AccountID)
+	if accountID == "" || in.DurationDays < 0 || int64(in.DurationDays) > math.MaxInt64/dayMillis {
+		return nil, api.ErrInvalidInput
+	}
+	if len(in.ItemIDs) == 0 {
+		return []api.DecorationGrantResult{}, nil
+	}
+	uniqueIDs := make([]string, 0, len(in.ItemIDs))
+	seen := make(map[string]struct{}, len(in.ItemIDs))
+	for _, raw := range in.ItemIDs {
+		id := strings.TrimSpace(raw)
+		if id == "" {
+			return nil, api.ErrInvalidInput
+		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		uniqueIDs = append(uniqueIDs, id)
+	}
+	ds, err := s.store()
 	if err != nil {
-		return false, err
+		return nil, err
+	}
+	var cats []catalogDoc
+	if err := ds.Collection("decoration-catalog").Find(
+		ctx,
+		datastore.And(datastore.In("itemId", uniqueIDs), datastore.Eq("active", true)),
+		datastore.FindOptions{},
+		&cats,
+	); err != nil {
+		return nil, err
+	}
+	catByID := make(map[string]catalogDoc, len(cats))
+	for _, c := range cats {
+		if c.Active {
+			catByID[c.ItemID] = c
+		}
+	}
+	for _, id := range uniqueIDs {
+		if _, ok := catByID[id]; !ok {
+			return nil, api.ErrItemNotFound
+		}
+	}
+
+	nowMillis := in.Now
+	if nowMillis <= 0 {
+		nowMillis = s.now().UnixMilli()
+	}
+	source := strings.TrimSpace(in.Source)
+	if source == "" {
+		source = "grant"
+	}
+	spec := grantExpirySpec{permanent: true}
+	if in.DurationDays > 0 {
+		spec = grantExpirySpec{durationDays: in.DurationDays}
+	}
+
+	col := ds.Collection("user-decorations")
+	var results []api.DecorationGrantResult
+	run := func(txCtx context.Context) error {
+		results = make([]api.DecorationGrantResult, 0, len(uniqueIDs))
+		for _, id := range uniqueIDs {
+			cat := catByID[id]
+			saved, upsertErr := upsertGrantDoc(txCtx, col, accountID, cat, nowMillis, source, spec)
+			if upsertErr != nil {
+				return upsertErr
+			}
+			results = append(results, api.DecorationGrantResult{
+				ItemID:    saved.ItemID,
+				Slot:      saved.Slot,
+				GrantedAt: saved.GrantedAt,
+				ExpiresAt: saved.ExpiresAt,
+			})
+		}
+		return nil
+	}
+	for attempt := 0; attempt < 5; attempt++ {
+		err = s.withinTx(ctx, run)
+		if err == nil || !errors.Is(err, datastore.ErrDuplicateKey) {
+			break
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.invalidate(accountID)
+	return results, nil
+}
+
+// RevokeItems removes a batch of user decoration grants, atomically unequips any matching
+// equipped slots, invalidates the account's equipped L1 cache, and returns the count removed.
+func (s *Store) RevokeItems(ctx context.Context, accountID string, itemIDs []string) (int, error) {
+	accountID = strings.TrimSpace(accountID)
+	uniqueIDs := dedupeTrimmedIDs(itemIDs)
+	if accountID == "" || len(uniqueIDs) == 0 {
+		return 0, nil
+	}
+	ds, err := s.store()
+	if err != nil {
+		return 0, err
+	}
+	itemSet := make(map[string]struct{}, len(uniqueIDs))
+	for _, id := range uniqueIDs {
+		itemSet[id] = struct{}{}
 	}
 	nowMillis := s.now().UnixMilli()
-	var deleted bool
+	var deleted int
 
 	err = s.withinTx(ctx, func(txCtx context.Context) error {
-		res, delErr := db.Collection("user-decorations").DeleteOne(txCtx, bson.M{
-			"accountId": accountID,
-			"itemId":    itemID,
-		})
+		delCount, delErr := ds.Collection("user-decorations").DeleteMany(
+			txCtx,
+			datastore.And(datastore.Eq("accountId", accountID), datastore.In("itemId", uniqueIDs)),
+		)
 		if delErr != nil {
 			return delErr
 		}
-		deleted = res.DeletedCount > 0
+		deleted = int(delCount)
 
 		var eq equippedDoc
-		eqErr := db.Collection("user-equipped-decorations").FindOne(txCtx, bson.M{"accountId": accountID}).Decode(&eq)
-		if errors.Is(eqErr, mongo.ErrNoDocuments) {
+		eqErr := ds.Collection("user-equipped-decorations").FindOne(txCtx, datastore.Eq("accountId", accountID), datastore.FindOneOptions{}, &eq)
+		if errors.Is(eqErr, datastore.ErrNotFound) {
 			return nil
 		}
 		if eqErr != nil {
 			return eqErr
 		}
-		clearSet := bson.M{}
-		if eq.AvatarFrameItemID == itemID {
-			clearSet["avatarFrameItemId"] = ""
+		mut := datastore.NewMutation()
+		if _, ok := itemSet[eq.AvatarFrameItemID]; ok {
+			mut = mut.Set("avatarFrameItemId", "")
 		}
-		if eq.SpaceBgItemID == itemID {
-			clearSet["spaceBgItemId"] = ""
+		if _, ok := itemSet[eq.SpaceBgItemID]; ok {
+			mut = mut.Set("spaceBgItemId", "")
 		}
-		if eq.CommentBubbleItemID == itemID {
-			clearSet["commentBubbleItemId"] = ""
+		if _, ok := itemSet[eq.CommentBubbleItemID]; ok {
+			mut = mut.Set("commentBubbleItemId", "")
 		}
-		if eq.NicknameColorItemID == itemID {
-			clearSet["nicknameColorItemId"] = ""
+		if _, ok := itemSet[eq.NicknameColorItemID]; ok {
+			mut = mut.Set("nicknameColorItemId", "")
 		}
-		if eq.FanBadgeItemID == itemID {
-			clearSet["fanBadgeItemId"] = ""
+		if _, ok := itemSet[eq.FanBadgeItemID]; ok {
+			mut = mut.Set("fanBadgeItemId", "")
 		}
-		if len(clearSet) > 0 {
-			clearSet["updatedAt"] = nowMillis
-			_, updErr := db.Collection("user-equipped-decorations").UpdateOne(
+		if !mut.IsEmpty() {
+			mut = mut.Set("updatedAt", nowMillis)
+			_, updErr := ds.Collection("user-equipped-decorations").UpdateOne(
 				txCtx,
-				bson.M{"accountId": accountID},
-				bson.M{"$set": clearSet},
+				datastore.Eq("accountId", accountID),
+				mut,
+				false,
 			)
 			return updErr
 		}
 		return nil
 	})
 	if err != nil {
-		return false, err
+		return 0, err
 	}
 	s.invalidate(accountID)
 	return deleted, nil
+}
+
+// Revoke removes a user's decoration grant, atomically unequips it if currently equipped,
+// and invalidates L1 cache.
+func (s *Store) Revoke(ctx context.Context, accountID, itemID string) (bool, error) {
+	accountID = strings.TrimSpace(accountID)
+	itemID = strings.TrimSpace(itemID)
+	if accountID == "" || itemID == "" {
+		if _, err := s.store(); err != nil {
+			return false, err
+		}
+		return false, nil
+	}
+	deleted, err := s.RevokeItems(ctx, accountID, []string{itemID})
+	if err != nil {
+		return false, err
+	}
+	return deleted > 0, nil
 }
 
 // AnonymizeAccount clears equipped decorations and user decoration grants on account anonymization.
@@ -908,14 +1173,14 @@ func (s *Store) AnonymizeAccount(ctx context.Context, accountID string) error {
 	if accountID == "" {
 		return nil
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return err
 	}
-	if _, err := db.Collection("user-equipped-decorations").DeleteOne(ctx, bson.M{"accountId": accountID}); err != nil {
+	if _, err := ds.Collection("user-equipped-decorations").DeleteOne(ctx, datastore.Eq("accountId", accountID)); err != nil {
 		return err
 	}
-	if _, err := db.Collection("user-decorations").DeleteMany(ctx, bson.M{"accountId": accountID}); err != nil {
+	if _, err := ds.Collection("user-decorations").DeleteMany(ctx, datastore.Eq("accountId", accountID)); err != nil {
 		return err
 	}
 	s.invalidate(accountID)

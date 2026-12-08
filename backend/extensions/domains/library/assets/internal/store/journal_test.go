@@ -5,21 +5,25 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/internal/gc"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
 func TestLateIssueReplayAndConcurrentBusinessRollbackAreNonDestructive(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, time.Minute)
-	pool := mongoadapters.ForDatabase(db)
-	s := New(docconn.New(pool.Database))
+	ctx := t.Context()
+	ds := datastoretest.NewStore(t, "domains.assets", Schema())
+	callerDS := datastoretest.NewStore(t, "domains.profiles")
+	s := New(ds)
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	const name = "known-generation"
 	r := api.Reservation{ID: name, Name: name, Owner: "7", Purpose: "avatar", Created: now.Add(-time.Hour), Expires: now.Add(-time.Minute)}
-	if nested := pool.Within(ctx, func(tx context.Context) error { return s.Reserve(tx, r) }); nested == nil {
+	if nested := ds.WithinTx(ctx, func(tx context.Context) error { return s.Reserve(tx, r) }); nested == nil {
+		t.Fatal("issued in an own uncommitted transaction")
+	}
+	if nested := callerDS.WithinTx(ctx, func(tx context.Context) error { return s.Reserve(tx, r) }); nested == nil {
 		t.Fatal("issued in an outer uncommitted transaction")
 	}
 	if err := s.Reserve(ctx, r); err != nil {
@@ -45,6 +49,9 @@ func TestLateIssueReplayAndConcurrentBusinessRollbackAreNonDestructive(t *testin
 			t.Fatal(e)
 		}
 	}
+	if err := s.Mark(ctx, "profile/2", "approved"); err != nil {
+		t.Fatalf("Mark: %v", err)
+	}
 	if err := s.Finish(ctx, name, false); err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +76,7 @@ func TestLateIssueReplayAndConcurrentBusinessRollbackAreNonDestructive(t *testin
 		for _, f := range facts {
 			got[f.Class] = f.Count
 		}
-		if got["issued"] != 1 || got["pending"] != 2 || got["past-ticket-expiry"] != 1 {
+		if got["issued"] != 1 || got["pending"] != 2 || got["past-ticket-expiry"] != 1 || got["approved"] != 1 {
 			t.Fatal("wrong expired or shared reference report", got)
 		}
 	}
@@ -93,15 +100,81 @@ func TestLateIssueReplayAndConcurrentBusinessRollbackAreNonDestructive(t *testin
 	if age != 180 {
 		t.Fatal("unexpected unresolved age", age)
 	}
-	// Detaching one of several live uses cannot reclaim the object.
-	if err := pool.Within(ctx, func(tx context.Context) error { return s.Detach(tx, "7", "avatar", "profile/1", "avatar") }); err != nil {
+	// Detaching one of several live uses from a foreign caller transaction cannot reclaim the object.
+	if err := callerDS.WithinTx(ctx, func(tx context.Context) error { return s.Detach(tx, "7", "avatar", "profile/1", "avatar") }); err != nil {
 		t.Fatal(err)
 	}
-	n, err := db.Collection(references).CountDocuments(ctx, bson.M{})
+	n, err := ds.Collection(references).Count(ctx, datastore.All())
 	if err != nil || n != 1 {
 		t.Fatal("wrong remaining references", n, err)
 	}
-	if err = db.Collection(reservations).FindOne(ctx, bson.M{"status": "issued", "generation": int64(1)}).Err(); err != nil {
+	var check datastore.Document
+	if err = ds.Collection(reservations).FindOne(
+		ctx,
+		datastore.And(datastore.Eq("status", "issued"), datastore.Eq("generation", int64(1))),
+		datastore.FindOneOptions{},
+		&check,
+	); err != nil {
 		t.Fatal("reports or detach destroyed a valid object", err)
+	}
+
+	// Verify Inventory untracked detection against composite _id references.
+	src := media.Source{
+		ID: "profiles",
+		Reader: scripted(func(_ context.Context, _ int, visit media.Visit) error {
+			return visit(media.Page{
+				Offset: 0,
+				Uses: []media.Use{
+					{Entity: "profile/2", Slot: "avatar", Fingerprint: media.Fingerprint(name)},
+					{Entity: "profile/missing", Slot: "avatar", Fingerprint: media.Fingerprint("ghost")},
+				},
+			})
+		}),
+	}
+	invFacts, err := s.Inventory([]media.Source{src}).Count(ctx, now)
+	if err != nil {
+		t.Fatalf("Inventory.Count: %v", err)
+	}
+	var untracked, scanned int64
+	for _, f := range invFacts {
+		if f.Group == "profiles" && f.Class == "untracked" {
+			untracked = f.Count
+		}
+		if f.Group == "profiles" && f.Class == "scanned-slots" {
+			scanned = f.Count
+		}
+	}
+	if untracked != 1 || scanned != 2 {
+		t.Fatalf("unexpected inventory counts: untracked=%d scanned=%d", untracked, scanned)
+	}
+
+	// Verify orphan GC store operations end-to-end.
+	activeRes, err := s.ActiveReservationFingerprints(ctx, now)
+	if err != nil || len(activeRes) == 0 {
+		t.Fatalf("ActiveReservationFingerprints=%v err=%v", activeRes, err)
+	}
+	if err := s.UpsertOrphanCandidate(ctx, gc.Candidate{
+		ObjectKey:   "orphan/a.png",
+		Size:        1024,
+		Round:       1,
+		FirstSeenAt: now.Add(-48 * time.Hour),
+		LastSeenAt:  now,
+	}); err != nil {
+		t.Fatalf("UpsertOrphanCandidate: %v", err)
+	}
+	matured, err := s.ListMaturedOrphanCandidates(ctx, now.Add(-24*time.Hour), 10)
+	if err != nil || len(matured) != 1 || matured[0].ObjectKey != "orphan/a.png" {
+		t.Fatalf("ListMaturedOrphanCandidates=%+v err=%v", matured, err)
+	}
+	if err := s.AppendOrphanGCLedger(ctx, gc.LedgerEntry{
+		ObjectKey:   "orphan/a.png",
+		Size:        1024,
+		Driver:      "local",
+		Action:      "deleted",
+		Round:       2,
+		FirstSeenAt: now.Add(-48 * time.Hour),
+		RecordedAt:  now,
+	}); err != nil {
+		t.Fatalf("AppendOrphanGCLedger: %v", err)
 	}
 }

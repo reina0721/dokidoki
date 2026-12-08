@@ -28,14 +28,14 @@ paths:
   /api/v1/admin/runtime-config/topology:
     get:
       operationId: runtimeConfigGetTopology
-      summary: Inspect redacted multi-store storage topology and control-plane cluster sync status
-      tags: [admin, runtime-config]
+      summary: Inspect redacted multi-store storage topology, live slot generations, and control-plane cluster sync status
+      tags: [admin, runtime-config, infrastructure]
       security:
         - sessionCookie: []
         - bearerAuth: []
       responses:
         "200":
-          description: Redacted storage topology and cluster synchronization watermark
+          description: Redacted storage topology with live slot status and cluster synchronization watermark
           content:
             application/json:
               schema:
@@ -47,6 +47,299 @@ paths:
         "401":
           $ref: '#/components/responses/Error'
         "403":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/runtime-config/stores/probe:
+    post:
+      operationId: runtimeConfigProbeStorageEndpoint
+      summary: Probe live connectivity and latency of a candidate storage endpoint without persisting it
+      tags: [admin, runtime-config, infrastructure]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorageEndpointInput'
+      responses:
+        "200":
+          description: Credential-redacted endpoint connectivity probe result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorageProbeResult'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/runtime-config/stores/{storeId}:
+    put:
+      operationId: runtimeConfigUpsertStorageEndpoint
+      summary: Create or update a named physical storage endpoint in the dynamic topology
+      tags: [admin, runtime-config, infrastructure]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: storeId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 48
+            pattern: '^[a-z][a-z0-9_-]{1,47}$'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorageUpsertStoreInput'
+      responses:
+        "200":
+          description: Updated redacted storage topology view
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorageTopologyView'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: runtimeConfigDeleteStorageEndpoint
+      summary: Delete an unreferenced dynamic storage endpoint from the topology
+      tags: [admin, runtime-config, infrastructure]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: storeId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 48
+            pattern: '^[a-z][a-z0-9_-]{1,47}$'
+        - name: expectedVersion
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+        - name: changeNote
+          in: query
+          schema:
+            type: string
+            maxLength: 300
+      responses:
+        "200":
+          description: Updated redacted storage topology view after deleting the endpoint
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorageTopologyView'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/runtime-config/bindings:
+    put:
+      operationId: runtimeConfigUpdateStorageBindings
+      summary: Update logical role, domain group, and extension storage bindings with hot-swap safety checks
+      tags: [admin, runtime-config, infrastructure]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorageUpdateBindingsInput'
+      responses:
+        "200":
+          description: Updated redacted storage topology view with active slot generations
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorageTopologyView'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/runtime-config/migrations:
+    get:
+      operationId: runtimeConfigListStorageMigrations
+      summary: List recent online storage migration tasks
+      tags: [admin, runtime-config, infrastructure]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: Recent storage migration task statuses
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StorageMigrationStatus'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: runtimeConfigStartStorageMigration
+      summary: Start a controlled online cross-engine or cross-instance storage migration
+      tags: [admin, runtime-config, infrastructure]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorageStartMigrationInput'
+      responses:
+        "200":
+          description: Started or completed storage migration task status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorageMigrationStatus'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/runtime-config/migrations/{migrationId}:
+    get:
+      operationId: runtimeConfigGetStorageMigration
+      summary: Inspect live progress and verification state of one storage migration task
+      tags: [admin, runtime-config, infrastructure]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: migrationId
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+            pattern: '^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$'
+      responses:
+        "200":
+          description: Storage migration task status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorageMigrationStatus'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
           $ref: '#/components/responses/Error'
 
   /api/v1/admin/runtime-config/reload:
@@ -593,12 +886,30 @@ components:
           type: string
         kind:
           type: string
+          enum: [relational, document, blob, ephemeral, search]
         locality:
           type: string
+          enum: [embedded_local, network_shared]
         database:
           type: string
         target:
           type: string
+        maxPoolSize:
+          type: integer
+          format: int64
+          minimum: 0
+        timeout:
+          type: string
+        hasSecret:
+          type: boolean
+        options:
+          type: object
+          additionalProperties:
+            type: string
+        usedBy:
+          type: array
+          items:
+            type: string
     StorageBindings:
       type: object
       required: [config]
@@ -615,6 +926,8 @@ components:
           type: string
         pubsub:
           type: string
+        search:
+          type: string
         default:
           type: string
         groups:
@@ -625,18 +938,214 @@ components:
           type: object
           additionalProperties:
             type: string
+        domainBlobs:
+          type: object
+          additionalProperties:
+            type: string
+        domainSearch:
+          type: object
+          additionalProperties:
+            type: string
+    StorageSlotStatus:
+      type: object
+      required: [slot, storeId, driver, activeGeneration, drainingGenerations]
+      properties:
+        slot:
+          type: string
+        scope:
+          type: string
+        storeId:
+          type: string
+        driver:
+          type: string
+        activeGeneration:
+          type: integer
+          format: int64
+          minimum: 0
+        drainingGenerations:
+          type: integer
+          minimum: 0
+        lastSwapError:
+          type: string
+        lastSwapAt:
+          type: integer
+          format: int64
     StorageTopologyView:
       type: object
-      required: [clusterMode, stores, bindings]
+      required: [version, clusterMode, stores, bindings]
       properties:
+        version:
+          type: integer
+          format: int64
         clusterMode:
           type: string
+          enum: [single_node, stateless_ha]
         stores:
           type: array
           items:
             $ref: '#/components/schemas/StorageStoreSummary'
         bindings:
           $ref: '#/components/schemas/StorageBindings'
+        slots:
+          type: array
+          items:
+            $ref: '#/components/schemas/StorageSlotStatus'
+    StorageEndpointInput:
+      type: object
+      required: [driver]
+      properties:
+        id:
+          type: string
+          minLength: 2
+          maxLength: 48
+          pattern: '^[a-z][a-z0-9_-]{1,47}$'
+        driver:
+          type: string
+          maxLength: 64
+        kind:
+          type: string
+          enum: [relational, document, blob, ephemeral, search]
+        locality:
+          type: string
+          enum: [embedded_local, network_shared]
+        uri:
+          type: string
+        path:
+          type: string
+        database:
+          type: string
+        username:
+          type: string
+        password:
+          type: string
+          format: password
+        tlsCa:
+          type: string
+        tlsCert:
+          type: string
+        tlsKey:
+          type: string
+          format: password
+        maxPoolSize:
+          type: integer
+          format: int64
+          minimum: 0
+        timeout:
+          type: string
+        options:
+          type: object
+          additionalProperties:
+            type: string
+    StorageProbeResult:
+      type: object
+      required: [driver, kind, reachable, latencyMs]
+      properties:
+        storeId:
+          type: string
+        driver:
+          type: string
+        kind:
+          type: string
+          enum: [relational, document, blob, ephemeral, search]
+        reachable:
+          type: boolean
+        latencyMs:
+          type: integer
+          format: int64
+        error:
+          type: string
+        details:
+          type: object
+          additionalProperties:
+            type: string
+    StorageUpsertStoreInput:
+      type: object
+      required: [endpoint]
+      properties:
+        endpoint:
+          $ref: '#/components/schemas/StorageEndpointInput'
+        expectedVersion:
+          type: integer
+          format: int64
+          minimum: 0
+        changeNote:
+          type: string
+          maxLength: 300
+    StorageUpdateBindingsInput:
+      type: object
+      required: [bindings]
+      properties:
+        bindings:
+          $ref: '#/components/schemas/StorageBindings'
+        forceNonEmpty:
+          type: boolean
+        expectedVersion:
+          type: integer
+          format: int64
+          minimum: 0
+        changeNote:
+          type: string
+          maxLength: 300
+    StorageStartMigrationInput:
+      type: object
+      required: [scopeKind, target, targetStoreId]
+      properties:
+        scopeKind:
+          type: string
+          enum: [extension, group, role]
+        target:
+          type: string
+          maxLength: 128
+          pattern: '^[a-z][a-z0-9._-]{0,127}$'
+        targetStoreId:
+          type: string
+          minLength: 2
+          maxLength: 48
+          pattern: '^[a-z][a-z0-9_-]{1,47}$'
+        copyOnly:
+          type: boolean
+    StorageMigrationStatus:
+      type: object
+      required: [id, scopeKind, target, sourceStoreId, targetStoreId, state, totalCollections, completedCollections, copiedDocuments, startedAt, updatedAt]
+      properties:
+        id:
+          type: string
+        scopeKind:
+          type: string
+          enum: [extension, group, role]
+        target:
+          type: string
+        sourceStoreId:
+          type: string
+        targetStoreId:
+          type: string
+        copyOnly:
+          type: boolean
+        state:
+          type: string
+          enum: [pending, preparing, copying, freezing, verifying, cutting_over, completed, failed]
+        totalCollections:
+          type: integer
+        completedCollections:
+          type: integer
+        copiedDocuments:
+          type: integer
+          format: int64
+        verifiedChecksum:
+          type: string
+        error:
+          type: string
+        actorAccountId:
+          type: string
+        startedAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+        completedAt:
+          type: integer
+          format: int64
     RuntimeConfigTopologyResponse:
       type: object
       required: [cluster]

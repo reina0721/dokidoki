@@ -1,5 +1,6 @@
 // Package contributions implements cross-leaf passive contribution adapters for domains.articles
-// (space.works@1, content.embed-resolvers@1, comments.targets@1, dataexport.sources@1, accounts.cleanup@1).
+// (space.works@1, content.embed-resolvers@1, tags.content-sources@1, comments.targets@1,
+// dataexport.sources@1, accounts.cleanup@1, feed.sources@1).
 package contributions
 
 import (
@@ -9,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/api"
 )
 
@@ -40,7 +42,7 @@ func toWorkSummary(a api.Article) content.WorkSummary {
 	}
 }
 
-func canViewArticle(ctx context.Context, a api.Article, viewerAccountID string, following Following) (bool, string, error) {
+func canViewArticle(ctx context.Context, a api.Article, viewerAccountID string, following Following, entitlements entitlement.Evaluator) (bool, string, error) {
 	isAuthor := viewerAccountID != "" && viewerAccountID == a.AuthorAccountID
 	if a.Status != api.StatusPublished {
 		return false, "not_published", nil
@@ -63,13 +65,36 @@ func canViewArticle(ctx context.Context, a api.Article, viewerAccountID string, 
 			return false, "followers_only", nil
 		}
 		return true, "", nil
+	case api.VisibilitySponsorsOnly, api.VisibilityVIPOnly, api.VisibilityPaid:
+		if a.IsTrialPreview {
+			return true, "", nil
+		}
+		if viewerAccountID == "" || entitlements == nil {
+			return false, a.Visibility, nil
+		}
+		dec, err := entitlements.CheckWorkAccess(ctx, entitlement.WorkAccessRequest{
+			ViewerAccountID:  viewerAccountID,
+			CreatorAccountID: a.AuthorAccountID,
+			WorkKind:         "article",
+			WorkID:           a.ArticleID,
+			RequiredGate:     a.Visibility,
+			RequiredTierID:   a.RequiredTierID,
+			IsTrialPreview:   a.IsTrialPreview,
+		})
+		if err != nil {
+			return false, "", err
+		}
+		if !dec.Allowed {
+			return false, a.Visibility, nil
+		}
+		return true, "", nil
 	default:
 		return false, "private", nil
 	}
 }
 
 // NewSpaceProvider builds the space.works@1 provider for Kind "article".
-func NewSpaceProvider(st api.Store, following Following) content.SpaceProvider {
+func NewSpaceProvider(st api.Store, following Following, entitlements entitlement.Evaluator) content.SpaceProvider {
 	buildQuery := func(ctx context.Context, q content.SpaceQuery) (api.SpaceListQuery, error) {
 		isOwner := q.ViewerAccountID != "" && q.ViewerAccountID == q.AuthorAccountID
 		includeFollowers := false
@@ -125,7 +150,7 @@ func NewSpaceProvider(st api.Store, following Following) content.SpaceProvider {
 			}
 			out := make(map[string]content.WorkSummary, len(articles))
 			for id, art := range articles {
-				allowed, _, err := canViewArticle(ctx, art, viewerAccountID, following)
+				allowed, _, err := canViewArticle(ctx, art, viewerAccountID, following, entitlements)
 				if err != nil {
 					return nil, err
 				}
@@ -139,7 +164,7 @@ func NewSpaceProvider(st api.Store, following Following) content.SpaceProvider {
 }
 
 // NewEmbedResolver builds the content.embed-resolvers@1 resolver for Kind "article".
-func NewEmbedResolver(st api.Store, following Following) content.EmbedResolver {
+func NewEmbedResolver(st api.Store, following Following, entitlements entitlement.Evaluator) content.EmbedResolver {
 	return content.EmbedResolver{
 		Kind: "article",
 		BatchResolve: func(ctx context.Context, viewerAccountID string, ids []string) (map[string]content.EmbedCard, error) {
@@ -159,7 +184,7 @@ func NewEmbedResolver(st api.Store, following Following) content.EmbedResolver {
 					}
 					continue
 				}
-				allowed, denyReason, err := canViewArticle(ctx, art, viewerAccountID, following)
+				allowed, denyReason, err := canViewArticle(ctx, art, viewerAccountID, following, entitlements)
 				if err != nil {
 					return nil, err
 				}
@@ -189,7 +214,7 @@ func NewEmbedResolver(st api.Store, following Following) content.EmbedResolver {
 
 // NewCommentTargetResolver builds the comments.targets@1 resolver for TargetType "article",
 // populating ParagraphExists for paragraph-level annotation anchor validation.
-func NewCommentTargetResolver(st api.Store, following Following, blocking BlockingRelations) content.TargetResolver {
+func NewCommentTargetResolver(st api.Store, following Following, blocking BlockingRelations, entitlements entitlement.Evaluator) content.TargetResolver {
 	return content.TargetResolver{
 		TargetType: "article",
 		Resolve: func(ctx context.Context, ref, viewerAccountID, _ string) (content.ResolvedTarget, bool, error) {
@@ -219,7 +244,7 @@ func NewCommentTargetResolver(st api.Store, following Following, blocking Blocki
 				}
 			}
 			if accessible {
-				allowed, reason, vErr := canViewArticle(ctx, art, viewerAccountID, following)
+				allowed, reason, vErr := canViewArticle(ctx, art, viewerAccountID, following, entitlements)
 				if vErr != nil {
 					return content.ResolvedTarget{}, false, vErr
 				}
@@ -321,6 +346,44 @@ func NewFeedSource(st api.Store) content.FeedSource {
 				})
 			}
 			return out, hasMore, nil
+		},
+	}
+}
+
+// NewTagContentSource builds the tags.content-sources@1 contributor for Kind "article".
+func NewTagContentSource(st api.Store) content.TagContentSource {
+	return content.TagContentSource{
+		Kind: "article",
+		ListByTagIDs: func(ctx context.Context, q content.TagContentQuery) ([]content.TagWorkItem, bool, error) {
+			if st == nil || len(q.TagIDs) == 0 {
+				return []content.TagWorkItem{}, false, nil
+			}
+			rows, hasMore, err := st.ListArticlesByTagIDs(ctx, q)
+			if err != nil {
+				return nil, false, err
+			}
+			out := make([]content.TagWorkItem, 0, len(rows))
+			for _, art := range rows {
+				out = append(out, content.TagWorkItem{
+					Kind:            "article",
+					ID:              art.ArticleID,
+					Title:           art.Title,
+					Summary:         art.Summary,
+					CoverURL:        art.Cover,
+					AuthorAccountID: art.AuthorAccountID,
+					AuthorUID:       art.AuthorUID,
+					TagIDs:          slices.Clone(art.TagIDs),
+					Popularity:      art.ViewCount,
+					PublishedAt:     art.CreatedAt,
+				})
+			}
+			return out, hasMore, nil
+		},
+		CountByTags: func(ctx context.Context, tagIDs []int64) (int64, error) {
+			if st == nil || len(tagIDs) == 0 {
+				return 0, nil
+			}
+			return st.CountArticlesByTagIDs(ctx, tagIDs)
 		},
 	}
 }

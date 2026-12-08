@@ -1,11 +1,12 @@
 // Package contributions implements cross-leaf passive contribution adapters for domains.circles:
-// space.works@1, content.embed-resolvers@1, comments.targets@1, embed.metadata@1,
-// dataexport.sources@1, and accounts.cleanup@1.
+// space.works@1, content.embed-resolvers@1, tags.content-sources@1, comments.targets@1,
+// embed.metadata@1, dataexport.sources@1, accounts.cleanup@1, and feed.sources@1.
 package contributions
 
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
@@ -438,6 +439,44 @@ func NewFeedSource(st api.Store) content.FeedSource {
 				items[i].Kind = "post"
 			}
 			return items, hasMore, nil
+		},
+	}
+}
+
+// NewTagContentSource builds the tags.content-sources@1 contributor for Kind "post".
+func NewTagContentSource(st api.Store) content.TagContentSource {
+	return content.TagContentSource{
+		Kind: "post",
+		ListByTagIDs: func(ctx context.Context, q content.TagContentQuery) ([]content.TagWorkItem, bool, error) {
+			if st == nil || len(q.TagIDs) == 0 {
+				return []content.TagWorkItem{}, false, nil
+			}
+			rows, hasMore, err := st.ListPostsByTagIDs(ctx, q)
+			if err != nil {
+				return nil, false, err
+			}
+			out := make([]content.TagWorkItem, 0, len(rows))
+			for _, p := range rows {
+				out = append(out, content.TagWorkItem{
+					Kind:            "post",
+					ID:              p.PostID,
+					Title:           p.Title,
+					Summary:         summarize(p.Body, 200),
+					CoverURL:        firstMedia(p.MediaKeys),
+					AuthorAccountID: p.AuthorAccountID,
+					AuthorUID:       p.AuthorUID,
+					TagIDs:          slices.Clone(p.TagIDs),
+					Popularity:      p.ReplyCount + p.LikeCount,
+					PublishedAt:     p.CreatedAt,
+				})
+			}
+			return out, hasMore, nil
+		},
+		CountByTags: func(ctx context.Context, tagIDs []int64) (int64, error) {
+			if st == nil || len(tagIDs) == 0 {
+				return 0, nil
+			}
+			return st.CountPostsByTagIDs(ctx, tagIDs)
 		},
 	}
 }

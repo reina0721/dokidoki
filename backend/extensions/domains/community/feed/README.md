@@ -2,7 +2,7 @@
 
 [← 业务域目录](../../../../docs/specs/domain-catalog.md) · [HTTP 协议与认证规范](../../../../docs/specs/http-and-auth.md) · [OpenAPI 契约](openapi.yaml)
 
-聚合当前登录用户所关注创作者（或指定关注分组 `groupId`）的视频、图文动态、专栏文章、圈子帖、转发、直播与回答时间线，采用推拉结合（中小创作者写扩散收件箱 `feed.fanout@1` + 头部创作者与 `feed.sources@1` 读拉取）的 N 路归并去重游标流，并提供按类别隔离的已读水位线与未读增量统计。
+聚合当前登录用户所关注创作者（或指定关注分组 `groupId`）的视频、图文动态、专栏文章、圈子帖、转发、直播、回答、插画、漫画、摄影、提问与词条时间线，采用推拉结合（中小创作者写扩散收件箱 `feed.fanout@1` + 头部创作者与 `feed.sources@1` 读拉取）的 N 路归并去重游标流，并在可选绑定下支持跨体裁标签屏蔽展开、原生推广卡片插入以及按类别隔离的已读水位线与未读增量统计。
 
 ## 接口与鉴权
 
@@ -18,12 +18,13 @@
 
 - **推拉结合与多源归并机制**：
   - 粉丝数低于阈值（`runtimecfg` `feed.celebrityFollowerThreshold`，默认 `5000`）的创作者发布内容时通过后台作业 `feed.fanout-write` 写入粉丝收件箱（默认保留 `30` 天）；高粉创作者与被动注册的 `feed.sources@1` 内容源在读取时实时拉取。
-  - 服务端按 `(createdAt DESC, mergeID DESC)` 对收件箱与各体裁实时流执行确定性 N 路归并，并按 `(kind, id)` 与 `videoId` 双键去重；同时联动 `blocking.content-policy@1` 剔除被拉黑/隐藏的作者、屏蔽标签及命中关键词/正则的标题与正文（触发文本过滤不足一页时自动向后回填最多 `1` 页），再通过 `relationships.aliases@1` 填充 `uploaderAlias` / `authorAlias`。
+  - 服务端按 `(createdAt DESC, mergeID DESC)` 对收件箱与各体裁实时流执行确定性 N 路归并，并按 `(kind, id)` 与 `videoId` 双键去重；同时联动 `blocking.content-policy@1`（若绑定 `tags.resolve@1` 则自动展开同义合并与子标签 ID 及本地化标签名）跨全部体裁剔除被拉黑/隐藏的作者、屏蔽标签（同时检查视频标签、`item.Extra["tagIds"]` 与 `item.Tags`）及命中关键词/正则的标题与正文（触发过滤不足一页时自动向后回填最多 `1` 页），再通过 `relationships.aliases@1` 填充 `uploaderAlias` / `authorAlias`。
+  - 当可选能力 `promotions.feed-injector@1` 处于绑定状态时，综合多态流在选定自然条目并**仅基于自然条目计算 `meta.page.nextCursor`** 后请求推广槽位（携带 `surface="following_feed"`、通过 `commerce.entitlements@1` 读取的 `viewerIsVIP`、合规青少年模式标记 `youthOnly`、当前页自然键及用户屏蔽作者/标签），将返回的推广卡片以 `sponsored`（`isSponsored`、`badge`、`disclosureText`、`campaignId`、`creativeId`、`impressionToken`、`landingUrl`）附加字段插槽混排，不偏移、不跳过且不重复自然分页；传统扁平视频流与动态流响应形态保持不变。
 - **`kind` 取值与响应载荷分支**：
-  - `kind` 复数别名自动归一化（`videos -> video`、`moments -> moment`、`articles -> article`、`posts -> post`）。
+  - `kind` 别名自动归一化（`videos -> video`、`moments -> moment`、`articles -> article`、`posts`/`circle_post -> post`、`reposts -> repost`、`lives -> live`、`answers -> answer`、`illustrations -> illustration`、`photos -> photo`、`questions -> question`、`entries`/`wiki -> entry`）。
   - `GET /api/v1/feed` 省略 `kind` 时默认按 `video` 返回扁平 `FeedVideoItem[]`（同时兼容 `page`/`pageSize` 偏移分页与 `cursor`/`limit` 游标分页）；
   - `kind=moment` 返回扁平 `FeedMomentItem[]`（仅游标分页）；
-  - `kind` 为 `all`、`article`、`post`、`repost`、`live` 或 `answer` 时，统一返回多态信封数组 `FeedUnifiedItem[]`（`itemType` 标明体裁，`id` 为带前缀归并键如 `v:1042`、`m:0194...`、`article:0194...`，并按体裁填充 `video`、`moment` 或 `content` 子对象）。
+  - `kind` 为 `all`、`article`、`post`、`repost`、`live`、`answer`、`illustration`、`manga`、`photo`、`question` 或 `entry` 时，统一返回多态信封数组 `FeedUnifiedItem[]`（`itemType` 标明体裁，`id` 为带前缀归并键如 `v:1042`、`m:0194...`、`article:0194...`，并按体裁填充 `video`、`moment` 或 `content` 子对象；推广插槽条目额外携带 `sponsored` 对象）。
 
 请求示例（按关注分组拉取全量综合游标流）：
 
@@ -151,7 +152,7 @@ Origin: https://dokidoki.example
 
 | 错误码 | HTTP 状态码 | 触发条件 | 客户端处理建议 |
 |---|---|---|---|
-| `feed.invalid_kind` | `422` | `kind` 不属于 `all`、`video(s)`、`moment(s)`、`article(s)`、`post(s)`、`repost`、`live`、`answer` | 限制页签筛选枚举值 |
+| `feed.invalid_kind` | `422` | `kind` 不属于 `all`、`video(s)`、`moment(s)`、`article(s)`、`post(s)`、`repost(s)`、`live(s)`、`answer(s)`、`illustration(s)`、`manga`、`photo(s)`、`question(s)`、`entry`/`entries`/`wiki` | 限制页签筛选枚举值 |
 | `feed.invalid_cursor` | `422` | `cursor` Base64 解码失败、时间戳为负或跨 `kind` 混用了游标结构 | 丢弃旧游标，不带 `cursor` 重新请求首屏 |
 | `feed.invalid_pagination` | `422` | `limit` / `pageSize` 超出 `[1, 100]`，或 `page < 1` | 将每页条数修正至 `20`（最大 `100`） |
 | `feed.invalid_input` | `422` | 水位线 `lastReadAt < 0` 或 `lastItemId` 超过 `128` 个 Unicode 字符 | 传入非负毫秒时间戳或 `0`，截断过长锚点 ID |

@@ -328,3 +328,44 @@ type CounterRollbackHook struct {
 type CounterRollbackSink interface {
 	AddCounterRollbackHook(CounterRollbackHook) error
 }
+
+// TagWorkItem is a cross-genre work summary projected into tag aggregation feeds.
+type TagWorkItem struct {
+	Kind            string
+	ID              string
+	ShortCode       string
+	Title           string
+	Summary         string
+	CoverURL        string
+	AuthorAccountID string
+	AuthorUID       int64
+	TagIDs          []int64
+	Popularity      int64
+	PublishedAt     int64
+}
+
+// TagContentQuery asks a content leaf for public works tagged with any of TagIDs
+// (already expanded across synonym merges by the tag aggregator).
+type TagContentQuery struct {
+	TagIDs          []int64
+	ViewerAccountID string
+	Sort            string // "latest" or "hot"
+	YouthOnly       bool
+	BlockedAuthors  []string
+	BlockedTagIDs   []int64
+	Limit           int
+	BeforeTime      int64
+	BeforeID        string
+	HasCursor       bool
+}
+
+// TagContentSource is contributed passively by content leaves to slot "tags.content-sources@1".
+type TagContentSource struct {
+	Kind         string
+	ListByTagIDs func(ctx context.Context, q TagContentQuery) ([]TagWorkItem, bool, error)
+	CountByTags  func(ctx context.Context, tagIDs []int64) (int64, error)
+}
+
+type TagContentSink interface {
+	AddTagContentSource(TagContentSource) error
+}

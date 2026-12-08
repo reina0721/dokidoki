@@ -42,6 +42,13 @@
           "range": "1.0",
           "optional": true,
           "fallback": "empty"
+        },
+        {
+          "to": "in.RuntimeCfg",
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
         }
       ],
       "accepts": [
@@ -57,6 +64,14 @@
         }
       ],
       "contributes": [
+        {
+          "to": "in.Schemas",
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "platform.webpolicy"
+          ]
+        },
         {
           "to": "in.Layers",
           "slot": "transport.http.layers",
@@ -120,6 +135,13 @@
         {
           "to": "in.Distributed",
           "name": "admission.store",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.RuntimeCfg",
+          "name": "runtimecfg.reader",
           "range": "1.0",
           "optional": true,
           "fallback": "empty"

@@ -4,15 +4,18 @@ import (
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/collections/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type stubStore struct{ api.Store }
-type captureSetup struct{ items []docconn.Preparation }
+type captureSchemas struct{ items []datastore.SchemaSpec }
 
-func (c *captureSetup) AddSetup(p docconn.Preparation) error { c.items = append(c.items, p); return nil }
+func (c *captureSchemas) AddSchema(s datastore.SchemaSpec) error {
+	c.items = append(c.items, s)
+	return nil
+}
 
 type captureAssets struct{ sources []media.Source }
 
@@ -33,9 +36,9 @@ func (c *captureExport) AddExportSource(s content.ExportSource) error {
 }
 
 func TestCollectionsExtensionBindings(t *testing.T) {
-	setup := &captureSetup{}
-	if err := RegisterSetup(SetupInputs{Setups: setup}); err != nil || len(setup.items) != 1 || setup.items[0].ID != "video-collections" {
-		t.Fatalf("RegisterSetup unexpected: %+v err=%v", setup.items, err)
+	schemas := &captureSchemas{}
+	if err := RegisterSetup(SetupInputs{Schemas: schemas}); err != nil || len(schemas.items) != 1 || schemas.items[0].ID != "video-collections" {
+		t.Fatalf("RegisterSetup unexpected: %+v err=%v", schemas.items, err)
 	}
 	assets := &captureAssets{}
 	if err := RegisterAssetUses(AssetUseInputs{Out: assets}); err != nil || len(assets.sources) != 1 || assets.sources[0].ID != "collections" {

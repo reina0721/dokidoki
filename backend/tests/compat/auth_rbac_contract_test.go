@@ -11,7 +11,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/assemble"
 	"github.com/reina0721/dokidoki/backend/extensions/catalog/serverfull"
 	"github.com/reina0721/dokidoki/backend/tests/compat/fixtures"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 )
 
 func TestServerfullAuthAndRBACSlotsRetireLegacyShims(t *testing.T) {
@@ -43,8 +42,7 @@ func TestServerfullAuthAndRBACSlotsRetireLegacyShims(t *testing.T) {
 }
 
 func TestServerfullSecretsRejectsCookieOnlyWithCORSIntactLive(t *testing.T) {
-	_, db := mongotest.MongoDatabase(t, 0)
-	site := fixtures.Start(t, "dev", db)
+	site := fixtures.StartZeroConfig(t, "dev", nil)
 
 	req := httptest.NewRequest(http.MethodGet, site.URL+"/api/v1/admin/secrets/staging", nil)
 	req.RequestURI = ""

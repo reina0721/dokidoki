@@ -13,12 +13,12 @@
       "register": "RegisterSetup",
       "contributes": [
         {
-          "slot": "docstore.setup",
+          "slot": "datastore.schemas",
           "major": 1,
           "ids": [
             "feedgroups"
           ],
-          "to": "in.Setups"
+          "to": "in.Schemas"
         }
       ]
     },
@@ -37,9 +37,9 @@
       ],
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Connection"
+          "to": "in.Store"
         }
       ]
     },
@@ -48,9 +48,9 @@
       "register": "BindAuthors",
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "db"
+          "to": "ds"
         }
       ],
       "provides": [
@@ -143,14 +143,9 @@
       ],
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Connection"
-        },
-        {
-          "name": "docstore.transactions",
-          "range": "1.0",
-          "to": "in.Transactions"
+          "to": "in.Store"
         },
         {
           "name": "accounts.directory",
@@ -183,9 +178,9 @@
       "register": "RegisterAssetUses",
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Store"
         }
       ],
       "contributes": [

@@ -1,49 +1,102 @@
 package store
 
 import (
-	"context"
-
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
-type Indexes interface {
-	EnsureIndexes(context.Context, *mongo.Collection, bool, ...[]string) error
-}
-
-func EnsureIndex(indexes Indexes) func(context.Context, *mongo.Database) error {
-	return func(ctx context.Context, db *mongo.Database) error {
-		if err := indexes.EnsureIndexes(ctx, db.Collection(reservations), false, []string{"status", "createdAt"}, []string{"expiresAt"}, []string{"owner", "purpose"}); err != nil {
-			return err
-		}
-		if err := indexes.EnsureIndexes(ctx, db.Collection(references), false, []string{"owner", "purpose"}, []string{"entityStage"}); err != nil {
-			return err
-		}
-		if err := indexes.EnsureIndexes(ctx, db.Collection(assetMetadataCol), true, []string{"assetKey"}); err != nil {
-			return err
-		}
-		if err := indexes.EnsureIndexes(ctx, db.Collection(assetMetadataCol), false, []string{"owner", "purpose"}); err != nil {
-			return err
-		}
-		if err := indexes.EnsureIndexes(ctx, db.Collection(multipartSessionsCol), true, []string{"uploadId"}); err != nil {
-			return err
-		}
-		if err := indexes.EnsureIndexes(ctx, db.Collection(multipartSessionsCol), false, []string{"owner", "status"}, []string{"expiresAt"}); err != nil {
-			return err
-		}
-		if err := indexes.EnsureIndexes(ctx, db.Collection(orphanCandidatesCol), true, []string{"objectKey"}); err != nil {
-			return err
-		}
-		if err := indexes.EnsureIndexes(ctx, db.Collection(orphanCandidatesCol), false, []string{"round", "firstSeenAt"}); err != nil {
-			return err
-		}
-		return indexes.EnsureIndexes(ctx, db.Collection(orphanGCLedgerCol), false, []string{"objectKey", "recordedAt"}, []string{"recordedAt"})
+func Schema() datastore.SchemaSpec {
+	return datastore.SchemaSpec{
+		ID: "assets",
+		Collections: []datastore.CollectionSpec{
+			{
+				Name: reservations,
+				Indexes: []datastore.IndexSpec{
+					{
+						Name: "status_createdAt",
+						Keys: []datastore.IndexKey{{Field: "status"}, {Field: "createdAt"}},
+					},
+					{
+						Name: "expiresAt",
+						Keys: []datastore.IndexKey{{Field: "expiresAt"}},
+					},
+					{
+						Name: "owner_purpose",
+						Keys: []datastore.IndexKey{{Field: "owner"}, {Field: "purpose"}},
+					},
+				},
+			},
+			{
+				Name: references,
+				Indexes: []datastore.IndexSpec{
+					{
+						Name: "owner_purpose",
+						Keys: []datastore.IndexKey{{Field: "owner"}, {Field: "purpose"}},
+					},
+					{
+						Name: "entityStage",
+						Keys: []datastore.IndexKey{{Field: "entityStage"}},
+					},
+				},
+			},
+			{
+				Name: assetMetadataCol,
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "assetKey",
+						Keys:   []datastore.IndexKey{{Field: "assetKey"}},
+						Unique: true,
+					},
+					{
+						Name: "owner_purpose",
+						Keys: []datastore.IndexKey{{Field: "owner"}, {Field: "purpose"}},
+					},
+				},
+			},
+			{
+				Name: multipartSessionsCol,
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "uploadId",
+						Keys:   []datastore.IndexKey{{Field: "uploadId"}},
+						Unique: true,
+					},
+					{
+						Name: "owner_status",
+						Keys: []datastore.IndexKey{{Field: "owner"}, {Field: "status"}},
+					},
+					{
+						Name: "expiresAt",
+						Keys: []datastore.IndexKey{{Field: "expiresAt"}},
+					},
+				},
+			},
+			{
+				Name: orphanCandidatesCol,
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "objectKey",
+						Keys:   []datastore.IndexKey{{Field: "objectKey"}},
+						Unique: true,
+					},
+					{
+						Name: "round_firstSeenAt",
+						Keys: []datastore.IndexKey{{Field: "round"}, {Field: "firstSeenAt"}},
+					},
+				},
+			},
+			{
+				Name: orphanGCLedgerCol,
+				Indexes: []datastore.IndexSpec{
+					{
+						Name: "objectKey_recordedAt",
+						Keys: []datastore.IndexKey{{Field: "objectKey"}, {Field: "recordedAt"}},
+					},
+					{
+						Name: "recordedAt",
+						Keys: []datastore.IndexKey{{Field: "recordedAt"}},
+					},
+				},
+			},
+		},
 	}
-}
-
-func Preparation() docconn.Preparation {
-	return docconn.Preparation{ID: "assets", Order: 110, Suborder: 0, Ensure: func(ctx context.Context, connection docconn.Connection) error {
-		db := docconn.Database(connection)
-		return EnsureIndex(docconn.Adapters{})(ctx, db)
-	}}
 }

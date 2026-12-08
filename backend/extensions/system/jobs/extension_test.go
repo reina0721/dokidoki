@@ -4,11 +4,10 @@ import (
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	jobsport "github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/extensions/assemble"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/sqlconn"
 	"github.com/reina0721/dokidoki/backend/extensions/system/jobs"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
@@ -23,118 +22,71 @@ func (s *fakeUnitSink) Add(u host.Unit) error {
 	return nil
 }
 
-type fakeDocSetupSink struct {
-	setups []docconn.Preparation
+type fakeSchemaSink struct {
+	schemas []datastore.SchemaSpec
 }
 
-func (s *fakeDocSetupSink) AddSetup(p docconn.Preparation) error {
-	s.setups = append(s.setups, p)
+func (s *fakeSchemaSink) AddSchema(spec datastore.SchemaSpec) error {
+	s.schemas = append(s.schemas, spec)
 	return nil
 }
 
-type fakeSQLSetupSink struct {
-	setups []sqlconn.Preparation
-}
+type dummyStore struct{ datastore.Store }
 
-func (s *fakeSQLSetupSink) AddSetup(p sqlconn.Preparation) error {
-	s.setups = append(s.setups, p)
-	return nil
-}
-
-type dummyDocConn struct{ docconn.Connection }
-type dummySQLConn struct{ sqlconn.Connection }
-
-func TestManifestResolvesDocumentAndPureSQLProfiles(t *testing.T) {
+func TestManifestResolvesWithDatastoreCoordinator(t *testing.T) {
 	var jobsManifest spi.Manifest
 	if err := manifestfile.Read("extension.json", &jobsManifest); err != nil {
 		t.Fatalf("read extension.json: %v", err)
 	}
-	if jobsManifest.Format != spi.NamedFormat || jobsManifest.ID != "system.jobs" || len(jobsManifest.Units) != 6 {
+	if jobsManifest.Format != spi.NamedFormat || jobsManifest.ID != "system.jobs" || len(jobsManifest.Units) != 5 {
 		t.Fatalf("unexpected manifest header: format=%d id=%q units=%d", jobsManifest.Format, jobsManifest.ID, len(jobsManifest.Units))
 	}
 
-	docManifest := spi.Manifest{
+	datastoreManifest := spi.Manifest{
 		Format: spi.NamedFormat,
-		ID:     "system.docstore",
+		ID:     "system.datastore",
 		SPI:    spi.Span{Major: 1},
 		Units: []spi.Declaration{{
-			ID:       "system.docstore.pool",
-			Register: "RegisterPool",
-			Provides: []spi.Capability{{Name: "docstore.connection", Version: spi.Version{Major: 1}, From: "conn", Scoped: true}},
+			ID:       "system.datastore.coordinator",
+			Register: "Register",
+			Provides: []spi.Capability{{Name: "datastore.store", Version: spi.Version{Major: 1}, From: "result.BindStore", Scoped: true}},
 			Accepts: []spi.Contribution{{
-				Slot:              "docstore.setup",
-				Major:             1,
-				Factory:           "NewSetups",
-				Method:            "AddSetup",
-				ScopedMethod:      "AddScopedSetup",
-				Identity:          "Identity",
-				AfterContributors: false,
-				To:                "in.Setups",
-			}},
-		}},
-	}
-	sqlManifest := spi.Manifest{
-		Format: spi.NamedFormat,
-		ID:     "system.sqlstore",
-		SPI:    spi.Span{Major: 1},
-		Units: []spi.Declaration{{
-			ID:       "system.sqlstore.pool",
-			Register: "RegisterPool",
-			Provides: []spi.Capability{{Name: "sqlstore.connection", Version: spi.Version{Major: 1}, From: "conn", Scoped: true}},
-			Accepts: []spi.Contribution{{
-				Slot:              "sqlstore.setup",
-				Major:             1,
-				Factory:           "NewSetups",
-				Method:            "AddSetup",
-				ScopedMethod:      "AddScopedSetup",
-				Identity:          "Identity",
-				AfterContributors: false,
-				To:                "in.Setups",
+				Slot:         "datastore.schemas",
+				Major:        1,
+				Factory:      "NewSchemas",
+				Method:       "AddSchema",
+				ScopedMethod: "AddScopedSchema",
+				Identity:     "SchemaID",
+				To:           "in.Schemas",
 			}},
 		}},
 	}
 
-	// Document-backed general profile
 	generalProfile := spi.Profile{
 		Format: spi.Format,
-		ID:     "general-doc-check",
+		ID:     "general-check",
 		Selected: []string{
-			"system.docstore.pool",
-			"system.jobs.setup",
+			"system.datastore.coordinator",
+			"system.jobs.schema",
 			"system.jobs.enqueuer",
 			"system.jobs.general-worker",
 		},
 	}
-	if _, err := assemble.Resolve(generalProfile, []spi.Manifest{docManifest, jobsManifest}); err != nil {
-		t.Fatalf("resolve general document profile: %v", err)
-	}
-
-	// Pure-SQL profile with ZERO docstore / MongoDB selected
-	pureSQLProfile := spi.Profile{
-		Format: spi.Format,
-		ID:     "general-sql-check",
-		Selected: []string{
-			"system.sqlstore.pool",
-			"system.jobs.sql-setup",
-			"system.jobs.enqueuer",
-			"system.jobs.general-worker",
-		},
-	}
-	if _, err := assemble.Resolve(pureSQLProfile, []spi.Manifest{sqlManifest, jobsManifest}); err != nil {
-		t.Fatalf("resolve pure-SQL profile: %v", err)
+	if _, err := assemble.Resolve(generalProfile, []spi.Manifest{datastoreManifest, jobsManifest}); err != nil {
+		t.Fatalf("resolve general profile: %v", err)
 	}
 
 	mediaProfile := spi.Profile{
 		Format: spi.Format,
 		ID:     "media-check",
 		Selected: []string{
-			"system.docstore.pool",
-			"system.jobs.setup",
+			"system.datastore.coordinator",
+			"system.jobs.schema",
 			"system.jobs.enqueuer",
 			"system.jobs.media-worker",
 		},
 	}
-	if _, err := assemble.Resolve(mediaProfile, []spi.Manifest{docManifest, jobsManifest}); err != nil {
+	if _, err := assemble.Resolve(mediaProfile, []spi.Manifest{datastoreManifest, jobsManifest}); err != nil {
 		t.Fatalf("resolve media profile: %v", err)
 	}
 
@@ -156,50 +108,39 @@ func TestManifestResolvesDocumentAndPureSQLProfiles(t *testing.T) {
 		Format: spi.Format,
 		ID:     "combined-check",
 		Selected: []string{
-			"system.docstore.pool",
-			"system.sqlstore.pool",
-			"system.jobs.setup",
-			"system.jobs.sql-setup",
+			"system.datastore.coordinator",
+			"system.jobs.schema",
 			"system.jobs.enqueuer",
 			"system.jobs.general-worker",
 			"system.jobs.heavy-worker",
 			"platform.batch.worker",
 		},
 	}
-	if _, err := assemble.Resolve(combinedProfile, []spi.Manifest{docManifest, sqlManifest, jobsManifest, heavyContrib}); err != nil {
-		t.Fatalf("resolve combined multi-engine profile: %v", err)
+	if _, err := assemble.Resolve(combinedProfile, []spi.Manifest{datastoreManifest, jobsManifest, heavyContrib}); err != nil {
+		t.Fatalf("resolve combined profile: %v", err)
 	}
 }
 
 func TestBindingsRegisterCleanlyWithoutIO(t *testing.T) {
-	docSink := &fakeDocSetupSink{}
-	if err := jobs.RegisterSetup(jobs.SetupInputs{Setups: docSink}); err != nil {
-		t.Fatalf("RegisterSetup: %v", err)
+	if err := jobs.RegisterSchema(jobs.SchemaInputs{}); err == nil {
+		t.Fatal("expected RegisterSchema without receiver to fail")
 	}
-	if len(docSink.setups) != 1 || docSink.setups[0].ID != "jobs" {
-		t.Fatalf("unexpected doc setups: %+v", docSink.setups)
+	schemaSink := &fakeSchemaSink{}
+	if err := jobs.RegisterSchema(jobs.SchemaInputs{Schemas: schemaSink}); err != nil {
+		t.Fatalf("RegisterSchema: %v", err)
 	}
-
-	sqlSink := &fakeSQLSetupSink{}
-	if err := jobs.RegisterSQLSetup(jobs.SQLSetupInputs{Setups: sqlSink}); err != nil {
-		t.Fatalf("RegisterSQLSetup: %v", err)
-	}
-	if len(sqlSink.setups) != 1 || sqlSink.setups[0].ID != "jobs-sql" {
-		t.Fatalf("unexpected sql setups: %+v", sqlSink.setups)
+	if len(schemaSink.schemas) != 1 || schemaSink.schemas[0].ID != "jobs" {
+		t.Fatalf("unexpected schemas: %+v", schemaSink.schemas)
 	}
 
 	if _, err := jobs.BindEnqueuer(jobs.EnqueuerInputs{}); err == nil {
-		t.Fatal("expected BindEnqueuer without any store connection to fail")
+		t.Fatal("expected BindEnqueuer without datastore.store to fail")
 	}
-	enqDoc, err := jobs.BindEnqueuer(jobs.EnqueuerInputs{DocConnection: dummyDocConn{}})
-	if err != nil || enqDoc == nil {
-		t.Fatalf("BindEnqueuer(doc): (%v, %v)", enqDoc, err)
+	enq, err := jobs.BindEnqueuer(jobs.EnqueuerInputs{Store: dummyStore{}})
+	if err != nil || enq == nil {
+		t.Fatalf("BindEnqueuer: (%v, %v)", enq, err)
 	}
-	enqSQL, err := jobs.BindEnqueuer(jobs.EnqueuerInputs{SQLConnection: dummySQLConn{}})
-	if err != nil || enqSQL == nil {
-		t.Fatalf("BindEnqueuer(sql): (%v, %v)", enqSQL, err)
-	}
-	var _ jobsport.Enqueuer = enqSQL
+	var _ jobsport.Enqueuer = enq
 
 	genSettings, err := jobs.LoadGeneralSettings(t.Context(), config.Values{})
 	if err != nil {
@@ -207,11 +148,11 @@ func TestBindingsRegisterCleanlyWithoutIO(t *testing.T) {
 	}
 	genUnits := &fakeUnitSink{}
 	if err := jobs.BindGeneralWorker(jobs.GeneralWorkerInputs{
-		Units:         genUnits,
-		Settings:      genSettings,
-		SQLConnection: dummySQLConn{},
-		Handlers:      jobs.NewHandlers(),
-		Schedules:     jobs.NewSchedules(),
+		Units:     genUnits,
+		Settings:  genSettings,
+		Store:     dummyStore{},
+		Handlers:  jobs.NewHandlers(),
+		Schedules: jobs.NewSchedules(),
 	}); err != nil {
 		t.Fatalf("BindGeneralWorker: %v", err)
 	}
@@ -225,10 +166,10 @@ func TestBindingsRegisterCleanlyWithoutIO(t *testing.T) {
 	}
 	mediaUnits := &fakeUnitSink{}
 	if err := jobs.BindMediaWorker(jobs.MediaWorkerInputs{
-		Units:         mediaUnits,
-		Settings:      mediaSettings,
-		DocConnection: dummyDocConn{},
-		Handlers:      jobs.NewHandlers(),
+		Units:    mediaUnits,
+		Settings: mediaSettings,
+		Store:    dummyStore{},
+		Handlers: jobs.NewHandlers(),
 	}); err != nil {
 		t.Fatalf("BindMediaWorker: %v", err)
 	}
@@ -242,11 +183,11 @@ func TestBindingsRegisterCleanlyWithoutIO(t *testing.T) {
 	}
 	heavyUnits := &fakeUnitSink{}
 	if err := jobs.BindHeavyWorker(jobs.HeavyWorkerInputs{
-		Units:         heavyUnits,
-		Settings:      heavySettings,
-		SQLConnection: dummySQLConn{},
-		Handlers:      jobs.NewHandlers(),
-		Schedules:     jobs.NewSchedules(),
+		Units:     heavyUnits,
+		Settings:  heavySettings,
+		Store:     dummyStore{},
+		Handlers:  jobs.NewHandlers(),
+		Schedules: jobs.NewSchedules(),
 	}); err != nil {
 		t.Fatalf("BindHeavyWorker: %v", err)
 	}

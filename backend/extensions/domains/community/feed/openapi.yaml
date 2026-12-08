@@ -13,7 +13,7 @@ paths:
           required: false
           schema:
             type: string
-            enum: [all, video, videos, moment, moments, article, articles, post, posts, repost, live, answer]
+            enum: [all, video, videos, moment, moments, article, articles, post, posts, circle_post, repost, reposts, live, lives, answer, answers, illustration, illustrations, manga, photo, photos, question, questions, entry, entries, wiki]
             default: videos
         - name: groupId
           in: query
@@ -132,7 +132,7 @@ paths:
           required: false
           schema:
             type: string
-            enum: [all, video, videos, moment, moments, article, articles, post, posts, repost, live, answer]
+            enum: [all, video, videos, moment, moments, article, articles, post, posts, circle_post, repost, reposts, live, lives, answer, answers, illustration, illustrations, manga, photo, photos, question, questions, entry, entries, wiki]
             default: all
         - name: groupId
           in: query
@@ -281,16 +281,35 @@ components:
         extra:
           type: object
           additionalProperties: true
+    FeedSponsoredInfo:
+      type: object
+      required: [isSponsored, badge, disclosureText, campaignId, creativeId, impressionToken]
+      properties:
+        isSponsored:
+          type: boolean
+        badge:
+          type: string
+          enum: [sponsored, promoted]
+        disclosureText:
+          type: string
+        campaignId:
+          type: string
+        creativeId:
+          type: string
+        impressionToken:
+          type: string
+        landingUrl:
+          type: string
     FeedUnifiedItem:
       type: object
       required: [itemType, id]
       properties:
         itemType:
           type: string
-          enum: [video, moment, article, post, repost, live, answer]
+          enum: [video, moment, article, post, repost, live, answer, illustration, manga, photo, question, entry, visual_work, promoted]
         id:
           type: string
-          description: Prefixed merge identifier (e.g. v:<videoId>, m:<momentId>, article:<id>).
+          description: Prefixed merge identifier (e.g. v:<videoId>, m:<momentId>, article:<id>, promo:<campaignId>:<creativeId>).
         createdAt:
           type: string
           format: date-time
@@ -300,13 +319,15 @@ components:
           $ref: '#/components/schemas/FeedMomentItem'
         content:
           $ref: '#/components/schemas/FeedContentItem'
+        sponsored:
+          $ref: '#/components/schemas/FeedSponsoredInfo'
     FeedUpdateWatermarkRequest:
       type: object
       additionalProperties: false
       properties:
         kind:
           type: string
-          enum: [all, video, videos, moment, moments, article, articles, post, posts, repost, live, answer]
+          enum: [all, video, videos, moment, moments, article, articles, post, posts, circle_post, repost, reposts, live, lives, answer, answers, illustration, illustrations, manga, photo, photos, question, questions, entry, entries, wiki]
           default: all
         lastReadAt:
           type: integer

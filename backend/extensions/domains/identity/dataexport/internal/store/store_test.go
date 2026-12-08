@@ -5,19 +5,14 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/dataexport/api"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
 func TestDataExportStoreMongoLifecycleAndIndexes(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
-	conn := mongoadapters.ForDatabase(db).Connection()
+	ctx := t.Context()
+	ds := datastoretest.NewStore(t, "domains.dataexport", Schema())
 
-	if err := Preparation().Ensure(ctx, conn); err != nil {
-		t.Fatalf("Preparation.Ensure: %v", err)
-	}
-
-	st := New(conn, nil)
+	st := New(ds, nil)
 	base := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 
 	// Failed export does NOT block cooldown.

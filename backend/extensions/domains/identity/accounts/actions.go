@@ -36,30 +36,29 @@ type RegistrationDependencies struct {
 }
 
 func RegisterRegistration(deps RegistrationDependencies) (Registration, error) {
-	return BindRegistrationSources(RegistrationInputs{
-		Credentials: deps.Store, Transactions: deps.Tx, Proofs: deps.Proofs,
+	return &registration.Accounts{
+		Store: deps.Store, Tx: deps.Tx, Proofs: deps.Proofs,
 		Invitations: deps.Invitations, Profiles: deps.Profiles,
-	})
+	}, nil
 }
 
 type RegistrationInputs struct {
-	Credentials  api.CredentialStore
-	Transactions transaction.Transactor
-	Proofs       Proofs
-	Invitations  Invitations
-	Profiles     Profiles
-	Audit        audit.Recorder
-	Passwords    *Passwords
-	Admission    admission.Policy
-	Clock        clock.Source
-	Random       entropy.Generator
+	Credentials api.CredentialStore
+	Proofs      Proofs
+	Invitations Invitations
+	Profiles    Profiles
+	Audit       audit.Recorder
+	Passwords   *Passwords
+	Admission   admission.Policy
+	Clock       clock.Source
+	Random      entropy.Generator
 }
 
 func BindRegistrationSources(in RegistrationInputs) (result Registration, err error) {
 	return &registration.Accounts{
 		Clock: in.Clock, Random: in.Random, Passwords: in.Passwords.accountWork(),
 		Admission: in.Admission, Audit: in.Audit, Store: in.Credentials,
-		Tx: in.Transactions, Proofs: in.Proofs, Invitations: in.Invitations, Profiles: in.Profiles,
+		Proofs: in.Proofs, Invitations: in.Invitations, Profiles: in.Profiles,
 	}, nil
 }
 

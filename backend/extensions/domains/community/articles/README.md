@@ -2,7 +2,7 @@
 
 [← 业务域目录](../../../../docs/specs/domain-catalog.md) · [HTTP 协议与认证规范](../../../../docs/specs/http-and-auth.md) · [OpenAPI 契约](openapi.yaml)
 
-承载 DokiDoki 长文专栏与连载文集生命周期，支持 Markdown 与结构化 AST 双格式渲染净化、确定性段落锚点哈希、不可变修订快照与 Diff 对比、读者勘误协同采纳及后台专栏审核，并向个人空间（`space.works`）、关注流（`feed.sources`）、评论目标（`comments.targets`）、站内卡片内嵌（`content.embed-resolvers`）与资产引用审计（`assets.uses`）暴露标准贡献槽。
+承载 DokiDoki 长文专栏与连载文集生命周期，支持 Markdown 与结构化 AST 双格式渲染净化、确定性段落锚点哈希、不可变修订快照与 Diff 对比、读者勘误协同采纳及后台专栏审核，并向个人空间（`space.works`）、关注流（`feed.sources`）、结构化标签内容源（`tags.content-sources`）、评论目标（`comments.targets`）、站内卡片内嵌（`content.embed-resolvers`）与资产引用审计（`assets.uses`）暴露标准贡献槽。
 
 ## 接口与鉴权
 
@@ -48,8 +48,8 @@
   - `format: "ast"`：`astBlocks` 最多 `2000` 块，支持 `heading`（`level` `1–6`）、`paragraph`、`code`（`language` `<= 40` 字符）、`quote`、`list`（`items` 非空）、`image`（必填 `imageKey`）、`embed`（必填 `embedKind` 与 `embedId`）、`divider` 八种块类型；服务端自动同步派生规范化 `markdown` 与 `sanitizedHtml`。
   - **目录、字数与段落锚点**：管线遍历顶层块生成唯一标题锚点 `toc`，按中日韩单字 300 字/分钟、拉丁词 220 词/分钟估算 `wordCount` 与 `readingTimeSeconds`（最低 `15` 秒），并对每个顶层正文块经空白折叠后计算 `SHA-256` 前 16 位十六进制摘要写入 `paragraphs[].hash`。
   - **站内卡片内嵌**：单篇最多内嵌 `32` 个站内实体（`kind` 支持 `video`、`moment`、`article`、`collection`），可通过 `embeddedRefs` 数组、Markdown 指令 `::embed[video:DK1ab23cd]`、链接 `dokidoki://video/DK1ab23cd` 或 AST `embed` 块声明。写操作实时校验目标实体对作者可见且禁止文章自引用；读操作按当前访客身份水合 `embeddedCards`（目标不可见时降级为 `available: false`）。
-- **字段配额与爬虫索引头**：
-  `title` 为 `1–200` 字符，`summary` `<= 500` 字符，`changeSummary` `<= 300` 字符，`tags` 最多 `16` 个（单标签 `<= 40` 字符）。`commentPolicy.mode` 支持 `open`、`followers_only`、`followers_min_days`（`minFollowDays` 须在 `1–3650` 之间）、`pre_moderation`、`closed`。读取详情时，若作者隐私设置开启了禁止搜索索引或禁止 AI 抓取，响应自动附带对应的 `X-Robots-Tag` 头。
+- **字段配额、标签与权益/商业披露**：
+  `title` 为 `1–200` 字符，`summary` `<= 500` 字符，`changeSummary` `<= 300` 字符，自由文本 `tags` 最多 `16` 个（单标签 `<= 40` 字符，向后兼容保留），结构化 `tagIds` 最多 `20` 个正整数（写入时经可选 `tags.resolve@1` 归一到规范标签 ID；公开列表 `GET /api/v1/articles` 经可选 `blocking.content-policy@1` 过滤已屏蔽作者与标签）。可见范围除 `public`、`followers_only`、`unlisted`、`private` 外，支持增量权益门槛 `sponsors_only`、`vip_only`、`paid`（可选配合 `requiredTierId` `<= 128` 字节与试读标记 `isTrialPreview`：试读章节放行，否则由可选 `commerce.entitlements@1` 鉴权，缺省或未授权返回 `403 articles.entitlement_required`）。`containsCommercialPromotion` 与 `disclosureLabel`（`<= 120` 字符）支持创作者自声明，响应 `commercialDisclosure` 同时叠加可选 `promotions.disclosures@1` 锁定的商单披露信息（键 `"article:<articleId>"`）。`commentPolicy.mode` 支持 `open`、`followers_only`、`followers_min_days`（`minFollowDays` 须在 `1–3650` 之间）、`pre_moderation`、`closed`。读取详情时，若作者隐私设置开启了禁止搜索索引或禁止 AI 抓取，响应自动附带对应的 `X-Robots-Tag` 头。
 
 请求示例（创建带站内视频内嵌与粉丝评论门槛的 Markdown 长文）：
 
@@ -268,6 +268,7 @@ Cookie: dokidoki_session=<reader-session>
 | `articles.anthology_not_found` | `404` | 目标 `anthologyId` 不存在 | 提示文集不存在或已删除并返回上一级页面 |
 | `articles.asset_ownership_mismatch` | `403` | `cover` 或正文引用的图片 `assetKey` 不属于当前作者账号 | 重新通过 `image-upload-sessions` 上传图片后提交 |
 | `articles.duplicate_anthology_article` | `422` | `PUT /api/v1/anthologies/{anthologyId}/articles` 的 `items` 存在重复 `articleId` | 去重章节数组后重新保存顺序 |
+| `articles.entitlement_required` | `403` | 访问 `sponsors_only`、`vip_only` 或 `paid` 门槛的非试读长文且未满足赞助/会员/购买权益 | 引导访客完成赞助、开通会员或购买后重试 |
 | `articles.errata_already_reviewed` | `409` | 对非 `pending` 状态的勘误重复执行 `accept` 或 `reject` | 刷新勘误列表展示最新审阅结果 |
 | `articles.errata_excerpt_mismatch` | `409` | 采纳勘误且 `apply: true` 时，`originalExcerpt` 在当前修订正文中已无法匹配 | 刷新最新正文核对；若已手工修复则以 `apply: false` 提交采纳 |
 | `articles.errata_not_found` | `404` | 指定 `errataId` 在当前文章下不存在 | 刷新勘误列表状态 |
@@ -283,7 +284,7 @@ Cookie: dokidoki_session=<reader-session>
 | `articles.invalid_revision` | `422` | 路径参数 `{revision}`、`{fromRev}` 或 `{toRev}` 不是正整数 | 传入大于等于 `1` 的整数修订号 |
 | `articles.invalid_status` | `422` | 文章或勘误筛选/写入的 `status` 不在对应端点允许枚举内 | 检查各端点允许的状态集合（如作者创建不可直接传 `archived`） |
 | `articles.invalid_uid` | `422` | `authorUid` 查询参数或路径 `{uid}` 不是正整数 | 传入正整数公开用户 `uid` |
-| `articles.invalid_visibility` | `422` | `visibility` 不属于 `public`、`followers_only`、`unlisted`、`private` 之一 | 限制可见性选择器枚举值 |
+| `articles.invalid_visibility` | `422` | `visibility` 不属于 `public`、`followers_only`、`sponsors_only`、`vip_only`、`paid`、`unlisted`、`private` 之一 | 限制可见性选择器枚举值 |
 | `articles.not_found` | `404` | `articleId` 不存在，或非作者访问未发布 / `private` 状态的长文 | 展示稿件不存在或暂不可见页 |
 | `articles.origin_denied` | `403` | 调用图片直传签名接口时请求 `Origin` 未通过站点上传源策略校验 | 确保从受信任的前端站点同源发起直传签名请求 |
 | `articles.rate_limited` | `429` | 触发查询、发文或互动频控守卫（附 `Retry-After` 响应头） | 按 `Retry-After` 秒数退避冷却后再重试 |

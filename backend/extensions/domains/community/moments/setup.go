@@ -1,14 +1,14 @@
 package moments
 
 import (
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	persistence "github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type SetupInputs struct {
-	Setups docconn.Preparations
+	Schemas datastore.SchemaSink
 }
 
 func RegisterSetup(in SetupInputs) error {
-	return in.Setups.AddSetup(persistence.Preparation())
+	return in.Schemas.AddSchema(persistence.Schema())
 }

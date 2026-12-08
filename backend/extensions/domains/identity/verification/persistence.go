@@ -2,34 +2,30 @@ package verification
 
 import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store/factor"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store/statement"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type AccountState = store.Accounts
-type Connection = docconn.Connection
 
 type FactorStorageInputs struct {
-	Database     Connection
-	Transactions transaction.Transactor
-	Factors      AccountState
-	Waiter       clock.Waiter
+	Store   datastore.Store
+	Factors AccountState
+	Waiter  clock.Waiter
 }
 
 func BindFactorStorage(in FactorStorageInputs) (repo api.FactorStorage, err error) {
-	return factor.New(in.Database, in.Transactions, in.Factors).WithDelivery(in.Waiter, nil), nil
+	return factor.New(in.Store, in.Factors).WithDelivery(in.Waiter, nil), nil
 }
 
 type MailStorageInputs struct {
-	Database     Connection
-	Transactions transaction.Transactor
-	Waiter       clock.Waiter
+	Store  datastore.Store
+	Waiter clock.Waiter
 }
 
 func BindDeliveryStore(in MailStorageInputs) (delivery api.DeliveryStorage, err error) {
-	return factor.New(in.Database, in.Transactions, nil).WithDelivery(in.Waiter, statement.New(in.Database)), nil
+	return factor.New(in.Store, nil).WithDelivery(in.Waiter, statement.New(in.Store)), nil
 }

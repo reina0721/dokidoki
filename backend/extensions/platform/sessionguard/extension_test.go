@@ -7,8 +7,21 @@ import (
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
+	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/sessionguard"
 )
+
+func TestLoadCookiesZeroConfig(t *testing.T) {
+	domain, err := sessionguard.LoadCookies(t.Context(), configport.Values{})
+	if err != nil || domain != "" {
+		t.Fatalf("LoadCookies empty = (%q, %v), want empty/nil", domain, err)
+	}
+	cookies, err := sessionguard.BindCookies(sessionguard.CookieInputs{Domain: domain})
+	if err != nil {
+		t.Fatalf("BindCookies: %v", err)
+	}
+	_ = cookies
+}
 
 func TestBindProofsRequiresResolverAndPermissionCheck(t *testing.T) {
 	if _, err := sessionguard.BindProofs(sessionguard.ProofInputs{}); err == nil {

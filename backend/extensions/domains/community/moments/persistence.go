@@ -4,11 +4,11 @@ import (
 	"io"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/api"
 	persistence "github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/internal/visibility"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type AssetReferences = persistence.AssetReferences
@@ -19,8 +19,7 @@ type FeedGroups = visibility.FeedGroups
 type BlockRelations = visibility.BlockRelations
 
 type StoreInputs struct {
-	Connection   docconn.Connection
-	Transactions transaction.Transactor
+	Store        datastore.Store
 	Clock        clock.Source
 	Random       io.Reader
 	References   AssetReferences
@@ -29,6 +28,7 @@ type StoreInputs struct {
 	Mutual       Mutual
 	FeedGroups   FeedGroups
 	Blocking     BlockRelations
+	Entitlements entitlement.Evaluator
 }
 
 type StoreOutputs struct {
@@ -38,17 +38,17 @@ type StoreOutputs struct {
 
 func BindStore(in StoreInputs) (out StoreOutputs, err error) {
 	st := &persistence.MomentStore{
-		DB:         in.Connection,
-		Tx:         in.Transactions,
+		Store:      in.Store,
 		Clock:      in.Clock,
 		Random:     in.Random,
 		References: in.References,
 		AssetMeta:  in.AssetMeta,
 		Visibility: visibility.Checker{
-			Following:  in.Following,
-			Mutual:     in.Mutual,
-			FeedGroups: in.FeedGroups,
-			Blocking:   in.Blocking,
+			Following:    in.Following,
+			Mutual:       in.Mutual,
+			FeedGroups:   in.FeedGroups,
+			Blocking:     in.Blocking,
+			Entitlements: in.Entitlements,
 		},
 	}
 	return StoreOutputs{

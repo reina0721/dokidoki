@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> 后续演进见 [2026-12-08-stalwart-zero-config-dynamic-datastore.md](2026-12-08-stalwart-zero-config-dynamic-datastore.md)：`system/docstore` 与 `system/sqlstore` 已统一收口至引擎无关的 `system/datastore` + 三路对等可插拔驱动（`integrations/datastore_{sqlite,postgres,mongo}`）。
+
 [← 架构演进与 ADR](../architecture-evolution.md) · [文档中心](../../README.md)
 
 ## Problem
@@ -19,8 +21,8 @@ Status: implemented
 
 1. **三层存储主权拆分（`contracts/infra/storage` + `system/storage` + `system/sqlstore` + `system/docstore`）**：
    - [`contracts/infra/storage`](../../../contracts/infra/storage/topology.go) 与 [`extensions/system/storage`](../../../extensions/system/storage/extension.json) 保持零数据库驱动 SDK 依赖，提供 `storage.topology@1`、`config.local-policy@1` 与聚合 `storage.probes@1` 的 `storage.write-readiness@1`。
-   - 原 `system/database` 与 `internal/dbconn` 退位为平等文档型宿主 [`extensions/system/docstore`](../../../extensions/system/docstore/extension.json)（`internal/docconn`），提供按 `ConsumerScope` 路由的 `docstore.connection@1`、`docstore.transactions@1` 与 `docstore.setup@1`。
-   - 新增关系型宿主 [`extensions/system/sqlstore`](../../../extensions/system/sqlstore/extension.json)（`internal/sqlconn`），基于纯 Go `modernc.org/sqlite`（WAL 模式、`CGO_ENABLED=0`）与 `github.com/jackc/pgx/v5` 提供 `sqlstore.connection@1`、`sqlstore.transactions@1` 与 `sqlstore.setup@1`。
+   - 原 `system/database` 与 `internal/dbconn` 退位为文档型宿主 `extensions/system/docstore`（`internal/docconn`，后续由 `system/datastore` + `integrations/datastore_mongo` 取代）。
+   - 新增关系型宿主 `extensions/system/sqlstore`（`internal/sqlconn`，后续由 `system/datastore` + `integrations/datastore_{sqlite,postgres}` 取代）。
 2. **作用域化静态 SPI 派发与多池复用**：
    - 扩展 `spi.ConsumerScope`、`Capability.Scoped` 与 `Contribution.ScopedMethod`，由 `extcatalog` 在编译期静态生成每个消费单元的 `ConsumerScope{UnitID, ManifestID, Group}` 注入。
    - `docstore` 与 `sqlstore` 的池注册表按 `extensions[manifestID] -> groups[group] -> default` 层级路由至物理 `[store.<id>]`，并在相同集群 URI/TLS 下复用底层客户端连接，同时对每个扩展施加独立的事务所有者防火墙（`transaction.ErrCrossOwnerTransaction`）。

@@ -4,9 +4,8 @@ import (
 	"context"
 	"strings"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 func (s *Store) Logout(ctx context.Context, uuid, token, newToken, hint string, now int64) error {
@@ -15,28 +14,45 @@ func (s *Store) Logout(ctx context.Context, uuid, token, newToken, hint string, 
 }
 
 func (s *Store) LogoutMatched(ctx context.Context, uuid, token, newToken, _ string, now int64) (bool, error) {
-	result, err := s.accounts().UpdateOne(ctx, bson.M{"UUID": uuid, "token": token},
-		bson.M{"$set": bson.M{"token": newToken, "editDateTime": now}})
-	return err == nil && result.MatchedCount == 1, err
+	result, err := s.accounts().UpdateOne(
+		ctx,
+		datastore.And(datastore.Eq("UUID", uuid), datastore.Eq("token", token)),
+		datastore.NewMutation().Set("token", newToken).Set("editDateTime", now),
+		false,
+	)
+	return err == nil && result.Matched == 1, err
 }
 
 // A credential or factor rotation between proof validation and update invalidates the write.
-func (s *Store) changeCredentials(ctx context.Context, previous api.Credentials, changes bson.M) error {
-	filter := bson.M{"UUID": previous.UUID, "emailLowerCase": previous.EmailLower, "passwordHashHash": previous.Password}
-	if previous.Factor != "" {
-		filter["authenticatorType"] = previous.Factor
+func (s *Store) changeCredentials(ctx context.Context, previous api.Credentials, mutation datastore.Mutation) error {
+	conds := []datastore.Filter{
+		datastore.Eq("UUID", previous.UUID),
+		datastore.Eq("emailLowerCase", previous.EmailLower),
+		datastore.Eq("passwordHashHash", previous.Password),
 	}
-	res, err := s.accounts().UpdateOne(ctx, filter, bson.M{"$set": changes})
-	if err == nil && res.MatchedCount != 1 {
-		return absentAccount{mongo.ErrNoDocuments}
+	if previous.Factor != "" {
+		conds = append(conds, datastore.Eq("authenticatorType", previous.Factor))
+	}
+	res, err := s.accounts().UpdateOne(ctx, datastore.And(conds...), mutation, false)
+	if err == nil && res.Matched != 1 {
+		return absentAccount{datastore.ErrNotFound}
 	}
 	return err
 }
 
 func (s *Store) SetEmail(ctx context.Context, previous api.Credentials, email string, now int64) error {
-	return s.changeCredentials(ctx, previous, bson.M{"email": email, "emailLowerCase": strings.ToLower(email), "editDateTime": now})
+	return s.changeCredentials(ctx, previous, datastore.NewMutation().
+		Set("email", email).
+		Set("emailLowerCase", strings.ToLower(email)).
+		Set("editDateTime", now),
+	)
 }
 
 func (s *Store) SetPassword(ctx context.Context, previous api.Credentials, password, token, _ string, now int64) error {
-	return s.changeCredentials(ctx, previous, bson.M{"passwordHashHash": password, "token": token, "passwordUpdateDateTime": now, "editDateTime": now})
+	return s.changeCredentials(ctx, previous, datastore.NewMutation().
+		Set("passwordHashHash", password).
+		Set("token", token).
+		Set("passwordUpdateDateTime", now).
+		Set("editDateTime", now),
+	)
 }

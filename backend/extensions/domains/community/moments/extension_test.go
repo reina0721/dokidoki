@@ -9,9 +9,9 @@ import (
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -61,6 +61,36 @@ func (s *stubStore) CountSpaceWorks(context.Context, content.SpaceQuery) (int64,
 func (s *stubStore) ResolveSpaceWorks(context.Context, string, []string) (map[string]content.WorkSummary, error) {
 	return nil, nil
 }
+func (s *stubStore) ListMomentsByTagIDs(_ context.Context, q content.TagContentQuery) ([]api.Moment, bool, error) {
+	var out []api.Moment
+	for _, m := range s.byID {
+		if m.Status != api.StatusPublished || m.Visibility != api.VisibilityPublic {
+			continue
+		}
+		for _, tid := range m.TagIDs {
+			if slices.Contains(q.TagIDs, tid) {
+				out = append(out, m)
+				break
+			}
+		}
+	}
+	return out, false, nil
+}
+func (s *stubStore) CountMomentsByTagIDs(_ context.Context, tagIDs []int64) (int64, error) {
+	var cnt int64
+	for _, m := range s.byID {
+		if m.Status != api.StatusPublished || m.Visibility != api.VisibilityPublic {
+			continue
+		}
+		for _, tid := range m.TagIDs {
+			if slices.Contains(tagIDs, tid) {
+				cnt++
+				break
+			}
+		}
+	}
+	return cnt, nil
+}
 func (s *stubStore) ExportAccountData(context.Context, string) ([]byte, error) {
 	return s.exported, nil
 }
@@ -93,13 +123,20 @@ type captureAssetSink struct{ src media.Source }
 
 func (c *captureAssetSink) AddSource(s media.Source) error { c.src = s; return nil }
 
-type captureSetupSink struct{ prep docconn.Preparation }
+type captureSetupSink struct{ schema datastore.SchemaSpec }
 
-func (c *captureSetupSink) AddSetup(p docconn.Preparation) error { c.prep = p; return nil }
+func (c *captureSetupSink) AddSchema(p datastore.SchemaSpec) error { c.schema = p; return nil }
 
 type captureFeedSink struct{ src content.FeedSource }
 
 func (c *captureFeedSink) AddFeedSource(s content.FeedSource) error { c.src = s; return nil }
+
+type captureTagContentSink struct{ src content.TagContentSource }
+
+func (c *captureTagContentSink) AddTagContentSource(s content.TagContentSource) error {
+	c.src = s
+	return nil
+}
 
 type stubAuthorFeed struct{ rows []api.MomentFeedItem }
 
@@ -116,8 +153,13 @@ func TestHooksAndPassiveContributions(t *testing.T) {
 				AuthorUID:       100,
 				Title:           "Public Moment",
 				Body:            "Hello world",
+				TagIDs:          []int64{101, 202},
 				Visibility:      api.VisibilityPublic,
 				Status:          api.StatusPublished,
+				LikeCount:       5,
+				RepostCount:     2,
+				CommentCount:    3,
+				CreatedAt:       9000,
 				CommentPolicy:   api.CommentPolicy{Mode: api.CommentPolicyFollowersMinDays, MinFollowDays: 7},
 			},
 			"m-priv": {
@@ -125,6 +167,7 @@ func TestHooksAndPassiveContributions(t *testing.T) {
 				AuthorAccountID: "author-1",
 				AuthorUID:       100,
 				Body:            "Secret diary",
+				TagIDs:          []int64{101},
 				Visibility:      api.VisibilityPrivate,
 				Status:          api.StatusPublished,
 			},
@@ -132,14 +175,23 @@ func TestHooksAndPassiveContributions(t *testing.T) {
 		exported: []byte(`{"moments":[]}`),
 	}
 
-	// 1. Space & Embed resolvers
+	// 1. Space, Embed, and tags.content-sources@1 resolvers
 	spaceSink := &captureSpaceSink{}
 	embedSink := &captureEmbedSink{}
-	if err := RegisterSpace(SpaceInputs{Store: st, Works: spaceSink, Embeds: embedSink}); err != nil {
+	tagSink := &captureTagContentSink{}
+	if err := RegisterSpace(SpaceInputs{Store: st, Works: spaceSink, Embeds: embedSink, TagSources: tagSink}); err != nil {
 		t.Fatal(err)
 	}
-	if spaceSink.prov.Kind != "moment" || embedSink.res.Kind != "moment" {
-		t.Fatalf("expected kind=moment on space and embed contributions")
+	if spaceSink.prov.Kind != "moment" || embedSink.res.Kind != "moment" || tagSink.src.Kind != "moment" {
+		t.Fatalf("expected kind=moment on space, embed, and tag content contributions")
+	}
+	tagWorks, hasMoreTags, err := tagSink.src.ListByTagIDs(t.Context(), content.TagContentQuery{TagIDs: []int64{101}, Limit: 10})
+	if err != nil || hasMoreTags || len(tagWorks) != 1 || tagWorks[0].ID != "m-pub" || tagWorks[0].Kind != "moment" || tagWorks[0].Popularity != 10 {
+		t.Fatalf("unexpected tags.content-sources@1 ListByTagIDs: %+v hasMore=%v err=%v", tagWorks, hasMoreTags, err)
+	}
+	tagCount, err := tagSink.src.CountByTags(t.Context(), []int64{101})
+	if err != nil || tagCount != 1 {
+		t.Fatalf("expected tags.content-sources@1 CountByTags=1, got %d err=%v", tagCount, err)
 	}
 	cards, err := embedSink.res.BatchResolve(t.Context(), "stranger", []string{"m-pub", "m-priv", "m-missing"})
 	if err != nil {
@@ -192,8 +244,8 @@ func TestHooksAndPassiveContributions(t *testing.T) {
 
 	// 5. Setup & AssetUses registrations succeed cleanly
 	setupSink := &captureSetupSink{}
-	if err := RegisterSetup(SetupInputs{Setups: setupSink}); err != nil || setupSink.prep.ID != "moments" {
-		t.Fatalf("unexpected setup registration: %+v err=%v", setupSink.prep, err)
+	if err := RegisterSetup(SetupInputs{Schemas: setupSink}); err != nil || setupSink.schema.ID != "moments" {
+		t.Fatalf("unexpected setup registration: %+v err=%v", setupSink.schema, err)
 	}
 	assetSink := &captureAssetSink{}
 	if err := RegisterAssetUses(AssetUseInputs{Out: assetSink}); err != nil || assetSink.src.ID != "moments" {

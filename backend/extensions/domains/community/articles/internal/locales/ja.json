@@ -4,6 +4,7 @@
   "articles.anthology_not_found": "アンソロジーが見つかりません。",
   "articles.asset_ownership_mismatch": "参照されているメディア素材の一部またはすべてが現在のアカウントに属していません。",
   "articles.duplicate_anthology_article": "アンソロジーの並び順に重複した記事が含まれています。",
+  "articles.entitlement_required": "この記事を閲覧するには有効なスポンサーシップ、メンバーシップ、または購入権限が必要です。",
   "articles.errata_already_reviewed": "この正誤提案は既に審査済みです。",
   "articles.errata_excerpt_mismatch": "現在の記事リビジョン内に置換対象の原文が見つかりません。",
   "articles.errata_not_found": "正誤提案が見つかりません。",

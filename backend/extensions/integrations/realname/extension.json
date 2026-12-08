@@ -39,6 +39,23 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.Clock"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "integrations.realname"
+          ],
+          "to": "in.Schemas"
         }
       ],
       "provides": [

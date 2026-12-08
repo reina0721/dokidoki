@@ -28,6 +28,7 @@ type Budget struct {
 	MaxKeys              int     `json:"maxKeys"`
 	IdleTTL              string  `json:"idleTTL"`
 	idle                 time.Duration
+	inheritedMode        bool
 }
 
 func (b Budget) effectivePeerQuota() (float64, int) {
@@ -45,10 +46,11 @@ func (b Budget) effectiveAccountQuota() (float64, int) {
 }
 
 type Settings struct {
-	budgets map[admission.Class]Budget
-	proxies []netip.Prefix
-	origins map[string]bool
-	enforce map[admission.Class]bool
+	defaultMode string
+	budgets     map[admission.Class]Budget
+	proxies     []netip.Prefix
+	origins     map[string]bool
+	enforce     map[admission.Class]bool
 }
 
 func validRatePair(ratePerSec float64, burst int) bool {
@@ -59,9 +61,12 @@ func validRatePair(ratePerSec float64, burst int) bool {
 }
 
 func Load(ctx context.Context, section config.Section) (Settings, error) {
-	s := Settings{budgets: make(map[admission.Class]Budget), origins: make(map[string]bool), enforce: make(map[admission.Class]bool)}
+	s := Settings{defaultMode: "observe", budgets: make(map[admission.Class]Budget), origins: make(map[string]bool), enforce: make(map[admission.Class]bool)}
 	if err := ctx.Err(); err != nil {
 		return s, err
+	}
+	if section == nil {
+		return s, nil
 	}
 	defaultMode := "observe"
 	if rawMode, _ := section.Lookup("ADMISSION_DEFAULT_MODE"); strings.TrimSpace(rawMode) != "" {
@@ -71,6 +76,7 @@ func Load(ctx context.Context, section config.Section) (Settings, error) {
 		}
 		defaultMode = m
 	}
+	s.defaultMode = defaultMode
 	for _, input := range [...]struct {
 		class admission.Class
 		key   string
@@ -90,11 +96,15 @@ func Load(ctx context.Context, section config.Section) (Settings, error) {
 		if raw == "" {
 			continue
 		}
-		p := Budget{Mode: defaultMode, MaxKeys: 1024, IdleTTL: "10m"}
+		p := Budget{MaxKeys: 1024, IdleTTL: "10m"}
 		dec := json.NewDecoder(strings.NewReader(raw))
 		dec.DisallowUnknownFields()
 		if !strings.HasPrefix(strings.TrimSpace(raw), "{") || dec.Decode(&p) != nil || !errors.Is(dec.Decode(new(any)), io.EOF) {
 			return s, &config.FieldError{Field: key}
+		}
+		if p.Mode == "" {
+			p.inheritedMode = true
+			p.Mode = defaultMode
 		}
 		ttl, err := time.ParseDuration(p.IdleTTL)
 		if err != nil || ttl <= 0 || p.MaxKeys <= 0 || p.MaxKeys > 65536 || (p.Mode != "observe" && p.Mode != "enforce") ||

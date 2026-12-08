@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -12,14 +11,10 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 // AssetReferences structurally matches assets.references@1 without cross-leaf Go imports.
@@ -29,31 +24,19 @@ type AssetReferences interface {
 	Detach(ctx context.Context, owner, purpose, entity, slot string) error
 }
 
-// ArticleStore implements api.Store over MongoDB collections owned by domains.articles.
+// ArticleStore implements api.Store over engine-agnostic datastore collections owned by domains.articles.
 type ArticleStore struct {
-	DB         docconn.Connection
-	Tx         transaction.Transactor
+	Store      datastore.Store
 	Clock      clock.Source
 	Random     io.Reader
 	References AssetReferences
 }
 
-func (s *ArticleStore) database() (*mongo.Database, error) {
-	if s == nil || s.DB == nil {
-		return nil, errors.New("articles database unavailable")
+func (s *ArticleStore) store() (datastore.Store, error) {
+	if s == nil || s.Store == nil {
+		return nil, errors.New("articles datastore unavailable")
 	}
-	db := docconn.Database(s.DB)
-	if db == nil {
-		return nil, errors.New("articles database unavailable")
-	}
-	return db, nil
-}
-
-func (s *ArticleStore) withTx(ctx context.Context, fn func(context.Context) error) error {
-	if s.Tx != nil {
-		return s.Tx.Within(ctx, fn)
-	}
-	return fn(ctx)
+	return s.Store, nil
 }
 
 func (s *ArticleStore) nowMillis(explicit int64) int64 {
@@ -79,6 +62,9 @@ func normalizeArticleSlices(a *api.Article) {
 	}
 	if a.Tags == nil {
 		a.Tags = []string{}
+	}
+	if a.TagIDs == nil {
+		a.TagIDs = []int64{}
 	}
 	if a.ImageKeys == nil {
 		a.ImageKeys = []string{}
@@ -141,7 +127,7 @@ func (s *ArticleStore) syncArticleAssets(ctx context.Context, owner, articleID, 
 
 // CreateArticle persists a new article and its initial revision snapshot #1 atomically.
 func (s *ArticleStore) CreateArticle(ctx context.Context, in api.CreateArticleInput) (api.Article, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Article{}, err
 	}
@@ -152,33 +138,38 @@ func (s *ArticleStore) CreateArticle(ctx context.Context, in api.CreateArticleIn
 	}
 
 	doc := api.Article{
-		ArticleID:          articleID,
-		AuthorAccountID:    in.AuthorAccountID,
-		AuthorUID:          in.AuthorUID,
-		Title:              in.Title,
-		Summary:            in.Summary,
-		Cover:              in.Cover,
-		Format:             in.Format,
-		Markdown:           in.Markdown,
-		ASTBlocks:          in.ASTBlocks,
-		SanitizedHTML:      in.SanitizedHTML,
-		WordCount:          in.WordCount,
-		ReadingTimeSeconds: in.ReadingTimeSeconds,
-		TOC:                in.TOC,
-		Paragraphs:         in.Paragraphs,
-		EmbeddedRefs:       in.EmbeddedRefs,
-		ImageKeys:          in.ImageKeys,
-		Tags:               in.Tags,
-		Visibility:         in.Visibility,
-		Status:             in.Status,
-		AgeRating:          in.AgeRating,
-		YouthPoolApproved:  false,
-		CommentPolicy:      in.CommentPolicy,
-		IPRegion:           in.IPRegion,
-		CurrentRevision:    1,
-		ViewCount:          0,
-		CreatedAt:          now,
-		UpdatedAt:          now,
+		ArticleID:                   articleID,
+		AuthorAccountID:             in.AuthorAccountID,
+		AuthorUID:                   in.AuthorUID,
+		Title:                       in.Title,
+		Summary:                     in.Summary,
+		Cover:                       in.Cover,
+		Format:                      in.Format,
+		Markdown:                    in.Markdown,
+		ASTBlocks:                   in.ASTBlocks,
+		SanitizedHTML:               in.SanitizedHTML,
+		WordCount:                   in.WordCount,
+		ReadingTimeSeconds:          in.ReadingTimeSeconds,
+		TOC:                         in.TOC,
+		Paragraphs:                  in.Paragraphs,
+		EmbeddedRefs:                in.EmbeddedRefs,
+		ImageKeys:                   in.ImageKeys,
+		Tags:                        in.Tags,
+		TagIDs:                      slices.Clone(in.TagIDs),
+		Visibility:                  in.Visibility,
+		RequiredTierID:              in.RequiredTierID,
+		IsTrialPreview:              in.IsTrialPreview,
+		ContainsCommercialPromotion: in.ContainsCommercialPromotion,
+		DisclosureLabel:             in.DisclosureLabel,
+		Status:                      in.Status,
+		AgeRating:                   in.AgeRating,
+		YouthPoolApproved:           false,
+		CommentPolicy:               in.CommentPolicy,
+		IPRegion:                    in.IPRegion,
+		CurrentRevision:             1,
+		ViewCount:                   0,
+		CreatedAt:                   now,
+		UpdatedAt:                   now,
 	}
 	normalizeArticleSlices(&doc)
 
@@ -195,30 +186,39 @@ func (s *ArticleStore) CreateArticle(ctx context.Context, in api.CreateArticleIn
 		CreatedAt:       now,
 	}
 
-	err = s.withTx(ctx, func(tx context.Context) error {
-		if _, err := db.Collection(articlesCollection).InsertOne(tx, toArticleDoc(doc)); err != nil {
+	err = ds.WithinTx(ctx, func(txCtx context.Context) error {
+		if err := ds.Collection(articlesCollection).InsertOne(txCtx, toArticleDoc(doc)); err != nil {
 			return err
 		}
-		if _, err := db.Collection(revisionsCollection).InsertOne(tx, toRevisionDoc(rev)); err != nil {
-			return err
-		}
-		return s.syncArticleAssets(tx, in.AuthorAccountID, articleID, "", doc.Cover, nil, doc.ImageKeys)
+		return ds.Collection(revisionsCollection).InsertOne(txCtx, toRevisionDoc(rev))
 	})
 	if err != nil {
 		return api.Article{}, err
+	}
+
+	if s.References != nil && (doc.Cover != "" || len(doc.ImageKeys) > 0) {
+		detached := ds.DetachTx(ctx)
+		if err := s.syncArticleAssets(detached, in.AuthorAccountID, articleID, "", doc.Cover, nil, doc.ImageKeys); err != nil {
+			_ = ds.WithinTx(detached, func(txCtx context.Context) error {
+				_, _ = ds.Collection(articlesCollection).DeleteOne(txCtx, datastore.Eq("articleId", articleID))
+				_, _ = ds.Collection(revisionsCollection).DeleteMany(txCtx, datastore.Eq("articleId", articleID))
+				return nil
+			})
+			return api.Article{}, err
+		}
 	}
 	return doc, nil
 }
 
 // GetArticle fetches a single article by its UUIDv7 articleId.
 func (s *ArticleStore) GetArticle(ctx context.Context, articleID string) (api.Article, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Article{}, err
 	}
 	var doc articleDoc
-	if err := db.Collection(articlesCollection).FindOne(ctx, bson.M{"articleId": articleID}).Decode(&doc); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := ds.Collection(articlesCollection).FindOne(ctx, datastore.Eq("articleId", articleID), datastore.FindOneOptions{}, &doc); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.Article{}, api.ErrNotFound
 		}
 		return api.Article{}, err
@@ -234,60 +234,58 @@ func (s *ArticleStore) BatchGetArticles(ctx context.Context, articleIDs []string
 	if len(articleIDs) == 0 {
 		return out, nil
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, err
 	}
-	cursor, err := db.Collection(articlesCollection).Find(ctx, bson.M{"articleId": bson.M{"$in": articleIDs}})
-	if err != nil {
+	var docs []articleDoc
+	if err := ds.Collection(articlesCollection).Find(ctx, datastore.In("articleId", articleIDs), datastore.FindOptions{}, &docs); err != nil {
 		return nil, err
 	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate already decoded articles.
-		_ = cursor.Close(ctx)
-	}()
-	for cursor.Next(ctx) {
-		var doc articleDoc
-		if err := cursor.Decode(&doc); err != nil {
-			return nil, err
-		}
+	for _, doc := range docs {
 		art := fromArticleDoc(doc)
 		normalizeArticleSlices(&art)
 		out[art.ArticleID] = art
 	}
-	return out, cursor.Err()
+	return out, nil
 }
 
 // ListPublicArticles lists published public articles with filtering, sorting, and offset pagination.
 func (s *ArticleStore) ListPublicArticles(ctx context.Context, q api.ListArticlesQuery) ([]api.Article, int64, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, 0, err
 	}
-	filter := bson.M{
-		"status":     api.StatusPublished,
-		"visibility": api.VisibilityPublic,
+	clauses := []datastore.Filter{
+		datastore.Eq("status", api.StatusPublished),
+		datastore.Eq("visibility", api.VisibilityPublic),
 	}
 	if q.AuthorAccountID != "" {
-		filter["authorAccountId"] = q.AuthorAccountID
+		clauses = append(clauses, datastore.Eq("authorAccountId", q.AuthorAccountID))
 	}
 	if q.AuthorUID > 0 {
-		filter["authorUid"] = q.AuthorUID
+		clauses = append(clauses, datastore.Eq("authorUid", q.AuthorUID))
 	}
 	if q.Tag != "" {
-		filter["tags"] = q.Tag
+		clauses = append(clauses, datastore.Eq("tags", q.Tag))
 	}
 	if q.YouthOnly {
-		filter["youthPoolApproved"] = true
+		clauses = append(clauses, datastore.Eq("youthPoolApproved", true))
+	}
+	if len(q.ExcludedAuthors) > 0 {
+		clauses = append(clauses, datastore.Nin("authorAccountId", q.ExcludedAuthors))
+	}
+	if len(q.ExcludedTagIDs) > 0 {
+		clauses = append(clauses, datastore.Nin("tagIds", q.ExcludedTagIDs))
 	}
 	if q.Query != "" {
-		re := bson.Regex{Pattern: regexp.QuoteMeta(q.Query), Options: "i"}
-		filter["$or"] = bson.A{
-			bson.M{"title": re},
-			bson.M{"summary": re},
-			bson.M{"tags": re},
-		}
+		clauses = append(clauses, datastore.Or(
+			datastore.Contains("title", q.Query, true),
+			datastore.Contains("summary", q.Query, true),
+			datastore.Contains("tags", q.Query, true),
+		))
 	}
+	filter := datastore.And(clauses...)
 
 	sortField := "createdAt"
 	switch q.SortBy {
@@ -296,13 +294,10 @@ func (s *ArticleStore) ListPublicArticles(ctx context.Context, q api.ListArticle
 	case "updatedAt":
 		sortField = "updatedAt"
 	}
-	sortDir := -1
-	if q.SortOrder == "asc" {
-		sortDir = 1
-	}
+	sortDesc := q.SortOrder != "asc"
 
-	col := db.Collection(articlesCollection)
-	total, err := col.CountDocuments(ctx, filter)
+	col := ds.Collection(articlesCollection)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -311,44 +306,40 @@ func (s *ArticleStore) ListPublicArticles(ctx context.Context, q api.ListArticle
 	}
 
 	page, pageSize := clampOffsetPage(q.Page, q.PageSize)
-	opts := options.Find().
-		SetSort(bson.D{{Key: sortField, Value: sortDir}, {Key: "articleId", Value: sortDir}}).
-		SetSkip(int64(page-1) * int64(pageSize)).
-		SetLimit(int64(pageSize))
-	cursor, err := col.Find(ctx, filter, opts)
-	if err != nil {
+	var docs []articleDoc
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort: []datastore.SortField{
+			{Field: sortField, Desc: sortDesc},
+			{Field: "articleId", Desc: sortDesc},
+		},
+		Skip:  int64(page-1) * int64(pageSize),
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate decoded result rows.
-		_ = cursor.Close(ctx)
-	}()
 
-	rows := make([]api.Article, 0, pageSize)
-	for cursor.Next(ctx) {
-		var doc articleDoc
-		if err := cursor.Decode(&doc); err != nil {
-			return nil, 0, err
-		}
+	rows := make([]api.Article, 0, len(docs))
+	for _, doc := range docs {
 		art := fromArticleDoc(doc)
 		normalizeArticleSlices(&art)
 		rows = append(rows, art)
 	}
-	return rows, total, cursor.Err()
+	return rows, total, nil
 }
 
 // ListAuthorArticles lists an author's own articles across all or one specific lifecycle status.
 func (s *ArticleStore) ListAuthorArticles(ctx context.Context, authorAccountID, status string, page, pageSize int) ([]api.Article, int64, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, 0, err
 	}
-	filter := bson.M{"authorAccountId": authorAccountID}
+	filters := []datastore.Filter{datastore.Eq("authorAccountId", authorAccountID)}
 	if status != "" && status != "all" {
-		filter["status"] = status
+		filters = append(filters, datastore.Eq("status", status))
 	}
-	col := db.Collection(articlesCollection)
-	total, err := col.CountDocuments(ctx, filter)
+	filter := datastore.And(filters...)
+	col := ds.Collection(articlesCollection)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -356,51 +347,47 @@ func (s *ArticleStore) ListAuthorArticles(ctx context.Context, authorAccountID, 
 		return []api.Article{}, 0, nil
 	}
 	page, pageSize = clampOffsetPage(page, pageSize)
-	opts := options.Find().
-		SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "articleId", Value: -1}}).
-		SetSkip(int64(page-1) * int64(pageSize)).
-		SetLimit(int64(pageSize))
-	cursor, err := col.Find(ctx, filter, opts)
-	if err != nil {
+	var docs []articleDoc
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("articleId")},
+		Skip:  int64(page-1) * int64(pageSize),
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate decoded author rows.
-		_ = cursor.Close(ctx)
-	}()
 
-	rows := make([]api.Article, 0, pageSize)
-	for cursor.Next(ctx) {
-		var doc articleDoc
-		if err := cursor.Decode(&doc); err != nil {
-			return nil, 0, err
-		}
+	rows := make([]api.Article, 0, len(docs))
+	for _, doc := range docs {
 		art := fromArticleDoc(doc)
 		normalizeArticleSlices(&art)
 		rows = append(rows, art)
 	}
-	return rows, total, cursor.Err()
+	return rows, total, nil
 }
 
 // UpdateArticle updates an author's article and atomically records a new revision on content edits.
 func (s *ArticleStore) UpdateArticle(ctx context.Context, in api.UpdateArticleInput) (api.Article, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Article{}, err
 	}
 	now := s.nowMillis(in.Now)
-	var updated api.Article
+	var (
+		prevDoc        articleDoc
+		cur            api.Article
+		updated        api.Article
+		recordedRevNum int
+	)
 
-	err = s.withTx(ctx, func(tx context.Context) error {
-		col := db.Collection(articlesCollection, options.Collection().SetReadPreference(readpref.Primary()))
-		var curDoc articleDoc
-		if err := col.FindOne(tx, bson.M{"articleId": in.ArticleID}).Decode(&curDoc); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.WithinTx(ctx, func(txCtx context.Context) error {
+		col := ds.Collection(articlesCollection)
+		if err := col.FindOne(txCtx, datastore.Eq("articleId", in.ArticleID), datastore.FindOneOptions{}, &prevDoc); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotFound
 			}
 			return err
 		}
-		cur := fromArticleDoc(curDoc)
+		cur = fromArticleDoc(prevDoc)
 		if cur.AuthorAccountID != in.ActorAccountID {
 			return api.ErrForbidden
 		}
@@ -450,8 +437,23 @@ func (s *ArticleStore) UpdateArticle(ctx context.Context, in api.UpdateArticleIn
 		if in.TagsSet {
 			next.Tags = in.Tags
 		}
+		if in.TagIDsSet {
+			next.TagIDs = slices.Clone(in.TagIDs)
+		}
 		if in.Visibility != nil {
 			next.Visibility = *in.Visibility
+		}
+		if in.RequiredTierID != nil {
+			next.RequiredTierID = *in.RequiredTierID
+		}
+		if in.IsTrialPreview != nil {
+			next.IsTrialPreview = *in.IsTrialPreview
+		}
+		if in.ContainsCommercialPromotion != nil {
+			next.ContainsCommercialPromotion = *in.ContainsCommercialPromotion
+		}
+		if in.DisclosureLabel != nil {
+			next.DisclosureLabel = *in.DisclosureLabel
 		}
 		if in.Status != nil {
 			if cur.Status == api.StatusRejected && *in.Status == api.StatusPublished {
@@ -474,6 +476,7 @@ func (s *ArticleStore) UpdateArticle(ctx context.Context, in api.UpdateArticleIn
 
 		if recordRevision {
 			next.CurrentRevision = cur.CurrentRevision + 1
+			recordedRevNum = next.CurrentRevision
 			rev := api.Revision{
 				ArticleID:       cur.ArticleID,
 				RevisionNumber:  next.CurrentRevision,
@@ -486,16 +489,13 @@ func (s *ArticleStore) UpdateArticle(ctx context.Context, in api.UpdateArticleIn
 				EditorAccountID: in.ActorAccountID,
 				CreatedAt:       now,
 			}
-			if _, err := db.Collection(revisionsCollection).InsertOne(tx, toRevisionDoc(rev)); err != nil {
+			if err := ds.Collection(revisionsCollection).InsertOne(txCtx, toRevisionDoc(rev)); err != nil {
 				return err
 			}
 		}
 		normalizeArticleSlices(&next)
 
-		if _, err := col.ReplaceOne(tx, bson.M{"articleId": cur.ArticleID}, toArticleDoc(next)); err != nil {
-			return err
-		}
-		if err := s.syncArticleAssets(tx, cur.AuthorAccountID, cur.ArticleID, cur.Cover, next.Cover, cur.ImageKeys, next.ImageKeys); err != nil {
+		if _, err := col.ReplaceOne(txCtx, datastore.Eq("articleId", cur.ArticleID), toArticleDoc(next), false); err != nil {
 			return err
 		}
 		updated = next
@@ -504,106 +504,125 @@ func (s *ArticleStore) UpdateArticle(ctx context.Context, in api.UpdateArticleIn
 	if err != nil {
 		return api.Article{}, err
 	}
+
+	if s.References != nil {
+		detached := ds.DetachTx(ctx)
+		if err := s.syncArticleAssets(detached, cur.AuthorAccountID, cur.ArticleID, cur.Cover, updated.Cover, cur.ImageKeys, updated.ImageKeys); err != nil {
+			_ = ds.WithinTx(detached, func(txCtx context.Context) error {
+				_, _ = ds.Collection(articlesCollection).ReplaceOne(txCtx, datastore.Eq("articleId", cur.ArticleID), prevDoc, false)
+				if recordedRevNum > 0 {
+					_, _ = ds.Collection(revisionsCollection).DeleteOne(txCtx, datastore.And(
+						datastore.Eq("articleId", cur.ArticleID),
+						datastore.Eq("revisionNumber", recordedRevNum),
+					))
+				}
+				return nil
+			})
+			return api.Article{}, err
+		}
+	}
 	return updated, nil
 }
 
 // DeleteArticle archives the article into removed-articles and deletes the live row atomically.
 func (s *ArticleStore) DeleteArticle(ctx context.Context, articleID, actorAccountID string, isAdmin bool, now int64) error {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return err
 	}
 	ts := s.nowMillis(now)
-	return s.withTx(ctx, func(tx context.Context) error {
-		col := db.Collection(articlesCollection, options.Collection().SetReadPreference(readpref.Primary()))
-		var curDoc articleDoc
-		if err := col.FindOne(tx, bson.M{"articleId": articleID}).Decode(&curDoc); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+	var prevDoc articleDoc
+	err = ds.WithinTx(ctx, func(txCtx context.Context) error {
+		col := ds.Collection(articlesCollection)
+		if err := col.FindOne(txCtx, datastore.Eq("articleId", articleID), datastore.FindOneOptions{}, &prevDoc); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotFound
 			}
 			return err
 		}
-		if !isAdmin && curDoc.AuthorAccountID != actorAccountID {
+		if !isAdmin && prevDoc.AuthorAccountID != actorAccountID {
 			return api.ErrForbidden
 		}
 		archived := removedArticleDoc{
-			Article:   curDoc,
+			Article:   prevDoc,
 			DeletedAt: ts,
 			DeletedBy: actorAccountID,
 		}
-		if _, err := db.Collection(removedArticlesCollection).ReplaceOne(
-			tx,
-			bson.M{"articleId": articleID},
-			archived,
-			options.Replace().SetUpsert(true),
-		); err != nil {
+		if _, err := ds.Collection(removedArticlesCollection).ReplaceOne(txCtx, datastore.Eq("articleId", articleID), archived, true); err != nil {
 			return err
 		}
-		if _, err := col.DeleteOne(tx, bson.M{"articleId": articleID}); err != nil {
+		if _, err := col.DeleteOne(txCtx, datastore.Eq("articleId", articleID)); err != nil {
 			return err
 		}
-		if _, err := db.Collection(anthologiesCollection).UpdateMany(
-			tx,
-			bson.M{"items.articleId": articleID},
-			bson.M{"$pull": bson.M{"items": bson.M{"articleId": articleID}}},
-		); err != nil {
-			return err
-		}
-		if s.References != nil {
-			if err := s.References.Mark(tx, "article/"+articleID, "archived"); err != nil {
-				return err
-			}
-		}
-		return nil
+		_, err := ds.Collection(anthologiesCollection).UpdateMany(
+			txCtx,
+			datastore.Eq("items.articleId", articleID),
+			datastore.NewMutation().PullFilter("items", datastore.Eq("articleId", articleID)),
+		)
+		return err
 	})
+	if err != nil {
+		return err
+	}
+
+	if s.References != nil {
+		detached := ds.DetachTx(ctx)
+		if err := s.References.Mark(detached, "article/"+articleID, "archived"); err != nil {
+			_ = ds.WithinTx(detached, func(txCtx context.Context) error {
+				_, _ = ds.Collection(articlesCollection).ReplaceOne(txCtx, datastore.Eq("articleId", articleID), prevDoc, true)
+				_, _ = ds.Collection(removedArticlesCollection).DeleteOne(txCtx, datastore.Eq("articleId", articleID))
+				return nil
+			})
+			return err
+		}
+	}
+	return nil
 }
 
-func buildSpaceFilter(q api.SpaceListQuery) bson.M {
-	filter := bson.M{
-		"authorAccountId": q.AuthorAccountID,
-		"status":          api.StatusPublished,
+func buildSpaceFilter(q api.SpaceListQuery) datastore.Filter {
+	clauses := []datastore.Filter{
+		datastore.Eq("authorAccountId", q.AuthorAccountID),
+		datastore.Eq("status", api.StatusPublished),
 	}
 	if !q.IncludeAllVisibles {
 		if q.IncludeFollowers {
-			filter["visibility"] = bson.M{"$in": bson.A{api.VisibilityPublic, api.VisibilityFollowersOnly}}
+			clauses = append(clauses, datastore.In("visibility", []string{api.VisibilityPublic, api.VisibilityFollowersOnly}))
 		} else {
-			filter["visibility"] = api.VisibilityPublic
+			clauses = append(clauses, datastore.Eq("visibility", api.VisibilityPublic))
 		}
 	}
 	if q.MinCreatedAt > 0 {
-		filter["createdAt"] = bson.M{"$gte": q.MinCreatedAt}
+		clauses = append(clauses, datastore.Gte("createdAt", q.MinCreatedAt))
 	}
 	if q.YouthOnly {
-		filter["youthPoolApproved"] = true
+		clauses = append(clauses, datastore.Eq("youthPoolApproved", true))
 	}
-	var andClauses bson.A
 	if q.Query != "" {
-		re := bson.Regex{Pattern: regexp.QuoteMeta(q.Query), Options: "i"}
-		andClauses = append(andClauses, bson.M{"$or": bson.A{
-			bson.M{"title": re},
-			bson.M{"summary": re},
-			bson.M{"tags": re},
-		}})
+		clauses = append(clauses, datastore.Or(
+			datastore.Contains("title", q.Query, true),
+			datastore.Contains("summary", q.Query, true),
+			datastore.Contains("tags", q.Query, true),
+		))
 	}
 	if q.CursorID != "" && q.CursorTime >= 0 {
 		sortField := "createdAt"
 		if q.Sort == "popular" {
 			sortField = "viewCount"
 		}
-		andClauses = append(andClauses, bson.M{"$or": bson.A{
-			bson.M{sortField: bson.M{"$lt": q.CursorTime}},
-			bson.M{sortField: q.CursorTime, "articleId": bson.M{"$lt": q.CursorID}},
-		}})
+		clauses = append(clauses, datastore.Or(
+			datastore.Lt(sortField, q.CursorTime),
+			datastore.And(
+				datastore.Eq(sortField, q.CursorTime),
+				datastore.Lt("articleId", q.CursorID),
+			),
+		))
 	}
-	if len(andClauses) > 0 {
-		filter["$and"] = andClauses
-	}
-	return filter
+	return datastore.And(clauses...)
 }
 
 // ListSpaceArticles lists published articles for space.works@1 with deterministic cursor pagination.
 func (s *ArticleStore) ListSpaceArticles(ctx context.Context, q api.SpaceListQuery) ([]api.Article, bool, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, false, err
 	}
@@ -618,52 +637,41 @@ func (s *ArticleStore) ListSpaceArticles(ctx context.Context, q api.SpaceListQue
 	if q.Sort == "popular" {
 		sortField = "viewCount"
 	}
-	filter := buildSpaceFilter(q)
-	cursor, err := db.Collection(articlesCollection).Find(
+	var docs []articleDoc
+	if err := ds.Collection(articlesCollection).Find(
 		ctx,
-		filter,
-		options.Find().
-			SetSort(bson.D{{Key: sortField, Value: -1}, {Key: "articleId", Value: -1}}).
-			SetLimit(int64(limit+1)),
-	)
-	if err != nil {
-		return nil, false, err
-	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate decoded space works.
-		_ = cursor.Close(ctx)
-	}()
-
-	rows := make([]api.Article, 0, limit+1)
-	for cursor.Next(ctx) {
-		var doc articleDoc
-		if err := cursor.Decode(&doc); err != nil {
-			return nil, false, err
-		}
-		art := fromArticleDoc(doc)
-		normalizeArticleSlices(&art)
-		rows = append(rows, art)
-	}
-	if err := cursor.Err(); err != nil {
+		buildSpaceFilter(q),
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc(sortField), datastore.Desc("articleId")},
+			Limit: int64(limit + 1),
+		},
+		&docs,
+	); err != nil {
 		return nil, false, err
 	}
 	hasMore := false
-	if len(rows) > limit {
+	if len(docs) > limit {
 		hasMore = true
-		rows = rows[:limit]
+		docs = docs[:limit]
+	}
+	rows := make([]api.Article, 0, len(docs))
+	for _, doc := range docs {
+		art := fromArticleDoc(doc)
+		normalizeArticleSlices(&art)
+		rows = append(rows, art)
 	}
 	return rows, hasMore, nil
 }
 
 // CountSpaceArticles counts published articles matching space.works@1 filters.
 func (s *ArticleStore) CountSpaceArticles(ctx context.Context, q api.SpaceListQuery) (int64, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return 0, err
 	}
 	q.CursorID = ""
 	q.CursorTime = 0
-	return db.Collection(articlesCollection).CountDocuments(ctx, buildSpaceFilter(q))
+	return ds.Collection(articlesCollection).Count(ctx, buildSpaceFilter(q))
 }
 
 // ListFeedArticles lists published public and followers-only articles authored by q.AuthorAccountIDs
@@ -672,7 +680,7 @@ func (s *ArticleStore) ListFeedArticles(ctx context.Context, q api.FeedListQuery
 	if len(q.AuthorAccountIDs) == 0 {
 		return []api.Article{}, false, nil
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, false, err
 	}
@@ -683,65 +691,143 @@ func (s *ArticleStore) ListFeedArticles(ctx context.Context, q api.FeedListQuery
 	if limit > 100 {
 		limit = 100
 	}
-	filter := bson.M{
-		"authorAccountId": bson.M{"$in": q.AuthorAccountIDs},
-		"status":          api.StatusPublished,
-		"visibility":      bson.M{"$in": bson.A{api.VisibilityPublic, api.VisibilityFollowersOnly}},
+	clauses := []datastore.Filter{
+		datastore.In("authorAccountId", q.AuthorAccountIDs),
+		datastore.Eq("status", api.StatusPublished),
+		datastore.In("visibility", []string{api.VisibilityPublic, api.VisibilityFollowersOnly}),
 	}
 	if q.HasCursor {
 		beforeID := strings.TrimSpace(q.BeforeID)
 		if beforeID != "" {
-			filter["$or"] = bson.A{
-				bson.M{"createdAt": bson.M{"$lt": q.BeforeCreatedAt}},
-				bson.M{"createdAt": q.BeforeCreatedAt, "articleId": bson.M{"$lt": beforeID}},
-			}
+			clauses = append(clauses, datastore.Or(
+				datastore.Lt("createdAt", q.BeforeCreatedAt),
+				datastore.And(
+					datastore.Eq("createdAt", q.BeforeCreatedAt),
+					datastore.Lt("articleId", beforeID),
+				),
+			))
 		} else {
-			filter["createdAt"] = bson.M{"$lt": q.BeforeCreatedAt}
+			clauses = append(clauses, datastore.Lt("createdAt", q.BeforeCreatedAt))
 		}
 	}
-	cursor, err := db.Collection(articlesCollection).Find(
+	var docs []articleDoc
+	if err := ds.Collection(articlesCollection).Find(
 		ctx,
-		filter,
-		options.Find().
-			SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "articleId", Value: -1}}).
-			SetLimit(int64(limit+1)),
-	)
-	if err != nil {
+		datastore.And(clauses...),
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("articleId")},
+			Limit: int64(limit + 1),
+		},
+		&docs,
+	); err != nil {
 		return nil, false, err
 	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate decoded feed articles.
-		_ = cursor.Close(ctx)
-	}()
-	rows := make([]api.Article, 0, limit+1)
-	for cursor.Next(ctx) {
-		var doc articleDoc
-		if err := cursor.Decode(&doc); err != nil {
-			return nil, false, err
-		}
+	hasMore := len(docs) > limit
+	if hasMore {
+		docs = docs[:limit]
+	}
+	rows := make([]api.Article, 0, len(docs))
+	for _, doc := range docs {
 		art := fromArticleDoc(doc)
 		normalizeArticleSlices(&art)
 		rows = append(rows, art)
 	}
-	if err := cursor.Err(); err != nil {
+	return rows, hasMore, nil
+}
+
+// ListArticlesByTagIDs lists public published articles tagged with any of q.TagIDs for tags.content-sources@1.
+func (s *ArticleStore) ListArticlesByTagIDs(ctx context.Context, q content.TagContentQuery) ([]api.Article, bool, error) {
+	if len(q.TagIDs) == 0 {
+		return []api.Article{}, false, nil
+	}
+	ds, err := s.store()
+	if err != nil {
 		return nil, false, err
 	}
-	hasMore := len(rows) > limit
+	limit := q.Limit
+	if limit <= 0 {
+		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	clauses := []datastore.Filter{
+		datastore.Eq("status", api.StatusPublished),
+		datastore.Eq("visibility", api.VisibilityPublic),
+		datastore.In("tagIds", q.TagIDs),
+	}
+	if q.YouthOnly {
+		clauses = append(clauses, datastore.Eq("youthPoolApproved", true))
+	}
+	if len(q.BlockedAuthors) > 0 {
+		clauses = append(clauses, datastore.Nin("authorAccountId", q.BlockedAuthors))
+	}
+	if len(q.BlockedTagIDs) > 0 {
+		clauses = append(clauses, datastore.Nin("tagIds", q.BlockedTagIDs))
+	}
+	if q.HasCursor && q.BeforeTime > 0 {
+		clauses = append(clauses, datastore.Or(
+			datastore.Lt("publishedAt", q.BeforeTime),
+			datastore.And(
+				datastore.Eq("publishedAt", q.BeforeTime),
+				datastore.Lt("articleId", q.BeforeID),
+			),
+		))
+	}
+	sortSpec := []datastore.SortField{datastore.Desc("publishedAt"), datastore.Desc("createdAt"), datastore.Desc("articleId")}
+	if q.Sort == "hot" {
+		sortSpec = []datastore.SortField{datastore.Desc("viewCount"), datastore.Desc("publishedAt"), datastore.Desc("articleId")}
+	}
+	var docs []articleDoc
+	if err := ds.Collection(articlesCollection).Find(
+		ctx,
+		datastore.And(clauses...),
+		datastore.FindOptions{
+			Sort:  sortSpec,
+			Limit: int64(limit) + 1,
+		},
+		&docs,
+	); err != nil {
+		return nil, false, err
+	}
+	hasMore := len(docs) > limit
 	if hasMore {
-		rows = rows[:limit]
+		docs = docs[:limit]
+	}
+	rows := make([]api.Article, 0, len(docs))
+	for _, doc := range docs {
+		art := fromArticleDoc(doc)
+		normalizeArticleSlices(&art)
+		rows = append(rows, art)
 	}
 	return rows, hasMore, nil
 }
 
+// CountArticlesByTagIDs counts public published articles tagged with any of tagIDs for tags.content-sources@1.
+func (s *ArticleStore) CountArticlesByTagIDs(ctx context.Context, tagIDs []int64) (int64, error) {
+	if len(tagIDs) == 0 {
+		return 0, nil
+	}
+	ds, err := s.store()
+	if err != nil {
+		return 0, err
+	}
+	return ds.Collection(articlesCollection).Count(ctx, datastore.And(
+		datastore.Eq("status", api.StatusPublished),
+		datastore.Eq("visibility", api.VisibilityPublic),
+		datastore.In("tagIds", tagIDs),
+	))
+}
+
 // ListPendingArticles lists articles awaiting admin moderation.
 func (s *ArticleStore) ListPendingArticles(ctx context.Context, page, pageSize int) ([]api.Article, int64, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, 0, err
 	}
-	filter := bson.M{"status": api.StatusPending}
-	col := db.Collection(articlesCollection)
-	total, err := col.CountDocuments(ctx, filter)
+	filter := datastore.Eq("status", api.StatusPending)
+	col := ds.Collection(articlesCollection)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -749,96 +835,100 @@ func (s *ArticleStore) ListPendingArticles(ctx context.Context, page, pageSize i
 		return []api.Article{}, 0, nil
 	}
 	page, pageSize = clampOffsetPage(page, pageSize)
-	cursor, err := col.Find(
+	var docs []articleDoc
+	if err := col.Find(
 		ctx,
 		filter,
-		options.Find().
-			SetSort(bson.D{{Key: "createdAt", Value: 1}, {Key: "articleId", Value: 1}}).
-			SetSkip(int64(page-1) * int64(pageSize)).
-			SetLimit(int64(pageSize)),
-	)
-	if err != nil {
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Asc("createdAt"), datastore.Asc("articleId")},
+			Skip:  int64(page-1) * int64(pageSize),
+			Limit: int64(pageSize),
+		},
+		&docs,
+	); err != nil {
 		return nil, 0, err
 	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate decoded pending items.
-		_ = cursor.Close(ctx)
-	}()
-	rows := make([]api.Article, 0, pageSize)
-	for cursor.Next(ctx) {
-		var doc articleDoc
-		if err := cursor.Decode(&doc); err != nil {
-			return nil, 0, err
-		}
+	rows := make([]api.Article, 0, len(docs))
+	for _, doc := range docs {
 		art := fromArticleDoc(doc)
 		normalizeArticleSlices(&art)
 		rows = append(rows, art)
 	}
-	return rows, total, cursor.Err()
+	return rows, total, nil
 }
 
 // ApproveArticle publishes a pending or rejected article and marks attached media assets approved.
 func (s *ArticleStore) ApproveArticle(ctx context.Context, articleID string, youthPoolApproved *bool, _ string, now int64) (api.Article, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Article{}, err
 	}
 	ts := s.nowMillis(now)
-	var out api.Article
-	err = s.withTx(ctx, func(tx context.Context) error {
-		col := db.Collection(articlesCollection, options.Collection().SetReadPreference(readpref.Primary()))
-		var cur articleDoc
-		if err := col.FindOne(tx, bson.M{"articleId": articleID}).Decode(&cur); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+	var (
+		prevDoc articleDoc
+		out     api.Article
+	)
+	err = ds.WithinTx(ctx, func(txCtx context.Context) error {
+		col := ds.Collection(articlesCollection)
+		if err := col.FindOne(txCtx, datastore.Eq("articleId", articleID), datastore.FindOneOptions{}, &prevDoc); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotFound
 			}
 			return err
 		}
-		if cur.Status == api.StatusPublished {
+		if prevDoc.Status == api.StatusPublished {
 			return api.ErrAlreadyPublished
 		}
-		set := bson.M{
-			"status":       api.StatusPublished,
-			"rejectReason": "",
-			"updatedAt":    ts,
+		mut := datastore.NewMutation().
+			Set("status", api.StatusPublished).
+			Set("rejectReason", "").
+			Set("updatedAt", ts)
+		if prevDoc.PublishedAt == 0 {
+			mut = mut.Set("publishedAt", ts)
 		}
 		if youthPoolApproved != nil {
-			set["youthPoolApproved"] = *youthPoolApproved
+			mut = mut.Set("youthPoolApproved", *youthPoolApproved)
 		}
 		var outDoc articleDoc
 		if err := col.FindOneAndUpdate(
-			tx,
-			bson.M{"articleId": articleID},
-			bson.M{"$set": set},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&outDoc); err != nil {
+			txCtx,
+			datastore.Eq("articleId", articleID),
+			mut,
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&outDoc,
+		); err != nil {
 			return err
-		}
-		if s.References != nil {
-			if err := s.References.Mark(tx, "article/"+articleID, "approved"); err != nil {
-				return err
-			}
 		}
 		out = fromArticleDoc(outDoc)
 		normalizeArticleSlices(&out)
 		return nil
 	})
-	return out, err
+	if err != nil {
+		return api.Article{}, err
+	}
+	if s.References != nil {
+		detached := ds.DetachTx(ctx)
+		if err := s.References.Mark(detached, "article/"+articleID, "approved"); err != nil {
+			_, _ = ds.Collection(articlesCollection).ReplaceOne(detached, datastore.Eq("articleId", articleID), prevDoc, false)
+			return api.Article{}, err
+		}
+	}
+	return out, nil
 }
 
 // RejectArticle rejects a pending article with a moderation reason.
 func (s *ArticleStore) RejectArticle(ctx context.Context, articleID, reason, _ string, now int64) (api.Article, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Article{}, err
 	}
 	ts := s.nowMillis(now)
 	var out api.Article
-	err = s.withTx(ctx, func(tx context.Context) error {
-		col := db.Collection(articlesCollection, options.Collection().SetReadPreference(readpref.Primary()))
+	err = ds.WithinTx(ctx, func(txCtx context.Context) error {
+		col := ds.Collection(articlesCollection)
 		var cur articleDoc
-		if err := col.FindOne(tx, bson.M{"articleId": articleID}).Decode(&cur); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := col.FindOne(txCtx, datastore.Eq("articleId", articleID), datastore.FindOneOptions{}, &cur); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotFound
 			}
 			return err
@@ -848,15 +938,15 @@ func (s *ArticleStore) RejectArticle(ctx context.Context, articleID, reason, _ s
 		}
 		var outDoc articleDoc
 		if err := col.FindOneAndUpdate(
-			tx,
-			bson.M{"articleId": articleID},
-			bson.M{"$set": bson.M{
-				"status":       api.StatusRejected,
-				"rejectReason": reason,
-				"updatedAt":    ts,
-			}},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&outDoc); err != nil {
+			txCtx,
+			datastore.Eq("articleId", articleID),
+			datastore.NewMutation().
+				Set("status", api.StatusRejected).
+				Set("rejectReason", reason).
+				Set("updatedAt", ts),
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&outDoc,
+		); err != nil {
 			return err
 		}
 		out = fromArticleDoc(outDoc)
@@ -868,13 +958,13 @@ func (s *ArticleStore) RejectArticle(ctx context.Context, articleID, reason, _ s
 
 // ListRevisions returns immutable revision snapshots for an article in descending revision order.
 func (s *ArticleStore) ListRevisions(ctx context.Context, articleID string, page, pageSize int) ([]api.Revision, int64, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, 0, err
 	}
-	col := db.Collection(revisionsCollection)
-	filter := bson.M{"articleId": articleID}
-	total, err := col.CountDocuments(ctx, filter)
+	col := ds.Collection(revisionsCollection)
+	filter := datastore.Eq("articleId", articleID)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -882,44 +972,43 @@ func (s *ArticleStore) ListRevisions(ctx context.Context, articleID string, page
 		return []api.Revision{}, 0, nil
 	}
 	page, pageSize = clampOffsetPage(page, pageSize)
-	cursor, err := col.Find(
+	var docs []revisionDoc
+	if err := col.Find(
 		ctx,
 		filter,
-		options.Find().
-			SetSort(bson.D{{Key: "revisionNumber", Value: -1}}).
-			SetSkip(int64(page-1) * int64(pageSize)).
-			SetLimit(int64(pageSize)),
-	)
-	if err != nil {
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("revisionNumber")},
+			Skip:  int64(page-1) * int64(pageSize),
+			Limit: int64(pageSize),
+		},
+		&docs,
+	); err != nil {
 		return nil, 0, err
 	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate decoded revision items.
-		_ = cursor.Close(ctx)
-	}()
-	rows := make([]api.Revision, 0, pageSize)
-	for cursor.Next(ctx) {
-		var rev revisionDoc
-		if err := cursor.Decode(&rev); err != nil {
-			return nil, 0, err
-		}
+	rows := make([]api.Revision, 0, len(docs))
+	for _, rev := range docs {
 		rows = append(rows, fromRevisionDoc(rev))
 	}
-	return rows, total, cursor.Err()
+	return rows, total, nil
 }
 
 // GetRevision fetches one specific revision snapshot for an article.
 func (s *ArticleStore) GetRevision(ctx context.Context, articleID string, revisionNumber int) (api.Revision, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Revision{}, err
 	}
 	var rev revisionDoc
-	if err := db.Collection(revisionsCollection).FindOne(
+	if err := ds.Collection(revisionsCollection).FindOne(
 		ctx,
-		bson.M{"articleId": articleID, "revisionNumber": revisionNumber},
-	).Decode(&rev); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.And(
+			datastore.Eq("articleId", articleID),
+			datastore.Eq("revisionNumber", revisionNumber),
+		),
+		datastore.FindOneOptions{},
+		&rev,
+	); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.Revision{}, api.ErrRevisionNotFound
 		}
 		return api.Revision{}, err
@@ -929,7 +1018,7 @@ func (s *ArticleStore) GetRevision(ctx context.Context, articleID string, revisi
 
 // CreateErrata persists a reader-submitted errata suggestion against an article revision.
 func (s *ArticleStore) CreateErrata(ctx context.Context, in api.CreateErrataInput) (api.Errata, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Errata{}, err
 	}
@@ -951,7 +1040,7 @@ func (s *ArticleStore) CreateErrata(ctx context.Context, in api.CreateErrataInpu
 		Status:            api.ErrataStatusPending,
 		CreatedAt:         now,
 	}
-	if _, err := db.Collection(errataCollection).InsertOne(ctx, toErrataDoc(doc)); err != nil {
+	if err := ds.Collection(errataCollection).InsertOne(ctx, toErrataDoc(doc)); err != nil {
 		return api.Errata{}, err
 	}
 	return doc, nil
@@ -959,16 +1048,21 @@ func (s *ArticleStore) CreateErrata(ctx context.Context, in api.CreateErrataInpu
 
 // GetErrata fetches one errata record scoped to its articleId.
 func (s *ArticleStore) GetErrata(ctx context.Context, articleID, errataID string) (api.Errata, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Errata{}, err
 	}
 	var doc errataDoc
-	if err := db.Collection(errataCollection).FindOne(
+	if err := ds.Collection(errataCollection).FindOne(
 		ctx,
-		bson.M{"articleId": articleID, "errataId": errataID},
-	).Decode(&doc); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.And(
+			datastore.Eq("articleId", articleID),
+			datastore.Eq("errataId", errataID),
+		),
+		datastore.FindOneOptions{},
+		&doc,
+	); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.Errata{}, api.ErrErrataNotFound
 		}
 		return api.Errata{}, err
@@ -978,35 +1072,35 @@ func (s *ArticleStore) GetErrata(ctx context.Context, articleID, errataID string
 
 // ListErrata returns errata visible to the caller (all for author; accepted + own for readers).
 func (s *ArticleStore) ListErrata(ctx context.Context, articleID, viewerAccountID string, isAuthor bool, status string, page, pageSize int) ([]api.Errata, int64, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, 0, err
 	}
-	filter := bson.M{"articleId": articleID}
+	clauses := []datastore.Filter{datastore.Eq("articleId", articleID)}
 	if isAuthor {
 		if status != "" && status != "all" {
-			filter["status"] = status
+			clauses = append(clauses, datastore.Eq("status", status))
 		}
 	} else {
 		if viewerAccountID != "" {
-			visClause := bson.M{"$or": bson.A{
-				bson.M{"status": api.ErrataStatusAccepted},
-				bson.M{"proposerAccountId": viewerAccountID},
-			}}
+			visClause := datastore.Or(
+				datastore.Eq("status", api.ErrataStatusAccepted),
+				datastore.Eq("proposerAccountId", viewerAccountID),
+			)
+			clauses = append(clauses, visClause)
 			if status != "" && status != "all" {
-				filter["$and"] = bson.A{visClause, bson.M{"status": status}}
-			} else {
-				filter["$and"] = bson.A{visClause}
+				clauses = append(clauses, datastore.Eq("status", status))
 			}
 		} else {
 			if status != "" && status != "all" && status != api.ErrataStatusAccepted {
 				return []api.Errata{}, 0, nil
 			}
-			filter["status"] = api.ErrataStatusAccepted
+			clauses = append(clauses, datastore.Eq("status", api.ErrataStatusAccepted))
 		}
 	}
-	col := db.Collection(errataCollection)
-	total, err := col.CountDocuments(ctx, filter)
+	filter := datastore.And(clauses...)
+	col := ds.Collection(errataCollection)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -1014,80 +1108,83 @@ func (s *ArticleStore) ListErrata(ctx context.Context, articleID, viewerAccountI
 		return []api.Errata{}, 0, nil
 	}
 	page, pageSize = clampOffsetPage(page, pageSize)
-	cursor, err := col.Find(
+	var docs []errataDoc
+	if err := col.Find(
 		ctx,
 		filter,
-		options.Find().
-			SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "errataId", Value: -1}}).
-			SetSkip(int64(page-1) * int64(pageSize)).
-			SetLimit(int64(pageSize)),
-	)
-	if err != nil {
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("errataId")},
+			Skip:  int64(page-1) * int64(pageSize),
+			Limit: int64(pageSize),
+		},
+		&docs,
+	); err != nil {
 		return nil, 0, err
 	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate decoded errata entries.
-		_ = cursor.Close(ctx)
-	}()
-	rows := make([]api.Errata, 0, pageSize)
-	for cursor.Next(ctx) {
-		var doc errataDoc
-		if err := cursor.Decode(&doc); err != nil {
-			return nil, 0, err
-		}
+	rows := make([]api.Errata, 0, len(docs))
+	for _, doc := range docs {
 		rows = append(rows, fromErrataDoc(doc))
 	}
-	return rows, total, cursor.Err()
+	return rows, total, nil
 }
 
 // AcceptErrata marks a pending errata accepted, optionally applies the replacement to the article,
 // and atomically records a new revision attributed to errataId.
 func (s *ArticleStore) AcceptErrata(ctx context.Context, in api.AcceptErrataInput) (api.Errata, api.Article, *api.Revision, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Errata{}, api.Article{}, nil, err
 	}
 	now := s.nowMillis(in.Now)
 	var (
-		outErrata  api.Errata
-		outArticle api.Article
-		outRev     *api.Revision
+		prevArtDoc    articleDoc
+		prevErrataDoc errataDoc
+		cur           api.Article
+		outErrata     api.Errata
+		outArticle    api.Article
+		outRev        *api.Revision
 	)
 
-	err = s.withTx(ctx, func(tx context.Context) error {
-		artCol := db.Collection(articlesCollection, options.Collection().SetReadPreference(readpref.Primary()))
-		errCol := db.Collection(errataCollection, options.Collection().SetReadPreference(readpref.Primary()))
+	err = ds.WithinTx(ctx, func(txCtx context.Context) error {
+		artCol := ds.Collection(articlesCollection)
+		errCol := ds.Collection(errataCollection)
 
-		var curDoc articleDoc
-		if err := artCol.FindOne(tx, bson.M{"articleId": in.ArticleID}).Decode(&curDoc); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := artCol.FindOne(txCtx, datastore.Eq("articleId", in.ArticleID), datastore.FindOneOptions{}, &prevArtDoc); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotFound
 			}
 			return err
 		}
-		cur := fromArticleDoc(curDoc)
+		cur = fromArticleDoc(prevArtDoc)
 		if cur.AuthorAccountID != in.ActorAccountID {
 			return api.ErrForbidden
 		}
 		normalizeArticleSlices(&cur)
 
-		var outErrataDoc errataDoc
-		err := errCol.FindOneAndUpdate(
-			tx,
-			bson.M{"articleId": in.ArticleID, "errataId": in.ErrataID, "status": api.ErrataStatusPending},
-			bson.M{"$set": bson.M{
-				"status":     api.ErrataStatusAccepted,
-				"reviewNote": in.ReviewNote,
-				"reviewedBy": in.ActorAccountID,
-				"reviewedAt": now,
-			}},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&outErrataDoc)
-		if err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := errCol.FindOneAndUpdate(
+			txCtx,
+			datastore.And(
+				datastore.Eq("articleId", in.ArticleID),
+				datastore.Eq("errataId", in.ErrataID),
+				datastore.Eq("status", api.ErrataStatusPending),
+			),
+			datastore.NewMutation().
+				Set("status", api.ErrataStatusAccepted).
+				Set("reviewNote", in.ReviewNote).
+				Set("reviewedBy", in.ActorAccountID).
+				Set("reviewedAt", now),
+			datastore.FindOneAndUpdateOptions{ReturnAfter: false},
+			&prevErrataDoc,
+		); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				var exists errataDoc
-				if lookupErr := errCol.FindOne(tx, bson.M{"articleId": in.ArticleID, "errataId": in.ErrataID}).Decode(&exists); lookupErr != nil {
-					if errors.Is(lookupErr, mongo.ErrNoDocuments) {
+				if lookupErr := errCol.FindOne(
+					txCtx,
+					datastore.And(datastore.Eq("articleId", in.ArticleID), datastore.Eq("errataId", in.ErrataID)),
+					datastore.FindOneOptions{},
+					&exists,
+				); lookupErr != nil {
+					if errors.Is(lookupErr, datastore.ErrNotFound) {
 						return api.ErrErrataNotFound
 					}
 					return lookupErr
@@ -1096,7 +1193,12 @@ func (s *ArticleStore) AcceptErrata(ctx context.Context, in api.AcceptErrataInpu
 			}
 			return err
 		}
-		outErrata = fromErrataDoc(outErrataDoc)
+		acceptedDoc := prevErrataDoc
+		acceptedDoc.Status = api.ErrataStatusAccepted
+		acceptedDoc.ReviewNote = in.ReviewNote
+		acceptedDoc.ReviewedBy = in.ActorAccountID
+		acceptedDoc.ReviewedAt = now
+		outErrata = fromErrataDoc(acceptedDoc)
 
 		next := cur
 		if in.ApplyReplacement {
@@ -1114,7 +1216,7 @@ func (s *ArticleStore) AcceptErrata(ctx context.Context, in api.AcceptErrataInpu
 			next.UpdatedAt = now
 			normalizeArticleSlices(&next)
 
-			if _, err := artCol.ReplaceOne(tx, bson.M{"articleId": cur.ArticleID}, toArticleDoc(next)); err != nil {
+			if _, err := artCol.ReplaceOne(txCtx, datastore.Eq("articleId", cur.ArticleID), toArticleDoc(next), false); err != nil {
 				return err
 			}
 			rev := api.Revision{
@@ -1130,10 +1232,7 @@ func (s *ArticleStore) AcceptErrata(ctx context.Context, in api.AcceptErrataInpu
 				ErrataID:        in.ErrataID,
 				CreatedAt:       now,
 			}
-			if _, err := db.Collection(revisionsCollection).InsertOne(tx, toRevisionDoc(rev)); err != nil {
-				return err
-			}
-			if err := s.syncArticleAssets(tx, cur.AuthorAccountID, cur.ArticleID, cur.Cover, next.Cover, cur.ImageKeys, next.ImageKeys); err != nil {
+			if err := ds.Collection(revisionsCollection).InsertOne(txCtx, toRevisionDoc(rev)); err != nil {
 				return err
 			}
 			outRev = &rev
@@ -1141,24 +1240,48 @@ func (s *ArticleStore) AcceptErrata(ctx context.Context, in api.AcceptErrataInpu
 		outArticle = next
 		return nil
 	})
-	return outErrata, outArticle, outRev, err
+	if err != nil {
+		return api.Errata{}, api.Article{}, nil, err
+	}
+
+	if in.ApplyReplacement && s.References != nil {
+		detached := ds.DetachTx(ctx)
+		if err := s.syncArticleAssets(detached, cur.AuthorAccountID, cur.ArticleID, cur.Cover, outArticle.Cover, cur.ImageKeys, outArticle.ImageKeys); err != nil {
+			_ = ds.WithinTx(detached, func(txCtx context.Context) error {
+				_, _ = ds.Collection(articlesCollection).ReplaceOne(txCtx, datastore.Eq("articleId", cur.ArticleID), prevArtDoc, false)
+				if outRev != nil {
+					_, _ = ds.Collection(revisionsCollection).DeleteOne(txCtx, datastore.And(
+						datastore.Eq("articleId", cur.ArticleID),
+						datastore.Eq("revisionNumber", outRev.RevisionNumber),
+					))
+				}
+				_, _ = ds.Collection(errataCollection).ReplaceOne(txCtx, datastore.And(
+					datastore.Eq("articleId", in.ArticleID),
+					datastore.Eq("errataId", in.ErrataID),
+				), prevErrataDoc, false)
+				return nil
+			})
+			return api.Errata{}, api.Article{}, nil, err
+		}
+	}
+	return outErrata, outArticle, outRev, nil
 }
 
 // RejectErrata transitions a pending errata entry to rejected with an optional author note.
 func (s *ArticleStore) RejectErrata(ctx context.Context, in api.RejectErrataInput) (api.Errata, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Errata{}, err
 	}
 	now := s.nowMillis(in.Now)
 	var out api.Errata
-	err = s.withTx(ctx, func(tx context.Context) error {
-		artCol := db.Collection(articlesCollection, options.Collection().SetReadPreference(readpref.Primary()))
-		errCol := db.Collection(errataCollection, options.Collection().SetReadPreference(readpref.Primary()))
+	err = ds.WithinTx(ctx, func(txCtx context.Context) error {
+		artCol := ds.Collection(articlesCollection)
+		errCol := ds.Collection(errataCollection)
 
 		var cur articleDoc
-		if err := artCol.FindOne(tx, bson.M{"articleId": in.ArticleID}).Decode(&cur); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := artCol.FindOne(txCtx, datastore.Eq("articleId", in.ArticleID), datastore.FindOneOptions{}, &cur); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotFound
 			}
 			return err
@@ -1169,20 +1292,29 @@ func (s *ArticleStore) RejectErrata(ctx context.Context, in api.RejectErrataInpu
 
 		var outDoc errataDoc
 		if err := errCol.FindOneAndUpdate(
-			tx,
-			bson.M{"articleId": in.ArticleID, "errataId": in.ErrataID, "status": api.ErrataStatusPending},
-			bson.M{"$set": bson.M{
-				"status":     api.ErrataStatusRejected,
-				"reviewNote": in.ReviewNote,
-				"reviewedBy": in.ActorAccountID,
-				"reviewedAt": now,
-			}},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&outDoc); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+			txCtx,
+			datastore.And(
+				datastore.Eq("articleId", in.ArticleID),
+				datastore.Eq("errataId", in.ErrataID),
+				datastore.Eq("status", api.ErrataStatusPending),
+			),
+			datastore.NewMutation().
+				Set("status", api.ErrataStatusRejected).
+				Set("reviewNote", in.ReviewNote).
+				Set("reviewedBy", in.ActorAccountID).
+				Set("reviewedAt", now),
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&outDoc,
+		); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				var exists errataDoc
-				if lookupErr := errCol.FindOne(tx, bson.M{"articleId": in.ArticleID, "errataId": in.ErrataID}).Decode(&exists); lookupErr != nil {
-					if errors.Is(lookupErr, mongo.ErrNoDocuments) {
+				if lookupErr := errCol.FindOne(
+					txCtx,
+					datastore.And(datastore.Eq("articleId", in.ArticleID), datastore.Eq("errataId", in.ErrataID)),
+					datastore.FindOneOptions{},
+					&exists,
+				); lookupErr != nil {
+					if errors.Is(lookupErr, datastore.ErrNotFound) {
 						return api.ErrErrataNotFound
 					}
 					return lookupErr
@@ -1199,7 +1331,7 @@ func (s *ArticleStore) RejectErrata(ctx context.Context, in api.RejectErrataInpu
 
 // CreateAnthology creates a new creator anthology series.
 func (s *ArticleStore) CreateAnthology(ctx context.Context, in api.CreateAnthologyInput) (api.Anthology, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Anthology{}, err
 	}
@@ -1221,32 +1353,28 @@ func (s *ArticleStore) CreateAnthology(ctx context.Context, in api.CreateAntholo
 		CreatedAt:       now,
 		UpdatedAt:       now,
 	}
-	err = s.withTx(ctx, func(tx context.Context) error {
-		if _, err := db.Collection(anthologiesCollection).InsertOne(tx, toAnthologyDoc(doc)); err != nil {
-			return err
-		}
-		if s.References != nil && doc.Cover != "" {
-			if err := s.References.Attach(tx, doc.OwnerAccountID, api.PurposeArticleCover, "anthology/"+anthologyID, "cover", doc.Cover); err != nil {
-				return mapAssetRefError(err)
-			}
-		}
-		return nil
-	})
-	if err != nil {
+	if err := ds.Collection(anthologiesCollection).InsertOne(ctx, toAnthologyDoc(doc)); err != nil {
 		return api.Anthology{}, err
+	}
+	if s.References != nil && doc.Cover != "" {
+		detached := ds.DetachTx(ctx)
+		if err := s.References.Attach(detached, doc.OwnerAccountID, api.PurposeArticleCover, "anthology/"+anthologyID, "cover", doc.Cover); err != nil {
+			_, _ = ds.Collection(anthologiesCollection).DeleteOne(detached, datastore.Eq("anthologyId", anthologyID))
+			return api.Anthology{}, mapAssetRefError(err)
+		}
 	}
 	return doc, nil
 }
 
 // GetAnthology fetches one anthology by anthologyId.
 func (s *ArticleStore) GetAnthology(ctx context.Context, anthologyID string) (api.Anthology, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Anthology{}, err
 	}
 	var doc anthologyDoc
-	if err := db.Collection(anthologiesCollection).FindOne(ctx, bson.M{"anthologyId": anthologyID}).Decode(&doc); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := ds.Collection(anthologiesCollection).FindOne(ctx, datastore.Eq("anthologyId", anthologyID), datastore.FindOneOptions{}, &doc); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.Anthology{}, api.ErrAnthologyNotFound
 		}
 		return api.Anthology{}, err
@@ -1258,29 +1386,29 @@ func (s *ArticleStore) GetAnthology(ctx context.Context, anthologyID string) (ap
 
 // ListAnthologies lists anthologies filtered by owner, completion status, or search text.
 func (s *ArticleStore) ListAnthologies(ctx context.Context, q api.ListAnthologiesQuery) ([]api.Anthology, int64, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, 0, err
 	}
-	filter := bson.M{}
+	var clauses []datastore.Filter
 	if q.OwnerAccountID != "" {
-		filter["ownerAccountId"] = q.OwnerAccountID
+		clauses = append(clauses, datastore.Eq("ownerAccountId", q.OwnerAccountID))
 	}
 	if q.OwnerUID > 0 {
-		filter["ownerUid"] = q.OwnerUID
+		clauses = append(clauses, datastore.Eq("ownerUid", q.OwnerUID))
 	}
 	if q.Completed != nil {
-		filter["completed"] = *q.Completed
+		clauses = append(clauses, datastore.Eq("completed", *q.Completed))
 	}
 	if q.Query != "" {
-		re := bson.Regex{Pattern: regexp.QuoteMeta(q.Query), Options: "i"}
-		filter["$or"] = bson.A{
-			bson.M{"title": re},
-			bson.M{"description": re},
-		}
+		clauses = append(clauses, datastore.Or(
+			datastore.Contains("title", q.Query, true),
+			datastore.Contains("description", q.Query, true),
+		))
 	}
-	col := db.Collection(anthologiesCollection)
-	total, err := col.CountDocuments(ctx, filter)
+	filter := datastore.And(clauses...)
+	col := ds.Collection(anthologiesCollection)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -1288,143 +1416,168 @@ func (s *ArticleStore) ListAnthologies(ctx context.Context, q api.ListAnthologie
 		return []api.Anthology{}, 0, nil
 	}
 	page, pageSize := clampOffsetPage(q.Page, q.PageSize)
-	cursor, err := col.Find(
+	var docs []anthologyDoc
+	if err := col.Find(
 		ctx,
 		filter,
-		options.Find().
-			SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "anthologyId", Value: -1}}).
-			SetSkip(int64(page-1) * int64(pageSize)).
-			SetLimit(int64(pageSize)),
-	)
-	if err != nil {
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("anthologyId")},
+			Skip:  int64(page-1) * int64(pageSize),
+			Limit: int64(pageSize),
+		},
+		&docs,
+	); err != nil {
 		return nil, 0, err
 	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate decoded anthology rows.
-		_ = cursor.Close(ctx)
-	}()
-	rows := make([]api.Anthology, 0, pageSize)
-	for cursor.Next(ctx) {
-		var doc anthologyDoc
-		if err := cursor.Decode(&doc); err != nil {
-			return nil, 0, err
-		}
+	rows := make([]api.Anthology, 0, len(docs))
+	for _, doc := range docs {
 		anth := fromAnthologyDoc(doc)
 		normalizeAnthologySlices(&anth)
 		rows = append(rows, anth)
 	}
-	return rows, total, cursor.Err()
+	return rows, total, nil
 }
 
 // UpdateAnthology updates metadata and completion flag on an owned anthology.
 func (s *ArticleStore) UpdateAnthology(ctx context.Context, in api.UpdateAnthologyInput) (api.Anthology, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Anthology{}, err
 	}
 	now := s.nowMillis(in.Now)
-	var out api.Anthology
-	err = s.withTx(ctx, func(tx context.Context) error {
-		col := db.Collection(anthologiesCollection, options.Collection().SetReadPreference(readpref.Primary()))
-		var cur anthologyDoc
-		if err := col.FindOne(tx, bson.M{"anthologyId": in.AnthologyID}).Decode(&cur); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+	var (
+		prevDoc  anthologyDoc
+		newCover string
+		out      api.Anthology
+	)
+	err = ds.WithinTx(ctx, func(txCtx context.Context) error {
+		col := ds.Collection(anthologiesCollection)
+		if err := col.FindOne(txCtx, datastore.Eq("anthologyId", in.AnthologyID), datastore.FindOneOptions{}, &prevDoc); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrAnthologyNotFound
 			}
 			return err
 		}
-		if cur.OwnerAccountID != in.ActorAccountID {
+		if prevDoc.OwnerAccountID != in.ActorAccountID {
 			return api.ErrForbidden
 		}
-		set := bson.M{"updatedAt": now}
-		newCover := cur.Cover
+		mut := datastore.NewMutation().Set("updatedAt", now)
+		newCover = prevDoc.Cover
 		if in.Title != nil {
-			set["title"] = *in.Title
+			mut = mut.Set("title", *in.Title)
 		}
 		if in.Description != nil {
-			set["description"] = *in.Description
+			mut = mut.Set("description", *in.Description)
 		}
 		if in.Cover != nil {
-			set["cover"] = *in.Cover
+			mut = mut.Set("cover", *in.Cover)
 			newCover = *in.Cover
 		}
 		if in.Completed != nil {
-			set["completed"] = *in.Completed
+			mut = mut.Set("completed", *in.Completed)
 		}
 		var outDoc anthologyDoc
 		if err := col.FindOneAndUpdate(
-			tx,
-			bson.M{"anthologyId": in.AnthologyID},
-			bson.M{"$set": set},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&outDoc); err != nil {
+			txCtx,
+			datastore.Eq("anthologyId", in.AnthologyID),
+			mut,
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&outDoc,
+		); err != nil {
 			return err
-		}
-		if s.References != nil && newCover != cur.Cover {
-			entity := "anthology/" + in.AnthologyID
-			if newCover != "" {
-				if err := s.References.Attach(tx, cur.OwnerAccountID, api.PurposeArticleCover, entity, "cover", newCover); err != nil {
-					return mapAssetRefError(err)
-				}
-			} else if cur.Cover != "" {
-				if err := s.References.Detach(tx, cur.OwnerAccountID, api.PurposeArticleCover, entity, "cover"); err != nil {
-					return mapAssetRefError(err)
-				}
-			}
 		}
 		out = fromAnthologyDoc(outDoc)
 		normalizeAnthologySlices(&out)
 		return nil
 	})
-	return out, err
+	if err != nil {
+		return api.Anthology{}, err
+	}
+
+	if s.References != nil && newCover != prevDoc.Cover {
+		detached := ds.DetachTx(ctx)
+		entity := "anthology/" + in.AnthologyID
+		var refErr error
+		if newCover != "" {
+			refErr = s.References.Attach(detached, prevDoc.OwnerAccountID, api.PurposeArticleCover, entity, "cover", newCover)
+		} else if prevDoc.Cover != "" {
+			refErr = s.References.Detach(detached, prevDoc.OwnerAccountID, api.PurposeArticleCover, entity, "cover")
+		}
+		if refErr != nil {
+			_, _ = ds.Collection(anthologiesCollection).ReplaceOne(detached, datastore.Eq("anthologyId", in.AnthologyID), prevDoc, false)
+			return api.Anthology{}, mapAssetRefError(refErr)
+		}
+	}
+	return out, nil
 }
 
 // DeleteAnthology deletes an owned anthology and its subscription rows atomically.
 func (s *ArticleStore) DeleteAnthology(ctx context.Context, anthologyID, actorAccountID string) error {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return err
 	}
-	return s.withTx(ctx, func(tx context.Context) error {
-		col := db.Collection(anthologiesCollection, options.Collection().SetReadPreference(readpref.Primary()))
-		var cur anthologyDoc
-		if err := col.FindOne(tx, bson.M{"anthologyId": anthologyID}).Decode(&cur); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+	var (
+		prevDoc anthologyDoc
+		subs    []anthologySubscriptionDoc
+	)
+	err = ds.WithinTx(ctx, func(txCtx context.Context) error {
+		col := ds.Collection(anthologiesCollection)
+		if err := col.FindOne(txCtx, datastore.Eq("anthologyId", anthologyID), datastore.FindOneOptions{}, &prevDoc); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrAnthologyNotFound
 			}
 			return err
 		}
-		if cur.OwnerAccountID != actorAccountID {
+		if prevDoc.OwnerAccountID != actorAccountID {
 			return api.ErrForbidden
 		}
-		if _, err := col.DeleteOne(tx, bson.M{"anthologyId": anthologyID}); err != nil {
+		if s.References != nil && prevDoc.Cover != "" {
+			_ = ds.Collection(anthologySubscriptionsCollection).Find(txCtx, datastore.Eq("anthologyId", anthologyID), datastore.FindOptions{}, &subs)
+		}
+		if _, err := col.DeleteOne(txCtx, datastore.Eq("anthologyId", anthologyID)); err != nil {
 			return err
 		}
-		if _, err := db.Collection(anthologySubscriptionsCollection).DeleteMany(tx, bson.M{"anthologyId": anthologyID}); err != nil {
-			return err
-		}
-		if s.References != nil && cur.Cover != "" {
-			if err := s.References.Detach(tx, cur.OwnerAccountID, api.PurposeArticleCover, "anthology/"+anthologyID, "cover"); err != nil {
-				return mapAssetRefError(err)
-			}
-		}
-		return nil
+		_, err := ds.Collection(anthologySubscriptionsCollection).DeleteMany(txCtx, datastore.Eq("anthologyId", anthologyID))
+		return err
 	})
+	if err != nil {
+		return err
+	}
+
+	if s.References != nil && prevDoc.Cover != "" {
+		detached := ds.DetachTx(ctx)
+		if err := s.References.Detach(detached, prevDoc.OwnerAccountID, api.PurposeArticleCover, "anthology/"+anthologyID, "cover"); err != nil {
+			_ = ds.WithinTx(detached, func(txCtx context.Context) error {
+				_, _ = ds.Collection(anthologiesCollection).ReplaceOne(txCtx, datastore.Eq("anthologyId", anthologyID), prevDoc, true)
+				if len(subs) > 0 {
+					docs := make([]any, len(subs))
+					for i, sub := range subs {
+						docs[i] = sub
+					}
+					_ = ds.Collection(anthologySubscriptionsCollection).InsertMany(txCtx, docs, false)
+				}
+				return nil
+			})
+			return mapAssetRefError(err)
+		}
+	}
+	return nil
 }
 
 // SetAnthologyArticles validates author ownership of every referenced article and saves ordered items.
 func (s *ArticleStore) SetAnthologyArticles(ctx context.Context, anthologyID, actorAccountID string, items []api.AnthologyItem, now int64) (api.Anthology, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Anthology{}, err
 	}
 	ts := s.nowMillis(now)
 	var out api.Anthology
-	err = s.withTx(ctx, func(tx context.Context) error {
-		anthCol := db.Collection(anthologiesCollection, options.Collection().SetReadPreference(readpref.Primary()))
+	err = ds.WithinTx(ctx, func(txCtx context.Context) error {
+		anthCol := ds.Collection(anthologiesCollection)
 		var cur anthologyDoc
-		if err := anthCol.FindOne(tx, bson.M{"anthologyId": anthologyID}).Decode(&cur); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := anthCol.FindOne(txCtx, datastore.Eq("anthologyId", anthologyID), datastore.FindOneOptions{}, &cur); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrAnthologyNotFound
 			}
 			return err
@@ -1442,11 +1595,10 @@ func (s *ArticleStore) SetAnthologyArticles(ctx context.Context, anthologyID, ac
 			for _, it := range ordered {
 				ids = append(ids, it.ArticleID)
 			}
-			artCol := db.Collection(articlesCollection, options.Collection().SetReadPreference(readpref.Primary()))
-			ownedCount, err := artCol.CountDocuments(tx, bson.M{
-				"articleId":       bson.M{"$in": ids},
-				"authorAccountId": actorAccountID,
-			})
+			ownedCount, err := ds.Collection(articlesCollection).Count(txCtx, datastore.And(
+				datastore.In("articleId", ids),
+				datastore.Eq("authorAccountId", actorAccountID),
+			))
 			if err != nil {
 				return err
 			}
@@ -1460,11 +1612,14 @@ func (s *ArticleStore) SetAnthologyArticles(ctx context.Context, anthologyID, ac
 
 		var outDoc anthologyDoc
 		if err := anthCol.FindOneAndUpdate(
-			tx,
-			bson.M{"anthologyId": anthologyID},
-			bson.M{"$set": bson.M{"items": toAnthologyItemDocs(ordered), "updatedAt": ts}},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&outDoc); err != nil {
+			txCtx,
+			datastore.Eq("anthologyId", anthologyID),
+			datastore.NewMutation().
+				Set("items", toAnthologyItemDocs(ordered)).
+				Set("updatedAt", ts),
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&outDoc,
+		); err != nil {
 			return err
 		}
 		out = fromAnthologyDoc(outDoc)
@@ -1476,7 +1631,7 @@ func (s *ArticleStore) SetAnthologyArticles(ctx context.Context, anthologyID, ac
 
 // SubscribeAnthology idempotently subscribes accountID and atomically increments subscriberCount when newly created.
 func (s *ArticleStore) SubscribeAnthology(ctx context.Context, anthologyID, accountID string, now int64) (api.Anthology, bool, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Anthology{}, false, err
 	}
@@ -1485,37 +1640,39 @@ func (s *ArticleStore) SubscribeAnthology(ctx context.Context, anthologyID, acco
 		out     api.Anthology
 		created bool
 	)
-	err = s.withTx(ctx, func(tx context.Context) error {
-		anthCol := db.Collection(anthologiesCollection, options.Collection().SetReadPreference(readpref.Primary()))
+	err = ds.WithinTx(ctx, func(txCtx context.Context) error {
+		anthCol := ds.Collection(anthologiesCollection)
 		var outDoc anthologyDoc
-		if err := anthCol.FindOne(tx, bson.M{"anthologyId": anthologyID}).Decode(&outDoc); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := anthCol.FindOne(txCtx, datastore.Eq("anthologyId", anthologyID), datastore.FindOneOptions{}, &outDoc); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrAnthologyNotFound
 			}
 			return err
 		}
-		subCol := db.Collection(anthologySubscriptionsCollection, options.Collection().SetReadPreference(readpref.Primary()))
-		res, err := subCol.UpdateOne(
-			tx,
-			bson.M{"anthologyId": anthologyID, "accountId": accountID},
-			bson.M{"$setOnInsert": bson.M{
-				"anthologyId":  anthologyID,
-				"accountId":    accountID,
-				"subscribedAt": ts,
-			}},
-			options.UpdateOne().SetUpsert(true),
+		res, err := ds.Collection(anthologySubscriptionsCollection).UpdateOne(
+			txCtx,
+			datastore.And(
+				datastore.Eq("anthologyId", anthologyID),
+				datastore.Eq("accountId", accountID),
+			),
+			datastore.NewMutation().
+				SetOnInsert("anthologyId", anthologyID).
+				SetOnInsert("accountId", accountID).
+				SetOnInsert("subscribedAt", ts),
+			true,
 		)
 		if err != nil {
 			return err
 		}
-		if res.UpsertedCount > 0 {
+		if res.Upserted > 0 {
 			created = true
 			if err := anthCol.FindOneAndUpdate(
-				tx,
-				bson.M{"anthologyId": anthologyID},
-				bson.M{"$inc": bson.M{"subscriberCount": 1}},
-				options.FindOneAndUpdate().SetReturnDocument(options.After),
-			).Decode(&outDoc); err != nil {
+				txCtx,
+				datastore.Eq("anthologyId", anthologyID),
+				datastore.NewMutation().Inc("subscriberCount", int64(1)),
+				datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+				&outDoc,
+			); err != nil {
 				return err
 			}
 		}
@@ -1528,7 +1685,7 @@ func (s *ArticleStore) SubscribeAnthology(ctx context.Context, anthologyID, acco
 
 // UnsubscribeAnthology idempotently removes a subscription and atomically decrements subscriberCount when present.
 func (s *ArticleStore) UnsubscribeAnthology(ctx context.Context, anthologyID, accountID string) (api.Anthology, bool, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Anthology{}, false, err
 	}
@@ -1536,28 +1693,37 @@ func (s *ArticleStore) UnsubscribeAnthology(ctx context.Context, anthologyID, ac
 		out     api.Anthology
 		removed bool
 	)
-	err = s.withTx(ctx, func(tx context.Context) error {
-		anthCol := db.Collection(anthologiesCollection, options.Collection().SetReadPreference(readpref.Primary()))
+	err = ds.WithinTx(ctx, func(txCtx context.Context) error {
+		anthCol := ds.Collection(anthologiesCollection)
 		var outDoc anthologyDoc
-		if err := anthCol.FindOne(tx, bson.M{"anthologyId": anthologyID}).Decode(&outDoc); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := anthCol.FindOne(txCtx, datastore.Eq("anthologyId", anthologyID), datastore.FindOneOptions{}, &outDoc); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrAnthologyNotFound
 			}
 			return err
 		}
-		subCol := db.Collection(anthologySubscriptionsCollection, options.Collection().SetReadPreference(readpref.Primary()))
-		res, err := subCol.DeleteOne(tx, bson.M{"anthologyId": anthologyID, "accountId": accountID})
+		deleted, err := ds.Collection(anthologySubscriptionsCollection).DeleteOne(
+			txCtx,
+			datastore.And(
+				datastore.Eq("anthologyId", anthologyID),
+				datastore.Eq("accountId", accountID),
+			),
+		)
 		if err != nil {
 			return err
 		}
-		if res.DeletedCount > 0 {
+		if deleted > 0 {
 			removed = true
 			if err := anthCol.FindOneAndUpdate(
-				tx,
-				bson.M{"anthologyId": anthologyID, "subscriberCount": bson.M{"$gt": 0}},
-				bson.M{"$inc": bson.M{"subscriberCount": -1}},
-				options.FindOneAndUpdate().SetReturnDocument(options.After),
-			).Decode(&outDoc); err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
+				txCtx,
+				datastore.And(
+					datastore.Eq("anthologyId", anthologyID),
+					datastore.Gt("subscriberCount", int64(0)),
+				),
+				datastore.NewMutation().Inc("subscriberCount", int64(-1)),
+				datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+				&outDoc,
+			); err != nil && !errors.Is(err, datastore.ErrNotFound) {
 				return err
 			}
 		}
@@ -1573,16 +1739,23 @@ func (s *ArticleStore) IsSubscribedAnthology(ctx context.Context, anthologyID, a
 	if accountID == "" {
 		return false, nil
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return false, err
 	}
-	err = db.Collection(anthologySubscriptionsCollection).FindOne(
+	var row struct {
+		ID string `store:"_id"`
+	}
+	err = ds.Collection(anthologySubscriptionsCollection).FindOne(
 		ctx,
-		bson.M{"anthologyId": anthologyID, "accountId": accountID},
-		options.FindOne().SetProjection(bson.M{"_id": 1}),
-	).Err()
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.And(
+			datastore.Eq("anthologyId", anthologyID),
+			datastore.Eq("accountId", accountID),
+		),
+		datastore.FindOneOptions{Projection: []string{"_id"}},
+		&row,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return false, nil
 	}
 	return err == nil, err
@@ -1590,13 +1763,13 @@ func (s *ArticleStore) IsSubscribedAnthology(ctx context.Context, anthologyID, a
 
 // ListSubscribedAnthologies lists anthologies subscribed by accountID in descending subscription order.
 func (s *ArticleStore) ListSubscribedAnthologies(ctx context.Context, accountID string, page, pageSize int) ([]api.Anthology, int64, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, 0, err
 	}
-	subCol := db.Collection(anthologySubscriptionsCollection)
-	filter := bson.M{"accountId": accountID}
-	total, err := subCol.CountDocuments(ctx, filter)
+	subCol := ds.Collection(anthologySubscriptionsCollection)
+	filter := datastore.Eq("accountId", accountID)
+	total, err := subCol.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -1604,57 +1777,36 @@ func (s *ArticleStore) ListSubscribedAnthologies(ctx context.Context, accountID 
 		return []api.Anthology{}, 0, nil
 	}
 	page, pageSize = clampOffsetPage(page, pageSize)
-	cursor, err := subCol.Find(
+	var subs []anthologySubscriptionDoc
+	if err := subCol.Find(
 		ctx,
 		filter,
-		options.Find().
-			SetSort(bson.D{{Key: "subscribedAt", Value: -1}, {Key: "anthologyId", Value: -1}}).
-			SetSkip(int64(page-1) * int64(pageSize)).
-			SetLimit(int64(pageSize)),
-	)
-	if err != nil {
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("subscribedAt"), datastore.Desc("anthologyId")},
+			Skip:  int64(page-1) * int64(pageSize),
+			Limit: int64(pageSize),
+		},
+		&subs,
+	); err != nil {
 		return nil, 0, err
 	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate decoded subscriptions.
-		_ = cursor.Close(ctx)
-	}()
-
-	ids := make([]string, 0, pageSize)
-	for cursor.Next(ctx) {
-		var sub anthologySubscriptionDoc
-		if err := cursor.Decode(&sub); err != nil {
-			return nil, 0, err
-		}
+	ids := make([]string, 0, len(subs))
+	for _, sub := range subs {
 		ids = append(ids, sub.AnthologyID)
-	}
-	if err := cursor.Err(); err != nil {
-		return nil, 0, err
 	}
 	if len(ids) == 0 {
 		return []api.Anthology{}, total, nil
 	}
 
-	anthCursor, err := db.Collection(anthologiesCollection).Find(ctx, bson.M{"anthologyId": bson.M{"$in": ids}})
-	if err != nil {
+	var anthDocs []anthologyDoc
+	if err := ds.Collection(anthologiesCollection).Find(ctx, datastore.In("anthologyId", ids), datastore.FindOptions{}, &anthDocs); err != nil {
 		return nil, 0, err
 	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate decoded anthologies.
-		_ = anthCursor.Close(ctx)
-	}()
-	byID := make(map[string]api.Anthology, len(ids))
-	for anthCursor.Next(ctx) {
-		var doc anthologyDoc
-		if err := anthCursor.Decode(&doc); err != nil {
-			return nil, 0, err
-		}
+	byID := make(map[string]api.Anthology, len(anthDocs))
+	for _, doc := range anthDocs {
 		a := fromAnthologyDoc(doc)
 		normalizeAnthologySlices(&a)
 		byID[a.AnthologyID] = a
-	}
-	if err := anthCursor.Err(); err != nil {
-		return nil, 0, err
 	}
 	ordered := make([]api.Anthology, 0, len(ids))
 	for _, id := range ids {
@@ -1667,7 +1819,7 @@ func (s *ArticleStore) ListSubscribedAnthologies(ctx context.Context, accountID 
 
 // ExportAccountData exports an account's authored articles, anthologies, subscriptions, and proposed errata.
 func (s *ArticleStore) ExportAccountData(ctx context.Context, accountID string) (api.ExportBundle, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.ExportBundle{}, err
 	}
@@ -1679,7 +1831,7 @@ func (s *ArticleStore) ExportAccountData(ctx context.Context, accountID string) 
 	}
 
 	var articleDocs []articleDoc
-	if err := decodeAll(ctx, db.Collection(articlesCollection), bson.M{"authorAccountId": accountID}, &articleDocs); err != nil {
+	if err := ds.Collection(articlesCollection).Find(ctx, datastore.Eq("authorAccountId", accountID), datastore.FindOptions{}, &articleDocs); err != nil {
 		return api.ExportBundle{}, err
 	}
 	bundle.Articles = make([]api.Article, 0, len(articleDocs))
@@ -1690,7 +1842,7 @@ func (s *ArticleStore) ExportAccountData(ctx context.Context, accountID string) 
 	}
 
 	var anthologyDocs []anthologyDoc
-	if err := decodeAll(ctx, db.Collection(anthologiesCollection), bson.M{"ownerAccountId": accountID}, &anthologyDocs); err != nil {
+	if err := ds.Collection(anthologiesCollection).Find(ctx, datastore.Eq("ownerAccountId", accountID), datastore.FindOptions{}, &anthologyDocs); err != nil {
 		return api.ExportBundle{}, err
 	}
 	bundle.Anthologies = make([]api.Anthology, 0, len(anthologyDocs))
@@ -1701,7 +1853,7 @@ func (s *ArticleStore) ExportAccountData(ctx context.Context, accountID string) 
 	}
 
 	var subDocs []anthologySubscriptionDoc
-	if err := decodeAll(ctx, db.Collection(anthologySubscriptionsCollection), bson.M{"accountId": accountID}, &subDocs); err != nil {
+	if err := ds.Collection(anthologySubscriptionsCollection).Find(ctx, datastore.Eq("accountId", accountID), datastore.FindOptions{}, &subDocs); err != nil {
 		return api.ExportBundle{}, err
 	}
 	bundle.AnthologySubscriptions = make([]api.AnthologySubscription, 0, len(subDocs))
@@ -1710,7 +1862,7 @@ func (s *ArticleStore) ExportAccountData(ctx context.Context, accountID string) 
 	}
 
 	var errataDocs []errataDoc
-	if err := decodeAll(ctx, db.Collection(errataCollection), bson.M{"proposerAccountId": accountID}, &errataDocs); err != nil {
+	if err := ds.Collection(errataCollection).Find(ctx, datastore.Eq("proposerAccountId", accountID), datastore.FindOptions{}, &errataDocs); err != nil {
 		return api.ExportBundle{}, err
 	}
 	bundle.Errata = make([]api.Errata, 0, len(errataDocs))
@@ -1724,115 +1876,82 @@ func (s *ArticleStore) ExportAccountData(ctx context.Context, accountID string) 
 // CleanupAccountData deletes private and unpublished draft/pending/rejected articles, their revisions/errata,
 // and removes the account's anthology subscriptions while adjusting subscriber counters.
 func (s *ArticleStore) CleanupAccountData(ctx context.Context, accountID string) error {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return err
 	}
-	return s.withTx(ctx, func(tx context.Context) error {
-		artCol := db.Collection(articlesCollection, options.Collection().SetReadPreference(readpref.Primary()))
-		purgeFilter := bson.M{
-			"authorAccountId": accountID,
-			"$or": bson.A{
-				bson.M{"visibility": api.VisibilityPrivate},
-				bson.M{"status": bson.M{"$in": bson.A{api.StatusDraft, api.StatusPending, api.StatusRejected}}},
-			},
+	return ds.WithinTx(ctx, func(txCtx context.Context) error {
+		artCol := ds.Collection(articlesCollection)
+		purgeFilter := datastore.And(
+			datastore.Eq("authorAccountId", accountID),
+			datastore.Or(
+				datastore.Eq("visibility", api.VisibilityPrivate),
+				datastore.In("status", []string{api.StatusDraft, api.StatusPending, api.StatusRejected}),
+			),
+		)
+		var artRows []struct {
+			ArticleID string `store:"articleId"`
 		}
-		cursor, err := artCol.Find(tx, purgeFilter, options.Find().SetProjection(bson.M{"articleId": 1}))
-		if err != nil {
+		if err := artCol.Find(txCtx, purgeFilter, datastore.FindOptions{Projection: []string{"articleId"}}, &artRows); err != nil {
 			return err
 		}
 		var purgeIDs []string
-		for cursor.Next(tx) {
-			var row struct {
-				ArticleID string `bson:"articleId"`
-			}
-			if err := cursor.Decode(&row); err != nil {
-				_ = cursor.Close(tx) // Closing cursor before returning decode error.
-				return err
-			}
+		for _, row := range artRows {
 			if row.ArticleID != "" {
 				purgeIDs = append(purgeIDs, row.ArticleID)
 			}
 		}
-		closeErr := cursor.Close(tx)
-		if err := cursor.Err(); err != nil {
-			return err
-		}
-		if closeErr != nil {
-			return closeErr
-		}
 
 		if len(purgeIDs) > 0 {
-			if _, err := artCol.DeleteMany(tx, bson.M{"articleId": bson.M{"$in": purgeIDs}}); err != nil {
+			if _, err := artCol.DeleteMany(txCtx, datastore.In("articleId", purgeIDs)); err != nil {
 				return err
 			}
-			if _, err := db.Collection(revisionsCollection).DeleteMany(tx, bson.M{"articleId": bson.M{"$in": purgeIDs}}); err != nil {
+			if _, err := ds.Collection(revisionsCollection).DeleteMany(txCtx, datastore.In("articleId", purgeIDs)); err != nil {
 				return err
 			}
-			if _, err := db.Collection(errataCollection).DeleteMany(tx, bson.M{"articleId": bson.M{"$in": purgeIDs}}); err != nil {
+			if _, err := ds.Collection(errataCollection).DeleteMany(txCtx, datastore.In("articleId", purgeIDs)); err != nil {
 				return err
 			}
-			if _, err := db.Collection(anthologiesCollection).UpdateMany(
-				tx,
-				bson.M{"items.articleId": bson.M{"$in": purgeIDs}},
-				bson.M{"$pull": bson.M{"items": bson.M{"articleId": bson.M{"$in": purgeIDs}}}},
+			if _, err := ds.Collection(anthologiesCollection).UpdateMany(
+				txCtx,
+				datastore.In("items.articleId", purgeIDs),
+				datastore.NewMutation().PullFilter("items", datastore.In("articleId", purgeIDs)),
 			); err != nil {
 				return err
 			}
 		}
 
-		subCol := db.Collection(anthologySubscriptionsCollection, options.Collection().SetReadPreference(readpref.Primary()))
-		subCursor, err := subCol.Find(tx, bson.M{"accountId": accountID}, options.Find().SetProjection(bson.M{"anthologyId": 1}))
-		if err != nil {
+		subCol := ds.Collection(anthologySubscriptionsCollection)
+		var subRows []struct {
+			AnthologyID string `store:"anthologyId"`
+		}
+		if err := subCol.Find(txCtx, datastore.Eq("accountId", accountID), datastore.FindOptions{Projection: []string{"anthologyId"}}, &subRows); err != nil {
 			return err
 		}
 		var subAnthologyIDs []string
-		for subCursor.Next(tx) {
-			var row struct {
-				AnthologyID string `bson:"anthologyId"`
-			}
-			if err := subCursor.Decode(&row); err != nil {
-				_ = subCursor.Close(tx) // Closing cursor before returning decode error.
-				return err
-			}
+		for _, row := range subRows {
 			if row.AnthologyID != "" {
 				subAnthologyIDs = append(subAnthologyIDs, row.AnthologyID)
 			}
 		}
-		subCloseErr := subCursor.Close(tx)
-		if err := subCursor.Err(); err != nil {
-			return err
-		}
-		if subCloseErr != nil {
-			return subCloseErr
-		}
 
 		if len(subAnthologyIDs) > 0 {
-			if _, err := subCol.DeleteMany(tx, bson.M{"accountId": accountID}); err != nil {
+			if _, err := subCol.DeleteMany(txCtx, datastore.Eq("accountId", accountID)); err != nil {
 				return err
 			}
-			if _, err := db.Collection(anthologiesCollection).UpdateMany(
-				tx,
-				bson.M{"anthologyId": bson.M{"$in": subAnthologyIDs}, "subscriberCount": bson.M{"$gt": 0}},
-				bson.M{"$inc": bson.M{"subscriberCount": -1}},
+			if _, err := ds.Collection(anthologiesCollection).UpdateMany(
+				txCtx,
+				datastore.And(
+					datastore.In("anthologyId", subAnthologyIDs),
+					datastore.Gt("subscriberCount", int64(0)),
+				),
+				datastore.NewMutation().Inc("subscriberCount", int64(-1)),
 			); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
-}
-
-func decodeAll[T any](ctx context.Context, col *mongo.Collection, filter bson.M, dst *[]T) error {
-	cursor, err := col.Find(ctx, filter)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate decoded export items.
-		_ = cursor.Close(ctx)
-	}()
-	return cursor.All(ctx, dst)
 }
 
 func clampOffsetPage(page, pageSize int) (int, int) {

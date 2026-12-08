@@ -1,44 +1,39 @@
 package store
 
 import (
+	"strings"
 	"testing"
-	"time"
 
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
 func TestFeedGroupsMembershipAndMultikeyIndex(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
-	conn := mongoadapters.ForDatabase(db).Connection()
+	ctx := t.Context()
+	ds := datastoretest.NewStore(t, "domains.feedgroups", Schema())
 
-	if err := EnsureIndex(docconn.Adapters{})(ctx, db); err != nil {
-		t.Fatalf("EnsureIndex: %v", err)
-	}
-	specs, err := db.Collection("feed-groups").Indexes().ListSpecifications(ctx)
+	stats, err := ds.Inspect(ctx, "feed-groups")
 	if err != nil {
-		t.Fatalf("list indexes: %v", err)
+		t.Fatalf("Inspect: %v", err)
 	}
 	foundMultikey := false
-	for _, sp := range specs {
-		var keys bson.D
-		if err := bson.Unmarshal(sp.KeysDocument, &keys); err != nil {
-			t.Fatal(err)
-		}
-		if len(keys) == 2 && keys[0].Key == "feedGroupCreatorUuid" && keys[1].Key == "uuidList" {
-			foundMultikey = true
-			break
+	for _, idx := range stats.Indexes {
+		if len(idx.Keys) == 2 {
+			k0, _, _ := strings.Cut(idx.Keys[0], ":")
+			k1, _, _ := strings.Cut(idx.Keys[1], ":")
+			if k0 == "feedGroupCreatorUuid" && k1 == "uuidList" {
+				foundMultikey = true
+				break
+			}
 		}
 	}
 	if !foundMultikey {
-		t.Fatalf("expected multikey index (feedGroupCreatorUuid, uuidList) on feed-groups, got %+v", specs)
+		t.Fatalf("expected multikey index (feedGroupCreatorUuid, uuidList) on feed-groups, got %+v", stats.Indexes)
 	}
 
-	col := db.Collection("feed-groups")
-	_, err = col.InsertMany(ctx, []any{
-		bson.M{
+	col := ds.Collection("feed-groups")
+	if err := col.InsertMany(ctx, []any{
+		datastore.Document{
 			"feedGroupUuid":        "grp-1",
 			"feedGroupCreatorUuid": "owner-a",
 			"feedGroupName":        "Close Friends",
@@ -46,7 +41,7 @@ func TestFeedGroupsMembershipAndMultikeyIndex(t *testing.T) {
 			"createDateTime":       int64(100),
 			"editDateTime":         int64(100),
 		},
-		bson.M{
+		datastore.Document{
 			"feedGroupUuid":        "grp-2",
 			"feedGroupCreatorUuid": "owner-a",
 			"feedGroupName":        "Art",
@@ -54,7 +49,7 @@ func TestFeedGroupsMembershipAndMultikeyIndex(t *testing.T) {
 			"createDateTime":       int64(101),
 			"editDateTime":         int64(101),
 		},
-		bson.M{
+		datastore.Document{
 			"feedGroupUuid":        "grp-other",
 			"feedGroupCreatorUuid": "owner-b",
 			"feedGroupName":        "Other",
@@ -62,12 +57,11 @@ func TestFeedGroupsMembershipAndMultikeyIndex(t *testing.T) {
 			"createDateTime":       int64(102),
 			"editDateTime":         int64(102),
 		},
-	})
-	if err != nil {
+	}, true); err != nil {
 		t.Fatal(err)
 	}
 
-	fg := &FeedGroups{Database: conn}
+	fg := &FeedGroups{Store: ds}
 	ok, err := fg.IsMemberOfAny(ctx, "owner-a", []string{"grp-2", "grp-1"}, "member-2")
 	if err != nil || !ok {
 		t.Fatalf("expected member-2 in owner-a's groups: ok=%v err=%v", ok, err)

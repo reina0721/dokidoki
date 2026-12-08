@@ -3,8 +3,17 @@
   "tags.invalid_locale": "標籤語言代碼必須為有效的 BCP-47 語言標籤。",
   "tags.invalid_id": "標籤編號必須為正整數。",
   "tags.invalid_pagination": "分頁參數不合法。",
+  "tags.invalid_cursor": "分頁游標不合法。",
   "tags.duplicate_name": "已存在相同主名稱的標籤。",
   "tags.not_found": "找不到該標籤。",
+  "tags.locked": "此標籤已鎖定，需具備管理員權限才能編輯。",
+  "tags.tag_merged": "此標籤已合併至其他主標籤，無法直接修改。",
+  "tags.hierarchy_cycle": "標籤父子層級或同義合併不可形成循環參照。",
+  "tags.parent_depth_exceeded": "新增此父標籤將超過允許的最大層級深度。",
+  "tags.parent_limit_reached": "此標籤的父標籤數量已達上限。",
+  "tags.subscription_limit_reached": "訂閱的標籤數量已達上限。",
+  "tags.featured_limit_reached": "精選作品數量超過單一標籤的允許上限。",
+  "tags.user_creation_disabled": "目前已限制一般使用者直接建立新標籤。",
   "tags.rate_limited": "標籤操作過於頻繁，請稍後再試。",
   "tags.service_unavailable": "標籤服務暫時無法使用。"
 }

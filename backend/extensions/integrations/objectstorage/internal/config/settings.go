@@ -12,8 +12,11 @@ import (
 )
 
 const (
-	DriverLocal = "local"
-	DriverS3    = "s3"
+	DriverLocal      = "local"
+	DriverS3         = "s3"
+	DriverR2         = "r2"
+	DriverMinIO      = "minio"
+	DefaultLocalRoot = "./data/blobs"
 )
 
 type Settings struct {
@@ -40,7 +43,9 @@ func Load(ctx context.Context, s configport.Section) (Settings, error) {
 	if driver == "" {
 		driver = DriverLocal
 	}
-	if driver != DriverLocal && driver != DriverS3 {
+	switch driver {
+	case DriverLocal, DriverS3, DriverR2, DriverMinIO:
+	default:
 		return Settings{}, configport.InvalidField(s, "OBJECT_STORAGE_DRIVER")
 	}
 
@@ -78,6 +83,8 @@ func Load(ctx context.Context, s configport.Section) (Settings, error) {
 			return Settings{}, configport.InvalidField(s, "OBJECT_STORAGE_LOCAL_ROOT")
 		}
 		localRoot = filepath.Clean(localRoot)
+	} else if driver == DriverLocal {
+		localRoot = DefaultLocalRoot
 	}
 
 	publicBaseURL, _ := s.Lookup("OBJECT_STORAGE_PUBLIC_BASE_URL")

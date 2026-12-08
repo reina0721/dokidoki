@@ -13,10 +13,10 @@
    - 严禁包级 `init()` 注册业务、严禁包级可变单例/全局缓存、严禁业务代码调用 `context.WithValue` / `Context.Value`。
    - `extension.go` 薄入口仅做声明与构造委派，严禁在注册期执行 I/O、解析配置或启动后台协程。
    - 宿主与扩展停机遵循 **先关新准入（Stop Admission）→ 等在途消费方排空结清 → 逆序释放底层资源（Dispose to Quiescence）**。
-3. **存储语义主权、零外依控制面与跨叶禁共享事务**：
-   - `backend/contracts/infra/storage` 与 `extensions/system/storage` 保持 100% 引擎中立（零数据库驱动依赖）；文档库宿主（`system/docstore`）与关系库宿主（`system/sqlstore`）平等并列，严禁恢复已退役的 `system.database` / `dbconn` / `database.*` / `transaction.within` 命名。
-   - 第 0 象限配置控制面（`system/controlconfig`）默认内嵌纯 Go SQLite（`./data/control.db`，WAL 模式，`CGO_ENABLED=0`），集群态（`CLUSTER_MODE=stateless_ha`）启动期强制拒绝将 `storage.config` 或 `storage.jobs` 绑定至单机嵌入库。
-   - 严禁跨业务域/跨扩展叶共享底层数据库事务（由 `docstore`/`sqlstore` 归属隔离防火墙与 `tests/arch` 守卫双重拦截）；跨叶协作统一采用单叶原子写 + 补偿 Saga 或幂等对账。
+3. **零配置启动、引擎无关持久层与跨叶禁共享事务**：
+   - `backend/contracts/infra/{storage,datastore,eventbus}`、`extensions/system/{storage,datastore,eventbus,jobs,auditstore}` 与全部 `domains/*` / `platform/*` 保持 100% 引擎无关（零数据库与中间件 SDK 依赖）；SQLite、PostgreSQL 与 MongoDB 封装为三路对等驱动叶 `extensions/integrations/datastore_{sqlite,postgres,mongo}`，严禁恢复已退役的 `system/{database,docstore,sqlstore}` 或 `internal/{dbconn,docconn,sqlconn}`。
+   - 空环境变量启动默认在 `DATA_DIR` 下以 4 份物理隔离 SQLite（`control.db`、`data.db`、`jobs.db`、`audit.db`）、本地文件与内存通道跑通全部业务与 Console；仅 Tier-0 引导键（`bootstrap.*`）本地只读，其余存储与集成均支持 Console 动态增删、探测、热切换与在线跨引擎迁移；`CLUSTER_MODE=stateless_ha` 强制拒绝任意 `embedded_local` 绑定。
+   - 严禁跨业务域/跨扩展叶共享底层数据库事务（由 `datastore` 归属防火墙与 `tests/arch` 守卫双重拦截）；跨域协同统一走单叶本地事务 + 事务发件箱（`system/eventbus`）或幂等补偿 Saga。
 
 ## 二、四类全局汇聚争用点与工具收口纪律
 
@@ -47,11 +47,11 @@
 | 层级 | 适用变更面 | Linux 命令 |
 |---|---|---|
 | **工作区预热** | 新检出或切换工作树首次运行 | `make prepare` |
-| **本地数据库** | 启停本地 MongoDB 8.0 测试副本集 | `make dev-db-up` / `make dev-db-down` |
-| **L1 单叶秒级** | 单叶内部逻辑、DTO、词条或局部工具 | `./tools/go --fast test -count=1 ./extensions/domains/<group>/<leaf>/...` |
-| **L1 静态守卫** | 检查导入边界、薄入口、i18n、工具存活与错误丢弃 | `make arch-static`（或 `make test-l1`） |
+| **本地数据库** | 默认零 Docker 纯 SQLite 直测；按需启停 MongoDB 8.0 副本集 | `make dev-db-up` / `make dev-db-down` |
+| **L1 单叶秒级** | 单叶内部逻辑、DTO、词条或局部工具（零外部数据库） | `./tools/go --fast test -count=1 ./extensions/domains/<group>/<leaf>/...` |
+| **L1 静态守卫** | 检查导入边界、薄入口、引擎无关性、i18n、工具存活与错误丢弃 | `make arch-static`（或 `make test-l1`） |
 | **Auto 图增量** | 按 SPI 依赖图自动计算受影响闭包与契约测试 | `make gate-auto`（仅预览计划：`./tools/go --fast run ./tools/testgate -tier=auto -plan-only`） |
-| **表面锁与文档** | 涉及路由、OpenAPI、配置键、BSON 字段或 `.md` 文档 | `make surface-check` 与 `make doccheck` |
+| **表面锁与文档** | 涉及路由、OpenAPI、配置键、`store:` 持久化字段或 `.md` 文档 | `make surface-check` 与 `make doccheck` |
 | **L3 收官终验** | 触碰 `BaseL3` 共享底座或合入主干前完整验收（需副本集） | `make verify` |
 
 ## 六、场景化 Skill 按需加载路由表

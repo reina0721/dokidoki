@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/store/indexrepair"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type RepairSettings = indexrepair.Settings
@@ -24,7 +24,7 @@ func LoadIndexIntents(ctx context.Context, section config.Section) (RepairSettin
 		{"VIDEO_INDEX_REPAIR_MAX_BACKOFF", &cfg.MaxBackoff},
 	} {
 		value, ok := section.Lookup(item.key)
-		if !ok {
+		if !ok || value == "" {
 			continue
 		}
 		d, err := time.ParseDuration(value)
@@ -36,7 +36,7 @@ func LoadIndexIntents(ctx context.Context, section config.Section) (RepairSettin
 	if cfg.Backoff > cfg.MaxBackoff {
 		return cfg, &config.FieldError{Field: "VIDEO_INDEX_REPAIR_MAX_BACKOFF"}
 	}
-	if v, ok := section.Lookup("VIDEO_INDEX_REPAIR_MAX_ATTEMPTS"); ok {
+	if v, ok := section.Lookup("VIDEO_INDEX_REPAIR_MAX_ATTEMPTS"); ok && v != "" {
 		n, err := strconv.ParseInt(v, 10, 32)
 		if err != nil || n < 1 {
 			return cfg, &config.FieldError{Field: "VIDEO_INDEX_REPAIR_MAX_ATTEMPTS"}
@@ -47,8 +47,8 @@ func LoadIndexIntents(ctx context.Context, section config.Section) (RepairSettin
 }
 
 type IndexIntentsInputs struct {
-	Settings   RepairSettings
-	Connection docconn.Connection
+	Settings RepairSettings
+	Store    datastore.Store
 }
 
 type RepairOutputs struct {
@@ -60,6 +60,6 @@ type RepairOutputs struct {
 }
 
 func RegisterIndexIntents(in IndexIntentsInputs) (out RepairOutputs, err error) {
-	l := indexrepair.New(in.Connection, in.Settings)
+	l := indexrepair.New(in.Store, in.Settings)
 	return RepairOutputs{struct{ PublicationIntents }{l}, struct{ Preparation }{l}, struct{ IndexClaims }{l}, struct{ IndexOperator }{l}, struct{ IndexEnrollment }{l}}, nil
 }

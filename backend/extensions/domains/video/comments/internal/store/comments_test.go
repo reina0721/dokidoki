@@ -7,19 +7,14 @@ import (
 	"math"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/richparse"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/targets"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
 type stubVideoResolver struct {
@@ -164,32 +159,18 @@ func (d stubDecorations) BatchEquippedByAccountIDs(_ context.Context, ids []stri
 	return out, nil
 }
 
-func setupStoreDB(t *testing.T) (context.Context, *mongo.Database, mongoadapters.Database) {
+func setupStoreDB(t *testing.T) (context.Context, datastore.Store) {
 	t.Helper()
-	ctx, db := mongotest.MongoDatabase(t, 45*time.Second)
-	// Simulate pre-Wave-5 full unique (videoUuid, floor) index to verify seamless upgrade!
-	if _, err := db.Collection("video-comments").Indexes().CreateOne(ctx, mongo.IndexModel{
-		Keys:    bson.D{{Key: "videoUuid", Value: int32(1)}, {Key: "floor", Value: int32(1)}},
-		Options: options.Index().SetUnique(true),
-	}); err != nil {
-		t.Fatalf("seed legacy index: %v", err)
-	}
-	if err := EnsureCommentIndexes(docconn.Adapters{})(ctx, db); err != nil {
-		t.Fatalf("EnsureCommentIndexes: %v", err)
-	}
-	// Running EnsureCommentIndexes a second time must be fully idempotent.
-	if err := EnsureCommentIndexes(docconn.Adapters{})(ctx, db); err != nil {
-		t.Fatalf("EnsureCommentIndexes idempotent retry: %v", err)
-	}
-	return ctx, db, mongoadapters.ForDatabase(db)
+	ds := datastoretest.NewStore(t, "domains.comments", Schema())
+	return context.Background(), ds
 }
 
 func TestWave5_45_PolymorphicTargetsAndLegacyVideoFallback(t *testing.T) {
-	ctx, db, adapter := setupStoreDB(t)
+	ctx, ds := setupStoreDB(t)
 
 	// Seed a legacy pre-Wave-5 video comment without targetType/targetId/rootCommentId/moderationStatus.
 	now := int64(1760000000000)
-	if _, err := db.Collection("video-comments").InsertOne(ctx, bson.M{
+	if err := ds.Collection("video-comments").InsertOne(ctx, datastore.Document{
 		"commentId": "legacy-cmt-1",
 		"videoUuid": "vid-uuid-1",
 		"videoId":   int64(101),
@@ -204,7 +185,7 @@ func TestWave5_45_PolymorphicTargetsAndLegacyVideoFallback(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Collection("sequence-values").InsertOne(ctx, bson.M{"_id": "video-comment:vid-uuid-1", "sequenceValue": int64(1)}); err != nil {
+	if _, err := ds.EnsureSequenceAtLeast(ctx, "video-comment:vid-uuid-1", 1); err != nil {
 		t.Fatal(err)
 	}
 
@@ -226,8 +207,7 @@ func TestWave5_45_PolymorphicTargetsAndLegacyVideoFallback(t *testing.T) {
 	}
 
 	st := &CommentStore{
-		DB:      adapter.Connection(),
-		Tx:      adapter,
+		Store:   ds,
 		Targets: rec.Seal(),
 		Resolver: stubVideoResolver{videos: map[string]ResolvedVideo{
 			"101":        {VideoUUID: "vid-uuid-1", VideoID: 101, AuthorAccountID: "owner-v", AuthorUID: 1, Published: true},
@@ -266,7 +246,7 @@ func TestWave5_45_PolymorphicTargetsAndLegacyVideoFallback(t *testing.T) {
 }
 
 func TestWave5_46_TwoLevelNestingTombstoneAndThreadTrace(t *testing.T) {
-	ctx, db, adapter := setupStoreDB(t)
+	ctx, ds := setupStoreDB(t)
 	now := int64(1760000100000)
 
 	rec := targets.NewTargets()
@@ -283,7 +263,7 @@ func TestWave5_46_TwoLevelNestingTombstoneAndThreadTrace(t *testing.T) {
 		"u-2": {AccountID: "u-2", UID: 20, Username: "bob", Nickname: "Bob"},
 		"u-3": {AccountID: "u-3", UID: 30, Username: "carol", Nickname: "Carol"},
 	}}
-	st := &CommentStore{DB: adapter.Connection(), Tx: adapter, Targets: rec.Seal(), Profiles: profs}
+	st := &CommentStore{Store: ds, Targets: rec.Seal(), Profiles: profs}
 
 	root, err := st.Create(ctx, api.CreateInput{TargetType: "video", TargetRef: "v-nest", AuthorAccountID: "u-1", AuthorUID: 10, Text: "Root comment", Now: now})
 	if err != nil || root.Floor != 1 {
@@ -344,14 +324,14 @@ func TestWave5_46_TwoLevelNestingTombstoneAndThreadTrace(t *testing.T) {
 		t.Fatalf("tombstone root delete failed: %v", err)
 	}
 	var rootDoc commentDoc
-	if err := db.Collection("video-comments").FindOne(ctx, bson.M{"commentId": root.CommentID}).Decode(&rootDoc); err != nil {
+	if err := ds.Collection("video-comments").FindOne(ctx, datastore.Eq("commentId", root.CommentID), datastore.FindOneOptions{}, &rootDoc); err != nil {
 		t.Fatalf("expected tombstoned root to remain anchored: %v", err)
 	}
 	if !rootDoc.Tombstoned || rootDoc.Text != "" || rootDoc.Floor != 1 || rootDoc.ReplyCount != 3 {
 		t.Fatalf("unexpected tombstoned root doc: %+v", rootDoc)
 	}
 	var archived commentDoc
-	if err := db.Collection("removed-video-comments").FindOne(ctx, bson.M{"commentId": root.CommentID}).Decode(&archived); err != nil || archived.Text != "Root comment" {
+	if err := ds.Collection("removed-video-comments").FindOne(ctx, datastore.Eq("commentId", root.CommentID), datastore.FindOneOptions{}, &archived); err != nil || archived.Text != "Root comment" {
 		t.Fatalf("expected root snapshot archived in removed-video-comments: %+v err=%v", archived, err)
 	}
 	// Cannot reply directly to tombstoned root!
@@ -365,14 +345,14 @@ func TestWave5_46_TwoLevelNestingTombstoneAndThreadTrace(t *testing.T) {
 			t.Fatalf("delete reply %s: %v", cid, err)
 		}
 	}
-	remaining, err := db.Collection("video-comments").CountDocuments(ctx, bson.M{"commentId": root.CommentID})
+	remaining, err := ds.Collection("video-comments").Count(ctx, datastore.Eq("commentId", root.CommentID))
 	if err != nil || remaining != 0 {
 		t.Fatalf("expected empty tombstone cleaned up, remaining=%d err=%v", remaining, err)
 	}
 }
 
 func TestWave5_47_48_HotScoreAuthorOnlyPinFeatureAndAuthorProjections(t *testing.T) {
-	ctx, db, adapter := setupStoreDB(t)
+	ctx, ds := setupStoreDB(t)
 	now := int64(1760000200000)
 
 	rec := targets.NewTargets()
@@ -384,7 +364,7 @@ func TestWave5_47_48_HotScoreAuthorOnlyPinFeatureAndAuthorProjections(t *testing
 	}); err != nil {
 		t.Fatal(err)
 	}
-	st := &CommentStore{DB: adapter.Connection(), Tx: adapter, Targets: rec.Seal()}
+	st := &CommentStore{Store: ds, Targets: rec.Seal()}
 
 	c1, err := st.Create(ctx, api.CreateInput{TargetType: "video", TargetRef: "v-hot", AuthorAccountID: "u-1", AuthorUID: 10, Text: "Normal viewer comment", Now: now})
 	if err != nil {
@@ -419,7 +399,7 @@ func TestWave5_47_48_HotScoreAuthorOnlyPinFeatureAndAuthorProjections(t *testing
 		t.Fatal(err)
 	}
 	var c2Doc commentDoc
-	if err := db.Collection("video-comments").FindOne(ctx, bson.M{"commentId": c2.CommentID}).Decode(&c2Doc); err != nil {
+	if err := ds.Collection("video-comments").FindOne(ctx, datastore.Eq("commentId", c2.CommentID), datastore.FindOneOptions{}, &c2Doc); err != nil {
 		t.Fatal(err)
 	}
 	wantHot := richparse.ComputeHotScore(1, 0, 1, true, true, c2Doc.CreatedAt)
@@ -454,7 +434,7 @@ func TestWave5_47_48_HotScoreAuthorOnlyPinFeatureAndAuthorProjections(t *testing
 		t.Fatalf("pin cOwner failed: %v", err)
 	}
 	var c1After commentDoc
-	if err := db.Collection("video-comments").FindOne(ctx, bson.M{"commentId": c1.CommentID}).Decode(&c1After); err != nil || c1After.Pinned {
+	if err := ds.Collection("video-comments").FindOne(ctx, datastore.Eq("commentId", c1.CommentID), datastore.FindOneOptions{}, &c1After); err != nil || c1After.Pinned {
 		t.Fatalf("expected c1 atomically unpinned, got %+v err=%v", c1After, err)
 	}
 
@@ -474,7 +454,7 @@ func TestWave5_47_48_HotScoreAuthorOnlyPinFeatureAndAuthorProjections(t *testing
 	if err := st.Delete(ctx, ownerReply.CommentID, "owner-1", false, now+7000); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Collection("video-comments").FindOne(ctx, bson.M{"commentId": c2.CommentID}).Decode(&c2Doc); err != nil {
+	if err := ds.Collection("video-comments").FindOne(ctx, datastore.Eq("commentId", c2.CommentID), datastore.FindOneOptions{}, &c2Doc); err != nil {
 		t.Fatal(err)
 	}
 	if c2Doc.AuthorLiked || c2Doc.AuthorReplied || c2Doc.ReplyCount != 0 {
@@ -483,7 +463,7 @@ func TestWave5_47_48_HotScoreAuthorOnlyPinFeatureAndAuthorProjections(t *testing
 }
 
 func TestWave5_49_RichMediaImagesStickersTimestampsMentionsAndPrivacy(t *testing.T) {
-	ctx, _, adapter := setupStoreDB(t)
+	ctx, ds := setupStoreDB(t)
 	now := int64(1760000300000)
 
 	rec := targets.NewTargets()
@@ -509,8 +489,7 @@ func TestWave5_49_RichMediaImagesStickersTimestampsMentionsAndPrivacy(t *testing
 		"u-mutual->author-1": now - 1000,
 	}}
 	st := &CommentStore{
-		DB:      adapter.Connection(),
-		Tx:      adapter,
+		Store:   ds,
 		Targets: rec.Seal(),
 		Profiles: &stubProfiles{
 			byAcct: map[string]ProfileCard{"author-1": {AccountID: "author-1", UID: 100, Username: "author1"}},
@@ -571,7 +550,7 @@ func TestWave5_49_RichMediaImagesStickersTimestampsMentionsAndPrivacy(t *testing
 
 	// AssetReader scans active comment images accurately
 	var scanned []media.Use
-	if err := NewAssetReader(adapter.Connection()).AssetUses(ctx, 16, func(p media.Page) error {
+	if err := NewAssetReader(ds).AssetUses(ctx, 16, func(p media.Page) error {
 		scanned = append(scanned, p.Uses...)
 		return nil
 	}); err != nil {
@@ -591,7 +570,7 @@ func TestWave5_49_RichMediaImagesStickersTimestampsMentionsAndPrivacy(t *testing
 }
 
 func TestWave5_50_AdmissionPoliciesAndPreModeration(t *testing.T) {
-	ctx, db, adapter := setupStoreDB(t)
+	ctx, ds := setupStoreDB(t)
 	now := int64(1760000400000)
 
 	policies := map[string]content.CommentPolicy{
@@ -618,7 +597,7 @@ func TestWave5_50_AdmissionPoliciesAndPreModeration(t *testing.T) {
 		"u-new-follower->owner-1": now - 3*millisPerDay,
 		"u-old-follower->owner-1": now - 10*millisPerDay,
 	}}
-	st := &CommentStore{DB: adapter.Connection(), Tx: adapter, Targets: rec.Seal(), Following: follow, Mutual: follow}
+	st := &CommentStore{Store: ds, Targets: rec.Seal(), Following: follow, Mutual: follow}
 
 	// 1. closed: viewer rejected, owner bypasses!
 	if _, err := st.Create(ctx, api.CreateInput{TargetType: "moment", TargetRef: "w-closed", AuthorAccountID: "u-old-follower", Text: "hi", Now: now}); !errors.Is(err, api.ErrCommentsClosed) {
@@ -685,7 +664,7 @@ func TestWave5_50_AdmissionPoliciesAndPreModeration(t *testing.T) {
 		t.Fatalf("approve reply failed: %+v err=%v", approvedReply, err)
 	}
 	var rootAfter commentDoc
-	if err := db.Collection("video-comments").FindOne(ctx, bson.M{"commentId": root.CommentID}).Decode(&rootAfter); err != nil || rootAfter.ReplyCount != 1 {
+	if err := ds.Collection("video-comments").FindOne(ctx, datastore.Eq("commentId", root.CommentID), datastore.FindOneOptions{}, &rootAfter); err != nil || rootAfter.ReplyCount != 1 {
 		t.Fatalf("expected root replyCount == 1 after reply approval, got %+v err=%v", rootAfter, err)
 	}
 	// Approving again -> ErrNotPending
@@ -698,13 +677,13 @@ func TestWave5_50_AdmissionPoliciesAndPreModeration(t *testing.T) {
 		t.Fatalf("reject pending root failed: %v", err)
 	}
 	var rejArchived commentDoc
-	if err := db.Collection("removed-video-comments").FindOne(ctx, bson.M{"commentId": pendRoot.CommentID}).Decode(&rejArchived); err != nil || rejArchived.ModerationStatus != api.ModerationRejected {
+	if err := ds.Collection("removed-video-comments").FindOne(ctx, datastore.Eq("commentId", pendRoot.CommentID), datastore.FindOneOptions{}, &rejArchived); err != nil || rejArchived.ModerationStatus != api.ModerationRejected {
 		t.Fatalf("expected rejected comment archived: %+v err=%v", rejArchived, err)
 	}
 }
 
 func TestWave5_51_ArticleParagraphAnnotationsAndExtras(t *testing.T) {
-	ctx, _, adapter := setupStoreDB(t)
+	ctx, ds := setupStoreDB(t)
 	now := int64(1760000500000)
 
 	validParas := map[string]bool{"p-intro": true, "p-body": true}
@@ -725,8 +704,7 @@ func TestWave5_51_ArticleParagraphAnnotationsAndExtras(t *testing.T) {
 	}
 
 	st := &CommentStore{
-		DB:          adapter.Connection(),
-		Tx:          adapter,
+		Store:       ds,
 		Targets:     rec.Seal(),
 		Badges:      stubBadges{byAcct: map[string]OfficialBadge{"u-1": {Tier: "creator_yellow", Title: "Animator", Category: "art"}}},
 		Decorations: stubDecorations{byAcct: map[string]EquippedDecorations{"u-1": {AvatarFrame: "frame-gold", CommentBubble: "bubble-sakura"}}},
@@ -782,7 +760,7 @@ func TestWave5_51_ArticleParagraphAnnotationsAndExtras(t *testing.T) {
 	if _, err := st.Vote(ctx, rIntro.CommentID, "u-1", api.VoteUp, now+300); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := ExportAccountData(ctx, adapter.Connection(), "u-1")
+	raw, err := ExportAccountData(ctx, ds, "u-1")
 	if err != nil {
 		t.Fatalf("ExportAccountData: %v", err)
 	}

@@ -8,19 +8,17 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/growth/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/growth/internal/config"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/growth/internal/ledger"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-func (s *GrowthStore) loadAccountDoc(ctx context.Context, col *mongo.Collection, accountID string) (accountDoc, bool, error) {
+func (s *GrowthStore) loadAccountDoc(ctx context.Context, col datastore.Collection, accountID string) (accountDoc, bool, error) {
 	var doc accountDoc
-	err := col.FindOne(ctx, bson.M{"_id": accountID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := col.FindOne(ctx, datastore.Eq("_id", accountID), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return accountDoc{
 			ID:                 accountID,
 			AccountID:          accountID,
@@ -83,19 +81,18 @@ func (s *GrowthStore) applyExpDeltaInTx(
 			UnlockedPartitions: []string{},
 			UpdatedAt:          now,
 		}
-		if _, insErr := acctCol.InsertOne(txCtx, newDoc); insErr != nil {
+		if insErr := acctCol.InsertOne(txCtx, newDoc); insErr != nil {
 			return 0, 0, 0, "", insErr
 		}
 	} else {
-		setFields := bson.M{
-			"totalExp":  newTotalExp,
-			"level":     newLevel,
-			"updatedAt": now,
-		}
+		mut := datastore.NewMutation().
+			Set("totalExp", newTotalExp).
+			Set("level", newLevel).
+			Set("updatedAt", now)
 		if outUID > 0 {
-			setFields["uid"] = outUID
+			mut = mut.Set("uid", outUID)
 		}
-		if _, upErr := acctCol.UpdateOne(txCtx, bson.M{"_id": accountID}, bson.M{"$set": setFields}); upErr != nil {
+		if _, upErr := acctCol.UpdateOne(txCtx, datastore.Eq("_id", accountID), mut, false); upErr != nil {
 			return 0, 0, 0, "", upErr
 		}
 	}
@@ -104,7 +101,7 @@ func (s *GrowthStore) applyExpDeltaInTx(
 	if err != nil {
 		return 0, 0, 0, "", err
 	}
-	_, err = ledgerCol.InsertOne(txCtx, expLedgerDoc{
+	err = ledgerCol.InsertOne(txCtx, expLedgerDoc{
 		EventID:      eventID,
 		AccountID:    accountID,
 		Action:       action,
@@ -151,16 +148,16 @@ func (s *GrowthStore) AwardExp(ctx context.Context, accountID, action, refID str
 		}
 
 		var daily dailyExpDoc
-		findErr := dailyCol.FindOne(txCtx, bson.M{
-			"accountId": accountID,
-			"dayKey":    dayKey,
-			"action":    act,
-		}).Decode(&daily)
+		findErr := dailyCol.FindOne(txCtx, datastore.And(
+			datastore.Eq("accountId", accountID),
+			datastore.Eq("dayKey", dayKey),
+			datastore.Eq("action", act),
+		), datastore.FindOneOptions{}, &daily)
 		hasDaily := false
 		switch {
 		case findErr == nil:
 			hasDaily = true
-		case errors.Is(findErr, mongo.ErrNoDocuments):
+		case errors.Is(findErr, datastore.ErrNotFound):
 			hasDaily = false
 		default:
 			return findErr
@@ -194,22 +191,21 @@ func (s *GrowthStore) AwardExp(ctx context.Context, accountID, action, refID str
 		}
 
 		if hasDaily {
-			filter := bson.M{
-				"accountId": accountID,
-				"dayKey":    dayKey,
-				"action":    act,
-			}
+			filter := datastore.And(
+				datastore.Eq("accountId", accountID),
+				datastore.Eq("dayKey", dayKey),
+				datastore.Eq("action", act),
+			)
 			if dailyCap > 0 {
-				filter["earned"] = bson.M{"$lte": dailyCap - grant}
+				filter = datastore.And(filter, datastore.Lte("earned", dailyCap-grant))
 			}
-			res, upErr := dailyCol.UpdateOne(txCtx, filter, bson.M{
-				"$inc": bson.M{"earned": grant},
-				"$set": bson.M{"updatedAt": now},
-			})
+			res, upErr := dailyCol.UpdateOne(txCtx, filter, datastore.NewMutation().
+				Inc("earned", grant).
+				Set("updatedAt", now), false)
 			if upErr != nil {
 				return upErr
 			}
-			if res.MatchedCount == 0 {
+			if res.Matched == 0 {
 				acct, _, acctErr := s.loadAccountDoc(txCtx, acctCol, accountID)
 				if acctErr != nil {
 					return acctErr
@@ -227,7 +223,7 @@ func (s *GrowthStore) AwardExp(ctx context.Context, accountID, action, refID str
 				return nil
 			}
 		} else {
-			if _, insErr := dailyCol.InsertOne(txCtx, dailyExpDoc{
+			if insErr := dailyCol.InsertOne(txCtx, dailyExpDoc{
 				AccountID: accountID,
 				DayKey:    dayKey,
 				Action:    act,
@@ -338,23 +334,15 @@ func (s *GrowthStore) GetAccount(ctx context.Context, accountID string, uid int6
 	nextExp, toNext := ledger.NextLevelThreshold(doc.TotalExp, lvl, cfg.LevelThresholds)
 
 	earnedToday := make(map[string]int64)
-	cur, err := dailyCol.Find(ctx, bson.M{"accountId": accountID, "dayKey": today})
-	if err != nil {
+	var dailyRows []dailyExpDoc
+	if err := dailyCol.Find(ctx, datastore.And(
+		datastore.Eq("accountId", accountID),
+		datastore.Eq("dayKey", today),
+	), datastore.FindOptions{}, &dailyRows); err != nil {
 		return api.GrowthAccount{}, err
 	}
-	defer func() {
-		// Cursor close errors cannot alter already decoded daily EXP totals.
-		_ = cur.Close(ctx)
-	}()
-	for cur.Next(ctx) {
-		var row dailyExpDoc
-		if decErr := cur.Decode(&row); decErr != nil {
-			return api.GrowthAccount{}, decErr
-		}
+	for _, row := range dailyRows {
 		earnedToday[row.Action] = row.Earned
-	}
-	if err := cur.Err(); err != nil {
-		return api.GrowthAccount{}, err
 	}
 
 	caps := make(map[string]int64, len(cfg.DailyExpCaps))
@@ -420,11 +408,11 @@ func (s *GrowthStore) ListExpLedger(ctx context.Context, q api.ExpLedgerQuery) (
 	if err != nil {
 		return nil, 0, err
 	}
-	filter := bson.M{"accountId": q.AccountID}
+	filter := datastore.Eq("accountId", q.AccountID)
 	if act := api.NormalizeSlug(q.Action); act != "" {
-		filter["action"] = act
+		filter = datastore.And(filter, datastore.Eq("action", act))
 	}
-	total, err := col.CountDocuments(ctx, filter)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -432,27 +420,17 @@ func (s *GrowthStore) ListExpLedger(ctx context.Context, q api.ExpLedgerQuery) (
 		return []api.ExpLedgerEntry{}, 0, nil
 	}
 	skip := int64((page - 1) * pageSize)
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "eventId", Value: -1}}).
-		SetSkip(skip).
-		SetLimit(int64(pageSize)))
-	if err != nil {
+	var docs []expLedgerDoc
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("eventId")},
+		Skip:  skip,
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
-	defer func() {
-		// Cursor close errors cannot alter already decoded EXP ledger pages.
-		_ = cur.Close(ctx)
-	}()
-	rows := make([]api.ExpLedgerEntry, 0, pageSize)
-	for cur.Next(ctx) {
-		var d expLedgerDoc
-		if decErr := cur.Decode(&d); decErr != nil {
-			return nil, 0, decErr
-		}
+	rows := make([]api.ExpLedgerEntry, 0, len(docs))
+	for _, d := range docs {
 		rows = append(rows, toExpLedgerEntry(d))
-	}
-	if err := cur.Err(); err != nil {
-		return nil, 0, err
 	}
 	return rows, total, nil
 }

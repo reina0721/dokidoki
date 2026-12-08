@@ -4,102 +4,95 @@ import (
 	"context"
 	"errors"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/transcode/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 type Store struct {
-	conn docconn.Connection
+	store datastore.Store
 }
 
-func New(conn docconn.Connection) *Store {
-	return &Store{conn: conn}
+func New(st datastore.Store) *Store {
+	return &Store{store: st}
 }
 
-func (s *Store) db() (*mongo.Database, error) {
-	if s == nil || s.conn == nil {
+func (s *Store) requireStore() (datastore.Store, error) {
+	if s == nil || s.store == nil {
 		return nil, api.ErrStoreUnavailable
 	}
-	db := docconn.Database(s.conn)
-	if db == nil {
-		return nil, api.ErrStoreUnavailable
-	}
-	return db, nil
+	return s.store, nil
 }
 
 type jobDoc struct {
-	JobID             string   `bson:"jobId"`
-	VideoUUID         string   `bson:"videoUuid"`
-	PartID            string   `bson:"partId"`
-	SourceObjectKey   string   `bson:"sourceObjectKey"`
-	RequestedBy       string   `bson:"requestedBy"`
-	Codecs            []string `bson:"codecs"`
-	MaxHeight         int      `bson:"maxHeight"`
-	PreserveHDR       bool     `bson:"preserveHdr"`
-	NormalizeLoudness bool     `bson:"normalizeLoudness"`
-	EmitAudioOnly     bool     `bson:"emitAudioOnly"`
-	Status            string   `bson:"status"`
-	ProgressPct       int      `bson:"progressPct"`
-	Stage             string   `bson:"stage"`
-	ErrorCode         string   `bson:"errorCode,omitempty"`
-	CreatedAt         int64    `bson:"createdAt"`
-	UpdatedAt         int64    `bson:"updatedAt"`
-	CompletedAt       *int64   `bson:"completedAt,omitempty"`
+	JobID             string   `store:"jobId"`
+	VideoUUID         string   `store:"videoUuid"`
+	PartID            string   `store:"partId"`
+	SourceObjectKey   string   `store:"sourceObjectKey"`
+	RequestedBy       string   `store:"requestedBy"`
+	Codecs            []string `store:"codecs"`
+	MaxHeight         int      `store:"maxHeight"`
+	PreserveHDR       bool     `store:"preserveHdr"`
+	NormalizeLoudness bool     `store:"normalizeLoudness"`
+	EmitAudioOnly     bool     `store:"emitAudioOnly"`
+	Status            string   `store:"status"`
+	ProgressPct       int      `store:"progressPct"`
+	Stage             string   `store:"stage"`
+	ErrorCode         string   `store:"errorCode,omitempty"`
+	CreatedAt         int64    `store:"createdAt"`
+	UpdatedAt         int64    `store:"updatedAt"`
+	CompletedAt       *int64   `store:"completedAt,omitempty"`
 }
 
 type audioTrackDoc struct {
-	Index    int    `bson:"index"`
-	Language string `bson:"language"`
-	Title    string `bson:"title"`
-	Codec    string `bson:"codec"`
-	Channels int    `bson:"channels"`
+	Index    int    `store:"index"`
+	Language string `store:"language"`
+	Title    string `store:"title"`
+	Codec    string `store:"codec"`
+	Channels int    `store:"channels"`
 }
 
 type renditionDoc struct {
-	Name      string `bson:"name"`
-	Codec     string `bson:"codec"`
-	Width     int    `bson:"width"`
-	Height    int    `bson:"height"`
-	MaxFPS    int    `bson:"maxFps"`
-	VideoKbps int    `bson:"videoKbps"`
-	AudioKbps int    `bson:"audioKbps"`
-	HDR       bool   `bson:"hdr"`
+	Name      string `store:"name"`
+	Codec     string `store:"codec"`
+	Width     int    `store:"width"`
+	Height    int    `store:"height"`
+	MaxFPS    int    `store:"maxFps"`
+	VideoKbps int    `store:"videoKbps"`
+	AudioKbps int    `store:"audioKbps"`
+	HDR       bool   `store:"hdr"`
 }
 
 type candidateCoverDoc struct {
-	Index    int    `bson:"index"`
-	AssetKey string `bson:"assetKey"`
-	BlurHash string `bson:"blurhash"`
-	Width    int    `bson:"width"`
-	Height   int    `bson:"height"`
+	Index    int    `store:"index"`
+	AssetKey string `store:"assetKey"`
+	BlurHash string `store:"blurhash"`
+	Width    int    `store:"width"`
+	Height   int    `store:"height"`
 }
 
 type spritesDoc struct {
-	WebVTTKey   string   `bson:"webvttKey"`
-	SpriteKeys  []string `bson:"spriteKeys"`
-	ThumbWidth  int      `bson:"thumbWidth"`
-	ThumbHeight int      `bson:"thumbHeight"`
-	IntervalSec float64  `bson:"intervalSec"`
-	CueCount    int      `bson:"cueCount"`
+	WebVTTKey   string   `store:"webvttKey"`
+	SpriteKeys  []string `store:"spriteKeys"`
+	ThumbWidth  int      `store:"thumbWidth"`
+	ThumbHeight int      `store:"thumbHeight"`
+	IntervalSec float64  `store:"intervalSec"`
+	CueCount    int      `store:"cueCount"`
 }
 
 type videoRenditionsDoc struct {
-	VideoUUID          string              `bson:"videoUuid"`
-	PartID             string              `bson:"partId"`
-	HLSMasterKey       string              `bson:"hlsMasterKey,omitempty"`
-	DASHManifestKey    string              `bson:"dashManifestKey,omitempty"`
-	AudioOnlyHLSKey    string              `bson:"audioOnlyHlsKey,omitempty"`
-	HDRPreserved       bool                `bson:"hdrPreserved"`
-	LoudnessNormalized bool                `bson:"loudnessNormalized"`
-	AudioTracks        []audioTrackDoc     `bson:"audioTracks"`
-	Renditions         []renditionDoc      `bson:"renditions"`
-	CandidateCovers    []candidateCoverDoc `bson:"candidateCovers"`
-	Sprites            spritesDoc          `bson:"sprites"`
-	DurationSeconds    float64             `bson:"durationSeconds"`
-	UpdatedAt          int64               `bson:"updatedAt"`
+	VideoUUID          string              `store:"videoUuid"`
+	PartID             string              `store:"partId"`
+	HLSMasterKey       string              `store:"hlsMasterKey,omitempty"`
+	DASHManifestKey    string              `store:"dashManifestKey,omitempty"`
+	AudioOnlyHLSKey    string              `store:"audioOnlyHlsKey,omitempty"`
+	HDRPreserved       bool                `store:"hdrPreserved"`
+	LoudnessNormalized bool                `store:"loudnessNormalized"`
+	AudioTracks        []audioTrackDoc     `store:"audioTracks"`
+	Renditions         []renditionDoc      `store:"renditions"`
+	CandidateCovers    []candidateCoverDoc `store:"candidateCovers"`
+	Sprites            spritesDoc          `store:"sprites"`
+	DurationSeconds    float64             `store:"durationSeconds"`
+	UpdatedAt          int64               `store:"updatedAt"`
 }
 
 func toJobAPI(d jobDoc) api.TranscodeJob {
@@ -187,7 +180,7 @@ func toRenditionsAPI(d videoRenditionsDoc) api.VideoRenditions {
 }
 
 func (s *Store) CreateJob(ctx context.Context, job api.TranscodeJob) error {
-	db, err := s.db()
+	st, err := s.requireStore()
 	if err != nil {
 		return err
 	}
@@ -195,7 +188,7 @@ func (s *Store) CreateJob(ctx context.Context, job api.TranscodeJob) error {
 	if codecs == nil {
 		codecs = []string{"h264"}
 	}
-	_, err = db.Collection(collectionJobs).InsertOne(ctx, jobDoc{
+	return st.Collection(collectionJobs).InsertOne(ctx, jobDoc{
 		JobID:             job.JobID,
 		VideoUUID:         job.VideoUUID,
 		PartID:            job.PartID,
@@ -214,17 +207,21 @@ func (s *Store) CreateJob(ctx context.Context, job api.TranscodeJob) error {
 		UpdatedAt:         job.UpdatedAt,
 		CompletedAt:       job.CompletedAt,
 	})
-	return err
 }
 
 func (s *Store) FindJobByID(ctx context.Context, jobID string) (api.TranscodeJob, bool, error) {
-	db, err := s.db()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.TranscodeJob{}, false, err
 	}
 	var doc jobDoc
-	err = db.Collection(collectionJobs).FindOne(ctx, bson.M{"jobId": jobID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = st.Collection(collectionJobs).FindOne(
+		ctx,
+		datastore.Eq("jobId", jobID),
+		datastore.FindOneOptions{},
+		&doc,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.TranscodeJob{}, false, nil
 	}
 	if err != nil {
@@ -234,16 +231,16 @@ func (s *Store) FindJobByID(ctx context.Context, jobID string) (api.TranscodeJob
 }
 
 func (s *Store) ListJobsByVideo(ctx context.Context, videoUUID, partID string, page, pageSize int) ([]api.TranscodeJob, int64, error) {
-	db, err := s.db()
+	st, err := s.requireStore()
 	if err != nil {
 		return nil, 0, err
 	}
-	filter := bson.M{"videoUuid": videoUUID}
+	filter := datastore.Eq("videoUuid", videoUUID)
 	if partID != "" {
-		filter["partId"] = partID
+		filter = datastore.And(filter, datastore.Eq("partId", partID))
 	}
-	col := db.Collection(collectionJobs)
-	total, err := col.CountDocuments(ctx, filter)
+	col := st.Collection(collectionJobs)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -251,18 +248,17 @@ func (s *Store) ListJobsByVideo(ctx context.Context, videoUUID, partID string, p
 		return []api.TranscodeJob{}, 0, nil
 	}
 	skip := int64((page - 1) * pageSize)
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "jobId", Value: -1}}).
-		SetSkip(skip).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		_ = cur.Close(ctx) // Cursor already drained or errored; close failure does not change decoded jobs.
-	}()
 	var docs []jobDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(
+		ctx,
+		filter,
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("jobId")},
+			Skip:  skip,
+			Limit: int64(pageSize),
+		},
+		&docs,
+	); err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.TranscodeJob, 0, len(docs))
@@ -273,29 +269,32 @@ func (s *Store) ListJobsByVideo(ctx context.Context, videoUUID, partID string, p
 }
 
 func (s *Store) MarkProcessing(ctx context.Context, jobID, stage string, nowMillis int64) (bool, error) {
-	db, err := s.db()
+	st, err := s.requireStore()
 	if err != nil {
 		return false, err
 	}
-	res, err := db.Collection(collectionJobs).UpdateOne(
+	res, err := st.Collection(collectionJobs).UpdateOne(
 		ctx,
-		bson.M{"jobId": jobID, "status": bson.M{"$in": bson.A{api.StatusQueued, api.StatusProcessing, api.StatusFailed}}},
-		bson.M{"$set": bson.M{
-			"status":      api.StatusProcessing,
-			"stage":       stage,
-			"progressPct": 5,
-			"errorCode":   "",
-			"updatedAt":   nowMillis,
-		}},
+		datastore.And(
+			datastore.Eq("jobId", jobID),
+			datastore.In("status", []string{api.StatusQueued, api.StatusProcessing, api.StatusFailed}),
+		),
+		datastore.NewMutation().
+			Set("status", api.StatusProcessing).
+			Set("stage", stage).
+			Set("progressPct", 5).
+			Set("errorCode", "").
+			Set("updatedAt", nowMillis),
+		false,
 	)
 	if err != nil {
 		return false, err
 	}
-	return res.MatchedCount > 0, nil
+	return res.Matched > 0, nil
 }
 
 func (s *Store) UpdateProgress(ctx context.Context, jobID string, progressPct int, stage string, nowMillis int64) error {
-	db, err := s.db()
+	st, err := s.requireStore()
 	if err != nil {
 		return err
 	}
@@ -305,57 +304,60 @@ func (s *Store) UpdateProgress(ctx context.Context, jobID string, progressPct in
 	if progressPct > 100 {
 		progressPct = 100
 	}
-	_, err = db.Collection(collectionJobs).UpdateOne(
+	_, err = st.Collection(collectionJobs).UpdateOne(
 		ctx,
-		bson.M{"jobId": jobID, "status": api.StatusProcessing},
-		bson.M{"$set": bson.M{
-			"progressPct": progressPct,
-			"stage":       stage,
-			"updatedAt":   nowMillis,
-		}},
+		datastore.And(
+			datastore.Eq("jobId", jobID),
+			datastore.Eq("status", api.StatusProcessing),
+		),
+		datastore.NewMutation().
+			Set("progressPct", progressPct).
+			Set("stage", stage).
+			Set("updatedAt", nowMillis),
+		false,
 	)
 	return err
 }
 
 func (s *Store) MarkReady(ctx context.Context, jobID string, nowMillis int64) error {
-	db, err := s.db()
+	st, err := s.requireStore()
 	if err != nil {
 		return err
 	}
-	_, err = db.Collection(collectionJobs).UpdateOne(
+	_, err = st.Collection(collectionJobs).UpdateOne(
 		ctx,
-		bson.M{"jobId": jobID},
-		bson.M{"$set": bson.M{
-			"status":      api.StatusReady,
-			"progressPct": 100,
-			"stage":       "ready",
-			"errorCode":   "",
-			"updatedAt":   nowMillis,
-			"completedAt": nowMillis,
-		}},
+		datastore.Eq("jobId", jobID),
+		datastore.NewMutation().
+			Set("status", api.StatusReady).
+			Set("progressPct", 100).
+			Set("stage", "ready").
+			Set("errorCode", "").
+			Set("updatedAt", nowMillis).
+			Set("completedAt", nowMillis),
+		false,
 	)
 	return err
 }
 
 func (s *Store) MarkFailed(ctx context.Context, jobID, errorCode string, nowMillis int64) error {
-	db, err := s.db()
+	st, err := s.requireStore()
 	if err != nil {
 		return err
 	}
-	_, err = db.Collection(collectionJobs).UpdateOne(
+	_, err = st.Collection(collectionJobs).UpdateOne(
 		ctx,
-		bson.M{"jobId": jobID},
-		bson.M{"$set": bson.M{
-			"status":    api.StatusFailed,
-			"errorCode": errorCode,
-			"updatedAt": nowMillis,
-		}},
+		datastore.Eq("jobId", jobID),
+		datastore.NewMutation().
+			Set("status", api.StatusFailed).
+			Set("errorCode", errorCode).
+			Set("updatedAt", nowMillis),
+		false,
 	)
 	return err
 }
 
 func (s *Store) UpsertRenditions(ctx context.Context, doc api.VideoRenditions) error {
-	db, err := s.db()
+	st, err := s.requireStore()
 	if err != nil {
 		return err
 	}
@@ -418,23 +420,34 @@ func (s *Store) UpsertRenditions(ctx context.Context, doc api.VideoRenditions) e
 		DurationSeconds: doc.DurationSeconds,
 		UpdatedAt:       doc.UpdatedAt,
 	}
-	col := db.Collection(collectionRenditions)
-	match := bson.M{"videoUuid": doc.VideoUUID, "partId": doc.PartID}
-	_, err = col.ReplaceOne(ctx, match, record, options.Replace().SetUpsert(true))
-	if mongo.IsDuplicateKeyError(err) {
-		_, err = col.ReplaceOne(ctx, match, record)
+	col := st.Collection(collectionRenditions)
+	match := datastore.And(
+		datastore.Eq("videoUuid", doc.VideoUUID),
+		datastore.Eq("partId", doc.PartID),
+	)
+	_, err = col.ReplaceOne(ctx, match, record, true)
+	if errors.Is(err, datastore.ErrDuplicateKey) {
+		_, err = col.ReplaceOne(ctx, match, record, false)
 	}
 	return err
 }
 
 func (s *Store) GetRenditions(ctx context.Context, videoUUID, partID string) (api.VideoRenditions, bool, error) {
-	db, err := s.db()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.VideoRenditions{}, false, err
 	}
 	var doc videoRenditionsDoc
-	err = db.Collection(collectionRenditions).FindOne(ctx, bson.M{"videoUuid": videoUUID, "partId": partID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = st.Collection(collectionRenditions).FindOne(
+		ctx,
+		datastore.And(
+			datastore.Eq("videoUuid", videoUUID),
+			datastore.Eq("partId", partID),
+		),
+		datastore.FindOneOptions{},
+		&doc,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.VideoRenditions{}, false, nil
 	}
 	if err != nil {
@@ -444,19 +457,17 @@ func (s *Store) GetRenditions(ctx context.Context, videoUUID, partID string) (ap
 }
 
 func (s *Store) ListRenditionsByVideo(ctx context.Context, videoUUID string) ([]api.VideoRenditions, error) {
-	db, err := s.db()
+	st, err := s.requireStore()
 	if err != nil {
 		return nil, err
 	}
-	cur, err := db.Collection(collectionRenditions).Find(ctx, bson.M{"videoUuid": videoUUID}, options.Find().SetSort(bson.D{{Key: "partId", Value: 1}}))
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		_ = cur.Close(ctx) // Cursor drained or failed; close error does not alter decoded renditions.
-	}()
 	var docs []videoRenditionsDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := st.Collection(collectionRenditions).Find(
+		ctx,
+		datastore.Eq("videoUuid", videoUUID),
+		datastore.FindOptions{Sort: []datastore.SortField{datastore.Asc("partId")}},
+		&docs,
+	); err != nil {
 		return nil, err
 	}
 	out := make([]api.VideoRenditions, 0, len(docs))

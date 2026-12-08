@@ -7,42 +7,39 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/operations/api"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 type healthSampleDoc struct {
-	ID            string    `bson:"id"`
-	Component     string    `bson:"component"`
-	Status        string    `bson:"status"`
-	LatencyMs     int64     `bson:"latencyMs"`
-	ProbeCode     string    `bson:"probeCode"`
-	SampledAt     int64     `bson:"sampledAt"`
-	SampledAtTime time.Time `bson:"sampledAtTime"`
+	ID            string    `store:"id"`
+	Component     string    `store:"component"`
+	Status        string    `store:"status"`
+	LatencyMs     int64     `store:"latencyMs"`
+	ProbeCode     string    `store:"probeCode"`
+	SampledAt     int64     `store:"sampledAt"`
+	SampledAtTime time.Time `store:"sampledAtTime"`
 }
 
 type incidentUpdateDoc struct {
-	ID        string `bson:"id"`
-	Status    string `bson:"status"`
-	Message   string `bson:"message"`
-	CreatedAt int64  `bson:"createdAt"`
-	Author    string `bson:"author"`
+	ID        string `store:"id"`
+	Status    string `store:"status"`
+	Message   string `store:"message"`
+	CreatedAt int64  `store:"createdAt"`
+	Author    string `store:"author"`
 }
 
 type statusIncidentDoc struct {
-	ID                 string              `bson:"id"`
-	Title              string              `bson:"title"`
-	Severity           string              `bson:"severity"`
-	Status             string              `bson:"status"`
-	AffectedComponents []string            `bson:"affectedComponents"`
-	Updates            []incidentUpdateDoc `bson:"updates"`
-	StartedAt          int64               `bson:"startedAt"`
-	ResolvedAt         int64               `bson:"resolvedAt"`
-	CreatedAt          int64               `bson:"createdAt"`
-	UpdatedAt          int64               `bson:"updatedAt"`
+	ID                 string              `store:"id"`
+	Title              string              `store:"title"`
+	Severity           string              `store:"severity"`
+	Status             string              `store:"status"`
+	AffectedComponents []string            `store:"affectedComponents"`
+	Updates            []incidentUpdateDoc `store:"updates"`
+	StartedAt          int64               `store:"startedAt"`
+	ResolvedAt         int64               `store:"resolvedAt"`
+	CreatedAt          int64               `store:"createdAt"`
+	UpdatedAt          int64               `store:"updatedAt"`
 }
 
 func toHealthSampleModel(d healthSampleDoc) api.HealthSample {
@@ -104,14 +101,13 @@ func normalizeAffectedComponents(comps []string) ([]string, bool) {
 	return out, len(out) > 0
 }
 
-// PingDatabase measures a live primary database ping round-trip in milliseconds.
+// PingDatabase measures a live datastore ping round-trip in milliseconds.
 func (s *OperationsStore) PingDatabase(ctx context.Context) (int64, error) {
-	db, err := s.database()
-	if err != nil {
-		return 0, err
+	if s == nil || s.Store == nil {
+		return 0, api.ErrStorageUnavailable
 	}
 	start := time.Now()
-	pingErr := db.Client().Ping(ctx, readpref.Primary())
+	pingErr := s.Store.Ping(ctx)
 	latencyMs := time.Since(start).Milliseconds()
 	return latencyMs, pingErr
 }
@@ -120,7 +116,7 @@ func (s *OperationsStore) RecordHealthSamples(ctx context.Context, samples []api
 	if len(samples) == 0 {
 		return nil
 	}
-	col, err := s.colPrimary(colStatusHealthSamples)
+	col, err := s.col(colStatusHealthSamples)
 	if err != nil {
 		return err
 	}
@@ -145,20 +141,22 @@ func (s *OperationsStore) RecordHealthSamples(ctx context.Context, samples []api
 			SampledAtTime: time.UnixMilli(now).UTC(),
 		})
 	}
-	_, err = col.InsertMany(ctx, docs)
-	return err
+	return col.InsertMany(ctx, docs, true)
 }
 
 func (s *OperationsStore) LatestSampleTimestamp(ctx context.Context, component string) (int64, error) {
-	col, err := s.colRead(colStatusHealthSamples)
+	col, err := s.col(colStatusHealthSamples)
 	if err != nil {
 		return 0, err
 	}
 	var doc healthSampleDoc
-	err = col.FindOne(ctx, bson.M{"component": strings.TrimSpace(component)}, options.FindOne().SetSort(bson.D{
-		{Key: "sampledAt", Value: -1},
-	})).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = col.FindOne(
+		ctx,
+		datastore.Eq("component", strings.TrimSpace(component)),
+		datastore.FindOneOptions{Sort: []datastore.SortField{datastore.Desc("sampledAt")}},
+		&doc,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return 0, nil
 	}
 	if err != nil {
@@ -168,23 +166,23 @@ func (s *OperationsStore) LatestSampleTimestamp(ctx context.Context, component s
 }
 
 func (s *OperationsStore) ListHealthSamplesSince(ctx context.Context, sinceMs int64) ([]api.HealthSample, error) {
-	col, err := s.colRead(colStatusHealthSamples)
+	col, err := s.col(colStatusHealthSamples)
 	if err != nil {
 		return nil, err
 	}
-	cur, err := col.Find(ctx, bson.M{"sampledAt": bson.M{"$gte": sinceMs}}, options.Find().SetSort(bson.D{
-		{Key: "sampledAt", Value: -1},
-		{Key: "id", Value: -1},
-	}))
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		_ = cur.Close(ctx) // Cursor decoding finished; releasing server cursor preserves health samples slice.
-	}()
-
 	var docs []healthSampleDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	err = col.Find(
+		ctx,
+		datastore.Gte("sampledAt", sinceMs),
+		datastore.FindOptions{
+			Sort: []datastore.SortField{
+				datastore.Desc("sampledAt"),
+				datastore.Desc("id"),
+			},
+		},
+		&docs,
+	)
+	if err != nil {
 		return nil, err
 	}
 	out := make([]api.HealthSample, 0, len(docs))
@@ -195,38 +193,32 @@ func (s *OperationsStore) ListHealthSamplesSince(ctx context.Context, sinceMs in
 }
 
 func (s *OperationsStore) ListIncidents(ctx context.Context, q api.ListIncidentsQuery) ([]api.StatusIncident, int64, error) {
-	col, err := s.colRead(colStatusIncidents)
+	col, err := s.col(colStatusIncidents)
 	if err != nil {
 		return nil, 0, err
 	}
-	filter := bson.M{}
+	filter := datastore.All()
 	if q.ActiveOnly {
-		filter["status"] = bson.M{"$ne": api.IncidentStatusResolved}
+		filter = datastore.Ne("status", api.IncidentStatusResolved)
 	} else if st := strings.TrimSpace(q.Status); st != "" {
-		filter["status"] = st
+		filter = datastore.Eq("status", st)
 	}
 
-	total, err := col.CountDocuments(ctx, filter)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
 	page, pageSize := normalizePagination(q.Page, q.PageSize)
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{
-			{Key: "startedAt", Value: -1},
-			{Key: "id", Value: -1},
-		}).
-		SetSkip(int64((page-1)*pageSize)).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		_ = cur.Close(ctx) // Cursor decoding finished; releasing server cursor preserves incidents slice.
-	}()
-
 	var docs []statusIncidentDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	err = col.Find(ctx, filter, datastore.FindOptions{
+		Sort: []datastore.SortField{
+			datastore.Desc("startedAt"),
+			datastore.Desc("id"),
+		},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs)
+	if err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.StatusIncident, 0, len(docs))
@@ -293,11 +285,11 @@ func (s *OperationsStore) CreateIncident(ctx context.Context, in api.CreateIncid
 		CreatedAt:          now,
 		UpdatedAt:          now,
 	}
-	col, err := s.colPrimary(colStatusIncidents)
+	col, err := s.col(colStatusIncidents)
 	if err != nil {
 		return api.StatusIncident{}, err
 	}
-	if _, err := col.InsertOne(ctx, doc); err != nil {
+	if err := col.InsertOne(ctx, doc); err != nil {
 		return api.StatusIncident{}, err
 	}
 	return toStatusIncidentModel(doc), nil
@@ -314,13 +306,13 @@ func (s *OperationsStore) AddIncidentUpdate(ctx context.Context, in api.AddIncid
 		return api.StatusIncident{}, api.ErrInvalidInput
 	}
 	now := s.nowMilli(in.Now)
-	col, err := s.colPrimary(colStatusIncidents)
+	col, err := s.col(colStatusIncidents)
 	if err != nil {
 		return api.StatusIncident{}, err
 	}
 	var existing statusIncidentDoc
-	if err := col.FindOne(ctx, bson.M{"id": incidentID}).Decode(&existing); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := col.FindOne(ctx, datastore.Eq("id", incidentID), datastore.FindOneOptions{}, &existing); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.StatusIncident{}, api.ErrIncidentNotFound
 		}
 		return api.StatusIncident{}, err
@@ -346,14 +338,16 @@ func (s *OperationsStore) AddIncidentUpdate(ctx context.Context, in api.AddIncid
 		resolvedAt = 0
 	}
 
-	_, err = col.UpdateOne(ctx, bson.M{"id": incidentID}, bson.M{
-		"$push": bson.M{"updates": up},
-		"$set": bson.M{
-			"status":     status,
-			"resolvedAt": resolvedAt,
-			"updatedAt":  now,
-		},
-	})
+	_, err = col.UpdateOne(
+		ctx,
+		datastore.Eq("id", incidentID),
+		datastore.NewMutation().
+			Push("updates", up).
+			Set("status", status).
+			Set("resolvedAt", resolvedAt).
+			Set("updatedAt", now),
+		false,
+	)
 	if err != nil {
 		return api.StatusIncident{}, err
 	}
@@ -369,13 +363,13 @@ func (s *OperationsStore) UpdateIncident(ctx context.Context, incidentID string,
 	if incidentID == "" {
 		return api.StatusIncident{}, api.ErrIncidentNotFound
 	}
-	col, err := s.colPrimary(colStatusIncidents)
+	col, err := s.col(colStatusIncidents)
 	if err != nil {
 		return api.StatusIncident{}, err
 	}
 	var existing statusIncidentDoc
-	if err := col.FindOne(ctx, bson.M{"id": incidentID}).Decode(&existing); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := col.FindOne(ctx, datastore.Eq("id", incidentID), datastore.FindOneOptions{}, &existing); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.StatusIncident{}, api.ErrIncidentNotFound
 		}
 		return api.StatusIncident{}, err
@@ -420,16 +414,18 @@ func (s *OperationsStore) UpdateIncident(ctx context.Context, incidentID string,
 		merged.ResolvedAt = 0
 	}
 
-	_, err = col.UpdateOne(ctx, bson.M{"id": incidentID}, bson.M{
-		"$set": bson.M{
-			"title":              merged.Title,
-			"severity":           merged.Severity,
-			"status":             merged.Status,
-			"affectedComponents": merged.AffectedComponents,
-			"resolvedAt":         merged.ResolvedAt,
-			"updatedAt":          merged.UpdatedAt,
-		},
-	})
+	_, err = col.UpdateOne(
+		ctx,
+		datastore.Eq("id", incidentID),
+		datastore.NewMutation().
+			Set("title", merged.Title).
+			Set("severity", merged.Severity).
+			Set("status", merged.Status).
+			Set("affectedComponents", merged.AffectedComponents).
+			Set("resolvedAt", merged.ResolvedAt).
+			Set("updatedAt", merged.UpdatedAt),
+		false,
+	)
 	if err != nil {
 		return api.StatusIncident{}, err
 	}

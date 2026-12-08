@@ -1,87 +1,136 @@
 package store
 
-import (
-	"context"
+import "github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-)
-
-type Indexes interface {
-	EnsureUniqueFields(context.Context, *mongo.Collection, ...string) error
-}
-
-func EnsureIndex(indexes Indexes) func(context.Context, *mongo.Database) error {
-	return func(ctx context.Context, db *mongo.Database) error {
-		folders := db.Collection(collectionFavorites)
-		if err := indexes.EnsureUniqueFields(ctx, folders, "favoritesId"); err != nil {
-			return err
-		}
-		if comp, ok := indexes.(interface {
-			EnsureIndexes(context.Context, *mongo.Collection, bool, ...[]string) error
-		}); ok {
-			items := db.Collection(collectionFavoriteItems)
-			if err := comp.EnsureIndexes(ctx, items, true, []string{"favoriteId", "videoUuid"}); err != nil {
-				return err
-			}
-			if err := comp.EnsureIndexes(ctx, items, false, []string{"favoriteId", "addedAt", "videoUuid"}); err != nil {
-				return err
-			}
-			if err := comp.EnsureIndexes(ctx, items, false, []string{"favoriteId", "sortWeight", "addedAt"}); err != nil {
-				return err
-			}
-			subs := db.Collection(collectionFavoriteSubs)
-			if err := comp.EnsureIndexes(ctx, subs, true, []string{"favoriteId", "subscriberAccountId"}); err != nil {
-				return err
-			}
-			collabs := db.Collection(collectionFavoriteCollabs)
-			if err := comp.EnsureIndexes(ctx, collabs, true, []string{"favoriteId", "collaboratorAccountId"}); err != nil {
-				return err
-			}
-		}
-		if readIndexes, ok := indexes.(interface {
-			EnsureReadIndex(context.Context, *mongo.Collection, ...string) error
-		}); ok {
-			if err := readIndexes.EnsureReadIndex(ctx, folders, "creator"); err != nil {
-				return err
-			}
-			if err := readIndexes.EnsureReadIndex(ctx, folders, "ownerAccountId", "createdAt"); err != nil {
-				return err
-			}
-			if err := readIndexes.EnsureReadIndex(ctx, folders, "ownerAccountId", "updatedAt", "favoritesId"); err != nil {
-				return err
-			}
-		}
-		if db == nil {
-			return nil
-		}
-		// Partial unique index on polymorphic (favoriteId, targetType, targetRef) avoids colliding with legacy docs lacking targetType.
-		if _, err := db.Collection(collectionFavoriteItems).Indexes().CreateOne(ctx, mongo.IndexModel{
-			Keys: bson.D{
-				{Key: "favoriteId", Value: 1},
-				{Key: "targetType", Value: 1},
-				{Key: "targetRef", Value: 1},
+func favoritesCollections() []datastore.CollectionSpec {
+	return []datastore.CollectionSpec{
+		{
+			Name:       collectionFavorites,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{
+					Name:   "favorites_id_unique",
+					Keys:   []datastore.IndexKey{datastore.AscKey("favoritesId")},
+					Unique: true,
+				},
+				{
+					Name: "favorites_creator",
+					Keys: []datastore.IndexKey{datastore.AscKey("creator")},
+				},
+				{
+					Name: "favorites_owner_created",
+					Keys: []datastore.IndexKey{
+						datastore.AscKey("ownerAccountId"),
+						datastore.AscKey("createdAt"),
+					},
+				},
+				{
+					Name: "favorites_owner_updated_id",
+					Keys: []datastore.IndexKey{
+						datastore.AscKey("ownerAccountId"),
+						datastore.AscKey("updatedAt"),
+						datastore.AscKey("favoritesId"),
+					},
+				},
 			},
-			Options: options.Index().
-				SetUnique(true).
-				SetPartialFilterExpression(bson.M{"targetType": bson.M{"$exists": true, "$gt": ""}}),
-		}); err != nil {
-			return err
-		}
-		if _, err := db.Collection(collectionFavoriteSubs).Indexes().CreateOne(ctx, mongo.IndexModel{
-			Keys: bson.D{{Key: "subscriberAccountId", Value: 1}, {Key: "createdAt", Value: -1}},
-		}); err != nil {
-			return err
-		}
-		if _, err := db.Collection(collectionFavoriteCollabs).Indexes().CreateOne(ctx, mongo.IndexModel{
-			Keys: bson.D{{Key: "collaboratorAccountId", Value: 1}, {Key: "createdAt", Value: -1}},
-		}); err != nil {
-			return err
-		}
-		_, err := db.Collection(collectionFavoriteCollabLogs).Indexes().CreateOne(ctx, mongo.IndexModel{
-			Keys: bson.D{{Key: "favoriteId", Value: 1}, {Key: "createdAt", Value: -1}},
-		})
-		return err
+		},
+		{
+			Name:       collectionFavoriteItems,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{
+					Name: "favorite_items_unique",
+					Keys: []datastore.IndexKey{
+						datastore.AscKey("favoriteId"),
+						datastore.AscKey("videoUuid"),
+					},
+					Unique: true,
+				},
+				{
+					Name: "favorite_items_added_list",
+					Keys: []datastore.IndexKey{
+						datastore.AscKey("favoriteId"),
+						datastore.AscKey("addedAt"),
+						datastore.AscKey("videoUuid"),
+					},
+				},
+				{
+					Name: "favorite_items_weight_list",
+					Keys: []datastore.IndexKey{
+						datastore.AscKey("favoriteId"),
+						datastore.AscKey("sortWeight"),
+						datastore.AscKey("addedAt"),
+					},
+				},
+				{
+					Name: "favorite_items_polymorphic_unique",
+					Keys: []datastore.IndexKey{
+						datastore.AscKey("favoriteId"),
+						datastore.AscKey("targetType"),
+						datastore.AscKey("targetRef"),
+					},
+					Unique: true,
+					PartialFilter: datastore.And(
+						datastore.Exists("targetType", true),
+						datastore.Gt("targetType", ""),
+					),
+				},
+			},
+		},
+		{
+			Name:       collectionFavoriteSubs,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{
+					Name: "favorite_subs_unique",
+					Keys: []datastore.IndexKey{
+						datastore.AscKey("favoriteId"),
+						datastore.AscKey("subscriberAccountId"),
+					},
+					Unique: true,
+				},
+				{
+					Name: "favorite_subs_list",
+					Keys: []datastore.IndexKey{
+						datastore.AscKey("subscriberAccountId"),
+						datastore.DescKey("createdAt"),
+					},
+				},
+			},
+		},
+		{
+			Name:       collectionFavoriteCollabs,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{
+					Name: "favorite_collabs_unique",
+					Keys: []datastore.IndexKey{
+						datastore.AscKey("favoriteId"),
+						datastore.AscKey("collaboratorAccountId"),
+					},
+					Unique: true,
+				},
+				{
+					Name: "favorite_collabs_member",
+					Keys: []datastore.IndexKey{
+						datastore.AscKey("collaboratorAccountId"),
+						datastore.DescKey("createdAt"),
+					},
+				},
+			},
+		},
+		{
+			Name:       collectionFavoriteCollabLogs,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{
+					Name: "favorite_collab_logs_recent",
+					Keys: []datastore.IndexKey{
+						datastore.AscKey("favoriteId"),
+						datastore.DescKey("createdAt"),
+					},
+				},
+			},
+		},
 	}
 }

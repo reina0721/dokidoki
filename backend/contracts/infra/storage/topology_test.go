@@ -115,3 +115,48 @@ func TestTopologyRejectsEmbeddedConfigStoreInStatelessClusterMode(t *testing.T) 
 		t.Fatalf("expected ErrClusterLocalStore in stateless_ha mode, got %v", err)
 	}
 }
+
+func TestTopologyRejectsAnyLocalStoreInStatelessClusterMode(t *testing.T) {
+	base := storage.Topology{
+		ClusterMode: storage.ClusterStatelessHA,
+		Stores: map[string]storage.Endpoint{
+			"ctrl_pg": {
+				ID:       "ctrl_pg",
+				Driver:   "postgresql",
+				Kind:     storage.KindRelational,
+				Locality: storage.LocalityNetworkShared,
+				URI:      "postgres://pg:5432/ctrl",
+			},
+			"local_disk": {
+				ID:       "local_disk",
+				Driver:   "local",
+				Kind:     storage.KindBlob,
+				Locality: storage.LocalityEmbeddedLocal,
+				Path:     "./data/blobs",
+			},
+			"local_sqlite": {
+				ID:       "local_sqlite",
+				Driver:   "sqlite",
+				Kind:     storage.KindRelational,
+				Locality: storage.LocalityEmbeddedLocal,
+				Path:     "./data/data.db",
+			},
+		},
+		Bindings: storage.Bindings{
+			Config: "ctrl_pg",
+			Blob:   "local_disk",
+		},
+	}
+	if err := base.Validate(); !errors.Is(err, storage.ErrClusterLocalStore) {
+		t.Fatalf("expected ErrClusterLocalStore for local blob in stateless_ha, got %v", err)
+	}
+	extBound := base.Clone()
+	extBound.Bindings.Blob = ""
+	extBound.Bindings.Extensions = map[string]string{"domains.accounts": "local_sqlite"}
+	if err := extBound.Validate(); !errors.Is(err, storage.ErrClusterLocalStore) {
+		t.Fatalf("expected ErrClusterLocalStore for extension local sqlite in stateless_ha, got %v", err)
+	}
+	if !storage.IsDataStoreKind(storage.KindRelational) || !storage.IsDataStoreKind(storage.KindDocument) || storage.IsDataStoreKind(storage.KindBlob) {
+		t.Fatalf("unexpected IsDataStoreKind classification")
+	}
+}

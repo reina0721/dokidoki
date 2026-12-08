@@ -4,15 +4,14 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/action"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/testdata/verificationtest"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 type deliveryFunc func(context.Context, string, string, string) error
@@ -28,17 +27,31 @@ func TestCancelledDeliveryRestoresOnlyItsOwnGeneration(t *testing.T) {
 			name = "another generation wins"
 		}
 		t.Run(name, func(t *testing.T) {
-			fixture, db := verificationtest.New(t, mongoadapters.ForDatabase)
+			fixture, ds := verificationtest.New(t)
 			now := time.Date(2026, 6, 17, 12, 0, 0, 0, time.Local)
 			fixture.Now = func() time.Time { return now }
 			input := action.Input{Email: "rollback@example.test", Purpose: "registration"}
-			col := db.Collection("general-email-verification-codes")
-			old, err := col.InsertOne(t.Context(), bson.D{{Key: "emailLowerCase", Value: input.Email}, {Key: "email", Value: input.Email}, {Key: "exclusive", Value: input.Purpose}, {Key: "used", Value: false}, {Key: "verificationCode", Value: "001111"}, {Key: "verificationCreatedDate", Value: now.Add(-time.Minute).UnixMilli()}, {Key: "totalCreateTimesToday", Value: 1}, {Key: "legacyMarker", Value: "preserved"}})
-			if err != nil {
+			col := ds.Collection("general-email-verification-codes")
+			docID := datastore.NewID()
+			if err := col.InsertOne(t.Context(), datastore.Document{
+				"_id":                     docID,
+				"emailLowerCase":          input.Email,
+				"email":                   input.Email,
+				"exclusive":               input.Purpose,
+				"used":                    false,
+				"verificationCode":        "001111",
+				"verificationCreatedDate": now.Add(-time.Minute).UnixMilli(),
+				"totalCreateTimesToday":   int64(1),
+				"legacyMarker":            "preserved",
+			}); err != nil {
 				t.Fatal(err)
 			}
-			filter := bson.M{"_id": old.InsertedID}
-			previous, err := col.FindOne(t.Context(), filter).Raw()
+			filter := datastore.Eq("_id", docID)
+			var previousDoc datastore.Document
+			if err := col.FindOne(t.Context(), filter, datastore.FindOneOptions{}, &previousDoc); err != nil {
+				t.Fatal(err)
+			}
+			previousBytes, err := datastore.MarshalCanonicalJSON(previousDoc)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -49,18 +62,29 @@ func TestCancelledDeliveryRestoresOnlyItsOwnGeneration(t *testing.T) {
 				delivered++
 				// An independent read must see the reserved generation before delivery begins.
 				var reserved struct {
-					Code string `bson:"verificationCode"`
+					Code string `store:"verificationCode"`
 				}
-				match := bson.M{"_id": old.InsertedID, "verificationCreatedDate": now.UnixMilli(), "exclusive": input.Purpose, "totalCreateTimesToday": 2, "used": false}
-				if err := col.FindOne(t.Context(), match).Decode(&reserved); err != nil {
+				match := datastore.And(
+					datastore.Eq("_id", docID),
+					datastore.Eq("verificationCreatedDate", now.UnixMilli()),
+					datastore.Eq("exclusive", input.Purpose),
+					datastore.Eq("totalCreateTimesToday", 2),
+					datastore.Eq("used", false),
+				)
+				if err := col.FindOne(t.Context(), match, datastore.FindOneOptions{}, &reserved); err != nil {
 					t.Fatal("current reservation was not committed before delivery", err)
 				}
 				if to != input.Email || len(reserved.Code) != 6 || !strings.Contains(html, ">"+reserved.Code+"<") {
 					t.Fatal("delivered message does not match the committed reservation")
 				}
 				if newer {
-					result, err := col.UpdateOne(t.Context(), filter, bson.M{"$set": bson.M{"verificationCode": "002222", "verificationCreatedDate": now.Add(time.Millisecond).UnixMilli()}})
-					if err != nil || result.MatchedCount != 1 {
+					result, err := col.UpdateOne(
+						t.Context(),
+						filter,
+						datastore.NewMutation().Set("verificationCode", "002222").Set("verificationCreatedDate", now.Add(time.Millisecond).UnixMilli()),
+						false,
+					)
+					if err != nil || result.Matched != 1 {
 						t.Fatal("newer reservation", err)
 					}
 				}
@@ -71,23 +95,29 @@ func TestCancelledDeliveryRestoresOnlyItsOwnGeneration(t *testing.T) {
 			if delivered != 1 || result.Applied() || result.Code != action.DeliveryFailed {
 				t.Fatal("delivery or compensation changed", delivered, result)
 			}
-			current, err := col.FindOne(t.Context(), filter).Raw()
-			if err != nil {
+			var currentDoc datastore.Document
+			if err := col.FindOne(t.Context(), filter, datastore.FindOneOptions{}, &currentDoc); err != nil {
 				t.Fatal(err)
 			}
 			if newer {
-				if current.Lookup("verificationCode").StringValue() != "002222" {
+				if currentDoc["verificationCode"] != "002222" {
 					t.Fatal("overwrote a newer reservation")
 				}
-			} else if !bytes.Equal(previous, current) {
-				t.Fatal("did not restore original BSON bytes after caller cancellation")
+			} else {
+				currentBytes, err := datastore.MarshalCanonicalJSON(currentDoc)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !bytes.Equal(previousBytes, currentBytes) {
+					t.Fatalf("did not restore original document after caller cancellation:\nwant: %s\ngot:  %s", previousBytes, currentBytes)
+				}
 			}
 		})
 	}
 }
 
 func TestBoundEmailHasSeparateFiveSendBudget(t *testing.T) {
-	s, _ := verificationtest.New(t, mongoadapters.ForDatabase)
+	s, _ := verificationtest.New(t)
 	s.Account.UUID, s.Account.Token, s.Account.Email, s.Account.Method = "verify", "session", "bound@example.test", "email"
 	input := action.Input{UUID: "verify", Token: "session", Purpose: "general"}
 	now := time.Date(2026, 6, 18, 12, 0, 0, 0, time.Local)

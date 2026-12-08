@@ -13,11 +13,11 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	searchcontract "github.com/reina0721/dokidoki/backend/contracts/infra/search"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/search/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/search/internal/config"
@@ -27,7 +27,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/search/internal/registry"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/search/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/search/internal/worker"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type Guard = httpapi.Guard
@@ -41,11 +40,11 @@ func NewSources() *Sources {
 }
 
 type SetupInputs struct {
-	Setups docconn.Preparations
+	Schemas datastore.SchemaSink
 }
 
 func RegisterSetup(in SetupInputs) error {
-	return in.Setups.AddSetup(store.Preparation())
+	return in.Schemas.AddSchema(store.Schema())
 }
 
 type SchemaInputs struct {
@@ -57,14 +56,13 @@ func RegisterSchema(in SchemaInputs) error {
 }
 
 type StoreInputs struct {
-	Database     docconn.Connection
-	Transactions transaction.Transactor
-	Clock        clock.Source
-	Random       io.Reader
-	IndexClient  searchcontract.IndexClient
-	Embedder     searchcontract.Embedder
-	Jobs         jobs.Enqueuer
-	RuntimeCfg   runtimecfg.Reader
+	Store       datastore.Store
+	Clock       clock.Source
+	Random      io.Reader
+	IndexClient searchcontract.IndexClient
+	Embedder    searchcontract.Embedder
+	Jobs        jobs.Enqueuer
+	RuntimeCfg  runtimecfg.Reader
 }
 
 type StoreOutputs struct {
@@ -74,8 +72,7 @@ type StoreOutputs struct {
 
 func BindStore(in StoreInputs) (out StoreOutputs, err error) {
 	st := &store.SearchStore{
-		DB:     in.Database,
-		Tx:     in.Transactions,
+		Store:  in.Store,
 		Clock:  in.Clock,
 		Random: in.Random,
 	}

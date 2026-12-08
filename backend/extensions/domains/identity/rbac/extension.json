@@ -13,8 +13,8 @@
       "register": "RegisterSetup",
       "contributes": [
         {
-          "to": "in.Setups",
-          "slot": "docstore.setup",
+          "to": "in.Schemas",
+          "slot": "datastore.schemas",
           "major": 1,
           "ids": [
             "rbac"
@@ -27,8 +27,8 @@
       "register": "OpenPath",
       "requires": [
         {
-          "to": "in.Database",
-          "name": "docstore.connection",
+          "to": "in.Store",
+          "name": "datastore.store",
           "range": "1.0"
         },
         {
@@ -75,13 +75,8 @@
       "register": "BindRepository",
       "requires": [
         {
-          "to": "in.Database",
-          "name": "docstore.connection",
-          "range": "1.0"
-        },
-        {
-          "to": "in.Transactions",
-          "name": "docstore.transactions",
+          "to": "in.Store",
+          "name": "datastore.store",
           "range": "1.0"
         },
         {
@@ -185,9 +180,9 @@
       ],
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Connection"
+          "to": "in.Store"
         }
       ]
     },

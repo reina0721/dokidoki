@@ -6,7 +6,7 @@
   "feed.group_not_found": "Feed group not found.",
   "feed.invalid_cursor": "Invalid feed pagination cursor.",
   "feed.invalid_input": "Invalid feed request parameters.",
-  "feed.invalid_kind": "Invalid feed kind; expected all, video, moment, article, post, repost, live, or answer.",
+  "feed.invalid_kind": "Invalid feed kind; expected all, video, moment, article, post, repost, live, answer, illustration, manga, photo, question, or entry.",
   "feed.invalid_pagination": "Invalid pagination parameters.",
   "feed.service_unavailable": "Feed service is temporarily unavailable."
 }

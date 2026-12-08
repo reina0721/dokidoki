@@ -1,0 +1,392 @@
+paths:
+  /api/v1/me/passkeys/register/begin:
+    post:
+      operationId: passkeysRegisterBegin
+      tags: [identity, passkeys]
+      summary: Issue a single-use FIDO2 WebAuthn registration challenge and creation options for the authenticated account
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        "200":
+          description: Single-use registration challenge and PublicKeyCredentialCreationOptions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PasskeyBeginCeremonyData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/me/passkeys/register/finish:
+    post:
+      operationId: passkeysRegisterFinish
+      tags: [identity, passkeys]
+      summary: Verify a WebAuthn attestation response, consume the registration challenge, and persist the passkey
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyRegisterFinishRequest'
+      responses:
+        "201":
+          description: Newly registered passkey summary without raw public key bytes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PasskeyItemData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/me/passkeys:
+    get:
+      operationId: passkeysListMine
+      tags: [identity, passkeys]
+      summary: List passkeys registered to the authenticated user without exposing raw public key bytes
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Registered passkey list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PasskeyListData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/me/passkeys/{credentialId}:
+    patch:
+      operationId: passkeysRenameMine
+      tags: [identity, passkeys]
+      summary: Rename the display label of a passkey owned by the authenticated user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: credentialId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyRenameRequest'
+      responses:
+        "200":
+          description: Updated passkey summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PasskeyItemData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: passkeysDeleteMine
+      tags: [identity, passkeys]
+      summary: Revoke and delete a passkey owned by the authenticated user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: credentialId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "204":
+          description: Passkey deleted
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/auth/passkeys/login/begin:
+    post:
+      operationId: passkeysLoginBegin
+      tags: [identity, passkeys]
+      summary: Issue a single-use FIDO2 WebAuthn login challenge for discoverable or identifier-scoped passkey authentication
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyLoginBeginRequest'
+      responses:
+        "200":
+          description: Single-use login challenge and PublicKeyCredentialRequestOptions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PasskeyBeginCeremonyData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/auth/passkeys/login/finish:
+    post:
+      operationId: passkeysLoginFinish
+      tags: [identity, passkeys]
+      summary: Verify a WebAuthn assertion response, check authenticator clone state, and issue a verified login session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyLoginFinishRequest'
+      responses:
+        "200":
+          description: Authenticated session metadata and Set-Cookie session header
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PasskeyAuthSessionData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    PasskeyBeginCeremonyData:
+      type: object
+      required: [challengeId, publicKey, expiresAt]
+      properties:
+        challengeId:
+          type: string
+          description: Single-use UUIDv7 challenge identifier bound to the ceremony.
+        publicKey:
+          type: object
+          additionalProperties: true
+          description: Standard WebAuthn PublicKeyCredentialCreationOptions or PublicKeyCredentialRequestOptions JSON object.
+        expiresAt:
+          type: string
+          format: date-time
+          description: RFC3339 UTC timestamp when the challenge expires.
+
+    PasskeyRegisterFinishRequest:
+      type: object
+      required: [challengeId, credential]
+      additionalProperties: false
+      properties:
+        challengeId:
+          type: string
+          minLength: 1
+          description: Challenge identifier returned by POST /api/v1/me/passkeys/register/begin.
+        label:
+          type: string
+          maxLength: 64
+          description: Optional display label for the passkey (0..64 Unicode runes after trimming).
+        credential:
+          type: object
+          additionalProperties: true
+          description: Browser PublicKeyCredential attestation response serialized as JSON.
+
+    PasskeyRenameRequest:
+      type: object
+      required: [label]
+      additionalProperties: false
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: New passkey display label (1..64 Unicode runes after trimming).
+
+    PasskeyLoginBeginRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        identifier:
+          type: string
+          description: Optional email address, positive numeric UID, or username for non-discoverable login. Omit or leave empty for discoverable passkey login.
+
+    PasskeyLoginFinishRequest:
+      type: object
+      required: [challengeId, credential]
+      additionalProperties: false
+      properties:
+        challengeId:
+          type: string
+          minLength: 1
+          description: Challenge identifier returned by POST /api/v1/auth/passkeys/login/begin.
+        credential:
+          type: object
+          additionalProperties: true
+          description: Browser PublicKeyCredential assertion response serialized as JSON.
+        cancelDeactivation:
+          type: boolean
+          description: When true, cancels an active account deactivation cooling-off state upon successful passkey verification.
+        deviceFingerprint:
+          type: string
+          description: Optional client device fingerprint forwarded to session anomaly detection.
+
+    PasskeyItemData:
+      type: object
+      required: [credentialId, label, transports, backupEligible, backupState, userVerified, cloneWarning, createdAt]
+      properties:
+        credentialId:
+          type: string
+          description: Canonical unpadded base64url WebAuthn credential identifier.
+        label:
+          type: string
+          description: User-defined display label for the passkey.
+        aaguid:
+          type: string
+          description: Authenticator Attestation Globally Unique Identifier formatted as a UUID string when present.
+        attestationType:
+          type: string
+          description: Verified attestation type reported during registration.
+        transports:
+          type: array
+          items:
+            type: string
+          description: Authenticator transport hints (e.g., internal, hybrid, usb, nfc, ble).
+        backupEligible:
+          type: boolean
+          description: Whether the credential is eligible for multi-device passkey synchronization (BE flag).
+        backupState:
+          type: boolean
+          description: Whether the credential is currently backed up / synced (BS flag).
+        userVerified:
+          type: boolean
+          description: Whether user verification (UV flag) was performed.
+        cloneWarning:
+          type: boolean
+          description: Whether an authenticator signature counter anomaly was detected.
+        createdAt:
+          type: string
+          format: date-time
+          description: RFC3339 UTC timestamp when the passkey was registered.
+        lastUsedAt:
+          type: string
+          format: date-time
+          description: RFC3339 UTC timestamp of the most recent successful passkey login.
+
+    PasskeyListData:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PasskeyItemData'
+
+    PasskeyAuthSessionData:
+      type: object
+      required: [accountId, uid, sessionId, factor, expiresAt, credentialId]
+      properties:
+        accountId:
+          type: string
+        uid:
+          type: integer
+          format: int64
+        sessionId:
+          type: string
+        factor:
+          type: string
+          enum: [passkey]
+        expiresAt:
+          type: string
+          format: date-time
+        credentialId:
+          type: string
+          description: Base64url identifier of the passkey credential used to authenticate.

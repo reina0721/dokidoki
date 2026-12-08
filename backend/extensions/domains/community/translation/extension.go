@@ -6,6 +6,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/translate"
@@ -14,18 +15,17 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/translation/internal/config"
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/community/translation/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/translation/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type Guard = httpapi.Guard
 type PeerExtractor = httpapi.PeerExtractor
 
 type SetupInputs struct {
-	Setups docconn.Preparations
+	Schemas datastore.SchemaSink
 }
 
 func RegisterSetup(in SetupInputs) error {
-	return in.Setups.AddSetup(store.Preparation())
+	return in.Schemas.AddSchema(store.Schema())
 }
 
 type SchemaInputs struct {
@@ -37,7 +37,7 @@ func RegisterSchema(in SchemaInputs) error {
 }
 
 type StoreInputs struct {
-	Database docconn.Connection
+	Store    datastore.Store
 	HotCache hotcache.Factory
 	Clock    clock.Source
 }
@@ -48,7 +48,7 @@ type StoreOutputs struct {
 
 func BindStore(in StoreInputs) (out StoreOutputs, err error) {
 	return StoreOutputs{
-		Store: store.New(in.Database, in.HotCache, in.Clock),
+		Store: store.New(in.Store, in.HotCache, in.Clock),
 	}, nil
 }
 

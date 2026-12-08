@@ -3,94 +3,116 @@ package store
 import (
 	"context"
 	"errors"
-	"strconv"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/heatmap"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 type heatmapDoc struct {
-	VideoUUID    string  `bson:"videoUuid"`
-	PartID       int     `bson:"partId"`
-	Buckets      []int64 `bson:"buckets"`
-	TotalSamples int64   `bson:"totalSamples"`
-	UpdatedAt    int64   `bson:"updatedAt"`
+	VideoUUID    string  `store:"videoUuid"`
+	PartID       int     `store:"partId"`
+	Buckets      []int64 `store:"buckets"`
+	TotalSamples int64   `store:"totalSamples"`
+	UpdatedAt    int64   `store:"updatedAt"`
 }
 
 type HeatmapStore struct {
-	DB docconn.Connection
+	Store datastore.Store
 }
 
 func (s HeatmapStore) FlushHeatmap(ctx context.Context, deltas map[heatmap.Key][heatmap.BucketCount]int64, now int64) error {
 	if len(deltas) == 0 {
 		return nil
 	}
-	db := docconn.Database(s.DB)
-	if db == nil {
-		return errors.New("videos database unavailable")
+	if s.Store == nil {
+		return errors.New("videos datastore unavailable")
 	}
-	col := db.Collection("video-heatmaps", options.Collection().SetReadPreference(readpref.Primary()))
-	zeroBuckets := make([]int64, heatmap.BucketCount)
-	initModels := make([]mongo.WriteModel, 0, len(deltas))
-	incModels := make([]mongo.WriteModel, 0, len(deltas))
+
+	type pendingDelta struct {
+		key   heatmap.Key
+		arr   [heatmap.BucketCount]int64
+		total int64
+	}
+	pending := make([]pendingDelta, 0, len(deltas))
+	keyFilters := make([]datastore.Filter, 0, len(deltas))
 	for k, arr := range deltas {
 		if k.VideoUUID == "" || k.PartID <= 0 {
 			continue
 		}
-		inc := bson.M{}
 		var total int64
 		for i := 0; i < heatmap.BucketCount; i++ {
 			if arr[i] > 0 {
-				inc["buckets."+strconv.Itoa(i)] = arr[i]
 				total += arr[i]
 			}
 		}
 		if total <= 0 {
 			continue
 		}
-		inc["totalSamples"] = total
-		filter := bson.M{"videoUuid": k.VideoUUID, "partId": k.PartID}
-		initModels = append(initModels, mongo.NewUpdateOneModel().
-			SetFilter(filter).
-			SetUpdate(bson.M{"$setOnInsert": bson.M{
-				"videoUuid":    k.VideoUUID,
-				"partId":       k.PartID,
-				"buckets":      zeroBuckets,
-				"totalSamples": int64(0),
-				"updatedAt":    now,
-			}}).
-			SetUpsert(true))
-		incModels = append(incModels, mongo.NewUpdateOneModel().
-			SetFilter(filter).
-			SetUpdate(bson.M{
-				"$inc": inc,
-				"$set": bson.M{"updatedAt": now},
-			}))
+		pending = append(pending, pendingDelta{key: k, arr: arr, total: total})
+		keyFilters = append(keyFilters, datastore.And(
+			datastore.Eq("videoUuid", k.VideoUUID),
+			datastore.Eq("partId", k.PartID),
+		))
 	}
-	if len(incModels) == 0 {
+	if len(pending) == 0 {
 		return nil
 	}
-	// Step 1 ensures every document exists with a 100-element BSON array before indexed $inc.
-	if _, err := col.BulkWrite(ctx, initModels, options.BulkWrite().SetOrdered(false)); err != nil && !mongo.IsDuplicateKeyError(err) {
+
+	col := s.Store.Collection("video-heatmaps")
+	return s.Store.WithinTx(ctx, func(tx context.Context) error {
+		var existing []heatmapDoc
+		if err := col.Find(tx, datastore.Or(keyFilters...), datastore.FindOptions{}, &existing); err != nil {
+			return err
+		}
+		byKey := make(map[heatmap.Key]heatmapDoc, len(existing))
+		for _, doc := range existing {
+			byKey[heatmap.Key{VideoUUID: doc.VideoUUID, PartID: doc.PartID}] = doc
+		}
+		ops := make([]datastore.BulkOp, 0, len(pending))
+		for _, item := range pending {
+			buckets := make([]int64, heatmap.BucketCount)
+			var total int64
+			if prev, ok := byKey[item.key]; ok {
+				for i := 0; i < len(prev.Buckets) && i < heatmap.BucketCount; i++ {
+					buckets[i] = prev.Buckets[i]
+				}
+				total = prev.TotalSamples
+			}
+			for i := 0; i < heatmap.BucketCount; i++ {
+				if item.arr[i] > 0 {
+					buckets[i] += item.arr[i]
+				}
+			}
+			total += item.total
+			ops = append(ops, datastore.BulkOp{
+				Kind:   datastore.BulkUpdateOne,
+				Filter: datastore.And(datastore.Eq("videoUuid", item.key.VideoUUID), datastore.Eq("partId", item.key.PartID)),
+				Mutation: datastore.NewMutation().
+					Set("videoUuid", item.key.VideoUUID).
+					Set("partId", item.key.PartID).
+					Set("buckets", buckets).
+					Set("totalSamples", total).
+					Set("updatedAt", now),
+				Upsert: true,
+			})
+		}
+		_, err := col.BulkWrite(tx, ops, false)
 		return err
-	}
-	_, err := col.BulkWrite(ctx, incModels, options.BulkWrite().SetOrdered(false))
-	return err
+	})
 }
 
 func (s HeatmapStore) GetHeatmap(ctx context.Context, videoUUID string, partID int) (heatmap.RecordData, error) {
-	db := docconn.Database(s.DB)
-	if db == nil {
-		return heatmap.RecordData{}, errors.New("videos database unavailable")
+	if s.Store == nil {
+		return heatmap.RecordData{}, errors.New("videos datastore unavailable")
 	}
 	var doc heatmapDoc
-	err := db.Collection("video-heatmaps", options.Collection().SetReadPreference(readpref.SecondaryPreferred())).
-		FindOne(ctx, bson.M{"videoUuid": videoUUID, "partId": partID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := s.Store.Collection("video-heatmaps").FindOne(
+		ctx,
+		datastore.And(datastore.Eq("videoUuid", videoUUID), datastore.Eq("partId", partID)),
+		datastore.FindOneOptions{},
+		&doc,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return heatmap.RecordData{}, nil
 	}
 	if err != nil {

@@ -82,7 +82,11 @@ func architectureDiagnostic(location, symbol, repair string) string {
 func retiredDependency(name string) bool {
 	return under(name, "go.uber.org/fx") || under(name, "go.uber.org/dig") ||
 		under(name, product+"/internal") || under(name, product+"/extensions/system/legacy") ||
-		under(name, product+"/extensions/internal/deployment")
+		under(name, product+"/extensions/internal/deployment") ||
+		under(name, product+"/extensions/internal/docconn") ||
+		under(name, product+"/extensions/internal/sqlconn") ||
+		under(name, product+"/extensions/system/docstore") ||
+		under(name, product+"/extensions/system/sqlstore")
 }
 
 func domainHandRolledWheel(dep string) bool {
@@ -156,6 +160,11 @@ func importViolation(file, dep string, standard map[string]bool) string {
 	}
 	if to != "" && from == "" {
 		if inCatalogPackage(file) {
+			return ""
+		}
+		// tests/support/datastoretest is the sanctioned multi-engine unit-test harness
+		// assembling system/datastore + the 3 pluggable datastore drivers.
+		if under(file, "tests/support/datastoretest") && (to == "extensions/system/datastore" || isPluggableStorageDriverLeaf(to)) {
 			return ""
 		}
 		return "register the leaf in backend/extensions/catalog/<profile>/profile.json and run tools/extcatalog generate -profile <profile>"

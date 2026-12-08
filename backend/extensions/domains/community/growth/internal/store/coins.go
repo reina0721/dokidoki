@@ -6,16 +6,14 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/growth/api"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-func (s *GrowthStore) loadCoinAccount(ctx context.Context, col *mongo.Collection, accountID string) (coinAccountDoc, bool, error) {
+func (s *GrowthStore) loadCoinAccount(ctx context.Context, col datastore.Collection, accountID string) (coinAccountDoc, bool, error) {
 	var doc coinAccountDoc
-	err := col.FindOne(ctx, bson.M{"_id": accountID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := col.FindOne(ctx, datastore.Eq("_id", accountID), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return coinAccountDoc{ID: accountID, AccountID: accountID}, false, nil
 	}
 	if err != nil {
@@ -54,7 +52,7 @@ func (s *GrowthStore) creditCoinsInTx(txCtx context.Context, in api.CoinTransfer
 
 	if idemKey != "" {
 		var existing coinJournalDoc
-		findErr := journalCol.FindOne(txCtx, bson.M{"idempotencyKey": idemKey}).Decode(&existing)
+		findErr := journalCol.FindOne(txCtx, datastore.Eq("idempotencyKey", idemKey), datastore.FindOneOptions{}, &existing)
 		if findErr == nil {
 			return api.CoinTransferResult{
 				EntryID:      existing.EntryID,
@@ -63,7 +61,7 @@ func (s *GrowthStore) creditCoinsInTx(txCtx context.Context, in api.CoinTransfer
 				Idempotent:   true,
 			}, nil
 		}
-		if !errors.Is(findErr, mongo.ErrNoDocuments) {
+		if !errors.Is(findErr, datastore.ErrNotFound) {
 			return api.CoinTransferResult{}, findErr
 		}
 	}
@@ -72,21 +70,17 @@ func (s *GrowthStore) creditCoinsInTx(txCtx context.Context, in api.CoinTransfer
 	var updated coinAccountDoc
 	upErr := acctCol.FindOneAndUpdate(
 		txCtx,
-		bson.M{"_id": accountID},
-		bson.M{
-			"$setOnInsert": bson.M{
-				"accountId":    accountID,
-				"totalDebited": int64(0),
-			},
-			"$inc": bson.M{
-				"balance":       in.Amount,
-				"totalCredited": in.Amount,
-				"version":       int64(1),
-			},
-			"$set": bson.M{"updatedAt": now},
-		},
-		options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After),
-	).Decode(&updated)
+		datastore.Eq("_id", accountID),
+		datastore.NewMutation().
+			SetOnInsert("accountId", accountID).
+			SetOnInsert("totalDebited", int64(0)).
+			Inc("balance", in.Amount).
+			Inc("totalCredited", in.Amount).
+			Inc("version", int64(1)).
+			Set("updatedAt", now),
+		datastore.FindOneAndUpdateOptions{Upsert: true, ReturnAfter: true},
+		&updated,
+	)
 	if upErr != nil {
 		return api.CoinTransferResult{}, upErr
 	}
@@ -118,7 +112,7 @@ func (s *GrowthStore) creditCoinsInTx(txCtx context.Context, in api.CoinTransfer
 		IdempotencyKey: idemKey,
 		CreatedAt:      now,
 	}
-	if _, insErr := journalCol.InsertOne(txCtx, doc); insErr != nil {
+	if insErr := journalCol.InsertOne(txCtx, doc); insErr != nil {
 		return api.CoinTransferResult{}, insErr
 	}
 	return api.CoinTransferResult{
@@ -130,7 +124,7 @@ func (s *GrowthStore) creditCoinsInTx(txCtx context.Context, in api.CoinTransfer
 }
 
 // debitCoinsInTx atomically verifies balance >= amount with conditional filter
-// {accountId, balance: {$gte: amount}}, debits the account, and appends an
+// {accountId, balance >= amount}, debits the account, and appends an
 // immutable double-entry row to growth-coin-journal inside txCtx.
 func (s *GrowthStore) debitCoinsInTx(txCtx context.Context, in api.CoinTransferInput) (api.CoinTransferResult, error) {
 	accountID := strings.TrimSpace(in.AccountID)
@@ -160,7 +154,7 @@ func (s *GrowthStore) debitCoinsInTx(txCtx context.Context, in api.CoinTransferI
 
 	if idemKey != "" {
 		var existing coinJournalDoc
-		findErr := journalCol.FindOne(txCtx, bson.M{"idempotencyKey": idemKey}).Decode(&existing)
+		findErr := journalCol.FindOne(txCtx, datastore.Eq("idempotencyKey", idemKey), datastore.FindOneOptions{}, &existing)
 		if findErr == nil {
 			return api.CoinTransferResult{
 				EntryID:      existing.EntryID,
@@ -169,7 +163,7 @@ func (s *GrowthStore) debitCoinsInTx(txCtx context.Context, in api.CoinTransferI
 				Idempotent:   true,
 			}, nil
 		}
-		if !errors.Is(findErr, mongo.ErrNoDocuments) {
+		if !errors.Is(findErr, datastore.ErrNotFound) {
 			return api.CoinTransferResult{}, findErr
 		}
 	}
@@ -178,22 +172,20 @@ func (s *GrowthStore) debitCoinsInTx(txCtx context.Context, in api.CoinTransferI
 	var updated coinAccountDoc
 	upErr := acctCol.FindOneAndUpdate(
 		txCtx,
-		bson.M{
-			"_id":       accountID,
-			"accountId": accountID,
-			"balance":   bson.M{"$gte": in.Amount},
-		},
-		bson.M{
-			"$inc": bson.M{
-				"balance":      -in.Amount,
-				"totalDebited": in.Amount,
-				"version":      int64(1),
-			},
-			"$set": bson.M{"updatedAt": now},
-		},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&updated)
-	if errors.Is(upErr, mongo.ErrNoDocuments) {
+		datastore.And(
+			datastore.Eq("_id", accountID),
+			datastore.Eq("accountId", accountID),
+			datastore.Gte("balance", in.Amount),
+		),
+		datastore.NewMutation().
+			Inc("balance", -in.Amount).
+			Inc("totalDebited", in.Amount).
+			Inc("version", int64(1)).
+			Set("updatedAt", now),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	)
+	if errors.Is(upErr, datastore.ErrNotFound) {
 		return api.CoinTransferResult{}, api.ErrInsufficientCoins
 	}
 	if upErr != nil {
@@ -227,7 +219,7 @@ func (s *GrowthStore) debitCoinsInTx(txCtx context.Context, in api.CoinTransferI
 		IdempotencyKey: idemKey,
 		CreatedAt:      now,
 	}
-	if _, insErr := journalCol.InsertOne(txCtx, doc); insErr != nil {
+	if insErr := journalCol.InsertOne(txCtx, doc); insErr != nil {
 		return api.CoinTransferResult{}, insErr
 	}
 	return api.CoinTransferResult{
@@ -294,14 +286,14 @@ func (s *GrowthStore) ListCoinLedger(ctx context.Context, q api.CoinLedgerQuery)
 	if err != nil {
 		return api.CoinBalance{}, nil, 0, err
 	}
-	filter := bson.M{"accountId": q.AccountID}
+	filter := datastore.Eq("accountId", q.AccountID)
 	if reason := api.NormalizeSlug(q.Reason); reason != "" {
 		if !api.ValidCoinReason(reason) {
 			return api.CoinBalance{}, nil, 0, api.ErrInvalidCoinReason
 		}
-		filter["reason"] = reason
+		filter = datastore.And(filter, datastore.Eq("reason", reason))
 	}
-	total, err := journalCol.CountDocuments(ctx, filter)
+	total, err := journalCol.Count(ctx, filter)
 	if err != nil {
 		return api.CoinBalance{}, nil, 0, err
 	}
@@ -309,27 +301,17 @@ func (s *GrowthStore) ListCoinLedger(ctx context.Context, q api.CoinLedgerQuery)
 		return bal, []api.CoinJournalEntry{}, 0, nil
 	}
 	skip := int64((page - 1) * pageSize)
-	cur, err := journalCol.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "entryId", Value: -1}}).
-		SetSkip(skip).
-		SetLimit(int64(pageSize)))
-	if err != nil {
+	var docs []coinJournalDoc
+	if err := journalCol.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("entryId")},
+		Skip:  skip,
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return api.CoinBalance{}, nil, 0, err
 	}
-	defer func() {
-		// Cursor close errors cannot alter already decoded coin journal rows.
-		_ = cur.Close(ctx)
-	}()
-	entries := make([]api.CoinJournalEntry, 0, pageSize)
-	for cur.Next(ctx) {
-		var d coinJournalDoc
-		if decErr := cur.Decode(&d); decErr != nil {
-			return api.CoinBalance{}, nil, 0, decErr
-		}
+	entries := make([]api.CoinJournalEntry, 0, len(docs))
+	for _, d := range docs {
 		entries = append(entries, toCoinJournalEntry(d))
-	}
-	if err := cur.Err(); err != nil {
-		return api.CoinBalance{}, nil, 0, err
 	}
 	return bal, entries, total, nil
 }
@@ -393,20 +375,19 @@ func (s *GrowthStore) SpendCoins(ctx context.Context, in api.SpendCoinsInput) (a
 			var updatedAcct accountDoc
 			upErr := acctCol.FindOneAndUpdate(
 				txCtx,
-				bson.M{"_id": in.AccountID},
-				bson.M{
-					"$setOnInsert": bson.M{
-						"accountId":          in.AccountID,
-						"totalExp":           int64(0),
-						"level":              0,
-						"isFormalMember":     false,
-						"unlockedPartitions": []string{},
-					},
-					"$inc": bson.M{"retroactiveCards": int64(1)},
-					"$set": bson.M{"uid": in.UID, "updatedAt": now},
-				},
-				options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After),
-			).Decode(&updatedAcct)
+				datastore.Eq("_id", in.AccountID),
+				datastore.NewMutation().
+					SetOnInsert("accountId", in.AccountID).
+					SetOnInsert("totalExp", int64(0)).
+					SetOnInsert("level", 0).
+					SetOnInsert("isFormalMember", false).
+					SetOnInsert("unlockedPartitions", []string{}).
+					Inc("retroactiveCards", int64(1)).
+					Set("uid", in.UID).
+					Set("updatedAt", now),
+				datastore.FindOneAndUpdateOptions{Upsert: true, ReturnAfter: true},
+				&updatedAcct,
+			)
 			if upErr != nil {
 				return upErr
 			}

@@ -1,7 +1,7 @@
 // Package vanity binds the vanity UID vault, hot-reloadable O(1) allocator skip rules,
 // claim vouchers, and personal /@handle short-links domain extension leaf.
 //
-// It intentionally splits allocator-policy (requiring only database.connection) from
+// It intentionally splits allocator-policy (requiring only datastore.store) from
 // HTTP handlers (consuming accounts.directory and accounts.vanity-uid) so the static
 // assembly graph stays strictly acyclic:
 //
@@ -15,9 +15,9 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/vanity/api"
@@ -25,7 +25,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/vanity/internal/contributions"
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/community/vanity/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/vanity/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type Guard = httpapi.Guard
@@ -34,11 +33,11 @@ type VanityUIDSwapper = httpapi.VanityUIDSwapper
 type ProfileCards = httpapi.ProfileCards
 
 type SetupInputs struct {
-	Setups docconn.Preparations
+	Schemas datastore.SchemaSink
 }
 
 func RegisterSetup(in SetupInputs) error {
-	return in.Setups.AddSetup(store.Preparation())
+	return in.Schemas.AddSchema(store.Schema())
 }
 
 type SchemaInputs struct {
@@ -51,9 +50,9 @@ func RegisterSchema(in SchemaInputs) error {
 
 // AllocatorPolicyInputs defines the minimal acyclic dependencies for domains.vanity.allocator-policy.
 type AllocatorPolicyInputs struct {
-	Database docconn.Connection
-	Clock    clock.Source
-	Units    spi.UnitSink
+	Store datastore.Store
+	Clock clock.Source
+	Units spi.UnitSink
 }
 
 // AllocatorPolicyOutputs exposes the lock-free O(1) IDPolicy and hot-reloader handle.
@@ -63,7 +62,7 @@ type AllocatorPolicyOutputs struct {
 }
 
 func BindAllocatorPolicy(in AllocatorPolicyInputs) (out AllocatorPolicyOutputs, err error) {
-	svc := store.NewPolicyService(in.Database, in.Clock)
+	svc := store.NewPolicyService(in.Store, in.Clock)
 	if in.Units != nil {
 		if err := in.Units.Add(svc.Unit("domains.vanity.allocator-policy")); err != nil {
 			return AllocatorPolicyOutputs{}, err
@@ -76,10 +75,9 @@ func BindAllocatorPolicy(in AllocatorPolicyInputs) (out AllocatorPolicyOutputs, 
 }
 
 type StoreInputs struct {
-	Database     docconn.Connection
-	Transactions transaction.Transactor
-	Clock        clock.Source
-	Random       io.Reader
+	Store  datastore.Store
+	Clock  clock.Source
+	Random io.Reader
 }
 
 type StoreOutputs struct {
@@ -89,8 +87,7 @@ type StoreOutputs struct {
 func BindStore(in StoreInputs) (out StoreOutputs, err error) {
 	return StoreOutputs{
 		Store: &store.VanityStore{
-			DB:     in.Database,
-			Tx:     in.Transactions,
+			Store:  in.Store,
 			Clock:  in.Clock,
 			Random: in.Random,
 		},

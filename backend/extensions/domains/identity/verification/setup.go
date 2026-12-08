@@ -1,10 +1,10 @@
 package verification
 
 import (
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
-type SetupInputs struct{ Setups docconn.Preparations }
+type SetupInputs struct{ Schemas datastore.SchemaSink }
 
-func RegisterSetup(in SetupInputs) error { return in.Setups.AddSetup(store.Preparation()) }
+func RegisterSetup(in SetupInputs) error { return in.Schemas.AddSchema(store.Schema()) }

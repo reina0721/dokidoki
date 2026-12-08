@@ -10,51 +10,55 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/system/auditstore/internal/store"
 )
 
+const (
+	DefaultRetentionDays   = store.DefaultRetentionDays
+	DefaultJournalCapacity = store.DefaultJournalCapacity
+	maxRetentionDays       = 365000
+	maxJournalCapacity     = 1000000
+)
+
 type Settings = store.Settings
 
+// Load parses configuration keys owned by system.auditstore.sink with zero-config defaults
+// (180-day retention, 10000 journal capacity, local fallback journal disabled when unset).
 func Load(ctx context.Context, s config.Section) (Settings, error) {
-	var result Settings
-	result.Database, _ = s.Lookup("AUDIT_DATABASE")
-	result.Reader, _ = s.Lookup("AUDIT_READER_USER")
-	result.Role, _ = s.Lookup("AUDIT_READER_ROLE")
-	result.Journal, _ = s.Lookup("AUDIT_JOURNAL_PATH")
-	retention, _ := s.Lookup("AUDIT_RETENTION_DAYS")
-	capacity, _ := s.Lookup("AUDIT_JOURNAL_CAPACITY")
-	if result == (Settings{}) && retention == "" && capacity == "" {
+	if err := ctx.Err(); err != nil {
+		return Settings{}, err
+	}
+	result := Settings{
+		Days:     DefaultRetentionDays,
+		Capacity: DefaultJournalCapacity,
+	}
+	if s == nil {
 		return result, ctx.Err()
 	}
-	name := func(value string) bool {
-		if len(value) == 0 || len(value) > 63 {
-			return false
+
+	rawJournal, _ := s.Lookup("AUDIT_JOURNAL_PATH")
+	if trimmed := strings.TrimSpace(rawJournal); trimmed != "" {
+		if !filepath.IsAbs(trimmed) || filepath.Clean(trimmed) != trimmed || filepath.Dir(trimmed) == trimmed {
+			return Settings{}, &config.FieldError{Field: "AUDIT_JOURNAL_PATH"}
 		}
-		return strings.IndexFunc(value, func(r rune) bool {
-			return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-')
-		}) == -1
+		result.Journal = trimmed
 	}
-	if !name(result.Database) || result.Database == "admin" || result.Database == "local" || result.Database == "config" {
-		return Settings{}, &config.FieldError{Field: "AUDIT_DATABASE"}
+
+	rawRetention, _ := s.Lookup("AUDIT_RETENTION_DAYS")
+	if trimmed := strings.TrimSpace(rawRetention); trimmed != "" {
+		days, err := strconv.Atoi(trimmed)
+		// Retention uses calendar days. Persisted deadlines have millisecond precision.
+		if err != nil || days <= 0 || days > maxRetentionDays {
+			return Settings{}, &config.FieldError{Field: "AUDIT_RETENTION_DAYS"}
+		}
+		result.Days = days
 	}
-	if !name(result.Reader) {
-		return Settings{}, &config.FieldError{Field: "AUDIT_READER_USER"}
-	}
-	if !name(result.Role) {
-		return Settings{}, &config.FieldError{Field: "AUDIT_READER_ROLE"}
-	}
-	if !filepath.IsAbs(result.Journal) || filepath.Clean(result.Journal) != result.Journal || filepath.Dir(result.Journal) == result.Journal {
-		return Settings{}, &config.FieldError{Field: "AUDIT_JOURNAL_PATH"}
-	}
-	var err error
-	result.Days, err = strconv.Atoi(retention)
-	// Retention uses calendar days. Persisted deadlines have millisecond precision.
-	if err != nil || result.Days <= 0 || result.Days > 365000 {
-		return Settings{}, &config.FieldError{Field: "AUDIT_RETENTION_DAYS"}
-	}
-	result.Capacity = 10000
-	if capacity != "" {
-		result.Capacity, err = strconv.Atoi(capacity)
-		if err != nil || result.Capacity <= 0 || result.Capacity > 1000000 {
+
+	rawCapacity, _ := s.Lookup("AUDIT_JOURNAL_CAPACITY")
+	if trimmed := strings.TrimSpace(rawCapacity); trimmed != "" {
+		capVal, err := strconv.Atoi(trimmed)
+		if err != nil || capVal <= 0 || capVal > maxJournalCapacity {
 			return Settings{}, &config.FieldError{Field: "AUDIT_JOURNAL_CAPACITY"}
 		}
+		result.Capacity = capVal
 	}
+
 	return result, ctx.Err()
 }

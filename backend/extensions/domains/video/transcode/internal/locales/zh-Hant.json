@@ -6,6 +6,7 @@
   "transcode.invalid_pagination": "分頁參數不合法。",
   "transcode.video_not_found": "找不到該影片。",
   "transcode.video_access_denied": "此影片的存取權限受限。",
+  "transcode.entitlement_required": "需擁有有效的創作者贊助、大會員或付費權益後方可播放此影片。",
   "transcode.forbidden": "您沒有權限管理此影片的轉碼作業。",
   "transcode.renditions_not_found": "此影片分 P 的播放清單尚未就緒。",
   "transcode.sprites_not_found": "此影片分 P 的進度條預覽雪碧圖尚未就緒。",

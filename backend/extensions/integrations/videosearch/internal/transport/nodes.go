@@ -18,6 +18,12 @@ func New(hosts, user, password string, transport http.RoundTripper) *elastictran
 	if user == "" || password == "" {
 		return nil
 	}
+	return NewOptionalAuth(hosts, user, password, transport)
+}
+
+// NewOptionalAuth constructs an elastictransport client allowing optional BasicAuth
+// for topology-managed Elasticsearch/OpenSearch endpoints.
+func NewOptionalAuth(hosts, user, password string, transport http.RoundTripper) *elastictransport.Client {
 	var nodes []*url.URL
 	for raw := range strings.SplitSeq(hosts, ",") {
 		h := strings.TrimSpace(raw)
@@ -44,11 +50,16 @@ func New(hosts, user, password string, transport http.RoundTripper) *elastictran
 		Timeout:       8 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
-	client, err := elastictransport.NewClient(
-		elastictransport.WithURLs(nodes...), elastictransport.WithBasicAuth(user, password),
-		elastictransport.WithTransport(node), retry,
+	opts := []elastictransport.Option{
+		elastictransport.WithURLs(nodes...),
+		elastictransport.WithTransport(node),
+		retry,
 		elastictransport.WithRetryOnError(func(r *http.Request, _ error) bool { return r.Context().Err() == nil }),
-	)
+	}
+	if user != "" {
+		opts = append(opts, elastictransport.WithBasicAuth(user, password))
+	}
+	client, err := elastictransport.NewClient(opts...)
 	if err != nil {
 		return nil
 	}

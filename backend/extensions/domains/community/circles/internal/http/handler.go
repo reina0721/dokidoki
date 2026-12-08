@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -39,6 +40,7 @@ const (
 	maxPostTitleRunes   = 160
 	maxPostBodyRunes    = 40000
 	maxPostMediaKeys    = 16
+	maxTagIDsCount      = 20
 	maxSearchQueryRunes = 100
 	defaultImageMaxByte = 10 * 1024 * 1024
 	hardImageMaxByte    = 20 * 1024 * 1024
@@ -103,6 +105,38 @@ type PurposeUploadSigner interface {
 // PatternClassifier structurally matches patterncheck.classifier@1.
 type PatternClassifier = template.PatternClassifier
 
+// BlockRuleSet structurally matches blocking.content-policy@1.0.0.
+type BlockRuleSet = struct {
+	Viewer      string
+	Authors     []*string
+	Tags        []float64
+	Keywords    []string
+	Expressions []*string
+}
+
+// ContentPolicy structurally matches blocking.content-policy@1.0.0.
+type ContentPolicy interface {
+	ForAccount(context.Context, string) (BlockRuleSet, error)
+	TextFilter(context.Context, string) (func(string) bool, error)
+}
+
+// ResolvedTagCard structurally matches tags.resolve@1.0.0.
+type ResolvedTagCard = struct {
+	TagID           int64
+	CanonicalTagID  int64
+	DefaultLocale   string
+	DisplayName     string
+	MergedIntoTagID int64
+	Locked          bool
+}
+
+// TagResolver structurally matches tags.resolve@1.0.0.
+type TagResolver interface {
+	CanonicalizeIDs(ctx context.Context, ids []int64) ([]int64, error)
+	ExpandQueryIDs(ctx context.Context, ids []int64, includeChildren bool) ([]int64, error)
+	BatchCardsLocalized(ctx context.Context, ids []int64, locales []string) (map[int64]ResolvedTagCard, error)
+}
+
 // Handlers binds all HTTP routes owned by domains.circles.
 type Handlers struct {
 	Store         api.Store
@@ -113,6 +147,8 @@ type Handlers struct {
 	Patterns      PatternClassifier
 	Accounts      AccountDirectory
 	Profiles      ProfileCards
+	ContentPolicy ContentPolicy
+	Tags          TagResolver
 	PurposeUpload PurposeUploadSigner
 	PeerExtractor geoip.PeerExtractor
 	GeoIP         geoip.Lookup
@@ -252,6 +288,89 @@ func (h Handlers) filterText(ctx context.Context, text string) (string, contentf
 		return dec.Sanitized, dec.Action
 	}
 	return text, dec.Action
+}
+
+func (h Handlers) normalizeTagIDs(ctx context.Context, raw []int64) ([]int64, bool) {
+	if len(raw) > maxTagIDsCount {
+		return nil, false
+	}
+	if len(raw) == 0 {
+		return []int64{}, true
+	}
+	seen := make(map[int64]struct{}, len(raw))
+	clean := make([]int64, 0, len(raw))
+	for _, id := range raw {
+		if id <= 0 {
+			return nil, false
+		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		clean = append(clean, id)
+	}
+	if h.Tags != nil && len(clean) > 0 {
+		if canon, err := h.Tags.CanonicalizeIDs(ctx, clean); err == nil {
+			dedup := make([]int64, 0, len(canon))
+			seenCanon := make(map[int64]struct{}, len(canon))
+			for _, id := range canon {
+				if id <= 0 {
+					continue
+				}
+				if _, dup := seenCanon[id]; dup {
+					continue
+				}
+				seenCanon[id] = struct{}{}
+				dedup = append(dedup, id)
+			}
+			return dedup, true
+		}
+	}
+	return clean, true
+}
+
+func (h Handlers) resolveContentBlockPolicy(ctx context.Context, viewer *access.Principal) ([]string, []int64, func(string) bool) {
+	if h.ContentPolicy == nil || viewer == nil || viewer.AccountID == "" {
+		return nil, nil, nil
+	}
+	rules, err := h.ContentPolicy.ForAccount(ctx, viewer.AccountID)
+	if err != nil {
+		return nil, nil, nil
+	}
+	var excludedAuthors []string
+	seenAuthors := make(map[string]struct{}, len(rules.Authors))
+	for _, a := range rules.Authors {
+		if a != nil && *a != "" {
+			if _, dup := seenAuthors[*a]; !dup {
+				seenAuthors[*a] = struct{}{}
+				excludedAuthors = append(excludedAuthors, *a)
+			}
+		}
+	}
+	var excludedTags []int64
+	if len(rules.Tags) > 0 {
+		rawTags := make([]int64, 0, len(rules.Tags))
+		seenTags := make(map[int64]struct{}, len(rules.Tags))
+		for _, t := range rules.Tags {
+			if !math.IsNaN(t) && !math.IsInf(t, 0) && t > 0 && t == math.Trunc(t) {
+				tid := int64(t)
+				if _, dup := seenTags[tid]; !dup {
+					seenTags[tid] = struct{}{}
+					rawTags = append(rawTags, tid)
+				}
+			}
+		}
+		if len(rawTags) > 0 {
+			if h.Tags != nil {
+				if expanded, expErr := h.Tags.ExpandQueryIDs(ctx, rawTags, false); expErr == nil && len(expanded) > 0 {
+					rawTags = expanded
+				}
+			}
+			excludedTags = rawTags
+		}
+	}
+	textMatch, _ := h.ContentPolicy.TextFilter(ctx, viewer.AccountID)
+	return excludedAuthors, excludedTags, textMatch
 }
 
 func (h Handlers) decodeOptionalBody(w http.ResponseWriter, r *http.Request, dst any) bool {

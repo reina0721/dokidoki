@@ -4,13 +4,13 @@ import (
 	"context"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type ExportInputs struct {
-	Database docconn.Connection
-	Out      content.ExportSink
+	Store datastore.Store
+	Out   content.ExportSink
 }
 
 func RegisterExport(in ExportInputs) error {
@@ -18,7 +18,7 @@ func RegisterExport(in ExportInputs) error {
 		ID:       "history",
 		Filename: "history-export.json",
 		Export: func(ctx context.Context, accountID string) ([]byte, error) {
-			return store.ExportAccountHistory(ctx, in.Database, accountID)
+			return store.ExportAccountHistory(ctx, in.Store, accountID)
 		},
 	})
 }

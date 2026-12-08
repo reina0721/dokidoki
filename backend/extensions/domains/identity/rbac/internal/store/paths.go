@@ -4,14 +4,14 @@ import (
 	"context"
 	"errors"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 func (r *RBAC) CreatePermission(ctx context.Context, rec api.PermissionRecord) (api.PermissionRecord, error) {
+	if r.Store == nil {
+		return api.PermissionRecord{}, errors.New("rbac store unavailable")
+	}
 	doc := permissionDoc{
 		PermissionID: rec.PermissionID,
 		Code:         rec.Code,
@@ -23,25 +23,28 @@ func (r *RBAC) CreatePermission(ctx context.Context, rec api.PermissionRecord) (
 		Created:      rec.CreatedAt,
 		Edited:       rec.EditedAt,
 	}
-	_, err := docconn.Database(r.DB).Collection(rbacPaths).InsertOne(ctx, doc)
-	if mongo.IsDuplicateKeyError(err) {
+	err := r.Store.Collection(rbacPaths).InsertOne(ctx, doc)
+	if errors.Is(err, datastore.ErrDuplicateKey) {
 		return api.PermissionRecord{}, api.ErrDuplicate
 	}
 	return rec, err
 }
 
 func (r *RBAC) DeletePermission(ctx context.Context, permissionID string) error {
-	err := r.Tx.Within(ctx, func(tx context.Context) error {
+	if r.Store == nil {
+		return errors.New("rbac store unavailable")
+	}
+	err := r.Store.WithinTx(ctx, func(tx context.Context) error {
 		var doc permissionDoc
-		err := docconn.Database(r.DB).Collection(rbacPaths).FindOneAndDelete(tx, bson.M{"apiPathUuid": permissionID}).Decode(&doc)
-		if errors.Is(err, mongo.ErrNoDocuments) {
+		err := r.Store.Collection(rbacPaths).FindOneAndDelete(tx, datastore.Eq("apiPathUuid", permissionID), datastore.FindOneOptions{}, &doc)
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.ErrAbsent
 		}
 		if err != nil {
 			return err
 		}
-		err = docconn.Database(r.DB).Collection(rbacRoles).FindOne(tx, bson.M{"apiPathPermissions": doc.Code}, options.FindOne().SetProjection(bson.M{"_id": 1})).Err()
-		if errors.Is(err, mongo.ErrNoDocuments) {
+		err = r.Store.Collection(rbacRoles).FindOne(tx, datastore.Eq("apiPathPermissions", doc.Code), datastore.FindOneOptions{Projection: []string{"_id"}}, nil)
+		if errors.Is(err, datastore.ErrNotFound) {
 			return nil
 		}
 		if err != nil {

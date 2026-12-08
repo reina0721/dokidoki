@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/api"
 )
 
@@ -131,5 +132,90 @@ func TestCanMentionPrivacyAndBlocking(t *testing.T) {
 	}
 	if ok, err := chk.CanMention(t.Context(), "target-1", "target-1", 200, "none"); err != nil || !ok {
 		t.Fatalf("self mention must always succeed: ok=%v err=%v", ok, err)
+	}
+}
+
+type stubEntitlements struct {
+	allow map[string]bool // key: viewer + "|" + gate + "|" + tier
+}
+
+func (s stubEntitlements) CheckWorkAccess(_ context.Context, req entitlement.WorkAccessRequest) (entitlement.WorkAccessDecision, error) {
+	if s.allow[req.ViewerAccountID+"|"+req.RequiredGate+"|"+req.RequiredTierID] {
+		return entitlement.WorkAccessDecision{Allowed: true, Reason: "ok"}, nil
+	}
+	return entitlement.WorkAccessDecision{Allowed: false, Reason: "denied"}, nil
+}
+
+func (s stubEntitlements) GetPlaybackPolicy(context.Context, string, string, string) (entitlement.PlaybackPolicy, error) {
+	return entitlement.PlaybackPolicy{}, nil
+}
+
+func TestEntitlementGatingFailClosedAllowOwnerAndTrial(t *testing.T) {
+	base := api.Moment{
+		MomentID:        "m-gated",
+		AuthorAccountID: "author-1",
+		AuthorUID:       100,
+		Status:          api.StatusPublished,
+		RequiredTierID:  "tier-gold",
+	}
+
+	// Fail closed when evaluator is nil for all 3 additive gates; owner still bypasses!
+	noEval := Checker{Blocking: stubBlocking{{"author-1", "blocked-1"}: true}}
+	for _, vis := range []string{api.VisibilitySponsorsOnly, api.VisibilityVIPOnly, api.VisibilityPaid} {
+		m := base
+		m.Visibility = vis
+		if ok, reason, err := noEval.CanView(t.Context(), "viewer-1", m, false); err != nil || ok || reason != vis {
+			t.Fatalf("nil evaluator must fail closed for %s: ok=%v reason=%q err=%v", vis, ok, reason, err)
+		}
+		if ok, reason, err := noEval.CanView(t.Context(), "author-1", m, false); err != nil || !ok || reason != "" {
+			t.Fatalf("owner must bypass %s even when evaluator is nil: ok=%v reason=%q err=%v", vis, ok, reason, err)
+		}
+		// Trial preview passes through for non-blocked viewer, but blocked user stays denied!
+		m.IsTrialPreview = true
+		if ok, reason, err := noEval.CanView(t.Context(), "", m, false); err != nil || !ok || reason != "" {
+			t.Fatalf("trial preview must pass through for %s: ok=%v reason=%q err=%v", vis, ok, reason, err)
+		}
+		if ok, reason, err := noEval.CanView(t.Context(), "blocked-1", m, false); err != nil || ok || reason != "blocked" {
+			t.Fatalf("blocked viewer must still be denied on trial preview for %s: ok=%v reason=%q err=%v", vis, ok, reason, err)
+		}
+	}
+
+	// Wired evaluator grants entitled viewer and denies unentitled viewer.
+	chk := Checker{
+		Entitlements: stubEntitlements{
+			allow: map[string]bool{
+				"sponsor-1|sponsors_only|tier-gold": true,
+				"vip-1|vip_only|":                   true,
+				"buyer-1|paid|":                     true,
+			},
+		},
+	}
+	mSponsor := base
+	mSponsor.Visibility = api.VisibilitySponsorsOnly
+	if ok, reason, err := chk.CanView(t.Context(), "sponsor-1", mSponsor, false); err != nil || !ok || reason != "" {
+		t.Fatalf("entitled sponsor must be allowed: ok=%v reason=%q err=%v", ok, reason, err)
+	}
+	if ok, reason, err := chk.CanView(t.Context(), "stranger", mSponsor, false); err != nil || ok || reason != "sponsors_only" {
+		t.Fatalf("unentitled viewer must be denied sponsors_only: ok=%v reason=%q err=%v", ok, reason, err)
+	}
+
+	mVIP := base
+	mVIP.Visibility = api.VisibilityVIPOnly
+	mVIP.RequiredTierID = ""
+	if ok, reason, err := chk.CanView(t.Context(), "vip-1", mVIP, false); err != nil || !ok || reason != "" {
+		t.Fatalf("VIP viewer must be allowed: ok=%v reason=%q err=%v", ok, reason, err)
+	}
+	if ok, reason, err := chk.CanView(t.Context(), "stranger", mVIP, false); err != nil || ok || reason != "vip_only" {
+		t.Fatalf("non-VIP viewer must be denied vip_only: ok=%v reason=%q err=%v", ok, reason, err)
+	}
+
+	mPaid := base
+	mPaid.Visibility = api.VisibilityPaid
+	mPaid.RequiredTierID = ""
+	if ok, reason, err := chk.CanView(t.Context(), "buyer-1", mPaid, false); err != nil || !ok || reason != "" {
+		t.Fatalf("buyer must be allowed: ok=%v reason=%q err=%v", ok, reason, err)
+	}
+	if ok, reason, err := chk.CanView(t.Context(), "stranger", mPaid, false); err != nil || ok || reason != "paid" {
+		t.Fatalf("non-buyer must be denied paid: ok=%v reason=%q err=%v", ok, reason, err)
 	}
 }

@@ -2,28 +2,32 @@ package store
 
 import (
 	"context"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"errors"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
-func next(ctx context.Context, db *mongo.Database) (int64, error) {
+func next(ctx context.Context, ds datastore.Store) (int64, error) {
 	// A restored database can contain folders even when the sequence collection is missing.
 	var last struct {
-		ID int64 `bson:"favoritesId"`
+		ID int64 `store:"favoritesId"`
 	}
-	if err := db.Collection("favorites").FindOne(ctx, bson.M{}, options.FindOne().SetSort(bson.D{{Key: "favoritesId", Value: -1}}).SetProjection(bson.M{"favoritesId": 1})).Decode(&last); err != nil && err != mongo.ErrNoDocuments {
+	err := ds.Collection(collectionFavorites).FindOne(
+		ctx,
+		datastore.All(),
+		datastore.FindOneOptions{
+			Sort:       []datastore.SortField{datastore.Desc("favoritesId")},
+			Projection: []string{"favoritesId"},
+		},
+		&last,
+	)
+	if err != nil && !errors.Is(err, datastore.ErrNotFound) {
 		return 0, err
 	}
-	increment := bson.M{"$add": bson.A{bson.M{"$max": bson.A{bson.M{"$ifNull": bson.A{"$sequenceValue", 0}}, last.ID}}, 1}}
-	var next struct {
-		FolderID int64 `bson:"sequenceValue"`
+	if last.ID > 0 {
+		if _, err := ds.EnsureSequenceAtLeast(ctx, "favorites", last.ID); err != nil {
+			return 0, err
+		}
 	}
-	opts := options.FindOneAndUpdate().SetReturnDocument(options.After).SetUpsert(true)
-	err := db.Collection("sequence-values").FindOneAndUpdate(ctx, bson.M{"_id": "favorites"},
-		bson.A{bson.M{"$set": bson.M{"sequenceValue": increment}}}, opts).Decode(&next)
-	if err != nil {
-		return 0, err
-	}
-	return next.FolderID, nil
+	return ds.NextSequence(ctx, "favorites", 1)
 }

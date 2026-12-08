@@ -13,12 +13,12 @@
       "register": "RegisterSetup",
       "contributes": [
         {
-          "slot": "docstore.setup",
+          "slot": "datastore.schemas",
           "major": 1,
           "ids": [
             "video-vote"
           ],
-          "to": "in.Setups"
+          "to": "in.Schemas"
         }
       ]
     },
@@ -27,9 +27,9 @@
       "register": "BindStore",
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Connection"
+          "to": "in.Store"
         },
         {
           "name": "videos.resolver",
@@ -115,9 +115,9 @@
       "register": "RegisterRepair",
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Connection"
+          "to": "in.Store"
         }
       ],
       "contributes": [
@@ -146,9 +146,9 @@
       ],
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Connection"
+          "to": "in.Store"
         }
       ]
     }

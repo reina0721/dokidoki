@@ -4,13 +4,13 @@ import (
 	"context"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/bookmarks/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type ExportInputs struct {
-	Database docconn.Connection
-	Out      content.ExportSink
+	Store datastore.Store
+	Out   content.ExportSink
 }
 
 func RegisterExport(in ExportInputs) error {
@@ -18,21 +18,21 @@ func RegisterExport(in ExportInputs) error {
 		ID:       "bookmarks",
 		Filename: "bookmarks-export.json",
 		Export: func(ctx context.Context, accountID string) ([]byte, error) {
-			return store.ExportAccountBookmarks(ctx, in.Database, accountID)
+			return store.ExportAccountBookmarks(ctx, in.Store, accountID)
 		},
 	})
 }
 
 type CleanupInputs struct {
-	Database docconn.Connection
-	Hooks    content.CleanupSink
+	Store datastore.Store
+	Hooks content.CleanupSink
 }
 
 func RegisterCleanup(in CleanupInputs) error {
 	return in.Hooks.AddCleanupHook(content.CleanupHook{
 		ID: "bookmarks",
 		AnonymizeAccount: func(ctx context.Context, accountID string) error {
-			return store.CleanupAccountBookmarks(ctx, in.Database, accountID)
+			return store.CleanupAccountBookmarks(ctx, in.Store, accountID)
 		},
 	})
 }

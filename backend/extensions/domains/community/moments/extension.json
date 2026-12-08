@@ -13,12 +13,12 @@
       "register": "RegisterSetup",
       "contributes": [
         {
-          "slot": "docstore.setup",
+          "slot": "datastore.schemas",
           "major": 1,
           "ids": [
             "moments"
           ],
-          "to": "in.Setups"
+          "to": "in.Schemas"
         }
       ]
     },
@@ -27,14 +27,9 @@
       "register": "BindStore",
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Connection"
-        },
-        {
-          "name": "docstore.transactions",
-          "range": "1.0",
-          "to": "in.Transactions"
+          "to": "in.Store"
         },
         {
           "name": "time.clock",
@@ -91,6 +86,13 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.Blocking"
+        },
+        {
+          "name": "commerce.entitlements",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Entitlements"
         }
       ],
       "provides": [
@@ -196,6 +198,27 @@
           "to": "in.ContentPolicy"
         },
         {
+          "name": "commerce.entitlements",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Entitlements"
+        },
+        {
+          "name": "tags.resolve",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Tags"
+        },
+        {
+          "name": "promotions.disclosures",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Disclosures"
+        },
+        {
           "name": "webpolicy.client-peer",
           "range": "1.0",
           "optional": true,
@@ -290,6 +313,13 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.Blocking"
+        },
+        {
+          "name": "commerce.entitlements",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Entitlements"
         }
       ],
       "contributes": [
@@ -308,6 +338,14 @@
             "moment"
           ],
           "to": "in.Embeds"
+        },
+        {
+          "slot": "tags.content-sources",
+          "major": 1,
+          "ids": [
+            "moment"
+          ],
+          "to": "in.TagSources"
         }
       ]
     },
@@ -347,6 +385,13 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.Blocking"
+        },
+        {
+          "name": "commerce.entitlements",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Entitlements"
         }
       ],
       "contributes": [
@@ -365,9 +410,9 @@
       "register": "RegisterAssetUses",
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Store"
         }
       ],
       "contributes": [

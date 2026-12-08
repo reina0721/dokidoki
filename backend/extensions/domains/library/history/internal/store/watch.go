@@ -6,34 +6,28 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/watch"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readconcern"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
-	"go.mongodb.org/mongo-driver/v2/mongo/writeconcern"
 )
 
-func watchDocuments(o watch.Observation) (bson.M, bson.M) {
+func watchDocuments(o watch.Observation) (datastore.Filter, datastore.Mutation) {
 	start, _ := o.Window()
 	now := o.At.UnixMilli()
-	match := bson.M{
-		"accountId": o.UUID,
-		"videoId":   o.Video,
-		"watchDay":  start,
-	}
-	insert := bson.M{
-		"accountId":     o.UUID,
-		"uid":           o.UID,
-		"videoId":       o.Video,
-		"watchDay":      start,
-		"watchDateTime": now,
-		"createdAt":     now,
-	}
-	return match, bson.M{"$setOnInsert": insert}
+	match := datastore.And(
+		datastore.Eq("accountId", o.UUID),
+		datastore.Eq("videoId", o.Video),
+		datastore.Eq("watchDay", start),
+	)
+	mut := datastore.NewMutation().
+		SetOnInsert("accountId", o.UUID).
+		SetOnInsert("uid", o.UID).
+		SetOnInsert("videoId", o.Video).
+		SetOnInsert("watchDay", start).
+		SetOnInsert("watchDateTime", now).
+		SetOnInsert("createdAt", now)
+	return match, mut
 }
 
 func (w Writer) RecordWatch(ctx context.Context, accountID string, uid, videoID int64, now time.Time) error {
@@ -41,49 +35,45 @@ func (w Writer) RecordWatch(ctx context.Context, accountID string, uid, videoID 
 }
 
 func (w Writer) Write(ctx context.Context, o watch.Observation) error {
-	match, update := watchDocuments(o)
-	db, err := database(w.conn)
+	match, mut := watchDocuments(o)
+	coll, err := collection(w.store, "video-watch-records")
 	if err != nil {
 		return err
 	}
-	result, err := db.Collection("video-watch-records").UpdateOne(docconn.Independent(ctx), match, update, options.UpdateOne().SetUpsert(true))
-	if err == nil && !result.Acknowledged {
-		return errors.New("watch write was not acknowledged")
-	}
-	if mongo.IsDuplicateKeyError(err) {
+	_, err = coll.UpdateOne(w.store.DetachTx(ctx), match, mut, true)
+	if errors.Is(err, datastore.ErrDuplicateKey) {
 		return nil
 	}
 	return err
 }
 
-func (w Writer) Independent(ctx context.Context) bool { return mongo.SessionFromContext(ctx) != nil }
+func (w Writer) Independent(ctx context.Context) bool { return transaction.OwnerFrom(ctx) != "" }
 
 func (w Writer) Shared(ctx context.Context, o watch.Observation, seal func() bool) (bool, error) {
-	db, err := database(w.conn)
+	coll, err := collection(w.store, "video-watch-records")
 	if err != nil {
 		return false, err
 	}
-	coll := db.Collection("video-watch-records", options.Collection().SetReadConcern(readconcern.Majority()).SetReadPreference(readpref.Primary()).SetWriteConcern(writeconcern.Majority()))
-	match, update := watchDocuments(o)
-	write, cancel := context.WithTimeout(ctx, 8*time.Second)
-	result, err := coll.UpdateOne(write, match, update, options.UpdateOne().SetUpsert(true))
+	match, mut := watchDocuments(o)
+	writeCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	result, err := coll.UpdateOne(writeCtx, match, mut, true)
 	cancel()
-	return confirmWatch(ctx, coll, match, update, result, err, seal())
+	return confirmWatch(ctx, coll, match, mut, result, err, seal())
 }
 
-func confirmWatch(ctx context.Context, coll *mongo.Collection, match, update bson.M, result *mongo.UpdateResult, err error, joined bool) (bool, error) {
-	if err == nil && (result.UpsertedCount == 1 || !joined) {
+func confirmWatch(ctx context.Context, coll datastore.Collection, match datastore.Filter, mut datastore.Mutation, result datastore.UpdateResult, err error, joined bool) (bool, error) {
+	if err == nil && (result.Upserted == 1 || !joined) {
 		return true, nil
 	}
-	if mongo.IsDuplicateKeyError(err) {
+	if errors.Is(err, datastore.ErrDuplicateKey) {
 		return true, nil
 	}
 	if err != nil && !unknownWatch(err) {
 		return false, err
 	}
-	read, finish := context.WithTimeout(ctx, 2*time.Second)
+	readCtx, finish := context.WithTimeout(ctx, 2*time.Second)
 	defer finish()
-	count, readErr := coll.CountDocuments(read, match, options.Count().SetLimit(2))
+	count, readErr := coll.Count(readCtx, match)
 	if readErr != nil {
 		return false, readErr
 	}
@@ -94,20 +84,18 @@ func confirmWatch(ctx context.Context, coll *mongo.Collection, match, update bso
 		return false, errors.New("watch record disappeared before confirmation")
 	}
 	if count > 1 && err != nil {
-		retry, cancel := context.WithTimeout(ctx, 8*time.Second)
+		retryCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
 		defer cancel()
-		_, retryErr := coll.UpdateOne(retry, match, update, options.UpdateOne().SetUpsert(true))
+		_, retryErr := coll.UpdateOne(retryCtx, match, mut, true)
 		return false, retryErr
 	}
 	return count >= 1, nil
 }
 
 func unknownWatch(err error) bool {
-	var server mongo.ServerError
-	var write mongo.WriteException
-	return errors.Is(err, context.DeadlineExceeded) || mongo.IsNetworkError(err) || mongo.IsTimeout(err) ||
-		errors.As(err, &server) && (server.HasErrorLabel("RetryableWriteError") || server.HasErrorLabel("UnknownTransactionCommitResult")) ||
-		errors.As(err, &write) && write.WriteConcernError != nil
+	return errors.Is(err, context.DeadlineExceeded) ||
+		errors.Is(err, datastore.ErrUnavailable) ||
+		errors.Is(err, transaction.ErrCommitUnconfirmed)
 }
 
 func (w Writer) RecordHistory(ctx context.Context, accountID string, uid, videoID int64, now time.Time) error {

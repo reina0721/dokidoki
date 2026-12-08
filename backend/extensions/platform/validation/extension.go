@@ -46,6 +46,9 @@ func Load(ctx context.Context, section config.Section) (Settings, error) {
 	if err := ctx.Err(); err != nil {
 		return Settings{}, err
 	}
+	if section == nil {
+		return Settings{}, nil
+	}
 	const key = "VALIDATION_DTO_OBSERVE_BUDGET"
 	raw, _ := section.Lookup(key)
 	if raw == "" {

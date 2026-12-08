@@ -5,6 +5,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/geoip"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/api"
@@ -18,6 +19,8 @@ type EmbedLookup = httpapi.EmbedLookup
 type ProfileCards = httpapi.ProfileCards
 type InteractionPrivacyReader = httpapi.InteractionPrivacyReader
 type ContentPolicy = httpapi.ContentPolicy
+type TagResolver = httpapi.TagResolver
+type DisclosureReader = httpapi.DisclosureReader
 
 type RouteInputs struct {
 	Routes        transport.Routes
@@ -34,6 +37,9 @@ type RouteInputs struct {
 	FeedGroups    FeedGroups
 	Blocking      BlockRelations
 	ContentPolicy ContentPolicy
+	Entitlements  entitlement.Evaluator
+	Tags          TagResolver
+	Disclosures   DisclosureReader
 	PeerExtractor geoip.PeerExtractor
 	GeoIP         geoip.Lookup
 	Audit         audit.Recorder
@@ -56,6 +62,9 @@ func RegisterHTTP(in RouteInputs) error {
 		FeedGroups:    in.FeedGroups,
 		Blocking:      in.Blocking,
 		ContentPolicy: in.ContentPolicy,
+		Entitlements:  in.Entitlements,
+		Tags:          in.Tags,
+		Disclosures:   in.Disclosures,
 		PeerExtractor: in.PeerExtractor,
 		GeoIP:         in.GeoIP,
 		Audit:         in.Audit,

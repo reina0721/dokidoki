@@ -758,3 +758,161 @@ func TestAutonomousGovernanceBansModLogsCheckinRanksAndEssence(t *testing.T) {
 		t.Fatalf("unexpected essence library: %+v", ess)
 	}
 }
+
+type fakeTagResolver struct {
+	canon  map[int64]int64
+	expand map[int64][]int64
+}
+
+func (f fakeTagResolver) CanonicalizeIDs(_ context.Context, ids []int64) ([]int64, error) {
+	out := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if c, ok := f.canon[id]; ok {
+			out = append(out, c)
+		} else {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+func (f fakeTagResolver) ExpandQueryIDs(_ context.Context, ids []int64, _ bool) ([]int64, error) {
+	out := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if ex, ok := f.expand[id]; ok {
+			out = append(out, ex...)
+		} else {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+func (f fakeTagResolver) BatchCardsLocalized(_ context.Context, _ []int64, _ []string) (map[int64]ResolvedTagCard, error) {
+	return map[int64]ResolvedTagCard{}, nil
+}
+
+type fakeContentPolicy struct {
+	rules map[string]BlockRuleSet
+}
+
+func (f fakeContentPolicy) ForAccount(_ context.Context, accountID string) (BlockRuleSet, error) {
+	return f.rules[accountID], nil
+}
+
+func (f fakeContentPolicy) TextFilter(_ context.Context, _ string) (func(string) bool, error) {
+	return nil, nil
+}
+
+func TestCirclesTagCanonicalizationAndTagBlocking(t *testing.T) {
+	st := newMemStore()
+	guard := &fakeGuard{permOK: true}
+	clk := &fakeClock{t: time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)}
+	cfg := &fakeRuntimeCfg{}
+	cfg.set(`{"creationApprovalMode":"auto"}`)
+
+	blockedAuthor := "acc-blocked-author"
+	h := Handlers{
+		Store:      st,
+		Guard:      guard,
+		Responder:  stubResponder{},
+		RuntimeCfg: cfg,
+		Tags: fakeTagResolver{
+			canon:  map[int64]int64{88: 100},
+			expand: map[int64][]int64{500: {500, 501}},
+		},
+		ContentPolicy: fakeContentPolicy{rules: map[string]BlockRuleSet{
+			"acc-viewer": {
+				Viewer:  "acc-viewer",
+				Authors: []*string{&blockedAuthor},
+				Tags:    []float64{500},
+			},
+		}},
+		Clock: clk,
+	}
+	routes := fakeRoutes{}
+	if err := h.Register(routes); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	for _, rt := range routes {
+		mux.Handle(rt.Method+" "+rt.Path, rt.Handle)
+	}
+	th := &testHarness{t: t, mux: mux, store: st, guard: guard, clock: clk, cfg: cfg}
+
+	owner := principal("acc-owner", 101)
+	authorBlocked := principal(blockedAuthor, 102)
+	viewer := principal("acc-viewer", 103)
+
+	th.guard.setViewer(owner)
+	c := decodeData[CircleDetailDTO](t, th.do(http.MethodPost, "/api/v1/circles", map[string]any{
+		"slug": "tags-hub", "name": "Tags Hub", "category": "tech", "joinMode": "open",
+	}))
+	th.guard.setViewer(authorBlocked)
+	th.do(http.MethodPost, "/api/v1/circles/"+c.CircleID+"/join", nil)
+
+	// 1. Create post with alias tagId 88 -> canonicalizes & deduplicates to [100, 200]
+	th.guard.setViewer(owner)
+	recClean := th.do(http.MethodPost, "/api/v1/circles/"+c.CircleID+"/posts", map[string]any{
+		"title": "Clean Canon Post", "body": "Structured tags test", "tagIds": []int64{88, 100, 200},
+	})
+	if recClean.Code != http.StatusCreated {
+		t.Fatalf("create clean post: %d %s", recClean.Code, recClean.Body.String())
+	}
+	pClean := decodeData[PostDTO](t, recClean)
+	if len(pClean.TagIDs) != 2 || pClean.TagIDs[0] != 100 || pClean.TagIDs[1] != 200 {
+		t.Fatalf("expected canonicalized tagIds [100 200], got %+v", pClean.TagIDs)
+	}
+
+	// Update post tagIds via PATCH (88 -> 100)
+	recPatch := th.do(http.MethodPatch, "/api/v1/circle-posts/"+pClean.PostID, map[string]any{
+		"tagIds": []int64{88, 300},
+	})
+	if recPatch.Code != http.StatusOK {
+		t.Fatalf("patch post tagIds: %d %s", recPatch.Code, recPatch.Body.String())
+	}
+	pPatched := decodeData[PostDTO](t, recPatch)
+	if len(pPatched.TagIDs) != 2 || pPatched.TagIDs[0] != 100 || pPatched.TagIDs[1] != 300 {
+		t.Fatalf("expected updated canonical tagIds [100 300], got %+v", pPatched.TagIDs)
+	}
+
+	// Reject non-positive tagIds
+	recInvalid := th.do(http.MethodPost, "/api/v1/circles/"+c.CircleID+"/posts", map[string]any{
+		"title": "Bad Tag", "body": "Nope", "tagIds": []int64{0},
+	})
+	if recInvalid.Code != http.StatusUnprocessableEntity || decodeErrorCode(t, recInvalid) != "circles.invalid_input" {
+		t.Fatalf("expected 422 circles.invalid_input, got %d %s", recInvalid.Code, recInvalid.Body.String())
+	}
+
+	// 2. Create post with blocked tag synonym 501 and post by blocked author, mark all essence
+	pBlockedTag := decodeData[PostDTO](t, th.do(http.MethodPost, "/api/v1/circles/"+c.CircleID+"/posts", map[string]any{
+		"title": "Spoiler Post", "body": "Contains spoiler tag", "tagIds": []int64{501},
+	}))
+	th.guard.setViewer(authorBlocked)
+	pBlockedAuth := decodeData[PostDTO](t, th.do(http.MethodPost, "/api/v1/circles/"+c.CircleID+"/posts", map[string]any{
+		"title": "Muted Author Post", "body": "From blocked author", "tagIds": []int64{100},
+	}))
+	th.guard.setViewer(owner)
+	for _, pid := range []string{pClean.PostID, pBlockedTag.PostID, pBlockedAuth.PostID} {
+		if rec := th.do(http.MethodPut, "/api/v1/circle-posts/"+pid+"/essence", map[string]any{"category": "guides"}); rec.Code != http.StatusOK {
+			t.Fatalf("mark essence %s: %d %s", pid, rec.Code, rec.Body.String())
+		}
+	}
+
+	// 3. Viewer with content-policy sees only clean post in both /posts and /essence; guest sees all 3
+	th.guard.setViewer(viewer)
+	listFiltered := decodeData[[]PostDTO](t, th.do(http.MethodGet, "/api/v1/circles/"+c.CircleID+"/posts", nil))
+	if len(listFiltered) != 1 || listFiltered[0].PostID != pClean.PostID {
+		t.Fatalf("expected only clean post after tag+author blocking, got %+v", listFiltered)
+	}
+	essFiltered := decodeData[EssenceLibraryDTO](t, th.do(http.MethodGet, "/api/v1/circles/"+c.CircleID+"/essence", nil))
+	if len(essFiltered.Items) != 1 || essFiltered.Items[0].PostID != pClean.PostID {
+		t.Fatalf("expected only clean essence post after tag+author blocking, got %+v", essFiltered.Items)
+	}
+
+	th.guard.setViewer(nil)
+	listGuest := decodeData[[]PostDTO](t, th.do(http.MethodGet, "/api/v1/circles/"+c.CircleID+"/posts", nil))
+	if len(listGuest) != 3 {
+		t.Fatalf("expected guest to see all 3 posts, got %d", len(listGuest))
+	}
+}

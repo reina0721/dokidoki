@@ -5,10 +5,8 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/studio/api"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 func (s *StudioStore) GetCopyrightDeclaration(ctx context.Context, workKind, workRef string) (api.CopyrightDeclaration, bool, error) {
@@ -17,13 +15,18 @@ func (s *StudioStore) GetCopyrightDeclaration(ctx context.Context, workKind, wor
 	if !ok || ref == "" {
 		return api.CopyrightDeclaration{}, false, api.ErrInvalidInput
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.CopyrightDeclaration{}, false, err
 	}
 	var doc copyrightDeclDoc
-	err = s.readCol(db, colCopyrightDeclarations).FindOne(ctx, bson.M{"workKind": kind, "workRef": ref}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(colCopyrightDeclarations).FindOne(
+		ctx,
+		datastore.And(datastore.Eq("workKind", kind), datastore.Eq("workRef", ref)),
+		datastore.FindOneOptions{},
+		&doc,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.CopyrightDeclaration{}, false, nil
 	}
 	if err != nil {
@@ -41,17 +44,18 @@ func (s *StudioStore) UpsertCopyrightDeclaration(ctx context.Context, decl api.C
 	if !ok || !declOK || !ccOK || ref == "" || authorID == "" {
 		return api.CopyrightDeclaration{}, api.ErrInvalidInput
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.CopyrightDeclaration{}, err
 	}
-	col := s.primaryCol(db, colCopyrightDeclarations)
+	col := ds.Collection(colCopyrightDeclarations)
+	filter := datastore.And(datastore.Eq("workKind", kind), datastore.Eq("workRef", ref))
 	var existing copyrightDeclDoc
-	if err := col.FindOne(ctx, bson.M{"workKind": kind, "workRef": ref}).Decode(&existing); err == nil {
+	if err := col.FindOne(ctx, filter, datastore.FindOneOptions{}, &existing); err == nil {
 		if existing.AuthorAccountID != "" && existing.AuthorAccountID != authorID {
 			return api.CopyrightDeclaration{}, api.ErrForbidden
 		}
-	} else if !errors.Is(err, mongo.ErrNoDocuments) {
+	} else if !errors.Is(err, datastore.ErrNotFound) {
 		return api.CopyrightDeclaration{}, err
 	}
 	now := s.nowMillis(decl.UpdatedAt)
@@ -67,9 +71,17 @@ func (s *StudioStore) UpsertCopyrightDeclaration(ctx context.Context, decl api.C
 	}
 	_, err = col.UpdateOne(
 		ctx,
-		bson.M{"workKind": kind, "workRef": ref},
-		bson.M{"$set": doc},
-		options.UpdateOne().SetUpsert(true),
+		filter,
+		datastore.NewMutation().
+			Set("authorAccountId", doc.AuthorAccountID).
+			Set("workKind", doc.WorkKind).
+			Set("workRef", doc.WorkRef).
+			Set("declaration", doc.Declaration).
+			Set("ccLicense", doc.CCLicense).
+			Set("sourceAuthor", doc.SourceAuthor).
+			Set("sourceUrl", doc.SourceURL).
+			Set("updatedAt", doc.UpdatedAt),
+		true,
 	)
 	if err != nil {
 		return api.CopyrightDeclaration{}, err
@@ -84,7 +96,7 @@ func (s *StudioStore) UpsertFingerprint(ctx context.Context, rec api.Fingerprint
 	if !ok || ref == "" || authorID == "" || (len(rec.KeyframeHashes) == 0 && len(rec.AudioSignature) == 0) {
 		return api.FingerprintRecord{}, api.ErrInvalidInput
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.FingerprintRecord{}, err
 	}
@@ -97,25 +109,21 @@ func (s *StudioStore) UpsertFingerprint(ctx context.Context, rec api.Fingerprint
 		}
 	}
 	var updated fingerprintDoc
-	err = s.primaryCol(db, colFingerprints).FindOneAndUpdate(
+	err = ds.Collection(colFingerprints).FindOneAndUpdate(
 		ctx,
-		bson.M{"workKind": kind, "workRef": ref},
-		bson.M{
-			"$set": bson.M{
-				"authorAccountId": authorID,
-				"keyframeHashes":  rec.KeyframeHashes,
-				"audioSignature":  rec.AudioSignature,
-				"updatedAt":       now,
-			},
-			"$setOnInsert": bson.M{
-				"fingerprintId": fpID,
-				"workKind":      kind,
-				"workRef":       ref,
-				"createdAt":     now,
-			},
-		},
-		options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After),
-	).Decode(&updated)
+		datastore.And(datastore.Eq("workKind", kind), datastore.Eq("workRef", ref)),
+		datastore.NewMutation().
+			Set("authorAccountId", authorID).
+			Set("keyframeHashes", rec.KeyframeHashes).
+			Set("audioSignature", rec.AudioSignature).
+			Set("updatedAt", now).
+			SetOnInsert("fingerprintId", fpID).
+			SetOnInsert("workKind", kind).
+			SetOnInsert("workRef", ref).
+			SetOnInsert("createdAt", now),
+		datastore.FindOneAndUpdateOptions{Upsert: true, ReturnAfter: true},
+		&updated,
+	)
 	if err != nil {
 		return api.FingerprintRecord{}, err
 	}
@@ -123,28 +131,22 @@ func (s *StudioStore) UpsertFingerprint(ctx context.Context, rec api.Fingerprint
 }
 
 func (s *StudioStore) ListOtherFingerprints(ctx context.Context, excludeWorkKind, excludeWorkRef string, limit int) ([]api.FingerprintRecord, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, err
 	}
 	if limit <= 0 || limit > 1000 {
 		limit = 500
 	}
-	filter := bson.M{
-		"$nor": bson.A{
-			bson.M{"workKind": strings.ToLower(strings.TrimSpace(excludeWorkKind)), "workRef": strings.TrimSpace(excludeWorkRef)},
-		},
-	}
-	cur, err := s.readCol(db, colFingerprints).Find(ctx, filter, options.Find().SetSort(bson.D{{Key: "updatedAt", Value: -1}}).SetLimit(int64(limit)))
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		// Cursor close failure after scanning fingerprints does not invalidate decoded records.
-		_ = cur.Close(ctx)
-	}()
+	filter := datastore.Not(datastore.And(
+		datastore.Eq("workKind", strings.ToLower(strings.TrimSpace(excludeWorkKind))),
+		datastore.Eq("workRef", strings.TrimSpace(excludeWorkRef)),
+	))
 	var docs []fingerprintDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := ds.Collection(colFingerprints).Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("updatedAt")},
+		Limit: int64(limit),
+	}, &docs); err != nil {
 		return nil, err
 	}
 	out := make([]api.FingerprintRecord, 0, len(docs))
@@ -155,7 +157,7 @@ func (s *StudioStore) ListOtherFingerprints(ctx context.Context, excludeWorkKind
 }
 
 func (s *StudioStore) CreateCollisionAlert(ctx context.Context, alert api.CollisionAlert) (api.CollisionAlert, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.CollisionAlert{}, err
 	}
@@ -181,40 +183,33 @@ func (s *StudioStore) CreateCollisionAlert(ctx context.Context, alert api.Collis
 		Status:                 status,
 		CreatedAt:              now,
 	}
-	if _, err := s.primaryCol(db, colCollisionAlerts).InsertOne(ctx, doc); err != nil {
+	if err := ds.Collection(colCollisionAlerts).InsertOne(ctx, doc); err != nil {
 		return api.CollisionAlert{}, err
 	}
 	return toAPICollisionAlert(doc), nil
 }
 
 func (s *StudioStore) ListCollisionAlerts(ctx context.Context, ownerAccountID string, page, pageSize int) ([]api.CollisionAlert, int64, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, 0, err
 	}
 	page, pageSize = normalizePage(page, pageSize)
-	filter := bson.M{"ownerAccountId": strings.TrimSpace(ownerAccountID)}
-	col := s.primaryCol(db, colCollisionAlerts)
-	total, err := col.CountDocuments(ctx, filter)
+	filter := datastore.Eq("ownerAccountId", strings.TrimSpace(ownerAccountID))
+	col := ds.Collection(colCollisionAlerts)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
 	if total == 0 {
 		return []api.CollisionAlert{}, 0, nil
 	}
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "alertId", Value: -1}}).
-		SetSkip(int64((page-1)*pageSize)).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		// Cursor close failure after reading collision alerts does not affect decoded items.
-		_ = cur.Close(ctx)
-	}()
 	var docs []collisionAlertDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("alertId")},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.CollisionAlert, 0, len(docs))
@@ -231,7 +226,7 @@ func (s *StudioStore) CreateDMCAClaim(ctx context.Context, in api.CreateDMCAClai
 		strings.TrimSpace(in.ClaimBasis) == "" {
 		return api.DMCAClaim{}, api.ErrInvalidInput
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.DMCAClaim{}, err
 	}
@@ -255,40 +250,33 @@ func (s *StudioStore) CreateDMCAClaim(ctx context.Context, in api.CreateDMCAClai
 		Status:                api.DMCAStatusOpen,
 		CreatedAt:             now,
 	}
-	if _, err := s.primaryCol(db, colDMCAClaims).InsertOne(ctx, doc); err != nil {
+	if err := ds.Collection(colDMCAClaims).InsertOne(ctx, doc); err != nil {
 		return api.DMCAClaim{}, err
 	}
 	return toAPIDMCAClaim(doc), nil
 }
 
 func (s *StudioStore) ListMyDMCAClaims(ctx context.Context, claimantAccountID string, page, pageSize int) ([]api.DMCAClaim, int64, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, 0, err
 	}
 	page, pageSize = normalizePage(page, pageSize)
-	filter := bson.M{"claimantAccountId": strings.TrimSpace(claimantAccountID)}
-	col := s.primaryCol(db, colDMCAClaims)
-	total, err := col.CountDocuments(ctx, filter)
+	filter := datastore.Eq("claimantAccountId", strings.TrimSpace(claimantAccountID))
+	col := ds.Collection(colDMCAClaims)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
 	if total == 0 {
 		return []api.DMCAClaim{}, 0, nil
 	}
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "claimId", Value: -1}}).
-		SetSkip(int64((page-1)*pageSize)).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		// Cursor close failure after listing user claims does not invalidate decoded items.
-		_ = cur.Close(ctx)
-	}()
 	var docs []dmcaClaimDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("claimId")},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.DMCAClaim, 0, len(docs))
@@ -299,36 +287,29 @@ func (s *StudioStore) ListMyDMCAClaims(ctx context.Context, claimantAccountID st
 }
 
 func (s *StudioStore) ListAdminDMCAClaims(ctx context.Context, status string, page, pageSize int) ([]api.DMCAClaim, int64, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, 0, err
 	}
 	page, pageSize = normalizePage(page, pageSize)
-	filter := bson.M{}
+	filter := datastore.All()
 	if st := strings.TrimSpace(status); st != "" && st != "all" {
-		filter["status"] = st
+		filter = datastore.Eq("status", st)
 	}
-	col := s.primaryCol(db, colDMCAClaims)
-	total, err := col.CountDocuments(ctx, filter)
+	col := ds.Collection(colDMCAClaims)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
 	if total == 0 {
 		return []api.DMCAClaim{}, 0, nil
 	}
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "createdAt", Value: 1}, {Key: "claimId", Value: 1}}).
-		SetSkip(int64((page-1)*pageSize)).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		// Cursor close failure after admin listing DMCA claims does not invalidate decoded rows.
-		_ = cur.Close(ctx)
-	}()
 	var docs []dmcaClaimDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Asc("createdAt"), datastore.Asc("claimId")},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.DMCAClaim, 0, len(docs))
@@ -346,27 +327,27 @@ func (s *StudioStore) ResolveDMCAClaim(ctx context.Context, claimID, status, res
 	default:
 		return api.DMCAClaim{}, api.ErrInvalidInput
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.DMCAClaim{}, err
 	}
 	now = s.nowMillis(now)
-	col := s.primaryCol(db, colDMCAClaims)
+	col := ds.Collection(colDMCAClaims)
 	var updated dmcaClaimDoc
 	err = col.FindOneAndUpdate(
 		ctx,
-		bson.M{"claimId": claimID, "status": api.DMCAStatusOpen},
-		bson.M{"$set": bson.M{
-			"status":         status,
-			"resolutionNote": strings.TrimSpace(resolutionNote),
-			"resolverId":     strings.TrimSpace(resolverID),
-			"resolvedAt":     now,
-		}},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&updated)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.And(datastore.Eq("claimId", claimID), datastore.Eq("status", api.DMCAStatusOpen)),
+		datastore.NewMutation().
+			Set("status", status).
+			Set("resolutionNote", strings.TrimSpace(resolutionNote)).
+			Set("resolverId", strings.TrimSpace(resolverID)).
+			Set("resolvedAt", now),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		var exists dmcaClaimDoc
-		if gErr := col.FindOne(ctx, bson.M{"claimId": claimID}).Decode(&exists); errors.Is(gErr, mongo.ErrNoDocuments) {
+		if gErr := col.FindOne(ctx, datastore.Eq("claimId", claimID), datastore.FindOneOptions{}, &exists); errors.Is(gErr, datastore.ErrNotFound) {
 			return api.DMCAClaim{}, api.ErrNotFound
 		}
 		return api.DMCAClaim{}, api.ErrInvalidState

@@ -54,10 +54,10 @@ func Load(ctx context.Context, section config.Section) (Settings, error) {
 		return Settings{}, err
 	}
 	raw, ok := section.Lookup("PROBES_REQUIRE_HOST_READY")
-	if !ok {
+	if !ok || strings.TrimSpace(raw) == "" {
 		return Settings{}, nil
 	}
-	strict, err := strconv.ParseBool(raw)
+	strict, err := strconv.ParseBool(strings.TrimSpace(raw))
 	if err != nil {
 		return Settings{}, &config.FieldError{Field: "PROBES_REQUIRE_HOST_READY"}
 	}

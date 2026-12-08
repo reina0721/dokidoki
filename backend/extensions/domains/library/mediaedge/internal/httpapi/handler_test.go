@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
@@ -116,11 +115,15 @@ func (stubObjects) GetObject(_ context.Context, in objectstore.GetInput) (object
 
 func TestMediaEdgeEndpoints(t *testing.T) {
 	h := NewHandler(stubGuard{}, stubResponder{}, stubMultipart{}, stubMeta{}, stubObjects{}, stubTokens{}, nil)
-	r := chi.NewRouter()
-	r.Post("/api/v1/media/multipart-uploads", h.InitMultipart())
-	r.Put("/api/v1/media/direct/{token}", h.DirectUpload())
-	r.Get("/api/v1/media/objects/{token}", h.DownloadObject())
-	r.Get("/api/v1/media/assets/{assetKey}", h.GetAssetMetadata())
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/media/multipart-uploads", h.InitMultipart())
+	mux.HandleFunc("POST /api/v1/media/multipart-uploads/{uploadId}/parts", h.PresignPart())
+	mux.HandleFunc("POST /api/v1/media/multipart-uploads/{uploadId}/complete", h.CompleteMultipart())
+	mux.HandleFunc("DELETE /api/v1/media/multipart-uploads/{uploadId}", h.AbortMultipart())
+	mux.HandleFunc("PUT /api/v1/media/direct/{token}", h.DirectUpload())
+	mux.HandleFunc("GET /api/v1/media/objects/{token}", h.DownloadObject())
+	mux.HandleFunc("GET /api/v1/media/assets/{assetKey}", h.GetAssetMetadata())
+	r := mux
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/media/multipart-uploads", strings.NewReader(`{"purpose":"video-stream","contentType":"video/mp4","fileSizeBytes":1024}`))
 	rec := httptest.NewRecorder()

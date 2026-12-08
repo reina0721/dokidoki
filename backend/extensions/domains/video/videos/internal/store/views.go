@@ -4,38 +4,34 @@ import (
 	"context"
 	"errors"
 
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
 type ViewFlusher struct {
-	DB docconn.Connection
+	Store datastore.Store
 }
 
 func (f ViewFlusher) FlushDeltas(ctx context.Context, deltas map[string]int64) error {
 	if len(deltas) == 0 {
 		return nil
 	}
-	db := docconn.Database(f.DB)
-	if db == nil {
-		return errors.New("videos database unavailable")
+	if f.Store == nil {
+		return errors.New("videos datastore unavailable")
 	}
-	models := make([]mongo.WriteModel, 0, len(deltas))
+	ops := make([]datastore.BulkOp, 0, len(deltas))
 	for videoUUID, delta := range deltas {
 		if videoUUID == "" || delta <= 0 {
 			continue
 		}
-		models = append(models, mongo.NewUpdateOneModel().
-			SetFilter(bson.M{"videoUuid": videoUUID}).
-			SetUpdate(bson.M{"$inc": bson.M{"watchedCount": delta}}))
+		ops = append(ops, datastore.BulkOp{
+			Kind:     datastore.BulkUpdateOne,
+			Filter:   datastore.Eq("videoUuid", videoUUID),
+			Mutation: datastore.NewMutation().Inc("watchedCount", delta),
+		})
 	}
-	if len(models) == 0 {
+	if len(ops) == 0 {
 		return nil
 	}
-	_, err := db.Collection("videos", options.Collection().SetReadPreference(readpref.Primary())).
-		BulkWrite(ctx, models, options.BulkWrite().SetOrdered(false))
+	_, err := f.Store.Collection("videos").BulkWrite(ctx, ops, false)
 	return err
 }

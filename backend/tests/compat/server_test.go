@@ -8,14 +8,12 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/extensions/catalog/serverfull"
 	"github.com/reina0721/dokidoki/backend/tests/compat/fixtures"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 )
 
-// TestModernRouterCoverage starts the real serverfull catalog against MongoDB and
-// confirms every declared modern /api/v1 and probe route answers OPTIONS with exact Allow methods.
+// TestModernRouterCoverage starts the real serverfull catalog with zero-config
+// isolated SQLite and confirms every declared route answers OPTIONS with exact Allow methods.
 func TestModernRouterCoverage(t *testing.T) {
-	_, db := mongotest.MongoDatabase(t, 0)
-	server := fixtures.Start(t, "dev", db)
+	server := fixtures.StartZeroConfig(t, "dev", nil)
 
 	type declaredRoute struct {
 		method   string
@@ -80,15 +78,30 @@ func routeTemplateMatches(tmpl, concrete string) bool {
 		return false
 	}
 	for i := range ts {
-		if strings.HasPrefix(ts[i], "{") && strings.HasSuffix(ts[i], "}") {
-			if cs[i] == "" {
-				return false
-			}
-			continue
-		}
-		if ts[i] != cs[i] {
+		if !segmentTemplateMatches(ts[i], cs[i]) {
 			return false
 		}
+	}
+	return true
+}
+
+func segmentTemplateMatches(tmplSeg, concreteSeg string) bool {
+	openIdx := strings.IndexByte(tmplSeg, '{')
+	if openIdx < 0 {
+		return tmplSeg == concreteSeg
+	}
+	closeIdx := strings.IndexByte(tmplSeg[openIdx:], '}')
+	if closeIdx <= 0 {
+		return tmplSeg == concreteSeg
+	}
+	closeIdx += openIdx
+	prefix := tmplSeg[:openIdx]
+	suffix := tmplSeg[closeIdx+1:]
+	if !strings.HasPrefix(concreteSeg, prefix) || !strings.HasSuffix(concreteSeg, suffix) {
+		return false
+	}
+	if len(concreteSeg) <= len(prefix)+len(suffix) {
+		return false
 	}
 	return true
 }

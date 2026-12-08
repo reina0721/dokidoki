@@ -30,10 +30,13 @@ func TestFullProfileAssignsResourcesAndRemainingBusinessOnce(t *testing.T) {
 		"transport.http.routes@1":         "system.http.accept",
 		"transport.http.layers@1":         "system.http.accept",
 		"transport.http.probes@1":         "domains.probes.http",
-		"docstore.setup@1":                "system.docstore.pool",
-		"sqlstore.setup@1":                "system.sqlstore.pool",
+		"datastore.schemas@1":             "system.datastore.coordinator",
+		"datastore.drivers@1":             "system.datastore.coordinator",
 		"storage.probes@1":                "system.storage.readiness",
+		"storage.probers@1":               "system.storage.readiness",
+		"storage.slot-reporters@1":        "system.storage.readiness",
 		"runtimecfg.schemas@1":            "system.controlconfig.store",
+		"eventbus.subscribers@1":          "system.eventbus.relay",
 		"expression.resources@1":          "platform.expression.renderer",
 		"sessionguard.session-resolver@1": "platform.sessionguard",
 		"sessionguard.permission-check@1": "platform.sessionguard",
@@ -47,11 +50,12 @@ func TestFullProfileAssignsResourcesAndRemainingBusinessOnce(t *testing.T) {
 	// rather than locking a closed-world list of domain unit IDs.
 	singletonProviders := map[string]string{
 		"storage.topology@1":        "system.storage.router",
+		"storage.manager@1":         "system.storage.manager",
 		"storage.write-readiness@1": "system.storage.readiness",
-		"docstore.connection@1":     "system.docstore.pool",
-		"docstore.transactions@1":   "system.docstore.pool",
-		"sqlstore.connection@1":     "system.sqlstore.pool",
-		"sqlstore.transactions@1":   "system.sqlstore.pool",
+		"datastore.store@1":         "system.datastore.coordinator",
+		"datastore.migrator@1":      "system.datastore.coordinator",
+		"datastore.registry@1":      "system.datastore.coordinator",
+		"eventbus.publisher@1":      "system.eventbus.relay",
 		"runtimecfg.reader@1":       "system.controlconfig.store",
 		"runtimecfg.flags@1":        "system.controlconfig.store",
 		"runtimecfg.admin@1":        "system.controlconfig.store",
@@ -72,11 +76,14 @@ func TestFullProfileAssignsResourcesAndRemainingBusinessOnce(t *testing.T) {
 			}
 		}
 	}
-	// Every selected external integration must route outbound calls through dependency gates.
-	// Pure in-process adapter units (such as integrations.pubsub.controlconfig-wakeup) must
-	// delegate through a sibling integration unit that itself binds dependency.gates@1.
+	// Every selected external HTTP/network integration must route outbound calls through dependency gates.
+	// Passive DataStore/ConfigStore driver plugins (integrations.datastore-*) and in-process wakeup adapters
+	// are exempt from dependency.gates@1.
 	for id, u := range graph.Units {
 		if strings.HasPrefix(id, "integrations.") {
+			if strings.HasPrefix(id, "integrations.datastore-") {
+				continue
+			}
 			if id == "integrations.pubsub.controlconfig-wakeup" {
 				broker := graph.Providers[id]["realtime.broker@1"]
 				if broker == "" || graph.Providers[broker]["dependency.gates@1"] != "system.dependency.channels" {

@@ -6,20 +6,20 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/favorites/internal/locales"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 	"go.yaml.in/yaml/v3"
 )
 
-type setups struct {
-	got docconn.Preparation
+type schemaSink struct {
+	got datastore.SchemaSpec
 	err error
 }
 
-func (s *setups) AddSetup(v docconn.Preparation) error { s.got = v; return s.err }
+func (s *schemaSink) AddSchema(v datastore.SchemaSpec) error { s.got = v; return s.err }
 
 type assetSourceSink struct {
 	sources []media.Source
@@ -33,12 +33,12 @@ func (a *assetSourceSink) AddSource(src media.Source) error {
 
 func TestSetupContribution(t *testing.T) {
 	rejection := errors.New("duplicate owner")
-	s := &setups{err: rejection}
-	if err := RegisterSetups(SetupInputs{Setups: s}); !errors.Is(err, rejection) {
+	s := &schemaSink{err: rejection}
+	if err := RegisterSetups(SetupInputs{Schemas: s}); !errors.Is(err, rejection) {
 		t.Fatal(err)
 	}
-	if s.got.ID != "favorites" || s.got.Order != 100 || s.got.Suborder != 0 || s.got.Ensure == nil {
-		t.Fatalf("unexpected preparation %+v", s.got)
+	if s.got.ID != "favorites" || len(s.got.Collections) != 5 {
+		t.Fatalf("unexpected schema %+v", s.got)
 	}
 }
 

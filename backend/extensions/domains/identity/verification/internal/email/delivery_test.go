@@ -11,18 +11,16 @@ import (
 
 	"github.com/pquerna/otp/totp"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/action"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/testdata/verificationtest"
 	"github.com/reina0721/dokidoki/backend/kernel/operation"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 func TestUnknownMailPurposeRejectsBeforeReservationOrDelivery(t *testing.T) {
-	s, db := verificationtest.New(t, mongoadapters.ForDatabase)
+	s, ds := verificationtest.New(t)
 	in := action.Input{
 		Email: "unknown-template@example.test", Purpose: "not-a-valid-purpose",
 	}
@@ -41,7 +39,7 @@ func TestUnknownMailPurposeRejectsBeforeReservationOrDelivery(t *testing.T) {
 		if reply.Applied() || reply.Code != action.InvalidSend || reply.Cooling || reply.MaxSends || reply.MaxAttempts || s.Capture.Count != 0 {
 			t.Fatalf("bound=%t unexpected reply or delivery: %+v, sends=%d", bound, reply, s.Capture.Count)
 		}
-		n, err := db.Collection(collection).CountDocuments(t.Context(), bson.D{})
+		n, err := ds.Collection(collection).Count(t.Context(), datastore.All())
 		if err != nil || n != 0 {
 			t.Fatalf("invalid purpose left a reservation: count=%d, err=%v", n, err)
 		}
@@ -49,7 +47,7 @@ func TestUnknownMailPurposeRejectsBeforeReservationOrDelivery(t *testing.T) {
 }
 
 func TestFactorEmailClaimsAndDelivery(t *testing.T) {
-	s, db := verificationtest.New(t, mongoadapters.ForDatabase)
+	s, ds := verificationtest.New(t)
 	ctx := t.Context()
 	now := time.Now()
 	s.Now = func() time.Time { return now }
@@ -103,7 +101,16 @@ func TestFactorEmailClaimsAndDelivery(t *testing.T) {
 	now = time.Now()
 	y, m, d := now.Date()
 	now = time.Date(y, m, d, 0, 1, 0, 0, now.Location())
-	_, err := db.Collection("general-email-verification-codes").InsertOne(ctx, bson.M{"email": "old@example.test", "emailLowerCase": "old@example.test", "exclusive": "login", "used": false, "verificationCode": "001234", "verificationCreatedDate": now.Add(-2 * time.Minute).UnixMilli(), "totalVerifierTimesToday": 99})
+	err := ds.Collection("general-email-verification-codes").InsertOne(ctx, datastore.Document{
+		"_id":                     datastore.NewID(),
+		"email":                   "old@example.test",
+		"emailLowerCase":          "old@example.test",
+		"exclusive":               "login",
+		"used":                    false,
+		"verificationCode":        "001234",
+		"verificationCreatedDate": now.Add(-2 * time.Minute).UnixMilli(),
+		"totalVerifierTimesToday": 99,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,14 +122,16 @@ func TestFactorEmailClaimsAndDelivery(t *testing.T) {
 	if s.VerifyEmail(ctx, "old@example.test", "001234", "login") == nil {
 		t.Fatal("daily limit ignored")
 	}
-	var quota struct {Attempts int `bson:"totalVerifierTimesToday"`}
-	if err := db.Collection("general-email-verification-codes").FindOne(ctx, bson.M{"emailLowerCase": "old@example.test"}).Decode(&quota); err != nil || quota.Attempts != 5 {
+	var quota struct {
+		Attempts int `store:"totalVerifierTimesToday"`
+	}
+	if err := ds.Collection("general-email-verification-codes").FindOne(ctx, datastore.Eq("emailLowerCase", "old@example.test"), datastore.FindOneOptions{}, &quota); err != nil || quota.Attempts != 5 {
 		t.Fatalf("attempt rollover: %v count=%d", err, quota.Attempts)
 	}
 }
 
 func TestFactorLimits(t *testing.T) {
-	s, db := verificationtest.New(t, mongoadapters.ForDatabase)
+	s, ds := verificationtest.New(t)
 	ctx := t.Context()
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.Local)
 	s.Now = func() time.Time { return now }
@@ -146,7 +155,15 @@ func TestFactorLimits(t *testing.T) {
 		t.Fatal("send quota did not reset overnight")
 	}
 	key := []byte("12345678901234567890")
-	_, err := db.Collection("user-totp-authenticators").InsertOne(ctx, bson.M{"UUID": "locked", "enabled": true, "otpAuth": "otpauth://example", "secret": base32.StdEncoding.EncodeToString(key), "attempts": 0, "lastAttemptTime": now.UnixMilli()})
+	err := ds.Collection("user-totp-authenticators").InsertOne(ctx, datastore.Document{
+		"_id":             datastore.NewID(),
+		"UUID":            "locked",
+		"enabled":         true,
+		"otpAuth":         "otpauth://example",
+		"secret":          base32.StdEncoding.EncodeToString(key),
+		"attempts":        0,
+		"lastAttemptTime": now.UnixMilli(),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +188,15 @@ func TestFactorLimits(t *testing.T) {
 	if err := s.VerifyLoginTOTP(ctx, "locked", "live", code); err != nil {
 		t.Fatal("TOTP cooldown did not expire", err)
 	}
-	_, err = db.Collection("user-totp-authenticators").InsertOne(ctx, bson.M{"UUID": "locked", "enabled": true, "otpAuth": "otpauth://second", "secret": "JBSWY3DPEHPK3PXP", "attempts": 5, "lastAttemptTime": now.UnixMilli()})
+	err = ds.Collection("user-totp-authenticators").InsertOne(ctx, datastore.Document{
+		"_id":             datastore.NewID(),
+		"UUID":            "locked",
+		"enabled":         true,
+		"otpAuth":         "otpauth://second",
+		"secret":          "JBSWY3DPEHPK3PXP",
+		"attempts":        5,
+		"lastAttemptTime": now.UnixMilli(),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,26 +206,30 @@ func TestFactorLimits(t *testing.T) {
 }
 
 func TestProofStoreDistinguishesMissingRowsFromDecodeFailure(t *testing.T) {
-	f, db := verificationtest.New(t, mongoadapters.ForDatabase)
+	f, ds := verificationtest.New(t)
 	ctx := t.Context()
 	now := time.Now()
 	f.Now = func() time.Time { return now }
 	const address = "decode@example.test"
 	missing := f.VerifyEmail(ctx, address, "123456", "login")
-	if !errors.Is(missing, mongo.ErrNoDocuments) || transport.Failure(missing) != transport.BusinessFailure {
-		t.Fatal("missing challenge did not retain its expected refusal")
+	if !errors.Is(missing, datastore.ErrNotFound) || transport.Failure(missing) != transport.BusinessFailure {
+		t.Fatalf("missing challenge did not retain its expected refusal: %v", missing)
 	}
-	_, err := db.Collection("general-email-verification-codes").InsertOne(ctx, bson.M{
-		"emailLowerCase": address, "exclusive": "login", "used": false, "verificationCreatedDate": now.UnixMilli(),
-		"verificationCode": bson.D{{Key: "synthetic-private", Value: 1}},
+	err := ds.Collection("general-email-verification-codes").InsertOne(ctx, datastore.Document{
+		"_id":                     datastore.NewID(),
+		"email":                   address,
+		"emailLowerCase":          address,
+		"exclusive":               "login",
+		"used":                    false,
+		"verificationCreatedDate": now.UnixMilli(),
+		"verificationCode":        map[string]any{"synthetic-private": 1},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	invalid := f.VerifyEmail(ctx, address, "123456", "login")
-	var decode *bson.DecodeError
-	if invalid == nil || invalid.Error() != missing.Error() || !errors.As(invalid, &decode) || transport.Failure(invalid) != transport.DependencyFailure {
-		t.Fatal("malformed storage lost its technical cause or changed the public error")
+	if invalid == nil || invalid.Error() != missing.Error() || errors.Is(invalid, datastore.ErrNotFound) || transport.Failure(invalid) != transport.DependencyFailure {
+		t.Fatalf("malformed storage lost its technical cause or changed the public error: %v", invalid)
 	}
 }
 
@@ -209,7 +238,7 @@ type privateMailFailure struct{}
 func (privateMailFailure) Error() string { panic("private delivery detail formatted") }
 
 func TestDeliveryFailureReportsDispositionAfterCompensation(t *testing.T) {
-	f, db := verificationtest.New(t, mongoadapters.ForDatabase)
+	f, ds := verificationtest.New(t)
 	for _, tc := range []struct {
 		name string
 		err  error
@@ -228,7 +257,7 @@ func TestDeliveryFailureReportsDispositionAfterCompensation(t *testing.T) {
 			if sends != 1 || reply.Applied() || reply.Code != action.DeliveryFailed || result != tc.want {
 				t.Fatalf("delivery or outcome changed: sends=%d decision=%d outcome=%d", sends, reply.Code, result)
 			}
-			n, err := db.Collection("general-email-verification-codes").CountDocuments(t.Context(), bson.D{})
+			n, err := ds.Collection("general-email-verification-codes").Count(t.Context(), datastore.All())
 			if err != nil || n != 0 {
 				t.Fatalf("reservation remained after failed delivery: %d %v", n, err)
 			}
@@ -250,8 +279,9 @@ func (p *observedMailAdmission) Begin(_ context.Context, class admission.Class, 
 	p.subjects = append(p.subjects, s)
 	return func() { p.releases++ }, p.allow
 }
+
 func TestDeniedMailBudgetPreservesReservationAndSessionOrder(t *testing.T) {
-	f, db := verificationtest.New(t, mongoadapters.ForDatabase)
+	f, ds := verificationtest.New(t)
 	p := &observedMailAdmission{origin: true}
 	f.Mail.Admission = p
 	in := action.Input{Email: "known@example.test", Purpose: "general"}
@@ -286,7 +316,7 @@ func TestDeniedMailBudgetPreservesReservationAndSessionOrder(t *testing.T) {
 		t.Fatal("origin rejection touched budget or delivery")
 	}
 	for _, coll := range []string{"general-email-verification-codes", "general-2fa-email-verification-codes"} {
-		n, err := db.Collection(coll).CountDocuments(t.Context(), bson.D{})
+		n, err := ds.Collection(coll).Count(t.Context(), datastore.All())
 		if err != nil || n != 0 {
 			t.Fatal("denied mail reserved a challenge")
 		}
@@ -298,7 +328,7 @@ func TestDeniedMailBudgetPreservesReservationAndSessionOrder(t *testing.T) {
 }
 
 func TestMailClockRolloverUsesInstanceTimezone(t *testing.T) {
-	f, db := verificationtest.New(t, mongoadapters.ForDatabase)
+	f, ds := verificationtest.New(t)
 	now := time.Date(2026, 2, 1, 23, 58, 0, 0, time.FixedZone("fixture", 5*60*60+30*60))
 	f.Now = func() time.Time { return now }
 	f.Limits.Email.Creates = 1
@@ -321,7 +351,12 @@ func TestMailClockRolloverUsesInstanceTimezone(t *testing.T) {
 	if !send().Applied() || f.Capture.Count != 2 {
 		t.Fatal("local midnight did not reset daily limit")
 	}
-	n, err := db.Collection("general-email-verification-codes").CountDocuments(t.Context(), bson.M{"email": in.Email, "verificationCreatedDate": now.UnixMilli(), "verificationCode": "000123", "totalCreateTimesToday": 1})
+	n, err := ds.Collection("general-email-verification-codes").Count(t.Context(), datastore.And(
+		datastore.Eq("email", in.Email),
+		datastore.Eq("verificationCreatedDate", now.UnixMilli()),
+		datastore.Eq("verificationCode", "000123"),
+		datastore.Eq("totalCreateTimesToday", 1),
+	))
 	if err != nil || n != 1 {
 		t.Fatal("wrong reserved local-day generation")
 	}

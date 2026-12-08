@@ -1,11 +1,7 @@
 package store
 
 import (
-	"context"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
 const (
@@ -15,55 +11,41 @@ const (
 	colDomainPolicies = "federation-domain-policies"
 )
 
-// EnsureIndexes installs unique and query indexes across all four federation collections.
-func EnsureIndexes(ctx context.Context, db *mongo.Database) error {
-	if db == nil {
-		return nil
-	}
-	specs := []struct {
-		col    string
-		models []mongo.IndexModel
-	}{
+func collections() []datastore.CollectionSpec {
+	return []datastore.CollectionSpec{
 		{
-			col: colActors,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "accountId", Value: 1}}, Options: options.Index().SetName("accountId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "handleLower", Value: 1}}, Options: options.Index().SetName("handleLower_unique").SetUnique(true)},
+			Name: colActors,
+			Indexes: []datastore.IndexSpec{
+				{Name: "accountId_unique", Keys: []datastore.IndexKey{datastore.AscKey("accountId")}, Unique: true},
+				{Name: "handleLower_unique", Keys: []datastore.IndexKey{datastore.AscKey("handleLower")}, Unique: true},
 				{
-					Keys: bson.D{{Key: "did", Value: 1}},
-					Options: options.Index().
-						SetName("did_unique").
-						SetUnique(true).
-						SetPartialFilterExpression(bson.M{"did": bson.M{"$gt": ""}}),
+					Name:          "did_unique",
+					Keys:          []datastore.IndexKey{datastore.AscKey("did")},
+					Unique:        true,
+					PartialFilter: datastore.Gt("did", ""),
 				},
 			},
 		},
 		{
-			col: colFollowers,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "localHandleLower", Value: 1}, {Key: "remoteActorId", Value: 1}}, Options: options.Index().SetName("handle_remoteActor_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "localHandleLower", Value: 1}, {Key: "status", Value: 1}, {Key: "createdAt", Value: -1}}, Options: options.Index().SetName("handle_status_created")},
+			Name: colFollowers,
+			Indexes: []datastore.IndexSpec{
+				{Name: "handle_remoteActor_unique", Keys: []datastore.IndexKey{datastore.AscKey("localHandleLower"), datastore.AscKey("remoteActorId")}, Unique: true},
+				{Name: "handle_status_created", Keys: []datastore.IndexKey{datastore.AscKey("localHandleLower"), datastore.AscKey("status"), datastore.DescKey("createdAt")}},
 			},
 		},
 		{
-			col: colActivities,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "activityId", Value: 1}}, Options: options.Index().SetName("activityId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "localHandleLower", Value: 1}, {Key: "direction", Value: 1}, {Key: "createdAt", Value: -1}}, Options: options.Index().SetName("handle_direction_created")},
-				{Keys: bson.D{{Key: "accountId", Value: 1}, {Key: "createdAt", Value: -1}}, Options: options.Index().SetName("account_created")},
+			Name: colActivities,
+			Indexes: []datastore.IndexSpec{
+				{Name: "activityId_unique", Keys: []datastore.IndexKey{datastore.AscKey("activityId")}, Unique: true},
+				{Name: "handle_direction_created", Keys: []datastore.IndexKey{datastore.AscKey("localHandleLower"), datastore.AscKey("direction"), datastore.DescKey("createdAt")}},
+				{Name: "account_created", Keys: []datastore.IndexKey{datastore.AscKey("accountId"), datastore.DescKey("createdAt")}},
 			},
 		},
 		{
-			col: colDomainPolicies,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "domain", Value: 1}}, Options: options.Index().SetName("domain_unique").SetUnique(true)},
+			Name: colDomainPolicies,
+			Indexes: []datastore.IndexSpec{
+				{Name: "domain_unique", Keys: []datastore.IndexKey{datastore.AscKey("domain")}, Unique: true},
 			},
 		},
 	}
-	for _, sp := range specs {
-		if _, err := db.Collection(sp.col).Indexes().CreateMany(ctx, sp.models); err != nil {
-			return err
-		}
-	}
-	return nil
 }

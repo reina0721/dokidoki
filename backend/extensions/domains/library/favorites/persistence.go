@@ -4,10 +4,9 @@ import (
 	"context"
 	"io"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/favorites/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type VideoResolver = store.VideoResolver
@@ -24,18 +23,17 @@ type DefaultVideoFavoriter interface {
 }
 
 type StoreInputs struct {
-	Database     docconn.Connection
-	Transactions transaction.Transactor
-	Videos       VideoResolver
-	Cards        VideoCards
-	Works        WorkLookup
-	Accounts     AccountDirectory
-	Privacy      Privacy
-	Following    Following
-	Blocking     BlockRelations
-	References   AssetReferences
-	RuntimeCfg   runtimecfg.Reader
-	Random       io.Reader
+	Store      datastore.Store
+	Videos     VideoResolver
+	Cards      VideoCards
+	Works      WorkLookup
+	Accounts   AccountDirectory
+	Privacy    Privacy
+	Following  Following
+	Blocking   BlockRelations
+	References AssetReferences
+	RuntimeCfg runtimecfg.Reader
+	Random     io.Reader
 }
 
 type StoreOutputs struct {
@@ -44,7 +42,7 @@ type StoreOutputs struct {
 }
 
 func BindRepository(in StoreInputs) (out StoreOutputs, err error) {
-	st := store.New(in.Database, in.Transactions, store.Dependencies{
+	st := store.New(in.Store, store.Dependencies{
 		Videos:     in.Videos,
 		Cards:      in.Cards,
 		Works:      in.Works,

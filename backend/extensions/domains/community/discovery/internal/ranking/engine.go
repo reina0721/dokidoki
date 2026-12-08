@@ -208,6 +208,84 @@ func NewContentFilter(
 	return f
 }
 
+// AddBlockedTags merges additional normalized tag IDs or localized tag terms into BlockedTags.
+func (f *ContentFilter) AddBlockedTags(tags []string) {
+	if f == nil || len(tags) == 0 {
+		return
+	}
+	if f.BlockedTags == nil {
+		f.BlockedTags = make(map[string]bool, len(tags))
+	}
+	for _, t := range tags {
+		if norm := normalizeToken(t); norm != "" {
+			f.BlockedTags[norm] = true
+		}
+	}
+}
+
+func sortedTrueKeys(m map[string]bool) []string {
+	if len(m) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(m))
+	for k, ok := range m {
+		if ok && k != "" {
+			out = append(out, k)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// BlockedAuthorList returns deterministic sorted blocked author account IDs.
+func (f *ContentFilter) BlockedAuthorList() []string {
+	if f == nil {
+		return nil
+	}
+	return sortedTrueKeys(f.BlockedAuthors)
+}
+
+// BlockedTagList returns deterministic sorted blocked tag IDs and localized terms.
+func (f *ContentFilter) BlockedTagList() []string {
+	if f == nil {
+		return nil
+	}
+	return sortedTrueKeys(f.BlockedTags)
+}
+
+// BlockedTopicList returns deterministic sorted blocked topic terms.
+func (f *ContentFilter) BlockedTopicList() []string {
+	if f == nil {
+		return nil
+	}
+	return sortedTrueKeys(f.BlockedTopics)
+}
+
+// ExcludedItemList returns deterministic sorted explicitly excluded item keys ("<kind>:<targetId>").
+func (f *ContentFilter) ExcludedItemList() []string {
+	if f == nil {
+		return nil
+	}
+	return sortedTrueKeys(f.ExcludedItems)
+}
+
+func (f *ContentFilter) matchesBlockedTag(raw string) bool {
+	norm := normalizeToken(raw)
+	if norm == "" {
+		return false
+	}
+	if f.BlockedTags[norm] || f.BlockedTopics[norm] {
+		return true
+	}
+	if strings.HasPrefix(norm, "tag:") {
+		bare := strings.TrimSpace(strings.TrimPrefix(norm, "tag:"))
+		if bare != "" && (f.BlockedTags[bare] || f.BlockedTopics[bare]) {
+			return true
+		}
+	}
+	return false
+}
+
 // AllowItem reports whether an item passes compliance, blocking, and hard negative-feedback filters.
 func (f *ContentFilter) AllowItem(item api.DiscoveryItem) bool {
 	if item.Status != "" && item.Status != api.ItemStatusActive {
@@ -230,14 +308,12 @@ func (f *ContentFilter) AllowItem(item api.DiscoveryItem) bool {
 		return false
 	}
 	for _, tag := range item.Tags {
-		norm := normalizeToken(tag)
-		if f.BlockedTags[norm] || f.BlockedTopics[norm] {
+		if f.matchesBlockedTag(tag) {
 			return false
 		}
 	}
 	for _, topic := range item.Topics {
-		norm := normalizeToken(topic)
-		if f.BlockedTopics[norm] || f.BlockedTags[norm] {
+		if f.matchesBlockedTag(topic) {
 			return false
 		}
 	}
@@ -262,14 +338,12 @@ func (f *ContentFilter) AllowGeoItem(item api.GeoItem) bool {
 		return false
 	}
 	for _, tag := range item.Tags {
-		norm := normalizeToken(tag)
-		if f.BlockedTags[norm] || f.BlockedTopics[norm] {
+		if f.matchesBlockedTag(tag) {
 			return false
 		}
 	}
 	for _, topic := range item.Topics {
-		norm := normalizeToken(topic)
-		if f.BlockedTopics[norm] || f.BlockedTags[norm] {
+		if f.matchesBlockedTag(topic) {
 			return false
 		}
 	}

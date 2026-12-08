@@ -3,22 +3,19 @@ package store
 import (
 	"context"
 	"errors"
-	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/studio/api"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 func (s *StudioStore) UpsertInteractionItem(ctx context.Context, item api.InteractionItem) error {
 	if strings.TrimSpace(item.AuthorAccountID) == "" || strings.TrimSpace(item.Body) == "" {
 		return api.ErrInvalidInput
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return err
 	}
@@ -38,82 +35,73 @@ func (s *StudioStore) UpsertInteractionItem(ctx context.Context, item api.Intera
 	if kind != api.InteractionKindComment && kind != api.InteractionKindDanmaku {
 		return api.ErrInvalidInput
 	}
-	doc := interactionItemDoc{
-		ItemID:          itemID,
-		AuthorAccountID: strings.TrimSpace(item.AuthorAccountID),
-		Kind:            kind,
-		WorkKind:        strings.ToLower(strings.TrimSpace(item.WorkKind)),
-		WorkRef:         strings.TrimSpace(item.WorkRef),
-		WorkTitle:       strings.TrimSpace(item.WorkTitle),
-		SenderAccountID: strings.TrimSpace(item.SenderAccountID),
-		SenderUID:       item.SenderUID,
-		SenderName:      strings.TrimSpace(item.SenderName),
-		Body:            item.Body,
-		Unread:          item.Unread,
-		Pinned:          item.Pinned,
-		Approved:        item.Approved,
-		Deleted:         item.Deleted,
-		CreatedAt:       createdAt,
-		UpdatedAt:       now,
-	}
-	_, err = s.primaryCol(db, colInteractionItems).UpdateOne(
+	_, err = ds.Collection(colInteractionItems).UpdateOne(
 		ctx,
-		bson.M{"itemId": itemID},
-		bson.M{"$set": doc},
-		options.UpdateOne().SetUpsert(true),
+		datastore.Eq("itemId", itemID),
+		datastore.NewMutation().
+			Set("itemId", itemID).
+			Set("authorAccountId", strings.TrimSpace(item.AuthorAccountID)).
+			Set("kind", kind).
+			Set("workKind", strings.ToLower(strings.TrimSpace(item.WorkKind))).
+			Set("workRef", strings.TrimSpace(item.WorkRef)).
+			Set("workTitle", strings.TrimSpace(item.WorkTitle)).
+			Set("senderAccountId", strings.TrimSpace(item.SenderAccountID)).
+			Set("senderUid", item.SenderUID).
+			Set("senderName", strings.TrimSpace(item.SenderName)).
+			Set("body", item.Body).
+			Set("unread", item.Unread).
+			Set("pinned", item.Pinned).
+			Set("approved", item.Approved).
+			Set("deleted", item.Deleted).
+			Set("createdAt", createdAt).
+			Set("updatedAt", now),
+		true,
 	)
 	return err
 }
 
 func (s *StudioStore) ListInteractions(ctx context.Context, q api.InteractionQuery) ([]api.InteractionItem, int64, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, 0, err
 	}
 	page, pageSize := normalizePage(q.Page, q.PageSize)
-	filter := bson.M{
-		"authorAccountId": strings.TrimSpace(q.AuthorAccountID),
-		"deleted":         false,
+	conds := []datastore.Filter{
+		datastore.Eq("authorAccountId", strings.TrimSpace(q.AuthorAccountID)),
+		datastore.Eq("deleted", false),
 	}
 	kind := strings.ToLower(strings.TrimSpace(q.Kind))
 	if kind == api.InteractionKindComment || kind == api.InteractionKindDanmaku {
-		filter["kind"] = kind
+		conds = append(conds, datastore.Eq("kind", kind))
 	}
 	if q.UnreadOnly {
-		filter["unread"] = true
+		conds = append(conds, datastore.Eq("unread", true))
 	}
 	if ref := strings.TrimSpace(q.WorkRef); ref != "" {
-		filter["workRef"] = ref
+		conds = append(conds, datastore.Eq("workRef", ref))
 	}
 	if kw := strings.TrimSpace(q.Query); kw != "" {
-		re := bson.Regex{Pattern: regexp.QuoteMeta(kw), Options: "i"}
-		filter["$or"] = bson.A{
-			bson.M{"body": re},
-			bson.M{"workTitle": re},
-			bson.M{"senderName": re},
-		}
+		conds = append(conds, datastore.Or(
+			datastore.Contains("body", kw, true),
+			datastore.Contains("workTitle", kw, true),
+			datastore.Contains("senderName", kw, true),
+		))
 	}
-	col := s.primaryCol(db, colInteractionItems)
-	total, err := col.CountDocuments(ctx, filter)
+	filter := datastore.And(conds...)
+	col := ds.Collection(colInteractionItems)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
 	if total == 0 {
 		return []api.InteractionItem{}, 0, nil
 	}
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "pinned", Value: -1}, {Key: "createdAt", Value: -1}, {Key: "itemId", Value: -1}}).
-		SetSkip(int64((page-1)*pageSize)).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		// Cursor close failure after reading interactions does not invalidate decoded items.
-		_ = cur.Close(ctx)
-	}()
 	var docs []interactionItemDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("pinned"), datastore.Desc("createdAt"), datastore.Desc("itemId")},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.InteractionItem, 0, len(docs))
@@ -130,38 +118,35 @@ func (s *StudioStore) BatchModerateInteractions(ctx context.Context, authorAccou
 		return 0, api.ErrInvalidInput
 	}
 	now = s.nowMillis(now)
-	set := bson.M{"updatedAt": now}
+	mut := datastore.NewMutation().Set("updatedAt", now)
 	switch strings.ToLower(strings.TrimSpace(action)) {
 	case api.InteractionActionMarkRead:
-		set["unread"] = false
+		mut = mut.Set("unread", false)
 	case api.InteractionActionDelete:
-		set["deleted"] = true
-		set["unread"] = false
+		mut = mut.Set("deleted", true).Set("unread", false)
 	case api.InteractionActionPin:
-		set["pinned"] = true
-		set["unread"] = false
+		mut = mut.Set("pinned", true).Set("unread", false)
 	case api.InteractionActionApprove:
-		set["approved"] = true
-		set["unread"] = false
+		mut = mut.Set("approved", true).Set("unread", false)
 	default:
 		return 0, api.ErrInvalidInput
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return 0, err
 	}
-	res, err := s.primaryCol(db, colInteractionItems).UpdateMany(
+	res, err := ds.Collection(colInteractionItems).UpdateMany(
 		ctx,
-		bson.M{
-			"authorAccountId": authorAccountID,
-			"itemId":          bson.M{"$in": ids},
-		},
-		bson.M{"$set": set},
+		datastore.And(
+			datastore.Eq("authorAccountId", authorAccountID),
+			datastore.In("itemId", ids),
+		),
+		mut,
 	)
 	if err != nil {
 		return 0, err
 	}
-	return int(res.ModifiedCount), nil
+	return int(res.Modified), nil
 }
 
 // NormalizeBlockedWords trims, deduplicates case-insensitively, and filters empty blocked terms.
@@ -206,13 +191,13 @@ func TextMatchesBlockedWords(text string, words []string) bool {
 
 func (s *StudioStore) GetBlockedWords(ctx context.Context, authorAccountID string) (api.BlockedWordsConfig, error) {
 	authorAccountID = strings.TrimSpace(authorAccountID)
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.BlockedWordsConfig{}, err
 	}
 	var doc blockedWordsDoc
-	err = s.primaryCol(db, colBlockedWords).FindOne(ctx, bson.M{"authorAccountId": authorAccountID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(colBlockedWords).FindOne(ctx, datastore.Eq("authorAccountId", authorAccountID), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.BlockedWordsConfig{
 			AuthorAccountID: authorAccountID,
 			Words:           []string{},
@@ -237,22 +222,20 @@ func (s *StudioStore) UpsertBlockedWords(ctx context.Context, authorAccountID st
 	if authorAccountID == "" {
 		return api.BlockedWordsConfig{}, api.ErrInvalidInput
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.BlockedWordsConfig{}, err
 	}
 	norm := NormalizeBlockedWords(words)
 	now = s.nowMillis(now)
-	doc := blockedWordsDoc{
-		AuthorAccountID: authorAccountID,
-		Words:           norm,
-		UpdatedAt:       now,
-	}
-	_, err = s.primaryCol(db, colBlockedWords).UpdateOne(
+	_, err = ds.Collection(colBlockedWords).UpdateOne(
 		ctx,
-		bson.M{"authorAccountId": authorAccountID},
-		bson.M{"$set": doc},
-		options.UpdateOne().SetUpsert(true),
+		datastore.Eq("authorAccountId", authorAccountID),
+		datastore.NewMutation().
+			Set("authorAccountId", authorAccountID).
+			Set("words", norm).
+			Set("updatedAt", now),
+		true,
 	)
 	if err != nil {
 		return api.BlockedWordsConfig{}, err

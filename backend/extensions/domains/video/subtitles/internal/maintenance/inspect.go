@@ -2,32 +2,95 @@
 package maintenance
 
 import (
+	"cmp"
 	"context"
+	"errors"
+	"slices"
+	"strings"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type inspector interface {
-	InspectMongo(context.Context, []docconn.IndexPlan) ([]port.Finding, error)
+type indexPlan struct {
+	id         string
+	collection string
+	keys       []string
+	unique     bool
 }
 
-func Inspection(conn docconn.Connection) port.Inspection {
-	return inspection(docconn.NewReader(conn))
+var plans = []indexPlan{
+	{id: "subtitles.id", collection: "video-subtitles", keys: []string{"subtitleId"}, unique: true},
+	{id: "subtitles.video-part-lang", collection: "video-subtitles", keys: []string{"videoUuid", "partId", "language"}},
+	{id: "subtitles.submission-id", collection: "video-subtitle-submissions", keys: []string{"submissionId"}, unique: true},
+	{id: "subtitles.submission-queue", collection: "video-subtitle-submissions", keys: []string{"videoUuid", "status", "createdAt"}},
 }
 
-func inspection(reader inspector) port.Inspection {
+func Inspection(store datastore.Store) port.Inspection {
 	return port.Inspection{
 		ID:      "subtitles",
 		Version: 1,
 		Inspect: func(ctx context.Context) ([]port.Finding, error) {
-			return reader.InspectMongo(ctx, []docconn.IndexPlan{
-				{ID: "subtitles.id", Collection: "video-subtitles", Keys: bson.D{{Key: "subtitleId", Value: 1}}, Unique: true},
-				{ID: "subtitles.video-part-lang", Collection: "video-subtitles", Keys: bson.D{{Key: "videoUuid", Value: 1}, {Key: "partId", Value: 1}, {Key: "language", Value: 1}}},
-				{ID: "subtitles.submission-id", Collection: "video-subtitle-submissions", Keys: bson.D{{Key: "submissionId", Value: 1}}, Unique: true},
-				{ID: "subtitles.submission-queue", Collection: "video-subtitle-submissions", Keys: bson.D{{Key: "videoUuid", Value: 1}, {Key: "status", Value: 1}, {Key: "createdAt", Value: -1}}},
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			if store == nil {
+				return nil, errors.New("datastore unavailable")
+			}
+			statsByCol := make(map[string]datastore.CollectionStats)
+			out := make([]port.Finding, 0, len(plans)*3)
+			for _, p := range plans {
+				stats, ok := statsByCol[p.collection]
+				if !ok {
+					var err error
+					stats, err = store.Inspect(ctx, p.collection)
+					if err != nil {
+						return nil, err
+					}
+					statsByCol[p.collection] = stats
+				}
+				out = append(out, port.Finding{ID: p.id, Class: "data.documents", Count: stats.Count})
+				if hasIndex(stats.Indexes, p.keys, p.unique) {
+					out = append(out, port.Finding{ID: p.id, Class: "index.present", Count: 1})
+					if p.unique {
+						out = append(out, port.Finding{ID: p.id, Class: "data.unique-enforced", Count: 1})
+					}
+				} else {
+					out = append(out, port.Finding{ID: p.id, Class: "index.missing", Count: 1})
+				}
+			}
+			slices.SortFunc(out, func(a, b port.Finding) int {
+				return cmp.Or(
+					cmp.Compare(a.ID, b.ID),
+					cmp.Compare(a.Class, b.Class),
+					cmp.Compare(a.Dimension, b.Dimension),
+					cmp.Compare(a.Representation, b.Representation),
+				)
 			})
+			return out, nil
 		},
 	}
+}
+
+func hasIndex(indexes []datastore.IndexInfo, wantKeys []string, wantUnique bool) bool {
+	for _, idx := range indexes {
+		if wantUnique && !idx.Unique {
+			continue
+		}
+		if len(idx.Keys) != len(wantKeys) {
+			continue
+		}
+		match := true
+		for i, k := range idx.Keys {
+			field, _, _ := strings.Cut(k, ":")
+			if field != wantKeys[i] {
+				match = false
+				break
+			}
+		}
+		if match {
+			return true
+		}
+	}
+	return false
 }

@@ -12,14 +12,13 @@ import (
 
 	"github.com/pquerna/otp/totp"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/action"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/testdata/verificationtest"
 	"github.com/reina0721/dokidoki/backend/kernel/operation"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 type fakePasswordCheck struct{}
@@ -37,7 +36,7 @@ func (rejectedPasswordError) Error() string          { return "password mismatch
 func (rejectedPasswordError) BusinessRejected() bool { return true }
 
 func TestFactorAuthenticatorLifecycle(t *testing.T) {
-	s, _ := verificationtest.New(t, mongoadapters.ForDatabase)
+	s, _ := verificationtest.New(t)
 	s.Passwords = fakePasswordCheck{}
 	ctx := t.Context()
 	now := time.Now()
@@ -144,7 +143,7 @@ func TestFactorAuthenticatorLifecycle(t *testing.T) {
 }
 
 func TestDeviceConfirmationDistinguishesStaleProofFromInvalidStorage(t *testing.T) {
-	f, db := verificationtest.New(t, mongoadapters.ForDatabase)
+	f, ds := verificationtest.New(t)
 	in := action.Input{UUID: "owner", Token: "session", OTPAuth: "otpauth://pending", OTP: "123456"}
 	f.Account.UUID, f.Account.Token, f.Account.Method = in.UUID, in.Token, "none"
 	for _, tc := range []struct {
@@ -158,8 +157,8 @@ func TestDeviceConfirmationDistinguishesStaleProofFromInvalidStorage(t *testing.
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := transport.BeginRequest(t.Context(), operation.Info{})
 			if tc.seed {
-				_, err := db.Collection("user-totp-authenticators").InsertOne(ctx, bson.M{
-					"UUID": in.UUID, "enabled": false, "otpAuth": in.OTPAuth, "secret": "!invalid!",
+				err := ds.Collection("user-totp-authenticators").InsertOne(ctx, datastore.Document{
+					"_id": datastore.NewID(), "UUID": in.UUID, "enabled": false, "otpAuth": in.OTPAuth, "secret": "!invalid!",
 				})
 				if err != nil {
 					t.Fatal(err)
@@ -175,15 +174,15 @@ func TestDeviceConfirmationDistinguishesStaleProofFromInvalidStorage(t *testing.
 }
 
 func TestInjectedEntropyNeverPersistsPartialEnrollmentOrSendsOTP(t *testing.T) {
-	f, db := verificationtest.New(t, mongoadapters.ForDatabase)
+	f, ds := verificationtest.New(t)
 	ctx := t.Context()
 	at := time.Date(2025, 12, 31, 23, 59, 59, 0, time.FixedZone("fixture", 3*60*60))
 	f.Now = func() time.Time { return at }
 	f.Account.UUID, f.Account.Token, f.Account.Method, f.Account.Email = "subject", "session", "none", "factor@example.test"
 	in := action.Input{UUID: f.Account.UUID, Token: f.Account.Token, Email: f.Account.Email, Purpose: "registration"}
-	storage := func(collection string, where bson.M, want int64) {
+	storage := func(collection string, where datastore.Filter, want int64) {
 		t.Helper()
-		count, err := db.Collection(collection).CountDocuments(ctx, where)
+		count, err := ds.Collection(collection).Count(ctx, where)
 		if err != nil || count != want {
 			t.Fatalf("%s row count=%d, want %d", collection, count, want)
 		}
@@ -192,12 +191,12 @@ func TestInjectedEntropyNeverPersistsPartialEnrollmentOrSendsOTP(t *testing.T) {
 	if r := f.Mail.SendCode(ctx, in, false); r.Applied() || f.Capture.Count != 0 {
 		t.Fatal("failed OTP reached mail delivery")
 	}
-	storage("general-email-verification-codes", bson.M{}, 0)
+	storage("general-email-verification-codes", datastore.All(), 0)
 	f.Bytes = bytes.NewReader(make([]byte, 19))
 	if r := f.CreateFactor(ctx, in, true); r.Applied() || r.Data != nil {
 		t.Fatal("short entropy created a device")
 	}
-	storage("user-totp-authenticators", bson.M{}, 0)
+	storage("user-totp-authenticators", datastore.All(), 0)
 	seed := bytes.Repeat([]byte{0x4d}, 20)
 	f.Bytes = bytes.NewReader(seed)
 	r := f.CreateFactor(ctx, in, true)
@@ -231,5 +230,5 @@ func TestInjectedEntropyNeverPersistsPartialEnrollmentOrSendsOTP(t *testing.T) {
 	if r.Applied() || r.Data != nil || draws != 3 || f.Account.Method != "none" {
 		t.Fatal("incomplete recovery set enabled factor")
 	}
-	storage("user-totp-authenticators", bson.M{"enabled": true}, 0)
+	storage("user-totp-authenticators", datastore.Eq("enabled", true), 0)
 }

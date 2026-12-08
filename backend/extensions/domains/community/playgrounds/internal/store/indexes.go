@@ -1,11 +1,7 @@
 package store
 
 import (
-	"context"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
 const (
@@ -17,89 +13,82 @@ const (
 	colPassphraseAirdrops = "passphrase-airdrops"
 	colAirdropClaims      = "passphrase-airdrop-claims"
 	colTimeCapsules       = "time-capsules"
-	colSequenceValues     = "sequence-values"
 )
 
-// EnsureIndexes installs unique and read-path indexes across all eight playgrounds collections.
-func EnsureIndexes(ctx context.Context, db *mongo.Database) error {
-	if db == nil {
-		return nil
-	}
-	specs := []struct {
-		col    string
-		models []mongo.IndexModel
-	}{
+func collections() []datastore.CollectionSpec {
+	return []datastore.CollectionSpec{
 		{
-			col: colAchievementDefs,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "achievementId", Value: 1}}, Options: options.Index().SetName("achievementId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "enabled", Value: 1}, {Key: "sortOrder", Value: 1}, {Key: "createdAt", Value: 1}}, Options: options.Index().SetName("enabled_sort_created")},
+			Name:       colAchievementDefs,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "achievementId_unique", Keys: []datastore.IndexKey{datastore.AscKey("achievementId")}, Unique: true},
+				{Name: "enabled_sort_created", Keys: []datastore.IndexKey{datastore.AscKey("enabled"), datastore.AscKey("sortOrder"), datastore.AscKey("createdAt")}},
 			},
 		},
 		{
-			col: colAchievementUnlocks,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "achievementId", Value: 1}, {Key: "accountId", Value: 1}}, Options: options.Index().SetName("achievement_account_unique").SetUnique(true)},
+			Name:       colAchievementUnlocks,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "achievement_account_unique", Keys: []datastore.IndexKey{datastore.AscKey("achievementId"), datastore.AscKey("accountId")}, Unique: true},
 				{
-					Keys: bson.D{{Key: "achievementId", Value: 1}, {Key: "certNumber", Value: 1}},
-					Options: options.Index().
-						SetName("achievement_cert_unique").
-						SetUnique(true).
-						SetPartialFilterExpression(bson.M{"certNumber": bson.M{"$gt": int64(0)}}),
+					Name:          "achievement_cert_unique",
+					Keys:          []datastore.IndexKey{datastore.AscKey("achievementId"), datastore.AscKey("certNumber")},
+					Unique:        true,
+					PartialFilter: datastore.Gt("certNumber", int64(0)),
 				},
-				{Keys: bson.D{{Key: "accountId", Value: 1}, {Key: "unlockedAt", Value: -1}}, Options: options.Index().SetName("account_unlocked")},
-				{Keys: bson.D{{Key: "uid", Value: 1}, {Key: "unlockedAt", Value: -1}}, Options: options.Index().SetName("uid_unlocked")},
+				{Name: "account_unlocked", Keys: []datastore.IndexKey{datastore.AscKey("accountId"), datastore.DescKey("unlockedAt")}},
+				{Name: "uid_unlocked", Keys: []datastore.IndexKey{datastore.AscKey("uid"), datastore.DescKey("unlockedAt")}},
 			},
 		},
 		{
-			col: colFloorRaffles,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "raffleId", Value: 1}}, Options: options.Index().SetName("raffleId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "targetType", Value: 1}, {Key: "targetRef", Value: 1}, {Key: "createdAt", Value: -1}}, Options: options.Index().SetName("target_created")},
-				{Keys: bson.D{{Key: "creatorAccountId", Value: 1}, {Key: "createdAt", Value: -1}}, Options: options.Index().SetName("creator_created")},
+			Name:       colFloorRaffles,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "raffleId_unique", Keys: []datastore.IndexKey{datastore.AscKey("raffleId")}, Unique: true},
+				{Name: "target_created", Keys: []datastore.IndexKey{datastore.AscKey("targetType"), datastore.AscKey("targetRef"), datastore.DescKey("createdAt")}},
+				{Name: "creator_created", Keys: []datastore.IndexKey{datastore.AscKey("creatorAccountId"), datastore.DescKey("createdAt")}},
 			},
 		},
 		{
-			col: colFloorRaffleResults,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "raffleId", Value: 1}}, Options: options.Index().SetName("raffleId_unique").SetUnique(true)},
+			Name:       colFloorRaffleResults,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "raffleId_unique", Keys: []datastore.IndexKey{datastore.AscKey("raffleId")}, Unique: true},
 			},
 		},
 		{
-			col: colFestivalThemes,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "themeId", Value: 1}}, Options: options.Index().SetName("themeId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "enabled", Value: 1}, {Key: "killSwitch", Value: 1}, {Key: "startAt", Value: 1}, {Key: "endAt", Value: 1}}, Options: options.Index().SetName("active_window")},
+			Name:       colFestivalThemes,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "themeId_unique", Keys: []datastore.IndexKey{datastore.AscKey("themeId")}, Unique: true},
+				{Name: "active_window", Keys: []datastore.IndexKey{datastore.AscKey("enabled"), datastore.AscKey("killSwitch"), datastore.AscKey("startAt"), datastore.AscKey("endAt")}},
 			},
 		},
 		{
-			col: colPassphraseAirdrops,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "airdropId", Value: 1}}, Options: options.Index().SetName("airdropId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "passphraseHash", Value: 1}}, Options: options.Index().SetName("passphraseHash_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "enabled", Value: 1}, {Key: "startAt", Value: 1}, {Key: "endAt", Value: 1}}, Options: options.Index().SetName("airdrop_window")},
+			Name:       colPassphraseAirdrops,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "airdropId_unique", Keys: []datastore.IndexKey{datastore.AscKey("airdropId")}, Unique: true},
+				{Name: "passphraseHash_unique", Keys: []datastore.IndexKey{datastore.AscKey("passphraseHash")}, Unique: true},
+				{Name: "airdrop_window", Keys: []datastore.IndexKey{datastore.AscKey("enabled"), datastore.AscKey("startAt"), datastore.AscKey("endAt")}},
 			},
 		},
 		{
-			col: colAirdropClaims,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "airdropId", Value: 1}, {Key: "accountId", Value: 1}}, Options: options.Index().SetName("airdrop_account_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "accountId", Value: 1}, {Key: "claimedAt", Value: -1}}, Options: options.Index().SetName("account_claimed")},
+			Name:       colAirdropClaims,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "airdrop_account_unique", Keys: []datastore.IndexKey{datastore.AscKey("airdropId"), datastore.AscKey("accountId")}, Unique: true},
+				{Name: "account_claimed", Keys: []datastore.IndexKey{datastore.AscKey("accountId"), datastore.DescKey("claimedAt")}},
 			},
 		},
 		{
-			col: colTimeCapsules,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "capsuleId", Value: 1}}, Options: options.Index().SetName("capsuleId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "accountId", Value: 1}, {Key: "createdAt", Value: -1}}, Options: options.Index().SetName("account_created")},
-				{Keys: bson.D{{Key: "visibility", Value: 1}, {Key: "unlockAt", Value: 1}}, Options: options.Index().SetName("visibility_unlockAt")},
+			Name:       colTimeCapsules,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "capsuleId_unique", Keys: []datastore.IndexKey{datastore.AscKey("capsuleId")}, Unique: true},
+				{Name: "account_created", Keys: []datastore.IndexKey{datastore.AscKey("accountId"), datastore.DescKey("createdAt")}},
+				{Name: "visibility_unlockAt", Keys: []datastore.IndexKey{datastore.AscKey("visibility"), datastore.AscKey("unlockAt")}},
 			},
 		},
 	}
-	for _, sp := range specs {
-		if _, err := db.Collection(sp.col).Indexes().CreateMany(ctx, sp.models); err != nil {
-			return err
-		}
-	}
-	return nil
 }

@@ -16,6 +16,8 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
@@ -24,9 +26,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/transcode/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/transcode/internal/httpapi"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/transcode/internal/locales"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 	"go.yaml.in/yaml/v3"
 )
@@ -113,9 +113,12 @@ func (m *routeMux) AddRoute(rt transport.Route) error {
 	return nil
 }
 
-type setupSink struct{ items []docconn.Preparation }
+type schemaSink struct{ items []datastore.SchemaSpec }
 
-func (s *setupSink) AddSetup(p docconn.Preparation) error { s.items = append(s.items, p); return nil }
+func (s *schemaSink) AddSchema(p datastore.SchemaSpec) error {
+	s.items = append(s.items, p)
+	return nil
+}
 
 type memEnqueuer struct {
 	mu   sync.Mutex
@@ -196,21 +199,16 @@ func (a *auditSpy) Record(_ context.Context, ev audit.Event) error {
 	return nil
 }
 
-func TestTranscodeHTTPFlowAccessControlAndManifestsMongo(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 45*time.Second)
-	conn := mongoadapters.ForDatabase(db).Connection()
+func TestTranscodeHTTPFlowAccessControlAndManifests(t *testing.T) {
+	ctx := context.Background()
 
-	var setups setupSink
-	if err := transcode.RegisterSetups(transcode.SetupInputs{Setups: &setups}); err != nil {
+	var schemas schemaSink
+	if err := transcode.RegisterSetups(transcode.SetupInputs{Schemas: &schemas}); err != nil {
 		t.Fatalf("RegisterSetups: %v", err)
 	}
-	for _, p := range setups.items {
-		if err := p.Ensure(ctx, conn); err != nil {
-			t.Fatalf("setup %s: %v", p.ID, err)
-		}
-	}
+	ds := datastoretest.NewStore(t, "domains.transcode", schemas.items...)
 
-	out, err := transcode.BindStore(transcode.StoreInputs{Database: conn})
+	out, err := transcode.BindStore(transcode.StoreInputs{Store: ds})
 	if err != nil {
 		t.Fatalf("BindStore: %v", err)
 	}
@@ -424,6 +422,229 @@ func TestTranscodeManifestOpenAPIAndLocalesParity(t *testing.T) {
 	for id := range declared {
 		if !documented[id] {
 			t.Errorf("declared route %q missing from openapi.yaml", id)
+		}
+	}
+}
+
+type stubTranscodeEntitlements struct {
+	allowWork bool
+	policy    entitlement.PlaybackPolicy
+	lastReq   entitlement.WorkAccessRequest
+}
+
+func (s *stubTranscodeEntitlements) CheckWorkAccess(_ context.Context, req entitlement.WorkAccessRequest) (entitlement.WorkAccessDecision, error) {
+	s.lastReq = req
+	if s.allowWork {
+		return entitlement.WorkAccessDecision{Allowed: true, Reason: "ok", MatchedSource: req.RequiredGate}, nil
+	}
+	return entitlement.WorkAccessDecision{Allowed: false, Reason: "entitlement_required"}, nil
+}
+
+func (s *stubTranscodeEntitlements) GetPlaybackPolicy(context.Context, string, string, string) (entitlement.PlaybackPolicy, error) {
+	return s.policy, nil
+}
+
+func TestTranscodePhase4EntitlementsAndVIPPlaybackPolicy(t *testing.T) {
+	ctx := context.Background()
+
+	var schemas schemaSink
+	if err := transcode.RegisterSetups(transcode.SetupInputs{Schemas: &schemas}); err != nil {
+		t.Fatalf("RegisterSetups: %v", err)
+	}
+	ds := datastoretest.NewStore(t, "domains.transcode", schemas.items...)
+	out, err := transcode.BindStore(transcode.StoreInputs{Store: ds})
+	if err != nil {
+		t.Fatalf("BindStore: %v", err)
+	}
+
+	clk := &testClock{now: time.Date(2026, 7, 2, 10, 0, 0, 0, time.UTC)}
+	vidUUID := "0194b200-0000-7000-8000-000000000099"
+	if err := out.Store.UpsertRenditions(ctx, api.VideoRenditions{
+		VideoUUID:          vidUUID,
+		PartID:             "1",
+		HLSMasterKey:       "renditions/" + vidUUID + "/1/v1/master.m3u8",
+		DASHManifestKey:    "renditions/" + vidUUID + "/1/v1/manifest.mpd",
+		HDRPreserved:       true,
+		LoudnessNormalized: true,
+		AudioTracks:        []api.AudioTrackInfo{{Index: 0, Language: "eng", Title: "English", Codec: "aac", Channels: 2}},
+		Renditions: []api.RenditionInfo{
+			{Name: "720p", Codec: "h264", Width: 1280, Height: 720, MaxFPS: 30, VideoKbps: 2500, AudioKbps: 128, HDR: false},
+			{Name: "1080p", Codec: "h264", Width: 1920, Height: 1080, MaxFPS: 30, VideoKbps: 4500, AudioKbps: 192, HDR: false},
+			{Name: "1080p60", Codec: "h264", Width: 1920, Height: 1080, MaxFPS: 60, VideoKbps: 6500, AudioKbps: 192, HDR: false},
+			{Name: "1080p_hdr", Codec: "hevc", Width: 1920, Height: 1080, MaxFPS: 30, VideoKbps: 5000, AudioKbps: 192, HDR: true},
+			{Name: "1440p30", Codec: "hevc", Width: 2560, Height: 1440, MaxFPS: 30, VideoKbps: 8000, AudioKbps: 192, HDR: false},
+			{Name: "2160p60_hdr", Codec: "av1", Width: 3840, Height: 2160, MaxFPS: 60, VideoKbps: 14000, AudioKbps: 192, HDR: true},
+		},
+		Sprites: api.SpritesInfo{
+			WebVTTKey:   "sprites/" + vidUUID + "/1/sprites.vtt",
+			SpriteKeys:  []string{"sprites/" + vidUUID + "/1/sprite_0.webp"},
+			ThumbWidth:  160,
+			ThumbHeight: 90,
+			IntervalSec: 2,
+			CueCount:    8,
+		},
+		DurationSeconds: 60,
+		UpdatedAt:       clk.Now().UnixMilli(),
+	}); err != nil {
+		t.Fatalf("UpsertRenditions: %v", err)
+	}
+
+	videos := &stubVideos{
+		videos: map[string]httpapi.VideoAccessInfo{
+			vidUUID: {
+				VideoUUID:         vidUUID,
+				VideoID:           2002,
+				ShortCode:         "DK2002",
+				AuthorAccountID:   "acct-owner",
+				AuthorUID:         10,
+				CoCreatorIDs:      []string{"acct-cocreator"},
+				Status:            "published",
+				Visibility:        entitlement.GatePaid,
+				AgeRating:         access.RatingAll,
+				YouthPoolApproved: true,
+				PartIDs:           []string{"1"},
+			},
+		},
+	}
+
+	owner := access.Principal{AccountID: "acct-owner", UID: 10}
+	coCreator := access.Principal{AccountID: "acct-cocreator", UID: 11}
+	viewer := access.Principal{AccountID: "acct-viewer", UID: 42}
+
+	// 1. Fail-closed 403 transcode.entitlement_required when Entitlements == nil (owner & co-creator still bypass).
+	guardNil := &dynamicGuard{principal: &viewer}
+	muxNil := &routeMux{mux: http.NewServeMux()}
+	if err := transcode.RegisterHTTP(transcode.HTTPInputs{
+		Store:     out.Store,
+		Videos:    videos,
+		Enqueuer:  &memEnqueuer{},
+		Objects:   stubObjectStore{clk: clk},
+		Guard:     guardNil,
+		Responder: testResponder{},
+		Clock:     clk,
+		Routes:    muxNil,
+	}); err != nil {
+		t.Fatalf("RegisterHTTP nil entitlements: %v", err)
+	}
+	for _, vis := range []string{entitlement.GateSponsorsOnly, entitlement.GateVIPOnly, entitlement.GatePaid} {
+		v := videos.videos[vidUUID]
+		v.Visibility = vis
+		videos.videos[vidUUID] = v
+		guardNil.principal = &viewer
+		rec := httptest.NewRecorder()
+		muxNil.mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/videos/"+vidUUID+"/playback-manifest", nil).WithContext(ctx))
+		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "transcode.entitlement_required") {
+			t.Fatalf("visibility=%s with nil entitlements expected 403, got %d %s", vis, rec.Code, rec.Body.String())
+		}
+	}
+	for _, p := range []*access.Principal{&owner, &coCreator} {
+		guardNil.principal = p
+		rec := httptest.NewRecorder()
+		muxNil.mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/videos/"+vidUUID+"/playback-manifest", nil).WithContext(ctx))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("owner/co-creator %s expected 200 bypass, got %d %s", p.AccountID, rec.Code, rec.Body.String())
+		}
+	}
+
+	// 2. Evaluator wired: deny paid video -> 403; allow paid video + non-VIP policy -> locks high-bitrate/60fps/>1080p/HDR renditions!
+	ent := &stubTranscodeEntitlements{
+		allowWork: false,
+		policy: entitlement.PlaybackPolicy{
+			IsVIP:          false,
+			VIPMinHeight:   1080,
+			VIPMinFPS:      60,
+			VIPRequiresHDR: true,
+			AllowHDR:       false,
+		},
+	}
+	guard := &dynamicGuard{principal: &viewer}
+	mux := &routeMux{mux: http.NewServeMux()}
+	if err := transcode.RegisterHTTP(transcode.HTTPInputs{
+		Store:        out.Store,
+		Videos:       videos,
+		Enqueuer:     &memEnqueuer{},
+		Objects:      stubObjectStore{clk: clk},
+		Guard:        guard,
+		Responder:    testResponder{},
+		Entitlements: ent,
+		Clock:        clk,
+		Routes:       mux,
+	}); err != nil {
+		t.Fatalf("RegisterHTTP with entitlements: %v", err)
+	}
+
+	rec := httptest.NewRecorder()
+	mux.mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/videos/"+vidUUID+"/playback-manifest", nil).WithContext(ctx))
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "transcode.entitlement_required") {
+		t.Fatalf("denied paid video expected 403, got %d %s", rec.Code, rec.Body.String())
+	}
+	if ent.lastReq.WorkKind != "video" || ent.lastReq.WorkID != vidUUID || ent.lastReq.RequiredGate != entitlement.GatePaid {
+		t.Fatalf("unexpected CheckWorkAccess request: %+v", ent.lastReq)
+	}
+
+	// Allow work access, keep non-VIP playback policy.
+	ent.allowWork = true
+	rec = httptest.NewRecorder()
+	mux.mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/videos/"+vidUUID+"/playback-manifest", nil).WithContext(ctx))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("allowed paid video expected 200, got %d %s", rec.Code, rec.Body.String())
+	}
+	var env struct {
+		Data httpapi.PlaybackManifestData `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+		t.Fatalf("decode manifest: %v", err)
+	}
+	if env.Data.ViewerIsVIP || env.Data.AllowHDR || env.Data.MaxAllowedHeight != 1080 || env.Data.MaxAllowedFPS != 30 {
+		t.Fatalf("unexpected non-VIP manifest policy fields: %+v", env.Data)
+	}
+	wantLocked := map[string]bool{
+		"720p":        false,
+		"1080p":       false,
+		"1080p60":     true,
+		"1080p_hdr":   true,
+		"1440p30":     true,
+		"2160p60_hdr": true,
+	}
+	for _, r := range env.Data.Renditions {
+		if r.Locked != wantLocked[r.Name] {
+			t.Errorf("non-VIP rendition %s locked=%v, want %v", r.Name, r.Locked, wantLocked[r.Name])
+		}
+		if r.Locked && r.RequiredEntitlement != "vip" {
+			t.Errorf("locked rendition %s requiredEntitlement=%q, want vip", r.Name, r.RequiredEntitlement)
+		}
+		if !r.Locked && r.RequiredEntitlement != "" {
+			t.Errorf("unlocked rendition %s unexpected requiredEntitlement=%q", r.Name, r.RequiredEntitlement)
+		}
+	}
+
+	// 3. VIP viewer unlocks every rendition (including 1080p60, 1440p, 4K60 HDR) and sets viewerIsVip=true, allowHdr=true!
+	ent.policy = entitlement.PlaybackPolicy{
+		IsVIP:          true,
+		VIPMinHeight:   1080,
+		VIPMinFPS:      60,
+		VIPRequiresHDR: true,
+		AllowHDR:       true,
+		MaxHeight:      4320,
+		MaxFPS:         120,
+	}
+	rec = httptest.NewRecorder()
+	mux.mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/videos/"+vidUUID+"/playback-manifest", nil).WithContext(ctx))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("VIP manifest expected 200, got %d %s", rec.Code, rec.Body.String())
+	}
+	env = struct {
+		Data httpapi.PlaybackManifestData `json:"data"`
+	}{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+		t.Fatalf("decode VIP manifest: %v", err)
+	}
+	if !env.Data.ViewerIsVIP || !env.Data.AllowHDR || env.Data.MaxAllowedHeight != 4320 || env.Data.MaxAllowedFPS != 120 {
+		t.Fatalf("unexpected VIP manifest policy fields: %+v", env.Data)
+	}
+	for _, r := range env.Data.Renditions {
+		if r.Locked || r.RequiredEntitlement != "" {
+			t.Errorf("VIP rendition %s must be unlocked, got locked=%v req=%q", r.Name, r.Locked, r.RequiredEntitlement)
 		}
 	}
 }

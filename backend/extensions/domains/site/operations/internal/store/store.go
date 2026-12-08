@@ -5,15 +5,11 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/operations/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/operations/internal/config"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 // CoinTransferInput structurally matches growth.coins@1.0.0 without cross-leaf imports.
@@ -60,53 +56,34 @@ type Dependencies struct {
 	Clock      clock.Source
 }
 
-// OperationsStore implements api.Store backed by MongoDB collections owned by domains.operations.
+// OperationsStore implements api.Store backed by contracts/infra/datastore collections owned by domains.operations.
 type OperationsStore struct {
-	DB         docconn.Connection
-	Tx         transaction.Transactor
+	Store      datastore.Store
 	Coins      CoinLedger
 	RuntimeCfg runtimecfg.Reader
 	Clock      clock.Source
 }
 
-// New constructs an OperationsStore wired to the selected database pool and dependencies.
-func New(conn docconn.Connection, tx transaction.Transactor, deps Dependencies) *OperationsStore {
+// New constructs an OperationsStore wired to the selected datastore and dependencies.
+func New(store datastore.Store, deps Dependencies) *OperationsStore {
 	return &OperationsStore{
-		DB:         conn,
-		Tx:         tx,
+		Store:      store,
 		Coins:      deps.Coins,
 		RuntimeCfg: deps.RuntimeCfg,
 		Clock:      deps.Clock,
 	}
 }
 
-func (s *OperationsStore) database() (*mongo.Database, error) {
-	db := docconn.Database(s.DB)
-	if db == nil {
+func (s *OperationsStore) col(name string) (datastore.Collection, error) {
+	if s == nil || s.Store == nil {
 		return nil, api.ErrStorageUnavailable
 	}
-	return db, nil
-}
-
-func (s *OperationsStore) colPrimary(name string) (*mongo.Collection, error) {
-	db, err := s.database()
-	if err != nil {
-		return nil, err
-	}
-	return db.Collection(name, options.Collection().SetReadPreference(readpref.Primary())), nil
-}
-
-func (s *OperationsStore) colRead(name string) (*mongo.Collection, error) {
-	db, err := s.database()
-	if err != nil {
-		return nil, err
-	}
-	return db.Collection(name, options.Collection().SetReadPreference(readpref.SecondaryPreferred())), nil
+	return s.Store.Collection(name), nil
 }
 
 func (s *OperationsStore) withTx(ctx context.Context, fn func(context.Context) error) error {
-	if s.Tx != nil {
-		return s.Tx.Within(ctx, fn)
+	if s != nil && s.Store != nil {
+		return s.Store.WithinTx(ctx, fn)
 	}
 	return fn(ctx)
 }

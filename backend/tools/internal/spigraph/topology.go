@@ -353,7 +353,13 @@ func isCrossCuttingPassiveSlot(slot string) bool {
 	switch {
 	case strings.HasPrefix(slot, "maintenance."):
 		return true
-	case strings.HasPrefix(slot, "storage.probes@"), strings.HasPrefix(slot, "controlconfig.wakeup-broker@"):
+	case strings.HasPrefix(slot, "storage.probes@"),
+		strings.HasPrefix(slot, "storage.probers@"),
+		strings.HasPrefix(slot, "storage.slot-reporters@"),
+		strings.HasPrefix(slot, "controlconfig.backends@"),
+		strings.HasPrefix(slot, "controlconfig.wakeup-broker@"),
+		strings.HasPrefix(slot, "datastore.drivers@"),
+		strings.HasPrefix(slot, "eventbus."):
 		return true
 	case strings.HasPrefix(slot, "assets.uses@"):
 		return true
@@ -380,6 +386,26 @@ func isCrossCuttingPassiveSlot(slot string) bool {
 	default:
 		return false
 	}
+}
+
+// profileFamily groups driver-selection editions of the same product server
+// (serverfull and serverlite) into one operational family for coupling-class
+// scoring, while AffectedProfiles retains every individual profile for testgate.
+func profileFamily(profile string) string {
+	switch profile {
+	case "serverfull", "serverlite":
+		return "server"
+	default:
+		return profile
+	}
+}
+
+func distinctProfileFamilies(profiles []string) int {
+	seen := map[string]bool{}
+	for _, p := range profiles {
+		seen[profileFamily(p)] = true
+	}
+	return len(seen)
 }
 
 // Analyze derives the exact coupling class and minimal complete Go verification
@@ -532,16 +558,17 @@ func (t *Topology) Analyze(rawPaths []string) ImpactPlan {
 		return strings.Compare(a.Unit, b.Unit)
 	})
 
+	profileFamilies := distinctProfileFamilies(plan.AffectedProfiles)
 	switch {
 	case len(plan.DownstreamLeaves) > 0:
 		plan.Class = ImpactClassIII
 		plan.Reasons = append(plan.Reasons, fmt.Sprintf("changed leaf provides capabilities consumed by downstream leaves: %s", strings.Join(plan.DownstreamLeaves, ", ")))
-	case hasCrossCuttingSlot || len(plan.AffectedProfiles) > 1:
+	case hasCrossCuttingSlot || profileFamilies > 1:
 		plan.Class = ImpactClassII
 		if hasCrossCuttingSlot {
 			plan.Reasons = append(plan.Reasons, "changed leaf participates in cross-leaf or offline passive contribution slots")
 		}
-		if len(plan.AffectedProfiles) > 1 {
+		if profileFamilies > 1 {
 			plan.Reasons = append(plan.Reasons, fmt.Sprintf("change spans multiple release profiles: %s", strings.Join(plan.AffectedProfiles, ", ")))
 		}
 	default:

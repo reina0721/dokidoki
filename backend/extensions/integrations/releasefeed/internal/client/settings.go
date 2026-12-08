@@ -10,9 +10,15 @@ import (
 	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/release"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 )
 
-const DefaultMaxBundleBytes int64 = 512 << 20 // 512 MiB
+const (
+	Namespace = "integrations.releasefeed"
+
+	DefaultMaxBundleBytes int64 = 512 << 20 // 512 MiB
+	maxBundleBytesCeiling int64 = 4 << 30
+)
 
 type Settings struct {
 	Budget            dependency.Policy
@@ -23,9 +29,135 @@ type Settings struct {
 	MaxBundleBytes    int64
 }
 
+type DynamicSettings struct {
+	DefaultFeedURL      string   `json:"default_feed_url"`
+	TrustedPublicKeys   *string  `json:"trusted_public_keys,omitempty"`
+	AllowedPrivateCIDRs []string `json:"allowed_private_cidrs,omitempty"`
+	AllowInsecureHTTP   bool     `json:"allow_insecure_http"`
+	MaxBundleBytes      int64    `json:"max_bundle_bytes"`
+}
+
+func (s Settings) Dynamic() DynamicSettings {
+	maxBytes := s.MaxBundleBytes
+	if maxBytes <= 0 {
+		maxBytes = DefaultMaxBundleBytes
+	}
+	return DynamicSettings{
+		DefaultFeedURL:    s.DefaultFeedURL,
+		AllowInsecureHTTP: s.AllowInsecureHTTP,
+		MaxBundleBytes:    maxBytes,
+	}
+}
+
+func applyDynamic(base Settings, d DynamicSettings) Settings {
+	out := base
+	out.AllowInsecureHTTP = d.AllowInsecureHTTP
+
+	defaultURL := strings.TrimSpace(d.DefaultFeedURL)
+	if defaultURL == "" {
+		out.DefaultFeedURL = ""
+	} else if _, err := normalizeFeedRoot(defaultURL, "stable", out.AllowInsecureHTTP); err == nil {
+		out.DefaultFeedURL = defaultURL
+	}
+
+	if d.TrustedPublicKeys != nil {
+		if keys, err := release.ParseTrustedKeys(*d.TrustedPublicKeys); err == nil {
+			out.TrustedKeys = keys
+		}
+	}
+
+	if d.AllowedPrivateCIDRs != nil {
+		parsed := make([]netip.Prefix, 0, len(d.AllowedPrivateCIDRs))
+		valid := true
+		for _, tok := range d.AllowedPrivateCIDRs {
+			trimmed := strings.TrimSpace(tok)
+			if trimmed == "" {
+				continue
+			}
+			pfx, err := netip.ParsePrefix(trimmed)
+			if err != nil {
+				valid = false
+				break
+			}
+			parsed = append(parsed, pfx.Masked())
+		}
+		if valid {
+			out.AllowedCIDRs = parsed
+		}
+	}
+
+	if d.MaxBundleBytes > 0 && d.MaxBundleBytes <= maxBundleBytesCeiling {
+		out.MaxBundleBytes = d.MaxBundleBytes
+	} else if out.MaxBundleBytes <= 0 {
+		out.MaxBundleBytes = DefaultMaxBundleBytes
+	}
+	return out
+}
+
+func SchemaSpec() runtimecfg.SchemaSpec {
+	minBytes := float64(1)
+	maxBytes := float64(maxBundleBytesCeiling)
+	return runtimecfg.SchemaSpec{
+		Namespace: Namespace,
+		Owner:     Namespace,
+		Fields: []runtimecfg.FieldSpec{
+			{
+				Key:            "default_feed_url",
+				Type:           runtimecfg.TypeString,
+				Default:        "",
+				Group:          "releasefeed",
+				HotReload:      true,
+				ReloadMode:     runtimecfg.ReloadHot,
+				DescriptionKey: "integrations.releasefeed.default_feed_url",
+			},
+			{
+				Key:            "trusted_public_keys",
+				Type:           runtimecfg.TypeString,
+				Default:        "",
+				Group:          "releasefeed",
+				HotReload:      true,
+				ReloadMode:     runtimecfg.ReloadHot,
+				DescriptionKey: "integrations.releasefeed.trusted_public_keys",
+			},
+			{
+				Key:            "allowed_private_cidrs",
+				Type:           runtimecfg.TypeStringList,
+				Default:        []string{},
+				Group:          "releasefeed",
+				HotReload:      true,
+				ReloadMode:     runtimecfg.ReloadHot,
+				DescriptionKey: "integrations.releasefeed.allowed_private_cidrs",
+			},
+			{
+				Key:            "allow_insecure_http",
+				Type:           runtimecfg.TypeBool,
+				Default:        false,
+				Group:          "releasefeed",
+				HotReload:      true,
+				ReloadMode:     runtimecfg.ReloadHot,
+				DescriptionKey: "integrations.releasefeed.allow_insecure_http",
+			},
+			{
+				Key:            "max_bundle_bytes",
+				Type:           runtimecfg.TypeInt,
+				Default:        DefaultMaxBundleBytes,
+				Min:            &minBytes,
+				Max:            &maxBytes,
+				Group:          "releasefeed",
+				HotReload:      true,
+				ReloadMode:     runtimecfg.ReloadHot,
+				DescriptionKey: "integrations.releasefeed.max_bundle_bytes",
+			},
+		},
+	}
+}
+
 func Load(ctx context.Context, s configport.Section) (Settings, error) {
 	if err := ctx.Err(); err != nil {
 		return Settings{}, err
+	}
+	if s == nil {
+		return Settings{MaxBundleBytes: DefaultMaxBundleBytes}, nil
 	}
 	budget, err := dependency.LoadPolicy(s, "UPDATE_FEED_DEPENDENCY_POLICY")
 	if err != nil {

@@ -7,65 +7,60 @@ import (
 	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/interactive/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 type choiceDoc struct {
-	ChoiceID         string  `bson:"choiceId"`
-	Label            string  `bson:"label"`
-	TriggerAtSeconds float64 `bson:"triggerAtSeconds"`
-	DurationSeconds  float64 `bson:"durationSeconds"`
-	TargetNodeID     string  `bson:"targetNodeId"`
-	ConditionExpr    string  `bson:"conditionExpr,omitempty"`
+	ChoiceID         string  `store:"choiceId"`
+	Label            string  `store:"label"`
+	TriggerAtSeconds float64 `store:"triggerAtSeconds"`
+	DurationSeconds  float64 `store:"durationSeconds"`
+	TargetNodeID     string  `store:"targetNodeId"`
+	ConditionExpr    string  `store:"conditionExpr,omitempty"`
 }
 
 type nodeDoc struct {
-	NodeID      string      `bson:"nodeId"`
-	PartID      string      `bson:"partId"`
-	Title       string      `bson:"title,omitempty"`
-	IsEnding    bool        `bson:"isEnding"`
-	EndingCode  string      `bson:"endingCode,omitempty"`
-	EndingTitle string      `bson:"endingTitle,omitempty"`
-	Choices     []choiceDoc `bson:"choices,omitempty"`
+	NodeID      string      `store:"nodeId"`
+	PartID      string      `store:"partId"`
+	Title       string      `store:"title,omitempty"`
+	IsEnding    bool        `store:"isEnding"`
+	EndingCode  string      `store:"endingCode,omitempty"`
+	EndingTitle string      `store:"endingTitle,omitempty"`
+	Choices     []choiceDoc `store:"choices,omitempty"`
 }
 
 type graphDoc struct {
-	VideoUUID   string    `bson:"videoUuid"`
-	EntryNodeID string    `bson:"entryNodeId"`
-	Nodes       []nodeDoc `bson:"nodes"`
-	UpdatedAt   int64     `bson:"updatedAt"`
+	VideoUUID   string    `store:"videoUuid"`
+	EntryNodeID string    `store:"entryNodeId"`
+	Nodes       []nodeDoc `store:"nodes"`
+	UpdatedAt   int64     `store:"updatedAt"`
 }
 
 type endingStatDoc struct {
-	VideoUUID  string `bson:"videoUuid"`
-	EndingCode string `bson:"endingCode"`
-	ReachCount int64  `bson:"reachCount"`
-	UpdatedAt  int64  `bson:"updatedAt"`
+	VideoUUID  string `store:"videoUuid"`
+	EndingCode string `store:"endingCode"`
+	ReachCount int64  `store:"reachCount"`
+	UpdatedAt  int64  `store:"updatedAt"`
 }
 
 type userEndingDoc struct {
-	VideoUUID  string `bson:"videoUuid"`
-	AccountID  string `bson:"accountId"`
-	EndingCode string `bson:"endingCode"`
-	ReachedAt  int64  `bson:"reachedAt"`
+	VideoUUID  string `store:"videoUuid"`
+	AccountID  string `store:"accountId"`
+	EndingCode string `store:"endingCode"`
+	ReachedAt  int64  `store:"reachedAt"`
 }
 
 type InteractiveStore struct {
-	DB    docconn.Connection
+	Store datastore.Store
 	Clock clock.Source
 }
 
-func (s *InteractiveStore) database() (*mongo.Database, error) {
-	db := docconn.Database(s.DB)
-	if db == nil {
-		return nil, errors.New("interactive database unavailable")
+func (s *InteractiveStore) requireStore() (datastore.Store, error) {
+	if s == nil || s.Store == nil {
+		return nil, errors.New("interactive datastore unavailable")
 	}
-	return db, nil
+	return s.Store, nil
 }
 
 func toAPIGraph(d graphDoc) api.Graph {
@@ -133,14 +128,18 @@ func toGraphDoc(g api.Graph) graphDoc {
 }
 
 func (s *InteractiveStore) GetGraph(ctx context.Context, videoUUID string) (api.Graph, error) {
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.Graph{}, err
 	}
 	var doc graphDoc
-	err = db.Collection("interactive-video-graphs", options.Collection().SetReadPreference(readpref.SecondaryPreferred())).
-		FindOne(ctx, bson.M{"videoUuid": strings.ToLower(strings.TrimSpace(videoUUID))}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = st.Collection(GraphsCollection).FindOne(
+		ctx,
+		datastore.Eq("videoUuid", strings.ToLower(strings.TrimSpace(videoUUID))),
+		datastore.FindOneOptions{},
+		&doc,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.Graph{}, api.ErrNotFound
 	}
 	if err != nil {
@@ -150,7 +149,7 @@ func (s *InteractiveStore) GetGraph(ctx context.Context, videoUUID string) (api.
 }
 
 func (s *InteractiveStore) UpsertGraph(ctx context.Context, g api.Graph) (api.Graph, error) {
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.Graph{}, err
 	}
@@ -158,19 +157,18 @@ func (s *InteractiveStore) UpsertGraph(ctx context.Context, g api.Graph) (api.Gr
 	if doc.UpdatedAt <= 0 {
 		doc.UpdatedAt = clock.Now(s.Clock).UnixMilli()
 	}
-	col := db.Collection("interactive-video-graphs", options.Collection().SetReadPreference(readpref.Primary()))
 	var saved graphDoc
-	err = col.FindOneAndUpdate(
+	err = st.Collection(GraphsCollection).FindOneAndUpdate(
 		ctx,
-		bson.M{"videoUuid": doc.VideoUUID},
-		bson.M{"$set": bson.M{
-			"videoUuid":   doc.VideoUUID,
-			"entryNodeId": doc.EntryNodeID,
-			"nodes":       doc.Nodes,
-			"updatedAt":   doc.UpdatedAt,
-		}},
-		options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After),
-	).Decode(&saved)
+		datastore.Eq("videoUuid", doc.VideoUUID),
+		datastore.NewMutation().
+			Set("videoUuid", doc.VideoUUID).
+			Set("entryNodeId", doc.EntryNodeID).
+			Set("nodes", doc.Nodes).
+			Set("updatedAt", doc.UpdatedAt),
+		datastore.FindOneAndUpdateOptions{Upsert: true, ReturnAfter: true},
+		&saved,
+	)
 	if err != nil {
 		return api.Graph{}, err
 	}
@@ -178,16 +176,18 @@ func (s *InteractiveStore) UpsertGraph(ctx context.Context, g api.Graph) (api.Gr
 }
 
 func (s *InteractiveStore) DeleteGraph(ctx context.Context, videoUUID string) error {
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return err
 	}
-	res, err := db.Collection("interactive-video-graphs", options.Collection().SetReadPreference(readpref.Primary())).
-		DeleteOne(ctx, bson.M{"videoUuid": strings.ToLower(strings.TrimSpace(videoUUID))})
+	deleted, err := st.Collection(GraphsCollection).DeleteOne(
+		ctx,
+		datastore.Eq("videoUuid", strings.ToLower(strings.TrimSpace(videoUUID))),
+	)
 	if err != nil {
 		return err
 	}
-	if res.DeletedCount == 0 {
+	if deleted == 0 {
 		return api.ErrNotFound
 	}
 	return nil
@@ -196,7 +196,7 @@ func (s *InteractiveStore) DeleteGraph(ctx context.Context, videoUUID string) er
 // RecordEndingReach records an idempotent user ending achievement and atomically
 // increments interactive-ending-stats only on the user's first reach of that ending.
 func (s *InteractiveStore) RecordEndingReach(ctx context.Context, videoUUID, accountID, endingCode string, now int64) (api.ReachResult, error) {
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.ReachResult{}, err
 	}
@@ -204,9 +204,13 @@ func (s *InteractiveStore) RecordEndingReach(ctx context.Context, videoUUID, acc
 	code := strings.TrimSpace(endingCode)
 
 	var gDoc graphDoc
-	err = db.Collection("interactive-video-graphs", options.Collection().SetReadPreference(readpref.Primary())).
-		FindOne(ctx, bson.M{"videoUuid": lowerUUID}).Decode(&gDoc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = st.Collection(GraphsCollection).FindOne(
+		ctx,
+		datastore.Eq("videoUuid", lowerUUID),
+		datastore.FindOneOptions{},
+		&gDoc,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.ReachResult{}, api.ErrNotFound
 	}
 	if err != nil {
@@ -223,17 +227,17 @@ func (s *InteractiveStore) RecordEndingReach(ctx context.Context, videoUUID, acc
 		return api.ReachResult{}, api.ErrEndingNotFound
 	}
 
-	userCol := db.Collection("interactive-user-endings", options.Collection().SetReadPreference(readpref.Primary()))
-	statsCol := db.Collection("interactive-ending-stats", options.Collection().SetReadPreference(readpref.Primary()))
+	userCol := st.Collection(UserEndingsCollection)
+	statsCol := st.Collection(EndingStatsCollection)
 
 	newlyReached := true
-	_, insertErr := userCol.InsertOne(ctx, userEndingDoc{
+	insertErr := userCol.InsertOne(ctx, userEndingDoc{
 		VideoUUID:  lowerUUID,
 		AccountID:  accountID,
 		EndingCode: code,
 		ReachedAt:  now,
 	})
-	if mongo.IsDuplicateKeyError(insertErr) {
+	if errors.Is(insertErr, datastore.ErrDuplicateKey) {
 		newlyReached = false
 	} else if insertErr != nil {
 		return api.ReachResult{}, insertErr
@@ -243,14 +247,18 @@ func (s *InteractiveStore) RecordEndingReach(ctx context.Context, videoUUID, acc
 	if newlyReached {
 		err = statsCol.FindOneAndUpdate(
 			ctx,
-			bson.M{"videoUuid": lowerUUID, "endingCode": code},
-			bson.M{
-				"$inc":         bson.M{"reachCount": int64(1)},
-				"$set":         bson.M{"updatedAt": now},
-				"$setOnInsert": bson.M{"videoUuid": lowerUUID, "endingCode": code},
-			},
-			options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After),
-		).Decode(&stat)
+			datastore.And(
+				datastore.Eq("videoUuid", lowerUUID),
+				datastore.Eq("endingCode", code),
+			),
+			datastore.NewMutation().
+				Inc("reachCount", int64(1)).
+				Set("updatedAt", now).
+				SetOnInsert("videoUuid", lowerUUID).
+				SetOnInsert("endingCode", code),
+			datastore.FindOneAndUpdateOptions{Upsert: true, ReturnAfter: true},
+			&stat,
+		)
 		if err != nil {
 			return api.ReachResult{}, err
 		}
@@ -264,9 +272,26 @@ func (s *InteractiveStore) RecordEndingReach(ctx context.Context, videoUUID, acc
 	}
 
 	var existing userEndingDoc
-	_ = userCol.FindOne(ctx, bson.M{"videoUuid": lowerUUID, "accountId": accountID, "endingCode": code}).Decode(&existing)
-	err = statsCol.FindOne(ctx, bson.M{"videoUuid": lowerUUID, "endingCode": code}).Decode(&stat)
-	if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
+	_ = userCol.FindOne(
+		ctx,
+		datastore.And(
+			datastore.Eq("videoUuid", lowerUUID),
+			datastore.Eq("accountId", accountID),
+			datastore.Eq("endingCode", code),
+		),
+		datastore.FindOneOptions{},
+		&existing,
+	)
+	err = statsCol.FindOne(
+		ctx,
+		datastore.And(
+			datastore.Eq("videoUuid", lowerUUID),
+			datastore.Eq("endingCode", code),
+		),
+		datastore.FindOneOptions{},
+		&stat,
+	)
+	if err != nil && !errors.Is(err, datastore.ErrNotFound) {
 		return api.ReachResult{}, err
 	}
 	return api.ReachResult{
@@ -279,29 +304,32 @@ func (s *InteractiveStore) RecordEndingReach(ctx context.Context, videoUUID, acc
 }
 
 func (s *InteractiveStore) GetStats(ctx context.Context, videoUUID, viewerAccountID string) (api.GraphStats, error) {
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.GraphStats{}, err
 	}
 	lowerUUID := strings.ToLower(strings.TrimSpace(videoUUID))
 	var gDoc graphDoc
-	err = db.Collection("interactive-video-graphs", options.Collection().SetReadPreference(readpref.SecondaryPreferred())).
-		FindOne(ctx, bson.M{"videoUuid": lowerUUID}).Decode(&gDoc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = st.Collection(GraphsCollection).FindOne(
+		ctx,
+		datastore.Eq("videoUuid", lowerUUID),
+		datastore.FindOneOptions{},
+		&gDoc,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.GraphStats{}, api.ErrNotFound
 	}
 	if err != nil {
 		return api.GraphStats{}, err
 	}
 
-	statsCur, err := db.Collection("interactive-ending-stats", options.Collection().SetReadPreference(readpref.SecondaryPreferred())).
-		Find(ctx, bson.M{"videoUuid": lowerUUID})
-	if err != nil {
-		return api.GraphStats{}, err
-	}
-	defer statsCur.Close(ctx)
 	var statDocs []endingStatDoc
-	if err := statsCur.All(ctx, &statDocs); err != nil {
+	if err := st.Collection(EndingStatsCollection).Find(
+		ctx,
+		datastore.Eq("videoUuid", lowerUUID),
+		datastore.FindOptions{},
+		&statDocs,
+	); err != nil {
 		return api.GraphStats{}, err
 	}
 	counts := make(map[string]int64, len(statDocs))
@@ -331,14 +359,16 @@ func (s *InteractiveStore) GetStats(ctx context.Context, videoUUID, viewerAccoun
 
 	viewerEndings := []string{}
 	if viewerAccountID != "" {
-		uCur, uErr := db.Collection("interactive-user-endings", options.Collection().SetReadPreference(readpref.SecondaryPreferred())).
-			Find(ctx, bson.M{"videoUuid": lowerUUID, "accountId": viewerAccountID})
-		if uErr != nil {
-			return api.GraphStats{}, uErr
-		}
-		defer uCur.Close(ctx)
 		var uDocs []userEndingDoc
-		if err := uCur.All(ctx, &uDocs); err != nil {
+		if err := st.Collection(UserEndingsCollection).Find(
+			ctx,
+			datastore.And(
+				datastore.Eq("videoUuid", lowerUUID),
+				datastore.Eq("accountId", viewerAccountID),
+			),
+			datastore.FindOptions{},
+			&uDocs,
+		); err != nil {
 			return api.GraphStats{}, err
 		}
 		for _, ud := range uDocs {

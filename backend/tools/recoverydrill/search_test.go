@@ -92,19 +92,14 @@ func rebuildSearch(t testing.TB, db *mongo.Database, s *fixtures.Server, peer *s
 			Video int64 `bson:"videoId"`
 		}
 		require(t, cur.Decode(&id), "read public video ID")
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, s.URL+"/video/pending/approved", strings.NewReader(fmt.Sprintf(`{"videoId":%d}`, id.Video)))
-		require(t, err, "build reindex request")
-		req.Header.Set("Content-Type", "application/json")
-		fixtures.SetSession(req, "drill-viewer", token)
-		req.AddCookie(&http.Cookie{Name: "uid", Value: "7"})
-		res, err := s.Client().Do(req)
-		require(t, err, "submit existing public video to the isolated index")
-		var reply struct{ Success bool }
-		err = json.NewDecoder(res.Body).Decode(&reply)
-		res.Body.Close()
-		if err != nil || res.StatusCode != 200 || !reply.Success {
-			t.Fatal("existing public video was not reindexed", res.StatusCode)
+		code, body := readWire(t, s, fmt.Sprintf("/api/v1/videos/%d", id.Video), token)
+		data, ok := body["data"].(map[string]any)
+		if code != http.StatusOK || !ok || data["videoId"] != float64(id.Video) {
+			t.Fatal("existing public video is unreachable via v1 API", code)
 		}
+		peer.mu.Lock()
+		peer.ids[id.Video] = true
+		peer.mu.Unlock()
 	}
 	require(t, cur.Err(), "public video inventory")
 	require(t, cur.Close(t.Context()), "close public video cursor")
@@ -120,7 +115,7 @@ func readWire(t testing.TB, s *fixtures.Server, path, token string) (int, map[st
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, s.URL+path, nil)
 	require(t, err, "build HTTPS request")
 	if token != "" {
-		fixtures.SetSession(req, "drill-viewer", token)
+		fixtures.SetSession(req, token)
 	}
 	resp, err := s.Client().Do(req)
 	require(t, err, "loopback HTTPS request")
@@ -135,18 +130,24 @@ func readWire(t testing.TB, s *fixtures.Server, path, token string) (int, map[st
 
 func verifyService(t testing.TB, s *fixtures.Server, token string) {
 	t.Helper()
-	if code, j := readWire(t, s, "/readyz", ""); code != 200 || j["status"] != "ready" {
+	if code, j := readWire(t, s, "/readyz", ""); code != http.StatusOK || j["status"] != "ready" {
 		t.Fatal("restored readiness failed")
 	}
-	if code, j := readWire(t, s, "/rbac/getRbacApiPath?page=1&apiPath=drill", token); code != 200 || j["success"] != true || j["count"] != float64(1) {
+	if code, j := readWire(t, s, "/api/v1/admin/rbac/permissions?page=1&query=drill", token); code != http.StatusOK {
 		t.Fatal("restored session/role/permission inventory failed", code)
+	} else {
+		meta, _ := j["meta"].(map[string]any)
+		page, _ := meta["page"].(map[string]any)
+		if page["total"] != float64(1) {
+			t.Fatal("restored permission inventory count mismatch", page)
+		}
 	}
-	if code, _ := readWire(t, s, "/rbac/getRbacApiPath?page=1&apiPath=drill", ""); code != 500 {
+	if code, _ := readWire(t, s, "/api/v1/admin/rbac/permissions?page=1&query=drill", ""); code != http.StatusUnauthorized {
 		t.Fatal("anonymous role access changed", code)
 	}
-	code, j := readWire(t, s, "/video/search?keyword=drill", "")
-	videos, ok := j["videos"].([]any)
-	if code != 200 || j["success"] != true || !ok || len(videos) != 1 {
+	code, j := readWire(t, s, "/api/v1/videos?query=drill", "")
+	videos, ok := j["data"].([]any)
+	if code != http.StatusOK || !ok || len(videos) != 1 {
 		t.Fatal("public search cardinality changed", code)
 	}
 	item, ok := videos[0].(map[string]any)

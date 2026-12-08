@@ -7,10 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/studio/api"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 func normalizeMetricDate(raw string, nowMillis int64) string {
@@ -63,59 +61,65 @@ func (s *StudioStore) IngestAnalyticsEvent(ctx context.Context, in api.Analytics
 	if authorID == "" {
 		return api.ErrInvalidInput
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return err
 	}
 	now := s.nowMillis(in.Now)
 	date := normalizeMetricDate(in.Date, now)
 
-	metricInc := bson.M{}
+	metricMut := datastore.NewMutation().
+		Set("updatedAt", now).
+		SetOnInsert("authorAccountId", authorID).
+		SetOnInsert("date", date)
+	hasMetricInc := false
 	if in.NewFollowers != 0 {
-		metricInc["newFollowers"] = in.NewFollowers
+		metricMut = metricMut.Inc("newFollowers", in.NewFollowers)
+		hasMetricInc = true
 	}
 	if in.Unfollowers != 0 {
-		metricInc["unfollowers"] = in.Unfollowers
+		metricMut = metricMut.Inc("unfollowers", in.Unfollowers)
+		hasMetricInc = true
 	}
 	if in.Impressions != 0 {
-		metricInc["impressions"] = in.Impressions
+		metricMut = metricMut.Inc("impressions", in.Impressions)
+		hasMetricInc = true
 	}
 	if in.Views != 0 {
-		metricInc["views"] = in.Views
+		metricMut = metricMut.Inc("views", in.Views)
+		hasMetricInc = true
 	}
 	if in.Reads != 0 {
-		metricInc["reads"] = in.Reads
+		metricMut = metricMut.Inc("reads", in.Reads)
+		hasMetricInc = true
 	}
 	if in.Likes != 0 {
-		metricInc["likes"] = in.Likes
+		metricMut = metricMut.Inc("likes", in.Likes)
+		hasMetricInc = true
 	}
 	if in.Coins != 0 {
-		metricInc["coins"] = in.Coins
+		metricMut = metricMut.Inc("coins", in.Coins)
+		hasMetricInc = true
 	}
 	if in.Favorites != 0 {
-		metricInc["favorites"] = in.Favorites
+		metricMut = metricMut.Inc("favorites", in.Favorites)
+		hasMetricInc = true
 	}
 	if in.Reposts != 0 {
-		metricInc["reposts"] = in.Reposts
+		metricMut = metricMut.Inc("reposts", in.Reposts)
+		hasMetricInc = true
 	}
 	if in.Comments != 0 {
-		metricInc["comments"] = in.Comments
+		metricMut = metricMut.Inc("comments", in.Comments)
+		hasMetricInc = true
 	}
-	if len(metricInc) > 0 {
-		_, err := s.primaryCol(db, colDailyMetrics).UpdateOne(
+	if hasMetricInc {
+		if _, err := ds.Collection(colDailyMetrics).UpdateOne(
 			ctx,
-			bson.M{"authorAccountId": authorID, "date": date},
-			bson.M{
-				"$inc": metricInc,
-				"$set": bson.M{"updatedAt": now},
-				"$setOnInsert": bson.M{
-					"authorAccountId": authorID,
-					"date":            date,
-				},
-			},
-			options.UpdateOne().SetUpsert(true),
-		)
-		if err != nil {
+			datastore.And(datastore.Eq("authorAccountId", authorID), datastore.Eq("date", date)),
+			metricMut,
+			true,
+		); err != nil {
 			return err
 		}
 	}
@@ -142,68 +146,134 @@ func (s *StudioStore) IngestAnalyticsEvent(ctx context.Context, in api.Analytics
 	}
 
 	// Update strictly anonymous audience demographic buckets (zero PII).
-	audInc := bson.M{}
-	if dev := normalizeDevice(in.Device); dev != "" {
-		audInc["devices."+dev] = int64(1)
+	audMut := datastore.NewMutation().
+		Set("updatedAt", now).
+		SetOnInsert("authorAccountId", authorID).
+		SetOnInsert("date", date)
+	hasAudInc := false
+	dev := normalizeDevice(in.Device)
+	if dev != "" {
+		audMut = audMut.Inc("devices."+dev, int64(1))
+		hasAudInc = true
 	}
-	if in.ActiveHour != nil && *in.ActiveHour >= 0 && *in.ActiveHour <= 23 {
-		audInc["activeHours."+strconv.Itoa(*in.ActiveHour)] = int64(1)
+	hasActiveHour := in.ActiveHour != nil && *in.ActiveHour >= 0 && *in.ActiveHour <= 23
+	if hasActiveHour {
+		audMut = audMut.Inc("activeHours."+strconv.Itoa(*in.ActiveHour), int64(1))
+		hasAudInc = true
 	}
 	if in.IsReturning != nil {
 		if *in.IsReturning {
-			audInc["returningViewers"] = int64(1)
+			audMut = audMut.Inc("returningViewers", int64(1))
 		} else {
-			audInc["newViewers"] = int64(1)
+			audMut = audMut.Inc("newViewers", int64(1))
 		}
+		hasAudInc = true
 	}
+	tagKeys := make([]string, 0, len(in.InterestTags))
+	seenTags := make(map[string]struct{}, len(in.InterestTags))
+	allTagPathsValid := true
 	for _, rawTag := range in.InterestTags {
-		if key := sanitizeTagKey(rawTag); key != "" {
-			audInc["interestTags."+key] = int64(1)
+		key := sanitizeTagKey(rawTag)
+		if key == "" {
+			continue
+		}
+		if _, dup := seenTags[key]; dup {
+			continue
+		}
+		seenTags[key] = struct{}{}
+		tagKeys = append(tagKeys, key)
+		if datastore.ValidateFieldPath("interestTags."+key) != nil {
+			allTagPathsValid = false
 		}
 	}
-	if len(audInc) > 0 {
-		_, err := s.primaryCol(db, colAudienceProfiles).UpdateOne(
-			ctx,
-			bson.M{"authorAccountId": authorID, "date": date},
-			bson.M{
-				"$inc": audInc,
-				"$set": bson.M{"updatedAt": now},
-				"$setOnInsert": bson.M{
-					"authorAccountId": authorID,
-					"date":            date,
-				},
-			},
-			options.UpdateOne().SetUpsert(true),
-		)
-		if err != nil {
-			return err
+	if len(tagKeys) > 0 {
+		hasAudInc = true
+	}
+	if hasAudInc {
+		filter := datastore.And(datastore.Eq("authorAccountId", authorID), datastore.Eq("date", date))
+		if allTagPathsValid {
+			for _, key := range tagKeys {
+				audMut = audMut.Inc("interestTags."+key, int64(1))
+			}
+			if _, err := ds.Collection(colAudienceProfiles).UpdateOne(ctx, filter, audMut, true); err != nil {
+				return err
+			}
+		} else {
+			if err := s.withTx(ctx, func(txCtx context.Context) error {
+				col := ds.Collection(colAudienceProfiles)
+				var doc audienceProfileDoc
+				findErr := col.FindOne(txCtx, filter, datastore.FindOneOptions{}, &doc)
+				if errors.Is(findErr, datastore.ErrNotFound) {
+					doc = audienceProfileDoc{
+						Date:            date,
+						AuthorAccountID: authorID,
+					}
+				} else if findErr != nil {
+					return findErr
+				}
+				switch dev {
+				case "web":
+					doc.Devices.Web++
+				case "ios":
+					doc.Devices.IOS++
+				case "android":
+					doc.Devices.Android++
+				case "tv":
+					doc.Devices.TV++
+				case "other":
+					doc.Devices.Other++
+				}
+				if hasActiveHour {
+					if doc.ActiveHours == nil {
+						doc.ActiveHours = map[string]int64{}
+					}
+					doc.ActiveHours[strconv.Itoa(*in.ActiveHour)]++
+				}
+				if in.IsReturning != nil {
+					if *in.IsReturning {
+						doc.ReturningViewers++
+					} else {
+						doc.NewViewers++
+					}
+				}
+				if doc.InterestTags == nil {
+					doc.InterestTags = map[string]int64{}
+				}
+				for _, key := range tagKeys {
+					doc.InterestTags[key]++
+				}
+				doc.UpdatedAt = now
+				_, upErr := col.UpdateOne(txCtx, filter, datastore.NewMutation().
+					Set("authorAccountId", doc.AuthorAccountID).
+					Set("date", doc.Date).
+					Set("activeHours", doc.ActiveHours).
+					Set("devices", doc.Devices).
+					Set("newViewers", doc.NewViewers).
+					Set("returningViewers", doc.ReturningViewers).
+					Set("interestTags", doc.InterestTags).
+					Set("updatedAt", doc.UpdatedAt), true)
+				return upErr
+			}); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
 }
 
 func (s *StudioStore) ListDailyMetrics(ctx context.Context, authorAccountID, startDate, endDate string) ([]api.DailyMetric, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, err
 	}
-	cur, err := s.readCol(db, colDailyMetrics).Find(
-		ctx,
-		bson.M{
-			"authorAccountId": strings.TrimSpace(authorAccountID),
-			"date":            bson.M{"$gte": startDate, "$lte": endDate},
-		},
-		options.Find().SetSort(bson.D{{Key: "date", Value: 1}}),
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		// Cursor close failure after reading daily metrics does not affect decoded items.
-		_ = cur.Close(ctx)
-	}()
 	var docs []dailyMetricDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := ds.Collection(colDailyMetrics).Find(ctx, datastore.And(
+		datastore.Eq("authorAccountId", strings.TrimSpace(authorAccountID)),
+		datastore.Gte("date", startDate),
+		datastore.Lte("date", endDate),
+	), datastore.FindOptions{
+		Sort: []datastore.SortField{datastore.Asc("date")},
+	}, &docs); err != nil {
 		return nil, err
 	}
 	out := make([]api.DailyMetric, 0, len(docs))
@@ -220,43 +290,41 @@ func (s *StudioStore) RecordWorkTelemetry(ctx context.Context, in api.WorkTeleme
 	if !ok || ref == "" || authorID == "" {
 		return api.WorkFunnel{}, api.ErrInvalidInput
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.WorkFunnel{}, err
 	}
 	now := s.nowMillis(in.Now)
-	inc := bson.M{}
+	mut := datastore.NewMutation().
+		Set("updatedAt", now).
+		SetOnInsert("authorAccountId", authorID).
+		SetOnInsert("workKind", kind).
+		SetOnInsert("workRef", ref)
 	if in.Impressions > 0 {
-		inc["impressions"] = in.Impressions
+		mut = mut.Inc("impressions", in.Impressions)
 	}
 	if in.Clicks > 0 {
-		inc["clicks"] = in.Clicks
+		mut = mut.Inc("clicks", in.Clicks)
 	}
 	if in.RetentionBucket != nil {
 		b := normalizeRetentionBucket(*in.RetentionBucket)
-		inc["buckets."+strconv.Itoa(b)] = int64(1)
+		mut = mut.Inc("buckets."+strconv.Itoa(b), int64(1))
 	}
 	if src := normalizeTrafficSource(in.TrafficSource); src != "" {
-		inc["sources."+src] = int64(1)
-	}
-	update := bson.M{
-		"$set": bson.M{"updatedAt": now},
-		"$setOnInsert": bson.M{
-			"authorAccountId": authorID,
-			"workKind":        kind,
-			"workRef":         ref,
-		},
-	}
-	if len(inc) > 0 {
-		update["$inc"] = inc
+		mut = mut.Inc("sources."+src, int64(1))
 	}
 	var doc workFunnelDoc
-	err = s.primaryCol(db, colWorkFunnels).FindOneAndUpdate(
+	err = ds.Collection(colWorkFunnels).FindOneAndUpdate(
 		ctx,
-		bson.M{"authorAccountId": authorID, "workKind": kind, "workRef": ref},
-		update,
-		options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After),
-	).Decode(&doc)
+		datastore.And(
+			datastore.Eq("authorAccountId", authorID),
+			datastore.Eq("workKind", kind),
+			datastore.Eq("workRef", ref),
+		),
+		mut,
+		datastore.FindOneAndUpdateOptions{Upsert: true, ReturnAfter: true},
+		&doc,
+	)
 	if err != nil {
 		return api.WorkFunnel{}, err
 	}
@@ -270,16 +338,22 @@ func (s *StudioStore) GetWorkFunnel(ctx context.Context, authorAccountID, workKi
 	if !ok || ref == "" || authorID == "" {
 		return api.WorkFunnel{}, api.ErrInvalidInput
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.WorkFunnel{}, err
 	}
 	var doc workFunnelDoc
-	err = s.readCol(db, colWorkFunnels).FindOne(
+	err = ds.Collection(colWorkFunnels).FindOne(
 		ctx,
-		bson.M{"authorAccountId": authorID, "workKind": kind, "workRef": ref},
-	).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.And(
+			datastore.Eq("authorAccountId", authorID),
+			datastore.Eq("workKind", kind),
+			datastore.Eq("workRef", ref),
+		),
+		datastore.FindOneOptions{},
+		&doc,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.WorkFunnel{
 			AuthorAccountID: authorID,
 			WorkKind:        kind,
@@ -320,27 +394,18 @@ func toAPIWorkFunnel(d workFunnelDoc) api.WorkFunnel {
 }
 
 func (s *StudioStore) ListAudienceProfiles(ctx context.Context, authorAccountID, startDate, endDate string) ([]api.AudienceProfileDay, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, err
 	}
-	cur, err := s.readCol(db, colAudienceProfiles).Find(
-		ctx,
-		bson.M{
-			"authorAccountId": strings.TrimSpace(authorAccountID),
-			"date":            bson.M{"$gte": startDate, "$lte": endDate},
-		},
-		options.Find().SetSort(bson.D{{Key: "date", Value: 1}}),
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		// Cursor close failure after reading audience profiles does not invalidate decoded items.
-		_ = cur.Close(ctx)
-	}()
 	var docs []audienceProfileDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := ds.Collection(colAudienceProfiles).Find(ctx, datastore.And(
+		datastore.Eq("authorAccountId", strings.TrimSpace(authorAccountID)),
+		datastore.Gte("date", startDate),
+		datastore.Lte("date", endDate),
+	), datastore.FindOptions{
+		Sort: []datastore.SortField{datastore.Asc("date")},
+	}, &docs); err != nil {
 		return nil, err
 	}
 	out := make([]api.AudienceProfileDay, 0, len(docs))
@@ -378,7 +443,7 @@ func (s *StudioStore) CreateReportExport(ctx context.Context, authorAccountID, f
 	if authorID == "" || !ok || (format != api.ExportFormatCSV && format != api.ExportFormatPDF) {
 		return api.ReportExport{}, api.ErrInvalidInput
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.ReportExport{}, err
 	}
@@ -396,21 +461,22 @@ func (s *StudioStore) CreateReportExport(ctx context.Context, authorAccountID, f
 		CreatedAt:       now,
 		UpdatedAt:       now,
 	}
-	if _, err := s.primaryCol(db, colReportExports).InsertOne(ctx, doc); err != nil {
+	if err := ds.Collection(colReportExports).InsertOne(ctx, doc); err != nil {
 		return api.ReportExport{}, err
 	}
 	return toAPIReportExport(doc), nil
 }
 
 func (s *StudioStore) SetReportExportJob(ctx context.Context, exportID, jobID string, now int64) error {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return err
 	}
-	_, err = s.primaryCol(db, colReportExports).UpdateOne(
+	_, err = ds.Collection(colReportExports).UpdateOne(
 		ctx,
-		bson.M{"exportId": strings.TrimSpace(exportID)},
-		bson.M{"$set": bson.M{"jobId": strings.TrimSpace(jobID), "updatedAt": s.nowMillis(now)}},
+		datastore.Eq("exportId", strings.TrimSpace(exportID)),
+		datastore.NewMutation().Set("jobId", strings.TrimSpace(jobID)).Set("updatedAt", s.nowMillis(now)),
+		false,
 	)
 	return err
 }
@@ -427,13 +493,13 @@ func (s *StudioStore) GetReportExport(ctx context.Context, exportID, authorAccou
 }
 
 func (s *StudioStore) GetReportExportByID(ctx context.Context, exportID string) (api.ReportExport, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.ReportExport{}, err
 	}
 	var doc reportExportDoc
-	err = s.primaryCol(db, colReportExports).FindOne(ctx, bson.M{"exportId": strings.TrimSpace(exportID)}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(colReportExports).FindOne(ctx, datastore.Eq("exportId", strings.TrimSpace(exportID)), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.ReportExport{}, api.ErrNotFound
 	}
 	if err != nil {
@@ -443,33 +509,26 @@ func (s *StudioStore) GetReportExportByID(ctx context.Context, exportID string) 
 }
 
 func (s *StudioStore) ListReportExports(ctx context.Context, authorAccountID string, page, pageSize int) ([]api.ReportExport, int64, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, 0, err
 	}
 	page, pageSize = normalizePage(page, pageSize)
-	filter := bson.M{"authorAccountId": strings.TrimSpace(authorAccountID)}
-	col := s.primaryCol(db, colReportExports)
-	total, err := col.CountDocuments(ctx, filter)
+	filter := datastore.Eq("authorAccountId", strings.TrimSpace(authorAccountID))
+	col := ds.Collection(colReportExports)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
 	if total == 0 {
 		return []api.ReportExport{}, 0, nil
 	}
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "exportId", Value: -1}}).
-		SetSkip(int64((page-1)*pageSize)).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		// Cursor close failure after reading report exports does not invalidate decoded items.
-		_ = cur.Close(ctx)
-	}()
 	var docs []reportExportDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("exportId")},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.ReportExport, 0, len(docs))
@@ -480,55 +539,54 @@ func (s *StudioStore) ListReportExports(ctx context.Context, authorAccountID str
 }
 
 func (s *StudioStore) MarkReportExportRunning(ctx context.Context, exportID string, now int64) error {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return err
 	}
-	_, err = s.primaryCol(db, colReportExports).UpdateOne(
+	_, err = ds.Collection(colReportExports).UpdateOne(
 		ctx,
-		bson.M{"exportId": strings.TrimSpace(exportID)},
-		bson.M{"$set": bson.M{"status": api.ExportStatusRunning, "updatedAt": s.nowMillis(now)}},
+		datastore.Eq("exportId", strings.TrimSpace(exportID)),
+		datastore.NewMutation().Set("status", api.ExportStatusRunning).Set("updatedAt", s.nowMillis(now)),
+		false,
 	)
 	return err
 }
 
 func (s *StudioStore) CompleteReportExport(ctx context.Context, exportID, objectKey, contentType string, sizeBytes, now int64) error {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return err
 	}
 	now = s.nowMillis(now)
-	_, err = s.primaryCol(db, colReportExports).UpdateOne(
+	_, err = ds.Collection(colReportExports).UpdateOne(
 		ctx,
-		bson.M{"exportId": strings.TrimSpace(exportID)},
-		bson.M{
-			"$set": bson.M{
-				"status":      api.ExportStatusCompleted,
-				"objectKey":   strings.TrimSpace(objectKey),
-				"contentType": strings.TrimSpace(contentType),
-				"sizeBytes":   sizeBytes,
-				"updatedAt":   now,
-				"completedAt": now,
-			},
-			"$unset": bson.M{"failureCode": ""},
-		},
+		datastore.Eq("exportId", strings.TrimSpace(exportID)),
+		datastore.NewMutation().
+			Set("status", api.ExportStatusCompleted).
+			Set("objectKey", strings.TrimSpace(objectKey)).
+			Set("contentType", strings.TrimSpace(contentType)).
+			Set("sizeBytes", sizeBytes).
+			Set("updatedAt", now).
+			Set("completedAt", now).
+			Unset("failureCode"),
+		false,
 	)
 	return err
 }
 
 func (s *StudioStore) FailReportExport(ctx context.Context, exportID, failureCode string, now int64) error {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return err
 	}
-	_, err = s.primaryCol(db, colReportExports).UpdateOne(
+	_, err = ds.Collection(colReportExports).UpdateOne(
 		ctx,
-		bson.M{"exportId": strings.TrimSpace(exportID)},
-		bson.M{"$set": bson.M{
-			"status":      api.ExportStatusFailed,
-			"failureCode": strings.TrimSpace(failureCode),
-			"updatedAt":   s.nowMillis(now),
-		}},
+		datastore.Eq("exportId", strings.TrimSpace(exportID)),
+		datastore.NewMutation().
+			Set("status", api.ExportStatusFailed).
+			Set("failureCode", strings.TrimSpace(failureCode)).
+			Set("updatedAt", s.nowMillis(now)),
+		false,
 	)
 	return err
 }

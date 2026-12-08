@@ -5,12 +5,11 @@ import (
 	"strconv"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/api"
 	storage "github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/internal/maintenance"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type AccountDirectory = store.AccountDirectory
@@ -38,24 +37,22 @@ type AuthorsOutputs struct {
 	Membership api.MembershipChecker
 }
 
-func BindAuthors(db docconn.Connection) (out AuthorsOutputs, err error) {
-	fg := &store.FeedGroups{Database: db}
+func BindAuthors(ds datastore.Store) (out AuthorsOutputs, err error) {
+	fg := &store.FeedGroups{Store: ds}
 	return AuthorsOutputs{Authors: fg, Membership: fg}, nil
 }
 
 type StoreInputs struct {
-	Settings     RepositorySettings
-	Connection   docconn.Connection
-	Transactions transaction.Transactor
-	Accounts     AccountDirectory
-	References   AssetReferences
-	Blocking     BlockRelations
+	Settings   RepositorySettings
+	Store      datastore.Store
+	Accounts   AccountDirectory
+	References AssetReferences
+	Blocking   BlockRelations
 }
 
 func BindRepository(in StoreInputs) (result api.Repository, err error) {
 	return &store.FeedGroups{
-		Database:   in.Connection,
-		Tx:         in.Transactions,
+		Store:      in.Store,
 		Accounts:   in.Accounts,
 		References: in.References,
 		Blocking:   in.Blocking,
@@ -63,17 +60,17 @@ func BindRepository(in StoreInputs) (result api.Repository, err error) {
 	}, nil
 }
 
-type SetupInputs struct{ Setups docconn.Preparations }
+type SetupInputs struct{ Schemas datastore.SchemaSink }
 
 func RegisterSetup(in SetupInputs) error {
-	return in.Setups.AddSetup(store.Preparation())
+	return in.Schemas.AddSchema(store.Schema())
 }
 
 type InspectionInputs struct {
-	Connection docconn.Connection
-	Out        port.InspectionSink
+	Store datastore.Store
+	Out   port.InspectionSink
 }
 
 func RegisterIndexInspections(in InspectionInputs) error {
-	return in.Out.AddInspection(storage.Inspection(in.Connection))
+	return in.Out.AddInspection(storage.Inspection(in.Store))
 }

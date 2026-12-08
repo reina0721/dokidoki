@@ -6,61 +6,57 @@ import (
 	"strings"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 const registrationPolicyDefaultID = "default"
 
 type registrationPolicyDoc struct {
-	ID        string `bson:"_id"`
-	Mode      string `bson:"mode"`
-	UpdatedAt int64  `bson:"updatedAt"`
-	UpdatedBy string `bson:"updatedBy,omitempty"`
+	ID        string `store:"_id"`
+	Mode      string `store:"mode"`
+	UpdatedAt int64  `store:"updatedAt"`
+	UpdatedBy string `store:"updatedBy,omitempty"`
 }
 
 type quizQuestionDoc struct {
-	QuestionID   string   `bson:"questionId"`
-	Prompt       string   `bson:"prompt"`
-	Options      []string `bson:"options"`
-	CorrectIndex int      `bson:"correctIndex"`
-	Active       bool     `bson:"active"`
-	Order        int      `bson:"order"`
-	UpdatedAt    int64    `bson:"updatedAt,omitempty"`
-	UpdatedBy    string   `bson:"updatedBy,omitempty"`
+	QuestionID   string   `store:"questionId"`
+	Prompt       string   `store:"prompt"`
+	Options      []string `store:"options"`
+	CorrectIndex int      `store:"correctIndex"`
+	Active       bool     `store:"active"`
+	Order        int      `store:"order"`
+	UpdatedAt    int64    `store:"updatedAt,omitempty"`
+	UpdatedBy    string   `store:"updatedBy,omitempty"`
 }
 
 type quizPassDoc struct {
-	TokenHash     string    `bson:"tokenHash"`
-	Score         int       `bson:"score"`
-	Passed        bool      `bson:"passed"`
-	UsedAt        *int64    `bson:"usedAt,omitempty"`
-	CreatedAt     int64     `bson:"createdAt"`
-	ExpiresAt     int64     `bson:"expiresAt"`
-	ExpiresAtDate time.Time `bson:"expiresAtDate"`
+	TokenHash     string    `store:"tokenHash"`
+	Score         int       `store:"score"`
+	Passed        bool      `store:"passed"`
+	UsedAt        *int64    `store:"usedAt,omitempty"`
+	CreatedAt     int64     `store:"createdAt"`
+	ExpiresAt     int64     `store:"expiresAt"`
+	ExpiresAtDate time.Time `store:"expiresAtDate"`
 }
 
-func (s *Store) registrationPolicies() *mongo.Collection {
-	return docconn.Database(s.db).Collection("registration-policies", options.Collection().SetReadPreference(readpref.Primary()))
+func (s *Store) registrationPolicies() datastore.Collection {
+	return s.store.Collection("registration-policies")
 }
 
-func (s *Store) entranceQuizBank() *mongo.Collection {
-	return docconn.Database(s.db).Collection("entrance-quiz-bank", options.Collection().SetReadPreference(readpref.Primary()))
+func (s *Store) entranceQuizBank() datastore.Collection {
+	return s.store.Collection("entrance-quiz-bank")
 }
 
-func (s *Store) entranceQuizPasses() *mongo.Collection {
-	return docconn.Database(s.db).Collection("entrance-quiz-passes", options.Collection().SetReadPreference(readpref.Primary()))
+func (s *Store) entranceQuizPasses() datastore.Collection {
+	return s.store.Collection("entrance-quiz-passes")
 }
 
 // GetRegistrationPolicy returns the active registration admission policy, defaulting to invite_only.
 func (s *Store) GetRegistrationPolicy(ctx context.Context) (api.RegistrationPolicy, error) {
 	var doc registrationPolicyDoc
-	err := s.registrationPolicies().FindOne(ctx, bson.M{"_id": registrationPolicyDefaultID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := s.registrationPolicies().FindOne(ctx, datastore.Eq("_id", registrationPolicyDefaultID), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.RegistrationPolicy{Mode: api.RegistrationModeInviteOnly}, nil
 	}
 	if err != nil {
@@ -90,11 +86,7 @@ func (s *Store) SetRegistrationPolicy(ctx context.Context, mode, updatedBy strin
 		UpdatedAt: now,
 		UpdatedBy: updatedBy,
 	}
-	if _, err := s.registrationPolicies().ReplaceOne(ctx,
-		bson.M{"_id": registrationPolicyDefaultID},
-		doc,
-		options.Replace().SetUpsert(true),
-	); err != nil {
+	if _, err := s.registrationPolicies().ReplaceOne(ctx, datastore.Eq("_id", registrationPolicyDefaultID), doc, true); err != nil {
 		return api.RegistrationPolicy{}, err
 	}
 	return api.RegistrationPolicy{
@@ -107,21 +99,24 @@ func (s *Store) SetRegistrationPolicy(ctx context.Context, mode, updatedBy strin
 // ListQuizQuestions returns entrance quiz questions from entrance-quiz-bank.
 // When activeOnly is true and the bank has no active questions configured, returns built-in defaults.
 func (s *Store) ListQuizQuestions(ctx context.Context, activeOnly bool) ([]api.QuizQuestion, error) {
-	filter := bson.M{}
+	filter := datastore.All()
 	if activeOnly {
-		filter["active"] = true
+		filter = datastore.Eq("active", true)
 	}
-	cur, err := s.entranceQuizBank().Find(ctx, filter, options.Find().SetSort(bson.D{{Key: "order", Value: 1}, {Key: "questionId", Value: 1}}).SetLimit(200))
-	if err != nil {
+	var rows []quizQuestionDoc
+	if err := s.entranceQuizBank().Find(
+		ctx,
+		filter,
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Asc("order"), datastore.Asc("questionId")},
+			Limit: 200,
+		},
+		&rows,
+	); err != nil {
 		return nil, err
 	}
-	defer cur.Close(ctx)
-	out := make([]api.QuizQuestion, 0, 16)
-	for cur.Next(ctx) {
-		var doc quizQuestionDoc
-		if err := cur.Decode(&doc); err != nil {
-			return nil, err
-		}
+	out := make([]api.QuizQuestion, 0, len(rows))
+	for _, doc := range rows {
 		out = append(out, api.QuizQuestion{
 			QuestionID:   doc.QuestionID,
 			Prompt:       doc.Prompt,
@@ -130,16 +125,13 @@ func (s *Store) ListQuizQuestions(ctx context.Context, activeOnly bool) ([]api.Q
 			Active:       doc.Active,
 		})
 	}
-	if err := cur.Err(); err != nil {
-		return nil, err
-	}
 	if activeOnly && len(out) == 0 {
 		return defaultEntranceQuizQuestions(), nil
 	}
 	return out, nil
 }
 
-// ReplaceQuizQuestions replaces all questions in entrance-quiz-bank atomically when a transactor is available.
+// ReplaceQuizQuestions replaces all questions in entrance-quiz-bank atomically.
 func (s *Store) ReplaceQuizQuestions(ctx context.Context, questions []api.QuizQuestion, updatedBy string, now int64) ([]api.QuizQuestion, error) {
 	docs := make([]any, 0, len(questions))
 	normalized := make([]api.QuizQuestion, 0, len(questions))
@@ -164,23 +156,16 @@ func (s *Store) ReplaceQuizQuestions(ctx context.Context, questions []api.QuizQu
 		})
 	}
 	write := func(wctx context.Context) error {
-		if _, err := s.entranceQuizBank().DeleteMany(wctx, bson.M{}); err != nil {
+		if _, err := s.entranceQuizBank().DeleteMany(wctx, datastore.All()); err != nil {
 			return err
 		}
 		if len(docs) == 0 {
 			return nil
 		}
-		_, err := s.entranceQuizBank().InsertMany(wctx, docs)
-		return err
+		return s.entranceQuizBank().InsertMany(wctx, docs, true)
 	}
-	if s.tx != nil {
-		if err := s.tx.Within(ctx, write); err != nil {
-			return nil, err
-		}
-	} else {
-		if err := write(ctx); err != nil {
-			return nil, err
-		}
+	if err := s.store.WithinTx(ctx, write); err != nil {
+		return nil, err
 	}
 	return normalized, nil
 }
@@ -195,8 +180,7 @@ func (s *Store) CreateQuizPass(ctx context.Context, tokenHash string, score int,
 		ExpiresAt:     expiresAt,
 		ExpiresAtDate: time.UnixMilli(expiresAt).UTC(),
 	}
-	_, err := s.entranceQuizPasses().InsertOne(ctx, doc)
-	return err
+	return s.entranceQuizPasses().InsertOne(ctx, doc)
 }
 
 // CheckQuizPass reports whether a hashed quiz pass is currently valid and unused without consuming it.
@@ -204,11 +188,21 @@ func (s *Store) CheckQuizPass(ctx context.Context, tokenHash string, now int64) 
 	if tokenHash == "" {
 		return false, nil
 	}
-	err := s.entranceQuizPasses().FindOne(ctx,
-		bson.M{"tokenHash": tokenHash, "passed": true, "usedAt": nil, "expiresAt": bson.M{"$gt": now}},
-		options.FindOne().SetProjection(bson.M{"_id": 1}),
-	).Err()
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	var row struct {
+		TokenHash string `store:"tokenHash"`
+	}
+	err := s.entranceQuizPasses().FindOne(
+		ctx,
+		datastore.And(
+			datastore.Eq("tokenHash", tokenHash),
+			datastore.Eq("passed", true),
+			datastore.Eq("usedAt", nil),
+			datastore.Gt("expiresAt", now),
+		),
+		datastore.FindOneOptions{Projection: []string{"tokenHash"}},
+		&row,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return false, nil
 	}
 	return err == nil, err
@@ -220,12 +214,19 @@ func (s *Store) ConsumeQuizPass(ctx context.Context, tokenHash string, now int64
 		return false, nil
 	}
 	var consumed quizPassDoc
-	err := s.entranceQuizPasses().FindOneAndUpdate(ctx,
-		bson.M{"tokenHash": tokenHash, "passed": true, "usedAt": nil, "expiresAt": bson.M{"$gt": now}},
-		bson.M{"$set": bson.M{"usedAt": now}},
-		options.FindOneAndUpdate().SetReturnDocument(options.Before).SetProjection(bson.M{"tokenHash": 1}),
-	).Decode(&consumed)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := s.entranceQuizPasses().FindOneAndUpdate(
+		ctx,
+		datastore.And(
+			datastore.Eq("tokenHash", tokenHash),
+			datastore.Eq("passed", true),
+			datastore.Eq("usedAt", nil),
+			datastore.Gt("expiresAt", now),
+		),
+		datastore.NewMutation().Set("usedAt", now),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: false, Projection: []string{"tokenHash"}},
+		&consumed,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return false, nil
 	}
 	if err != nil {

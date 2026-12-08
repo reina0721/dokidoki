@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -17,6 +18,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/geoip"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/api"
@@ -25,12 +27,15 @@ import (
 )
 
 const (
-	maxTitleRunes        = 200
-	maxSummaryRunes      = 500
-	maxChangeSummaryRune = 300
-	maxTagsCount         = 16
-	maxTagRunes          = 40
-	maxSearchQueryRunes  = 100
+	maxTitleRunes           = 200
+	maxSummaryRunes         = 500
+	maxChangeSummaryRune    = 300
+	maxTagsCount            = 16
+	maxTagRunes             = 40
+	maxTagIDsCount          = 20
+	maxRequiredTierIDLen    = 128
+	maxDisclosureLabelRunes = 120
+	maxSearchQueryRunes     = 100
 	defaultImageMaxBytes = 10 * 1024 * 1024
 	hardImageMaxBytes    = 20 * 1024 * 1024
 )
@@ -124,6 +129,52 @@ type EmbedLookup interface {
 	BatchResolveEmbeds(ctx context.Context, viewerAccountID string, refs []content.EmbedRef) (map[string]content.EmbedCard, error)
 }
 
+// BlockRuleSet structurally matches blocking.content-policy@1.0.0.
+type BlockRuleSet = struct {
+	Viewer      string
+	Authors     []*string
+	Tags        []float64
+	Keywords    []string
+	Expressions []*string
+}
+
+// ContentPolicy structurally matches blocking.content-policy@1.0.0.
+type ContentPolicy interface {
+	ForAccount(context.Context, string) (BlockRuleSet, error)
+	TextFilter(context.Context, string) (func(string) bool, error)
+}
+
+// WorkDisclosure structurally matches promotions.disclosures@1.0.0.
+type WorkDisclosure = struct {
+	ContainsCommercialPromotion bool
+	DisclosureLabel             string
+	BrandDealID                 string
+	BrandName                   string
+	Locked                      bool
+}
+
+// DisclosureReader structurally matches promotions.disclosures@1.0.0.
+type DisclosureReader interface {
+	BatchWorkDisclosures(ctx context.Context, keys []string) (map[string]WorkDisclosure, error)
+}
+
+// ResolvedTagCard structurally matches tags.resolve@1.0.0.
+type ResolvedTagCard = struct {
+	TagID           int64
+	CanonicalTagID  int64
+	DefaultLocale   string
+	DisplayName     string
+	MergedIntoTagID int64
+	Locked          bool
+}
+
+// TagResolver structurally matches tags.resolve@1.0.0.
+type TagResolver interface {
+	CanonicalizeIDs(ctx context.Context, ids []int64) ([]int64, error)
+	ExpandQueryIDs(ctx context.Context, ids []int64, includeChildren bool) ([]int64, error)
+	BatchCardsLocalized(ctx context.Context, ids []int64, locales []string) (map[int64]ResolvedTagCard, error)
+}
+
 // Handlers binds all HTTP routes owned by domains.articles.
 type Handlers struct {
 	Store         api.Store
@@ -135,6 +186,10 @@ type Handlers struct {
 	Privacy       InteractionPrivacyReader
 	Following     Following
 	Blocking      BlockingRelations
+	ContentPolicy ContentPolicy
+	Entitlements  entitlement.Evaluator
+	Tags          TagResolver
+	Disclosures   DisclosureReader
 	PurposeUpload PurposeUploadSigner
 	EmbedLookup   EmbedLookup
 	PeerExtractor geoip.PeerExtractor
@@ -251,6 +306,116 @@ func (h Handlers) fetchProfileMap(ctx context.Context, accountIDs []string) map[
 	return cards
 }
 
+func (h Handlers) fetchDisclosures(ctx context.Context, articleIDs []string) map[string]WorkDisclosure {
+	if h.Disclosures == nil || len(articleIDs) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(articleIDs))
+	seen := make(map[string]struct{}, len(articleIDs))
+	for _, id := range articleIDs {
+		if id == "" {
+			continue
+		}
+		k := "article:" + id
+		if _, dup := seen[k]; dup {
+			continue
+		}
+		seen[k] = struct{}{}
+		keys = append(keys, k)
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	out, err := h.Disclosures.BatchWorkDisclosures(ctx, keys)
+	if err != nil {
+		return nil
+	}
+	return out
+}
+
+func (h Handlers) resolveContentBlockPolicy(ctx context.Context, viewer *access.Principal) ([]string, []int64, func(string) bool) {
+	if h.ContentPolicy == nil || viewer == nil || viewer.AccountID == "" {
+		return nil, nil, nil
+	}
+	rules, err := h.ContentPolicy.ForAccount(ctx, viewer.AccountID)
+	if err != nil {
+		return nil, nil, nil
+	}
+	var excludedAuthors []string
+	seenAuthors := make(map[string]struct{}, len(rules.Authors))
+	for _, a := range rules.Authors {
+		if a != nil && *a != "" {
+			if _, dup := seenAuthors[*a]; !dup {
+				seenAuthors[*a] = struct{}{}
+				excludedAuthors = append(excludedAuthors, *a)
+			}
+		}
+	}
+	var excludedTags []int64
+	if len(rules.Tags) > 0 {
+		rawTags := make([]int64, 0, len(rules.Tags))
+		seenTags := make(map[int64]struct{}, len(rules.Tags))
+		for _, t := range rules.Tags {
+			if !math.IsNaN(t) && !math.IsInf(t, 0) && t > 0 && t == math.Trunc(t) {
+				tid := int64(t)
+				if _, dup := seenTags[tid]; !dup {
+					seenTags[tid] = struct{}{}
+					rawTags = append(rawTags, tid)
+				}
+			}
+		}
+		if len(rawTags) > 0 {
+			if h.Tags != nil {
+				if expanded, expErr := h.Tags.ExpandQueryIDs(ctx, rawTags, false); expErr == nil && len(expanded) > 0 {
+					rawTags = expanded
+				}
+			}
+			excludedTags = rawTags
+		}
+	}
+	textMatch, _ := h.ContentPolicy.TextFilter(ctx, viewer.AccountID)
+	return excludedAuthors, excludedTags, textMatch
+}
+
+func (h Handlers) normalizeTagIDs(ctx context.Context, raw []int64) ([]int64, bool) {
+	if len(raw) > maxTagIDsCount {
+		return nil, false
+	}
+	if len(raw) == 0 {
+		return []int64{}, true
+	}
+	seen := make(map[int64]struct{}, len(raw))
+	clean := make([]int64, 0, len(raw))
+	for _, id := range raw {
+		if id <= 0 {
+			return nil, false
+		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		clean = append(clean, id)
+	}
+	if h.Tags != nil && len(clean) > 0 {
+		if canon, err := h.Tags.CanonicalizeIDs(ctx, clean); err == nil {
+			dedup := make([]int64, 0, len(canon))
+			seenCanon := make(map[int64]struct{}, len(canon))
+			for _, id := range canon {
+				if id <= 0 {
+					continue
+				}
+				if _, dup := seenCanon[id]; dup {
+					continue
+				}
+				seenCanon[id] = struct{}{}
+				dedup = append(dedup, id)
+			}
+			return dedup, true
+		}
+	}
+	return clean, true
+}
+
 func (h Handlers) verifyEmbeds(ctx context.Context, authorAccountID, selfArticleID string, refs []api.EmbedRef) (int, string, []transport.FieldError) {
 	if len(refs) == 0 {
 		return 0, "", nil
@@ -362,6 +527,31 @@ func (h Handlers) checkArticleReadable(w http.ResponseWriter, r *http.Request, v
 				return false
 			}
 		}
+		if art.Visibility == api.VisibilitySponsorsOnly || art.Visibility == api.VisibilityVIPOnly || art.Visibility == api.VisibilityPaid {
+			if !art.IsTrialPreview {
+				if viewerAccountID == "" || h.Entitlements == nil {
+					h.writeErr(w, r, http.StatusForbidden, "articles.entitlement_required")
+					return false
+				}
+				dec, err := h.Entitlements.CheckWorkAccess(r.Context(), entitlement.WorkAccessRequest{
+					ViewerAccountID:  viewerAccountID,
+					CreatorAccountID: art.AuthorAccountID,
+					WorkKind:         "article",
+					WorkID:           art.ArticleID,
+					RequiredGate:     art.Visibility,
+					RequiredTierID:   art.RequiredTierID,
+					IsTrialPreview:   art.IsTrialPreview,
+				})
+				if err != nil {
+					h.writeErr(w, r, http.StatusServiceUnavailable, "articles.service_unavailable")
+					return false
+				}
+				if !dec.Allowed {
+					h.writeErr(w, r, http.StatusForbidden, "articles.entitlement_required")
+					return false
+				}
+			}
+		}
 		if h.Guard != nil {
 			if _, ok := h.Guard.CheckCompliance(w, r, viewer, art.AgeRating, art.YouthPoolApproved); !ok {
 				return false
@@ -432,31 +622,55 @@ func (h Handlers) listArticles(w http.ResponseWriter, r *http.Request, viewer *a
 		return
 	}
 
+	excludedAuthors, excludedTagIDs, textMatch := h.resolveContentBlockPolicy(r.Context(), viewer)
+
 	rows, total, err := h.Store.ListPublicArticles(r.Context(), api.ListArticlesQuery{
-		AuthorUID: authorUID,
-		Tag:       tag,
-		Query:     search,
-		YouthOnly: youthOnly,
-		Page:      pg.Page,
-		PageSize:  pg.PageSize,
-		SortBy:    pg.SortBy,
-		SortOrder: pg.SortOrder,
+		AuthorUID:       authorUID,
+		Tag:             tag,
+		Query:           search,
+		YouthOnly:       youthOnly,
+		ExcludedAuthors: excludedAuthors,
+		ExcludedTagIDs:  excludedTagIDs,
+		Page:            pg.Page,
+		PageSize:        pg.PageSize,
+		SortBy:          pg.SortBy,
+		SortOrder:       pg.SortOrder,
 	})
 	if err != nil {
 		h.writeErr(w, r, http.StatusServiceUnavailable, "articles.service_unavailable")
 		return
 	}
 
+	if len(excludedAuthors) > 0 || len(excludedTagIDs) > 0 || textMatch != nil {
+		filtered := make([]api.Article, 0, len(rows))
+		for _, row := range rows {
+			if len(excludedAuthors) > 0 && slices.Contains(excludedAuthors, row.AuthorAccountID) {
+				continue
+			}
+			if len(excludedTagIDs) > 0 && slices.ContainsFunc(row.TagIDs, func(id int64) bool { return slices.Contains(excludedTagIDs, id) }) {
+				continue
+			}
+			if textMatch != nil && (textMatch(row.Title) || textMatch(row.Summary)) {
+				continue
+			}
+			filtered = append(filtered, row)
+		}
+		rows = filtered
+	}
+
 	authorIDs := make([]string, 0, len(rows))
+	articleIDs := make([]string, 0, len(rows))
 	for _, row := range rows {
 		authorIDs = append(authorIDs, row.AuthorAccountID)
+		articleIDs = append(articleIDs, row.ArticleID)
 	}
 	cards := h.fetchProfileMap(r.Context(), authorIDs)
+	disclosures := h.fetchDisclosures(r.Context(), articleIDs)
 
 	items := make([]ArticleSummaryDTO, 0, len(rows))
 	for _, row := range rows {
 		card, ok := cards[row.AuthorAccountID]
-		items = append(items, toArticleSummary(row, toAuthorCard(card, ok)))
+		items = append(items, toArticleSummary(row, toAuthorCard(card, ok), disclosures["article:"+row.ArticleID]))
 	}
 
 	h.Responder.OK(w, r, items, &transport.Meta{
@@ -488,13 +702,18 @@ func (h Handlers) listMyArticles(w http.ResponseWriter, r *http.Request, p acces
 		h.writeErr(w, r, http.StatusServiceUnavailable, "articles.service_unavailable")
 		return
 	}
+	articleIDs := make([]string, 0, len(rows))
+	for _, row := range rows {
+		articleIDs = append(articleIDs, row.ArticleID)
+	}
 	cards := h.fetchProfileMap(r.Context(), []string{p.AccountID})
+	disclosures := h.fetchDisclosures(r.Context(), articleIDs)
 	card, hasCard := cards[p.AccountID]
 	authorDTO := toAuthorCard(card, hasCard)
 
 	items := make([]ArticleSummaryDTO, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, toArticleSummary(row, authorDTO))
+		items = append(items, toArticleSummary(row, authorDTO, disclosures["article:"+row.ArticleID]))
 	}
 	h.Responder.OK(w, r, items, &transport.Meta{
 		Page: &transport.PageMeta{
@@ -571,6 +790,17 @@ func (h Handlers) createArticle(w http.ResponseWriter, r *http.Request, p access
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_input")
 		return
 	}
+	tagIDs, tagIDsOK := h.normalizeTagIDs(r.Context(), in.TagIDs)
+	if !tagIDsOK {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_input")
+		return
+	}
+	requiredTierID := strings.TrimSpace(in.RequiredTierID)
+	disclosureLabel := strings.TrimSpace(in.DisclosureLabel)
+	if len(requiredTierID) > maxRequiredTierIDLen || utf8.RuneCountInString(disclosureLabel) > maxDisclosureLabelRunes {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_input")
+		return
+	}
 
 	processed, err := h.processor().Process(richtext.Input{
 		Format:       in.Format,
@@ -589,29 +819,34 @@ func (h Handlers) createArticle(w http.ResponseWriter, r *http.Request, p access
 	}
 
 	saved, err := h.Store.CreateArticle(r.Context(), api.CreateArticleInput{
-		AuthorAccountID:    p.AccountID,
-		AuthorUID:          p.UID,
-		Title:              title,
-		Summary:            summary,
-		Cover:              cover,
-		Format:             processed.Format,
-		Markdown:           processed.Markdown,
-		ASTBlocks:          processed.ASTBlocks,
-		SanitizedHTML:      processed.SanitizedHTML,
-		WordCount:          processed.WordCount,
-		ReadingTimeSeconds: processed.ReadingTimeSeconds,
-		TOC:                processed.TOC,
-		Paragraphs:         processed.Paragraphs,
-		EmbeddedRefs:       processed.EmbeddedRefs,
-		ImageKeys:          processed.ImageKeys,
-		Tags:               tags,
-		Visibility:         visibility,
-		Status:             status,
-		AgeRating:          ageRating,
-		CommentPolicy:      policy,
-		IPRegion:           h.resolveIPRegion(r),
-		ChangeSummary:      changeSummary,
-		Now:                clock.Now(h.Clock).UnixMilli(),
+		AuthorAccountID:             p.AccountID,
+		AuthorUID:                   p.UID,
+		Title:                       title,
+		Summary:                     summary,
+		Cover:                       cover,
+		Format:                      processed.Format,
+		Markdown:                    processed.Markdown,
+		ASTBlocks:                   processed.ASTBlocks,
+		SanitizedHTML:               processed.SanitizedHTML,
+		WordCount:                   processed.WordCount,
+		ReadingTimeSeconds:          processed.ReadingTimeSeconds,
+		TOC:                         processed.TOC,
+		Paragraphs:                  processed.Paragraphs,
+		EmbeddedRefs:                processed.EmbeddedRefs,
+		ImageKeys:                   processed.ImageKeys,
+		Tags:                        tags,
+		TagIDs:                      tagIDs,
+		Visibility:                  visibility,
+		RequiredTierID:              requiredTierID,
+		IsTrialPreview:              in.IsTrialPreview,
+		ContainsCommercialPromotion: in.ContainsCommercialPromotion,
+		DisclosureLabel:             disclosureLabel,
+		Status:                      status,
+		AgeRating:                   ageRating,
+		CommentPolicy:               policy,
+		IPRegion:                    h.resolveIPRegion(r),
+		ChangeSummary:               changeSummary,
+		Now:                         clock.Now(h.Clock).UnixMilli(),
 	})
 	if errors.Is(err, api.ErrAssetOwnershipMismatch) {
 		h.writeErr(w, r, http.StatusForbidden, "articles.asset_ownership_mismatch")
@@ -623,9 +858,10 @@ func (h Handlers) createArticle(w http.ResponseWriter, r *http.Request, p access
 	}
 
 	cards := h.fetchProfileMap(r.Context(), []string{p.AccountID})
+	disclosures := h.fetchDisclosures(r.Context(), []string{saved.ArticleID})
 	card, hasCard := cards[p.AccountID]
 	embeds := h.hydrateEmbeds(r.Context(), p.AccountID, saved.EmbeddedRefs)
-	h.Responder.Created(w, r, toArticleDetail(saved, toAuthorCard(card, hasCard), embeds))
+	h.Responder.Created(w, r, toArticleDetail(saved, toAuthorCard(card, hasCard), embeds, disclosures["article:"+saved.ArticleID]))
 }
 
 func (h Handlers) getArticle(w http.ResponseWriter, r *http.Request, viewer *access.Principal) {
@@ -662,10 +898,11 @@ func (h Handlers) getArticle(w http.ResponseWriter, r *http.Request, viewer *acc
 		viewerAccountID = viewer.AccountID
 	}
 	cards := h.fetchProfileMap(r.Context(), []string{art.AuthorAccountID})
+	disclosures := h.fetchDisclosures(r.Context(), []string{art.ArticleID})
 	card, hasCard := cards[art.AuthorAccountID]
 	embeds := h.hydrateEmbeds(r.Context(), viewerAccountID, art.EmbeddedRefs)
 
-	h.Responder.OK(w, r, toArticleDetail(art, toAuthorCard(card, hasCard), embeds))
+	h.Responder.OK(w, r, toArticleDetail(art, toAuthorCard(card, hasCard), embeds, disclosures["article:"+art.ArticleID]))
 }
 
 func (h Handlers) updateArticle(w http.ResponseWriter, r *http.Request, p access.Principal) {
@@ -745,6 +982,15 @@ func (h Handlers) updateArticle(w http.ResponseWriter, r *http.Request, p access
 		upd.Tags = tags
 		upd.TagsSet = true
 	}
+	if in.TagIDs != nil {
+		tagIDs, ok := h.normalizeTagIDs(r.Context(), *in.TagIDs)
+		if !ok {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_input")
+			return
+		}
+		upd.TagIDs = tagIDs
+		upd.TagIDsSet = true
+	}
 	if in.Visibility != nil {
 		v := strings.ToLower(strings.TrimSpace(*in.Visibility))
 		if !validVisibility(v) {
@@ -752,6 +998,28 @@ func (h Handlers) updateArticle(w http.ResponseWriter, r *http.Request, p access
 			return
 		}
 		upd.Visibility = &v
+	}
+	if in.RequiredTierID != nil {
+		tid := strings.TrimSpace(*in.RequiredTierID)
+		if len(tid) > maxRequiredTierIDLen {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_input")
+			return
+		}
+		upd.RequiredTierID = &tid
+	}
+	if in.IsTrialPreview != nil {
+		upd.IsTrialPreview = in.IsTrialPreview
+	}
+	if in.ContainsCommercialPromotion != nil {
+		upd.ContainsCommercialPromotion = in.ContainsCommercialPromotion
+	}
+	if in.DisclosureLabel != nil {
+		lbl := strings.TrimSpace(*in.DisclosureLabel)
+		if utf8.RuneCountInString(lbl) > maxDisclosureLabelRunes {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "articles.invalid_input")
+			return
+		}
+		upd.DisclosureLabel = &lbl
 	}
 	if in.Status != nil {
 		st := strings.ToLower(strings.TrimSpace(*in.Status))
@@ -841,9 +1109,10 @@ func (h Handlers) updateArticle(w http.ResponseWriter, r *http.Request, p access
 	}
 
 	cards := h.fetchProfileMap(r.Context(), []string{p.AccountID})
+	disclosures := h.fetchDisclosures(r.Context(), []string{saved.ArticleID})
 	card, hasCard := cards[p.AccountID]
 	embeds := h.hydrateEmbeds(r.Context(), p.AccountID, saved.EmbeddedRefs)
-	h.Responder.OK(w, r, toArticleDetail(saved, toAuthorCard(card, hasCard), embeds))
+	h.Responder.OK(w, r, toArticleDetail(saved, toAuthorCard(card, hasCard), embeds, disclosures["article:"+saved.ArticleID]))
 }
 
 func (h Handlers) deleteArticle(w http.ResponseWriter, r *http.Request, p access.Principal) {
@@ -942,7 +1211,7 @@ func decodeOptionalBody(h Handlers, w http.ResponseWriter, r *http.Request, dst 
 
 func validVisibility(v string) bool {
 	switch v {
-	case api.VisibilityPublic, api.VisibilityFollowersOnly, api.VisibilityUnlisted, api.VisibilityPrivate:
+	case api.VisibilityPublic, api.VisibilityFollowersOnly, api.VisibilitySponsorsOnly, api.VisibilityVIPOnly, api.VisibilityPaid, api.VisibilityUnlisted, api.VisibilityPrivate:
 		return true
 	default:
 		return false

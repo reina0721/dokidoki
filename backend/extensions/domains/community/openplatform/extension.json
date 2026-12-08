@@ -13,12 +13,12 @@
       "register": "RegisterSetup",
       "contributes": [
         {
-          "slot": "docstore.setup",
+          "slot": "datastore.schemas",
           "major": 1,
           "ids": [
             "openplatform"
           ],
-          "to": "in.Setups"
+          "to": "in.Schemas"
         }
       ]
     },
@@ -41,16 +41,9 @@
       "register": "BindStore",
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Database"
-        },
-        {
-          "name": "docstore.transactions",
-          "range": "1.0",
-          "optional": true,
-          "fallback": "empty",
-          "to": "in.Transactions"
+          "to": "in.Store"
         },
         {
           "name": "time.clock",

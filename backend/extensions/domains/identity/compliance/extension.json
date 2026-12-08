@@ -13,8 +13,8 @@
       "register": "RegisterSetups",
       "contributes": [
         {
-          "to": "in.Setups",
-          "slot": "docstore.setup",
+          "to": "in.Schemas",
+          "slot": "datastore.schemas",
           "major": 1,
           "ids": [
             "compliance"
@@ -27,8 +27,8 @@
       "register": "BindStore",
       "requires": [
         {
-          "to": "in.Database",
-          "name": "docstore.connection",
+          "to": "in.Store",
+          "name": "datastore.store",
           "range": "1.0"
         },
         {

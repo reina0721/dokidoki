@@ -1,0 +1,406 @@
+{
+  "format": 2,
+  "id": "domains.cocreate",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.cocreate.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "datastore.schemas",
+          "major": 1,
+          "ids": [
+            "cocreate"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
+      "id": "domains.cocreate.schema",
+      "register": "RegisterSchema",
+      "contributes": [
+        {
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "cocreate"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
+      "id": "domains.cocreate.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "datastore.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Random"
+        },
+        {
+          "name": "assets.references",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.References"
+        }
+      ],
+      "provides": [
+        {
+          "name": "cocreate.store",
+          "version": "1.0.0",
+          "from": "out.Store"
+        }
+      ]
+    },
+    {
+      "id": "domains.cocreate.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "cocreate.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "accounts.directory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "profiles.cards",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Profiles"
+        },
+        {
+          "name": "assets.purpose-upload",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.PurposeUpload"
+        },
+        {
+          "name": "storage.objects",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Objects"
+        },
+        {
+          "name": "jobs.enqueuer",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Jobs"
+        },
+        {
+          "name": "realtime.publish",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Realtime"
+        },
+        {
+          "name": "content.embed-lookup",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Embeds"
+        },
+        {
+          "name": "space.work-lookup",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Works"
+        },
+        {
+          "name": "contentfilter.checker",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.ContentFilter"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Audit"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "POST /api/v1/polls/image-upload-sessions",
+            "POST /api/v1/polls",
+            "GET /api/v1/polls",
+            "GET /api/v1/polls/{pollId}",
+            "POST /api/v1/polls/{pollId}/vote",
+            "POST /api/v1/polls/{pollId}/close",
+            "GET /api/v1/polls/{pollId}/voters",
+            "POST /api/v1/debates",
+            "GET /api/v1/debates",
+            "GET /api/v1/debates/{debateId}",
+            "POST /api/v1/debates/{debateId}/settle",
+            "PUT /api/v1/debates/{debateId}/stance",
+            "GET /api/v1/debates/{debateId}/comments",
+            "POST /api/v1/debates/{debateId}/comments",
+            "GET /api/v1/debates/{debateId}/danmaku",
+            "POST /api/v1/debates/{debateId}/danmaku",
+            "POST /api/v1/forms",
+            "GET /api/v1/forms",
+            "GET /api/v1/forms/{formId}",
+            "PATCH /api/v1/forms/{formId}",
+            "POST /api/v1/forms/{formId}/close",
+            "POST /api/v1/forms/{formId}/submissions",
+            "GET /api/v1/forms/{formId}/submissions",
+            "DELETE /api/v1/forms/{formId}/my-submission",
+            "POST /api/v1/forms/{formId}/exports",
+            "GET /api/v1/forms/{formId}/exports/{exportId}",
+            "POST /api/v1/remixes",
+            "DELETE /api/v1/remixes/{workKind}/{workId}",
+            "GET /api/v1/remixes/{workKind}/{workId}/lineage",
+            "GET /api/v1/remixes/{workKind}/{workId}/tree"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.cocreate.export-worker",
+      "register": "RegisterExportWorker",
+      "requires": [
+        {
+          "name": "cocreate.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "storage.objects",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Objects"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "jobs.heavy-handlers",
+          "major": 1,
+          "ids": [
+            "cocreate.export-form-csv"
+          ],
+          "to": "in.Handlers"
+        }
+      ]
+    },
+    {
+      "id": "domains.cocreate.contributions",
+      "register": "RegisterContributions",
+      "requires": [
+        {
+          "name": "cocreate.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "comments.targets",
+          "major": 1,
+          "ids": [
+            "poll",
+            "debate",
+            "form"
+          ],
+          "to": "in.Targets"
+        },
+        {
+          "slot": "content.embed-resolvers",
+          "major": 1,
+          "ids": [
+            "poll",
+            "debate",
+            "form"
+          ],
+          "to": "in.Embeds"
+        },
+        {
+          "slot": "search.sources",
+          "major": 1,
+          "ids": [
+            "poll",
+            "debate",
+            "form"
+          ],
+          "to": "in.Sources"
+        }
+      ]
+    },
+    {
+      "id": "domains.cocreate.assets",
+      "register": "RegisterAssets",
+      "requires": [
+        {
+          "name": "datastore.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "assets.uses",
+          "major": 1,
+          "ids": [
+            "cocreate"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    },
+    {
+      "id": "domains.cocreate.export",
+      "register": "RegisterExport",
+      "requires": [
+        {
+          "name": "cocreate.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "cocreate"
+          ],
+          "to": "in.Sources"
+        }
+      ]
+    },
+    {
+      "id": "domains.cocreate.cleanup",
+      "register": "RegisterCleanup",
+      "requires": [
+        {
+          "name": "cocreate.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "accounts.cleanup",
+          "major": 1,
+          "ids": [
+            "cocreate"
+          ],
+          "to": "in.Hooks"
+        }
+      ]
+    },
+    {
+      "id": "domains.cocreate.index-inspections",
+      "register": "RegisterIndexInspections",
+      "requires": [
+        {
+          "name": "datastore.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "cocreate"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    }
+  ]
+}

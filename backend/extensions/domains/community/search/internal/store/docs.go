@@ -9,40 +9,40 @@ import (
 )
 
 type searchDocumentDoc struct {
-	DocKey          string         `bson:"docKey"`
-	ID              string         `bson:"id"`
-	Kind            string         `bson:"kind"`
-	ShortCode       string         `bson:"shortCode,omitempty"`
-	Title           string         `bson:"title"`
-	NormalizedTitle string         `bson:"normalizedTitle"`
-	Body            string         `bson:"body,omitempty"`
-	NormalizedBody  string         `bson:"normalizedBody,omitempty"`
-	Tags            []string       `bson:"tags,omitempty"`
-	Topics          []string       `bson:"topics,omitempty"`
-	Pinyin          string         `bson:"pinyin,omitempty"`
-	CoverURL        string         `bson:"coverUrl,omitempty"`
-	AuthorAccountID string         `bson:"authorAccountId,omitempty"`
-	AuthorUID       int64          `bson:"authorUid,omitempty"`
-	Partition       string         `bson:"partition,omitempty"`
-	SubPartition    string         `bson:"subPartition,omitempty"`
-	HasSubtitles    bool           `bson:"hasSubtitles,omitempty"`
-	DurationSeconds float64        `bson:"durationSeconds,omitempty"`
-	Views           int64          `bson:"views,omitempty"`
-	DanmakuCount    int64          `bson:"danmakuCount,omitempty"`
-	FavoriteCount   int64          `bson:"favoriteCount,omitempty"`
-	HotScore        float64        `bson:"hotScore,omitempty"`
-	PublishedAt     int64          `bson:"publishedAt"`
-	UpdatedAt       int64          `bson:"updatedAt"`
-	Embedding       []float32      `bson:"embedding,omitempty"`
-	HasEmbedding    bool           `bson:"hasEmbedding"`
-	ImageHash       string         `bson:"imageHash,omitempty"`
-	PHashBits       int64          `bson:"pHashBits,omitempty"`
-	HasPHash        bool           `bson:"hasPHash,omitempty"`
-	DHashBits       int64          `bson:"dHashBits,omitempty"`
-	HasDHash        bool           `bson:"hasDHash,omitempty"`
-	FeatureVector   []float32      `bson:"featureVector,omitempty"`
-	HasImage        bool           `bson:"hasImage"`
-	Extra           map[string]any `bson:"extra,omitempty"`
+	DocKey          string         `store:"docKey"`
+	ID              string         `store:"id"`
+	Kind            string         `store:"kind"`
+	ShortCode       string         `store:"shortCode,omitempty"`
+	Title           string         `store:"title"`
+	NormalizedTitle string         `store:"normalizedTitle"`
+	Body            string         `store:"body,omitempty"`
+	NormalizedBody  string         `store:"normalizedBody,omitempty"`
+	Tags            []string       `store:"tags,omitempty"`
+	Topics          []string       `store:"topics,omitempty"`
+	Pinyin          string         `store:"pinyin,omitempty"`
+	CoverURL        string         `store:"coverUrl,omitempty"`
+	AuthorAccountID string         `store:"authorAccountId,omitempty"`
+	AuthorUID       int64          `store:"authorUid,omitempty"`
+	Partition       string         `store:"partition,omitempty"`
+	SubPartition    string         `store:"subPartition,omitempty"`
+	HasSubtitles    bool           `store:"hasSubtitles,omitempty"`
+	DurationSeconds float64        `store:"durationSeconds,omitempty"`
+	Views           int64          `store:"views,omitempty"`
+	DanmakuCount    int64          `store:"danmakuCount,omitempty"`
+	FavoriteCount   int64          `store:"favoriteCount,omitempty"`
+	HotScore        float64        `store:"hotScore,omitempty"`
+	PublishedAt     int64          `store:"publishedAt"`
+	UpdatedAt       int64          `store:"updatedAt"`
+	Embedding       []float32      `store:"embedding,omitempty"`
+	HasEmbedding    bool           `store:"hasEmbedding"`
+	ImageHash       string         `store:"imageHash,omitempty"`
+	PHashBits       int64          `store:"pHashBits,omitempty"`
+	HasPHash        bool           `store:"hasPHash,omitempty"`
+	DHashBits       int64          `store:"dHashBits,omitempty"`
+	HasDHash        bool           `store:"hasDHash,omitempty"`
+	FeatureVector   []float32      `store:"featureVector,omitempty"`
+	HasImage        bool           `store:"hasImage"`
+	Extra           map[string]any `store:"extra,omitempty"`
 }
 
 func fromAPIDocument(d api.SearchDocument) searchDocumentDoc {
@@ -122,11 +122,11 @@ func toAPIDocument(d searchDocumentDoc) api.SearchDocument {
 }
 
 type synonymGroupDoc struct {
-	GroupID         string   `bson:"groupId"`
-	Terms           []string `bson:"terms"`
-	NormalizedTerms []string `bson:"normalizedTerms"`
-	Enabled         bool     `bson:"enabled"`
-	UpdatedAt       int64    `bson:"updatedAt"`
+	GroupID         string   `store:"groupId"`
+	Terms           []string `store:"terms"`
+	NormalizedTerms []string `store:"normalizedTerms"`
+	Enabled         bool     `store:"enabled"`
+	UpdatedAt       int64    `store:"updatedAt"`
 }
 
 func fromAPISynonym(g api.SynonymGroup) synonymGroupDoc {
@@ -150,13 +150,13 @@ func toAPISynonym(d synonymGroupDoc) api.SynonymGroup {
 }
 
 type userHistoryDoc struct {
-	TermID          string `bson:"termId"`
-	AccountID       string `bson:"accountId"`
-	Query           string `bson:"query"`
-	NormalizedQuery string `bson:"normalizedQuery"`
-	SearchCount     int64  `bson:"searchCount"`
-	CreatedAt       int64  `bson:"createdAt"`
-	UpdatedAt       int64  `bson:"updatedAt"`
+	TermID          string `store:"termId"`
+	AccountID       string `store:"accountId"`
+	Query           string `store:"query"`
+	NormalizedQuery string `store:"normalizedQuery"`
+	SearchCount     int64  `store:"searchCount"`
+	CreatedAt       int64  `store:"createdAt"`
+	UpdatedAt       int64  `store:"updatedAt"`
 }
 
 func toAPIHistory(d userHistoryDoc) api.HistoryEntry {
@@ -172,12 +172,12 @@ func toAPIHistory(d userHistoryDoc) api.HistoryEntry {
 }
 
 type hotEventDoc struct {
-	BucketHour      int64     `bson:"bucketHour"`
-	Query           string    `bson:"query"`
-	NormalizedQuery string    `bson:"normalizedQuery"`
-	ActorKey        string    `bson:"actorKey"`
-	CreatedAt       int64     `bson:"createdAt"`
-	ExpiresAtDate   time.Time `bson:"expiresAtDate"`
+	BucketHour      int64     `store:"bucketHour"`
+	Query           string    `store:"query"`
+	NormalizedQuery string    `store:"normalizedQuery"`
+	ActorKey        string    `store:"actorKey"`
+	CreatedAt       int64     `store:"createdAt"`
+	ExpiresAtDate   time.Time `store:"expiresAtDate"`
 }
 
 func toAPIHotEvent(d hotEventDoc) api.HotEvent {
@@ -191,15 +191,15 @@ func toAPIHotEvent(d hotEventDoc) api.HotEvent {
 }
 
 type hotTermDoc struct {
-	NormalizedQuery string  `bson:"normalizedQuery"`
-	DisplayQuery    string  `bson:"displayQuery"`
-	Score           float64 `bson:"score"`
-	UniqueActors    int64   `bson:"uniqueActors"`
-	Pinned          bool    `bson:"pinned"`
-	PinOrder        int     `bson:"pinOrder"`
-	Blocked         bool    `bson:"blocked"`
-	Boost           float64 `bson:"boost"`
-	UpdatedAt       int64   `bson:"updatedAt"`
+	NormalizedQuery string  `store:"normalizedQuery"`
+	DisplayQuery    string  `store:"displayQuery"`
+	Score           float64 `store:"score"`
+	UniqueActors    int64   `store:"uniqueActors"`
+	Pinned          bool    `store:"pinned"`
+	PinOrder        int     `store:"pinOrder"`
+	Blocked         bool    `store:"blocked"`
+	Boost           float64 `store:"boost"`
+	UpdatedAt       int64   `store:"updatedAt"`
 }
 
 func fromAPIHotTerm(t api.HotTerm) hotTermDoc {

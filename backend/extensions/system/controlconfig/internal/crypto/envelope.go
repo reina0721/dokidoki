@@ -10,18 +10,110 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 )
 
 const (
-	prefix       = "enc:v1:"
-	defaultKeyID = "k1"
+	prefix          = "enc:v1:"
+	defaultKeyID    = "k1"
+	masterKeyFile   = "master.key"
+	masterKeyLength = 32
 )
 
 var (
 	ErrMissingMasterKey  = errors.New("controlconfig: CONFIG_MASTER_KEY is required to encrypt or decrypt sensitive fields")
 	ErrInvalidCiphertext = errors.New("controlconfig: invalid encrypted configuration value")
 )
+
+// LoadOrGenerateMasterKey loads the base64 master key from <dataDir>/master.key.
+// When the file does not exist, it generates 32 cryptographically random bytes,
+// atomically creates <dataDir>/master.key with mode 0600 (parent dir 0750), and
+// returns the encoded key. Concurrent creators converge on the same key file.
+func LoadOrGenerateMasterKey(dataDir string) (string, error) {
+	dir := strings.TrimSpace(dataDir)
+	if dir == "" {
+		dir = "./data"
+	}
+	keyPath := filepath.Join(dir, masterKeyFile)
+	if existing, ok, err := readMasterKeyFile(keyPath); err != nil {
+		return "", err
+	} else if ok {
+		return existing, nil
+	}
+
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return "", fmt.Errorf("create master key directory %q: %w", dir, err)
+	}
+
+	var keyBytes [masterKeyLength]byte
+	if _, err := rand.Read(keyBytes[:]); err != nil {
+		return "", fmt.Errorf("generate master key bytes: %w", err)
+	}
+	encoded := base64.StdEncoding.EncodeToString(keyBytes[:])
+
+	tmpFile, err := os.CreateTemp(dir, ".master.key.*.tmp")
+	if err != nil {
+		return "", fmt.Errorf("create temporary master key file: %w", err)
+	}
+	tmpPath := tmpFile.Name()
+	cleanupTmp := true
+	defer func() {
+		if cleanupTmp {
+			_ = os.Remove(tmpPath) // best-effort cleanup of temp key file on error path or after link
+		}
+	}()
+
+	if err := tmpFile.Chmod(0o600); err != nil {
+		_ = tmpFile.Close() // best-effort close while returning primary Chmod error
+		return "", fmt.Errorf("chmod temporary master key file: %w", err)
+	}
+	if _, err := tmpFile.WriteString(encoded + "\n"); err != nil {
+		_ = tmpFile.Close() // best-effort close while returning primary WriteString error
+		return "", fmt.Errorf("write temporary master key file: %w", err)
+	}
+	if err := tmpFile.Sync(); err != nil {
+		_ = tmpFile.Close() // best-effort close while returning primary Sync error
+		return "", fmt.Errorf("sync temporary master key file: %w", err)
+	}
+	if err := tmpFile.Close(); err != nil {
+		return "", fmt.Errorf("close temporary master key file: %w", err)
+	}
+
+	if err := os.Link(tmpPath, keyPath); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			if existing, ok, readErr := readMasterKeyFile(keyPath); readErr == nil && ok {
+				return existing, nil
+			}
+		}
+		// Fallback to atomic rename when the underlying filesystem does not support hard links.
+		if renameErr := os.Rename(tmpPath, keyPath); renameErr != nil {
+			return "", fmt.Errorf("commit master key file %q: %w", keyPath, errors.Join(err, renameErr))
+		}
+		cleanupTmp = false
+	}
+
+	if err := os.Chmod(keyPath, 0o600); err != nil {
+		return "", fmt.Errorf("enforce master key file permissions %q: %w", keyPath, err)
+	}
+	return encoded, nil
+}
+
+func readMasterKeyFile(keyPath string) (string, bool, error) {
+	raw, err := os.ReadFile(keyPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("read master key file %q: %w", keyPath, err)
+	}
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" {
+		return "", false, fmt.Errorf("master key file %q is empty", keyPath)
+	}
+	return trimmed, true, nil
+}
 
 // Box encrypts and decrypts sensitive configuration field values with key rotation awareness.
 type Box struct {

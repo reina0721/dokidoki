@@ -10,13 +10,9 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/reactions/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 const (
@@ -134,10 +130,9 @@ type Dependencies struct {
 	Clock     clock.Source
 }
 
-// ReactionStore implements api.Store backed by MongoDB collections owned by domains.reactions.
+// ReactionStore implements api.Store backed by datastore collections owned by domains.reactions.
 type ReactionStore struct {
-	DB           docconn.Connection
-	Tx           transaction.Transactor
+	Store        datastore.Store
 	Videos       VideoResolver
 	Works        WorkLookup
 	Accounts     AccountDirectory
@@ -151,7 +146,7 @@ type ReactionStore struct {
 }
 
 // New constructs a ReactionStore and initializes its optional bounded summary cache namespace.
-func New(conn docconn.Connection, tx transaction.Transactor, deps Dependencies) (*ReactionStore, error) {
+func New(ds datastore.Store, deps Dependencies) (*ReactionStore, error) {
 	var ns hotcache.Namespace
 	if deps.HotCache != nil {
 		var err error
@@ -165,8 +160,7 @@ func New(conn docconn.Connection, tx transaction.Transactor, deps Dependencies) 
 		}
 	}
 	return &ReactionStore{
-		DB:           conn,
-		Tx:           tx,
+		Store:        ds,
 		Videos:       deps.Videos,
 		Works:        deps.Works,
 		Accounts:     deps.Accounts,
@@ -181,62 +175,62 @@ func New(conn docconn.Connection, tx transaction.Transactor, deps Dependencies) 
 }
 
 type reactionDoc struct {
-	TargetType  string `bson:"targetType"`
-	TargetID    string `bson:"targetId"`
-	AccountID   string `bson:"accountId"`
-	UID         int64  `bson:"uid"`
-	ReactionKey string `bson:"reactionKey"`
-	CreatedAt   int64  `bson:"createdAt"`
+	TargetType  string `store:"targetType"`
+	TargetID    string `store:"targetId"`
+	AccountID   string `store:"accountId"`
+	UID         int64  `store:"uid"`
+	ReactionKey string `store:"reactionKey"`
+	CreatedAt   int64  `store:"createdAt"`
 }
 
 type reactionCountDoc struct {
-	ID             string           `bson:"_id"`
-	TargetType     string           `bson:"targetType"`
-	TargetID       string           `bson:"targetId"`
-	LikeCount      int64            `bson:"likeCount"`
-	TotalReactions int64            `bson:"totalReactions"`
-	Counts         map[string]int64 `bson:"counts"`
-	CoinCount      int64            `bson:"coinCount"`
-	UpdatedAt      int64            `bson:"updatedAt"`
+	ID             string           `store:"_id"`
+	TargetType     string           `store:"targetType"`
+	TargetID       string           `store:"targetId"`
+	LikeCount      int64            `store:"likeCount"`
+	TotalReactions int64            `store:"totalReactions"`
+	Counts         map[string]int64 `store:"counts"`
+	CoinCount      int64            `store:"coinCount"`
+	UpdatedAt      int64            `store:"updatedAt"`
 }
 
 type coinWalletDoc struct {
-	ID                   string `bson:"_id"`
-	AccountID            string `bson:"accountId"`
-	UID                  int64  `bson:"uid"`
-	Balance              int64  `bson:"balance"`
-	TotalEarned          int64  `bson:"totalEarned"`
-	TotalSpent           int64  `bson:"totalSpent"`
-	CreatorExp           int64  `bson:"creatorExp"`
-	CreatorRevenueWeight int64  `bson:"creatorRevenueWeight"`
-	LastDailyGrantDate   string `bson:"lastDailyGrantDate"`
-	UpdatedAt            int64  `bson:"updatedAt"`
+	ID                   string `store:"_id"`
+	AccountID            string `store:"accountId"`
+	UID                  int64  `store:"uid"`
+	Balance              int64  `store:"balance"`
+	TotalEarned          int64  `store:"totalEarned"`
+	TotalSpent           int64  `store:"totalSpent"`
+	CreatorExp           int64  `store:"creatorExp"`
+	CreatorRevenueWeight int64  `store:"creatorRevenueWeight"`
+	LastDailyGrantDate   string `store:"lastDailyGrantDate"`
+	UpdatedAt            int64  `store:"updatedAt"`
 }
 
 type coinGiftDoc struct {
-	AccountID          string `bson:"accountId"`
-	UID                int64  `bson:"uid"`
-	TargetType         string `bson:"targetType"`
-	TargetID           string `bson:"targetId"`
-	RecipientAccountID string `bson:"recipientAccountId,omitempty"`
-	RecipientUID       int64  `bson:"recipientUid,omitempty"`
-	Amount             int64  `bson:"amount"`
-	FirstCoinedAt      int64  `bson:"firstCoinedAt"`
-	LastCoinedAt       int64  `bson:"lastCoinedAt"`
+	AccountID          string `store:"accountId"`
+	UID                int64  `store:"uid"`
+	TargetType         string `store:"targetType"`
+	TargetID           string `store:"targetId"`
+	RecipientAccountID string `store:"recipientAccountId,omitempty"`
+	RecipientUID       int64  `store:"recipientUid,omitempty"`
+	Amount             int64  `store:"amount"`
+	FirstCoinedAt      int64  `store:"firstCoinedAt"`
+	LastCoinedAt       int64  `store:"lastCoinedAt"`
 }
 
 type coinLedgerDoc struct {
-	EntryID               string `bson:"entryId"`
-	AccountID             string `bson:"accountId"`
-	UID                   int64  `bson:"uid"`
-	Kind                  string `bson:"kind"`
-	Delta                 int64  `bson:"delta"`
-	BalanceAfter          int64  `bson:"balanceAfter"`
-	TargetType            string `bson:"targetType,omitempty"`
-	TargetID              string `bson:"targetId,omitempty"`
-	CounterpartyAccountID string `bson:"counterpartyAccountId,omitempty"`
-	Reason                string `bson:"reason,omitempty"`
-	CreatedAt             int64  `bson:"createdAt"`
+	EntryID               string `store:"entryId"`
+	AccountID             string `store:"accountId"`
+	UID                   int64  `store:"uid"`
+	Kind                  string `store:"kind"`
+	Delta                 int64  `store:"delta"`
+	BalanceAfter          int64  `store:"balanceAfter"`
+	TargetType            string `store:"targetType,omitempty"`
+	TargetID              string `store:"targetId,omitempty"`
+	CounterpartyAccountID string `store:"counterpartyAccountId,omitempty"`
+	Reason                string `store:"reason,omitempty"`
+	CreatedAt             int64  `store:"createdAt"`
 }
 
 type resolvedTarget struct {
@@ -247,33 +241,23 @@ type resolvedTarget struct {
 	VideoRef       string
 }
 
-func (s *ReactionStore) database() (*mongo.Database, error) {
-	db := docconn.Database(s.DB)
-	if db == nil {
-		return nil, errors.New("reactions database unavailable")
+func (s *ReactionStore) col(name string) (datastore.Collection, error) {
+	if s.Store == nil {
+		return nil, errors.New("reactions datastore unavailable")
 	}
-	return db, nil
+	return s.Store.Collection(name), nil
 }
 
-func (s *ReactionStore) colPrimary(name string) (*mongo.Collection, error) {
-	db, err := s.database()
-	if err != nil {
-		return nil, err
+func (s *ReactionStore) detachTx(ctx context.Context) context.Context {
+	if s.Store != nil {
+		return s.Store.DetachTx(ctx)
 	}
-	return db.Collection(name, options.Collection().SetReadPreference(readpref.Primary())), nil
-}
-
-func (s *ReactionStore) colRead(name string) (*mongo.Collection, error) {
-	db, err := s.database()
-	if err != nil {
-		return nil, err
-	}
-	return db.Collection(name, options.Collection().SetReadPreference(readpref.SecondaryPreferred())), nil
+	return ctx
 }
 
 func (s *ReactionStore) withTx(ctx context.Context, fn func(context.Context) error) error {
-	if s.Tx != nil {
-		return s.Tx.Within(ctx, fn)
+	if s.Store != nil {
+		return s.Store.WithinTx(ctx, fn)
 	}
 	return fn(ctx)
 }
@@ -282,7 +266,7 @@ func (s *ReactionStore) withTxRetry(ctx context.Context, fn func(context.Context
 	var err error
 	for range maxTxDupRetries {
 		err = s.withTx(ctx, fn)
-		if err == nil || !mongo.IsDuplicateKeyError(err) {
+		if err == nil || !errors.Is(err, datastore.ErrDuplicateKey) {
 			return err
 		}
 	}
@@ -340,8 +324,9 @@ func (s *ReactionStore) resolveTarget(ctx context.Context, targetType, targetRef
 	if err != nil {
 		return resolvedTarget{}, err
 	}
+	detached := s.detachTx(ctx)
 	if t == api.TargetTypeVideo && s.Videos != nil {
-		rv, found, resolveErr := s.Videos.Resolve(ctx, ref)
+		rv, found, resolveErr := s.Videos.Resolve(detached, ref)
 		if resolveErr != nil {
 			return resolvedTarget{}, resolveErr
 		}
@@ -357,7 +342,7 @@ func (s *ReactionStore) resolveTarget(ctx context.Context, targetType, targetRef
 		}, nil
 	}
 	if s.Works != nil {
-		summary, found, workErr := s.Works.ResolveWork(ctx, viewerAccountID, t, ref)
+		summary, found, workErr := s.Works.ResolveWork(detached, viewerAccountID, t, ref)
 		if workErr != nil {
 			return resolvedTarget{}, workErr
 		}
@@ -386,7 +371,7 @@ func (s *ReactionStore) checkBlocked(ctx context.Context, actorAccountID, ownerA
 	if s.Blocking == nil || actorAccountID == "" || ownerAccountID == "" || actorAccountID == ownerAccountID {
 		return nil
 	}
-	blocked, byOther, _, err := s.Blocking.BlockRelations(ctx, actorAccountID, ownerAccountID, ownerUID)
+	blocked, byOther, _, err := s.Blocking.BlockRelations(s.detachTx(ctx), actorAccountID, ownerAccountID, ownerUID)
 	if err != nil {
 		return err
 	}
@@ -400,8 +385,9 @@ func (s *ReactionStore) checkHistoryAccess(ctx context.Context, targetAccountID 
 	if viewerAccountID == targetAccountID {
 		return nil
 	}
+	detached := s.detachTx(ctx)
 	if s.Blocking != nil && viewerAccountID != "" {
-		blocked, byOther, _, err := s.Blocking.BlockRelations(ctx, viewerAccountID, targetAccountID, targetUID)
+		blocked, byOther, _, err := s.Blocking.BlockRelations(detached, viewerAccountID, targetAccountID, targetUID)
 		if err != nil {
 			return err
 		}
@@ -412,7 +398,7 @@ func (s *ReactionStore) checkHistoryAccess(ctx context.Context, targetAccountID 
 	if s.Privacy == nil {
 		return nil
 	}
-	entries, err := s.Privacy.RelationshipPrivacy(ctx, targetAccountID)
+	entries, err := s.Privacy.RelationshipPrivacy(detached, targetAccountID)
 	if err != nil {
 		var absent interface{ PrivacySettingsAbsent() bool }
 		if errors.As(err, &absent) && absent.PrivacySettingsAbsent() {
@@ -436,7 +422,7 @@ func (s *ReactionStore) checkHistoryAccess(ctx context.Context, targetAccountID 
 		if viewerAccountID == "" || s.Following == nil {
 			return api.ErrPrivacyRestricted
 		}
-		ok, followErr := s.Following.IsFollowing(ctx, viewerAccountID, targetAccountID)
+		ok, followErr := s.Following.IsFollowing(detached, viewerAccountID, targetAccountID)
 		if followErr != nil {
 			return followErr
 		}

@@ -8,12 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/indexworker"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/store/indexrepair"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
 type interruptEnroll struct {
@@ -42,14 +40,15 @@ func (e barrierEnroll) Enroll(ctx context.Context, id int64) error {
 }
 
 func TestConcurrentInventoryAdvancesOneCheckpoint(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 8*time.Second)
-	a := mongoadapters.ForDatabase(db)
-	l := indexrepair.New(a.Connection(), indexrepair.Defaults())
-	if _, err := db.Collection("videos").InsertOne(ctx, bson.M{"videoId": 91}); err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	ds := datastoretest.NewStore(t, "domains.videos")
+	l := indexrepair.New(ds, indexrepair.Defaults())
+	if err := ds.Collection("videos").InsertOne(ctx, datastore.Document{"videoId": int64(91)}); err != nil {
 		t.Fatal(err)
 	}
 	entered, release := make(chan struct{}, 2), make(chan struct{})
-	scan := indexrepair.Inventory{DB: a.Connection(), Work: barrierEnroll{l, entered, release}}
+	scan := indexrepair.Inventory{Store: ds, Work: barrierEnroll{l, entered, release}}
 	type result struct {
 		p   indexworker.Page
 		err error
@@ -80,27 +79,34 @@ func TestConcurrentInventoryAdvancesOneCheckpoint(t *testing.T) {
 	if advanced != 1 || err != nil || p.Revision != 1 || p.Source != "removed-videos" {
 		t.Fatal(advanced, p, err)
 	}
-	if err := db.Collection(indexrepair.WorkCollection).FindOne(ctx, bson.M{"_id": 91, "generation": int64(1)}).Err(); err != nil {
+	var doc datastore.Document
+	if err := ds.Collection(indexrepair.WorkCollection).FindOne(
+		ctx,
+		datastore.And(datastore.Eq("_id", int64(91)), datastore.Eq("generation", int64(1))),
+		datastore.FindOneOptions{},
+		&doc,
+	); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestManualPagesAreBoundedAndRedactHistoricalReason(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 6*time.Second)
-	a := mongoadapters.ForDatabase(db)
-	l := indexrepair.New(a.Connection(), indexrepair.Defaults())
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	defer cancel()
+	ds := datastoretest.NewStore(t, "domains.videos")
+	l := indexrepair.New(ds, indexrepair.Defaults())
 	var docs []any
 	for id := int64(1); id <= 35; id++ {
-		docs = append(docs, bson.M{"_id": id, "generation": 4, "attempts": 2, "state": "manual", "reason": "untrusted-history-sentinel"})
+		docs = append(docs, datastore.Document{"_id": id, "generation": int64(4), "attempts": 2, "state": "manual", "reason": "untrusted-history-sentinel"})
 	}
-	if _, err := db.Collection(indexrepair.WorkCollection).InsertMany(ctx, docs); err != nil {
+	if err := ds.Collection(indexrepair.WorkCollection).InsertMany(ctx, docs, true); err != nil {
 		t.Fatal(err)
 	}
 	seen := map[int64]bool{}
 	var after int64
 	for _, count := range []int{32, 3} {
 		var out bytes.Buffer
-		u, err := indexworker.Ops(indexworker.OpsSettings{Action: "manual", ID: after}, l, indexrepair.Inventory{DB: a.Connection(), Work: l}, &out)
+		u, err := indexworker.Ops(indexworker.OpsSettings{Action: "manual", ID: after}, l, indexrepair.Inventory{Store: ds, Work: l}, &out)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -133,10 +139,11 @@ func (e *interruptEnroll) Enroll(ctx context.Context, id int64) error {
 }
 
 func TestInventoryPersistsBoundedPagesAndCatchesOldWriters(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
-	handle := mongoadapters.ForDatabase(db)
-	l := indexrepair.New(handle.Connection(), indexrepair.Defaults())
-	scan := indexrepair.Inventory{DB: handle.Connection(), Work: l}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	ds := datastoretest.NewStore(t, "domains.videos")
+	l := indexrepair.New(ds, indexrepair.Defaults())
+	scan := indexrepair.Inventory{Store: ds, Work: l}
 	var out bytes.Buffer
 	unit, err := indexworker.Ops(indexworker.OpsSettings{Action: "status"}, l, scan, &out)
 	if err != nil {
@@ -149,7 +156,7 @@ func TestInventoryPersistsBoundedPagesAndCatchesOldWriters(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &r); err != nil || r.Status == nil || r.Status.Inventory.Revision != 0 {
 		t.Fatal(out.String(), err)
 	}
-	names, err := db.ListCollectionNames(ctx, bson.M{})
+	names, err := ds.ListCollections(ctx)
 	if err != nil || len(names) != 0 {
 		t.Fatal("status created collections", names, err)
 	}
@@ -158,23 +165,23 @@ func TestInventoryPersistsBoundedPagesAndCatchesOldWriters(t *testing.T) {
 	}
 	docs := make([]any, 0, 70)
 	for id := 1; id <= 66; id++ {
-		docs = append(docs, bson.M{"videoId": int32(id)})
+		docs = append(docs, datastore.Document{"videoId": int32(id)})
 	}
-	docs = append(docs, bson.M{"videoId": 67.0}, bson.M{"videoId": 67.5}, bson.M{"videoId": bson.A{68}})
-	if _, err := db.Collection("videos").InsertMany(ctx, docs); err != nil {
+	docs = append(docs, datastore.Document{"videoId": 67.0}, datastore.Document{"videoId": 67.5}, datastore.Document{"videoId": []any{int64(68)}})
+	if err := ds.Collection("videos").InsertMany(ctx, docs, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Collection("removed-videos").InsertOne(ctx, bson.M{"videoId": int64(100)}); err != nil {
+	if err := ds.Collection("removed-videos").InsertOne(ctx, datastore.Document{"videoId": int64(100)}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Collection(indexrepair.WorkCollection).InsertMany(ctx, []any{
-		bson.M{"_id": int64(108), "state": "clean", "generation": int64(19)},
-		bson.M{"_id": int64(109), "state": "manual", "generation": int64(9)},
-	}); err != nil {
+	if err := ds.Collection(indexrepair.WorkCollection).InsertMany(ctx, []any{
+		datastore.Document{"_id": int64(108), "state": "clean", "generation": int64(19)},
+		datastore.Document{"_id": int64(109), "state": "manual", "generation": int64(9)},
+	}, true); err != nil {
 		t.Fatal(err)
 	}
 
-	broken := indexrepair.Inventory{DB: handle.Connection(), Work: &interruptEnroll{inner: l, remaining: 2}}
+	broken := indexrepair.Inventory{Store: ds, Work: &interruptEnroll{inner: l, remaining: 2}}
 	if _, err := broken.Page(ctx); err == nil {
 		t.Fatal("expected interrupted partial page")
 	}
@@ -186,10 +193,10 @@ func TestInventoryPersistsBoundedPagesAndCatchesOldWriters(t *testing.T) {
 	if err != nil || first.Examined != 64 || !first.Advanced {
 		t.Fatal(first, err)
 	}
-	if _, err = db.Collection("videos").InsertOne(ctx, bson.M{"videoId": int64(900)}); err != nil {
+	if err = ds.Collection("videos").InsertOne(ctx, datastore.Document{"videoId": int64(900)}); err != nil {
 		t.Fatal(err)
 	}
-	second := indexrepair.Inventory{DB: handle.Connection(), Work: l}
+	second := indexrepair.Inventory{Store: ds, Work: l}
 	next, err := second.Page(ctx)
 	if err != nil || next.Source != "videos" || next.Examined != 4 || next.Invalid != 1 {
 		t.Fatal(next, err)
@@ -212,7 +219,13 @@ func TestInventoryPersistsBoundedPagesAndCatchesOldWriters(t *testing.T) {
 	}
 	checkState := func(id int64, state string, generation int64) {
 		t.Helper()
-		if err := db.Collection(indexrepair.WorkCollection).FindOne(ctx, bson.M{"_id": id, "state": state, "generation": generation}).Err(); err != nil {
+		var doc datastore.Document
+		if err := ds.Collection(indexrepair.WorkCollection).FindOne(
+			ctx,
+			datastore.And(datastore.Eq("_id", id), datastore.Eq("state", state), datastore.Eq("generation", generation)),
+			datastore.FindOneOptions{},
+			&doc,
+		); err != nil {
 			t.Fatalf("id %d: %v", id, err)
 		}
 	}
@@ -237,8 +250,8 @@ func TestInventoryPersistsBoundedPagesAndCatchesOldWriters(t *testing.T) {
 		if err := run.Start(ctx, nil, nil); err != nil {
 			t.Fatal(err)
 		}
-		var report report
-		if err := json.Unmarshal(out.Bytes(), &report); err != nil || report.Replayed == nil || *report.Replayed != want {
+		var rep report
+		if err := json.Unmarshal(out.Bytes(), &rep); err != nil || rep.Replayed == nil || *rep.Replayed != want {
 			t.Fatal(out.String(), err)
 		}
 	}

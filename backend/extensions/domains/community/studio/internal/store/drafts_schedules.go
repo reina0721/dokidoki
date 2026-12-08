@@ -5,10 +5,8 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/studio/api"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 func (s *StudioStore) CreateDraft(ctx context.Context, in api.SaveDraftInput) (api.Draft, error) {
@@ -16,7 +14,7 @@ func (s *StudioStore) CreateDraft(ctx context.Context, in api.SaveDraftInput) (a
 	if !ok || strings.TrimSpace(in.AuthorAccountID) == "" {
 		return api.Draft{}, api.ErrInvalidInput
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Draft{}, err
 	}
@@ -74,11 +72,10 @@ func (s *StudioStore) CreateDraft(ctx context.Context, in api.SaveDraftInput) (a
 		CreatedAt:       now,
 	}
 	err = s.withTx(ctx, func(tx context.Context) error {
-		if _, err := s.primaryCol(db, colDrafts).InsertOne(tx, doc); err != nil {
+		if err := ds.Collection(colDrafts).InsertOne(tx, doc); err != nil {
 			return err
 		}
-		_, err := s.primaryCol(db, colDraftVersions).InsertOne(tx, ver)
-		return err
+		return ds.Collection(colDraftVersions).InsertOne(tx, ver)
 	})
 	if err != nil {
 		return api.Draft{}, err
@@ -92,7 +89,7 @@ func (s *StudioStore) UpdateDraft(ctx context.Context, in api.SaveDraftInput) (a
 	if draftID == "" || authorID == "" {
 		return api.Draft{}, api.ErrInvalidInput
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Draft{}, err
 	}
@@ -107,10 +104,10 @@ func (s *StudioStore) UpdateDraft(ctx context.Context, in api.SaveDraftInput) (a
 	}
 	var updated draftDoc
 	err = s.withTx(ctx, func(tx context.Context) error {
-		col := s.primaryCol(db, colDrafts)
+		col := ds.Collection(colDrafts)
 		var cur draftDoc
-		if err := col.FindOne(tx, bson.M{"draftId": draftID}).Decode(&cur); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := col.FindOne(tx, datastore.Eq("draftId", draftID), datastore.FindOneOptions{}, &cur); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotFound
 			}
 			return err
@@ -136,29 +133,29 @@ func (s *StudioStore) UpdateDraft(ctx context.Context, in api.SaveDraftInput) (a
 
 		err := col.FindOneAndUpdate(
 			tx,
-			bson.M{"draftId": draftID, "authorAccountId": authorID},
-			bson.M{"$set": bson.M{
-				"kind":           kind,
-				"title":          strings.TrimSpace(in.Title),
-				"summary":        strings.TrimSpace(in.Summary),
-				"body":           in.Body,
-				"coverAssetKey":  strings.TrimSpace(in.CoverAssetKey),
-				"partition":      strings.TrimSpace(in.Partition),
-				"subPartition":   strings.TrimSpace(in.SubPartition),
-				"visibility":     vis,
-				"tags":           tags,
-				"mediaKeys":      mediaKeys,
-				"metadata":       in.Metadata,
-				"currentVersion": nextVersion,
-				"updatedAt":      now,
-			}},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&updated)
+			datastore.And(datastore.Eq("draftId", draftID), datastore.Eq("authorAccountId", authorID)),
+			datastore.NewMutation().
+				Set("kind", kind).
+				Set("title", strings.TrimSpace(in.Title)).
+				Set("summary", strings.TrimSpace(in.Summary)).
+				Set("body", in.Body).
+				Set("coverAssetKey", strings.TrimSpace(in.CoverAssetKey)).
+				Set("partition", strings.TrimSpace(in.Partition)).
+				Set("subPartition", strings.TrimSpace(in.SubPartition)).
+				Set("visibility", vis).
+				Set("tags", tags).
+				Set("mediaKeys", mediaKeys).
+				Set("metadata", in.Metadata).
+				Set("currentVersion", nextVersion).
+				Set("updatedAt", now),
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&updated,
+		)
 		if err != nil {
 			return err
 		}
 
-		verCol := s.primaryCol(db, colDraftVersions)
+		verCol := ds.Collection(colDraftVersions)
 		ver := draftVersionDoc{
 			VersionID:       verID,
 			DraftID:         draftID,
@@ -177,12 +174,15 @@ func (s *StudioStore) UpdateDraft(ctx context.Context, in api.SaveDraftInput) (a
 			ChangeNote:      strings.TrimSpace(in.ChangeNote),
 			CreatedAt:       now,
 		}
-		if _, err := verCol.InsertOne(tx, ver); err != nil {
+		if err := verCol.InsertOne(tx, ver); err != nil {
 			return err
 		}
 		if nextVersion > maxVersions {
 			cutoff := nextVersion - maxVersions
-			if _, err := verCol.DeleteMany(tx, bson.M{"draftId": draftID, "versionNumber": bson.M{"$lte": cutoff}}); err != nil {
+			if _, err := verCol.DeleteMany(tx, datastore.And(
+				datastore.Eq("draftId", draftID),
+				datastore.Lte("versionNumber", cutoff),
+			)); err != nil {
 				return err
 			}
 		}
@@ -195,13 +195,13 @@ func (s *StudioStore) UpdateDraft(ctx context.Context, in api.SaveDraftInput) (a
 }
 
 func (s *StudioStore) GetDraft(ctx context.Context, draftID, authorAccountID string) (api.Draft, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Draft{}, err
 	}
 	var doc draftDoc
-	err = s.primaryCol(db, colDrafts).FindOne(ctx, bson.M{"draftId": strings.TrimSpace(draftID)}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(colDrafts).FindOne(ctx, datastore.Eq("draftId", strings.TrimSpace(draftID)), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.Draft{}, api.ErrNotFound
 	}
 	if err != nil {
@@ -214,39 +214,33 @@ func (s *StudioStore) GetDraft(ctx context.Context, draftID, authorAccountID str
 }
 
 func (s *StudioStore) ListDrafts(ctx context.Context, authorAccountID, kind, status string, page, pageSize int) ([]api.Draft, int64, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, 0, err
 	}
 	page, pageSize = normalizePage(page, pageSize)
-	filter := bson.M{"authorAccountId": strings.TrimSpace(authorAccountID)}
+	conds := []datastore.Filter{datastore.Eq("authorAccountId", strings.TrimSpace(authorAccountID))}
 	if k, ok := api.NormalizeDraftKind(kind); ok {
-		filter["kind"] = k
+		conds = append(conds, datastore.Eq("kind", k))
 	}
 	if st := strings.TrimSpace(status); st != "" && st != "all" {
-		filter["status"] = st
+		conds = append(conds, datastore.Eq("status", st))
 	}
-	col := s.primaryCol(db, colDrafts)
-	total, err := col.CountDocuments(ctx, filter)
+	filter := datastore.And(conds...)
+	col := ds.Collection(colDrafts)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
 	if total == 0 {
 		return []api.Draft{}, 0, nil
 	}
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "updatedAt", Value: -1}, {Key: "draftId", Value: -1}}).
-		SetSkip(int64((page-1)*pageSize)).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		// Cursor close failure after listing drafts does not affect decoded rows.
-		_ = cur.Close(ctx)
-	}()
 	var docs []draftDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("updatedAt"), datastore.Desc("draftId")},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.Draft, 0, len(docs))
@@ -259,15 +253,15 @@ func (s *StudioStore) ListDrafts(ctx context.Context, authorAccountID, kind, sta
 func (s *StudioStore) DeleteDraft(ctx context.Context, draftID, authorAccountID string) error {
 	draftID = strings.TrimSpace(draftID)
 	authorAccountID = strings.TrimSpace(authorAccountID)
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return err
 	}
 	return s.withTx(ctx, func(tx context.Context) error {
-		col := s.primaryCol(db, colDrafts)
+		col := ds.Collection(colDrafts)
 		var doc draftDoc
-		if err := col.FindOne(tx, bson.M{"draftId": draftID}).Decode(&doc); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := col.FindOne(tx, datastore.Eq("draftId", draftID), datastore.FindOneOptions{}, &doc); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotFound
 			}
 			return err
@@ -275,10 +269,10 @@ func (s *StudioStore) DeleteDraft(ctx context.Context, draftID, authorAccountID 
 		if doc.AuthorAccountID != authorAccountID {
 			return api.ErrForbidden
 		}
-		if _, err := col.DeleteOne(tx, bson.M{"draftId": draftID, "authorAccountId": authorAccountID}); err != nil {
+		if _, err := col.DeleteOne(tx, datastore.And(datastore.Eq("draftId", draftID), datastore.Eq("authorAccountId", authorAccountID))); err != nil {
 			return err
 		}
-		_, err := s.primaryCol(db, colDraftVersions).DeleteMany(tx, bson.M{"draftId": draftID})
+		_, err := ds.Collection(colDraftVersions).DeleteMany(tx, datastore.Eq("draftId", draftID))
 		return err
 	})
 }
@@ -287,33 +281,29 @@ func (s *StudioStore) ListDraftVersions(ctx context.Context, draftID, authorAcco
 	if _, err := s.GetDraft(ctx, draftID, authorAccountID); err != nil {
 		return nil, 0, err
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, 0, err
 	}
 	page, pageSize = normalizePage(page, pageSize)
-	col := s.primaryCol(db, colDraftVersions)
-	filter := bson.M{"draftId": strings.TrimSpace(draftID), "authorAccountId": strings.TrimSpace(authorAccountID)}
-	total, err := col.CountDocuments(ctx, filter)
+	col := ds.Collection(colDraftVersions)
+	filter := datastore.And(
+		datastore.Eq("draftId", strings.TrimSpace(draftID)),
+		datastore.Eq("authorAccountId", strings.TrimSpace(authorAccountID)),
+	)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
 	if total == 0 {
 		return []api.DraftVersion{}, 0, nil
 	}
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "versionNumber", Value: -1}}).
-		SetSkip(int64((page-1)*pageSize)).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		// Cursor close failure after reading draft versions does not invalidate decoded items.
-		_ = cur.Close(ctx)
-	}()
 	var docs []draftVersionDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("versionNumber")},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.DraftVersion, 0, len(docs))
@@ -329,7 +319,7 @@ func (s *StudioStore) RollbackDraft(ctx context.Context, draftID, authorAccountI
 	if draftID == "" || authorAccountID == "" || targetVersion < 1 {
 		return api.Draft{}, api.ErrInvalidInput
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Draft{}, err
 	}
@@ -343,11 +333,11 @@ func (s *StudioStore) RollbackDraft(ctx context.Context, draftID, authorAccountI
 	}
 	var updated draftDoc
 	err = s.withTx(ctx, func(tx context.Context) error {
-		col := s.primaryCol(db, colDrafts)
-		verCol := s.primaryCol(db, colDraftVersions)
+		col := ds.Collection(colDrafts)
+		verCol := ds.Collection(colDraftVersions)
 		var cur draftDoc
-		if err := col.FindOne(tx, bson.M{"draftId": draftID}).Decode(&cur); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := col.FindOne(tx, datastore.Eq("draftId", draftID), datastore.FindOneOptions{}, &cur); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotFound
 			}
 			return err
@@ -356,8 +346,8 @@ func (s *StudioStore) RollbackDraft(ctx context.Context, draftID, authorAccountI
 			return api.ErrForbidden
 		}
 		var snap draftVersionDoc
-		if err := verCol.FindOne(tx, bson.M{"draftId": draftID, "versionNumber": targetVersion}).Decode(&snap); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := verCol.FindOne(tx, datastore.And(datastore.Eq("draftId", draftID), datastore.Eq("versionNumber", targetVersion)), datastore.FindOneOptions{}, &snap); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotFound
 			}
 			return err
@@ -365,23 +355,23 @@ func (s *StudioStore) RollbackDraft(ctx context.Context, draftID, authorAccountI
 		nextVersion := cur.CurrentVersion + 1
 		if err := col.FindOneAndUpdate(
 			tx,
-			bson.M{"draftId": draftID, "authorAccountId": authorAccountID},
-			bson.M{"$set": bson.M{
-				"title":          snap.Title,
-				"summary":        snap.Summary,
-				"body":           snap.Body,
-				"coverAssetKey":  snap.CoverAssetKey,
-				"partition":      snap.Partition,
-				"subPartition":   snap.SubPartition,
-				"visibility":     snap.Visibility,
-				"tags":           snap.Tags,
-				"mediaKeys":      snap.MediaKeys,
-				"metadata":       snap.Metadata,
-				"currentVersion": nextVersion,
-				"updatedAt":      now,
-			}},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&updated); err != nil {
+			datastore.And(datastore.Eq("draftId", draftID), datastore.Eq("authorAccountId", authorAccountID)),
+			datastore.NewMutation().
+				Set("title", snap.Title).
+				Set("summary", snap.Summary).
+				Set("body", snap.Body).
+				Set("coverAssetKey", snap.CoverAssetKey).
+				Set("partition", snap.Partition).
+				Set("subPartition", snap.SubPartition).
+				Set("visibility", snap.Visibility).
+				Set("tags", snap.Tags).
+				Set("mediaKeys", snap.MediaKeys).
+				Set("metadata", snap.Metadata).
+				Set("currentVersion", nextVersion).
+				Set("updatedAt", now),
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&updated,
+		); err != nil {
 			return err
 		}
 		newSnap := draftVersionDoc{
@@ -402,12 +392,15 @@ func (s *StudioStore) RollbackDraft(ctx context.Context, draftID, authorAccountI
 			RestoredFromVersion: targetVersion,
 			CreatedAt:           now,
 		}
-		if _, err := verCol.InsertOne(tx, newSnap); err != nil {
+		if err := verCol.InsertOne(tx, newSnap); err != nil {
 			return err
 		}
 		if nextVersion > maxVersions {
 			cutoff := nextVersion - maxVersions
-			if _, err := verCol.DeleteMany(tx, bson.M{"draftId": draftID, "versionNumber": bson.M{"$lte": cutoff}}); err != nil {
+			if _, err := verCol.DeleteMany(tx, datastore.And(
+				datastore.Eq("draftId", draftID),
+				datastore.Lte("versionNumber", cutoff),
+			)); err != nil {
 				return err
 			}
 		}
@@ -424,14 +417,15 @@ func (s *StudioStore) MarkDraftPublished(ctx context.Context, draftID, authorAcc
 	if draftID == "" {
 		return nil
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return err
 	}
-	_, err = s.primaryCol(db, colDrafts).UpdateOne(
+	_, err = ds.Collection(colDrafts).UpdateOne(
 		ctx,
-		bson.M{"draftId": draftID, "authorAccountId": strings.TrimSpace(authorAccountID)},
-		bson.M{"$set": bson.M{"status": api.DraftStatusPublished, "updatedAt": s.nowMillis(now)}},
+		datastore.And(datastore.Eq("draftId", draftID), datastore.Eq("authorAccountId", strings.TrimSpace(authorAccountID))),
+		datastore.NewMutation().Set("status", api.DraftStatusPublished).Set("updatedAt", s.nowMillis(now)),
+		false,
 	)
 	return err
 }
@@ -451,7 +445,7 @@ func (s *StudioStore) CreateSchedule(ctx context.Context, in api.CreateScheduleI
 	if schedAt <= 0 {
 		return api.Schedule{}, api.ErrInvalidInput
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Schedule{}, err
 	}
@@ -476,8 +470,8 @@ func (s *StudioStore) CreateSchedule(ctx context.Context, in api.CreateScheduleI
 	err = s.withTx(ctx, func(tx context.Context) error {
 		if draftID != "" {
 			var dr draftDoc
-			if err := s.primaryCol(db, colDrafts).FindOne(tx, bson.M{"draftId": draftID}).Decode(&dr); err != nil {
-				if errors.Is(err, mongo.ErrNoDocuments) {
+			if err := ds.Collection(colDrafts).FindOne(tx, datastore.Eq("draftId", draftID), datastore.FindOneOptions{}, &dr); err != nil {
+				if errors.Is(err, datastore.ErrNotFound) {
 					return api.ErrNotFound
 				}
 				return err
@@ -488,16 +482,16 @@ func (s *StudioStore) CreateSchedule(ctx context.Context, in api.CreateScheduleI
 			if doc.Title == "" {
 				doc.Title = dr.Title
 			}
-			if _, err := s.primaryCol(db, colDrafts).UpdateOne(
+			if _, err := ds.Collection(colDrafts).UpdateOne(
 				tx,
-				bson.M{"draftId": draftID},
-				bson.M{"$set": bson.M{"status": api.DraftStatusScheduled, "updatedAt": now}},
+				datastore.Eq("draftId", draftID),
+				datastore.NewMutation().Set("status", api.DraftStatusScheduled).Set("updatedAt", now),
+				false,
 			); err != nil {
 				return err
 			}
 		}
-		_, err := s.primaryCol(db, colSchedules).InsertOne(tx, doc)
-		return err
+		return ds.Collection(colSchedules).InsertOne(tx, doc)
 	})
 	if err != nil {
 		return api.Schedule{}, err
@@ -506,36 +500,30 @@ func (s *StudioStore) CreateSchedule(ctx context.Context, in api.CreateScheduleI
 }
 
 func (s *StudioStore) ListSchedules(ctx context.Context, authorAccountID, status string, page, pageSize int) ([]api.Schedule, int64, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, 0, err
 	}
 	page, pageSize = normalizePage(page, pageSize)
-	filter := bson.M{"authorAccountId": strings.TrimSpace(authorAccountID)}
+	conds := []datastore.Filter{datastore.Eq("authorAccountId", strings.TrimSpace(authorAccountID))}
 	if st := strings.TrimSpace(status); st != "" && st != "all" {
-		filter["status"] = st
+		conds = append(conds, datastore.Eq("status", st))
 	}
-	col := s.primaryCol(db, colSchedules)
-	total, err := col.CountDocuments(ctx, filter)
+	filter := datastore.And(conds...)
+	col := ds.Collection(colSchedules)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
 	if total == 0 {
 		return []api.Schedule{}, 0, nil
 	}
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "scheduledAt", Value: -1}, {Key: "scheduleId", Value: -1}}).
-		SetSkip(int64((page-1)*pageSize)).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		// Cursor close failure after reading schedules does not invalidate decoded items.
-		_ = cur.Close(ctx)
-	}()
 	var docs []scheduleDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("scheduledAt"), datastore.Desc("scheduleId")},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.Schedule, 0, len(docs))
@@ -551,14 +539,14 @@ func (s *StudioStore) UpdateSchedule(ctx context.Context, in api.UpdateScheduleI
 	if scheduleID == "" || authorID == "" {
 		return api.Schedule{}, api.ErrInvalidInput
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Schedule{}, err
 	}
-	col := s.primaryCol(db, colSchedules)
+	col := ds.Collection(colSchedules)
 	var cur scheduleDoc
-	if err := col.FindOne(ctx, bson.M{"scheduleId": scheduleID}).Decode(&cur); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := col.FindOne(ctx, datastore.Eq("scheduleId", scheduleID), datastore.FindOneOptions{}, &cur); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.Schedule{}, api.ErrNotFound
 		}
 		return api.Schedule{}, err
@@ -569,28 +557,33 @@ func (s *StudioStore) UpdateSchedule(ctx context.Context, in api.UpdateScheduleI
 	if cur.Status != api.ScheduleStatusPending {
 		return api.Schedule{}, api.ErrInvalidState
 	}
-	set := bson.M{"updatedAt": s.nowMillis(in.Now)}
+	mut := datastore.NewMutation().Set("updatedAt", s.nowMillis(in.Now))
 	if in.ScheduledAt != nil {
 		trunc := TruncateToMinute(*in.ScheduledAt)
 		if trunc <= 0 {
 			return api.Schedule{}, api.ErrInvalidInput
 		}
-		set["scheduledAt"] = trunc
+		mut = mut.Set("scheduledAt", trunc)
 	}
 	if in.Title != nil {
-		set["title"] = strings.TrimSpace(*in.Title)
+		mut = mut.Set("title", strings.TrimSpace(*in.Title))
 	}
 	if in.HasPayload {
-		set["payload"] = in.Payload
+		mut = mut.Set("payload", in.Payload)
 	}
 	var updated scheduleDoc
 	err = col.FindOneAndUpdate(
 		ctx,
-		bson.M{"scheduleId": scheduleID, "authorAccountId": authorID, "status": api.ScheduleStatusPending},
-		bson.M{"$set": set},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&updated)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.And(
+			datastore.Eq("scheduleId", scheduleID),
+			datastore.Eq("authorAccountId", authorID),
+			datastore.Eq("status", api.ScheduleStatusPending),
+		),
+		mut,
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.Schedule{}, api.ErrInvalidState
 	}
 	if err != nil {
@@ -602,16 +595,16 @@ func (s *StudioStore) UpdateSchedule(ctx context.Context, in api.UpdateScheduleI
 func (s *StudioStore) DeleteSchedule(ctx context.Context, scheduleID, authorAccountID string, now int64) error {
 	scheduleID = strings.TrimSpace(scheduleID)
 	authorAccountID = strings.TrimSpace(authorAccountID)
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return err
 	}
 	now = s.nowMillis(now)
 	return s.withTx(ctx, func(tx context.Context) error {
-		col := s.primaryCol(db, colSchedules)
+		col := ds.Collection(colSchedules)
 		var cur scheduleDoc
-		if err := col.FindOne(tx, bson.M{"scheduleId": scheduleID}).Decode(&cur); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := col.FindOne(tx, datastore.Eq("scheduleId", scheduleID), datastore.FindOneOptions{}, &cur); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotFound
 			}
 			return err
@@ -624,16 +617,18 @@ func (s *StudioStore) DeleteSchedule(ctx context.Context, scheduleID, authorAcco
 		}
 		if _, err := col.UpdateOne(
 			tx,
-			bson.M{"scheduleId": scheduleID, "authorAccountId": authorAccountID},
-			bson.M{"$set": bson.M{"status": api.ScheduleStatusCanceled, "updatedAt": now}},
+			datastore.And(datastore.Eq("scheduleId", scheduleID), datastore.Eq("authorAccountId", authorAccountID)),
+			datastore.NewMutation().Set("status", api.ScheduleStatusCanceled).Set("updatedAt", now),
+			false,
 		); err != nil {
 			return err
 		}
 		if cur.DraftID != "" {
-			_, _ = s.primaryCol(db, colDrafts).UpdateOne(
+			_, _ = ds.Collection(colDrafts).UpdateOne(
 				tx,
-				bson.M{"draftId": cur.DraftID, "status": api.DraftStatusScheduled},
-				bson.M{"$set": bson.M{"status": api.DraftStatusDraft, "updatedAt": now}},
+				datastore.And(datastore.Eq("draftId", cur.DraftID), datastore.Eq("status", api.DraftStatusScheduled)),
+				datastore.NewMutation().Set("status", api.DraftStatusDraft).Set("updatedAt", now),
+				false,
 			)
 		}
 		return nil
@@ -642,7 +637,7 @@ func (s *StudioStore) DeleteSchedule(ctx context.Context, scheduleID, authorAcco
 
 // ClaimDueSchedules atomically claims up to limit pending schedules whose scheduledAt <= now.
 func (s *StudioStore) ClaimDueSchedules(ctx context.Context, now int64, limit int) ([]api.Schedule, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, err
 	}
@@ -650,25 +645,26 @@ func (s *StudioStore) ClaimDueSchedules(ctx context.Context, now int64, limit in
 	if limit <= 0 {
 		limit = 50
 	}
-	col := s.primaryCol(db, colSchedules)
+	col := ds.Collection(colSchedules)
 	claimed := make([]api.Schedule, 0, limit)
 	for range limit {
 		var doc scheduleDoc
 		err := col.FindOneAndUpdate(
 			ctx,
-			bson.M{
-				"status":      api.ScheduleStatusPending,
-				"scheduledAt": bson.M{"$lte": now},
+			datastore.And(
+				datastore.Eq("status", api.ScheduleStatusPending),
+				datastore.Lte("scheduledAt", now),
+			),
+			datastore.NewMutation().
+				Set("status", api.ScheduleStatusRunning).
+				Set("updatedAt", now),
+			datastore.FindOneAndUpdateOptions{
+				Sort:        []datastore.SortField{datastore.Asc("scheduledAt"), datastore.Asc("scheduleId")},
+				ReturnAfter: true,
 			},
-			bson.M{"$set": bson.M{
-				"status":    api.ScheduleStatusRunning,
-				"updatedAt": now,
-			}},
-			options.FindOneAndUpdate().
-				SetSort(bson.D{{Key: "scheduledAt", Value: 1}, {Key: "scheduleId", Value: 1}}).
-				SetReturnDocument(options.After),
-		).Decode(&doc)
-		if errors.Is(err, mongo.ErrNoDocuments) {
+			&doc,
+		)
+		if errors.Is(err, datastore.ErrNotFound) {
 			break
 		}
 		if err != nil {
@@ -680,40 +676,38 @@ func (s *StudioStore) ClaimDueSchedules(ctx context.Context, now int64, limit in
 }
 
 func (s *StudioStore) CompleteSchedule(ctx context.Context, scheduleID, publishedID string, now int64) error {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return err
 	}
 	now = s.nowMillis(now)
-	_, err = s.primaryCol(db, colSchedules).UpdateOne(
+	_, err = ds.Collection(colSchedules).UpdateOne(
 		ctx,
-		bson.M{"scheduleId": strings.TrimSpace(scheduleID)},
-		bson.M{
-			"$set": bson.M{
-				"status":      api.ScheduleStatusPublished,
-				"publishedId": strings.TrimSpace(publishedID),
-				"publishedAt": now,
-				"updatedAt":   now,
-			},
-			"$unset": bson.M{"failureCode": ""},
-		},
+		datastore.Eq("scheduleId", strings.TrimSpace(scheduleID)),
+		datastore.NewMutation().
+			Set("status", api.ScheduleStatusPublished).
+			Set("publishedId", strings.TrimSpace(publishedID)).
+			Set("publishedAt", now).
+			Set("updatedAt", now).
+			Unset("failureCode"),
+		false,
 	)
 	return err
 }
 
 func (s *StudioStore) FailSchedule(ctx context.Context, scheduleID, failureCode string, now int64) error {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return err
 	}
-	_, err = s.primaryCol(db, colSchedules).UpdateOne(
+	_, err = ds.Collection(colSchedules).UpdateOne(
 		ctx,
-		bson.M{"scheduleId": strings.TrimSpace(scheduleID)},
-		bson.M{"$set": bson.M{
-			"status":      api.ScheduleStatusFailed,
-			"failureCode": strings.TrimSpace(failureCode),
-			"updatedAt":   s.nowMillis(now),
-		}},
+		datastore.Eq("scheduleId", strings.TrimSpace(scheduleID)),
+		datastore.NewMutation().
+			Set("status", api.ScheduleStatusFailed).
+			Set("failureCode", strings.TrimSpace(failureCode)).
+			Set("updatedAt", s.nowMillis(now)),
+		false,
 	)
 	return err
 }

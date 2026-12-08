@@ -67,6 +67,10 @@ func marshalExportBundle(bundle api.ExportBundle) ([]byte, error) {
 		if mediaKeys == nil {
 			mediaKeys = []string{}
 		}
+		tagIDs := slices.Clone(p.TagIDs)
+		if tagIDs == nil {
+			tagIDs = []int64{}
+		}
 		tmplVals := maps.Clone(p.TemplateValues)
 		if tmplVals == nil {
 			tmplVals = map[string]string{}
@@ -81,6 +85,7 @@ func marshalExportBundle(bundle api.ExportBundle) ([]byte, error) {
 			"body":            p.Body,
 			"templateValues":  tmplVals,
 			"mediaKeys":       mediaKeys,
+			"tagIds":          tagIDs,
 			"status":          p.Status,
 			"pinned":          p.Pinned,
 			"essence":         p.Essence,

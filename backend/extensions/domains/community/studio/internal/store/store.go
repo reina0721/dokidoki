@@ -7,14 +7,10 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/studio/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 const (
@@ -25,8 +21,7 @@ const (
 
 // StudioStore implements api.Store and api.CreatorFilter over the 16 private studio collections.
 type StudioStore struct {
-	DB                docconn.Connection
-	Tx                transaction.Transactor
+	Store             datastore.Store
 	Clock             clock.Source
 	Random            io.Reader
 	blockedWordsCache hotcache.Namespace
@@ -49,27 +44,19 @@ func (s *StudioStore) InitCache(factory hotcache.Factory) error {
 	return nil
 }
 
-func (s *StudioStore) database() (*mongo.Database, error) {
-	db := docconn.Database(s.DB)
-	if db == nil {
+func (s *StudioStore) store() (datastore.Store, error) {
+	if s == nil || s.Store == nil {
 		return nil, api.ErrStorageUnavailable
 	}
-	return db, nil
-}
-
-func (s *StudioStore) primaryCol(db *mongo.Database, name string) *mongo.Collection {
-	return db.Collection(name, options.Collection().SetReadPreference(readpref.Primary()))
-}
-
-func (s *StudioStore) readCol(db *mongo.Database, name string) *mongo.Collection {
-	return db.Collection(name, options.Collection().SetReadPreference(readpref.SecondaryPreferred()))
+	return s.Store, nil
 }
 
 func (s *StudioStore) withTx(ctx context.Context, fn func(context.Context) error) error {
-	if s.Tx != nil {
-		return s.Tx.Within(ctx, fn)
+	ds, err := s.store()
+	if err != nil {
+		return err
 	}
-	return fn(ctx)
+	return ds.WithinTx(ctx, fn)
 }
 
 func (s *StudioStore) nowMillis(override int64) int64 {

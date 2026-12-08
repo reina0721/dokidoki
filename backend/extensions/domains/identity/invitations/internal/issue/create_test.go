@@ -6,11 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/internal/store"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
 func TestIssueRejectsMalformedIdentityBeforeQuota(t *testing.T) {
@@ -38,11 +37,11 @@ func (s *invitationIssuer) LockIssuer(context.Context, int64, string) (string, i
 }
 
 func TestInvitationGenerationUsesNeutralFormatAndWeeklyBoundary(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 0)
-	native := mongoadapters.ForDatabase(db)
+	ctx := t.Context()
+	ds := datastoretest.NewStore(t, "domains.invitations", store.Schema())
 	w := invitationWall{time.Unix(1780000000, 0)}
 	issuer := &invitationIssuer{created: w.at.Add(-7 * 24 * time.Hour).UnixMilli()}
-	s := Accounts{Store: &store.Store{Database: native.Connection(), Tx: native, Issuer: issuer}, Clock: w}
+	s := Accounts{Store: &store.Store{Store: ds, Issuer: issuer}, Clock: w}
 	fail := true
 	draws := 0
 	s.Random = entropy.GenerateFunc(func(alphabet string, n int) (string, error) {
@@ -63,8 +62,11 @@ func TestInvitationGenerationUsesNeutralFormatAndWeeklyBoundary(t *testing.T) {
 	if s.CreateInvitation(ctx, 3).State != Issued || issuer.locks != 1 {
 		t.Fatal("exact-week invitation rejected")
 	}
-	row := db.Collection("user-invitation-codes")
-	n, err := row.CountDocuments(ctx, bson.M{"generationDateTime": w.at.UnixMilli(), "createDateTime": w.at.UnixMilli(), "invitationCode": "A00A-B00B-C00C"})
+	n, err := ds.Collection("user-invitation-codes").Count(ctx, datastore.And(
+		datastore.Eq("generationDateTime", w.at.UnixMilli()),
+		datastore.Eq("createDateTime", w.at.UnixMilli()),
+		datastore.Eq("invitationCode", "A00A-B00B-C00C"),
+	))
 	if n != 1 || err != nil {
 		t.Fatal("unexpected stored invitation")
 	}

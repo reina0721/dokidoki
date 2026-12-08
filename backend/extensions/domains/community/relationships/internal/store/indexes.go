@@ -1,42 +1,88 @@
 package store
 
 import (
-	"context"
-
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
-type Indexes interface {
-	EnsureIndexes(context.Context, *mongo.Collection, bool, ...[]string) error
-}
-
-func EnsureIndex(indexes Indexes) func(context.Context, *mongo.Database) error {
-	return func(ctx context.Context, db *mongo.Database) error {
-		col := db.Collection("followings")
-		if err := indexes.EnsureIndexes(ctx, col, true, []string{"followerUuid", "followingUuid"}); err != nil {
-			return err
-		}
-		if err := indexes.EnsureIndexes(ctx, col, false,
-			[]string{"followerUuid", "followingCreateTime", "_id"},
-			[]string{"followingUuid", "followingCreateTime", "_id"},
-			[]string{"followingUuid", "relationType", "followerUuid"},
-			[]string{"followerUuid", "relationType", "followingCreateTime", "_id"},
-		); err != nil {
-			return err
-		}
-		aliases := db.Collection("relationship-aliases")
-		if err := indexes.EnsureIndexes(ctx, aliases, true, []string{"ownerAccountId", "targetAccountId"}); err != nil {
-			return err
-		}
-		return indexes.EnsureIndexes(ctx, aliases, false,
-			[]string{"ownerAccountId", "updatedAt", "_id"},
-		)
+func Schema() datastore.SchemaSpec {
+	return datastore.SchemaSpec{
+		ID:       "relationships",
+		Order:    120,
+		Suborder: 0,
+		Collections: []datastore.CollectionSpec{
+			{
+				Name:       "followings",
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name: "followerUuid_1_followingUuid_1",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("followerUuid"),
+							datastore.AscKey("followingUuid"),
+						},
+						Unique: true,
+					},
+					{
+						Name: "followerUuid_1_followingCreateTime_1__id_1",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("followerUuid"),
+							datastore.AscKey("followingCreateTime"),
+							datastore.AscKey("_id"),
+						},
+					},
+					{
+						Name: "followingUuid_1_followingCreateTime_1__id_1",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("followingUuid"),
+							datastore.AscKey("followingCreateTime"),
+							datastore.AscKey("_id"),
+						},
+					},
+					{
+						Name: "followingUuid_1_relationType_1_followerUuid_1",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("followingUuid"),
+							datastore.AscKey("relationType"),
+							datastore.AscKey("followerUuid"),
+						},
+					},
+					{
+						Name: "followerUuid_1_relationType_1_followingCreateTime_1__id_1",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("followerUuid"),
+							datastore.AscKey("relationType"),
+							datastore.AscKey("followingCreateTime"),
+							datastore.AscKey("_id"),
+						},
+					},
+				},
+			},
+			{
+				Name:       "relationship-aliases",
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name: "ownerAccountId_1_targetAccountId_1",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("ownerAccountId"),
+							datastore.AscKey("targetAccountId"),
+						},
+						Unique: true,
+					},
+					{
+						Name: "ownerAccountId_1_updatedAt_1__id_1",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("ownerAccountId"),
+							datastore.AscKey("updatedAt"),
+							datastore.AscKey("_id"),
+						},
+					},
+				},
+			},
+			{
+				Name:       "relationship-counters",
+				PrimaryKey: "_id",
+			},
+		},
 	}
-}
-
-func Preparation() docconn.Preparation {
-	return docconn.Preparation{ID: "relationships", Order: 120, Suborder: 0, Ensure: func(ctx context.Context, connection docconn.Connection) error {
-		return EnsureIndex(docconn.Adapters{})(ctx, docconn.Database(connection))
-	}}
 }

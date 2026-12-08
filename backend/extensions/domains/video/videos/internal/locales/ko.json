@@ -11,6 +11,7 @@
   "videos.password_required": "비밀번호로 보호된 동영상을 시청하려면 유효한 액세스 토큰이 필요합니다.",
   "videos.invalid_password": "동영상 비밀번호가 올바르지 않습니다.",
   "videos.followers_only": "이 동영상은 크리에이터의 팔로워만 시청할 수 있습니다.",
+  "videos.entitlement_required": "이 동영상을 시청하려면 유효한 후원, VIP 멤버십 또는 구매 권한이 필요합니다.",
   "videos.private_video": "비공개 동영상은 시청할 수 없습니다.",
   "videos.blocked": "차단 관계가 있는 사용자는 공동 작업자로 초대할 수 없습니다.",
   "videos.collaborator_limit": "이 동영상의 최대 공동 작업자 수에 도달했습니다.",

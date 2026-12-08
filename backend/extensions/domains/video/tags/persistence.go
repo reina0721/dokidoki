@@ -6,11 +6,10 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type SearchSettings = store.Settings
@@ -31,25 +30,28 @@ func LoadSearch(ctx context.Context, section config.Section) (SearchSettings, er
 }
 
 type StoreInputs struct {
-	Connection   docconn.Connection
-	Transactions transaction.Transactor
-	Observer     telemetry.Observer
-	Clock        clock.Source
-	Settings     SearchSettings
+	Store    datastore.Store
+	Observer telemetry.Observer
+	Clock    clock.Source
+	Settings SearchSettings
 }
 
 type StoreOutputs struct {
 	Repository api.Repository
 	Cards      api.Cards
+	Resolve    api.TagResolver
 }
 
 func BindRepository(in StoreInputs) (out StoreOutputs, err error) {
 	s := &store.Tags{
-		DB:       in.Connection,
-		Tx:       in.Transactions,
+		Store:    in.Store,
 		Observer: in.Observer,
 		Clock:    in.Clock,
 		Settings: in.Settings,
 	}
-	return StoreOutputs{Repository: s, Cards: s}, nil
+	return StoreOutputs{
+		Repository: s,
+		Cards:      s,
+		Resolve:    s,
+	}, nil
 }

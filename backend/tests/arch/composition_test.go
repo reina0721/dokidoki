@@ -95,7 +95,7 @@ func (s *fixtureScanner) violations(start string) ([]string, error) {
 	var violations []string
 	var walk func(string, []string) error
 	walk = func(dir string, via []string) error {
-		if visited[dir] || path.Dir(dir) == "extensions/catalog" {
+		if visited[dir] || path.Dir(dir) == "extensions/catalog" || dir == "tests/support/datastoretest" {
 			return nil
 		}
 		visited[dir] = true

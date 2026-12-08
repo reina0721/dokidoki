@@ -4,10 +4,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	settings "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/testdata/verificationtest"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 type quotaSection map[string]string
@@ -18,7 +17,7 @@ func (s quotaSection) Lookup(key string) (string, bool) {
 }
 
 func TestIndependentEmailExpiryBoundaries(t *testing.T) {
-	s, db := verificationtest.New(t, mongoadapters.ForDatabase)
+	s, ds := verificationtest.New(t)
 	cfg, err := settings.Load(t.Context(), quotaSection{
 		"GENERAL_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS":     "75",
 		"GENERAL_2FA_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS": "125",
@@ -38,10 +37,18 @@ func TestIndependentEmailExpiryBoundaries(t *testing.T) {
 		{false, "general-email-verification-codes", "emailLowerCase", "reader@example.test", 75 * time.Millisecond},
 		{true, "general-2fa-email-verification-codes", "uuid", "reader", 125 * time.Millisecond},
 	} {
-		_, err := db.Collection(tc.collection).InsertOne(t.Context(), bson.M{
-			tc.key: tc.owner, "exclusive": "login", "verificationCode": "001234", "verificationCreatedDate": issued.UnixMilli(), "used": false,
-		})
-		if err != nil {
+		doc := datastore.Document{
+			"_id":                     datastore.NewID(),
+			tc.key:                    tc.owner,
+			"exclusive":               "login",
+			"verificationCode":        "001234",
+			"verificationCreatedDate": issued.UnixMilli(),
+			"used":                    false,
+		}
+		if !tc.bound {
+			doc["email"] = tc.owner
+		}
+		if err := ds.Collection(tc.collection).InsertOne(t.Context(), doc); err != nil {
 			t.Fatal(err)
 		}
 		now = issued.Add(tc.window)

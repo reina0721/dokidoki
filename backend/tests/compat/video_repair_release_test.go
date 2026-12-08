@@ -44,13 +44,13 @@ func TestVideoIndexOperatorAndWorkerRecoverLegacyInventory(t *testing.T) {
 		return replica.CredentialURI(db.Name(), user, secret)
 	}
 	reader, writer := auth("inspect", "read"), auth("repair", "readWrite")
-	config := map[string]string{"DATABASE_NAME": db.Name(), "DATABASE_URI": writer,
+	config := map[string]string{"DATA_DIR": filepath.Join(work, "data"), "DATABASE_NAME": db.Name(), "DATABASE_URI": writer,
 		"VIDEO_INDEX_REPAIR_POLL": "40ms", "VIDEO_INDEX_REPAIR_HOLD": "100ms", "VIDEO_INDEX_REPAIR_LEASE": "4s", "VIDEO_INDEX_REPAIR_ATTEMPT_TIMEOUT": "2s", "VIDEO_INDEX_REPAIR_INVENTORY_INTERVAL": "80ms"}
 	operator := func(uri, action string, wantOK bool) {
 		t.Helper()
 		child := exec.CommandContext(t.Context(), binary)
 		child.Dir = work
-		child.Env = append(testcheckout.RuntimeEnv(), "DATABASE_URI="+uri, "DATABASE_NAME="+db.Name(), "VIDEO_INDEX_REPAIR_ACTION="+action)
+		child.Env = append(testcheckout.RuntimeEnv(), "DATA_DIR="+filepath.Join(work, "data"), "DATABASE_URI="+uri, "DATABASE_NAME="+db.Name(), "VIDEO_INDEX_REPAIR_ACTION="+action)
 		out, err := child.CombinedOutput()
 		if (err == nil) != wantOK || bytes.Contains(out, []byte(uri)) || (wantOK && !json.Valid(bytes.TrimSpace(out))) {
 			t.Fatalf("operator %s: success=%t, valid bounded report=%t", action, err == nil, json.Valid(bytes.TrimSpace(out)))
@@ -77,37 +77,85 @@ func TestVideoIndexOperatorAndWorkerRecoverLegacyInventory(t *testing.T) {
 	archived.Store(true)
 	secret := rand.Text()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, pwd, ok := r.BasicAuth(); !ok || pwd != secret || r.URL.Query().Get("refresh") != "true" {
+		if _, pwd, ok := r.BasicAuth(); !ok || pwd != secret {
+			w.WriteHeader(403)
+			return
+		}
+		if r.Method == http.MethodGet && r.URL.Path == "/" {
+			_, _ = w.Write([]byte(`{"cluster_name":"fixture"}`))
+			return
+		}
+		if r.URL.Query().Get("refresh") != "true" {
 			w.WriteHeader(403)
 			return
 		}
 		switch {
 		case r.Method == "PUT" && r.URL.Path == "/fixture/_doc/41":
 			var row struct {
-				KVID  int
-				Title string
+				VideoID int    `json:"videoId"`
+				Title   string `json:"title"`
 			}
-			if json.NewDecoder(r.Body).Decode(&row) != nil || row.KVID != 41 || row.Title != "published" {
+			if json.NewDecoder(r.Body).Decode(&row) != nil || row.VideoID != 41 || row.Title != "published" {
 				w.WriteHeader(400)
 				return
 			}
 			published.Store(true)
-			w.Write([]byte(`{"result":"updated"}`))
+			_, _ = w.Write([]byte(`{"result":"updated"}`))
 		case r.Method == "POST" && r.URL.Path == "/fixture/_delete_by_query":
 			var filter struct {
-				Query struct{ Term struct{ KVID int } }
+				Query struct {
+					Term struct {
+						VideoID int `json:"videoId"`
+					} `json:"term"`
+				} `json:"query"`
 			}
-			if json.NewDecoder(r.Body).Decode(&filter) != nil || filter.Query.Term.KVID != 42 {
+			if json.NewDecoder(r.Body).Decode(&filter) != nil || filter.Query.Term.VideoID != 42 {
 				w.WriteHeader(400)
 				return
 			}
 			archived.Store(false)
-			w.Write([]byte(`{"deleted":1}`))
+			_, _ = w.Write([]byte(`{"deleted":1}`))
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	defer upstream.Close()
+	unhealthy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer unhealthy.Close()
+	topologyWithSearch := func(searchURL string) string {
+		raw, err := json.Marshal(map[string]any{
+			"clusterMode": "single_node",
+			"stores": map[string]any{
+				"control_local": map[string]any{
+					"driver": "sqlite",
+					"path":   filepath.Join(work, "data", "control.db"),
+				},
+				"default_doc": map[string]any{
+					"driver":   "mongodb",
+					"uri":      writer,
+					"database": db.Name(),
+				},
+				"search_es": map[string]any{
+					"driver":   "elasticsearch",
+					"uri":      searchURL,
+					"database": "fixture",
+					"username": "fixture",
+					"password": secret,
+				},
+			},
+			"bindings": map[string]any{
+				"config":  "control_local",
+				"default": "default_doc",
+				"search":  "search_es",
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
 	cfg := func(_ context.Context, keys []string) (map[string]string, error) {
 		selected := make(map[string]string, len(keys))
 		for _, key := range keys {
@@ -128,16 +176,14 @@ func TestVideoIndexOperatorAndWorkerRecoverLegacyInventory(t *testing.T) {
 		}
 		return app, err
 	}
+	config["STORAGE_TOPOLOGY_JSON"] = topologyWithSearch(unhealthy.URL)
 	if _, err := start(); err == nil {
-		t.Fatal("repair worker started without a usable search writer")
+		t.Fatal("repair worker started against an unhealthy search writer")
 	}
-	config["VIDEO_SEARCH_ENDPOINTS"] = upstream.URL
-	config["VIDEO_SEARCH_SHARED_USER"] = "fixture"
-	config["VIDEO_SEARCH_SHARED_PASSWORD"] = secret
-	config["VIDEO_SEARCH_TARGET"] = "fixture"
+	config["STORAGE_TOPOLOGY_JSON"] = topologyWithSearch(upstream.URL)
 	app, err := start()
 	if err != nil {
-		t.Fatalf("start repair profile: %T", err)
+		t.Fatalf("start repair profile: %v", err)
 	}
 	defer func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)

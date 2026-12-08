@@ -13,12 +13,12 @@
       "register": "RegisterSetup",
       "contributes": [
         {
-          "slot": "docstore.setup",
+          "slot": "datastore.schemas",
           "major": 1,
           "ids": [
             "relationships"
           ],
-          "to": "in.Setups"
+          "to": "in.Schemas"
         }
       ]
     },
@@ -37,9 +37,9 @@
       ],
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Connection"
+          "to": "in.Store"
         }
       ]
     },
@@ -48,9 +48,9 @@
       "register": "BindRead",
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "db"
+          "to": "ds"
         }
       ],
       "provides": [
@@ -86,9 +86,9 @@
       "register": "BindUnfollow",
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "db"
+          "to": "ds"
         }
       ],
       "provides": [
@@ -110,9 +110,9 @@
       ],
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Connection"
+          "to": "in.Store"
         },
         {
           "name": "accounts.directory",
@@ -201,9 +201,9 @@
       "register": "RegisterRepair",
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Connection"
+          "to": "in.Store"
         }
       ],
       "contributes": [
@@ -279,9 +279,9 @@
       "register": "RegisterDataExport",
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Connection"
+          "to": "in.Store"
         }
       ],
       "contributes": [

@@ -10,8 +10,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/compliance/api"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
 type spyCacheNamespace struct {
@@ -76,16 +75,12 @@ func (f *spyCacheFactory) Namespace(spec hotcache.Spec) (hotcache.Namespace, err
 }
 
 func TestComplianceStoreMongoIndexesCacheAndCleanup(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
-	conn := mongoadapters.ForDatabase(db).Connection()
-
-	if err := Preparation().Ensure(ctx, conn); err != nil {
-		t.Fatalf("Preparation.Ensure: %v", err)
-	}
+	ctx := t.Context()
+	ds := datastoretest.NewStore(t, "domains.compliance", Schema())
 
 	cacheNS := &spyCacheNamespace{entries: map[string]any{}}
 	factory := &spyCacheFactory{ns: cacheNS}
-	st, err := New(conn, factory)
+	st, err := New(ds, factory)
 	if err != nil {
 		t.Fatalf("store.New: %v", err)
 	}

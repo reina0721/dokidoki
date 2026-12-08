@@ -1,0 +1,2451 @@
+paths:
+  /api/v1/vip/plans:
+    get:
+      operationId: storefrontListVIPPlans
+      tags: [commerce, storefront, vip]
+      summary: List active platform VIP subscription plans
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Active VIP subscription plans
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StorefrontVIPPlanData'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/vip/plans:
+    get:
+      operationId: storefrontAdminListVIPPlans
+      tags: [commerce, storefront, vip, admin]
+      summary: List all VIP subscription plans including inactive plans
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: All VIP subscription plans
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StorefrontVIPPlanData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: storefrontAdminCreateVIPPlan
+      tags: [commerce, storefront, vip, admin]
+      summary: Create a platform VIP subscription plan
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorefrontCreateVIPPlanRequest'
+      responses:
+        "201":
+          description: Created VIP subscription plan
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontVIPPlanData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/vip/plans/{planId}:
+    patch:
+      operationId: storefrontAdminUpdateVIPPlan
+      tags: [commerce, storefront, vip, admin]
+      summary: Update a platform VIP subscription plan
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: planId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorefrontUpdateVIPPlanRequest'
+      responses:
+        "200":
+          description: Updated VIP subscription plan
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontVIPPlanData'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: storefrontAdminDeleteVIPPlan
+      tags: [commerce, storefront, vip, admin]
+      summary: Delete a platform VIP subscription plan
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: planId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Deleted VIP plan result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontDeleteOutcomeData'
+        "404":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/me/vip:
+    get:
+      operationId: storefrontGetMyVIP
+      tags: [commerce, storefront, vip]
+      summary: Get current user VIP subscription status and effective playback policy
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Current user VIP state and playback policy
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontMyVIPData'
+        "401":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/me/vip/subscribe:
+    post:
+      operationId: storefrontSubscribeVIP
+      tags: [commerce, storefront, vip]
+      summary: Subscribe to or extend a platform VIP plan
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorefrontSubscribeVIPRequest'
+      responses:
+        "200":
+          description: Activated or extended VIP subscription
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontSubscribeVIPData'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/me/vip/cancel:
+    post:
+      operationId: storefrontCancelVIP
+      tags: [commerce, storefront, vip]
+      summary: Cancel auto-renewal on current user VIP subscription
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorefrontCancelVIPRequest'
+      responses:
+        "200":
+          description: Canceled VIP subscription state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontVIPSubscriptionData'
+        "404":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/me/coupons:
+    get:
+      operationId: storefrontListMyCoupons
+      tags: [commerce, storefront, vip]
+      summary: List paginated discount coupons owned by current user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, available, used, expired]
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated user coupons
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StorefrontDiscountCouponData'
+                  meta:
+                    $ref: '#/components/schemas/StorefrontResponseMeta'
+        "422":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/creator/paid-offerings:
+    post:
+      operationId: storefrontCreatePaidOffering
+      tags: [commerce, storefront, paid-content]
+      summary: Create a paid column, video course, or PPV offering
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorefrontCreatePaidOfferingRequest'
+      responses:
+        "201":
+          description: Created paid offering
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontPaidOfferingData'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: storefrontListCreatorPaidOfferings
+      tags: [commerce, storefront, paid-content]
+      summary: List paid offerings authored by current creator
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [paid_column, video_course, ppv]
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [draft, published, archived]
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Creator paid offerings
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StorefrontPaidOfferingData'
+                  meta:
+                    $ref: '#/components/schemas/StorefrontResponseMeta'
+
+  /api/v1/creator/paid-offerings/{offeringId}:
+    patch:
+      operationId: storefrontUpdatePaidOffering
+      tags: [commerce, storefront, paid-content]
+      summary: Update a creator-owned paid offering
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: offeringId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorefrontUpdatePaidOfferingRequest'
+      responses:
+        "200":
+          description: Updated paid offering
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontPaidOfferingData'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: storefrontDeletePaidOffering
+      tags: [commerce, storefront, paid-content]
+      summary: Delete an unpurchased paid offering or archive one with existing buyers
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: offeringId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Delete or archive result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontDeleteOutcomeData'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/paid-offerings:
+    get:
+      operationId: storefrontListPublicPaidOfferings
+      tags: [commerce, storefront, paid-content]
+      summary: List published paid offerings with viewer ownership and VIP pricing
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [paid_column, video_course, ppv]
+        - name: creatorUid
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Published paid offerings
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StorefrontPaidOfferingData'
+                  meta:
+                    $ref: '#/components/schemas/StorefrontResponseMeta'
+
+  /api/v1/paid-offerings/{offeringId}:
+    get:
+      operationId: storefrontGetPaidOffering
+      tags: [commerce, storefront, paid-content]
+      summary: Get paid offering detail with VIP effective price and chapter lock flags
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: offeringId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Paid offering detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontPaidOfferingData'
+        "404":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/paid-offerings/{offeringId}/purchase:
+    post:
+      operationId: storefrontPurchasePaidOffering
+      tags: [commerce, storefront, paid-content]
+      summary: Purchase a published paid offering with optional VIP discount and coupon
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: offeringId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorefrontPurchasePaidOfferingRequest'
+      responses:
+        "200":
+          description: Idempotent replay of existing purchase
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontPurchasePaidOfferingData'
+        "201":
+          description: Newly completed paid offering purchase
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontPurchasePaidOfferingData'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/me/paid-offerings:
+    get:
+      operationId: storefrontListMyPaidOfferings
+      tags: [commerce, storefront, paid-content]
+      summary: List paid offerings purchased by current user with course progress
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Purchased offerings with learning progress
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StorefrontPurchasedOfferingItemData'
+                  meta:
+                    $ref: '#/components/schemas/StorefrontResponseMeta'
+
+  /api/v1/me/courses/{offeringId}/progress:
+    put:
+      operationId: storefrontUpdateCourseProgress
+      tags: [commerce, storefront, paid-content]
+      summary: Save per-chapter learning progress for a purchased offering or trial chapter
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: offeringId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorefrontUpdateCourseProgressRequest'
+      responses:
+        "200":
+          description: Updated course progress
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontCourseProgressData'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: storefrontGetCourseProgress
+      tags: [commerce, storefront, paid-content]
+      summary: Get current user learning progress for a paid offering
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: offeringId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Course progress summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontCourseProgressData'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/mall/decorations:
+    get:
+      operationId: storefrontListMallSKUs
+      tags: [commerce, storefront, mall]
+      summary: List active digital decoration mall bundles and SKUs
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: bundleType
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [set, avatar_frame, sticker_pack, single]
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Active decoration mall SKUs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StorefrontMallSKUData'
+                  meta:
+                    $ref: '#/components/schemas/StorefrontResponseMeta'
+
+  /api/v1/mall/decorations/{skuId}:
+    get:
+      operationId: storefrontGetMallSKU
+      tags: [commerce, storefront, mall]
+      summary: Get digital decoration mall SKU detail
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: skuId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Decoration mall SKU detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontMallSKUData'
+        "404":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/mall/decorations/{skuId}/purchase:
+    post:
+      operationId: storefrontPurchaseMallSKU
+      tags: [commerce, storefront, mall]
+      summary: Purchase a decoration mall SKU with atomic stock reservation, co-brand split, and grant dispatch
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: skuId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorefrontPurchaseMallSKURequest'
+      responses:
+        "200":
+          description: Idempotent replay of mall order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontPurchaseMallSKUData'
+        "201":
+          description: Created mall order with decoration grant state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontPurchaseMallSKUData'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/me/mall/orders:
+    get:
+      operationId: storefrontListMyMallOrders
+      tags: [commerce, storefront, mall]
+      summary: List paginated decoration mall orders for current user
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Buyer mall orders
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StorefrontMallOrderData'
+                  meta:
+                    $ref: '#/components/schemas/StorefrontResponseMeta'
+
+  /api/v1/admin/mall/decorations:
+    get:
+      operationId: storefrontAdminListMallSKUs
+      tags: [commerce, storefront, mall, admin]
+      summary: List all decoration mall SKUs including inactive SKUs
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: bundleType
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [set, avatar_frame, sticker_pack, single]
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: All decoration mall SKUs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StorefrontMallSKUData'
+                  meta:
+                    $ref: '#/components/schemas/StorefrontResponseMeta'
+    post:
+      operationId: storefrontAdminCreateMallSKU
+      tags: [commerce, storefront, mall, admin]
+      summary: Create a digital decoration mall SKU
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorefrontCreateMallSKURequest'
+      responses:
+        "201":
+          description: Created decoration mall SKU
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontMallSKUData'
+        "422":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/mall/decorations/{skuId}:
+    patch:
+      operationId: storefrontAdminUpdateMallSKU
+      tags: [commerce, storefront, mall, admin]
+      summary: Update a digital decoration mall SKU
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: skuId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorefrontUpdateMallSKURequest'
+      responses:
+        "200":
+          description: Updated decoration mall SKU
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontMallSKUData'
+        "404":
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: storefrontAdminDeleteMallSKU
+      tags: [commerce, storefront, mall, admin]
+      summary: Delete a digital decoration mall SKU
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: skuId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Deleted SKU result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontDeleteOutcomeData'
+        "404":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/creator/showcase/products:
+    post:
+      operationId: storefrontCreateShowcaseProduct
+      tags: [commerce, storefront, showcase]
+      summary: List a physical merch or digital good in creator showcase
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorefrontCreateShowcaseProductRequest'
+      responses:
+        "201":
+          description: Created showcase product
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontShowcaseProductData'
+        "403":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: storefrontListCreatorShowcaseProducts
+      tags: [commerce, storefront, showcase]
+      summary: List showcase products owned by current creator
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [physical_merch, digital_good]
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Creator showcase products
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StorefrontShowcaseProductData'
+                  meta:
+                    $ref: '#/components/schemas/StorefrontResponseMeta'
+
+  /api/v1/creator/showcase/products/{productId}:
+    patch:
+      operationId: storefrontUpdateShowcaseProduct
+      tags: [commerce, storefront, showcase]
+      summary: Update a creator-owned showcase product
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorefrontUpdateShowcaseProductRequest'
+      responses:
+        "200":
+          description: Updated showcase product
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontShowcaseProductData'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: storefrontDeleteShowcaseProduct
+      tags: [commerce, storefront, showcase]
+      summary: Delete an unsold showcase product or archive one with historical sales
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Delete or archive result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontDeleteOutcomeData'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/creators/{uid}/showcase:
+    get:
+      operationId: storefrontListCreatorPublicShowcase
+      tags: [commerce, storefront, showcase]
+      summary: List public active showcase products for a creator by UID
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [physical_merch, digital_good]
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Creator public showcase
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontCreatorShowcaseData'
+                  meta:
+                    $ref: '#/components/schemas/StorefrontResponseMeta'
+        "404":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/showcase/products/upload-sessions:
+    post:
+      operationId: storefrontCreateShowcaseUploadSession
+      tags: [commerce, storefront, showcase]
+      summary: Request a presigned upload session for merch-image, commerce-asset, or commerce-cover
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorefrontShowcaseUploadSessionRequest'
+      responses:
+        "201":
+          description: Presigned direct upload grant
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontShowcaseUploadSessionData'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/showcase/orders:
+    post:
+      operationId: storefrontCreateShowcaseOrder
+      tags: [commerce, storefront, showcase]
+      summary: Create a showcase order and atomically reserve product stock
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorefrontCreateShowcaseOrderRequest'
+      responses:
+        "201":
+          description: Reserved showcase order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontShowcaseOrderData'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/me/showcase/orders:
+    get:
+      operationId: storefrontListMyShowcaseOrders
+      tags: [commerce, storefront, showcase]
+      summary: List paginated showcase orders placed by current buyer
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Buyer showcase orders
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StorefrontShowcaseOrderData'
+                  meta:
+                    $ref: '#/components/schemas/StorefrontResponseMeta'
+
+  /api/v1/me/showcase/orders/{orderId}/pay:
+    post:
+      operationId: storefrontPayShowcaseOrder
+      tags: [commerce, storefront, showcase]
+      summary: Pay a reserved showcase order and transition reserved stock to sold stock
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Paid or auto-delivered showcase order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontShowcaseOrderData'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/me/showcase/orders/{orderId}/cancel:
+    post:
+      operationId: storefrontCancelShowcaseOrder
+      tags: [commerce, storefront, showcase]
+      summary: Cancel an unpaid reserved showcase order and release reserved stock
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Canceled showcase order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontShowcaseOrderData'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/me/showcase/orders/{orderId}/confirm-receipt:
+    post:
+      operationId: storefrontConfirmShowcaseOrderReceipt
+      tags: [commerce, storefront, showcase]
+      summary: Confirm buyer receipt of a shipped or delivered showcase order
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Completed showcase order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontShowcaseOrderData'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/me/showcase/orders/{orderId}/digital-download:
+    post:
+      operationId: storefrontPresignShowcaseDigitalDownload
+      tags: [commerce, storefront, showcase]
+      summary: Issue a short-lived no-store presigned download URL for a purchased digital good order
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Presigned digital good download grant
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontDigitalDownloadData'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/creator/showcase/orders:
+    get:
+      operationId: storefrontListCreatorShowcaseOrders
+      tags: [commerce, storefront, showcase]
+      summary: List paginated showcase orders received by current creator
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Creator showcase orders
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StorefrontShowcaseOrderData'
+                  meta:
+                    $ref: '#/components/schemas/StorefrontResponseMeta'
+
+  /api/v1/creator/showcase/orders/{orderId}/fulfillment:
+    patch:
+      operationId: storefrontUpdateShowcaseFulfillment
+      tags: [commerce, storefront, showcase]
+      summary: Advance physical merch fulfillment status (preparing, shipped with tracking, delivered)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorefrontUpdateFulfillmentRequest'
+      responses:
+        "200":
+          description: Updated showcase order fulfillment
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorefrontShowcaseOrderData'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    StorefrontResponseMeta:
+      type: object
+      properties:
+        page:
+          type: object
+          properties:
+            page:
+              type: integer
+            pageSize:
+              type: integer
+            total:
+              type: integer
+              format: int64
+            hasMore:
+              type: boolean
+
+    StorefrontDeleteOutcomeData:
+      type: object
+      required: [deleted, archived]
+      properties:
+        deleted:
+          type: boolean
+        archived:
+          type: boolean
+
+    StorefrontCreateVIPPlanRequest:
+      type: object
+      required: [name, billingMonths, priceCents, currency]
+      properties:
+        planId:
+          type: string
+        name:
+          type: string
+        billingMonths:
+          type: integer
+          minimum: 1
+          maximum: 60
+        priceCents:
+          type: integer
+          format: int64
+          minimum: 1
+        currency:
+          type: string
+          minLength: 3
+          maxLength: 3
+        monthlyCoins:
+          type: integer
+          format: int64
+          minimum: 0
+        monthlyCouponCents:
+          type: integer
+          format: int64
+          minimum: 0
+        active:
+          type: boolean
+
+    StorefrontUpdateVIPPlanRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        billingMonths:
+          type: integer
+          minimum: 1
+          maximum: 60
+        priceCents:
+          type: integer
+          format: int64
+          minimum: 1
+        currency:
+          type: string
+        monthlyCoins:
+          type: integer
+          format: int64
+          minimum: 0
+        monthlyCouponCents:
+          type: integer
+          format: int64
+          minimum: 0
+        active:
+          type: boolean
+
+    StorefrontVIPPlanData:
+      type: object
+      required: [planId, name, billingMonths, priceCents, currency, monthlyCoins, monthlyCouponCents, active, createdAt, updatedAt]
+      properties:
+        planId:
+          type: string
+        name:
+          type: string
+        billingMonths:
+          type: integer
+        priceCents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        monthlyCoins:
+          type: integer
+          format: int64
+        monthlyCouponCents:
+          type: integer
+          format: int64
+        active:
+          type: boolean
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+
+    StorefrontVIPSubscriptionData:
+      type: object
+      required: [accountId, planId, planName, billingMonths, priceCents, currency, monthlyCoins, monthlyCouponCents, status, autoRenew, currentPeriodStart, currentPeriodEnd, graceEndsAt, lastBenefitMonth, canceledAt, createdAt, updatedAt]
+      properties:
+        accountId:
+          type: string
+        planId:
+          type: string
+        planName:
+          type: string
+        billingMonths:
+          type: integer
+        priceCents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        monthlyCoins:
+          type: integer
+          format: int64
+        monthlyCouponCents:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum: [active, grace_period, expired, canceled]
+        autoRenew:
+          type: boolean
+        currentPeriodStart:
+          type: integer
+          format: int64
+        currentPeriodEnd:
+          type: integer
+          format: int64
+        graceEndsAt:
+          type: integer
+          format: int64
+        lastBenefitMonth:
+          type: string
+        canceledAt:
+          type: integer
+          format: int64
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+
+    StorefrontPlaybackPolicyData:
+      type: object
+      required: [isVip, vipMinHeight, vipMinFps, vipRequiresHdr, allowHdr, maxHeight, maxFps]
+      properties:
+        isVip:
+          type: boolean
+        vipMinHeight:
+          type: integer
+        vipMinFps:
+          type: integer
+        vipRequiresHdr:
+          type: boolean
+        allowHdr:
+          type: boolean
+        maxHeight:
+          type: integer
+        maxFps:
+          type: integer
+
+    StorefrontMyVIPData:
+      type: object
+      required: [hasSubscription, isEffectiveVip, playbackPolicy]
+      properties:
+        hasSubscription:
+          type: boolean
+        isEffectiveVip:
+          type: boolean
+        subscription:
+          $ref: '#/components/schemas/StorefrontVIPSubscriptionData'
+        playbackPolicy:
+          $ref: '#/components/schemas/StorefrontPlaybackPolicyData'
+
+    StorefrontSubscribeVIPRequest:
+      type: object
+      required: [planId]
+      properties:
+        planId:
+          type: string
+        autoRenew:
+          type: boolean
+        idempotencyKey:
+          type: string
+
+    StorefrontSubscribeVIPData:
+      type: object
+      required: [subscription, txId, amountCents, currency, idempotent]
+      properties:
+        subscription:
+          $ref: '#/components/schemas/StorefrontVIPSubscriptionData'
+        txId:
+          type: string
+        amountCents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        idempotent:
+          type: boolean
+
+    StorefrontCancelVIPRequest:
+      type: object
+      properties:
+        immediate:
+          type: boolean
+
+    StorefrontDiscountCouponData:
+      type: object
+      required: [couponId, amountCents, currency, source, monthKey, expiresAt, usedAt, usedOrderId, createdAt]
+      properties:
+        couponId:
+          type: string
+        amountCents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        source:
+          type: string
+        monthKey:
+          type: string
+        expiresAt:
+          type: integer
+          format: int64
+        usedAt:
+          type: integer
+          format: int64
+        usedOrderId:
+          type: string
+        createdAt:
+          type: integer
+          format: int64
+
+    StorefrontCourseChapterRequest:
+      type: object
+      required: [title, targetKind, targetId]
+      properties:
+        chapterId:
+          type: string
+        title:
+          type: string
+        targetKind:
+          type: string
+          enum: [article, video]
+        targetId:
+          type: string
+        sortOrder:
+          type: integer
+        isTrialPreview:
+          type: boolean
+        durationSeconds:
+          type: integer
+          minimum: 0
+
+    StorefrontCourseChapterData:
+      type: object
+      required: [chapterId, title, targetKind, targetId, sortOrder, isTrialPreview, durationSeconds, locked]
+      properties:
+        chapterId:
+          type: string
+        title:
+          type: string
+        targetKind:
+          type: string
+          enum: [article, video]
+        targetId:
+          type: string
+        sortOrder:
+          type: integer
+        isTrialPreview:
+          type: boolean
+        durationSeconds:
+          type: integer
+        locked:
+          type: boolean
+
+    StorefrontCreatePaidOfferingRequest:
+      type: object
+      required: [kind, title, priceCents, currency]
+      properties:
+        kind:
+          type: string
+          enum: [paid_column, video_course, ppv]
+        title:
+          type: string
+        summary:
+          type: string
+        coverKey:
+          type: string
+        priceCents:
+          type: integer
+          format: int64
+          minimum: 1
+        vipPriceCents:
+          type: integer
+          format: int64
+          minimum: 0
+        currency:
+          type: string
+        status:
+          type: string
+          enum: [draft, published, archived]
+        chapters:
+          type: array
+          items:
+            $ref: '#/components/schemas/StorefrontCourseChapterRequest'
+
+    StorefrontUpdatePaidOfferingRequest:
+      type: object
+      properties:
+        title:
+          type: string
+        summary:
+          type: string
+        coverKey:
+          type: string
+        priceCents:
+          type: integer
+          format: int64
+          minimum: 1
+        vipPriceCents:
+          type: integer
+          format: int64
+          minimum: 0
+        currency:
+          type: string
+        status:
+          type: string
+          enum: [draft, published, archived]
+        chapters:
+          type: array
+          items:
+            $ref: '#/components/schemas/StorefrontCourseChapterRequest'
+
+    StorefrontPaidOfferingData:
+      type: object
+      required: [offeringId, creatorAccountId, creatorUid, kind, title, summary, coverKey, priceCents, vipPriceCents, effectivePriceCents, vipDiscountApplied, currency, status, owned, purchaseCount, chapters, createdAt, updatedAt]
+      properties:
+        offeringId:
+          type: string
+        creatorAccountId:
+          type: string
+        creatorUid:
+          type: integer
+          format: int64
+        kind:
+          type: string
+          enum: [paid_column, video_course, ppv]
+        title:
+          type: string
+        summary:
+          type: string
+        coverKey:
+          type: string
+        priceCents:
+          type: integer
+          format: int64
+        vipPriceCents:
+          type: integer
+          format: int64
+        effectivePriceCents:
+          type: integer
+          format: int64
+        vipDiscountApplied:
+          type: boolean
+        currency:
+          type: string
+        status:
+          type: string
+          enum: [draft, published, archived]
+        owned:
+          type: boolean
+        purchaseCount:
+          type: integer
+          format: int64
+        chapters:
+          type: array
+          items:
+            $ref: '#/components/schemas/StorefrontCourseChapterData'
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+
+    StorefrontPurchasePaidOfferingRequest:
+      type: object
+      properties:
+        couponId:
+          type: string
+        idempotencyKey:
+          type: string
+
+    StorefrontPaidPurchaseData:
+      type: object
+      required: [purchaseId, buyerAccountId, offeringId, creatorAccountId, grossPriceCents, vipDiscountApplied, couponId, couponDiscountCents, paidCents, currency, settlementTxId, createdAt]
+      properties:
+        purchaseId:
+          type: string
+        buyerAccountId:
+          type: string
+        offeringId:
+          type: string
+        creatorAccountId:
+          type: string
+        grossPriceCents:
+          type: integer
+          format: int64
+        vipDiscountApplied:
+          type: boolean
+        couponId:
+          type: string
+        couponDiscountCents:
+          type: integer
+          format: int64
+        paidCents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        settlementTxId:
+          type: string
+        createdAt:
+          type: integer
+          format: int64
+
+    StorefrontPurchasePaidOfferingData:
+      type: object
+      required: [purchase, offering, idempotent]
+      properties:
+        purchase:
+          $ref: '#/components/schemas/StorefrontPaidPurchaseData'
+        offering:
+          $ref: '#/components/schemas/StorefrontPaidOfferingData'
+        idempotent:
+          type: boolean
+
+    StorefrontChapterProgressData:
+      type: object
+      required: [chapterId, positionSeconds, completed, updatedAt]
+      properties:
+        chapterId:
+          type: string
+        positionSeconds:
+          type: integer
+        completed:
+          type: boolean
+        updatedAt:
+          type: integer
+          format: int64
+
+    StorefrontCourseProgressData:
+      type: object
+      required: [offeringId, completedChapters, completionPercent, lastChapterId, updatedAt]
+      properties:
+        offeringId:
+          type: string
+        completedChapters:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/StorefrontChapterProgressData'
+        completionPercent:
+          type: integer
+        lastChapterId:
+          type: string
+        updatedAt:
+          type: integer
+          format: int64
+
+    StorefrontPurchasedOfferingItemData:
+      type: object
+      required: [purchase, offering]
+      properties:
+        purchase:
+          $ref: '#/components/schemas/StorefrontPaidPurchaseData'
+        offering:
+          $ref: '#/components/schemas/StorefrontPaidOfferingData'
+        progress:
+          $ref: '#/components/schemas/StorefrontCourseProgressData'
+
+    StorefrontUpdateCourseProgressRequest:
+      type: object
+      required: [chapterId]
+      properties:
+        chapterId:
+          type: string
+        positionSeconds:
+          type: integer
+          minimum: 0
+        completed:
+          type: boolean
+
+    StorefrontCreateMallSKURequest:
+      type: object
+      required: [title, bundleType, decorationItemIds, priceCents, currency]
+      properties:
+        skuId:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        coverKey:
+          type: string
+        bundleType:
+          type: string
+          enum: [set, avatar_frame, sticker_pack, single]
+        decorationItemIds:
+          type: array
+          items:
+            type: string
+        grantDurationDays:
+          type: integer
+          minimum: 0
+        priceCents:
+          type: integer
+          format: int64
+          minimum: 1
+        vipPriceCents:
+          type: integer
+          format: int64
+          minimum: 0
+        currency:
+          type: string
+        stockLimit:
+          type: integer
+          format: int64
+          minimum: 0
+        coBrandCreatorAccountId:
+          type: string
+        coBrandSplitBps:
+          type: integer
+          minimum: 0
+          maximum: 10000
+        active:
+          type: boolean
+
+    StorefrontUpdateMallSKURequest:
+      type: object
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        coverKey:
+          type: string
+        bundleType:
+          type: string
+          enum: [set, avatar_frame, sticker_pack, single]
+        decorationItemIds:
+          type: array
+          items:
+            type: string
+        grantDurationDays:
+          type: integer
+          minimum: 0
+        priceCents:
+          type: integer
+          format: int64
+          minimum: 1
+        vipPriceCents:
+          type: integer
+          format: int64
+          minimum: 0
+        currency:
+          type: string
+        stockLimit:
+          type: integer
+          format: int64
+          minimum: 0
+        coBrandCreatorAccountId:
+          type: string
+        coBrandSplitBps:
+          type: integer
+          minimum: 0
+          maximum: 10000
+        active:
+          type: boolean
+
+    StorefrontMallSKUData:
+      type: object
+      required: [skuId, title, description, coverKey, bundleType, decorationItemIds, grantDurationDays, priceCents, vipPriceCents, effectivePriceCents, vipDiscountApplied, currency, stockLimit, stockSold, stockRemaining, soldOut, coBrandCreatorAccountId, coBrandSplitBps, active, createdAt, updatedAt]
+      properties:
+        skuId:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        coverKey:
+          type: string
+        bundleType:
+          type: string
+          enum: [set, avatar_frame, sticker_pack, single]
+        decorationItemIds:
+          type: array
+          items:
+            type: string
+        grantDurationDays:
+          type: integer
+        priceCents:
+          type: integer
+          format: int64
+        vipPriceCents:
+          type: integer
+          format: int64
+        effectivePriceCents:
+          type: integer
+          format: int64
+        vipDiscountApplied:
+          type: boolean
+        currency:
+          type: string
+        stockLimit:
+          type: integer
+          format: int64
+        stockSold:
+          type: integer
+          format: int64
+        stockRemaining:
+          type: integer
+          format: int64
+        soldOut:
+          type: boolean
+        coBrandCreatorAccountId:
+          type: string
+        coBrandSplitBps:
+          type: integer
+        active:
+          type: boolean
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+
+    StorefrontPurchaseMallSKURequest:
+      type: object
+      properties:
+        idempotencyKey:
+          type: string
+
+    StorefrontDecorationGrantResultData:
+      type: object
+      required: [itemId, slot, grantedAt, expiresAt]
+      properties:
+        itemId:
+          type: string
+        slot:
+          type: string
+        grantedAt:
+          type: integer
+          format: int64
+        expiresAt:
+          type: integer
+          format: int64
+
+    StorefrontMallOrderData:
+      type: object
+      required: [orderId, buyerAccountId, skuId, skuTitle, decorationItemIds, grantDurationDays, amountCents, currency, vipDiscountApplied, coBrandCreatorAccountId, coBrandShareCents, settlementTxId, status, grantResults, createdAt, updatedAt]
+      properties:
+        orderId:
+          type: string
+        buyerAccountId:
+          type: string
+        skuId:
+          type: string
+        skuTitle:
+          type: string
+        decorationItemIds:
+          type: array
+          items:
+            type: string
+        grantDurationDays:
+          type: integer
+        amountCents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        vipDiscountApplied:
+          type: boolean
+        coBrandCreatorAccountId:
+          type: string
+        coBrandShareCents:
+          type: integer
+          format: int64
+        settlementTxId:
+          type: string
+        status:
+          type: string
+          enum: [paid, granted, grant_pending, refunded]
+        grantResults:
+          type: array
+          items:
+            $ref: '#/components/schemas/StorefrontDecorationGrantResultData'
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+
+    StorefrontPurchaseMallSKUData:
+      type: object
+      required: [order, idempotent]
+      properties:
+        order:
+          $ref: '#/components/schemas/StorefrontMallOrderData'
+        idempotent:
+          type: boolean
+
+    StorefrontCreateShowcaseProductRequest:
+      type: object
+      required: [kind, title, priceCents, currency, totalStock]
+      properties:
+        kind:
+          type: string
+          enum: [physical_merch, digital_good]
+        title:
+          type: string
+        description:
+          type: string
+        imageKeys:
+          type: array
+          items:
+            type: string
+        digitalAssetKey:
+          type: string
+        priceCents:
+          type: integer
+          format: int64
+          minimum: 1
+        currency:
+          type: string
+        totalStock:
+          type: integer
+          format: int64
+          minimum: 1
+        active:
+          type: boolean
+
+    StorefrontUpdateShowcaseProductRequest:
+      type: object
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        imageKeys:
+          type: array
+          items:
+            type: string
+        digitalAssetKey:
+          type: string
+        priceCents:
+          type: integer
+          format: int64
+          minimum: 1
+        currency:
+          type: string
+        totalStock:
+          type: integer
+          format: int64
+          minimum: 0
+        active:
+          type: boolean
+
+    StorefrontShowcaseProductData:
+      type: object
+      required: [productId, creatorAccountId, creatorUid, kind, title, description, imageKeys, priceCents, currency, totalStock, reservedStock, soldStock, availableStock, active, createdAt, updatedAt]
+      properties:
+        productId:
+          type: string
+        creatorAccountId:
+          type: string
+        creatorUid:
+          type: integer
+          format: int64
+        kind:
+          type: string
+          enum: [physical_merch, digital_good]
+        title:
+          type: string
+        description:
+          type: string
+        imageKeys:
+          type: array
+          items:
+            type: string
+        digitalAssetKey:
+          type: string
+        priceCents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        totalStock:
+          type: integer
+          format: int64
+        reservedStock:
+          type: integer
+          format: int64
+        soldStock:
+          type: integer
+          format: int64
+        availableStock:
+          type: integer
+          format: int64
+        active:
+          type: boolean
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+
+    StorefrontCreatorSummaryData:
+      type: object
+      required: [uid, username, nickname, avatar]
+      properties:
+        uid:
+          type: integer
+          format: int64
+        username:
+          type: string
+        nickname:
+          type: string
+        avatar:
+          type: string
+
+    StorefrontCreatorShowcaseData:
+      type: object
+      required: [creator, products]
+      properties:
+        creator:
+          $ref: '#/components/schemas/StorefrontCreatorSummaryData'
+        products:
+          type: array
+          items:
+            $ref: '#/components/schemas/StorefrontShowcaseProductData'
+
+    StorefrontShowcaseUploadSessionRequest:
+      type: object
+      required: [purpose, contentType]
+      properties:
+        purpose:
+          type: string
+          enum: [merch-image, commerce-asset, commerce-cover]
+        contentType:
+          type: string
+        maxBytes:
+          type: integer
+          format: int64
+
+    StorefrontShowcaseUploadSessionData:
+      type: object
+      required: [assetKey, uploadUrl, method, headers, expiresAt]
+      properties:
+        assetKey:
+          type: string
+        uploadUrl:
+          type: string
+        method:
+          type: string
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        expiresAt:
+          type: integer
+          format: int64
+
+    StorefrontCreateShowcaseOrderRequest:
+      type: object
+      required: [productId, quantity]
+      properties:
+        productId:
+          type: string
+        quantity:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 99
+        shippingAddress:
+          type: string
+
+    StorefrontShowcaseOrderData:
+      type: object
+      required: [orderId, productId, productTitle, creatorAccountId, buyerAccountId, kind, quantity, unitPriceCents, totalCents, currency, status, shippingAddress, trackingCarrier, trackingNumber, settlementTxId, reservationExpiresAt, paidAt, shippedAt, deliveredAt, completedAt, createdAt, updatedAt]
+      properties:
+        orderId:
+          type: string
+        productId:
+          type: string
+        productTitle:
+          type: string
+        creatorAccountId:
+          type: string
+        buyerAccountId:
+          type: string
+        kind:
+          type: string
+          enum: [physical_merch, digital_good]
+        quantity:
+          type: integer
+          format: int64
+        unitPriceCents:
+          type: integer
+          format: int64
+        totalCents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        status:
+          type: string
+          enum: [reserved, paid, preparing, shipped, delivered, completed, canceled, expired, refunded]
+        shippingAddress:
+          type: string
+        trackingCarrier:
+          type: string
+        trackingNumber:
+          type: string
+        settlementTxId:
+          type: string
+        reservationExpiresAt:
+          type: integer
+          format: int64
+        paidAt:
+          type: integer
+          format: int64
+        shippedAt:
+          type: integer
+          format: int64
+        deliveredAt:
+          type: integer
+          format: int64
+        completedAt:
+          type: integer
+          format: int64
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+
+    StorefrontUpdateFulfillmentRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [preparing, shipped, delivered]
+        trackingCarrier:
+          type: string
+        trackingNumber:
+          type: string
+
+    StorefrontDigitalDownloadData:
+      type: object
+      required: [orderId, assetKey, downloadUrl, method, headers, expiresAt]
+      properties:
+        orderId:
+          type: string
+        assetKey:
+          type: string
+        downloadUrl:
+          type: string
+        method:
+          type: string
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        expiresAt:
+          type: integer
+          format: int64

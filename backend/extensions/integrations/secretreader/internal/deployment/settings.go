@@ -16,6 +16,9 @@ func Load(ctx context.Context, s configport.Section) (Config, error) {
 	if err := ctx.Err(); err != nil {
 		return Config{}, err
 	}
+	if s == nil {
+		return Config{Resources: map[string]string{}}, nil
+	}
 	region, _ := s.Lookup("SECRET_LOCATION")
 	id, _ := s.Lookup("SECRET_ACCESS_ID")
 	secret, _ := s.Lookup("SECRET_ACCESS_KEY")

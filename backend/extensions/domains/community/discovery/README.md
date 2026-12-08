@@ -69,10 +69,10 @@ Authorization: Bearer <admin-session-token>
   2. **标签与分区亲和度**：结合用户历史互动标签与资料卡 `InterestTags` 兴趣偏好加权；
   3. **全站/分区热榜回填**：从 `3day` 榜（指定 `partition` 参数时切为对应 `partition` 榜）补充高热候选；
   4. **低粉新人冷启动保底**：固定按运行配置 `cold_start_share_percent` 比例注入粉丝数不超过 `cold_start_max_followers` 的新人作品（响应项标记 `"coldStart": true`）。
-- **曝光去重与同作者打散**：已登录用户每次拉取 `GET /api/v1/discovery/for-you` 后，服务端将本次下发条目写入曝光记录，在 `exposure_dedupe_hours` 小时窗口内不再重复下发，并按 `author_scatter_window` 槽位间距打散同一创作者的连续作品。分页通过不透明游标 `meta.page.nextCursor` 向后推进。
+- **曝光去重、同作者打散与原生推广插槽**：已登录用户每次拉取 `GET /api/v1/discovery/for-you` 后，服务端将本次下发自然条目写入曝光记录，在 `exposure_dedupe_hours` 小时窗口内不再重复下发，并按 `author_scatter_window` 槽位间距打散同一创作者的连续作品。分页通过不透明游标 `meta.page.nextCursor` 向后推进，游标偏移量仅计入自然推荐条目数量；当绑定可选能力 `promotions.feed-injector@1` 时，服务端在自然排序并生成游标之后请求推广槽位（携带 `surface="for_you"`、经 `commerce.entitlements@1` 判定的 `viewerIsVIP`、`youthOnly` 及完整屏蔽上下文），将推广卡片附带 `sponsored`（`isSponsored`、`badge`、`disclosureText`、`campaignId`、`creativeId`、`impressionToken`、`landingUrl`）字段插槽混排，不影响自然分页连续性。
 - **正向信号与实时负反馈联动**：
   - `POST /api/v1/discovery/signals` 支持 `impression`、`click`、`like`、`coin`、`favorite`、`complete` 六类正向行为；
-  - `POST /api/v1/discovery/feedback` 按 `action` 分支校验必填字段，并在落库后**立即驱逐该账号的 `discovery-recall` L1 缓存**，同时叠加 `blocking.content-policy@1` 屏蔽规则实时生效：
+  - `POST /api/v1/discovery/feedback` 按 `action` 分支校验必填字段，并在落库后**立即驱逐该账号的 `discovery-recall` L1 缓存**，同时叠加 `blocking.content-policy@1` 屏蔽规则（含作者、关键词/正则以及 `RuleSet.Tags` 标签 ID；绑定 `tags.resolve@1` 时自动展开同义合并与子标签 ID 并解析本地化标签名称）实时生效：
 
   | `action` 值 | 必填字段 | 长度 / 取值约束 | 对后续召回的影响 |
   |---|---|---|---|

@@ -1,0 +1,999 @@
+// Package driver implements the pluggable MongoDB adapter behind contracts/infra/datastore.
+package driver
+
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"math"
+	"net/url"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/storage"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"go.mongodb.org/mongo-driver/v2/mongo/readconcern"
+	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
+	"go.mongodb.org/mongo-driver/v2/mongo/writeconcern"
+	"go.mongodb.org/mongo-driver/v2/x/mongo/driver/connstring"
+)
+
+const (
+	driverID            = "mongodb"
+	defaultTimeout      = 8 * time.Second
+	defaultMaxPoolSize  = uint64(100)
+	defaultScanBatch    = 500
+	sequencesCollection = "_dokidoki_sequences"
+	maxSequenceRetries  = 4
+)
+
+// Plugin builds the passive datastore.DriverPlugin descriptor for assembly registration.
+func Plugin() datastore.DriverPlugin {
+	return datastore.DriverPlugin{
+		ID:      driverID,
+		Drivers: []string{"mongodb", "mongo"},
+		Open:    Open,
+		Probe:   Probe,
+	}
+}
+
+// Prober builds the passive storage.EndpointProber descriptor for assembly registration.
+func Prober() storage.EndpointProber {
+	return storage.EndpointProber{
+		ID:      driverID,
+		Drivers: []string{"mongodb", "mongo"},
+		Probe:   Probe,
+	}
+}
+
+// Backend wraps a live MongoDB client and database implementing datastore.Backend.
+type Backend struct {
+	endpointID string
+	database   string
+	client     *mongo.Client
+	db         *mongo.Database
+
+	closed    atomic.Bool
+	closeOnce sync.Once
+	closeErr  error
+}
+
+var _ datastore.Backend = (*Backend)(nil)
+
+type parsedEndpoint struct {
+	clientOpts *options.ClientOptions
+	database   string
+	timeout    time.Duration
+}
+
+func parseEndpoint(ep storage.Endpoint, requireDatabase bool) (parsedEndpoint, error) {
+	uri := strings.TrimSpace(ep.URI)
+	if uri == "" {
+		return parsedEndpoint{}, fmt.Errorf("%w: mongodb endpoint %q requires uri", datastore.ErrInvalidQuery, ep.ID)
+	}
+	if !strings.HasPrefix(uri, connstring.SchemeMongoDBSRV+"://") {
+		if _, err := connstring.ParseAndValidate(uri); err != nil {
+			return parsedEndpoint{}, fmt.Errorf("%w: invalid mongodb uri for endpoint %q: %v", datastore.ErrInvalidQuery, ep.ID, err)
+		}
+	}
+
+	dbName := strings.TrimSpace(ep.Database)
+	if dbName == "" {
+		dbName = extractURIDatabase(uri)
+	}
+	if requireDatabase && dbName == "" {
+		return parsedEndpoint{}, fmt.Errorf("%w: mongodb endpoint %q requires database", datastore.ErrInvalidQuery, ep.ID)
+	}
+
+	if (ep.Username == "") != (ep.Password == "") {
+		return parsedEndpoint{}, fmt.Errorf("%w: mongodb endpoint %q requires both username and password", datastore.ErrInvalidQuery, ep.ID)
+	}
+
+	timeout := defaultTimeout
+	if strings.TrimSpace(ep.Timeout) != "" {
+		d, err := time.ParseDuration(strings.TrimSpace(ep.Timeout))
+		if err != nil || d <= 0 {
+			return parsedEndpoint{}, fmt.Errorf("%w: invalid timeout %q for endpoint %q", datastore.ErrInvalidQuery, ep.Timeout, ep.ID)
+		}
+		timeout = d
+	}
+
+	maxPool := ep.MaxPoolSize
+	if maxPool == 0 {
+		maxPool = defaultMaxPoolSize
+	}
+	if maxPool > math.MaxUint32 {
+		return parsedEndpoint{}, fmt.Errorf("%w: maxPoolSize %d exceeds uint32 limit", datastore.ErrInvalidQuery, maxPool)
+	}
+
+	tlsCfg, err := buildTLSConfig(ep.TLSCA, ep.TLSCert, ep.TLSKey)
+	if err != nil {
+		return parsedEndpoint{}, fmt.Errorf("%w: endpoint %q TLS config: %v", datastore.ErrInvalidQuery, ep.ID, err)
+	}
+
+	opts := options.Client().
+		ApplyURI(uri).
+		SetMaxPoolSize(maxPool).
+		SetMinPoolSize(0).
+		SetMaxConnIdleTime(90 * time.Second).
+		SetConnectTimeout(timeout).
+		SetServerSelectionTimeout(timeout).
+		SetReadPreference(resolveReadPref(ep.Options))
+
+	if opts.MaxConnecting == nil || *opts.MaxConnecting == 0 {
+		opts.SetMaxConnecting(2)
+	}
+	appName := "DokiDoki"
+	if ep.Options != nil && strings.TrimSpace(ep.Options["appName"]) != "" {
+		appName = strings.TrimSpace(ep.Options["appName"])
+	}
+	opts.SetAppName(appName)
+
+	if ep.Username != "" {
+		authSource := "admin"
+		if ep.Options != nil && strings.TrimSpace(ep.Options["authSource"]) != "" {
+			authSource = strings.TrimSpace(ep.Options["authSource"])
+		}
+		opts.SetAuth(options.Credential{
+			AuthSource: authSource,
+			Username:   ep.Username,
+			Password:   ep.Password,
+		})
+	}
+	if tlsCfg != nil {
+		opts.SetTLSConfig(tlsCfg)
+	}
+
+	return parsedEndpoint{
+		clientOpts: opts,
+		database:   dbName,
+		timeout:    timeout,
+	}, nil
+}
+
+func extractURIDatabase(uri string) string {
+	u, err := url.Parse(uri)
+	if err != nil {
+		return ""
+	}
+	return strings.Trim(strings.TrimSpace(u.Path), "/")
+}
+
+func resolveReadPref(opts map[string]string) *readpref.ReadPref {
+	if opts == nil {
+		return readpref.Primary()
+	}
+	switch strings.ToLower(strings.TrimSpace(opts["readPreference"])) {
+	case "secondarypreferred", "secondary_preferred":
+		return readpref.SecondaryPreferred()
+	case "primarypreferred", "primary_preferred":
+		return readpref.PrimaryPreferred()
+	case "secondary":
+		return readpref.Secondary()
+	case "nearest":
+		return readpref.Nearest()
+	default:
+		return readpref.Primary()
+	}
+}
+
+func buildTLSConfig(ca, cert, key string) (*tls.Config, error) {
+	ca = strings.TrimSpace(ca)
+	cert = strings.TrimSpace(cert)
+	key = strings.TrimSpace(key)
+	if ca == "" && cert == "" && key == "" {
+		return nil, nil
+	}
+	if (cert == "") != (key == "") {
+		return nil, errors.New("both tlsCert and tlsKey must be provided together")
+	}
+
+	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
+	if ca != "" {
+		caPEM, err := decodePEMOrBase64(ca)
+		if err != nil {
+			return nil, fmt.Errorf("invalid tlsCa: %w", err)
+		}
+		roots := x509.NewCertPool()
+		if !roots.AppendCertsFromPEM(caPEM) {
+			return nil, errors.New("invalid tlsCa: no PEM certificates found")
+		}
+		cfg.RootCAs = roots
+	}
+	if cert != "" {
+		certPEM, err := decodePEMOrBase64(cert)
+		if err != nil {
+			return nil, fmt.Errorf("invalid tlsCert: %w", err)
+		}
+		keyPEM, err := decodePEMOrBase64(key)
+		if err != nil {
+			return nil, fmt.Errorf("invalid tlsKey: %w", err)
+		}
+		pair, err := tls.X509KeyPair(certPEM, keyPEM)
+		if err != nil {
+			return nil, fmt.Errorf("invalid client certificate/key pair: %w", err)
+		}
+		cfg.Certificates = []tls.Certificate{pair}
+	}
+	return cfg, nil
+}
+
+func decodePEMOrBase64(raw string) ([]byte, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil, errors.New("empty PEM value")
+	}
+	var data []byte
+	if strings.Contains(trimmed, "-----BEGIN ") {
+		data = []byte(trimmed)
+	} else {
+		decoded, err := base64.StdEncoding.DecodeString(trimmed)
+		if err != nil {
+			decoded, err = base64.RawStdEncoding.DecodeString(trimmed)
+			if err != nil {
+				return nil, fmt.Errorf("base64 decode failed: %w", err)
+			}
+		}
+		data = decoded
+	}
+	block, _ := pem.Decode(data)
+	if block == nil {
+		return nil, errors.New("payload does not contain a valid PEM block")
+	}
+	return data, nil
+}
+
+// Open connects to a MongoDB endpoint, verifies primary reachability, and returns a Backend.
+func Open(ctx context.Context, ep storage.Endpoint) (datastore.Backend, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	cfg, err := parseEndpoint(ep, true)
+	if err != nil {
+		return nil, err
+	}
+	client, err := mongo.Connect(cfg.clientOpts)
+	if err != nil {
+		return nil, fmt.Errorf("%w: connect mongodb endpoint %q: %w", datastore.ErrUnavailable, ep.ID, err)
+	}
+
+	pingCtx, cancel := context.WithTimeout(ctx, cfg.timeout)
+	pingErr := client.Ping(pingCtx, readpref.Primary())
+	cancel()
+	if pingErr != nil {
+		closeCtx, closeCancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		discErr := client.Disconnect(closeCtx)
+		closeCancel()
+		if errors.Is(pingErr, context.Canceled) || errors.Is(pingErr, context.DeadlineExceeded) {
+			return nil, errors.Join(pingErr, discErr)
+		}
+		return nil, errors.Join(fmt.Errorf("%w: ping mongodb endpoint %q: %w", datastore.ErrUnavailable, ep.ID, pingErr), discErr)
+	}
+
+	return &Backend{
+		endpointID: ep.ID,
+		database:   cfg.database,
+		client:     client,
+		db:         client.Database(cfg.database),
+	}, nil
+}
+
+// Probe performs an isolated live connectivity check against ep without retaining a pool.
+func Probe(ctx context.Context, ep storage.Endpoint) storage.ProbeResult {
+	start := time.Now()
+	driverName := strings.TrimSpace(ep.Driver)
+	if driverName == "" {
+		driverName = driverID
+	}
+	res := storage.ProbeResult{
+		StoreID: ep.ID,
+		Driver:  driverName,
+		Kind:    storage.KindDocument,
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	cfg, err := parseEndpoint(ep, false)
+	if err != nil {
+		res.Error = err.Error()
+		res.LatencyMs = time.Since(start).Milliseconds()
+		return res
+	}
+	client, err := mongo.Connect(cfg.clientOpts)
+	if err != nil {
+		res.Error = err.Error()
+		res.LatencyMs = time.Since(start).Milliseconds()
+		return res
+	}
+	defer func() {
+		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		defer cancel()
+		if discErr := client.Disconnect(closeCtx); discErr != nil && res.Error == "" {
+			res.Error = discErr.Error()
+		}
+	}()
+
+	probeCtx, cancel := context.WithTimeout(ctx, cfg.timeout)
+	defer cancel()
+	if err := client.Ping(probeCtx, readpref.Primary()); err != nil {
+		res.Error = err.Error()
+		res.LatencyMs = time.Since(start).Milliseconds()
+		return res
+	}
+
+	details := map[string]string{}
+	if cfg.database != "" {
+		details["database"] = cfg.database
+	}
+	var hello struct {
+		SetName           string `bson:"setName"`
+		IsWritablePrimary bool   `bson:"isWritablePrimary"`
+		MaxWireVersion    int32  `bson:"maxWireVersion"`
+	}
+	if err := client.Database("admin").RunCommand(probeCtx, bson.D{{Key: "hello", Value: 1}}).Decode(&hello); err == nil {
+		if hello.SetName != "" {
+			details["replicaSet"] = hello.SetName
+		}
+		details["writablePrimary"] = strconv.FormatBool(hello.IsWritablePrimary)
+		if hello.MaxWireVersion > 0 {
+			details["maxWireVersion"] = strconv.Itoa(int(hello.MaxWireVersion))
+		}
+	}
+
+	res.Reachable = true
+	res.LatencyMs = time.Since(start).Milliseconds()
+	if len(details) > 0 {
+		res.Details = details
+	}
+	return res
+}
+
+func (b *Backend) DriverName() string { return driverID }
+func (b *Backend) EndpointID() string { return b.endpointID }
+
+func (b *Backend) Collection(owner, name string) datastore.Collection {
+	return &mongoCollection{
+		backend: b,
+		owner:   owner,
+		name:    name,
+	}
+}
+
+func (b *Backend) Ping(ctx context.Context) error {
+	if b.closed.Load() {
+		return datastore.ErrUnavailable
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := b.client.Ping(ctx, readpref.Primary()); err != nil {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return err
+		}
+		return fmt.Errorf("%w: %w", datastore.ErrUnavailable, err)
+	}
+	return nil
+}
+
+func (b *Backend) Close(ctx context.Context) error {
+	b.closed.Store(true)
+	b.closeOnce.Do(func() {
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		closeCtx := ctx
+		var cancel context.CancelFunc
+		if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+			closeCtx, cancel = context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+		}
+		b.closeErr = b.client.Disconnect(closeCtx)
+	})
+	return b.closeErr
+}
+
+// resolveCtx enforces single-owner transaction isolation and detaches leaked MongoDB
+// sessions when transaction.DetachOwner has stripped ownership from ctx.
+func (b *Backend) resolveCtx(ctx context.Context, owner string) (context.Context, error) {
+	if b.closed.Load() {
+		return nil, datastore.ErrUnavailable
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	handle, hasHandle, err := transaction.HandleFrom(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	if hasHandle {
+		txCtx, ok := handle.(context.Context)
+		if !ok {
+			return nil, transaction.ErrCrossOwnerTransaction
+		}
+		sess := mongo.SessionFromContext(txCtx)
+		if sess == nil || sess.Client() != b.client {
+			return nil, transaction.ErrCrossOwnerTransaction
+		}
+		if mongo.SessionFromContext(ctx) == sess {
+			return ctx, nil
+		}
+		return mongo.NewSessionContext(ctx, sess), nil
+	}
+	// DetachOwner strips transaction ownership markers without clearing mongo-driver's
+	// internal session key; replace it with nil so detached calls run outside any tx.
+	if mongo.SessionFromContext(ctx) != nil {
+		return mongo.NewSessionContext(ctx, nil), nil
+	}
+	return ctx, nil
+}
+
+// WithinTx executes fn inside a snapshot/majority MongoDB session transaction isolated
+// strictly to owner.
+func (b *Backend) WithinTx(ctx context.Context, owner string, fn func(txCtx context.Context) error) error {
+	if b.closed.Load() {
+		return datastore.ErrUnavailable
+	}
+	if fn == nil {
+		return fmt.Errorf("%w: transaction callback is nil", datastore.ErrInvalidQuery)
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	handle, hasHandle, err := transaction.HandleFrom(ctx, owner)
+	if err != nil {
+		return err
+	}
+	if hasHandle {
+		txCtx, ok := handle.(context.Context)
+		if !ok {
+			return transaction.ErrCrossOwnerTransaction
+		}
+		sess := mongo.SessionFromContext(txCtx)
+		if sess == nil || sess.Client() != b.client {
+			return transaction.ErrCrossOwnerTransaction
+		}
+		if sess.TransactionRunning() {
+			if mongo.SessionFromContext(ctx) == sess {
+				return fn(ctx)
+			}
+			nested := mongo.NewSessionContext(ctx, sess)
+			return fn(transaction.WithHandle(nested, owner, nested))
+		}
+	}
+
+	if mongo.SessionFromContext(ctx) != nil {
+		ctx = mongo.NewSessionContext(ctx, nil)
+	}
+
+	txOpts := options.Transaction().
+		SetWriteConcern(writeconcern.Majority()).
+		SetReadConcern(readconcern.Snapshot()).
+		SetReadPreference(readpref.Primary())
+
+	runErr := b.client.UseSession(ctx, func(sc context.Context) error {
+		sess := mongo.SessionFromContext(sc)
+		_, err := sess.WithTransaction(sc, func(txCtx context.Context) (any, error) {
+			scopedCtx := transaction.WithHandle(txCtx, owner, txCtx)
+			return nil, fn(scopedCtx)
+		}, txOpts)
+		return err
+	})
+	return mapCommitErr(runErr)
+}
+
+type unconfirmedCommitError struct{ cause error }
+
+func (e unconfirmedCommitError) Error() string        { return transaction.ErrCommitUnconfirmed.Error() }
+func (e unconfirmedCommitError) Unwrap() error        { return e.cause }
+func (e unconfirmedCommitError) Is(target error) bool { return target == transaction.ErrCommitUnconfirmed }
+
+func mapCommitErr(err error) error {
+	if err == nil {
+		return nil
+	}
+	if hasUnknownCommitLabel(err) {
+		return unconfirmedCommitError{cause: err}
+	}
+	return mapMongoErr(err)
+}
+
+func hasUnknownCommitLabel(err error) bool {
+	for err != nil {
+		if labeled, ok := err.(mongo.ServerError); ok && labeled.HasErrorLabel("UnknownTransactionCommitResult") {
+			return true
+		}
+		if group, ok := err.(interface{ Unwrap() []error }); ok {
+			for _, cause := range group.Unwrap() {
+				if hasUnknownCommitLabel(cause) {
+					return true
+				}
+			}
+			return false
+		}
+		err = errors.Unwrap(err)
+	}
+	return false
+}
+
+func (b *Backend) EnsureCollection(ctx context.Context, spec datastore.CollectionSpec) error {
+	if b.closed.Load() {
+		return datastore.ErrUnavailable
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	name := strings.TrimSpace(spec.Name)
+	if name == "" {
+		return fmt.Errorf("%w: collection name is required", datastore.ErrInvalidQuery)
+	}
+
+	if err := b.db.CreateCollection(ctx, name); err != nil {
+		var cmdErr mongo.CommandError
+		if !errors.As(err, &cmdErr) || cmdErr.Code != 48 { // 48 = NamespaceExists
+			return mapMongoErr(err)
+		}
+	}
+
+	desired := make([]compiledIndex, 0, len(spec.Indexes)+1)
+	hasRetentionTTL := false
+	for _, idxSpec := range spec.Indexes {
+		ci, err := compileIndex(idxSpec, false)
+		if err != nil {
+			return err
+		}
+		if spec.RetentionAt != "" && len(ci.keys) == 1 && ci.keys[0].Key == spec.RetentionAt && ci.expireAfterSeconds != nil {
+			hasRetentionTTL = true
+		}
+		desired = append(desired, ci)
+	}
+	if spec.RetentionAt != "" && !hasRetentionTTL {
+		ttlSpec := datastore.IndexSpec{
+			Name: "ttl_" + strings.ReplaceAll(spec.RetentionAt, ".", "_"),
+			Keys: []datastore.IndexKey{datastore.AscKey(spec.RetentionAt)},
+		}
+		ci, err := compileIndex(ttlSpec, true)
+		if err != nil {
+			return err
+		}
+		desired = append(desired, ci)
+	}
+
+	if len(desired) == 0 {
+		return nil
+	}
+
+	coll := b.db.Collection(name)
+	existing, err := listRawIndexes(ctx, coll)
+	if err != nil {
+		return err
+	}
+
+	for _, want := range desired {
+		if matchesAnyExistingIndex(existing, want) {
+			continue
+		}
+		_, createErr := coll.Indexes().CreateOne(ctx, want.model)
+		if createErr == nil {
+			existing, err = listRawIndexes(ctx, coll)
+			if err != nil {
+				return err
+			}
+			continue
+		}
+		// Re-check equivalence on index conflict in case another instance created it concurrently.
+		var cmdErr mongo.CommandError
+		if errors.As(createErr, &cmdErr) && (cmdErr.Code == 85 || cmdErr.Code == 86) {
+			refreshed, listErr := listRawIndexes(ctx, coll)
+			if listErr == nil && matchesAnyExistingIndex(refreshed, want) {
+				existing = refreshed
+				continue
+			}
+		}
+		return mapMongoErr(createErr)
+	}
+	return nil
+}
+
+type rawIndexDoc struct {
+	Name               string `bson:"name"`
+	Key                bson.D `bson:"key"`
+	Unique             bool   `bson:"unique"`
+	Partial            bson.D `bson:"partialFilterExpression"`
+	ExpireAfterSeconds *int32 `bson:"expireAfterSeconds"`
+}
+
+func listRawIndexes(ctx context.Context, coll *mongo.Collection) ([]rawIndexDoc, error) {
+	cur, err := coll.Indexes().List(ctx)
+	if err != nil {
+		var cmdErr mongo.CommandError
+		if errors.As(err, &cmdErr) && cmdErr.Code == 26 { // 26 = NamespaceNotFound
+			return nil, nil
+		}
+		return nil, mapMongoErr(err)
+	}
+	var out []rawIndexDoc
+	allErr := cur.All(ctx, &out)
+	closeErr := cur.Close(ctx)
+	if allErr != nil {
+		return nil, errors.Join(mapMongoErr(allErr), closeErr)
+	}
+	if closeErr != nil {
+		return nil, mapMongoErr(closeErr)
+	}
+	return out, nil
+}
+
+func matchesAnyExistingIndex(existing []rawIndexDoc, want compiledIndex) bool {
+	for _, idx := range existing {
+		if indexEquivalent(idx, want) {
+			return true
+		}
+	}
+	return false
+}
+
+func indexEquivalent(existing rawIndexDoc, want compiledIndex) bool {
+	if existing.Unique != want.unique {
+		return false
+	}
+	if (existing.ExpireAfterSeconds == nil) != (want.expireAfterSeconds == nil) {
+		return false
+	}
+	if existing.ExpireAfterSeconds != nil && *existing.ExpireAfterSeconds != *want.expireAfterSeconds {
+		return false
+	}
+	if len(existing.Key) != len(want.keys) {
+		return false
+	}
+	for i := range existing.Key {
+		if existing.Key[i].Key != want.keys[i].Key {
+			return false
+		}
+		if normalizeIndexDir(existing.Key[i].Value) != normalizeIndexDir(want.keys[i].Value) {
+			return false
+		}
+	}
+	if len(existing.Partial) == 0 && len(want.partial) == 0 {
+		return true
+	}
+	return reflect.DeepEqual(normalizePartialDoc(BSONToDoc(existing.Partial)), normalizePartialDoc(BSONToDoc(want.partial)))
+}
+
+func normalizePartialDoc(doc datastore.Document) map[string]any {
+	out := make(map[string]any, len(doc))
+	for k, v := range doc {
+		out[k] = normalizePartialVal(v)
+	}
+	return out
+}
+
+func normalizePartialVal(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		if len(x) == 1 {
+			if eqVal, ok := x["$eq"]; ok {
+				return normalizePartialVal(eqVal)
+			}
+		}
+		out := make(map[string]any, len(x))
+		for k, val := range x {
+			out[k] = normalizePartialVal(val)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, val := range x {
+			out[i] = normalizePartialVal(val)
+		}
+		return out
+	default:
+		return v
+	}
+}
+
+func normalizeIndexDir(v any) int {
+	switch x := v.(type) {
+	case int:
+		return x
+	case int32:
+		return int(x)
+	case int64:
+		return int(x)
+	case float64:
+		return int(x)
+	default:
+		return 0
+	}
+}
+
+func (b *Backend) NextSequence(ctx context.Context, owner, key string, step int64) (int64, error) {
+	if strings.TrimSpace(key) == "" {
+		return 0, fmt.Errorf("%w: sequence key is required", datastore.ErrInvalidQuery)
+	}
+	if step < 0 {
+		return 0, fmt.Errorf("%w: sequence step must be non-negative, got %d", datastore.ErrInvalidQuery, step)
+	}
+	if step == 0 {
+		step = 1
+	}
+	resolved, err := b.resolveCtx(ctx, owner)
+	if err != nil {
+		return 0, err
+	}
+	return b.updateSequence(resolved, key, bson.D{{Key: "$inc", Value: bson.D{{Key: "value", Value: step}}}})
+}
+
+func (b *Backend) EnsureSequenceAtLeast(ctx context.Context, owner, key string, floor int64) (int64, error) {
+	if strings.TrimSpace(key) == "" {
+		return 0, fmt.Errorf("%w: sequence key is required", datastore.ErrInvalidQuery)
+	}
+	resolved, err := b.resolveCtx(ctx, owner)
+	if err != nil {
+		return 0, err
+	}
+	if floor <= 0 {
+		coll := b.db.Collection(sequencesCollection, options.Collection().SetReadPreference(readpref.Primary()))
+		var result struct {
+			Value int64 `bson:"value"`
+		}
+		err := coll.FindOne(resolved, bson.D{{Key: "_id", Value: key}}).Decode(&result)
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return 0, nil
+		}
+		if err != nil {
+			return 0, mapMongoErr(err)
+		}
+		return result.Value, nil
+	}
+	return b.updateSequence(resolved, key, bson.D{{Key: "$max", Value: bson.D{{Key: "value", Value: floor}}}})
+}
+
+func (b *Backend) updateSequence(ctx context.Context, key string, update bson.D) (int64, error) {
+	coll := b.db.Collection(sequencesCollection, options.Collection().SetReadPreference(readpref.Primary()))
+	filter := bson.D{{Key: "_id", Value: key}}
+	opts := options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After)
+
+	var lastErr error
+	for attempt := 0; attempt < maxSequenceRetries; attempt++ {
+		var result struct {
+			Value int64 `bson:"value"`
+		}
+		err := coll.FindOneAndUpdate(ctx, filter, update, opts).Decode(&result)
+		if err == nil {
+			return result.Value, nil
+		}
+		if mongo.IsDuplicateKeyError(err) && mongo.SessionFromContext(ctx) == nil {
+			lastErr = err
+			continue
+		}
+		return 0, mapMongoErr(err)
+	}
+	return 0, fmt.Errorf("%w: %w", datastore.ErrSequenceRace, lastErr)
+}
+
+func (b *Backend) Inspect(ctx context.Context, name string) (datastore.CollectionStats, error) {
+	if b.closed.Load() {
+		return datastore.CollectionStats{}, datastore.ErrUnavailable
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return datastore.CollectionStats{}, err
+	}
+	if strings.TrimSpace(name) == "" {
+		return datastore.CollectionStats{}, fmt.Errorf("%w: collection name is required", datastore.ErrInvalidQuery)
+	}
+
+	coll := b.db.Collection(name)
+	count, err := coll.CountDocuments(ctx, bson.D{})
+	if err != nil {
+		return datastore.CollectionStats{}, mapMongoErr(err)
+	}
+	rawIndexes, err := listRawIndexes(ctx, coll)
+	if err != nil {
+		return datastore.CollectionStats{}, err
+	}
+	infos := make([]datastore.IndexInfo, 0, len(rawIndexes))
+	for _, idx := range rawIndexes {
+		keys := make([]string, 0, len(idx.Key))
+		for _, k := range idx.Key {
+			keys = append(keys, fmt.Sprintf("%s:%d", k.Key, normalizeIndexDir(k.Value)))
+		}
+		infos = append(infos, datastore.IndexInfo{
+			Name:   idx.Name,
+			Unique: idx.Unique,
+			Keys:   keys,
+		})
+	}
+	return datastore.CollectionStats{
+		Name:    name,
+		Count:   count,
+		Indexes: infos,
+	}, nil
+}
+
+func (b *Backend) ListCollections(ctx context.Context) ([]string, error) {
+	if b.closed.Load() {
+		return nil, datastore.ErrUnavailable
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	names, err := b.db.ListCollectionNames(ctx, bson.D{})
+	if err != nil {
+		return nil, mapMongoErr(err)
+	}
+	out := make([]string, 0, len(names))
+	for _, name := range names {
+		if strings.HasPrefix(name, "system.") || name == sequencesCollection {
+			continue
+		}
+		out = append(out, name)
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+func (b *Backend) ScanCollection(ctx context.Context, name string, batchSize int, fn func(batch []datastore.RawDoc) error) error {
+	if b.closed.Load() {
+		return datastore.ErrUnavailable
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if strings.TrimSpace(name) == "" {
+		return fmt.Errorf("%w: collection name is required", datastore.ErrInvalidQuery)
+	}
+	if fn == nil {
+		return fmt.Errorf("%w: scan callback is nil", datastore.ErrInvalidQuery)
+	}
+	if batchSize <= 0 {
+		batchSize = defaultScanBatch
+	}
+
+	coll := b.db.Collection(name, options.Collection().SetReadPreference(readpref.Primary()))
+	findOpts := options.Find().
+		SetSort(bson.D{{Key: "_id", Value: 1}}).
+		SetBatchSize(int32(batchSize))
+
+	cur, err := coll.Find(ctx, bson.D{}, findOpts)
+	if err != nil {
+		return mapMongoErr(err)
+	}
+
+	batch := make([]datastore.RawDoc, 0, batchSize)
+	var scanErr error
+	for cur.Next(ctx) {
+		var raw bson.D
+		if err := cur.Decode(&raw); err != nil {
+			scanErr = mapMongoErr(err)
+			break
+		}
+		doc := BSONToDoc(raw)
+		idStr := extractRawID(doc)
+		var expiresAt *time.Time
+		if ts, ok := doc["expiresAt"].(time.Time); ok && !ts.IsZero() {
+			t := ts.UTC()
+			expiresAt = &t
+		}
+		batch = append(batch, datastore.RawDoc{
+			ID:        idStr,
+			Doc:       doc,
+			ExpiresAt: expiresAt,
+		})
+		if len(batch) >= batchSize {
+			if err := fn(batch); err != nil {
+				scanErr = err
+				break
+			}
+			batch = make([]datastore.RawDoc, 0, batchSize)
+		}
+	}
+	if scanErr == nil {
+		if err := cur.Err(); err != nil {
+			scanErr = mapMongoErr(err)
+		} else if len(batch) > 0 {
+			scanErr = fn(batch)
+		}
+	}
+	closeErr := cur.Close(ctx)
+	return errors.Join(scanErr, closeErr)
+}
+
+func extractRawID(doc datastore.Document) string {
+	raw, ok := doc["_id"]
+	if !ok || raw == nil {
+		return ""
+	}
+	if s, ok := raw.(string); ok {
+		return s
+	}
+	return fmt.Sprint(raw)
+}
+
+func (b *Backend) UpsertRawBatch(ctx context.Context, name string, batch []datastore.RawDoc) error {
+	if b.closed.Load() {
+		return datastore.ErrUnavailable
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if strings.TrimSpace(name) == "" {
+		return fmt.Errorf("%w: collection name is required", datastore.ErrInvalidQuery)
+	}
+	if len(batch) == 0 {
+		return nil
+	}
+
+	models := make([]mongo.WriteModel, 0, len(batch))
+	for _, item := range batch {
+		doc := datastore.CloneDoc(item.Doc)
+		if doc == nil {
+			doc = datastore.Document{}
+		}
+		if item.ID != "" {
+			doc["_id"] = item.ID
+		} else {
+			datastore.EnsureDocID(doc, "_id")
+		}
+		if item.ExpiresAt != nil && !item.ExpiresAt.IsZero() {
+			if _, exists := doc["expiresAt"]; !exists {
+				doc["expiresAt"] = item.ExpiresAt.UTC()
+			}
+		}
+		bsonDoc, err := DocToBSON(doc)
+		if err != nil {
+			return err
+		}
+		idVal, err := GoValToBSON(doc["_id"])
+		if err != nil {
+			return err
+		}
+		models = append(models, mongo.NewReplaceOneModel().
+			SetFilter(bson.D{{Key: "_id", Value: idVal}}).
+			SetReplacement(bsonDoc).
+			SetUpsert(true))
+	}
+
+	_, err := b.db.Collection(name).BulkWrite(ctx, models, options.BulkWrite().SetOrdered(true))
+	return mapMongoErr(err)
+}

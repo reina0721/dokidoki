@@ -2,7 +2,9 @@ package store_test
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -11,8 +13,10 @@ import (
 	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	storageport "github.com/reina0721/dokidoki/backend/contracts/infra/storage"
+	ctrlcrypto "github.com/reina0721/dokidoki/backend/extensions/system/controlconfig/internal/crypto"
 	"github.com/reina0721/dokidoki/backend/extensions/system/controlconfig/internal/schemas"
 	"github.com/reina0721/dokidoki/backend/extensions/system/controlconfig/internal/store"
+	"github.com/reina0721/dokidoki/backend/kernel/host"
 	_ "modernc.org/sqlite"
 )
 
@@ -187,5 +191,233 @@ func TestSQLiteControlStoreEncryptionLocalLockCASAndStatelessReplicaSync(t *test
 	res, err := podB.Evaluate(t.Context(), "video.hdr", runtimecfg.FlagSubject{UID: 42})
 	if err != nil || res.Enabled || !res.KillSwitched {
 		t.Fatalf("expected kill-switched result on Pod B, got %+v err=%v", res, err)
+	}
+}
+
+func newTopologySchemas(t *testing.T) *schemas.Collection {
+	t.Helper()
+	col := schemas.NewCollection()
+	if err := col.AddSchema(runtimecfg.SchemaSpec{
+		Namespace: "system.topology",
+		Owner:     "system.storage",
+		Fields: []runtimecfg.FieldSpec{
+			{Key: "stores_json", Type: runtimecfg.TypeString, Default: "{}", Sensitive: true, HotReload: true, ReloadMode: runtimecfg.ReloadHot},
+			{Key: "bindings_json", Type: runtimecfg.TypeString, Default: "{}", HotReload: true, ReloadMode: runtimecfg.ReloadHot},
+			{Key: "cluster_mode", Type: runtimecfg.TypeString, Default: "single_node", LockedLocal: true, ReloadMode: runtimecfg.ReloadBootstrapOnly},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return col
+}
+
+func TestParseSettingsDefaultsAndDataDir(t *testing.T) {
+	defaults, err := store.ParseSettings(t.Context(), configport.Values{})
+	if err != nil {
+		t.Fatalf("ParseSettings empty: %v", err)
+	}
+	if defaults.DataDir != store.DefaultDataDir || defaults.MasterKey != "" || defaults.SyncInterval != store.DefaultSyncInterval {
+		t.Fatalf("unexpected default settings: %+v", defaults)
+	}
+
+	custom, err := store.ParseSettings(t.Context(), configport.Values{
+		"DATA_DIR":             "/var/lib/dokidoki",
+		"CONFIG_MASTER_KEY":    "cluster-key",
+		"CONFIG_MASTER_KEY_ID": "k2",
+		"CONFIG_SYNC_INTERVAL": "2s",
+	})
+	if err != nil {
+		t.Fatalf("ParseSettings custom: %v", err)
+	}
+	if custom.DataDir != "/var/lib/dokidoki" || custom.MasterKey != "cluster-key" || custom.MasterKeyID != "k2" {
+		t.Fatalf("unexpected custom settings: %+v", custom)
+	}
+}
+
+func TestSingleNodeZeroConfigAutoMasterKeyEncryptsTopologyAndSurvivesRestart(t *testing.T) {
+	dataDir := t.TempDir()
+	dbPath := filepath.Join(dataDir, "control.db")
+	ep := storageport.Endpoint{
+		ID:       "control_local",
+		Driver:   "sqlite",
+		Kind:     storageport.KindRelational,
+		Locality: storageport.LocalityEmbeddedLocal,
+		Path:     dbPath,
+	}
+
+	settings, err := store.ParseSettings(t.Context(), configport.Values{
+		"DATA_DIR": dataDir,
+	})
+	if err != nil {
+		t.Fatalf("ParseSettings: %v", err)
+	}
+
+	svc1, err := store.NewService(store.Options{
+		ClusterMode: storageport.ClusterSingleNode,
+		Endpoint:    ep,
+		Schemas:     newTopologySchemas(t),
+		LocalPolicy: configport.NewLocalKeyPolicy(nil),
+		Settings:    settings,
+	})
+	if err != nil {
+		t.Fatalf("NewService svc1: %v", err)
+	}
+
+	// Verify NewService did not touch disk during registration; master.key is generated on Init.
+	keyPath := filepath.Join(dataDir, "master.key")
+	if _, err := os.Stat(keyPath); !os.IsNotExist(err) {
+		t.Fatalf("expected master.key not to exist before Unit.Init, stat err=%v", err)
+	}
+
+	app1, err := host.New(host.Plan{
+		Units: []host.Unit{svc1.Unit("system.controlconfig.store")},
+	}, host.Options{})
+	if err != nil {
+		t.Fatalf("host.New app1: %v", err)
+	}
+	if err := app1.Start(t.Context()); err != nil {
+		t.Fatalf("app1.Start: %v", err)
+	}
+
+	info, err := os.Stat(keyPath)
+	if err != nil {
+		t.Fatalf("expected auto-generated master.key: %v", err)
+	}
+	if perm := info.Mode().Perm(); perm != 0o600 {
+		t.Fatalf("expected master.key perm 0600, got %04o", perm)
+	}
+
+	rawSnap := svc1.SubscribeNamespace("system.topology")
+	var receivedRaw atomic.Value
+	unsub := rawSnap.WatchRaw(func(raw []byte, version int64) {
+		receivedRaw.Store(string(raw))
+	})
+	defer unsub()
+
+	storesPlain := `{"pg_main":{"id":"pg_main","driver":"postgresql","password":"ultra-secret-password"}}`
+	bindingsPlain := `{"config":"control_local","default":"pg_main"}`
+	v0 := int64(0)
+	putRec, err := svc1.PutNamespace(t.Context(), "system.topology", map[string]any{
+		"stores_json":   storesPlain,
+		"bindings_json": bindingsPlain,
+	}, runtimecfg.PutNamespaceOptions{ExpectedVersion: &v0, ActorAccountID: "admin-1"})
+	if err != nil {
+		t.Fatalf("PutNamespace system.topology: %v", err)
+	}
+	if putRec.Values["stores_json"] != schemas.RedactedSentinel {
+		t.Fatalf("expected PutNamespace response to redact stores_json, got %+v", putRec.Values)
+	}
+	if strings.Contains(string(putRec.RawJSON), "ultra-secret-password") || strings.Contains(string(putRec.RawJSON), "enc:v1:") {
+		t.Fatalf("expected redacted RawJSON on PutNamespace admin DTO, got %s", string(putRec.RawJSON))
+	}
+
+	// Admin GetNamespace must redact stores_json.
+	adminRec, found, err := svc1.GetNamespace(t.Context(), "system.topology")
+	if err != nil || !found {
+		t.Fatalf("GetNamespace failed: found=%v err=%v", found, err)
+	}
+	if adminRec.Values["stores_json"] != schemas.RedactedSentinel {
+		t.Fatalf("expected admin GetNamespace to redact stores_json, got %+v", adminRec.Values)
+	}
+	if strings.Contains(string(adminRec.RawJSON), "ultra-secret-password") || strings.Contains(string(adminRec.RawJSON), "enc:v1:") {
+		t.Fatalf("expected admin GetNamespace RawJSON to stay redacted, got %s", string(adminRec.RawJSON))
+	}
+
+	// Subscriber receives decrypted plaintext stores_json.
+	subText, _ := receivedRaw.Load().(string)
+	var subDoc map[string]string
+	if err := json.Unmarshal([]byte(subText), &subDoc); err != nil {
+		t.Fatalf("unmarshal subscriber payload %q: %v", subText, err)
+	}
+	if subDoc["stores_json"] != storesPlain || subDoc["bindings_json"] != bindingsPlain {
+		t.Fatalf("unexpected subscriber decrypted payload: %+v", subDoc)
+	}
+
+	// GetRaw returns decrypted plaintext stores_json.
+	rawBytes, ver, ok, err := svc1.GetRaw(t.Context(), "system.topology")
+	if err != nil || !ok || ver != 1 {
+		t.Fatalf("GetRaw failed: ok=%v ver=%d err=%v", ok, ver, err)
+	}
+	var rawDoc map[string]string
+	if err := json.Unmarshal(rawBytes, &rawDoc); err != nil {
+		t.Fatalf("unmarshal GetRaw: %v", err)
+	}
+	if rawDoc["stores_json"] != storesPlain {
+		t.Fatalf("expected decrypted stores_json from GetRaw, got %q", rawDoc["stores_json"])
+	}
+
+	// Disk row must be encrypted with enc:v1: and never contain plaintext password.
+	rawDB, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rawDB.Close()
+	var persisted string
+	if err := rawDB.QueryRow(`SELECT raw_json FROM control_config_namespaces WHERE namespace = 'system.topology'`).Scan(&persisted); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(persisted, "ultra-secret-password") || !strings.Contains(persisted, "enc:v1:") {
+		t.Fatalf("expected encrypted stores_json on disk, got %s", persisted)
+	}
+
+	if err := app1.Stop(t.Context()); err != nil {
+		t.Fatalf("app1.Stop: %v", err)
+	}
+
+	// Simulate process restart with empty CONFIG_MASTER_KEY; svc2 must reload master.key and decrypt.
+	svc2, err := store.NewService(store.Options{
+		ClusterMode: storageport.ClusterSingleNode,
+		Endpoint:    ep,
+		Schemas:     newTopologySchemas(t),
+		LocalPolicy: configport.NewLocalKeyPolicy(nil),
+		Settings:    settings,
+	})
+	if err != nil {
+		t.Fatalf("NewService svc2: %v", err)
+	}
+	app2, err := host.New(host.Plan{
+		Units: []host.Unit{svc2.Unit("system.controlconfig.store")},
+	}, host.Options{})
+	if err != nil {
+		t.Fatalf("host.New app2: %v", err)
+	}
+	if err := app2.Start(t.Context()); err != nil {
+		t.Fatalf("app2.Start: %v", err)
+	}
+	defer func() { _ = app2.Stop(t.Context()) }()
+
+	reloadedBytes, reloadedVer, reloadedFound, err := svc2.GetRaw(t.Context(), "system.topology")
+	if err != nil || !reloadedFound || reloadedVer != 1 {
+		t.Fatalf("svc2 GetRaw after restart failed: found=%v ver=%d err=%v", reloadedFound, reloadedVer, err)
+	}
+	var reloadedDoc map[string]string
+	if err := json.Unmarshal(reloadedBytes, &reloadedDoc); err != nil {
+		t.Fatal(err)
+	}
+	if reloadedDoc["stores_json"] != storesPlain {
+		t.Fatalf("expected decrypted stores_json after restart, got %q", reloadedDoc["stores_json"])
+	}
+}
+
+func TestStatelessClusterModeFailsClosedWithoutMasterKey(t *testing.T) {
+	dataDir := t.TempDir()
+	ep := storageport.Endpoint{
+		ID:       "ctrl_pg",
+		Driver:   "postgresql",
+		Kind:     storageport.KindRelational,
+		Locality: storageport.LocalityNetworkShared,
+		URI:      "postgresql://u:p@pg:5432/ctrl",
+	}
+	_, err := store.NewService(store.Options{
+		ClusterMode: storageport.ClusterStatelessHA,
+		Endpoint:    ep,
+		Schemas:     newTopologySchemas(t),
+		Settings:    store.Settings{DataDir: dataDir, MasterKey: ""},
+	})
+	if !errors.Is(err, ctrlcrypto.ErrMissingMasterKey) {
+		t.Fatalf("expected ErrMissingMasterKey in stateless_ha mode, got %v", err)
+	}
+	if _, statErr := os.Stat(filepath.Join(dataDir, "master.key")); !os.IsNotExist(statErr) {
+		t.Fatalf("stateless_ha mode must never auto-generate local master.key, statErr=%v", statErr)
 	}
 }

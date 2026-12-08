@@ -1,6 +1,7 @@
 package issue
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,7 +30,9 @@ func validPurpose(purpose string) bool {
 		"circle-icon", "circle-banner", "circle-image", "topic-cover", "banner-image", "watermark-image",
 		"moment-image", "moment-live-video", "article-cover", "article-image",
 		"comment-image", "collection-cover", "subtitle-file", "video-stream",
-		"data-export", "studio-report", "appeal-evidence", "copyright-evidence":
+		"data-export", "studio-report", "appeal-evidence", "copyright-evidence",
+		"illustration-image", "manga-page", "photo-original", "qa-image", "wiki-image", "poll-image",
+		"form-attachment", "form-export", "commerce-cover", "commerce-asset", "merch-image", "promo-creative":
 		return true
 	default:
 		return false
@@ -39,7 +43,18 @@ func isImagePurpose(purpose string) bool {
 	switch purpose {
 	case "avatar", "profile-banner", "video-cover", "group-cover", "favorite-cover",
 		"circle-icon", "circle-banner", "circle-image", "topic-cover", "banner-image", "watermark-image",
-		"moment-image", "article-cover", "article-image", "comment-image", "collection-cover":
+		"moment-image", "article-cover", "article-image", "comment-image", "collection-cover",
+		"illustration-image", "manga-page", "photo-original", "qa-image", "wiki-image", "poll-image",
+		"commerce-cover", "merch-image", "promo-creative":
+		return true
+	default:
+		return false
+	}
+}
+
+func isRichImagePurpose(purpose string) bool {
+	switch purpose {
+	case "illustration-image", "manga-page", "photo-original":
 		return true
 	default:
 		return false
@@ -52,6 +67,7 @@ type PurposeUploads struct {
 	Objects      objectstore.Store
 	ImageAdapter api.ImageAdapter
 	Journal      api.Journal
+	Enqueuer     jobs.Enqueuer
 }
 
 func (p PurposeUploads) SignDirectUpload(ctx context.Context, owner, purpose, contentType string, maxBytes int64) (api.DirectUploadGrant, error) {
@@ -122,6 +138,44 @@ func (p PurposeUploads) SignDirectUpload(ctx context.Context, owner, purpose, co
 		return api.DirectUploadGrant{}, signErr
 	}
 	return grant, nil
+}
+
+// EnqueueImageProcess submits an explicit image-processing job for an uploaded image asset.
+func (p PurposeUploads) EnqueueImageProcess(ctx context.Context, in api.ImageProcessEnqueueInput) (string, error) {
+	if strings.TrimSpace(in.AssetKey) == "" {
+		return "", errors.New("assetKey is required")
+	}
+	if strings.TrimSpace(in.Owner) == "" {
+		return "", errors.New("owner is required")
+	}
+	if !isImagePurpose(in.Purpose) {
+		return "", fmt.Errorf("purpose %q is not an image purpose", in.Purpose)
+	}
+	if p.Enqueuer == nil {
+		return "", jobs.ErrUnavailable
+	}
+	payload, err := json.Marshal(ImageProcessPayload{
+		AssetKey:          in.AssetKey,
+		Owner:             in.Owner,
+		Purpose:           in.Purpose,
+		ExtractEXIF:       in.ExtractEXIF,
+		StripGPS:          in.StripGPS,
+		ExtractPalette:    in.ExtractPalette,
+		PaletteMaxColors:  in.PaletteMaxColors,
+		ScrubOriginalEXIF: in.ScrubOriginalEXIF,
+		WatermarkEnabled:  in.WatermarkEnabled,
+		WatermarkText:     in.WatermarkText,
+		WatermarkOpacity:  in.WatermarkOpacity,
+	})
+	if err != nil {
+		return "", fmt.Errorf("encode image process payload: %w", err)
+	}
+	return p.Enqueuer.Enqueue(ctx, jobs.Request{
+		Queue:     jobs.QueueMedia,
+		Kind:      JobKindProcessImage,
+		DedupeKey: "imgproc:" + in.AssetKey,
+		Payload:   payload,
+	})
 }
 
 type MultipartService struct {
@@ -220,10 +274,18 @@ func (m MultipartService) PresignPart(ctx context.Context, owner, uploadID strin
 	}, nil
 }
 
-type imageJobPayload struct {
-	AssetKey string `json:"assetKey"`
-	Owner    string `json:"owner"`
-	Purpose  string `json:"purpose"`
+type ImageProcessPayload struct {
+	AssetKey          string  `json:"assetKey"`
+	Owner             string  `json:"owner"`
+	Purpose           string  `json:"purpose"`
+	ExtractEXIF       bool    `json:"extractExif,omitempty"`
+	StripGPS          bool    `json:"stripGps,omitempty"`
+	ExtractPalette    bool    `json:"extractPalette,omitempty"`
+	PaletteMaxColors  int     `json:"paletteMaxColors,omitempty"`
+	ScrubOriginalEXIF bool    `json:"scrubOriginalExif,omitempty"`
+	WatermarkEnabled  bool    `json:"watermarkEnabled,omitempty"`
+	WatermarkText     string  `json:"watermarkText,omitempty"`
+	WatermarkOpacity  float64 `json:"watermarkOpacity,omitempty"`
 }
 
 func (m MultipartService) CompleteMultipart(ctx context.Context, owner, uploadID string, parts []api.CompletedPartInput) (api.CompletedUpload, error) {
@@ -252,7 +314,7 @@ func (m MultipartService) CompleteMultipart(ctx context.Context, owner, uploadID
 		return api.CompletedUpload{}, err
 	}
 	if isImagePurpose(sess.Purpose) && m.Enqueuer != nil {
-		payload, _ := json.Marshal(imageJobPayload{AssetKey: sess.ObjectKey, Owner: sess.Owner, Purpose: sess.Purpose})
+		payload, _ := json.Marshal(ImageProcessPayload{AssetKey: sess.ObjectKey, Owner: sess.Owner, Purpose: sess.Purpose})
 		// Best-effort async derivative generation; raw asset remains usable immediately.
 		_, _ = m.Enqueuer.Enqueue(ctx, jobs.Request{
 			Queue:     jobs.QueueMedia,
@@ -290,7 +352,70 @@ func (m MultipartService) AbortMultipart(ctx context.Context, owner, uploadID st
 	return err
 }
 
-// ImageProcessHandler handles async image derivative generation (EXIF orientation, BlurHash, AVIF/WebP).
+func applyImageProcessDefaults(p *ImageProcessPayload, rawFields map[string]json.RawMessage) {
+	if !isRichImagePurpose(p.Purpose) {
+		return
+	}
+	hasField := func(name string) bool {
+		for k, v := range rawFields {
+			if strings.EqualFold(k, name) && !bytes.Equal(bytes.TrimSpace(v), []byte("null")) {
+				return true
+			}
+		}
+		return false
+	}
+	if !p.ExtractEXIF && !hasField("extractExif") {
+		p.ExtractEXIF = true
+	}
+	if !p.StripGPS && !hasField("stripGps") {
+		p.StripGPS = true
+	}
+	if !p.ExtractPalette && !hasField("extractPalette") {
+		p.ExtractPalette = true
+	}
+	if p.PaletteMaxColors == 0 && !hasField("paletteMaxColors") {
+		p.PaletteMaxColors = 5
+	}
+}
+
+func imageContentType(ext string) string {
+	switch strings.ToLower(ext) {
+	case ".jpg", ".jpeg":
+		return "image/jpeg"
+	case ".png":
+		return "image/png"
+	case ".webp":
+		return "image/webp"
+	case ".avif":
+		return "image/avif"
+	case ".gif":
+		return "image/gif"
+	default:
+		return "application/octet-stream"
+	}
+}
+
+func toAPIEXIF(in *mediaproc.EXIFMetadata) *api.AssetEXIF {
+	if in == nil {
+		return nil
+	}
+	return &api.AssetEXIF{
+		Make:         in.Make,
+		Model:        in.Model,
+		LensModel:    in.LensModel,
+		FocalLength:  in.FocalLength,
+		Aperture:     in.Aperture,
+		ExposureTime: in.ExposureTime,
+		ISO:          in.ISO,
+		TakenAt:      in.TakenAt,
+		Orientation:  in.Orientation,
+		ColorSpace:   in.ColorSpace,
+		HasGPS:       in.HasGPS,
+		GPSScrubbed:  in.GPSScrubbed,
+	}
+}
+
+// ImageProcessHandler handles async image derivative generation (EXIF, palette, scrubbing, BlurHash, AVIF/WebP).
 func ImageProcessHandler(st api.MetadataStore, objects objectstore.Store, proc mediaproc.Processor, clk clock.Source) jobs.HandlerSpec {
 	return jobs.HandlerSpec{
 		ID:    "assets.process-image",
@@ -301,10 +426,22 @@ func ImageProcessHandler(st api.MetadataStore, objects objectstore.Store, proc m
 			if objects == nil || proc == nil {
 				return mediaproc.ErrUnavailable
 			}
-			var p imageJobPayload
+			if st == nil {
+				return errors.New("asset metadata store unavailable")
+			}
+			var p ImageProcessPayload
 			if err := json.Unmarshal(job.Payload, &p); err != nil {
 				return fmt.Errorf("decode image job payload: %w", err)
 			}
+			var rawFields map[string]json.RawMessage
+			if err := json.Unmarshal(job.Payload, &rawFields); err != nil {
+				return fmt.Errorf("decode image job payload fields: %w", err)
+			}
+			if strings.TrimSpace(p.AssetKey) == "" {
+				return errors.New("image job payload missing assetKey")
+			}
+			applyImageProcessDefaults(&p, rawFields)
+
 			workDir, err := os.MkdirTemp("", "dokidoki-imgproc-*")
 			if err != nil {
 				return err
@@ -341,6 +478,16 @@ func ImageProcessHandler(st api.MetadataStore, objects objectstore.Store, proc m
 					{Preset: "medium", MaxWidth: 1280, MaxHeight: 1280, Format: "webp", Quality: 82},
 					{Preset: "large", MaxWidth: 2048, MaxHeight: 2048, Format: "avif", Quality: 75},
 				},
+				Watermark: mediaproc.WatermarkSpec{
+					Enabled: p.WatermarkEnabled,
+					Text:    p.WatermarkText,
+					Opacity: p.WatermarkOpacity,
+				},
+				ExtractEXIF:       p.ExtractEXIF,
+				StripGPS:          p.StripGPS,
+				ExtractPalette:    p.ExtractPalette,
+				PaletteMaxColors:  p.PaletteMaxColors,
+				ScrubOriginalEXIF: p.ScrubOriginalEXIF,
 			})
 			if err != nil {
 				return err
@@ -373,16 +520,48 @@ func ImageProcessHandler(st api.MetadataStore, objects objectstore.Store, proc m
 					Bytes:  v.Bytes,
 				})
 			}
-			return st.UpsertMetadata(ctx, api.AssetMetadata{
-				AssetKey:  p.AssetKey,
-				Owner:     p.Owner,
-				Purpose:   p.Purpose,
-				Width:     res.Width,
-				Height:    res.Height,
-				BlurHash:  res.BlurHash,
-				Status:    "ready",
-				Variants:  variants,
-				UpdatedAt: clock.Now(clk).UnixMilli(),
+
+			var scrubbedKey string
+			exifScrubbed := res.EXIFScrubbed
+			if res.ScrubbedOriginalPath != "" {
+				sf, err := os.Open(res.ScrubbedOriginalPath)
+				if err != nil {
+					return err
+				}
+				fi, statErr := sf.Stat()
+				if statErr != nil {
+					return errors.Join(statErr, sf.Close())
+				}
+				ext := filepath.Ext(res.ScrubbedOriginalPath)
+				scrubbedKey = fmt.Sprintf("variants/%s/scrubbed%s", p.AssetKey, ext)
+				_, putErr := objects.PutObject(ctx, objectstore.PutInput{
+					Key:          scrubbedKey,
+					Body:         sf,
+					Size:         fi.Size(),
+					ContentType:  imageContentType(ext),
+					CacheControl: "public, max-age=31536000, immutable",
+				})
+				closeErr := sf.Close()
+				if putErr != nil || closeErr != nil {
+					return errors.Join(putErr, closeErr)
+				}
+				exifScrubbed = true
+			}
+
+			return st.UpsertExtendedMetadata(ctx, api.AssetExtendedMetadata{
+				AssetKey:       p.AssetKey,
+				Owner:          p.Owner,
+				Purpose:        p.Purpose,
+				Width:          res.Width,
+				Height:         res.Height,
+				BlurHash:       res.BlurHash,
+				Status:         "ready",
+				Variants:       variants,
+				UpdatedAt:      clock.Now(clk).UnixMilli(),
+				EXIF:           toAPIEXIF(res.EXIF),
+				DominantColors: slices.Clone(res.DominantColors),
+				EXIFScrubbed:   exifScrubbed,
+				ScrubbedKey:    scrubbedKey,
 			})
 		},
 	}

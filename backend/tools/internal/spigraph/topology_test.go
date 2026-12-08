@@ -21,12 +21,12 @@ func syntheticTopology(t *testing.T) *Topology {
 				Accepts: []spi.Contribution{{Slot: "transport.http.routes", Major: 1, To: "Routes"}},
 			}},
 		},
-		"extensions/system/docstore": {
-			Format: 2, ID: "system.docstore", SPI: span1,
+		"extensions/system/datastore": {
+			Format: 2, ID: "system.datastore", SPI: span1,
 			Units: []spi.Declaration{{
-				ID: "system.docstore.pool", Register: "Register",
-				Provides: []spi.Capability{{Name: "docstore.connection", Version: ver1, From: "DB", Scoped: true}},
-				Accepts:  []spi.Contribution{{Slot: "docstore.setup", Major: 1, To: "Setups"}},
+				ID: "system.datastore.coordinator", Register: "Register",
+				Provides: []spi.Capability{{Name: "datastore.store", Version: ver1, From: "BindStore", Scoped: true}},
+				Accepts:  []spi.Contribution{{Slot: "datastore.schemas", Major: 1, To: "Schemas"}},
 			}},
 		},
 		"extensions/system/controlconfig": {
@@ -55,7 +55,7 @@ func syntheticTopology(t *testing.T) *Topology {
 			Units: []spi.Declaration{{
 				ID: "domains.accounts.http", Register: "Register",
 				Requires: []spi.Need{
-					{Name: "docstore.connection", Range: span1, To: "In.DB"},
+					{Name: "datastore.store", Range: span1, To: "In.Store"},
 					{Name: "vanity.id-policy", Range: span1, Optional: true, Fallback: "empty", To: "In.Policy"},
 				},
 				Provides:    []spi.Capability{{Name: "accounts.directory", Version: ver1, From: "Out"}},
@@ -67,10 +67,13 @@ func syntheticTopology(t *testing.T) *Topology {
 			Units: []spi.Declaration{{
 				ID: "domains.videos.http", Register: "Register",
 				Requires: []spi.Need{
-					{Name: "docstore.connection", Range: span1, To: "In.DB"},
+					{Name: "datastore.store", Range: span1, To: "In.Store"},
 					{Name: "vanity.id-policy", Range: span1, Optional: true, Fallback: "empty", To: "In.Policy"},
 				},
-				Contributes: []spi.Contribution{{Slot: "transport.http.routes", Major: 1, IDs: []string{"GET /api/v1/videos"}, To: "In.Routes"}},
+				Contributes: []spi.Contribution{
+					{Slot: "transport.http.routes", Major: 1, IDs: []string{"GET /api/v1/videos"}, To: "In.Routes"},
+					{Slot: "datastore.schemas", Major: 1, IDs: []string{"video-management"}, To: "In.Schemas"},
+				},
 			}},
 		},
 		"extensions/domains/site/atmosphere": {
@@ -109,7 +112,7 @@ func syntheticTopology(t *testing.T) *Topology {
 			Units: []spi.Declaration{
 				{
 					ID: "domains.vanity.allocator-policy", Register: "RegisterPolicy",
-					Requires: []spi.Need{{Name: "docstore.connection", Range: span1, To: "DB"}},
+					Requires: []spi.Need{{Name: "datastore.store", Range: span1, To: "Store"}},
 					Provides: []spi.Capability{{Name: "vanity.id-policy", Version: ver1, From: "Policy"}},
 				},
 				{
@@ -126,7 +129,22 @@ func syntheticTopology(t *testing.T) *Topology {
 			Format: 1, ID: "serverfull",
 			Selected: []string{
 				"system.http.accept",
-				"system.docstore.pool",
+				"system.datastore.coordinator",
+				"system.controlconfig.store",
+				"domains.accounts.http",
+				"domains.videos.http",
+				"domains.atmosphere.http",
+				"domains.atmosphere.schemas",
+				"domains.stickers.http",
+				"domains.vanity.allocator-policy",
+				"domains.vanity.http",
+			},
+		},
+		{
+			Format: 1, ID: "serverlite",
+			Selected: []string{
+				"system.http.accept",
+				"system.datastore.coordinator",
 				"system.controlconfig.store",
 				"domains.accounts.http",
 				"domains.videos.http",
@@ -140,7 +158,7 @@ func syntheticTopology(t *testing.T) *Topology {
 		{
 			Format: 1, ID: "datamaintain",
 			Selected: []string{
-				"system.docstore.pool",
+				"system.datastore.coordinator",
 				"system.maintenance.run",
 				"domains.assets.inventory",
 				"domains.stickers.assets",
@@ -167,8 +185,8 @@ func TestImpactAnalyzerCouplingClasses(t *testing.T) {
 		if len(plan.DownstreamLeaves) != 0 {
 			t.Fatalf("unexpected downstream leaves: %v", plan.DownstreamLeaves)
 		}
-		if !slices.Equal(plan.AffectedProfiles, []string{"serverfull"}) {
-			t.Fatalf("affected profiles = %v, want [serverfull]", plan.AffectedProfiles)
+		if !slices.Equal(plan.AffectedProfiles, []string{"serverfull", "serverlite"}) {
+			t.Fatalf("affected profiles = %v, want [serverfull serverlite]", plan.AffectedProfiles)
 		}
 		if !plan.NeedOpenAPICheck || !slices.Equal(plan.RemovalLeafNames, []string{"atmosphere"}) {
 			t.Fatalf("expected openapi check and single removal target atmosphere, got %+v", plan)
@@ -180,8 +198,8 @@ func TestImpactAnalyzerCouplingClasses(t *testing.T) {
 		if plan.Class != ImpactClassII {
 			t.Fatalf("class = %s, want %s (%+v)", plan.Class, ImpactClassII, plan)
 		}
-		if !slices.Equal(plan.AffectedProfiles, []string{"datamaintain", "serverfull"}) {
-			t.Fatalf("affected profiles = %v, want [datamaintain serverfull]", plan.AffectedProfiles)
+		if !slices.Equal(plan.AffectedProfiles, []string{"datamaintain", "serverfull", "serverlite"}) {
+			t.Fatalf("affected profiles = %v, want [datamaintain serverfull serverlite]", plan.AffectedProfiles)
 		}
 		if !strings.Contains(plan.CompatMongoRun, "TestDataMaintenanceCommandUsesOnlySelectedDatabaseWork") {
 			t.Fatalf("expected datamaintain compat test in CompatMongoRun, got %q", plan.CompatMongoRun)
@@ -290,6 +308,8 @@ func TestContextRippleProjectionAcrossChangeScales(t *testing.T) {
 			"contracts/transport/envelope.go",
 			"kernel/host/app.go",
 			"extensions/system/storage/extension.go",
+			"extensions/system/datastore/extension.go",
+			"extensions/system/eventbus/extension.go",
 			"extensions/system/controlconfig/extension.go",
 		})
 		for _, want := range [][2]string{
@@ -306,10 +326,14 @@ func TestContextRippleProjectionAcrossChangeScales(t *testing.T) {
 		}
 	})
 
-	t.Run("dynamic config schema contributor projects storage-control-plane ripple", func(t *testing.T) {
+	t.Run("dynamic config schema and datastore.schemas contributors project storage-control-plane ripples", func(t *testing.T) {
 		plan := top.Analyze([]string{"extensions/domains/site/atmosphere/extension.go"})
 		if !hasRipple(plan.ContextRipples, "storage-control-plane", "docs/specs/configuration.md") {
 			t.Errorf("missing storage-control-plane ripple to configuration.md in %+v", plan.ContextRipples)
+		}
+		vidPlan := top.Analyze([]string{"extensions/domains/video/videos/extension.go"})
+		if !hasRipple(vidPlan.ContextRipples, "storage-control-plane", "docs/specs/surface-lock.json") {
+			t.Errorf("missing storage-control-plane ripple to surface-lock.json for datastore.schemas contributor in %+v", vidPlan.ContextRipples)
 		}
 	})
 }

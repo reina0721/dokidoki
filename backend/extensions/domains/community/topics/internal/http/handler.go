@@ -340,7 +340,8 @@ func (h Handlers) buildTopicDetail(ctx context.Context, topic api.Topic, viewer 
 
 func isValidWorkKind(kind string) bool {
 	switch strings.ToLower(strings.TrimSpace(kind)) {
-	case api.WorkKindVideo, api.WorkKindMoment, api.WorkKindArticle, api.WorkKindCirclePost, api.WorkKindQuestion, api.WorkKindAudio:
+	case api.WorkKindVideo, api.WorkKindMoment, api.WorkKindArticle, api.WorkKindCirclePost, api.WorkKindQuestion, api.WorkKindAudio,
+		api.WorkKindIllustration, api.WorkKindManga, api.WorkKindPhoto, api.WorkKindEntry, api.WorkKindPoll, api.WorkKindDebate:
 		return true
 	default:
 		return false

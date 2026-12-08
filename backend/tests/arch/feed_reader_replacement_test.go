@@ -212,9 +212,9 @@ func TestFeedReplacesPrivateReadModelAndDropsDriver(t *testing.T) {
 		f.command("build "+name, "go", []string{"build", "-mod=readonly", "-p=3", "-o", path, "./cmd/feedreader"}, 0)
 		return path
 	}
-	selectReader("domains.feed.read", "system.storage.router", "system.storage.readiness", "system.docstore.pool")
+	selectReader("domains.feed.read", "system.storage.router", "system.storage.readiness", "system.datastore.coordinator", "integrations.datastore-sqlite.driver")
 	nativeDeps := string(f.command("native Go closure", "go", []string{"list", "-mod=readonly", "-deps", "./cmd/feedreader"}, 0))
-	if !strings.Contains(nativeDeps, "domains/community/feed/internal/projection") || !strings.Contains(nativeDeps, "go.mongodb.org/mongo-driver/") {
+	if !strings.Contains(nativeDeps, "domains/community/feed/internal/projection") || !strings.Contains(nativeDeps, "extensions/system/datastore") {
 		t.Fatal("baseline has no native store")
 	}
 	native := build("native")
@@ -227,7 +227,7 @@ func TestFeedReplacesPrivateReadModelAndDropsDriver(t *testing.T) {
 	f.remove("extensions/domains/community/feed/persistence.go")
 	f.remove("extensions/domains/community/feed/persistence_test.go")
 	f.remove("extensions/domains/community/feed/internal/projection")
-	f.remove("extensions/system/docstore")
+	f.remove("extensions/system/datastore")
 	selectReader("domains.feedfixture.pages")
 	poison := filepath.Join(f.dir, "extensions/domains/community/feed/old_reader.go")
 	writeRemovalFile(t, poison, []byte("package feed\nimport _ \""+product+"/extensions/domains/community/feed/internal/projection\"\n"))
@@ -245,7 +245,7 @@ func TestFeedReplacesPrivateReadModelAndDropsDriver(t *testing.T) {
 	}
 	alternate := build("file")
 	info := string(f.command("read linked modules", "go", []string{"version", "-m", alternate}, 0))
-	for _, removed := range []string{"community/feed/internal/projection", "extensions/system/docstore", "go.mongodb.org/mongo-driver/"} {
+	for _, removed := range []string{"community/feed/internal/projection", "extensions/system/datastore", "go.mongodb.org/mongo-driver/"} {
 		if strings.Contains(deps, removed) || strings.Contains(info, removed) {
 			t.Fatal("alternate retains", removed)
 		}

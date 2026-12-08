@@ -8,6 +8,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/analytics/api"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
 type fixedClock struct{ now time.Time }
@@ -274,5 +275,82 @@ func TestServiceHashesPIIAggregatesEventsAndInvalidatesCache(t *testing.T) {
 	snaps, _ := svc.ListDailySnapshots(t.Context(), "2026-12-01", "2026-12-01")
 	if backend.listDailyHit != 2 || len(snaps) != 1 || snaps[0].DAU != 5 {
 		t.Fatalf("expected cache purge after write, hits=%d snaps=%+v", backend.listDailyHit, snaps)
+	}
+}
+
+func TestDatabaseBackendAggregateAndSnapshots(t *testing.T) {
+	ds := datastoretest.NewStore(t, "domains.analytics", Schema())
+	now := time.Now().UTC().Truncate(time.Second)
+	svc, err := NewService(Options{
+		Backend: NewBackend(ds),
+		Clock:   fixedClock{now: now},
+	})
+	if err != nil {
+		t.Fatalf("NewService: %v", err)
+	}
+	day0 := now.Format(api.DayKeyLayout)
+	day1 := now.AddDate(0, 0, 1).Format(api.DayKeyLayout)
+	day7 := now.AddDate(0, 0, 7).Format(api.DayKeyLayout)
+	day30 := now.AddDate(0, 0, 30).Format(api.DayKeyLayout)
+
+	if _, err := svc.RecordBatch(t.Context(), []api.Event{
+		{DayKey: day0, Category: api.CategoryActivity, Metric: api.MetricNewUser, ActorHash: "alice", OccurredAt: now},
+		{DayKey: day0, Category: api.CategoryActivity, Metric: api.MetricNewUser, ActorHash: "bob", OccurredAt: now},
+		{DayKey: day0, Category: api.CategoryContentCreated, Metric: "video", Dimension: "video", ActorHash: "alice", Value: 2, OccurredAt: now},
+		{DayKey: day0, Category: api.CategoryModeration, Metric: api.MetricResolved, Value: 3, DurationSeconds: 2400, OccurredAt: now},
+	}); err != nil {
+		t.Fatalf("RecordBatch: %v", err)
+	}
+	if err := svc.RecordActiveActor(t.Context(), day1, "alice", false, false); err != nil {
+		t.Fatalf("RecordActiveActor day1: %v", err)
+	}
+	if err := svc.RecordActiveActor(t.Context(), day7, "alice", false, false); err != nil {
+		t.Fatalf("RecordActiveActor day7: %v", err)
+	}
+	if err := svc.RecordActiveActor(t.Context(), day1, "charlie", false, false); err != nil {
+		t.Fatalf("RecordActiveActor charlie: %v", err)
+	}
+
+	dau, err := svc.CountActiveActors(t.Context(), day0, day0)
+	if err != nil || dau != 2 {
+		t.Fatalf("DAU=%d err=%v, want 2", dau, err)
+	}
+	mau, err := svc.CountActiveActors(t.Context(), day0, day7)
+	if err != nil || mau != 3 {
+		t.Fatalf("MAU=%d err=%v, want 3", mau, err)
+	}
+	creators, err := svc.CountActiveCreators(t.Context(), day0)
+	if err != nil || creators != 1 {
+		t.Fatalf("creators=%d err=%v, want 1", creators, err)
+	}
+	newUsers, err := svc.CountNewUsers(t.Context(), day0)
+	if err != nil || newUsers != 2 {
+		t.Fatalf("newUsers=%d err=%v, want 2", newUsers, err)
+	}
+
+	size, d1, d7, d30, err := svc.ComputeCohortRetention(t.Context(), day0, day1, day7, day30)
+	if err != nil || size != 2 || d1 != 1 || d7 != 1 || d30 != 0 {
+		t.Fatalf("cohort=(%d,%d,%d,%d) err=%v, want (2,1,1,0)", size, d1, d7, d30, err)
+	}
+
+	agg, err := svc.AggregateDayEvents(t.Context(), day0, 1800)
+	if err != nil || agg.ContentCreated["video"] != 2 || agg.ModerationBreachedSLA != 3 {
+		t.Fatalf("AggregateDayEvents=%+v err=%v", agg, err)
+	}
+
+	if err := svc.SaveDailySnapshot(t.Context(), api.DailySnapshot{DayKey: day0, DAU: 2, MAU: 3, ComputedAt: now}); err != nil {
+		t.Fatalf("SaveDailySnapshot: %v", err)
+	}
+	daily, err := svc.ListDailySnapshots(t.Context(), day0, day7)
+	if err != nil || len(daily) != 1 || daily[0].DAU != 2 {
+		t.Fatalf("ListDailySnapshots=%+v err=%v", daily, err)
+	}
+
+	if err := svc.SaveCohortSnapshot(t.Context(), api.CohortSnapshot{CohortDay: day0, CohortSize: 2, D1Retained: 1, ComputedAt: now}); err != nil {
+		t.Fatalf("SaveCohortSnapshot: %v", err)
+	}
+	cohorts, err := svc.ListCohortSnapshots(t.Context(), day0, day7)
+	if err != nil || len(cohorts) != 1 || cohorts[0].CohortSize != 2 {
+		t.Fatalf("ListCohortSnapshots=%+v err=%v", cohorts, err)
 	}
 }

@@ -3,7 +3,7 @@ paths:
     get:
       operationId: searchFederated
       tags: [community, search]
-      summary: Cross-genre federated search across 11 content types with structured query operators, direct ID/DK1 jump, filters, sorting, and automatic local fallback
+      summary: Cross-genre federated search across 18 content types with structured query operators, direct ID/DK1 jump, filters, sorting, and automatic local fallback
       security:
         - {}
         - sessionCookie: []
@@ -18,7 +18,7 @@ paths:
         - name: type
           in: query
           required: false
-          description: Comma-separated genres (all, video, moment, article, qa, post, user, favorite, live, entry, topic, subtitle).
+          description: Comma-separated genres (all, video, moment, article, qa, post, user, favorite, live, entry, topic, subtitle, illustration, manga, photo, poll, debate, form, tag).
           schema:
             type: string
             default: all
@@ -542,7 +542,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [video, moment, article, qa, post, user, favorite, live, entry, topic, subtitle]
+            enum: [video, moment, article, qa, post, user, favorite, live, entry, topic, subtitle, illustration, manga, photo, poll, debate, form, tag]
         - name: id
           in: path
           required: true
@@ -632,7 +632,7 @@ components:
           type: string
         kind:
           type: string
-          enum: [video, moment, article, qa, post, user, favorite, live, entry, topic, subtitle]
+          enum: [video, moment, article, qa, post, user, favorite, live, entry, topic, subtitle, illustration, manga, photo, poll, debate, form, tag]
         shortCode:
           type: string
         score:
@@ -1078,7 +1078,7 @@ components:
           type: string
         kind:
           type: string
-          enum: [video, moment, article, qa, post, user, favorite, live, entry, topic, subtitle]
+          enum: [video, moment, article, qa, post, user, favorite, live, entry, topic, subtitle, illustration, manga, photo, poll, debate, form, tag]
         shortCode:
           type: string
         title:

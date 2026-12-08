@@ -13,18 +13,18 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/expression"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/operations"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/operations/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.yaml.in/yaml/v3"
 )
 
-type captureSetups struct{ items []docconn.Preparation }
+type captureSetups struct{ items []datastore.SchemaSpec }
 
-func (c *captureSetups) AddSetup(p docconn.Preparation) error { c.items = append(c.items, p); return nil }
+func (c *captureSetups) AddSchema(p datastore.SchemaSpec) error { c.items = append(c.items, p); return nil }
 
 type captureSchemas struct{ items []runtimecfg.SchemaSpec }
 
@@ -177,11 +177,11 @@ func TestAllUnitRegistrationsExportRedactionAndCleanup(t *testing.T) {
 	var _ operations.CoinLedger = siblingGrowthCoinsProvider{}
 
 	setups := &captureSetups{}
-	if err := operations.RegisterSetup(operations.SetupInputs{Setups: setups}); err != nil {
+	if err := operations.RegisterSetup(operations.SetupInputs{Schemas: setups}); err != nil {
 		t.Fatalf("RegisterSetup failed: %v", err)
 	}
-	if len(setups.items) != 1 || setups.items[0].ID != "operations" || setups.items[0].Ensure == nil {
-		t.Fatalf("unexpected setup preparation: %+v", setups.items)
+	if len(setups.items) != 1 || setups.items[0].ID != "operations" || len(setups.items[0].Collections) != 9 {
+		t.Fatalf("unexpected setup schema: %+v", setups.items)
 	}
 
 	schemas := &captureSchemas{}

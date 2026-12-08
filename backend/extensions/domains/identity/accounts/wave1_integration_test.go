@@ -21,8 +21,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/session"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/store"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
 type wave1Clock struct {
@@ -310,16 +309,12 @@ type stubConfigMap map[string]string
 func (m stubConfigMap) Lookup(k string) (string, bool) { v, ok := m[k]; return v, ok }
 
 func TestWave1AccountsFullFlowMongo(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 60*time.Second)
-	native := mongoadapters.Database{DB: db}
-	if err := store.Ensure(ctx, db, mongoadapters.ForDatabase(db)); err != nil {
-		t.Fatalf("store.Ensure: %v", err)
-	}
-	clk := &wave1Clock{now: time.Date(2026, 12, 6, 8, 0, 0, 0, time.UTC)}
+	ctx := t.Context()
+	ds := datastoretest.NewStore(t, "domains.accounts", store.Schema())
+	clk := &wave1Clock{now: time.Now().UTC().Truncate(time.Second)}
 	storeOut, err := accounts.BindStore(accounts.StoreInputs{
-		Database:     native.Connection(),
-		Transactions: native,
-		Clock:        clk,
+		Store: ds,
+		Clock: clk,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -349,14 +344,13 @@ func TestWave1AccountsFullFlowMongo(t *testing.T) {
 	enq := &captureEnqueuer{}
 
 	reg, err := accounts.BindRegistrationSources(accounts.RegistrationInputs{
-		Credentials:  storeOut.Credentials,
-		Transactions: native,
-		Proofs:       stubProofs{},
-		Invitations:  invites,
-		Profiles:     profiles,
-		Audit:        aud,
-		Passwords:    pw,
-		Clock:        clk,
+		Credentials: storeOut.Credentials,
+		Proofs:      stubProofs{},
+		Invitations: invites,
+		Profiles:    profiles,
+		Audit:       aud,
+		Passwords:   pw,
+		Clock:       clk,
 	})
 	if err != nil {
 		t.Fatal(err)

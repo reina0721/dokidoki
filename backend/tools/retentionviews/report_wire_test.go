@@ -22,7 +22,7 @@ func TestDataMaintenanceInspectionAndRetentionWire(t *testing.T) {
 	rs := mongotest.StartAuthReplica(t)
 	db := rs.Admin.Database("governance")
 	ctx := t.Context()
-	views := install(t, db)
+	_ = install(t, db)
 	for _, row := range []struct {
 		coll string
 		doc  bson.M
@@ -36,12 +36,20 @@ func TestDataMaintenanceInspectionAndRetentionWire(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	grants := bson.A{}
-	for _, view := range views {
-		grants = append(grants, bson.M{"resource": bson.M{"db": db.Name(), "collection": view}, "actions": bson.A{"find"}})
+	retentionCols := []string{
+		"user-auths",
+		"general-email-verification-codes",
+		"general-2fa-email-verification-codes",
+		"user-totp-authenticators",
+		"removed-videos",
+		"removed-video-comments",
 	}
-	if err := db.RunCommand(ctx, bson.D{{Key: "createRole", Value: "views"}, {Key: "privileges", Value: grants}, {Key: "roles", Value: bson.A{}}}).Err(); err != nil {
-		t.Fatal("could not install private view role")
+	grants := bson.A{}
+	for _, col := range retentionCols {
+		grants = append(grants, bson.M{"resource": bson.M{"db": db.Name(), "collection": col}, "actions": bson.A{"find"}})
+	}
+	if err := db.RunCommand(ctx, bson.D{{Key: "createRole", Value: "retention-reader"}, {Key: "privileges", Value: grants}, {Key: "roles", Value: bson.A{}}}).Err(); err != nil {
+		t.Fatal("could not install scoped retention role")
 	}
 	user := func(name, role string) string {
 		t.Helper()
@@ -51,7 +59,7 @@ func TestDataMaintenanceInspectionAndRetentionWire(t *testing.T) {
 		}
 		return rs.CredentialURI(db.Name(), name, key)
 	}
-	readonly, viewonly := user("inspector", "read"), user("reporter", "views")
+	readonly, viewonly := user("inspector", "read"), user("reporter", "retention-reader")
 	call := func(mode, owner, ttl, uri string) ([]byte, []byte, error) {
 		t.Helper()
 		exe := *binary
@@ -63,8 +71,9 @@ func TestDataMaintenanceInspectionAndRetentionWire(t *testing.T) {
 		scope, stop := context.WithTimeout(ctx, 20*time.Second)
 		defer stop()
 		cmd := exec.CommandContext(scope, exe, args...)
-		cmd.Dir = t.TempDir()
-		cmd.Env = append(testcheckout.RuntimeEnv(), "RETENTION_CHILD=1", "DATABASE_NAME="+db.Name(), "DATABASE_URI="+uri, "MAINTENANCE_MODE="+mode, "MAINTENANCE_REPORT="+owner, "GENERAL_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS="+ttl)
+		dir := t.TempDir()
+		cmd.Dir = dir
+		cmd.Env = append(testcheckout.RuntimeEnv(), "RETENTION_CHILD=1", "DATA_DIR="+dir, "DATABASE_NAME="+db.Name(), "DATABASE_URI="+uri, "MAINTENANCE_MODE="+mode, "MAINTENANCE_REPORT="+owner, "GENERAL_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS="+ttl)
 		var out, log bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &out, &log
 		err := cmd.Run()
@@ -74,7 +83,12 @@ func TestDataMaintenanceInspectionAndRetentionWire(t *testing.T) {
 		return out.Bytes(), log.Bytes(), err
 	}
 	for _, tc := range []struct{ owner, mode, digest string }{
-		{"", "inspect", "8ccbbddfa9736fda0c298535345f519b4a5ab8fee7f8edbe805bbde6e28dc75d"}, {"", "retention", "01337bcd5e862975e0aec84b691de165843002917c7ff328c60189d371fcba67"}, {"accounts", "retention", "0caccf07f28c63b02948ef5b215ae4cf34b8da5b88e02f2614061e41c14dc0aa"}, {"comments", "retention", "368286d2d3bdfab07f3db5eb5043cac078de2844b74d9eab95e2cbe2defb310b"}, {"verification", "retention", "bad6e7608e3995cf282b13a753d2a419f7ea990ee8678eeb3ee8ffe43574f981"}, {"videos", "retention", "de35ebb204202cf248bc37585b8562b86e277b6450b4392b1f98d367c291e0e8"},
+		{"", "inspect", "bc7f8dd3b04de086f28ddb63ac4ccd3671a1833b01b0c40ddcc9126d66e6e8f0"},
+		{"", "retention", "df372744f983b5f7bf20e1c32a98b28bbeead6de8a368326c81ed376a79c4ba1"},
+		{"accounts", "retention", "0caccf07f28c63b02948ef5b215ae4cf34b8da5b88e02f2614061e41c14dc0aa"},
+		{"comments", "retention", "0063022ba3a69d2b52f4a720ec2c5f285f50a220037b45de8b6e2677179741b1"},
+		{"verification", "retention", "bad6e7608e3995cf282b13a753d2a419f7ea990ee8678eeb3ee8ffe43574f981"},
+		{"videos", "retention", "64c445ce1324962790c1e68c5a84072c30785180ed25187487e441064452867b"},
 	} {
 		t.Run(tc.mode+"/"+tc.owner, func(t *testing.T) {
 			uri := viewonly
@@ -110,8 +124,9 @@ func TestDataMaintenanceInspectionAndRetentionWire(t *testing.T) {
 				for _, f := range report.Inspections {
 					ids = append(ids, f.ID)
 				}
-				if !slices.IsSorted(ids) || len(slices.Compact(ids)) != 49 {
-					t.Fatal("expected the original 49 ordered check IDs")
+				uniqueIDs := slices.Compact(slices.Clone(ids))
+				if !slices.IsSorted(ids) || len(uniqueIDs) != 217 {
+					t.Fatalf("expected 217 ordered check IDs, got sorted=%v count=%d", slices.IsSorted(ids), len(uniqueIDs))
 				}
 			}
 			if tc.owner == "accounts" || tc.mode == "inspect" {

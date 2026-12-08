@@ -4,40 +4,36 @@ import (
 	"context"
 	"errors"
 	"io"
-	"regexp"
 	"strings"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/bookmarks/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 const collectionBookmarks = "user-bookmarks"
 
 type bookmarkDoc struct {
-	BookmarkID    string   `bson:"bookmarkId"`
-	AccountID     string   `bson:"accountId"`
-	UID           int64    `bson:"uid"`
-	Kind          string   `bson:"kind"`
-	TargetType    string   `bson:"targetType"`
-	TargetID      string   `bson:"targetId"`
-	WorkTitle     string   `bson:"workTitle,omitempty"`
-	TimeSeconds   *float64 `bson:"timeSeconds,omitempty"`
-	PartID        string   `bson:"partId,omitempty"`
-	ParagraphHash string   `bson:"paragraphHash,omitempty"`
-	QuoteText     string   `bson:"quoteText,omitempty"`
-	StartOffset   *int     `bson:"startOffset,omitempty"`
-	EndOffset     *int     `bson:"endOffset,omitempty"`
-	Note          string   `bson:"note,omitempty"`
-	Tags          []string `bson:"tags"`
-	Color         string   `bson:"color,omitempty"`
-	CreatedAt     int64    `bson:"createdAt"`
-	UpdatedAt     int64    `bson:"updatedAt"`
+	BookmarkID    string   `store:"bookmarkId"`
+	AccountID     string   `store:"accountId"`
+	UID           int64    `store:"uid"`
+	Kind          string   `store:"kind"`
+	TargetType    string   `store:"targetType"`
+	TargetID      string   `store:"targetId"`
+	WorkTitle     string   `store:"workTitle,omitempty"`
+	TimeSeconds   *float64 `store:"timeSeconds,omitempty"`
+	PartID        string   `store:"partId,omitempty"`
+	ParagraphHash string   `store:"paragraphHash,omitempty"`
+	QuoteText     string   `store:"quoteText,omitempty"`
+	StartOffset   *int     `store:"startOffset,omitempty"`
+	EndOffset     *int     `store:"endOffset,omitempty"`
+	Note          string   `store:"note,omitempty"`
+	Tags          []string `store:"tags"`
+	Color         string   `store:"color,omitempty"`
+	CreatedAt     int64    `store:"createdAt"`
+	UpdatedAt     int64    `store:"updatedAt"`
 }
 
 func deriveKind(timeSeconds *float64, paragraphHash, quoteText string) string {
@@ -82,25 +78,24 @@ func toAPIBookmark(d bookmarkDoc) api.Bookmark {
 }
 
 type Store struct {
-	conn   docconn.Connection
+	store  datastore.Store
 	clock  clock.Source
 	random io.Reader
 }
 
-func New(conn docconn.Connection, clk clock.Source, rnd io.Reader) Store {
-	return Store{conn: conn, clock: clk, random: rnd}
+func New(store datastore.Store, clk clock.Source, rnd io.Reader) Store {
+	return Store{store: store, clock: clk, random: rnd}
 }
 
-func database(conn docconn.Connection) (*mongo.Database, error) {
-	db := docconn.Database(conn)
-	if db == nil {
-		return nil, errors.New("bookmarks database unavailable")
+func bookmarksCollection(ds datastore.Store) (datastore.Collection, error) {
+	if ds == nil {
+		return nil, errors.New("bookmarks datastore unavailable")
 	}
-	return db, nil
+	return ds.Collection(collectionBookmarks), nil
 }
 
 func (s Store) Create(ctx context.Context, in api.CreateInput) (api.Bookmark, error) {
-	db, err := database(s.conn)
+	col, err := bookmarksCollection(s.store)
 	if err != nil {
 		return api.Bookmark{}, err
 	}
@@ -136,38 +131,37 @@ func (s Store) Create(ctx context.Context, in api.CreateInput) (api.Bookmark, er
 		CreatedAt:     now,
 		UpdatedAt:     now,
 	}
-	if _, err := db.Collection(collectionBookmarks).InsertOne(ctx, doc); err != nil {
+	if err := col.InsertOne(ctx, doc); err != nil {
 		return api.Bookmark{}, err
 	}
 	return toAPIBookmark(doc), nil
 }
 
 func (s Store) List(ctx context.Context, q api.ListQuery) ([]api.Bookmark, int64, error) {
-	db, err := database(s.conn)
+	col, err := bookmarksCollection(s.store)
 	if err != nil {
 		return nil, 0, err
 	}
-	col := db.Collection(collectionBookmarks)
-	filter := bson.M{"accountId": q.AccountID}
+	conds := []datastore.Filter{datastore.Eq("accountId", q.AccountID)}
 	if q.TargetType != "" {
-		filter["targetType"] = q.TargetType
+		conds = append(conds, datastore.Eq("targetType", q.TargetType))
 	}
 	if q.TargetID != "" {
-		filter["targetId"] = q.TargetID
+		conds = append(conds, datastore.Eq("targetId", q.TargetID))
 	}
 	if q.Tag != "" {
-		filter["tags"] = q.Tag
+		conds = append(conds, datastore.Eq("tags", q.Tag))
 	}
 	if term := strings.TrimSpace(q.Query); term != "" {
-		re := bson.Regex{Pattern: regexp.QuoteMeta(term), Options: "i"}
-		filter["$or"] = bson.A{
-			bson.M{"workTitle": re},
-			bson.M{"quoteText": re},
-			bson.M{"note": re},
-			bson.M{"tags": re},
-		}
+		conds = append(conds, datastore.Or(
+			datastore.Contains("workTitle", term, true),
+			datastore.Contains("quoteText", term, true),
+			datastore.Contains("note", term, true),
+			datastore.Contains("tags", term, true),
+		))
 	}
-	total, err := col.CountDocuments(ctx, filter)
+	filter := datastore.And(conds...)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -175,18 +169,13 @@ func (s Store) List(ctx context.Context, q api.ListQuery) ([]api.Bookmark, int64
 		return []api.Bookmark{}, 0, nil
 	}
 	skip := int64((q.Page - 1) * q.PageSize)
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "bookmarkId", Value: -1}}).
-		SetSkip(skip).
-		SetLimit(int64(q.PageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		_ = cur.Close(ctx) // Bookmark list cursor drained or errored; close error cannot alter decoded rows.
-	}()
 	var docs []bookmarkDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	err = col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("bookmarkId")},
+		Skip:  skip,
+		Limit: int64(q.PageSize),
+	}, &docs)
+	if err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.Bookmark, 0, len(docs))
@@ -197,14 +186,13 @@ func (s Store) List(ctx context.Context, q api.ListQuery) ([]api.Bookmark, int64
 }
 
 func (s Store) Update(ctx context.Context, in api.UpdateInput) (api.Bookmark, error) {
-	db, err := database(s.conn)
+	col, err := bookmarksCollection(s.store)
 	if err != nil {
 		return api.Bookmark{}, err
 	}
-	col := db.Collection(collectionBookmarks)
 	var existing bookmarkDoc
-	err = col.FindOne(ctx, bson.M{"bookmarkId": in.BookmarkID}).Decode(&existing)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = col.FindOne(ctx, datastore.Eq("bookmarkId", in.BookmarkID), datastore.FindOneOptions{}, &existing)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.Bookmark{}, api.ErrNotFound
 	}
 	if err != nil {
@@ -258,11 +246,12 @@ func (s Store) Update(ctx context.Context, in api.UpdateInput) (api.Bookmark, er
 	var updated bookmarkDoc
 	err = col.FindOneAndReplace(
 		ctx,
-		bson.M{"bookmarkId": in.BookmarkID, "accountId": in.AccountID},
+		datastore.And(datastore.Eq("bookmarkId", in.BookmarkID), datastore.Eq("accountId", in.AccountID)),
 		next,
-		options.FindOneAndReplace().SetReturnDocument(options.After),
-	).Decode(&updated)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.Bookmark{}, api.ErrNotFound
 	}
 	if err != nil {
@@ -272,14 +261,13 @@ func (s Store) Update(ctx context.Context, in api.UpdateInput) (api.Bookmark, er
 }
 
 func (s Store) Delete(ctx context.Context, accountID, bookmarkID string) error {
-	db, err := database(s.conn)
+	col, err := bookmarksCollection(s.store)
 	if err != nil {
 		return err
 	}
-	col := db.Collection(collectionBookmarks)
 	var existing bookmarkDoc
-	err = col.FindOne(ctx, bson.M{"bookmarkId": bookmarkID}).Decode(&existing)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = col.FindOne(ctx, datastore.Eq("bookmarkId", bookmarkID), datastore.FindOneOptions{}, &existing)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.ErrNotFound
 	}
 	if err != nil {
@@ -288,39 +276,33 @@ func (s Store) Delete(ctx context.Context, accountID, bookmarkID string) error {
 	if existing.AccountID != accountID {
 		return api.ErrForbidden
 	}
-	res, err := col.DeleteOne(ctx, bson.M{"bookmarkId": bookmarkID, "accountId": accountID})
+	deleted, err := col.DeleteOne(ctx, datastore.And(datastore.Eq("bookmarkId", bookmarkID), datastore.Eq("accountId", accountID)))
 	if err != nil {
 		return err
 	}
-	if res.DeletedCount == 0 {
+	if deleted == 0 {
 		return api.ErrNotFound
 	}
 	return nil
 }
 
 func (s Store) ListTags(ctx context.Context, accountID string) ([]api.TagCount, error) {
-	db, err := database(s.conn)
+	col, err := bookmarksCollection(s.store)
 	if err != nil {
 		return nil, err
 	}
-	pipeline := mongo.Pipeline{
-		{{Key: "$match", Value: bson.M{"accountId": accountID}}},
-		{{Key: "$unwind", Value: "$tags"}},
-		{{Key: "$group", Value: bson.M{"_id": "$tags", "count": bson.M{"$sum": int64(1)}}}},
-		{{Key: "$sort", Value: bson.D{{Key: "count", Value: -1}, {Key: "_id", Value: 1}}}},
-	}
-	cur, err := db.Collection(collectionBookmarks).Aggregate(ctx, pipeline)
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		_ = cur.Close(ctx) // Tag aggregation cursor drained or errored; close error cannot alter decoded tag counts.
-	}()
 	var rows []struct {
-		Tag   string `bson:"_id"`
-		Count int64  `bson:"count"`
+		Tag   string `store:"tags"`
+		Count int64  `store:"count"`
 	}
-	if err := cur.All(ctx, &rows); err != nil {
+	err = col.AggregateGroup(ctx, datastore.GroupQuery{
+		Match:      datastore.Eq("accountId", accountID),
+		UnwindPath: "tags",
+		GroupBy:    []string{"tags"},
+		Metrics:    []datastore.GroupMetric{{As: "count", Func: datastore.AggCount}},
+		Sort:       []datastore.SortField{datastore.Desc("count"), datastore.Asc("tags")},
+	}, &rows)
+	if err != nil {
 		return nil, err
 	}
 	out := make([]api.TagCount, 0, len(rows))
@@ -334,30 +316,25 @@ func (s Store) ListTags(ctx context.Context, accountID string) ([]api.TagCount, 
 }
 
 func (s Store) ListForExport(ctx context.Context, q api.ExportQuery) ([]api.Bookmark, error) {
-	db, err := database(s.conn)
+	col, err := bookmarksCollection(s.store)
 	if err != nil {
 		return nil, err
 	}
-	filter := bson.M{"accountId": q.AccountID}
+	conds := []datastore.Filter{datastore.Eq("accountId", q.AccountID)}
 	if q.Tag != "" {
-		filter["tags"] = q.Tag
+		conds = append(conds, datastore.Eq("tags", q.Tag))
 	}
 	if q.TargetType != "" {
-		filter["targetType"] = q.TargetType
+		conds = append(conds, datastore.Eq("targetType", q.TargetType))
 	}
-	opts := options.Find().SetSort(bson.D{{Key: "createdAt", Value: 1}, {Key: "bookmarkId", Value: 1}})
+	opts := datastore.FindOptions{
+		Sort: []datastore.SortField{datastore.Asc("createdAt"), datastore.Asc("bookmarkId")},
+	}
 	if q.Limit > 0 {
-		opts.SetLimit(int64(q.Limit))
+		opts.Limit = int64(q.Limit)
 	}
-	cur, err := db.Collection(collectionBookmarks).Find(ctx, filter, opts)
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		_ = cur.Close(ctx) // Export query cursor drained or errored; close error cannot alter decoded bookmarks.
-	}()
 	var docs []bookmarkDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(ctx, datastore.And(conds...), opts, &docs); err != nil {
 		return nil, err
 	}
 	out := make([]api.Bookmark, 0, len(docs))

@@ -73,7 +73,7 @@ func (s *stubUnifiedCoinLedger) GetBalance(_ context.Context, accountID string) 
 
 func TestOptionalGrowthCoinLedgerMirrorBridge(t *testing.T) {
 	// 1. Nil coin ledger is a clean no-op preserving standalone reactions behavior.
-	standalone, err := New(nil, nil, Dependencies{})
+	standalone, err := New(nil, Dependencies{})
 	if err != nil {
 		t.Fatalf("New standalone store failed: %v", err)
 	}
@@ -86,7 +86,7 @@ func TestOptionalGrowthCoinLedgerMirrorBridge(t *testing.T) {
 
 	// 2. Wired optional growth.coins@1 mirrors daily-grant, admin-grant, and tip cleanly.
 	unified := &stubUnifiedCoinLedger{}
-	wired, err := New(nil, nil, Dependencies{Coins: unified})
+	wired, err := New(nil, Dependencies{Coins: unified})
 	if err != nil {
 		t.Fatalf("New wired store failed: %v", err)
 	}

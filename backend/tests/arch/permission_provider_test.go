@@ -26,7 +26,7 @@ func countPermissionResources(t *testing.T, root string) {
 	t.Helper()
 	for _, probe := range []permissionCounter{
 		{"extensions/system/http/internal/listener/server.go", "func New(", "listener"},
-		{"extensions/system/docstore/internal/pool/state.go", "func New(", "pool"},
+		{"extensions/system/datastore/internal/coord/pool.go", "func NewCoordinator(", "pool"},
 		{"extensions/integrations/maildelivery/internal/delivery/send.go", "func New(", "smtp"},
 		{"extensions/integrations/maildelivery/internal/client/connect.go", "func New(", "smtp-connect"},
 	} {

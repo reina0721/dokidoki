@@ -6,10 +6,9 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 // ReserveEmail rechecks the application quota inside each transaction attempt.
@@ -17,7 +16,7 @@ import (
 // generation and attempt count. A quota rejection returns no restoration.
 func (s *Challenges) ReserveEmail(ctx context.Context, in store.EmailReservationInput, now func() time.Time,
 	counts func(store.EmailChallenge, time.Time) (int, int, bool)) (func(context.Context) error, error) {
-	result, err := s.reserve(ctx, in, now, counts, bson.NilObjectID)
+	result, err := s.reserve(ctx, in, now, counts, "")
 	if err != nil || result == nil {
 		return nil, err
 	}
@@ -28,33 +27,35 @@ func (s *Challenges) ReserveEmail(ctx context.Context, in store.EmailReservation
 // commits. Joining an enclosing transaction would allow SMTP before commit.
 func (s *Challenges) ReserveDelivery(ctx context.Context, in store.EmailReservationInput, now func() time.Time,
 	counts func(store.EmailChallenge, time.Time) (int, int, bool)) (*store.DeliveryReservation, error) {
-	if s == nil || s.Statements == nil || s.Tx == nil || s.DB == nil || docconn.Database(s.DB) == nil {
+	if s == nil || s.Statements == nil || s.Store == nil {
 		return nil, errors.New("verification delivery storage unavailable")
 	}
-	return s.reserve(ctx, in, now, counts, bson.NewObjectID())
+	return s.reserve(ctx, in, now, counts, datastore.NewID())
 }
 
 func (s *Challenges) reserve(ctx context.Context, in store.EmailReservationInput, now func() time.Time,
-	counts func(store.EmailChallenge, time.Time) (int, int, bool), id bson.ObjectID) (*store.DeliveryReservation, error) {
+	counts func(store.EmailChallenge, time.Time) (int, int, bool), id string) (*store.DeliveryReservation, error) {
 	// Both send paths require their own durable commit before contacting the mailer.
-	if session := mongo.SessionFromContext(ctx); session != nil && session.TransactionRunning() {
+	if transaction.OwnerFrom(ctx) != "" {
 		return nil, errors.New("verification mail requires a committed reservation")
 	}
 	col, key := s.challenges(in.Bound)
 	for range 4 {
 		var receipt *store.DeliveryReservation
-		err := s.Tx.Within(ctx, func(tx context.Context) error {
+		err := s.withinTx(ctx, func(tx context.Context) error {
 			receipt = nil
 			current := now()
 			var previous store.EmailChallenge
-			raw, err := col.FindOne(tx, bson.M{key: in.Owner}).Raw()
+			var prevDoc datastore.Document
+			err := col.FindOne(tx, datastore.Eq(key, in.Owner), datastore.FindOneOptions{}, &prevDoc)
 			switch {
 			case err == nil:
-				if err := bson.Unmarshal(raw, &previous); err != nil {
+				if err := datastore.DecodeDoc(prevDoc, &previous); err != nil {
 					return err
 				}
-			case errors.Is(err, mongo.ErrNoDocuments):
-				raw = nil
+				prevDoc = datastore.CloneDoc(prevDoc)
+			case errors.Is(err, datastore.ErrNotFound):
+				prevDoc = nil
 			default:
 				return err
 			}
@@ -63,47 +64,67 @@ func (s *Challenges) reserve(ctx context.Context, in store.EmailReservationInput
 				return nil
 			}
 			generation := current.UnixMilli()
-			fields := bson.M{
-				key: in.Owner, "exclusive": in.Purpose, "verificationCode": in.Code, "verificationCreatedDate": generation,
-				"totalCreateTimesToday": sends + 1, "totalVerifierTimesToday": attempts, "lastVerifierAttemptDate": generation, "used": false,
-				"createdDateTime": generation, "editedDateTime": generation,
+			fields := datastore.Document{
+				key:                       in.Owner,
+				"exclusive":               in.Purpose,
+				"verificationCode":        in.Code,
+				"verificationCreatedDate": generation,
+				"totalCreateTimesToday":   sends + 1,
+				"totalVerifierTimesToday": attempts,
+				"lastVerifierAttemptDate": generation,
+				"used":                    false,
+				"createdDateTime":         generation,
+				"editedDateTime":          generation,
 			}
 			if !in.Bound {
 				fields["email"] = in.Email
 			}
 			if in.Actor != "" {
-				fields["createdBy"], fields["editedBy"] = in.Actor, in.Actor
+				fields["createdBy"] = in.Actor
+				fields["editedBy"] = in.Actor
 			}
-			if !id.IsZero() {
+			if id != "" {
 				fields["deliveryGeneration"] = id
 			}
-			if raw == nil {
-				_, err = col.InsertOne(tx, fields)
+			if prevDoc == nil {
+				fields["_id"] = datastore.NewID()
+				err = col.InsertOne(tx, fields)
 			} else {
-				update := bson.M{"$set": fields}
-				if id.IsZero() && raw.Lookup("deliveryGeneration").Type != 0 {
-					update["$unset"] = bson.M{"deliveryGeneration": ""}
+				mut := datastore.NewMutation()
+				for k, v := range fields {
+					mut = mut.Set(k, v)
 				}
-				err = store.Matched(col.UpdateOne(tx, bson.M{"_id": previous.ID}, update))
+				if id == "" {
+					if _, hasGen := prevDoc["deliveryGeneration"]; hasGen {
+						mut = mut.Unset("deliveryGeneration")
+					}
+				}
+				err = store.Matched(col.UpdateOne(tx, datastore.Eq("_id", previous.ID), mut, false))
 			}
 			if err != nil {
 				return err
 			}
-			match := bson.M{key: in.Owner, "verificationCreatedDate": generation, "verificationCode": in.Code, "used": false, "totalVerifierTimesToday": attempts}
+			matchConds := []datastore.Filter{
+				datastore.Eq(key, in.Owner),
+				datastore.Eq("verificationCreatedDate", generation),
+				datastore.Eq("verificationCode", in.Code),
+				datastore.Eq("used", false),
+				datastore.Eq("totalVerifierTimesToday", attempts),
+			}
 			receipt = &store.DeliveryReservation{}
-			if !id.IsZero() {
-				if err := s.Statements.Reserve(tx, col.Database(), id, in.Bound, current); err != nil {
+			if id != "" {
+				if err := s.Statements.Reserve(tx, s.Store, id, in.Bound, current); err != nil {
 					return err
 				}
-				match["deliveryGeneration"] = id
-				receipt.ID = id.Hex()
+				matchConds = append(matchConds, datastore.Eq("deliveryGeneration", id))
+				receipt.ID = id
 				receipt.Finish = func(ctx context.Context, outcome string) error { return s.Statements.Accepted(ctx, id, outcome) }
 				receipt.Resolve = func(ctx context.Context, outcome string, matched bool, restoreErr error) error {
 					return s.Statements.Rejected(ctx, id, outcome, matched, restoreErr)
 				}
 			}
-			receipt.Restore = restoreGeneration(col, match, raw)
-			if !id.IsZero() {
+			receipt.Restore = restoreGeneration(col, datastore.And(matchConds...), prevDoc)
+			if id != "" {
 				receipt.Restore = settleOnce(receipt.Restore)
 			}
 			return nil
@@ -111,8 +132,7 @@ func (s *Challenges) reserve(ctx context.Context, in store.EmailReservationInput
 		if err == nil {
 			return receipt, nil
 		}
-		// The transaction provider may wrap the driver error. Keep the driver's duplicate-key rules.
-		if !store.MatchMongoError(err, mongo.IsDuplicateKeyError) {
+		if !store.MatchError(err, func(e error) bool { return errors.Is(e, datastore.ErrDuplicateKey) }) {
 			return nil, err
 		}
 		if err := clock.Wait(ctx, s.Waiter, time.Millisecond); err != nil {

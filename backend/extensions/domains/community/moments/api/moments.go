@@ -34,6 +34,9 @@ const (
 	VisibilityMutualOnly    = "mutual_only"
 	VisibilityGroupsOnly    = "groups_only"
 	VisibilityPrivate       = "private"
+	VisibilitySponsorsOnly  = "sponsors_only"
+	VisibilityVIPOnly       = "vip_only"
+	VisibilityPaid          = "paid"
 
 	StatusPublished = "published"
 	StatusPending   = "pending"
@@ -130,64 +133,79 @@ type IPRegion struct {
 }
 
 type Moment struct {
-	MomentID          string
-	AuthorAccountID   string
-	AuthorUID         int64
-	Kind              string
-	Title             string
-	Body              string
-	Topics            []string
-	Media             []MediaItem
-	Attachments       []Attachment
-	Repost            *RepostInfo
-	Visibility        string
-	AllowedGroupIDs   []string
-	Status            string
-	RejectReason      string
-	AgeRating         string
-	YouthPoolApproved bool
-	CommentPolicy     CommentPolicy
-	IPRegion          *IPRegion
-	RepostCount       int64
-	LikeCount         int64
-	CommentCount      int64
-	CreatedAt         int64
-	UpdatedAt         int64
-	DeletedAt         *int64
+	MomentID                    string
+	AuthorAccountID             string
+	AuthorUID                   int64
+	Kind                        string
+	Title                       string
+	Body                        string
+	Topics                      []string
+	TagIDs                      []int64
+	Media                       []MediaItem
+	Attachments                 []Attachment
+	Repost                      *RepostInfo
+	Visibility                  string
+	AllowedGroupIDs             []string
+	RequiredTierID              string
+	IsTrialPreview              bool
+	ContainsCommercialPromotion bool
+	DisclosureLabel             string
+	Status                      string
+	RejectReason                string
+	AgeRating                   string
+	YouthPoolApproved           bool
+	CommentPolicy               CommentPolicy
+	IPRegion                    *IPRegion
+	RepostCount                 int64
+	LikeCount                   int64
+	CommentCount                int64
+	CreatedAt                   int64
+	UpdatedAt                   int64
+	DeletedAt                   *int64
 }
 
 type CreateInput struct {
-	AuthorAccountID string
-	AuthorUID       int64
-	Kind            string
-	Title           string
-	Body            string
-	Topics          []string
-	Media           []MediaItem
-	Attachments     []Attachment
-	Repost          *RepostInfo
-	Visibility      string
-	AllowedGroupIDs []string
-	Status          string
-	AgeRating       string
-	CommentPolicy   CommentPolicy
-	IPRegion        *IPRegion
-	Now             int64
+	AuthorAccountID             string
+	AuthorUID                   int64
+	Kind                        string
+	Title                       string
+	Body                        string
+	Topics                      []string
+	TagIDs                      []int64
+	Media                       []MediaItem
+	Attachments                 []Attachment
+	Repost                      *RepostInfo
+	Visibility                  string
+	AllowedGroupIDs             []string
+	RequiredTierID              string
+	IsTrialPreview              bool
+	ContainsCommercialPromotion bool
+	DisclosureLabel             string
+	Status                      string
+	AgeRating                   string
+	CommentPolicy               CommentPolicy
+	IPRegion                    *IPRegion
+	Now                         int64
 }
 
 type UpdateInput struct {
-	MomentID        string
-	ActorAccountID  string
-	Title           *string
-	Body            *string
-	Topics          *[]string
-	Media           *[]MediaItem
-	Attachments     *[]Attachment
-	Visibility      *string
-	AllowedGroupIDs *[]string
-	AgeRating       *string
-	CommentPolicy   *CommentPolicy
-	Now             int64
+	MomentID                    string
+	ActorAccountID              string
+	Title                       *string
+	Body                        *string
+	Topics                      *[]string
+	TagIDs                      *[]int64
+	Media                       *[]MediaItem
+	Attachments                 *[]Attachment
+	Visibility                  *string
+	AllowedGroupIDs             *[]string
+	RequiredTierID              *string
+	IsTrialPreview              *bool
+	ContainsCommercialPromotion *bool
+	DisclosureLabel             *string
+	AgeRating                   *string
+	CommentPolicy               *CommentPolicy
+	Now                         int64
 }
 
 type PublicListQuery struct {
@@ -195,6 +213,7 @@ type PublicListQuery struct {
 	Kind            string
 	YouthOnly       bool
 	ExcludedAuthors []string
+	ExcludedTagIDs  []int64
 	BeforeTime      int64
 	BeforeID        string
 	HasCursor       bool
@@ -238,6 +257,8 @@ type Store interface {
 	ListSpaceWorks(ctx context.Context, q content.SpaceQuery) ([]content.WorkSummary, bool, error)
 	CountSpaceWorks(ctx context.Context, q content.SpaceQuery) (int64, error)
 	ResolveSpaceWorks(ctx context.Context, viewerAccountID string, ids []string) (map[string]content.WorkSummary, error)
+	ListMomentsByTagIDs(ctx context.Context, q content.TagContentQuery) ([]Moment, bool, error)
+	CountMomentsByTagIDs(ctx context.Context, tagIDs []int64) (int64, error)
 	ExportAccountData(ctx context.Context, accountID string) ([]byte, error)
 	AnonymizeAccount(ctx context.Context, accountID string) error
 }

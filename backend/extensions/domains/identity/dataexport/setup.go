@@ -1,12 +1,12 @@
 package dataexport
 
 import (
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/dataexport/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
-type SetupInputs struct{ Setups docconn.Preparations }
+type SetupInputs struct{ Schemas datastore.SchemaSink }
 
 func RegisterSetups(in SetupInputs) error {
-	return in.Setups.AddSetup(store.Preparation())
+	return in.Schemas.AddSchema(store.Schema())
 }

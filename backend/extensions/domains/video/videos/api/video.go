@@ -19,6 +19,9 @@ const (
 	VisibilityUnlisted      = "unlisted"
 	VisibilityPassword      = "password"
 	VisibilityPrivate       = "private"
+	VisibilitySponsorsOnly  = "sponsors_only"
+	VisibilityVIPOnly       = "vip_only"
+	VisibilityPaid          = "paid"
 
 	FormatStandard      = "standard"
 	FormatShortVertical = "short_vertical"
@@ -78,7 +81,7 @@ type VideoAccessInfo = struct {
 	AuthorUID         int64
 	CoCreatorIDs      []string
 	Status            string // "draft", "pending", "rejected", "scheduled", "published"
-	Visibility        string // "public", "followers_only", "unlisted", "password", "private"
+	Visibility        string // "public", "followers_only", "unlisted", "password", "private", "sponsors_only", "vip_only", "paid"
 	AgeRating         string
 	YouthPoolApproved bool
 	DurationSeconds   float64
@@ -182,6 +185,10 @@ type Video struct {
 	RejectReason                  string
 	ScheduledPublishAt            int64
 	Visibility                    string
+	RequiredTierID                string
+	IsTrialPreview                bool
+	ContainsCommercialPromotion   bool
+	DisclosureLabel               string
 	HasPassword                   bool
 	AgeRating                     string
 	YouthPoolApproved             bool
@@ -219,8 +226,12 @@ type CreateDraftInput struct {
 	AuthorUID          int64
 	SaveAsDraft        bool
 	ScheduledPublishAt int64
-	Visibility         string
-	Password           string
+	Visibility                  string
+	RequiredTierID              string
+	IsTrialPreview              bool
+	ContainsCommercialPromotion bool
+	DisclosureLabel             string
+	Password                    string
 	AgeRating          string
 	YouthPoolApproved  bool
 	CommentPolicy      *CommentPolicy
@@ -247,8 +258,12 @@ type CreateDraftInput struct {
 type UpdateVideoInput struct {
 	VideoUUID         string
 	ActorAccountID    string
-	Visibility        *string
-	Password          *string
+	Visibility                  *string
+	RequiredTierID              *string
+	IsTrialPreview              *bool
+	ContainsCommercialPromotion *bool
+	DisclosureLabel             *string
+	Password                    *string
 	AgeRating         *string
 	YouthPoolApproved *bool
 	CommentPolicy     *CommentPolicy
@@ -389,6 +404,8 @@ type Store interface {
 	BatchResolveEmbeds(ctx context.Context, viewerAccountID string, ids []string, isFollowing func(context.Context, string) (bool, error), now int64) (map[string]content.EmbedCard, error)
 	ListFeedVideos(ctx context.Context, q content.FeedQuery, now int64) ([]content.FeedItem, bool, error)
 	SearchLocalVideos(ctx context.Context, q content.SearchFallbackQuery, now int64) ([]content.SearchItem, error)
+	ListVideosByTagIDs(ctx context.Context, q content.TagContentQuery, now int64) ([]content.TagWorkItem, bool, error)
+	CountVideosByTagIDs(ctx context.Context, tagIDs []int64, now int64) (int64, error)
 	PublishFromStudio(ctx context.Context, authorAccountID, targetID string, payload []byte, now int64) (string, error)
 	ExportAccountVideos(ctx context.Context, accountID string) ([]byte, error)
 	CleanupAccountVideos(ctx context.Context, accountID string, now int64) error

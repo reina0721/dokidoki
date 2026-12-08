@@ -3,8 +3,17 @@
   "tags.invalid_locale": "タグのロケールは有効な BCP-47 言語タグで指定してください。",
   "tags.invalid_id": "タグIDは正の整数で指定してください。",
   "tags.invalid_pagination": "ページネーションパラメータが無効です。",
+  "tags.invalid_cursor": "ページネーションカーソルが無効です。",
   "tags.duplicate_name": "同じ主名称のタグが既に存在します。",
   "tags.not_found": "タグが見つかりません。",
+  "tags.locked": "このタグはロックされており、編集にはモデレーター権限が必要です。",
+  "tags.tag_merged": "このタグは別の正規タグへ統合されているため直接変更できません。",
+  "tags.hierarchy_cycle": "タグの親子階層または同義語統合で循環参照は作成できません。",
+  "tags.parent_depth_exceeded": "この親タグを追加すると最大階層深度を超過します。",
+  "tags.parent_limit_reached": "このタグの親タグ数が上限に達しています。",
+  "tags.subscription_limit_reached": "購読中のタグ数が上限に達しています。",
+  "tags.featured_limit_reached": "ピックアップ作品数がタグの上限を超えています。",
+  "tags.user_creation_disabled": "現在、一般ユーザーによる新規タグ作成は制限されています。",
   "tags.rate_limited": "タグ操作のリクエストが多すぎます。しばらくしてから再試行してください。",
   "tags.service_unavailable": "タグサービスは一時的に利用できません。"
 }

@@ -13,8 +13,8 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/store"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
 type captureAssetSink struct{ sources []media.Source }
@@ -56,8 +56,8 @@ func TestThinEntryWiringTargetsAssetsAndExport(t *testing.T) {
 
 	// 2. RegisterAssetUses contributes "comments" to assets.uses@1
 	assetSink := &captureAssetSink{}
-	var db docconn.Connection = mongoadapters.ForDatabase(nil).Connection()
-	if err := RegisterAssetUses(AssetUseInputs{Database: db, Out: assetSink}); err != nil {
+	ds := datastoretest.NewStore(t, "domains.comments", store.Schema())
+	if err := RegisterAssetUses(AssetUseInputs{Store: ds, Out: assetSink}); err != nil {
 		t.Fatal(err)
 	}
 	if len(assetSink.sources) != 1 || assetSink.sources[0].ID != "comments" || assetSink.sources[0].Reader == nil {
@@ -66,7 +66,7 @@ func TestThinEntryWiringTargetsAssetsAndExport(t *testing.T) {
 
 	// 3. RegisterExport contributes "comments" with filename "comments-export.json"
 	exportSink := &captureExportSink{}
-	if err := RegisterExport(ExportInputs{Database: db, Out: exportSink}); err != nil {
+	if err := RegisterExport(ExportInputs{Store: ds, Out: exportSink}); err != nil {
 		t.Fatal(err)
 	}
 	if len(exportSink.sources) != 1 || exportSink.sources[0].ID != "comments" || exportSink.sources[0].Filename != "comments-export.json" || exportSink.sources[0].Export == nil {

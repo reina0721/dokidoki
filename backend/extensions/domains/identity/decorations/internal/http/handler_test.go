@@ -119,6 +119,77 @@ func (m *memDecorationStore) BatchEquippedByAccountIDs(context.Context, []string
 func (m *memDecorationStore) StickerAllowed(context.Context, string, string) (bool, error) {
 	return false, nil
 }
+func (m *memDecorationStore) BatchCatalogItems(_ context.Context, itemIDs []string) (map[string]api.DecorationCatalogSummary, error) {
+	out := make(map[string]api.DecorationCatalogSummary, len(itemIDs))
+	for _, id := range itemIDs {
+		if c, ok := m.catalog[id]; ok {
+			out[id] = api.DecorationCatalogSummary{
+				ItemID:     c.ItemID,
+				Slot:       c.Slot,
+				Name:       c.Name,
+				AssetKey:   c.AssetKey,
+				ColorHex:   c.ColorHex,
+				FreeForAll: c.FreeForAll,
+				Active:     c.Active,
+			}
+		}
+	}
+	return out, nil
+}
+func (m *memDecorationStore) GrantItems(_ context.Context, in api.GrantItemsInput) ([]api.DecorationGrantResult, error) {
+	for _, id := range in.ItemIDs {
+		cat, ok := m.catalog[id]
+		if !ok || !cat.Active {
+			return nil, api.ErrItemNotFound
+		}
+	}
+	if m.owned[in.AccountID] == nil {
+		m.owned[in.AccountID] = map[string]api.UserDecoration{}
+	}
+	now := in.Now
+	if now <= 0 {
+		now = 1700000001000
+	}
+	out := make([]api.DecorationGrantResult, 0, len(in.ItemIDs))
+	for _, id := range in.ItemIDs {
+		cat := m.catalog[id]
+		existing, hasExisting := m.owned[in.AccountID][id]
+		var exp int64
+		if in.DurationDays > 0 && !(hasExisting && existing.ExpiresAt == 0) {
+			base := now
+			if hasExisting && existing.ExpiresAt > base {
+				base = existing.ExpiresAt
+			}
+			exp = base + int64(in.DurationDays)*int64(24*time.Hour/time.Millisecond)
+		}
+		m.owned[in.AccountID][id] = api.UserDecoration{
+			AccountID: in.AccountID,
+			ItemID:    cat.ItemID,
+			Slot:      cat.Slot,
+			Name:      cat.Name,
+			GrantedAt: now,
+			ExpiresAt: exp,
+			Source:    in.Source,
+		}
+		out = append(out, api.DecorationGrantResult{
+			ItemID:    cat.ItemID,
+			Slot:      cat.Slot,
+			GrantedAt: now,
+			ExpiresAt: exp,
+		})
+	}
+	return out, nil
+}
+func (m *memDecorationStore) RevokeItems(_ context.Context, accountID string, itemIDs []string) (int, error) {
+	deleted := 0
+	for _, id := range itemIDs {
+		if _, ok := m.owned[accountID][id]; ok {
+			delete(m.owned[accountID], id)
+			deleted++
+		}
+	}
+	return deleted, nil
+}
 func (m *memDecorationStore) ListCatalog(_ context.Context, slot string) ([]api.CatalogItem, error) {
 	var out []api.CatalogItem
 	for _, c := range m.catalog {

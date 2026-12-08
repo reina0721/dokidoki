@@ -12,13 +12,13 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/search"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/studio/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/studio/internal/config"
@@ -27,7 +27,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/studio/internal/registry"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/studio/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/studio/internal/worker"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type Guard = httpapi.Guard
@@ -43,11 +42,11 @@ func NewPublishHooks() *PublishHooks {
 }
 
 type SetupInputs struct {
-	Setups docconn.Preparations
+	Schemas datastore.SchemaSink
 }
 
 func RegisterSetup(in SetupInputs) error {
-	return in.Setups.AddSetup(store.Preparation())
+	return in.Schemas.AddSchema(store.Schema())
 }
 
 type SchemaInputs struct {
@@ -59,11 +58,10 @@ func RegisterSchema(in SchemaInputs) error {
 }
 
 type StoreInputs struct {
-	Database     docconn.Connection
-	Transactions transaction.Transactor
-	Clock        clock.Source
-	Random       io.Reader
-	HotCache     hotcache.Factory
+	Store    datastore.Store
+	Clock    clock.Source
+	Random   io.Reader
+	HotCache hotcache.Factory
 }
 
 type StoreOutputs struct {
@@ -73,8 +71,7 @@ type StoreOutputs struct {
 
 func BindStore(in StoreInputs) (out StoreOutputs, err error) {
 	st := &store.StudioStore{
-		DB:     in.Database,
-		Tx:     in.Transactions,
+		Store:  in.Store,
 		Clock:  in.Clock,
 		Random: in.Random,
 	}
@@ -167,14 +164,14 @@ func RegisterExportWorker(in ExportWorkerInputs) error {
 }
 
 type AssetInputs struct {
-	Database docconn.Connection
-	Out      media.SourceSink
+	Store datastore.Store
+	Out   media.SourceSink
 }
 
 func RegisterAssets(in AssetInputs) error {
 	return in.Out.AddSource(media.Source{
 		ID:     "studio",
-		Reader: store.AssetReader{Database: in.Database},
+		Reader: store.AssetReader{Store: in.Store},
 	})
 }
 

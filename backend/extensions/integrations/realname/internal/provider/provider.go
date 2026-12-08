@@ -10,41 +10,95 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"unicode"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/realname"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 )
 
 const maxResponseBytes = 64 << 10
 
 type Adapter struct {
-	settings  Settings
-	http      *http.Client
-	clock     clock.Source
-	gate      dependency.Gate
-	configErr error
+	settings Settings
+	borrowed *http.Client
+	clock    clock.Source
+	gate     dependency.Gate
+	reader   runtimecfg.Reader
+	snap     runtimecfg.Snapshot[DynamicSettings]
+	liveSnap bool
+
+	httpMu        sync.Mutex
+	boundEndpoint string
+	boundHTTP     *http.Client
+	boundErr      error
 }
 
 func New(s Settings, borrowed *http.Client, clk clock.Source, gate dependency.Gate) *Adapter {
 	adapter := &Adapter{
 		settings: s,
+		borrowed: borrowed,
 		clock:    clk,
 		gate:     gate,
 	}
 	if s.Mode != ModeHTTP || borrowed == nil || s.Endpoint == "" {
 		return adapter
 	}
+	adapter.boundEndpoint = s.Endpoint
 	bound, err := transport.SameOriginClient(borrowed, s.Endpoint)
 	if err != nil {
-		adapter.configErr = &configport.FieldError{Field: "REALNAME_PROVIDER_ENDPOINT"}
+		adapter.boundErr = &configport.FieldError{Field: "REALNAME_PROVIDER_ENDPOINT"}
 		return adapter
 	}
-	adapter.http = bound
+	adapter.boundHTTP = bound
 	return adapter
+}
+
+func (a *Adapter) WithRuntimeCfg(reader runtimecfg.Reader) *Adapter {
+	a.reader = reader
+	if reader == nil {
+		return a
+	}
+	_, a.liveSnap = reader.(runtimecfg.SnapshotProvider)
+	a.snap = runtimecfg.NewSnapshot(reader, Namespace, a.settings.Dynamic())
+	return a
+}
+
+func (a *Adapter) currentSettings(ctx context.Context) Settings {
+	if a.snap != nil && a.liveSnap {
+		return applyDynamic(a.settings, a.snap.Get())
+	}
+	if a.reader != nil {
+		if loaded, _, err := runtimecfg.Load(ctx, a.reader, Namespace, a.settings.Dynamic()); err == nil {
+			return applyDynamic(a.settings, loaded)
+		}
+	}
+	return a.settings
+}
+
+func (a *Adapter) resolveHTTPClient(endpoint string) (*http.Client, error) {
+	if a.borrowed == nil || endpoint == "" {
+		return nil, nil
+	}
+	a.httpMu.Lock()
+	defer a.httpMu.Unlock()
+	if a.boundEndpoint == endpoint && (a.boundHTTP != nil || a.boundErr != nil) {
+		return a.boundHTTP, a.boundErr
+	}
+	bound, err := transport.SameOriginClient(a.borrowed, endpoint)
+	a.boundEndpoint = endpoint
+	if err != nil {
+		a.boundHTTP = nil
+		a.boundErr = &configport.FieldError{Field: "REALNAME_PROVIDER_ENDPOINT"}
+		return nil, a.boundErr
+	}
+	a.boundHTTP = bound
+	a.boundErr = nil
+	return bound, nil
 }
 
 func (a *Adapter) Verify(ctx context.Context, req realname.Request) (realname.Result, error) {
@@ -52,13 +106,14 @@ func (a *Adapter) Verify(ctx context.Context, req realname.Request) (realname.Re
 		return realname.Result{}, err
 	}
 
-	switch a.settings.Mode {
+	cfg := a.currentSettings(ctx)
+	switch cfg.Mode {
 	case ModeDisabled, "":
 		return realname.Result{}, realname.ErrUnavailable
 	case ModeSandbox:
 		return a.verifySandbox(req)
 	case ModeHTTP:
-		return a.verifyHTTP(ctx, req)
+		return a.verifyHTTP(ctx, cfg, req)
 	default:
 		return realname.Result{}, realname.ErrUnavailable
 	}
@@ -105,8 +160,9 @@ func (a *Adapter) verifySandbox(req realname.Request) (realname.Result, error) {
 	}
 }
 
-func (a *Adapter) verifyHTTP(ctx context.Context, req realname.Request) (result realname.Result, operationErr error) {
-	if a.configErr != nil || a.http == nil || a.settings.Endpoint == "" {
+func (a *Adapter) verifyHTTP(ctx context.Context, cfg Settings, req realname.Request) (result realname.Result, operationErr error) {
+	httpClient, cfgErr := a.resolveHTTPClient(cfg.Endpoint)
+	if cfgErr != nil || httpClient == nil || cfg.Endpoint == "" {
 		return realname.Result{}, realname.ErrUnavailable
 	}
 	name, docType, docNum, ok := sanitizeRequest(req)
@@ -137,17 +193,17 @@ func (a *Adapter) verifyHTTP(ctx context.Context, req realname.Request) (result 
 		return realname.Result{}, realname.ErrInvalidDocument
 	}
 
-	httpReq, err := http.NewRequestWithContext(gatedCtx, http.MethodPost, a.settings.Endpoint, bytes.NewReader(body))
+	httpReq, err := http.NewRequestWithContext(gatedCtx, http.MethodPost, cfg.Endpoint, bytes.NewReader(body))
 	if err != nil {
 		return realname.Result{}, realname.ErrUnavailable
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "application/json")
-	if a.settings.APIKey != "" {
-		httpReq.Header.Set("Authorization", "Bearer "+a.settings.APIKey)
+	if cfg.APIKey != "" {
+		httpReq.Header.Set("Authorization", "Bearer "+cfg.APIKey)
 	}
 
-	resp, err := a.http.Do(httpReq)
+	resp, err := httpClient.Do(httpReq)
 	if err != nil {
 		mapped := transport.HTTPFailure(err, realname.ErrUnavailable)
 		upstreamFailure = !errors.Is(mapped, context.Canceled)

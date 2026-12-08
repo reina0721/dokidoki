@@ -4,44 +4,41 @@ import (
 	"context"
 	"errors"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/favorites/api"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 type subscriptionDoc struct {
-	FavoriteID          int64  `bson:"favoriteId"`
-	SubscriberAccountID string `bson:"subscriberAccountId"`
-	SubscriberUID       int64  `bson:"subscriberUid"`
-	CreatedAt           int64  `bson:"createdAt"`
+	FavoriteID          int64  `store:"favoriteId"`
+	SubscriberAccountID string `store:"subscriberAccountId"`
+	SubscriberUID       int64  `store:"subscriberUid"`
+	CreatedAt           int64  `store:"createdAt"`
 }
 
 type collaboratorDoc struct {
-	FavoriteID            int64  `bson:"favoriteId"`
-	CollaboratorAccountID string `bson:"collaboratorAccountId"`
-	CollaboratorUID       int64  `bson:"collaboratorUid"`
-	Role                  string `bson:"role"`
-	AddedByAccountID      string `bson:"addedByAccountId"`
-	CreatedAt             int64  `bson:"createdAt"`
-	UpdatedAt             int64  `bson:"updatedAt"`
+	FavoriteID            int64  `store:"favoriteId"`
+	CollaboratorAccountID string `store:"collaboratorAccountId"`
+	CollaboratorUID       int64  `store:"collaboratorUid"`
+	Role                  string `store:"role"`
+	AddedByAccountID      string `store:"addedByAccountId"`
+	CreatedAt             int64  `store:"createdAt"`
+	UpdatedAt             int64  `store:"updatedAt"`
 }
 
 type collabLogDoc struct {
-	LogID          string `bson:"logId"`
-	FavoriteID     int64  `bson:"favoriteId"`
-	ActorAccountID string `bson:"actorAccountId"`
-	ActorUID       int64  `bson:"actorUid,omitempty"`
-	Action         string `bson:"action"`
-	TargetType     string `bson:"targetType,omitempty"`
-	TargetRef      string `bson:"targetRef,omitempty"`
-	TargetUID      int64  `bson:"targetUid,omitempty"`
-	Detail         string `bson:"detail,omitempty"`
-	CreatedAt      int64  `bson:"createdAt"`
+	LogID          string `store:"logId"`
+	FavoriteID     int64  `store:"favoriteId"`
+	ActorAccountID string `store:"actorAccountId"`
+	ActorUID       int64  `store:"actorUid,omitempty"`
+	Action         string `store:"action"`
+	TargetType     string `store:"targetType,omitempty"`
+	TargetRef      string `store:"targetRef,omitempty"`
+	TargetUID      int64  `store:"targetUid,omitempty"`
+	Detail         string `store:"detail,omitempty"`
+	CreatedAt      int64  `store:"createdAt"`
 }
 
-func (s Store) resolveFolderRole(ctx context.Context, db *mongo.Database, folder folderDoc, accountID string) (string, error) {
+func (s Store) resolveFolderRole(ctx context.Context, ds datastore.Store, folder folderDoc, accountID string) (string, error) {
 	if accountID == "" {
 		return "", nil
 	}
@@ -49,11 +46,11 @@ func (s Store) resolveFolderRole(ctx context.Context, db *mongo.Database, folder
 		return api.RoleOwner, nil
 	}
 	var doc collaboratorDoc
-	err := db.Collection(collectionFavoriteCollabs).FindOne(ctx, bson.M{
-		"favoriteId":            folder.FavoriteID,
-		"collaboratorAccountId": accountID,
-	}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := ds.Collection(collectionFavoriteCollabs).FindOne(ctx, datastore.And(
+		datastore.Eq("favoriteId", folder.FavoriteID),
+		datastore.Eq("collaboratorAccountId", accountID),
+	), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return "", nil
 	}
 	if err != nil {
@@ -62,16 +59,16 @@ func (s Store) resolveFolderRole(ctx context.Context, db *mongo.Database, folder
 	return doc.Role, nil
 }
 
-func (s Store) canEditFolder(ctx context.Context, db *mongo.Database, folder folderDoc, accountID string) (bool, error) {
-	role, err := s.resolveFolderRole(ctx, db, folder, accountID)
+func (s Store) canEditFolder(ctx context.Context, ds datastore.Store, folder folderDoc, accountID string) (bool, error) {
+	role, err := s.resolveFolderRole(ctx, ds, folder, accountID)
 	if err != nil {
 		return false, err
 	}
 	return role == api.RoleOwner || role == api.RoleEditor, nil
 }
 
-func (s Store) canViewFolder(ctx context.Context, db *mongo.Database, folder folderDoc, viewerAccountID string) (string, error) {
-	role, err := s.resolveFolderRole(ctx, db, folder, viewerAccountID)
+func (s Store) canViewFolder(ctx context.Context, ds datastore.Store, folder folderDoc, viewerAccountID string) (string, error) {
+	role, err := s.resolveFolderRole(ctx, ds, folder, viewerAccountID)
 	if err != nil {
 		return "", err
 	}
@@ -91,31 +88,29 @@ func (s Store) canViewFolder(ctx context.Context, db *mongo.Database, folder fol
 	return "", nil
 }
 
-func (s Store) appendCollabLog(ctx context.Context, db *mongo.Database, entry collabLogDoc) error {
-	_, err := db.Collection(collectionFavoriteCollabLogs).InsertOne(ctx, entry)
-	return err
+func (s Store) appendCollabLog(ctx context.Context, ds datastore.Store, entry collabLogDoc) error {
+	return ds.Collection(collectionFavoriteCollabLogs).InsertOne(ctx, entry)
 }
 
 func (s Store) GetFolderDetail(ctx context.Context, viewerAccountID string, favoriteID int64) (api.FolderDetail, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.FolderDetail{}, err
 	}
 	var folder folderDoc
-	err = db.Collection(collectionFavorites, options.Collection().SetReadPreference(readpref.SecondaryPreferred())).
-		FindOne(ctx, bson.M{"favoritesId": favoriteID}).Decode(&folder)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(collectionFavorites).FindOne(ctx, datastore.Eq("favoritesId", favoriteID), datastore.FindOneOptions{}, &folder)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.FolderDetail{}, api.ErrNotFound
 	}
 	if err != nil {
 		return api.FolderDetail{}, err
 	}
-	role, err := s.canViewFolder(ctx, db, folder, viewerAccountID)
+	role, err := s.canViewFolder(ctx, ds, folder, viewerAccountID)
 	if err != nil {
 		return api.FolderDetail{}, err
 	}
 
-	preview, total, err := s.queryItems(ctx, db, api.ListItemsQuery{
+	preview, total, err := s.queryItems(ctx, ds, api.ListItemsQuery{
 		ViewerAccountID: viewerAccountID,
 		FavoriteID:      favoriteID,
 		Sort:            api.SortCustom,
@@ -128,8 +123,10 @@ func (s Store) GetFolderDetail(ctx context.Context, viewerAccountID string, favo
 
 	subscribed := false
 	if viewerAccountID != "" {
-		cnt, sErr := db.Collection(collectionFavoriteSubs, options.Collection().SetReadPreference(readpref.SecondaryPreferred())).
-			CountDocuments(ctx, bson.M{"favoriteId": favoriteID, "subscriberAccountId": viewerAccountID})
+		cnt, sErr := ds.Collection(collectionFavoriteSubs).Count(ctx, datastore.And(
+			datastore.Eq("favoriteId", favoriteID),
+			datastore.Eq("subscriberAccountId", viewerAccountID),
+		))
 		if sErr != nil {
 			return api.FolderDetail{}, sErr
 		}
@@ -146,7 +143,7 @@ func (s Store) GetFolderDetail(ctx context.Context, viewerAccountID string, favo
 }
 
 func (s Store) Subscribe(ctx context.Context, subscriberAccountID string, subscriberUID, favoriteID, now int64) (api.Folder, bool, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.Folder{}, false, err
 	}
@@ -155,9 +152,9 @@ func (s Store) Subscribe(ctx context.Context, subscriberAccountID string, subscr
 		created bool
 	)
 	err = s.withTx(ctx, func(tx context.Context) error {
-		foldersCol := db.Collection(collectionFavorites, options.Collection().SetReadPreference(readpref.Primary()))
-		if err := foldersCol.FindOne(tx, bson.M{"favoritesId": favoriteID}).Decode(&out); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		foldersCol := ds.Collection(collectionFavorites)
+		if err := foldersCol.FindOne(tx, datastore.Eq("favoritesId", favoriteID), datastore.FindOneOptions{}, &out); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotFound
 			}
 			return err
@@ -165,33 +162,31 @@ func (s Store) Subscribe(ctx context.Context, subscriberAccountID string, subscr
 		if out.OwnerAccountID == subscriberAccountID {
 			return api.ErrSelfOperation
 		}
-		if _, err := s.canViewFolder(tx, db, out, subscriberAccountID); err != nil {
+		if _, err := s.canViewFolder(tx, ds, out, subscriberAccountID); err != nil {
 			return err
 		}
-		res, err := db.Collection(collectionFavoriteSubs).UpdateOne(
+		res, err := ds.Collection(collectionFavoriteSubs).UpdateOne(
 			tx,
-			bson.M{"favoriteId": favoriteID, "subscriberAccountId": subscriberAccountID},
-			bson.M{
-				"$setOnInsert": subscriptionDoc{
-					FavoriteID:          favoriteID,
-					SubscriberAccountID: subscriberAccountID,
-					SubscriberUID:       subscriberUID,
-					CreatedAt:           now,
-				},
-			},
-			options.UpdateOne().SetUpsert(true),
+			datastore.And(datastore.Eq("favoriteId", favoriteID), datastore.Eq("subscriberAccountId", subscriberAccountID)),
+			datastore.NewMutation().
+				SetOnInsert("favoriteId", favoriteID).
+				SetOnInsert("subscriberAccountId", subscriberAccountID).
+				SetOnInsert("subscriberUid", subscriberUID).
+				SetOnInsert("createdAt", now),
+			true,
 		)
-		if err != nil && !mongo.IsDuplicateKeyError(err) {
+		if err != nil && !errors.Is(err, datastore.ErrDuplicateKey) {
 			return err
 		}
-		if res != nil && res.UpsertedCount > 0 {
+		if res.Upserted > 0 {
 			created = true
 			if err := foldersCol.FindOneAndUpdate(
 				tx,
-				bson.M{"favoritesId": favoriteID},
-				bson.M{"$inc": bson.M{"subscriberCount": int64(1)}},
-				options.FindOneAndUpdate().SetReturnDocument(options.After),
-			).Decode(&out); err != nil {
+				datastore.Eq("favoritesId", favoriteID),
+				datastore.NewMutation().Inc("subscriberCount", int64(1)),
+				datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+				&out,
+			); err != nil {
 				return err
 			}
 		}
@@ -204,23 +199,24 @@ func (s Store) Subscribe(ctx context.Context, subscriberAccountID string, subscr
 }
 
 func (s Store) Unsubscribe(ctx context.Context, subscriberAccountID string, favoriteID int64) error {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return err
 	}
 	return s.withTx(ctx, func(tx context.Context) error {
-		res, err := db.Collection(collectionFavoriteSubs).DeleteOne(tx, bson.M{
-			"favoriteId":          favoriteID,
-			"subscriberAccountId": subscriberAccountID,
-		})
+		deleted, err := ds.Collection(collectionFavoriteSubs).DeleteOne(tx, datastore.And(
+			datastore.Eq("favoriteId", favoriteID),
+			datastore.Eq("subscriberAccountId", subscriberAccountID),
+		))
 		if err != nil {
 			return err
 		}
-		if res != nil && res.DeletedCount > 0 {
-			_, err = db.Collection(collectionFavorites).UpdateOne(
+		if deleted > 0 {
+			_, err = ds.Collection(collectionFavorites).UpdateOne(
 				tx,
-				bson.M{"favoritesId": favoriteID, "subscriberCount": bson.M{"$gt": int64(0)}},
-				bson.M{"$inc": bson.M{"subscriberCount": int64(-1)}},
+				datastore.And(datastore.Eq("favoritesId", favoriteID), datastore.Gt("subscriberCount", int64(0))),
+				datastore.NewMutation().Inc("subscriberCount", int64(-1)),
+				false,
 			)
 			return err
 		}
@@ -229,13 +225,13 @@ func (s Store) Unsubscribe(ctx context.Context, subscriberAccountID string, favo
 }
 
 func (s Store) ListSubscriptions(ctx context.Context, subscriberAccountID string, page, pageSize int) ([]api.FolderSubscription, int64, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, 0, err
 	}
-	subsCol := db.Collection(collectionFavoriteSubs, options.Collection().SetReadPreference(readpref.SecondaryPreferred()))
-	filter := bson.M{"subscriberAccountId": subscriberAccountID}
-	total, err := subsCol.CountDocuments(ctx, filter)
+	subsCol := ds.Collection(collectionFavoriteSubs)
+	filter := datastore.Eq("subscriberAccountId", subscriberAccountID)
+	total, err := subsCol.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -243,18 +239,12 @@ func (s Store) ListSubscriptions(ctx context.Context, subscriberAccountID string
 		return []api.FolderSubscription{}, 0, nil
 	}
 	skip := int64((page - 1) * pageSize)
-	cur, err := subsCol.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "favoriteId", Value: -1}}).
-		SetSkip(skip).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		_ = cur.Close(ctx) // Subscription list cursor drained or errored; close error cannot alter decoded rows.
-	}()
 	var subDocs []subscriptionDoc
-	if err := cur.All(ctx, &subDocs); err != nil {
+	if err := subsCol.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("favoriteId")},
+		Skip:  skip,
+		Limit: int64(pageSize),
+	}, &subDocs); err != nil {
 		return nil, 0, err
 	}
 	if len(subDocs) == 0 {
@@ -264,16 +254,8 @@ func (s Store) ListSubscriptions(ctx context.Context, subscriberAccountID string
 	for _, sd := range subDocs {
 		ids = append(ids, sd.FavoriteID)
 	}
-	fCur, err := db.Collection(collectionFavorites, options.Collection().SetReadPreference(readpref.SecondaryPreferred())).
-		Find(ctx, bson.M{"favoritesId": bson.M{"$in": ids}})
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		_ = fCur.Close(ctx) // Subscribed folders cursor drained or errored; close error cannot alter decoded folders.
-	}()
 	var fDocs []folderDoc
-	if err := fCur.All(ctx, &fDocs); err != nil {
+	if err := ds.Collection(collectionFavorites).Find(ctx, datastore.In("favoritesId", ids), datastore.FindOptions{}, &fDocs); err != nil {
 		return nil, 0, err
 	}
 	byID := make(map[int64]folderDoc, len(fDocs))
@@ -286,7 +268,7 @@ func (s Store) ListSubscriptions(ctx context.Context, subscriberAccountID string
 		if !ok {
 			continue
 		}
-		if _, vErr := s.canViewFolder(ctx, db, fd, subscriberAccountID); vErr != nil {
+		if _, vErr := s.canViewFolder(ctx, ds, fd, subscriberAccountID); vErr != nil {
 			continue
 		}
 		out = append(out, api.FolderSubscription{
@@ -298,36 +280,32 @@ func (s Store) ListSubscriptions(ctx context.Context, subscriberAccountID string
 }
 
 func (s Store) ListCollaborators(ctx context.Context, viewerAccountID string, favoriteID int64) ([]api.Collaborator, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, err
 	}
 	var folder folderDoc
-	err = db.Collection(collectionFavorites, options.Collection().SetReadPreference(readpref.SecondaryPreferred())).
-		FindOne(ctx, bson.M{"favoritesId": favoriteID}).Decode(&folder)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(collectionFavorites).FindOne(ctx, datastore.Eq("favoritesId", favoriteID), datastore.FindOneOptions{}, &folder)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return nil, api.ErrNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
-	role, err := s.resolveFolderRole(ctx, db, folder, viewerAccountID)
+	role, err := s.resolveFolderRole(ctx, ds, folder, viewerAccountID)
 	if err != nil {
 		return nil, err
 	}
 	if role == "" {
 		return nil, api.ErrForbidden
 	}
-	cur, err := db.Collection(collectionFavoriteCollabs, options.Collection().SetReadPreference(readpref.SecondaryPreferred())).
-		Find(ctx, bson.M{"favoriteId": favoriteID}, options.Find().SetSort(bson.D{{Key: "createdAt", Value: 1}}))
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		_ = cur.Close(ctx) // Collaborator list cursor drained or errored; close error cannot alter decoded rows.
-	}()
 	var docs []collaboratorDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := ds.Collection(collectionFavoriteCollabs).Find(
+		ctx,
+		datastore.Eq("favoriteId", favoriteID),
+		datastore.FindOptions{Sort: []datastore.SortField{datastore.Asc("createdAt")}},
+		&docs,
+	); err != nil {
 		return nil, err
 	}
 	out := make([]api.Collaborator, 0, len(docs))
@@ -371,16 +349,15 @@ func (s Store) UpsertCollaborator(ctx context.Context, ownerAccountID string, ow
 			return api.Collaborator{}, api.ErrPrivacyRestricted
 		}
 	}
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.Collaborator{}, err
 	}
 	var saved collaboratorDoc
 	err = s.withTx(ctx, func(tx context.Context) error {
 		var folder folderDoc
-		err := db.Collection(collectionFavorites, options.Collection().SetReadPreference(readpref.Primary())).
-			FindOne(tx, bson.M{"favoritesId": favoriteID}).Decode(&folder)
-		if errors.Is(err, mongo.ErrNoDocuments) {
+		err := ds.Collection(collectionFavorites).FindOne(tx, datastore.Eq("favoritesId", favoriteID), datastore.FindOneOptions{}, &folder)
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.ErrNotFound
 		}
 		if err != nil {
@@ -389,28 +366,24 @@ func (s Store) UpsertCollaborator(ctx context.Context, ownerAccountID string, ow
 		if folder.OwnerAccountID != ownerAccountID {
 			return api.ErrForbidden
 		}
-		err = db.Collection(collectionFavoriteCollabs).FindOneAndUpdate(
+		err = ds.Collection(collectionFavoriteCollabs).FindOneAndUpdate(
 			tx,
-			bson.M{"favoriteId": favoriteID, "collaboratorAccountId": target.AccountID},
-			bson.M{
-				"$set": bson.M{
-					"collaboratorUid":  target.UID,
-					"role":             role,
-					"addedByAccountId": ownerAccountID,
-					"updatedAt":        now,
-				},
-				"$setOnInsert": bson.M{
-					"favoriteId":            favoriteID,
-					"collaboratorAccountId": target.AccountID,
-					"createdAt":             now,
-				},
-			},
-			options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After),
-		).Decode(&saved)
+			datastore.And(datastore.Eq("favoriteId", favoriteID), datastore.Eq("collaboratorAccountId", target.AccountID)),
+			datastore.NewMutation().
+				Set("collaboratorUid", target.UID).
+				Set("role", role).
+				Set("addedByAccountId", ownerAccountID).
+				Set("updatedAt", now).
+				SetOnInsert("favoriteId", favoriteID).
+				SetOnInsert("collaboratorAccountId", target.AccountID).
+				SetOnInsert("createdAt", now),
+			datastore.FindOneAndUpdateOptions{Upsert: true, ReturnAfter: true},
+			&saved,
+		)
 		if err != nil {
 			return err
 		}
-		return s.appendCollabLog(tx, db, collabLogDoc{
+		return s.appendCollabLog(tx, ds, collabLogDoc{
 			LogID:          s.newLogID(now),
 			FavoriteID:     favoriteID,
 			ActorAccountID: ownerAccountID,
@@ -436,7 +409,7 @@ func (s Store) UpsertCollaborator(ctx context.Context, ownerAccountID string, ow
 }
 
 func (s Store) RemoveCollaborator(ctx context.Context, actorAccountID string, actorUID, favoriteID, targetUID int64, now int64) error {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return err
 	}
@@ -448,9 +421,8 @@ func (s Store) RemoveCollaborator(ctx context.Context, actorAccountID string, ac
 	}
 	return s.withTx(ctx, func(tx context.Context) error {
 		var folder folderDoc
-		err := db.Collection(collectionFavorites, options.Collection().SetReadPreference(readpref.Primary())).
-			FindOne(tx, bson.M{"favoritesId": favoriteID}).Decode(&folder)
-		if errors.Is(err, mongo.ErrNoDocuments) {
+		err := ds.Collection(collectionFavorites).FindOne(tx, datastore.Eq("favoritesId", favoriteID), datastore.FindOneOptions{}, &folder)
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.ErrNotFound
 		}
 		if err != nil {
@@ -461,16 +433,16 @@ func (s Store) RemoveCollaborator(ctx context.Context, actorAccountID string, ac
 		if !isOwner && !isSelfLeave {
 			return api.ErrForbidden
 		}
-		filter := bson.M{"favoriteId": favoriteID, "collaboratorUid": targetUID}
+		filter := datastore.And(datastore.Eq("favoriteId", favoriteID), datastore.Eq("collaboratorUid", targetUID))
 		if targetAccountID != "" {
-			filter = bson.M{"favoriteId": favoriteID, "collaboratorAccountId": targetAccountID}
+			filter = datastore.And(datastore.Eq("favoriteId", favoriteID), datastore.Eq("collaboratorAccountId", targetAccountID))
 		}
-		res, err := db.Collection(collectionFavoriteCollabs).DeleteOne(tx, filter)
+		deleted, err := ds.Collection(collectionFavoriteCollabs).DeleteOne(tx, filter)
 		if err != nil {
 			return err
 		}
-		if res != nil && res.DeletedCount > 0 {
-			return s.appendCollabLog(tx, db, collabLogDoc{
+		if deleted > 0 {
+			return s.appendCollabLog(tx, ds, collabLogDoc{
 				LogID:          s.newLogID(now),
 				FavoriteID:     favoriteID,
 				ActorAccountID: actorAccountID,
@@ -485,25 +457,24 @@ func (s Store) RemoveCollaborator(ctx context.Context, actorAccountID string, ac
 }
 
 func (s Store) ListActivityLogs(ctx context.Context, viewerAccountID string, favoriteID int64, page, pageSize int) ([]api.ActivityLog, int64, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, 0, err
 	}
 	var folder folderDoc
-	err = db.Collection(collectionFavorites, options.Collection().SetReadPreference(readpref.SecondaryPreferred())).
-		FindOne(ctx, bson.M{"favoritesId": favoriteID}).Decode(&folder)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(collectionFavorites).FindOne(ctx, datastore.Eq("favoritesId", favoriteID), datastore.FindOneOptions{}, &folder)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return nil, 0, api.ErrNotFound
 	}
 	if err != nil {
 		return nil, 0, err
 	}
-	if _, err := s.canViewFolder(ctx, db, folder, viewerAccountID); err != nil {
+	if _, err := s.canViewFolder(ctx, ds, folder, viewerAccountID); err != nil {
 		return nil, 0, err
 	}
-	col := db.Collection(collectionFavoriteCollabLogs, options.Collection().SetReadPreference(readpref.SecondaryPreferred()))
-	filter := bson.M{"favoriteId": favoriteID}
-	total, err := col.CountDocuments(ctx, filter)
+	col := ds.Collection(collectionFavoriteCollabLogs)
+	filter := datastore.Eq("favoriteId", favoriteID)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -511,18 +482,12 @@ func (s Store) ListActivityLogs(ctx context.Context, viewerAccountID string, fav
 		return []api.ActivityLog{}, 0, nil
 	}
 	skip := int64((page - 1) * pageSize)
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "logId", Value: -1}}).
-		SetSkip(skip).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		_ = cur.Close(ctx) // Activity log cursor drained or errored; close error cannot alter decoded entries.
-	}()
 	var docs []collabLogDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("logId")},
+		Skip:  skip,
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.ActivityLog, 0, len(docs))

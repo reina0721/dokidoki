@@ -4,18 +4,16 @@ import (
 	"context"
 	"errors"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 type summaryDoc struct {
-	UUID    string   `bson:"UUID"`
-	UID     int64    `bson:"uid"`
-	Email   string   `bson:"email"`
-	Roles   []string `bson:"roles"`
-	Created int64    `bson:"userCreateDateTime"`
+	UUID    string   `store:"UUID"`
+	UID     int64    `store:"uid"`
+	Email   string   `store:"email"`
+	Roles   []string `store:"roles"`
+	Created int64    `store:"userCreateDateTime"`
 }
 
 func (d summaryDoc) toSummary() api.AccountSummary {
@@ -28,16 +26,14 @@ func (d summaryDoc) toSummary() api.AccountSummary {
 	}
 }
 
-func summaryProjection() bson.M {
-	return bson.M{"_id": 0, "UUID": 1, "uid": 1, "email": 1, "roles": 1, "userCreateDateTime": 1}
-}
+var summaryFields = []string{"UUID", "uid", "email", "roles", "userCreateDateTime"}
 
 func (s *Store) ByAccountID(ctx context.Context, accountID string) (api.Credentials, error) {
 	if accountID == "" {
-		return api.Credentials{}, absentAccount{mongo.ErrNoDocuments}
+		return api.Credentials{}, absentAccount{datastore.ErrNotFound}
 	}
 	var account document
-	err := s.accounts().FindOne(ctx, bson.M{"UUID": accountID}).Decode(&account)
+	err := s.accounts().FindOne(ctx, datastore.Eq("UUID", accountID), datastore.FindOneOptions{}, &account)
 	return api.Credentials(account), normalizeMissing(err)
 }
 
@@ -50,8 +46,13 @@ func (d directoryView) ByAccountID(ctx context.Context, accountID string) (api.A
 		return api.AccountSummary{}, false, nil
 	}
 	var row summaryDoc
-	err := d.store.accounts().FindOne(ctx, bson.M{"UUID": accountID}, options.FindOne().SetProjection(summaryProjection())).Decode(&row)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := d.store.accounts().FindOne(
+		ctx,
+		datastore.Eq("UUID", accountID),
+		datastore.FindOneOptions{Projection: summaryFields},
+		&row,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.AccountSummary{}, false, nil
 	}
 	if err != nil {
@@ -65,8 +66,13 @@ func (d directoryView) ByUID(ctx context.Context, uid int64) (api.AccountSummary
 		return api.AccountSummary{}, false, nil
 	}
 	var row summaryDoc
-	err := d.store.accounts().FindOne(ctx, bson.M{"uid": uid}, options.FindOne().SetProjection(summaryProjection())).Decode(&row)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := d.store.accounts().FindOne(
+		ctx,
+		datastore.Eq("uid", uid),
+		datastore.FindOneOptions{Projection: summaryFields},
+		&row,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.AccountSummary{}, false, nil
 	}
 	if err != nil {
@@ -80,19 +86,19 @@ func (d directoryView) BatchByAccountIDs(ctx context.Context, accountIDs []strin
 	if len(accountIDs) == 0 {
 		return out, nil
 	}
-	cur, err := d.store.accounts().Find(ctx, bson.M{"UUID": bson.M{"$in": accountIDs}}, options.Find().SetProjection(summaryProjection()))
-	if err != nil {
+	var rows []summaryDoc
+	if err := d.store.accounts().Find(
+		ctx,
+		datastore.In("UUID", accountIDs),
+		datastore.FindOptions{Projection: summaryFields},
+		&rows,
+	); err != nil {
 		return nil, err
 	}
-	defer cur.Close(ctx)
-	for cur.Next(ctx) {
-		var row summaryDoc
-		if err := cur.Decode(&row); err != nil {
-			return nil, err
-		}
+	for _, row := range rows {
 		out[row.UUID] = row.toSummary()
 	}
-	return out, cur.Err()
+	return out, nil
 }
 
 func (d directoryView) BatchByUIDs(ctx context.Context, uids []int64) (map[int64]api.AccountSummary, error) {
@@ -100,17 +106,17 @@ func (d directoryView) BatchByUIDs(ctx context.Context, uids []int64) (map[int64
 	if len(uids) == 0 {
 		return out, nil
 	}
-	cur, err := d.store.accounts().Find(ctx, bson.M{"uid": bson.M{"$in": uids}}, options.Find().SetProjection(summaryProjection()))
-	if err != nil {
+	var rows []summaryDoc
+	if err := d.store.accounts().Find(
+		ctx,
+		datastore.In("uid", uids),
+		datastore.FindOptions{Projection: summaryFields},
+		&rows,
+	); err != nil {
 		return nil, err
 	}
-	defer cur.Close(ctx)
-	for cur.Next(ctx) {
-		var row summaryDoc
-		if err := cur.Decode(&row); err != nil {
-			return nil, err
-		}
+	for _, row := range rows {
 		out[row.UID] = row.toSummary()
 	}
-	return out, cur.Err()
+	return out, nil
 }

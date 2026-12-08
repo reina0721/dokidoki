@@ -1,0 +1,483 @@
+{
+  "format": 2,
+  "id": "domains.qa",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.qa.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "datastore.schemas",
+          "major": 1,
+          "ids": [
+            "qa"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
+      "id": "domains.qa.schema",
+      "register": "RegisterSchema",
+      "contributes": [
+        {
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "qa"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
+      "id": "domains.qa.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "datastore.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Random"
+        },
+        {
+          "name": "assets.references",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.References"
+        }
+      ],
+      "provides": [
+        {
+          "name": "qa.store",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.qa.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "qa.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "contentfilter.checker",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.ContentFilter"
+        },
+        {
+          "name": "growth.escrow",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Escrow"
+        },
+        {
+          "name": "jobs.enqueuer",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Jobs"
+        },
+        {
+          "name": "notifications.inbox",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Notifications"
+        },
+        {
+          "name": "topics.ensure",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Topics"
+        },
+        {
+          "name": "tags.resolve",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Tags"
+        },
+        {
+          "name": "accounts.directory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "profiles.cards",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Profiles"
+        },
+        {
+          "name": "profiles.interaction-privacy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Privacy"
+        },
+        {
+          "name": "relationships.following",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Following"
+        },
+        {
+          "name": "relationships.mutual",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Mutual"
+        },
+        {
+          "name": "blocking.relations",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Blocking"
+        },
+        {
+          "name": "blocking.content-policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.ContentPolicy"
+        },
+        {
+          "name": "assets.purpose-upload",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.PurposeUpload"
+        },
+        {
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Audit"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "POST /api/v1/questions/image-upload-sessions",
+            "POST /api/v1/questions",
+            "GET /api/v1/questions",
+            "GET /api/v1/questions/{questionId}",
+            "PATCH /api/v1/questions/{questionId}",
+            "DELETE /api/v1/questions/{questionId}",
+            "POST /api/v1/questions/{questionId}/supplements",
+            "POST /api/v1/questions/{questionId}/invitations",
+            "GET /api/v1/questions/{questionId}/invitations",
+            "POST /api/v1/questions/{questionId}/accept-answer",
+            "POST /api/v1/questions/{questionId}/answers",
+            "GET /api/v1/questions/{questionId}/answers",
+            "GET /api/v1/answers/{answerId}",
+            "PATCH /api/v1/answers/{answerId}",
+            "DELETE /api/v1/answers/{answerId}",
+            "GET /api/v1/answers/{answerId}/revisions",
+            "PUT /api/v1/answers/{answerId}/vote",
+            "DELETE /api/v1/answers/{answerId}/vote",
+            "PUT /api/v1/admin/answers/{answerId}/collapse",
+            "DELETE /api/v1/admin/answers/{answerId}/collapse"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.qa.worker",
+      "register": "RegisterWorker",
+      "requires": [
+        {
+          "name": "qa.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "growth.escrow",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Escrow"
+        },
+        {
+          "name": "notifications.inbox",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Notifications"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "jobs.handlers",
+          "major": 1,
+          "ids": [
+            "qa.bounty-expire",
+            "qa.bounty-sweep"
+          ],
+          "to": "in.Handlers"
+        },
+        {
+          "slot": "jobs.schedules",
+          "major": 1,
+          "ids": [
+            "qa.bounty-sweep"
+          ],
+          "to": "in.Schedules"
+        }
+      ]
+    },
+    {
+      "id": "domains.qa.contributions",
+      "register": "RegisterContributions",
+      "requires": [
+        {
+          "name": "qa.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "blocking.relations",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Blocking"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "comments.targets",
+          "major": 1,
+          "ids": [
+            "question",
+            "answer"
+          ],
+          "to": "in.CommentTargets"
+        },
+        {
+          "slot": "space.works",
+          "major": 1,
+          "ids": [
+            "question"
+          ],
+          "to": "in.Space"
+        },
+        {
+          "slot": "content.embed-resolvers",
+          "major": 1,
+          "ids": [
+            "question",
+            "answer"
+          ],
+          "to": "in.Embeds"
+        },
+        {
+          "slot": "feed.sources",
+          "major": 1,
+          "ids": [
+            "question"
+          ],
+          "to": "in.Feed"
+        },
+        {
+          "slot": "search.sources",
+          "major": 1,
+          "ids": [
+            "qa"
+          ],
+          "to": "in.Search"
+        },
+        {
+          "slot": "tags.content-sources",
+          "major": 1,
+          "ids": [
+            "question"
+          ],
+          "to": "in.TagContent"
+        },
+        {
+          "slot": "moderation.targets",
+          "major": 1,
+          "ids": [
+            "question",
+            "answer"
+          ],
+          "to": "in.Moderation"
+        }
+      ]
+    },
+    {
+      "id": "domains.qa.assets",
+      "register": "RegisterAssets",
+      "requires": [
+        {
+          "name": "datastore.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "assets.uses",
+          "major": 1,
+          "ids": [
+            "qa"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    },
+    {
+      "id": "domains.qa.export",
+      "register": "RegisterExport",
+      "requires": [
+        {
+          "name": "qa.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "qa"
+          ],
+          "to": "in.Sources"
+        }
+      ]
+    },
+    {
+      "id": "domains.qa.cleanup",
+      "register": "RegisterCleanup",
+      "requires": [
+        {
+          "name": "qa.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "accounts.cleanup",
+          "major": 1,
+          "ids": [
+            "qa"
+          ],
+          "to": "in.Hooks"
+        }
+      ]
+    },
+    {
+      "id": "domains.qa.index-inspections",
+      "register": "RegisterIndexInspections",
+      "requires": [
+        {
+          "name": "datastore.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "qa"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    }
+  ]
+}

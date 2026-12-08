@@ -1,15 +1,9 @@
-// Package store implements MongoDB persistence, index preparation, and L1/L2
-// translation caching for domains.translation.
+// Package store implements engine-agnostic datastore persistence, schema declaration,
+// and L1/L2 translation caching for domains.translation.
 package store
 
 import (
-	"context"
-	"errors"
-
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
 const (
@@ -17,58 +11,44 @@ const (
 	dailyUsageCollection = "translation-daily-usage"
 )
 
-// Preparation declares MongoDB collections and indexes exclusively owned by domains.translation.
-func Preparation() docconn.Preparation {
-	return docconn.Preparation{
+// Schema declares collections, indexes, and TTL retention exclusively owned by domains.translation.
+func Schema() datastore.SchemaSpec {
+	return datastore.SchemaSpec{
 		ID:       "translation",
 		Order:    62,
 		Suborder: 1,
-		Ensure: func(ctx context.Context, connection docconn.Connection) error {
-			db := docconn.Database(connection)
-			if db == nil {
-				return errors.New("translation database unavailable")
-			}
-			return EnsureIndexes(ctx, db)
-		},
-	}
-}
-
-// EnsureIndexes installs unique and TTL indexes on translation-cache and translation-daily-usage.
-func EnsureIndexes(ctx context.Context, db *mongo.Database) error {
-	cacheCol := db.Collection(cacheCollection)
-	if _, err := cacheCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
-		{
-			Keys: bson.D{
-				{Key: "textHash", Value: 1},
-				{Key: "sourceLang", Value: 1},
-				{Key: "targetLang", Value: 1},
+		Collections: []datastore.CollectionSpec{
+			{
+				Name:        cacheCollection,
+				PrimaryKey:  "_id",
+				RetentionAt: "expiresAt",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name: "translation_cache_unique_key",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("textHash"),
+							datastore.AscKey("sourceLang"),
+							datastore.AscKey("targetLang"),
+						},
+						Unique: true,
+					},
+				},
 			},
-			Options: options.Index().SetName("translation_cache_unique_key").SetUnique(true),
-		},
-		{
-			Keys:    bson.D{{Key: "expiresAt", Value: 1}},
-			Options: options.Index().SetName("translation_cache_expires_ttl").SetExpireAfterSeconds(0),
-		},
-	}); err != nil {
-		return err
-	}
-
-	usageCol := db.Collection(dailyUsageCollection)
-	if _, err := usageCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
-		{
-			Keys: bson.D{
-				{Key: "actorKey", Value: 1},
-				{Key: "dayKey", Value: 1},
+			{
+				Name:        dailyUsageCollection,
+				PrimaryKey:  "_id",
+				RetentionAt: "expiresAt",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name: "translation_daily_usage_unique_actor_day",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("actorKey"),
+							datastore.AscKey("dayKey"),
+						},
+						Unique: true,
+					},
+				},
 			},
-			Options: options.Index().SetName("translation_daily_usage_unique_actor_day").SetUnique(true),
 		},
-		{
-			Keys:    bson.D{{Key: "expiresAt", Value: 1}},
-			Options: options.Index().SetName("translation_daily_usage_expires_ttl").SetExpireAfterSeconds(0),
-		},
-	}); err != nil {
-		return err
 	}
-
-	return nil
 }

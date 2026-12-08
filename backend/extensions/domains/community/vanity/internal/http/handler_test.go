@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
@@ -83,10 +82,22 @@ func (testResponder) Decode(w http.ResponseWriter, r *http.Request, dst any) boo
 	return true
 }
 
-type chiRoutes struct{ mux *chi.Mux }
+type muxRoutes struct{ mux *http.ServeMux }
 
-func (c *chiRoutes) AddRoute(rt transport.Route) error {
-	c.mux.Method(rt.Method, rt.Path, rt.Handle)
+func (m *muxRoutes) AddRoute(rt transport.Route) error {
+	if rt.Path == "/@{handle}" {
+		m.mux.HandleFunc(rt.Method+" /{atHandle}", func(w http.ResponseWriter, r *http.Request) {
+			raw := r.PathValue("atHandle")
+			if !strings.HasPrefix(raw, "@") {
+				http.NotFound(w, r)
+				return
+			}
+			r.SetPathValue("handle", strings.TrimPrefix(raw, "@"))
+			rt.Handle.ServeHTTP(w, r)
+		})
+		return nil
+	}
+	m.mux.Handle(rt.Method+" "+rt.Path, rt.Handle)
 	return nil
 }
 
@@ -614,7 +625,7 @@ func TestVanityHandlesShortLinksHotReloadAndVoucherUIDSwap(t *testing.T) {
 		"acc-alice": {AccountID: "acc-alice", UID: 10042, Username: "alice", Nickname: "AliceChan"},
 	}}
 	guard := &testGuard{principal: access.Principal{AccountID: "acc-alice", UID: 10042}}
-	mux := chi.NewRouter()
+	mux := http.NewServeMux()
 	if err := (Handlers{
 		Store:     st,
 		Reloader:  reloader,
@@ -626,7 +637,7 @@ func TestVanityHandlesShortLinksHotReloadAndVoucherUIDSwap(t *testing.T) {
 		Responder: testResponder{},
 		Audit:     aud,
 		Clock:     clk,
-	}).Register(&chiRoutes{mux: mux}); err != nil {
+	}).Register(&muxRoutes{mux: mux}); err != nil {
 		t.Fatal(err)
 	}
 

@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/realtime"
@@ -102,4 +103,21 @@ func TestManifestOpenAPIParityAndStreamBinding(t *testing.T) {
 		t.Fatalf("unexpected stream binding: routes=%v hooks=%+v", sRoutes.ids, drains.hooks)
 	}
 	var _ http.Handler = http.NotFoundHandler()
+}
+
+func TestZeroConfigBoot(t *testing.T) {
+	settings, err := gateway.LoadSettings(t.Context(), config.Values{})
+	if err != nil {
+		t.Fatalf("LoadSettings(empty) returned unexpected error: %v", err)
+	}
+	if len(settings.AllowedOrigins) != 0 {
+		t.Fatalf("expected empty AllowedOrigins for zero-config boot, got %v", settings.AllowedOrigins)
+	}
+	eng, err := gateway.BindEngine(gateway.EngineInputs{Settings: settings})
+	if err != nil || eng == nil {
+		t.Fatalf("BindEngine(zero-config) failed: eng=%v err=%v", eng, err)
+	}
+	if err := eng.Drain(t.Context(), time.Second); err != nil {
+		t.Fatalf("Drain(zero-config) failed: %v", err)
+	}
 }

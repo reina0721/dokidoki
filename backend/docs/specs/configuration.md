@@ -1,6 +1,6 @@
 # 标准运行配置字典
 
-[← 上一篇：六大业务域 56 叶全景目录](domain-catalog.md) · [文档中心](../README.md)
+[← 上一篇：七大业务域 64 叶全景目录](domain-catalog.md) · [文档中心](../README.md)
 
 所有运行配置均由消费该配置的扩展叶在自身 `extension.json` 中显式声明，由 [`system/config`](../../extensions/system/config/extension.go) 在图预检通过后按选集切片提供只读视图。进程环境变量优先于工作目录中的 `.env`，本地开发模板见 [`backend/.env.example`](../../.env.example)。
 
@@ -40,6 +40,7 @@
 
 | 配置键 | 默认值 | 用途与边界说明 |
 |---|---|---|
+| `DATA_DIR` | `./data` | 单机零配置默认数据根目录：自动创建物理隔离的 `control.db`（控制面）、`data.db`（业务数据）、`jobs.db`（异步队列）、`audit.db`（安全审计）、`master.key`（`0600` 静态加密主密钥）与 `blobs/`（本地对象存储）。 |
 | `CONFIG_FILE` | 空 | 可选结构化 Tier 0 引导文件路径（支持 `.toml` / `.yaml` / `.json`），声明 `[cluster]`、`[config]`、`[store.<id>]` 与 `[storage]` 角色/域组/扩展级绑定；环境变量始终覆盖引导文件。 |
 | `STORAGE_TOPOLOGY_JSON` | 空 | 内联 JSON 形式的存储拓扑覆盖，用于容器化单环境变量注入多库配置。 |
 | `CLUSTER_MODE` | `single_node` | 运行拓扑模式（`single_node` / `stateless_ha`）；设为 `stateless_ha` 时启动期强制拒绝将 `storage.config` 或 `storage.jobs` 绑定至单机嵌入式文件库。 |
@@ -64,6 +65,7 @@
 | `ACCOUNTS_PASSWORD_MAX_IN_FLIGHT` | 无上限 | 单实例并发 Argon2id 计算上限，防止突发登录耗尽容器内存或 CPU。 |
 | `VALIDATION_DTO_OBSERVE_BUDGET`、`TAG_SEARCH_QUERY_TIMEOUT` | 空 | DTO 校验耗时观测阈值与标签检索查询超时（Go `time.Duration` 格式，如 `500ms`）。 |
 | `TOTP_MAX_ADDITIONAL_WINDOWS` | 空 | 部署级 TOTP 时间漂移窗口上限保护。 |
+| `WEBAUTHN_RP_ID`、`WEBAUTHN_RP_ORIGINS`、`WEBAUTHN_RP_NAME` | 由 `SERVER_ROOT_URL` 推导 | Passkey / WebAuthn 依赖方域名（RP ID）、允许的前端 Origin 白名单及默认显示名（在 `SERVER_ENV=dev` 下支持本地回环回退）。 |
 
 ### 4. 持久安全审计、动态调级与遥测观测（`system/auditstore` · `system/http` · `system/observability`）
 
@@ -112,7 +114,7 @@
 | `JOBS_GENERAL_WORKER_ENABLED`、`JOBS_GENERAL_CONCURRENCY`、`JOBS_GENERAL_POLL_INTERVAL` | `true`、`4`、`2s`（`server`） | 在线服务内置轻量异步队列工作器开关、并发数与轮询间隔。 |
 | `JOBS_MEDIA_CONCURRENCY`、`JOBS_MEDIA_POLL_INTERVAL` | `2`、`2s`（`media-worker`） | 独立媒体转码工作器的并发槽位与队列轮询间隔。 |
 | `JOBS_HEAVY_ENABLED`、`JOBS_HEAVY_CONCURRENCY`、`JOBS_HEAVY_POLL_INTERVAL` | `true`、`2`、`5s`（`async-worker` / `server`） | 重型定时聚合队列（孤儿回收、榜单、热搜、邮件摘要、报表、年度报告、反刷、BI）并发槽位与轮询间隔。 |
-| **动态控制台配置面（`system/controlconfig` + `site/runtimeconfig`）** | 默认 SQLite WAL / 集群 PG 或独立 Mongo + 无锁热快照 | 通过 `/api/v1/admin/runtime-config*`（含 `/topology`、`/reload` 与乐观锁 `expectedVersion`）及 `/api/v1/admin/feature-flags*` 热调优全站 26+ 业务与安全命名空间（`security.headers`、`assets.gc`、`circles`、`danmaku`、`oembed`、`library`、`relationships`、`notifications`、`feed`、`discovery`、`search`、`topics`、`studio`、`growth`、`vanity`、`playgrounds`、`moderation`、`riskcontrol`、`translation`、`operations`、`pats`、`openplatform`、`federation`、`auditquery`、`analytics`），支持跨节点实时唤醒与无缺口水位追赶。 |
+| **动态控制台配置面（`system/controlconfig` + `site/runtimeconfig`）** | 默认 SQLite WAL / 集群 PG 或独立 Mongo + 无锁热快照 | 通过 `/api/v1/admin/runtime-config*`（含 `/topology`、`/reload` 与乐观锁 `expectedVersion`）及 `/api/v1/admin/feature-flags*` 热调优全站 35+ 业务与安全命名空间（`security.headers`、`assets.gc`、`passkeys`、`visualworks`、`qa`、`wiki`、`cocreate`、`tags`、`monetization`、`storefront`、`promotions`、`circles`、`danmaku`、`oembed`、`library`、`relationships`、`notifications`、`feed`、`discovery`、`search`、`topics`、`studio`、`growth`、`vanity`、`playgrounds`、`moderation`、`riskcontrol`、`translation`、`operations`、`pats`、`openplatform`、`federation`、`auditquery`、`analytics`），支持跨节点实时唤醒与无缺口水位追赶。 |
 | `COMPLIANCE_HASH_PEPPER` | 空（`server`） | 实名证件号加盐摘要密钥（HMAC-SHA256），未配置时仅允许非生产默认测试盐值。 |
 | `VIDEOS_VIEW_DEDUP_WINDOW` | `6h`（`server`） | `domains.videos.views` 登录与匿名视频播放量内存去重窗口（Go `time.Duration` 格式）；设 `0` 仅依赖默认有界窗口策略。 |
 | `RELATIONSHIPS_MAX_FOLLOWING` | `2000`（`server`） | 单账号最大关注数上限，保护关注动态流纯读扩散查询预算。 |
@@ -126,4 +128,4 @@
 
 ---
 
-[← 上一篇：六大业务域 56 叶全景目录](domain-catalog.md) · [文档中心](../README.md)
+[← 上一篇：七大业务域 64 叶全景目录](domain-catalog.md) · [文档中心](../README.md)

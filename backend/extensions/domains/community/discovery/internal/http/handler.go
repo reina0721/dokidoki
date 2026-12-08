@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -15,6 +17,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
@@ -64,6 +67,62 @@ type BlockRuleSet = struct {
 type ContentPolicy interface {
 	ForAccount(context.Context, string) (BlockRuleSet, error)
 	TextFilter(context.Context, string) (func(string) bool, error)
+}
+
+// ResolvedTagCard structurally matches tags.resolve@1.0.0.
+type ResolvedTagCard = struct {
+	TagID           int64
+	CanonicalTagID  int64
+	DefaultLocale   string
+	DisplayName     string
+	MergedIntoTagID int64
+	Locked          bool
+}
+
+// TagResolver structurally matches tags.resolve@1.0.0.
+type TagResolver interface {
+	CanonicalizeIDs(ctx context.Context, ids []int64) ([]int64, error)
+	ExpandQueryIDs(ctx context.Context, ids []int64, includeChildren bool) ([]int64, error)
+	BatchCardsLocalized(ctx context.Context, ids []int64, locales []string) (map[int64]ResolvedTagCard, error)
+}
+
+// PromotionRequest structurally matches promotions.feed-injector@1.0.0.
+type PromotionRequest = struct {
+	Surface         string // "for_you" | "following_feed"
+	ViewerAccountID string
+	Partition       string
+	Kind            string
+	YouthOnly       bool
+	ViewerIsVIP     bool
+	PageLimit       int
+	PageOffset      int
+	OrganicKeys     []string
+	BlockedAuthors  []string
+	BlockedTags     []string
+	BlockedTopics   []string
+	ExcludedKeys    []string
+}
+
+// PromotedSlot structurally matches promotions.feed-injector@1.0.0.
+type PromotedSlot = struct {
+	InsertIndex     int
+	CampaignID      string
+	CreativeID      string
+	AdvertiserUID   int64
+	TargetKind      string
+	TargetID        string
+	Title           string
+	Summary         string
+	CoverURL        string
+	LandingURL      string
+	Badge           string
+	DisclosureText  string
+	ImpressionToken string
+}
+
+// FeedPromotionInjector structurally matches promotions.feed-injector@1.0.0.
+type FeedPromotionInjector interface {
+	SelectSlots(ctx context.Context, req PromotionRequest) ([]PromotedSlot, error)
 }
 
 // UserPreferences structurally matches profiles.preferences@1.
@@ -134,6 +193,9 @@ type Handlers struct {
 	RuntimeCfg    runtimecfg.Reader
 	HotCache      hotcache.Factory
 	ContentPolicy ContentPolicy
+	Tags          TagResolver
+	Promotions    FeedPromotionInjector
+	Entitlements  entitlement.Evaluator
 	Preferences   PreferencesReader
 	Accounts      AccountDirectory
 	Profiles      ProfileCards
@@ -269,6 +331,7 @@ func (h Handlers) buildContentFilter(ctx context.Context, viewer *access.Princip
 	}
 	var blockedAuthors []string
 	var blockedKeywords []string
+	var blockedTags []string
 	var textFilter func(string) bool
 	if h.ContentPolicy != nil {
 		if rules, err := h.ContentPolicy.ForAccount(ctx, viewer.AccountID); err == nil {
@@ -278,6 +341,51 @@ func (h Handlers) buildContentFilter(ctx context.Context, viewer *access.Princip
 				}
 			}
 			blockedKeywords = append(blockedKeywords, rules.Keywords...)
+			if len(rules.Tags) > 0 {
+				rawTagIDs := make([]int64, 0, len(rules.Tags))
+				seenIDs := make(map[int64]struct{}, len(rules.Tags))
+				for _, t := range rules.Tags {
+					if !math.IsNaN(t) && !math.IsInf(t, 0) && t > 0 && t == math.Trunc(t) {
+						tid := int64(t)
+						if _, dup := seenIDs[tid]; !dup {
+							seenIDs[tid] = struct{}{}
+							rawTagIDs = append(rawTagIDs, tid)
+						}
+					}
+				}
+				if len(rawTagIDs) > 0 {
+					expandedIDs := slices.Clone(rawTagIDs)
+					if h.Tags != nil {
+						if expanded, expErr := h.Tags.ExpandQueryIDs(ctx, rawTagIDs, true); expErr == nil && len(expanded) > 0 {
+							for _, tid := range expanded {
+								if tid <= 0 {
+									continue
+								}
+								if _, dup := seenIDs[tid]; !dup {
+									seenIDs[tid] = struct{}{}
+									expandedIDs = append(expandedIDs, tid)
+								}
+							}
+						}
+						if cards, cardErr := h.Tags.BatchCardsLocalized(ctx, expandedIDs, transport.AcceptedLocales(ctx)); cardErr == nil {
+							for _, card := range cards {
+								if card.CanonicalTagID > 0 {
+									if _, dup := seenIDs[card.CanonicalTagID]; !dup {
+										seenIDs[card.CanonicalTagID] = struct{}{}
+										expandedIDs = append(expandedIDs, card.CanonicalTagID)
+									}
+								}
+								if name := strings.TrimSpace(card.DisplayName); name != "" {
+									blockedTags = append(blockedTags, name)
+								}
+							}
+						}
+					}
+					for _, tid := range expandedIDs {
+						blockedTags = append(blockedTags, strconv.FormatInt(tid, 10))
+					}
+				}
+			}
 		}
 		if tf, err := h.ContentPolicy.TextFilter(ctx, viewer.AccountID); err == nil {
 			textFilter = tf
@@ -287,7 +395,20 @@ func (h Handlers) buildContentFilter(ctx context.Context, viewer *access.Princip
 	if err != nil {
 		return nil, err
 	}
-	return ranking.NewContentFilter(youthOnly, blockedAuthors, blockedKeywords, textFilter, signals), nil
+	filter := ranking.NewContentFilter(youthOnly, blockedAuthors, blockedKeywords, textFilter, signals)
+	filter.AddBlockedTags(blockedTags)
+	return filter, nil
+}
+
+func (h Handlers) isViewerVIP(ctx context.Context, viewerAccountID string) bool {
+	if h.Entitlements == nil || viewerAccountID == "" {
+		return false
+	}
+	pol, err := h.Entitlements.GetPlaybackPolicy(ctx, viewerAccountID, "", "")
+	if err != nil {
+		return false
+	}
+	return pol.IsVIP
 }
 
 func (h Handlers) fetchProfileMap(ctx context.Context, accountIDs []string) map[string]ProfileCard {

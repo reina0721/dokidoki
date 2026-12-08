@@ -246,6 +246,7 @@ type CirclePost struct {
 	Body            string
 	TemplateValues  map[string]string
 	MediaKeys       []string
+	TagIDs          []int64
 	Status          string
 	Pinned          bool
 	Essence         bool
@@ -429,6 +430,7 @@ type CreatePostInput struct {
 	Body            string
 	TemplateValues  map[string]string
 	MediaKeys       []string
+	TagIDs          []int64
 	Status          string
 	Flagged         bool
 	HotScore        float64
@@ -446,6 +448,8 @@ type UpdatePostInput struct {
 	TemplateValuesSet bool
 	MediaKeys         []string
 	MediaKeysSet      bool
+	TagIDs            []int64
+	TagIDsSet         bool
 	Flagged           *bool
 	Now               int64
 }
@@ -456,6 +460,8 @@ type ListPostsQuery struct {
 	EssenceOnly     bool
 	EssenceCategory string
 	Query           string
+	ExcludedAuthors []string
+	ExcludedTagIDs  []int64
 	Sort            string
 	Page            int
 	PageSize        int
@@ -570,6 +576,8 @@ type Store interface {
 	// Cross-leaf passive contribution queries (M1) & M2-M5 hooks
 	ListSpacePosts(ctx context.Context, q SpacePostsQuery) ([]CirclePost, bool, error)
 	CountSpacePosts(ctx context.Context, q SpacePostsQuery) (int64, error)
+	ListPostsByTagIDs(ctx context.Context, q content.TagContentQuery) ([]CirclePost, bool, error)
+	CountPostsByTagIDs(ctx context.Context, tagIDs []int64) (int64, error)
 	ExportAccountData(ctx context.Context, accountID string) (ExportBundle, error)
 	CleanupAccountData(ctx context.Context, accountID string) error
 

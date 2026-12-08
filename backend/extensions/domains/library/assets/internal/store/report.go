@@ -7,11 +7,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 func (s Store) Report() maintenance.Retention {
@@ -21,7 +19,7 @@ func (s Store) Report() maintenance.Retention {
 // Each bounded aggregation groups only our fixed vocabulary. No client-supplied
 // URL, owner, object name, or provider credential appears in an operator report.
 func (s Store) count(ctx context.Context, asOf time.Time) ([]maintenance.Tally, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, err
 	}
@@ -39,15 +37,18 @@ func (s Store) count(ctx context.Context, asOf time.Time) ([]maintenance.Tally, 
 		for _, k := range q.labels {
 			counts[k] = 0
 		}
-		cur, err := db.Collection(q.col).Aggregate(ctx, bson.A{bson.M{"$match": bson.M{q.field: bson.M{"$in": q.labels}}}, bson.M{"$group": bson.M{"_id": "$" + q.field, "n": bson.M{"$sum": 1}}}})
-		if err != nil {
-			return nil, err
-		}
 		var rows []struct {
-			Key   string `bson:"_id"`
-			Count int64  `bson:"n"`
+			Key   string `store:"_id"`
+			Count int64  `store:"n"`
 		}
-		if err = cur.All(ctx, &rows); err != nil {
+		err := ds.Collection(q.col).AggregateGroup(ctx, datastore.GroupQuery{
+			Match:   datastore.In(q.field, q.labels),
+			GroupBy: []string{q.field},
+			Metrics: []datastore.GroupMetric{
+				{Func: datastore.AggCount, As: "n"},
+			},
+		}, &rows)
+		if err != nil {
 			return nil, err
 		}
 		for _, row := range rows {
@@ -57,20 +58,31 @@ func (s Store) count(ctx context.Context, asOf time.Time) ([]maintenance.Tally, 
 			facts = append(facts, maintenance.Tally{Group: q.col, Class: label, Count: counts[label]})
 		}
 	}
-	n, err := db.Collection(reservations).CountDocuments(ctx, bson.M{"expiresAt": bson.M{"$lte": asOf}})
+	n, err := ds.Collection(reservations).Count(ctx, datastore.Lte("expiresAt", asOf.UTC()))
 	if err != nil {
 		return nil, err
 	}
 	facts = append(facts, maintenance.Tally{Group: reservations, Class: "past-ticket-expiry", Count: n})
 	var oldest struct {
-		Created time.Time `bson:"createdAt"`
+		Created time.Time `store:"createdAt"`
 	}
-	find := options.FindOne().SetProjection(bson.M{"createdAt": 1, "_id": 0}).SetSort(bson.D{{Key: "createdAt", Value: 1}})
-	err = db.Collection(reservations).FindOne(ctx, bson.M{"status": bson.M{"$in": bson.A{"reserved", "issuing-unknown"}}, "createdAt": bson.M{"$type": "date"}}, find).Decode(&oldest)
+	err = ds.Collection(reservations).FindOne(
+		ctx,
+		datastore.And(
+			datastore.In("status", []string{"reserved", "issuing-unknown"}),
+			datastore.Exists("createdAt", true),
+			datastore.Gt("createdAt", time.Time{}),
+		),
+		datastore.FindOneOptions{
+			Projection: []string{"createdAt"},
+			Sort:       []datastore.SortField{{Field: "createdAt"}},
+		},
+		&oldest,
+	)
 	var seconds int64
 	if err == nil {
 		seconds = max(0, int64(asOf.Sub(oldest.Created)/time.Second))
-	} else if !errors.Is(err, mongo.ErrNoDocuments) {
+	} else if !errors.Is(err, datastore.ErrNotFound) {
 		return nil, err
 	}
 	return append(facts, maintenance.Tally{Group: reservations, Class: "oldest-pending-age-seconds", Count: seconds}), nil
@@ -136,37 +148,28 @@ func scanInventory(ctx context.Context, source media.Reader, check func(context.
 }
 
 func (s Store) untracked(ctx context.Context, uses []media.Use) (int64, error) {
-	type key struct{ Entity, Slot string }
-	keys := make(bson.A, 0, len(uses))
+	keys := make([]refKey, 0, len(uses))
 	for _, u := range uses {
-		keys = append(keys, bson.D{{Key: "entity", Value: u.Entity}, {Key: "slot", Value: u.Slot}})
+		keys = append(keys, refKey{Entity: u.Entity, Slot: u.Slot})
 	}
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return 0, err
 	}
-	cursor, err := db.Collection(references).Find(ctx, bson.M{"_id": bson.M{"$in": keys}}, options.Find().SetProjection(bson.M{"asset": 1}))
-	if err != nil {
+	var rows []struct {
+		ID    refKey `store:"_id"`
+		Asset string `store:"asset"`
+	}
+	if err := ds.Collection(references).Find(ctx, datastore.In("_id", keys), datastore.FindOptions{Projection: []string{"asset"}}, &rows); err != nil {
 		return 0, err
 	}
-	defer cursor.Close(ctx)
-	known := make(map[key]string, len(uses))
-	for cursor.Next(ctx) {
-		var row struct {
-			ID    key    `bson:"_id"`
-			Asset string `bson:"asset"`
-		}
-		if err := cursor.Decode(&row); err != nil {
-			return 0, err
-		}
+	known := make(map[refKey]string, len(rows))
+	for _, row := range rows {
 		known[row.ID] = row.Asset
-	}
-	if err = cursor.Err(); err != nil {
-		return 0, err
 	}
 	var count int64
 	for _, u := range uses {
-		if fingerprint, ok := known[key{u.Entity, u.Slot}]; !ok || fingerprint != u.Fingerprint {
+		if fingerprint, ok := known[refKey{Entity: u.Entity, Slot: u.Slot}]; !ok || fingerprint != u.Fingerprint {
 			count++
 		}
 	}

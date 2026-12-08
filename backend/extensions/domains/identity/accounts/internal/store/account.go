@@ -7,63 +7,55 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/identifier"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 type document struct {
-	UUID              string   `bson:"UUID" json:"-"`
-	UID               *int64   `bson:"uid" json:"-"`
-	Email             string   `bson:"email" json:"-"`
-	EmailLower        string   `bson:"emailLowerCase" json:"-"`
-	Password          string   `bson:"passwordHashHash" json:"-"`
-	PasswordHint      *string  `bson:"passwordHint,omitempty" json:"-"`
-	Token             string   `bson:"token" json:"-"`
-	Hint              string   `bson:"userDataBootstrapHint" json:"-"`
-	Roles             []string `bson:"roles" json:"-"`
-	Factor            string   `bson:"authenticatorType" json:"-"`
-	Created           int64    `bson:"userCreateDateTime" json:"-"`
-	PasswordUpdated   int64    `bson:"passwordUpdateDateTime" json:"-"`
-	Edited            int64    `bson:"editDateTime" json:"-"`
-	Version           int      `bson:"__v" json:"-"`
-	RestrictionState        string   `bson:"restrictionState,omitempty" json:"-"`
-	MutedUntil              *int64   `bson:"mutedUntil,omitempty" json:"-"`
-	BannedUntil             *int64   `bson:"bannedUntil,omitempty" json:"-"`
-	RestrictionReason       string   `bson:"restrictionReason,omitempty" json:"-"`
-	RestrictedAt            *int64   `bson:"restrictedAt,omitempty" json:"-"`
-	RestrictedBy            string   `bson:"restrictedBy,omitempty" json:"-"`
-	LifecycleState          string   `bson:"lifecycleState,omitempty" json:"-"`
-	DeactivationRequestedAt *int64   `bson:"deactivationRequestedAt,omitempty" json:"-"`
-	CoolingOffDays          int      `bson:"coolingOffDays,omitempty" json:"-"`
-	ScheduledDeletionAt     *int64   `bson:"scheduledDeletionAt,omitempty" json:"-"`
-	MemorializedAt          *int64   `bson:"memorializedAt,omitempty" json:"-"`
-	MemorialReason          string   `bson:"memorialReason,omitempty" json:"-"`
-	MemorialCommentPolicy   string   `bson:"memorialCommentPolicy,omitempty" json:"-"`
+	UUID                    string   `store:"UUID" json:"-"`
+	UID                     *int64   `store:"uid" json:"-"`
+	Email                   string   `store:"email" json:"-"`
+	EmailLower              string   `store:"emailLowerCase" json:"-"`
+	Password                string   `store:"passwordHashHash" json:"-"`
+	PasswordHint            *string  `store:"passwordHint,omitempty" json:"-"`
+	Token                   string   `store:"token" json:"-"`
+	Hint                    string   `store:"userDataBootstrapHint" json:"-"`
+	Roles                   []string `store:"roles" json:"-"`
+	Factor                  string   `store:"authenticatorType" json:"-"`
+	Created                 int64    `store:"userCreateDateTime" json:"-"`
+	PasswordUpdated         int64    `store:"passwordUpdateDateTime" json:"-"`
+	Edited                  int64    `store:"editDateTime" json:"-"`
+	Version                 int      `store:"__v" json:"-"`
+	RestrictionState        string   `store:"restrictionState,omitempty" json:"-"`
+	MutedUntil              *int64   `store:"mutedUntil,omitempty" json:"-"`
+	BannedUntil             *int64   `store:"bannedUntil,omitempty" json:"-"`
+	RestrictionReason       string   `store:"restrictionReason,omitempty" json:"-"`
+	RestrictedAt            *int64   `store:"restrictedAt,omitempty" json:"-"`
+	RestrictedBy            string   `store:"restrictedBy,omitempty" json:"-"`
+	LifecycleState          string   `store:"lifecycleState,omitempty" json:"-"`
+	DeactivationRequestedAt *int64   `store:"deactivationRequestedAt,omitempty" json:"-"`
+	CoolingOffDays          int      `store:"coolingOffDays,omitempty" json:"-"`
+	ScheduledDeletionAt     *int64   `store:"scheduledDeletionAt,omitempty" json:"-"`
+	MemorializedAt          *int64   `store:"memorializedAt,omitempty" json:"-"`
+	MemorialReason          string   `store:"memorialReason,omitempty" json:"-"`
+	MemorialCommentPolicy   string   `store:"memorialCommentPolicy,omitempty" json:"-"`
 }
 
-type Database = docconn.Connection
-
 type Store struct {
-	db           Database
-	tx           transaction.Transactor
+	store        datastore.Store
 	jumpPolicy   identifier.IDJumpPolicy
 	sessionCache hotcache.Namespace
 	clock        clock.Source
 }
 
-func New(db Database, tx transaction.Transactor) *Store {
-	return &Store{db: db, tx: tx, jumpPolicy: identifier.NewJumpTable()}
+func New(st datastore.Store) *Store {
+	return &Store{store: st, jumpPolicy: identifier.NewJumpTable()}
 }
 
-func NewWithCache(db Database, tx transaction.Transactor, cache hotcache.Factory, clk clock.Source) (*Store, error) {
-	s := New(db, tx)
+func NewWithCache(st datastore.Store, cache hotcache.Factory, clk clock.Source) (*Store, error) {
+	s := New(st)
 	s.clock = clk
 	if cache != nil {
 		ns, err := cache.Namespace(hotcache.Spec{
@@ -90,13 +82,21 @@ func (s *Store) nowMillis() int64 {
 	return clock.Now(s.clock).UnixMilli()
 }
 
-func (s *Store) accounts() *mongo.Collection {
-	return docconn.Database(s.db).Collection("user-auths", options.Collection().SetReadPreference(readpref.Primary()))
+func (s *Store) accounts() datastore.Collection {
+	return s.store.Collection("user-auths")
 }
 
 func (s *Store) EmailExists(ctx context.Context, email string) (bool, error) {
-	err := s.accounts().FindOne(ctx, bson.M{"emailLowerCase": strings.ToLower(email)}, options.FindOne().SetProjection(bson.M{"_id": 1})).Err()
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	var row struct {
+		UUID string `store:"UUID"`
+	}
+	err := s.accounts().FindOne(
+		ctx,
+		datastore.Eq("emailLowerCase", strings.ToLower(email)),
+		datastore.FindOneOptions{Projection: []string{"UUID"}},
+		&row,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return false, nil
 	}
 	return err == nil, err
@@ -104,25 +104,25 @@ func (s *Store) EmailExists(ctx context.Context, email string) (bool, error) {
 
 func (s *Store) ByEmail(ctx context.Context, email string) (api.Credentials, error) {
 	var account document
-	err := s.accounts().FindOne(ctx, bson.M{"emailLowerCase": strings.ToLower(email)}).Decode(&account)
+	err := s.accounts().FindOne(ctx, datastore.Eq("emailLowerCase", strings.ToLower(email)), datastore.FindOneOptions{}, &account)
 	return api.Credentials(account), normalizeMissing(err)
 }
 
 func (s *Store) ByUID(ctx context.Context, uid int64) (api.Credentials, error) {
 	if uid <= 0 {
-		return api.Credentials{}, absentAccount{mongo.ErrNoDocuments}
+		return api.Credentials{}, absentAccount{datastore.ErrNotFound}
 	}
 	var account document
-	err := s.accounts().FindOne(ctx, bson.M{"uid": uid}).Decode(&account)
+	err := s.accounts().FindOne(ctx, datastore.Eq("uid", uid), datastore.FindOneOptions{}, &account)
 	return api.Credentials(account), normalizeMissing(err)
 }
 
 func (s *Store) BySession(ctx context.Context, uuid, token string) (api.Credentials, error) {
 	if uuid == "" || token == "" {
-		return api.Credentials{}, absentAccount{mongo.ErrNoDocuments}
+		return api.Credentials{}, absentAccount{datastore.ErrNotFound}
 	}
 	var account document
-	err := s.accounts().FindOne(ctx, bson.M{"UUID": uuid, "token": token}).Decode(&account)
+	err := s.accounts().FindOne(ctx, datastore.And(datastore.Eq("UUID", uuid), datastore.Eq("token", token)), datastore.FindOneOptions{}, &account)
 	return api.Credentials(account), normalizeMissing(err)
 }
 
@@ -130,26 +130,19 @@ func (s *Store) NextUID(ctx context.Context) (int64, error) {
 	if err := s.requireTransaction(ctx); err != nil {
 		return 0, err
 	}
-	var next struct {
-		UID int64 `bson:"sequenceValue"`
-	}
-	seqColl := docconn.Database(s.db).Collection("sequence-values")
-	opts := options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After)
-	err := seqColl.FindOneAndUpdate(ctx,
-		bson.M{"_id": "user"}, bson.M{"$inc": bson.M{"sequenceValue": 1}}, opts).Decode(&next)
+	next, err := s.store.NextSequence(ctx, "user", 1)
 	if err != nil {
 		return 0, err
 	}
 	if s.jumpPolicy != nil {
-		if jumped := s.jumpPolicy.NextEligible(next.UID); jumped > next.UID {
-			// Advance sequence atomically past the reserved interval in O(1) without looping.
-			if _, err := seqColl.UpdateOne(ctx, bson.M{"_id": "user"}, bson.M{"$max": bson.M{"sequenceValue": jumped}}); err != nil {
+		if jumped := s.jumpPolicy.NextEligible(next); jumped > next {
+			if _, err := s.store.EnsureSequenceAtLeast(ctx, "user", jumped); err != nil {
 				return 0, err
 			}
 			return jumped, nil
 		}
 	}
-	return next.UID, nil
+	return next, nil
 }
 
 // AssignSpecificUID assigns a specific positive public UID to an existing account
@@ -158,12 +151,17 @@ func (s *Store) AssignSpecificUID(ctx context.Context, accountID string, desired
 	if accountID == "" || desiredUID <= 0 || desiredUID > identifier.MaxUID {
 		return errors.New("invalid account ID or desired UID")
 	}
-	res, err := s.accounts().UpdateOne(ctx, bson.M{"UUID": accountID}, bson.M{"$set": bson.M{"uid": desiredUID}})
+	res, err := s.accounts().UpdateOne(
+		ctx,
+		datastore.Eq("UUID", accountID),
+		datastore.NewMutation().Set("uid", desiredUID),
+		false,
+	)
 	if err != nil {
 		return err
 	}
-	if res.MatchedCount != 1 {
-		return absentAccount{mongo.ErrNoDocuments}
+	if res.Matched != 1 {
+		return absentAccount{datastore.ErrNotFound}
 	}
 	return nil
 }
@@ -172,8 +170,7 @@ func (s *Store) InsertAccount(ctx context.Context, a api.Credentials) error {
 	if err := s.requireTransaction(ctx); err != nil {
 		return err
 	}
-	_, err := s.accounts().InsertOne(ctx, document(a))
-	return err
+	return s.accounts().InsertOne(ctx, document(a))
 }
 
 // RollbackRegistration removes a newly created account and its initial sessions
@@ -182,9 +179,9 @@ func (s *Store) RollbackRegistration(ctx context.Context, accountID string) erro
 	if accountID == "" {
 		return nil
 	}
-	opCtx := docconn.Independent(context.WithoutCancel(ctx))
-	_, sErr := s.sessions().DeleteMany(opCtx, bson.M{"accountId": accountID})
-	_, aErr := s.accounts().DeleteOne(opCtx, bson.M{"UUID": accountID})
+	opCtx := s.store.DetachTx(context.WithoutCancel(ctx))
+	_, sErr := s.sessions().DeleteMany(opCtx, datastore.Eq("accountId", accountID))
+	_, aErr := s.accounts().DeleteOne(opCtx, datastore.Eq("UUID", accountID))
 	s.invalidateAccountSessions(opCtx, accountID)
 	if aErr != nil {
 		return aErr

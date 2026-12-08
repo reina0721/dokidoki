@@ -7,17 +7,17 @@ import (
 )
 
 type webhookDoc struct {
-	WebhookID        string   `bson:"webhookId"`
-	OwnerType        string   `bson:"ownerType"`
-	OwnerID          string   `bson:"ownerId"`
-	CreatorAccountID string   `bson:"creatorAccountId"`
-	Name             string   `bson:"name"`
-	TargetURL        string   `bson:"targetUrl"`
-	Events           []string `bson:"events"`
-	SigningSecret    string   `bson:"signingSecret"`
-	Enabled          bool     `bson:"enabled"`
-	CreatedAt        int64    `bson:"createdAt"`
-	UpdatedAt        int64    `bson:"updatedAt"`
+	WebhookID        string   `store:"webhookId"`
+	OwnerType        string   `store:"ownerType"`
+	OwnerID          string   `store:"ownerId"`
+	CreatorAccountID string   `store:"creatorAccountId"`
+	Name             string   `store:"name"`
+	TargetURL        string   `store:"targetUrl"`
+	Events           []string `store:"events"`
+	SigningSecret    string   `store:"signingSecret"`
+	Enabled          bool     `store:"enabled"`
+	CreatedAt        int64    `store:"createdAt"`
+	UpdatedAt        int64    `store:"updatedAt"`
 }
 
 func (d webhookDoc) toAPI() api.WebhookRecord {
@@ -37,19 +37,19 @@ func (d webhookDoc) toAPI() api.WebhookRecord {
 }
 
 type webhookDeliveryDoc struct {
-	DeliveryID  string `bson:"deliveryId"`
-	WebhookID   string `bson:"webhookId"`
-	Event       string `bson:"event"`
-	Payload     []byte `bson:"payload"`
-	Status      string `bson:"status"`
-	Attempts    int    `bson:"attempts"`
-	StatusCode  int    `bson:"statusCode"`
-	LatencyMs   int64  `bson:"latencyMs"`
-	OutcomeCode string `bson:"outcomeCode"`
-	NextRetryAt *int64 `bson:"nextRetryAt,omitempty"`
-	DeliveredAt *int64 `bson:"deliveredAt,omitempty"`
-	CreatedAt   int64  `bson:"createdAt"`
-	UpdatedAt   int64  `bson:"updatedAt"`
+	DeliveryID  string `store:"deliveryId"`
+	WebhookID   string `store:"webhookId"`
+	Event       string `store:"event"`
+	Payload     []byte `store:"payload"`
+	Status      string `store:"status"`
+	Attempts    int    `store:"attempts"`
+	StatusCode  int    `store:"statusCode"`
+	LatencyMs   int64  `store:"latencyMs"`
+	OutcomeCode string `store:"outcomeCode"`
+	NextRetryAt *int64 `store:"nextRetryAt,omitempty"`
+	DeliveredAt *int64 `store:"deliveredAt,omitempty"`
+	CreatedAt   int64  `store:"createdAt"`
+	UpdatedAt   int64  `store:"updatedAt"`
 }
 
 func (d webhookDeliveryDoc) toAPI() api.WebhookDelivery {
@@ -80,18 +80,18 @@ func (d webhookDeliveryDoc) toAPI() api.WebhookDelivery {
 }
 
 type botDoc struct {
-	BotID           string   `bson:"botId"`
-	Handle          string   `bson:"handle"`
-	HandleLower     string   `bson:"handleLower"`
-	Name            string   `bson:"name"`
-	Summary         string   `bson:"summary"`
-	CallbackURL     string   `bson:"callbackUrl"`
-	SigningSecret   string   `bson:"signingSecret"`
-	AllowedCommands []string `bson:"allowedCommands"`
-	Active          bool     `bson:"active"`
-	CreatedBy       string   `bson:"createdBy"`
-	CreatedAt       int64    `bson:"createdAt"`
-	UpdatedAt       int64    `bson:"updatedAt"`
+	BotID           string   `store:"botId"`
+	Handle          string   `store:"handle"`
+	HandleLower     string   `store:"handleLower"`
+	Name            string   `store:"name"`
+	Summary         string   `store:"summary"`
+	CallbackURL     string   `store:"callbackUrl"`
+	SigningSecret   string   `store:"signingSecret"`
+	AllowedCommands []string `store:"allowedCommands"`
+	Active          bool     `store:"active"`
+	CreatedBy       string   `store:"createdBy"`
+	CreatedAt       int64    `store:"createdAt"`
+	UpdatedAt       int64    `store:"updatedAt"`
 }
 
 func (d botDoc) toAPI() api.BotRecord {
@@ -111,20 +111,20 @@ func (d botDoc) toAPI() api.BotRecord {
 }
 
 type botCommandDoc struct {
-	InvocationID   string `bson:"invocationId"`
-	BotID          string `bson:"botId"`
-	BotHandle      string `bson:"botHandle"`
-	ActorAccountID string `bson:"actorAccountId"`
-	ActorUID       int64  `bson:"actorUid"`
-	Command        string `bson:"command"`
-	Args           string `bson:"args"`
-	ContextType    string `bson:"contextType"`
-	ContextID      string `bson:"contextId"`
-	Status         string `bson:"status"`
-	StatusCode     int    `bson:"statusCode"`
-	OutputText     string `bson:"outputText"`
-	LatencyMs      int64  `bson:"latencyMs"`
-	CreatedAt      int64  `bson:"createdAt"`
+	InvocationID   string `store:"invocationId"`
+	BotID          string `store:"botId"`
+	BotHandle      string `store:"botHandle"`
+	ActorAccountID string `store:"actorAccountId"`
+	ActorUID       int64  `store:"actorUid"`
+	Command        string `store:"command"`
+	Args           string `store:"args"`
+	ContextType    string `store:"contextType"`
+	ContextID      string `store:"contextId"`
+	Status         string `store:"status"`
+	StatusCode     int    `store:"statusCode"`
+	OutputText     string `store:"outputText"`
+	LatencyMs      int64  `store:"latencyMs"`
+	CreatedAt      int64  `store:"createdAt"`
 }
 
 func (d botCommandDoc) toAPI() api.BotCommandInvocation {
@@ -147,17 +147,17 @@ func (d botCommandDoc) toAPI() api.BotCommandInvocation {
 }
 
 type syndicationItemDoc struct {
-	ItemID      string `bson:"itemId"`
-	Scope       string `bson:"scope"`
-	ScopeRef    string `bson:"scopeRef"`
-	Title       string `bson:"title"`
-	Summary     string `bson:"summary"`
-	ContentHTML string `bson:"contentHtml"`
-	LinkPath    string `bson:"linkPath"`
-	AuthorName  string `bson:"authorName"`
-	VideoRef    string `bson:"videoRef,omitempty"`
-	PublishedAt int64  `bson:"publishedAt"`
-	UpdatedAt   int64  `bson:"updatedAt"`
+	ItemID      string `store:"itemId"`
+	Scope       string `store:"scope"`
+	ScopeRef    string `store:"scopeRef"`
+	Title       string `store:"title"`
+	Summary     string `store:"summary"`
+	ContentHTML string `store:"contentHtml"`
+	LinkPath    string `store:"linkPath"`
+	AuthorName  string `store:"authorName"`
+	VideoRef    string `store:"videoRef,omitempty"`
+	PublishedAt int64  `store:"publishedAt"`
+	UpdatedAt   int64  `store:"updatedAt"`
 }
 
 func (d syndicationItemDoc) toAPI() api.SyndicationRecord {

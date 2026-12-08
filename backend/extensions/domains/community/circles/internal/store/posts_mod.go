@@ -4,22 +4,19 @@ import (
 	"context"
 	"errors"
 	"maps"
-	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/circles/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/circles/internal/config"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/circles/internal/template"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 // CreateFlair adds a new sub-flair with optional structured post template fields.
 func (s *CircleStore) CreateFlair(ctx context.Context, in api.CreateFlairInput) (api.Flair, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.Flair{}, err
 	}
@@ -41,7 +38,7 @@ func (s *CircleStore) CreateFlair(ctx context.Context, in api.CreateFlairInput) 
 	}
 	err = s.withTx(ctx, func(txCtx context.Context) error {
 		if in.MaxFlairsPerCircle > 0 {
-			cnt, countErr := db.Collection(circleFlairsCollection).CountDocuments(txCtx, bson.M{"circleId": in.CircleID})
+			cnt, countErr := ds.Collection(circleFlairsCollection).Count(txCtx, datastore.Eq("circleId", in.CircleID))
 			if countErr != nil {
 				return countErr
 			}
@@ -49,21 +46,23 @@ func (s *CircleStore) CreateFlair(ctx context.Context, in api.CreateFlairInput) 
 				return api.ErrFlairLimitReached
 			}
 		}
-		_, insErr := db.Collection(circleFlairsCollection).InsertOne(txCtx, doc)
-		return insErr
+		return ds.Collection(circleFlairsCollection).InsertOne(txCtx, doc)
 	})
 	return fromFlairDoc(doc), err
 }
 
 // GetFlair fetches a flair owned by circleID.
 func (s *CircleStore) GetFlair(ctx context.Context, circleID, flairID string) (api.Flair, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.Flair{}, err
 	}
 	var doc flairDoc
-	err = db.Collection(circleFlairsCollection).FindOne(ctx, bson.M{"circleId": circleID, "flairId": flairID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(circleFlairsCollection).FindOne(ctx, datastore.And(
+		datastore.Eq("circleId", circleID),
+		datastore.Eq("flairId", flairID),
+	), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.Flair{}, api.ErrFlairNotFound
 	}
 	if err != nil {
@@ -74,70 +73,66 @@ func (s *CircleStore) GetFlair(ctx context.Context, circleID, flairID string) (a
 
 // ListFlairs lists all flairs for circleID ordered by sortOrder ASC, createdAt ASC.
 func (s *CircleStore) ListFlairs(ctx context.Context, circleID string) ([]api.Flair, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, err
 	}
-	cursor, err := db.Collection(circleFlairsCollection).Find(ctx, bson.M{"circleId": circleID},
-		options.Find().SetSort(bson.D{{Key: "sortOrder", Value: 1}, {Key: "createdAt", Value: 1}}),
-	)
-	if err != nil {
+	var docs []flairDoc
+	if err := ds.Collection(circleFlairsCollection).Find(ctx, datastore.Eq("circleId", circleID), datastore.FindOptions{
+		Sort: []datastore.SortField{datastore.Asc("sortOrder"), datastore.Asc("createdAt")},
+	}, &docs); err != nil {
 		return nil, err
 	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate decoded flair rows.
-		_ = cursor.Close(ctx)
-	}()
-	rows := make([]api.Flair, 0)
-	for cursor.Next(ctx) {
-		var doc flairDoc
-		if err := cursor.Decode(&doc); err != nil {
-			return nil, err
-		}
+	rows := make([]api.Flair, 0, len(docs))
+	for _, doc := range docs {
 		rows = append(rows, fromFlairDoc(doc))
 	}
-	return rows, cursor.Err()
+	return rows, nil
 }
 
 // UpdateFlair mutates a flair's metadata or templateFields.
 func (s *CircleStore) UpdateFlair(ctx context.Context, in api.UpdateFlairInput) (api.Flair, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.Flair{}, err
 	}
 	ts := s.nowMillis(in.Now)
+	filter := datastore.And(
+		datastore.Eq("circleId", in.CircleID),
+		datastore.Eq("flairId", in.FlairID),
+	)
 	var cur flairDoc
-	err = db.Collection(circleFlairsCollection).FindOne(ctx, bson.M{"circleId": in.CircleID, "flairId": in.FlairID}).Decode(&cur)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(circleFlairsCollection).FindOne(ctx, filter, datastore.FindOneOptions{}, &cur)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.Flair{}, api.ErrFlairNotFound
 	}
 	if err != nil {
 		return api.Flair{}, err
 	}
-	set := bson.M{"updatedAt": ts}
+	mut := datastore.NewMutation().Set("updatedAt", ts)
 	if in.Name != nil {
-		set["name"] = *in.Name
+		mut = mut.Set("name", *in.Name)
 		cur.Name = *in.Name
 	}
 	if in.Description != nil {
-		set["description"] = *in.Description
+		mut = mut.Set("description", *in.Description)
 		cur.Description = *in.Description
 	}
 	if in.Color != nil {
-		set["color"] = *in.Color
+		mut = mut.Set("color", *in.Color)
 		cur.Color = *in.Color
 	}
 	if in.SortOrder != nil {
-		set["sortOrder"] = *in.SortOrder
+		mut = mut.Set("sortOrder", *in.SortOrder)
 		cur.SortOrder = *in.SortOrder
 	}
 	if in.TemplateFieldsSet {
 		docs := toTemplateFieldDocs(in.TemplateFields)
-		set["templateFields"] = docs
+		mut = mut.Set("templateFields", docs)
 		cur.TemplateFields = docs
 	}
 	cur.UpdatedAt = ts
-	if _, err := db.Collection(circleFlairsCollection).UpdateOne(ctx, bson.M{"circleId": in.CircleID, "flairId": in.FlairID}, bson.M{"$set": set}); err != nil {
+	if _, err := ds.Collection(circleFlairsCollection).UpdateOne(ctx, filter, mut, false); err != nil {
 		return api.Flair{}, err
 	}
 	return fromFlairDoc(cur), nil
@@ -145,15 +140,18 @@ func (s *CircleStore) UpdateFlair(ctx context.Context, in api.UpdateFlairInput) 
 
 // DeleteFlair removes a flair from circleID.
 func (s *CircleStore) DeleteFlair(ctx context.Context, circleID, flairID string) error {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return err
 	}
-	res, err := db.Collection(circleFlairsCollection).DeleteOne(ctx, bson.M{"circleId": circleID, "flairId": flairID})
+	deleted, err := ds.Collection(circleFlairsCollection).DeleteOne(ctx, datastore.And(
+		datastore.Eq("circleId", circleID),
+		datastore.Eq("flairId", flairID),
+	))
 	if err != nil {
 		return err
 	}
-	if res.DeletedCount == 0 {
+	if deleted == 0 {
 		return api.ErrFlairNotFound
 	}
 	return nil
@@ -161,7 +159,7 @@ func (s *CircleStore) DeleteFlair(ctx context.Context, circleID, flairID string)
 
 // CreatePost persists a new forum post, attaches media references, and increments circle postCount.
 func (s *CircleStore) CreatePost(ctx context.Context, in api.CreatePostInput) (api.CirclePost, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.CirclePost{}, err
 	}
@@ -184,6 +182,7 @@ func (s *CircleStore) CreatePost(ctx context.Context, in api.CreatePostInput) (a
 		Body:            in.Body,
 		TemplateValues:  maps.Clone(in.TemplateValues),
 		MediaKeys:       slices.Clone(in.MediaKeys),
+		TagIDs:          slices.Clone(in.TagIDs),
 		Status:          status,
 		Flagged:         in.Flagged,
 		HotScore:        in.HotScore,
@@ -198,32 +197,54 @@ func (s *CircleStore) CreatePost(ctx context.Context, in api.CreatePostInput) (a
 	if post.MediaKeys == nil {
 		post.MediaKeys = []string{}
 	}
+	if post.TagIDs == nil {
+		post.TagIDs = []int64{}
+	}
 	err = s.withTx(ctx, func(txCtx context.Context) error {
-		if _, insErr := db.Collection(circlePostsCollection).InsertOne(txCtx, toPostDoc(post)); insErr != nil {
+		if insErr := ds.Collection(circlePostsCollection).InsertOne(txCtx, toPostDoc(post)); insErr != nil {
 			return insErr
 		}
 		if status == api.PostStatusActive {
-			if _, updErr := db.Collection(circlesCollection).UpdateOne(txCtx,
-				bson.M{"circleId": in.CircleID},
-				bson.M{"$inc": bson.M{"postCount": 1}, "$set": bson.M{"updatedAt": ts}},
+			if _, updErr := ds.Collection(circlesCollection).UpdateOne(txCtx,
+				datastore.Eq("circleId", in.CircleID),
+				datastore.NewMutation().Inc("postCount", int64(1)).Set("updatedAt", ts),
+				false,
 			); updErr != nil {
 				return updErr
 			}
 		}
-		return s.syncPostAssets(txCtx, in.AuthorAccountID, postID, nil, post.MediaKeys)
+		return nil
 	})
-	return post, err
+	if err != nil {
+		return api.CirclePost{}, err
+	}
+	if err := s.syncPostAssets(ctx, in.AuthorAccountID, postID, nil, post.MediaKeys); err != nil {
+		cleanupCtx := s.detachTx(context.WithoutCancel(ctx))
+		_ = s.withTx(cleanupCtx, func(txCtx context.Context) error {
+			_, _ = ds.Collection(circlePostsCollection).DeleteOne(txCtx, datastore.Eq("postId", postID))
+			if status == api.PostStatusActive {
+				_, _ = ds.Collection(circlesCollection).UpdateOne(txCtx,
+					datastore.And(datastore.Eq("circleId", in.CircleID), datastore.Gt("postCount", int64(0))),
+					datastore.NewMutation().Inc("postCount", int64(-1)).Set("updatedAt", ts),
+					false,
+				)
+			}
+			return nil
+		})
+		return api.CirclePost{}, err
+	}
+	return post, nil
 }
 
 // GetPost fetches a post by postId.
 func (s *CircleStore) GetPost(ctx context.Context, postID string) (api.CirclePost, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.CirclePost{}, err
 	}
 	var doc circlePostDoc
-	err = db.Collection(circlePostsCollection).FindOne(ctx, bson.M{"postId": postID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(circlePostsCollection).FindOne(ctx, datastore.Eq("postId", postID), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.CirclePost{}, api.ErrPostNotFound
 	}
 	if err != nil {
@@ -234,98 +255,92 @@ func (s *CircleStore) GetPost(ctx context.Context, postID string) (api.CirclePos
 
 // BatchGetPosts retrieves multiple circle posts by postId.
 func (s *CircleStore) BatchGetPosts(ctx context.Context, postIDs []string) (map[string]api.CirclePost, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, err
 	}
 	if len(postIDs) == 0 {
 		return map[string]api.CirclePost{}, nil
 	}
-	cursor, err := db.Collection(circlePostsCollection).Find(ctx, bson.M{"postId": bson.M{"$in": postIDs}})
-	if err != nil {
+	var docs []circlePostDoc
+	if err := ds.Collection(circlePostsCollection).Find(ctx, datastore.In("postId", postIDs), datastore.FindOptions{}, &docs); err != nil {
 		return nil, err
 	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate decoded post records.
-		_ = cursor.Close(ctx)
-	}()
-	out := make(map[string]api.CirclePost, len(postIDs))
-	for cursor.Next(ctx) {
-		var doc circlePostDoc
-		if err := cursor.Decode(&doc); err != nil {
-			return nil, err
-		}
+	out := make(map[string]api.CirclePost, len(docs))
+	for _, doc := range docs {
 		p := fromPostDoc(doc)
 		out[p.PostID] = p
 	}
-	return out, cursor.Err()
+	return out, nil
 }
 
 // ListPosts queries circle posts using the dual-mode forum compound indexes
 // (last_replied / latest / hot) with optional flairId and essenceOnly filters.
 func (s *CircleStore) ListPosts(ctx context.Context, q api.ListPostsQuery) ([]api.CirclePost, int64, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, 0, err
 	}
 	page, pageSize := normalizePage(q.Page, q.PageSize)
-	filter := bson.M{
-		"circleId": q.CircleID,
-		"status":   api.PostStatusActive,
+	clauses := []datastore.Filter{
+		datastore.Eq("circleId", q.CircleID),
+		datastore.Eq("status", api.PostStatusActive),
 	}
 	if q.FlairID != "" {
-		filter["flairId"] = q.FlairID
+		clauses = append(clauses, datastore.Eq("flairId", q.FlairID))
 	}
 	if q.EssenceOnly {
-		filter["essence"] = true
+		clauses = append(clauses, datastore.Eq("essence", true))
 	}
 	if q.EssenceCategory != "" {
-		filter["essenceCategory"] = q.EssenceCategory
+		clauses = append(clauses, datastore.Eq("essenceCategory", q.EssenceCategory))
 	}
 	if q.Query != "" {
-		rx := bson.M{"$regex": regexp.QuoteMeta(q.Query), "$options": "i"}
-		filter["$or"] = []bson.M{{"title": rx}, {"body": rx}}
+		clauses = append(clauses, datastore.Or(
+			datastore.Contains("title", q.Query, true),
+			datastore.Contains("body", q.Query, true),
+		))
 	}
+	if len(q.ExcludedAuthors) > 0 {
+		clauses = append(clauses, datastore.Nin("authorAccountId", q.ExcludedAuthors))
+	}
+	if len(q.ExcludedTagIDs) > 0 {
+		clauses = append(clauses, datastore.Nin("tagIds", q.ExcludedTagIDs))
+	}
+	filter := datastore.And(clauses...)
 
-	var sortSpec bson.D
+	var sortSpec []datastore.SortField
 	switch q.Sort {
 	case api.PostSortLatest:
-		sortSpec = bson.D{{Key: "pinned", Value: -1}, {Key: "createdAt", Value: -1}, {Key: "postId", Value: -1}}
+		sortSpec = []datastore.SortField{datastore.Desc("pinned"), datastore.Desc("createdAt"), datastore.Desc("postId")}
 	case api.PostSortHot:
-		sortSpec = bson.D{{Key: "pinned", Value: -1}, {Key: "hotScore", Value: -1}, {Key: "postId", Value: -1}}
+		sortSpec = []datastore.SortField{datastore.Desc("pinned"), datastore.Desc("hotScore"), datastore.Desc("postId")}
 	default:
 		if q.EssenceOnly && q.Sort == "" {
-			sortSpec = bson.D{{Key: "createdAt", Value: -1}, {Key: "postId", Value: -1}}
+			sortSpec = []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("postId")}
 		} else {
-			sortSpec = bson.D{{Key: "pinned", Value: -1}, {Key: "lastRepliedAt", Value: -1}, {Key: "postId", Value: -1}}
+			sortSpec = []datastore.SortField{datastore.Desc("pinned"), datastore.Desc("lastRepliedAt"), datastore.Desc("postId")}
 		}
 	}
 
-	col := db.Collection(circlePostsCollection)
-	total, err := col.CountDocuments(ctx, filter)
+	col := ds.Collection(circlePostsCollection)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
-	cursor, err := col.Find(ctx, filter, options.Find().
-		SetSort(sortSpec).
-		SetSkip(int64((page-1)*pageSize)).
-		SetLimit(int64(pageSize)))
-	if err != nil {
+	var docs []circlePostDoc
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  sortSpec,
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate decoded post rows.
-		_ = cursor.Close(ctx)
-	}()
-	rows := make([]api.CirclePost, 0, pageSize)
-	for cursor.Next(ctx) {
-		var doc circlePostDoc
-		if err := cursor.Decode(&doc); err != nil {
-			return nil, 0, err
-		}
+	rows := make([]api.CirclePost, 0, len(docs))
+	for _, doc := range docs {
 		rows = append(rows, fromPostDoc(doc))
 	}
-	return rows, total, cursor.Err()
+	return rows, total, nil
 }
 
 // ListEssence aggregates curated essence posts plus distinct essence categories for circleID.
@@ -338,35 +353,28 @@ func (s *CircleStore) ListEssence(ctx context.Context, q api.ListPostsQuery) (ap
 	if err != nil {
 		return api.EssenceListing{}, err
 	}
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.EssenceListing{}, err
 	}
-	cursor, err := db.Collection(circlePostsCollection).Find(ctx,
-		bson.M{"circleId": q.CircleID, "status": api.PostStatusActive, "essence": true, "essenceCategory": bson.M{"$ne": ""}},
-		options.Find().SetProjection(bson.M{"essenceCategory": 1}),
-	)
-	if err != nil {
+	var rows []struct {
+		EssenceCategory string `store:"essenceCategory"`
+	}
+	if err := ds.Collection(circlePostsCollection).Find(ctx, datastore.And(
+		datastore.Eq("circleId", q.CircleID),
+		datastore.Eq("status", api.PostStatusActive),
+		datastore.Eq("essence", true),
+		datastore.Gt("essenceCategory", ""),
+	), datastore.FindOptions{
+		Projection: []string{"essenceCategory"},
+	}, &rows); err != nil {
 		return api.EssenceListing{}, err
 	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate decoded essence categories.
-		_ = cursor.Close(ctx)
-	}()
 	catSet := make(map[string]struct{})
-	for cursor.Next(ctx) {
-		var row struct {
-			EssenceCategory string `bson:"essenceCategory"`
-		}
-		if err := cursor.Decode(&row); err != nil {
-			return api.EssenceListing{}, err
-		}
+	for _, row := range rows {
 		if row.EssenceCategory != "" {
 			catSet[row.EssenceCategory] = struct{}{}
 		}
-	}
-	if err := cursor.Err(); err != nil {
-		return api.EssenceListing{}, err
 	}
 	cats := make([]string, 0, len(catSet))
 	for c := range catSet {
@@ -378,73 +386,75 @@ func (s *CircleStore) ListEssence(ctx context.Context, q api.ListPostsQuery) (ap
 
 // UpdatePost updates an owned circle post and syncs media asset references.
 func (s *CircleStore) UpdatePost(ctx context.Context, in api.UpdatePostInput) (api.CirclePost, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.CirclePost{}, err
 	}
 	ts := s.nowMillis(in.Now)
-	var updated api.CirclePost
-	err = s.withTx(ctx, func(txCtx context.Context) error {
-		var cur circlePostDoc
-		if err := db.Collection(circlePostsCollection).FindOne(txCtx, bson.M{"postId": in.PostID}).Decode(&cur); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
-				return api.ErrPostNotFound
-			}
-			return err
+
+	var cur circlePostDoc
+	if err := ds.Collection(circlePostsCollection).FindOne(ctx, datastore.Eq("postId", in.PostID), datastore.FindOneOptions{}, &cur); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
+			return api.CirclePost{}, api.ErrPostNotFound
 		}
-		if cur.AuthorAccountID != in.ActorAccountID {
-			return api.ErrForbidden
+		return api.CirclePost{}, err
+	}
+	if cur.AuthorAccountID != in.ActorAccountID {
+		return api.CirclePost{}, api.ErrForbidden
+	}
+
+	mut := datastore.NewMutation().Set("updatedAt", ts)
+	if in.FlairID != nil {
+		mut = mut.Set("flairId", *in.FlairID)
+		cur.FlairID = *in.FlairID
+	}
+	if in.Title != nil {
+		mut = mut.Set("title", *in.Title)
+		cur.Title = *in.Title
+	}
+	if in.Body != nil {
+		mut = mut.Set("body", *in.Body)
+		cur.Body = *in.Body
+	}
+	if in.TemplateValuesSet {
+		cloned := maps.Clone(in.TemplateValues)
+		mut = mut.Set("templateValues", cloned)
+		cur.TemplateValues = cloned
+	}
+	if in.Flagged != nil {
+		mut = mut.Set("flagged", *in.Flagged)
+		cur.Flagged = *in.Flagged
+	}
+	if in.MediaKeysSet {
+		if err := s.syncPostAssets(ctx, in.ActorAccountID, cur.PostID, cur.MediaKeys, in.MediaKeys); err != nil {
+			return api.CirclePost{}, err
 		}
-		set := bson.M{"updatedAt": ts}
-		if in.FlairID != nil {
-			set["flairId"] = *in.FlairID
-			cur.FlairID = *in.FlairID
-		}
-		if in.Title != nil {
-			set["title"] = *in.Title
-			cur.Title = *in.Title
-		}
-		if in.Body != nil {
-			set["body"] = *in.Body
-			cur.Body = *in.Body
-		}
-		if in.TemplateValuesSet {
-			cloned := maps.Clone(in.TemplateValues)
-			set["templateValues"] = cloned
-			cur.TemplateValues = cloned
-		}
-		if in.Flagged != nil {
-			set["flagged"] = *in.Flagged
-			cur.Flagged = *in.Flagged
-		}
-		if in.MediaKeysSet {
-			if err := s.syncPostAssets(txCtx, in.ActorAccountID, cur.PostID, cur.MediaKeys, in.MediaKeys); err != nil {
-				return err
-			}
-			cur.MediaKeys = slices.Clone(in.MediaKeys)
-			set["mediaKeys"] = cur.MediaKeys
-		}
-		cur.UpdatedAt = ts
-		if _, err := db.Collection(circlePostsCollection).UpdateOne(txCtx, bson.M{"postId": in.PostID}, bson.M{"$set": set}); err != nil {
-			return err
-		}
-		updated = fromPostDoc(cur)
-		return nil
-	})
-	return updated, err
+		cur.MediaKeys = slices.Clone(in.MediaKeys)
+		mut = mut.Set("mediaKeys", cur.MediaKeys)
+	}
+	if in.TagIDsSet {
+		cur.TagIDs = slices.Clone(in.TagIDs)
+		mut = mut.Set("tagIds", cur.TagIDs)
+	}
+	cur.UpdatedAt = ts
+	if _, err := ds.Collection(circlePostsCollection).UpdateOne(ctx, datastore.Eq("postId", in.PostID), mut, false); err != nil {
+		return api.CirclePost{}, err
+	}
+	return fromPostDoc(cur), nil
 }
 
 // DeletePostByAuthor archives an author's own post into removed-circle-posts.
 func (s *CircleStore) DeletePostByAuthor(ctx context.Context, postID, actorAccountID string, now int64) error {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return err
 	}
 	ts := s.nowMillis(now)
-	return s.withTx(ctx, func(txCtx context.Context) error {
+	var archived circlePostDoc
+	err = s.withTx(ctx, func(txCtx context.Context) error {
 		var cur circlePostDoc
-		if err := db.Collection(circlePostsCollection).FindOne(txCtx, bson.M{"postId": postID}).Decode(&cur); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := ds.Collection(circlePostsCollection).FindOne(txCtx, datastore.Eq("postId", postID), datastore.FindOneOptions{}, &cur); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrPostNotFound
 			}
 			return err
@@ -452,13 +462,21 @@ func (s *CircleStore) DeletePostByAuthor(ctx context.Context, postID, actorAccou
 		if cur.AuthorAccountID != actorAccountID {
 			return api.ErrForbidden
 		}
-		return s.archivePostTx(txCtx, db, cur, actorAccountID, "author_deleted", ts)
+		archived = cur
+		return s.archivePostTx(txCtx, ds, cur, actorAccountID, "author_deleted", ts)
 	})
+	if err != nil {
+		return err
+	}
+	if s.References != nil && len(archived.MediaKeys) > 0 {
+		return s.References.Mark(s.detachTx(ctx), "circle-post/"+archived.PostID, "archived")
+	}
+	return nil
 }
 
-func (s *CircleStore) archivePostTx(txCtx context.Context, db *mongo.Database, cur circlePostDoc, actorAccountID, reason string, ts int64) error {
-	if _, err := db.Collection(removedPostsCollection).ReplaceOne(txCtx,
-		bson.M{"postId": cur.PostID},
+func (s *CircleStore) archivePostTx(txCtx context.Context, ds datastore.Store, cur circlePostDoc, actorAccountID, reason string, ts int64) error {
+	if _, err := ds.Collection(removedPostsCollection).ReplaceOne(txCtx,
+		datastore.Eq("postId", cur.PostID),
 		removedPostDoc{
 			PostID:       cur.PostID,
 			CircleID:     cur.CircleID,
@@ -468,23 +486,22 @@ func (s *CircleStore) archivePostTx(txCtx context.Context, db *mongo.Database, c
 			RemovedAt:    ts,
 			MediaKeys:    slices.Clone(cur.MediaKeys),
 		},
-		options.Replace().SetUpsert(true),
+		true,
 	); err != nil {
 		return err
 	}
-	if _, err := db.Collection(circlePostsCollection).DeleteOne(txCtx, bson.M{"postId": cur.PostID}); err != nil {
+	if _, err := ds.Collection(circlePostsCollection).DeleteOne(txCtx, datastore.Eq("postId", cur.PostID)); err != nil {
 		return err
 	}
 	if cur.Status == api.PostStatusActive {
-		if _, err := db.Collection(circlesCollection).UpdateOne(txCtx,
-			bson.M{"circleId": cur.CircleID, "postCount": bson.M{"$gt": 0}},
-			bson.M{"$inc": bson.M{"postCount": -1}, "$set": bson.M{"updatedAt": ts}},
+		if _, err := ds.Collection(circlesCollection).UpdateOne(txCtx,
+			datastore.And(
+				datastore.Eq("circleId", cur.CircleID),
+				datastore.Gt("postCount", int64(0)),
+			),
+			datastore.NewMutation().Inc("postCount", int64(-1)).Set("updatedAt", ts),
+			false,
 		); err != nil {
-			return err
-		}
-	}
-	if s.References != nil && len(cur.MediaKeys) > 0 {
-		if err := s.References.Mark(txCtx, "circle-post/"+cur.PostID, "archived"); err != nil {
 			return err
 		}
 	}
@@ -493,7 +510,7 @@ func (s *CircleStore) archivePostTx(txCtx context.Context, db *mongo.Database, c
 
 // BumpLastReplied advances lastRepliedAt, optionally increments replyCount, and recomputes hotScore.
 func (s *CircleStore) BumpLastReplied(ctx context.Context, postID string, replyDelta int64, repliedAt int64, hotGravity float64) (api.CirclePost, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.CirclePost{}, err
 	}
@@ -501,8 +518,11 @@ func (s *CircleStore) BumpLastReplied(ctx context.Context, postID string, replyD
 	var updated api.CirclePost
 	err = s.withTx(ctx, func(txCtx context.Context) error {
 		var cur circlePostDoc
-		if err := db.Collection(circlePostsCollection).FindOne(txCtx, bson.M{"postId": postID, "status": api.PostStatusActive}).Decode(&cur); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := ds.Collection(circlePostsCollection).FindOne(txCtx, datastore.And(
+			datastore.Eq("postId", postID),
+			datastore.Eq("status", api.PostStatusActive),
+		), datastore.FindOneOptions{}, &cur); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrPostNotFound
 			}
 			return err
@@ -513,14 +533,15 @@ func (s *CircleStore) BumpLastReplied(ctx context.Context, postID string, replyD
 		newReplies := max(int64(0), cur.ReplyCount+replyDelta)
 		newLastReplied := max(cur.LastRepliedAt, ts)
 		newHot := template.ComputeHotScore(newReplies, cur.LikeCount, cur.CreatedAt, hotGravity)
-		if _, err := db.Collection(circlePostsCollection).UpdateOne(txCtx, bson.M{"postId": postID}, bson.M{
-			"$set": bson.M{
-				"replyCount":    newReplies,
-				"lastRepliedAt": newLastReplied,
-				"hotScore":      newHot,
-				"updatedAt":     ts,
-			},
-		}); err != nil {
+		if _, err := ds.Collection(circlePostsCollection).UpdateOne(txCtx,
+			datastore.Eq("postId", postID),
+			datastore.NewMutation().
+				Set("replyCount", newReplies).
+				Set("lastRepliedAt", newLastReplied).
+				Set("hotScore", newHot).
+				Set("updatedAt", ts),
+			false,
+		); err != nil {
 			return err
 		}
 		cur.ReplyCount = newReplies
@@ -539,7 +560,7 @@ func (s *CircleStore) SetPostPinned(ctx context.Context, postID string, pinned b
 	if !pinned {
 		action = api.ModActionUnpin
 	}
-	return s.updatePostFlag(ctx, postID, bson.M{"pinned": pinned}, action, actorAccountID, actorUID, reason, "", now, func(d *circlePostDoc) {
+	return s.updatePostFlag(ctx, postID, datastore.NewMutation().Set("pinned", pinned), action, actorAccountID, actorUID, reason, "", now, func(d *circlePostDoc) {
 		d.Pinned = pinned
 	})
 }
@@ -552,7 +573,7 @@ func (s *CircleStore) SetPostEssence(ctx context.Context, postID string, essence
 		action = api.ModActionUnessence
 		cat = ""
 	}
-	return s.updatePostFlag(ctx, postID, bson.M{"essence": essence, "essenceCategory": cat}, action, actorAccountID, actorUID, reason, cat, now, func(d *circlePostDoc) {
+	return s.updatePostFlag(ctx, postID, datastore.NewMutation().Set("essence", essence).Set("essenceCategory", cat), action, actorAccountID, actorUID, reason, cat, now, func(d *circlePostDoc) {
 		d.Essence = essence
 		d.EssenceCategory = cat
 	})
@@ -564,13 +585,13 @@ func (s *CircleStore) SetPostLocked(ctx context.Context, postID string, locked b
 	if !locked {
 		action = api.ModActionUnlock
 	}
-	return s.updatePostFlag(ctx, postID, bson.M{"locked": locked}, action, actorAccountID, actorUID, reason, "", now, func(d *circlePostDoc) {
+	return s.updatePostFlag(ctx, postID, datastore.NewMutation().Set("locked", locked), action, actorAccountID, actorUID, reason, "", now, func(d *circlePostDoc) {
 		d.Locked = locked
 	})
 }
 
-func (s *CircleStore) updatePostFlag(ctx context.Context, postID string, fields bson.M, action, actorAccountID string, actorUID int64, reason, detail string, now int64, apply func(*circlePostDoc)) (api.CirclePost, error) {
-	db, err := s.database()
+func (s *CircleStore) updatePostFlag(ctx context.Context, postID string, mut datastore.Mutation, action, actorAccountID string, actorUID int64, reason, detail string, now int64, apply func(*circlePostDoc)) (api.CirclePost, error) {
+	ds, err := s.ds()
 	if err != nil {
 		return api.CirclePost{}, err
 	}
@@ -578,20 +599,19 @@ func (s *CircleStore) updatePostFlag(ctx context.Context, postID string, fields 
 	var updated api.CirclePost
 	err = s.withTx(ctx, func(txCtx context.Context) error {
 		var cur circlePostDoc
-		if err := db.Collection(circlePostsCollection).FindOne(txCtx, bson.M{"postId": postID}).Decode(&cur); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := ds.Collection(circlePostsCollection).FindOne(txCtx, datastore.Eq("postId", postID), datastore.FindOneOptions{}, &cur); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrPostNotFound
 			}
 			return err
 		}
-		fields["updatedAt"] = ts
-		if _, err := db.Collection(circlePostsCollection).UpdateOne(txCtx, bson.M{"postId": postID}, bson.M{"$set": fields}); err != nil {
+		if _, err := ds.Collection(circlePostsCollection).UpdateOne(txCtx, datastore.Eq("postId", postID), mut.Set("updatedAt", ts), false); err != nil {
 			return err
 		}
 		apply(&cur)
 		cur.UpdatedAt = ts
 		updated = fromPostDoc(cur)
-		return s.appendModLog(txCtx, db, api.ModLogInput{
+		return s.appendModLog(txCtx, ds, api.ModLogInput{
 			CircleID:       cur.CircleID,
 			ActorAccountID: actorAccountID,
 			ActorUID:       actorUID,
@@ -609,23 +629,25 @@ func (s *CircleStore) updatePostFlag(ctx context.Context, postID string, fields 
 
 // RemovePostByModerator removes a post from its circle, archives it, and appends a public mod log.
 func (s *CircleStore) RemovePostByModerator(ctx context.Context, postID, actorAccountID string, actorUID int64, reason string, now int64) error {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return err
 	}
 	ts := s.nowMillis(now)
-	return s.withTx(ctx, func(txCtx context.Context) error {
+	var archived circlePostDoc
+	err = s.withTx(ctx, func(txCtx context.Context) error {
 		var cur circlePostDoc
-		if err := db.Collection(circlePostsCollection).FindOne(txCtx, bson.M{"postId": postID}).Decode(&cur); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := ds.Collection(circlePostsCollection).FindOne(txCtx, datastore.Eq("postId", postID), datastore.FindOneOptions{}, &cur); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrPostNotFound
 			}
 			return err
 		}
-		if err := s.archivePostTx(txCtx, db, cur, actorAccountID, reason, ts); err != nil {
+		if err := s.archivePostTx(txCtx, ds, cur, actorAccountID, reason, ts); err != nil {
 			return err
 		}
-		return s.appendModLog(txCtx, db, api.ModLogInput{
+		archived = cur
+		return s.appendModLog(txCtx, ds, api.ModLogInput{
 			CircleID:       cur.CircleID,
 			ActorAccountID: actorAccountID,
 			ActorUID:       actorUID,
@@ -637,11 +659,18 @@ func (s *CircleStore) RemovePostByModerator(ctx context.Context, postID, actorAc
 			Now:            ts,
 		})
 	})
+	if err != nil {
+		return err
+	}
+	if s.References != nil && len(archived.MediaKeys) > 0 {
+		return s.References.Mark(s.detachTx(ctx), "circle-post/"+archived.PostID, "archived")
+	}
+	return nil
 }
 
 // UpsertBan applies a circle-local mute or ban, removing membership on ban, and logs the action.
 func (s *CircleStore) UpsertBan(ctx context.Context, in api.BanInput) (api.CircleBan, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.CircleBan{}, err
 	}
@@ -663,22 +692,26 @@ func (s *CircleStore) UpsertBan(ctx context.Context, in api.BanInput) (api.Circl
 		CreatedAt:      ts,
 	}
 	err = s.withTx(ctx, func(txCtx context.Context) error {
-		if _, err := db.Collection(circleBansCollection).ReplaceOne(txCtx,
-			bson.M{"circleId": in.CircleID, "accountId": in.TargetAccount},
-			doc,
-			options.Replace().SetUpsert(true),
-		); err != nil {
+		keyFilter := datastore.And(
+			datastore.Eq("circleId", in.CircleID),
+			datastore.Eq("accountId", in.TargetAccount),
+		)
+		if _, err := ds.Collection(circleBansCollection).ReplaceOne(txCtx, keyFilter, doc, true); err != nil {
 			return err
 		}
 		if in.Kind == api.BanKindBan {
-			res, delErr := db.Collection(circleMembersCollection).DeleteOne(txCtx, bson.M{"circleId": in.CircleID, "accountId": in.TargetAccount})
+			deleted, delErr := ds.Collection(circleMembersCollection).DeleteOne(txCtx, keyFilter)
 			if delErr != nil {
 				return delErr
 			}
-			if res.DeletedCount > 0 {
-				if _, err := db.Collection(circlesCollection).UpdateOne(txCtx,
-					bson.M{"circleId": in.CircleID, "memberCount": bson.M{"$gt": 0}},
-					bson.M{"$inc": bson.M{"memberCount": -1}, "$set": bson.M{"updatedAt": ts}},
+			if deleted > 0 {
+				if _, err := ds.Collection(circlesCollection).UpdateOne(txCtx,
+					datastore.And(
+						datastore.Eq("circleId", in.CircleID),
+						datastore.Gt("memberCount", int64(0)),
+					),
+					datastore.NewMutation().Inc("memberCount", int64(-1)).Set("updatedAt", ts),
+					false,
 				); err != nil {
 					return err
 				}
@@ -688,7 +721,7 @@ func (s *CircleStore) UpsertBan(ctx context.Context, in api.BanInput) (api.Circl
 		if in.Kind == api.BanKindBan {
 			action = api.ModActionBan
 		}
-		return s.appendModLog(txCtx, db, api.ModLogInput{
+		return s.appendModLog(txCtx, ds, api.ModLogInput{
 			CircleID:       in.CircleID,
 			ActorAccountID: in.ActorAccountID,
 			ActorUID:       in.ActorUID,
@@ -705,23 +738,27 @@ func (s *CircleStore) UpsertBan(ctx context.Context, in api.BanInput) (api.Circl
 
 // LiftBan deletes an active circle-local ban/mute for targetUID and appends a mod log entry.
 func (s *CircleStore) LiftBan(ctx context.Context, circleID string, targetUID int64, actorAccountID string, actorUID int64, reason string, now int64) error {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return err
 	}
 	ts := s.nowMillis(now)
 	return s.withTx(ctx, func(txCtx context.Context) error {
+		filter := datastore.And(
+			datastore.Eq("circleId", circleID),
+			datastore.Eq("uid", targetUID),
+		)
 		var existing circleBanDoc
-		if err := db.Collection(circleBansCollection).FindOne(txCtx, bson.M{"circleId": circleID, "uid": targetUID}).Decode(&existing); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := ds.Collection(circleBansCollection).FindOne(txCtx, filter, datastore.FindOneOptions{}, &existing); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrBanNotFound
 			}
 			return err
 		}
-		if _, err := db.Collection(circleBansCollection).DeleteOne(txCtx, bson.M{"circleId": circleID, "uid": targetUID}); err != nil {
+		if _, err := ds.Collection(circleBansCollection).DeleteOne(txCtx, filter); err != nil {
 			return err
 		}
-		return s.appendModLog(txCtx, db, api.ModLogInput{
+		return s.appendModLog(txCtx, ds, api.ModLogInput{
 			CircleID:       circleID,
 			ActorAccountID: actorAccountID,
 			ActorUID:       actorUID,
@@ -738,57 +775,53 @@ func (s *CircleStore) LiftBan(ctx context.Context, circleID string, targetUID in
 
 // ListBans returns active (non-expired) circle bans and mutes for circleID.
 func (s *CircleStore) ListBans(ctx context.Context, circleID string, now int64, page, pageSize int) ([]api.CircleBan, int64, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, 0, err
 	}
 	ts := s.nowMillis(now)
 	page, pageSize = normalizePage(page, pageSize)
-	filter := bson.M{
-		"circleId": circleID,
-		"$or": []bson.M{
-			{"expiresAt": int64(0)},
-			{"expiresAt": bson.M{"$exists": false}},
-			{"expiresAt": bson.M{"$gt": ts}},
-		},
-	}
-	col := db.Collection(circleBansCollection)
-	total, err := col.CountDocuments(ctx, filter)
+	filter := datastore.And(
+		datastore.Eq("circleId", circleID),
+		datastore.Or(
+			datastore.Eq("expiresAt", int64(0)),
+			datastore.Exists("expiresAt", false),
+			datastore.Gt("expiresAt", ts),
+		),
+	)
+	col := ds.Collection(circleBansCollection)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
-	cursor, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "createdAt", Value: -1}}).
-		SetSkip(int64((page-1)*pageSize)).
-		SetLimit(int64(pageSize)))
-	if err != nil {
+	var docs []circleBanDoc
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createdAt")},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate decoded ban entries.
-		_ = cursor.Close(ctx)
-	}()
-	rows := make([]api.CircleBan, 0, pageSize)
-	for cursor.Next(ctx) {
-		var doc circleBanDoc
-		if err := cursor.Decode(&doc); err != nil {
-			return nil, 0, err
-		}
+	rows := make([]api.CircleBan, 0, len(docs))
+	for _, doc := range docs {
 		rows = append(rows, fromBanDoc(doc))
 	}
-	return rows, total, cursor.Err()
+	return rows, total, nil
 }
 
 // ActiveBan returns the active ban or mute for accountID in circleID if unexpired.
 func (s *CircleStore) ActiveBan(ctx context.Context, circleID, accountID string, now int64) (api.CircleBan, bool, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.CircleBan{}, false, err
 	}
 	ts := s.nowMillis(now)
 	var doc circleBanDoc
-	err = db.Collection(circleBansCollection).FindOne(ctx, bson.M{"circleId": circleID, "accountId": accountID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(circleBansCollection).FindOne(ctx, datastore.And(
+		datastore.Eq("circleId", circleID),
+		datastore.Eq("accountId", accountID),
+	), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.CircleBan{}, false, nil
 	}
 	if err != nil {
@@ -802,42 +835,35 @@ func (s *CircleStore) ActiveBan(ctx context.Context, circleID, accountID string,
 
 // ListModLogs returns the immutable paginated public moderation audit log for circleID.
 func (s *CircleStore) ListModLogs(ctx context.Context, circleID string, page, pageSize int) ([]api.ModLog, int64, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, 0, err
 	}
 	page, pageSize = normalizePage(page, pageSize)
-	filter := bson.M{"circleId": circleID}
-	col := db.Collection(circleModLogsCollection)
-	total, err := col.CountDocuments(ctx, filter)
+	filter := datastore.Eq("circleId", circleID)
+	col := ds.Collection(circleModLogsCollection)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
-	cursor, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "logId", Value: -1}}).
-		SetSkip(int64((page-1)*pageSize)).
-		SetLimit(int64(pageSize)))
-	if err != nil {
+	var docs []modLogDoc
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("logId")},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate decoded mod log entries.
-		_ = cursor.Close(ctx)
-	}()
-	rows := make([]api.ModLog, 0, pageSize)
-	for cursor.Next(ctx) {
-		var doc modLogDoc
-		if err := cursor.Decode(&doc); err != nil {
-			return nil, 0, err
-		}
+	rows := make([]api.ModLog, 0, len(docs))
+	for _, doc := range docs {
 		rows = append(rows, fromModLogDoc(doc))
 	}
-	return rows, total, cursor.Err()
+	return rows, total, nil
 }
 
 // CheckIn performs an idempotent per-calendar-day check-in, awarding EXP and auto-promoting ranks.
 func (s *CircleStore) CheckIn(ctx context.Context, in api.CheckinInput) (api.CheckinOutcome, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.CheckinOutcome{}, err
 	}
@@ -845,15 +871,18 @@ func (s *CircleStore) CheckIn(ctx context.Context, in api.CheckinInput) (api.Che
 	var outcome api.CheckinOutcome
 	err = s.withTx(ctx, func(txCtx context.Context) error {
 		var circle circleDoc
-		if err := db.Collection(circlesCollection).FindOne(txCtx, bson.M{"circleId": in.CircleID}).Decode(&circle); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := ds.Collection(circlesCollection).FindOne(txCtx, datastore.Eq("circleId", in.CircleID), datastore.FindOneOptions{}, &circle); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrCircleNotFound
 			}
 			return err
 		}
 		var mem memberDoc
-		if err := db.Collection(circleMembersCollection).FindOne(txCtx, bson.M{"circleId": in.CircleID, "accountId": in.AccountID}).Decode(&mem); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := ds.Collection(circleMembersCollection).FindOne(txCtx, datastore.And(
+			datastore.Eq("circleId", in.CircleID),
+			datastore.Eq("accountId", in.AccountID),
+		), datastore.FindOneOptions{}, &mem); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotMember
 			}
 			return err
@@ -886,7 +915,7 @@ func (s *CircleStore) CheckIn(ctx context.Context, in api.CheckinInput) (api.Che
 		bonusDays := min(max(0, newStreak-1), max(0, in.MaxStreakBonusDays))
 		awarded := max(int64(1), in.BaseExp) + int64(bonusDays)*max(int64(0), in.StreakBonusExp)
 
-		_, insErr := db.Collection(circleCheckinsCollection).InsertOne(txCtx, checkinDoc{
+		insErr := ds.Collection(circleCheckinsCollection).InsertOne(txCtx, checkinDoc{
 			CircleID:   in.CircleID,
 			AccountID:  in.AccountID,
 			UID:        in.UID,
@@ -896,7 +925,7 @@ func (s *CircleStore) CheckIn(ctx context.Context, in api.CheckinInput) (api.Che
 			CreatedAt:  ts,
 		})
 		if insErr != nil {
-			if mongo.IsDuplicateKeyError(insErr) {
+			if errors.Is(insErr, datastore.ErrDuplicateKey) {
 				lvl, title := config.ResolveRank(mem.Exp, ladder)
 				outcome = api.CheckinOutcome{
 					CircleID:         in.CircleID,
@@ -922,17 +951,20 @@ func (s *CircleStore) CheckIn(ctx context.Context, in api.CheckinInput) (api.Che
 		newLevel, newTitle := config.ResolveRank(newExp, ladder)
 		newTotal := mem.TotalCheckins + 1
 
-		if _, err := db.Collection(circleMembersCollection).UpdateOne(txCtx,
-			bson.M{"circleId": in.CircleID, "accountId": in.AccountID},
-			bson.M{"$set": bson.M{
-				"exp":            newExp,
-				"rankLevel":      newLevel,
-				"rankTitle":      newTitle,
-				"streakDays":     newStreak,
-				"totalCheckins":  newTotal,
-				"lastCheckinDay": in.DayKey,
-				"updatedAt":      ts,
-			}},
+		if _, err := ds.Collection(circleMembersCollection).UpdateOne(txCtx,
+			datastore.And(
+				datastore.Eq("circleId", in.CircleID),
+				datastore.Eq("accountId", in.AccountID),
+			),
+			datastore.NewMutation().
+				Set("exp", newExp).
+				Set("rankLevel", newLevel).
+				Set("rankTitle", newTitle).
+				Set("streakDays", newStreak).
+				Set("totalCheckins", newTotal).
+				Set("lastCheckinDay", in.DayKey).
+				Set("updatedAt", ts),
+			false,
 		); err != nil {
 			return err
 		}
@@ -957,55 +989,44 @@ func (s *CircleStore) CheckIn(ctx context.Context, in api.CheckinInput) (api.Che
 
 // SetRankLadder stores a custom rank ladder on circleID and synchronizes member rank titles.
 func (s *CircleStore) SetRankLadder(ctx context.Context, circleID string, ladder []api.RankTier, now int64) ([]api.RankTier, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, err
 	}
 	ts := s.nowMillis(now)
 	norm := config.NormalizeRankLadder(ladder)
 	err = s.withTx(ctx, func(txCtx context.Context) error {
-		res, err := db.Collection(circlesCollection).UpdateOne(txCtx,
-			bson.M{"circleId": circleID},
-			bson.M{"$set": bson.M{"rankLadder": toRankTierDocs(norm), "updatedAt": ts}},
+		res, err := ds.Collection(circlesCollection).UpdateOne(txCtx,
+			datastore.Eq("circleId", circleID),
+			datastore.NewMutation().Set("rankLadder", toRankTierDocs(norm)).Set("updatedAt", ts),
+			false,
 		)
 		if err != nil {
 			return err
 		}
-		if res.MatchedCount == 0 {
+		if res.Matched == 0 {
 			return api.ErrCircleNotFound
 		}
-		cursor, err := db.Collection(circleMembersCollection).Find(txCtx, bson.M{"circleId": circleID},
-			options.Find().SetProjection(bson.M{"accountId": 1, "exp": 1}),
-		)
-		if err != nil {
-			return err
-		}
-		defer func() {
-			// Cursor close errors on read completion do not invalidate member rank updates.
-			_ = cursor.Close(txCtx)
-		}()
 		var members []struct {
-			AccountID string `bson:"accountId"`
-			Exp       int64  `bson:"exp"`
+			AccountID string `store:"accountId"`
+			Exp       int64  `store:"exp"`
 		}
-		for cursor.Next(txCtx) {
-			var m struct {
-				AccountID string `bson:"accountId"`
-				Exp       int64  `bson:"exp"`
-			}
-			if err := cursor.Decode(&m); err != nil {
-				return err
-			}
-			members = append(members, m)
-		}
-		if err := cursor.Err(); err != nil {
+		if err := ds.Collection(circleMembersCollection).Find(txCtx,
+			datastore.Eq("circleId", circleID),
+			datastore.FindOptions{Projection: []string{"accountId", "exp"}},
+			&members,
+		); err != nil {
 			return err
 		}
 		for _, m := range members {
 			lvl, title := config.ResolveRank(m.Exp, norm)
-			if _, err := db.Collection(circleMembersCollection).UpdateOne(txCtx,
-				bson.M{"circleId": circleID, "accountId": m.AccountID},
-				bson.M{"$set": bson.M{"rankLevel": lvl, "rankTitle": title}},
+			if _, err := ds.Collection(circleMembersCollection).UpdateOne(txCtx,
+				datastore.And(
+					datastore.Eq("circleId", circleID),
+					datastore.Eq("accountId", m.AccountID),
+				),
+				datastore.NewMutation().Set("rankLevel", lvl).Set("rankTitle", title),
+				false,
 			); err != nil {
 				return err
 			}
@@ -1015,40 +1036,34 @@ func (s *CircleStore) SetRankLadder(ctx context.Context, circleID string, ladder
 	return norm, err
 }
 
-func (s *CircleStore) publicActiveCircleIDs(ctx context.Context, db *mongo.Database) ([]string, error) {
-	cursor, err := db.Collection(circlesCollection).Find(ctx,
-		bson.M{"status": api.CircleStatusActive, "joinMode": bson.M{"$ne": api.JoinModeInvitePrivate}},
-		options.Find().SetProjection(bson.M{"circleId": 1}),
-	)
-	if err != nil {
+func (s *CircleStore) publicActiveCircleIDs(ctx context.Context, ds datastore.Store) ([]string, error) {
+	var rows []struct {
+		CircleID string `store:"circleId"`
+	}
+	if err := ds.Collection(circlesCollection).Find(ctx, datastore.And(
+		datastore.Eq("status", api.CircleStatusActive),
+		datastore.Ne("joinMode", api.JoinModeInvitePrivate),
+	), datastore.FindOptions{
+		Projection: []string{"circleId"},
+	}, &rows); err != nil {
 		return nil, err
 	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate collected public circle IDs.
-		_ = cursor.Close(ctx)
-	}()
-	ids := make([]string, 0)
-	for cursor.Next(ctx) {
-		var row struct {
-			CircleID string `bson:"circleId"`
-		}
-		if err := cursor.Decode(&row); err != nil {
-			return nil, err
-		}
+	ids := make([]string, 0, len(rows))
+	for _, row := range rows {
 		if row.CircleID != "" {
 			ids = append(ids, row.CircleID)
 		}
 	}
-	return ids, cursor.Err()
+	return ids, nil
 }
 
 // ListSpacePosts lists public circle posts authored by q.AuthorAccountID for space.works@1.
 func (s *CircleStore) ListSpacePosts(ctx context.Context, q api.SpacePostsQuery) ([]api.CirclePost, bool, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, false, err
 	}
-	pubIDs, err := s.publicActiveCircleIDs(ctx, db)
+	pubIDs, err := s.publicActiveCircleIDs(ctx, ds)
 	if err != nil || len(pubIDs) == 0 {
 		return []api.CirclePost{}, false, err
 	}
@@ -1059,50 +1074,43 @@ func (s *CircleStore) ListSpacePosts(ctx context.Context, q api.SpacePostsQuery)
 	if limit > 100 {
 		limit = 100
 	}
-	filter := bson.M{
-		"authorAccountId": q.AuthorAccountID,
-		"status":          api.PostStatusActive,
-		"circleId":        bson.M{"$in": pubIDs},
+	clauses := []datastore.Filter{
+		datastore.Eq("authorAccountId", q.AuthorAccountID),
+		datastore.Eq("status", api.PostStatusActive),
+		datastore.In("circleId", pubIDs),
 	}
 	if q.MinCreatedAt > 0 {
-		filter["createdAt"] = bson.M{"$gte": q.MinCreatedAt}
+		clauses = append(clauses, datastore.Gte("createdAt", q.MinCreatedAt))
 	}
 	if q.Query != "" {
-		rx := bson.M{"$regex": regexp.QuoteMeta(q.Query), "$options": "i"}
-		filter["$or"] = []bson.M{{"title": rx}, {"body": rx}}
+		clauses = append(clauses, datastore.Or(
+			datastore.Contains("title", q.Query, true),
+			datastore.Contains("body", q.Query, true),
+		))
 	}
 	if q.CursorTime > 0 && q.CursorID != "" {
-		filter["$and"] = []bson.M{{
-			"$or": []bson.M{
-				{"createdAt": bson.M{"$lt": q.CursorTime}},
-				{"createdAt": q.CursorTime, "postId": bson.M{"$lt": q.CursorID}},
-			},
-		}}
+		clauses = append(clauses, datastore.Or(
+			datastore.Lt("createdAt", q.CursorTime),
+			datastore.And(
+				datastore.Eq("createdAt", q.CursorTime),
+				datastore.Lt("postId", q.CursorID),
+			),
+		))
 	}
-	sortSpec := bson.D{{Key: "createdAt", Value: -1}, {Key: "postId", Value: -1}}
+	sortSpec := []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("postId")}
 	if q.Sort == "popular" {
-		sortSpec = bson.D{{Key: "replyCount", Value: -1}, {Key: "createdAt", Value: -1}, {Key: "postId", Value: -1}}
+		sortSpec = []datastore.SortField{datastore.Desc("replyCount"), datastore.Desc("createdAt"), datastore.Desc("postId")}
 	}
-	cursor, err := db.Collection(circlePostsCollection).Find(ctx, filter,
-		options.Find().SetSort(sortSpec).SetLimit(int64(limit+1)),
-	)
-	if err != nil {
+	var docs []circlePostDoc
+	if err := ds.Collection(circlePostsCollection).Find(ctx, datastore.And(clauses...), datastore.FindOptions{
+		Sort:  sortSpec,
+		Limit: int64(limit + 1),
+	}, &docs); err != nil {
 		return nil, false, err
 	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate decoded space posts.
-		_ = cursor.Close(ctx)
-	}()
-	rows := make([]api.CirclePost, 0, limit+1)
-	for cursor.Next(ctx) {
-		var doc circlePostDoc
-		if err := cursor.Decode(&doc); err != nil {
-			return nil, false, err
-		}
+	rows := make([]api.CirclePost, 0, len(docs))
+	for _, doc := range docs {
 		rows = append(rows, fromPostDoc(doc))
-	}
-	if err := cursor.Err(); err != nil {
-		return nil, false, err
 	}
 	hasMore := len(rows) > limit
 	if hasMore {
@@ -1113,39 +1121,123 @@ func (s *CircleStore) ListSpacePosts(ctx context.Context, q api.SpacePostsQuery)
 
 // CountSpacePosts counts public circle posts authored by q.AuthorAccountID for space.works@1.
 func (s *CircleStore) CountSpacePosts(ctx context.Context, q api.SpacePostsQuery) (int64, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return 0, err
 	}
-	pubIDs, err := s.publicActiveCircleIDs(ctx, db)
+	pubIDs, err := s.publicActiveCircleIDs(ctx, ds)
 	if err != nil || len(pubIDs) == 0 {
 		return 0, err
 	}
-	filter := bson.M{
-		"authorAccountId": q.AuthorAccountID,
-		"status":          api.PostStatusActive,
-		"circleId":        bson.M{"$in": pubIDs},
+	clauses := []datastore.Filter{
+		datastore.Eq("authorAccountId", q.AuthorAccountID),
+		datastore.Eq("status", api.PostStatusActive),
+		datastore.In("circleId", pubIDs),
 	}
 	if q.MinCreatedAt > 0 {
-		filter["createdAt"] = bson.M{"$gte": q.MinCreatedAt}
+		clauses = append(clauses, datastore.Gte("createdAt", q.MinCreatedAt))
 	}
 	if q.Query != "" {
-		rx := bson.M{"$regex": regexp.QuoteMeta(q.Query), "$options": "i"}
-		filter["$or"] = []bson.M{{"title": rx}, {"body": rx}}
+		clauses = append(clauses, datastore.Or(
+			datastore.Contains("title", q.Query, true),
+			datastore.Contains("body", q.Query, true),
+		))
 	}
-	return db.Collection(circlePostsCollection).CountDocuments(ctx, filter)
+	return ds.Collection(circlePostsCollection).Count(ctx, datastore.And(clauses...))
+}
+
+// ListPostsByTagIDs lists active posts in public active circles tagged with any of q.TagIDs for tags.content-sources@1.
+func (s *CircleStore) ListPostsByTagIDs(ctx context.Context, q content.TagContentQuery) ([]api.CirclePost, bool, error) {
+	if len(q.TagIDs) == 0 {
+		return []api.CirclePost{}, false, nil
+	}
+	ds, err := s.ds()
+	if err != nil {
+		return nil, false, err
+	}
+	pubIDs, err := s.publicActiveCircleIDs(ctx, ds)
+	if err != nil || len(pubIDs) == 0 {
+		return []api.CirclePost{}, false, err
+	}
+	limit := q.Limit
+	if limit < 1 {
+		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	clauses := []datastore.Filter{
+		datastore.Eq("status", api.PostStatusActive),
+		datastore.In("circleId", pubIDs),
+		datastore.In("tagIds", q.TagIDs),
+	}
+	if len(q.BlockedAuthors) > 0 {
+		clauses = append(clauses, datastore.Nin("authorAccountId", q.BlockedAuthors))
+	}
+	if len(q.BlockedTagIDs) > 0 {
+		clauses = append(clauses, datastore.Nin("tagIds", q.BlockedTagIDs))
+	}
+	if q.HasCursor && q.BeforeTime > 0 {
+		clauses = append(clauses, datastore.Or(
+			datastore.Lt("createdAt", q.BeforeTime),
+			datastore.And(
+				datastore.Eq("createdAt", q.BeforeTime),
+				datastore.Lt("postId", q.BeforeID),
+			),
+		))
+	}
+	sortSpec := []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("postId")}
+	if q.Sort == "hot" {
+		sortSpec = []datastore.SortField{datastore.Desc("hotScore"), datastore.Desc("createdAt"), datastore.Desc("postId")}
+	}
+	var docs []circlePostDoc
+	if err := ds.Collection(circlePostsCollection).Find(ctx, datastore.And(clauses...), datastore.FindOptions{
+		Sort:  sortSpec,
+		Limit: int64(limit + 1),
+	}, &docs); err != nil {
+		return nil, false, err
+	}
+	rows := make([]api.CirclePost, 0, len(docs))
+	for _, doc := range docs {
+		rows = append(rows, fromPostDoc(doc))
+	}
+	hasMore := len(rows) > limit
+	if hasMore {
+		rows = rows[:limit]
+	}
+	return rows, hasMore, nil
+}
+
+// CountPostsByTagIDs counts active posts in public active circles tagged with any of tagIDs for tags.content-sources@1.
+func (s *CircleStore) CountPostsByTagIDs(ctx context.Context, tagIDs []int64) (int64, error) {
+	if len(tagIDs) == 0 {
+		return 0, nil
+	}
+	ds, err := s.ds()
+	if err != nil {
+		return 0, err
+	}
+	pubIDs, err := s.publicActiveCircleIDs(ctx, ds)
+	if err != nil || len(pubIDs) == 0 {
+		return 0, err
+	}
+	return ds.Collection(circlePostsCollection).Count(ctx, datastore.And(
+		datastore.Eq("status", api.PostStatusActive),
+		datastore.In("circleId", pubIDs),
+		datastore.In("tagIds", tagIDs),
+	))
 }
 
 // ListFeedPosts exposes public circle posts authored by q.AuthorAccountIDs for future feed.sources@1 wiring (M2).
 func (s *CircleStore) ListFeedPosts(ctx context.Context, q content.FeedQuery) ([]content.FeedItem, bool, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, false, err
 	}
 	if len(q.AuthorAccountIDs) == 0 {
 		return []content.FeedItem{}, false, nil
 	}
-	pubIDs, err := s.publicActiveCircleIDs(ctx, db)
+	pubIDs, err := s.publicActiveCircleIDs(ctx, ds)
 	if err != nil || len(pubIDs) == 0 {
 		return []content.FeedItem{}, false, err
 	}
@@ -1156,33 +1248,29 @@ func (s *CircleStore) ListFeedPosts(ctx context.Context, q content.FeedQuery) ([
 	if limit > 100 {
 		limit = 100
 	}
-	filter := bson.M{
-		"authorAccountId": bson.M{"$in": q.AuthorAccountIDs},
-		"status":          api.PostStatusActive,
-		"circleId":        bson.M{"$in": pubIDs},
+	clauses := []datastore.Filter{
+		datastore.In("authorAccountId", q.AuthorAccountIDs),
+		datastore.Eq("status", api.PostStatusActive),
+		datastore.In("circleId", pubIDs),
 	}
 	if q.HasCursor {
-		filter["$or"] = []bson.M{
-			{"createdAt": bson.M{"$lt": q.BeforeCreatedAt}},
-			{"createdAt": q.BeforeCreatedAt, "postId": bson.M{"$lt": q.BeforeID}},
-		}
+		clauses = append(clauses, datastore.Or(
+			datastore.Lt("createdAt", q.BeforeCreatedAt),
+			datastore.And(
+				datastore.Eq("createdAt", q.BeforeCreatedAt),
+				datastore.Lt("postId", q.BeforeID),
+			),
+		))
 	}
-	cursor, err := db.Collection(circlePostsCollection).Find(ctx, filter,
-		options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "postId", Value: -1}}).SetLimit(int64(limit+1)),
-	)
-	if err != nil {
+	var docs []circlePostDoc
+	if err := ds.Collection(circlePostsCollection).Find(ctx, datastore.And(clauses...), datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("postId")},
+		Limit: int64(limit + 1),
+	}, &docs); err != nil {
 		return nil, false, err
 	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate decoded feed posts.
-		_ = cursor.Close(ctx)
-	}()
-	items := make([]content.FeedItem, 0, limit+1)
-	for cursor.Next(ctx) {
-		var doc circlePostDoc
-		if err := cursor.Decode(&doc); err != nil {
-			return nil, false, err
-		}
+	items := make([]content.FeedItem, 0, len(docs))
+	for _, doc := range docs {
 		var cover string
 		if len(doc.MediaKeys) > 0 {
 			cover = doc.MediaKeys[0]
@@ -1205,9 +1293,6 @@ func (s *CircleStore) ListFeedPosts(ctx context.Context, q content.FeedQuery) ([
 			},
 		})
 	}
-	if err := cursor.Err(); err != nil {
-		return nil, false, err
-	}
 	hasMore := len(items) > limit
 	if hasMore {
 		items = items[:limit]
@@ -1217,11 +1302,11 @@ func (s *CircleStore) ListFeedPosts(ctx context.Context, q content.FeedQuery) ([
 
 // SearchLocalPosts performs fallback search across public circle posts for future search.sources@1 wiring (M2).
 func (s *CircleStore) SearchLocalPosts(ctx context.Context, q content.SearchFallbackQuery) ([]content.SearchItem, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, err
 	}
-	pubIDs, err := s.publicActiveCircleIDs(ctx, db)
+	pubIDs, err := s.publicActiveCircleIDs(ctx, ds)
 	if err != nil || len(pubIDs) == 0 {
 		return []content.SearchItem{}, err
 	}
@@ -1232,50 +1317,41 @@ func (s *CircleStore) SearchLocalPosts(ctx context.Context, q content.SearchFall
 	if limit > 100 {
 		limit = 100
 	}
-	filter := bson.M{
-		"status":   api.PostStatusActive,
-		"circleId": bson.M{"$in": pubIDs},
+	clauses := []datastore.Filter{
+		datastore.Eq("status", api.PostStatusActive),
+		datastore.In("circleId", pubIDs),
 	}
 	if kw := strings.TrimSpace(q.Keyword); kw != "" {
-		rx := bson.M{"$regex": regexp.QuoteMeta(kw), "$options": "i"}
-		filter["$or"] = []bson.M{{"title": rx}, {"body": rx}}
+		clauses = append(clauses, datastore.Or(
+			datastore.Contains("title", kw, true),
+			datastore.Contains("body", kw, true),
+		))
 	}
 	if q.AuthorUID != nil {
-		filter["authorUid"] = *q.AuthorUID
+		clauses = append(clauses, datastore.Eq("authorUid", *q.AuthorUID))
 	}
 	if q.Partition != "" {
-		filter["circleId"] = q.Partition
+		clauses = append(clauses, datastore.Eq("circleId", q.Partition))
 	}
-	if q.PublishedFrom != nil || q.PublishedTo != nil {
-		rng := bson.M{}
-		if q.PublishedFrom != nil {
-			rng["$gte"] = *q.PublishedFrom
-		}
-		if q.PublishedTo != nil {
-			rng["$lte"] = *q.PublishedTo
-		}
-		filter["createdAt"] = rng
+	if q.PublishedFrom != nil {
+		clauses = append(clauses, datastore.Gte("createdAt", *q.PublishedFrom))
 	}
-	sortSpec := bson.D{{Key: "hotScore", Value: -1}, {Key: "createdAt", Value: -1}}
+	if q.PublishedTo != nil {
+		clauses = append(clauses, datastore.Lte("createdAt", *q.PublishedTo))
+	}
+	sortSpec := []datastore.SortField{datastore.Desc("hotScore"), datastore.Desc("createdAt")}
 	if q.SortBy == "latest" {
-		sortSpec = bson.D{{Key: "createdAt", Value: -1}}
+		sortSpec = []datastore.SortField{datastore.Desc("createdAt")}
 	}
-	cursor, err := db.Collection(circlePostsCollection).Find(ctx, filter,
-		options.Find().SetSort(sortSpec).SetLimit(int64(limit)),
-	)
-	if err != nil {
+	var docs []circlePostDoc
+	if err := ds.Collection(circlePostsCollection).Find(ctx, datastore.And(clauses...), datastore.FindOptions{
+		Sort:  sortSpec,
+		Limit: int64(limit),
+	}, &docs); err != nil {
 		return nil, err
 	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate decoded search results.
-		_ = cursor.Close(ctx)
-	}()
-	items := make([]content.SearchItem, 0, limit)
-	for cursor.Next(ctx) {
-		var doc circlePostDoc
-		if err := cursor.Decode(&doc); err != nil {
-			return nil, err
-		}
+	items := make([]content.SearchItem, 0, len(docs))
+	for _, doc := range docs {
 		var cover string
 		if len(doc.MediaKeys) > 0 {
 			cover = doc.MediaKeys[0]
@@ -1294,17 +1370,17 @@ func (s *CircleStore) SearchLocalPosts(ctx context.Context, q content.SearchFall
 			Score:           doc.HotScore,
 		})
 	}
-	return items, cursor.Err()
+	return items, nil
 }
 
 // ModerationSnapshot captures an immutable preview of a circle post for moderation.targets@1 (M3).
 func (s *CircleStore) ModerationSnapshot(ctx context.Context, postID string) (content.ModerationSnapshot, bool, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return content.ModerationSnapshot{}, false, err
 	}
 	var doc circlePostDoc
-	err = db.Collection(circlePostsCollection).FindOne(ctx, bson.M{"postId": postID}).Decode(&doc)
+	err = ds.Collection(circlePostsCollection).FindOne(ctx, datastore.Eq("postId", postID), datastore.FindOneOptions{}, &doc)
 	if err == nil {
 		return content.ModerationSnapshot{
 			TargetType:      "circle_post",
@@ -1318,12 +1394,12 @@ func (s *CircleStore) ModerationSnapshot(ctx context.Context, postID string) (co
 			CreatedAt:       doc.CreatedAt,
 		}, true, nil
 	}
-	if !errors.Is(err, mongo.ErrNoDocuments) {
+	if !errors.Is(err, datastore.ErrNotFound) {
 		return content.ModerationSnapshot{}, false, err
 	}
 	var rem removedPostDoc
-	err = db.Collection(removedPostsCollection).FindOne(ctx, bson.M{"postId": postID}).Decode(&rem)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(removedPostsCollection).FindOne(ctx, datastore.Eq("postId", postID), datastore.FindOneOptions{}, &rem)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return content.ModerationSnapshot{}, false, nil
 	}
 	if err != nil {
@@ -1349,15 +1425,15 @@ func (s *CircleStore) ModerationRemove(ctx context.Context, postID, moderatorID,
 
 // ModerationRestore restores a previously removed circle post from archive for moderation.targets@1 (M3).
 func (s *CircleStore) ModerationRestore(ctx context.Context, postID, moderatorID, reason string) error {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return err
 	}
 	ts := s.nowMillis(0)
 	return s.withTx(ctx, func(txCtx context.Context) error {
 		var rem removedPostDoc
-		if err := db.Collection(removedPostsCollection).FindOne(txCtx, bson.M{"postId": postID}).Decode(&rem); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := ds.Collection(removedPostsCollection).FindOne(txCtx, datastore.Eq("postId", postID), datastore.FindOneOptions{}, &rem); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrPostNotRemoved
 			}
 			return err
@@ -1365,23 +1441,20 @@ func (s *CircleStore) ModerationRestore(ctx context.Context, postID, moderatorID
 		restored := rem.Snapshot
 		restored.Status = api.PostStatusActive
 		restored.UpdatedAt = ts
-		if _, err := db.Collection(circlePostsCollection).ReplaceOne(txCtx,
-			bson.M{"postId": postID},
-			restored,
-			options.Replace().SetUpsert(true),
+		if _, err := ds.Collection(circlePostsCollection).ReplaceOne(txCtx, datastore.Eq("postId", postID), restored, true); err != nil {
+			return err
+		}
+		if _, err := ds.Collection(removedPostsCollection).DeleteOne(txCtx, datastore.Eq("postId", postID)); err != nil {
+			return err
+		}
+		if _, err := ds.Collection(circlesCollection).UpdateOne(txCtx,
+			datastore.Eq("circleId", restored.CircleID),
+			datastore.NewMutation().Inc("postCount", int64(1)).Set("updatedAt", ts),
+			false,
 		); err != nil {
 			return err
 		}
-		if _, err := db.Collection(removedPostsCollection).DeleteOne(txCtx, bson.M{"postId": postID}); err != nil {
-			return err
-		}
-		if _, err := db.Collection(circlesCollection).UpdateOne(txCtx,
-			bson.M{"circleId": restored.CircleID},
-			bson.M{"$inc": bson.M{"postCount": 1}, "$set": bson.M{"updatedAt": ts}},
-		); err != nil {
-			return err
-		}
-		return s.appendModLog(txCtx, db, api.ModLogInput{
+		return s.appendModLog(txCtx, ds, api.ModLogInput{
 			CircleID:       restored.CircleID,
 			ActorAccountID: moderatorID,
 			Action:         api.ModActionRestorePost,
@@ -1442,7 +1515,7 @@ func (s *CircleStore) FetchSyndication(ctx context.Context, circleRef string, li
 
 // ExportAccountData exports circles owned, memberships, posts, join requests, and check-ins for accountID.
 func (s *CircleStore) ExportAccountData(ctx context.Context, accountID string) (api.ExportBundle, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.ExportBundle{}, err
 	}
@@ -1454,151 +1527,94 @@ func (s *CircleStore) ExportAccountData(ctx context.Context, accountID string) (
 		Checkins:     []api.CheckinRecord{},
 	}
 
-	cCur, err := db.Collection(circlesCollection).Find(ctx, bson.M{"ownerAccountId": accountID})
-	if err != nil {
+	var circleDocs []circleDoc
+	if err := ds.Collection(circlesCollection).Find(ctx, datastore.Eq("ownerAccountId", accountID), datastore.FindOptions{}, &circleDocs); err != nil {
 		return api.ExportBundle{}, err
 	}
-	defer func() {
-		// Cursor close errors on export read completion do not invalidate exported circles.
-		_ = cCur.Close(ctx)
-	}()
-	for cCur.Next(ctx) {
-		var d circleDoc
-		if err := cCur.Decode(&d); err != nil {
-			return api.ExportBundle{}, err
-		}
+	for _, d := range circleDocs {
 		bundle.Circles = append(bundle.Circles, fromCircleDoc(d))
 	}
-	if err := cCur.Err(); err != nil {
-		return api.ExportBundle{}, err
-	}
 
-	mCur, err := db.Collection(circleMembersCollection).Find(ctx, bson.M{"accountId": accountID})
-	if err != nil {
+	var memberDocs []memberDoc
+	if err := ds.Collection(circleMembersCollection).Find(ctx, datastore.Eq("accountId", accountID), datastore.FindOptions{}, &memberDocs); err != nil {
 		return api.ExportBundle{}, err
 	}
-	defer func() {
-		// Cursor close errors on export read completion do not invalidate exported memberships.
-		_ = mCur.Close(ctx)
-	}()
-	for mCur.Next(ctx) {
-		var d memberDoc
-		if err := mCur.Decode(&d); err != nil {
-			return api.ExportBundle{}, err
-		}
+	for _, d := range memberDocs {
 		bundle.Memberships = append(bundle.Memberships, fromMemberDoc(d))
 	}
-	if err := mCur.Err(); err != nil {
-		return api.ExportBundle{}, err
-	}
 
-	pCur, err := db.Collection(circlePostsCollection).Find(ctx, bson.M{"authorAccountId": accountID})
-	if err != nil {
+	var postDocs []circlePostDoc
+	if err := ds.Collection(circlePostsCollection).Find(ctx, datastore.Eq("authorAccountId", accountID), datastore.FindOptions{}, &postDocs); err != nil {
 		return api.ExportBundle{}, err
 	}
-	defer func() {
-		// Cursor close errors on export read completion do not invalidate exported posts.
-		_ = pCur.Close(ctx)
-	}()
-	for pCur.Next(ctx) {
-		var d circlePostDoc
-		if err := pCur.Decode(&d); err != nil {
-			return api.ExportBundle{}, err
-		}
+	for _, d := range postDocs {
 		bundle.Posts = append(bundle.Posts, fromPostDoc(d))
 	}
-	if err := pCur.Err(); err != nil {
-		return api.ExportBundle{}, err
-	}
 
-	rCur, err := db.Collection(circleJoinRequestCollection).Find(ctx, bson.M{"accountId": accountID})
-	if err != nil {
+	var reqDocs []joinRequestDoc
+	if err := ds.Collection(circleJoinRequestCollection).Find(ctx, datastore.Eq("accountId", accountID), datastore.FindOptions{}, &reqDocs); err != nil {
 		return api.ExportBundle{}, err
 	}
-	defer func() {
-		// Cursor close errors on export read completion do not invalidate exported join requests.
-		_ = rCur.Close(ctx)
-	}()
-	for rCur.Next(ctx) {
-		var d joinRequestDoc
-		if err := rCur.Decode(&d); err != nil {
-			return api.ExportBundle{}, err
-		}
+	for _, d := range reqDocs {
 		bundle.JoinRequests = append(bundle.JoinRequests, fromJoinRequestDoc(d))
 	}
-	if err := rCur.Err(); err != nil {
-		return api.ExportBundle{}, err
-	}
 
-	kCur, err := db.Collection(circleCheckinsCollection).Find(ctx, bson.M{"accountId": accountID})
-	if err != nil {
+	var checkinDocs []checkinDoc
+	if err := ds.Collection(circleCheckinsCollection).Find(ctx, datastore.Eq("accountId", accountID), datastore.FindOptions{}, &checkinDocs); err != nil {
 		return api.ExportBundle{}, err
 	}
-	defer func() {
-		// Cursor close errors on export read completion do not invalidate exported checkins.
-		_ = kCur.Close(ctx)
-	}()
-	for kCur.Next(ctx) {
-		var d checkinDoc
-		if err := kCur.Decode(&d); err != nil {
-			return api.ExportBundle{}, err
-		}
+	for _, d := range checkinDocs {
 		bundle.Checkins = append(bundle.Checkins, fromCheckinDoc(d))
 	}
-	return bundle, kCur.Err()
+	return bundle, nil
 }
 
 // CleanupAccountData removes pending join requests, check-ins, non-owner memberships, and scrubs private circles on account deletion.
 func (s *CircleStore) CleanupAccountData(ctx context.Context, accountID string) error {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return err
 	}
 	ts := s.nowMillis(0)
 	return s.withTx(ctx, func(txCtx context.Context) error {
-		if _, err := db.Collection(circleJoinRequestCollection).DeleteMany(txCtx, bson.M{"accountId": accountID}); err != nil {
+		if _, err := ds.Collection(circleJoinRequestCollection).DeleteMany(txCtx, datastore.Eq("accountId", accountID)); err != nil {
 			return err
 		}
-		if _, err := db.Collection(circleCheckinsCollection).DeleteMany(txCtx, bson.M{"accountId": accountID}); err != nil {
+		if _, err := ds.Collection(circleCheckinsCollection).DeleteMany(txCtx, datastore.Eq("accountId", accountID)); err != nil {
 			return err
 		}
-		cur, err := db.Collection(circleMembersCollection).Find(txCtx, bson.M{"accountId": accountID, "role": bson.M{"$ne": api.RoleOwner}})
-		if err != nil {
+		nonOwnerFilter := datastore.And(
+			datastore.Eq("accountId", accountID),
+			datastore.Ne("role", api.RoleOwner),
+		)
+		var memberships []struct {
+			CircleID string `store:"circleId"`
+		}
+		if err := ds.Collection(circleMembersCollection).Find(txCtx, nonOwnerFilter, datastore.FindOptions{
+			Projection: []string{"circleId"},
+		}, &memberships); err != nil {
 			return err
 		}
-		defer func() {
-			// Cursor close errors on cleanup read completion do not invalidate membership cleanup.
-			_ = cur.Close(txCtx)
-		}()
-		var circleIDs []string
-		for cur.Next(txCtx) {
-			var d struct {
-				CircleID string `bson:"circleId"`
-			}
-			if err := cur.Decode(&d); err != nil {
+		if len(memberships) > 0 {
+			if _, err := ds.Collection(circleMembersCollection).DeleteMany(txCtx, nonOwnerFilter); err != nil {
 				return err
 			}
-			circleIDs = append(circleIDs, d.CircleID)
-		}
-		if err := cur.Err(); err != nil {
-			return err
-		}
-		if len(circleIDs) > 0 {
-			if _, err := db.Collection(circleMembersCollection).DeleteMany(txCtx, bson.M{"accountId": accountID, "role": bson.M{"$ne": api.RoleOwner}}); err != nil {
-				return err
-			}
-			for _, cid := range circleIDs {
-				if _, err := db.Collection(circlesCollection).UpdateOne(txCtx,
-					bson.M{"circleId": cid, "memberCount": bson.M{"$gt": 0}},
-					bson.M{"$inc": bson.M{"memberCount": -1}, "$set": bson.M{"updatedAt": ts}},
+			for _, m := range memberships {
+				if _, err := ds.Collection(circlesCollection).UpdateOne(txCtx,
+					datastore.And(
+						datastore.Eq("circleId", m.CircleID),
+						datastore.Gt("memberCount", int64(0)),
+					),
+					datastore.NewMutation().Inc("memberCount", int64(-1)).Set("updatedAt", ts),
+					false,
 				); err != nil {
 					return err
 				}
 			}
 		}
-		_, err = db.Collection(circlePostsCollection).UpdateMany(txCtx,
-			bson.M{"authorAccountId": accountID},
-			bson.M{"$unset": bson.M{"ipRegion": ""}},
+		_, err = ds.Collection(circlePostsCollection).UpdateMany(txCtx,
+			datastore.Eq("authorAccountId", accountID),
+			datastore.NewMutation().Unset("ipRegion"),
 		)
 		return err
 	})

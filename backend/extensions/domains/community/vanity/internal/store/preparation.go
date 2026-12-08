@@ -1,19 +1,15 @@
 package store
 
 import (
-	"context"
-
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
-// Preparation returns the database.setup@1 preparation for domains.vanity.
-func Preparation() docconn.Preparation {
-	return docconn.Preparation{
-		ID:       "vanity",
-		Order:    59,
-		Suborder: 3,
-		Ensure: func(ctx context.Context, connection docconn.Connection) error {
-			return EnsureIndexes(ctx, docconn.Database(connection))
-		},
+// Schema returns the engine-agnostic datastore.schemas@1 specification for domains.vanity.
+func Schema() datastore.SchemaSpec {
+	return datastore.SchemaSpec{
+		ID:          "vanity",
+		Order:       59,
+		Suborder:    3,
+		Collections: collections(),
 	}
 }

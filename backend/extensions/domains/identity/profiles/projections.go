@@ -2,15 +2,14 @@ package profiles
 
 import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/store"
 )
 
 type OperationInputs struct {
 	References   store.AssetReferences
-	Transactions transaction.Transactor
-	Database     Connection
+	Store        datastore.Store
 	Accounts     AccountDirectory
 	Restrictions AccountRestrictions
 	Blocking     Blocking
@@ -33,9 +32,8 @@ type OperationOutputs struct {
 func BindOperations(in OperationInputs) (out OperationOutputs, err error) {
 	st := &store.Profiles{
 		References:   in.References,
-		Tx:           in.Transactions,
 		Clock:        in.Clock,
-		Database:     in.Database,
+		Store:        in.Store,
 		Accounts:     in.Accounts,
 		Restrictions: in.Restrictions,
 		Blocking:     in.Blocking,
@@ -63,7 +61,7 @@ type PublicOutputs struct {
 }
 
 func BindPublic(in ReadInputs) (out PublicOutputs, err error) {
-	p, err := store.NewSenderFacts(in.Database, in.Cache)
+	p, err := store.NewSenderFacts(in.Store, in.Cache)
 	if err != nil {
 		return PublicOutputs{}, err
 	}

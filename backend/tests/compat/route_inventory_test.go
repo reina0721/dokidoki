@@ -13,12 +13,17 @@ import (
 func fixtureConfig(uri, name string) assemble.LoadConfig {
 	values := map[string]string{
 		"SERVER_ENV": "stg", "SERVER_HOST": "127.0.0.1", "SERVER_TLS_MODE": "proxy",
-		"CORS_ALLOWED_ORIGINS": "https://web.example", "DATABASE_NAME": name, "DATABASE_URI": uri,
-		"DATABASE_MAX_POOL_SIZE": "10", "DATABASE_TIMEOUT": "8s",
+		"CORS_ALLOWED_ORIGINS":                                      "https://web.example",
 		"GENERAL_EMAIL_VERIFICATION_CODE_DAILY_MAX_CREATE_ATTEMPTS":   "3",
 		"GENERAL_EMAIL_VERIFICATION_CODE_DAILY_MAX_VERIFIER_ATTEMPTS": "5",
 		"GENERAL_EMAIL_VERIFICATION_CODE_COOLINGDOWN_SECONDS":         "60",
 		"GENERAL_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS":        "1800000",
+	}
+	if uri != "" {
+		values["DATABASE_URI"] = uri
+		values["DATABASE_NAME"] = name
+		values["DATABASE_MAX_POOL_SIZE"] = "10"
+		values["DATABASE_TIMEOUT"] = "8s"
 	}
 	return func(_ context.Context, keys []string) (map[string]string, error) {
 		out := make(map[string]string, len(keys))
@@ -31,8 +36,33 @@ func fixtureConfig(uri, name string) assemble.LoadConfig {
 	}
 }
 
+func isAllowedProductRoutePath(p string) bool {
+	if p == "/healthz" || p == "/readyz" {
+		return true
+	}
+	for _, prefix := range []string{"/api/v1/", "/.well-known/", "/xrpc/", "/@{"} {
+		if strings.HasPrefix(p, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
 func TestModernProductInventoryBeforeStartup(t *testing.T) {
-	load := fixtureConfig("mongodb://127.0.0.1:1/", "unopened")
+	dataDir := t.TempDir()
+	baseLoad := fixtureConfig("", "")
+	load := func(ctx context.Context, keys []string) (map[string]string, error) {
+		out, err := baseLoad(ctx, keys)
+		if err != nil {
+			return nil, err
+		}
+		for _, k := range keys {
+			if k == "DATA_DIR" {
+				out[k] = dataDir
+			}
+		}
+		return out, nil
+	}
 	catalog := serverfull.Catalog()
 	if _, err := assemble.Build(t.Context(), catalog, load); err != nil {
 		t.Fatal("complete modern inventory failed to assemble:", err)
@@ -57,11 +87,15 @@ func TestModernProductInventoryBeforeStartup(t *testing.T) {
 		"domains.comments.http",
 		"domains.danmaku.http",
 		"domains.danmaku.setup",
+		"domains.runtimeconfig.http",
 		"domains.secrets.http",
 		"domains.probes.http",
 		"platform.webpolicy.json",
 		"platform.sessionguard",
-		"system.database.pool",
+		"system.controlconfig.store",
+		"system.storage.router",
+		"system.storage.manager",
+		"system.datastore.coordinator",
 		"system.http.accept",
 	} {
 		if !slices.Contains(catalog.Profile.Selected, unit) {
@@ -69,7 +103,7 @@ func TestModernProductInventoryBeforeStartup(t *testing.T) {
 		}
 	}
 
-	// Verify every registered route in serverfull uses either /healthz, /readyz, or /api/v1/*.
+	// Verify every registered route in serverfull uses a recognized modern API, probe, or protocol prefix.
 	seen := map[string]string{}
 	for _, m := range catalog.Manifests {
 		for _, u := range m.Units {
@@ -86,8 +120,8 @@ func TestModernProductInventoryBeforeStartup(t *testing.T) {
 					}
 					seen[routeID] = u.ID
 					_, p, ok := strings.Cut(routeID, " ")
-					if !ok || (p != "/healthz" && p != "/readyz" && !strings.HasPrefix(p, "/api/v1/")) {
-						t.Errorf("route %q from %s violates modern /api/v1 prefix rule", routeID, u.ID)
+					if !ok || !isAllowedProductRoutePath(p) {
+						t.Errorf("route %q from %s violates modern route prefix rule", routeID, u.ID)
 					}
 				}
 			}

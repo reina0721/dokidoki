@@ -112,11 +112,31 @@ type WatermarkSpec struct {
 	Opacity float64
 }
 
+type EXIFMetadata struct {
+	Make         string
+	Model        string
+	LensModel    string
+	FocalLength  string
+	Aperture     string
+	ExposureTime string
+	ISO          int
+	TakenAt      int64
+	Orientation  int
+	ColorSpace   string
+	HasGPS       bool
+	GPSScrubbed  bool
+}
+
 type ImageRequest struct {
-	InputPath string
-	OutputDir string
-	Sizes     []ImageSizeSpec
-	Watermark WatermarkSpec
+	InputPath         string
+	OutputDir         string
+	Sizes             []ImageSizeSpec
+	Watermark         WatermarkSpec
+	ExtractEXIF       bool
+	StripGPS          bool
+	ExtractPalette    bool
+	PaletteMaxColors  int
+	ScrubOriginalEXIF bool
 }
 
 type ImageVariant struct {
@@ -129,10 +149,14 @@ type ImageVariant struct {
 }
 
 type ImageResult struct {
-	Width    int
-	Height   int
-	BlurHash string
-	Variants []ImageVariant
+	Width                int
+	Height               int
+	BlurHash             string
+	Variants             []ImageVariant
+	EXIF                 *EXIFMetadata
+	DominantColors       []string
+	EXIFScrubbed         bool
+	ScrubbedOriginalPath string
 }
 
 type ProgressFunc func(ctx context.Context, pct int, stage string)

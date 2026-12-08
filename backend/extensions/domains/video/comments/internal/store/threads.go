@@ -6,11 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/api"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 const (
@@ -20,14 +17,14 @@ const (
 )
 
 func (s *CommentStore) ListReplies(ctx context.Context, q api.ReplyListQuery) ([]api.Comment, *api.ReplyCursor, bool, error) {
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return nil, nil, false, err
 	}
-	col := db.Collection("video-comments", options.Collection().SetReadPreference(readpref.SecondaryPreferred()))
+	col := st.Collection("video-comments")
 	var root commentDoc
-	if err := col.FindOne(ctx, bson.M{"commentId": q.RootCommentID}).Decode(&root); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := col.FindOne(ctx, datastore.Eq("commentId", q.RootCommentID), datastore.FindOneOptions{}, &root); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return nil, nil, false, api.ErrNotFound
 		}
 		return nil, nil, false, err
@@ -50,30 +47,26 @@ func (s *CommentStore) ListReplies(ctx context.Context, q api.ReplyListQuery) ([
 		limit = 100
 	}
 
-	andClauses := bson.A{
-		bson.M{"rootCommentId": q.RootCommentID},
+	clauses := []datastore.Filter{
+		datastore.Eq("rootCommentId", q.RootCommentID),
 		publicModerationFilter(q.ViewerAccountID),
 	}
 	blockedAuthors, textMatch := s.viewerBlockingRules(ctx, q.ViewerAccountID)
 	if len(blockedAuthors) > 0 {
-		andClauses = append(andClauses, bson.M{"accountId": bson.M{"$nin": blockedAuthors}})
+		clauses = append(clauses, datastore.Nin("accountId", blockedAuthors))
 	}
 	if q.AfterCommentID != "" {
-		andClauses = append(andClauses, bson.M{"$or": bson.A{
-			bson.M{"createdAt": bson.M{"$gt": q.AfterCreatedAt}},
-			bson.M{"createdAt": q.AfterCreatedAt, "commentId": bson.M{"$gt": q.AfterCommentID}},
-		}})
+		clauses = append(clauses, datastore.Or(
+			datastore.Gt("createdAt", q.AfterCreatedAt),
+			datastore.And(datastore.Eq("createdAt", q.AfterCreatedAt), datastore.Gt("commentId", q.AfterCommentID)),
+		))
 	}
 
-	cur, err := col.Find(ctx, bson.M{"$and": andClauses}, options.Find().
-		SetSort(bson.D{{Key: "createdAt", Value: int32(1)}, {Key: "commentId", Value: int32(1)}}).
-		SetLimit(int64(limit + 1)))
-	if err != nil {
-		return nil, nil, false, err
-	}
-	defer cur.Close(ctx)
 	var docs []commentDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(ctx, datastore.And(clauses...), datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Asc("createdAt"), datastore.Asc("commentId")},
+		Limit: int64(limit + 1),
+	}, &docs); err != nil {
 		return nil, nil, false, err
 	}
 
@@ -94,7 +87,7 @@ func (s *CommentStore) ListReplies(ctx context.Context, q api.ReplyListQuery) ([
 	for _, d := range kept {
 		out = append(out, toAPIComment(d))
 	}
-	s.hydrateComments(ctx, db, out, q.ViewerAccountID)
+	s.hydrateComments(ctx, st, out, q.ViewerAccountID)
 
 	var nextCursor *api.ReplyCursor
 	if hasMore && len(docs) > 0 {
@@ -105,14 +98,14 @@ func (s *CommentStore) ListReplies(ctx context.Context, q api.ReplyListQuery) ([
 }
 
 func (s *CommentStore) GetThread(ctx context.Context, commentID, viewerAccountID, unlockToken string) (api.ThreadResult, error) {
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.ThreadResult{}, err
 	}
-	col := db.Collection("video-comments", options.Collection().SetReadPreference(readpref.SecondaryPreferred()))
+	col := st.Collection("video-comments")
 	var focus commentDoc
-	if err := col.FindOne(ctx, bson.M{"commentId": commentID}).Decode(&focus); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := col.FindOne(ctx, datastore.Eq("commentId", commentID), datastore.FindOneOptions{}, &focus); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.ThreadResult{}, api.ErrNotFound
 		}
 		return api.ThreadResult{}, err
@@ -134,37 +127,33 @@ func (s *CommentStore) GetThread(ctx context.Context, commentID, viewerAccountID
 	}
 
 	// Load all replies under rootID (bounded) plus the root document itself so ancestor
-	// and descendant walks execute in memory with only 2 DB queries total.
+	// and descendant walks execute in memory with only 2 queries total.
 	var rootDoc commentDoc
 	hasRoot := false
 	if focus.RootCommentID == "" {
 		rootDoc = focus
 		hasRoot = true
 	} else {
-		if err := col.FindOne(ctx, bson.M{"commentId": rootID}).Decode(&rootDoc); err == nil {
+		if err := col.FindOne(ctx, datastore.Eq("commentId", rootID), datastore.FindOneOptions{}, &rootDoc); err == nil {
 			hasRoot = true
-		} else if !errors.Is(err, mongo.ErrNoDocuments) {
+		} else if !errors.Is(err, datastore.ErrNotFound) {
 			return api.ThreadResult{}, err
 		}
 	}
 
 	blockedAuthors, textMatch := s.viewerBlockingRules(ctx, viewerAccountID)
-	replyClauses := bson.A{
-		bson.M{"rootCommentId": rootID},
+	replyClauses := []datastore.Filter{
+		datastore.Eq("rootCommentId", rootID),
 		publicModerationFilter(viewerAccountID),
 	}
 	if len(blockedAuthors) > 0 {
-		replyClauses = append(replyClauses, bson.M{"accountId": bson.M{"$nin": blockedAuthors}})
+		replyClauses = append(replyClauses, datastore.Nin("accountId", blockedAuthors))
 	}
-	cur, err := col.Find(ctx, bson.M{"$and": replyClauses}, options.Find().
-		SetSort(bson.D{{Key: "createdAt", Value: int32(1)}, {Key: "commentId", Value: int32(1)}}).
-		SetLimit(maxThreadScanReplies))
-	if err != nil {
-		return api.ThreadResult{}, err
-	}
-	defer cur.Close(ctx)
 	var allReplies []commentDoc
-	if err := cur.All(ctx, &allReplies); err != nil {
+	if err := col.Find(ctx, datastore.And(replyClauses...), datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Asc("createdAt"), datastore.Asc("commentId")},
+		Limit: maxThreadScanReplies,
+	}, &allReplies); err != nil {
 		return api.ThreadResult{}, err
 	}
 
@@ -256,7 +245,7 @@ func (s *CommentStore) GetThread(ctx context.Context, commentID, viewerAccountID
 	for _, d := range chain {
 		out = append(out, toAPIComment(d))
 	}
-	s.hydrateComments(ctx, db, out, viewerAccountID)
+	s.hydrateComments(ctx, st, out, viewerAccountID)
 	return api.ThreadResult{
 		FocusCommentID: commentID,
 		RootCommentID:  rootID,
@@ -276,14 +265,14 @@ func (s *CommentStore) requireOwnerOrAdmin(ctx context.Context, doc commentDoc, 
 }
 
 func (s *CommentStore) Pin(ctx context.Context, commentID, actorAccountID string, isAdmin bool, now int64) (api.Comment, error) {
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.Comment{}, err
 	}
-	col := db.Collection("video-comments", options.Collection().SetReadPreference(readpref.Primary()))
+	col := st.Collection("video-comments")
 	var cur commentDoc
-	if err := col.FindOne(ctx, bson.M{"commentId": commentID}).Decode(&cur); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := col.FindOne(ctx, datastore.Eq("commentId", commentID), datastore.FindOneOptions{}, &cur); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.Comment{}, api.ErrNotFound
 		}
 		return api.Comment{}, err
@@ -301,22 +290,22 @@ func (s *CommentStore) Pin(ctx context.Context, commentID, actorAccountID string
 	tt, tid := effectiveTarget(cur)
 	var updated commentDoc
 	err = s.withTx(ctx, func(tx context.Context) error {
-		unpinFilter := bson.M{
-			"$and": bson.A{
-				targetMatchFilter(tt, tid),
-				bson.M{"pinned": true, "commentId": bson.M{"$ne": commentID}},
-			},
-		}
-		if _, uErr := col.UpdateMany(tx, unpinFilter, bson.M{"$set": bson.M{"pinned": false, "updatedAt": now}}); uErr != nil {
+		unpinFilter := datastore.And(
+			targetMatchFilter(tt, tid),
+			datastore.Eq("pinned", true),
+			datastore.Ne("commentId", commentID),
+		)
+		if _, uErr := col.UpdateMany(tx, unpinFilter, datastore.NewMutation().Set("pinned", false).Set("updatedAt", now)); uErr != nil {
 			return uErr
 		}
 		fErr := col.FindOneAndUpdate(
 			tx,
-			bson.M{"commentId": commentID, "tombstoned": bson.M{"$ne": true}},
-			bson.M{"$set": bson.M{"pinned": true, "updatedAt": now}},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&updated)
-		if errors.Is(fErr, mongo.ErrNoDocuments) {
+			datastore.And(datastore.Eq("commentId", commentID), datastore.Ne("tombstoned", true)),
+			datastore.NewMutation().Set("pinned", true).Set("updatedAt", now),
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&updated,
+		)
+		if errors.Is(fErr, datastore.ErrNotFound) {
 			return api.ErrNotFound
 		}
 		return fErr
@@ -325,19 +314,19 @@ func (s *CommentStore) Pin(ctx context.Context, commentID, actorAccountID string
 		return api.Comment{}, err
 	}
 	out := []api.Comment{toAPIComment(updated)}
-	s.hydrateComments(ctx, db, out, actorAccountID)
+	s.hydrateComments(ctx, st, out, actorAccountID)
 	return out[0], nil
 }
 
 func (s *CommentStore) Unpin(ctx context.Context, commentID, actorAccountID string, isAdmin bool, now int64) error {
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return err
 	}
-	col := db.Collection("video-comments", options.Collection().SetReadPreference(readpref.Primary()))
+	col := st.Collection("video-comments")
 	var cur commentDoc
-	if err := col.FindOne(ctx, bson.M{"commentId": commentID}).Decode(&cur); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := col.FindOne(ctx, datastore.Eq("commentId", commentID), datastore.FindOneOptions{}, &cur); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.ErrNotFound
 		}
 		return err
@@ -345,19 +334,19 @@ func (s *CommentStore) Unpin(ctx context.Context, commentID, actorAccountID stri
 	if err := s.requireOwnerOrAdmin(ctx, cur, actorAccountID, isAdmin); err != nil {
 		return err
 	}
-	_, err = col.UpdateOne(ctx, bson.M{"commentId": commentID}, bson.M{"$set": bson.M{"pinned": false, "updatedAt": now}})
+	_, err = col.UpdateOne(ctx, datastore.Eq("commentId", commentID), datastore.NewMutation().Set("pinned", false).Set("updatedAt", now), false)
 	return err
 }
 
 func (s *CommentStore) Feature(ctx context.Context, commentID, actorAccountID string, isAdmin bool, now int64) (api.Comment, error) {
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.Comment{}, err
 	}
-	col := db.Collection("video-comments", options.Collection().SetReadPreference(readpref.Primary()))
+	col := st.Collection("video-comments")
 	var cur commentDoc
-	if err := col.FindOne(ctx, bson.M{"commentId": commentID}).Decode(&cur); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := col.FindOne(ctx, datastore.Eq("commentId", commentID), datastore.FindOneOptions{}, &cur); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.Comment{}, api.ErrNotFound
 		}
 		return api.Comment{}, err
@@ -371,29 +360,30 @@ func (s *CommentStore) Feature(ctx context.Context, commentID, actorAccountID st
 	var updated commentDoc
 	if err := col.FindOneAndUpdate(
 		ctx,
-		bson.M{"commentId": commentID, "tombstoned": bson.M{"$ne": true}},
-		bson.M{"$set": bson.M{"featured": true, "updatedAt": now}},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&updated); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.And(datastore.Eq("commentId", commentID), datastore.Ne("tombstoned", true)),
+		datastore.NewMutation().Set("featured", true).Set("updatedAt", now),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.Comment{}, api.ErrNotFound
 		}
 		return api.Comment{}, err
 	}
 	out := []api.Comment{toAPIComment(updated)}
-	s.hydrateComments(ctx, db, out, actorAccountID)
+	s.hydrateComments(ctx, st, out, actorAccountID)
 	return out[0], nil
 }
 
 func (s *CommentStore) Unfeature(ctx context.Context, commentID, actorAccountID string, isAdmin bool, now int64) error {
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return err
 	}
-	col := db.Collection("video-comments", options.Collection().SetReadPreference(readpref.Primary()))
+	col := st.Collection("video-comments")
 	var cur commentDoc
-	if err := col.FindOne(ctx, bson.M{"commentId": commentID}).Decode(&cur); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := col.FindOne(ctx, datastore.Eq("commentId", commentID), datastore.FindOneOptions{}, &cur); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.ErrNotFound
 		}
 		return err
@@ -401,7 +391,7 @@ func (s *CommentStore) Unfeature(ctx context.Context, commentID, actorAccountID 
 	if err := s.requireOwnerOrAdmin(ctx, cur, actorAccountID, isAdmin); err != nil {
 		return err
 	}
-	_, err = col.UpdateOne(ctx, bson.M{"commentId": commentID}, bson.M{"$set": bson.M{"featured": false, "updatedAt": now}})
+	_, err = col.UpdateOne(ctx, datastore.Eq("commentId", commentID), datastore.NewMutation().Set("featured", false).Set("updatedAt", now), false)
 	return err
 }
 
@@ -417,18 +407,16 @@ func (s *CommentStore) ListPending(ctx context.Context, q api.PendingListQuery) 
 	if !q.IsAdmin && (target.OwnerAccountID == "" || target.OwnerAccountID != q.ActorAccountID) {
 		return nil, 0, api.ErrForbidden
 	}
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return nil, 0, err
 	}
-	filter := bson.M{
-		"$and": bson.A{
-			targetMatchFilter(target.TargetType, target.TargetID),
-			bson.M{"moderationStatus": api.ModerationPending},
-		},
-	}
-	col := db.Collection("video-comments", options.Collection().SetReadPreference(readpref.Primary()))
-	total, err := col.CountDocuments(ctx, filter)
+	filter := datastore.And(
+		targetMatchFilter(target.TargetType, target.TargetID),
+		datastore.Eq("moderationStatus", api.ModerationPending),
+	)
+	col := st.Collection("video-comments")
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -436,35 +424,31 @@ func (s *CommentStore) ListPending(ctx context.Context, q api.PendingListQuery) 
 		return []api.Comment{}, 0, nil
 	}
 	skip := int64((q.Page - 1) * q.PageSize)
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "createdAt", Value: int32(-1)}, {Key: "commentId", Value: int32(-1)}}).
-		SetSkip(skip).
-		SetLimit(int64(q.PageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer cur.Close(ctx)
 	var docs []commentDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("commentId")},
+		Skip:  skip,
+		Limit: int64(q.PageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.Comment, 0, len(docs))
 	for _, d := range docs {
 		out = append(out, toAPIComment(d))
 	}
-	s.hydrateComments(ctx, db, out, q.ActorAccountID)
+	s.hydrateComments(ctx, st, out, q.ActorAccountID)
 	return out, total, nil
 }
 
 func (s *CommentStore) Approve(ctx context.Context, commentID, actorAccountID string, isAdmin bool, now int64) (api.Comment, error) {
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.Comment{}, err
 	}
-	col := db.Collection("video-comments", options.Collection().SetReadPreference(readpref.Primary()))
+	col := st.Collection("video-comments")
 	var cur commentDoc
-	if err := col.FindOne(ctx, bson.M{"commentId": commentID}).Decode(&cur); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := col.FindOne(ctx, datastore.Eq("commentId", commentID), datastore.FindOneOptions{}, &cur); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.Comment{}, api.ErrNotFound
 		}
 		return api.Comment{}, err
@@ -483,11 +467,16 @@ func (s *CommentStore) Approve(ctx context.Context, commentID, actorAccountID st
 	err = s.withTx(ctx, func(tx context.Context) error {
 		fErr := col.FindOneAndUpdate(
 			tx,
-			bson.M{"commentId": commentID, "moderationStatus": api.ModerationPending, "tombstoned": bson.M{"$ne": true}},
-			bson.M{"$set": bson.M{"moderationStatus": api.ModerationApproved, "updatedAt": now}},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&updated)
-		if errors.Is(fErr, mongo.ErrNoDocuments) {
+			datastore.And(
+				datastore.Eq("commentId", commentID),
+				datastore.Eq("moderationStatus", api.ModerationPending),
+				datastore.Ne("tombstoned", true),
+			),
+			datastore.NewMutation().Set("moderationStatus", api.ModerationApproved).Set("updatedAt", now),
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&updated,
+		)
+		if errors.Is(fErr, datastore.ErrNotFound) {
 			return api.ErrNotPending
 		}
 		if fErr != nil {
@@ -507,19 +496,19 @@ func (s *CommentStore) Approve(ctx context.Context, commentID, actorAccountID st
 		return api.Comment{}, err
 	}
 	out := []api.Comment{toAPIComment(updated)}
-	s.hydrateComments(ctx, db, out, actorAccountID)
+	s.hydrateComments(ctx, st, out, actorAccountID)
 	return out[0], nil
 }
 
 func (s *CommentStore) Reject(ctx context.Context, commentID, actorAccountID string, isAdmin bool, now int64) error {
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return err
 	}
-	col := db.Collection("video-comments", options.Collection().SetReadPreference(readpref.Primary()))
+	col := st.Collection("video-comments")
 	var cur commentDoc
-	if err := col.FindOne(ctx, bson.M{"commentId": commentID}).Decode(&cur); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := col.FindOne(ctx, datastore.Eq("commentId", commentID), datastore.FindOneOptions{}, &cur); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.ErrNotFound
 		}
 		return err
@@ -538,17 +527,22 @@ func (s *CommentStore) Reject(ctx context.Context, commentID, actorAccountID str
 		var latest commentDoc
 		fErr := col.FindOneAndUpdate(
 			tx,
-			bson.M{"commentId": commentID, "moderationStatus": api.ModerationPending, "tombstoned": bson.M{"$ne": true}},
-			bson.M{"$set": bson.M{"moderationStatus": api.ModerationRejected, "updatedAt": now}},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&latest)
-		if errors.Is(fErr, mongo.ErrNoDocuments) {
+			datastore.And(
+				datastore.Eq("commentId", commentID),
+				datastore.Eq("moderationStatus", api.ModerationPending),
+				datastore.Ne("tombstoned", true),
+			),
+			datastore.NewMutation().Set("moderationStatus", api.ModerationRejected).Set("updatedAt", now),
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&latest,
+		)
+		if errors.Is(fErr, datastore.ErrNotFound) {
 			return api.ErrNotPending
 		}
 		if fErr != nil {
 			return fErr
 		}
-		if _, err := db.Collection("removed-video-comments").InsertOne(tx, latest); err != nil && !mongo.IsDuplicateKeyError(err) {
+		if err := st.Collection("removed-video-comments").InsertOne(tx, latest); err != nil && !errors.Is(err, datastore.ErrDuplicateKey) {
 			return err
 		}
 		return s.detachCommentAssets(tx, latest)
@@ -564,48 +558,36 @@ func (s *CommentStore) ParagraphCounts(ctx context.Context, targetType, targetRe
 	if err != nil {
 		return api.ParagraphCountsResult{}, err
 	}
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.ParagraphCountsResult{}, err
 	}
-	matchFilter := bson.M{
-		"$and": bson.A{
-			targetMatchFilter(target.TargetType, target.TargetID),
-			bson.M{
-				"paragraphHash":    bson.M{"$type": "string", "$ne": ""},
-				"moderationStatus": bson.M{"$in": bson.A{api.ModerationApproved, "", nil}},
-				"tombstoned":       bson.M{"$ne": true},
-			},
-		},
+	matchFilter := datastore.And(
+		targetMatchFilter(target.TargetType, target.TargetID),
+		datastore.Exists("paragraphHash", true),
+		datastore.Gt("paragraphHash", ""),
+		datastore.Or(
+			datastore.Exists("moderationStatus", false),
+			datastore.InAny("moderationStatus", api.ModerationApproved, "", nil),
+		),
+		datastore.Ne("tombstoned", true),
+	)
+	var rows []struct {
+		Hash  string `store:"_id"`
+		Count int64  `store:"count"`
 	}
-	pipeline := bson.A{
-		bson.M{"$match": matchFilter},
-		bson.M{"$group": bson.M{
-			"_id":   "$paragraphHash",
-			"count": bson.M{"$sum": int64(1)},
-		}},
-	}
-	col := db.Collection("video-comments", options.Collection().SetReadPreference(readpref.SecondaryPreferred()))
-	cur, err := col.Aggregate(ctx, pipeline)
-	if err != nil {
+	if err := st.Collection("video-comments").AggregateGroup(ctx, datastore.GroupQuery{
+		Match:   matchFilter,
+		GroupBy: []string{"paragraphHash"},
+		Metrics: []datastore.GroupMetric{{As: "count", Func: datastore.AggCount}},
+	}, &rows); err != nil {
 		return api.ParagraphCountsResult{}, err
 	}
-	defer cur.Close(ctx)
-	counts := make(map[string]int64)
-	for cur.Next(ctx) {
-		var row struct {
-			Hash  string `bson:"_id"`
-			Count int64  `bson:"count"`
-		}
-		if err := cur.Decode(&row); err != nil {
-			return api.ParagraphCountsResult{}, err
-		}
+	counts := make(map[string]int64, len(rows))
+	for _, row := range rows {
 		if row.Hash != "" && row.Count > 0 {
 			counts[row.Hash] = row.Count
 		}
-	}
-	if err := cur.Err(); err != nil {
-		return api.ParagraphCountsResult{}, err
 	}
 	return api.ParagraphCountsResult{
 		TargetType: target.TargetType,

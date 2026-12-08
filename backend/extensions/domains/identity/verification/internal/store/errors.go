@@ -1,8 +1,8 @@
 package store
 
-// MatchMongoError preserves the driver's timeout and duplicate-key rules while
-// guarding the matcher's calls to methods on a replaceable provider's error.
-func MatchMongoError(err error, match func(error) bool) (matched bool) {
+// MatchError guards calls to error matchers on replaceable provider errors whose
+// Error/Is/As methods may panic.
+func MatchError(err error, match func(error) bool) (matched bool) {
 	if err == nil {
 		return false
 	}

@@ -1,10 +1,26 @@
 package validation
 
 import (
-	"github.com/reina0721/dokidoki/backend/extensions/platform/validation/api"
 	"reflect"
 	"testing"
+
+	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/extensions/platform/validation/api"
 )
+
+func TestLoadZeroConfig(t *testing.T) {
+	cfg, err := Load(t.Context(), configport.Values{})
+	if err != nil {
+		t.Fatalf("Load empty: %v", err)
+	}
+	if cfg.ObserveBudget != 0 {
+		t.Fatalf("ObserveBudget = %v, want 0", cfg.ObserveBudget)
+	}
+	v, err := Bind(ValidationInputs{Settings: cfg, Rules: NewRules()})
+	if err != nil || v == nil {
+		t.Fatalf("Bind zero-config = (%v, %v)", v, err)
+	}
+}
 
 func TestRuleAndDTOInstancesAreIndependent(t *testing.T) {
 	type input struct {

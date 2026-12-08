@@ -13,12 +13,12 @@
       "register": "RegisterSetup",
       "contributes": [
         {
-          "slot": "docstore.setup",
+          "slot": "datastore.schemas",
           "major": 1,
           "ids": [
             "feed"
           ],
-          "to": "in.Setups"
+          "to": "in.Schemas"
         }
       ]
     },
@@ -41,9 +41,9 @@
       "register": "BindStore",
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Store"
         },
         {
           "name": "time.clock",
@@ -183,6 +183,27 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.Blocking"
+        },
+        {
+          "name": "tags.resolve",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Tags"
+        },
+        {
+          "name": "promotions.feed-injector",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Promotions"
+        },
+        {
+          "name": "commerce.entitlements",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Entitlements"
         },
         {
           "name": "runtimecfg.reader",

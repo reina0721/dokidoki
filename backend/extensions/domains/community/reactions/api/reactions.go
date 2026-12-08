@@ -20,6 +20,11 @@ const (
 	TargetTypeAnswer       = "answer"
 	TargetTypePodcast      = "podcast"
 	TargetTypeEntry        = "entry"
+	TargetTypeManga        = "manga"
+	TargetTypePhoto        = "photo"
+	TargetTypeQuestion     = "question"
+	TargetTypePoll         = "poll"
+	TargetTypeDebate       = "debate"
 )
 
 const (
@@ -87,7 +92,12 @@ func ValidTargetType(t string) bool {
 		TargetTypePost,
 		TargetTypeAnswer,
 		TargetTypePodcast,
-		TargetTypeEntry:
+		TargetTypeEntry,
+		TargetTypeManga,
+		TargetTypePhoto,
+		TargetTypeQuestion,
+		TargetTypePoll,
+		TargetTypeDebate:
 		return true
 	default:
 		return false

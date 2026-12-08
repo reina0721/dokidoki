@@ -7,11 +7,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/growth/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/growth/internal/ledger"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 func yearBoundsUTC(year int) (startMs, endMs int64, yearPrefix string) {
@@ -43,11 +41,14 @@ func (s *GrowthStore) GenerateAnnualReportSnapshot(ctx context.Context, accountI
 		return api.AnnualReport{}, false, err
 	}
 	var existing annualReportDoc
-	findErr := reportCol.FindOne(ctx, bson.M{"accountId": accountID, "year": year}).Decode(&existing)
+	findErr := reportCol.FindOne(ctx, datastore.And(
+		datastore.Eq("accountId", accountID),
+		datastore.Eq("year", year),
+	), datastore.FindOneOptions{}, &existing)
 	if findErr == nil {
 		return toAnnualReport(existing), false, nil
 	}
-	if !errors.Is(findErr, mongo.ErrNoDocuments) {
+	if !errors.Is(findErr, datastore.ErrNotFound) {
 		return api.AnnualReport{}, false, findErr
 	}
 
@@ -93,20 +94,15 @@ func (s *GrowthStore) GenerateAnnualReportSnapshot(ctx context.Context, accountI
 
 	// 1. EXP earned in year.
 	var totalExpEarned int64
-	expCur, err := expCol.Find(ctx, bson.M{
-		"accountId": accountID,
-		"createdAt": bson.M{"$gte": startMs, "$lt": endMs},
-	})
-	if err != nil {
+	var expRows []expLedgerDoc
+	if err := expCol.Find(ctx, datastore.And(
+		datastore.Eq("accountId", accountID),
+		datastore.Gte("createdAt", startMs),
+		datastore.Lt("createdAt", endMs),
+	), datastore.FindOptions{}, &expRows); err != nil {
 		return api.AnnualReport{}, false, err
 	}
-	for expCur.Next(ctx) {
-		var row expLedgerDoc
-		if decErr := expCur.Decode(&row); decErr != nil {
-			// Close cursor before returning EXP aggregation decode error.
-			_ = expCur.Close(ctx)
-			return api.AnnualReport{}, false, decErr
-		}
+	for _, row := range expRows {
 		if row.Amount > 0 {
 			totalExpEarned += row.Amount
 		}
@@ -117,56 +113,34 @@ func (s *GrowthStore) GenerateAnnualReportSnapshot(ctx context.Context, accountI
 			candidateTags = append(candidateTags, row.Action)
 		}
 	}
-	expCurErr := expCur.Err()
-	// Cursor fully drained; close error cannot alter summed yearly EXP.
-	_ = expCur.Close(ctx)
-	if expCurErr != nil {
-		return api.AnnualReport{}, false, expCurErr
-	}
 
 	// 2. Check-ins in year & longest streak within that year.
-	chkCur, err := chkCol.Find(ctx, bson.M{
-		"accountId": accountID,
-		"dayKey":    bson.M{"$gte": yearPrefix + "01-01", "$lte": yearPrefix + "12-31"},
-	})
-	if err != nil {
+	var chkRows []checkinDoc
+	if err := chkCol.Find(ctx, datastore.And(
+		datastore.Eq("accountId", accountID),
+		datastore.Gte("dayKey", yearPrefix+"01-01"),
+		datastore.Lte("dayKey", yearPrefix+"12-31"),
+	), datastore.FindOptions{}, &chkRows); err != nil {
 		return api.AnnualReport{}, false, err
 	}
-	var yearDays []string
-	for chkCur.Next(ctx) {
-		var row checkinDoc
-		if decErr := chkCur.Decode(&row); decErr != nil {
-			// Close cursor before returning check-in aggregation decode error.
-			_ = chkCur.Close(ctx)
-			return api.AnnualReport{}, false, decErr
-		}
+	yearDays := make([]string, 0, len(chkRows))
+	for _, row := range chkRows {
 		yearDays = append(yearDays, row.DayKey)
-	}
-	chkCurErr := chkCur.Err()
-	// Cursor fully drained; close error cannot alter collected check-in days.
-	_ = chkCur.Close(ctx)
-	if chkCurErr != nil {
-		return api.AnnualReport{}, false, chkCurErr
 	}
 	checkinDays := len(yearDays)
 	_, longestStreak := ledger.ComputeStreaks(yearDays, fmt.Sprintf("%04d-12-31", year))
 
 	// 3. Coins earned and spent in year from unified double-entry journal.
 	var coinsEarned, coinsSpent int64
-	coinCur, err := coinCol.Find(ctx, bson.M{
-		"accountId": accountID,
-		"createdAt": bson.M{"$gte": startMs, "$lt": endMs},
-	})
-	if err != nil {
+	var coinRows []coinJournalDoc
+	if err := coinCol.Find(ctx, datastore.And(
+		datastore.Eq("accountId", accountID),
+		datastore.Gte("createdAt", startMs),
+		datastore.Lt("createdAt", endMs),
+	), datastore.FindOptions{}, &coinRows); err != nil {
 		return api.AnnualReport{}, false, err
 	}
-	for coinCur.Next(ctx) {
-		var row coinJournalDoc
-		if decErr := coinCur.Decode(&row); decErr != nil {
-			// Close cursor before returning coin journal aggregation decode error.
-			_ = coinCur.Close(ctx)
-			return api.AnnualReport{}, false, decErr
-		}
+	for _, row := range coinRows {
 		switch row.Direction {
 		case api.CoinDirectionCredit:
 			coinsEarned += row.Amount
@@ -174,49 +148,32 @@ func (s *GrowthStore) GenerateAnnualReportSnapshot(ctx context.Context, accountI
 			coinsSpent += row.Amount
 		}
 	}
-	coinCurErr := coinCur.Err()
-	// Cursor fully drained; close error cannot alter summed coin totals.
-	_ = coinCur.Close(ctx)
-	if coinCurErr != nil {
-		return api.AnnualReport{}, false, coinCurErr
-	}
 
 	// 4. Fanclubs joined through end of year.
-	fcCount, err := memCol.CountDocuments(ctx, bson.M{
-		"memberAccountId": accountID,
-		"joinedAt":        bson.M{"$lt": endMs},
-	})
+	fcCount, err := memCol.Count(ctx, datastore.And(
+		datastore.Eq("memberAccountId", accountID),
+		datastore.Lt("joinedAt", endMs),
+	))
 	if err != nil {
 		return api.AnnualReport{}, false, err
 	}
 
 	// 5. Quizzes passed in year.
-	quizCur, err := quizCol.Find(ctx, bson.M{
-		"accountId":   accountID,
-		"passed":      true,
-		"submittedAt": bson.M{"$gte": startMs, "$lt": endMs},
-	})
-	if err != nil {
+	var quizRows []quizSessionDoc
+	if err := quizCol.Find(ctx, datastore.And(
+		datastore.Eq("accountId", accountID),
+		datastore.Eq("passed", true),
+		datastore.Gte("submittedAt", startMs),
+		datastore.Lt("submittedAt", endMs),
+	), datastore.FindOptions{}, &quizRows); err != nil {
 		return api.AnnualReport{}, false, err
 	}
 	var quizzesPassed int
-	for quizCur.Next(ctx) {
-		var row quizSessionDoc
-		if decErr := quizCur.Decode(&row); decErr != nil {
-			// Close cursor before returning quiz aggregation decode error.
-			_ = quizCur.Close(ctx)
-			return api.AnnualReport{}, false, decErr
-		}
+	for _, row := range quizRows {
 		quizzesPassed++
 		if row.Category != "" {
 			candidateTags = append(candidateTags, row.Category)
 		}
-	}
-	quizCurErr := quizCur.Err()
-	// Cursor fully drained; close error cannot alter passed quiz count.
-	_ = quizCur.Close(ctx)
-	if quizCurErr != nil {
-		return api.AnnualReport{}, false, quizCurErr
 	}
 
 	topTags, highlights := ledger.SynthesizeAnnualFootprint(
@@ -239,10 +196,13 @@ func (s *GrowthStore) GenerateAnnualReportSnapshot(ctx context.Context, accountI
 		Highlights:     highlights,
 		GeneratedAt:    now,
 	}
-	if _, insErr := reportCol.InsertOne(ctx, doc); insErr != nil {
-		if mongo.IsDuplicateKeyError(insErr) {
+	if insErr := reportCol.InsertOne(ctx, doc); insErr != nil {
+		if errors.Is(insErr, datastore.ErrDuplicateKey) {
 			var winner annualReportDoc
-			if err := reportCol.FindOne(ctx, bson.M{"accountId": accountID, "year": year}).Decode(&winner); err != nil {
+			if err := reportCol.FindOne(ctx, datastore.And(
+				datastore.Eq("accountId", accountID),
+				datastore.Eq("year", year),
+			), datastore.FindOneOptions{}, &winner); err != nil {
 				return api.AnnualReport{}, false, err
 			}
 			return toAnnualReport(winner), false, nil
@@ -264,46 +224,37 @@ func (s *GrowthStore) ListAnnualReportCandidateAccounts(ctx context.Context, aft
 	if err != nil {
 		return nil, err
 	}
-	filter := bson.M{}
+	filter := datastore.All()
 	if strings.TrimSpace(afterAccountID) != "" {
-		filter["_id"] = bson.M{"$gt": afterAccountID}
+		filter = datastore.Gt("_id", afterAccountID)
 	}
-	cur, err := acctCol.Find(
+	var rows []struct {
+		AccountID string `store:"accountId"`
+		UID       int64  `store:"uid"`
+	}
+	if err := acctCol.Find(
 		ctx,
 		filter,
-		options.Find().
-			SetProjection(bson.M{"accountId": 1, "uid": 1}).
-			SetSort(bson.D{{Key: "_id", Value: 1}}).
-			SetLimit(int64(limit)),
-	)
-	if err != nil {
+		datastore.FindOptions{
+			Projection: []string{"accountId", "uid"},
+			Sort:       []datastore.SortField{datastore.Asc("_id")},
+			Limit:      int64(limit),
+		},
+		&rows,
+	); err != nil {
 		return nil, err
 	}
-	defer func() {
-		// Cursor close errors cannot alter already decoded candidate account IDs.
-		_ = cur.Close(ctx)
-	}()
 	var out []struct {
 		AccountID string
 		UID       int64
 	}
-	for cur.Next(ctx) {
-		var row struct {
-			AccountID string `bson:"accountId"`
-			UID       int64  `bson:"uid"`
-		}
-		if decErr := cur.Decode(&row); decErr != nil {
-			return nil, decErr
-		}
+	for _, row := range rows {
 		if row.AccountID != "" {
 			out = append(out, struct {
 				AccountID string
 				UID       int64
 			}{AccountID: row.AccountID, UID: row.UID})
 		}
-	}
-	if err := cur.Err(); err != nil {
-		return nil, err
 	}
 	return out, nil
 }

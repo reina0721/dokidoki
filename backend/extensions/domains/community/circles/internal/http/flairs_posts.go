@@ -290,6 +290,11 @@ func (h Handlers) createPost(w http.ResponseWriter, r *http.Request, p access.Pr
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "circles.invalid_input")
 		return
 	}
+	tagIDs, validTags := h.normalizeTagIDs(r.Context(), in.TagIDs)
+	if !validTags {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "circles.invalid_input")
+		return
+	}
 
 	flairID := strings.TrimSpace(in.FlairID)
 	var tmplVals map[string]string
@@ -352,6 +357,7 @@ func (h Handlers) createPost(w http.ResponseWriter, r *http.Request, p access.Pr
 		Body:            body,
 		TemplateValues:  tmplVals,
 		MediaKeys:       mediaKeys,
+		TagIDs:          tagIDs,
 		Status:          postStatus,
 		Flagged:         flagged,
 		HotScore:        hotScore,
@@ -403,18 +409,37 @@ func (h Handlers) listPosts(w http.ResponseWriter, r *http.Request, viewer *acce
 		essenceOnly = parsed
 	}
 	flairID := strings.TrimSpace(q.Get("flairId"))
+	excludedAuthors, excludedTagIDs, textMatch := h.resolveContentBlockPolicy(r.Context(), viewer)
 
 	rows, total, err := h.Store.ListPosts(r.Context(), api.ListPostsQuery{
-		CircleID:    circle.CircleID,
-		FlairID:     flairID,
-		EssenceOnly: essenceOnly,
-		Sort:        sortMode,
-		Page:        pg.Page,
-		PageSize:    pg.PageSize,
+		CircleID:        circle.CircleID,
+		FlairID:         flairID,
+		EssenceOnly:     essenceOnly,
+		ExcludedAuthors: excludedAuthors,
+		ExcludedTagIDs:  excludedTagIDs,
+		Sort:            sortMode,
+		Page:            pg.Page,
+		PageSize:        pg.PageSize,
 	})
 	if err != nil {
 		h.writeErr(w, r, http.StatusServiceUnavailable, "circles.service_unavailable")
 		return
+	}
+	if len(excludedAuthors) > 0 || len(excludedTagIDs) > 0 || textMatch != nil {
+		filtered := make([]api.CirclePost, 0, len(rows))
+		for _, row := range rows {
+			if len(excludedAuthors) > 0 && slices.Contains(excludedAuthors, row.AuthorAccountID) {
+				continue
+			}
+			if len(excludedTagIDs) > 0 && slices.ContainsFunc(row.TagIDs, func(id int64) bool { return slices.Contains(excludedTagIDs, id) }) {
+				continue
+			}
+			if textMatch != nil && (textMatch(row.Title) || textMatch(row.Body)) {
+				continue
+			}
+			filtered = append(filtered, row)
+		}
+		rows = filtered
 	}
 	authorIDs := make([]string, 0, len(rows))
 	for _, row := range rows {
@@ -456,12 +481,15 @@ func (h Handlers) listEssence(w http.ResponseWriter, r *http.Request, viewer *ac
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "circles.invalid_input")
 		return
 	}
+	excludedAuthors, excludedTagIDs, textMatch := h.resolveContentBlockPolicy(r.Context(), viewer)
 	listing, err := h.Store.ListEssence(r.Context(), api.ListPostsQuery{
 		CircleID:        circle.CircleID,
 		FlairID:         strings.TrimSpace(q.Get("flairId")),
 		EssenceOnly:     true,
 		EssenceCategory: strings.TrimSpace(q.Get("category")),
 		Query:           search,
+		ExcludedAuthors: excludedAuthors,
+		ExcludedTagIDs:  excludedTagIDs,
 		Sort:            api.PostSortLatest,
 		Page:            pg.Page,
 		PageSize:        pg.PageSize,
@@ -469,6 +497,22 @@ func (h Handlers) listEssence(w http.ResponseWriter, r *http.Request, viewer *ac
 	if err != nil {
 		h.writeErr(w, r, http.StatusServiceUnavailable, "circles.service_unavailable")
 		return
+	}
+	if len(excludedAuthors) > 0 || len(excludedTagIDs) > 0 || textMatch != nil {
+		filtered := make([]api.CirclePost, 0, len(listing.Posts))
+		for _, row := range listing.Posts {
+			if len(excludedAuthors) > 0 && slices.Contains(excludedAuthors, row.AuthorAccountID) {
+				continue
+			}
+			if len(excludedTagIDs) > 0 && slices.ContainsFunc(row.TagIDs, func(id int64) bool { return slices.Contains(excludedTagIDs, id) }) {
+				continue
+			}
+			if textMatch != nil && (textMatch(row.Title) || textMatch(row.Body)) {
+				continue
+			}
+			filtered = append(filtered, row)
+		}
+		listing.Posts = filtered
 	}
 	flairs, err := h.Store.ListFlairs(r.Context(), circle.CircleID)
 	if err != nil {
@@ -598,6 +642,7 @@ func (h Handlers) updatePost(w http.ResponseWriter, r *http.Request, p access.Pr
 	}
 	_, tmplSet := rawMap["templateValues"]
 	_, mediaSet := rawMap["mediaKeys"]
+	_, tagIDsSet := rawMap["tagIds"]
 
 	upd := api.UpdatePostInput{
 		PostID:         post.PostID,
@@ -693,6 +738,15 @@ func (h Handlers) updatePost(w http.ResponseWriter, r *http.Request, p access.Pr
 		}
 		upd.MediaKeys = keys
 		upd.MediaKeysSet = true
+	}
+	if tagIDsSet {
+		tagIDs, valid := h.normalizeTagIDs(r.Context(), in.TagIDs)
+		if !valid {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "circles.invalid_input")
+			return
+		}
+		upd.TagIDs = tagIDs
+		upd.TagIDsSet = true
 	}
 
 	saved, err := h.Store.UpdatePost(r.Context(), upd)

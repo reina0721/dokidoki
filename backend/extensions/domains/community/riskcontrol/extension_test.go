@@ -1,6 +1,7 @@
 package riskcontrol_test
 
 import (
+	"context"
 	"encoding/json"
 	"go/ast"
 	"go/parser"
@@ -17,17 +18,18 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/expression"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/riskcontrol"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 	"go.yaml.in/yaml/v3"
 )
 
-type captureSetups struct{ items []docconn.Preparation }
+type captureSetups struct{ items []datastore.SchemaSpec }
 
-func (c *captureSetups) AddSetup(p docconn.Preparation) error { c.items = append(c.items, p); return nil }
+func (c *captureSetups) AddSchema(s datastore.SchemaSpec) error { c.items = append(c.items, s); return nil }
 
 type captureSchemas struct{ items []runtimecfg.SchemaSpec }
 
@@ -66,19 +68,37 @@ func (noopGuard) RequirePermission(string, func(http.ResponseWriter, *http.Reque
 
 func TestRiskControlExtensionRegistrationManifestOpenAPIAndLocales(t *testing.T) {
 	setups := &captureSetups{}
-	if err := riskcontrol.RegisterSetup(riskcontrol.SetupInputs{Setups: setups}); err != nil || len(setups.items) != 1 || setups.items[0].ID != "riskcontrol" {
+	if err := riskcontrol.RegisterSetup(riskcontrol.SetupInputs{Schemas: setups}); err != nil || len(setups.items) != 1 || setups.items[0].ID != "riskcontrol" {
 		t.Fatalf("RegisterSetup: %+v err=%v", setups.items, err)
 	}
+	ds := datastoretest.NewStore(t, "domains.riskcontrol", setups.items[0])
 
 	schemas := &captureSchemas{}
 	if err := riskcontrol.RegisterSchema(riskcontrol.SchemaInputs{Schemas: schemas}); err != nil || len(schemas.items) != 1 || schemas.items[0].Namespace != "riskcontrol" {
 		t.Fatalf("RegisterSchema: %+v err=%v", schemas.items, err)
 	}
 
-	st, err := riskcontrol.BindStore(riskcontrol.StoreInputs{})
-	if err != nil || st == nil {
-		t.Fatalf("BindStore: st=%v err=%v", st, err)
+	storeOut, err := riskcontrol.BindStore(riskcontrol.StoreInputs{Store: ds})
+	if err != nil || storeOut.Store == nil || storeOut.TrustSignals == nil {
+		t.Fatalf("BindStore: out=%+v err=%v", storeOut, err)
 	}
+	st := storeOut.Store
+
+	// Verify TrustSignals structurally satisfies a zero-import consumer interface
+	// declaring an identical unnamed struct alias.
+	type localWorkTrustSignal = struct {
+		TargetKind         string
+		TargetID           string
+		CreatorAccountID   string
+		FraudFactor        float64
+		EstimatedFakeViews int64
+		CreatorQuarantined bool
+		IncidentCount      int
+	}
+	type localTrustSignalReader interface {
+		EvaluateWorkTrust(ctx context.Context, targetKind, targetID, creatorAccountID string, windowStart, windowEnd int64) (localWorkTrustSignal, error)
+	}
+	var _ localTrustSignalReader = storeOut.TrustSignals
 
 	hooks := riskcontrol.NewRollbackHooks()
 	afSvc, err := riskcontrol.BindAntiFraud(riskcontrol.AntiFraudInputs{
@@ -131,6 +151,12 @@ func TestRiskControlExtensionRegistrationManifestOpenAPIAndLocales(t *testing.T)
 	}
 	var manifest struct {
 		Units []struct {
+			ID       string `json:"id"`
+			Provides []struct {
+				Name    string `json:"name"`
+				Version string `json:"version"`
+				From    string `json:"from"`
+			} `json:"provides"`
 			Contributes []struct {
 				Slot string   `json:"slot"`
 				IDs  []string `json:"ids"`
@@ -141,12 +167,26 @@ func TestRiskControlExtensionRegistrationManifestOpenAPIAndLocales(t *testing.T)
 		t.Fatalf("parse extension.json: %v", err)
 	}
 	var declaredRoutes []string
+	var hasStoreCap, hasTrustSignalsCap bool
 	for _, u := range manifest.Units {
+		if u.ID == "domains.riskcontrol.store" {
+			for _, p := range u.Provides {
+				if p.Name == "riskcontrol.store" && p.Version == "1.0.0" && p.From == "out.Store" {
+					hasStoreCap = true
+				}
+				if p.Name == "riskcontrol.trust-signals" && p.Version == "1.0.0" && p.From == "out.TrustSignals" {
+					hasTrustSignalsCap = true
+				}
+			}
+		}
 		for _, c := range u.Contributes {
 			if c.Slot == "transport.http.routes" {
 				declaredRoutes = append(declaredRoutes, c.IDs...)
 			}
 		}
+	}
+	if !hasStoreCap || !hasTrustSignalsCap {
+		t.Fatalf("domains.riskcontrol.store must provide riskcontrol.store@1.0.0 (out.Store) and riskcontrol.trust-signals@1.0.0 (out.TrustSignals); store=%v trustSignals=%v", hasStoreCap, hasTrustSignalsCap)
 	}
 	slices.Sort(routes.ids)
 	slices.Sort(declaredRoutes)

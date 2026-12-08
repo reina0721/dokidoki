@@ -2,7 +2,7 @@
 
 [← 业务域目录](../../../../docs/specs/domain-catalog.md) · [HTTP 协议与认证规范](../../../../docs/specs/http-and-auth.md) · [OpenAPI 契约](openapi.yaml)
 
-承载 DokiDoki 账号经验值（EXP）与 `LV0–LV6` 等级体系、转正及分区准入限时答题引擎、每日签到/连签里程碑/补签卡与新手及日常任务中心、统一非现金复式记账虚拟硬币账本、创作者专属粉丝团与全站佩戴粉丝勋章（`1–30` 级亲密度与不活跃衰减）以及个人年度社区足迹报告，向全站输出等级准入守卫（`sessionguard.level-guard@1`）与跨叶窄端口（`growth.exp@1`、`growth.coins@1`、`growth.fan-medals@1`）。
+承载 DokiDoki 账号经验值（EXP）与 `LV0–LV6` 等级体系、转正及分区准入限时答题引擎、每日签到/连签里程碑/补签卡与新手及日常任务中心、统一非现金复式记账虚拟硬币账本与原子托管账簿、创作者专属粉丝团与全站佩戴粉丝勋章（`1–30` 级亲密度与不活跃衰减）以及个人年度社区足迹报告，向全站输出等级准入守卫（`sessionguard.level-guard@1`）与跨叶窄端口（`growth.exp@1`、`growth.coins@1`、`growth.escrow@1`、`growth.fan-medals@1`）。
 
 ## 接口与鉴权
 
@@ -77,7 +77,7 @@ Cookie: dokidoki_session=<opaque-session>
 
 ### 统一复式记账虚拟硬币账本
 
-- **复式分录不变量**：每一笔硬币变动均在账本中记录借方（`debitAccount`）与贷方（`creditAccount`）账户（系统对手方为 `system:treasury` 或 `system:burn`），并通过乐观锁版本号 `version` 保证余额非负。全量账本事由枚举为 `daily_active`、`checkin`、`task_reward`、`tip`、`bounty`、`rename`、`retroactive_card`、`admin_grant`、`contest_reward`。
+- **复式分录不变量**：每一笔硬币变动均在账本中记录借方（`debitAccount`）与贷方（`creditAccount`）账户（系统对手方为 `system:treasury`、`system:burn` 或托管账户 `system:escrow:<escrowId>`），并通过乐观锁版本号 `version` 保证余额非负。全量账本事由枚举为 `daily_active`、`checkin`、`task_reward`、`tip`、`bounty`、`rename`、`retroactive_card`、`admin_grant`、`contest_reward`、`vip_monthly_grant`。
 - **强幂等自助消费（`POST /api/v1/me/coins/spend`）**：
   - 仅开放 `rename`（改名扣费；`amount` 省略或传 `0` 时自动采用运行配置 `rename_coin_cost`）、`retroactive_card`（购买补签卡；扣币同时原子增加 `retroactiveCards` 库存）与 `bounty`（悬赏质押，需显式传正整数 `amount <= 100000`）；
   - **必须携带非空 `idempotencyKey`**：网络超时重试携带相同 `idempotencyKey` 时不会二次扣款，直接返回原分录并标记 `"idempotent": true`。

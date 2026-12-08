@@ -9,14 +9,9 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/collections/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 const (
@@ -31,59 +26,50 @@ type AssetReferences interface {
 }
 
 type episodeDoc struct {
-	VideoUUID     string `bson:"videoUuid"`
-	EpisodeNumber int    `bson:"episodeNumber"`
-	SortOrder     int    `bson:"sortOrder"`
-	CustomTitle   string `bson:"customTitle,omitempty"`
+	VideoUUID     string `store:"videoUuid"`
+	EpisodeNumber int    `store:"episodeNumber"`
+	SortOrder     int    `store:"sortOrder"`
+	CustomTitle   string `store:"customTitle,omitempty"`
 }
 
 type seasonDoc struct {
-	SeasonNumber int          `bson:"seasonNumber"`
-	Title        string       `bson:"title"`
-	Episodes     []episodeDoc `bson:"episodes"`
+	SeasonNumber int          `store:"seasonNumber"`
+	Title        string       `store:"title"`
+	Episodes     []episodeDoc `store:"episodes"`
 }
 
 type collectionDoc struct {
-	CollectionID    string      `bson:"collectionId"`
-	OwnerAccountID  string      `bson:"ownerAccountId"`
-	OwnerUID        int64       `bson:"ownerUid"`
-	Kind            string      `bson:"kind"`
-	Title           string      `bson:"title"`
-	Description     string      `bson:"description,omitempty"`
-	Cover           string      `bson:"cover,omitempty"`
-	Visibility      string      `bson:"visibility"`
-	Seasons         []seasonDoc `bson:"seasons"`
-	SubscriberCount int64       `bson:"subscriberCount"`
-	CreatedAt       int64       `bson:"createdAt"`
-	UpdatedAt       int64       `bson:"updatedAt"`
+	CollectionID    string      `store:"collectionId"`
+	OwnerAccountID  string      `store:"ownerAccountId"`
+	OwnerUID        int64       `store:"ownerUid"`
+	Kind            string      `store:"kind"`
+	Title           string      `store:"title"`
+	Description     string      `store:"description,omitempty"`
+	Cover           string      `store:"cover,omitempty"`
+	Visibility      string      `store:"visibility"`
+	Seasons         []seasonDoc `store:"seasons"`
+	SubscriberCount int64       `store:"subscriberCount"`
+	CreatedAt       int64       `store:"createdAt"`
+	UpdatedAt       int64       `store:"updatedAt"`
 }
 
 type subscriptionDoc struct {
-	CollectionID string `bson:"collectionId"`
-	AccountID    string `bson:"accountId"`
-	SubscribedAt int64  `bson:"subscribedAt"`
+	CollectionID string `store:"collectionId"`
+	AccountID    string `store:"accountId"`
+	SubscribedAt int64  `store:"subscribedAt"`
 }
 
 type CollectionStore struct {
-	DB         docconn.Connection
-	Tx         transaction.Transactor
+	Store      datastore.Store
 	References AssetReferences
 	Clock      clock.Source
 }
 
-func (s *CollectionStore) database() (*mongo.Database, error) {
-	db := docconn.Database(s.DB)
-	if db == nil {
-		return nil, errors.New("collections database unavailable")
+func (s *CollectionStore) requireStore() (datastore.Store, error) {
+	if s == nil || s.Store == nil {
+		return nil, errors.New("collections datastore unavailable")
 	}
-	return db, nil
-}
-
-func (s *CollectionStore) withTx(ctx context.Context, fn func(context.Context) error) error {
-	if s.Tx != nil {
-		return s.Tx.Within(ctx, fn)
-	}
-	return fn(ctx)
+	return s.Store, nil
 }
 
 func toSeasonDocs(seasons []api.Season) []seasonDoc {
@@ -150,7 +136,7 @@ func toAPICollection(d collectionDoc) api.Collection {
 }
 
 func (s *CollectionStore) Create(ctx context.Context, in api.CreateInput) (api.Collection, error) {
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.Collection{}, err
 	}
@@ -176,8 +162,8 @@ func (s *CollectionStore) Create(ctx context.Context, in api.CreateInput) (api.C
 		CreatedAt:       now,
 		UpdatedAt:       now,
 	}
-	err = s.withTx(ctx, func(tx context.Context) error {
-		if _, err := db.Collection("video-collections").InsertOne(tx, doc); err != nil {
+	err = st.WithinTx(ctx, func(tx context.Context) error {
+		if err := st.Collection(CollectionsCollection).InsertOne(tx, doc); err != nil {
 			return err
 		}
 		if s.References != nil && doc.Cover != "" {
@@ -198,14 +184,18 @@ func (s *CollectionStore) Create(ctx context.Context, in api.CreateInput) (api.C
 }
 
 func (s *CollectionStore) GetByID(ctx context.Context, collectionID string) (api.Collection, error) {
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.Collection{}, err
 	}
 	var doc collectionDoc
-	err = db.Collection("video-collections", options.Collection().SetReadPreference(readpref.SecondaryPreferred())).
-		FindOne(ctx, bson.M{"collectionId": strings.ToLower(strings.TrimSpace(collectionID))}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = st.Collection(CollectionsCollection).FindOne(
+		ctx,
+		datastore.Eq("collectionId", strings.ToLower(strings.TrimSpace(collectionID))),
+		datastore.FindOneOptions{},
+		&doc,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.Collection{}, api.ErrNotFound
 	}
 	if err != nil {
@@ -215,17 +205,17 @@ func (s *CollectionStore) GetByID(ctx context.Context, collectionID string) (api
 }
 
 func (s *CollectionStore) Update(ctx context.Context, in api.UpdateInput) (api.Collection, error) {
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.Collection{}, err
 	}
 	lowerID := strings.ToLower(strings.TrimSpace(in.CollectionID))
 	var updated collectionDoc
-	err = s.withTx(ctx, func(tx context.Context) error {
-		col := db.Collection("video-collections", options.Collection().SetReadPreference(readpref.Primary()))
+	err = st.WithinTx(ctx, func(tx context.Context) error {
+		col := st.Collection(CollectionsCollection)
 		var cur collectionDoc
-		if err := col.FindOne(tx, bson.M{"collectionId": lowerID}).Decode(&cur); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := col.FindOne(tx, datastore.Eq("collectionId", lowerID), datastore.FindOneOptions{}, &cur); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotFound
 			}
 			return err
@@ -233,28 +223,29 @@ func (s *CollectionStore) Update(ctx context.Context, in api.UpdateInput) (api.C
 		if cur.OwnerAccountID != in.ActorAccountID {
 			return api.ErrForbidden
 		}
-		set := bson.M{"updatedAt": in.Now}
+		mut := datastore.NewMutation().Set("updatedAt", in.Now)
 		if in.Kind != nil {
-			set["kind"] = *in.Kind
+			mut = mut.Set("kind", *in.Kind)
 		}
 		if in.Title != nil {
-			set["title"] = *in.Title
+			mut = mut.Set("title", *in.Title)
 		}
 		if in.Description != nil {
-			set["description"] = *in.Description
+			mut = mut.Set("description", *in.Description)
 		}
 		if in.Cover != nil {
-			set["cover"] = *in.Cover
+			mut = mut.Set("cover", *in.Cover)
 		}
 		if in.Visibility != nil {
-			set["visibility"] = *in.Visibility
+			mut = mut.Set("visibility", *in.Visibility)
 		}
 		if err := col.FindOneAndUpdate(
 			tx,
-			bson.M{"collectionId": lowerID},
-			bson.M{"$set": set},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&updated); err != nil {
+			datastore.Eq("collectionId", lowerID),
+			mut,
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&updated,
+		); err != nil {
 			return err
 		}
 		if s.References != nil && in.Cover != nil {
@@ -281,16 +272,16 @@ func (s *CollectionStore) Update(ctx context.Context, in api.UpdateInput) (api.C
 }
 
 func (s *CollectionStore) Delete(ctx context.Context, collectionID, actorAccountID string, _ int64) error {
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return err
 	}
 	lowerID := strings.ToLower(strings.TrimSpace(collectionID))
-	return s.withTx(ctx, func(tx context.Context) error {
-		col := db.Collection("video-collections", options.Collection().SetReadPreference(readpref.Primary()))
+	return st.WithinTx(ctx, func(tx context.Context) error {
+		col := st.Collection(CollectionsCollection)
 		var cur collectionDoc
-		if err := col.FindOne(tx, bson.M{"collectionId": lowerID}).Decode(&cur); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := col.FindOne(tx, datastore.Eq("collectionId", lowerID), datastore.FindOneOptions{}, &cur); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotFound
 			}
 			return err
@@ -298,10 +289,10 @@ func (s *CollectionStore) Delete(ctx context.Context, collectionID, actorAccount
 		if cur.OwnerAccountID != actorAccountID {
 			return api.ErrForbidden
 		}
-		if _, err := col.DeleteOne(tx, bson.M{"collectionId": lowerID}); err != nil {
+		if _, err := col.DeleteOne(tx, datastore.Eq("collectionId", lowerID)); err != nil {
 			return err
 		}
-		if _, err := db.Collection("video-collection-subscriptions").DeleteMany(tx, bson.M{"collectionId": lowerID}); err != nil {
+		if _, err := st.Collection(SubscriptionsCollection).DeleteMany(tx, datastore.Eq("collectionId", lowerID)); err != nil {
 			return err
 		}
 		if s.References != nil && cur.Cover != "" {
@@ -312,17 +303,17 @@ func (s *CollectionStore) Delete(ctx context.Context, collectionID, actorAccount
 }
 
 func (s *CollectionStore) ReplaceSeasons(ctx context.Context, collectionID, actorAccountID string, seasons []api.Season, now int64) (api.Collection, error) {
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.Collection{}, err
 	}
 	lowerID := strings.ToLower(strings.TrimSpace(collectionID))
 	var updated collectionDoc
-	err = s.withTx(ctx, func(tx context.Context) error {
-		col := db.Collection("video-collections", options.Collection().SetReadPreference(readpref.Primary()))
+	err = st.WithinTx(ctx, func(tx context.Context) error {
+		col := st.Collection(CollectionsCollection)
 		var cur collectionDoc
-		if err := col.FindOne(tx, bson.M{"collectionId": lowerID}).Decode(&cur); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := col.FindOne(tx, datastore.Eq("collectionId", lowerID), datastore.FindOneOptions{}, &cur); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotFound
 			}
 			return err
@@ -332,13 +323,13 @@ func (s *CollectionStore) ReplaceSeasons(ctx context.Context, collectionID, acto
 		}
 		return col.FindOneAndUpdate(
 			tx,
-			bson.M{"collectionId": lowerID},
-			bson.M{"$set": bson.M{
-				"seasons":   toSeasonDocs(seasons),
-				"updatedAt": now,
-			}},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&updated)
+			datastore.Eq("collectionId", lowerID),
+			datastore.NewMutation().
+				Set("seasons", toSeasonDocs(seasons)).
+				Set("updatedAt", now),
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&updated,
+		)
 	})
 	if err != nil {
 		return api.Collection{}, err
@@ -347,17 +338,17 @@ func (s *CollectionStore) ReplaceSeasons(ctx context.Context, collectionID, acto
 }
 
 func (s *CollectionStore) Subscribe(ctx context.Context, collectionID, accountID string, now int64) (api.SubscriptionResult, error) {
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.SubscriptionResult{}, err
 	}
 	lowerID := strings.ToLower(strings.TrimSpace(collectionID))
 	var result api.SubscriptionResult
-	err = s.withTx(ctx, func(tx context.Context) error {
-		col := db.Collection("video-collections", options.Collection().SetReadPreference(readpref.Primary()))
+	err = st.WithinTx(ctx, func(tx context.Context) error {
+		col := st.Collection(CollectionsCollection)
 		var cur collectionDoc
-		if err := col.FindOne(tx, bson.M{"collectionId": lowerID}).Decode(&cur); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := col.FindOne(tx, datastore.Eq("collectionId", lowerID), datastore.FindOneOptions{}, &cur); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotFound
 			}
 			return err
@@ -365,21 +356,23 @@ func (s *CollectionStore) Subscribe(ctx context.Context, collectionID, accountID
 		if cur.Visibility == api.VisibilityPrivate && cur.OwnerAccountID != accountID {
 			return api.ErrForbidden
 		}
-		subCol := db.Collection("video-collection-subscriptions", options.Collection().SetReadPreference(readpref.Primary()))
+		subCol := st.Collection(SubscriptionsCollection)
 		upRes, upErr := subCol.UpdateOne(
 			tx,
-			bson.M{"collectionId": lowerID, "accountId": accountID},
-			bson.M{"$setOnInsert": subscriptionDoc{
-				CollectionID: lowerID,
-				AccountID:    accountID,
-				SubscribedAt: now,
-			}},
-			options.UpdateOne().SetUpsert(true),
+			datastore.And(
+				datastore.Eq("collectionId", lowerID),
+				datastore.Eq("accountId", accountID),
+			),
+			datastore.NewMutation().
+				SetOnInsert("collectionId", lowerID).
+				SetOnInsert("accountId", accountID).
+				SetOnInsert("subscribedAt", now),
+			true,
 		)
 		if upErr != nil {
 			return upErr
 		}
-		if upRes.UpsertedCount == 0 {
+		if upRes.Upserted == 0 {
 			result = api.SubscriptionResult{
 				CollectionID:    lowerID,
 				Subscribed:      true,
@@ -390,10 +383,11 @@ func (s *CollectionStore) Subscribe(ctx context.Context, collectionID, accountID
 		var updated collectionDoc
 		if err := col.FindOneAndUpdate(
 			tx,
-			bson.M{"collectionId": lowerID},
-			bson.M{"$inc": bson.M{"subscriberCount": int64(1)}},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&updated); err != nil {
+			datastore.Eq("collectionId", lowerID),
+			datastore.NewMutation().Inc("subscriberCount", int64(1)),
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&updated,
+		); err != nil {
 			return err
 		}
 		result = api.SubscriptionResult{
@@ -407,27 +401,30 @@ func (s *CollectionStore) Subscribe(ctx context.Context, collectionID, accountID
 }
 
 func (s *CollectionStore) Unsubscribe(ctx context.Context, collectionID, accountID string) (api.SubscriptionResult, error) {
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.SubscriptionResult{}, err
 	}
 	lowerID := strings.ToLower(strings.TrimSpace(collectionID))
 	var result api.SubscriptionResult
-	err = s.withTx(ctx, func(tx context.Context) error {
-		col := db.Collection("video-collections", options.Collection().SetReadPreference(readpref.Primary()))
+	err = st.WithinTx(ctx, func(tx context.Context) error {
+		col := st.Collection(CollectionsCollection)
 		var cur collectionDoc
-		if err := col.FindOne(tx, bson.M{"collectionId": lowerID}).Decode(&cur); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := col.FindOne(tx, datastore.Eq("collectionId", lowerID), datastore.FindOneOptions{}, &cur); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotFound
 			}
 			return err
 		}
-		subCol := db.Collection("video-collection-subscriptions", options.Collection().SetReadPreference(readpref.Primary()))
-		delRes, err := subCol.DeleteOne(tx, bson.M{"collectionId": lowerID, "accountId": accountID})
+		subCol := st.Collection(SubscriptionsCollection)
+		deleted, err := subCol.DeleteOne(tx, datastore.And(
+			datastore.Eq("collectionId", lowerID),
+			datastore.Eq("accountId", accountID),
+		))
 		if err != nil {
 			return err
 		}
-		if delRes.DeletedCount == 0 {
+		if deleted == 0 {
 			result = api.SubscriptionResult{
 				CollectionID:    lowerID,
 				Subscribed:      false,
@@ -438,11 +435,15 @@ func (s *CollectionStore) Unsubscribe(ctx context.Context, collectionID, account
 		var updated collectionDoc
 		if err := col.FindOneAndUpdate(
 			tx,
-			bson.M{"collectionId": lowerID, "subscriberCount": bson.M{"$gt": int64(0)}},
-			bson.M{"$inc": bson.M{"subscriberCount": int64(-1)}},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&updated); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+			datastore.And(
+				datastore.Eq("collectionId", lowerID),
+				datastore.Gt("subscriberCount", int64(0)),
+			),
+			datastore.NewMutation().Inc("subscriberCount", int64(-1)),
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&updated,
+		); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				result = api.SubscriptionResult{CollectionID: lowerID, Subscribed: false, SubscriberCount: 0}
 				return nil
 			}
@@ -462,23 +463,28 @@ func (s *CollectionStore) IsSubscribed(ctx context.Context, collectionID, accoun
 	if accountID == "" || collectionID == "" {
 		return false, nil
 	}
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return false, err
 	}
-	n, err := db.Collection("video-collection-subscriptions", options.Collection().SetReadPreference(readpref.SecondaryPreferred())).
-		CountDocuments(ctx, bson.M{"collectionId": strings.ToLower(strings.TrimSpace(collectionID)), "accountId": accountID}, options.Count().SetLimit(1))
+	n, err := st.Collection(SubscriptionsCollection).Count(
+		ctx,
+		datastore.And(
+			datastore.Eq("collectionId", strings.ToLower(strings.TrimSpace(collectionID))),
+			datastore.Eq("accountId", accountID),
+		),
+	)
 	return n > 0, err
 }
 
 func (s *CollectionStore) ListSubscriptions(ctx context.Context, accountID string, page, pageSize int) ([]api.SubscriptionEntry, int64, error) {
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return nil, 0, err
 	}
-	subCol := db.Collection("video-collection-subscriptions", options.Collection().SetReadPreference(readpref.Primary()))
-	filter := bson.M{"accountId": accountID}
-	total, err := subCol.CountDocuments(ctx, filter)
+	subCol := st.Collection(SubscriptionsCollection)
+	filter := datastore.Eq("accountId", accountID)
+	total, err := subCol.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -486,31 +492,33 @@ func (s *CollectionStore) ListSubscriptions(ctx context.Context, accountID strin
 		return []api.SubscriptionEntry{}, 0, nil
 	}
 	skip := int64((page - 1) * pageSize)
-	cur, err := subCol.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "subscribedAt", Value: -1}, {Key: "collectionId", Value: -1}}).
-		SetSkip(skip).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer cur.Close(ctx)
 	var subs []subscriptionDoc
-	if err := cur.All(ctx, &subs); err != nil {
+	if err := subCol.Find(
+		ctx,
+		filter,
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("subscribedAt"), datastore.Desc("collectionId")},
+			Skip:  skip,
+			Limit: int64(pageSize),
+		},
+		&subs,
+	); err != nil {
 		return nil, 0, err
 	}
 	ids := make([]string, 0, len(subs))
 	for _, sub := range subs {
 		ids = append(ids, sub.CollectionID)
 	}
-	cCur, err := db.Collection("video-collections", options.Collection().SetReadPreference(readpref.SecondaryPreferred())).
-		Find(ctx, bson.M{"collectionId": bson.M{"$in": ids}})
-	if err != nil {
-		return nil, 0, err
-	}
-	defer cCur.Close(ctx)
 	var docs []collectionDoc
-	if err := cCur.All(ctx, &docs); err != nil {
-		return nil, 0, err
+	if len(ids) > 0 {
+		if err := st.Collection(CollectionsCollection).Find(
+			ctx,
+			datastore.In("collectionId", ids),
+			datastore.FindOptions{},
+			&docs,
+		); err != nil {
+			return nil, 0, err
+		}
 	}
 	byID := make(map[string]collectionDoc, len(docs))
 	for _, d := range docs {
@@ -534,16 +542,16 @@ func (s *CollectionStore) ListSubscriptions(ctx context.Context, accountID strin
 }
 
 func (s *CollectionStore) ListByOwnerUID(ctx context.Context, ownerUID int64, includePrivate bool, page, pageSize int) ([]api.Collection, int64, error) {
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return nil, 0, err
 	}
-	col := db.Collection("video-collections", options.Collection().SetReadPreference(readpref.SecondaryPreferred()))
-	filter := bson.M{"ownerUid": ownerUID}
+	col := st.Collection(CollectionsCollection)
+	filter := datastore.Eq("ownerUid", ownerUID)
 	if !includePrivate {
-		filter["visibility"] = api.VisibilityPublic
+		filter = datastore.And(filter, datastore.Eq("visibility", api.VisibilityPublic))
 	}
-	total, err := col.CountDocuments(ctx, filter)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -551,16 +559,17 @@ func (s *CollectionStore) ListByOwnerUID(ctx context.Context, ownerUID int64, in
 		return []api.Collection{}, 0, nil
 	}
 	skip := int64((page - 1) * pageSize)
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "updatedAt", Value: -1}, {Key: "collectionId", Value: -1}}).
-		SetSkip(skip).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer cur.Close(ctx)
 	var docs []collectionDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(
+		ctx,
+		filter,
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("updatedAt"), datastore.Desc("collectionId")},
+			Skip:  skip,
+			Limit: int64(pageSize),
+		},
+		&docs,
+	); err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.Collection, 0, len(docs))
@@ -574,7 +583,7 @@ func (s *CollectionStore) BatchResolveEmbeds(ctx context.Context, viewerAccountI
 	if len(ids) == 0 {
 		return map[string]content.EmbedCard{}, nil
 	}
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return nil, err
 	}
@@ -584,15 +593,16 @@ func (s *CollectionStore) BatchResolveEmbeds(ctx context.Context, viewerAccountI
 			lowerIDs = append(lowerIDs, id)
 		}
 	}
-	cur, err := db.Collection("video-collections", options.Collection().SetReadPreference(readpref.SecondaryPreferred())).
-		Find(ctx, bson.M{"collectionId": bson.M{"$in": lowerIDs}})
-	if err != nil {
-		return nil, err
-	}
-	defer cur.Close(ctx)
 	var docs []collectionDoc
-	if err := cur.All(ctx, &docs); err != nil {
-		return nil, err
+	if len(lowerIDs) > 0 {
+		if err := st.Collection(CollectionsCollection).Find(
+			ctx,
+			datastore.In("collectionId", lowerIDs),
+			datastore.FindOptions{},
+			&docs,
+		); err != nil {
+			return nil, err
+		}
 	}
 	byID := make(map[string]collectionDoc, len(docs))
 	for _, d := range docs {
@@ -627,18 +637,17 @@ func (s *CollectionStore) BatchResolveEmbeds(ctx context.Context, viewerAccountI
 }
 
 func (s *CollectionStore) ExportAccountData(ctx context.Context, accountID string) ([]byte, error) {
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return nil, err
 	}
-	cCur, err := db.Collection("video-collections", options.Collection().SetReadPreference(readpref.SecondaryPreferred())).
-		Find(ctx, bson.M{"ownerAccountId": accountID}, options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}))
-	if err != nil {
-		return nil, err
-	}
-	defer cCur.Close(ctx)
 	var ownedDocs []collectionDoc
-	if err := cCur.All(ctx, &ownedDocs); err != nil {
+	if err := st.Collection(CollectionsCollection).Find(
+		ctx,
+		datastore.Eq("ownerAccountId", accountID),
+		datastore.FindOptions{Sort: []datastore.SortField{datastore.Desc("createdAt")}},
+		&ownedDocs,
+	); err != nil {
 		return nil, err
 	}
 	owned := make([]api.Collection, 0, len(ownedDocs))
@@ -646,14 +655,13 @@ func (s *CollectionStore) ExportAccountData(ctx context.Context, accountID strin
 		owned = append(owned, toAPICollection(d))
 	}
 
-	sCur, err := db.Collection("video-collection-subscriptions", options.Collection().SetReadPreference(readpref.SecondaryPreferred())).
-		Find(ctx, bson.M{"accountId": accountID}, options.Find().SetSort(bson.D{{Key: "subscribedAt", Value: -1}}))
-	if err != nil {
-		return nil, err
-	}
-	defer sCur.Close(ctx)
 	var subDocs []subscriptionDoc
-	if err := sCur.All(ctx, &subDocs); err != nil {
+	if err := st.Collection(SubscriptionsCollection).Find(
+		ctx,
+		datastore.Eq("accountId", accountID),
+		datastore.FindOptions{Sort: []datastore.SortField{datastore.Desc("subscribedAt")}},
+		&subDocs,
+	); err != nil {
 		return nil, err
 	}
 	type subExport struct {

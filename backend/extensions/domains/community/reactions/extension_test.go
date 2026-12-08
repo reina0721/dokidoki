@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/reactions/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -63,9 +63,9 @@ func (s *stubStore) AnonymizeAccount(_ context.Context, accountID string) error 
 	return nil
 }
 
-type captureSetupSink struct{ prep docconn.Preparation }
+type captureSchemaSink struct{ schema datastore.SchemaSpec }
 
-func (c *captureSetupSink) AddSetup(p docconn.Preparation) error { c.prep = p; return nil }
+func (c *captureSchemaSink) AddSchema(s datastore.SchemaSpec) error { c.schema = s; return nil }
 
 type captureExportSink struct{ src content.ExportSource }
 
@@ -142,12 +142,12 @@ func (stubCoinsLedger) GetBalance(_ context.Context, _ string) (struct {
 }
 
 func TestPassiveContributionsAndStoreBinding(t *testing.T) {
-	setupSink := &captureSetupSink{}
-	if err := RegisterSetup(SetupInputs{Setups: setupSink}); err != nil {
+	schemaSink := &captureSchemaSink{}
+	if err := RegisterSetup(SetupInputs{Schemas: schemaSink}); err != nil {
 		t.Fatalf("RegisterSetup failed: %v", err)
 	}
-	if setupSink.prep.ID != "reactions" || setupSink.prep.Ensure == nil {
-		t.Fatalf("unexpected setup preparation: %+v", setupSink.prep)
+	if schemaSink.schema.ID != "reactions" || len(schemaSink.schema.Collections) != 5 {
+		t.Fatalf("unexpected setup schema: %+v", schemaSink.schema)
 	}
 
 	out, err := BindStore(StoreInputs{})

@@ -7,20 +7,20 @@ import (
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/bookmarks/internal/locales"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 	"go.yaml.in/yaml/v3"
 )
 
 type setupSink struct {
-	got docconn.Preparation
+	got datastore.SchemaSpec
 	err error
 }
 
-func (s *setupSink) AddSetup(v docconn.Preparation) error { s.got = v; return s.err }
+func (s *setupSink) AddSchema(v datastore.SchemaSpec) error { s.got = v; return s.err }
 
 type exportSink struct{ sources []content.ExportSource }
 
@@ -46,11 +46,11 @@ func (s *schemaSink) AddSchema(spec runtimecfg.SchemaSpec) error {
 func TestSetupExportCleanupAndRuntimeCfgSchemaContributions(t *testing.T) {
 	rejection := errors.New("duplicate owner")
 	s := &setupSink{err: rejection}
-	if err := RegisterSetups(SetupInputs{Setups: s}); !errors.Is(err, rejection) {
+	if err := RegisterSetups(SetupInputs{Schemas: s}); !errors.Is(err, rejection) {
 		t.Fatal(err)
 	}
-	if s.got.ID != "bookmarks" || s.got.Ensure == nil {
-		t.Fatalf("unexpected setup preparation: %+v", s.got)
+	if s.got.ID != "bookmarks" || len(s.got.Collections) != 1 {
+		t.Fatalf("unexpected setup schema: %+v", s.got)
 	}
 
 	exp := &exportSink{}

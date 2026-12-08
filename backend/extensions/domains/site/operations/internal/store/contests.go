@@ -7,77 +7,75 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/operations/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/operations/internal/domain"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 type rewardTierDoc struct {
-	RankFrom  int    `bson:"rankFrom"`
-	RankTo    int    `bson:"rankTo"`
-	Coins     int64  `bson:"coins"`
-	BadgeCode string `bson:"badgeCode"`
-	Title     string `bson:"title"`
+	RankFrom  int    `store:"rankFrom"`
+	RankTo    int    `store:"rankTo"`
+	Coins     int64  `store:"coins"`
+	BadgeCode string `store:"badgeCode"`
+	Title     string `store:"title"`
 }
 
 type contestDoc struct {
-	ID                 string          `bson:"id"`
-	Slug               string          `bson:"slug"`
-	Title              string          `bson:"title"`
-	Description        string          `bson:"description"`
-	CoverURL           string          `bson:"coverUrl"`
-	TagNames           []string        `bson:"tagNames"`
-	Status             string          `bson:"status"`
-	StartAt            int64           `bson:"startAt"`
-	EndAt              int64           `bson:"endAt"`
-	JudgeWeightPercent int             `bson:"judgeWeightPercent"`
-	PrizePoolCoins     int64           `bson:"prizePoolCoins"`
-	RewardTiers        []rewardTierDoc `bson:"rewardTiers"`
-	EntryCount         int64           `bson:"entryCount"`
-	CreatedAt          int64           `bson:"createdAt"`
-	UpdatedAt          int64           `bson:"updatedAt"`
-	UpdatedBy          string          `bson:"updatedBy"`
-	SettledAt          int64           `bson:"settledAt"`
+	ID                 string          `store:"id"`
+	Slug               string          `store:"slug"`
+	Title              string          `store:"title"`
+	Description        string          `store:"description"`
+	CoverURL           string          `store:"coverUrl"`
+	TagNames           []string        `store:"tagNames"`
+	Status             string          `store:"status"`
+	StartAt            int64           `store:"startAt"`
+	EndAt              int64           `store:"endAt"`
+	JudgeWeightPercent int             `store:"judgeWeightPercent"`
+	PrizePoolCoins     int64           `store:"prizePoolCoins"`
+	RewardTiers        []rewardTierDoc `store:"rewardTiers"`
+	EntryCount         int64           `store:"entryCount"`
+	CreatedAt          int64           `store:"createdAt"`
+	UpdatedAt          int64           `store:"updatedAt"`
+	UpdatedBy          string          `store:"updatedBy"`
+	SettledAt          int64           `store:"settledAt"`
 }
 
 type contestEntryDoc struct {
-	ID               string   `bson:"id"`
-	ContestID        string   `bson:"contestId"`
-	WorkType         string   `bson:"workType"`
-	WorkRef          string   `bson:"workRef"`
-	WorkTitle        string   `bson:"workTitle"`
-	MatchedTags      []string `bson:"matchedTags"`
-	AuthorAccountID  string   `bson:"authorAccountId"`
-	AuthorUID        int64    `bson:"authorUid"`
-	EnrollmentSource string   `bson:"enrollmentSource"`
-	PopularityScore  float64  `bson:"popularityScore"`
-	JudgeScore       float64  `bson:"judgeScore"`
-	FinalScore       float64  `bson:"finalScore"`
-	Rank             int      `bson:"rank"`
-	RewardStatus     string   `bson:"rewardStatus"`
-	SubmittedAt      int64    `bson:"submittedAt"`
-	UpdatedAt        int64    `bson:"updatedAt"`
-	ScoredBy         string   `bson:"scoredBy"`
-	ScoredAt         int64    `bson:"scoredAt"`
+	ID               string   `store:"id"`
+	ContestID        string   `store:"contestId"`
+	WorkType         string   `store:"workType"`
+	WorkRef          string   `store:"workRef"`
+	WorkTitle        string   `store:"workTitle"`
+	MatchedTags      []string `store:"matchedTags"`
+	AuthorAccountID  string   `store:"authorAccountId"`
+	AuthorUID        int64    `store:"authorUid"`
+	EnrollmentSource string   `store:"enrollmentSource"`
+	PopularityScore  float64  `store:"popularityScore"`
+	JudgeScore       float64  `store:"judgeScore"`
+	FinalScore       float64  `store:"finalScore"`
+	Rank             int      `store:"rank"`
+	RewardStatus     string   `store:"rewardStatus"`
+	SubmittedAt      int64    `store:"submittedAt"`
+	UpdatedAt        int64    `store:"updatedAt"`
+	ScoredBy         string   `store:"scoredBy"`
+	ScoredAt         int64    `store:"scoredAt"`
 }
 
 type contestRewardDoc struct {
-	ID           string `bson:"id"`
-	ContestID    string `bson:"contestId"`
-	EntryID      string `bson:"entryId"`
-	AccountID    string `bson:"accountId"`
-	UID          int64  `bson:"uid"`
-	Rank         int    `bson:"rank"`
-	TierTitle    string `bson:"tierTitle"`
-	Coins        int64  `bson:"coins"`
-	BadgeCode    string `bson:"badgeCode"`
-	CoinTxID     string `bson:"coinTxId"`
-	CoinEntryID  string `bson:"coinEntryId"`
-	CreditStatus string `bson:"creditStatus"`
-	IssuedAt     int64  `bson:"issuedAt"`
-	IssuedBy     string `bson:"issuedBy"`
+	ID           string `store:"id"`
+	ContestID    string `store:"contestId"`
+	EntryID      string `store:"entryId"`
+	AccountID    string `store:"accountId"`
+	UID          int64  `store:"uid"`
+	Rank         int    `store:"rank"`
+	TierTitle    string `store:"tierTitle"`
+	Coins        int64  `store:"coins"`
+	BadgeCode    string `store:"badgeCode"`
+	CoinTxID     string `store:"coinTxId"`
+	CoinEntryID  string `store:"coinEntryId"`
+	CreditStatus string `store:"creditStatus"`
+	IssuedAt     int64  `store:"issuedAt"`
+	IssuedBy     string `store:"issuedBy"`
 }
 
 func toContestModel(d contestDoc) api.Contest {
@@ -231,36 +229,30 @@ func validateContest(c api.Contest) error {
 }
 
 func (s *OperationsStore) ListContests(ctx context.Context, q api.ListContestsQuery) ([]api.Contest, int64, error) {
-	col, err := s.colRead(colContests)
+	col, err := s.col(colContests)
 	if err != nil {
 		return nil, 0, err
 	}
-	filter := bson.M{}
+	filter := datastore.All()
 	if st := strings.TrimSpace(q.Status); st != "" {
-		filter["status"] = st
+		filter = datastore.Eq("status", st)
 	}
-	total, err := col.CountDocuments(ctx, filter)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
 	page, pageSize := normalizePagination(q.Page, q.PageSize)
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{
-			{Key: "startAt", Value: -1},
-			{Key: "createdAt", Value: -1},
-			{Key: "id", Value: 1},
-		}).
-		SetSkip(int64((page-1)*pageSize)).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		_ = cur.Close(ctx) // Cursor decoding finished; releasing server cursor preserves returned slice.
-	}()
-
 	var docs []contestDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	err = col.Find(ctx, filter, datastore.FindOptions{
+		Sort: []datastore.SortField{
+			datastore.Desc("startAt"),
+			datastore.Desc("createdAt"),
+			datastore.Asc("id"),
+		},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs)
+	if err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.Contest, 0, len(docs))
@@ -275,13 +267,14 @@ func (s *OperationsStore) GetContest(ctx context.Context, contestID string) (api
 	if contestID == "" {
 		return api.Contest{}, api.ErrContestNotFound
 	}
-	col, err := s.colRead(colContests)
+	col, err := s.col(colContests)
 	if err != nil {
 		return api.Contest{}, err
 	}
 	var doc contestDoc
-	if err := col.FindOne(ctx, bson.M{"$or": bson.A{bson.M{"id": contestID}, bson.M{"slug": api.NormalizeSlug(contestID)}}}).Decode(&doc); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	filter := datastore.Or(datastore.Eq("id", contestID), datastore.Eq("slug", api.NormalizeSlug(contestID)))
+	if err := col.FindOne(ctx, filter, datastore.FindOneOptions{}, &doc); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.Contest{}, api.ErrContestNotFound
 		}
 		return api.Contest{}, err
@@ -331,12 +324,12 @@ func (s *OperationsStore) CreateContest(ctx context.Context, in api.Contest) (ap
 		UpdatedAt:          now,
 		UpdatedBy:          strings.TrimSpace(in.UpdatedBy),
 	}
-	col, err := s.colPrimary(colContests)
+	col, err := s.col(colContests)
 	if err != nil {
 		return api.Contest{}, err
 	}
-	if _, err := col.InsertOne(ctx, doc); err != nil {
-		if mongo.IsDuplicateKeyError(err) {
+	if err := col.InsertOne(ctx, doc); err != nil {
+		if errors.Is(err, datastore.ErrDuplicateKey) {
 			return api.Contest{}, api.ErrContestSlugTaken
 		}
 		return api.Contest{}, err
@@ -349,13 +342,13 @@ func (s *OperationsStore) UpdateContest(ctx context.Context, contestID string, p
 	if contestID == "" {
 		return api.Contest{}, api.ErrContestNotFound
 	}
-	col, err := s.colPrimary(colContests)
+	col, err := s.col(colContests)
 	if err != nil {
 		return api.Contest{}, err
 	}
 	var existing contestDoc
-	if err := col.FindOne(ctx, bson.M{"id": contestID}).Decode(&existing); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := col.FindOne(ctx, datastore.Eq("id", contestID), datastore.FindOneOptions{}, &existing); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.Contest{}, api.ErrContestNotFound
 		}
 		return api.Contest{}, err
@@ -403,23 +396,20 @@ func (s *OperationsStore) UpdateContest(ctx context.Context, contestID string, p
 		return api.Contest{}, err
 	}
 
-	_, err = col.UpdateOne(ctx, bson.M{"id": contestID}, bson.M{
-		"$set": bson.M{
-			"title":              merged.Title,
-			"description":        merged.Description,
-			"coverUrl":           merged.CoverURL,
-			"tagNames":           merged.TagNames,
-			"status":             merged.Status,
-			"startAt":            merged.StartAt,
-			"endAt":              merged.EndAt,
-			"judgeWeightPercent": merged.JudgeWeightPercent,
-			"prizePoolCoins":     merged.PrizePoolCoins,
-			"rewardTiers":        toRewardTierDocs(merged.RewardTiers),
-			"updatedAt":          merged.UpdatedAt,
-			"updatedBy":          merged.UpdatedBy,
-		},
-	})
-	if err != nil {
+	mut := datastore.NewMutation().
+		Set("title", merged.Title).
+		Set("description", merged.Description).
+		Set("coverUrl", merged.CoverURL).
+		Set("tagNames", merged.TagNames).
+		Set("status", merged.Status).
+		Set("startAt", merged.StartAt).
+		Set("endAt", merged.EndAt).
+		Set("judgeWeightPercent", merged.JudgeWeightPercent).
+		Set("prizePoolCoins", merged.PrizePoolCoins).
+		Set("rewardTiers", toRewardTierDocs(merged.RewardTiers)).
+		Set("updatedAt", merged.UpdatedAt).
+		Set("updatedBy", merged.UpdatedBy)
+	if _, err := col.UpdateOne(ctx, datastore.Eq("id", contestID), mut, false); err != nil {
 		return api.Contest{}, err
 	}
 	return merged, nil
@@ -434,35 +424,29 @@ func (s *OperationsStore) ListContestEntries(ctx context.Context, q api.ListCont
 	if err != nil {
 		return nil, 0, err
 	}
-	col, err := s.colRead(colContestEntries)
+	col, err := s.col(colContestEntries)
 	if err != nil {
 		return nil, 0, err
 	}
-	filter := bson.M{"contestId": contest.ID}
-	total, err := col.CountDocuments(ctx, filter)
+	filter := datastore.Eq("contestId", contest.ID)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
 	page, pageSize := normalizePagination(q.Page, q.PageSize)
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{
-			{Key: "finalScore", Value: -1},
-			{Key: "judgeScore", Value: -1},
-			{Key: "popularityScore", Value: -1},
-			{Key: "submittedAt", Value: 1},
-			{Key: "id", Value: 1},
-		}).
-		SetSkip(int64((page-1)*pageSize)).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		_ = cur.Close(ctx) // Cursor decoding finished; releasing server cursor preserves returned slice.
-	}()
-
 	var docs []contestEntryDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	err = col.Find(ctx, filter, datastore.FindOptions{
+		Sort: []datastore.SortField{
+			datastore.Desc("finalScore"),
+			datastore.Desc("judgeScore"),
+			datastore.Desc("popularityScore"),
+			datastore.Asc("submittedAt"),
+			datastore.Asc("id"),
+		},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs)
+	if err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.ContestEntry, 0, len(docs))
@@ -492,18 +476,18 @@ func (s *OperationsStore) SubmitContestEntry(ctx context.Context, in api.SubmitC
 
 	var created api.ContestEntry
 	err := s.withTx(ctx, func(txCtx context.Context) error {
-		contestCol, err := s.colPrimary(colContests)
+		contestCol, err := s.col(colContests)
 		if err != nil {
 			return err
 		}
-		entryCol, err := s.colPrimary(colContestEntries)
+		entryCol, err := s.col(colContestEntries)
 		if err != nil {
 			return err
 		}
 
 		var contest contestDoc
-		if err := contestCol.FindOne(txCtx, bson.M{"id": contestID}).Decode(&contest); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := contestCol.FindOne(txCtx, datastore.Eq("id", contestID), datastore.FindOneOptions{}, &contest); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrContestNotFound
 			}
 			return err
@@ -515,10 +499,10 @@ func (s *OperationsStore) SubmitContestEntry(ctx context.Context, in api.SubmitC
 			return api.ErrContestNotOpen
 		}
 
-		userCount, err := entryCol.CountDocuments(txCtx, bson.M{
-			"contestId":       contest.ID,
-			"authorAccountId": authorID,
-		})
+		userCount, err := entryCol.Count(txCtx, datastore.And(
+			datastore.Eq("contestId", contest.ID),
+			datastore.Eq("authorAccountId", authorID),
+		))
 		if err != nil {
 			return err
 		}
@@ -557,16 +541,18 @@ func (s *OperationsStore) SubmitContestEntry(ctx context.Context, in api.SubmitC
 			SubmittedAt:      now,
 			UpdatedAt:        now,
 		}
-		if _, err := entryCol.InsertOne(txCtx, doc); err != nil {
-			if mongo.IsDuplicateKeyError(err) {
+		if err := entryCol.InsertOne(txCtx, doc); err != nil {
+			if errors.Is(err, datastore.ErrDuplicateKey) {
 				return api.ErrContestEntryExists
 			}
 			return err
 		}
-		if _, err := contestCol.UpdateOne(txCtx, bson.M{"id": contest.ID}, bson.M{
-			"$inc": bson.M{"entryCount": int64(1)},
-			"$set": bson.M{"updatedAt": now},
-		}); err != nil {
+		if _, err := contestCol.UpdateOne(
+			txCtx,
+			datastore.Eq("id", contest.ID),
+			datastore.NewMutation().Inc("entryCount", int64(1)).Set("updatedAt", now),
+			false,
+		); err != nil {
 			return err
 		}
 		created = toContestEntryModel(doc)
@@ -585,18 +571,18 @@ func (s *OperationsStore) SyncContestEntries(ctx context.Context, in api.SyncCon
 	}
 	now := s.nowMilli(in.Now)
 
-	contestCol, err := s.colPrimary(colContests)
+	contestCol, err := s.col(colContests)
 	if err != nil {
 		return api.SyncContestEntriesResult{}, err
 	}
-	entryCol, err := s.colPrimary(colContestEntries)
+	entryCol, err := s.col(colContestEntries)
 	if err != nil {
 		return api.SyncContestEntriesResult{}, err
 	}
 
 	var contest contestDoc
-	if err := contestCol.FindOne(ctx, bson.M{"id": contestID}).Decode(&contest); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := contestCol.FindOne(ctx, datastore.Eq("id", contestID), datastore.FindOneOptions{}, &contest); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.SyncContestEntriesResult{}, api.ErrContestNotFound
 		}
 		return api.SyncContestEntriesResult{}, err
@@ -633,21 +619,23 @@ func (s *OperationsStore) SyncContestEntries(ctx context.Context, in api.SyncCon
 		}
 
 		var existing contestEntryDoc
-		findErr := entryCol.FindOne(ctx, bson.M{
-			"contestId": contest.ID,
-			"workType":  workType,
-			"workRef":   workRef,
-		}).Decode(&existing)
+		findErr := entryCol.FindOne(ctx, datastore.And(
+			datastore.Eq("contestId", contest.ID),
+			datastore.Eq("workType", workType),
+			datastore.Eq("workRef", workRef),
+		), datastore.FindOneOptions{}, &existing)
 		if findErr == nil {
 			if in.UpdatePopularity {
 				newFinal := domain.ComputeFinalScore(cand.PopularityScore, existing.JudgeScore, contest.JudgeWeightPercent)
-				if _, upErr := entryCol.UpdateOne(ctx, bson.M{"id": existing.ID}, bson.M{
-					"$set": bson.M{
-						"popularityScore": cand.PopularityScore,
-						"finalScore":      newFinal,
-						"updatedAt":       now,
-					},
-				}); upErr != nil {
+				if _, upErr := entryCol.UpdateOne(
+					ctx,
+					datastore.Eq("id", existing.ID),
+					datastore.NewMutation().
+						Set("popularityScore", cand.PopularityScore).
+						Set("finalScore", newFinal).
+						Set("updatedAt", now),
+					false,
+				); upErr != nil {
 					return api.SyncContestEntriesResult{}, upErr
 				}
 				existing.PopularityScore = cand.PopularityScore
@@ -660,7 +648,7 @@ func (s *OperationsStore) SyncContestEntries(ctx context.Context, in api.SyncCon
 			}
 			continue
 		}
-		if !errors.Is(findErr, mongo.ErrNoDocuments) {
+		if !errors.Is(findErr, datastore.ErrNotFound) {
 			return api.SyncContestEntriesResult{}, findErr
 		}
 
@@ -687,8 +675,8 @@ func (s *OperationsStore) SyncContestEntries(ctx context.Context, in api.SyncCon
 			SubmittedAt:      now,
 			UpdatedAt:        now,
 		}
-		if _, insErr := entryCol.InsertOne(ctx, doc); insErr != nil {
-			if mongo.IsDuplicateKeyError(insErr) {
+		if insErr := entryCol.InsertOne(ctx, doc); insErr != nil {
+			if errors.Is(insErr, datastore.ErrDuplicateKey) {
 				result.Skipped++
 				continue
 			}
@@ -699,10 +687,12 @@ func (s *OperationsStore) SyncContestEntries(ctx context.Context, in api.SyncCon
 	}
 
 	if result.Enrolled > 0 {
-		if _, err := contestCol.UpdateOne(ctx, bson.M{"id": contest.ID}, bson.M{
-			"$inc": bson.M{"entryCount": int64(result.Enrolled)},
-			"$set": bson.M{"updatedAt": now},
-		}); err != nil {
+		if _, err := contestCol.UpdateOne(
+			ctx,
+			datastore.Eq("id", contest.ID),
+			datastore.NewMutation().Inc("entryCount", int64(result.Enrolled)).Set("updatedAt", now),
+			false,
+		); err != nil {
 			return api.SyncContestEntriesResult{}, err
 		}
 	}
@@ -723,18 +713,18 @@ func (s *OperationsStore) ScoreContestEntry(ctx context.Context, in api.ScoreCon
 	}
 	now := s.nowMilli(in.Now)
 
-	contestCol, err := s.colPrimary(colContests)
+	contestCol, err := s.col(colContests)
 	if err != nil {
 		return api.ContestEntry{}, err
 	}
-	entryCol, err := s.colPrimary(colContestEntries)
+	entryCol, err := s.col(colContestEntries)
 	if err != nil {
 		return api.ContestEntry{}, err
 	}
 
 	var contest contestDoc
-	if err := contestCol.FindOne(ctx, bson.M{"id": contestID}).Decode(&contest); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := contestCol.FindOne(ctx, datastore.Eq("id", contestID), datastore.FindOneOptions{}, &contest); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.ContestEntry{}, api.ErrContestNotFound
 		}
 		return api.ContestEntry{}, err
@@ -744,8 +734,8 @@ func (s *OperationsStore) ScoreContestEntry(ctx context.Context, in api.ScoreCon
 	}
 
 	var entry contestEntryDoc
-	if err := entryCol.FindOne(ctx, bson.M{"id": entryID, "contestId": contest.ID}).Decode(&entry); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := entryCol.FindOne(ctx, datastore.And(datastore.Eq("id", entryID), datastore.Eq("contestId", contest.ID)), datastore.FindOneOptions{}, &entry); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.ContestEntry{}, api.ErrContestEntryNotFound
 		}
 		return api.ContestEntry{}, err
@@ -757,16 +747,18 @@ func (s *OperationsStore) ScoreContestEntry(ctx context.Context, in api.ScoreCon
 	}
 	finalScore := domain.ComputeFinalScore(popScore, in.JudgeScore, contest.JudgeWeightPercent)
 
-	_, err = entryCol.UpdateOne(ctx, bson.M{"id": entry.ID}, bson.M{
-		"$set": bson.M{
-			"popularityScore": popScore,
-			"judgeScore":      in.JudgeScore,
-			"finalScore":      finalScore,
-			"scoredBy":        strings.TrimSpace(in.JudgeAccountID),
-			"scoredAt":        now,
-			"updatedAt":       now,
-		},
-	})
+	_, err = entryCol.UpdateOne(
+		ctx,
+		datastore.Eq("id", entry.ID),
+		datastore.NewMutation().
+			Set("popularityScore", popScore).
+			Set("judgeScore", in.JudgeScore).
+			Set("finalScore", finalScore).
+			Set("scoredBy", strings.TrimSpace(in.JudgeAccountID)).
+			Set("scoredAt", now).
+			Set("updatedAt", now),
+		false,
+	)
 	if err != nil {
 		return api.ContestEntry{}, err
 	}
@@ -790,22 +782,22 @@ func (s *OperationsStore) SettleContest(ctx context.Context, contestID, adminAcc
 	now = s.nowMilli(now)
 	adminAccountID = strings.TrimSpace(adminAccountID)
 
-	contestCol, err := s.colPrimary(colContests)
+	contestCol, err := s.col(colContests)
 	if err != nil {
 		return api.SettleContestOutcome{}, err
 	}
-	entryCol, err := s.colPrimary(colContestEntries)
+	entryCol, err := s.col(colContestEntries)
 	if err != nil {
 		return api.SettleContestOutcome{}, err
 	}
-	rewardCol, err := s.colPrimary(colContestRewardLedger)
+	rewardCol, err := s.col(colContestRewardLedger)
 	if err != nil {
 		return api.SettleContestOutcome{}, err
 	}
 
 	var contest contestDoc
-	if err := contestCol.FindOne(ctx, bson.M{"id": contestID}).Decode(&contest); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := contestCol.FindOne(ctx, datastore.Eq("id", contestID), datastore.FindOneOptions{}, &contest); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.SettleContestOutcome{}, api.ErrContestNotFound
 		}
 		return api.SettleContestOutcome{}, err
@@ -814,15 +806,8 @@ func (s *OperationsStore) SettleContest(ctx context.Context, contestID, adminAcc
 		return api.SettleContestOutcome{}, api.ErrContestInvalidStatus
 	}
 
-	cur, err := entryCol.Find(ctx, bson.M{"contestId": contest.ID})
-	if err != nil {
-		return api.SettleContestOutcome{}, err
-	}
-	defer func() {
-		_ = cur.Close(ctx) // Cursor decoding finished; releasing server cursor preserves decoded entries.
-	}()
 	var entryDocs []contestEntryDoc
-	if err := cur.All(ctx, &entryDocs); err != nil {
+	if err := entryCol.Find(ctx, datastore.Eq("contestId", contest.ID), datastore.FindOptions{}, &entryDocs); err != nil {
 		return api.SettleContestOutcome{}, err
 	}
 
@@ -850,14 +835,16 @@ func (s *OperationsStore) SettleContest(ctx context.Context, contestID, adminAcc
 		if hasTier {
 			rewardStatus = api.RewardStatusIssued
 		}
-		if _, upErr := entryCol.UpdateOne(ctx, bson.M{"id": entry.ID}, bson.M{
-			"$set": bson.M{
-				"finalScore":   entry.FinalScore,
-				"rank":         entry.Rank,
-				"rewardStatus": rewardStatus,
-				"updatedAt":    now,
-			},
-		}); upErr != nil {
+		if _, upErr := entryCol.UpdateOne(
+			ctx,
+			datastore.Eq("id", entry.ID),
+			datastore.NewMutation().
+				Set("finalScore", entry.FinalScore).
+				Set("rank", entry.Rank).
+				Set("rewardStatus", rewardStatus).
+				Set("updatedAt", now),
+			false,
+		); upErr != nil {
 			return api.SettleContestOutcome{}, upErr
 		}
 		if !hasTier {
@@ -866,10 +853,10 @@ func (s *OperationsStore) SettleContest(ctx context.Context, contestID, adminAcc
 
 		// Idempotency check on (contestId, entryId) in immutable contest-reward-ledger.
 		var existingReward contestRewardDoc
-		findErr := rewardCol.FindOne(ctx, bson.M{
-			"contestId": contest.ID,
-			"entryId":   entry.ID,
-		}).Decode(&existingReward)
+		findErr := rewardCol.FindOne(ctx, datastore.And(
+			datastore.Eq("contestId", contest.ID),
+			datastore.Eq("entryId", entry.ID),
+		), datastore.FindOneOptions{}, &existingReward)
 		if findErr == nil {
 			// Retry coin credit only if previously failed/uncredited and coins ledger is now available.
 			if existingReward.Coins > 0 && existingReward.CreditStatus != api.CreditStatusCredited && s.Coins != nil {
@@ -887,13 +874,15 @@ func (s *OperationsStore) SettleContest(ctx context.Context, contestID, adminAcc
 					existingReward.CoinTxID = res.TxID
 					existingReward.CoinEntryID = res.EntryID
 					existingReward.CreditStatus = api.CreditStatusCredited
-					if _, upRewardErr := rewardCol.UpdateOne(ctx, bson.M{"id": existingReward.ID}, bson.M{
-						"$set": bson.M{
-							"coinTxId":     res.TxID,
-							"coinEntryId":  res.EntryID,
-							"creditStatus": api.CreditStatusCredited,
-						},
-					}); upRewardErr != nil {
+					if _, upRewardErr := rewardCol.UpdateOne(
+						ctx,
+						datastore.Eq("id", existingReward.ID),
+						datastore.NewMutation().
+							Set("coinTxId", res.TxID).
+							Set("coinEntryId", res.EntryID).
+							Set("creditStatus", api.CreditStatusCredited),
+						false,
+					); upRewardErr != nil {
 						return api.SettleContestOutcome{}, upRewardErr
 					}
 				}
@@ -903,7 +892,7 @@ func (s *OperationsStore) SettleContest(ctx context.Context, contestID, adminAcc
 			outcome.Rewards = append(outcome.Rewards, toContestRewardModel(existingReward))
 			continue
 		}
-		if !errors.Is(findErr, mongo.ErrNoDocuments) {
+		if !errors.Is(findErr, datastore.ErrNotFound) {
 			return api.SettleContestOutcome{}, findErr
 		}
 
@@ -953,10 +942,10 @@ func (s *OperationsStore) SettleContest(ctx context.Context, contestID, adminAcc
 			IssuedAt:     now,
 			IssuedBy:     adminAccountID,
 		}
-		if _, insErr := rewardCol.InsertOne(ctx, rec); insErr != nil {
-			if mongo.IsDuplicateKeyError(insErr) {
+		if insErr := rewardCol.InsertOne(ctx, rec); insErr != nil {
+			if errors.Is(insErr, datastore.ErrDuplicateKey) {
 				var dup contestRewardDoc
-				if dErr := rewardCol.FindOne(ctx, bson.M{"contestId": contest.ID, "entryId": entry.ID}).Decode(&dup); dErr == nil {
+				if dErr := rewardCol.FindOne(ctx, datastore.And(datastore.Eq("contestId", contest.ID), datastore.Eq("entryId", entry.ID)), datastore.FindOneOptions{}, &dup); dErr == nil {
 					outcome.AlreadyIssued++
 					outcome.TotalCoinsIssued += dup.Coins
 					outcome.Rewards = append(outcome.Rewards, toContestRewardModel(dup))
@@ -970,14 +959,16 @@ func (s *OperationsStore) SettleContest(ctx context.Context, contestID, adminAcc
 		outcome.Rewards = append(outcome.Rewards, toContestRewardModel(rec))
 	}
 
-	if _, err := contestCol.UpdateOne(ctx, bson.M{"id": contest.ID}, bson.M{
-		"$set": bson.M{
-			"status":    api.ContestStatusSettled,
-			"settledAt": outcome.SettledAt,
-			"updatedAt": now,
-			"updatedBy": adminAccountID,
-		},
-	}); err != nil {
+	if _, err := contestCol.UpdateOne(
+		ctx,
+		datastore.Eq("id", contest.ID),
+		datastore.NewMutation().
+			Set("status", api.ContestStatusSettled).
+			Set("settledAt", outcome.SettledAt).
+			Set("updatedAt", now).
+			Set("updatedBy", adminAccountID),
+		false,
+	); err != nil {
 		return api.SettleContestOutcome{}, err
 	}
 	return outcome, nil
@@ -992,23 +983,18 @@ func (s *OperationsStore) ListContestRewards(ctx context.Context, contestID stri
 	if err != nil {
 		return nil, err
 	}
-	col, err := s.colRead(colContestRewardLedger)
+	col, err := s.col(colContestRewardLedger)
 	if err != nil {
 		return nil, err
 	}
-	cur, err := col.Find(ctx, bson.M{"contestId": contest.ID}, options.Find().SetSort(bson.D{
-		{Key: "rank", Value: 1},
-		{Key: "issuedAt", Value: 1},
-	}))
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		_ = cur.Close(ctx) // Cursor decoding finished; releasing server cursor preserves reward ledger slice.
-	}()
-
 	var docs []contestRewardDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	err = col.Find(ctx, datastore.Eq("contestId", contest.ID), datastore.FindOptions{
+		Sort: []datastore.SortField{
+			datastore.Asc("rank"),
+			datastore.Asc("issuedAt"),
+		},
+	}, &docs)
+	if err != nil {
 		return nil, err
 	}
 	out := make([]api.ContestRewardRecord, 0, len(docs))

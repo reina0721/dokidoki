@@ -3,32 +3,33 @@ package fixtures
 import (
 	"bytes"
 	"encoding/json"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 	"net/http"
 	"net/http/cookiejar"
 	"testing"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
 type BrowserClient struct {
 	t      *testing.T
 	Client *http.Client
 	Server *Server
-	DB     *mongo.Database
+	Store  datastore.Store
 }
 
 func NewBrowserClient(t *testing.T) *BrowserClient {
 	t.Helper()
-	_, db := mongotest.MongoDatabase(t, 0)
-	server := Start(t, "dev", db)
+	server := StartZeroConfig(t, "dev", nil)
+	store := server.DataStore(t)
 	client := server.Client()
 	jar, err := cookiejar.New(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	client.Jar = jar
-	return &BrowserClient{t, client, server, db}
+	return &BrowserClient{t: t, Client: client, Server: server, Store: store}
 }
+
 func (d *BrowserClient) Call(method, path string, input any) map[string]any {
 	d.t.Helper()
 	var b bytes.Buffer
@@ -60,6 +61,7 @@ func (d *BrowserClient) Call(method, path string, input any) map[string]any {
 	}
 	return result
 }
+
 func (d *BrowserClient) OK(method, path string, input any) map[string]any {
 	d.t.Helper()
 	r := d.Call(method, path, input)

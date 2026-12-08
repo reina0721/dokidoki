@@ -17,6 +17,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
@@ -24,12 +25,9 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/dataexport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/dataexport/internal/archive"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/dataexport/internal/locales"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 	yekazip "github.com/yeka/zip"
-	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -99,10 +97,10 @@ func (m *routeMux) AddRoute(rt transport.Route) error {
 	return nil
 }
 
-type setupSink struct{ items []docconn.Preparation }
+type schemaSink struct{ items []datastore.SchemaSpec }
 
-func (s *setupSink) AddSetup(p docconn.Preparation) error {
-	s.items = append(s.items, p)
+func (s *schemaSink) AddSchema(spec datastore.SchemaSpec) error {
+	s.items = append(s.items, spec)
 	return nil
 }
 
@@ -231,21 +229,16 @@ func (a *auditSpy) Record(_ context.Context, ev audit.Event) error {
 }
 
 func TestDataExportExtensionEndToEndAES256ZipAndExpirationMongo(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 45*time.Second)
-	conn := mongoadapters.ForDatabase(db).Connection()
+	ctx := t.Context()
 
-	var setups setupSink
-	if err := dataexport.RegisterSetups(dataexport.SetupInputs{Setups: &setups}); err != nil {
+	var schemas schemaSink
+	if err := dataexport.RegisterSetups(dataexport.SetupInputs{Schemas: &schemas}); err != nil {
 		t.Fatalf("RegisterSetups: %v", err)
 	}
-	for _, prep := range setups.items {
-		if err := prep.Ensure(ctx, conn); err != nil {
-			t.Fatalf("setup %s: %v", prep.ID, err)
-		}
-	}
+	ds := datastoretest.NewStore(t, "domains.dataexport", schemas.items...)
 
 	clk := &testClock{now: time.Date(2026, 6, 15, 10, 0, 0, 0, time.UTC)}
-	st, err := dataexport.BindStore(dataexport.StoreInputs{Database: conn, Clock: clk})
+	st, err := dataexport.BindStore(dataexport.StoreInputs{Store: ds, Clock: clk})
 	if err != nil {
 		t.Fatalf("BindStore: %v", err)
 	}
@@ -341,14 +334,14 @@ func TestDataExportExtensionEndToEndAES256ZipAndExpirationMongo(t *testing.T) {
 		t.Fatalf("unexpected create payload: %+v", createEnv.Data)
 	}
 
-	// Raw password MUST NOT exist anywhere in MongoDB user-data-exports document!
-	var rawDoc bson.M
-	if err := db.Collection("user-data-exports").FindOne(ctx, bson.M{"exportId": exportID}).Decode(&rawDoc); err != nil {
-		t.Fatalf("read Mongo export doc: %v", err)
+	// Raw password MUST NOT exist anywhere in user-data-exports document!
+	var rawDoc datastore.Document
+	if err := ds.Collection("user-data-exports").FindOne(ctx, datastore.Eq("exportId", exportID), datastore.FindOneOptions{}, &rawDoc); err != nil {
+		t.Fatalf("read export doc: %v", err)
 	}
 	docJSON, _ := json.Marshal(rawDoc)
 	if strings.Contains(string(docJSON), password) {
-		t.Fatalf("raw archive password persisted in MongoDB document: %s", string(docJSON))
+		t.Fatalf("raw archive password persisted in export document: %s", string(docJSON))
 	}
 
 	// 2. Immediate second request rejected by 24h cooldown (429 + Retry-After)

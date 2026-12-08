@@ -8,26 +8,20 @@ import (
 	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/playgrounds/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
-// PlaygroundsStore implements api.Store on MongoDB collections owned by domains.playgrounds.
+// PlaygroundsStore implements api.Store on engine-agnostic datastore collections owned by domains.playgrounds.
 type PlaygroundsStore struct {
-	DB     docconn.Connection
-	Tx     transaction.Transactor
+	Store  datastore.Store
 	Clock  clock.Source
 	Random io.Reader
 }
 
-func (s *PlaygroundsStore) col(name string) *mongo.Collection {
-	return docconn.Database(s.DB).Collection(name, options.Collection().SetReadPreference(readpref.Primary()))
+func (s *PlaygroundsStore) col(name string) datastore.Collection {
+	return s.Store.Collection(name)
 }
 
 func (s *PlaygroundsStore) newID() (string, error) {
@@ -35,41 +29,27 @@ func (s *PlaygroundsStore) newID() (string, error) {
 }
 
 func (s *PlaygroundsStore) nextCertSequence(ctx context.Context, achievementID string) (int64, error) {
-	var seq struct {
-		Value int64 `bson:"sequenceValue"`
-	}
-	err := s.col(colSequenceValues).FindOneAndUpdate(ctx,
-		bson.M{"_id": "playgrounds_ach:" + achievementID},
-		bson.M{"$inc": bson.M{"sequenceValue": int64(1)}},
-		options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After),
-	).Decode(&seq)
-	if err != nil {
-		return 0, err
-	}
-	return seq.Value, nil
+	return s.Store.NextSequence(ctx, "playgrounds_ach:"+achievementID, 1)
 }
 
 // --- Achievements ---
 
 func (s *PlaygroundsStore) ListAchievements(ctx context.Context, includeDisabled bool) ([]api.AchievementDefinition, error) {
-	q := bson.M{}
+	filter := datastore.All()
 	if !includeDisabled {
-		q["enabled"] = true
+		filter = datastore.Eq("enabled", true)
 	}
-	cur, err := s.col(colAchievementDefs).Find(ctx, q, options.Find().SetSort(bson.D{{Key: "sortOrder", Value: 1}, {Key: "createdAt", Value: 1}}))
-	if err != nil {
+	var rows []achievementDefDoc
+	if err := s.col(colAchievementDefs).Find(ctx, filter, datastore.FindOptions{
+		Sort: []datastore.SortField{datastore.Asc("sortOrder"), datastore.Asc("createdAt")},
+	}, &rows); err != nil {
 		return nil, err
 	}
-	defer cur.Close(ctx)
-	out := []api.AchievementDefinition{}
-	for cur.Next(ctx) {
-		var row achievementDefDoc
-		if err := cur.Decode(&row); err != nil {
-			return nil, err
-		}
+	out := make([]api.AchievementDefinition, 0, len(rows))
+	for _, row := range rows {
 		out = append(out, row.toAPI())
 	}
-	return out, cur.Err()
+	return out, nil
 }
 
 func (s *PlaygroundsStore) GetAchievement(ctx context.Context, achievementID string) (api.AchievementDefinition, bool, error) {
@@ -77,8 +57,8 @@ func (s *PlaygroundsStore) GetAchievement(ctx context.Context, achievementID str
 		return api.AchievementDefinition{}, false, nil
 	}
 	var doc achievementDefDoc
-	err := s.col(colAchievementDefs).FindOne(ctx, bson.M{"achievementId": achievementID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := s.col(colAchievementDefs).FindOne(ctx, datastore.Eq("achievementId", achievementID), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.AchievementDefinition{}, false, nil
 	}
 	if err != nil {
@@ -121,8 +101,8 @@ func (s *PlaygroundsStore) CreateAchievement(ctx context.Context, in api.CreateA
 		CreatedAt:         in.Now,
 		UpdatedAt:         in.Now,
 	}
-	if _, err := s.col(colAchievementDefs).InsertOne(ctx, doc); err != nil {
-		if mongo.IsDuplicateKeyError(err) {
+	if err := s.col(colAchievementDefs).InsertOne(ctx, doc); err != nil {
+		if errors.Is(err, datastore.ErrDuplicateKey) {
 			return api.AchievementDefinition{}, api.ErrConflict
 		}
 		return api.AchievementDefinition{}, err
@@ -134,77 +114,78 @@ func (s *PlaygroundsStore) PatchAchievement(ctx context.Context, achievementID s
 	if strings.TrimSpace(achievementID) == "" {
 		return api.AchievementDefinition{}, api.ErrInvalidInput
 	}
-	set := bson.M{"updatedAt": in.Now}
+	mut := datastore.NewMutation().Set("updatedAt", in.Now)
 	if in.Title != nil {
 		v := strings.TrimSpace(*in.Title)
 		if v == "" {
 			return api.AchievementDefinition{}, api.ErrInvalidInput
 		}
-		set["title"] = v
+		mut = mut.Set("title", v)
 	}
 	if in.Description != nil {
-		set["description"] = strings.TrimSpace(*in.Description)
+		mut = mut.Set("description", strings.TrimSpace(*in.Description))
 	}
 	if in.ClueText != nil {
-		set["clueText"] = strings.TrimSpace(*in.ClueText)
+		mut = mut.Set("clueText", strings.TrimSpace(*in.ClueText))
 	}
 	if in.IconKey != nil {
-		set["iconKey"] = strings.TrimSpace(*in.IconKey)
+		mut = mut.Set("iconKey", strings.TrimSpace(*in.IconKey))
 	}
 	if in.Category != nil {
-		set["category"] = strings.TrimSpace(*in.Category)
+		mut = mut.Set("category", strings.TrimSpace(*in.Category))
 	}
 	if in.CertPrefix != nil {
-		set["certPrefix"] = strings.TrimSpace(*in.CertPrefix)
+		mut = mut.Set("certPrefix", strings.TrimSpace(*in.CertPrefix))
 	}
 	if in.CriteriaType != nil {
 		if !api.ValidCriteriaType(*in.CriteriaType) {
 			return api.AchievementDefinition{}, api.ErrInvalidInput
 		}
-		set["criteriaType"] = *in.CriteriaType
+		mut = mut.Set("criteriaType", *in.CriteriaType)
 	}
 	if in.MinAccountAgeDays != nil {
 		if *in.MinAccountAgeDays < 0 {
 			return api.AchievementDefinition{}, api.ErrInvalidInput
 		}
-		set["minAccountAgeDays"] = *in.MinAccountAgeDays
+		mut = mut.Set("minAccountAgeDays", *in.MinAccountAgeDays)
 	}
 	if in.MaxUID != nil {
 		if *in.MaxUID < 0 {
 			return api.AchievementDefinition{}, api.ErrInvalidInput
 		}
-		set["maxUid"] = *in.MaxUID
+		mut = mut.Set("maxUid", *in.MaxUID)
 	}
 	if in.ClaimCode != nil {
 		h := api.HashPassphrase(*in.ClaimCode)
 		if h == "" {
 			return api.AchievementDefinition{}, api.ErrInvalidInput
 		}
-		set["claimCodeHash"] = h
+		mut = mut.Set("claimCodeHash", h)
 	}
 	if in.MaxSupply != nil {
 		if *in.MaxSupply < 0 {
 			return api.AchievementDefinition{}, api.ErrInvalidInput
 		}
-		set["maxSupply"] = *in.MaxSupply
+		mut = mut.Set("maxSupply", *in.MaxSupply)
 	}
 	if in.Hidden != nil {
-		set["hidden"] = *in.Hidden
+		mut = mut.Set("hidden", *in.Hidden)
 	}
 	if in.Enabled != nil {
-		set["enabled"] = *in.Enabled
+		mut = mut.Set("enabled", *in.Enabled)
 	}
 	if in.SortOrder != nil {
-		set["sortOrder"] = *in.SortOrder
+		mut = mut.Set("sortOrder", *in.SortOrder)
 	}
 
 	var updated achievementDefDoc
 	err := s.col(colAchievementDefs).FindOneAndUpdate(ctx,
-		bson.M{"achievementId": achievementID},
-		bson.M{"$set": set},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&updated)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.Eq("achievementId", achievementID),
+		mut,
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.AchievementDefinition{}, api.ErrNotFound
 	}
 	if err != nil {
@@ -217,11 +198,11 @@ func (s *PlaygroundsStore) DeleteAchievement(ctx context.Context, achievementID 
 	if strings.TrimSpace(achievementID) == "" {
 		return api.ErrInvalidInput
 	}
-	res, err := s.col(colAchievementDefs).DeleteOne(ctx, bson.M{"achievementId": achievementID})
+	deleted, err := s.col(colAchievementDefs).DeleteOne(ctx, datastore.Eq("achievementId", achievementID))
 	if err != nil {
 		return err
 	}
-	if res.DeletedCount == 0 {
+	if deleted == 0 {
 		return api.ErrNotFound
 	}
 	return nil
@@ -231,46 +212,44 @@ func (s *PlaygroundsStore) ListUserAchievements(ctx context.Context, accountID s
 	if accountID == "" {
 		return []api.AchievementUnlock{}, nil
 	}
-	cur, err := s.col(colAchievementUnlocks).Find(ctx,
-		bson.M{"accountId": accountID, "certNumber": bson.M{"$gt": int64(0)}},
-		options.Find().SetSort(bson.D{{Key: "unlockedAt", Value: -1}}).SetLimit(500),
-	)
-	if err != nil {
+	var rows []achievementUnlockDoc
+	if err := s.col(colAchievementUnlocks).Find(ctx,
+		datastore.And(datastore.Eq("accountId", accountID), datastore.Gt("certNumber", int64(0))),
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("unlockedAt")},
+			Limit: 500,
+		},
+		&rows,
+	); err != nil {
 		return nil, err
 	}
-	defer cur.Close(ctx)
-	out := []api.AchievementUnlock{}
-	for cur.Next(ctx) {
-		var row achievementUnlockDoc
-		if err := cur.Decode(&row); err != nil {
-			return nil, err
-		}
+	out := make([]api.AchievementUnlock, 0, len(rows))
+	for _, row := range rows {
 		out = append(out, row.toAPI())
 	}
-	return out, cur.Err()
+	return out, nil
 }
 
 func (s *PlaygroundsStore) ListUserAchievementsByUID(ctx context.Context, uid int64) ([]api.AchievementUnlock, error) {
 	if uid <= 0 {
 		return []api.AchievementUnlock{}, nil
 	}
-	cur, err := s.col(colAchievementUnlocks).Find(ctx,
-		bson.M{"uid": uid, "certNumber": bson.M{"$gt": int64(0)}},
-		options.Find().SetSort(bson.D{{Key: "unlockedAt", Value: -1}}).SetLimit(500),
-	)
-	if err != nil {
+	var rows []achievementUnlockDoc
+	if err := s.col(colAchievementUnlocks).Find(ctx,
+		datastore.And(datastore.Eq("uid", uid), datastore.Gt("certNumber", int64(0))),
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("unlockedAt")},
+			Limit: 500,
+		},
+		&rows,
+	); err != nil {
 		return nil, err
 	}
-	defer cur.Close(ctx)
-	out := []api.AchievementUnlock{}
-	for cur.Next(ctx) {
-		var row achievementUnlockDoc
-		if err := cur.Decode(&row); err != nil {
-			return nil, err
-		}
+	out := make([]api.AchievementUnlock, 0, len(rows))
+	for _, row := range rows {
 		out = append(out, row.toAPI())
 	}
-	return out, cur.Err()
+	return out, nil
 }
 
 // UnlockAchievement atomically enforces unique (achievementId, accountId), respects maxSupply
@@ -295,7 +274,7 @@ func (s *PlaygroundsStore) UnlockAchievement(ctx context.Context, achievementID,
 		return api.AchievementUnlock{}, err
 	}
 
-	// Step 1: Reserve unique (achievementId, accountId) BEFORE touching sequence-values
+	// Step 1: Reserve unique (achievementId, accountId) BEFORE touching sequences
 	// so concurrent duplicate claims never burn or skip monotonic certificate numbers.
 	placeholder := achievementUnlockDoc{
 		UnlockID:      unlockID,
@@ -307,8 +286,8 @@ func (s *PlaygroundsStore) UnlockAchievement(ctx context.Context, achievementID,
 		Reason:        strings.TrimSpace(reason),
 		UnlockedAt:    now,
 	}
-	if _, err := s.col(colAchievementUnlocks).InsertOne(ctx, placeholder); err != nil {
-		if mongo.IsDuplicateKeyError(err) {
+	if err := s.col(colAchievementUnlocks).InsertOne(ctx, placeholder); err != nil {
+		if errors.Is(err, datastore.ErrDuplicateKey) {
 			return api.AchievementUnlock{}, api.ErrAlreadyUnlocked
 		}
 		return api.AchievementUnlock{}, err
@@ -317,25 +296,26 @@ func (s *PlaygroundsStore) UnlockAchievement(ctx context.Context, achievementID,
 	// Step 2: Atomically reserve supply slot when maxSupply > 0.
 	if def.MaxSupply > 0 {
 		res, incErr := s.col(colAchievementDefs).UpdateOne(ctx,
-			bson.M{"achievementId": achievementID, "unlockCount": bson.M{"$lt": def.MaxSupply}},
-			bson.M{"$inc": bson.M{"unlockCount": int64(1)}, "$set": bson.M{"updatedAt": now}},
+			datastore.And(datastore.Eq("achievementId", achievementID), datastore.Lt("unlockCount", def.MaxSupply)),
+			datastore.NewMutation().Inc("unlockCount", int64(1)).Set("updatedAt", now),
+			false,
 		)
 		if incErr != nil {
-			_, _ = s.col(colAchievementUnlocks).DeleteOne(ctx, bson.M{"unlockId": unlockID}) // Clean up uncommitted reservation after supply-check failure.
+			_, _ = s.col(colAchievementUnlocks).DeleteOne(ctx, datastore.Eq("unlockId", unlockID)) // Clean up uncommitted reservation after supply-check failure.
 			return api.AchievementUnlock{}, incErr
 		}
-		if res.MatchedCount != 1 {
-			_, _ = s.col(colAchievementUnlocks).DeleteOne(ctx, bson.M{"unlockId": unlockID}) // Clean up reservation because limited supply is exhausted.
+		if res.Matched != 1 {
+			_, _ = s.col(colAchievementUnlocks).DeleteOne(ctx, datastore.Eq("unlockId", unlockID)) // Clean up reservation because limited supply is exhausted.
 			return api.AchievementUnlock{}, api.ErrSupplyExhausted
 		}
 	}
 
-	// Step 3: Allocate globally unique monotonic certificate number via atomic sequence-values.
+	// Step 3: Allocate globally unique monotonic certificate number via atomic sequence.
 	certNum, err := s.nextCertSequence(ctx, achievementID)
 	if err != nil {
-		_, _ = s.col(colAchievementUnlocks).DeleteOne(ctx, bson.M{"unlockId": unlockID}) // Clean up reservation after sequence allocation failure.
+		_, _ = s.col(colAchievementUnlocks).DeleteOne(ctx, datastore.Eq("unlockId", unlockID)) // Clean up reservation after sequence allocation failure.
 		if def.MaxSupply > 0 {
-			_, _ = s.col(colAchievementDefs).UpdateOne(ctx, bson.M{"achievementId": achievementID}, bson.M{"$inc": bson.M{"unlockCount": int64(-1)}}) // Restore reserved supply slot on sequence failure.
+			_, _ = s.col(colAchievementDefs).UpdateOne(ctx, datastore.Eq("achievementId", achievementID), datastore.NewMutation().Inc("unlockCount", int64(-1)), false) // Restore reserved supply slot on sequence failure.
 		}
 		return api.AchievementUnlock{}, err
 	}
@@ -343,20 +323,21 @@ func (s *PlaygroundsStore) UnlockAchievement(ctx context.Context, achievementID,
 	certCode := api.FormatCertCode(def.CertPrefix, certNum)
 
 	_, err = s.col(colAchievementUnlocks).UpdateOne(ctx,
-		bson.M{"unlockId": unlockID},
-		bson.M{"$set": bson.M{
-			"certNumber": certNum,
-			"certLabel":  certLabel,
-			"certCode":   certCode,
-		}},
+		datastore.Eq("unlockId", unlockID),
+		datastore.NewMutation().
+			Set("certNumber", certNum).
+			Set("certLabel", certLabel).
+			Set("certCode", certCode),
+		false,
 	)
 	if err != nil {
 		return api.AchievementUnlock{}, err
 	}
 	if def.MaxSupply == 0 {
 		_, _ = s.col(colAchievementDefs).UpdateOne(ctx,
-			bson.M{"achievementId": achievementID},
-			bson.M{"$inc": bson.M{"unlockCount": int64(1)}, "$set": bson.M{"updatedAt": now}},
+			datastore.Eq("achievementId", achievementID),
+			datastore.NewMutation().Inc("unlockCount", int64(1)).Set("updatedAt", now),
+			false,
 		) // Best-effort catalog counter increment; unlock document is already durable.
 	}
 
@@ -400,7 +381,7 @@ func (s *PlaygroundsStore) CreateRaffle(ctx context.Context, in api.CreateRaffle
 		CreatedAt:         in.Now,
 		UpdatedAt:         in.Now,
 	}
-	if _, err := s.col(colFloorRaffles).InsertOne(ctx, doc); err != nil {
+	if err := s.col(colFloorRaffles).InsertOne(ctx, doc); err != nil {
 		return api.FloorRaffle{}, err
 	}
 	return doc.toAPI(), nil
@@ -411,20 +392,20 @@ func (s *PlaygroundsStore) GetRaffle(ctx context.Context, raffleID string) (api.
 		return api.FloorRaffle{}, nil, false, nil
 	}
 	var doc floorRaffleDoc
-	err := s.col(colFloorRaffles).FindOne(ctx, bson.M{"raffleId": raffleID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := s.col(colFloorRaffles).FindOne(ctx, datastore.Eq("raffleId", raffleID), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.FloorRaffle{}, nil, false, nil
 	}
 	if err != nil {
 		return api.FloorRaffle{}, nil, false, err
 	}
 	var resDoc floorRaffleResultDoc
-	resErr := s.col(colFloorRaffleResults).FindOne(ctx, bson.M{"raffleId": raffleID}).Decode(&resDoc)
+	resErr := s.col(colFloorRaffleResults).FindOne(ctx, datastore.Eq("raffleId", raffleID), datastore.FindOneOptions{}, &resDoc)
 	if resErr == nil {
 		out := resDoc.toAPI()
 		return doc.toAPI(), &out, true, nil
 	}
-	if !errors.Is(resErr, mongo.ErrNoDocuments) {
+	if !errors.Is(resErr, datastore.ErrNotFound) {
 		return api.FloorRaffle{}, nil, false, resErr
 	}
 	return doc.toAPI(), nil, true, nil
@@ -460,19 +441,19 @@ func (s *PlaygroundsStore) SaveRaffleOutcome(ctx context.Context, outcome api.Fl
 		DrawnAt:               outcome.DrawnAt,
 	}
 	// Unique index on raffleId guarantees immutable once-only publication.
-	if _, err := s.col(colFloorRaffleResults).InsertOne(ctx, resDoc); err != nil {
-		if mongo.IsDuplicateKeyError(err) {
+	if err := s.col(colFloorRaffleResults).InsertOne(ctx, resDoc); err != nil {
+		if errors.Is(err, datastore.ErrDuplicateKey) {
 			return api.FloorRaffleOutcome{}, api.ErrAlreadyDrawn
 		}
 		return api.FloorRaffleOutcome{}, err
 	}
 	_, err := s.col(colFloorRaffles).UpdateOne(ctx,
-		bson.M{"raffleId": outcome.RaffleID, "status": api.RaffleStatusOpen},
-		bson.M{"$set": bson.M{
-			"status":    api.RaffleStatusDrawn,
-			"drawnAt":   outcome.DrawnAt,
-			"updatedAt": outcome.DrawnAt,
-		}},
+		datastore.And(datastore.Eq("raffleId", outcome.RaffleID), datastore.Eq("status", api.RaffleStatusOpen)),
+		datastore.NewMutation().
+			Set("status", api.RaffleStatusDrawn).
+			Set("drawnAt", outcome.DrawnAt).
+			Set("updatedAt", outcome.DrawnAt),
+		false,
 	)
 	if err != nil {
 		return api.FloorRaffleOutcome{}, err
@@ -483,20 +464,17 @@ func (s *PlaygroundsStore) SaveRaffleOutcome(ctx context.Context, outcome api.Fl
 // --- Festival Themes ---
 
 func (s *PlaygroundsStore) ListFestivalThemes(ctx context.Context) ([]api.FestivalTheme, error) {
-	cur, err := s.col(colFestivalThemes).Find(ctx, bson.M{}, options.Find().SetSort(bson.D{{Key: "priority", Value: -1}, {Key: "startAt", Value: -1}}))
-	if err != nil {
+	var rows []festivalThemeDoc
+	if err := s.col(colFestivalThemes).Find(ctx, datastore.All(), datastore.FindOptions{
+		Sort: []datastore.SortField{datastore.Desc("priority"), datastore.Desc("startAt")},
+	}, &rows); err != nil {
 		return nil, err
 	}
-	defer cur.Close(ctx)
-	out := []api.FestivalTheme{}
-	for cur.Next(ctx) {
-		var row festivalThemeDoc
-		if err := cur.Decode(&row); err != nil {
-			return nil, err
-		}
+	out := make([]api.FestivalTheme, 0, len(rows))
+	for _, row := range rows {
 		out = append(out, row.toAPI())
 	}
-	return out, cur.Err()
+	return out, nil
 }
 
 func (s *PlaygroundsStore) GetFestivalTheme(ctx context.Context, themeID string) (api.FestivalTheme, bool, error) {
@@ -504,8 +482,8 @@ func (s *PlaygroundsStore) GetFestivalTheme(ctx context.Context, themeID string)
 		return api.FestivalTheme{}, false, nil
 	}
 	var doc festivalThemeDoc
-	err := s.col(colFestivalThemes).FindOne(ctx, bson.M{"themeId": themeID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := s.col(colFestivalThemes).FindOne(ctx, datastore.Eq("themeId", themeID), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.FestivalTheme{}, false, nil
 	}
 	if err != nil {
@@ -542,8 +520,8 @@ func (s *PlaygroundsStore) CreateFestivalTheme(ctx context.Context, in api.Creat
 		CreatedAt:        in.Now,
 		UpdatedAt:        in.Now,
 	}
-	if _, err := s.col(colFestivalThemes).InsertOne(ctx, doc); err != nil {
-		if mongo.IsDuplicateKeyError(err) {
+	if err := s.col(colFestivalThemes).InsertOne(ctx, doc); err != nil {
+		if errors.Is(err, datastore.ErrDuplicateKey) {
 			return api.FestivalTheme{}, api.ErrConflict
 		}
 		return api.FestivalTheme{}, err
@@ -573,63 +551,64 @@ func (s *PlaygroundsStore) PatchFestivalTheme(ctx context.Context, themeID strin
 	if endAt <= startAt {
 		return api.FestivalTheme{}, api.ErrInvalidInput
 	}
-	set := bson.M{
-		"startAt":   startAt,
-		"endAt":     endAt,
-		"updatedBy": in.ActorAccountID,
-		"updatedAt": in.Now,
-	}
+	mut := datastore.NewMutation().
+		Set("startAt", startAt).
+		Set("endAt", endAt).
+		Set("updatedBy", in.ActorAccountID).
+		Set("updatedAt", in.Now).
+		Inc("version", int64(1))
 	if in.Name != nil {
 		v := strings.TrimSpace(*in.Name)
 		if v == "" {
 			return api.FestivalTheme{}, api.ErrInvalidInput
 		}
-		set["name"] = v
+		mut = mut.Set("name", v)
 	}
 	if in.Description != nil {
-		set["description"] = strings.TrimSpace(*in.Description)
+		mut = mut.Set("description", strings.TrimSpace(*in.Description))
 	}
 	if in.LogoURL != nil {
-		set["logoUrl"] = strings.TrimSpace(*in.LogoURL)
+		mut = mut.Set("logoUrl", strings.TrimSpace(*in.LogoURL))
 	}
 	if in.ParticlePreset != nil {
-		set["particlePreset"] = strings.TrimSpace(*in.ParticlePreset)
+		mut = mut.Set("particlePreset", strings.TrimSpace(*in.ParticlePreset))
 	}
 	if in.ProgressIconURL != nil {
-		set["progressIconUrl"] = strings.TrimSpace(*in.ProgressIconURL)
+		mut = mut.Set("progressIconUrl", strings.TrimSpace(*in.ProgressIconURL))
 	}
 	if in.SkinKey != nil {
-		set["skinKey"] = strings.TrimSpace(*in.SkinKey)
+		mut = mut.Set("skinKey", strings.TrimSpace(*in.SkinKey))
 	}
 	if in.AccentColor != nil {
-		set["accentColor"] = strings.TrimSpace(*in.AccentColor)
+		mut = mut.Set("accentColor", strings.TrimSpace(*in.AccentColor))
 	}
 	if in.BannerText != nil {
-		set["bannerText"] = strings.TrimSpace(*in.BannerText)
+		mut = mut.Set("bannerText", strings.TrimSpace(*in.BannerText))
 	}
 	if in.Priority != nil {
-		set["priority"] = *in.Priority
+		mut = mut.Set("priority", *in.Priority)
 	}
 	if in.Enabled != nil {
-		set["enabled"] = *in.Enabled
+		mut = mut.Set("enabled", *in.Enabled)
 	}
 	if in.KillSwitch != nil {
-		set["killSwitch"] = *in.KillSwitch
+		mut = mut.Set("killSwitch", *in.KillSwitch)
 	}
 	if in.PreviewOnly != nil {
-		set["previewOnly"] = *in.PreviewOnly
+		mut = mut.Set("previewOnly", *in.PreviewOnly)
 	}
 	if in.PreviewAllowUIDs != nil {
-		set["previewAllowUids"] = slices.Clone(*in.PreviewAllowUIDs)
+		mut = mut.Set("previewAllowUids", slices.Clone(*in.PreviewAllowUIDs))
 	}
 
 	var updated festivalThemeDoc
 	err = s.col(colFestivalThemes).FindOneAndUpdate(ctx,
-		bson.M{"themeId": themeID},
-		bson.M{"$set": set, "$inc": bson.M{"version": int64(1)}},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&updated)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.Eq("themeId", themeID),
+		mut,
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.FestivalTheme{}, api.ErrNotFound
 	}
 	if err != nil {
@@ -642,58 +621,54 @@ func (s *PlaygroundsStore) DeleteFestivalTheme(ctx context.Context, themeID stri
 	if strings.TrimSpace(themeID) == "" {
 		return api.ErrInvalidInput
 	}
-	res, err := s.col(colFestivalThemes).DeleteOne(ctx, bson.M{"themeId": themeID})
+	deleted, err := s.col(colFestivalThemes).DeleteOne(ctx, datastore.Eq("themeId", themeID))
 	if err != nil {
 		return err
 	}
-	if res.DeletedCount == 0 {
+	if deleted == 0 {
 		return api.ErrNotFound
 	}
 	return nil
 }
 
 func (s *PlaygroundsStore) FindActiveFestivalThemes(ctx context.Context, now int64) ([]api.FestivalTheme, error) {
-	cur, err := s.col(colFestivalThemes).Find(ctx,
-		bson.M{
-			"enabled":    true,
-			"killSwitch": false,
-			"startAt":    bson.M{"$lte": now},
-			"endAt":      bson.M{"$gt": now},
+	var rows []festivalThemeDoc
+	if err := s.col(colFestivalThemes).Find(ctx,
+		datastore.And(
+			datastore.Eq("enabled", true),
+			datastore.Eq("killSwitch", false),
+			datastore.Lte("startAt", now),
+			datastore.Gt("endAt", now),
+		),
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("priority"), datastore.Desc("updatedAt")},
+			Limit: 20,
 		},
-		options.Find().SetSort(bson.D{{Key: "priority", Value: -1}, {Key: "updatedAt", Value: -1}}).SetLimit(20),
-	)
-	if err != nil {
+		&rows,
+	); err != nil {
 		return nil, err
 	}
-	defer cur.Close(ctx)
-	out := []api.FestivalTheme{}
-	for cur.Next(ctx) {
-		var row festivalThemeDoc
-		if err := cur.Decode(&row); err != nil {
-			return nil, err
-		}
+	out := make([]api.FestivalTheme, 0, len(rows))
+	for _, row := range rows {
 		out = append(out, row.toAPI())
 	}
-	return out, cur.Err()
+	return out, nil
 }
 
 // --- Passphrase Airdrops ---
 
 func (s *PlaygroundsStore) ListAirdrops(ctx context.Context) ([]api.PassphraseAirdrop, error) {
-	cur, err := s.col(colPassphraseAirdrops).Find(ctx, bson.M{}, options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}))
-	if err != nil {
+	var rows []airdropDoc
+	if err := s.col(colPassphraseAirdrops).Find(ctx, datastore.All(), datastore.FindOptions{
+		Sort: []datastore.SortField{datastore.Desc("createdAt")},
+	}, &rows); err != nil {
 		return nil, err
 	}
-	defer cur.Close(ctx)
-	out := []api.PassphraseAirdrop{}
-	for cur.Next(ctx) {
-		var row airdropDoc
-		if err := cur.Decode(&row); err != nil {
-			return nil, err
-		}
+	out := make([]api.PassphraseAirdrop, 0, len(rows))
+	for _, row := range rows {
 		out = append(out, row.toAPI())
 	}
-	return out, cur.Err()
+	return out, nil
 }
 
 func (s *PlaygroundsStore) GetAirdrop(ctx context.Context, airdropID string) (api.PassphraseAirdrop, bool, error) {
@@ -701,8 +676,8 @@ func (s *PlaygroundsStore) GetAirdrop(ctx context.Context, airdropID string) (ap
 		return api.PassphraseAirdrop{}, false, nil
 	}
 	var doc airdropDoc
-	err := s.col(colPassphraseAirdrops).FindOne(ctx, bson.M{"airdropId": airdropID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := s.col(colPassphraseAirdrops).FindOne(ctx, datastore.Eq("airdropId", airdropID), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.PassphraseAirdrop{}, false, nil
 	}
 	if err != nil {
@@ -716,8 +691,8 @@ func (s *PlaygroundsStore) GetAirdropByPassphraseHash(ctx context.Context, passp
 		return api.PassphraseAirdrop{}, false, nil
 	}
 	var doc airdropDoc
-	err := s.col(colPassphraseAirdrops).FindOne(ctx, bson.M{"passphraseHash": passphraseHash}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := s.col(colPassphraseAirdrops).FindOne(ctx, datastore.Eq("passphraseHash", passphraseHash), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.PassphraseAirdrop{}, false, nil
 	}
 	if err != nil {
@@ -758,8 +733,8 @@ func (s *PlaygroundsStore) CreateAirdrop(ctx context.Context, in api.CreateAirdr
 		CreatedAt:         in.Now,
 		UpdatedAt:         in.Now,
 	}
-	if _, err := s.col(colPassphraseAirdrops).InsertOne(ctx, doc); err != nil {
-		if mongo.IsDuplicateKeyError(err) {
+	if err := s.col(colPassphraseAirdrops).InsertOne(ctx, doc); err != nil {
+		if errors.Is(err, datastore.ErrDuplicateKey) {
 			return api.PassphraseAirdrop{}, api.ErrConflict
 		}
 		return api.PassphraseAirdrop{}, err
@@ -789,68 +764,68 @@ func (s *PlaygroundsStore) PatchAirdrop(ctx context.Context, airdropID string, i
 	if endAt <= startAt {
 		return api.PassphraseAirdrop{}, api.ErrInvalidInput
 	}
-	set := bson.M{
-		"startAt":   startAt,
-		"endAt":     endAt,
-		"updatedAt": in.Now,
-	}
+	mut := datastore.NewMutation().
+		Set("startAt", startAt).
+		Set("endAt", endAt).
+		Set("updatedAt", in.Now)
 	if in.Title != nil {
 		v := strings.TrimSpace(*in.Title)
 		if v == "" {
 			return api.PassphraseAirdrop{}, api.ErrInvalidInput
 		}
-		set["title"] = v
+		mut = mut.Set("title", v)
 	}
 	if in.Description != nil {
-		set["description"] = strings.TrimSpace(*in.Description)
+		mut = mut.Set("description", strings.TrimSpace(*in.Description))
 	}
 	if in.Passphrase != nil {
 		h := api.HashPassphrase(*in.Passphrase)
 		if h == "" {
 			return api.PassphraseAirdrop{}, api.ErrInvalidInput
 		}
-		set["passphraseHash"] = h
+		mut = mut.Set("passphraseHash", h)
 	}
 	if in.PassphraseHint != nil {
-		set["passphraseHint"] = strings.TrimSpace(*in.PassphraseHint)
+		mut = mut.Set("passphraseHint", strings.TrimSpace(*in.PassphraseHint))
 	}
 	if in.RewardType != nil {
 		v := strings.TrimSpace(*in.RewardType)
 		if v == "" {
 			return api.PassphraseAirdrop{}, api.ErrInvalidInput
 		}
-		set["rewardType"] = v
+		mut = mut.Set("rewardType", v)
 	}
 	if in.RewardRef != nil {
-		set["rewardRef"] = strings.TrimSpace(*in.RewardRef)
+		mut = mut.Set("rewardRef", strings.TrimSpace(*in.RewardRef))
 	}
 	if in.RemainingQuota != nil {
 		if *in.RemainingQuota < 0 {
 			return api.PassphraseAirdrop{}, api.ErrInvalidInput
 		}
-		set["remainingQuota"] = *in.RemainingQuota
+		mut = mut.Set("remainingQuota", *in.RemainingQuota)
 	}
 	if in.MinAccountAgeDays != nil {
 		if *in.MinAccountAgeDays < 0 {
 			return api.PassphraseAirdrop{}, api.ErrInvalidInput
 		}
-		set["minAccountAgeDays"] = *in.MinAccountAgeDays
+		mut = mut.Set("minAccountAgeDays", *in.MinAccountAgeDays)
 	}
 	if in.Enabled != nil {
-		set["enabled"] = *in.Enabled
+		mut = mut.Set("enabled", *in.Enabled)
 	}
 
 	var updated airdropDoc
 	err = s.col(colPassphraseAirdrops).FindOneAndUpdate(ctx,
-		bson.M{"airdropId": airdropID},
-		bson.M{"$set": set},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&updated)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.Eq("airdropId", airdropID),
+		mut,
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.PassphraseAirdrop{}, api.ErrNotFound
 	}
 	if err != nil {
-		if mongo.IsDuplicateKeyError(err) {
+		if errors.Is(err, datastore.ErrDuplicateKey) {
 			return api.PassphraseAirdrop{}, api.ErrConflict
 		}
 		return api.PassphraseAirdrop{}, err
@@ -862,11 +837,11 @@ func (s *PlaygroundsStore) DeleteAirdrop(ctx context.Context, airdropID string) 
 	if strings.TrimSpace(airdropID) == "" {
 		return api.ErrInvalidInput
 	}
-	res, err := s.col(colPassphraseAirdrops).DeleteOne(ctx, bson.M{"airdropId": airdropID})
+	deleted, err := s.col(colPassphraseAirdrops).DeleteOne(ctx, datastore.Eq("airdropId", airdropID))
 	if err != nil {
 		return err
 	}
-	if res.DeletedCount == 0 {
+	if deleted == 0 {
 		return api.ErrNotFound
 	}
 	return nil
@@ -891,8 +866,8 @@ func (s *PlaygroundsStore) ClaimAirdropAtomic(ctx context.Context, airdrop api.P
 		RewardRef:  airdrop.RewardRef,
 		ClaimedAt:  now,
 	}
-	if _, err := s.col(colAirdropClaims).InsertOne(ctx, claimDoc); err != nil {
-		if mongo.IsDuplicateKeyError(err) {
+	if err := s.col(colAirdropClaims).InsertOne(ctx, claimDoc); err != nil {
+		if errors.Is(err, datastore.ErrDuplicateKey) {
 			return api.AirdropClaim{}, 0, api.ErrAlreadyClaimed
 		}
 		return api.AirdropClaim{}, 0, err
@@ -900,23 +875,23 @@ func (s *PlaygroundsStore) ClaimAirdropAtomic(ctx context.Context, airdrop api.P
 
 	var updated airdropDoc
 	decErr := s.col(colPassphraseAirdrops).FindOneAndUpdate(ctx,
-		bson.M{
-			"airdropId":      airdrop.AirdropID,
-			"enabled":        true,
-			"startAt":        bson.M{"$lte": now},
-			"endAt":          bson.M{"$gt": now},
-			"remainingQuota": bson.M{"$gt": int64(0)},
-		},
-		bson.M{
-			"$inc": bson.M{"remainingQuota": int64(-1)},
-			"$set": bson.M{"updatedAt": now},
-		},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&updated)
+		datastore.And(
+			datastore.Eq("airdropId", airdrop.AirdropID),
+			datastore.Eq("enabled", true),
+			datastore.Lte("startAt", now),
+			datastore.Gt("endAt", now),
+			datastore.Gt("remainingQuota", int64(0)),
+		),
+		datastore.NewMutation().
+			Inc("remainingQuota", int64(-1)).
+			Set("updatedAt", now),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	)
 	if decErr != nil {
 		// Compensate by deleting the uncommitted claim row so user is not stuck if quota later reopens.
-		_, _ = s.col(colAirdropClaims).DeleteOne(ctx, bson.M{"claimId": claimID}) // Roll back claim reservation because atomic quota decrement failed.
-		if errors.Is(decErr, mongo.ErrNoDocuments) {
+		_, _ = s.col(colAirdropClaims).DeleteOne(ctx, datastore.Eq("claimId", claimID)) // Roll back claim reservation because atomic quota decrement failed.
+		if errors.Is(decErr, datastore.ErrNotFound) {
 			return api.AirdropClaim{}, 0, api.ErrQuotaExhausted
 		}
 		return api.AirdropClaim{}, 0, decErr
@@ -947,7 +922,7 @@ func (s *PlaygroundsStore) CreateTimeCapsule(ctx context.Context, in api.CreateT
 		CreatedAt:     in.Now,
 		UpdatedAt:     in.Now,
 	}
-	if _, err := s.col(colTimeCapsules).InsertOne(ctx, doc); err != nil {
+	if err := s.col(colTimeCapsules).InsertOne(ctx, doc); err != nil {
 		return api.TimeCapsule{}, err
 	}
 	return doc.toAPI(), nil
@@ -957,23 +932,22 @@ func (s *PlaygroundsStore) ListMyTimeCapsules(ctx context.Context, accountID str
 	if accountID == "" {
 		return []api.TimeCapsule{}, nil
 	}
-	cur, err := s.col(colTimeCapsules).Find(ctx,
-		bson.M{"accountId": accountID},
-		options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}).SetLimit(200),
-	)
-	if err != nil {
+	var rows []timeCapsuleDoc
+	if err := s.col(colTimeCapsules).Find(ctx,
+		datastore.Eq("accountId", accountID),
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("createdAt")},
+			Limit: 200,
+		},
+		&rows,
+	); err != nil {
 		return nil, err
 	}
-	defer cur.Close(ctx)
-	out := []api.TimeCapsule{}
-	for cur.Next(ctx) {
-		var row timeCapsuleDoc
-		if err := cur.Decode(&row); err != nil {
-			return nil, err
-		}
+	out := make([]api.TimeCapsule, 0, len(rows))
+	for _, row := range rows {
 		out = append(out, row.toAPI())
 	}
-	return out, cur.Err()
+	return out, nil
 }
 
 func (s *PlaygroundsStore) GetTimeCapsule(ctx context.Context, capsuleID string) (api.TimeCapsule, bool, error) {
@@ -981,8 +955,8 @@ func (s *PlaygroundsStore) GetTimeCapsule(ctx context.Context, capsuleID string)
 		return api.TimeCapsule{}, false, nil
 	}
 	var doc timeCapsuleDoc
-	err := s.col(colTimeCapsules).FindOne(ctx, bson.M{"capsuleId": capsuleID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := s.col(colTimeCapsules).FindOne(ctx, datastore.Eq("capsuleId", capsuleID), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.TimeCapsule{}, false, nil
 	}
 	if err != nil {
@@ -1009,20 +983,12 @@ func (s *PlaygroundsStore) ExportAccountData(ctx context.Context, accountID stri
 	}
 	bundle.Unlocks = unlocks
 
-	claimsCur, err := s.col(colAirdropClaims).Find(ctx, bson.M{"accountId": accountID})
-	if err != nil {
+	var claimRows []airdropClaimDoc
+	if err := s.col(colAirdropClaims).Find(ctx, datastore.Eq("accountId", accountID), datastore.FindOptions{}, &claimRows); err != nil {
 		return bundle, err
 	}
-	defer claimsCur.Close(ctx)
-	for claimsCur.Next(ctx) {
-		var row airdropClaimDoc
-		if err := claimsCur.Decode(&row); err != nil {
-			return bundle, err
-		}
+	for _, row := range claimRows {
 		bundle.Claims = append(bundle.Claims, row.toAPI())
-	}
-	if err := claimsCur.Err(); err != nil {
-		return bundle, err
 	}
 
 	capsules, err := s.ListMyTimeCapsules(ctx, accountID)
@@ -1031,32 +997,27 @@ func (s *PlaygroundsStore) ExportAccountData(ctx context.Context, accountID stri
 	}
 	bundle.Capsules = capsules
 
-	rafflesCur, err := s.col(colFloorRaffles).Find(ctx, bson.M{"creatorAccountId": accountID})
-	if err != nil {
+	var raffleRows []floorRaffleDoc
+	if err := s.col(colFloorRaffles).Find(ctx, datastore.Eq("creatorAccountId", accountID), datastore.FindOptions{}, &raffleRows); err != nil {
 		return bundle, err
 	}
-	defer rafflesCur.Close(ctx)
-	for rafflesCur.Next(ctx) {
-		var row floorRaffleDoc
-		if err := rafflesCur.Decode(&row); err != nil {
-			return bundle, err
-		}
+	for _, row := range raffleRows {
 		bundle.Raffles = append(bundle.Raffles, row.toAPI())
 	}
-	return bundle, rafflesCur.Err()
+	return bundle, nil
 }
 
 func (s *PlaygroundsStore) CleanupAccountData(ctx context.Context, accountID string) error {
 	if accountID == "" {
 		return nil
 	}
-	if _, err := s.col(colTimeCapsules).DeleteMany(ctx, bson.M{"accountId": accountID}); err != nil {
+	if _, err := s.col(colTimeCapsules).DeleteMany(ctx, datastore.Eq("accountId", accountID)); err != nil {
 		return err
 	}
-	if _, err := s.col(colAirdropClaims).DeleteMany(ctx, bson.M{"accountId": accountID}); err != nil {
+	if _, err := s.col(colAirdropClaims).DeleteMany(ctx, datastore.Eq("accountId", accountID)); err != nil {
 		return err
 	}
-	if _, err := s.col(colAchievementUnlocks).DeleteMany(ctx, bson.M{"accountId": accountID}); err != nil {
+	if _, err := s.col(colAchievementUnlocks).DeleteMany(ctx, datastore.Eq("accountId", accountID)); err != nil {
 		return err
 	}
 	return nil

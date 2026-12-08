@@ -25,13 +25,13 @@ func TestMaintenanceSelectionAndServerSeparation(t *testing.T) {
 		t.Fatalf("resolved %d units, want %d from profile.json", len(g.Units), len(wantSelected))
 	}
 	run := "system.maintenance.run"
-	if g.Providers[run]["maintenance.repair-runner@1"] != "system.docstore.repair-runner" || g.Providers["system.docstore.repair-runner"]["docstore.transactions@1"] != "system.docstore.pool" {
-		t.Fatal("maintenance command did not select its own pool")
+	if g.Providers[run]["maintenance.repair-runner@1"] != "system.datastore.repair-runner" || g.Providers["system.datastore.repair-runner"]["datastore.store@1"] != "system.datastore.coordinator" {
+		t.Fatal("maintenance command did not select its own datastore coordinator")
 	}
 	bySlot := map[string][]string{}
 	for id, u := range g.Units {
 		if strings.HasSuffix(id, ".setup") ||
-			strings.HasPrefix(id, "integrations.") ||
+			(strings.HasPrefix(id, "integrations.") && !strings.HasPrefix(id, "integrations.datastore-")) ||
 			strings.HasPrefix(id, "system.http.") ||
 			strings.HasPrefix(id, "platform.webpolicy") ||
 			strings.HasPrefix(id, "platform.sessionguard") {
@@ -39,7 +39,7 @@ func TestMaintenanceSelectionAndServerSeparation(t *testing.T) {
 		}
 		for _, entry := range u.Contributes {
 			switch entry.Slot {
-			case "maintenance.inspect", "maintenance.repair", "maintenance.retention", "assets.uses", "storage.probes":
+			case "maintenance.inspect", "maintenance.repair", "maintenance.retention", "assets.uses", "storage.probes", "storage.probers", "storage.slot-reporters", "datastore.drivers":
 				bySlot[entry.Slot] = append(bySlot[entry.Slot], entry.IDs...)
 			default:
 				t.Fatal("unexpected side effect contribution", entry.Slot)
@@ -68,7 +68,8 @@ func TestMaintenanceSelectionAndServerSeparation(t *testing.T) {
 		if id != "system.config.source" &&
 			id != "system.storage.router" &&
 			id != "system.storage.readiness" &&
-			id != "system.docstore.pool" &&
+			id != "system.datastore.coordinator" &&
+			!strings.HasPrefix(id, "integrations.datastore-") &&
 			slices.Contains(full.Selected, id) {
 			t.Fatal("public server acquired offline maintenance", id)
 		}

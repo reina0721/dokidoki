@@ -1,12 +1,7 @@
 package store
 
 import (
-	"context"
-
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
 const (
@@ -14,45 +9,51 @@ const (
 	collectionSubmissions = "video-subtitle-submissions"
 )
 
-// Preparation declares MongoDB collection indexes owned exclusively by domains.subtitles.
-func Preparation() docconn.Preparation {
-	return docconn.Preparation{
+// Schema declares collection indexes owned exclusively by domains.subtitles.
+func Schema() datastore.SchemaSpec {
+	return datastore.SchemaSpec{
 		ID:       "subtitles",
 		Order:    86,
 		Suborder: 0,
-		Ensure: func(ctx context.Context, conn docconn.Connection) error {
-			db := docconn.Database(conn)
-			if db == nil {
-				return nil
-			}
-			return EnsureIndexes(ctx, db)
+		Collections: []datastore.CollectionSpec{
+			{
+				Name:       collectionSubtitles,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "subtitleId_unique",
+						Keys:   []datastore.IndexKey{datastore.AscKey("subtitleId")},
+						Unique: true,
+					},
+					{
+						Name: "videoUuid_partId_language",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("videoUuid"),
+							datastore.AscKey("partId"),
+							datastore.AscKey("language"),
+						},
+					},
+				},
+			},
+			{
+				Name:       collectionSubmissions,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "submissionId_unique",
+						Keys:   []datastore.IndexKey{datastore.AscKey("submissionId")},
+						Unique: true,
+					},
+					{
+						Name: "videoUuid_status_createdAt",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("videoUuid"),
+							datastore.AscKey("status"),
+							datastore.DescKey("createdAt"),
+						},
+					},
+				},
+			},
 		},
 	}
-}
-
-func EnsureIndexes(ctx context.Context, db *mongo.Database) error {
-	subCol := db.Collection(collectionSubtitles)
-	if _, err := subCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
-		{
-			Keys:    bson.D{{Key: "subtitleId", Value: 1}},
-			Options: options.Index().SetUnique(true),
-		},
-		{
-			Keys: bson.D{{Key: "videoUuid", Value: 1}, {Key: "partId", Value: 1}, {Key: "language", Value: 1}},
-		},
-	}); err != nil {
-		return err
-	}
-
-	submCol := db.Collection(collectionSubmissions)
-	_, err := submCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
-		{
-			Keys:    bson.D{{Key: "submissionId", Value: 1}},
-			Options: options.Index().SetUnique(true),
-		},
-		{
-			Keys: bson.D{{Key: "videoUuid", Value: 1}, {Key: "status", Value: 1}, {Key: "createdAt", Value: -1}},
-		},
-	})
-	return err
 }

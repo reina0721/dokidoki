@@ -35,6 +35,14 @@ func TestManifestOpenAPIParityAndSecurityHeadersBinding(t *testing.T) {
 	}
 	var m struct {
 		Units []struct {
+			ID       string `json:"id"`
+			Requires []struct {
+				Name     string `json:"name"`
+				Range    string `json:"range"`
+				Optional bool   `json:"optional"`
+				Fallback string `json:"fallback"`
+				To       string `json:"to"`
+			} `json:"requires"`
 			Contributes []struct {
 				Slot string   `json:"slot"`
 				IDs  []string `json:"ids"`
@@ -45,7 +53,15 @@ func TestManifestOpenAPIParityAndSecurityHeadersBinding(t *testing.T) {
 		t.Fatalf("parse extension.json: %v", err)
 	}
 	declared := map[string]bool{}
+	hasManagerReq := false
 	for _, u := range m.Units {
+		if u.ID == "domains.runtimeconfig.http" {
+			for _, req := range u.Requires {
+				if req.Name == "storage.manager" && req.Range == "1.0" && req.Optional && req.Fallback == "empty" && req.To == "in.Manager" {
+					hasManagerReq = true
+				}
+			}
+		}
 		for _, c := range u.Contributes {
 			if c.Slot == "transport.http.routes" {
 				for _, id := range c.IDs {
@@ -53,6 +69,9 @@ func TestManifestOpenAPIParityAndSecurityHeadersBinding(t *testing.T) {
 				}
 			}
 		}
+	}
+	if !hasManagerReq {
+		t.Fatalf("domains.runtimeconfig.http missing optional storage.manager@1.0 requirement to in.Manager")
 	}
 	raw, err := os.ReadFile("openapi.yaml")
 	if err != nil {

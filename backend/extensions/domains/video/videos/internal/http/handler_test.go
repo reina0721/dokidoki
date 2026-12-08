@@ -11,6 +11,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/shortcode"
@@ -101,16 +102,22 @@ func (f *fakeVideoStore) CreateDraft(_ context.Context, in api.CreateDraftInput)
 		part = in.Category
 	}
 	f.draft = api.Video{
-		VideoUUID:       "01950000-0000-7000-8000-000000000100",
-		Status:          api.StatusPending,
-		Title:           in.Title,
-		Category:        in.Category,
-		Partition:       part,
-		SubPartition:    in.SubPartition,
-		Duration:        in.Duration,
-		Parts:           in.Parts,
-		AuthorAccountID: in.AuthorAccountID,
-		AuthorUID:       in.AuthorUID,
+		VideoUUID:                   "01950000-0000-7000-8000-000000000100",
+		Status:                      api.StatusPending,
+		Visibility:                  in.Visibility,
+		RequiredTierID:              in.RequiredTierID,
+		IsTrialPreview:              in.IsTrialPreview,
+		ContainsCommercialPromotion: in.ContainsCommercialPromotion,
+		DisclosureLabel:             in.DisclosureLabel,
+		Title:                       in.Title,
+		Category:                    in.Category,
+		Partition:                   part,
+		SubPartition:                in.SubPartition,
+		Duration:                    in.Duration,
+		TagIDs:                      in.TagIDs,
+		Parts:                       in.Parts,
+		AuthorAccountID:             in.AuthorAccountID,
+		AuthorUID:                   in.AuthorUID,
 	}
 	return f.draft, nil
 }
@@ -126,6 +133,24 @@ func (f *fakeVideoStore) UpdateVideo(_ context.Context, in api.UpdateVideoInput)
 	}
 	if in.SubPartition != nil {
 		f.draft.SubPartition = *in.SubPartition
+	}
+	if in.Visibility != nil {
+		f.draft.Visibility = *in.Visibility
+	}
+	if in.RequiredTierID != nil {
+		f.draft.RequiredTierID = *in.RequiredTierID
+	}
+	if in.IsTrialPreview != nil {
+		f.draft.IsTrialPreview = *in.IsTrialPreview
+	}
+	if in.ContainsCommercialPromotion != nil {
+		f.draft.ContainsCommercialPromotion = *in.ContainsCommercialPromotion
+	}
+	if in.DisclosureLabel != nil {
+		f.draft.DisclosureLabel = *in.DisclosureLabel
+	}
+	if in.TagIDs != nil {
+		f.draft.TagIDs = *in.TagIDs
 	}
 	return f.draft, nil
 }
@@ -248,6 +273,12 @@ func (f *fakeVideoStore) ListFeedVideos(context.Context, content.FeedQuery, int6
 }
 func (f *fakeVideoStore) SearchLocalVideos(context.Context, content.SearchFallbackQuery, int64) ([]content.SearchItem, error) {
 	return nil, nil
+}
+func (f *fakeVideoStore) ListVideosByTagIDs(context.Context, content.TagContentQuery, int64) ([]content.TagWorkItem, bool, error) {
+	return nil, false, nil
+}
+func (f *fakeVideoStore) CountVideosByTagIDs(context.Context, []int64, int64) (int64, error) {
+	return 0, nil
 }
 func (f *fakeVideoStore) PublishFromStudio(context.Context, string, string, []byte, int64) (string, error) {
 	return f.draft.VideoUUID, nil
@@ -390,5 +421,278 @@ func TestVideosPartitionSubPartitionAndCategoryFiltering(t *testing.T) {
 	routes["GET /api/v1/videos"].ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/videos?partition="+strings.Repeat("a", 65), nil))
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("expected 422 for >64-rune partition query, got %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+type stubEntitlementEvaluator struct {
+	allow   bool
+	lastReq entitlement.WorkAccessRequest
+}
+
+func (e *stubEntitlementEvaluator) CheckWorkAccess(_ context.Context, req entitlement.WorkAccessRequest) (entitlement.WorkAccessDecision, error) {
+	e.lastReq = req
+	if e.allow {
+		return entitlement.WorkAccessDecision{Allowed: true, Reason: "ok", MatchedSource: req.RequiredGate}, nil
+	}
+	return entitlement.WorkAccessDecision{Allowed: false, Reason: "entitlement_required"}, nil
+}
+
+func (e *stubEntitlementEvaluator) GetPlaybackPolicy(context.Context, string, string, string) (entitlement.PlaybackPolicy, error) {
+	return entitlement.PlaybackPolicy{}, nil
+}
+
+type stubDisclosureReader struct {
+	byKey    map[string]WorkDisclosure
+	lastKeys []string
+}
+
+func (d *stubDisclosureReader) BatchWorkDisclosures(_ context.Context, keys []string) (map[string]WorkDisclosure, error) {
+	d.lastKeys = append([]string(nil), keys...)
+	out := make(map[string]WorkDisclosure, len(keys))
+	for _, k := range keys {
+		if v, ok := d.byKey[k]; ok {
+			out[k] = v
+		}
+	}
+	return out, nil
+}
+
+type stubTagResolver struct {
+	canonMap  map[int64]int64
+	expandMap map[int64][]int64
+}
+
+func (r stubTagResolver) CanonicalizeIDs(_ context.Context, ids []int64) ([]int64, error) {
+	seen := map[int64]bool{}
+	out := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if c, ok := r.canonMap[id]; ok {
+			id = c
+		}
+		if !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+func (r stubTagResolver) ExpandQueryIDs(_ context.Context, ids []int64, _ bool) ([]int64, error) {
+	seen := map[int64]bool{}
+	out := make([]int64, 0, len(ids)*2)
+	for _, id := range ids {
+		if exp, ok := r.expandMap[id]; ok {
+			for _, e := range exp {
+				if !seen[e] {
+					seen[e] = true
+					out = append(out, e)
+				}
+			}
+		} else if !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+func (r stubTagResolver) BatchCardsLocalized(context.Context, []int64, []string) (map[int64]ResolvedTagCard, error) {
+	return map[int64]ResolvedTagCard{}, nil
+}
+
+func TestVideosPhase4EntitlementsDisclosuresAndTagHooks(t *testing.T) {
+	vidUUID := "01950000-0000-7000-8000-000000000999"
+	st := &fakeVideoStore{
+		draft: api.Video{
+			VideoUUID:                     vidUUID,
+			VideoID:                       909,
+			Status:                        api.StatusPublished,
+			Visibility:                    api.VisibilitySponsorsOnly,
+			RequiredTierID:                "tier-gold",
+			AuthorAccountID:               "author-1",
+			AuthorUID:                     10,
+			AcceptedParticipantAccountIDs: []string{"author-1", "co-2"},
+			Title:                         "Sponsor Exclusive",
+			Duration:                      120,
+			Parts:                         []api.VideoPart{{PartID: 1, Title: "P1", Link: "s1", Duration: 120}},
+		},
+	}
+
+	// 1. Fail-closed 403 videos.entitlement_required when Entitlements == nil for sponsors_only / vip_only / paid.
+	for _, vis := range []string{api.VisibilitySponsorsOnly, api.VisibilityVIPOnly, api.VisibilityPaid} {
+		st.draft.Visibility = vis
+		st.draft.IsTrialPreview = false
+		routes := fakeRoutes{}
+		h := Handlers{
+			Store:     st,
+			Guard:     fakeGuard{p: access.Principal{AccountID: "viewer-9", UID: 99}},
+			Responder: stubResponder{},
+		}
+		if err := h.Register(routes); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/videos/909", nil)
+		req.SetPathValue("videoRef", "909")
+		rec := httptest.NewRecorder()
+		routes["GET /api/v1/videos/{videoRef}"].ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "videos.entitlement_required") {
+			t.Fatalf("visibility=%s with nil evaluator must fail closed 403, got %d %s", vis, rec.Code, rec.Body.String())
+		}
+	}
+
+	// 2. Owner and accepted co-creator bypass entitlement gate even when evaluator is nil.
+	st.draft.Visibility = api.VisibilityPaid
+	for _, acct := range []string{"author-1", "co-2"} {
+		routes := fakeRoutes{}
+		h := Handlers{
+			Store:     st,
+			Guard:     fakeGuard{p: access.Principal{AccountID: acct, UID: 10}},
+			Responder: stubResponder{},
+		}
+		if err := h.Register(routes); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/videos/909", nil)
+		req.SetPathValue("videoRef", "909")
+		rec := httptest.NewRecorder()
+		routes["GET /api/v1/videos/{videoRef}"].ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("participant %s expected 200 bypass, got %d %s", acct, rec.Code, rec.Body.String())
+		}
+	}
+
+	// 3. Trial preview allows non-entitled viewer without evaluator.
+	st.draft.IsTrialPreview = true
+	routes := fakeRoutes{}
+	hTrial := Handlers{
+		Store:     st,
+		Guard:     fakeGuard{p: access.Principal{AccountID: "viewer-9", UID: 99}},
+		Responder: stubResponder{},
+	}
+	if err := hTrial.Register(routes); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/videos/909", nil)
+	req.SetPathValue("videoRef", "909")
+	rec := httptest.NewRecorder()
+	routes["GET /api/v1/videos/{videoRef}"].ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"isTrialPreview":true`) {
+		t.Fatalf("trial preview expected 200, got %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 4. Evaluator deny -> 403 videos.entitlement_required; evaluator allow -> 200 + X-Robots-Tag: noindex + locked brand-deal disclosure overlay!
+	st.draft.Visibility = api.VisibilitySponsorsOnly
+	st.draft.IsTrialPreview = false
+	st.draft.ContainsCommercialPromotion = false
+	st.draft.DisclosureLabel = ""
+	eval := &stubEntitlementEvaluator{allow: false}
+	disclosures := &stubDisclosureReader{
+		byKey: map[string]WorkDisclosure{
+			"video:" + vidUUID: {
+				ContainsCommercialPromotion: true,
+				DisclosureLabel:             "含商业推广",
+				BrandDealID:                 "deal-42",
+				BrandName:                   "Acme Audio",
+				Locked:                      true,
+			},
+		},
+	}
+	tags := stubTagResolver{
+		canonMap:  map[int64]int64{201: 100, 202: 100},
+		expandMap: map[int64][]int64{100: {100, 201, 305}},
+	}
+	routes = fakeRoutes{}
+	h := Handlers{
+		Store:        st,
+		Entitlements: eval,
+		Disclosures:  disclosures,
+		Tags:         tags,
+		Guard:        fakeGuard{p: access.Principal{AccountID: "viewer-9", UID: 99}},
+		Responder:    stubResponder{},
+	}
+	if err := h.Register(routes); err != nil {
+		t.Fatal(err)
+	}
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/videos/909", nil)
+	req.SetPathValue("videoRef", "909")
+	rec = httptest.NewRecorder()
+	routes["GET /api/v1/videos/{videoRef}"].ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "videos.entitlement_required") {
+		t.Fatalf("expected 403 when evaluator denies, got %d %s", rec.Code, rec.Body.String())
+	}
+	if eval.lastReq.RequiredTierID != "tier-gold" || eval.lastReq.RequiredGate != api.VisibilitySponsorsOnly || eval.lastReq.WorkKind != "video" || eval.lastReq.WorkID != vidUUID {
+		t.Fatalf("unexpected CheckWorkAccess request: %+v", eval.lastReq)
+	}
+
+	eval.allow = true
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/videos/909", nil)
+	req.SetPathValue("videoRef", "909")
+	rec = httptest.NewRecorder()
+	routes["GET /api/v1/videos/{videoRef}"].ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Header().Get("X-Robots-Tag"), "noindex") {
+		t.Fatalf("expected 200 with noindex when evaluator allows, got %d robots=%q body=%s", rec.Code, rec.Header().Get("X-Robots-Tag"), rec.Body.String())
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, `"containsCommercialPromotion":true`) || !strings.Contains(body, `"brandDealId":"deal-42"`) || !strings.Contains(body, `"brandName":"Acme Audio"`) || !strings.Contains(body, `"locked":true`) {
+		t.Fatalf("expected locked commercial disclosure overlay on detail response, got %s", body)
+	}
+
+	// 5. Locked commercial disclosure also overlays onto list endpoint GET /api/v1/videos, and ?tagIds=100 expands via tags.resolve@1.
+	st.published = []api.Video{st.draft}
+	rec = httptest.NewRecorder()
+	routes["GET /api/v1/videos"].ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/videos?tagIds=100", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list videos failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if len(st.lastListReq.TagIDs) != 3 || st.lastListReq.TagIDs[0] != 100 || st.lastListReq.TagIDs[1] != 201 || st.lastListReq.TagIDs[2] != 305 {
+		t.Fatalf("expected expanded tagIds [100 201 305], got %v", st.lastListReq.TagIDs)
+	}
+	if !strings.Contains(rec.Body.String(), `"brandDealId":"deal-42"`) || !strings.Contains(rec.Body.String(), `"locked":true`) {
+		t.Fatalf("expected locked commercial disclosure overlay on list response, got %s", rec.Body.String())
+	}
+
+	// 6. POST /api/v1/videos canonicalizes synonym tagIds and stores author commercial disclosure + visibility fields.
+	rec = httptest.NewRecorder()
+	routes["POST /api/v1/videos"].ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/videos", strings.NewReader(`{
+		"title":"Sponsored Review",
+		"visibility":"sponsors_only",
+		"requiredTierId":"tier-silver",
+		"isTrialPreview":true,
+		"containsCommercialPromotion":true,
+		"disclosureLabel":"含品牌赞助",
+		"duration":90,
+		"tagIds":[201,202,55],
+		"parts":[{"title":"P1","link":"s1"}]
+	}`)))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if len(st.draft.TagIDs) != 2 || st.draft.TagIDs[0] != 100 || st.draft.TagIDs[1] != 55 {
+		t.Fatalf("expected canonicalized tagIds [100 55], got %v", st.draft.TagIDs)
+	}
+	if !strings.Contains(rec.Body.String(), `"containsCommercialPromotion":true`) || !strings.Contains(rec.Body.String(), `"disclosureLabel":"含品牌赞助"`) || !strings.Contains(rec.Body.String(), `"locked":false`) {
+		t.Fatalf("expected author commercial disclosure on create response, got %s", rec.Body.String())
+	}
+
+	// 7. PATCH /api/v1/videos/{videoUuid} canonicalizes tagIds and preserves locked disclosure overlay if bound to a deal.
+	disclosures.byKey["video:"+st.draft.VideoUUID] = WorkDisclosure{
+		ContainsCommercialPromotion: true,
+		DisclosureLabel:             "含商业推广",
+		BrandDealID:                 "deal-99",
+		BrandName:                   "StarTech",
+		Locked:                      true,
+	}
+	req = httptest.NewRequest(http.MethodPatch, "/api/v1/videos/"+st.draft.VideoUUID, strings.NewReader(`{"tagIds":[202,77],"containsCommercialPromotion":false,"disclosureLabel":null}`))
+	req.SetPathValue("videoUuid", st.draft.VideoUUID)
+	rec = httptest.NewRecorder()
+	routes["PATCH /api/v1/videos/{videoUuid}"].ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if len(st.draft.TagIDs) != 2 || st.draft.TagIDs[0] != 100 || st.draft.TagIDs[1] != 77 {
+		t.Fatalf("expected canonicalized patch tagIds [100 77], got %v", st.draft.TagIDs)
+	}
+	if !strings.Contains(rec.Body.String(), `"locked":true`) || !strings.Contains(rec.Body.String(), `"brandDealId":"deal-99"`) || !strings.Contains(rec.Body.String(), `"containsCommercialPromotion":true`) {
+		t.Fatalf("locked brand-deal disclosure must override author clear on patch response: %s", rec.Body.String())
 	}
 }

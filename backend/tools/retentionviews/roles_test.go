@@ -9,7 +9,6 @@ import (
 	"flag"
 	"os"
 	"os/exec"
-	"strings"
 	"testing"
 	"time"
 
@@ -58,8 +57,9 @@ func command(t *testing.T, uri, owner string, want int) result {
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, exe, args...)
-	cmd.Dir = t.TempDir()
-	cmd.Env = append(testcheckout.RuntimeEnv(), "RETENTION_CHILD=1", "DATABASE_NAME=governance", "DATABASE_URI="+uri, "MAINTENANCE_MODE=retention", "MAINTENANCE_REPORT="+owner, "GENERAL_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS=60000", "GENERAL_2FA_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS=86400000")
+	dir := t.TempDir()
+	cmd.Dir = dir
+	cmd.Env = append(testcheckout.RuntimeEnv(), "RETENTION_CHILD=1", "DATA_DIR="+dir, "DATABASE_NAME=governance", "DATABASE_URI="+uri, "MAINTENANCE_MODE=retention", "MAINTENANCE_REPORT="+owner, "GENERAL_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS=60000", "GENERAL_2FA_EMAIL_VERIFICATION_CODE_TIMEOUT_MILLISECONDS=86400000")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
@@ -133,32 +133,41 @@ func TestScopedReportAndReaderRotation(t *testing.T) {
 		checked(t, err, "seed restricted owner rows")
 	}
 	names := install(t, db)
-	createRole := func(name string, views []string) {
+	createRole := func(name string, collections []string) {
 		t.Helper()
 		grants := bson.A{}
-		for _, view := range views {
-			grants = append(grants, bson.M{"resource": bson.M{"db": "governance", "collection": view}, "actions": bson.A{"find"}})
+		for _, col := range collections {
+			grants = append(grants, bson.M{"resource": bson.M{"db": "governance", "collection": col}, "actions": bson.A{"find"}})
 		}
 		err := db.RunCommand(ctx, bson.D{{Key: "createRole", Value: name}, {Key: "privileges", Value: grants}, {Key: "roles", Value: bson.A{}}}).Err()
-		checked(t, err, "install view-only role")
+		checked(t, err, "install scoped read-only role")
+	}
+	verificationCols := []string{
+		"general-email-verification-codes",
+		"general-2fa-email-verification-codes",
+		"user-totp-authenticators",
+	}
+	allRetentionCols := []string{
+		"user-auths",
+		"general-email-verification-codes",
+		"general-2fa-email-verification-codes",
+		"user-totp-authenticators",
+		"removed-videos",
+		"removed-video-comments",
 	}
 	createRole("all-views", names)
-	verification := []string{}
-	for _, name := range names {
-		if strings.HasPrefix(name, "retention-verification-") {
-			verification = append(verification, name)
-		}
-	}
-	createRole("verification-views", verification)
+	createRole("all-retention", allRetentionCols)
+	createRole("verification-reader", verificationCols)
 	principal := func(user, role string) (string, *mongo.Database) {
 		t.Helper()
 		password := rand.Text()
-		checked(t, db.RunCommand(ctx, bson.D{{Key: "createUser", Value: user}, {Key: "pwd", Value: password}, {Key: "roles", Value: bson.A{role}}}).Err(), "create isolated view reader")
+		checked(t, db.RunCommand(ctx, bson.D{{Key: "createUser", Value: user}, {Key: "pwd", Value: password}, {Key: "roles", Value: bson.A{role}}}).Err(), "create isolated reader")
 		return rs.CredentialURI("governance", user, password), rs.Client(t, "governance", user, password).Database("governance")
 	}
-	before, limited := principal("previous-view-reader", "verification-views")
-	after, next := principal("replacement-view-reader", "verification-views")
-	full, allReader := principal("report-auditor", "all-views")
+	before, limited := principal("previous-retention-reader", "verification-reader")
+	after, next := principal("replacement-retention-reader", "verification-reader")
+	full, _ := principal("report-auditor", "all-retention")
+	_, viewReader := principal("view-auditor", "all-views")
 	first := command(t, before, "verification", 0)
 	second := command(t, after, "verification", 0)
 	if len(first.Retention) != len(second.Retention) {
@@ -190,7 +199,7 @@ func TestScopedReportAndReaderRotation(t *testing.T) {
 		t.Fatal("lost retained credentials or archive facts")
 	}
 	for _, view := range names {
-		cur, err := allReader.Collection(view).Find(ctx, bson.M{})
+		cur, err := viewReader.Collection(view).Find(ctx, bson.M{})
 		checked(t, err, "read sanitized view")
 		for cur.Next(ctx) {
 			if bytes.Contains(cur.Current, []byte(private)) || cur.Current.Lookup("_id").Type != 0 {
@@ -200,20 +209,20 @@ func TestScopedReportAndReaderRotation(t *testing.T) {
 		checked(t, cur.Err(), "read view cursor")
 		checked(t, cur.Close(ctx), "close view cursor")
 	}
-	for _, name := range []string{"user-auths", "general-email-verification-codes", "general-2fa-email-verification-codes", "user-totp-authenticators", "removed-videos", "removed-video-comments"} {
-		if allReader.Collection(name).FindOne(ctx, bson.M{}).Err() == nil {
-			t.Fatal("reader obtained original material")
+	for _, name := range allRetentionCols {
+		if viewReader.Collection(name).FindOne(ctx, bson.M{}).Err() == nil {
+			t.Fatal("view reader obtained original material")
 		}
 	}
 	if _, err := next.Collection("general-email-verification-codes").DeleteOne(ctx, bson.M{}); err == nil {
 		t.Fatal("reader cleared an owner record")
 	}
-	if _, err := next.Collection(verification[0]).UpdateOne(ctx, bson.M{}, bson.M{"$set": bson.M{"used": true}}); err == nil {
-		t.Fatal("view reader wrote data")
+	if _, err := next.Collection("general-email-verification-codes").UpdateOne(ctx, bson.M{}, bson.M{"$set": bson.M{"used": true}}); err == nil {
+		t.Fatal("reader wrote data")
 	}
 	command(t, before, "accounts", 1)
-	checked(t, db.RunCommand(ctx, bson.D{{Key: "revokeRolesFromUser", Value: "previous-view-reader"}, {Key: "roles", Value: bson.A{"verification-views"}}}).Err(), "revoke old identity")
-	if limited.Collection(verification[0]).FindOne(ctx, bson.M{}).Err() == nil {
+	checked(t, db.RunCommand(ctx, bson.D{{Key: "revokeRolesFromUser", Value: "previous-retention-reader"}, {Key: "roles", Value: bson.A{"verification-reader"}}}).Err(), "revoke old identity")
+	if limited.Collection(verificationCols[0]).FindOne(ctx, bson.M{}).Err() == nil {
 		t.Fatal("old session retained access after revocation")
 	}
 	command(t, before, "verification", 1)

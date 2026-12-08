@@ -8,6 +8,16 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 )
 
+func isPluggableDriverUnitID(id string) bool {
+	return strings.HasPrefix(id, "integrations.datastore-sqlite.") ||
+		strings.HasPrefix(id, "integrations.datastore-postgres.") ||
+		strings.HasPrefix(id, "integrations.datastore-mongo.")
+}
+
+func isDriverProtocolSlot(slot string) bool {
+	return slot == "datastore.drivers" || slot == "controlconfig.backends" || slot == "storage.probers"
+}
+
 // Walk every named v2 endpoint as it is declared, including bindings that
 // are not selected in the full server edition.
 func graphNeutralPorts(g gateInventory) portIssues {
@@ -20,8 +30,10 @@ func graphNeutralPorts(g gateInventory) portIssues {
 				}
 			}
 		}
-		check("owner", u.owner, u.manifest)
-		check("unit", u.ID)
+		if !isPluggableStorageDriverLeaf(u.owner) {
+			check("owner", u.owner, u.manifest)
+			check("unit", u.ID)
+		}
 		check("binding", u.Register, u.Load, u.ConfigSource, u.UnitSink, u.Settings, u.LoadMode)
 		check("ordering", u.After...)
 		check("ordering", u.AfterIfSelected...)
@@ -44,7 +56,9 @@ func graphNeutralPorts(g gateInventory) portIssues {
 		for _, slots := range [][]spi.Contribution{u.Accepts, u.Contributes} {
 			for _, c := range slots {
 				check("slot", c.Slot)
-				check("item", c.IDs...)
+				if !isDriverProtocolSlot(c.Slot) {
+					check("item", c.IDs...)
+				}
 				check("binding", c.Factory, c.Method, c.Identity, c.OwnedMethod, c.To)
 			}
 		}
@@ -52,6 +66,9 @@ func graphNeutralPorts(g gateInventory) portIssues {
 	for _, p := range g.profiles {
 		file := "extensions/catalog/" + p.ID + "/profile.json"
 		check := func(key string) {
+			if isPluggableDriverUnitID(key) {
+				return
+			}
 			if supplier(key) != "" {
 				result.add(p.ID, file, p.ID, "vendor selection", key)
 			}

@@ -7,24 +7,24 @@ import (
 )
 
 type notificationDoc struct {
-	NotificationID     string   `bson:"notificationId"`
-	RecipientAccountID string   `bson:"recipientAccountId"`
-	Category           string   `bson:"category"`
-	EventType          string   `bson:"eventType"`
-	ActorAccountID     string   `bson:"actorAccountId,omitempty"`
-	ActorUID           int64    `bson:"actorUid,omitempty"`
-	RecentActorIDs     []string `bson:"recentActorIds,omitempty"`
-	ActorCount         int64    `bson:"actorCount"`
-	TargetKind         string   `bson:"targetKind,omitempty"`
-	TargetID           string   `bson:"targetId,omitempty"`
-	Title              string   `bson:"title"`
-	Summary            string   `bson:"summary,omitempty"`
-	LinkPath           string   `bson:"linkPath,omitempty"`
-	Priority           string   `bson:"priority"`
-	ReadAt             int64    `bson:"readAt"`
-	FoldWindowEnd      int64    `bson:"foldWindowEnd,omitempty"`
-	CreatedAt          int64    `bson:"createdAt"`
-	UpdatedAt          int64    `bson:"updatedAt"`
+	NotificationID     string   `store:"notificationId"`
+	RecipientAccountID string   `store:"recipientAccountId"`
+	Category           string   `store:"category"`
+	EventType          string   `store:"eventType"`
+	ActorAccountID     string   `store:"actorAccountId,omitempty"`
+	ActorUID           int64    `store:"actorUid,omitempty"`
+	RecentActorIDs     []string `store:"recentActorIds,omitempty"`
+	ActorCount         int64    `store:"actorCount"`
+	TargetKind         string   `store:"targetKind,omitempty"`
+	TargetID           string   `store:"targetId,omitempty"`
+	Title              string   `store:"title"`
+	Summary            string   `store:"summary,omitempty"`
+	LinkPath           string   `store:"linkPath,omitempty"`
+	Priority           string   `store:"priority"`
+	ReadAt             int64    `store:"readAt"`
+	FoldWindowEnd      int64    `store:"foldWindowEnd,omitempty"`
+	CreatedAt          int64    `store:"createdAt"`
+	UpdatedAt          int64    `store:"updatedAt"`
 }
 
 func (d notificationDoc) toAPI() api.Notification {
@@ -55,10 +55,10 @@ func (d notificationDoc) toAPI() api.Notification {
 }
 
 type counterDoc struct {
-	AccountID  string           `bson:"accountId"`
-	Total      int64            `bson:"total"`
-	ByCategory map[string]int64 `bson:"byCategory"`
-	UpdatedAt  int64            `bson:"updatedAt"`
+	AccountID  string           `store:"accountId"`
+	Total      int64            `store:"total"`
+	ByCategory map[string]int64 `store:"byCategory"`
+	UpdatedAt  int64            `store:"updatedAt"`
 }
 
 func (d counterDoc) toAPI() api.UnreadCounts {
@@ -75,22 +75,22 @@ func (d counterDoc) toAPI() api.UnreadCounts {
 }
 
 type channelPrefsDoc struct {
-	InApp       bool `bson:"inApp"`
-	Realtime    bool `bson:"realtime"`
-	WebPush     bool `bson:"webPush"`
-	MobilePush  bool `bson:"mobilePush"`
-	EmailDigest bool `bson:"emailDigest"`
+	InApp       bool `store:"inApp"`
+	Realtime    bool `store:"realtime"`
+	WebPush     bool `store:"webPush"`
+	MobilePush  bool `store:"mobilePush"`
+	EmailDigest bool `store:"emailDigest"`
 }
 
 type settingsDoc struct {
-	AccountID       string                     `bson:"accountId"`
-	Matrix          map[string]channelPrefsDoc `bson:"matrix"`
-	DigestFrequency string                     `bson:"digestFrequency"`
-	DigestLocalHour int                        `bson:"digestLocalHour"`
-	DNDEnabled      bool                       `bson:"dndEnabled"`
-	DNDStartHour    int                        `bson:"dndStartHour"`
-	DNDEndHour      int                        `bson:"dndEndHour"`
-	UpdatedAt       int64                      `bson:"updatedAt"`
+	AccountID       string                     `store:"accountId"`
+	Matrix          map[string]channelPrefsDoc `store:"matrix"`
+	DigestFrequency string                     `store:"digestFrequency"`
+	DigestLocalHour int                        `store:"digestLocalHour"`
+	DNDEnabled      bool                       `store:"dndEnabled"`
+	DNDStartHour    int                        `store:"dndStartHour"`
+	DNDEndHour      int                        `store:"dndEndHour"`
+	UpdatedAt       int64                      `store:"updatedAt"`
 }
 
 func settingsDocFromAPI(s api.NotificationSettings) settingsDoc {
@@ -142,14 +142,14 @@ func (d settingsDoc) toAPI() api.NotificationSettings {
 }
 
 type webPushSubDoc struct {
-	SubscriptionID string `bson:"subscriptionId"`
-	AccountID      string `bson:"accountId"`
-	Endpoint       string `bson:"endpoint"`
-	P256dh         string `bson:"p256dh"`
-	Auth           string `bson:"auth"`
-	UserAgent      string `bson:"userAgent,omitempty"`
-	CreatedAt      int64  `bson:"createdAt"`
-	UpdatedAt      int64  `bson:"updatedAt"`
+	SubscriptionID string `store:"subscriptionId"`
+	AccountID      string `store:"accountId"`
+	Endpoint       string `store:"endpoint"`
+	P256dh         string `store:"p256dh"`
+	Auth           string `store:"auth"`
+	UserAgent      string `store:"userAgent,omitempty"`
+	CreatedAt      int64  `store:"createdAt"`
+	UpdatedAt      int64  `store:"updatedAt"`
 }
 
 func (d webPushSubDoc) toAPI() api.WebPushSubscription {
@@ -166,13 +166,13 @@ func (d webPushSubDoc) toAPI() api.WebPushSubscription {
 }
 
 type devicePushTokenDoc struct {
-	DeviceID   string `bson:"deviceId"`
-	AccountID  string `bson:"accountId"`
-	Platform   string `bson:"platform"`
-	Token      string `bson:"token"`
-	DeviceName string `bson:"deviceName,omitempty"`
-	CreatedAt  int64  `bson:"createdAt"`
-	UpdatedAt  int64  `bson:"updatedAt"`
+	DeviceID   string `store:"deviceId"`
+	AccountID  string `store:"accountId"`
+	Platform   string `store:"platform"`
+	Token      string `store:"token"`
+	DeviceName string `store:"deviceName,omitempty"`
+	CreatedAt  int64  `store:"createdAt"`
+	UpdatedAt  int64  `store:"updatedAt"`
 }
 
 func (d devicePushTokenDoc) toAPI() api.DevicePushToken {
@@ -188,11 +188,11 @@ func (d devicePushTokenDoc) toAPI() api.DevicePushToken {
 }
 
 type digestStateDoc struct {
-	AccountID           string `bson:"accountId"`
-	LastDigestAt        int64  `bson:"lastDigestAt"`
-	LastDigestLocalDate string `bson:"lastDigestLocalDate"`
-	LastDigestCount     int    `bson:"lastDigestCount"`
-	UpdatedAt           int64  `bson:"updatedAt"`
+	AccountID           string `store:"accountId"`
+	LastDigestAt        int64  `store:"lastDigestAt"`
+	LastDigestLocalDate string `store:"lastDigestLocalDate"`
+	LastDigestCount     int    `store:"lastDigestCount"`
+	UpdatedAt           int64  `store:"updatedAt"`
 }
 
 func (d digestStateDoc) toAPI() api.DigestState {

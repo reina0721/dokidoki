@@ -5,31 +5,14 @@ import (
 	"encoding/json"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/internal/visibility"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
-
-type mongoTx struct{ client *mongo.Client }
-
-func (t mongoTx) Within(ctx context.Context, fn func(context.Context) error) error {
-	sess, err := t.client.StartSession()
-	if err != nil {
-		return err
-	}
-	defer sess.EndSession(ctx)
-	_, err = sess.WithTransaction(ctx, func(txCtx context.Context) (any, error) {
-		return nil, fn(txCtx)
-	})
-	return err
-}
 
 type captureRefs struct {
 	attached []string
@@ -88,17 +71,13 @@ func (s stubFeedGroups) IsMemberOfAny(_ context.Context, owner string, groups []
 	return false, nil
 }
 
-func TestMomentStoreMongoDBTransactionsAndSlots(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
-	if err := EnsureIndexes(ctx, db); err != nil {
-		t.Fatalf("EnsureIndexes failed: %v", err)
-	}
+func TestMomentStoreTransactionsAndSlots(t *testing.T) {
+	ctx := t.Context()
+	ds := datastoretest.NewStore(t, "domains.moments", Schema())
 
-	conn := docconn.New(func() *mongo.Database { return db })
 	refs := &captureRefs{}
 	st := &MomentStore{
-		DB:         conn,
-		Tx:         mongoTx{client: db.Client()},
+		Store:      ds,
 		References: refs,
 		AssetMeta: stubAssetMeta{
 			"img-1": {AssetKey: "img-1", Width: 1920, Height: 1080, BlurHash: "HASH1920"},
@@ -228,7 +207,7 @@ func TestMomentStoreMongoDBTransactionsAndSlots(t *testing.T) {
 	if gotRoot.RepostCount != 1 || gotRep1.RepostCount != 0 {
 		t.Fatalf("expected post-delete root.RepostCount=1 and repost1.RepostCount=0, got root=%d rep1=%d", gotRoot.RepostCount, gotRep1.RepostCount)
 	}
-	removedCount, err := db.Collection(colRemovedMoments).CountDocuments(ctx, bson.M{"momentId": repost2.MomentID})
+	removedCount, err := ds.Collection(colRemovedMoments).Count(ctx, datastore.Eq("momentId", repost2.MomentID))
 	if err != nil || removedCount != 1 {
 		t.Fatalf("expected archived doc in removed-moments, count=%d err=%v", removedCount, err)
 	}
@@ -303,7 +282,7 @@ func TestMomentStoreMongoDBTransactionsAndSlots(t *testing.T) {
 		t.Fatal(err)
 	}
 	var slots []string
-	reader := AssetReader{Database: conn}
+	reader := AssetReader{Store: ds}
 	if err := reader.AssetUses(ctx, 10, func(pg media.Page) error {
 		for _, u := range pg.Uses {
 			slots = append(slots, u.Entity+"|"+u.Slot)
@@ -346,5 +325,46 @@ func TestMomentStoreMongoDBTransactionsAndSlots(t *testing.T) {
 	}
 	if _, found, _ := st.GetByID(ctx, root.MomentID); !found {
 		t.Fatalf("expected public published moment %s preserved after anonymization", root.MomentID)
+	}
+
+	// 8. TagIDs persistence, ListPublic ExcludedTagIDs, and tags.content-sources@1 store queries.
+	taggedPub, err := st.Create(ctx, api.CreateInput{
+		AuthorAccountID:             "author-2",
+		AuthorUID:                   200,
+		Kind:                        api.KindShort,
+		Body:                        "Tagged public moment",
+		TagIDs:                      []int64{501, 502},
+		Visibility:                  api.VisibilityPublic,
+		ContainsCommercialPromotion: true,
+		DisclosureLabel:             "Sponsored",
+		Status:                      api.StatusPublished,
+		Now:                         1700000011000,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(taggedPub.TagIDs, []int64{501, 502}) || !taggedPub.ContainsCommercialPromotion || taggedPub.DisclosureLabel != "Sponsored" {
+		t.Fatalf("unexpected persisted Phase 4 fields: %+v", taggedPub)
+	}
+	pubFiltered, _, err := st.ListPublic(ctx, api.PublicListQuery{ExcludedTagIDs: []int64{502}, Limit: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range pubFiltered {
+		if m.MomentID == taggedPub.MomentID {
+			t.Fatalf("expected ExcludedTagIDs to filter out %s", taggedPub.MomentID)
+		}
+	}
+	byTags, hasMore, err := st.ListMomentsByTagIDs(ctx, content.TagContentQuery{TagIDs: []int64{501}, Limit: 10})
+	if err != nil || hasMore || len(byTags) != 1 || byTags[0].MomentID != taggedPub.MomentID {
+		t.Fatalf("ListMomentsByTagIDs failed: %+v hasMore=%v err=%v", byTags, hasMore, err)
+	}
+	byTagsBlocked, _, err := st.ListMomentsByTagIDs(ctx, content.TagContentQuery{TagIDs: []int64{501}, BlockedTagIDs: []int64{502}, Limit: 10})
+	if err != nil || len(byTagsBlocked) != 0 {
+		t.Fatalf("expected BlockedTagIDs to exclude tagged moment: %+v err=%v", byTagsBlocked, err)
+	}
+	tagCnt, err := st.CountMomentsByTagIDs(ctx, []int64{501})
+	if err != nil || tagCnt != 1 {
+		t.Fatalf("expected CountMomentsByTagIDs=1, got %d err=%v", tagCnt, err)
 	}
 }

@@ -9,39 +9,22 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/growth/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/growth/internal/ledger"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
-type mongoTx struct{ client *mongo.Client }
-
-func (t mongoTx) Within(ctx context.Context, fn func(context.Context) error) error {
-	sess, err := t.client.StartSession()
-	if err != nil {
-		return err
-	}
-	defer sess.EndSession(ctx)
-	_, err = sess.WithTransaction(ctx, func(txCtx context.Context) (any, error) {
-		return nil, fn(txCtx)
-	})
-	return err
-}
-
-func newTestStore(t *testing.T, deps Dependencies) (context.Context, *mongo.Database, *GrowthStore) {
+func newTestStore(t *testing.T, deps Dependencies) (context.Context, datastore.Store, *GrowthStore) {
 	t.Helper()
-	ctx, db := mongotest.MongoDatabase(t, 45*time.Second)
-	if err := EnsureIndexes(ctx, db); err != nil {
-		t.Fatalf("EnsureIndexes failed: %v", err)
-	}
-	conn := docconn.New(func() *mongo.Database { return db })
-	st, err := New(conn, mongoTx{client: db.Client()}, deps)
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	t.Cleanup(cancel)
+	ds := datastoretest.NewStore(t, "domains.growth", Schema())
+	st, err := New(ds, deps)
 	if err != nil {
 		t.Fatalf("New GrowthStore failed: %v", err)
 	}
-	return ctx, db, st
+	return ctx, ds, st
 }
 
 func TestMongoStoreDoubleEntryCoinConcurrentOverdraftAndIdempotency(t *testing.T) {

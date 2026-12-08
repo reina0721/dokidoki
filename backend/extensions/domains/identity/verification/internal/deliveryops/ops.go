@@ -33,6 +33,9 @@ type Settings struct {
 
 func Load(ctx context.Context, s config.Section) (Settings, error) {
 	cfg := Settings{Action: "list"}
+	if s == nil {
+		return cfg, ctx.Err()
+	}
 	if value, ok := s.Lookup(actionKey); ok {
 		if value != "list" && value != "acknowledge" {
 			return cfg, &config.FieldError{Field: actionKey}

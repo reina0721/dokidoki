@@ -9,6 +9,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/translation/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/translation/internal/store"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
 type fakeClock struct{ now time.Time }
@@ -113,9 +114,71 @@ func TestZeroQuotaRejectedWithoutDatabase(t *testing.T) {
 	}
 }
 
-func TestPreparationMetadata(t *testing.T) {
-	prep := store.Preparation()
-	if prep.ID != "translation" || prep.Ensure == nil {
-		t.Fatalf("unexpected preparation: %+v", prep)
+func TestSchemaMetadata(t *testing.T) {
+	schema := store.Schema()
+	if schema.ID != "translation" || len(schema.Collections) != 2 {
+		t.Fatalf("unexpected schema: %+v", schema)
+	}
+}
+
+func TestDatastoreCacheQuotaStatsAndPurge(t *testing.T) {
+	ds := datastoretest.NewStore(t, "domains.translation", store.Schema())
+	now := time.Now().UTC().Truncate(time.Second)
+	st := store.New(ds, nil, fakeClock{now: now})
+	ctx := t.Context()
+
+	key := api.CacheKey{TextHash: "hash1", SourceLang: "en", TargetLang: "ja"}
+	if err := st.PutCached(ctx, api.CacheEntry{
+		TextHash:           key.TextHash,
+		SourceLang:         key.SourceLang,
+		TargetLang:         key.TargetLang,
+		TranslatedText:     "世界",
+		DetectedSourceLang: "en",
+		Provider:           "sandbox",
+		CreatedAt:          now,
+		ExpiresAt:          now.Add(2 * time.Hour),
+	}); err != nil {
+		t.Fatalf("PutCached: %v", err)
+	}
+
+	got, ok, err := st.GetCached(ctx, key, now.Add(time.Minute))
+	if err != nil || !ok || got.TranslatedText != "世界" || got.Hits != 1 {
+		t.Fatalf("GetCached: entry=%+v ok=%v err=%v", got, ok, err)
+	}
+
+	stats, err := st.Stats(ctx, now.Add(time.Minute))
+	if err != nil {
+		t.Fatalf("Stats: %v", err)
+	}
+	if stats.TotalEntries != 1 || stats.ActiveEntries != 1 || stats.ExpiredEntries != 0 || stats.TotalHits != 1 {
+		t.Fatalf("unexpected stats: %+v", stats)
+	}
+
+	for i := 1; i <= 2; i++ {
+		q, err := st.ConsumeDailyQuota(ctx, api.QuotaCheck{
+			ActorKey:  "acc-1",
+			DayKey:    "2026-12-08",
+			Limit:     2,
+			Now:       now,
+			ExpiresAt: now.Add(24 * time.Hour),
+		})
+		if err != nil || !q.Allowed || q.Used != i {
+			t.Fatalf("ConsumeDailyQuota #%d: out=%+v err=%v", i, q, err)
+		}
+	}
+	q3, err := st.ConsumeDailyQuota(ctx, api.QuotaCheck{
+		ActorKey:  "acc-1",
+		DayKey:    "2026-12-08",
+		Limit:     2,
+		Now:       now,
+		ExpiresAt: now.Add(24 * time.Hour),
+	})
+	if err != nil || q3.Allowed || q3.Used != 2 || q3.Remaining != 0 {
+		t.Fatalf("ConsumeDailyQuota #3 expected denied: out=%+v err=%v", q3, err)
+	}
+
+	purged, err := st.Purge(ctx, api.PurgeScopeAll, now)
+	if err != nil || purged.DeletedCount != 1 {
+		t.Fatalf("Purge: out=%+v err=%v", purged, err)
 	}
 }

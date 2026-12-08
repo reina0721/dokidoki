@@ -1,75 +1,134 @@
 package store
 
-import (
-	"context"
+import "github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-)
-
-type Indexes interface {
-	EnsureIndexes(context.Context, *mongo.Collection, bool, ...[]string) error
-}
-
-func EnsureLookup(indexes Indexes) func(context.Context, *mongo.Database) error {
-	return func(ctx context.Context, db *mongo.Database) error {
-		if err := indexes.EnsureIndexes(ctx, db.Collection("video-watch-records"), true, []string{"accountId", "videoId", "watchDay"}); err != nil {
-			return err
-		}
-		if err := indexes.EnsureIndexes(ctx, db.Collection("browsing-histories"), true, []string{"accountId", "targetType", "targetId"}); err != nil {
-			return err
-		}
-		if read, ok := indexes.(interface {
-			EnsureReadIndex(context.Context, *mongo.Collection, ...string) error
-		}); ok {
-			if err := read.EnsureReadIndex(ctx, db.Collection("browsing-histories"), "accountId", "targetType", "updatedAt"); err != nil {
-				return err
-			}
-			if err := read.EnsureReadIndex(ctx, db.Collection("browsing-histories"), "accountId", "updatedAt", "targetId"); err != nil {
-				return err
-			}
-		}
-		if db == nil {
-			return nil
-		}
-		if _, err := db.Collection(collectionPlaybackProgress).Indexes().CreateMany(ctx, []mongo.IndexModel{
-			{
-				Keys:    bson.D{{Key: "accountId", Value: 1}, {Key: "videoUuid", Value: 1}},
-				Options: options.Index().SetUnique(true),
+func historyCollections() []datastore.CollectionSpec {
+	return []datastore.CollectionSpec{
+		{
+			Name:       "video-watch-records",
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{
+					Name: "history_watch_day_unique",
+					Keys: []datastore.IndexKey{
+						datastore.AscKey("accountId"),
+						datastore.AscKey("videoId"),
+						datastore.AscKey("watchDay"),
+					},
+					Unique: true,
+				},
 			},
-			{
-				Keys: bson.D{{Key: "accountId", Value: 1}, {Key: "updatedAt", Value: -1}},
+		},
+		{
+			Name:       "browsing-histories",
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{
+					Name: "history_entry_unique",
+					Keys: []datastore.IndexKey{
+						datastore.AscKey("accountId"),
+						datastore.AscKey("targetType"),
+						datastore.AscKey("targetId"),
+					},
+					Unique: true,
+				},
+				{
+					Name: "history_account_type_updated_desc",
+					Keys: []datastore.IndexKey{
+						datastore.AscKey("accountId"),
+						datastore.AscKey("targetType"),
+						datastore.DescKey("updatedAt"),
+					},
+				},
+				{
+					Name: "history_account_updated_target",
+					Keys: []datastore.IndexKey{
+						datastore.AscKey("accountId"),
+						datastore.DescKey("updatedAt"),
+						datastore.AscKey("targetId"),
+					},
+				},
 			},
-		}); err != nil {
-			return err
-		}
-		if _, err := db.Collection(collectionWatchLater).Indexes().CreateMany(ctx, []mongo.IndexModel{
-			{
-				Keys:    bson.D{{Key: "accountId", Value: 1}, {Key: "targetType", Value: 1}, {Key: "targetId", Value: 1}},
-				Options: options.Index().SetUnique(true),
+		},
+		{
+			Name:       collectionPlaybackProgress,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{
+					Name: "playback_progress_account_video_unique",
+					Keys: []datastore.IndexKey{
+						datastore.AscKey("accountId"),
+						datastore.AscKey("videoUuid"),
+					},
+					Unique: true,
+				},
+				{
+					Name: "playback_progress_account_updated_desc",
+					Keys: []datastore.IndexKey{
+						datastore.AscKey("accountId"),
+						datastore.DescKey("updatedAt"),
+					},
+				},
 			},
-			{
-				Keys: bson.D{{Key: "accountId", Value: 1}, {Key: "position", Value: 1}},
+		},
+		{
+			Name:       collectionWatchLater,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{
+					Name: "watch_later_account_target_unique",
+					Keys: []datastore.IndexKey{
+						datastore.AscKey("accountId"),
+						datastore.AscKey("targetType"),
+						datastore.AscKey("targetId"),
+					},
+					Unique: true,
+				},
+				{
+					Name: "watch_later_account_position_asc",
+					Keys: []datastore.IndexKey{
+						datastore.AscKey("accountId"),
+						datastore.AscKey("position"),
+					},
+				},
+				{
+					Name: "watch_later_account_added_desc",
+					Keys: []datastore.IndexKey{
+						datastore.AscKey("accountId"),
+						datastore.DescKey("addedAt"),
+					},
+				},
 			},
-			{
-				Keys: bson.D{{Key: "accountId", Value: 1}, {Key: "addedAt", Value: -1}},
+		},
+		{
+			Name:       collectionConsumptionProgress,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{
+					Name: "consumption_progress_account_target_unique",
+					Keys: []datastore.IndexKey{
+						datastore.AscKey("accountId"),
+						datastore.AscKey("targetType"),
+						datastore.AscKey("targetId"),
+					},
+					Unique: true,
+				},
+				{
+					Name: "consumption_progress_account_updated_desc",
+					Keys: []datastore.IndexKey{
+						datastore.AscKey("accountId"),
+						datastore.DescKey("updatedAt"),
+					},
+				},
+				{
+					Name: "consumption_progress_account_type_updated_desc",
+					Keys: []datastore.IndexKey{
+						datastore.AscKey("accountId"),
+						datastore.AscKey("targetType"),
+						datastore.DescKey("updatedAt"),
+					},
+				},
 			},
-		}); err != nil {
-			return err
-		}
-		_, err := db.Collection(collectionConsumptionProgress).Indexes().CreateMany(ctx, []mongo.IndexModel{
-			{
-				Keys:    bson.D{{Key: "accountId", Value: 1}, {Key: "targetType", Value: 1}, {Key: "targetId", Value: 1}},
-				Options: options.Index().SetUnique(true),
-			},
-			{
-				Keys: bson.D{{Key: "accountId", Value: 1}, {Key: "updatedAt", Value: -1}},
-			},
-			{
-				Keys: bson.D{{Key: "accountId", Value: 1}, {Key: "targetType", Value: 1}, {Key: "updatedAt", Value: -1}},
-			},
-		})
-		return err
+		},
 	}
 }

@@ -11,6 +11,7 @@
   "videos.password_required": "このパスワード保護された動画を視聴するには有効なアクセストークンが必要です。",
   "videos.invalid_password": "動画のパスワードが正しくありません。",
   "videos.followers_only": "この動画は投稿者のフォロワーのみ視聴できます。",
+  "videos.entitlement_required": "この動画を視聴するには有効なスポンサー支援、VIP会員、または購入が必要です。",
   "videos.private_video": "この動画は非公開のため視聴できません。",
   "videos.blocked": "ブロック関係にあるユーザーはコラボレーターとして招待できません。",
   "videos.collaborator_limit": "この動画のコラボレーター人数が上限に達しています。",

@@ -8,13 +8,11 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/extlink"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
 type fixedClock struct{ t time.Time }
@@ -63,10 +61,6 @@ func (f *fakeRefs) Attach(_ context.Context, owner, purpose, entity, slot, name 
 	f.calls = append(f.calls, fakeAttachRecord{owner, purpose, entity, slot, name})
 	return nil
 }
-
-type passthroughTx struct{}
-
-func (passthroughTx) Within(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
 
 type fakeWorkLookup struct {
 	works map[string]content.WorkSummary
@@ -140,13 +134,10 @@ func (f fakeDNS) LookupTXT(_ context.Context, name string) ([]string, error) {
 }
 
 func TestProfilesWave2StoreEndToEnd(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
-	conn := mongoadapters.ForDatabase(db).Connection()
-	if err := Ensure(docconn.Adapters{})(ctx, db); err != nil {
-		t.Fatalf("Ensure: %v", err)
-	}
+	ctx := t.Context()
+	ds := datastoretest.NewStore(t, "domains.profiles", Schema())
 
-	clk := &fixedClock{t: time.UnixMilli(1700000000000).UTC()}
+	clk := &fixedClock{t: time.Now().UTC().Truncate(time.Second)}
 	refs := &fakeRefs{}
 	bf := &fakeBatchFollow{}
 	inv := &fakeInvalidator{}
@@ -168,10 +159,9 @@ func TestProfilesWave2StoreEndToEnd(t *testing.T) {
 	}
 
 	p := &Profiles{
-		Database:    conn,
+		Store:       ds,
 		Clock:       clk,
 		References:  refs,
-		Tx:          passthroughTx{},
 		Accounts:    accts,
 		Blocking:    fakeBlock{"acct-3->acct-1": true},
 		Cards:       inv,
@@ -207,14 +197,15 @@ func TestProfilesWave2StoreEndToEnd(t *testing.T) {
 	}
 
 	// Insert a legacy doc lacking usernameLowerCase to verify fallback resolution.
-	if _, err := db.Collection("user-infos").InsertOne(ctx, bson.M{
+	if err := ds.Collection("user-infos").InsertOne(ctx, map[string]any{
+		"_id":      datastore.NewID(),
 		"UUID":     "acct-2",
 		"uid":      int64(102),
 		"username": "LegacyBob",
 	}); err != nil {
 		t.Fatal(err)
 	}
-	names := Names{Database: conn}
+	names := Names{Store: ds}
 	if avail, err := names.NameAvailable(ctx, "ALICE", ""); err != nil || avail {
 		t.Fatalf("NameAvailable(ALICE): avail=%v err=%v", avail, err)
 	}
@@ -232,7 +223,7 @@ func TestProfilesWave2StoreEndToEnd(t *testing.T) {
 
 	// AssetReader emits BOTH avatar and banner uses.
 	var uses []media.Use
-	if err := (AssetReader{Database: conn}).AssetUses(ctx, 10, func(page media.Page) error {
+	if err := (AssetReader{Store: ds}).AssetUses(ctx, 10, func(page media.Page) error {
 		uses = append(uses, page.Uses...)
 		return nil
 	}); err != nil {
@@ -291,7 +282,7 @@ func TestProfilesWave2StoreEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	var doc profileDoc
-	if err := db.Collection("user-infos").FindOne(ctx, bson.M{"UUID": "acct-1"}).Decode(&doc); err != nil {
+	if err := ds.Collection("user-infos").FindOne(ctx, datastore.Eq("UUID", "acct-1"), datastore.FindOneOptions{}, &doc); err != nil {
 		t.Fatal(err)
 	}
 	if doc.LastActiveIPRegion == nil || doc.LastActiveIPRegion.UpdatedAt != t1 {
@@ -302,7 +293,7 @@ func TestProfilesWave2StoreEndToEnd(t *testing.T) {
 	if err := p.TouchActiveRegion(ctx, "acct-1", "JP", "Osaka", t2); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Collection("user-infos").FindOne(ctx, bson.M{"UUID": "acct-1"}).Decode(&doc); err != nil {
+	if err := ds.Collection("user-infos").FindOne(ctx, datastore.Eq("UUID", "acct-1"), datastore.FindOneOptions{}, &doc); err != nil {
 		t.Fatal(err)
 	}
 	if doc.LastActiveIPRegion.RegionName != "Osaka" || doc.LastActiveIPRegion.UpdatedAt != t2 {
@@ -317,7 +308,7 @@ func TestProfilesWave2StoreEndToEnd(t *testing.T) {
 	if _, err := p.SetMood(ctx, "acct-1", 101, api.Mood{Text: "Drawing", Emoji: "✨", ExpiresAt: moodExpiry}, clk.Now().UnixMilli()); err != nil {
 		t.Fatal(err)
 	}
-	sf := &SenderFacts{Database: conn, Clock: clk}
+	sf := &SenderFacts{Store: ds, Clock: clk}
 	if ttl := sf.cardTTL(&moodDoc{Text: "Drawing", ExpiresAt: moodExpiry}); ttl != 20*time.Second {
 		t.Fatalf("expected cardTTL clamped to 20s, got %v", ttl)
 	}
@@ -341,7 +332,7 @@ func TestProfilesWave2StoreEndToEnd(t *testing.T) {
 		afterPartial.Privacy.AllowDirectMessage != "mutual" || !afterPartial.Privacy.DisallowSearchIndexing || !afterPartial.Privacy.DisallowAICrawling {
 		t.Fatalf("partial privacy update clobbered fields: %+v", afterPartial.Privacy)
 	}
-	ip, err := (RelationshipPrivacy{Database: conn}).InteractionPrivacy(ctx, "acct-1")
+	ip, err := (RelationshipPrivacy{Store: ds}).InteractionPrivacy(ctx, "acct-1")
 	if err != nil || ip.TimelineRange != "6m" || ip.AllowDirectMessage != "mutual" || !ip.DisallowSearchIndexing || !ip.DisallowAICrawling {
 		t.Fatalf("InteractionPrivacy: %+v err=%v", ip, err)
 	}
@@ -413,7 +404,7 @@ func TestProfilesWave2StoreEndToEnd(t *testing.T) {
 	}
 
 	// 10. Data export & Account anonymization cleanup
-	exported, err := ExportAccountData(ctx, conn, "acct-1")
+	exported, err := ExportAccountData(ctx, ds, "acct-1")
 	if err != nil {
 		t.Fatalf("ExportAccountData: %v", err)
 	}
@@ -421,17 +412,20 @@ func TestProfilesWave2StoreEndToEnd(t *testing.T) {
 	if err := json.Unmarshal(exported, &expMap); err != nil || expMap["profile"] == nil || expMap["settings"] == nil {
 		t.Fatalf("invalid exported JSON: %s err=%v", exported, err)
 	}
-	if err := AnonymizeAccount(ctx, conn, inv, clk, "acct-1"); err != nil {
+	if err := AnonymizeAccount(ctx, ds, inv, clk, "acct-1"); err != nil {
 		t.Fatalf("AnonymizeAccount: %v", err)
 	}
 	var wiped profileDoc
-	if err := db.Collection("user-infos").FindOne(ctx, bson.M{"UUID": "acct-1"}).Decode(&wiped); err != nil {
+	if err := ds.Collection("user-infos").FindOne(ctx, datastore.Eq("UUID", "acct-1"), datastore.FindOneOptions{}, &wiped); err != nil {
 		t.Fatal(err)
 	}
 	if wiped.Avatar != "" || wiped.BannerImage != "" || len(wiped.ExternalLinks) != 0 || wiped.LastActiveIPRegion != nil || wiped.OnlineStatus != nil || wiped.Mood != nil || wiped.Username == "Alice" {
 		t.Fatalf("AnonymizeAccount left residual data: %+v", wiped)
 	}
-	vCount, err := db.Collection("space-visitors").CountDocuments(ctx, bson.M{"$or": bson.A{bson.M{"spaceAccountId": "acct-1"}, bson.M{"visitorAccountId": "acct-1"}}})
+	vCount, err := ds.Collection("space-visitors").Count(ctx, datastore.Or(
+		datastore.Eq("spaceAccountId", "acct-1"),
+		datastore.Eq("visitorAccountId", "acct-1"),
+	))
 	if err != nil || vCount != 0 {
 		t.Fatalf("AnonymizeAccount left %d visitor records: %v", vCount, err)
 	}

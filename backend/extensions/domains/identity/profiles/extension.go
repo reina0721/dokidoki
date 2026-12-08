@@ -26,7 +26,10 @@ type RouteSettings struct {
 }
 
 func LoadRouteSettings(_ context.Context, section config.Section) (RouteSettings, error) {
-	rootURL, _ := section.Lookup("SERVER_ROOT_URL")
+	var rootURL string
+	if section != nil {
+		rootURL, _ = section.Lookup("SERVER_ROOT_URL")
+	}
 	return RouteSettings{ServerRootURL: strings.TrimSpace(rootURL)}, nil
 }
 

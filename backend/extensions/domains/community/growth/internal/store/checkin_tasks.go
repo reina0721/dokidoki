@@ -6,36 +6,25 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/growth/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/growth/internal/ledger"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-func (s *GrowthStore) loadAllCheckinDays(ctx context.Context, col *mongo.Collection, accountID string) ([]string, error) {
-	cur, err := col.Find(ctx, bson.M{"accountId": accountID}, options.Find().SetProjection(bson.M{"dayKey": 1}))
-	if err != nil {
+func (s *GrowthStore) loadAllCheckinDays(ctx context.Context, col datastore.Collection, accountID string) ([]string, error) {
+	var rows []struct {
+		DayKey string `store:"dayKey"`
+	}
+	if err := col.Find(ctx, datastore.Eq("accountId", accountID), datastore.FindOptions{
+		Projection: []string{"dayKey"},
+	}, &rows); err != nil {
 		return nil, err
 	}
-	defer func() {
-		// Cursor close errors cannot alter already collected check-in day keys.
-		_ = cur.Close(ctx)
-	}()
 	var days []string
-	for cur.Next(ctx) {
-		var row struct {
-			DayKey string `bson:"dayKey"`
-		}
-		if decErr := cur.Decode(&row); decErr != nil {
-			return nil, decErr
-		}
+	for _, row := range rows {
 		if row.DayKey != "" {
 			days = append(days, row.DayKey)
 		}
-	}
-	if err := cur.Err(); err != nil {
-		return nil, err
 	}
 	return days, nil
 }
@@ -65,7 +54,10 @@ func (s *GrowthStore) CheckIn(ctx context.Context, accountID string, uid int64, 
 		}
 
 		var existing checkinDoc
-		findErr := chkCol.FindOne(txCtx, bson.M{"accountId": accountID, "dayKey": today}).Decode(&existing)
+		findErr := chkCol.FindOne(txCtx, datastore.And(
+			datastore.Eq("accountId", accountID),
+			datastore.Eq("dayKey", today),
+		), datastore.FindOneOptions{}, &existing)
 		if findErr == nil {
 			acctDoc, _, acctErr := s.loadAccountDoc(txCtx, acctCol, accountID)
 			if acctErr != nil {
@@ -86,7 +78,7 @@ func (s *GrowthStore) CheckIn(ctx context.Context, accountID string, uid int64, 
 			}
 			return nil
 		}
-		if !errors.Is(findErr, mongo.ErrNoDocuments) {
+		if !errors.Is(findErr, datastore.ErrNotFound) {
 			return findErr
 		}
 
@@ -101,7 +93,7 @@ func (s *GrowthStore) CheckIn(ctx context.Context, accountID string, uid int64, 
 		totalExpAward := baseExp + mExp
 		totalCoinAward := baseCoins + mCoins
 
-		if _, insErr := chkCol.InsertOne(txCtx, checkinDoc{
+		if insErr := chkCol.InsertOne(txCtx, checkinDoc{
 			AccountID:    accountID,
 			UID:          uid,
 			DayKey:       today,
@@ -139,21 +131,16 @@ func (s *GrowthStore) CheckIn(ctx context.Context, accountID string, uid int64, 
 		// Persist streak metadata on growth-accounts.
 		if _, upErr := acctCol.UpdateOne(
 			txCtx,
-			bson.M{"_id": accountID},
-			bson.M{
-				"$setOnInsert": bson.M{
-					"accountId":          accountID,
-					"unlockedPartitions": []string{},
-				},
-				"$set": bson.M{
-					"uid":            uid,
-					"currentStreak":  curStreak,
-					"longestStreak":  longestStreak,
-					"lastCheckinDay": today,
-					"updatedAt":      now,
-				},
-			},
-			options.UpdateOne().SetUpsert(true),
+			datastore.Eq("_id", accountID),
+			datastore.NewMutation().
+				SetOnInsert("accountId", accountID).
+				SetOnInsert("unlockedPartitions", []string{}).
+				Set("uid", uid).
+				Set("currentStreak", curStreak).
+				Set("longestStreak", longestStreak).
+				Set("lastCheckinDay", today).
+				Set("updatedAt", now),
+			true,
 		); upErr != nil {
 			return upErr
 		}
@@ -242,11 +229,14 @@ func (s *GrowthStore) RetroactiveCheckIn(ctx context.Context, in api.Retroactive
 		}
 
 		var existing checkinDoc
-		findErr := chkCol.FindOne(txCtx, bson.M{"accountId": in.AccountID, "dayKey": targetDay}).Decode(&existing)
+		findErr := chkCol.FindOne(txCtx, datastore.And(
+			datastore.Eq("accountId", in.AccountID),
+			datastore.Eq("dayKey", targetDay),
+		), datastore.FindOneOptions{}, &existing)
 		if findErr == nil {
 			return api.ErrAlreadyCheckedIn
 		}
-		if !errors.Is(findErr, mongo.ErrNoDocuments) {
+		if !errors.Is(findErr, datastore.ErrNotFound) {
 			return findErr
 		}
 
@@ -261,13 +251,16 @@ func (s *GrowthStore) RetroactiveCheckIn(ctx context.Context, in api.Retroactive
 			var updatedAcct accountDoc
 			cardErr := acctCol.FindOneAndUpdate(
 				txCtx,
-				bson.M{"_id": in.AccountID, "retroactiveCards": bson.M{"$gte": int64(1)}},
-				bson.M{
-					"$inc": bson.M{"retroactiveCards": int64(-1)},
-					"$set": bson.M{"updatedAt": now},
-				},
-				options.FindOneAndUpdate().SetReturnDocument(options.After),
-			).Decode(&updatedAcct)
+				datastore.And(
+					datastore.Eq("_id", in.AccountID),
+					datastore.Gte("retroactiveCards", int64(1)),
+				),
+				datastore.NewMutation().
+					Inc("retroactiveCards", int64(-1)).
+					Set("updatedAt", now),
+				datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+				&updatedAcct,
+			)
 			if cardErr == nil {
 				usedCard = true
 				paidWith = api.RetroPayCard
@@ -277,7 +270,7 @@ func (s *GrowthStore) RetroactiveCheckIn(ctx context.Context, in api.Retroactive
 					return coinErr
 				}
 				coinBal = coinDoc.Balance
-			} else if errors.Is(cardErr, mongo.ErrNoDocuments) {
+			} else if errors.Is(cardErr, datastore.ErrNotFound) {
 				if payMethod == api.RetroPayCard {
 					return api.ErrInsufficientRetroactiveCard
 				}
@@ -318,7 +311,7 @@ func (s *GrowthStore) RetroactiveCheckIn(ctx context.Context, in api.Retroactive
 		curStreak, longestStreak := ledger.ComputeStreaks(allDays, today)
 
 		expAward := cfg.CheckinBaseExp
-		if _, insErr := chkCol.InsertOne(txCtx, checkinDoc{
+		if insErr := chkCol.InsertOne(txCtx, checkinDoc{
 			AccountID:    in.AccountID,
 			UID:          in.UID,
 			DayKey:       targetDay,
@@ -355,12 +348,12 @@ func (s *GrowthStore) RetroactiveCheckIn(ctx context.Context, in api.Retroactive
 
 		if _, upErr := acctCol.UpdateOne(
 			txCtx,
-			bson.M{"_id": in.AccountID},
-			bson.M{"$set": bson.M{
-				"currentStreak": curStreak,
-				"longestStreak": longestStreak,
-				"updatedAt":     now,
-			}},
+			datastore.Eq("_id", in.AccountID),
+			datastore.NewMutation().
+				Set("currentStreak", curStreak).
+				Set("longestStreak", longestStreak).
+				Set("updatedAt", now),
+			false,
 		); upErr != nil {
 			return upErr
 		}
@@ -414,32 +407,25 @@ func (s *GrowthStore) GetCheckinCalendar(ctx context.Context, accountID string, 
 	if err != nil {
 		return api.CheckinCalendar{}, err
 	}
-	cur, err := chkCol.Find(
+	var docs []checkinDoc
+	if err := chkCol.Find(
 		ctx,
-		bson.M{"accountId": accountID, "monthKey": monthKey},
-		options.Find().SetSort(bson.D{{Key: "dayKey", Value: 1}}),
-	)
-	if err != nil {
+		datastore.And(
+			datastore.Eq("accountId", accountID),
+			datastore.Eq("monthKey", monthKey),
+		),
+		datastore.FindOptions{Sort: []datastore.SortField{datastore.Asc("dayKey")}},
+		&docs,
+	); err != nil {
 		return api.CheckinCalendar{}, err
 	}
-	defer func() {
-		// Cursor close errors cannot alter already decoded check-in calendar rows.
-		_ = cur.Close(ctx)
-	}()
-	records := []api.CheckinRecord{}
+	records := make([]api.CheckinRecord, 0, len(docs))
 	checkedInToday := acctDoc.LastCheckinDay == today
-	for cur.Next(ctx) {
-		var d checkinDoc
-		if decErr := cur.Decode(&d); decErr != nil {
-			return api.CheckinCalendar{}, decErr
-		}
+	for _, d := range docs {
 		if d.DayKey == today {
 			checkedInToday = true
 		}
 		records = append(records, toCheckinRecord(d))
-	}
-	if err := cur.Err(); err != nil {
-		return api.CheckinCalendar{}, err
 	}
 
 	return api.CheckinCalendar{
@@ -488,34 +474,25 @@ func (s *GrowthStore) ListTaskDefs(ctx context.Context, kind string, activeOnly 
 	if err != nil {
 		return nil, err
 	}
-	filter := bson.M{}
+	var parts []datastore.Filter
 	if k := api.NormalizeSlug(kind); k != "" {
 		if !api.ValidTaskKind(k) {
 			return nil, api.ErrInvalidInput
 		}
-		filter["kind"] = k
+		parts = append(parts, datastore.Eq("kind", k))
 	}
 	if activeOnly {
-		filter["active"] = true
+		parts = append(parts, datastore.Eq("active", true))
 	}
-	cur, err := col.Find(ctx, filter, options.Find().SetSort(bson.D{{Key: "kind", Value: 1}, {Key: "createdAt", Value: 1}}))
-	if err != nil {
+	var docs []taskDefDoc
+	if err := col.Find(ctx, datastore.And(parts...), datastore.FindOptions{
+		Sort: []datastore.SortField{datastore.Asc("kind"), datastore.Asc("createdAt")},
+	}, &docs); err != nil {
 		return nil, err
 	}
-	defer func() {
-		// Cursor close errors cannot alter already decoded task definition rows.
-		_ = cur.Close(ctx)
-	}()
-	rows := []api.TaskDef{}
-	for cur.Next(ctx) {
-		var d taskDefDoc
-		if decErr := cur.Decode(&d); decErr != nil {
-			return nil, decErr
-		}
+	rows := make([]api.TaskDef, 0, len(docs))
+	for _, d := range docs {
 		rows = append(rows, toTaskDef(d))
-	}
-	if err := cur.Err(); err != nil {
-		return nil, err
 	}
 	return rows, nil
 }
@@ -551,7 +528,7 @@ func (s *GrowthStore) CreateTaskDef(ctx context.Context, in api.CreateTaskDefInp
 		CreatedAt:   now,
 		UpdatedAt:   now,
 	}
-	if _, err := col.InsertOne(ctx, doc); err != nil {
+	if err := col.InsertOne(ctx, doc); err != nil {
 		return api.TaskDef{}, err
 	}
 	return toTaskDef(doc), nil
@@ -568,8 +545,8 @@ func (s *GrowthStore) UpdateTaskDef(ctx context.Context, in api.UpdateTaskDefInp
 		return api.TaskDef{}, err
 	}
 	var existing taskDefDoc
-	if err := col.FindOne(ctx, bson.M{"taskId": taskID}).Decode(&existing); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := col.FindOne(ctx, datastore.Eq("taskId", taskID), datastore.FindOneOptions{}, &existing); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.TaskDef{}, api.ErrTaskNotFound
 		}
 		return api.TaskDef{}, err
@@ -612,20 +589,20 @@ func (s *GrowthStore) UpdateTaskDef(ctx context.Context, in api.UpdateTaskDefInp
 	var updated taskDefDoc
 	err = col.FindOneAndUpdate(
 		ctx,
-		bson.M{"taskId": taskID},
-		bson.M{"$set": bson.M{
-			"title":       title,
-			"description": desc,
-			"actionKey":   actionKey,
-			"targetCount": targetCount,
-			"expReward":   expReward,
-			"coinReward":  coinReward,
-			"active":      active,
-			"updatedAt":   now,
-		}},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&updated)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.Eq("taskId", taskID),
+		datastore.NewMutation().
+			Set("title", title).
+			Set("description", desc).
+			Set("actionKey", actionKey).
+			Set("targetCount", targetCount).
+			Set("expReward", expReward).
+			Set("coinReward", coinReward).
+			Set("active", active).
+			Set("updatedAt", now),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.TaskDef{}, api.ErrTaskNotFound
 	}
 	if err != nil {
@@ -644,11 +621,11 @@ func (s *GrowthStore) DeleteTaskDef(ctx context.Context, taskID string) error {
 	if err != nil {
 		return err
 	}
-	res, err := col.DeleteOne(ctx, bson.M{"taskId": id})
+	deleted, err := col.DeleteOne(ctx, datastore.Eq("taskId", id))
 	if err != nil {
 		return err
 	}
-	if res.DeletedCount == 0 {
+	if deleted == 0 {
 		return api.ErrTaskNotFound
 	}
 	return nil
@@ -669,27 +646,16 @@ func (s *GrowthStore) ListMyTasks(ctx context.Context, accountID string, kind st
 		return nil, err
 	}
 	today := ledger.UTCDateString(now)
-	cur, err := progCol.Find(ctx, bson.M{
-		"accountId": accountID,
-		"periodKey": bson.M{"$in": []string{api.TaskPeriodLifetime, today}},
-	})
-	if err != nil {
+	var progDocs []taskProgressDoc
+	if err := progCol.Find(ctx, datastore.And(
+		datastore.Eq("accountId", accountID),
+		datastore.In("periodKey", []string{api.TaskPeriodLifetime, today}),
+	), datastore.FindOptions{}, &progDocs); err != nil {
 		return nil, err
 	}
-	defer func() {
-		// Cursor close errors cannot alter already decoded task progress rows.
-		_ = cur.Close(ctx)
-	}()
-	byKey := map[[2]string]taskProgressDoc{}
-	for cur.Next(ctx) {
-		var p taskProgressDoc
-		if decErr := cur.Decode(&p); decErr != nil {
-			return nil, decErr
-		}
+	byKey := make(map[[2]string]taskProgressDoc, len(progDocs))
+	for _, p := range progDocs {
 		byKey[[2]string{p.TaskID, p.PeriodKey}] = p
-	}
-	if err := cur.Err(); err != nil {
-		return nil, err
 	}
 	out := make([]api.TaskProgressView, 0, len(defs))
 	for _, def := range defs {
@@ -732,31 +698,19 @@ func (s *GrowthStore) RecordTaskProgress(ctx context.Context, in api.RecordTaskP
 	if err != nil {
 		return nil, err
 	}
-	filter := bson.M{"active": true}
+	filter := datastore.Eq("active", true)
 	if taskID != "" {
-		filter["taskId"] = taskID
+		filter = datastore.And(filter, datastore.Eq("taskId", taskID))
 	} else {
-		filter["actionKey"] = actionKey
+		filter = datastore.And(filter, datastore.Eq("actionKey", actionKey))
 	}
-	cur, err := defCol.Find(ctx, filter)
-	if err != nil {
+	var defDocs []taskDefDoc
+	if err := defCol.Find(ctx, filter, datastore.FindOptions{}, &defDocs); err != nil {
 		return nil, err
 	}
-	var defs []api.TaskDef
-	for cur.Next(ctx) {
-		var d taskDefDoc
-		if decErr := cur.Decode(&d); decErr != nil {
-			// Close cursor before returning decode failure when listing matching tasks.
-			_ = cur.Close(ctx)
-			return nil, decErr
-		}
+	defs := make([]api.TaskDef, 0, len(defDocs))
+	for _, d := range defDocs {
 		defs = append(defs, toTaskDef(d))
-	}
-	curErr := cur.Err()
-	// Cursor fully drained; close error cannot alter matched task definitions.
-	_ = cur.Close(ctx)
-	if curErr != nil {
-		return nil, curErr
 	}
 	if len(defs) == 0 {
 		if taskID != "" {
@@ -771,11 +725,11 @@ func (s *GrowthStore) RecordTaskProgress(ctx context.Context, in api.RecordTaskP
 		var view api.TaskProgressView
 		txErr := s.withTxRetry(ctx, func(txCtx context.Context) error {
 			var existing taskProgressDoc
-			findErr := progCol.FindOne(txCtx, bson.M{
-				"accountId": in.AccountID,
-				"taskId":    def.TaskID,
-				"periodKey": period,
-			}).Decode(&existing)
+			findErr := progCol.FindOne(txCtx, datastore.And(
+				datastore.Eq("accountId", in.AccountID),
+				datastore.Eq("taskId", def.TaskID),
+				datastore.Eq("periodKey", period),
+			), datastore.FindOneOptions{}, &existing)
 			switch {
 			case findErr == nil:
 				newProg := min(existing.Progress+delta, def.TargetCount)
@@ -786,14 +740,18 @@ func (s *GrowthStore) RecordTaskProgress(ctx context.Context, in api.RecordTaskP
 				}
 				if _, upErr := progCol.UpdateOne(
 					txCtx,
-					bson.M{"accountId": in.AccountID, "taskId": def.TaskID, "periodKey": period},
-					bson.M{"$set": bson.M{
-						"progress":    newProg,
-						"targetCount": def.TargetCount,
-						"completed":   completed,
-						"completedAt": completedAt,
-						"updatedAt":   now,
-					}},
+					datastore.And(
+						datastore.Eq("accountId", in.AccountID),
+						datastore.Eq("taskId", def.TaskID),
+						datastore.Eq("periodKey", period),
+					),
+					datastore.NewMutation().
+						Set("progress", newProg).
+						Set("targetCount", def.TargetCount).
+						Set("completed", completed).
+						Set("completedAt", completedAt).
+						Set("updatedAt", now),
+					false,
 				); upErr != nil {
 					return upErr
 				}
@@ -808,7 +766,7 @@ func (s *GrowthStore) RecordTaskProgress(ctx context.Context, in api.RecordTaskP
 				}
 				return nil
 
-			case errors.Is(findErr, mongo.ErrNoDocuments):
+			case errors.Is(findErr, datastore.ErrNotFound):
 				newProg := min(delta, def.TargetCount)
 				completed := newProg >= def.TargetCount
 				var completedAt int64
@@ -826,7 +784,7 @@ func (s *GrowthStore) RecordTaskProgress(ctx context.Context, in api.RecordTaskP
 					Claimed:     false,
 					UpdatedAt:   now,
 				}
-				if _, insErr := progCol.InsertOne(txCtx, doc); insErr != nil {
+				if insErr := progCol.InsertOne(txCtx, doc); insErr != nil {
 					return insErr
 				}
 				view = api.TaskProgressView{
@@ -882,8 +840,11 @@ func (s *GrowthStore) ClaimTaskReward(ctx context.Context, accountID string, uid
 		}
 
 		var defDoc taskDefDoc
-		if defErr := defCol.FindOne(txCtx, bson.M{"taskId": id, "active": true}).Decode(&defDoc); defErr != nil {
-			if errors.Is(defErr, mongo.ErrNoDocuments) {
+		if defErr := defCol.FindOne(txCtx, datastore.And(
+			datastore.Eq("taskId", id),
+			datastore.Eq("active", true),
+		), datastore.FindOneOptions{}, &defDoc); defErr != nil {
+			if errors.Is(defErr, datastore.ErrNotFound) {
 				return api.ErrTaskNotFound
 			}
 			return defErr
@@ -894,29 +855,31 @@ func (s *GrowthStore) ClaimTaskReward(ctx context.Context, accountID string, uid
 		var claimedDoc taskProgressDoc
 		casErr := progCol.FindOneAndUpdate(
 			txCtx,
-			bson.M{
-				"accountId": accountID,
-				"taskId":    id,
-				"periodKey": period,
-				"completed": true,
-				"claimed":   false,
-			},
-			bson.M{
-				"$set": bson.M{
-					"claimed":   true,
-					"claimedAt": now,
-					"updatedAt": now,
-				},
-			},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&claimedDoc)
-		if errors.Is(casErr, mongo.ErrNoDocuments) {
+			datastore.And(
+				datastore.Eq("accountId", accountID),
+				datastore.Eq("taskId", id),
+				datastore.Eq("periodKey", period),
+				datastore.Eq("completed", true),
+				datastore.Eq("claimed", false),
+			),
+			datastore.NewMutation().
+				Set("claimed", true).
+				Set("claimedAt", now).
+				Set("updatedAt", now),
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&claimedDoc,
+		)
+		if errors.Is(casErr, datastore.ErrNotFound) {
 			var existing taskProgressDoc
-			checkErr := progCol.FindOne(txCtx, bson.M{"accountId": accountID, "taskId": id, "periodKey": period}).Decode(&existing)
+			checkErr := progCol.FindOne(txCtx, datastore.And(
+				datastore.Eq("accountId", accountID),
+				datastore.Eq("taskId", id),
+				datastore.Eq("periodKey", period),
+			), datastore.FindOneOptions{}, &existing)
 			if checkErr == nil && existing.Claimed {
 				return api.ErrTaskAlreadyClaimed
 			}
-			if checkErr != nil && !errors.Is(checkErr, mongo.ErrNoDocuments) {
+			if checkErr != nil && !errors.Is(checkErr, datastore.ErrNotFound) {
 				return checkErr
 			}
 			return api.ErrTaskNotCompleted

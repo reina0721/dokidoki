@@ -2,42 +2,39 @@ package indexrepair_test
 
 import (
 	"context"
-	"os"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/indexstate"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/store/indexrepair"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
-func due(t *testing.T, db *mongo.Database, id int64) {
+func due(t *testing.T, st datastore.Store, id int64) {
 	t.Helper()
-	// Change only the disposable fixture's server-side deadline; this exercises
+	// Change only the disposable fixture's deadline; this exercises
 	// the same CAS selector as an elapsed lease without wall-clock sleeps.
-	r, err := db.Collection(indexrepair.WorkCollection).UpdateOne(t.Context(), bson.M{"_id": id}, bson.M{"$set": bson.M{"dueAt": time.Unix(1, 0)}})
-	if err != nil || r.MatchedCount != 1 {
+	r, err := st.Collection(indexrepair.WorkCollection).UpdateOne(
+		t.Context(),
+		datastore.Eq("_id", id),
+		datastore.NewMutation().Set("dueAt", time.Unix(1, 0).UTC()),
+		false,
+	)
+	if err != nil || r.Matched != 1 {
 		t.Fatal("fixture deadline update failed", err)
 	}
 }
 
 func TestTwoClientsGenerationLeaseTakeoverManualReplayAndLateRecheck(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
-	second, err := mongo.Connect(options.Client().ApplyURI(os.Getenv("DOKIDOKI_TEST_MONGODB_URI")))
-	if err != nil {
-		t.Fatal("second test client unavailable")
-	}
-	t.Cleanup(func() { _ = second.Disconnect(context.Background()) })
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	ds := datastoretest.NewStore(t, "domains.videos")
 	cfg := indexrepair.Defaults()
 	cfg.MaxAttempts = 2
-	a := indexrepair.New(mongoadapters.ForDatabase(db).Connection(), cfg)
-	b := indexrepair.New(mongoadapters.ForDatabase(second.Database(db.Name())).Connection(), cfg)
+	a := indexrepair.New(ds, cfg)
+	b := indexrepair.New(ds, cfg)
 	if err := a.Prepare(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +59,7 @@ func TestTwoClientsGenerationLeaseTakeoverManualReplayAndLateRecheck(t *testing.
 	if ok, err := b.Confirm(ctx, id, next); err != nil || ok {
 		t.Fatal("a stale external effect was erased by sync confirmation", err)
 	}
-	due(t, db, id)
+	due(t, ds, id)
 	var wg sync.WaitGroup
 	claims := make(chan indexstate.Claim, 2)
 	start := make(chan struct{})
@@ -90,7 +87,7 @@ func TestTwoClientsGenerationLeaseTakeoverManualReplayAndLateRecheck(t *testing.
 	if ok, err := a.Owns(ctx, old); err != nil || !ok {
 		t.Fatal("claim absent", err)
 	}
-	due(t, db, id)
+	due(t, ds, id)
 	if ok, err := b.Finish(ctx, old); err != nil || ok {
 		t.Fatal("expired claim acknowledged before takeover", err)
 	}
@@ -104,9 +101,12 @@ func TestTwoClientsGenerationLeaseTakeoverManualReplayAndLateRecheck(t *testing.
 	if ok, err := b.Fail(ctx, lease, "synthetic-private-error"); err != nil || !ok {
 		t.Fatal("current failure rejected", err)
 	}
-	var stored struct{ State, Reason string }
-	if err := db.Collection(indexrepair.WorkCollection).FindOne(ctx, bson.M{"_id": id}).Decode(&stored); err != nil || stored.State != "manual" || stored.Reason != "unknown" {
-		t.Fatal("unbounded reason or missing manual state")
+	var stored struct {
+		State  string `store:"state"`
+		Reason string `store:"reason"`
+	}
+	if err := ds.Collection(indexrepair.WorkCollection).FindOne(ctx, datastore.Eq("_id", id), datastore.FindOneOptions{}, &stored); err != nil || stored.State != "manual" || stored.Reason != "unknown" {
+		t.Fatal("unbounded reason or missing manual state", stored, err)
 	}
 	for _, f := range []func(context.Context, int64) error{a.Enroll, b.Recheck} {
 		if err := f(ctx, id); err != nil {
@@ -135,7 +135,7 @@ func TestTwoClientsGenerationLeaseTakeoverManualReplayAndLateRecheck(t *testing.
 	if ok, err := a.Finish(ctx, fresh); err != nil || ok {
 		t.Fatal("late owner deleted replacement")
 	}
-	due(t, db, id)
+	due(t, ds, id)
 	last, ok, err := a.Claim(ctx)
 	if err != nil || !ok {
 		t.Fatal(err)

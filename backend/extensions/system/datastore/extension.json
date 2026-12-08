@@ -1,0 +1,130 @@
+{
+  "format": 2,
+  "id": "system.datastore",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "system.datastore.coordinator",
+      "register": "Register",
+      "unitSink": "in.Units",
+      "afterIfSelected": [
+        "system.storage.sync"
+      ],
+      "requires": [
+        {
+          "name": "storage.topology",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 65535
+          },
+          "to": "in.Topology"
+        },
+        {
+          "name": "time.clock",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 65535
+          },
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "telemetry.logger",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 65535
+          },
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Logger"
+        }
+      ],
+      "accepts": [
+        {
+          "slot": "datastore.drivers",
+          "major": 1,
+          "factory": "NewDrivers",
+          "method": "AddDriver",
+          "identity": "DriverID",
+          "to": "in.Drivers"
+        },
+        {
+          "slot": "datastore.schemas",
+          "major": 1,
+          "factory": "NewSchemas",
+          "method": "AddSchema",
+          "scopedMethod": "AddScopedSchema",
+          "identity": "SchemaID",
+          "to": "in.Schemas"
+        }
+      ],
+      "provides": [
+        {
+          "name": "datastore.store",
+          "version": "1.0.0",
+          "scoped": true,
+          "from": "result.BindStore"
+        },
+        {
+          "name": "datastore.migrator",
+          "version": "1.0.0",
+          "from": "result.Migrator"
+        },
+        {
+          "name": "datastore.registry",
+          "version": "1.0.0",
+          "from": "result.Registry"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "storage.probes",
+          "major": 1,
+          "ids": [
+            "datastore"
+          ],
+          "to": "in.Probes"
+        },
+        {
+          "slot": "storage.slot-reporters",
+          "major": 1,
+          "ids": [
+            "datastore"
+          ],
+          "to": "in.SlotReporters"
+        }
+      ]
+    },
+    {
+      "id": "system.datastore.repair-runner",
+      "register": "BindRepairRunner",
+      "requires": [
+        {
+          "name": "datastore.store",
+          "range": {
+            "major": 1,
+            "minMinor": 0,
+            "maxMinor": 65535
+          },
+          "to": "in.Store"
+        }
+      ],
+      "provides": [
+        {
+          "name": "maintenance.repair-runner",
+          "version": "1.0.0",
+          "from": "runner"
+        }
+      ]
+    }
+  ]
+}

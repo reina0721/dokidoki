@@ -4,77 +4,97 @@ import (
 	"context"
 	"errors"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/identifier"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 func (*Store) ValidEmail(s string) bool { return identifier.Email.MatchString(s) }
 
 func (s *Store) FactorSession(ctx context.Context, uuid, token string) (string, string, string, string, string, error) {
 	if uuid == "" {
-		return "", "", "", "", "", absentAccount{mongo.ErrNoDocuments}
+		return "", "", "", "", "", absentAccount{datastore.ErrNotFound}
 	}
-	filter := bson.M{"UUID": uuid}
+	conds := []datastore.Filter{datastore.Eq("UUID", uuid)}
 	if token != "" {
-		filter["token"] = token
+		conds = append(conds, datastore.Eq("token", token))
 	}
-	return s.factor(ctx, filter)
+	return s.factor(ctx, datastore.And(conds...))
 }
+
 func (s *Store) FactorByEmail(ctx context.Context, email string) (string, string, string, string, string, error) {
-	return s.factor(ctx, bson.M{"emailLowerCase": email})
+	return s.factor(ctx, datastore.Eq("emailLowerCase", email))
 }
-func (s *Store) factor(ctx context.Context, filter bson.M) (string, string, string, string, string, error) {
-	projection := bson.M{"UUID": 1, "email": 1, "emailLowerCase": 1, "authenticatorType": 1, "passwordHashHash": 1}
-	cur, err := s.accounts().Find(ctx, filter, options.Find().SetProjection(projection).SetLimit(2))
+
+func (s *Store) factor(ctx context.Context, filter datastore.Filter) (string, string, string, string, string, error) {
+	opCtx := s.store.DetachTx(ctx)
+	var rows []document
+	err := s.accounts().Find(
+		opCtx,
+		filter,
+		datastore.FindOptions{
+			Projection: []string{"UUID", "email", "emailLowerCase", "authenticatorType", "passwordHashHash"},
+			Limit:      2,
+		},
+		&rows,
+	)
 	if err != nil {
 		return "", "", "", "", "", err
 	}
-	var rows []document
-	if err = cur.All(ctx, &rows); err != nil {
-		return "", "", "", "", "", err
-	}
 	if len(rows) != 1 {
-		return "", "", "", "", "", absentAccount{mongo.ErrNoDocuments}
+		return "", "", "", "", "", absentAccount{datastore.ErrNotFound}
 	}
 	a := rows[0]
 	return a.UUID, a.Email, a.EmailLower, a.Factor, a.Password, nil
 }
+
 func (s *Store) EnrollFactor(ctx context.Context, uuid, token, method string, at int64) error {
 	if method != "email" && method != "totp" {
 		return errors.New("unknown authentication method")
 	}
-	where := bson.M{"UUID": uuid, "authenticatorType": bson.M{"$nin": bson.A{"totp", "email"}}}
-	if token != "" {
-		where["token"] = token
+	conds := []datastore.Filter{
+		datastore.Eq("UUID", uuid),
+		datastore.Nin("authenticatorType", []string{"totp", "email"}),
 	}
-	return s.updateFactor(ctx, where, bson.M{"authenticatorType": method, "editDateTime": at})
+	if token != "" {
+		conds = append(conds, datastore.Eq("token", token))
+	}
+	return s.updateFactor(ctx, datastore.And(conds...), datastore.NewMutation().Set("authenticatorType", method).Set("editDateTime", at))
 }
+
 func (s *Store) FinishTOTPLogin(ctx context.Context, uuid, token string, recovered bool, at int64) error {
-	change := bson.M{"editDateTime": at}
+	mut := datastore.NewMutation().Set("editDateTime", at)
 	if recovered {
-		change["authenticatorType"] = "none"
+		mut = mut.Set("authenticatorType", "none")
 	}
-	where := bson.M{"UUID": uuid, "authenticatorType": "totp"}
+	conds := []datastore.Filter{
+		datastore.Eq("UUID", uuid),
+		datastore.Eq("authenticatorType", "totp"),
+	}
 	if token != "" {
-		where["token"] = token
+		conds = append(conds, datastore.Eq("token", token))
 	}
-	return s.updateFactor(ctx, where, change)
+	return s.updateFactor(ctx, datastore.And(conds...), mut)
 }
+
 func (s *Store) DisableFactor(ctx context.Context, uuid, token, passwordHashHash, method string, at int64) error {
-	where := bson.M{"UUID": uuid, "passwordHashHash": passwordHashHash, "authenticatorType": method}
-	if token != "" {
-		where["token"] = token
+	conds := []datastore.Filter{
+		datastore.Eq("UUID", uuid),
+		datastore.Eq("passwordHashHash", passwordHashHash),
+		datastore.Eq("authenticatorType", method),
 	}
-	return s.updateFactor(ctx, where, bson.M{"authenticatorType": "none", "editDateTime": at})
+	if token != "" {
+		conds = append(conds, datastore.Eq("token", token))
+	}
+	return s.updateFactor(ctx, datastore.And(conds...), datastore.NewMutation().Set("authenticatorType", "none").Set("editDateTime", at))
 }
-func (s *Store) updateFactor(ctx context.Context, where, change bson.M) error {
-	res, err := s.accounts().UpdateOne(ctx, where, bson.M{"$set": change})
+
+func (s *Store) updateFactor(ctx context.Context, where datastore.Filter, change datastore.Mutation) error {
+	opCtx := s.store.DetachTx(ctx)
+	res, err := s.accounts().UpdateOne(opCtx, where, change, false)
 	if err != nil {
 		return err
 	}
-	if res.MatchedCount != 1 {
+	if res.Matched != 1 {
 		return staleFactor{}
 	}
 	return nil
@@ -86,4 +106,4 @@ type staleFactor struct{}
 func (staleFactor) AccountAbsent() bool { return true }
 
 func (staleFactor) Error() string { return "factor state changed during update" }
-func (staleFactor) Unwrap() error { return mongo.ErrNoDocuments }
+func (staleFactor) Unwrap() error { return datastore.ErrNotFound }

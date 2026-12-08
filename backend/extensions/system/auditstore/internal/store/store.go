@@ -4,28 +4,31 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/sqlconn"
+)
+
+const (
+	DefaultRetentionDays   = 180
+	DefaultJournalCapacity = 10000
 )
 
 type Settings struct {
-	Database, Reader, Role, Journal string
-	Days, Capacity                  int
+	Destination string
+	Journal     string
+	Days        int
+	Capacity    int
 }
 
 type destination interface {
 	put(context.Context, audit.Fact) error
-}
-
-type txAwareDestination interface {
-	sameTransaction(context.Context) bool
 }
 
 type prunableDestination interface {
@@ -52,46 +55,46 @@ type Store struct {
 func New(cfg Settings, log *slog.Logger, observer telemetry.Observer) *Store {
 	return NewWithClock(cfg, log, observer, nil)
 }
+
 func NewWithClock(cfg Settings, log *slog.Logger, observer telemetry.Observer, source clock.Source) *Store {
-	s := &Store{clock: source, settings: cfg, log: log, observer: observer, wake: make(chan struct{}, 1), requests: make(chan journalRequest), admitted: make(chan struct{}, 32), closed: make(chan struct{})}
-	if cfg.Database != "" {
-		s.enabled.Store(true)
+	return &Store{
+		clock:    source,
+		settings: cfg,
+		log:      log,
+		observer: observer,
+		wake:     make(chan struct{}, 1),
+		requests: make(chan journalRequest),
+		admitted: make(chan struct{}, 32),
+		closed:   make(chan struct{}),
 	}
-	return s
 }
 
-// EnableSQL marks the store active for relational SQLite/PostgreSQL audit persistence.
-func (s *Store) EnableSQL() { s.enabled.Store(true) }
+// Enable marks the store active for engine-agnostic DataStore audit persistence.
+func (s *Store) Enable() { s.enabled.Store(true) }
 
 // Enabled reports the instance's configured policy without allocating a fact.
-func (s *Store) Enabled() bool { return s.enabled.Load() || s.settings.Database != "" }
+func (s *Store) Enabled() bool { return s.enabled.Load() }
 
-func (s *Store) Open(ctx context.Context, connection docconn.Connection) error {
-	dest, err := setup(ctx, docconn.Database(connection), s.settings, s.clock)
-	if err != nil {
-		return err
-	}
-	j, err := openJournal(s.settings)
-	if err != nil {
-		return err
-	}
-	s.mu.Lock()
-	s.primary, s.journal = dest, j
-	s.enabled.Store(true)
-	s.mu.Unlock()
-	return nil
-}
-
-// OpenSQL initializes relational audit persistence on SQLite or PostgreSQL.
-// When AUDIT_JOURNAL_PATH is configured, the local retry journal is also opened.
-func (s *Store) OpenSQL(ctx context.Context, connection sqlconn.Connection) error {
-	dest, err := setupSQL(ctx, connection, s.settings, s.clock)
+// Open initializes engine-agnostic audit persistence over ds.
+// When AUDIT_JOURNAL_PATH is configured, the private local fallback journal is also opened.
+func (s *Store) Open(_ context.Context, ds datastore.Store) error {
+	dest, err := setupDatastore(ds, s.settings, s.clock)
 	if err != nil {
 		return err
 	}
 	var j *journal
 	if s.settings.Journal != "" {
-		j, err = openJournal(s.settings)
+		cfg := s.settings
+		if cfg.Destination == "" {
+			cfg.Destination = strings.TrimSpace(ds.StoreID())
+			if cfg.Destination == "" {
+				cfg.Destination = "default"
+			}
+		}
+		if cfg.Capacity <= 0 {
+			cfg.Capacity = DefaultJournalCapacity
+		}
+		j, err = openJournal(cfg)
 		if err != nil {
 			return err
 		}
@@ -144,14 +147,6 @@ func (s *Store) alarm(ctx context.Context, state uint32) {
 	}
 }
 
-// transactionFailure retains the driver's labeled cause for transaction retries.
-// An owning recorder can detect that an alarm has already been raised.
-type transactionFailure struct{ cause error }
-
-func (transactionFailure) Error() string        { return audit.ErrUnconfirmed.Error() }
-func (transactionFailure) Is(target error) bool { return target == audit.ErrUnconfirmed }
-func (e transactionFailure) Unwrap() error      { return e.cause }
-
 func (s *Store) Store(ctx context.Context, f audit.Fact) error {
 	if !s.Enabled() {
 		return audit.ErrDisabled
@@ -178,18 +173,6 @@ func (s *Store) Store(ctx context.Context, f audit.Fact) error {
 		return audit.ErrUnconfirmed
 	}
 
-	// Strong callers on the same document client own their transaction. A local receipt
-	// cannot confirm an audit write that must roll back with its business change.
-	if txAware, ok := s.primary.(txAwareDestination); ok && txAware.sameTransaction(ctx) {
-		err := s.primary.put(ctx, f)
-		if err != nil {
-			s.alarm(ctx, 3)
-			return transactionFailure{err}
-		}
-		// The enclosing transaction owns commit. Never count a staged insert as confirmed.
-		outcome = "staged"
-		return nil
-	}
 	budget, cancel := context.WithTimeout(ctx, 750*time.Millisecond)
 	err := s.primary.put(budget, f)
 	cancel()
@@ -198,7 +181,7 @@ func (s *Store) Store(ctx context.Context, f audit.Fact) error {
 		s.alarm(ctx, 0)
 		return nil
 	}
-	if err == errConflict || s.journal == nil {
+	if errors.Is(err, errConflict) || s.journal == nil {
 		s.alarm(ctx, 3)
 		return audit.ErrUnconfirmed
 	}

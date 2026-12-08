@@ -11,6 +11,7 @@
   "videos.password_required": "该视频设有访问密码，请先验证密码。",
   "videos.invalid_password": "视频访问密码错误。",
   "videos.followers_only": "该视频仅对关注作者的粉丝可见。",
+  "videos.entitlement_required": "需拥有有效的创作者赞助、大会员或付费权益后方可观看该视频。",
   "videos.private_video": "该视频为私密状态，无法查看。",
   "videos.blocked": "无法邀请已屏蔽关系的用户担任合作者。",
   "videos.collaborator_limit": "该视频的合作者数量已达上限。",

@@ -11,6 +11,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/api"
 )
@@ -427,6 +428,7 @@ func (h Handlers) toAnthologyDTO(ctx context.Context, a api.Anthology, owner *Au
 	items := make([]AnthologyItemDTO, 0, len(a.Items))
 	isOwner := viewerAccountID != "" && viewerAccountID == a.OwnerAccountID
 	var byID map[string]api.Article
+	var disclosures map[string]WorkDisclosure
 	if hydrateItems && len(a.Items) > 0 {
 		ids := make([]string, 0, len(a.Items))
 		for _, it := range a.Items {
@@ -435,6 +437,7 @@ func (h Handlers) toAnthologyDTO(ctx context.Context, a api.Anthology, owner *Au
 		if loaded, err := h.Store.BatchGetArticles(ctx, ids); err == nil {
 			byID = loaded
 		}
+		disclosures = h.fetchDisclosures(ctx, ids)
 	}
 	isFollower := false
 	if hydrateItems && !isOwner && viewerAccountID != "" && h.Following != nil {
@@ -451,8 +454,8 @@ func (h Handlers) toAnthologyDTO(ctx context.Context, a api.Anthology, owner *Au
 		}
 		if hydrateItems {
 			art, ok := byID[it.ArticleID]
-			if ok && canListAnthologyArticle(art, isOwner, isFollower) {
-				summary := toArticleSummary(art, owner)
+			if ok && h.canListAnthologyArticle(ctx, art, isOwner, isFollower, viewerAccountID) {
+				summary := toArticleSummary(art, owner, disclosures["article:"+art.ArticleID])
 				row.Article = &summary
 				items = append(items, row)
 			} else if isOwner {
@@ -480,7 +483,7 @@ func (h Handlers) toAnthologyDTO(ctx context.Context, a api.Anthology, owner *Au
 	}
 }
 
-func canListAnthologyArticle(a api.Article, isOwner, isFollower bool) bool {
+func (h Handlers) canListAnthologyArticle(ctx context.Context, a api.Article, isOwner, isFollower bool, viewerAccountID string) bool {
 	if isOwner {
 		return true
 	}
@@ -492,6 +495,23 @@ func canListAnthologyArticle(a api.Article, isOwner, isFollower bool) bool {
 		return true
 	case api.VisibilityFollowersOnly:
 		return isFollower
+	case api.VisibilitySponsorsOnly, api.VisibilityVIPOnly, api.VisibilityPaid:
+		if a.IsTrialPreview {
+			return true
+		}
+		if viewerAccountID == "" || h.Entitlements == nil {
+			return false
+		}
+		dec, err := h.Entitlements.CheckWorkAccess(ctx, entitlement.WorkAccessRequest{
+			ViewerAccountID:  viewerAccountID,
+			CreatorAccountID: a.AuthorAccountID,
+			WorkKind:         "article",
+			WorkID:           a.ArticleID,
+			RequiredGate:     a.Visibility,
+			RequiredTierID:   a.RequiredTierID,
+			IsTrialPreview:   a.IsTrialPreview,
+		})
+		return err == nil && dec.Allowed
 	default:
 		return false
 	}

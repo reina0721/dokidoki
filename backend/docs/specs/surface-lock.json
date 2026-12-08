@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "httpRoutes": [
     {
       "route": "DELETE /api/v1/admin/achievements/{achievementId}",
@@ -10,6 +10,11 @@
       "route": "DELETE /api/v1/admin/airdrops/{airdropId}",
       "leaf": "extensions/domains/community/playgrounds",
       "unit": "domains.playgrounds.http"
+    },
+    {
+      "route": "DELETE /api/v1/admin/answers/{answerId}/collapse",
+      "leaf": "extensions/domains/community/qa",
+      "unit": "domains.qa.http"
     },
     {
       "route": "DELETE /api/v1/admin/articles/{articleId}",
@@ -62,6 +67,11 @@
       "unit": "domains.invitations.http"
     },
     {
+      "route": "DELETE /api/v1/admin/mall/decorations/{skuId}",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
       "route": "DELETE /api/v1/admin/moderation/sensitive-words/{wordId}",
       "leaf": "extensions/domains/community/moderation",
       "unit": "domains.moderation.http"
@@ -97,6 +107,11 @@
       "unit": "domains.riskcontrol.http"
     },
     {
+      "route": "DELETE /api/v1/admin/runtime-config/stores/{storeId}",
+      "leaf": "extensions/domains/site/runtimeconfig",
+      "unit": "domains.runtimeconfig.http"
+    },
+    {
       "route": "DELETE /api/v1/admin/search/documents/{kind}/{id}",
       "leaf": "extensions/domains/community/search",
       "unit": "domains.search.http"
@@ -118,6 +133,26 @@
     },
     {
       "route": "DELETE /api/v1/admin/tags/{tagId}",
+      "leaf": "extensions/domains/video/tags",
+      "unit": "domains.tags.http"
+    },
+    {
+      "route": "DELETE /api/v1/admin/tags/{tagId}/featured/{kind}/{workId}",
+      "leaf": "extensions/domains/video/tags",
+      "unit": "domains.tags.http"
+    },
+    {
+      "route": "DELETE /api/v1/admin/tags/{tagId}/lock",
+      "leaf": "extensions/domains/video/tags",
+      "unit": "domains.tags.http"
+    },
+    {
+      "route": "DELETE /api/v1/admin/tags/{tagId}/merge",
+      "leaf": "extensions/domains/video/tags",
+      "unit": "domains.tags.http"
+    },
+    {
+      "route": "DELETE /api/v1/admin/tags/{tagId}/parents/{parentTagId}",
       "leaf": "extensions/domains/video/tags",
       "unit": "domains.tags.http"
     },
@@ -170,6 +205,26 @@
       "route": "DELETE /api/v1/admin/videos/{videoUuid}",
       "leaf": "extensions/domains/video/videos",
       "unit": "domains.videos.http"
+    },
+    {
+      "route": "DELETE /api/v1/admin/vip/plans/{planId}",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "DELETE /api/v1/admin/wiki/entries/{entryRef}/lock",
+      "leaf": "extensions/domains/community/wiki",
+      "unit": "domains.wiki.http"
+    },
+    {
+      "route": "DELETE /api/v1/answers/{answerId}",
+      "leaf": "extensions/domains/community/qa",
+      "unit": "domains.qa.http"
+    },
+    {
+      "route": "DELETE /api/v1/answers/{answerId}/vote",
+      "leaf": "extensions/domains/community/qa",
+      "unit": "domains.qa.http"
     },
     {
       "route": "DELETE /api/v1/anthologies/{anthologyId}",
@@ -247,6 +302,21 @@
       "unit": "domains.comments.http"
     },
     {
+      "route": "DELETE /api/v1/creator/paid-offerings/{offeringId}",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "DELETE /api/v1/creator/showcase/products/{productId}",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "DELETE /api/v1/creator/sponsorship-tiers/{tierId}",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
       "route": "DELETE /api/v1/danmaku/{danmakuId}",
       "leaf": "extensions/domains/video/danmaku",
       "unit": "domains.danmaku.http"
@@ -265,6 +335,16 @@
       "route": "DELETE /api/v1/favorites/{favoriteId}/subscribe",
       "leaf": "extensions/domains/library/favorites",
       "unit": "domains.favorites.http"
+    },
+    {
+      "route": "DELETE /api/v1/forms/{formId}/my-submission",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
+      "route": "DELETE /api/v1/manga-series/{seriesId}",
+      "leaf": "extensions/domains/community/visualworks",
+      "unit": "domains.visualworks.http"
     },
     {
       "route": "DELETE /api/v1/me/blocks/{ruleId}",
@@ -352,6 +432,11 @@
       "unit": "domains.notifications.http"
     },
     {
+      "route": "DELETE /api/v1/me/passkeys/{credentialId}",
+      "leaf": "extensions/domains/identity/passkeys",
+      "unit": "domains.passkeys.http"
+    },
+    {
       "route": "DELETE /api/v1/me/push-subscriptions/device",
       "leaf": "extensions/domains/community/notifications",
       "unit": "domains.notifications.http"
@@ -432,9 +517,24 @@
       "unit": "domains.moments.http"
     },
     {
+      "route": "DELETE /api/v1/promotions/feedback/{feedbackId}",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
+    },
+    {
+      "route": "DELETE /api/v1/questions/{questionId}",
+      "leaf": "extensions/domains/community/qa",
+      "unit": "domains.qa.http"
+    },
+    {
       "route": "DELETE /api/v1/reactions/{targetType}/{targetRef}/{reactionKey}",
       "leaf": "extensions/domains/community/reactions",
       "unit": "domains.reactions.http"
+    },
+    {
+      "route": "DELETE /api/v1/remixes/{workKind}/{workId}",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
     },
     {
       "route": "DELETE /api/v1/studio/drafts/{draftId}",
@@ -450,6 +550,11 @@
       "route": "DELETE /api/v1/studio/works/{kind}/{ref}/cover-experiments",
       "leaf": "extensions/domains/community/studio",
       "unit": "domains.studio.http"
+    },
+    {
+      "route": "DELETE /api/v1/tags/{tagId}/subscription",
+      "leaf": "extensions/domains/video/tags",
+      "unit": "domains.tags.http"
     },
     {
       "route": "DELETE /api/v1/topics/{topicRef}/timeline/{eventId}",
@@ -495,6 +600,16 @@
       "route": "DELETE /api/v1/videos/{videoUuid}/schedule",
       "leaf": "extensions/domains/video/videos",
       "unit": "domains.videos.extended-http"
+    },
+    {
+      "route": "DELETE /api/v1/visual-works/{workId}",
+      "leaf": "extensions/domains/community/visualworks",
+      "unit": "domains.visualworks.http"
+    },
+    {
+      "route": "DELETE /api/v1/wiki/proposals/{proposalId}",
+      "leaf": "extensions/domains/community/wiki",
+      "unit": "domains.wiki.http"
     },
     {
       "route": "GET /.well-known/atproto-did",
@@ -607,6 +722,11 @@
       "unit": "domains.invitations.http"
     },
     {
+      "route": "GET /api/v1/admin/mall/decorations",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
       "route": "GET /api/v1/admin/moderation/cases",
       "leaf": "extensions/domains/community/moderation",
       "unit": "domains.moderation.http"
@@ -632,9 +752,19 @@
       "unit": "domains.moments.http"
     },
     {
+      "route": "GET /api/v1/admin/monetization/incentives/runs",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
       "route": "GET /api/v1/admin/official-verifications/applications",
       "leaf": "extensions/domains/identity/badges",
       "unit": "domains.badges.http"
+    },
+    {
+      "route": "GET /api/v1/admin/promotions/campaigns",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
     },
     {
       "route": "GET /api/v1/admin/quizzes/questions",
@@ -660,6 +790,16 @@
       "route": "GET /api/v1/admin/risk/quarantined",
       "leaf": "extensions/domains/community/riskcontrol",
       "unit": "domains.riskcontrol.http"
+    },
+    {
+      "route": "GET /api/v1/admin/runtime-config/migrations",
+      "leaf": "extensions/domains/site/runtimeconfig",
+      "unit": "domains.runtimeconfig.http"
+    },
+    {
+      "route": "GET /api/v1/admin/runtime-config/migrations/{migrationId}",
+      "leaf": "extensions/domains/site/runtimeconfig",
+      "unit": "domains.runtimeconfig.http"
     },
     {
       "route": "GET /api/v1/admin/runtime-config/schemas",
@@ -782,6 +922,26 @@
       "unit": "domains.videos.http"
     },
     {
+      "route": "GET /api/v1/admin/vip/plans",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "GET /api/v1/admin/visual-works",
+      "leaf": "extensions/domains/community/visualworks",
+      "unit": "domains.visualworks.http"
+    },
+    {
+      "route": "GET /api/v1/answers/{answerId}",
+      "leaf": "extensions/domains/community/qa",
+      "unit": "domains.qa.http"
+    },
+    {
+      "route": "GET /api/v1/answers/{answerId}/revisions",
+      "leaf": "extensions/domains/community/qa",
+      "unit": "domains.qa.http"
+    },
+    {
       "route": "GET /api/v1/anthologies",
       "leaf": "extensions/domains/community/articles",
       "unit": "domains.articles.http"
@@ -845,6 +1005,26 @@
       "route": "GET /api/v1/bots",
       "leaf": "extensions/domains/community/openplatform",
       "unit": "domains.openplatform.http"
+    },
+    {
+      "route": "GET /api/v1/brand-deals",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
+    },
+    {
+      "route": "GET /api/v1/brand-deals/briefs",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
+    },
+    {
+      "route": "GET /api/v1/brand-deals/briefs/{briefId}",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
+    },
+    {
+      "route": "GET /api/v1/brand-deals/{dealId}",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
     },
     {
       "route": "GET /api/v1/circle-posts/{postId}",
@@ -945,6 +1125,76 @@
       "route": "GET /api/v1/contests/{contestId}/entries",
       "leaf": "extensions/domains/site/operations",
       "unit": "domains.operations.http"
+    },
+    {
+      "route": "GET /api/v1/creator/incentives/statements",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
+      "route": "GET /api/v1/creator/paid-offerings",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "GET /api/v1/creator/showcase/orders",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "GET /api/v1/creator/showcase/products",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "GET /api/v1/creator/split-ledger",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
+      "route": "GET /api/v1/creator/sponsorship-tiers",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
+      "route": "GET /api/v1/creator/sponsorships/subscribers",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
+      "route": "GET /api/v1/creator/works/{workKind}/{workId}/split-agreement",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
+      "route": "GET /api/v1/creators/{uid}/showcase",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "GET /api/v1/creators/{uid}/sponsorship-tiers",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
+      "route": "GET /api/v1/debates",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
+      "route": "GET /api/v1/debates/{debateId}",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
+      "route": "GET /api/v1/debates/{debateId}/comments",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
+      "route": "GET /api/v1/debates/{debateId}/danmaku",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
     },
     {
       "route": "GET /api/v1/decorations/catalog",
@@ -1057,6 +1307,26 @@
       "unit": "domains.openplatform.http"
     },
     {
+      "route": "GET /api/v1/forms",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
+      "route": "GET /api/v1/forms/{formId}",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
+      "route": "GET /api/v1/forms/{formId}/exports/{exportId}",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
+      "route": "GET /api/v1/forms/{formId}/submissions",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
       "route": "GET /api/v1/governance/transparency/{month}",
       "leaf": "extensions/domains/community/moderation",
       "unit": "domains.moderation.http"
@@ -1075,6 +1345,31 @@
       "route": "GET /api/v1/jury/cases/next",
       "leaf": "extensions/domains/community/moderation",
       "unit": "domains.moderation.http"
+    },
+    {
+      "route": "GET /api/v1/mall/decorations",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "GET /api/v1/mall/decorations/{skuId}",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "GET /api/v1/manga-series",
+      "leaf": "extensions/domains/community/visualworks",
+      "unit": "domains.visualworks.http"
+    },
+    {
+      "route": "GET /api/v1/manga-series/{seriesId}",
+      "leaf": "extensions/domains/community/visualworks",
+      "unit": "domains.visualworks.http"
+    },
+    {
+      "route": "GET /api/v1/manga-series/{seriesId}/directory",
+      "leaf": "extensions/domains/community/visualworks",
+      "unit": "domains.visualworks.http"
     },
     {
       "route": "GET /api/v1/me",
@@ -1157,6 +1452,11 @@
       "unit": "domains.reactions.http"
     },
     {
+      "route": "GET /api/v1/me/commerce/wallet",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
       "route": "GET /api/v1/me/consumption-progress",
       "leaf": "extensions/domains/library/history",
       "unit": "domains.history.http"
@@ -1170,6 +1470,16 @@
       "route": "GET /api/v1/me/copyright/claims",
       "leaf": "extensions/domains/community/studio",
       "unit": "domains.studio.http"
+    },
+    {
+      "route": "GET /api/v1/me/coupons",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "GET /api/v1/me/courses/{offeringId}/progress",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
     },
     {
       "route": "GET /api/v1/me/credit-score",
@@ -1287,6 +1597,11 @@
       "unit": "domains.reactions.http"
     },
     {
+      "route": "GET /api/v1/me/mall/orders",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
       "route": "GET /api/v1/me/notification-settings",
       "leaf": "extensions/domains/community/notifications",
       "unit": "domains.notifications.http"
@@ -1305,6 +1620,16 @@
       "route": "GET /api/v1/me/official-verification",
       "leaf": "extensions/domains/identity/badges",
       "unit": "domains.badges.http"
+    },
+    {
+      "route": "GET /api/v1/me/paid-offerings",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "GET /api/v1/me/passkeys",
+      "leaf": "extensions/domains/identity/passkeys",
+      "unit": "domains.passkeys.http"
     },
     {
       "route": "GET /api/v1/me/penalties",
@@ -1367,14 +1692,34 @@
       "unit": "domains.profiles.http"
     },
     {
+      "route": "GET /api/v1/me/showcase/orders",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
       "route": "GET /api/v1/me/space/visitors",
       "leaf": "extensions/domains/identity/profiles",
       "unit": "domains.profiles.http"
     },
     {
+      "route": "GET /api/v1/me/split-agreements",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
+      "route": "GET /api/v1/me/sponsorships",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
       "route": "GET /api/v1/me/stories/archive",
       "leaf": "extensions/domains/video/videos",
       "unit": "domains.videos.extended-http"
+    },
+    {
+      "route": "GET /api/v1/me/subscribed-tags",
+      "leaf": "extensions/domains/video/tags",
+      "unit": "domains.tags.http"
     },
     {
       "route": "GET /api/v1/me/support-tickets",
@@ -1422,6 +1767,16 @@
       "unit": "domains.videos.http"
     },
     {
+      "route": "GET /api/v1/me/vip",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "GET /api/v1/me/visual-works",
+      "leaf": "extensions/domains/community/visualworks",
+      "unit": "domains.visualworks.http"
+    },
+    {
       "route": "GET /api/v1/me/watch-later",
       "leaf": "extensions/domains/library/history",
       "unit": "domains.history.http"
@@ -1462,6 +1817,21 @@
       "unit": "domains.moments.http"
     },
     {
+      "route": "GET /api/v1/monetization/charges/{orderId}",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
+      "route": "GET /api/v1/monetization/creators/{uid}/thank-you-board",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
+      "route": "GET /api/v1/monetization/works/{workKind}/{workId}/thank-you-board",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
       "route": "GET /api/v1/oembed",
       "leaf": "extensions/domains/site/oembed",
       "unit": "domains.oembed.http"
@@ -1470,6 +1840,16 @@
       "route": "GET /api/v1/onboarding/recommendations",
       "leaf": "extensions/domains/identity/profiles",
       "unit": "domains.profiles.http"
+    },
+    {
+      "route": "GET /api/v1/paid-offerings",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "GET /api/v1/paid-offerings/{offeringId}",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
     },
     {
       "route": "GET /api/v1/partitions",
@@ -1487,9 +1867,59 @@
       "unit": "domains.pats.http"
     },
     {
+      "route": "GET /api/v1/polls",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
+      "route": "GET /api/v1/polls/{pollId}",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
+      "route": "GET /api/v1/polls/{pollId}/voters",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
+      "route": "GET /api/v1/promotions/campaigns",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
+    },
+    {
+      "route": "GET /api/v1/promotions/campaigns/{campaignId}",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
+    },
+    {
+      "route": "GET /api/v1/promotions/feedback",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
+    },
+    {
       "route": "GET /api/v1/push/vapid-public-key",
       "leaf": "extensions/domains/community/notifications",
       "unit": "domains.notifications.http"
+    },
+    {
+      "route": "GET /api/v1/questions",
+      "leaf": "extensions/domains/community/qa",
+      "unit": "domains.qa.http"
+    },
+    {
+      "route": "GET /api/v1/questions/{questionId}",
+      "leaf": "extensions/domains/community/qa",
+      "unit": "domains.qa.http"
+    },
+    {
+      "route": "GET /api/v1/questions/{questionId}/answers",
+      "leaf": "extensions/domains/community/qa",
+      "unit": "domains.qa.http"
+    },
+    {
+      "route": "GET /api/v1/questions/{questionId}/invitations",
+      "leaf": "extensions/domains/community/qa",
+      "unit": "domains.qa.http"
     },
     {
       "route": "GET /api/v1/raffles/{raffleId}",
@@ -1515,6 +1945,16 @@
       "route": "GET /api/v1/recommendations/people",
       "leaf": "extensions/domains/community/relationships",
       "unit": "domains.relationships.http"
+    },
+    {
+      "route": "GET /api/v1/remixes/{workKind}/{workId}/lineage",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
+      "route": "GET /api/v1/remixes/{workKind}/{workId}/tree",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
     },
     {
       "route": "GET /api/v1/search",
@@ -1678,6 +2118,16 @@
     },
     {
       "route": "GET /api/v1/tags/{tagId}",
+      "leaf": "extensions/domains/video/tags",
+      "unit": "domains.tags.http"
+    },
+    {
+      "route": "GET /api/v1/tags/{tagId}/wiki",
+      "leaf": "extensions/domains/video/tags",
+      "unit": "domains.tags.http"
+    },
+    {
+      "route": "GET /api/v1/tags/{tagId}/works",
       "leaf": "extensions/domains/video/tags",
       "unit": "domains.tags.http"
     },
@@ -1892,6 +2342,56 @@
       "unit": "domains.transcode.http"
     },
     {
+      "route": "GET /api/v1/vip/plans",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "GET /api/v1/visual-works",
+      "leaf": "extensions/domains/community/visualworks",
+      "unit": "domains.visualworks.http"
+    },
+    {
+      "route": "GET /api/v1/visual-works/{workId}",
+      "leaf": "extensions/domains/community/visualworks",
+      "unit": "domains.visualworks.http"
+    },
+    {
+      "route": "GET /api/v1/visual-works/{workId}/navigation",
+      "leaf": "extensions/domains/community/visualworks",
+      "unit": "domains.visualworks.http"
+    },
+    {
+      "route": "GET /api/v1/wiki/entries",
+      "leaf": "extensions/domains/community/wiki",
+      "unit": "domains.wiki.http"
+    },
+    {
+      "route": "GET /api/v1/wiki/entries/{entryRef}",
+      "leaf": "extensions/domains/community/wiki",
+      "unit": "domains.wiki.http"
+    },
+    {
+      "route": "GET /api/v1/wiki/entries/{entryRef}/proposals",
+      "leaf": "extensions/domains/community/wiki",
+      "unit": "domains.wiki.http"
+    },
+    {
+      "route": "GET /api/v1/wiki/entries/{entryRef}/revisions",
+      "leaf": "extensions/domains/community/wiki",
+      "unit": "domains.wiki.http"
+    },
+    {
+      "route": "GET /api/v1/wiki/entries/{entryRef}/revisions/diff",
+      "leaf": "extensions/domains/community/wiki",
+      "unit": "domains.wiki.http"
+    },
+    {
+      "route": "GET /api/v1/wiki/proposals/{proposalId}",
+      "leaf": "extensions/domains/community/wiki",
+      "unit": "domains.wiki.http"
+    },
+    {
       "route": "GET /healthz",
       "leaf": "extensions/domains/site/probes",
       "unit": "domains.probes.http"
@@ -1935,6 +2435,11 @@
       "route": "PATCH /api/v1/admin/feature-flags/{key}",
       "leaf": "extensions/domains/site/runtimeconfig",
       "unit": "domains.runtimeconfig.http"
+    },
+    {
+      "route": "PATCH /api/v1/admin/mall/decorations/{skuId}",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
     },
     {
       "route": "PATCH /api/v1/admin/moderation/sensitive-words/{wordId}",
@@ -1987,6 +2492,16 @@
       "unit": "domains.profiles.http"
     },
     {
+      "route": "PATCH /api/v1/admin/vip/plans/{planId}",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "PATCH /api/v1/answers/{answerId}",
+      "leaf": "extensions/domains/community/qa",
+      "unit": "domains.qa.http"
+    },
+    {
       "route": "PATCH /api/v1/anthologies/{anthologyId}",
       "leaf": "extensions/domains/community/articles",
       "unit": "domains.articles.http"
@@ -1995,6 +2510,11 @@
       "route": "PATCH /api/v1/articles/{articleId}",
       "leaf": "extensions/domains/community/articles",
       "unit": "domains.articles.http"
+    },
+    {
+      "route": "PATCH /api/v1/brand-deals/briefs/{briefId}",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
     },
     {
       "route": "PATCH /api/v1/circle-posts/{postId}",
@@ -2010,6 +2530,36 @@
       "route": "PATCH /api/v1/circles/{circleId}/flairs/{flairId}",
       "leaf": "extensions/domains/community/circles",
       "unit": "domains.circles.http"
+    },
+    {
+      "route": "PATCH /api/v1/creator/paid-offerings/{offeringId}",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "PATCH /api/v1/creator/showcase/orders/{orderId}/fulfillment",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "PATCH /api/v1/creator/showcase/products/{productId}",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "PATCH /api/v1/creator/sponsorship-tiers/{tierId}",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
+      "route": "PATCH /api/v1/forms/{formId}",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
+      "route": "PATCH /api/v1/manga-series/{seriesId}",
+      "leaf": "extensions/domains/community/visualworks",
+      "unit": "domains.visualworks.http"
     },
     {
       "route": "PATCH /api/v1/me/bookmarks/{bookmarkId}",
@@ -2047,6 +2597,11 @@
       "unit": "domains.relationships.http"
     },
     {
+      "route": "PATCH /api/v1/me/passkeys/{credentialId}",
+      "leaf": "extensions/domains/identity/passkeys",
+      "unit": "domains.passkeys.http"
+    },
+    {
       "route": "PATCH /api/v1/me/password",
       "leaf": "extensions/domains/identity/accounts",
       "unit": "domains.accounts.http"
@@ -2077,12 +2632,27 @@
       "unit": "domains.moments.http"
     },
     {
+      "route": "PATCH /api/v1/promotions/campaigns/{campaignId}",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
+    },
+    {
+      "route": "PATCH /api/v1/questions/{questionId}",
+      "leaf": "extensions/domains/community/qa",
+      "unit": "domains.qa.http"
+    },
+    {
       "route": "PATCH /api/v1/studio/schedules/{scheduleId}",
       "leaf": "extensions/domains/community/studio",
       "unit": "domains.studio.http"
     },
     {
       "route": "PATCH /api/v1/tags/{tagId}",
+      "leaf": "extensions/domains/video/tags",
+      "unit": "domains.tags.http"
+    },
+    {
+      "route": "PATCH /api/v1/tags/{tagId}/wiki",
       "leaf": "extensions/domains/video/tags",
       "unit": "domains.tags.http"
     },
@@ -2105,6 +2675,11 @@
       "route": "PATCH /api/v1/videos/{videoUuid}",
       "leaf": "extensions/domains/video/videos",
       "unit": "domains.videos.http"
+    },
+    {
+      "route": "PATCH /api/v1/visual-works/{workId}",
+      "leaf": "extensions/domains/community/visualworks",
+      "unit": "domains.visualworks.http"
     },
     {
       "route": "POST /api/v1/admin/achievements",
@@ -2157,6 +2732,11 @@
       "unit": "domains.openplatform.http"
     },
     {
+      "route": "POST /api/v1/admin/brand-deals/{dealId}/resolve",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
+    },
+    {
       "route": "POST /api/v1/admin/circles/{circleId}/approve",
       "leaf": "extensions/domains/community/circles",
       "unit": "domains.circles.http"
@@ -2165,6 +2745,11 @@
       "route": "POST /api/v1/admin/circles/{circleId}/reject",
       "leaf": "extensions/domains/community/circles",
       "unit": "domains.circles.http"
+    },
+    {
+      "route": "POST /api/v1/admin/commerce/wallets/{uid}/credit",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
     },
     {
       "route": "POST /api/v1/admin/contests",
@@ -2237,6 +2822,11 @@
       "unit": "domains.moderation.http"
     },
     {
+      "route": "POST /api/v1/admin/mall/decorations",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
       "route": "POST /api/v1/admin/moderation/cases/batch-resolve",
       "leaf": "extensions/domains/community/moderation",
       "unit": "domains.moderation.http"
@@ -2292,6 +2882,16 @@
       "unit": "domains.moments.http"
     },
     {
+      "route": "POST /api/v1/admin/monetization/incentives/runs",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
+      "route": "POST /api/v1/admin/monetization/incentives/telemetry",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
       "route": "POST /api/v1/admin/notifications/system",
       "leaf": "extensions/domains/community/notifications",
       "unit": "domains.notifications.http"
@@ -2310,6 +2910,16 @@
       "route": "POST /api/v1/admin/partitions",
       "leaf": "extensions/domains/community/discovery",
       "unit": "domains.discovery.http"
+    },
+    {
+      "route": "POST /api/v1/admin/promotions/campaigns/{campaignId}/approve",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
+    },
+    {
+      "route": "POST /api/v1/admin/promotions/campaigns/{campaignId}/reject",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
     },
     {
       "route": "POST /api/v1/admin/quizzes/questions",
@@ -2337,7 +2947,17 @@
       "unit": "domains.riskcontrol.http"
     },
     {
+      "route": "POST /api/v1/admin/runtime-config/migrations",
+      "leaf": "extensions/domains/site/runtimeconfig",
+      "unit": "domains.runtimeconfig.http"
+    },
+    {
       "route": "POST /api/v1/admin/runtime-config/reload",
+      "leaf": "extensions/domains/site/runtimeconfig",
+      "unit": "domains.runtimeconfig.http"
+    },
+    {
+      "route": "POST /api/v1/admin/runtime-config/stores/probe",
       "leaf": "extensions/domains/site/runtimeconfig",
       "unit": "domains.runtimeconfig.http"
     },
@@ -2422,6 +3042,11 @@
       "unit": "domains.systemupdate.http"
     },
     {
+      "route": "POST /api/v1/admin/tags/{tagId}/merge",
+      "leaf": "extensions/domains/video/tags",
+      "unit": "domains.tags.http"
+    },
+    {
       "route": "POST /api/v1/admin/tasks",
       "leaf": "extensions/domains/community/growth",
       "unit": "domains.growth.http"
@@ -2485,6 +3110,36 @@
       "route": "POST /api/v1/admin/videos/{videoUuid}/reject",
       "leaf": "extensions/domains/video/videos",
       "unit": "domains.videos.http"
+    },
+    {
+      "route": "POST /api/v1/admin/vip/plans",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "POST /api/v1/admin/visual-works/{workId}/approve",
+      "leaf": "extensions/domains/community/visualworks",
+      "unit": "domains.visualworks.http"
+    },
+    {
+      "route": "POST /api/v1/admin/visual-works/{workId}/reject",
+      "leaf": "extensions/domains/community/visualworks",
+      "unit": "domains.visualworks.http"
+    },
+    {
+      "route": "POST /api/v1/admin/wiki/entries/{entryRef}/rollback",
+      "leaf": "extensions/domains/community/wiki",
+      "unit": "domains.wiki.http"
+    },
+    {
+      "route": "POST /api/v1/admin/wiki/proposals/{proposalId}/approve",
+      "leaf": "extensions/domains/community/wiki",
+      "unit": "domains.wiki.http"
+    },
+    {
+      "route": "POST /api/v1/admin/wiki/proposals/{proposalId}/reject",
+      "leaf": "extensions/domains/community/wiki",
+      "unit": "domains.wiki.http"
     },
     {
       "route": "POST /api/v1/airdrops/claim",
@@ -2557,6 +3212,16 @@
       "unit": "domains.accounts.security-http"
     },
     {
+      "route": "POST /api/v1/auth/passkeys/login/begin",
+      "leaf": "extensions/domains/identity/passkeys",
+      "unit": "domains.passkeys.http"
+    },
+    {
+      "route": "POST /api/v1/auth/passkeys/login/finish",
+      "leaf": "extensions/domains/identity/passkeys",
+      "unit": "domains.passkeys.http"
+    },
+    {
       "route": "POST /api/v1/auth/password-reset",
       "leaf": "extensions/domains/identity/accounts",
       "unit": "domains.accounts.http"
@@ -2575,6 +3240,41 @@
       "route": "POST /api/v1/bots/{botId}/commands",
       "leaf": "extensions/domains/community/openplatform",
       "unit": "domains.openplatform.http"
+    },
+    {
+      "route": "POST /api/v1/brand-deals/briefs",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
+    },
+    {
+      "route": "POST /api/v1/brand-deals/briefs/{briefId}/quotes",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
+    },
+    {
+      "route": "POST /api/v1/brand-deals/{dealId}/accept",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
+    },
+    {
+      "route": "POST /api/v1/brand-deals/{dealId}/cancel",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
+    },
+    {
+      "route": "POST /api/v1/brand-deals/{dealId}/dispute",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
+    },
+    {
+      "route": "POST /api/v1/brand-deals/{dealId}/fund",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
+    },
+    {
+      "route": "POST /api/v1/brand-deals/{dealId}/submit-deliverable",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
     },
     {
       "route": "POST /api/v1/circle-posts/{postId}/bump",
@@ -2662,6 +3362,11 @@
       "unit": "domains.comments.http"
     },
     {
+      "route": "POST /api/v1/commerce/payments/callback",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
       "route": "POST /api/v1/community-notes",
       "leaf": "extensions/domains/community/moderation",
       "unit": "domains.moderation.http"
@@ -2680,6 +3385,46 @@
       "route": "POST /api/v1/copyright/claims",
       "leaf": "extensions/domains/community/studio",
       "unit": "domains.studio.http"
+    },
+    {
+      "route": "POST /api/v1/creator/paid-offerings",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "POST /api/v1/creator/showcase/products",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "POST /api/v1/creator/sponsorship-tiers",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
+      "route": "POST /api/v1/creators/{uid}/sponsorships",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
+      "route": "POST /api/v1/debates",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
+      "route": "POST /api/v1/debates/{debateId}/comments",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
+      "route": "POST /api/v1/debates/{debateId}/danmaku",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
+      "route": "POST /api/v1/debates/{debateId}/settle",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
     },
     {
       "route": "POST /api/v1/discovery/feedback",
@@ -2722,6 +3467,26 @@
       "unit": "domains.feedgroups.http"
     },
     {
+      "route": "POST /api/v1/forms",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
+      "route": "POST /api/v1/forms/{formId}/close",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
+      "route": "POST /api/v1/forms/{formId}/exports",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
+      "route": "POST /api/v1/forms/{formId}/submissions",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
       "route": "POST /api/v1/jury/apply",
       "leaf": "extensions/domains/community/moderation",
       "unit": "domains.moderation.http"
@@ -2730,6 +3495,16 @@
       "route": "POST /api/v1/jury/cases/{juryCaseId}/vote",
       "leaf": "extensions/domains/community/moderation",
       "unit": "domains.moderation.http"
+    },
+    {
+      "route": "POST /api/v1/mall/decorations/{skuId}/purchase",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "POST /api/v1/manga-series",
+      "leaf": "extensions/domains/community/visualworks",
+      "unit": "domains.visualworks.http"
     },
     {
       "route": "POST /api/v1/me/2fa/email",
@@ -2877,6 +3652,16 @@
       "unit": "domains.badges.http"
     },
     {
+      "route": "POST /api/v1/me/passkeys/register/begin",
+      "leaf": "extensions/domains/identity/passkeys",
+      "unit": "domains.passkeys.http"
+    },
+    {
+      "route": "POST /api/v1/me/passkeys/register/finish",
+      "leaf": "extensions/domains/identity/passkeys",
+      "unit": "domains.passkeys.http"
+    },
+    {
       "route": "POST /api/v1/me/push-subscriptions/device",
       "leaf": "extensions/domains/community/notifications",
       "unit": "domains.notifications.http"
@@ -2895,6 +3680,41 @@
       "route": "POST /api/v1/me/search-history",
       "leaf": "extensions/domains/community/search",
       "unit": "domains.search.http"
+    },
+    {
+      "route": "POST /api/v1/me/showcase/orders/{orderId}/cancel",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "POST /api/v1/me/showcase/orders/{orderId}/confirm-receipt",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "POST /api/v1/me/showcase/orders/{orderId}/digital-download",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "POST /api/v1/me/showcase/orders/{orderId}/pay",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "POST /api/v1/me/split-agreements/{agreementId}/respond",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
+      "route": "POST /api/v1/me/sponsorships/{sponsorshipId}/cancel",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
+      "route": "POST /api/v1/me/sponsorships/{sponsorshipId}/renew",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
     },
     {
       "route": "POST /api/v1/me/support-tickets",
@@ -2935,6 +3755,16 @@
       "route": "POST /api/v1/me/video-collaborations/{videoUuid}/decline",
       "leaf": "extensions/domains/video/videos",
       "unit": "domains.videos.extended-http"
+    },
+    {
+      "route": "POST /api/v1/me/vip/cancel",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "POST /api/v1/me/vip/subscribe",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
     },
     {
       "route": "POST /api/v1/me/webhooks",
@@ -2987,6 +3817,101 @@
       "unit": "domains.moments.http"
     },
     {
+      "route": "POST /api/v1/monetization/charges",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
+      "route": "POST /api/v1/paid-offerings/{offeringId}/purchase",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "POST /api/v1/polls",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
+      "route": "POST /api/v1/polls/image-upload-sessions",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
+      "route": "POST /api/v1/polls/{pollId}/close",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
+      "route": "POST /api/v1/polls/{pollId}/vote",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
+      "route": "POST /api/v1/promotions/campaigns",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
+    },
+    {
+      "route": "POST /api/v1/promotions/campaigns/{campaignId}/complete",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
+    },
+    {
+      "route": "POST /api/v1/promotions/campaigns/{campaignId}/pause",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
+    },
+    {
+      "route": "POST /api/v1/promotions/campaigns/{campaignId}/resume",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
+    },
+    {
+      "route": "POST /api/v1/promotions/creative-upload-sessions",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
+    },
+    {
+      "route": "POST /api/v1/promotions/events",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
+    },
+    {
+      "route": "POST /api/v1/promotions/feedback",
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.http"
+    },
+    {
+      "route": "POST /api/v1/questions",
+      "leaf": "extensions/domains/community/qa",
+      "unit": "domains.qa.http"
+    },
+    {
+      "route": "POST /api/v1/questions/image-upload-sessions",
+      "leaf": "extensions/domains/community/qa",
+      "unit": "domains.qa.http"
+    },
+    {
+      "route": "POST /api/v1/questions/{questionId}/accept-answer",
+      "leaf": "extensions/domains/community/qa",
+      "unit": "domains.qa.http"
+    },
+    {
+      "route": "POST /api/v1/questions/{questionId}/answers",
+      "leaf": "extensions/domains/community/qa",
+      "unit": "domains.qa.http"
+    },
+    {
+      "route": "POST /api/v1/questions/{questionId}/invitations",
+      "leaf": "extensions/domains/community/qa",
+      "unit": "domains.qa.http"
+    },
+    {
+      "route": "POST /api/v1/questions/{questionId}/supplements",
+      "leaf": "extensions/domains/community/qa",
+      "unit": "domains.qa.http"
+    },
+    {
       "route": "POST /api/v1/quizzes/sessions",
       "leaf": "extensions/domains/community/growth",
       "unit": "domains.growth.http"
@@ -3022,6 +3947,11 @@
       "unit": "domains.gateway.http"
     },
     {
+      "route": "POST /api/v1/remixes",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
+    },
+    {
       "route": "POST /api/v1/reports",
       "leaf": "extensions/domains/community/moderation",
       "unit": "domains.moderation.http"
@@ -3050,6 +3980,16 @@
       "route": "POST /api/v1/search/semantic",
       "leaf": "extensions/domains/community/search",
       "unit": "domains.search.http"
+    },
+    {
+      "route": "POST /api/v1/showcase/orders",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
+    },
+    {
+      "route": "POST /api/v1/showcase/products/upload-sessions",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
     },
     {
       "route": "POST /api/v1/studio/analytics/events",
@@ -3287,6 +4227,46 @@
       "unit": "domains.subtitles.http"
     },
     {
+      "route": "POST /api/v1/visual-works",
+      "leaf": "extensions/domains/community/visualworks",
+      "unit": "domains.visualworks.http"
+    },
+    {
+      "route": "POST /api/v1/visual-works/upload-sessions",
+      "leaf": "extensions/domains/community/visualworks",
+      "unit": "domains.visualworks.http"
+    },
+    {
+      "route": "POST /api/v1/visual-works/{workId}/pages/{pageId}/original-download",
+      "leaf": "extensions/domains/community/visualworks",
+      "unit": "domains.visualworks.http"
+    },
+    {
+      "route": "POST /api/v1/wiki/entries",
+      "leaf": "extensions/domains/community/wiki",
+      "unit": "domains.wiki.http"
+    },
+    {
+      "route": "POST /api/v1/wiki/entries/{entryRef}/proposals",
+      "leaf": "extensions/domains/community/wiki",
+      "unit": "domains.wiki.http"
+    },
+    {
+      "route": "POST /api/v1/wiki/glossary/batch",
+      "leaf": "extensions/domains/community/wiki",
+      "unit": "domains.wiki.http"
+    },
+    {
+      "route": "POST /api/v1/wiki/image-upload-sessions",
+      "leaf": "extensions/domains/community/wiki",
+      "unit": "domains.wiki.http"
+    },
+    {
+      "route": "PUT /api/v1/admin/answers/{answerId}/collapse",
+      "leaf": "extensions/domains/community/qa",
+      "unit": "domains.qa.http"
+    },
+    {
       "route": "PUT /api/v1/admin/auth/entrance-quiz",
       "leaf": "extensions/domains/identity/accounts",
       "unit": "domains.accounts.security-http"
@@ -3307,6 +4287,16 @@
       "unit": "domains.rbac.http"
     },
     {
+      "route": "PUT /api/v1/admin/runtime-config/bindings",
+      "leaf": "extensions/domains/site/runtimeconfig",
+      "unit": "domains.runtimeconfig.http"
+    },
+    {
+      "route": "PUT /api/v1/admin/runtime-config/stores/{storeId}",
+      "leaf": "extensions/domains/site/runtimeconfig",
+      "unit": "domains.runtimeconfig.http"
+    },
+    {
       "route": "PUT /api/v1/admin/runtime-config/{namespace}",
       "leaf": "extensions/domains/site/runtimeconfig",
       "unit": "domains.runtimeconfig.http"
@@ -3325,6 +4315,21 @@
       "route": "PUT /api/v1/admin/system-update/source",
       "leaf": "extensions/domains/site/systemupdate",
       "unit": "domains.systemupdate.http"
+    },
+    {
+      "route": "PUT /api/v1/admin/tags/{tagId}/featured",
+      "leaf": "extensions/domains/video/tags",
+      "unit": "domains.tags.http"
+    },
+    {
+      "route": "PUT /api/v1/admin/tags/{tagId}/lock",
+      "leaf": "extensions/domains/video/tags",
+      "unit": "domains.tags.http"
+    },
+    {
+      "route": "PUT /api/v1/admin/tags/{tagId}/parents/{parentTagId}",
+      "leaf": "extensions/domains/video/tags",
+      "unit": "domains.tags.http"
     },
     {
       "route": "PUT /api/v1/admin/topics/{topicRef}/hosts/{uid}",
@@ -3355,6 +4360,16 @@
       "route": "PUT /api/v1/admin/vanity/skip-rules",
       "leaf": "extensions/domains/community/vanity",
       "unit": "domains.vanity.http"
+    },
+    {
+      "route": "PUT /api/v1/admin/wiki/entries/{entryRef}/lock",
+      "leaf": "extensions/domains/community/wiki",
+      "unit": "domains.wiki.http"
+    },
+    {
+      "route": "PUT /api/v1/answers/{answerId}/vote",
+      "leaf": "extensions/domains/community/qa",
+      "unit": "domains.qa.http"
     },
     {
       "route": "PUT /api/v1/anthologies/{anthologyId}/articles",
@@ -3407,9 +4422,19 @@
       "unit": "domains.comments.http"
     },
     {
+      "route": "PUT /api/v1/creator/works/{workKind}/{workId}/split-agreement",
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.http"
+    },
+    {
       "route": "PUT /api/v1/danmaku/{danmakuId}/upvote",
       "leaf": "extensions/domains/video/danmaku",
       "unit": "domains.danmaku.http"
+    },
+    {
+      "route": "PUT /api/v1/debates/{debateId}/stance",
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.http"
     },
     {
       "route": "PUT /api/v1/favorites/{favoriteId}/subscribe",
@@ -3425,6 +4450,11 @@
       "route": "PUT /api/v1/me/consumption-progress/{targetType}/{targetId}",
       "leaf": "extensions/domains/library/history",
       "unit": "domains.history.http"
+    },
+    {
+      "route": "PUT /api/v1/me/courses/{offeringId}/progress",
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.http"
     },
     {
       "route": "PUT /api/v1/me/decorations/equipped",
@@ -3562,6 +4592,11 @@
       "unit": "domains.studio.http"
     },
     {
+      "route": "PUT /api/v1/tags/{tagId}/subscription",
+      "leaf": "extensions/domains/video/tags",
+      "unit": "domains.tags.http"
+    },
+    {
       "route": "PUT /api/v1/video-collections/{collectionId}/seasons",
       "leaf": "extensions/domains/video/collections",
       "unit": "domains.collections.http"
@@ -3594,8 +4629,20 @@
   ],
   "openAPIFiles": [
     {
+      "leaf": "extensions/domains/commerce/monetization",
+      "sha256": "538529194ccbe32b6fb08b6f127b14e5b446d1e54b8a76b9dc9a867868d0de5f"
+    },
+    {
+      "leaf": "extensions/domains/commerce/promotions",
+      "sha256": "0e92d458e328936ab773d954798f1481d71c1ef2cea7e734f9c58bfc0a9c2de5"
+    },
+    {
+      "leaf": "extensions/domains/commerce/storefront",
+      "sha256": "9f36faae3e1b9fde70c528a7e8daf1c24c1cb09df5326cb3e0e2eb3cede8e2fb"
+    },
+    {
       "leaf": "extensions/domains/community/articles",
-      "sha256": "0056d2a01177fe5082c79016d48af3a38d2789dc5950d8fbe1db6941f07a77f6"
+      "sha256": "bacd5c7b9846af1f6d8e183dd2a9ecc52df796e667ca76a0423f2f3f7d43ea00"
     },
     {
       "leaf": "extensions/domains/community/blocking",
@@ -3603,11 +4650,15 @@
     },
     {
       "leaf": "extensions/domains/community/circles",
-      "sha256": "4f424fa0ed1912d5d9ed41b7c77899315323abca7de785928be1184ebd97edad"
+      "sha256": "aeab9f3c6de1d340729e0d6fb3d255104eae479cac7da65d65a782c7ff5c7444"
+    },
+    {
+      "leaf": "extensions/domains/community/cocreate",
+      "sha256": "1d3a6747327ff1e170c0d91ffdc83318bbc954a5b5486d57c134dd7cefe25a47"
     },
     {
       "leaf": "extensions/domains/community/discovery",
-      "sha256": "dbe857c4a92841eb01b74fa5098c92bdc08677945287fc9999eb7e1de10d7f37"
+      "sha256": "a149e316018fb61df5eb758e3db96f55f8cff047f45a35765e321ba82822105a"
     },
     {
       "leaf": "extensions/domains/community/federation",
@@ -3615,7 +4666,7 @@
     },
     {
       "leaf": "extensions/domains/community/feed",
-      "sha256": "e441b019cda9bc476199c0a4aaaddd459ea0135da920e552a52a3d308a46a041"
+      "sha256": "4df557d913442336fa46262bac3b64986b849b733ab5e63863e6438066cad506"
     },
     {
       "leaf": "extensions/domains/community/feedgroups",
@@ -3623,7 +4674,7 @@
     },
     {
       "leaf": "extensions/domains/community/growth",
-      "sha256": "1ba537e8475fd46036fa6187c8875de4cf9ae2d639e5658473c2bedf932f44bd"
+      "sha256": "ac23664bb91d6fb0a7f8e43c0cadbbd513f210415bb6af63b417d80e6ea4b108"
     },
     {
       "leaf": "extensions/domains/community/moderation",
@@ -3631,7 +4682,7 @@
     },
     {
       "leaf": "extensions/domains/community/moments",
-      "sha256": "303fcefe6d5196739511493026d165160e62736bc59150532898c1adfd5fb59a"
+      "sha256": "54f80b5305af83fe716f383f3313a0448311de7f5ec4f2a2dbb79d7b6a86bbb9"
     },
     {
       "leaf": "extensions/domains/community/notifications",
@@ -3646,8 +4697,12 @@
       "sha256": "232c45d4665b12de2e4381ac6c53223ab9e464775fe2c54030a274a42024cf86"
     },
     {
+      "leaf": "extensions/domains/community/qa",
+      "sha256": "3ee740b76484cd62e574065a8159c6548156b3b263cb5c5baf83cffd3bd0e90a"
+    },
+    {
       "leaf": "extensions/domains/community/reactions",
-      "sha256": "1a3f178496a67c9d9a361baddf9b422ee93304cc05ae85f6e4806304f20141db"
+      "sha256": "dffa899bf0a2bca69e403b892f09b0bbeceea6e109f3649714b47eba7f41c076"
     },
     {
       "leaf": "extensions/domains/community/relationships",
@@ -3659,7 +4714,7 @@
     },
     {
       "leaf": "extensions/domains/community/search",
-      "sha256": "e75ef6676e7afa06ba12bce9bf347252a0ae29e4312d96fc0b01abe364bc9faa"
+      "sha256": "05f14bb5790b6146fd3cfd5bdbc92b5468721b8c61c33a8450aac4c7b44c3f1a"
     },
     {
       "leaf": "extensions/domains/community/space",
@@ -3671,7 +4726,7 @@
     },
     {
       "leaf": "extensions/domains/community/topics",
-      "sha256": "5097ce37a15751f4bb6ce577962d6984c8ab01e1cc33f21c8ce190ede921bb8b"
+      "sha256": "43bb10c999bf20bdaf509e4a017c8de6c43e0e13ac54a6add4bf7e1f77641cde"
     },
     {
       "leaf": "extensions/domains/community/translation",
@@ -3680,6 +4735,14 @@
     {
       "leaf": "extensions/domains/community/vanity",
       "sha256": "97afc9dc8a8f6d4f8403e12a7101098afc1b002dd76a13ab803fd22031cea5c8"
+    },
+    {
+      "leaf": "extensions/domains/community/visualworks",
+      "sha256": "d9a7fb947cb6aea05c0af71a5eecf5ee57fc13ef7baffcee61f2b73f423079aa"
+    },
+    {
+      "leaf": "extensions/domains/community/wiki",
+      "sha256": "906a9448560c3e98b2392a509dcdf9464e91006feac9ae50a20e9e3bf69a30f6"
     },
     {
       "leaf": "extensions/domains/identity/accounts",
@@ -3708,6 +4771,10 @@
     {
       "leaf": "extensions/domains/identity/invitations",
       "sha256": "b8e0f74f770efb554818b22fca837198c2ee9607d4ef3c0e2007d5883f037450"
+    },
+    {
+      "leaf": "extensions/domains/identity/passkeys",
+      "sha256": "95b49949191aa5db5afbf81b13e8f29a256fde041ed4337ad294aa2933137bcd"
     },
     {
       "leaf": "extensions/domains/identity/pats",
@@ -3767,7 +4834,7 @@
     },
     {
       "leaf": "extensions/domains/site/runtimeconfig",
-      "sha256": "a09f8be9ceb689136748992725cbaedce0c5bd113ce8833241b4d5cc39d0ca00"
+      "sha256": "4e74a80a46d0596a8f8c65129da0cb3df35eb6833af3cc980caa9abdf5f84199"
     },
     {
       "leaf": "extensions/domains/site/secrets",
@@ -3799,15 +4866,15 @@
     },
     {
       "leaf": "extensions/domains/video/tags",
-      "sha256": "dd480e9cf22d0718d5e41c29c1405a3eb595b1b922a84c73f214079ac3b12b07"
+      "sha256": "36dbad60c2e7c3f1bb1b65cfcf9f13c245454758a0e7909646420ae317259a29"
     },
     {
       "leaf": "extensions/domains/video/transcode",
-      "sha256": "06f59e37053809bfa4ee3565467a84818965fdc4909e11b3d889897fb7367f85"
+      "sha256": "800cdcc858a59a8efe084a6e40a08f093b233f9120d1b11c0556f391c3445655"
     },
     {
       "leaf": "extensions/domains/video/videos",
-      "sha256": "dfc9ec45ac58e2603072d021f62be3f33935f990840a7f8b71c282516db0fa32"
+      "sha256": "452937b80ff950b3da2e6c469d9854d1899e5d18e45e10375fb27f691f406b67"
     },
     {
       "leaf": "extensions/domains/video/votes",
@@ -3844,6 +4911,18 @@
       "unit": "domains.compliance.http",
       "keys": [
         "COMPLIANCE_HASH_PEPPER"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/passkeys",
+      "unit": "domains.passkeys.http",
+      "keys": [
+        "CORS_ALLOWED_ORIGINS",
+        "SERVER_ENV",
+        "SERVER_ROOT_URL",
+        "WEBAUTHN_RP_ID",
+        "WEBAUTHN_RP_NAME",
+        "WEBAUTHN_RP_ORIGINS"
       ]
     },
     {
@@ -4248,11 +5327,8 @@
       "leaf": "extensions/system/auditstore",
       "unit": "system.auditstore.sink",
       "keys": [
-        "AUDIT_DATABASE",
         "AUDIT_JOURNAL_CAPACITY",
         "AUDIT_JOURNAL_PATH",
-        "AUDIT_READER_ROLE",
-        "AUDIT_READER_USER",
         "AUDIT_RETENTION_DAYS"
       ]
     },
@@ -4262,7 +5338,8 @@
       "keys": [
         "CONFIG_MASTER_KEY",
         "CONFIG_MASTER_KEY_ID",
-        "CONFIG_SYNC_INTERVAL"
+        "CONFIG_SYNC_INTERVAL",
+        "DATA_DIR"
       ]
     },
     {
@@ -4418,6 +5495,7 @@
         "DATABASE_TLS_KEY_BASE64",
         "DATABASE_URI",
         "DATABASE_USERNAME",
+        "DATA_DIR",
         "STORAGE_TOPOLOGY_JSON"
       ]
     },
@@ -4429,7 +5507,373 @@
       ]
     }
   ],
+  "runtimeSchemas": [
+    {
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.schema",
+      "ids": [
+        "monetization"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.schema",
+      "ids": [
+        "promotions"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.schema",
+      "ids": [
+        "storefront"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/circles",
+      "unit": "domains.circles.schema",
+      "ids": [
+        "circles"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.schema",
+      "ids": [
+        "cocreate"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/discovery",
+      "unit": "domains.discovery.schema",
+      "ids": [
+        "discovery"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/federation",
+      "unit": "domains.federation.schema",
+      "ids": [
+        "federation"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/feed",
+      "unit": "domains.feed.schema",
+      "ids": [
+        "feed"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/growth",
+      "unit": "domains.growth.schema",
+      "ids": [
+        "growth"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/moderation",
+      "unit": "domains.moderation.schema",
+      "ids": [
+        "moderation"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/notifications",
+      "unit": "domains.notifications.schema",
+      "ids": [
+        "notifications"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/openplatform",
+      "unit": "domains.openplatform.schema",
+      "ids": [
+        "openplatform"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/playgrounds",
+      "unit": "domains.playgrounds.schema",
+      "ids": [
+        "playgrounds"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/qa",
+      "unit": "domains.qa.schema",
+      "ids": [
+        "qa"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/relationships",
+      "unit": "domains.relationships.schema",
+      "ids": [
+        "relationships"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/riskcontrol",
+      "unit": "domains.riskcontrol.schema",
+      "ids": [
+        "riskcontrol"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/search",
+      "unit": "domains.search.schema",
+      "ids": [
+        "search"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/studio",
+      "unit": "domains.studio.schema",
+      "ids": [
+        "studio"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/topics",
+      "unit": "domains.topics.schema",
+      "ids": [
+        "topics"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/translation",
+      "unit": "domains.translation.schema",
+      "ids": [
+        "translation"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/vanity",
+      "unit": "domains.vanity.schema",
+      "ids": [
+        "vanity"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/visualworks",
+      "unit": "domains.visualworks.schema",
+      "ids": [
+        "visualworks"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/wiki",
+      "unit": "domains.wiki.schema",
+      "ids": [
+        "wiki"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/passkeys",
+      "unit": "domains.passkeys.schema",
+      "ids": [
+        "passkeys"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/pats",
+      "unit": "domains.pats.schema",
+      "ids": [
+        "pats"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/library/assets",
+      "unit": "domains.assets.orphan-gc-schema",
+      "ids": [
+        "assets.gc"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/library/bookmarks",
+      "unit": "domains.bookmarks.runtimecfg-schema",
+      "ids": [
+        "library"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/site/analytics",
+      "unit": "domains.analytics.schema",
+      "ids": [
+        "analytics"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/site/auditquery",
+      "unit": "domains.auditquery.schema",
+      "ids": [
+        "auditquery"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/site/oembed",
+      "unit": "domains.oembed.http",
+      "ids": [
+        "oembed"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/site/operations",
+      "unit": "domains.operations.schema",
+      "ids": [
+        "operations"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/site/runtimeconfig",
+      "unit": "domains.runtimeconfig.security-headers",
+      "ids": [
+        "security.headers"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/danmaku",
+      "unit": "domains.danmaku.schema",
+      "ids": [
+        "danmaku"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/tags",
+      "unit": "domains.tags.schema",
+      "ids": [
+        "tags"
+      ]
+    },
+    {
+      "leaf": "extensions/integrations/captcha",
+      "unit": "integrations.captcha.verifier",
+      "ids": [
+        "integrations.captcha"
+      ]
+    },
+    {
+      "leaf": "extensions/integrations/embedding",
+      "unit": "integrations.embedding.provider",
+      "ids": [
+        "integrations.embedding"
+      ]
+    },
+    {
+      "leaf": "extensions/integrations/geoip",
+      "unit": "integrations.geoip.lookup",
+      "ids": [
+        "integrations.geoip"
+      ]
+    },
+    {
+      "leaf": "extensions/integrations/imageupload",
+      "unit": "integrations.imageupload.sign",
+      "ids": [
+        "integrations.imageupload"
+      ]
+    },
+    {
+      "leaf": "extensions/integrations/maildelivery",
+      "unit": "integrations.maildelivery.delivery",
+      "ids": [
+        "integrations.maildelivery"
+      ]
+    },
+    {
+      "leaf": "extensions/integrations/mediaproc",
+      "unit": "integrations.mediaproc.processor",
+      "ids": [
+        "integrations.mediaproc"
+      ]
+    },
+    {
+      "leaf": "extensions/integrations/realname",
+      "unit": "integrations.realname.provider",
+      "ids": [
+        "integrations.realname"
+      ]
+    },
+    {
+      "leaf": "extensions/integrations/releasefeed",
+      "unit": "integrations.releasefeed.fetch",
+      "ids": [
+        "integrations.releasefeed"
+      ]
+    },
+    {
+      "leaf": "extensions/integrations/secretreader",
+      "unit": "integrations.secretreader.read",
+      "ids": [
+        "integrations.secretreader"
+      ]
+    },
+    {
+      "leaf": "extensions/integrations/speechasr",
+      "unit": "integrations.speechasr.transcriber",
+      "ids": [
+        "integrations.speechasr"
+      ]
+    },
+    {
+      "leaf": "extensions/integrations/translate",
+      "unit": "integrations.translate.provider",
+      "ids": [
+        "integrations.translate"
+      ]
+    },
+    {
+      "leaf": "extensions/integrations/videoupload",
+      "unit": "integrations.videoupload.create",
+      "ids": [
+        "integrations.videoupload"
+      ]
+    },
+    {
+      "leaf": "extensions/integrations/webpush",
+      "unit": "integrations.webpush.sender",
+      "ids": [
+        "integrations.webpush"
+      ]
+    },
+    {
+      "leaf": "extensions/platform/webpolicy",
+      "unit": "platform.webpolicy",
+      "ids": [
+        "platform.webpolicy"
+      ]
+    },
+    {
+      "leaf": "extensions/system/storage",
+      "unit": "system.storage.sync",
+      "ids": [
+        "system.topology"
+      ]
+    }
+  ],
   "dbSetups": [
+    {
+      "leaf": "extensions/domains/commerce/monetization",
+      "unit": "domains.monetization.setup",
+      "ids": [
+        "monetization"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/promotions",
+      "unit": "domains.promotions.setup",
+      "ids": [
+        "promotions"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/storefront",
+      "unit": "domains.storefront.setup",
+      "ids": [
+        "storefront"
+      ]
+    },
     {
       "leaf": "extensions/domains/community/articles",
       "unit": "domains.articles.setup",
@@ -4449,6 +5893,13 @@
       "unit": "domains.circles.setup",
       "ids": [
         "circles"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/cocreate",
+      "unit": "domains.cocreate.setup",
+      "ids": [
+        "cocreate"
       ]
     },
     {
@@ -4522,6 +5973,13 @@
       ]
     },
     {
+      "leaf": "extensions/domains/community/qa",
+      "unit": "domains.qa.setup",
+      "ids": [
+        "qa"
+      ]
+    },
+    {
       "leaf": "extensions/domains/community/reactions",
       "unit": "domains.reactions.setup",
       "ids": [
@@ -4578,6 +6036,20 @@
       ]
     },
     {
+      "leaf": "extensions/domains/community/visualworks",
+      "unit": "domains.visualworks.setup",
+      "ids": [
+        "visualworks"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/wiki",
+      "unit": "domains.wiki.setup",
+      "ids": [
+        "wiki"
+      ]
+    },
+    {
       "leaf": "extensions/domains/identity/accounts",
       "unit": "domains.accounts.setup",
       "ids": [
@@ -4617,6 +6089,13 @@
       "unit": "domains.invitations.setup",
       "ids": [
         "invitations"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/passkeys",
+      "unit": "domains.passkeys.setup",
+      "ids": [
+        "passkeys"
       ]
     },
     {
@@ -4760,21 +6239,757 @@
       ]
     },
     {
-      "leaf": "extensions/system/jobs",
-      "unit": "system.jobs.setup",
+      "leaf": "extensions/system/auditstore",
+      "unit": "system.auditstore.schema",
       "ids": [
-        "jobs"
+        "auditstore"
       ]
     },
     {
       "leaf": "extensions/system/jobs",
-      "unit": "system.jobs.sql-setup",
+      "unit": "system.jobs.schema",
       "ids": [
-        "jobs-sql"
+        "jobs"
       ]
     }
   ],
-  "bsonModels": [
+  "persistedModels": [
+    {
+      "leaf": "extensions/domains/commerce/monetization",
+      "pkg": "extensions/domains/commerce/monetization/internal/store",
+      "struct": "chargeDoc",
+      "fields": [
+        "_id",
+        "amountCents",
+        "anonymous",
+        "buyerAccountId",
+        "buyerUid",
+        "createdAt",
+        "currency",
+        "idempotencyKey",
+        "message",
+        "monthKey",
+        "netCents",
+        "orderId",
+        "payMode",
+        "platformFeeCents",
+        "recipientAccountId",
+        "recipientUid",
+        "settledAt",
+        "splitApplied",
+        "status",
+        "txId",
+        "updatedAt",
+        "workId",
+        "workKind"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/monetization",
+      "pkg": "extensions/domains/commerce/monetization/internal/store",
+      "struct": "escrowDoc",
+      "fields": [
+        "_id",
+        "category",
+        "createdAt",
+        "currency",
+        "escrowId",
+        "freezeIdempotencyKey",
+        "freezeTxId",
+        "heldCents",
+        "operations",
+        "payerAccountId",
+        "payerBalanceAfter",
+        "refId",
+        "refundedCents",
+        "releasedCents",
+        "status",
+        "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/monetization",
+      "pkg": "extensions/domains/commerce/monetization/internal/store",
+      "struct": "escrowOpDoc",
+      "fields": [
+        "buyerBalanceAfter",
+        "createdAt",
+        "grossCents",
+        "idempotencyKey",
+        "netCents",
+        "op",
+        "platformFeeCents",
+        "splitApplied",
+        "statusAfter",
+        "txId"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/monetization",
+      "pkg": "extensions/domains/commerce/monetization/internal/store",
+      "struct": "incentiveRunDoc",
+      "fields": [
+        "_id",
+        "completedAt",
+        "currency",
+        "distributedCents",
+        "eligibleWorkCount",
+        "excludedWorkCount",
+        "periodKey",
+        "poolBudgetCents",
+        "runId",
+        "settledCreatorCount",
+        "startedAt",
+        "status",
+        "totalQualityScore",
+        "triggeredBy",
+        "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/monetization",
+      "pkg": "extensions/domains/commerce/monetization/internal/store",
+      "struct": "incentiveStatementDoc",
+      "fields": [
+        "_id",
+        "createdAt",
+        "creatorAccountId",
+        "currency",
+        "periodKey",
+        "runId",
+        "settledAt",
+        "statementId",
+        "totalAdjustedScore",
+        "totalPayoutCents",
+        "txIds",
+        "workBreakdown"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/monetization",
+      "pkg": "extensions/domains/commerce/monetization/internal/store",
+      "struct": "incentiveWorkLineDoc",
+      "fields": [
+        "adjustedScore",
+        "creatorShareCents",
+        "fraudFactor",
+        "grossWorkCents",
+        "rawScore",
+        "role",
+        "splitApplied",
+        "workId",
+        "workKind"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/monetization",
+      "pkg": "extensions/domains/commerce/monetization/internal/store",
+      "struct": "ledgerEntryDoc",
+      "fields": [
+        "_id",
+        "amountCents",
+        "category",
+        "createdAt",
+        "creditAccount",
+        "currency",
+        "debitAccount",
+        "entryId",
+        "orderId",
+        "txId",
+        "workId",
+        "workKind"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/monetization",
+      "pkg": "extensions/domains/commerce/monetization/internal/store",
+      "struct": "paymentOrderDoc",
+      "fields": [
+        "_id",
+        "buyerAccountId",
+        "buyerBalanceAfter",
+        "callbackEventId",
+        "category",
+        "commissionBps",
+        "createdAt",
+        "currency",
+        "grossCents",
+        "idempotencyKey",
+        "netCents",
+        "orderId",
+        "payMode",
+        "platformFeeCents",
+        "provider",
+        "providerTxId",
+        "recipientAccountId",
+        "settledAt",
+        "splitApplied",
+        "status",
+        "txId",
+        "updatedAt",
+        "workId",
+        "workKind"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/monetization",
+      "pkg": "extensions/domains/commerce/monetization/internal/store",
+      "struct": "splitAgreementDoc",
+      "fields": [
+        "_id",
+        "activatedAt",
+        "agreementId",
+        "createdAt",
+        "participantAccountIds",
+        "proposerAccountId",
+        "rules",
+        "status",
+        "updatedAt",
+        "workId",
+        "workKind"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/monetization",
+      "pkg": "extensions/domains/commerce/monetization/internal/store",
+      "struct": "splitLedgerDoc",
+      "fields": [
+        "_id",
+        "agreementId",
+        "amountCents",
+        "category",
+        "createdAt",
+        "currency",
+        "grossNetCents",
+        "orderId",
+        "recipientAccountId",
+        "role",
+        "shareBps",
+        "splitEntryId",
+        "txId",
+        "workId",
+        "workKind"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/monetization",
+      "pkg": "extensions/domains/commerce/monetization/internal/store",
+      "struct": "splitRuleDoc",
+      "fields": [
+        "accepted",
+        "acceptedAt",
+        "accountId",
+        "role",
+        "shareBps",
+        "uid"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/monetization",
+      "pkg": "extensions/domains/commerce/monetization/internal/store",
+      "struct": "sponsorshipDoc",
+      "fields": [
+        "_id",
+        "allowOriginalDownload",
+        "autoRenew",
+        "canceledAt",
+        "createdAt",
+        "creatorAccountId",
+        "creatorUid",
+        "currency",
+        "currentPeriodEnd",
+        "currentPeriodStart",
+        "graceEndsAt",
+        "lastOrderId",
+        "priceCents",
+        "renewalCount",
+        "sponsorshipId",
+        "status",
+        "subscriberAccountId",
+        "subscriberUid",
+        "tierId",
+        "tierName",
+        "tierRank",
+        "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/monetization",
+      "pkg": "extensions/domains/commerce/monetization/internal/store",
+      "struct": "sponsorshipTierDoc",
+      "fields": [
+        "_id",
+        "active",
+        "allowOriginalDownload",
+        "createdAt",
+        "creatorAccountId",
+        "creatorUid",
+        "currency",
+        "description",
+        "name",
+        "perks",
+        "priceCents",
+        "rank",
+        "tierId",
+        "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/monetization",
+      "pkg": "extensions/domains/commerce/monetization/internal/store",
+      "struct": "thankYouAggDoc",
+      "fields": [
+        "_id",
+        "anonymous",
+        "chargeCount",
+        "creatorAccountId",
+        "lastChargedAt",
+        "lastMessage",
+        "periodKey",
+        "scope",
+        "supporterAccountId",
+        "supporterKey",
+        "supporterUid",
+        "targetKey",
+        "totalCents",
+        "updatedAt",
+        "workId",
+        "workKind"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/monetization",
+      "pkg": "extensions/domains/commerce/monetization/internal/store",
+      "struct": "walletDoc",
+      "fields": [
+        "_id",
+        "accountId",
+        "balanceCents",
+        "createdAt",
+        "currency",
+        "earningsAvailableCents",
+        "frozenCents",
+        "totalCreditedCents",
+        "totalDebitedCents",
+        "updatedAt",
+        "version"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/monetization",
+      "pkg": "extensions/domains/commerce/monetization/internal/store",
+      "struct": "workTelemetryDoc",
+      "fields": [
+        "_id",
+        "creatorAccountId",
+        "effectiveCompletionSeconds",
+        "periodKey",
+        "updatedAt",
+        "weightedInteractions",
+        "windowEnd",
+        "windowStart",
+        "workId",
+        "workKind"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/promotions",
+      "pkg": "extensions/domains/commerce/promotions/internal/store",
+      "struct": "brandBriefDoc",
+      "fields": [
+        "brandAccountId",
+        "brandName",
+        "brandUid",
+        "briefId",
+        "budgetMaxCents",
+        "budgetMinCents",
+        "createdAt",
+        "currency",
+        "deadlineAt",
+        "deliverableRequirements",
+        "description",
+        "disclosureLabel",
+        "status",
+        "targetKinds",
+        "targetPartitions",
+        "title",
+        "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/promotions",
+      "pkg": "extensions/domains/commerce/promotions/internal/store",
+      "struct": "brandDealDoc",
+      "fields": [
+        "autoAcceptAt",
+        "brandAccountId",
+        "brandName",
+        "briefId",
+        "createdAt",
+        "creatorAccountId",
+        "creatorUid",
+        "currency",
+        "dealId",
+        "deliverableWorkId",
+        "deliverableWorkKind",
+        "disclosureLabel",
+        "disclosureLocked",
+        "disputeReason",
+        "escrowId",
+        "proposalNote",
+        "quotedCents",
+        "resolutionNote",
+        "settledAt",
+        "status",
+        "submittedAt",
+        "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/promotions",
+      "pkg": "extensions/domains/commerce/promotions/internal/store",
+      "struct": "campaignDoc",
+      "fields": [
+        "advertiserAccountId",
+        "advertiserUid",
+        "bidCents",
+        "billingModel",
+        "budgetCents",
+        "campaignId",
+        "clicks",
+        "coverKey",
+        "createdAt",
+        "creativeId",
+        "creativeSummary",
+        "creativeTitle",
+        "currency",
+        "dailyCapPerViewer",
+        "endAt",
+        "escrowId",
+        "escrowRefunded",
+        "impressions",
+        "landingUrl",
+        "rejectionReason",
+        "spentCents",
+        "startAt",
+        "status",
+        "targetId",
+        "targetKind",
+        "targetKinds",
+        "targetPartitions",
+        "targetTags",
+        "title",
+        "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/promotions",
+      "pkg": "extensions/domains/commerce/promotions/internal/store",
+      "struct": "negativeFeedbackDoc",
+      "fields": [
+        "createdAt",
+        "feedbackId",
+        "reason",
+        "scope",
+        "targetValue",
+        "viewerAccountId"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/promotions",
+      "pkg": "extensions/domains/commerce/promotions/internal/store",
+      "struct": "promotionEventDoc",
+      "fields": [
+        "campaignId",
+        "chargedCents",
+        "createdAt",
+        "creativeId",
+        "dayKey",
+        "eventId",
+        "eventType",
+        "tokenId",
+        "viewerAccountId"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/promotions",
+      "pkg": "extensions/domains/commerce/promotions/internal/store",
+      "struct": "viewerFreqDoc",
+      "fields": [
+        "campaignId",
+        "count",
+        "createdAt",
+        "dayKey",
+        "updatedAt",
+        "viewerAccountId"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/promotions",
+      "pkg": "extensions/domains/commerce/promotions/internal/store",
+      "struct": "workDisclosureDoc",
+      "fields": [
+        "brandDealId",
+        "brandName",
+        "createdAt",
+        "disclosureLabel",
+        "locked",
+        "workKey"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/storefront",
+      "pkg": "extensions/domains/commerce/storefront/internal/store",
+      "struct": "chapterProgressDoc",
+      "fields": [
+        "chapterId",
+        "completed",
+        "positionSeconds",
+        "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/storefront",
+      "pkg": "extensions/domains/commerce/storefront/internal/store",
+      "struct": "couponDoc",
+      "fields": [
+        "accountId",
+        "amountCents",
+        "couponId",
+        "createdAt",
+        "currency",
+        "expiresAt",
+        "monthKey",
+        "source",
+        "usedAt",
+        "usedOrderId"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/storefront",
+      "pkg": "extensions/domains/commerce/storefront/internal/store",
+      "struct": "courseChapterDoc",
+      "fields": [
+        "chapterId",
+        "durationSeconds",
+        "isTrialPreview",
+        "sortOrder",
+        "targetId",
+        "targetKind",
+        "title"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/storefront",
+      "pkg": "extensions/domains/commerce/storefront/internal/store",
+      "struct": "courseProgressDoc",
+      "fields": [
+        "accountId",
+        "completedChapters",
+        "completionPercent",
+        "lastChapterId",
+        "offeringId",
+        "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/storefront",
+      "pkg": "extensions/domains/commerce/storefront/internal/store",
+      "struct": "grantResultDoc",
+      "fields": [
+        "expiresAt",
+        "grantedAt",
+        "itemId",
+        "slot"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/storefront",
+      "pkg": "extensions/domains/commerce/storefront/internal/store",
+      "struct": "mallOrderDoc",
+      "fields": [
+        "amountCents",
+        "buyerAccountId",
+        "coBrandCreatorAccountId",
+        "coBrandShareCents",
+        "createdAt",
+        "currency",
+        "decorationItemIds",
+        "grantDurationDays",
+        "grantResults",
+        "idempotencyKey",
+        "orderId",
+        "settlementTxId",
+        "skuId",
+        "skuTitle",
+        "status",
+        "updatedAt",
+        "vipDiscountApplied"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/storefront",
+      "pkg": "extensions/domains/commerce/storefront/internal/store",
+      "struct": "mallSKUDoc",
+      "fields": [
+        "active",
+        "bundleType",
+        "coBrandCreatorAccountId",
+        "coBrandSplitBps",
+        "coverKey",
+        "createdAt",
+        "currency",
+        "decorationItemIds",
+        "description",
+        "grantDurationDays",
+        "priceCents",
+        "skuId",
+        "stockLimit",
+        "stockSold",
+        "title",
+        "updatedAt",
+        "vipPriceCents"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/storefront",
+      "pkg": "extensions/domains/commerce/storefront/internal/store",
+      "struct": "paidOfferingDoc",
+      "fields": [
+        "chapters",
+        "coverKey",
+        "createdAt",
+        "creatorAccountId",
+        "creatorUid",
+        "currency",
+        "kind",
+        "offeringId",
+        "priceCents",
+        "purchaseCount",
+        "status",
+        "summary",
+        "title",
+        "updatedAt",
+        "vipPriceCents"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/storefront",
+      "pkg": "extensions/domains/commerce/storefront/internal/store",
+      "struct": "paidPurchaseDoc",
+      "fields": [
+        "buyerAccountId",
+        "couponDiscountCents",
+        "couponId",
+        "createdAt",
+        "creatorAccountId",
+        "currency",
+        "grossPriceCents",
+        "idempotencyKey",
+        "offeringId",
+        "paidCents",
+        "purchaseId",
+        "settlementTxId",
+        "vipDiscountApplied"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/storefront",
+      "pkg": "extensions/domains/commerce/storefront/internal/store",
+      "struct": "showcaseOrderDoc",
+      "fields": [
+        "buyerAccountId",
+        "completedAt",
+        "createdAt",
+        "creatorAccountId",
+        "currency",
+        "deliveredAt",
+        "kind",
+        "orderId",
+        "paidAt",
+        "paymentInFlight",
+        "productId",
+        "productTitle",
+        "quantity",
+        "reservationExpiresAt",
+        "settlementTxId",
+        "shippedAt",
+        "shippingAddress",
+        "status",
+        "totalCents",
+        "trackingCarrier",
+        "trackingNumber",
+        "unitPriceCents",
+        "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/storefront",
+      "pkg": "extensions/domains/commerce/storefront/internal/store",
+      "struct": "showcaseProductDoc",
+      "fields": [
+        "active",
+        "createdAt",
+        "creatorAccountId",
+        "creatorUid",
+        "currency",
+        "description",
+        "digitalAssetKey",
+        "imageKeys",
+        "kind",
+        "priceCents",
+        "productId",
+        "reservedStock",
+        "soldStock",
+        "title",
+        "totalStock",
+        "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/storefront",
+      "pkg": "extensions/domains/commerce/storefront/internal/store",
+      "struct": "vipPlanDoc",
+      "fields": [
+        "active",
+        "billingMonths",
+        "createdAt",
+        "currency",
+        "monthlyCoins",
+        "monthlyCouponCents",
+        "name",
+        "planId",
+        "priceCents",
+        "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/commerce/storefront",
+      "pkg": "extensions/domains/commerce/storefront/internal/store",
+      "struct": "vipSubscriptionDoc",
+      "fields": [
+        "accountId",
+        "autoRenew",
+        "billingMonths",
+        "canceledAt",
+        "createdAt",
+        "currency",
+        "currentPeriodEnd",
+        "currentPeriodStart",
+        "graceEndsAt",
+        "lastBenefitMonth",
+        "lastIdempotencyKey",
+        "lastPaidCents",
+        "lastTxId",
+        "monthlyCoins",
+        "monthlyCouponCents",
+        "planId",
+        "planName",
+        "priceCents",
+        "status",
+        "updatedAt"
+      ]
+    },
     {
       "leaf": "extensions/domains/community/articles",
       "pkg": "extensions/domains/community/articles/internal/store",
@@ -4824,20 +7039,26 @@
         "authorAccountId",
         "authorUid",
         "commentPolicy",
+        "containsCommercialPromotion",
         "cover",
         "createdAt",
         "currentRevision",
+        "disclosureLabel",
         "embeddedRefs",
         "format",
         "imageKeys",
         "ipRegion",
+        "isTrialPreview",
         "markdown",
         "paragraphs",
+        "publishedAt",
         "readingTimeSeconds",
         "rejectReason",
+        "requiredTierId",
         "sanitizedHtml",
         "status",
         "summary",
+        "tagIds",
         "tags",
         "title",
         "toc",
@@ -5057,6 +7278,7 @@
         "postId",
         "replyCount",
         "status",
+        "tagIds",
         "templateValues",
         "title",
         "updatedAt",
@@ -5205,6 +7427,219 @@
         "pattern",
         "required",
         "type"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/cocreate",
+      "pkg": "extensions/domains/community/cocreate/internal/store",
+      "struct": "debateCommentDoc",
+      "fields": [
+        "accountId",
+        "body",
+        "commentId",
+        "createdAt",
+        "debateId",
+        "stance",
+        "uid"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/cocreate",
+      "pkg": "extensions/domains/community/cocreate/internal/store",
+      "struct": "debateDanmakuDoc",
+      "fields": [
+        "accountId",
+        "color",
+        "createdAt",
+        "danmakuId",
+        "debateId",
+        "stance",
+        "text",
+        "uid"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/cocreate",
+      "pkg": "extensions/domains/community/cocreate/internal/store",
+      "struct": "debateDoc",
+      "fields": [
+        "blueCount",
+        "blueLabel",
+        "closesAt",
+        "createdAt",
+        "creatorAccountId",
+        "creatorUid",
+        "debateId",
+        "description",
+        "redCount",
+        "redLabel",
+        "settledAt",
+        "status",
+        "title",
+        "updatedAt",
+        "winnerStance"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/cocreate",
+      "pkg": "extensions/domains/community/cocreate/internal/store",
+      "struct": "debateStanceDoc",
+      "fields": [
+        "accountId",
+        "createdAt",
+        "debateId",
+        "stance",
+        "switchedAt",
+        "uid",
+        "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/cocreate",
+      "pkg": "extensions/domains/community/cocreate/internal/store",
+      "struct": "formDoc",
+      "fields": [
+        "closedAt",
+        "closesAt",
+        "createdAt",
+        "description",
+        "formId",
+        "kind",
+        "maxQuota",
+        "onePerUser",
+        "opensAt",
+        "ownerAccountId",
+        "ownerUid",
+        "questions",
+        "registeredCount",
+        "status",
+        "submissionCount",
+        "title",
+        "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/cocreate",
+      "pkg": "extensions/domains/community/cocreate/internal/store",
+      "struct": "formExportDoc",
+      "fields": [
+        "completedAt",
+        "contentType",
+        "createdAt",
+        "errorReason",
+        "exportId",
+        "formId",
+        "jobId",
+        "objectKey",
+        "ownerAccountId",
+        "rowCount",
+        "sizeBytes",
+        "status",
+        "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/cocreate",
+      "pkg": "extensions/domains/community/cocreate/internal/store",
+      "struct": "formQuestionDoc",
+      "fields": [
+        "label",
+        "max",
+        "maxLength",
+        "min",
+        "options",
+        "questionId",
+        "required",
+        "type"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/cocreate",
+      "pkg": "extensions/domains/community/cocreate/internal/store",
+      "struct": "formSubmissionDoc",
+      "fields": [
+        "accountId",
+        "answers",
+        "canceledAt",
+        "createdAt",
+        "enforceOnePerUser",
+        "fileKeys",
+        "formId",
+        "status",
+        "submissionId",
+        "uid",
+        "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/cocreate",
+      "pkg": "extensions/domains/community/cocreate/internal/store",
+      "struct": "pollDoc",
+      "fields": [
+        "anonymous",
+        "closedAt",
+        "closesAt",
+        "createdAt",
+        "creatorAccountId",
+        "creatorUid",
+        "description",
+        "hideResultsBeforeVote",
+        "maxChoices",
+        "minChoices",
+        "options",
+        "pollId",
+        "selectionMode",
+        "status",
+        "title",
+        "totalVoters",
+        "totalVotes",
+        "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/cocreate",
+      "pkg": "extensions/domains/community/cocreate/internal/store",
+      "struct": "pollOptionDoc",
+      "fields": [
+        "imageKey",
+        "optionId",
+        "text",
+        "voteCount"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/cocreate",
+      "pkg": "extensions/domains/community/cocreate/internal/store",
+      "struct": "pollVoteDoc",
+      "fields": [
+        "accountId",
+        "createdAt",
+        "optionIds",
+        "pollId",
+        "uid"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/cocreate",
+      "pkg": "extensions/domains/community/cocreate/internal/store",
+      "struct": "remixNodeDoc",
+      "fields": [
+        "ancestors",
+        "authorAccountId",
+        "authorUid",
+        "childCount",
+        "createdAt",
+        "depth",
+        "note",
+        "parentId",
+        "parentKind",
+        "relayTopic",
+        "remixType",
+        "rootId",
+        "rootKind",
+        "updatedAt",
+        "workId",
+        "workKind"
       ]
     },
     {
@@ -5512,6 +7947,7 @@
       "pkg": "extensions/domains/community/feedgroups/internal/store",
       "struct": "groupDoc",
       "fields": [
+        "_id",
         "createDateTime",
         "customCover",
         "editDateTime",
@@ -5595,6 +8031,27 @@
     {
       "leaf": "extensions/domains/community/growth",
       "pkg": "extensions/domains/community/growth/internal/store",
+      "struct": "coinEscrowDoc",
+      "fields": [
+        "_id",
+        "amount",
+        "createdAt",
+        "escrowId",
+        "holdIdempotencyKey",
+        "payerAccountId",
+        "payouts",
+        "reason",
+        "refId",
+        "refKind",
+        "settleIdempotencyKey",
+        "settledAt",
+        "status",
+        "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/growth",
+      "pkg": "extensions/domains/community/growth/internal/store",
       "struct": "coinJournalDoc",
       "fields": [
         "accountId",
@@ -5622,6 +8079,15 @@
         "dayKey",
         "earned",
         "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/growth",
+      "pkg": "extensions/domains/community/growth/internal/store",
+      "struct": "escrowPayoutDoc",
+      "fields": [
+        "amount",
+        "recipientAccountId"
       ]
     },
     {
@@ -6124,9 +8590,12 @@
         "body",
         "commentCount",
         "commentPolicy",
+        "containsCommercialPromotion",
         "createdAt",
         "deletedAt",
+        "disclosureLabel",
         "ipRegion",
+        "isTrialPreview",
         "kind",
         "likeCount",
         "media",
@@ -6134,7 +8603,9 @@
         "rejectReason",
         "repost",
         "repostCount",
+        "requiredTierId",
         "status",
+        "tagIds",
         "title",
         "topics",
         "updatedAt",
@@ -6553,6 +9024,132 @@
         "unlockAt",
         "updatedAt",
         "visibility"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/qa",
+      "pkg": "extensions/domains/community/qa/internal/store",
+      "struct": "answerDoc",
+      "fields": [
+        "accepted",
+        "answerId",
+        "authorAccountId",
+        "authorUid",
+        "bodyHtml",
+        "bodyMarkdown",
+        "collapseReason",
+        "collapsed",
+        "collapsedByAccountId",
+        "collapsedByModerator",
+        "createdAt",
+        "currentRevision",
+        "downvotes",
+        "imageKeys",
+        "netVotes",
+        "questionId",
+        "status",
+        "updatedAt",
+        "upvotes",
+        "weightedScore"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/qa",
+      "pkg": "extensions/domains/community/qa/internal/store",
+      "struct": "answerRevisionDoc",
+      "fields": [
+        "answerId",
+        "bodyHtml",
+        "bodyMarkdown",
+        "changeSummary",
+        "createdAt",
+        "editorAccountId",
+        "editorUid",
+        "imageKeys",
+        "questionId",
+        "revisionNumber"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/qa",
+      "pkg": "extensions/domains/community/qa/internal/store",
+      "struct": "answerVoteDoc",
+      "fields": [
+        "accountId",
+        "answerId",
+        "createdAt",
+        "questionId",
+        "updatedAt",
+        "value"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/qa",
+      "pkg": "extensions/domains/community/qa/internal/store",
+      "struct": "bountyPayoutDoc",
+      "fields": [
+        "amount",
+        "answerId",
+        "netVotes",
+        "recipientAccountId",
+        "recipientUid",
+        "settledAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/qa",
+      "pkg": "extensions/domains/community/qa/internal/store",
+      "struct": "invitationDoc",
+      "fields": [
+        "createdAt",
+        "invitationId",
+        "inviteeAccountId",
+        "inviteeUid",
+        "inviterAccountId",
+        "inviterUid",
+        "message",
+        "questionId"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/qa",
+      "pkg": "extensions/domains/community/qa/internal/store",
+      "struct": "questionDoc",
+      "fields": [
+        "acceptedAnswerId",
+        "answerCount",
+        "authorAccountId",
+        "authorUid",
+        "bodyHtml",
+        "bodyMarkdown",
+        "bountyCoins",
+        "bountyEscrowId",
+        "bountyExpiresAt",
+        "bountyPayouts",
+        "bountyStatus",
+        "createdAt",
+        "hotScore",
+        "imageKeys",
+        "priorStatus",
+        "questionId",
+        "status",
+        "supplements",
+        "tagIds",
+        "title",
+        "topics",
+        "updatedAt",
+        "viewCount"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/qa",
+      "pkg": "extensions/domains/community/qa/internal/store",
+      "struct": "supplementDoc",
+      "fields": [
+        "bodyHtml",
+        "bodyMarkdown",
+        "createdAt",
+        "supplementId"
       ]
     },
     {
@@ -7293,7 +9890,6 @@
       "pkg": "extensions/domains/community/translation/internal/store",
       "struct": "statsAggDoc",
       "fields": [
-        "activeEntries",
         "totalEntries",
         "totalHits"
       ]
@@ -7367,6 +9963,257 @@
         "targetUid",
         "voucherCode",
         "voucherId"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/visualworks",
+      "pkg": "extensions/domains/community/visualworks/internal/store",
+      "struct": "commentPolicyDoc",
+      "fields": [
+        "minFollowDays",
+        "mode"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/visualworks",
+      "pkg": "extensions/domains/community/visualworks/internal/store",
+      "struct": "commercialDisclosureDoc",
+      "fields": [
+        "brandDealId",
+        "brandName",
+        "containsCommercialPromotion",
+        "disclosureLabel",
+        "locked"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/visualworks",
+      "pkg": "extensions/domains/community/visualworks/internal/store",
+      "struct": "exifDoc",
+      "fields": [
+        "aperture",
+        "cameraMake",
+        "cameraModel",
+        "colorSpace",
+        "exposureTime",
+        "focalLength",
+        "gpsScrubbed",
+        "hasGps",
+        "iso",
+        "lensModel",
+        "orientation",
+        "takenAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/visualworks",
+      "pkg": "extensions/domains/community/visualworks/internal/store",
+      "struct": "imageVariantDoc",
+      "fields": [
+        "bytes",
+        "format",
+        "height",
+        "key",
+        "preset",
+        "width"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/visualworks",
+      "pkg": "extensions/domains/community/visualworks/internal/store",
+      "struct": "ipRegionDoc",
+      "fields": [
+        "countryCode",
+        "regionName"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/visualworks",
+      "pkg": "extensions/domains/community/visualworks/internal/store",
+      "struct": "mangaSeriesDoc",
+      "fields": [
+        "aigcDeclaration",
+        "authorAccountId",
+        "authorUid",
+        "chapterCount",
+        "coverKey",
+        "createdAt",
+        "readingDirection",
+        "sensitivityRating",
+        "seriesId",
+        "status",
+        "summary",
+        "tagIds",
+        "title",
+        "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/visualworks",
+      "pkg": "extensions/domains/community/visualworks/internal/store",
+      "struct": "visualWorkDoc",
+      "fields": [
+        "ageRating",
+        "aigcDeclaration",
+        "aigcModelNote",
+        "authorAccountId",
+        "authorUid",
+        "chapterNumber",
+        "commentCount",
+        "commentPolicy",
+        "commercialDisclosure",
+        "coverKey",
+        "createdAt",
+        "deletedAt",
+        "description",
+        "dominantColors",
+        "downloadPolicy",
+        "ipRegion",
+        "kind",
+        "likeCount",
+        "pageCount",
+        "pages",
+        "primaryColorHex",
+        "readingDirection",
+        "rejectReason",
+        "requiredTierId",
+        "scrubOriginalExif",
+        "sensitivityRating",
+        "seriesId",
+        "spoilerReason",
+        "status",
+        "tagIds",
+        "title",
+        "topics",
+        "updatedAt",
+        "viewCount",
+        "visibility",
+        "volumeNumber",
+        "workId",
+        "youthPoolApproved"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/visualworks",
+      "pkg": "extensions/domains/community/visualworks/internal/store",
+      "struct": "workPageDoc",
+      "fields": [
+        "assetKey",
+        "blurHash",
+        "caption",
+        "dominantColors",
+        "exif",
+        "exifScrubbed",
+        "height",
+        "pageId",
+        "pageOrder",
+        "primaryColorHex",
+        "processingStatus",
+        "scrubbedKey",
+        "variants",
+        "width"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/wiki",
+      "pkg": "extensions/domains/community/wiki/internal/store",
+      "struct": "entryDoc",
+      "fields": [
+        "aliases",
+        "bodyHtml",
+        "bodyMarkdown",
+        "category",
+        "coverKey",
+        "createdAt",
+        "creatorAccountId",
+        "creatorUid",
+        "currentRevision",
+        "entryId",
+        "imageKeys",
+        "lastEditorAccountId",
+        "lastEditorUid",
+        "lockReason",
+        "locked",
+        "lockedAt",
+        "lockedByAccountId",
+        "slug",
+        "status",
+        "summary",
+        "tagIds",
+        "title",
+        "toc",
+        "updatedAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/wiki",
+      "pkg": "extensions/domains/community/wiki/internal/store",
+      "struct": "glossaryProjectionDoc",
+      "fields": [
+        "aliases",
+        "entryId",
+        "locked",
+        "slug",
+        "summary",
+        "title"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/wiki",
+      "pkg": "extensions/domains/community/wiki/internal/store",
+      "struct": "proposalDoc",
+      "fields": [
+        "baseRevision",
+        "changeSummary",
+        "createdAt",
+        "entryId",
+        "mergedRevision",
+        "proposalId",
+        "proposedAliases",
+        "proposedBodyMarkdown",
+        "proposedSummary",
+        "proposedTagIds",
+        "proposedTitle",
+        "proposerAccountId",
+        "proposerUid",
+        "reviewNote",
+        "reviewedAt",
+        "reviewerAccountId",
+        "status"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/wiki",
+      "pkg": "extensions/domains/community/wiki/internal/store",
+      "struct": "revisionDoc",
+      "fields": [
+        "aliases",
+        "bodyHtml",
+        "bodyMarkdown",
+        "changeSummary",
+        "createdAt",
+        "editorAccountId",
+        "editorUid",
+        "entryId",
+        "imageKeys",
+        "proposalId",
+        "reviewerAccountId",
+        "revisionNumber",
+        "rollbackFromRevision",
+        "summary",
+        "tagIds",
+        "title",
+        "toc"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/community/wiki",
+      "pkg": "extensions/domains/community/wiki/internal/store",
+      "struct": "tocItemDoc",
+      "fields": [
+        "id",
+        "level",
+        "text"
       ]
     },
     {
@@ -7640,6 +10487,44 @@
       ]
     },
     {
+      "leaf": "extensions/domains/identity/passkeys",
+      "pkg": "extensions/domains/identity/passkeys/internal/store",
+      "struct": "challengeDoc",
+      "fields": [
+        "accountId",
+        "challengeId",
+        "createdAt",
+        "expiresAt",
+        "kind",
+        "sessionDataJSON",
+        "used"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/passkeys",
+      "pkg": "extensions/domains/identity/passkeys/internal/store",
+      "struct": "credentialDoc",
+      "fields": [
+        "aaguid",
+        "accountId",
+        "attestationFormat",
+        "attestationType",
+        "backupEligible",
+        "backupState",
+        "cloneWarning",
+        "createdAt",
+        "credentialId",
+        "label",
+        "lastUsedAt",
+        "publicKey",
+        "rawId",
+        "signCount",
+        "transports",
+        "userPresent",
+        "userVerified"
+      ]
+    },
+    {
       "leaf": "extensions/domains/identity/pats",
       "pkg": "extensions/domains/identity/pats/internal/store",
       "struct": "patDoc",
@@ -7908,13 +10793,36 @@
     {
       "leaf": "extensions/domains/library/assets",
       "pkg": "extensions/domains/library/assets/internal/store",
+      "struct": "exifDoc",
+      "fields": [
+        "aperture",
+        "colorSpace",
+        "exposureTime",
+        "focalLength",
+        "gpsScrubbed",
+        "hasGps",
+        "iso",
+        "lensModel",
+        "make",
+        "model",
+        "orientation",
+        "takenAt"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/library/assets",
+      "pkg": "extensions/domains/library/assets/internal/store",
       "struct": "metadataDoc",
       "fields": [
         "assetKey",
         "blurhash",
+        "dominantColors",
+        "exif",
+        "exifScrubbed",
         "height",
         "owner",
         "purpose",
+        "scrubbedKey",
         "status",
         "updatedAt",
         "variants",
@@ -7962,6 +10870,15 @@
         "recordedAt",
         "round",
         "size"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/library/assets",
+      "pkg": "extensions/domains/library/assets/internal/store",
+      "struct": "refKey",
+      "fields": [
+        "entity",
+        "slot"
       ]
     },
     {
@@ -8565,17 +11482,6 @@
     {
       "leaf": "extensions/domains/video/comments",
       "pkg": "extensions/domains/video/comments/internal/store",
-      "struct": "existingIndex",
-      "fields": [
-        "key",
-        "name",
-        "partialFilterExpression",
-        "unique"
-      ]
-    },
-    {
-      "leaf": "extensions/domains/video/comments",
-      "pkg": "extensions/domains/video/comments/internal/store",
       "struct": "ipRegionDoc",
       "fields": [
         "countryCode",
@@ -8805,6 +11711,18 @@
     {
       "leaf": "extensions/domains/video/tags",
       "pkg": "extensions/domains/video/tags/internal/store",
+      "struct": "featuredWorkDoc",
+      "fields": [
+        "addedAt",
+        "addedBy",
+        "id",
+        "kind",
+        "order"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/tags",
+      "pkg": "extensions/domains/video/tags/internal/store",
       "struct": "localizedNameDoc",
       "fields": [
         "aliases",
@@ -8815,13 +11733,51 @@
     {
       "leaf": "extensions/domains/video/tags",
       "pkg": "extensions/domains/video/tags/internal/store",
+      "struct": "subscriptionDoc",
+      "fields": [
+        "accountId",
+        "createdAt",
+        "tagId"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/tags",
+      "pkg": "extensions/domains/video/tags/internal/store",
       "struct": "tagDoc",
       "fields": [
+        "autoLockExempt",
+        "coverKey",
         "createdAt",
         "defaultLocale",
+        "featuredWorks",
+        "lockReason",
+        "locked",
+        "lockedAt",
+        "lockedByAccountId",
+        "mergedIntoTagId",
         "names",
+        "parentTagIds",
+        "subscriberCount",
         "tagId",
-        "updatedAt"
+        "updatedAt",
+        "usageCount",
+        "wikiDescription",
+        "wikiSummary"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/video/tags",
+      "pkg": "extensions/domains/video/tags/internal/store",
+      "struct": "wikiRevisionDoc",
+      "fields": [
+        "coverKey",
+        "createdAt",
+        "editComment",
+        "editorAccountId",
+        "revisionNumber",
+        "tagId",
+        "wikiDescription",
+        "wikiSummary"
       ]
     },
     {
@@ -9015,19 +11971,23 @@
         "aspectWidth",
         "collaborators",
         "commentPolicy",
+        "containsCommercialPromotion",
         "copyright",
         "description",
+        "disclosureLabel",
         "duration",
         "editDateTime",
         "expiresAt",
         "format",
         "image",
         "ipRegion",
+        "isTrialPreview",
         "originalAuthor",
         "originalLink",
         "partition",
         "pendingReview",
         "rejectReason",
+        "requiredTierId",
         "scheduledPublishAt",
         "status",
         "storyArchivedAt",
@@ -9065,7 +12025,12 @@
       "pkg": "extensions/domains/video/videos/internal/store/indexrepair",
       "struct": "checkpoint",
       "fields": [
-        "advancedAt"
+        "_id",
+        "advancedAt",
+        "after",
+        "high",
+        "revision",
+        "source"
       ]
     },
     {
@@ -9073,19 +12038,29 @@
       "pkg": "extensions/domains/video/videos/internal/store/indexrepair",
       "struct": "record",
       "fields": [
-        "_id"
+        "_id",
+        "attempts",
+        "dirty",
+        "dueAt",
+        "finishedAt",
+        "generation",
+        "reason",
+        "state",
+        "token",
+        "waitingSince"
       ]
     },
     {
       "leaf": "extensions/system/auditstore",
       "pkg": "extensions/system/auditstore/internal/store",
-      "struct": "document",
+      "struct": "eventDocument",
       "fields": [
         "_id",
         "action",
-        "actor",
+        "actorAccountId",
         "confirmedAt",
         "correlationId",
+        "eventId",
         "expiresAt",
         "object",
         "occurredAt",
@@ -9093,65 +12068,8 @@
       ]
     },
     {
-      "leaf": "extensions/system/auditstore",
-      "pkg": "extensions/system/auditstore/internal/store",
-      "struct": "grant",
-      "fields": [
-        "actions",
-        "resource"
-      ]
-    },
-    {
-      "leaf": "extensions/system/auditstore",
-      "pkg": "extensions/system/auditstore/internal/store",
-      "struct": "role",
-      "fields": [
-        "db",
-        "role"
-      ]
-    },
-    {
-      "leaf": "extensions/system/controlconfig",
-      "pkg": "extensions/system/controlconfig/internal/store",
-      "struct": "mongoFlagDoc",
-      "fields": [
-        "key",
-        "payloadJson",
-        "updatedAt",
-        "version"
-      ]
-    },
-    {
-      "leaf": "extensions/system/controlconfig",
-      "pkg": "extensions/system/controlconfig/internal/store",
-      "struct": "mongoSettingDoc",
-      "fields": [
-        "changeNote",
-        "namespace",
-        "rawJson",
-        "updatedAt",
-        "updatedBy",
-        "version"
-      ]
-    },
-    {
-      "leaf": "extensions/system/controlconfig",
-      "pkg": "extensions/system/controlconfig/internal/store",
-      "struct": "mongoSettingRevDoc",
-      "fields": [
-        "action",
-        "actorAccountId",
-        "changeNote",
-        "createdAt",
-        "namespace",
-        "rawJson",
-        "restoredFrom",
-        "version"
-      ]
-    },
-    {
-      "leaf": "extensions/system/docstore",
-      "pkg": "extensions/system/docstore/internal/migrations",
+      "leaf": "extensions/system/datastore",
+      "pkg": "extensions/system/datastore/internal/repair",
       "struct": "checkpoint",
       "fields": [
         "\u003cinline\u003e",
@@ -9165,8 +12083,8 @@
       ]
     },
     {
-      "leaf": "extensions/system/docstore",
-      "pkg": "extensions/system/docstore/internal/migrations",
+      "leaf": "extensions/system/datastore",
+      "pkg": "extensions/system/datastore/internal/repair",
       "struct": "progress",
       "fields": [
         "changed",
@@ -9179,10 +12097,46 @@
       ]
     },
     {
+      "leaf": "extensions/system/eventbus",
+      "pkg": "extensions/system/eventbus/internal/relay",
+      "struct": "inboxRecord",
+      "fields": [
+        "_id",
+        "consumer",
+        "eventId",
+        "processedAt",
+        "topic"
+      ]
+    },
+    {
+      "leaf": "extensions/system/eventbus",
+      "pkg": "extensions/system/eventbus/internal/relay",
+      "struct": "outboxRecord",
+      "fields": [
+        "_id",
+        "aggregateKey",
+        "attempts",
+        "createdAt",
+        "deliveredAt",
+        "headers",
+        "id",
+        "lastError",
+        "leaseToken",
+        "leaseUntil",
+        "nextAttemptAt",
+        "occurredAt",
+        "payload",
+        "producer",
+        "status",
+        "topic"
+      ]
+    },
+    {
       "leaf": "extensions/system/jobs",
       "pkg": "extensions/system/jobs/internal/store",
       "struct": "jobDocument",
       "fields": [
+        "_id",
         "attempts",
         "createdAt",
         "dedupeKey",
@@ -9208,6 +12162,7 @@
       "pkg": "extensions/system/jobs/internal/store",
       "struct": "scheduleDocument",
       "fields": [
+        "_id",
         "cronExpr",
         "intervalMs",
         "kind",

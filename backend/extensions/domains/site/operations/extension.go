@@ -12,13 +12,13 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/realtime"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/search"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/operations/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/operations/internal/config"
@@ -26,7 +26,6 @@ import (
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/site/operations/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/operations/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/operations/internal/worker"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type Guard = httpapi.Guard
@@ -34,11 +33,11 @@ type WorkLookup = httpapi.WorkLookup
 type CoinLedger = store.CoinLedger
 
 type SetupInputs struct {
-	Setups docconn.Preparations
+	Schemas datastore.SchemaSink
 }
 
 func RegisterSetup(in SetupInputs) error {
-	return in.Setups.AddSetup(store.Preparation())
+	return in.Schemas.AddSchema(store.Schema())
 }
 
 type SchemaInputs struct {
@@ -50,11 +49,10 @@ func RegisterSchema(in SchemaInputs) error {
 }
 
 type StoreInputs struct {
-	Database     docconn.Connection
-	Transactions transaction.Transactor
-	Coins        CoinLedger
-	RuntimeCfg   runtimecfg.Reader
-	Clock        clock.Source
+	Store      datastore.Store
+	Coins      CoinLedger
+	RuntimeCfg runtimecfg.Reader
+	Clock      clock.Source
 }
 
 type StoreOutputs struct {
@@ -62,7 +60,7 @@ type StoreOutputs struct {
 }
 
 func BindStore(in StoreInputs) (out StoreOutputs, err error) {
-	st := store.New(in.Database, in.Transactions, store.Dependencies{
+	st := store.New(in.Store, store.Dependencies{
 		Coins:      in.Coins,
 		RuntimeCfg: in.RuntimeCfg,
 		Clock:      in.Clock,

@@ -9,40 +9,31 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/discovery/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/discovery/internal/config"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/discovery/internal/ranking"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 // DiscoveryStore implements api.Store, api.Partitions, and api.Catalog over the
-// nine MongoDB collections exclusively owned by domains.discovery.
+// nine datastore collections exclusively owned by domains.discovery.
 type DiscoveryStore struct {
-	DB     docconn.Connection
-	Tx     transaction.Transactor
+	Store  datastore.Store
 	Clock  clock.Source
 	Random io.Reader
 }
 
-func (s *DiscoveryStore) database() (*mongo.Database, error) {
-	if s == nil || s.DB == nil {
-		return nil, errors.New("discovery database unavailable")
+func (s *DiscoveryStore) ds() (datastore.Store, error) {
+	if s == nil || s.Store == nil {
+		return nil, errors.New("discovery datastore unavailable")
 	}
-	db := docconn.Database(s.DB)
-	if db == nil {
-		return nil, errors.New("discovery database unavailable")
-	}
-	return db, nil
+	return s.Store, nil
 }
 
 func (s *DiscoveryStore) withTx(ctx context.Context, fn func(context.Context) error) error {
-	if s.Tx != nil {
-		return s.Tx.Within(ctx, fn)
+	if s != nil && s.Store != nil {
+		return s.Store.WithinTx(ctx, fn)
 	}
 	return fn(ctx)
 }
@@ -58,9 +49,9 @@ func (s *DiscoveryStore) newUUID(nowMillis int64) (string, error) {
 	return entropy.UUIDv7At(entropy.Reader(s.Random), time.UnixMilli(nowMillis))
 }
 
-func (s *DiscoveryStore) ensureSeededPartitions(ctx context.Context, db *mongo.Database) error {
-	col := db.Collection(partitionsCollection)
-	count, err := col.EstimatedDocumentCount(ctx)
+func (s *DiscoveryStore) ensureSeededPartitions(ctx context.Context, ds datastore.Store) error {
+	col := ds.Collection(partitionsCollection)
+	count, err := col.Count(ctx, datastore.All())
 	if err != nil {
 		return err
 	}
@@ -69,15 +60,35 @@ func (s *DiscoveryStore) ensureSeededPartitions(ctx context.Context, db *mongo.D
 	}
 	now := s.nowMillis(0)
 	seeds := DefaultSeedPartitions(now)
-	models := make([]mongo.WriteModel, 0, len(seeds))
+	ops := make([]datastore.BulkOp, 0, len(seeds))
 	for _, p := range seeds {
 		doc := fromAPIPartition(p)
-		models = append(models, mongo.NewUpdateOneModel().
-			SetFilter(bson.M{"slug": doc.Slug}).
-			SetUpdate(bson.M{"$setOnInsert": doc}).
-			SetUpsert(true))
+		mut := datastore.NewMutation().
+			SetOnInsert("slug", doc.Slug).
+			SetOnInsert("level", doc.Level).
+			SetOnInsert("titles", doc.Titles).
+			SetOnInsert("sortOrder", doc.SortOrder).
+			SetOnInsert("visible", doc.Visible).
+			SetOnInsert("ageRating", doc.AgeRating).
+			SetOnInsert("createdAt", doc.CreatedAt).
+			SetOnInsert("updatedAt", doc.UpdatedAt)
+		if doc.ParentSlug != "" {
+			mut = mut.SetOnInsert("parentSlug", doc.ParentSlug)
+		}
+		if doc.Description != "" {
+			mut = mut.SetOnInsert("description", doc.Description)
+		}
+		if doc.Icon != "" {
+			mut = mut.SetOnInsert("icon", doc.Icon)
+		}
+		ops = append(ops, datastore.BulkOp{
+			Kind:     datastore.BulkUpdateOne,
+			Filter:   datastore.Eq("slug", doc.Slug),
+			Mutation: mut,
+			Upsert:   true,
+		})
 	}
-	_, err = col.BulkWrite(ctx, models, options.BulkWrite().SetOrdered(false))
+	_, err = col.BulkWrite(ctx, ops, false)
 	return err
 }
 
@@ -88,16 +99,20 @@ func (s *DiscoveryStore) ValidatePartition(ctx context.Context, partitionSlug, s
 	if pSlug == "" {
 		return spSlug == "", nil
 	}
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return false, err
 	}
-	if err := s.ensureSeededPartitions(ctx, db); err != nil {
+	if err := s.ensureSeededPartitions(ctx, ds); err != nil {
 		return false, err
 	}
 	var parent partitionDoc
-	err = db.Collection(partitionsCollection).FindOne(ctx, bson.M{"slug": pSlug, "level": 1, "visible": true}).Decode(&parent)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(partitionsCollection).FindOne(ctx, datastore.And(
+		datastore.Eq("slug", pSlug),
+		datastore.Eq("level", 1),
+		datastore.Eq("visible", true),
+	), datastore.FindOneOptions{}, &parent)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return false, nil
 	}
 	if err != nil {
@@ -107,13 +122,13 @@ func (s *DiscoveryStore) ValidatePartition(ctx context.Context, partitionSlug, s
 		return true, nil
 	}
 	var child partitionDoc
-	err = db.Collection(partitionsCollection).FindOne(ctx, bson.M{
-		"slug":       spSlug,
-		"parentSlug": pSlug,
-		"level":      2,
-		"visible":    true,
-	}).Decode(&child)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(partitionsCollection).FindOne(ctx, datastore.And(
+		datastore.Eq("slug", spSlug),
+		datastore.Eq("parentSlug", pSlug),
+		datastore.Eq("level", 2),
+		datastore.Eq("visible", true),
+	), datastore.FindOneOptions{}, &child)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return false, nil
 	}
 	if err != nil {
@@ -149,31 +164,25 @@ func (s *DiscoveryStore) ListVisiblePartitions(ctx context.Context) ([]api.Parti
 
 // ListPartitions returns all partitions (or visible-only), seeding built-in defaults when empty.
 func (s *DiscoveryStore) ListPartitions(ctx context.Context, includeHidden bool) ([]api.Partition, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, err
 	}
-	if err := s.ensureSeededPartitions(ctx, db); err != nil {
+	if err := s.ensureSeededPartitions(ctx, ds); err != nil {
 		return nil, err
 	}
-	filter := bson.M{}
+	filter := datastore.All()
 	if !includeHidden {
-		filter["visible"] = true
+		filter = datastore.Eq("visible", true)
 	}
-	cur, err := db.Collection(partitionsCollection).Find(ctx, filter, options.Find().SetSort(bson.D{
-		{Key: "level", Value: 1},
-		{Key: "sortOrder", Value: 1},
-		{Key: "slug", Value: 1},
-	}))
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		// Read-only partition cursor already decoded; closing error does not affect returned slice.
-		_ = cur.Close(ctx)
-	}()
 	var docs []partitionDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := ds.Collection(partitionsCollection).Find(ctx, filter, datastore.FindOptions{
+		Sort: []datastore.SortField{
+			datastore.Asc("level"),
+			datastore.Asc("sortOrder"),
+			datastore.Asc("slug"),
+		},
+	}, &docs); err != nil {
 		return nil, err
 	}
 	out := make([]api.Partition, 0, len(docs))
@@ -185,16 +194,16 @@ func (s *DiscoveryStore) ListPartitions(ctx context.Context, includeHidden bool)
 
 // GetPartition fetches one partition by slug.
 func (s *DiscoveryStore) GetPartition(ctx context.Context, slug string) (api.Partition, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.Partition{}, err
 	}
-	if err := s.ensureSeededPartitions(ctx, db); err != nil {
+	if err := s.ensureSeededPartitions(ctx, ds); err != nil {
 		return api.Partition{}, err
 	}
 	var doc partitionDoc
-	err = db.Collection(partitionsCollection).FindOne(ctx, bson.M{"slug": strings.TrimSpace(slug)}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(partitionsCollection).FindOne(ctx, datastore.Eq("slug", strings.TrimSpace(slug)), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.Partition{}, api.ErrPartitionNotFound
 	}
 	if err != nil {
@@ -205,11 +214,11 @@ func (s *DiscoveryStore) GetPartition(ctx context.Context, slug string) (api.Par
 
 // CreatePartition inserts a new level-1 or level-2 partition, enforcing parent validity and slug uniqueness.
 func (s *DiscoveryStore) CreatePartition(ctx context.Context, p api.Partition) (api.Partition, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.Partition{}, err
 	}
-	if err := s.ensureSeededPartitions(ctx, db); err != nil {
+	if err := s.ensureSeededPartitions(ctx, ds); err != nil {
 		return api.Partition{}, err
 	}
 	now := s.nowMillis(p.CreatedAt)
@@ -218,11 +227,14 @@ func (s *DiscoveryStore) CreatePartition(ctx context.Context, p api.Partition) (
 	if p.AgeRating == "" {
 		p.AgeRating = "all"
 	}
-	col := db.Collection(partitionsCollection)
+	col := ds.Collection(partitionsCollection)
 	if p.Level == 2 {
 		var parent partitionDoc
-		err := col.FindOne(ctx, bson.M{"slug": p.ParentSlug, "level": 1}).Decode(&parent)
-		if errors.Is(err, mongo.ErrNoDocuments) {
+		err := col.FindOne(ctx, datastore.And(
+			datastore.Eq("slug", p.ParentSlug),
+			datastore.Eq("level", 1),
+		), datastore.FindOneOptions{}, &parent)
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.Partition{}, api.ErrParentPartitionBad
 		}
 		if err != nil {
@@ -232,8 +244,8 @@ func (s *DiscoveryStore) CreatePartition(ctx context.Context, p api.Partition) (
 		p.Level = 1
 		p.ParentSlug = ""
 	}
-	_, err = col.InsertOne(ctx, fromAPIPartition(p))
-	if mongo.IsDuplicateKeyError(err) {
+	err = col.InsertOne(ctx, fromAPIPartition(p))
+	if errors.Is(err, datastore.ErrDuplicateKey) {
 		return api.Partition{}, api.ErrPartitionSlugTaken
 	}
 	if err != nil {
@@ -244,67 +256,69 @@ func (s *DiscoveryStore) CreatePartition(ctx context.Context, p api.Partition) (
 
 // UpdatePartition updates mutable metadata fields on an existing partition.
 func (s *DiscoveryStore) UpdatePartition(ctx context.Context, slug string, patch api.PartitionPatch) (api.Partition, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.Partition{}, err
 	}
-	col := db.Collection(partitionsCollection)
+	col := ds.Collection(partitionsCollection)
 	var existing partitionDoc
-	err = col.FindOne(ctx, bson.M{"slug": slug}).Decode(&existing)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = col.FindOne(ctx, datastore.Eq("slug", slug), datastore.FindOneOptions{}, &existing)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.Partition{}, api.ErrPartitionNotFound
 	}
 	if err != nil {
 		return api.Partition{}, err
 	}
 
-	set := bson.M{"updatedAt": s.nowMillis(patch.UpdatedAt)}
+	mut := datastore.NewMutation().Set("updatedAt", s.nowMillis(patch.UpdatedAt))
 	if patch.ParentSlug != nil {
 		newParent := strings.TrimSpace(*patch.ParentSlug)
 		if newParent == "" {
-			set["parentSlug"] = ""
-			set["level"] = 1
+			mut = mut.Set("parentSlug", "").Set("level", 1)
 		} else {
 			if newParent == slug {
 				return api.Partition{}, api.ErrParentPartitionBad
 			}
 			var parent partitionDoc
-			if pErr := col.FindOne(ctx, bson.M{"slug": newParent, "level": 1}).Decode(&parent); errors.Is(pErr, mongo.ErrNoDocuments) {
+			if pErr := col.FindOne(ctx, datastore.And(
+				datastore.Eq("slug", newParent),
+				datastore.Eq("level", 1),
+			), datastore.FindOneOptions{}, &parent); errors.Is(pErr, datastore.ErrNotFound) {
 				return api.Partition{}, api.ErrParentPartitionBad
 			} else if pErr != nil {
 				return api.Partition{}, pErr
 			}
-			set["parentSlug"] = newParent
-			set["level"] = 2
+			mut = mut.Set("parentSlug", newParent).Set("level", 2)
 		}
 	}
 	if patch.Titles != nil {
-		set["titles"] = patch.Titles
+		mut = mut.Set("titles", patch.Titles)
 	}
 	if patch.Description != nil {
-		set["description"] = *patch.Description
+		mut = mut.Set("description", *patch.Description)
 	}
 	if patch.Icon != nil {
-		set["icon"] = *patch.Icon
+		mut = mut.Set("icon", *patch.Icon)
 	}
 	if patch.SortOrder != nil {
-		set["sortOrder"] = *patch.SortOrder
+		mut = mut.Set("sortOrder", *patch.SortOrder)
 	}
 	if patch.Visible != nil {
-		set["visible"] = *patch.Visible
+		mut = mut.Set("visible", *patch.Visible)
 	}
 	if patch.AgeRating != nil {
-		set["ageRating"] = *patch.AgeRating
+		mut = mut.Set("ageRating", *patch.AgeRating)
 	}
 
 	var updated partitionDoc
 	err = col.FindOneAndUpdate(
 		ctx,
-		bson.M{"slug": slug},
-		bson.M{"$set": set},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&updated)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.Eq("slug", slug),
+		mut,
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.Partition{}, api.ErrPartitionNotFound
 	}
 	if err != nil {
@@ -315,23 +329,23 @@ func (s *DiscoveryStore) UpdatePartition(ctx context.Context, slug string, patch
 
 // DeletePartition deletes a partition after ensuring no child sub-partitions reference it.
 func (s *DiscoveryStore) DeletePartition(ctx context.Context, slug string) error {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return err
 	}
-	col := db.Collection(partitionsCollection)
-	children, err := col.CountDocuments(ctx, bson.M{"parentSlug": slug})
+	col := ds.Collection(partitionsCollection)
+	children, err := col.Count(ctx, datastore.Eq("parentSlug", slug))
 	if err != nil {
 		return err
 	}
 	if children > 0 {
 		return api.ErrPartitionHasChildren
 	}
-	res, err := col.DeleteOne(ctx, bson.M{"slug": slug})
+	deleted, err := col.DeleteOne(ctx, datastore.Eq("slug", slug))
 	if err != nil {
 		return err
 	}
-	if res.DeletedCount == 0 {
+	if deleted == 0 {
 		return api.ErrPartitionNotFound
 	}
 	return nil
@@ -385,19 +399,17 @@ func (s *DiscoveryStore) UpsertCatalogItem(ctx context.Context, in api.CatalogIt
 
 // RemoveCatalogItem implements api.Catalog (discovery.catalog@1).
 func (s *DiscoveryStore) RemoveCatalogItem(ctx context.Context, kind, targetID string) error {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return err
 	}
-	_, err = db.Collection(itemsCollection).DeleteOne(ctx, bson.M{
-		"itemKey": api.MakeItemKey(kind, targetID),
-	})
+	_, err = ds.Collection(itemsCollection).DeleteOne(ctx, datastore.Eq("itemKey", api.MakeItemKey(kind, targetID)))
 	return err
 }
 
 // UpsertItem upserts a normalized work into discovery-items and refreshes its baseline hotScore.
 func (s *DiscoveryStore) UpsertItem(ctx context.Context, item api.DiscoveryItem) (api.DiscoveryItem, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.DiscoveryItem{}, err
 	}
@@ -419,12 +431,7 @@ func (s *DiscoveryStore) UpsertItem(ctx context.Context, item api.DiscoveryItem)
 		item.HotScore = ranking.HotScore(item, config.Defaults(), now)
 	}
 	doc := fromAPIItem(item)
-	_, err = db.Collection(itemsCollection).ReplaceOne(
-		ctx,
-		bson.M{"itemKey": doc.ItemKey},
-		doc,
-		options.Replace().SetUpsert(true),
-	)
+	_, err = ds.Collection(itemsCollection).ReplaceOne(ctx, datastore.Eq("itemKey", doc.ItemKey), doc, true)
 	if err != nil {
 		return api.DiscoveryItem{}, err
 	}
@@ -433,13 +440,13 @@ func (s *DiscoveryStore) UpsertItem(ctx context.Context, item api.DiscoveryItem)
 
 // GetItem looks up a discovery item by exact kind and targetId.
 func (s *DiscoveryStore) GetItem(ctx context.Context, kind, targetID string) (api.DiscoveryItem, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.DiscoveryItem{}, err
 	}
 	var doc itemDoc
-	err = db.Collection(itemsCollection).FindOne(ctx, bson.M{"itemKey": api.MakeItemKey(kind, targetID)}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(itemsCollection).FindOne(ctx, datastore.Eq("itemKey", api.MakeItemKey(kind, targetID)), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.DiscoveryItem{}, api.ErrItemNotFound
 	}
 	if err != nil {
@@ -450,20 +457,20 @@ func (s *DiscoveryStore) GetItem(ctx context.Context, kind, targetID string) (ap
 
 // GetItemByRef looks up a discovery item by kind and either targetId or shortCode.
 func (s *DiscoveryStore) GetItemByRef(ctx context.Context, kind, ref string) (api.DiscoveryItem, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.DiscoveryItem{}, err
 	}
 	cleanRef := strings.TrimSpace(ref)
 	var doc itemDoc
-	err = db.Collection(itemsCollection).FindOne(ctx, bson.M{
-		"kind": kind,
-		"$or": []bson.M{
-			{"targetId": cleanRef},
-			{"shortCode": cleanRef},
-		},
-	}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(itemsCollection).FindOne(ctx, datastore.And(
+		datastore.Eq("kind", kind),
+		datastore.Or(
+			datastore.Eq("targetId", cleanRef),
+			datastore.Eq("shortCode", cleanRef),
+		),
+	), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.DiscoveryItem{}, api.ErrItemNotFound
 	}
 	if err != nil {
@@ -478,20 +485,12 @@ func (s *DiscoveryStore) BatchGetItems(ctx context.Context, itemKeys []string) (
 	if len(itemKeys) == 0 {
 		return out, nil
 	}
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, err
 	}
-	cur, err := db.Collection(itemsCollection).Find(ctx, bson.M{"itemKey": bson.M{"$in": itemKeys}})
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		// Read-only batch cursor decoded completely; closing failure cannot affect returned map.
-		_ = cur.Close(ctx)
-	}()
 	var docs []itemDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := ds.Collection(itemsCollection).Find(ctx, datastore.In("itemKey", itemKeys), datastore.FindOptions{}, &docs); err != nil {
 		return nil, err
 	}
 	for _, d := range docs {
@@ -502,54 +501,48 @@ func (s *DiscoveryStore) BatchGetItems(ctx context.Context, itemKeys []string) (
 
 // ListCandidateItems lists active discovery items matching the requested query bounds.
 func (s *DiscoveryStore) ListCandidateItems(ctx context.Context, q api.ItemQuery) ([]api.DiscoveryItem, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, err
 	}
-	filter := bson.M{"status": api.ItemStatusActive}
+	clauses := []datastore.Filter{datastore.Eq("status", api.ItemStatusActive)}
 	if q.Kind != "" {
-		filter["kind"] = q.Kind
+		clauses = append(clauses, datastore.Eq("kind", q.Kind))
 	}
 	if q.Partition != "" {
-		filter["$or"] = []bson.M{
-			{"partition": q.Partition},
-			{"subPartition": q.Partition},
-		}
+		clauses = append(clauses, datastore.Or(
+			datastore.Eq("partition", q.Partition),
+			datastore.Eq("subPartition", q.Partition),
+		))
 	}
 	if q.SubPartition != "" {
-		filter["subPartition"] = q.SubPartition
+		clauses = append(clauses, datastore.Eq("subPartition", q.SubPartition))
 	}
 	if q.MaxFollowers != nil {
-		filter["authorFollowers"] = bson.M{"$lte": *q.MaxFollowers}
+		clauses = append(clauses, datastore.Lte("authorFollowers", *q.MaxFollowers))
 	}
 	if q.MinPublished > 0 {
-		filter["publishedAt"] = bson.M{"$gte": q.MinPublished}
+		clauses = append(clauses, datastore.Gte("publishedAt", q.MinPublished))
 	}
 	if q.YouthOnly {
-		filter["youthApproved"] = true
-		filter["ageRating"] = "all"
+		clauses = append(clauses, datastore.Eq("youthApproved", true), datastore.Eq("ageRating", "all"))
 	}
 	if len(q.ExcludeKeys) > 0 {
-		filter["itemKey"] = bson.M{"$nin": q.ExcludeKeys}
+		clauses = append(clauses, datastore.Nin("itemKey", q.ExcludeKeys))
 	}
 	limit := q.Limit
 	if limit <= 0 {
 		limit = 200
 	}
-	sortSpec := bson.D{{Key: "publishedAt", Value: -1}, {Key: "itemKey", Value: 1}}
+	sortSpec := []datastore.SortField{datastore.Desc("publishedAt"), datastore.Asc("itemKey")}
 	if q.SortByHot {
-		sortSpec = bson.D{{Key: "hotScore", Value: -1}, {Key: "publishedAt", Value: -1}}
+		sortSpec = []datastore.SortField{datastore.Desc("hotScore"), datastore.Desc("publishedAt")}
 	}
-	cur, err := db.Collection(itemsCollection).Find(ctx, filter, options.Find().SetSort(sortSpec).SetLimit(int64(limit)))
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		// Read-only candidate cursor decoded completely; closing failure does not alter results.
-		_ = cur.Close(ctx)
-	}()
 	var docs []itemDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := ds.Collection(itemsCollection).Find(ctx, datastore.And(clauses...), datastore.FindOptions{
+		Sort:  sortSpec,
+		Limit: int64(limit),
+	}, &docs); err != nil {
 		return nil, err
 	}
 	out := make([]api.DiscoveryItem, 0, len(docs))
@@ -561,7 +554,7 @@ func (s *DiscoveryStore) ListCandidateItems(ctx context.Context, q api.ItemQuery
 
 // RecordSignal persists an interaction, updates item engagement counters, and increments the hourly snapshot delta.
 func (s *DiscoveryStore) RecordSignal(ctx context.Context, inter api.Interaction) error {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return err
 	}
@@ -577,7 +570,7 @@ func (s *DiscoveryStore) RecordSignal(ctx context.Context, inter api.Interaction
 	// Hydrate partition & tags from discovery-items when omitted by caller.
 	var item itemDoc
 	itemFound := false
-	if err := db.Collection(itemsCollection).FindOne(ctx, bson.M{"itemKey": inter.ItemKey}).Decode(&item); err == nil {
+	if err := ds.Collection(itemsCollection).FindOne(ctx, datastore.Eq("itemKey", inter.ItemKey), datastore.FindOneOptions{}, &item); err == nil {
 		itemFound = true
 		if inter.Partition == "" {
 			inter.Partition = item.Partition
@@ -602,64 +595,57 @@ func (s *DiscoveryStore) RecordSignal(ctx context.Context, inter api.Interaction
 		Tags:         inter.Tags,
 		CreatedAt:    now,
 	}
-	if _, err := db.Collection(interactionsCollection).InsertOne(ctx, doc); err != nil {
+	if err := ds.Collection(interactionsCollection).InsertOne(ctx, doc); err != nil {
 		return err
 	}
 
 	// Update candidate counter and hourly velocity snapshot delta for engagement signals.
-	incItem := bson.M{}
-	incSnap := bson.M{}
+	itemMut := datastore.NewMutation()
+	snapMut := datastore.NewMutation()
 	defCfg := config.Defaults()
 	var velDelta float64
 	switch inter.Signal {
 	case api.SignalClick:
-		incItem["views"] = int64(1)
-		incSnap["views"] = int64(1)
-		incSnap["deltaViews"] = int64(1)
+		itemMut = itemMut.Inc("views", int64(1))
+		snapMut = snapMut.Inc("views", int64(1)).Inc("deltaViews", int64(1))
 		velDelta = defCfg.ViewWeight
 	case api.SignalLike:
-		incItem["likes"] = int64(1)
-		incSnap["likes"] = int64(1)
-		incSnap["deltaLikes"] = int64(1)
+		itemMut = itemMut.Inc("likes", int64(1))
+		snapMut = snapMut.Inc("likes", int64(1)).Inc("deltaLikes", int64(1))
 		velDelta = defCfg.LikeWeight
 	case api.SignalCoin:
-		incItem["coins"] = int64(1)
-		incSnap["coins"] = int64(1)
-		incSnap["deltaCoins"] = int64(1)
+		itemMut = itemMut.Inc("coins", int64(1))
+		snapMut = snapMut.Inc("coins", int64(1)).Inc("deltaCoins", int64(1))
 		velDelta = defCfg.CoinWeight
 	case api.SignalFavorite:
-		incItem["favorites"] = int64(1)
-		incSnap["favorites"] = int64(1)
-		incSnap["deltaFavorites"] = int64(1)
+		itemMut = itemMut.Inc("favorites", int64(1))
+		snapMut = snapMut.Inc("favorites", int64(1)).Inc("deltaFavorites", int64(1))
 		velDelta = defCfg.FavoriteWeight
 	}
-	if len(incItem) > 0 && itemFound {
-		if _, err := db.Collection(itemsCollection).UpdateOne(
+	if !itemMut.IsEmpty() && itemFound {
+		if _, err := ds.Collection(itemsCollection).UpdateOne(
 			ctx,
-			bson.M{"itemKey": inter.ItemKey},
-			bson.M{"$inc": incItem, "$set": bson.M{"updatedAt": now}},
+			datastore.Eq("itemKey", inter.ItemKey),
+			itemMut.Set("updatedAt", now),
+			false,
 		); err != nil {
 			return err
 		}
 	}
 	if velDelta > 0 {
 		hourBucket := ranking.TruncateHourUTC(now)
-		incSnap["velocityScore"] = velDelta
-		_, err := db.Collection(hourlySnapshotsCollection).UpdateOne(
+		snapMut = snapMut.
+			Inc("velocityScore", velDelta).
+			Set("kind", inter.Kind).
+			Set("targetId", inter.TargetID).
+			Set("partition", inter.Partition).
+			Set("updatedAt", now)
+		if _, err := ds.Collection(hourlySnapshotsCollection).UpdateOne(
 			ctx,
-			bson.M{"itemKey": inter.ItemKey, "hourBucket": hourBucket},
-			bson.M{
-				"$inc": incSnap,
-				"$set": bson.M{
-					"kind":      inter.Kind,
-					"targetId":  inter.TargetID,
-					"partition": inter.Partition,
-					"updatedAt": now,
-				},
-			},
-			options.UpdateOne().SetUpsert(true),
-		)
-		if err != nil {
+			datastore.And(datastore.Eq("itemKey", inter.ItemKey), datastore.Eq("hourBucket", hourBucket)),
+			snapMut,
+			true,
+		); err != nil {
 			return err
 		}
 	}
@@ -671,27 +657,23 @@ func (s *DiscoveryStore) ListUserInteractions(ctx context.Context, accountID str
 	if accountID == "" {
 		return nil, nil
 	}
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, err
 	}
 	if limit <= 0 {
 		limit = 100
 	}
-	cur, err := db.Collection(interactionsCollection).Find(
-		ctx,
-		bson.M{"accountId": accountID},
-		options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}).SetLimit(int64(limit)),
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		// Read-only interaction cursor fully decoded; closing error cannot alter returned data.
-		_ = cur.Close(ctx)
-	}()
 	var docs []interactionDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := ds.Collection(interactionsCollection).Find(
+		ctx,
+		datastore.Eq("accountId", accountID),
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("createdAt")},
+			Limit: int64(limit),
+		},
+		&docs,
+	); err != nil {
 		return nil, err
 	}
 	out := make([]api.Interaction, 0, len(docs))
@@ -707,27 +689,23 @@ func (s *DiscoveryStore) ListItemCoInteractions(ctx context.Context, itemKeys []
 	if len(itemKeys) == 0 {
 		return nil, nil
 	}
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, err
 	}
 	if limit <= 0 {
 		limit = 500
 	}
-	col := db.Collection(interactionsCollection)
-	seedFilter := bson.M{"itemKey": bson.M{"$in": itemKeys}}
+	col := ds.Collection(interactionsCollection)
+	seedClauses := []datastore.Filter{datastore.In("itemKey", itemKeys)}
 	if excludeAccountID != "" {
-		seedFilter["accountId"] = bson.M{"$ne": excludeAccountID}
-	}
-	cur, err := col.Find(ctx, seedFilter, options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}).SetLimit(200))
-	if err != nil {
-		return nil, err
+		seedClauses = append(seedClauses, datastore.Ne("accountId", excludeAccountID))
 	}
 	var seedDocs []interactionDoc
-	err = cur.All(ctx, &seedDocs)
-	// Read-only seed interaction cursor already consumed; close failure does not affect peer discovery.
-	_ = cur.Close(ctx)
-	if err != nil {
+	if err := col.Find(ctx, datastore.And(seedClauses...), datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createdAt")},
+		Limit: 200,
+	}, &seedDocs); err != nil {
 		return nil, err
 	}
 	peerSet := make(map[string]bool)
@@ -746,20 +724,11 @@ func (s *DiscoveryStore) ListItemCoInteractions(ctx context.Context, itemKeys []
 		return nil, nil
 	}
 
-	peerCur, err := col.Find(
-		ctx,
-		bson.M{"accountId": bson.M{"$in": peers}},
-		options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}).SetLimit(int64(limit)),
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		// Read-only peer interaction cursor fully decoded; close error does not affect returned slice.
-		_ = peerCur.Close(ctx)
-	}()
 	var peerDocs []interactionDoc
-	if err := peerCur.All(ctx, &peerDocs); err != nil {
+	if err := col.Find(ctx, datastore.In("accountId", peers), datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createdAt")},
+		Limit: int64(limit),
+	}, &peerDocs); err != nil {
 		return nil, err
 	}
 	out := make([]api.Interaction, 0, len(peerDocs))
@@ -774,24 +743,23 @@ func (s *DiscoveryStore) ListRecentExposures(ctx context.Context, accountID stri
 	if accountID == "" {
 		return nil, nil
 	}
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, err
 	}
-	cur, err := db.Collection(exposuresCollection).Find(
-		ctx,
-		bson.M{"accountId": accountID, "servedAt": bson.M{"$gte": sinceMillis}},
-		options.Find().SetProjection(bson.M{"itemKey": 1}).SetLimit(2000),
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		// Read-only exposure cursor decoded completely; close error does not alter returned keys.
-		_ = cur.Close(ctx)
-	}()
 	var docs []exposureDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := ds.Collection(exposuresCollection).Find(
+		ctx,
+		datastore.And(
+			datastore.Eq("accountId", accountID),
+			datastore.Gte("servedAt", sinceMillis),
+		),
+		datastore.FindOptions{
+			Projection: []string{"itemKey"},
+			Limit:      2000,
+		},
+		&docs,
+	); err != nil {
 		return nil, err
 	}
 	keys := make([]string, 0, len(docs))
@@ -808,11 +776,11 @@ func (s *DiscoveryStore) RecordExposures(ctx context.Context, exposures []api.Ex
 	if len(exposures) == 0 {
 		return nil
 	}
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return err
 	}
-	models := make([]mongo.WriteModel, 0, len(exposures))
+	ops := make([]datastore.BulkOp, 0, len(exposures))
 	for _, e := range exposures {
 		if e.AccountID == "" || e.ItemKey == "" {
 			continue
@@ -824,21 +792,26 @@ func (s *DiscoveryStore) RecordExposures(ctx context.Context, exposures []api.Ex
 			ExpiresAt:     e.ExpiresAt,
 			ExpiresAtDate: time.UnixMilli(e.ExpiresAt).UTC(),
 		}
-		models = append(models, mongo.NewReplaceOneModel().
-			SetFilter(bson.M{"accountId": doc.AccountID, "itemKey": doc.ItemKey}).
-			SetReplacement(doc).
-			SetUpsert(true))
+		ops = append(ops, datastore.BulkOp{
+			Kind: datastore.BulkReplaceOne,
+			Filter: datastore.And(
+				datastore.Eq("accountId", doc.AccountID),
+				datastore.Eq("itemKey", doc.ItemKey),
+			),
+			Doc:    doc,
+			Upsert: true,
+		})
 	}
-	if len(models) == 0 {
+	if len(ops) == 0 {
 		return nil
 	}
-	_, err = db.Collection(exposuresCollection).BulkWrite(ctx, models, options.BulkWrite().SetOrdered(false))
+	_, err = ds.Collection(exposuresCollection).BulkWrite(ctx, ops, false)
 	return err
 }
 
 // CreateNegativeSignal writes a real-time negative feedback signal to user-negative-signals.
 func (s *DiscoveryStore) CreateNegativeSignal(ctx context.Context, sig api.NegativeSignal) (api.NegativeSignal, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.NegativeSignal{}, err
 	}
@@ -863,7 +836,7 @@ func (s *DiscoveryStore) CreateNegativeSignal(ctx context.Context, sig api.Negat
 		Topic:           sig.Topic,
 		CreatedAt:       now,
 	}
-	if _, err := db.Collection(negativeSignalsCollection).InsertOne(ctx, doc); err != nil {
+	if err := ds.Collection(negativeSignalsCollection).InsertOne(ctx, doc); err != nil {
 		return api.NegativeSignal{}, err
 	}
 	return sig, nil
@@ -871,30 +844,23 @@ func (s *DiscoveryStore) CreateNegativeSignal(ctx context.Context, sig api.Negat
 
 // ListNegativeSignals returns paginated negative feedback rules owned by accountID.
 func (s *DiscoveryStore) ListNegativeSignals(ctx context.Context, accountID string, page, pageSize int) ([]api.NegativeSignal, int64, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, 0, err
 	}
-	col := db.Collection(negativeSignalsCollection)
-	filter := bson.M{"accountId": accountID}
-	total, err := col.CountDocuments(ctx, filter)
+	col := ds.Collection(negativeSignalsCollection)
+	filter := datastore.Eq("accountId", accountID)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
 	skip := int64(max(page-1, 0)) * int64(pageSize)
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "createdAt", Value: -1}}).
-		SetSkip(skip).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		// Read-only negative-signal cursor fully decoded; closing error does not affect result.
-		_ = cur.Close(ctx)
-	}()
 	var docs []negativeSignalDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createdAt")},
+		Skip:  skip,
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.NegativeSignal, 0, len(docs))
@@ -909,24 +875,20 @@ func (s *DiscoveryStore) ListAllNegativeSignals(ctx context.Context, accountID s
 	if accountID == "" {
 		return nil, nil
 	}
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, err
 	}
-	cur, err := db.Collection(negativeSignalsCollection).Find(
-		ctx,
-		bson.M{"accountId": accountID},
-		options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}).SetLimit(1000),
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		// Read-only negative-signal cursor decoded completely; closing failure does not alter filter state.
-		_ = cur.Close(ctx)
-	}()
 	var docs []negativeSignalDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := ds.Collection(negativeSignalsCollection).Find(
+		ctx,
+		datastore.Eq("accountId", accountID),
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("createdAt")},
+			Limit: 1000,
+		},
+		&docs,
+	); err != nil {
 		return nil, err
 	}
 	out := make([]api.NegativeSignal, 0, len(docs))
@@ -938,18 +900,18 @@ func (s *DiscoveryStore) ListAllNegativeSignals(ctx context.Context, accountID s
 
 // DeleteNegativeSignal removes one negative feedback entry owned by accountID.
 func (s *DiscoveryStore) DeleteNegativeSignal(ctx context.Context, accountID, feedbackID string) error {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return err
 	}
-	res, err := db.Collection(negativeSignalsCollection).DeleteOne(ctx, bson.M{
-		"accountId":  accountID,
-		"feedbackId": feedbackID,
-	})
+	deleted, err := ds.Collection(negativeSignalsCollection).DeleteOne(ctx, datastore.And(
+		datastore.Eq("accountId", accountID),
+		datastore.Eq("feedbackId", feedbackID),
+	))
 	if err != nil {
 		return err
 	}
-	if res.DeletedCount == 0 {
+	if deleted == 0 {
 		return api.ErrFeedbackNotFound
 	}
 	return nil
@@ -957,13 +919,16 @@ func (s *DiscoveryStore) DeleteNegativeSignal(ctx context.Context, accountID, fe
 
 // ReplaceBoardRankings atomically swaps all rows for one (board, partition) leaderboard.
 func (s *DiscoveryStore) ReplaceBoardRankings(ctx context.Context, board, partition string, entries []api.RankingEntry) error {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return err
 	}
 	return s.withTx(ctx, func(txCtx context.Context) error {
-		col := db.Collection(rankingsCollection)
-		if _, err := col.DeleteMany(txCtx, bson.M{"board": board, "partition": partition}); err != nil {
+		col := ds.Collection(rankingsCollection)
+		if _, err := col.DeleteMany(txCtx, datastore.And(
+			datastore.Eq("board", board),
+			datastore.Eq("partition", partition),
+		)); err != nil {
 			return err
 		}
 		if len(entries) == 0 {
@@ -983,44 +948,36 @@ func (s *DiscoveryStore) ReplaceBoardRankings(ctx context.Context, board, partit
 				UpdatedAt: e.UpdatedAt,
 			})
 		}
-		_, err := col.InsertMany(txCtx, docs)
-		return err
+		return col.InsertMany(txCtx, docs, true)
 	})
 }
 
 // ListRankings fetches a paginated leaderboard slice from discovery-rankings.
 func (s *DiscoveryStore) ListRankings(ctx context.Context, q api.RankingQuery) ([]api.RankingEntry, int64, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, 0, err
 	}
-	col := db.Collection(rankingsCollection)
-	filter := bson.M{
-		"board":     q.Board,
-		"partition": q.Partition,
+	col := ds.Collection(rankingsCollection)
+	clauses := []datastore.Filter{
+		datastore.Eq("board", q.Board),
+		datastore.Eq("partition", q.Partition),
 	}
 	if q.YouthOnly {
-		filter["item.youthApproved"] = true
-		filter["item.ageRating"] = "all"
+		clauses = append(clauses, datastore.Eq("item.youthApproved", true), datastore.Eq("item.ageRating", "all"))
 	}
-	total, err := col.CountDocuments(ctx, filter)
+	filter := datastore.And(clauses...)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
 	skip := int64(max(q.Page-1, 0)) * int64(q.PageSize)
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "rank", Value: 1}}).
-		SetSkip(skip).
-		SetLimit(int64(q.PageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		// Read-only ranking cursor fully decoded; closing error cannot affect returned page.
-		_ = cur.Close(ctx)
-	}()
 	var docs []rankingDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Asc("rank")},
+		Skip:  skip,
+		Limit: int64(q.PageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.RankingEntry, 0, len(docs))
@@ -1036,24 +993,19 @@ func (s *DiscoveryStore) GetLatestHourlySnapshots(ctx context.Context, itemKeys 
 	if len(itemKeys) == 0 {
 		return out, nil
 	}
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, err
 	}
-	cur, err := db.Collection(hourlySnapshotsCollection).Find(
-		ctx,
-		bson.M{"itemKey": bson.M{"$in": itemKeys}},
-		options.Find().SetSort(bson.D{{Key: "itemKey", Value: 1}, {Key: "hourBucket", Value: -1}}),
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		// Read-only hourly snapshot cursor fully decoded; close error does not alter returned map.
-		_ = cur.Close(ctx)
-	}()
 	var docs []hourlySnapshotDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := ds.Collection(hourlySnapshotsCollection).Find(
+		ctx,
+		datastore.In("itemKey", itemKeys),
+		datastore.FindOptions{
+			Sort: []datastore.SortField{datastore.Asc("itemKey"), datastore.Desc("hourBucket")},
+		},
+		&docs,
+	); err != nil {
 		return nil, err
 	}
 	for _, d := range docs {
@@ -1069,11 +1021,11 @@ func (s *DiscoveryStore) UpsertHourlySnapshots(ctx context.Context, snapshots []
 	if len(snapshots) == 0 {
 		return nil
 	}
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return err
 	}
-	models := make([]mongo.WriteModel, 0, len(snapshots))
+	ops := make([]datastore.BulkOp, 0, len(snapshots))
 	for _, snap := range snapshots {
 		doc := hourlySnapshotDoc{
 			ItemKey:        snap.ItemKey,
@@ -1096,47 +1048,44 @@ func (s *DiscoveryStore) UpsertHourlySnapshots(ctx context.Context, snapshots []
 			VelocityScore:  snap.VelocityScore,
 			UpdatedAt:      snap.UpdatedAt,
 		}
-		models = append(models, mongo.NewReplaceOneModel().
-			SetFilter(bson.M{"itemKey": doc.ItemKey, "hourBucket": doc.HourBucket}).
-			SetReplacement(doc).
-			SetUpsert(true))
+		ops = append(ops, datastore.BulkOp{
+			Kind: datastore.BulkReplaceOne,
+			Filter: datastore.And(
+				datastore.Eq("itemKey", doc.ItemKey),
+				datastore.Eq("hourBucket", doc.HourBucket),
+			),
+			Doc:    doc,
+			Upsert: true,
+		})
 	}
-	_, err = db.Collection(hourlySnapshotsCollection).BulkWrite(ctx, models, options.BulkWrite().SetOrdered(false))
+	_, err = ds.Collection(hourlySnapshotsCollection).BulkWrite(ctx, ops, false)
 	return err
 }
 
 // ListSurgingSnapshots returns the highest-velocity hourly snapshots for the latest bucket.
 func (s *DiscoveryStore) ListSurgingSnapshots(ctx context.Context, kind, partition string, hourBucket int64, limit int) ([]api.HourlySnapshot, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, err
 	}
 	if limit <= 0 {
 		limit = 50
 	}
-	col := db.Collection(hourlySnapshotsCollection)
-	filter := bson.M{"velocityScore": bson.M{"$gt": 0}}
+	clauses := []datastore.Filter{datastore.Gt("velocityScore", float64(0))}
 	if kind != "" {
-		filter["kind"] = kind
+		clauses = append(clauses, datastore.Eq("kind", kind))
 	}
 	if partition != "" {
-		filter["partition"] = partition
+		clauses = append(clauses, datastore.Eq("partition", partition))
 	}
 	if hourBucket > 0 {
-		filter["hourBucket"] = bson.M{"$gte": hourBucket}
+		clauses = append(clauses, datastore.Gte("hourBucket", hourBucket))
 	}
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "hourBucket", Value: -1}, {Key: "velocityScore", Value: -1}}).
-		SetLimit(int64(limit*2)))
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		// Read-only surging cursor fully decoded; close error does not alter returned snapshots.
-		_ = cur.Close(ctx)
-	}()
 	var docs []hourlySnapshotDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := ds.Collection(hourlySnapshotsCollection).Find(ctx, datastore.And(clauses...), datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("hourBucket"), datastore.Desc("velocityScore")},
+		Limit: int64(limit * 2),
+	}, &docs); err != nil {
 		return nil, err
 	}
 	out := make([]api.HourlySnapshot, 0, min(len(docs), limit))
@@ -1156,7 +1105,7 @@ func (s *DiscoveryStore) ListSurgingSnapshots(ctx context.Context, kind, partiti
 
 // CreateWeeklyPick inserts a new editorial Weekly Picks issue.
 func (s *DiscoveryStore) CreateWeeklyPick(ctx context.Context, issue api.WeeklyPickIssue) (api.WeeklyPickIssue, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.WeeklyPickIssue{}, err
 	}
@@ -1181,8 +1130,8 @@ func (s *DiscoveryStore) CreateWeeklyPick(ctx context.Context, issue api.WeeklyP
 		CreatedAt:   now,
 		UpdatedAt:   now,
 	}
-	if _, err := db.Collection(weeklyPicksCollection).InsertOne(ctx, doc); err != nil {
-		if mongo.IsDuplicateKeyError(err) {
+	if err := ds.Collection(weeklyPicksCollection).InsertOne(ctx, doc); err != nil {
+		if errors.Is(err, datastore.ErrDuplicateKey) {
 			return api.WeeklyPickIssue{}, api.ErrWeeklyPickExists
 		}
 		return api.WeeklyPickIssue{}, err
@@ -1192,17 +1141,17 @@ func (s *DiscoveryStore) CreateWeeklyPick(ctx context.Context, issue api.WeeklyP
 
 // GetWeeklyPick fetches one Weekly Picks issue by issueNumber.
 func (s *DiscoveryStore) GetWeeklyPick(ctx context.Context, issueNumber int, includeDraft bool) (api.WeeklyPickIssue, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.WeeklyPickIssue{}, err
 	}
-	filter := bson.M{"issueNumber": issueNumber}
+	clauses := []datastore.Filter{datastore.Eq("issueNumber", issueNumber)}
 	if !includeDraft {
-		filter["status"] = api.WeeklyPickPublished
+		clauses = append(clauses, datastore.Eq("status", api.WeeklyPickPublished))
 	}
 	var doc weeklyPickDoc
-	err = db.Collection(weeklyPicksCollection).FindOne(ctx, filter).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(weeklyPicksCollection).FindOne(ctx, datastore.And(clauses...), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.WeeklyPickIssue{}, api.ErrWeeklyPickNotFound
 	}
 	if err != nil {
@@ -1213,33 +1162,26 @@ func (s *DiscoveryStore) GetWeeklyPick(ctx context.Context, issueNumber int, inc
 
 // ListWeeklyPicks returns paginated Weekly Picks issues ordered newest issueNumber first.
 func (s *DiscoveryStore) ListWeeklyPicks(ctx context.Context, includeDraft bool, page, pageSize int) ([]api.WeeklyPickIssue, int64, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, 0, err
 	}
-	col := db.Collection(weeklyPicksCollection)
-	filter := bson.M{}
+	col := ds.Collection(weeklyPicksCollection)
+	filter := datastore.All()
 	if !includeDraft {
-		filter["status"] = api.WeeklyPickPublished
+		filter = datastore.Eq("status", api.WeeklyPickPublished)
 	}
-	total, err := col.CountDocuments(ctx, filter)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
 	skip := int64(max(page-1, 0)) * int64(pageSize)
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "issueNumber", Value: -1}}).
-		SetSkip(skip).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		// Read-only weekly picks cursor fully decoded; closing failure cannot alter output.
-		_ = cur.Close(ctx)
-	}()
 	var docs []weeklyPickDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("issueNumber")},
+		Skip:  skip,
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.WeeklyPickIssue, 0, len(docs))
@@ -1251,44 +1193,45 @@ func (s *DiscoveryStore) ListWeeklyPicks(ctx context.Context, includeDraft bool,
 
 // UpdateWeeklyPick applies mutable updates to an editorial Weekly Picks issue.
 func (s *DiscoveryStore) UpdateWeeklyPick(ctx context.Context, issueNumber int, patch api.WeeklyPickPatch) (api.WeeklyPickIssue, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.WeeklyPickIssue{}, err
 	}
 	now := s.nowMillis(patch.UpdatedAt)
-	set := bson.M{"updatedAt": now}
+	mut := datastore.NewMutation().Set("updatedAt", now)
 	if patch.EditorID != "" {
-		set["editorId"] = patch.EditorID
+		mut = mut.Set("editorId", patch.EditorID)
 	}
 	if patch.Title != nil {
-		set["title"] = *patch.Title
+		mut = mut.Set("title", *patch.Title)
 	}
 	if patch.Subtitle != nil {
-		set["subtitle"] = *patch.Subtitle
+		mut = mut.Set("subtitle", *patch.Subtitle)
 	}
 	if patch.CoverURL != nil {
-		set["coverUrl"] = *patch.CoverURL
+		mut = mut.Set("coverUrl", *patch.CoverURL)
 	}
 	if patch.Status != nil {
-		set["status"] = *patch.Status
+		mut = mut.Set("status", *patch.Status)
 		if *patch.Status == api.WeeklyPickPublished && patch.PublishedAt == nil {
-			set["publishedAt"] = now
+			mut = mut.Set("publishedAt", now)
 		}
 	}
 	if patch.PublishedAt != nil {
-		set["publishedAt"] = *patch.PublishedAt
+		mut = mut.Set("publishedAt", *patch.PublishedAt)
 	}
 	if patch.ItemsSet {
-		set["items"] = fromAPIWeeklyPickItems(patch.Items)
+		mut = mut.Set("items", fromAPIWeeklyPickItems(patch.Items))
 	}
 	var updated weeklyPickDoc
-	err = db.Collection(weeklyPicksCollection).FindOneAndUpdate(
+	err = ds.Collection(weeklyPicksCollection).FindOneAndUpdate(
 		ctx,
-		bson.M{"issueNumber": issueNumber},
-		bson.M{"$set": set},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&updated)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.Eq("issueNumber", issueNumber),
+		mut,
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.WeeklyPickIssue{}, api.ErrWeeklyPickNotFound
 	}
 	if err != nil {
@@ -1299,15 +1242,15 @@ func (s *DiscoveryStore) UpdateWeeklyPick(ctx context.Context, issueNumber int, 
 
 // DeleteWeeklyPick deletes one editorial Weekly Picks issue.
 func (s *DiscoveryStore) DeleteWeeklyPick(ctx context.Context, issueNumber int) error {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return err
 	}
-	res, err := db.Collection(weeklyPicksCollection).DeleteOne(ctx, bson.M{"issueNumber": issueNumber})
+	deleted, err := ds.Collection(weeklyPicksCollection).DeleteOne(ctx, datastore.Eq("issueNumber", issueNumber))
 	if err != nil {
 		return err
 	}
-	if res.DeletedCount == 0 {
+	if deleted == 0 {
 		return api.ErrWeeklyPickNotFound
 	}
 	return nil
@@ -1315,7 +1258,7 @@ func (s *DiscoveryStore) DeleteWeeklyPick(ctx context.Context, issueNumber int) 
 
 // CreateGeoItem persists a geo-tagged item with auto-encoded GeoHash precisions 4, 5, 6, and 9.
 func (s *DiscoveryStore) CreateGeoItem(ctx context.Context, item api.GeoItem) (api.GeoItem, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.GeoItem{}, err
 	}
@@ -1357,7 +1300,7 @@ func (s *DiscoveryStore) CreateGeoItem(ctx context.Context, item api.GeoItem) (a
 		CreatedAt:       now,
 		UpdatedAt:       now,
 	}
-	if _, err := db.Collection(geoItemsCollection).InsertOne(ctx, doc); err != nil {
+	if err := ds.Collection(geoItemsCollection).InsertOne(ctx, doc); err != nil {
 		return api.GeoItem{}, err
 	}
 	return item, nil
@@ -1365,57 +1308,52 @@ func (s *DiscoveryStore) CreateGeoItem(ctx context.Context, item api.GeoItem) (a
 
 // QueryNearbyGeoItems queries discovery-geo-items across center + 8 neighbor GeoHash cells or by cityCode.
 func (s *DiscoveryStore) QueryNearbyGeoItems(ctx context.Context, q api.NearbyQuery) ([]api.GeoItem, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, err
 	}
-	filter := bson.M{}
+	var clauses []datastore.Filter
 	if len(q.Cells) > 0 {
 		switch q.Precision {
 		case 4:
-			filter["geohash4"] = bson.M{"$in": q.Cells}
+			clauses = append(clauses, datastore.In("geohash4", q.Cells))
 		case 5:
-			filter["geohash5"] = bson.M{"$in": q.Cells}
+			clauses = append(clauses, datastore.In("geohash5", q.Cells))
 		case 6:
-			filter["geohash6"] = bson.M{"$in": q.Cells}
+			clauses = append(clauses, datastore.In("geohash6", q.Cells))
 		case 9:
-			filter["geohash9"] = bson.M{"$in": q.Cells}
+			clauses = append(clauses, datastore.In("geohash9", q.Cells))
 		default:
-			// Precision 7 or 8 queries prefix against geohash9 using regex anchors over the 9 cells.
-			orClauses := make([]bson.M, 0, len(q.Cells))
+			// Precision 7 or 8 queries prefix against geohash9 over the 9 cells.
+			orClauses := make([]datastore.Filter, 0, len(q.Cells))
 			for _, cell := range q.Cells {
-				orClauses = append(orClauses, bson.M{"geohash9": bson.M{"$regex": "^" + cell}})
+				orClauses = append(orClauses, datastore.Prefix("geohash9", cell, false))
 			}
-			filter["$or"] = orClauses
+			clauses = append(clauses, datastore.Or(orClauses...))
 		}
 	} else if q.CityCode != "" {
-		filter["cityCode"] = q.CityCode
+		clauses = append(clauses, datastore.Eq("cityCode", q.CityCode))
 	}
 	if q.Kind != "" {
-		filter["kind"] = q.Kind
+		clauses = append(clauses, datastore.Eq("kind", q.Kind))
 	}
 	if q.YouthOnly {
-		filter["youthApproved"] = true
-		filter["ageRating"] = "all"
+		clauses = append(clauses, datastore.Eq("youthApproved", true), datastore.Eq("ageRating", "all"))
 	}
 	limit := q.Limit
 	if limit <= 0 {
 		limit = 300
 	}
-	cur, err := db.Collection(geoItemsCollection).Find(
-		ctx,
-		filter,
-		options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}).SetLimit(int64(limit)),
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		// Read-only geo-item cursor decoded completely; closing failure does not alter results.
-		_ = cur.Close(ctx)
-	}()
 	var docs []geoItemDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := ds.Collection(geoItemsCollection).Find(
+		ctx,
+		datastore.And(clauses...),
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("createdAt")},
+			Limit: int64(limit),
+		},
+		&docs,
+	); err != nil {
 		return nil, err
 	}
 	out := make([]api.GeoItem, 0, len(docs))
@@ -1427,7 +1365,7 @@ func (s *DiscoveryStore) QueryNearbyGeoItems(ctx context.Context, q api.NearbyQu
 
 // ExportAccountData exports all user-owned interactions, exposures, negative feedback, and geo check-ins.
 func (s *DiscoveryStore) ExportAccountData(ctx context.Context, accountID string) (api.ExportBundle, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.ExportBundle{}, err
 	}
@@ -1439,15 +1377,8 @@ func (s *DiscoveryStore) ExportAccountData(ctx context.Context, accountID string
 	}
 	bundle.Interactions = interactions
 
-	expCur, err := db.Collection(exposuresCollection).Find(ctx, bson.M{"accountId": accountID}, options.Find().SetLimit(5000))
-	if err != nil {
-		return bundle, err
-	}
 	var expDocs []exposureDoc
-	err = expCur.All(ctx, &expDocs)
-	// Read-only exposure export cursor already consumed; close error cannot alter exported bundle.
-	_ = expCur.Close(ctx)
-	if err != nil {
+	if err := ds.Collection(exposuresCollection).Find(ctx, datastore.Eq("accountId", accountID), datastore.FindOptions{Limit: 5000}, &expDocs); err != nil {
 		return bundle, err
 	}
 	for _, d := range expDocs {
@@ -1460,15 +1391,8 @@ func (s *DiscoveryStore) ExportAccountData(ctx context.Context, accountID string
 	}
 	bundle.NegativeSignals = negatives
 
-	geoCur, err := db.Collection(geoItemsCollection).Find(ctx, bson.M{"authorAccountId": accountID}, options.Find().SetLimit(5000))
-	if err != nil {
-		return bundle, err
-	}
 	var geoDocs []geoItemDoc
-	err = geoCur.All(ctx, &geoDocs)
-	// Read-only geo export cursor already consumed; close error cannot alter exported bundle.
-	_ = geoCur.Close(ctx)
-	if err != nil {
+	if err := ds.Collection(geoItemsCollection).Find(ctx, datastore.Eq("authorAccountId", accountID), datastore.FindOptions{Limit: 5000}, &geoDocs); err != nil {
 		return bundle, err
 	}
 	for _, d := range geoDocs {
@@ -1482,26 +1406,26 @@ func (s *DiscoveryStore) CleanupAccountData(ctx context.Context, accountID strin
 	if accountID == "" {
 		return nil
 	}
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return err
 	}
-	if _, err := db.Collection(interactionsCollection).DeleteMany(ctx, bson.M{"accountId": accountID}); err != nil {
+	if _, err := ds.Collection(interactionsCollection).DeleteMany(ctx, datastore.Eq("accountId", accountID)); err != nil {
 		return err
 	}
-	if _, err := db.Collection(exposuresCollection).DeleteMany(ctx, bson.M{"accountId": accountID}); err != nil {
+	if _, err := ds.Collection(exposuresCollection).DeleteMany(ctx, datastore.Eq("accountId", accountID)); err != nil {
 		return err
 	}
-	if _, err := db.Collection(negativeSignalsCollection).DeleteMany(ctx, bson.M{"accountId": accountID}); err != nil {
+	if _, err := ds.Collection(negativeSignalsCollection).DeleteMany(ctx, datastore.Eq("accountId", accountID)); err != nil {
 		return err
 	}
-	if _, err := db.Collection(geoItemsCollection).DeleteMany(ctx, bson.M{"authorAccountId": accountID}); err != nil {
+	if _, err := ds.Collection(geoItemsCollection).DeleteMany(ctx, datastore.Eq("authorAccountId", accountID)); err != nil {
 		return err
 	}
-	_, err = db.Collection(itemsCollection).UpdateMany(
+	_, err = ds.Collection(itemsCollection).UpdateMany(
 		ctx,
-		bson.M{"authorAccountId": accountID},
-		bson.M{"$set": bson.M{"status": api.ItemStatusArchived, "updatedAt": s.nowMillis(0)}},
+		datastore.Eq("authorAccountId", accountID),
+		datastore.NewMutation().Set("status", api.ItemStatusArchived).Set("updatedAt", s.nowMillis(0)),
 	)
 	return err
 }

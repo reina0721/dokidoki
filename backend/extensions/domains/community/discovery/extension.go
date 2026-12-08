@@ -13,10 +13,11 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/discovery/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/discovery/internal/config"
@@ -24,28 +25,28 @@ import (
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/community/discovery/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/discovery/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/discovery/internal/worker"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type Guard = httpapi.Guard
 type ContentPolicy = httpapi.ContentPolicy
+type TagResolver = httpapi.TagResolver
+type FeedPromotionInjector = httpapi.FeedPromotionInjector
 type PreferencesReader = httpapi.PreferencesReader
 type AccountDirectory = httpapi.AccountDirectory
 type ProfileCards = httpapi.ProfileCards
 
 type SetupInputs struct {
-	Setups docconn.Preparations
+	Schemas datastore.SchemaSink
 }
 
 func RegisterSetup(in SetupInputs) error {
-	return in.Setups.AddSetup(store.Preparation())
+	return in.Schemas.AddSchema(store.Schema())
 }
 
 type StoreInputs struct {
-	Database     docconn.Connection
-	Transactions transaction.Transactor
-	Clock        clock.Source
-	Random       io.Reader
+	Store  datastore.Store
+	Clock  clock.Source
+	Random io.Reader
 }
 
 type StoreOutputs struct {
@@ -56,8 +57,7 @@ type StoreOutputs struct {
 
 func BindStore(in StoreInputs) (out StoreOutputs, err error) {
 	st := &store.DiscoveryStore{
-		DB:     in.Database,
-		Tx:     in.Transactions,
+		Store:  in.Store,
 		Clock:  in.Clock,
 		Random: in.Random,
 	}
@@ -84,6 +84,9 @@ type RouteInputs struct {
 	RuntimeCfg    runtimecfg.Reader
 	HotCache      hotcache.Factory
 	ContentPolicy ContentPolicy
+	Tags          TagResolver
+	Promotions    FeedPromotionInjector
+	Entitlements  entitlement.Evaluator
 	Preferences   PreferencesReader
 	Accounts      AccountDirectory
 	Profiles      ProfileCards
@@ -100,6 +103,9 @@ func RegisterHTTP(in RouteInputs) error {
 		RuntimeCfg:    in.RuntimeCfg,
 		HotCache:      in.HotCache,
 		ContentPolicy: in.ContentPolicy,
+		Tags:          in.Tags,
+		Promotions:    in.Promotions,
+		Entitlements:  in.Entitlements,
 		Preferences:   in.Preferences,
 		Accounts:      in.Accounts,
 		Profiles:      in.Profiles,

@@ -5,38 +5,32 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
 const maxExportRecords = 10000
 
 // ExportAccountData serializes the user's authored comments and comment votes
 // for the dataexport.sources@1 contribution slot (comments-export.json).
-func ExportAccountData(ctx context.Context, conn docconn.Connection, accountID string) ([]byte, error) {
+func ExportAccountData(ctx context.Context, st datastore.Store, accountID string) ([]byte, error) {
 	if accountID == "" {
 		return []byte(`{"comments":[],"votes":[]}`), nil
 	}
-	db := docconn.Database(conn)
-	if db == nil {
-		return nil, errors.New("comments database unavailable")
+	if st == nil {
+		return nil, errors.New("comments datastore unavailable")
 	}
 
-	cur, err := db.Collection("video-comments", options.Collection().SetReadPreference(readpref.SecondaryPreferred())).Find(
+	var docs []commentDoc
+	err := st.Collection("video-comments").Find(
 		ctx,
-		bson.M{"accountId": accountID},
-		options.Find().
-			SetSort(bson.D{{Key: "createdAt", Value: int32(-1)}, {Key: "commentId", Value: int32(-1)}}).
-			SetLimit(maxExportRecords),
+		datastore.Eq("accountId", accountID),
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("commentId")},
+			Limit: maxExportRecords,
+		},
+		&docs,
 	)
 	if err != nil {
-		return nil, err
-	}
-	defer cur.Close(ctx)
-	var docs []commentDoc
-	if err := cur.All(ctx, &docs); err != nil {
 		return nil, err
 	}
 
@@ -94,25 +88,23 @@ func ExportAccountData(ctx context.Context, conn docconn.Connection, accountID s
 		})
 	}
 
-	vcur, err := db.Collection("video-comment-votes", options.Collection().SetReadPreference(readpref.SecondaryPreferred())).Find(
-		ctx,
-		bson.M{"accountId": accountID},
-		options.Find().
-			SetSort(bson.D{{Key: "updatedAt", Value: int32(-1)}}).
-			SetLimit(maxExportRecords),
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer vcur.Close(ctx)
 	type exportedVote struct {
-		CommentID string `bson:"commentId" json:"commentId"`
-		Direction string `bson:"direction" json:"direction"`
-		CreatedAt int64  `bson:"createdAt" json:"createdAt,omitempty"`
-		UpdatedAt int64  `bson:"updatedAt" json:"updatedAt,omitempty"`
+		CommentID string `store:"commentId" json:"commentId"`
+		Direction string `store:"direction" json:"direction"`
+		CreatedAt int64  `store:"createdAt" json:"createdAt,omitempty"`
+		UpdatedAt int64  `store:"updatedAt" json:"updatedAt,omitempty"`
 	}
 	var votes []exportedVote
-	if err := vcur.All(ctx, &votes); err != nil {
+	err = st.Collection("video-comment-votes").Find(
+		ctx,
+		datastore.Eq("accountId", accountID),
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("updatedAt")},
+			Limit: maxExportRecords,
+		},
+		&votes,
+	)
+	if err != nil {
 		return nil, err
 	}
 	if votes == nil {

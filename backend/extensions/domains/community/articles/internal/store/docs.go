@@ -7,136 +7,142 @@ import (
 )
 
 type astBlockDoc struct {
-	ID        string   `bson:"id"`
-	Type      string   `bson:"type"`
-	Level     int      `bson:"level,omitempty"`
-	Text      string   `bson:"text,omitempty"`
-	Language  string   `bson:"language,omitempty"`
-	Items     []string `bson:"items,omitempty"`
-	ImageKey  string   `bson:"imageKey,omitempty"`
-	EmbedKind string   `bson:"embedKind,omitempty"`
-	EmbedID   string   `bson:"embedId,omitempty"`
+	ID        string   `store:"id"`
+	Type      string   `store:"type"`
+	Level     int      `store:"level,omitempty"`
+	Text      string   `store:"text,omitempty"`
+	Language  string   `store:"language,omitempty"`
+	Items     []string `store:"items,omitempty"`
+	ImageKey  string   `store:"imageKey,omitempty"`
+	EmbedKind string   `store:"embedKind,omitempty"`
+	EmbedID   string   `store:"embedId,omitempty"`
 }
 
 type tocEntryDoc struct {
-	ID    string `bson:"id"`
-	Level int    `bson:"level"`
-	Text  string `bson:"text"`
+	ID    string `store:"id"`
+	Level int    `store:"level"`
+	Text  string `store:"text"`
 }
 
 type paragraphAnchorDoc struct {
-	Index   int    `bson:"index"`
-	Hash    string `bson:"hash"`
-	Preview string `bson:"preview"`
+	Index   int    `store:"index"`
+	Hash    string `store:"hash"`
+	Preview string `store:"preview"`
 }
 
 type embedRefDoc struct {
-	Kind string `bson:"kind"`
-	ID   string `bson:"id"`
+	Kind string `store:"kind"`
+	ID   string `store:"id"`
 }
 
 type commentPolicyDoc struct {
-	Mode          string `bson:"mode"`
-	MinFollowDays int    `bson:"minFollowDays,omitempty"`
+	Mode          string `store:"mode"`
+	MinFollowDays int    `store:"minFollowDays,omitempty"`
 }
 
 type ipRegionDoc struct {
-	CountryCode string `bson:"countryCode,omitempty"`
-	RegionName  string `bson:"regionName,omitempty"`
+	CountryCode string `store:"countryCode,omitempty"`
+	RegionName  string `store:"regionName,omitempty"`
 }
 
 type articleDoc struct {
-	ArticleID          string               `bson:"articleId"`
-	AuthorAccountID    string               `bson:"authorAccountId"`
-	AuthorUID          int64                `bson:"authorUid"`
-	Title              string               `bson:"title"`
-	Summary            string               `bson:"summary"`
-	Cover              string               `bson:"cover,omitempty"`
-	Format             string               `bson:"format"`
-	Markdown           string               `bson:"markdown"`
-	ASTBlocks          []astBlockDoc        `bson:"astBlocks,omitempty"`
-	SanitizedHTML      string               `bson:"sanitizedHtml"`
-	WordCount          int                  `bson:"wordCount"`
-	ReadingTimeSeconds int                  `bson:"readingTimeSeconds"`
-	TOC                []tocEntryDoc        `bson:"toc"`
-	Paragraphs         []paragraphAnchorDoc `bson:"paragraphs"`
-	EmbeddedRefs       []embedRefDoc        `bson:"embeddedRefs"`
-	ImageKeys          []string             `bson:"imageKeys,omitempty"`
-	Tags               []string             `bson:"tags"`
-	Visibility         string               `bson:"visibility"`
-	Status             string               `bson:"status"`
-	RejectReason       string               `bson:"rejectReason,omitempty"`
-	AgeRating          string               `bson:"ageRating"`
-	YouthPoolApproved  bool                 `bson:"youthPoolApproved"`
-	CommentPolicy      commentPolicyDoc     `bson:"commentPolicy"`
-	IPRegion           *ipRegionDoc         `bson:"ipRegion,omitempty"`
-	CurrentRevision    int                  `bson:"currentRevision"`
-	ViewCount          int64                `bson:"viewCount"`
-	CreatedAt          int64                `bson:"createdAt"`
-	UpdatedAt          int64                `bson:"updatedAt"`
+	ArticleID                   string               `store:"articleId"`
+	AuthorAccountID             string               `store:"authorAccountId"`
+	AuthorUID                   int64                `store:"authorUid"`
+	Title                       string               `store:"title"`
+	Summary                     string               `store:"summary"`
+	Cover                       string               `store:"cover,omitempty"`
+	Format                      string               `store:"format"`
+	Markdown                    string               `store:"markdown"`
+	ASTBlocks                   []astBlockDoc        `store:"astBlocks,omitempty"`
+	SanitizedHTML               string               `store:"sanitizedHtml"`
+	WordCount                   int                  `store:"wordCount"`
+	ReadingTimeSeconds          int                  `store:"readingTimeSeconds"`
+	TOC                         []tocEntryDoc        `store:"toc"`
+	Paragraphs                  []paragraphAnchorDoc `store:"paragraphs"`
+	EmbeddedRefs                []embedRefDoc        `store:"embeddedRefs"`
+	ImageKeys                   []string             `store:"imageKeys,omitempty"`
+	Tags                        []string             `store:"tags"`
+	TagIDs                      []int64              `store:"tagIds,omitempty"`
+	Visibility                  string               `store:"visibility"`
+	RequiredTierID              string               `store:"requiredTierId,omitempty"`
+	IsTrialPreview              bool                 `store:"isTrialPreview,omitempty"`
+	ContainsCommercialPromotion bool                 `store:"containsCommercialPromotion,omitempty"`
+	DisclosureLabel             string               `store:"disclosureLabel,omitempty"`
+	Status                      string               `store:"status"`
+	RejectReason                string               `store:"rejectReason,omitempty"`
+	AgeRating                   string               `store:"ageRating"`
+	YouthPoolApproved           bool                 `store:"youthPoolApproved"`
+	CommentPolicy               commentPolicyDoc     `store:"commentPolicy"`
+	IPRegion                    *ipRegionDoc         `store:"ipRegion,omitempty"`
+	CurrentRevision             int                  `store:"currentRevision"`
+	ViewCount                   int64                `store:"viewCount"`
+	PublishedAt                 int64                `store:"publishedAt,omitempty"`
+	CreatedAt                   int64                `store:"createdAt"`
+	UpdatedAt                   int64                `store:"updatedAt"`
 }
 
 type removedArticleDoc struct {
-	Article   articleDoc `bson:",inline"`
-	DeletedAt int64      `bson:"deletedAt"`
-	DeletedBy string     `bson:"deletedBy"`
+	Article   articleDoc `store:",inline"`
+	DeletedAt int64      `store:"deletedAt"`
+	DeletedBy string     `store:"deletedBy"`
 }
 
 type revisionDoc struct {
-	ArticleID       string        `bson:"articleId"`
-	RevisionNumber  int           `bson:"revisionNumber"`
-	Title           string        `bson:"title"`
-	Summary         string        `bson:"summary"`
-	Format          string        `bson:"format"`
-	Markdown        string        `bson:"markdown"`
-	ASTBlocks       []astBlockDoc `bson:"astBlocks,omitempty"`
-	ChangeSummary   string        `bson:"changeSummary,omitempty"`
-	EditorAccountID string        `bson:"editorAccountId"`
-	ErrataID        string        `bson:"errataId,omitempty"`
-	CreatedAt       int64         `bson:"createdAt"`
+	ArticleID       string        `store:"articleId"`
+	RevisionNumber  int           `store:"revisionNumber"`
+	Title           string        `store:"title"`
+	Summary         string        `store:"summary"`
+	Format          string        `store:"format"`
+	Markdown        string        `store:"markdown"`
+	ASTBlocks       []astBlockDoc `store:"astBlocks,omitempty"`
+	ChangeSummary   string        `store:"changeSummary,omitempty"`
+	EditorAccountID string        `store:"editorAccountId"`
+	ErrataID        string        `store:"errataId,omitempty"`
+	CreatedAt       int64         `store:"createdAt"`
 }
 
 type errataDoc struct {
-	ErrataID          string `bson:"errataId"`
-	ArticleID         string `bson:"articleId"`
-	RevisionNumber    int    `bson:"revisionNumber"`
-	ProposerAccountID string `bson:"proposerAccountId"`
-	ProposerUID       int64  `bson:"proposerUid"`
-	ParagraphHash     string `bson:"paragraphHash,omitempty"`
-	OriginalExcerpt   string `bson:"originalExcerpt"`
-	SuggestedExcerpt  string `bson:"suggestedExcerpt"`
-	Reason            string `bson:"reason"`
-	Status            string `bson:"status"`
-	ReviewNote        string `bson:"reviewNote,omitempty"`
-	ReviewedBy        string `bson:"reviewedBy,omitempty"`
-	CreatedAt         int64  `bson:"createdAt"`
-	ReviewedAt        int64  `bson:"reviewedAt,omitempty"`
+	ErrataID          string `store:"errataId"`
+	ArticleID         string `store:"articleId"`
+	RevisionNumber    int    `store:"revisionNumber"`
+	ProposerAccountID string `store:"proposerAccountId"`
+	ProposerUID       int64  `store:"proposerUid"`
+	ParagraphHash     string `store:"paragraphHash,omitempty"`
+	OriginalExcerpt   string `store:"originalExcerpt"`
+	SuggestedExcerpt  string `store:"suggestedExcerpt"`
+	Reason            string `store:"reason"`
+	Status            string `store:"status"`
+	ReviewNote        string `store:"reviewNote,omitempty"`
+	ReviewedBy        string `store:"reviewedBy,omitempty"`
+	CreatedAt         int64  `store:"createdAt"`
+	ReviewedAt        int64  `store:"reviewedAt,omitempty"`
 }
 
 type anthologyItemDoc struct {
-	ArticleID    string `bson:"articleId"`
-	Order        int    `bson:"order"`
-	ChapterTitle string `bson:"chapterTitle,omitempty"`
+	ArticleID    string `store:"articleId"`
+	Order        int    `store:"order"`
+	ChapterTitle string `store:"chapterTitle,omitempty"`
 }
 
 type anthologyDoc struct {
-	AnthologyID     string             `bson:"anthologyId"`
-	OwnerAccountID  string             `bson:"ownerAccountId"`
-	OwnerUID        int64              `bson:"ownerUid"`
-	Title           string             `bson:"title"`
-	Description     string             `bson:"description"`
-	Cover           string             `bson:"cover,omitempty"`
-	Completed       bool               `bson:"completed"`
-	Items           []anthologyItemDoc `bson:"items"`
-	SubscriberCount int64              `bson:"subscriberCount"`
-	CreatedAt       int64              `bson:"createdAt"`
-	UpdatedAt       int64              `bson:"updatedAt"`
+	AnthologyID     string             `store:"anthologyId"`
+	OwnerAccountID  string             `store:"ownerAccountId"`
+	OwnerUID        int64              `store:"ownerUid"`
+	Title           string             `store:"title"`
+	Description     string             `store:"description"`
+	Cover           string             `store:"cover,omitempty"`
+	Completed       bool               `store:"completed"`
+	Items           []anthologyItemDoc `store:"items"`
+	SubscriberCount int64              `store:"subscriberCount"`
+	CreatedAt       int64              `store:"createdAt"`
+	UpdatedAt       int64              `store:"updatedAt"`
 }
 
 type anthologySubscriptionDoc struct {
-	AnthologyID  string `bson:"anthologyId"`
-	AccountID    string `bson:"accountId"`
-	SubscribedAt int64  `bson:"subscribedAt"`
+	AnthologyID  string `store:"anthologyId"`
+	AccountID    string `store:"accountId"`
+	SubscribedAt int64  `store:"subscribedAt"`
 }
 
 func toASTBlockDocs(in []api.ASTBlock) []astBlockDoc {
@@ -304,68 +310,83 @@ func fromIPRegionDoc(in *ipRegionDoc) *api.IPRegion {
 }
 
 func toArticleDoc(a api.Article) articleDoc {
+	var publishedAt int64
+	if a.Status == api.StatusPublished {
+		publishedAt = a.CreatedAt
+	}
 	return articleDoc{
-		ArticleID:          a.ArticleID,
-		AuthorAccountID:    a.AuthorAccountID,
-		AuthorUID:          a.AuthorUID,
-		Title:              a.Title,
-		Summary:            a.Summary,
-		Cover:              a.Cover,
-		Format:             a.Format,
-		Markdown:           a.Markdown,
-		ASTBlocks:          toASTBlockDocs(a.ASTBlocks),
-		SanitizedHTML:      a.SanitizedHTML,
-		WordCount:          a.WordCount,
-		ReadingTimeSeconds: a.ReadingTimeSeconds,
-		TOC:                toTOCEntryDocs(a.TOC),
-		Paragraphs:         toParagraphAnchorDocs(a.Paragraphs),
-		EmbeddedRefs:       toEmbedRefDocs(a.EmbeddedRefs),
-		ImageKeys:          slices.Clone(a.ImageKeys),
-		Tags:               slices.Clone(a.Tags),
-		Visibility:         a.Visibility,
-		Status:             a.Status,
-		RejectReason:       a.RejectReason,
-		AgeRating:          a.AgeRating,
-		YouthPoolApproved:  a.YouthPoolApproved,
-		CommentPolicy:      toCommentPolicyDoc(a.CommentPolicy),
-		IPRegion:           toIPRegionDoc(a.IPRegion),
-		CurrentRevision:    a.CurrentRevision,
-		ViewCount:          a.ViewCount,
-		CreatedAt:          a.CreatedAt,
-		UpdatedAt:          a.UpdatedAt,
+		ArticleID:                   a.ArticleID,
+		AuthorAccountID:             a.AuthorAccountID,
+		AuthorUID:                   a.AuthorUID,
+		Title:                       a.Title,
+		Summary:                     a.Summary,
+		Cover:                       a.Cover,
+		Format:                      a.Format,
+		Markdown:                    a.Markdown,
+		ASTBlocks:                   toASTBlockDocs(a.ASTBlocks),
+		SanitizedHTML:               a.SanitizedHTML,
+		WordCount:                   a.WordCount,
+		ReadingTimeSeconds:          a.ReadingTimeSeconds,
+		TOC:                         toTOCEntryDocs(a.TOC),
+		Paragraphs:                  toParagraphAnchorDocs(a.Paragraphs),
+		EmbeddedRefs:                toEmbedRefDocs(a.EmbeddedRefs),
+		ImageKeys:                   slices.Clone(a.ImageKeys),
+		Tags:                        slices.Clone(a.Tags),
+		TagIDs:                      slices.Clone(a.TagIDs),
+		Visibility:                  a.Visibility,
+		RequiredTierID:              a.RequiredTierID,
+		IsTrialPreview:              a.IsTrialPreview,
+		ContainsCommercialPromotion: a.ContainsCommercialPromotion,
+		DisclosureLabel:             a.DisclosureLabel,
+		Status:                      a.Status,
+		RejectReason:                a.RejectReason,
+		AgeRating:                   a.AgeRating,
+		YouthPoolApproved:           a.YouthPoolApproved,
+		CommentPolicy:               toCommentPolicyDoc(a.CommentPolicy),
+		IPRegion:                    toIPRegionDoc(a.IPRegion),
+		CurrentRevision:             a.CurrentRevision,
+		ViewCount:                   a.ViewCount,
+		PublishedAt:                 publishedAt,
+		CreatedAt:                   a.CreatedAt,
+		UpdatedAt:                   a.UpdatedAt,
 	}
 }
 
 func fromArticleDoc(d articleDoc) api.Article {
 	return api.Article{
-		ArticleID:          d.ArticleID,
-		AuthorAccountID:    d.AuthorAccountID,
-		AuthorUID:          d.AuthorUID,
-		Title:              d.Title,
-		Summary:            d.Summary,
-		Cover:              d.Cover,
-		Format:             d.Format,
-		Markdown:           d.Markdown,
-		ASTBlocks:          fromASTBlockDocs(d.ASTBlocks),
-		SanitizedHTML:      d.SanitizedHTML,
-		WordCount:          d.WordCount,
-		ReadingTimeSeconds: d.ReadingTimeSeconds,
-		TOC:                fromTOCEntryDocs(d.TOC),
-		Paragraphs:         fromParagraphAnchorDocs(d.Paragraphs),
-		EmbeddedRefs:       fromEmbedRefDocs(d.EmbeddedRefs),
-		ImageKeys:          slices.Clone(d.ImageKeys),
-		Tags:               slices.Clone(d.Tags),
-		Visibility:         d.Visibility,
-		Status:             d.Status,
-		RejectReason:       d.RejectReason,
-		AgeRating:          d.AgeRating,
-		YouthPoolApproved:  d.YouthPoolApproved,
-		CommentPolicy:      fromCommentPolicyDoc(d.CommentPolicy),
-		IPRegion:           fromIPRegionDoc(d.IPRegion),
-		CurrentRevision:    d.CurrentRevision,
-		ViewCount:          d.ViewCount,
-		CreatedAt:          d.CreatedAt,
-		UpdatedAt:          d.UpdatedAt,
+		ArticleID:                   d.ArticleID,
+		AuthorAccountID:             d.AuthorAccountID,
+		AuthorUID:                   d.AuthorUID,
+		Title:                       d.Title,
+		Summary:                     d.Summary,
+		Cover:                       d.Cover,
+		Format:                      d.Format,
+		Markdown:                    d.Markdown,
+		ASTBlocks:                   fromASTBlockDocs(d.ASTBlocks),
+		SanitizedHTML:               d.SanitizedHTML,
+		WordCount:                   d.WordCount,
+		ReadingTimeSeconds:          d.ReadingTimeSeconds,
+		TOC:                         fromTOCEntryDocs(d.TOC),
+		Paragraphs:                  fromParagraphAnchorDocs(d.Paragraphs),
+		EmbeddedRefs:                fromEmbedRefDocs(d.EmbeddedRefs),
+		ImageKeys:                   slices.Clone(d.ImageKeys),
+		Tags:                        slices.Clone(d.Tags),
+		TagIDs:                      slices.Clone(d.TagIDs),
+		Visibility:                  d.Visibility,
+		RequiredTierID:              d.RequiredTierID,
+		IsTrialPreview:              d.IsTrialPreview,
+		ContainsCommercialPromotion: d.ContainsCommercialPromotion,
+		DisclosureLabel:             d.DisclosureLabel,
+		Status:                      d.Status,
+		RejectReason:                d.RejectReason,
+		AgeRating:                   d.AgeRating,
+		YouthPoolApproved:           d.YouthPoolApproved,
+		CommentPolicy:               fromCommentPolicyDoc(d.CommentPolicy),
+		IPRegion:                    fromIPRegionDoc(d.IPRegion),
+		CurrentRevision:             d.CurrentRevision,
+		ViewCount:                   d.ViewCount,
+		CreatedAt:                   d.CreatedAt,
+		UpdatedAt:                   d.UpdatedAt,
 	}
 }
 

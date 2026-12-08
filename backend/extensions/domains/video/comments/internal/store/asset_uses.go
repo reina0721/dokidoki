@@ -4,48 +4,45 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 type AssetReader struct {
-	Database docconn.Connection
+	Store datastore.Store
 }
 
-func NewAssetReader(db docconn.Connection) AssetReader {
-	return AssetReader{Database: db}
+func NewAssetReader(st datastore.Store) AssetReader {
+	return AssetReader{Store: st}
 }
 
 func (r AssetReader) AssetUses(ctx context.Context, limit int, visit media.Visit) error {
 	return media.ReadPages(ctx, limit, visit, func(emit func(media.Use) error) error {
-		db := docconn.Database(r.Database)
-		if db == nil {
+		if r.Store == nil {
 			return nil
 		}
-		cursor, err := db.Collection("video-comments").Find(
+		var rows []struct {
+			CommentID string   `store:"commentId"`
+			Images    []string `store:"images"`
+		}
+		err := r.Store.Collection("video-comments").Find(
 			ctx,
-			bson.M{
-				"tombstoned": bson.M{"$ne": true},
-				"images.0":   bson.M{"$exists": true},
+			datastore.And(
+				datastore.Ne("tombstoned", true),
+				datastore.Exists("images", true),
+			),
+			datastore.FindOptions{
+				Projection: []string{"commentId", "images"},
+				Sort:       []datastore.SortField{datastore.Asc("_id")},
 			},
-			options.Find().
-				SetProjection(bson.M{"commentId": 1, "images": 1}).
-				SetSort(bson.D{{Key: "_id", Value: int32(1)}}).
-				SetBatchSize(int32(limit)),
+			&rows,
 		)
 		if err != nil {
 			return err
 		}
-		defer cursor.Close(ctx)
-		for cursor.Next(ctx) {
-			var row struct {
-				CommentID string   `bson:"commentId"`
-				Images    []string `bson:"images"`
-			}
-			if err := cursor.Decode(&row); err != nil {
-				return err
+		for _, row := range rows {
+			if len(row.Images) == 0 {
+				continue
 			}
 			entity := "comment/" + row.CommentID
 			for idx, key := range row.Images {
@@ -61,6 +58,6 @@ func (r AssetReader) AssetUses(ctx context.Context, limit int, visit media.Visit
 				}
 			}
 		}
-		return cursor.Err()
+		return nil
 	})
 }

@@ -5,23 +5,20 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 const rbacPermCacheTTL = 15 * time.Second
 
 type Roles struct {
-	DB       Database
+	Store    datastore.Store
 	Accounts AccountDirectory
 	Cache    hotcache.Namespace
 }
 
-func NewRoles(db Database, accounts AccountDirectory, factory hotcache.Factory) (*Roles, error) {
-	r := &Roles{DB: db, Accounts: accounts}
+func NewRoles(ds datastore.Store, accounts AccountDirectory, factory hotcache.Factory) (*Roles, error) {
+	r := &Roles{Store: ds, Accounts: accounts}
 	if factory != nil {
 		ns, err := factory.Namespace(hotcache.Spec{
 			Name:       "rbac-permissions",
@@ -49,7 +46,7 @@ func (p *Roles) InvalidateAll() {
 }
 
 func (p *Roles) LookupPermission(ctx context.Context, principal access.Principal, permission string) (bool, error) {
-	if p == nil || p.Accounts == nil || p.DB == nil || principal.AccountID == "" || permission == "" {
+	if p == nil || p.Accounts == nil || p.Store == nil || principal.AccountID == "" || permission == "" {
 		return false, nil
 	}
 	if p.Cache == nil {
@@ -65,9 +62,9 @@ func (p *Roles) LookupPermission(ctx context.Context, principal access.Principal
 	return ok, nil
 }
 
-// LookupPermissionDirect bypasses L1 cache and queries Primary directly (used by RequireBearerOnly).
+// LookupPermissionDirect bypasses L1 cache and queries the store directly (used by RequireBearerOnly).
 func (p *Roles) LookupPermissionDirect(ctx context.Context, principal access.Principal, permission string) (bool, error) {
-	if p == nil || p.Accounts == nil || p.DB == nil || principal.AccountID == "" || permission == "" {
+	if p == nil || p.Accounts == nil || p.Store == nil || principal.AccountID == "" || permission == "" {
 		return false, nil
 	}
 	summary, found, err := p.Accounts.ByAccountID(ctx, principal.AccountID)
@@ -86,34 +83,29 @@ func (p *Roles) loadAccountPermissions(ctx context.Context, accountID string) (m
 	if !found || len(summary.Roles) == 0 {
 		return set, nil
 	}
-	col := docconn.Database(p.DB).Collection(rbacRoles, options.Collection().SetReadPreference(readpref.Primary()))
-	cur, err := col.Find(ctx,
-		bson.M{"roleName": bson.M{"$in": summary.Roles}},
-		options.Find().SetProjection(bson.M{"_id": 0, "apiPathPermissions": 1}),
-	)
-	if err != nil {
+	var rows []struct {
+		Permissions []string `store:"apiPathPermissions"`
+	}
+	if err := p.Store.Collection(rbacRoles).Find(
+		ctx,
+		datastore.In("roleName", summary.Roles),
+		datastore.FindOptions{Projection: []string{"apiPathPermissions"}},
+		&rows,
+	); err != nil {
 		return nil, err
 	}
-	defer cur.Close(ctx)
-	for cur.Next(ctx) {
-		var row struct {
-			Permissions []string `bson:"apiPathPermissions"`
-		}
-		if err := cur.Decode(&row); err != nil {
-			return nil, err
-		}
+	for _, row := range rows {
 		for _, code := range row.Permissions {
 			set[code] = struct{}{}
 		}
 	}
-	return set, cur.Err()
+	return set, nil
 }
 
 func (p *Roles) rolesHavePermission(ctx context.Context, roleNames []string, permission string) (bool, error) {
-	col := docconn.Database(p.DB).Collection(rbacRoles, options.Collection().SetReadPreference(readpref.Primary()))
-	n, err := col.CountDocuments(ctx, bson.M{
-		"roleName":           bson.M{"$in": roleNames},
-		"apiPathPermissions": permission,
-	}, options.Count().SetLimit(1))
+	n, err := p.Store.Collection(rbacRoles).Count(ctx, datastore.And(
+		datastore.In("roleName", roleNames),
+		datastore.Eq("apiPathPermissions", permission),
+	))
 	return err == nil && n > 0, err
 }

@@ -7,18 +7,18 @@ import (
 )
 
 type actorDoc struct {
-	AccountID     string `bson:"accountId"`
-	UID           int64  `bson:"uid"`
-	Handle        string `bson:"handle"`
-	HandleLower   string `bson:"handleLower"`
-	DisplayName   string `bson:"displayName"`
-	Summary       string `bson:"summary"`
-	Enabled       bool   `bson:"enabled"`
-	PublicKeyPEM  string `bson:"publicKeyPem"`
-	PrivateKeyPEM string `bson:"privateKeyPem"`
-	DID           string `bson:"did,omitempty"`
-	CreatedAt     int64  `bson:"createdAt"`
-	UpdatedAt     int64  `bson:"updatedAt"`
+	AccountID     string `store:"accountId"`
+	UID           int64  `store:"uid"`
+	Handle        string `store:"handle"`
+	HandleLower   string `store:"handleLower"`
+	DisplayName   string `store:"displayName"`
+	Summary       string `store:"summary"`
+	Enabled       bool   `store:"enabled"`
+	PublicKeyPEM  string `store:"publicKeyPem"`
+	PrivateKeyPEM string `store:"privateKeyPem"`
+	DID           string `store:"did,omitempty"`
+	CreatedAt     int64  `store:"createdAt"`
+	UpdatedAt     int64  `store:"updatedAt"`
 }
 
 func (d actorDoc) toAPI() api.ActorRecord {
@@ -38,14 +38,14 @@ func (d actorDoc) toAPI() api.ActorRecord {
 }
 
 type followerDoc struct {
-	LocalHandle      string `bson:"localHandle"`
-	LocalHandleLower string `bson:"localHandleLower"`
-	RemoteActorID    string `bson:"remoteActorId"`
-	RemoteInboxURL   string `bson:"remoteInboxUrl"`
-	RemoteDomain     string `bson:"remoteDomain"`
-	Status           string `bson:"status"`
-	CreatedAt        int64  `bson:"createdAt"`
-	UpdatedAt        int64  `bson:"updatedAt"`
+	LocalHandle      string `store:"localHandle"`
+	LocalHandleLower string `store:"localHandleLower"`
+	RemoteActorID    string `store:"remoteActorId"`
+	RemoteInboxURL   string `store:"remoteInboxUrl"`
+	RemoteDomain     string `store:"remoteDomain"`
+	Status           string `store:"status"`
+	CreatedAt        int64  `store:"createdAt"`
+	UpdatedAt        int64  `store:"updatedAt"`
 }
 
 func (d followerDoc) toAPI() api.FollowerRecord {
@@ -61,21 +61,21 @@ func (d followerDoc) toAPI() api.FollowerRecord {
 }
 
 type activityDoc struct {
-	ActivityID       string `bson:"activityId"`
-	LocalHandle      string `bson:"localHandle"`
-	LocalHandleLower string `bson:"localHandleLower"`
-	AccountID        string `bson:"accountId"`
-	Direction        string `bson:"direction"`
-	ActivityType     string `bson:"activityType"`
-	ActorURI         string `bson:"actorUri"`
-	ObjectID         string `bson:"objectId"`
-	RemoteDomain     string `bson:"remoteDomain,omitempty"`
-	Content          string `bson:"content,omitempty"`
-	Summary          string `bson:"summary,omitempty"`
-	InReplyTo        string `bson:"inReplyTo,omitempty"`
-	RawPayload       []byte `bson:"rawPayload,omitempty"`
-	DeliveryStatus   string `bson:"deliveryStatus,omitempty"`
-	CreatedAt        int64  `bson:"createdAt"`
+	ActivityID       string `store:"activityId"`
+	LocalHandle      string `store:"localHandle"`
+	LocalHandleLower string `store:"localHandleLower"`
+	AccountID        string `store:"accountId"`
+	Direction        string `store:"direction"`
+	ActivityType     string `store:"activityType"`
+	ActorURI         string `store:"actorUri"`
+	ObjectID         string `store:"objectId"`
+	RemoteDomain     string `store:"remoteDomain,omitempty"`
+	Content          string `store:"content,omitempty"`
+	Summary          string `store:"summary,omitempty"`
+	InReplyTo        string `store:"inReplyTo,omitempty"`
+	RawPayload       []byte `store:"rawPayload,omitempty"`
+	DeliveryStatus   string `store:"deliveryStatus,omitempty"`
+	CreatedAt        int64  `store:"createdAt"`
 }
 
 func (d activityDoc) toAPI() api.ActivityRecord {
@@ -98,11 +98,11 @@ func (d activityDoc) toAPI() api.ActivityRecord {
 }
 
 type domainPolicyDoc struct {
-	Domain    string `bson:"domain"`
-	Action    string `bson:"action"`
-	Reason    string `bson:"reason"`
-	UpdatedBy string `bson:"updatedBy"`
-	UpdatedAt int64  `bson:"updatedAt"`
+	Domain    string `store:"domain"`
+	Action    string `store:"action"`
+	Reason    string `store:"reason"`
+	UpdatedBy string `store:"updatedBy"`
+	UpdatedAt int64  `store:"updatedAt"`
 }
 
 func (d domainPolicyDoc) toAPI() api.DomainPolicy {

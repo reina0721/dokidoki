@@ -7,6 +7,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/geoip"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/api"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/internal/ingress"
@@ -23,6 +24,7 @@ type AdmissionInputs struct {
 	Observer    telemetry.Observer
 	Clock       clock.Source
 	Distributed admission.DistributedStore
+	RuntimeCfg  runtimecfg.Reader
 }
 
 type AdmissionOutputs struct {
@@ -32,7 +34,7 @@ type AdmissionOutputs struct {
 }
 
 func BindAdmissionClock(in AdmissionInputs) (result AdmissionOutputs, err error) {
-	p := ingress.NewWithOptions(in.Settings, in.Observer, in.Clock, in.Distributed)
+	p := ingress.NewWithRuntimeCfg(in.Settings, in.Observer, in.Clock, in.Distributed, in.RuntimeCfg)
 	return AdmissionOutputs{
 		Policy:        p,
 		RequestSource: p,

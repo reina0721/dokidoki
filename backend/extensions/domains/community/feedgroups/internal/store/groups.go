@@ -4,14 +4,9 @@ import (
 	"context"
 	"errors"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feedgroups/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 const DefaultMaxGroupMembers = 500
@@ -42,8 +37,7 @@ type BlockRelations interface {
 }
 
 type FeedGroups struct {
-	Database   docconn.Connection
-	Tx         transaction.Transactor
+	Store      datastore.Store
 	Accounts   AccountDirectory
 	References AssetReferences
 	Blocking   BlockRelations
@@ -58,14 +52,15 @@ func (g *FeedGroups) maxMembers() int {
 }
 
 type groupDoc struct {
-	GroupID       string   `bson:"feedGroupUuid"`
-	OwnerID       string   `bson:"feedGroupCreatorUuid"`
-	Name          string   `bson:"feedGroupName"`
-	Cover         string   `bson:"customCover,omitempty"`
-	MemberIDs     []string `bson:"uuidList"`
-	PendingReview bool     `bson:"isUpdatedAfterReview,omitempty"`
-	CreatedAt     int64    `bson:"createDateTime"`
-	UpdatedAt     int64    `bson:"editDateTime"`
+	ID            string   `store:"_id,omitempty"`
+	GroupID       string   `store:"feedGroupUuid"`
+	OwnerID       string   `store:"feedGroupCreatorUuid"`
+	Name          string   `store:"feedGroupName"`
+	Cover         string   `store:"customCover,omitempty"`
+	MemberIDs     []string `store:"uuidList"`
+	PendingReview bool     `store:"isUpdatedAfterReview,omitempty"`
+	CreatedAt     int64    `store:"createDateTime"`
+	UpdatedAt     int64    `store:"editDateTime"`
 }
 
 func toAPIGroup(d groupDoc) api.Group {
@@ -85,32 +80,38 @@ func toAPIGroup(d groupDoc) api.Group {
 	}
 }
 
-func (g *FeedGroups) collection() (*mongo.Collection, error) {
-	db := docconn.Database(g.Database)
-	if db == nil {
-		return nil, errors.New("feedgroups database unavailable")
+func (g *FeedGroups) collection() (datastore.Collection, error) {
+	if g.Store == nil {
+		return nil, errors.New("feedgroups datastore unavailable")
 	}
-	return db.Collection("feed-groups", options.Collection().SetReadPreference(readpref.Primary())), nil
+	return g.Store.Collection("feed-groups"), nil
 }
 
-func (g *FeedGroups) readCollection() (*mongo.Collection, error) {
-	db := docconn.Database(g.Database)
-	if db == nil {
-		return nil, errors.New("feedgroups database unavailable")
+func (g *FeedGroups) detachCtx(ctx context.Context) context.Context {
+	if g.Store != nil {
+		return g.Store.DetachTx(ctx)
 	}
-	return db.Collection("feed-groups", options.Collection().SetReadPreference(readpref.SecondaryPreferred())), nil
+	return ctx
 }
 
 func (g *FeedGroups) GroupAuthors(ctx context.Context, owner, group string) ([]string, error) {
-	col, err := g.readCollection()
+	col, err := g.collection()
 	if err != nil {
 		return nil, err
 	}
 	var row struct {
-		Authors []string `bson:"uuidList"`
+		Authors []string `store:"uuidList"`
 	}
-	err = col.FindOne(ctx, bson.M{"feedGroupUuid": group, "feedGroupCreatorUuid": owner}, options.FindOne().SetProjection(bson.M{"uuidList": 1})).Decode(&row)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = col.FindOne(
+		ctx,
+		datastore.And(
+			datastore.Eq("feedGroupUuid", group),
+			datastore.Eq("feedGroupCreatorUuid", owner),
+		),
+		datastore.FindOneOptions{Projection: []string{"uuidList"}},
+		&row,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return nil, api.ErrNotFound
 	}
 	if err != nil {
@@ -141,15 +142,15 @@ func (g *FeedGroups) IsMemberOfAny(ctx context.Context, ownerAccountID string, g
 	if len(filtered) == 0 {
 		return false, nil
 	}
-	col, err := g.readCollection()
+	col, err := g.collection()
 	if err != nil {
 		return false, err
 	}
-	n, err := col.CountDocuments(ctx, bson.M{
-		"feedGroupCreatorUuid": ownerAccountID,
-		"feedGroupUuid":        bson.M{"$in": filtered},
-		"uuidList":             memberAccountID,
-	}, options.Count().SetLimit(1))
+	n, err := col.Count(ctx, datastore.And(
+		datastore.Eq("feedGroupCreatorUuid", ownerAccountID),
+		datastore.In("feedGroupUuid", filtered),
+		datastore.Eq("uuidList", memberAccountID),
+	))
 	return n > 0, err
 }
 
@@ -191,13 +192,6 @@ func (g *FeedGroups) resolveMembers(ctx context.Context, ownerAccountID string, 
 	return members, nil
 }
 
-func (g *FeedGroups) withTx(ctx context.Context, fn func(context.Context) error) error {
-	if g.Tx != nil {
-		return g.Tx.Within(ctx, fn)
-	}
-	return fn(ctx)
-}
-
 func (g *FeedGroups) Create(ctx context.Context, in api.CreateInput) (api.Group, error) {
 	members, err := g.resolveMembers(ctx, in.OwnerAccountID, in.MemberUIDs)
 	if err != nil {
@@ -221,28 +215,26 @@ func (g *FeedGroups) Create(ctx context.Context, in api.CreateInput) (api.Group,
 		CreatedAt:     in.Now,
 		UpdatedAt:     in.Now,
 	}
-	err = g.withTx(ctx, func(tx context.Context) error {
-		if _, err := col.InsertOne(tx, doc); err != nil {
-			return err
-		}
-		if g.References != nil && in.Cover != "" {
-			return g.References.Attach(tx, in.OwnerAccountID, "group-cover", "group/"+id, "cover", in.Cover)
-		}
-		return nil
-	})
-	if err != nil {
+	if err := col.InsertOne(ctx, doc); err != nil {
 		return api.Group{}, err
+	}
+	if g.References != nil && in.Cover != "" {
+		detached := g.detachCtx(ctx)
+		if err := g.References.Attach(detached, in.OwnerAccountID, "group-cover", "group/"+id, "cover", in.Cover); err != nil {
+			_, _ = col.DeleteOne(detached, datastore.Eq("feedGroupUuid", id))
+			return api.Group{}, err
+		}
 	}
 	return toAPIGroup(doc), nil
 }
 
 func (g *FeedGroups) List(ctx context.Context, q api.ListQuery) ([]api.Group, int64, error) {
-	col, err := g.readCollection()
+	col, err := g.collection()
 	if err != nil {
 		return nil, 0, err
 	}
-	filter := bson.M{"feedGroupCreatorUuid": q.OwnerAccountID}
-	total, err := col.CountDocuments(ctx, filter)
+	filter := datastore.Eq("feedGroupCreatorUuid", q.OwnerAccountID)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -250,16 +242,12 @@ func (g *FeedGroups) List(ctx context.Context, q api.ListQuery) ([]api.Group, in
 		return []api.Group{}, 0, nil
 	}
 	skip := int64((q.Page - 1) * q.PageSize)
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "createDateTime", Value: -1}, {Key: "feedGroupUuid", Value: 1}}).
-		SetSkip(skip).
-		SetLimit(int64(q.PageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer cur.Close(ctx)
 	var docs []groupDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createDateTime"), datastore.Asc("feedGroupUuid")},
+		Skip:  skip,
+		Limit: int64(q.PageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.Group, 0, len(docs))
@@ -274,53 +262,81 @@ func (g *FeedGroups) Update(ctx context.Context, in api.UpdateInput) (api.Group,
 	if err != nil {
 		return api.Group{}, err
 	}
-	var updated groupDoc
-	err = g.withTx(ctx, func(tx context.Context) error {
-		set := bson.M{"isUpdatedAfterReview": true, "editDateTime": in.Now}
-		if in.Name != nil {
-			set["feedGroupName"] = *in.Name
-		}
-		if in.Cover != nil {
-			set["customCover"] = *in.Cover
-		}
-		e := col.FindOneAndUpdate(
-			tx,
-			bson.M{"feedGroupUuid": in.GroupID, "feedGroupCreatorUuid": in.OwnerAccountID},
-			bson.M{"$set": set},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&updated)
-		if errors.Is(e, mongo.ErrNoDocuments) {
-			return api.ErrNotFound
-		}
-		if e != nil {
-			return e
-		}
-		if g.References != nil && in.Cover != nil {
-			return g.References.Attach(tx, in.OwnerAccountID, "group-cover", "group/"+in.GroupID, "cover", *in.Cover)
-		}
-		return nil
-	})
+	mut := datastore.NewMutation().
+		Set("isUpdatedAfterReview", true).
+		Set("editDateTime", in.Now)
+	if in.Name != nil {
+		mut = mut.Set("feedGroupName", *in.Name)
+	}
+	if in.Cover != nil {
+		mut = mut.Set("customCover", *in.Cover)
+	}
+	where := datastore.And(
+		datastore.Eq("feedGroupUuid", in.GroupID),
+		datastore.Eq("feedGroupCreatorUuid", in.OwnerAccountID),
+	)
+	var prev groupDoc
+	err = col.FindOneAndUpdate(
+		ctx,
+		where,
+		mut,
+		datastore.FindOneAndUpdateOptions{ReturnAfter: false},
+		&prev,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
+		return api.Group{}, api.ErrNotFound
+	}
 	if err != nil {
 		return api.Group{}, err
+	}
+
+	if g.References != nil && in.Cover != nil {
+		detached := g.detachCtx(ctx)
+		if err := g.References.Attach(detached, in.OwnerAccountID, "group-cover", "group/"+in.GroupID, "cover", *in.Cover); err != nil {
+			rollback := datastore.NewMutation().
+				Set("feedGroupName", prev.Name).
+				Set("isUpdatedAfterReview", prev.PendingReview).
+				Set("editDateTime", prev.UpdatedAt)
+			if prev.Cover != "" {
+				rollback = rollback.Set("customCover", prev.Cover)
+			} else {
+				rollback = rollback.Unset("customCover")
+			}
+			_, _ = col.UpdateOne(detached, where, rollback, false)
+			return api.Group{}, err
+		}
+	}
+
+	updated := prev
+	updated.PendingReview = true
+	updated.UpdatedAt = in.Now
+	if in.Name != nil {
+		updated.Name = *in.Name
+	}
+	if in.Cover != nil {
+		updated.Cover = *in.Cover
 	}
 	return toAPIGroup(updated), nil
 }
 
 func (g *FeedGroups) AddMembers(ctx context.Context, ownerAccountID, groupID string, uids []int64, now int64) (api.Group, error) {
+	incoming, err := g.resolveMembers(ctx, ownerAccountID, uids)
+	if err != nil {
+		return api.Group{}, err
+	}
 	col, err := g.collection()
 	if err != nil {
 		return api.Group{}, err
 	}
 	var updated groupDoc
-	err = g.withTx(ctx, func(tx context.Context) error {
-		incoming, err := g.resolveMembers(tx, ownerAccountID, uids)
-		if err != nil {
-			return err
-		}
-		where := bson.M{"feedGroupUuid": groupID, "feedGroupCreatorUuid": ownerAccountID}
+	err = g.Store.WithinTx(ctx, func(txCtx context.Context) error {
+		where := datastore.And(
+			datastore.Eq("feedGroupUuid", groupID),
+			datastore.Eq("feedGroupCreatorUuid", ownerAccountID),
+		)
 		var existing groupDoc
-		if err := col.FindOne(tx, where).Decode(&existing); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := col.FindOne(txCtx, where, datastore.FindOneOptions{}, &existing); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotFound
 			}
 			return err
@@ -343,11 +359,14 @@ func (g *FeedGroups) AddMembers(ctx context.Context, ownerAccountID, groupID str
 			return api.ErrCapacity
 		}
 		return col.FindOneAndUpdate(
-			tx,
+			txCtx,
 			where,
-			bson.M{"$set": bson.M{"uuidList": merged, "editDateTime": now}},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&updated)
+			datastore.NewMutation().
+				Set("uuidList", merged).
+				Set("editDateTime", now),
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&updated,
+		)
 	})
 	if err != nil {
 		return api.Group{}, err
@@ -372,20 +391,29 @@ func (g *FeedGroups) RemoveMember(ctx context.Context, ownerAccountID, groupID s
 	}
 	res, err := col.UpdateOne(
 		ctx,
-		bson.M{"feedGroupUuid": groupID, "feedGroupCreatorUuid": ownerAccountID},
-		bson.M{"$pull": bson.M{"uuidList": acc.AccountID}, "$set": bson.M{"editDateTime": now}},
+		datastore.And(
+			datastore.Eq("feedGroupUuid", groupID),
+			datastore.Eq("feedGroupCreatorUuid", ownerAccountID),
+		),
+		datastore.NewMutation().
+			Pull("uuidList", acc.AccountID).
+			Set("editDateTime", now),
+		false,
 	)
 	if err != nil {
 		return err
 	}
-	if res.MatchedCount == 0 {
+	if res.Matched == 0 {
 		return api.ErrNotFound
 	}
 	return nil
 }
 
 func (g *FeedGroups) DeleteOwned(ctx context.Context, ownerAccountID, groupID string) error {
-	return g.deleteByFilter(ctx, bson.M{"feedGroupUuid": groupID, "feedGroupCreatorUuid": ownerAccountID}, groupID)
+	return g.deleteByFilter(ctx, datastore.And(
+		datastore.Eq("feedGroupUuid", groupID),
+		datastore.Eq("feedGroupCreatorUuid", ownerAccountID),
+	), groupID)
 }
 
 func (g *FeedGroups) AdminApprove(ctx context.Context, groupID string, now int64) error {
@@ -393,18 +421,25 @@ func (g *FeedGroups) AdminApprove(ctx context.Context, groupID string, now int64
 	if err != nil {
 		return err
 	}
-	res, err := col.UpdateOne(ctx, bson.M{"feedGroupUuid": groupID}, bson.M{"$set": bson.M{"isUpdatedAfterReview": false, "editDateTime": now}})
+	res, err := col.UpdateOne(
+		ctx,
+		datastore.Eq("feedGroupUuid", groupID),
+		datastore.NewMutation().
+			Set("isUpdatedAfterReview", false).
+			Set("editDateTime", now),
+		false,
+	)
 	if err != nil {
 		return err
 	}
-	if res.MatchedCount == 0 {
+	if res.Matched == 0 {
 		return api.ErrNotFound
 	}
 	return nil
 }
 
 func (g *FeedGroups) AdminDelete(ctx context.Context, groupID string) error {
-	return g.deleteByFilter(ctx, bson.M{"feedGroupUuid": groupID}, groupID)
+	return g.deleteByFilter(ctx, datastore.Eq("feedGroupUuid", groupID), groupID)
 }
 
 func (g *FeedGroups) ListPending(ctx context.Context, page, pageSize int) ([]api.Group, int64, error) {
@@ -412,8 +447,8 @@ func (g *FeedGroups) ListPending(ctx context.Context, page, pageSize int) ([]api
 	if err != nil {
 		return nil, 0, err
 	}
-	filter := bson.M{"isUpdatedAfterReview": true}
-	total, err := col.CountDocuments(ctx, filter)
+	filter := datastore.Eq("isUpdatedAfterReview", true)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -421,16 +456,12 @@ func (g *FeedGroups) ListPending(ctx context.Context, page, pageSize int) ([]api
 		return []api.Group{}, 0, nil
 	}
 	skip := int64((page - 1) * pageSize)
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "createDateTime", Value: -1}, {Key: "feedGroupUuid", Value: 1}}).
-		SetSkip(skip).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer cur.Close(ctx)
 	var docs []groupDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createDateTime"), datastore.Asc("feedGroupUuid")},
+		Skip:  skip,
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.Group, 0, len(docs))
@@ -440,25 +471,25 @@ func (g *FeedGroups) ListPending(ctx context.Context, page, pageSize int) ([]api
 	return out, total, nil
 }
 
-func (g *FeedGroups) deleteByFilter(ctx context.Context, filter bson.M, groupID string) error {
+func (g *FeedGroups) deleteByFilter(ctx context.Context, filter datastore.Filter, groupID string) error {
 	col, err := g.collection()
 	if err != nil {
 		return err
 	}
-	return g.withTx(ctx, func(tx context.Context) error {
-		var deleted struct {
-			Owner string `bson:"feedGroupCreatorUuid"`
-		}
-		err := col.FindOneAndDelete(tx, filter, options.FindOneAndDelete().SetProjection(bson.M{"feedGroupCreatorUuid": 1})).Decode(&deleted)
-		if errors.Is(err, mongo.ErrNoDocuments) {
-			return api.ErrNotFound
-		}
-		if err != nil {
+	var deleted groupDoc
+	err = col.FindOneAndDelete(ctx, filter, datastore.FindOneOptions{}, &deleted)
+	if errors.Is(err, datastore.ErrNotFound) {
+		return api.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if g.References != nil && deleted.OwnerID != "" {
+		detached := g.detachCtx(ctx)
+		if err := g.References.Detach(detached, deleted.OwnerID, "group-cover", "group/"+groupID, "cover"); err != nil {
+			_ = col.InsertOne(detached, deleted)
 			return err
 		}
-		if g.References != nil && deleted.Owner != "" {
-			return g.References.Detach(tx, deleted.Owner, "group-cover", "group/"+groupID, "cover")
-		}
-		return nil
-	})
+	}
+	return nil
 }

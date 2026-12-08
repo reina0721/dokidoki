@@ -15,12 +15,12 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/geoip"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/internal/richtext"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/internal/store"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
 type fakeRoutes map[string]transport.Route
@@ -205,13 +205,8 @@ type fixedClock struct{ t time.Time }
 func (c fixedClock) Now() time.Time { return c.t }
 
 func TestArticlesHTTPWorkflowEndToEnd(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 45*time.Second)
-	adapter := mongoadapters.ForDatabase(db)
-	conn := adapter.Connection()
-	if err := store.Preparation().Ensure(ctx, conn); err != nil {
-		t.Fatal(err)
-	}
-	st := &store.ArticleStore{DB: conn, Tx: adapter}
+	ds := datastoretest.NewStore(t, "domains.articles", store.Schema())
+	st := &store.ArticleStore{Store: ds}
 
 	guard := &fakeGuard{permOK: true}
 	auditSpy := &spyAudit{}
@@ -478,5 +473,330 @@ func TestArticlesHTTPWorkflowEndToEnd(t *testing.T) {
 	}
 	if len(auditSpy.events) != 2 || auditSpy.events[0].Action.String() != "articles.admin.approve" || auditSpy.events[1].Action.String() != "articles.admin.delete" {
 		t.Fatalf("unexpected admin audit events: %+v", auditSpy.events)
+	}
+}
+
+type fakeTagResolver struct {
+	canon  map[int64]int64
+	expand map[int64][]int64
+}
+
+func (f fakeTagResolver) CanonicalizeIDs(_ context.Context, ids []int64) ([]int64, error) {
+	out := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if c, ok := f.canon[id]; ok {
+			out = append(out, c)
+		} else {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+func (f fakeTagResolver) ExpandQueryIDs(_ context.Context, ids []int64, _ bool) ([]int64, error) {
+	out := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if ex, ok := f.expand[id]; ok {
+			out = append(out, ex...)
+		} else {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+func (f fakeTagResolver) BatchCardsLocalized(_ context.Context, _ []int64, _ []string) (map[int64]ResolvedTagCard, error) {
+	return map[int64]ResolvedTagCard{}, nil
+}
+
+type fakeContentPolicy struct {
+	rules map[string]BlockRuleSet
+}
+
+func (f fakeContentPolicy) ForAccount(_ context.Context, accountID string) (BlockRuleSet, error) {
+	return f.rules[accountID], nil
+}
+
+func (f fakeContentPolicy) TextFilter(_ context.Context, _ string) (func(string) bool, error) {
+	return nil, nil
+}
+
+type fakeBlocking struct {
+	pairs map[string]bool
+}
+
+func (f fakeBlocking) BlockRelations(_ context.Context, viewer, target string, _ int64) (bool, bool, bool, error) {
+	return f.pairs[viewer+"->"+target], f.pairs[target+"->"+viewer], false, nil
+}
+
+type fakeEntitlements struct {
+	allow  map[string]bool
+	lastIn entitlement.WorkAccessRequest
+}
+
+func (f *fakeEntitlements) CheckWorkAccess(_ context.Context, req entitlement.WorkAccessRequest) (entitlement.WorkAccessDecision, error) {
+	f.lastIn = req
+	if f.allow[req.ViewerAccountID+":"+req.WorkID] {
+		return entitlement.WorkAccessDecision{Allowed: true, Reason: "ok", MatchedSource: "sponsorship"}, nil
+	}
+	return entitlement.WorkAccessDecision{Allowed: false, Reason: "sponsor_required"}, nil
+}
+
+func (*fakeEntitlements) GetPlaybackPolicy(_ context.Context, _, _, _ string) (entitlement.PlaybackPolicy, error) {
+	return entitlement.PlaybackPolicy{}, nil
+}
+
+type fakeDisclosures struct {
+	byKey map[string]WorkDisclosure
+}
+
+func (f fakeDisclosures) BatchWorkDisclosures(_ context.Context, keys []string) (map[string]WorkDisclosure, error) {
+	out := make(map[string]WorkDisclosure, len(keys))
+	for _, k := range keys {
+		if d, ok := f.byKey[k]; ok {
+			out[k] = d
+		}
+	}
+	return out, nil
+}
+
+func TestArticlesPhase4CrossDomainHooks(t *testing.T) {
+	ds := datastoretest.NewStore(t, "domains.articles", store.Schema())
+	st := &store.ArticleStore{Store: ds}
+
+	guard := &fakeGuard{permOK: true}
+	blockedAuthor := "author-blocked"
+	ent := &fakeEntitlements{allow: map[string]bool{}}
+	disc := fakeDisclosures{byKey: map[string]WorkDisclosure{}}
+	h := Handlers{
+		Store:         st,
+		Richtext:      richtext.New(),
+		Guard:         guard,
+		Responder:     stubResponder{},
+		Blocking:      fakeBlocking{pairs: map[string]bool{"blocked-viewer->author-1": true}},
+		ContentPolicy: fakeContentPolicy{rules: map[string]BlockRuleSet{
+			"reader-2": {
+				Viewer:  "reader-2",
+				Authors: []*string{&blockedAuthor},
+				Tags:    []float64{500},
+			},
+		}},
+		Entitlements: ent,
+		Tags: fakeTagResolver{
+			canon:  map[int64]int64{99: 100},
+			expand: map[int64][]int64{500: {500, 501}},
+		},
+		Disclosures: disc,
+		Clock:       fixedClock{t: time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)},
+	}
+
+	routes := fakeRoutes{}
+	if err := h.Register(routes); err != nil {
+		t.Fatal(err)
+	}
+	doJSON := func(routeID, method, target string, pathVals map[string]string, body any) *httptest.ResponseRecorder {
+		var buf bytes.Buffer
+		if body != nil {
+			if err := json.NewEncoder(&buf).Encode(body); err != nil {
+				t.Fatal(err)
+			}
+		}
+		req := httptest.NewRequest(method, target, &buf)
+		for k, v := range pathVals {
+			req.SetPathValue(k, v)
+		}
+		rec := httptest.NewRecorder()
+		routes[routeID].Handle.ServeHTTP(rec, req)
+		return rec
+	}
+
+	author1 := &access.Principal{AccountID: "author-1", UID: 1001}
+	authorBlocked := &access.Principal{AccountID: blockedAuthor, UID: 1002}
+	reader2 := &access.Principal{AccountID: "reader-2", UID: 2002}
+	blockedViewer := &access.Principal{AccountID: "blocked-viewer", UID: 2003}
+
+	// 1. Canonicalize tagIds on write while preserving free-text tags, and verify commercial disclosure overlay.
+	guard.setViewer(author1)
+	recClean := doJSON("POST /api/v1/articles", http.MethodPost, "/api/v1/articles", nil, map[string]any{
+		"title":                       "Clean Canon Essay",
+		"format":                      "markdown",
+		"markdown":                    "Body text.",
+		"tags":                        []string{"legacy-tag"},
+		"tagIds":                      []int64{99, 100, 200},
+		"containsCommercialPromotion": true,
+		"disclosureLabel":             "Creator Promo",
+	})
+	if recClean.Code != http.StatusCreated {
+		t.Fatalf("create clean article: %d %s", recClean.Code, recClean.Body.String())
+	}
+	var cleanResp struct{ Data ArticleDetailDTO `json:"data"` }
+	if err := json.Unmarshal(recClean.Body.Bytes(), &cleanResp); err != nil {
+		t.Fatal(err)
+	}
+	if len(cleanResp.Data.Tags) != 1 || cleanResp.Data.Tags[0] != "legacy-tag" {
+		t.Fatalf("expected backward-compatible tags preserved, got %+v", cleanResp.Data.Tags)
+	}
+	if len(cleanResp.Data.TagIDs) != 2 || cleanResp.Data.TagIDs[0] != 100 || cleanResp.Data.TagIDs[1] != 200 {
+		t.Fatalf("expected canonicalized deduplicated tagIds [100 200], got %+v", cleanResp.Data.TagIDs)
+	}
+	if cleanResp.Data.CommercialDisclosure == nil || !cleanResp.Data.CommercialDisclosure.ContainsCommercialPromotion || cleanResp.Data.CommercialDisclosure.Locked || cleanResp.Data.CommercialDisclosure.DisclosureLabel != "Creator Promo" {
+		t.Fatalf("unexpected self-declared disclosure: %+v", cleanResp.Data.CommercialDisclosure)
+	}
+
+	// Overlay locked brand deal disclosure for clean article.
+	disc.byKey["article:"+cleanResp.Data.ArticleID] = WorkDisclosure{
+		ContainsCommercialPromotion: true,
+		DisclosureLabel:             "Sponsored by Acme",
+		BrandDealID:                 "deal-99",
+		BrandName:                   "Acme Corp",
+		Locked:                      true,
+	}
+	recGetLocked := doJSON("GET /api/v1/articles/{articleId}", http.MethodGet, "/api/v1/articles/"+cleanResp.Data.ArticleID, map[string]string{"articleId": cleanResp.Data.ArticleID}, nil)
+	if recGetLocked.Code != http.StatusOK {
+		t.Fatalf("get locked disclosure article: %d %s", recGetLocked.Code, recGetLocked.Body.String())
+	}
+	var lockedResp struct{ Data ArticleDetailDTO `json:"data"` }
+	if err := json.Unmarshal(recGetLocked.Body.Bytes(), &lockedResp); err != nil {
+		t.Fatal(err)
+	}
+	if lockedResp.Data.CommercialDisclosure == nil || !lockedResp.Data.CommercialDisclosure.Locked || lockedResp.Data.CommercialDisclosure.BrandDealID != "deal-99" || lockedResp.Data.DisclosureLabel != "Sponsored by Acme" {
+		t.Fatalf("expected locked brand deal disclosure overlay, got %+v", lockedResp.Data.CommercialDisclosure)
+	}
+
+	// 2. Blocking content-policy filters blocked tag (including synonym 501) and blocked author in public listing.
+	recBlockedTag := doJSON("POST /api/v1/articles", http.MethodPost, "/api/v1/articles", nil, map[string]any{
+		"title":    "Spoiler Essay",
+		"format":   "markdown",
+		"markdown": "Spoiler body.",
+		"tagIds":   []int64{501},
+	})
+	if recBlockedTag.Code != http.StatusCreated {
+		t.Fatalf("create blocked-tag article: %d %s", recBlockedTag.Code, recBlockedTag.Body.String())
+	}
+	guard.setViewer(authorBlocked)
+	recBlockedAuthor := doJSON("POST /api/v1/articles", http.MethodPost, "/api/v1/articles", nil, map[string]any{
+		"title":    "Blocked Author Essay",
+		"format":   "markdown",
+		"markdown": "Hidden body.",
+		"tagIds":   []int64{200},
+	})
+	if recBlockedAuthor.Code != http.StatusCreated {
+		t.Fatalf("create blocked-author article: %d %s", recBlockedAuthor.Code, recBlockedAuthor.Body.String())
+	}
+
+	guard.setViewer(reader2)
+	recList := doJSON("GET /api/v1/articles", http.MethodGet, "/api/v1/articles", nil, nil)
+	if recList.Code != http.StatusOK {
+		t.Fatalf("list articles: %d %s", recList.Code, recList.Body.String())
+	}
+	var listResp struct {
+		Data []ArticleSummaryDTO `json:"data"`
+	}
+	if err := json.Unmarshal(recList.Body.Bytes(), &listResp); err != nil {
+		t.Fatal(err)
+	}
+	if len(listResp.Data) != 1 || listResp.Data[0].ArticleID != cleanResp.Data.ArticleID {
+		t.Fatalf("expected only clean article after author+tag blocking, got %+v", listResp.Data)
+	}
+	if listResp.Data[0].CommercialDisclosure == nil || !listResp.Data[0].CommercialDisclosure.Locked {
+		t.Fatalf("expected locked disclosure overlay in list response, got %+v", listResp.Data[0].CommercialDisclosure)
+	}
+
+	// 3. Entitlement gating (sponsors_only / paid / vip_only), fail-closed, allow, owner bypass, and trial preview pass-through.
+	guard.setViewer(author1)
+	recGated := doJSON("POST /api/v1/articles", http.MethodPost, "/api/v1/articles", nil, map[string]any{
+		"title":          "Sponsor Deep Dive",
+		"format":         "markdown",
+		"markdown":       "Exclusive body.",
+		"visibility":     "sponsors_only",
+		"requiredTierId": "tier-gold",
+	})
+	if recGated.Code != http.StatusCreated {
+		t.Fatalf("create gated article: %d %s", recGated.Code, recGated.Body.String())
+	}
+	var gatedResp struct{ Data ArticleDetailDTO `json:"data"` }
+	if err := json.Unmarshal(recGated.Body.Bytes(), &gatedResp); err != nil {
+		t.Fatal(err)
+	}
+	gatedID := gatedResp.Data.ArticleID
+
+	// Guest denied (fail-closed).
+	guard.setViewer(nil)
+	recGuestDeny := doJSON("GET /api/v1/articles/{articleId}", http.MethodGet, "/api/v1/articles/"+gatedID, map[string]string{"articleId": gatedID}, nil)
+	if recGuestDeny.Code != http.StatusForbidden || !strings.Contains(recGuestDeny.Body.String(), `"articles.entitlement_required"`) {
+		t.Fatalf("expected 403 articles.entitlement_required for guest, got %d %s", recGuestDeny.Code, recGuestDeny.Body.String())
+	}
+
+	// Unentitled signed-in reader denied.
+	guard.setViewer(reader2)
+	recReaderDeny := doJSON("GET /api/v1/articles/{articleId}", http.MethodGet, "/api/v1/articles/"+gatedID, map[string]string{"articleId": gatedID}, nil)
+	if recReaderDeny.Code != http.StatusForbidden || !strings.Contains(recReaderDeny.Body.String(), `"articles.entitlement_required"`) {
+		t.Fatalf("expected 403 articles.entitlement_required for unentitled reader, got %d %s", recReaderDeny.Code, recReaderDeny.Body.String())
+	}
+	if ent.lastIn.WorkKind != "article" || ent.lastIn.RequiredGate != "sponsors_only" || ent.lastIn.RequiredTierID != "tier-gold" {
+		t.Fatalf("unexpected WorkAccessRequest: %+v", ent.lastIn)
+	}
+
+	// Entitled reader allowed.
+	ent.allow["reader-2:"+gatedID] = true
+	recReaderAllow := doJSON("GET /api/v1/articles/{articleId}", http.MethodGet, "/api/v1/articles/"+gatedID, map[string]string{"articleId": gatedID}, nil)
+	if recReaderAllow.Code != http.StatusOK {
+		t.Fatalf("expected 200 for entitled reader, got %d %s", recReaderAllow.Code, recReaderAllow.Body.String())
+	}
+
+	// Trial preview chapter passes through even when guest / evaluator nil, except blocked viewers are still denied.
+	guard.setViewer(author1)
+	recTrial := doJSON("POST /api/v1/articles", http.MethodPost, "/api/v1/articles", nil, map[string]any{
+		"title":          "Paid Trial Chapter",
+		"format":         "markdown",
+		"markdown":       "Free sample chapter.",
+		"visibility":     "paid",
+		"isTrialPreview": true,
+	})
+	if recTrial.Code != http.StatusCreated {
+		t.Fatalf("create trial article: %d %s", recTrial.Code, recTrial.Body.String())
+	}
+	var trialResp struct{ Data ArticleDetailDTO `json:"data"` }
+	if err := json.Unmarshal(recTrial.Body.Bytes(), &trialResp); err != nil {
+		t.Fatal(err)
+	}
+	trialID := trialResp.Data.ArticleID
+
+	// Fail-closed nil evaluator test: non-trial gated denies, trial preview passes through, author bypasses.
+	hNil := h
+	hNil.Entitlements = nil
+	routesNil := fakeRoutes{}
+	if err := hNil.Register(routesNil); err != nil {
+		t.Fatal(err)
+	}
+	doNil := func(routeID, method, target string, pathVals map[string]string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, target, nil)
+		for k, v := range pathVals {
+			req.SetPathValue(k, v)
+		}
+		rec := httptest.NewRecorder()
+		routesNil[routeID].Handle.ServeHTTP(rec, req)
+		return rec
+	}
+
+	guard.setViewer(reader2)
+	recNilDeny := doNil("GET /api/v1/articles/{articleId}", http.MethodGet, "/api/v1/articles/"+gatedID, map[string]string{"articleId": gatedID})
+	if recNilDeny.Code != http.StatusForbidden || !strings.Contains(recNilDeny.Body.String(), `"articles.entitlement_required"`) {
+		t.Fatalf("expected fail-closed 403 when evaluator nil, got %d %s", recNilDeny.Code, recNilDeny.Body.String())
+	}
+	guard.setViewer(author1)
+	recAuthorBypass := doNil("GET /api/v1/articles/{articleId}", http.MethodGet, "/api/v1/articles/"+gatedID, map[string]string{"articleId": gatedID})
+	if recAuthorBypass.Code != http.StatusOK {
+		t.Fatalf("expected author bypass when evaluator nil, got %d %s", recAuthorBypass.Code, recAuthorBypass.Body.String())
+	}
+	guard.setViewer(nil)
+	recTrialGuest := doNil("GET /api/v1/articles/{articleId}", http.MethodGet, "/api/v1/articles/"+trialID, map[string]string{"articleId": trialID})
+	if recTrialGuest.Code != http.StatusOK {
+		t.Fatalf("expected trial preview pass-through for guest, got %d %s", recTrialGuest.Code, recTrialGuest.Body.String())
+	}
+	guard.setViewer(blockedViewer)
+	recTrialBlocked := doNil("GET /api/v1/articles/{articleId}", http.MethodGet, "/api/v1/articles/"+trialID, map[string]string{"articleId": trialID})
+	if recTrialBlocked.Code != http.StatusForbidden || !strings.Contains(recTrialBlocked.Body.String(), `"articles.user_blocked"`) {
+		t.Fatalf("expected blocked viewer denied even on trial preview, got %d %s", recTrialBlocked.Code, recTrialBlocked.Body.String())
 	}
 }

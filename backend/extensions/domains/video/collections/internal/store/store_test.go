@@ -9,9 +9,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/collections/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
 type spyAssetRefs struct {
@@ -34,15 +32,11 @@ func (s *spyAssetRefs) Detach(_ context.Context, owner, purpose, entity, slot st
 }
 
 func TestCollectionsStoreCRUDSubscriptionsAssetUsesEmbedsAndExport(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
-	src := mongoadapters.ForDatabase(db)
-	if err := EnsureIndexes(ctx, db, docconn.Adapters{}); err != nil {
-		t.Fatalf("EnsureIndexes: %v", err)
-	}
+	ctx := context.Background()
+	ds := datastoretest.NewStore(t, "domains.collections", Schema())
 	refs := &spyAssetRefs{}
 	st := &CollectionStore{
-		DB:         src.Connection(),
-		Tx:         src,
+		Store:      ds,
 		References: refs,
 	}
 	now := time.Date(2026, 6, 1, 14, 0, 0, 0, time.UTC).UnixMilli()
@@ -99,7 +93,7 @@ func TestCollectionsStoreCRUDSubscriptionsAssetUsesEmbedsAndExport(t *testing.T)
 
 	// 4. AssetUses scans cover reference cleanly.
 	var scanned []media.Use
-	if err := (AssetReader{Database: src.Connection()}).AssetUses(ctx, 50, func(page media.Page) error {
+	if err := (AssetReader{Store: ds}).AssetUses(ctx, 50, func(page media.Page) error {
 		scanned = append(scanned, page.Uses...)
 		return nil
 	}); err != nil || len(scanned) != 1 || scanned[0].Slot != "cover" {

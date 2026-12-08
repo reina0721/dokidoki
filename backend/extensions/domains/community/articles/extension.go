@@ -9,16 +9,16 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/geoip"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/internal/contributions"
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/internal/richtext"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type Guard = httpapi.Guard
@@ -27,30 +27,31 @@ type ProfileCards = httpapi.ProfileCards
 type InteractionPrivacy = httpapi.InteractionPrivacyReader
 type Following = httpapi.Following
 type Blocking = httpapi.BlockingRelations
+type ContentPolicy = httpapi.ContentPolicy
+type TagResolver = httpapi.TagResolver
+type DisclosureReader = httpapi.DisclosureReader
 type PurposeUpload = httpapi.PurposeUploadSigner
 type EmbedLookup = httpapi.EmbedLookup
 type AssetReferences = store.AssetReferences
 
 type SetupInputs struct {
-	Setups docconn.Preparations
+	Schemas datastore.SchemaSink
 }
 
 func RegisterSetup(in SetupInputs) error {
-	return in.Setups.AddSetup(store.Preparation())
+	return in.Schemas.AddSchema(store.Schema())
 }
 
 type StoreInputs struct {
-	Database     docconn.Connection
-	Transactions transaction.Transactor
-	Clock        clock.Source
-	Random       io.Reader
-	References   AssetReferences
+	Store      datastore.Store
+	Clock      clock.Source
+	Random     io.Reader
+	References AssetReferences
 }
 
 func BindStore(in StoreInputs) (result api.Store, err error) {
 	return &store.ArticleStore{
-		DB:         in.Database,
-		Tx:         in.Transactions,
+		Store:      in.Store,
 		Clock:      in.Clock,
 		Random:     in.Random,
 		References: in.References,
@@ -67,6 +68,10 @@ type RouteInputs struct {
 	Privacy       InteractionPrivacy
 	Following     Following
 	Blocking      Blocking
+	ContentPolicy ContentPolicy
+	Entitlements  entitlement.Evaluator
+	Tags          TagResolver
+	Disclosures   DisclosureReader
 	PurposeUpload PurposeUpload
 	EmbedLookup   EmbedLookup
 	PeerExtractor geoip.PeerExtractor
@@ -87,6 +92,10 @@ func RegisterHTTP(in RouteInputs) error {
 		Privacy:       in.Privacy,
 		Following:     in.Following,
 		Blocking:      in.Blocking,
+		ContentPolicy: in.ContentPolicy,
+		Entitlements:  in.Entitlements,
+		Tags:          in.Tags,
+		Disclosures:   in.Disclosures,
 		PurposeUpload: in.PurposeUpload,
 		EmbedLookup:   in.EmbedLookup,
 		PeerExtractor: in.PeerExtractor,
@@ -98,39 +107,54 @@ func RegisterHTTP(in RouteInputs) error {
 }
 
 type SpaceInputs struct {
-	Store     api.Store
-	Following Following
-	Space     content.SpaceSink
-	Embeds    content.EmbedSink
+	Store        api.Store
+	Following    Following
+	Entitlements entitlement.Evaluator
+	Space        content.SpaceSink
+	Embeds       content.EmbedSink
+	TagSources   content.TagContentSink
 }
 
 func RegisterSpace(in SpaceInputs) error {
-	if err := in.Space.AddSpaceProvider(contributions.NewSpaceProvider(in.Store, in.Following)); err != nil {
-		return err
+	if in.Space != nil {
+		if err := in.Space.AddSpaceProvider(contributions.NewSpaceProvider(in.Store, in.Following, in.Entitlements)); err != nil {
+			return err
+		}
 	}
-	return in.Embeds.AddEmbedResolver(contributions.NewEmbedResolver(in.Store, in.Following))
+	if in.Embeds != nil {
+		if err := in.Embeds.AddEmbedResolver(contributions.NewEmbedResolver(in.Store, in.Following, in.Entitlements)); err != nil {
+			return err
+		}
+	}
+	if in.TagSources != nil {
+		if err := in.TagSources.AddTagContentSource(contributions.NewTagContentSource(in.Store)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type CommentTargetInputs struct {
-	Store     api.Store
-	Following Following
-	Blocking  Blocking
-	Targets   content.TargetSink
+	Store        api.Store
+	Following    Following
+	Blocking     Blocking
+	Entitlements entitlement.Evaluator
+	Targets      content.TargetSink
 }
 
 func RegisterCommentTarget(in CommentTargetInputs) error {
-	return in.Targets.AddTargetResolver(contributions.NewCommentTargetResolver(in.Store, in.Following, in.Blocking))
+	return in.Targets.AddTargetResolver(contributions.NewCommentTargetResolver(in.Store, in.Following, in.Blocking, in.Entitlements))
 }
 
 type AssetInputs struct {
-	Database docconn.Connection
-	Out      media.SourceSink
+	Store datastore.Store
+	Out   media.SourceSink
 }
 
 func RegisterAssets(in AssetInputs) error {
 	return in.Out.AddSource(media.Source{
 		ID:     "articles",
-		Reader: store.AssetReader{Database: in.Database},
+		Reader: store.AssetReader{Store: in.Store},
 	})
 }
 

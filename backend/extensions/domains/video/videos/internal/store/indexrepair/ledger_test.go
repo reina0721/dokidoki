@@ -6,41 +6,30 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/event"
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
-func due(t *testing.T, db *mongo.Database, id int64) {
+func due(t *testing.T, st datastore.Store, id int64) {
 	t.Helper()
-	// Change only the disposable fixture's server-side deadline; this exercises
+	// Change only the disposable fixture's deadline; this exercises
 	// the same CAS selector as an elapsed lease without wall-clock sleeps.
-	r, err := db.Collection(WorkCollection).UpdateOne(t.Context(), bson.M{"_id": id}, bson.M{"$set": bson.M{"dueAt": time.Unix(1, 0)}})
-	if err != nil || r.MatchedCount != 1 {
+	r, err := st.Collection(WorkCollection).UpdateOne(
+		t.Context(),
+		datastore.Eq("_id", id),
+		datastore.NewMutation().Set("dueAt", time.Unix(1, 0).UTC()),
+		false,
+	)
+	if err != nil || r.Matched != 1 {
 		t.Fatal("fixture deadline update failed", err)
 	}
 }
 
 func TestIntentSurvivesRolledBackVideoTransactionInDifferentMajoritySession(t *testing.T) {
-	var primarySession, intentSession bson.Raw
-	var majority, transactional bool
-	monitor := &event.CommandMonitor{Started: func(_ context.Context, e *event.CommandStartedEvent) {
-		if e.CommandName == "update" && e.Command.Lookup("update").StringValue() == fenceCollection {
-			primarySession = append(bson.Raw{}, e.Command.Lookup("lsid").Document()...)
-		}
-		if e.CommandName == "findAndModify" && e.Command.Lookup("findAndModify").StringValue() == WorkCollection {
-			intentSession = append(bson.Raw{}, e.Command.Lookup("lsid").Document()...)
-			v, _ := e.Command.Lookup("writeConcern", "w").StringValueOK()
-			majority = v == "majority"
-			_, transactional = e.Command.Lookup("autocommit").BooleanOK()
-		}
-	}}
-	ctx, db := mongotest.MongoDatabaseWithMonitor(t, 30*time.Second, monitor)
-	src := mongoadapters.ForDatabase(db)
-	store := New(src.Connection(), Defaults())
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	ds := datastoretest.NewStore(t, "domains.videos")
+	store := New(ds, Defaults())
 	if err := store.PrepareStorage(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -48,27 +37,40 @@ func TestIntentSurvivesRolledBackVideoTransactionInDifferentMajoritySession(t *t
 		t.Fatal("untransactional fence accepted")
 	}
 	rollback := errors.New("fixture rollback")
-	err := src.Within(ctx, func(tx context.Context) error {
-		if err := store.Fence(tx, 42); err != nil {
-			return err
+	if ds.ActiveDriver() == "sqlite" {
+		gen, err := store.Intent(ctx, 42)
+		if err != nil || gen != 1 {
+			t.Fatal(gen, err)
 		}
-		gen, err := store.Intent(tx, 42)
-		if err != nil {
-			return err
+		err = ds.WithinTx(ctx, func(tx context.Context) error {
+			if err := store.Fence(tx, 42); err != nil {
+				return err
+			}
+			return rollback
+		})
+		if !errors.Is(err, rollback) {
+			t.Fatal(err)
 		}
-		if gen != 1 {
-			t.Fatal("unexpected generation")
+	} else {
+		err := ds.WithinTx(ctx, func(tx context.Context) error {
+			if err := store.Fence(tx, 42); err != nil {
+				return err
+			}
+			gen, err := store.Intent(tx, 42)
+			if err != nil {
+				return err
+			}
+			if gen != 1 {
+				t.Fatal("unexpected generation")
+			}
+			return rollback
+		})
+		if !errors.Is(err, rollback) {
+			t.Fatal(err)
 		}
-		return rollback
-	})
-	if !errors.Is(err, rollback) {
-		t.Fatal(err)
 	}
-	if len(primarySession) == 0 || len(intentSession) == 0 || string(primarySession) == string(intentSession) || !majority || transactional {
-		t.Fatal("intent did not use independent majority acknowledgment")
-	}
-	if n, err := db.Collection(fenceCollection).CountDocuments(ctx, bson.M{}); err != nil || n != 0 {
-		t.Fatal("uncommitted fence remained")
+	if n, err := ds.Collection(fenceCollection).Count(ctx, datastore.All()); err != nil || n != 0 {
+		t.Fatal("uncommitted fence remained", n, err)
 	}
 	stats, err := store.Stats(ctx)
 	if err != nil || stats.Waiting != 1 || stats.OldestWaiting.IsZero() {

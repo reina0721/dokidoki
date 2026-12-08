@@ -1,16 +1,21 @@
 package store
 
 import (
+	"context"
 	"errors"
 	"testing"
+	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/topics/api"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
-func TestPreparationMetadataAndDocRoundTrips(t *testing.T) {
-	prep := Preparation()
-	if prep.ID != "topics" || prep.Order != 25 || prep.Suborder != 6 || prep.Ensure == nil {
-		t.Fatalf("unexpected Preparation metadata: %+v", prep)
+func TestSchemaMetadataAndDocRoundTrips(t *testing.T) {
+	spec := Schema()
+	if spec.ID != "topics" || spec.Order != 25 || spec.Suborder != 6 || len(spec.Collections) != 3 {
+		t.Fatalf("unexpected Schema metadata: %+v", spec)
 	}
 
 	orig := api.Topic{
@@ -90,5 +95,94 @@ func TestPreparationMetadataAndDocRoundTrips(t *testing.T) {
 	}
 	if res, err := st.EnsureAndLinkWork(t.Context(), nil, "video", "v-1", "acc-1", 1001, 0, 0); err != nil || res.LinkedCount != 0 {
 		t.Fatalf("EnsureAndLinkWork(nil): res=%+v err=%v", res, err)
+	}
+}
+
+func TestTopicStoreEndToEnd(t *testing.T) {
+	ctx := context.Background()
+	ds := datastoretest.NewStore(t, "domains.topics", Schema())
+	st := &TopicStore{Store: ds}
+	now := time.Now().UTC().Truncate(time.Second).UnixMilli()
+
+	// 1. Idempotent topic creation & lookup.
+	createdTopic, created, err := st.EnsureTopic(ctx, api.EnsureTopicInput{
+		Name:             "Summer Comiket",
+		Summary:          "Annual festival",
+		Cover:            "cover-key-1",
+		Category:         "anime",
+		CreatorAccountID: "acc-1",
+		CreatorUID:       1001,
+		Now:              now,
+	})
+	if err != nil || !created || createdTopic.NormalizedName != "summer comiket" {
+		t.Fatalf("EnsureTopic(1): created=%v topic=%+v err=%v", created, createdTopic, err)
+	}
+	again, created2, err := st.EnsureTopic(ctx, api.EnsureTopicInput{Name: "SUMMER COMIKET", Now: now + 1})
+	if err != nil || created2 || again.TopicID != createdTopic.TopicID {
+		t.Fatalf("EnsureTopic(2): created=%v topic=%+v err=%v", created2, again, err)
+	}
+
+	// 2. Host assignment & revocation.
+	withHost, changed, err := st.AssignHost(ctx, api.AssignHostInput{
+		TopicID:   createdTopic.TopicID,
+		AccountID: "acc-host",
+		UID:       2002,
+		MaxHosts:  3,
+		Now:       now + 10,
+	})
+	if err != nil || !changed || len(withHost.Hosts) != 1 {
+		t.Fatalf("AssignHost: changed=%v hosts=%+v err=%v", changed, withHost.Hosts, err)
+	}
+	afterRevoke, err := st.RevokeHost(ctx, createdTopic.TopicID, 2002, now+20)
+	if err != nil || len(afterRevoke.Hosts) != 0 {
+		t.Fatalf("RevokeHost: hosts=%+v err=%v", afterRevoke.Hosts, err)
+	}
+
+	// 3. Timeline events & counter updates.
+	ev, err := st.CreateTimelineEvent(ctx, api.CreateTimelineEventInput{
+		TopicID:         createdTopic.TopicID,
+		Title:           "Opening",
+		Summary:         "Day 1",
+		OccurredAt:      now + 30,
+		AuthorAccountID: "acc-1",
+		AuthorUID:       1001,
+		MaxEvents:       10,
+		Now:             now + 30,
+	})
+	if err != nil {
+		t.Fatalf("CreateTimelineEvent: %v", err)
+	}
+	events, total, err := st.ListTimelineEvents(ctx, api.ListTimelineQuery{TopicID: createdTopic.TopicID, Page: 1, PageSize: 10})
+	if err != nil || total != 1 || len(events) != 1 || events[0].EventID != ev.EventID {
+		t.Fatalf("ListTimelineEvents: total=%d events=%+v err=%v", total, events, err)
+	}
+	if err := st.DeleteTimelineEvent(ctx, createdTopic.TopicID, ev.EventID, now+40); err != nil {
+		t.Fatalf("DeleteTimelineEvent: %v", err)
+	}
+
+	// 4. Work link attachment, search, and asset reader.
+	outcome, err := st.AttachWork(ctx, api.AttachWorkInput{
+		TopicID:         createdTopic.TopicID,
+		WorkKind:        api.WorkKindVideo,
+		WorkID:          "vid-42",
+		AuthorAccountID: "acc-1",
+		AuthorUID:       1001,
+		Engagement:      50,
+		PublishedAt:     now + 50,
+		Now:             now + 50,
+	})
+	if err != nil || !outcome.Created || outcome.TopicWorks != 1 {
+		t.Fatalf("AttachWork: outcome=%+v err=%v", outcome, err)
+	}
+	found, err := st.SearchLocalTopics(ctx, content.SearchFallbackQuery{Keyword: "Comiket", Limit: 10})
+	if err != nil || len(found) != 1 || found[0].ID != createdTopic.TopicID {
+		t.Fatalf("SearchLocalTopics: found=%+v err=%v", found, err)
+	}
+	var uses []media.Use
+	if err := (AssetReader{Store: ds}).AssetUses(ctx, 50, func(page media.Page) error {
+		uses = append(uses, page.Uses...)
+		return nil
+	}); err != nil || len(uses) != 1 || uses[0].Entity != "topic/"+createdTopic.TopicID {
+		t.Fatalf("AssetUses: uses=%+v err=%v", uses, err)
 	}
 }

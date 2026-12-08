@@ -17,6 +17,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/asr"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
@@ -27,9 +28,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/subtitles/internal/httpapi"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/subtitles/internal/locales"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/subtitles/internal/worker"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 	"go.yaml.in/yaml/v3"
 )
@@ -103,9 +102,12 @@ func (m *routeMux) AddRoute(rt transport.Route) error {
 	return nil
 }
 
-type setupSink struct{ items []docconn.Preparation }
+type schemaSink struct{ items []datastore.SchemaSpec }
 
-func (s *setupSink) AddSetup(p docconn.Preparation) error { s.items = append(s.items, p); return nil }
+func (s *schemaSink) AddSchema(p datastore.SchemaSpec) error {
+	s.items = append(s.items, p)
+	return nil
+}
 
 type handlerSink struct{ handlers map[string]jobs.HandlerSpec }
 
@@ -282,26 +284,19 @@ func (a *auditSpy) Record(_ context.Context, ev audit.Event) error {
 	return nil
 }
 
-func TestSubtitlesEndToEndCrowdsourceASRAndAssetUsesMongo(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 45*time.Second)
-	adapter := mongoadapters.ForDatabase(db)
-	conn := adapter.Connection()
+func TestSubtitlesEndToEndCrowdsourceASRAndAssetUses(t *testing.T) {
+	ctx := context.Background()
 
-	var setups setupSink
-	if err := subtitles.RegisterSetups(subtitles.SetupInputs{Setups: &setups}); err != nil {
+	var schemas schemaSink
+	if err := subtitles.RegisterSetups(subtitles.SetupInputs{Schemas: &schemas}); err != nil {
 		t.Fatalf("RegisterSetups: %v", err)
 	}
-	for _, p := range setups.items {
-		if err := p.Ensure(ctx, conn); err != nil {
-			t.Fatalf("setup %s: %v", p.ID, err)
-		}
-	}
+	ds := datastoretest.NewStore(t, "domains.subtitles", schemas.items...)
 
 	refs := &spyReferences{}
 	st, err := subtitles.BindStore(subtitles.StoreInputs{
-		Database:     conn,
-		Transactions: adapter,
-		References:   refs,
+		Store:      ds,
+		References: refs,
 	})
 	if err != nil {
 		t.Fatalf("BindStore: %v", err)
@@ -536,7 +531,7 @@ func TestSubtitlesEndToEndCrowdsourceASRAndAssetUsesMongo(t *testing.T) {
 
 	// 7. Verify domains.subtitles.assets scans active subtitle & submission asset fingerprints!
 	assetSink := &mediaSourceSink{}
-	if err := subtitles.RegisterAssetUses(subtitles.AssetUseInputs{Database: conn, Out: assetSink}); err != nil {
+	if err := subtitles.RegisterAssetUses(subtitles.AssetUseInputs{Store: ds, Out: assetSink}); err != nil {
 		t.Fatalf("RegisterAssetUses: %v", err)
 	}
 	if len(assetSink.sources) != 1 || assetSink.sources[0].ID != "subtitles" {

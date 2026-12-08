@@ -7,34 +7,87 @@ import (
 	"strings"
 
 	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 )
 
 const (
+	Namespace = "integrations.webpush"
+
 	defaultFCMTokenURL = "https://oauth2.googleapis.com/token"
 	defaultFCMAPIBase  = "https://fcm.googleapis.com"
 )
 
 type Settings struct {
-	VAPIDPublicKey  string
-	VAPIDPrivateKey string
-	VAPIDSubject    string
+	VAPIDPublicKey  string `json:"vapid_public_key"`
+	VAPIDPrivateKey string `json:"vapid_private_key"`
+	VAPIDSubject    string `json:"vapid_subject"`
 
-	APNsKeyID      string
-	APNsTeamID     string
-	APNsBundleID   string
-	APNsAuthKeyPEM string
-	APNsProduction bool
+	APNsKeyID      string `json:"apns_key_id"`
+	APNsTeamID     string `json:"apns_team_id"`
+	APNsBundleID   string `json:"apns_bundle_id"`
+	APNsAuthKeyPEM string `json:"apns_auth_key_pem"`
+	APNsProduction bool   `json:"apns_production"`
 
-	FCMProjectID     string
-	FCMClientEmail   string
-	FCMPrivateKeyPEM string
-	FCMTokenURL      string
-	FCMAPIBase       string
+	FCMProjectID     string `json:"fcm_project_id"`
+	FCMClientEmail   string `json:"fcm_client_email"`
+	FCMPrivateKeyPEM string `json:"fcm_private_key_pem"`
+	FCMTokenURL      string `json:"fcm_token_url"`
+	FCMAPIBase       string `json:"fcm_api_base"`
+}
+
+func SchemaSpec() runtimecfg.SchemaSpec {
+	return runtimecfg.SchemaSpec{
+		Namespace: Namespace,
+		Owner:     Namespace,
+		Fields: []runtimecfg.FieldSpec{
+			{Key: "vapid_public_key", Type: runtimecfg.TypeString, Default: "", Group: "vapid", HotReload: true, ReloadMode: runtimecfg.ReloadHot, DescriptionKey: "integrations.webpush.vapid_public_key"},
+			{Key: "vapid_private_key", Type: runtimecfg.TypeString, Default: "", Sensitive: true, Group: "vapid", HotReload: true, ReloadMode: runtimecfg.ReloadHot, DescriptionKey: "integrations.webpush.vapid_private_key"},
+			{Key: "vapid_subject", Type: runtimecfg.TypeString, Default: "", Group: "vapid", HotReload: true, ReloadMode: runtimecfg.ReloadHot, DescriptionKey: "integrations.webpush.vapid_subject"},
+			{Key: "apns_key_id", Type: runtimecfg.TypeString, Default: "", Group: "apns", HotReload: true, ReloadMode: runtimecfg.ReloadHot, DescriptionKey: "integrations.webpush.apns_key_id"},
+			{Key: "apns_team_id", Type: runtimecfg.TypeString, Default: "", Group: "apns", HotReload: true, ReloadMode: runtimecfg.ReloadHot, DescriptionKey: "integrations.webpush.apns_team_id"},
+			{Key: "apns_bundle_id", Type: runtimecfg.TypeString, Default: "", Group: "apns", HotReload: true, ReloadMode: runtimecfg.ReloadHot, DescriptionKey: "integrations.webpush.apns_bundle_id"},
+			{Key: "apns_auth_key_pem", Type: runtimecfg.TypeString, Default: "", Sensitive: true, Group: "apns", HotReload: true, ReloadMode: runtimecfg.ReloadHot, DescriptionKey: "integrations.webpush.apns_auth_key_pem"},
+			{Key: "apns_production", Type: runtimecfg.TypeBool, Default: false, Group: "apns", HotReload: true, ReloadMode: runtimecfg.ReloadHot, DescriptionKey: "integrations.webpush.apns_production"},
+			{Key: "fcm_project_id", Type: runtimecfg.TypeString, Default: "", Group: "fcm", HotReload: true, ReloadMode: runtimecfg.ReloadHot, DescriptionKey: "integrations.webpush.fcm_project_id"},
+			{Key: "fcm_client_email", Type: runtimecfg.TypeString, Default: "", Group: "fcm", HotReload: true, ReloadMode: runtimecfg.ReloadHot, DescriptionKey: "integrations.webpush.fcm_client_email"},
+			{Key: "fcm_private_key_pem", Type: runtimecfg.TypeString, Default: "", Sensitive: true, Group: "fcm", HotReload: true, ReloadMode: runtimecfg.ReloadHot, DescriptionKey: "integrations.webpush.fcm_private_key_pem"},
+			{Key: "fcm_token_url", Type: runtimecfg.TypeString, Default: defaultFCMTokenURL, Group: "fcm", HotReload: true, ReloadMode: runtimecfg.ReloadHot, DescriptionKey: "integrations.webpush.fcm_token_url"},
+			{Key: "fcm_api_base", Type: runtimecfg.TypeString, Default: defaultFCMAPIBase, Group: "fcm", HotReload: true, ReloadMode: runtimecfg.ReloadHot, DescriptionKey: "integrations.webpush.fcm_api_base"},
+		},
+	}
+}
+
+func normalizeSettings(s Settings) Settings {
+	s.VAPIDPublicKey = strings.TrimSpace(s.VAPIDPublicKey)
+	s.VAPIDPrivateKey = strings.TrimSpace(s.VAPIDPrivateKey)
+	s.VAPIDSubject = strings.TrimSpace(s.VAPIDSubject)
+	s.APNsKeyID = strings.TrimSpace(s.APNsKeyID)
+	s.APNsTeamID = strings.TrimSpace(s.APNsTeamID)
+	s.APNsBundleID = strings.TrimSpace(s.APNsBundleID)
+	s.APNsAuthKeyPEM = normalizePEM(s.APNsAuthKeyPEM)
+	s.FCMProjectID = strings.TrimSpace(s.FCMProjectID)
+	s.FCMClientEmail = strings.TrimSpace(s.FCMClientEmail)
+	s.FCMPrivateKeyPEM = normalizePEM(s.FCMPrivateKeyPEM)
+	s.FCMTokenURL = strings.TrimSpace(s.FCMTokenURL)
+	if s.FCMTokenURL == "" || !validHTTPURL(s.FCMTokenURL) {
+		s.FCMTokenURL = defaultFCMTokenURL
+	}
+	s.FCMAPIBase = strings.TrimRight(strings.TrimSpace(s.FCMAPIBase), "/")
+	if s.FCMAPIBase == "" || !validHTTPURL(s.FCMAPIBase) {
+		s.FCMAPIBase = defaultFCMAPIBase
+	}
+	return s
 }
 
 func Load(ctx context.Context, s configport.Section) (Settings, error) {
 	if err := ctx.Err(); err != nil {
 		return Settings{}, err
+	}
+	if s == nil {
+		return Settings{
+			FCMTokenURL: defaultFCMTokenURL,
+			FCMAPIBase:  defaultFCMAPIBase,
+		}, nil
 	}
 
 	vapidPublic, _ := s.Lookup("PUSH_VAPID_PUBLIC_KEY")

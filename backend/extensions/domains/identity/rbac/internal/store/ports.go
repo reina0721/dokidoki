@@ -3,11 +3,9 @@ package store
 import (
 	"context"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 const (
@@ -19,8 +17,6 @@ var (
 	ErrRBACAssigned  = api.ErrRBACAssigned
 	ErrRBACReference = api.ErrRBACReference
 )
-
-type Database = docconn.Connection
 
 type AccountSummary = struct {
 	AccountID string
@@ -41,10 +37,6 @@ type RoleWriter interface {
 	SetRoles(context.Context, string, []string, int64) error
 }
 
-type Indexes interface {
-	EnsureUniqueFields(context.Context, *mongo.Collection, ...string) error
-}
-
 type CacheInvalidator interface {
 	InvalidateAccount(accountID string)
 	InvalidateAll()
@@ -52,8 +44,7 @@ type CacheInvalidator interface {
 
 type RBAC struct {
 	Observer telemetry.Observer
-	DB       Database
-	Tx       transaction.Transactor
+	Store    datastore.Store
 	Grants   RoleWriter
 	Accounts AccountDirectory
 	Cache    CacheInvalidator

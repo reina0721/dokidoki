@@ -11,6 +11,7 @@
   "videos.password_required": "A valid access token is required to view this password-protected video.",
   "videos.invalid_password": "Incorrect video password.",
   "videos.followers_only": "This video is only visible to followers of the creator.",
+  "videos.entitlement_required": "An active sponsorship, VIP membership, or purchase is required to view this video.",
   "videos.private_video": "This video is private and cannot be viewed.",
   "videos.blocked": "Cannot invite a blocked user as a collaborator.",
   "videos.collaborator_limit": "Maximum number of collaborators reached for this video.",

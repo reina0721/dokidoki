@@ -6,14 +6,10 @@ import (
 	"errors"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 const (
@@ -75,7 +71,7 @@ type ContentPolicy interface {
 }
 
 type Store struct {
-	DB            docconn.Connection
+	Store         datastore.Store
 	Accounts      AccountDirectory
 	Profiles      ProfileCards
 	Privacy       Privacy
@@ -88,91 +84,84 @@ type Store struct {
 }
 
 type counterDoc struct {
-	AccountID      string `bson:"_id"`
-	FollowingCount int64  `bson:"followingCount"`
-	FollowersCount int64  `bson:"followersCount"`
-	UpdatedAt      int64  `bson:"updatedAt"`
+	AccountID      string `store:"_id"`
+	FollowingCount int64  `store:"followingCount"`
+	FollowersCount int64  `store:"followersCount"`
+	UpdatedAt      int64  `store:"updatedAt"`
 }
 
 type edgeMetaDoc struct {
-	RelationType  string `bson:"relationType"`
-	FollowingType string `bson:"followingType"`
-	CreatedAt     int64  `bson:"followingCreateTime"`
+	RelationType  string `store:"relationType"`
+	FollowingType string `store:"followingType"`
+	CreatedAt     int64  `store:"followingCreateTime"`
 }
 
-func publicEdgeFilter(base bson.M) bson.M {
-	base["relationType"] = bson.M{"$ne": api.RelationWhisper}
-	base["followingType"] = bson.M{"$ne": api.RelationWhisper}
-	return base
+func publicEdgeFilter(base datastore.Filter) datastore.Filter {
+	return datastore.And(
+		base,
+		datastore.Ne("relationType", api.RelationWhisper),
+		datastore.Ne("followingType", api.RelationWhisper),
+	)
 }
 
-func specialEdgeFilter(base bson.M) bson.M {
-	base["$or"] = bson.A{
-		bson.M{"relationType": api.RelationSpecial},
-		bson.M{"followingType": api.RelationSpecial},
-	}
-	return base
+func specialEdgeFilter(base datastore.Filter) datastore.Filter {
+	return datastore.And(
+		base,
+		datastore.Or(
+			datastore.Eq("relationType", api.RelationSpecial),
+			datastore.Eq("followingType", api.RelationSpecial),
+		),
+	)
 }
 
-func whisperEdgeFilter(base bson.M) bson.M {
-	base["$or"] = bson.A{
-		bson.M{"relationType": api.RelationWhisper},
-		bson.M{"followingType": api.RelationWhisper},
-	}
-	return base
+func whisperEdgeFilter(base datastore.Filter) datastore.Filter {
+	return datastore.And(
+		base,
+		datastore.Or(
+			datastore.Eq("relationType", api.RelationWhisper),
+			datastore.Eq("followingType", api.RelationWhisper),
+		),
+	)
 }
 
-func normalEdgeFilter(base bson.M) bson.M {
-	base["relationType"] = bson.M{"$nin": bson.A{api.RelationSpecial, api.RelationWhisper}}
-	base["followingType"] = bson.M{"$nin": bson.A{api.RelationSpecial, api.RelationWhisper}}
-	return base
+func normalEdgeFilter(base datastore.Filter) datastore.Filter {
+	return datastore.And(
+		base,
+		datastore.Nin("relationType", []string{api.RelationSpecial, api.RelationWhisper}),
+		datastore.Nin("followingType", []string{api.RelationSpecial, api.RelationWhisper}),
+	)
 }
 
 func (s *Store) nowMillis() int64 {
 	return clock.Now(s.Clock).UnixMilli()
 }
 
-func (s *Store) colWrite() (*mongo.Collection, error) {
-	db := docconn.Database(s.DB)
-	if db == nil {
-		return nil, errors.New("relationships database unavailable")
+func (s *Store) followingsCol() (datastore.Collection, error) {
+	if s.Store == nil {
+		return nil, errors.New("relationships datastore unavailable")
 	}
-	return db.Collection("followings", options.Collection().SetReadPreference(readpref.Primary())), nil
+	return s.Store.Collection("followings"), nil
 }
 
-func (s *Store) colRead() (*mongo.Collection, error) {
-	db := docconn.Database(s.DB)
-	if db == nil {
-		return nil, errors.New("relationships database unavailable")
+func (s *Store) countersCol() (datastore.Collection, error) {
+	if s.Store == nil {
+		return nil, errors.New("relationships datastore unavailable")
 	}
-	return db.Collection("followings", options.Collection().SetReadPreference(readpref.SecondaryPreferred())), nil
-}
-
-func (s *Store) countersWrite() (*mongo.Collection, error) {
-	db := docconn.Database(s.DB)
-	if db == nil {
-		return nil, errors.New("relationships database unavailable")
-	}
-	return db.Collection("relationship-counters", options.Collection().SetReadPreference(readpref.Primary())), nil
-}
-
-func (s *Store) countersRead() (*mongo.Collection, error) {
-	db := docconn.Database(s.DB)
-	if db == nil {
-		return nil, errors.New("relationships database unavailable")
-	}
-	return db.Collection("relationship-counters", options.Collection().SetReadPreference(readpref.SecondaryPreferred())), nil
+	return s.Store.Collection("relationship-counters"), nil
 }
 
 func (s *Store) IsFollowing(ctx context.Context, actorAccountID, targetAccountID string) (bool, error) {
 	if actorAccountID == "" || targetAccountID == "" || actorAccountID == targetAccountID {
 		return false, nil
 	}
-	col, err := s.colRead()
+	col, err := s.followingsCol()
 	if err != nil {
 		return false, err
 	}
-	n, err := col.CountDocuments(ctx, bson.M{"followerUuid": actorAccountID, "followingUuid": targetAccountID}, options.Count().SetLimit(1))
+	n, err := col.Count(ctx, datastore.And(
+		datastore.Eq("followerUuid", actorAccountID),
+		datastore.Eq("followingUuid", targetAccountID),
+	))
 	return n > 0, err
 }
 
@@ -180,15 +169,14 @@ func (s *Store) isPubliclyFollowing(ctx context.Context, actorAccountID, targetA
 	if actorAccountID == "" || targetAccountID == "" || actorAccountID == targetAccountID {
 		return false, nil
 	}
-	col, err := s.colRead()
+	col, err := s.followingsCol()
 	if err != nil {
 		return false, err
 	}
-	n, err := col.CountDocuments(
-		ctx,
-		publicEdgeFilter(bson.M{"followerUuid": actorAccountID, "followingUuid": targetAccountID}),
-		options.Count().SetLimit(1),
-	)
+	n, err := col.Count(ctx, publicEdgeFilter(datastore.And(
+		datastore.Eq("followerUuid", actorAccountID),
+		datastore.Eq("followingUuid", targetAccountID),
+	)))
 	return n > 0, err
 }
 
@@ -196,17 +184,21 @@ func (s *Store) outgoingRelation(ctx context.Context, actorAccountID, targetAcco
 	if actorAccountID == "" || targetAccountID == "" || actorAccountID == targetAccountID {
 		return "", false, nil
 	}
-	col, err := s.colRead()
+	col, err := s.followingsCol()
 	if err != nil {
 		return "", false, err
 	}
 	var doc edgeMetaDoc
 	err = col.FindOne(
 		ctx,
-		bson.M{"followerUuid": actorAccountID, "followingUuid": targetAccountID},
-		options.FindOne().SetProjection(bson.M{"_id": 0, "relationType": 1, "followingType": 1}),
-	).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.And(
+			datastore.Eq("followerUuid", actorAccountID),
+			datastore.Eq("followingUuid", targetAccountID),
+		),
+		datastore.FindOneOptions{Projection: []string{"relationType", "followingType"}},
+		&doc,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return "", false, nil
 	}
 	if err != nil {
@@ -231,19 +223,23 @@ func (s *Store) FollowedSince(ctx context.Context, followerAccountID, targetAcco
 	if followerAccountID == "" || targetAccountID == "" || followerAccountID == targetAccountID {
 		return 0, false, nil
 	}
-	col, err := s.colRead()
+	col, err := s.followingsCol()
 	if err != nil {
 		return 0, false, err
 	}
 	var row struct {
-		CreatedAt int64 `bson:"followingCreateTime"`
+		CreatedAt int64 `store:"followingCreateTime"`
 	}
 	err = col.FindOne(
 		ctx,
-		bson.M{"followerUuid": followerAccountID, "followingUuid": targetAccountID},
-		options.FindOne().SetProjection(bson.M{"followingCreateTime": 1}),
-	).Decode(&row)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.And(
+			datastore.Eq("followerUuid", followerAccountID),
+			datastore.Eq("followingUuid", targetAccountID),
+		),
+		datastore.FindOneOptions{Projection: []string{"followingCreateTime"}},
+		&row,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return 0, false, nil
 	}
 	if err != nil {
@@ -264,35 +260,31 @@ func (s *Store) ListSpecialFollowerIDs(ctx context.Context, targetAccountID stri
 	if limit > maxSpecialFollowersLimit {
 		limit = maxSpecialFollowersLimit
 	}
-	col, err := s.colRead()
+	col, err := s.followingsCol()
 	if err != nil {
 		return nil, err
 	}
-	filter := specialEdgeFilter(bson.M{"followingUuid": targetAccountID})
+	base := datastore.Eq("followingUuid", targetAccountID)
 	if afterFollowerID != "" {
-		filter["followerUuid"] = bson.M{"$gt": afterFollowerID}
+		base = datastore.And(base, datastore.Gt("followerUuid", afterFollowerID))
 	}
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetProjection(bson.M{"_id": 0, "followerUuid": 1}).
-		SetSort(bson.D{{Key: "followerUuid", Value: 1}}).
-		SetLimit(int64(limit)))
-	if err != nil {
+	var rows []struct {
+		FollowerUUID string `store:"followerUuid"`
+	}
+	if err := col.Find(ctx, specialEdgeFilter(base), datastore.FindOptions{
+		Projection: []string{"followerUuid"},
+		Sort:       []datastore.SortField{datastore.Asc("followerUuid")},
+		Limit:      int64(limit),
+	}, &rows); err != nil {
 		return nil, err
 	}
-	defer cur.Close(ctx)
 	var out []string
-	for cur.Next(ctx) {
-		var row struct {
-			FollowerUUID string `bson:"followerUuid"`
-		}
-		if err := cur.Decode(&row); err != nil {
-			return nil, err
-		}
+	for _, row := range rows {
 		if row.FollowerUUID != "" {
 			out = append(out, row.FollowerUUID)
 		}
 	}
-	return out, cur.Err()
+	return out, nil
 }
 
 // BatchFollow idempotently follows multiple target accounts (used by cold-start onboarding),
@@ -326,13 +318,13 @@ func (s *Store) BatchFollow(ctx context.Context, actorAccountID string, _ int64,
 	}
 	policy := LoadRuntimePolicy(ctx, s.RuntimeCfg, s.MaxFollowing)
 	limit := int64(policy.MaxFollowing)
-	col, err := s.colWrite()
+	col, err := s.followingsCol()
 	if err != nil {
 		return 0, err
 	}
 	var currentCount int64
 	if limit > 0 {
-		currentCount, err = col.CountDocuments(ctx, bson.M{"followerUuid": actorAccountID})
+		currentCount, err = col.Count(ctx, datastore.Eq("followerUuid", actorAccountID))
 		if err != nil {
 			return 0, err
 		}
@@ -362,26 +354,26 @@ func (s *Store) BatchFollow(ctx context.Context, actorAccountID string, _ int64,
 		}
 		res, err := col.UpdateOne(
 			ctx,
-			bson.M{"followerUuid": actorAccountID, "followingUuid": targetID},
-			bson.M{
-				"$setOnInsert": bson.M{
-					"followerUuid":          actorAccountID,
-					"followingUuid":         targetID,
-					"relationType":          api.RelationNormal,
-					"followingType":         api.RelationNormal,
-					"followingCreateTime":   now,
-					"followingEditDateTime": now,
-				},
-			},
-			options.UpdateOne().SetUpsert(true),
+			datastore.And(
+				datastore.Eq("followerUuid", actorAccountID),
+				datastore.Eq("followingUuid", targetID),
+			),
+			datastore.NewMutation().
+				SetOnInsert("followerUuid", actorAccountID).
+				SetOnInsert("followingUuid", targetID).
+				SetOnInsert("relationType", api.RelationNormal).
+				SetOnInsert("followingType", api.RelationNormal).
+				SetOnInsert("followingCreateTime", now).
+				SetOnInsert("followingEditDateTime", now),
+			true,
 		)
-		if mongo.IsDuplicateKeyError(err) {
+		if errors.Is(err, datastore.ErrDuplicateKey) {
 			continue
 		}
 		if err != nil {
 			return added, err
 		}
-		if res.UpsertedCount == 1 {
+		if res.Upserted == 1 {
 			if err := s.incCountersOnFollow(ctx, actorAccountID, targetID, now); err != nil {
 				return added, err
 			}
@@ -400,28 +392,24 @@ func (s *Store) ExportFollowing(ctx context.Context, accountID string) ([]byte, 
 	if accountID == "" {
 		return []byte("[]"), nil
 	}
-	col, err := s.colRead()
+	col, err := s.followingsCol()
 	if err != nil {
 		return nil, err
 	}
-	cur, err := col.Find(ctx, bson.M{"followerUuid": accountID}, options.Find().
-		SetSort(bson.D{{Key: "followingCreateTime", Value: -1}, {Key: "_id", Value: -1}}).
-		SetLimit(10000))
-	if err != nil {
+	var docs []struct {
+		FollowingUUID string `store:"followingUuid"`
+		RelationType  string `store:"relationType"`
+		FollowingType string `store:"followingType"`
+		CreatedAt     int64  `store:"followingCreateTime"`
+	}
+	if err := col.Find(ctx, datastore.Eq("followerUuid", accountID), datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("followingCreateTime"), datastore.Desc("_id")},
+		Limit: 10000,
+	}, &docs); err != nil {
 		return nil, err
 	}
-	defer cur.Close(ctx)
-	rows := make([]map[string]any, 0)
-	for cur.Next(ctx) {
-		var doc struct {
-			FollowingUUID string `bson:"followingUuid"`
-			RelationType  string `bson:"relationType"`
-			FollowingType string `bson:"followingType"`
-			CreatedAt     int64  `bson:"followingCreateTime"`
-		}
-		if err := cur.Decode(&doc); err != nil {
-			return nil, err
-		}
+	rows := make([]map[string]any, 0, len(docs))
+	for _, doc := range docs {
 		relType := NormalizeRelationType(doc.RelationType, doc.FollowingType)
 		rows = append(rows, map[string]any{
 			"followingAccountId": doc.FollowingUUID,
@@ -430,33 +418,29 @@ func (s *Store) ExportFollowing(ctx context.Context, accountID string) ([]byte, 
 			"followedAt":         doc.CreatedAt,
 		})
 	}
-	if err := cur.Err(); err != nil {
-		return nil, err
-	}
 	return json.Marshal(rows)
 }
 
 func (s *Store) isFollowingPrimary(ctx context.Context, actorAccountID, targetAccountID string) (bool, error) {
-	col, err := s.colWrite()
-	if err != nil {
-		return false, err
-	}
-	n, err := col.CountDocuments(ctx, bson.M{"followerUuid": actorAccountID, "followingUuid": targetAccountID}, options.Count().SetLimit(1))
-	return n > 0, err
+	return s.IsFollowing(ctx, actorAccountID, targetAccountID)
 }
 
 func (s *Store) findEdgePrimary(ctx context.Context, actorAccountID, targetAccountID string) (edgeMetaDoc, bool, error) {
-	col, err := s.colWrite()
+	col, err := s.followingsCol()
 	if err != nil {
 		return edgeMetaDoc{}, false, err
 	}
 	var doc edgeMetaDoc
 	err = col.FindOne(
 		ctx,
-		bson.M{"followerUuid": actorAccountID, "followingUuid": targetAccountID},
-		options.FindOne().SetProjection(bson.M{"_id": 0, "relationType": 1, "followingType": 1, "followingCreateTime": 1}),
-	).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.And(
+			datastore.Eq("followerUuid", actorAccountID),
+			datastore.Eq("followingUuid", targetAccountID),
+		),
+		datastore.FindOneOptions{Projection: []string{"relationType", "followingType", "followingCreateTime"}},
+		&doc,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return edgeMetaDoc{}, false, nil
 	}
 	if err != nil {
@@ -466,7 +450,7 @@ func (s *Store) findEdgePrimary(ctx context.Context, actorAccountID, targetAccou
 }
 
 func (s *Store) FollowingAuthors(ctx context.Context, owner string) ([]string, error) {
-	col, err := s.colRead()
+	col, err := s.followingsCol()
 	if err != nil {
 		return nil, err
 	}
@@ -474,26 +458,22 @@ func (s *Store) FollowingAuthors(ctx context.Context, owner string) ([]string, e
 	if readLimit <= 0 {
 		readLimit = 10000
 	}
-	cur, err := col.Find(ctx, bson.M{"followerUuid": owner}, options.Find().
-		SetProjection(bson.M{"followingUuid": 1, "_id": 0}).
-		SetLimit(readLimit))
-	if err != nil {
+	var rows []struct {
+		UUID string `store:"followingUuid"`
+	}
+	if err := col.Find(ctx, datastore.Eq("followerUuid", owner), datastore.FindOptions{
+		Projection: []string{"followingUuid"},
+		Limit:      readLimit,
+	}, &rows); err != nil {
 		return nil, err
 	}
-	defer cur.Close(ctx)
 	var authors []string
-	for cur.Next(ctx) {
-		var row struct {
-			UUID string `bson:"followingUuid"`
-		}
-		if err := cur.Decode(&row); err != nil {
-			return nil, err
-		}
+	for _, row := range rows {
 		if row.UUID != "" {
 			authors = append(authors, row.UUID)
 		}
 	}
-	return authors, cur.Err()
+	return authors, nil
 }
 
 func (s *Store) resolveTarget(ctx context.Context, uid int64) (AccountSummary, error) {
@@ -511,67 +491,72 @@ func (s *Store) resolveTarget(ctx context.Context, uid int64) (AccountSummary, e
 }
 
 func (s *Store) incCountersOnFollow(ctx context.Context, followerID, followingID string, now int64) error {
-	counters, err := s.countersWrite()
+	counters, err := s.countersCol()
 	if err != nil {
 		return err
 	}
 	if _, err := counters.UpdateOne(
 		ctx,
-		bson.M{"_id": followerID},
-		bson.M{
-			"$inc":         bson.M{"followingCount": int64(1)},
-			"$set":         bson.M{"updatedAt": now},
-			"$setOnInsert": bson.M{"followersCount": int64(0)},
-		},
-		options.UpdateOne().SetUpsert(true),
+		datastore.Eq("_id", followerID),
+		datastore.NewMutation().
+			Inc("followingCount", int64(1)).
+			Set("updatedAt", now).
+			SetOnInsert("followersCount", int64(0)),
+		true,
 	); err != nil {
 		return err
 	}
 	_, err = counters.UpdateOne(
 		ctx,
-		bson.M{"_id": followingID},
-		bson.M{
-			"$inc":         bson.M{"followersCount": int64(1)},
-			"$set":         bson.M{"updatedAt": now},
-			"$setOnInsert": bson.M{"followingCount": int64(0)},
-		},
-		options.UpdateOne().SetUpsert(true),
+		datastore.Eq("_id", followingID),
+		datastore.NewMutation().
+			Inc("followersCount", int64(1)).
+			Set("updatedAt", now).
+			SetOnInsert("followingCount", int64(0)),
+		true,
 	)
 	return err
 }
 
 func (s *Store) decCountersOnUnfollow(ctx context.Context, followerID, followingID string, now int64) error {
-	counters, err := s.countersWrite()
+	counters, err := s.countersCol()
 	if err != nil {
 		return err
 	}
 	if _, err := counters.UpdateOne(
 		ctx,
-		bson.M{"_id": followerID, "followingCount": bson.M{"$gt": int64(0)}},
-		bson.M{"$inc": bson.M{"followingCount": int64(-1)}, "$set": bson.M{"updatedAt": now}},
+		datastore.And(
+			datastore.Eq("_id", followerID),
+			datastore.Gt("followingCount", int64(0)),
+		),
+		datastore.NewMutation().
+			Inc("followingCount", int64(-1)).
+			Set("updatedAt", now),
+		false,
 	); err != nil {
 		return err
 	}
 	_, err = counters.UpdateOne(
 		ctx,
-		bson.M{"_id": followingID, "followersCount": bson.M{"$gt": int64(0)}},
-		bson.M{"$inc": bson.M{"followersCount": int64(-1)}, "$set": bson.M{"updatedAt": now}},
+		datastore.And(
+			datastore.Eq("_id", followingID),
+			datastore.Gt("followersCount", int64(0)),
+		),
+		datastore.NewMutation().
+			Inc("followersCount", int64(-1)).
+			Set("updatedAt", now),
+		false,
 	)
 	return err
 }
 
-func (s *Store) readCounters(ctx context.Context, accountID string, primary bool) (followingCount, followersCount int64, err error) {
-	var counters, edges *mongo.Collection
-	if primary {
-		counters, err = s.countersWrite()
-	} else {
-		counters, err = s.countersRead()
-	}
+func (s *Store) readCounters(ctx context.Context, accountID string) (followingCount, followersCount int64, err error) {
+	counters, err := s.countersCol()
 	if err != nil {
 		return 0, 0, err
 	}
 	var doc counterDoc
-	err = counters.FindOne(ctx, bson.M{"_id": accountID}).Decode(&doc)
+	err = counters.FindOne(ctx, datastore.Eq("_id", accountID), datastore.FindOneOptions{}, &doc)
 	if err == nil {
 		if doc.FollowingCount < 0 {
 			doc.FollowingCount = 0
@@ -581,23 +566,19 @@ func (s *Store) readCounters(ctx context.Context, accountID string, primary bool
 		}
 		return doc.FollowingCount, doc.FollowersCount, nil
 	}
-	if !errors.Is(err, mongo.ErrNoDocuments) {
+	if !errors.Is(err, datastore.ErrNotFound) {
 		return 0, 0, err
 	}
-	if primary {
-		edges, err = s.colWrite()
-	} else {
-		edges, err = s.colRead()
-	}
+	edges, err := s.followingsCol()
 	if err != nil {
 		return 0, 0, err
 	}
 	// Public counters strictly exclude whisper edges.
-	followingCount, err = edges.CountDocuments(ctx, publicEdgeFilter(bson.M{"followerUuid": accountID}))
+	followingCount, err = edges.Count(ctx, publicEdgeFilter(datastore.Eq("followerUuid", accountID)))
 	if err != nil {
 		return 0, 0, err
 	}
-	followersCount, err = edges.CountDocuments(ctx, publicEdgeFilter(bson.M{"followingUuid": accountID}))
+	followersCount, err = edges.Count(ctx, publicEdgeFilter(datastore.Eq("followingUuid", accountID)))
 	if err != nil {
 		return 0, 0, err
 	}
@@ -605,14 +586,14 @@ func (s *Store) readCounters(ctx context.Context, accountID string, primary bool
 }
 
 func (s *Store) checkTierQuota(ctx context.Context, actorAccountID, relationType string, policy RuntimePolicy) error {
-	col, err := s.colWrite()
+	col, err := s.followingsCol()
 	if err != nil {
 		return err
 	}
 	switch relationType {
 	case api.RelationSpecial:
 		if policy.MaxSpecialFollowing > 0 {
-			n, err := col.CountDocuments(ctx, specialEdgeFilter(bson.M{"followerUuid": actorAccountID}))
+			n, err := col.Count(ctx, specialEdgeFilter(datastore.Eq("followerUuid", actorAccountID)))
 			if err != nil {
 				return err
 			}
@@ -622,7 +603,7 @@ func (s *Store) checkTierQuota(ctx context.Context, actorAccountID, relationType
 		}
 	case api.RelationWhisper:
 		if policy.MaxWhisperFollowing > 0 {
-			n, err := col.CountDocuments(ctx, whisperEdgeFilter(bson.M{"followerUuid": actorAccountID}))
+			n, err := col.Count(ctx, whisperEdgeFilter(datastore.Eq("followerUuid", actorAccountID)))
 			if err != nil {
 				return err
 			}
@@ -690,12 +671,12 @@ func (s *Store) FollowRelation(ctx context.Context, actorAccountID string, targe
 		return s.switchRelationTypeResolved(ctx, actorAccountID, target, desired, policy, now)
 	}
 
-	col, err := s.colWrite()
+	col, err := s.followingsCol()
 	if err != nil {
 		return api.FollowResult{}, err
 	}
 	if policy.MaxFollowing > 0 {
-		totalCount, cErr := col.CountDocuments(ctx, bson.M{"followerUuid": actorAccountID})
+		totalCount, cErr := col.Count(ctx, datastore.Eq("followerUuid", actorAccountID))
 		if cErr != nil {
 			return api.FollowResult{}, cErr
 		}
@@ -709,20 +690,20 @@ func (s *Store) FollowRelation(ctx context.Context, actorAccountID string, targe
 
 	res, err := col.UpdateOne(
 		ctx,
-		bson.M{"followerUuid": actorAccountID, "followingUuid": target.AccountID},
-		bson.M{
-			"$setOnInsert": bson.M{
-				"followerUuid":          actorAccountID,
-				"followingUuid":         target.AccountID,
-				"relationType":          desired,
-				"followingType":         desired,
-				"followingCreateTime":   now,
-				"followingEditDateTime": now,
-			},
-		},
-		options.UpdateOne().SetUpsert(true),
+		datastore.And(
+			datastore.Eq("followerUuid", actorAccountID),
+			datastore.Eq("followingUuid", target.AccountID),
+		),
+		datastore.NewMutation().
+			SetOnInsert("followerUuid", actorAccountID).
+			SetOnInsert("followingUuid", target.AccountID).
+			SetOnInsert("relationType", desired).
+			SetOnInsert("followingType", desired).
+			SetOnInsert("followingCreateTime", now).
+			SetOnInsert("followingEditDateTime", now),
+		true,
 	)
-	if mongo.IsDuplicateKeyError(err) || (err == nil && res.UpsertedCount == 0) {
+	if errors.Is(err, datastore.ErrDuplicateKey) || (err == nil && res.Upserted == 0) {
 		if explicit {
 			return s.switchRelationTypeResolved(ctx, actorAccountID, target, desired, policy, now)
 		}
@@ -809,24 +790,25 @@ func (s *Store) switchRelationTypeResolved(
 		return api.FollowResult{}, err
 	}
 
-	col, err := s.colWrite()
+	col, err := s.followingsCol()
 	if err != nil {
 		return api.FollowResult{}, err
 	}
 	var prev edgeMetaDoc
 	err = col.FindOneAndUpdate(
 		ctx,
-		bson.M{"followerUuid": actorAccountID, "followingUuid": target.AccountID},
-		bson.M{
-			"$set": bson.M{
-				"relationType":          desired,
-				"followingType":         desired,
-				"followingEditDateTime": now,
-			},
-		},
-		options.FindOneAndUpdate().SetReturnDocument(options.Before),
-	).Decode(&prev)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.And(
+			datastore.Eq("followerUuid", actorAccountID),
+			datastore.Eq("followingUuid", target.AccountID),
+		),
+		datastore.NewMutation().
+			Set("relationType", desired).
+			Set("followingType", desired).
+			Set("followingEditDateTime", now),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: false},
+		&prev,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.FollowResult{}, api.ErrNotFollowing
 	}
 	if err != nil {
@@ -865,13 +847,21 @@ func (s *Store) Unfollow(ctx context.Context, actorAccountID string, targetUID i
 	if target.AccountID == actorAccountID {
 		return nil
 	}
-	col, err := s.colWrite()
+	col, err := s.followingsCol()
 	if err != nil {
 		return err
 	}
 	var deleted edgeMetaDoc
-	err = col.FindOneAndDelete(ctx, bson.M{"followerUuid": actorAccountID, "followingUuid": target.AccountID}).Decode(&deleted)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = col.FindOneAndDelete(
+		ctx,
+		datastore.And(
+			datastore.Eq("followerUuid", actorAccountID),
+			datastore.Eq("followingUuid", target.AccountID),
+		),
+		datastore.FindOneOptions{},
+		&deleted,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return nil
 	}
 	if err != nil {
@@ -899,16 +889,21 @@ func (s *Store) RemoveFollower(ctx context.Context, actorAccountID string, follo
 	if follower.AccountID == actorAccountID {
 		return nil
 	}
-	col, err := s.colWrite()
+	col, err := s.followingsCol()
 	if err != nil {
 		return err
 	}
 	var deleted edgeMetaDoc
 	err = col.FindOneAndDelete(
 		ctx,
-		publicEdgeFilter(bson.M{"followerUuid": follower.AccountID, "followingUuid": actorAccountID}),
-	).Decode(&deleted)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		publicEdgeFilter(datastore.And(
+			datastore.Eq("followerUuid", follower.AccountID),
+			datastore.Eq("followingUuid", actorAccountID),
+		)),
+		datastore.FindOneOptions{},
+		&deleted,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return nil
 	}
 	if err != nil {
@@ -930,14 +925,22 @@ func (s *Store) RemoveMutual(ctx context.Context, aAccountID, bAccountID string)
 	if aAccountID == "" || bAccountID == "" || aAccountID == bAccountID {
 		return nil
 	}
-	col, err := s.colWrite()
+	col, err := s.followingsCol()
 	if err != nil {
 		return err
 	}
 	now := s.nowMillis()
 	var delAB edgeMetaDoc
-	err = col.FindOneAndDelete(ctx, bson.M{"followerUuid": aAccountID, "followingUuid": bAccountID}).Decode(&delAB)
-	if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
+	err = col.FindOneAndDelete(
+		ctx,
+		datastore.And(
+			datastore.Eq("followerUuid", aAccountID),
+			datastore.Eq("followingUuid", bAccountID),
+		),
+		datastore.FindOneOptions{},
+		&delAB,
+	)
+	if err != nil && !errors.Is(err, datastore.ErrNotFound) {
 		return err
 	}
 	if err == nil {
@@ -953,8 +956,16 @@ func (s *Store) RemoveMutual(ctx context.Context, aAccountID, bAccountID string)
 	}
 
 	var delBA edgeMetaDoc
-	err = col.FindOneAndDelete(ctx, bson.M{"followerUuid": bAccountID, "followingUuid": aAccountID}).Decode(&delBA)
-	if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
+	err = col.FindOneAndDelete(
+		ctx,
+		datastore.And(
+			datastore.Eq("followerUuid", bAccountID),
+			datastore.Eq("followingUuid", aAccountID),
+		),
+		datastore.FindOneOptions{},
+		&delBA,
+	)
+	if err != nil && !errors.Is(err, datastore.ErrNotFound) {
 		return err
 	}
 	if err == nil {
@@ -976,7 +987,7 @@ func (s *Store) Stats(ctx context.Context, targetUID int64, viewerAccountID stri
 	if err != nil {
 		return api.Stats{}, err
 	}
-	followingCount, followersCount, err := s.readCounters(ctx, target.AccountID, false)
+	followingCount, followersCount, err := s.readCounters(ctx, target.AccountID)
 	if err != nil {
 		return api.Stats{}, err
 	}
@@ -1066,19 +1077,19 @@ func (s *Store) listEdges(ctx context.Context, q api.PageQuery, following bool) 
 		return nil, 0, err
 	}
 
-	col, err := s.colRead()
+	col, err := s.followingsCol()
 	if err != nil {
 		return nil, 0, err
 	}
 
 	isSelf := q.ViewerAccountID != "" && q.ViewerAccountID == target.AccountID
-	var filter bson.M
+	var filter datastore.Filter
 	var total int64
 
 	if !following {
 		// Followers list ALWAYS hides whisper edges (even from target self!).
-		filter = publicEdgeFilter(bson.M{"followingUuid": target.AccountID})
-		_, followersCount, err := s.readCounters(ctx, target.AccountID, false)
+		filter = publicEdgeFilter(datastore.Eq("followingUuid", target.AccountID))
+		_, followersCount, err := s.readCounters(ctx, target.AccountID)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -1089,8 +1100,8 @@ func (s *Store) listEdges(ctx context.Context, q api.PageQuery, following bool) 
 			if q.RelationType == api.RelationWhisper {
 				return []api.RelationUser{}, 0, nil
 			}
-			filter = publicEdgeFilter(bson.M{"followerUuid": target.AccountID})
-			followingCount, _, err := s.readCounters(ctx, target.AccountID, false)
+			filter = publicEdgeFilter(datastore.Eq("followerUuid", target.AccountID))
+			followingCount, _, err := s.readCounters(ctx, target.AccountID)
 			if err != nil {
 				return nil, 0, err
 			}
@@ -1098,32 +1109,32 @@ func (s *Store) listEdges(ctx context.Context, q api.PageQuery, following bool) 
 		} else {
 			switch {
 			case q.RelationType == api.RelationWhisper:
-				filter = whisperEdgeFilter(bson.M{"followerUuid": target.AccountID})
-				total, err = col.CountDocuments(ctx, filter)
+				filter = whisperEdgeFilter(datastore.Eq("followerUuid", target.AccountID))
+				total, err = col.Count(ctx, filter)
 				if err != nil {
 					return nil, 0, err
 				}
 			case q.RelationType == api.RelationSpecial:
-				filter = specialEdgeFilter(bson.M{"followerUuid": target.AccountID})
-				total, err = col.CountDocuments(ctx, filter)
+				filter = specialEdgeFilter(datastore.Eq("followerUuid", target.AccountID))
+				total, err = col.Count(ctx, filter)
 				if err != nil {
 					return nil, 0, err
 				}
 			case q.RelationType == api.RelationNormal:
-				filter = normalEdgeFilter(bson.M{"followerUuid": target.AccountID})
-				total, err = col.CountDocuments(ctx, filter)
+				filter = normalEdgeFilter(datastore.Eq("followerUuid", target.AccountID))
+				total, err = col.Count(ctx, filter)
 				if err != nil {
 					return nil, 0, err
 				}
 			case q.IncludeWhisper:
-				filter = bson.M{"followerUuid": target.AccountID}
-				total, err = col.CountDocuments(ctx, filter)
+				filter = datastore.Eq("followerUuid", target.AccountID)
+				total, err = col.Count(ctx, filter)
 				if err != nil {
 					return nil, 0, err
 				}
 			default:
-				filter = publicEdgeFilter(bson.M{"followerUuid": target.AccountID})
-				followingCount, _, err := s.readCounters(ctx, target.AccountID, false)
+				filter = publicEdgeFilter(datastore.Eq("followerUuid", target.AccountID))
+				followingCount, _, err := s.readCounters(ctx, target.AccountID)
 				if err != nil {
 					return nil, 0, err
 				}
@@ -1144,22 +1155,18 @@ func (s *Store) listEdges(ctx context.Context, q api.PageQuery, following bool) 
 		pageSize = 20
 	}
 	skip := int64((page - 1) * pageSize)
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "followingCreateTime", Value: -1}, {Key: "_id", Value: -1}}).
-		SetSkip(skip).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer cur.Close(ctx)
 	var docs []struct {
-		FollowerUUID  string `bson:"followerUuid"`
-		FollowingUUID string `bson:"followingUuid"`
-		RelationType  string `bson:"relationType"`
-		FollowingType string `bson:"followingType"`
-		CreatedAt     int64  `bson:"followingCreateTime"`
+		FollowerUUID  string `store:"followerUuid"`
+		FollowingUUID string `store:"followingUuid"`
+		RelationType  string `store:"relationType"`
+		FollowingType string `store:"followingType"`
+		CreatedAt     int64  `store:"followingCreateTime"`
 	}
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("followingCreateTime"), datastore.Desc("_id")},
+		Skip:  skip,
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
 	ids := make([]string, 0, len(docs))

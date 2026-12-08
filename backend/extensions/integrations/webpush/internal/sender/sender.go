@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	webpush "github.com/SherClockHolmes/webpush-go"
@@ -22,6 +23,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/push"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 )
 
@@ -43,26 +45,31 @@ var (
 	ErrDeliveryFailed        = errors.New("push notification delivery failed")
 )
 
-type Adapter struct {
+type compiledState struct {
 	settings   Settings
-	http       *http.Client
-	clock      clock.Source
-	gate       dependency.Gate
 	apnsClient *apns2.Client
 	fcmKey     *rsa.PrivateKey
+}
+
+type Adapter struct {
+	base     Settings
+	http     *http.Client
+	clock    clock.Source
+	gate     dependency.Gate
+	reader   runtimecfg.Reader
+	snap     runtimecfg.Snapshot[Settings]
+	liveSnap bool
+	state    atomic.Pointer[compiledState]
 
 	tokenMu     sync.Mutex
 	fcmToken    string
 	fcmTokenExp time.Time
+	fcmCacheKey string
 }
 
-func New(s Settings, httpClient *http.Client, clk clock.Source) *Adapter {
-	a := &Adapter{
-		settings: s,
-		http:     httpClient,
-		clock:    clk,
-	}
-
+func compileState(s Settings) *compiledState {
+	s = normalizeSettings(s)
+	st := &compiledState{settings: s}
 	if s.APNsKeyID != "" && s.APNsTeamID != "" && s.APNsBundleID != "" && s.APNsAuthKeyPEM != "" {
 		if authKey, err := token.AuthKeyFromBytes([]byte(s.APNsAuthKeyPEM)); err == nil && authKey != nil {
 			tok := &token.Token{
@@ -76,16 +83,24 @@ func New(s Settings, httpClient *http.Client, clk clock.Source) *Adapter {
 			} else {
 				client.Development()
 			}
-			a.apnsClient = client
+			st.apnsClient = client
 		}
 	}
-
 	if s.FCMProjectID != "" && s.FCMClientEmail != "" && s.FCMPrivateKeyPEM != "" {
 		if key, err := jwt.ParseRSAPrivateKeyFromPEM([]byte(s.FCMPrivateKeyPEM)); err == nil && key != nil {
-			a.fcmKey = key
+			st.fcmKey = key
 		}
 	}
+	return st
+}
 
+func New(s Settings, httpClient *http.Client, clk clock.Source) *Adapter {
+	a := &Adapter{
+		base:  normalizeSettings(s),
+		http:  httpClient,
+		clock: clk,
+	}
+	a.state.Store(compileState(a.base))
 	return a
 }
 
@@ -94,15 +109,51 @@ func (a *Adapter) WithGate(gate dependency.Gate) *Adapter {
 	return a
 }
 
+func (a *Adapter) WithRuntimeCfg(reader runtimecfg.Reader) *Adapter {
+	a.reader = reader
+	if reader == nil {
+		return a
+	}
+	_, a.liveSnap = reader.(runtimecfg.SnapshotProvider)
+	a.snap = runtimecfg.NewSnapshot(reader, Namespace, a.base)
+	if a.liveSnap {
+		a.state.Store(compileState(a.snap.Get()))
+		a.snap.Watch(func(_, next Settings) {
+			a.state.Store(compileState(next))
+		})
+	}
+	return a
+}
+
+func (a *Adapter) activeState(ctx context.Context) *compiledState {
+	if a.reader != nil && !a.liveSnap {
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		if loaded, _, err := runtimecfg.Load(ctx, a.reader, Namespace, a.base); err == nil {
+			norm := normalizeSettings(loaded)
+			cur := a.state.Load()
+			if cur != nil && cur.settings == norm {
+				return cur
+			}
+			next := compileState(norm)
+			a.state.Store(next)
+			return next
+		}
+	}
+	return a.state.Load()
+}
+
 func (a *Adapter) VAPIDPublicKey() string {
-	return a.settings.VAPIDPublicKey
+	return a.activeState(context.Background()).settings.VAPIDPublicKey
 }
 
 func (a *Adapter) Channels() push.ChannelStatus {
+	st := a.activeState(context.Background())
 	return push.ChannelStatus{
-		WebPush: a.settings.VAPIDPublicKey != "" && a.settings.VAPIDPrivateKey != "",
-		APNs:    a.apnsClient != nil && a.settings.APNsBundleID != "",
-		FCM:     a.fcmKey != nil && a.settings.FCMProjectID != "" && a.settings.FCMClientEmail != "",
+		WebPush: st.settings.VAPIDPublicKey != "" && st.settings.VAPIDPrivateKey != "",
+		APNs:    st.apnsClient != nil && st.settings.APNsBundleID != "",
+		FCM:     st.fcmKey != nil && st.settings.FCMProjectID != "" && st.settings.FCMClientEmail != "",
 	}
 }
 
@@ -110,7 +161,8 @@ func (a *Adapter) SendWeb(ctx context.Context, sub push.WebSubscription, msg pus
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if !a.Channels().WebPush {
+	st := a.activeState(ctx)
+	if st.settings.VAPIDPublicKey == "" || st.settings.VAPIDPrivateKey == "" {
 		return ErrChannelNotConfigured
 	}
 	if a.http == nil {
@@ -135,15 +187,15 @@ func (a *Adapter) SendWeb(ctx context.Context, sub push.WebSubscription, msg pus
 		return fmt.Errorf("%w: %v", ErrDeliveryFailed, err)
 	}
 
-	subscriber := normalizeVAPIDSubscriber(a.settings.VAPIDSubject)
+	subscriber := normalizeVAPIDSubscriber(st.settings.VAPIDSubject)
 	opts := &webpush.Options{
 		HTTPClient:      a.http,
 		Subscriber:      subscriber,
 		Topic:           strings.TrimSpace(msg.Tag),
 		TTL:             defaultWebPushTTL,
 		Urgency:         webpush.UrgencyNormal,
-		VAPIDPublicKey:  a.settings.VAPIDPublicKey,
-		VAPIDPrivateKey: a.settings.VAPIDPrivateKey,
+		VAPIDPublicKey:  st.settings.VAPIDPublicKey,
+		VAPIDPrivateKey: st.settings.VAPIDPrivateKey,
 		VapidExpiration: clock.Now(a.clock).Add(12 * time.Hour),
 	}
 
@@ -199,7 +251,8 @@ func (a *Adapter) SendDevice(ctx context.Context, msg push.DeviceMessage) (opErr
 }
 
 func (a *Adapter) sendAPNs(ctx context.Context, msg push.DeviceMessage) error {
-	if !a.Channels().APNs {
+	st := a.activeState(ctx)
+	if st.apnsClient == nil || st.settings.APNsBundleID == "" {
 		return ErrChannelNotConfigured
 	}
 
@@ -210,13 +263,13 @@ func (a *Adapter) sendAPNs(ctx context.Context, msg push.DeviceMessage) error {
 
 	notification := &apns2.Notification{
 		DeviceToken: strings.TrimSpace(msg.Token),
-		Topic:       a.settings.APNsBundleID,
+		Topic:       st.settings.APNsBundleID,
 		PushType:    apns2.PushTypeAlert,
 		Priority:    apns2.PriorityHigh,
 		Payload:     payload,
 	}
 
-	resp, err := a.apnsClient.PushWithContext(ctx, notification)
+	resp, err := st.apnsClient.PushWithContext(ctx, notification)
 	if err != nil {
 		return transport.HTTPFailure(err, fmt.Errorf("%w: %v", ErrDeliveryFailed, err))
 	}
@@ -227,14 +280,15 @@ func (a *Adapter) sendAPNs(ctx context.Context, msg push.DeviceMessage) error {
 }
 
 func (a *Adapter) sendFCM(ctx context.Context, msg push.DeviceMessage) error {
-	if !a.Channels().FCM {
+	st := a.activeState(ctx)
+	if st.fcmKey == nil || st.settings.FCMProjectID == "" || st.settings.FCMClientEmail == "" {
 		return ErrChannelNotConfigured
 	}
 	if a.http == nil {
 		return ErrHTTPClientUnavailable
 	}
 
-	bearer, err := a.fcmAccessToken(ctx)
+	bearer, err := a.fcmAccessToken(ctx, st)
 	if err != nil {
 		return err
 	}
@@ -244,7 +298,7 @@ func (a *Adapter) sendFCM(ctx context.Context, msg push.DeviceMessage) error {
 		return fmt.Errorf("%w: %v", ErrDeliveryFailed, err)
 	}
 
-	endpoint := fmt.Sprintf("%s/v1/projects/%s/messages:send", a.settings.FCMAPIBase, url.PathEscape(a.settings.FCMProjectID))
+	endpoint := fmt.Sprintf("%s/v1/projects/%s/messages:send", st.settings.FCMAPIBase, url.PathEscape(st.settings.FCMProjectID))
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrDeliveryFailed, err)
@@ -268,18 +322,19 @@ func (a *Adapter) sendFCM(ctx context.Context, msg push.DeviceMessage) error {
 	return nil
 }
 
-func (a *Adapter) fcmAccessToken(ctx context.Context) (string, error) {
+func (a *Adapter) fcmAccessToken(ctx context.Context, st *compiledState) (string, error) {
 	now := clock.Now(a.clock)
+	cacheKey := st.settings.FCMProjectID + "\x00" + st.settings.FCMClientEmail + "\x00" + st.settings.FCMTokenURL + "\x00" + st.settings.FCMPrivateKeyPEM
 
 	a.tokenMu.Lock()
-	if a.fcmToken != "" && now.Add(tokenExpirySkew).Before(a.fcmTokenExp) {
+	if a.fcmToken != "" && a.fcmCacheKey == cacheKey && now.Add(tokenExpirySkew).Before(a.fcmTokenExp) {
 		tok := a.fcmToken
 		a.tokenMu.Unlock()
 		return tok, nil
 	}
 	a.tokenMu.Unlock()
 
-	assertion, err := a.signFCMAssertion(now)
+	assertion, err := a.signFCMAssertion(st, now)
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", ErrDeliveryFailed, err)
 	}
@@ -288,7 +343,7 @@ func (a *Adapter) fcmAccessToken(ctx context.Context) (string, error) {
 	form.Set("grant_type", fcmGrantType)
 	form.Set("assertion", assertion)
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.settings.FCMTokenURL, strings.NewReader(form.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, st.settings.FCMTokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", ErrDeliveryFailed, err)
 	}
@@ -327,22 +382,23 @@ func (a *Adapter) fcmAccessToken(ctx context.Context) (string, error) {
 	a.tokenMu.Lock()
 	a.fcmToken = parsed.AccessToken
 	a.fcmTokenExp = now.Add(ttl)
+	a.fcmCacheKey = cacheKey
 	a.tokenMu.Unlock()
 
 	return parsed.AccessToken, nil
 }
 
-func (a *Adapter) signFCMAssertion(now time.Time) (string, error) {
+func (a *Adapter) signFCMAssertion(st *compiledState, now time.Time) (string, error) {
 	claims := jwt.MapClaims{
-		"iss":   a.settings.FCMClientEmail,
-		"sub":   a.settings.FCMClientEmail,
-		"aud":   a.settings.FCMTokenURL,
+		"iss":   st.settings.FCMClientEmail,
+		"sub":   st.settings.FCMClientEmail,
+		"aud":   st.settings.FCMTokenURL,
 		"scope": fcmMessagingScope,
 		"iat":   now.Unix(),
 		"exp":   now.Add(time.Hour).Unix(),
 	}
 	tok := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
-	return tok.SignedString(a.fcmKey)
+	return tok.SignedString(st.fcmKey)
 }
 
 func normalizeVAPIDSubscriber(subject string) string {

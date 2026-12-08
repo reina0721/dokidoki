@@ -18,6 +18,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/captcha"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 )
 
@@ -30,6 +31,9 @@ type Adapter struct {
 	http     *http.Client
 	clock    clock.Source
 	gate     dependency.Gate
+	reader   runtimecfg.Reader
+	snap     runtimecfg.Snapshot[Settings]
+	liveSnap bool
 }
 
 func New(s Settings, client *http.Client, clk clock.Source) *Adapter {
@@ -43,6 +47,28 @@ func New(s Settings, client *http.Client, clk clock.Source) *Adapter {
 func (a *Adapter) WithGate(gate dependency.Gate) *Adapter {
 	a.gate = gate
 	return a
+}
+
+func (a *Adapter) WithRuntimeCfg(reader runtimecfg.Reader) *Adapter {
+	a.reader = reader
+	if reader == nil {
+		return a
+	}
+	_, a.liveSnap = reader.(runtimecfg.SnapshotProvider)
+	a.snap = runtimecfg.NewSnapshot(reader, Namespace, a.settings)
+	return a
+}
+
+func (a *Adapter) currentSettings(ctx context.Context) Settings {
+	if a.snap != nil && a.liveSnap {
+		return normalizeSettings(a.snap.Get())
+	}
+	if a.reader != nil {
+		if loaded, _, err := runtimecfg.Load(ctx, a.reader, Namespace, a.settings); err == nil {
+			return normalizeSettings(loaded)
+		}
+	}
+	return normalizeSettings(a.settings)
 }
 
 // IssueBuiltinToken signs a builtin challenge token in "<nonce>.<expiresUnix>.<sigHex>" format.
@@ -63,7 +89,8 @@ func (a *Adapter) Verify(ctx context.Context, req captcha.VerifyRequest) (captch
 		return captcha.VerifyResult{}, err
 	}
 
-	driver := a.settings.Driver
+	cfg := a.currentSettings(ctx)
+	driver := cfg.Driver
 	if driver == "" {
 		driver = DriverBuiltin
 	}
@@ -79,16 +106,16 @@ func (a *Adapter) Verify(ctx context.Context, req captcha.VerifyRequest) (captch
 
 	switch driver {
 	case DriverBuiltin:
-		return a.verifyBuiltin(token), nil
+		return a.verifyBuiltin(cfg, token), nil
 	case DriverTurnstile, DriverHCaptcha:
-		return a.verifyRemote(ctx, driver, token, req)
+		return a.verifyRemote(ctx, cfg, driver, token, req)
 	default:
 		return captcha.VerifyResult{}, ErrUnavailable
 	}
 }
 
-func (a *Adapter) verifyBuiltin(token string) captcha.VerifyResult {
-	if a.settings.Secret == "" {
+func (a *Adapter) verifyBuiltin(cfg Settings, token string) captcha.VerifyResult {
+	if cfg.Secret == "" {
 		return captcha.VerifyResult{
 			Passed:   true,
 			Provider: DriverBuiltin,
@@ -123,7 +150,7 @@ func (a *Adapter) verifyBuiltin(token string) captcha.VerifyResult {
 		}
 	}
 
-	expectedSig := computeBuiltinHMAC(a.settings.Secret, parts[0]+"."+parts[1])
+	expectedSig := computeBuiltinHMAC(cfg.Secret, parts[0]+"."+parts[1])
 	if !hmac.Equal(providedSig, expectedSig) {
 		return captcha.VerifyResult{
 			Passed:   false,
@@ -147,8 +174,8 @@ func (a *Adapter) verifyBuiltin(token string) captcha.VerifyResult {
 	}
 }
 
-func (a *Adapter) verifyRemote(ctx context.Context, driver, token string, req captcha.VerifyRequest) (res captcha.VerifyResult, opErr error) {
-	if a.http == nil || a.settings.Secret == "" || a.settings.VerifyURL == "" {
+func (a *Adapter) verifyRemote(ctx context.Context, cfg Settings, driver, token string, req captcha.VerifyRequest) (res captcha.VerifyResult, opErr error) {
+	if a.http == nil || cfg.Secret == "" || cfg.VerifyURL == "" {
 		return captcha.VerifyResult{}, ErrUnavailable
 	}
 	parent := ctx
@@ -161,13 +188,13 @@ func (a *Adapter) verifyRemote(ctx context.Context, driver, token string, req ca
 	}()
 
 	form := url.Values{}
-	form.Set("secret", a.settings.Secret)
+	form.Set("secret", cfg.Secret)
 	form.Set("response", token)
 	if peer := strings.TrimSpace(req.RemotePeer); peer != "" {
 		form.Set("remoteip", peer)
 	}
 
-	httpReq, err := http.NewRequestWithContext(gatedCtx, http.MethodPost, a.settings.VerifyURL, strings.NewReader(form.Encode()))
+	httpReq, err := http.NewRequestWithContext(gatedCtx, http.MethodPost, cfg.VerifyURL, strings.NewReader(form.Encode()))
 	if err != nil {
 		return captcha.VerifyResult{}, ErrUnavailable
 	}

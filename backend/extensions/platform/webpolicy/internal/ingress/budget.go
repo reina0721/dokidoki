@@ -5,12 +5,15 @@ import (
 	"encoding/hex"
 	"math"
 	"net/netip"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
+	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/internal/runtimepolicy"
 	"golang.org/x/time/rate"
 )
 
@@ -27,6 +30,7 @@ type Policy struct {
 	observer    telemetry.Observer
 	now         func() time.Time
 	distributed admission.DistributedStore
+	dyn         *runtimepolicy.Reader
 }
 
 // An absent peer shares the same fallback bucket. Subject and peer keys
@@ -67,9 +71,17 @@ func NewWithClock(cfg Settings, observer telemetry.Observer, source clock.Source
 }
 
 func NewWithOptions(cfg Settings, observer telemetry.Observer, source clock.Source, distributed admission.DistributedStore) *Policy {
+	return NewWithRuntimeCfg(cfg, observer, source, distributed, nil)
+}
+
+func NewWithRuntimeCfg(cfg Settings, observer telemetry.Observer, source clock.Source, distributed admission.DistributedStore, runtimeCfg runtimecfg.Reader) *Policy {
 	now := time.Now
 	if source != nil {
 		now = source.Now
+	}
+	defaultMode := cfg.defaultMode
+	if defaultMode == "" {
+		defaultMode = runtimepolicy.DefaultAdmissionMode
 	}
 	p := &Policy{
 		cfg:         cfg,
@@ -78,6 +90,7 @@ func NewWithOptions(cfg Settings, observer telemetry.Observer, source clock.Sour
 		now:         now,
 		distributed: distributed,
 		budgets:     make(map[admission.Class]*bucketSet),
+		dyn:         runtimepolicy.NewReader(runtimeCfg, runtimepolicy.DynamicPolicy{AdmissionDefaultMode: defaultMode}),
 	}
 	for class, b := range cfg.budgets {
 		peerRate, peerBurst := b.effectivePeerQuota()
@@ -223,6 +236,16 @@ func (p *Policy) checkDistributed(ctx context.Context, c admission.Class, s *buc
 	return used, true, 0
 }
 
+func (p *Policy) effectiveMode(ctx context.Context, b Budget) string {
+	if (b.inheritedMode || b.Mode == "") && p.dyn != nil {
+		mode := strings.ToLower(strings.TrimSpace(p.dyn.Get(ctx).AdmissionDefaultMode))
+		if mode == runtimepolicy.AdmissionModeObserve || mode == runtimepolicy.AdmissionModeEnforce {
+			return mode
+		}
+	}
+	return b.Mode
+}
+
 func (p *Policy) BeginDecision(ctx context.Context, c admission.Class, subject admission.Subject) admission.Decision {
 	if !known(c) {
 		return admission.Decision{Allowed: true, Release: noop}
@@ -232,9 +255,10 @@ func (p *Policy) BeginDecision(ctx context.Context, c admission.Class, subject a
 		p.observe(ctx, "admission.rate", c, "allowed")
 		return admission.Decision{Allowed: true, Release: noop}
 	}
+	mode := p.effectiveMode(ctx, s.cfg)
 	if ctx.Err() != nil {
 		p.observe(ctx, "admission.rate", c, "canceled")
-		return admission.Decision{Allowed: s.cfg.Mode != "enforce", RetryAfter: time.Second, Release: noop}
+		return admission.Decision{Allowed: mode != "enforce", RetryAfter: time.Second, Release: noop}
 	}
 
 	var (
@@ -295,7 +319,7 @@ func (p *Policy) BeginDecision(ctx context.Context, c admission.Class, subject a
 			reason = "rate"
 		}
 	}
-	allow := reason == "allowed" || s.cfg.Mode != "enforce"
+	allow := reason == "allowed" || mode != "enforce"
 	var release func() = noop
 	if allow && s.cfg.MaxInFlight > 0 {
 		s.active++

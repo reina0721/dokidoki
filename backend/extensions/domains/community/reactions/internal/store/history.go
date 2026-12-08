@@ -5,16 +5,15 @@ import (
 	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/reactions/api"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 func (s *ReactionStore) hydrateWork(ctx context.Context, viewerAccountID, targetType, targetID string) *content.WorkSummary {
 	if s.Works == nil {
 		return nil
 	}
-	summary, found, err := s.Works.ResolveWork(ctx, viewerAccountID, targetType, targetID)
+	summary, found, err := s.Works.ResolveWork(s.detachTx(ctx), viewerAccountID, targetType, targetID)
 	if err != nil || !found {
 		return nil
 	}
@@ -33,7 +32,7 @@ func normalizeFilterTargetType(raw string) (string, error) {
 	return t, nil
 }
 
-func (s *ReactionStore) listLikes(ctx context.Context, ownerAccountID, viewerAccountID, targetType string, page, pageSize int, primary bool) ([]api.LikedWorkItem, int64, error) {
+func (s *ReactionStore) listLikes(ctx context.Context, ownerAccountID, viewerAccountID, targetType string, page, pageSize int) ([]api.LikedWorkItem, int64, error) {
 	filterType, err := normalizeFilterTargetType(targetType)
 	if err != nil {
 		return nil, 0, err
@@ -44,21 +43,19 @@ func (s *ReactionStore) listLikes(ctx context.Context, ownerAccountID, viewerAcc
 	if pageSize < 1 {
 		pageSize = 20
 	}
-	col, err := s.colRead(colReactions)
-	if primary {
-		col, err = s.colPrimary(colReactions)
-	}
+	col, err := s.col(colReactions)
 	if err != nil {
 		return nil, 0, err
 	}
-	filter := bson.M{
-		"accountId":   ownerAccountID,
-		"reactionKey": api.ReactionLike,
+	preds := []datastore.Filter{
+		datastore.Eq("accountId", ownerAccountID),
+		datastore.Eq("reactionKey", api.ReactionLike),
 	}
 	if filterType != "" {
-		filter["targetType"] = filterType
+		preds = append(preds, datastore.Eq("targetType", filterType))
 	}
-	total, err := col.CountDocuments(ctx, filter)
+	filter := datastore.And(preds...)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -66,23 +63,18 @@ func (s *ReactionStore) listLikes(ctx context.Context, ownerAccountID, viewerAcc
 		return []api.LikedWorkItem{}, 0, nil
 	}
 	skip := int64((page - 1) * pageSize)
-	cur, err := col.Find(
+	var docs []reactionDoc
+	err = col.Find(
 		ctx,
 		filter,
-		options.Find().
-			SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "_id", Value: -1}}).
-			SetSkip(skip).
-			SetLimit(int64(pageSize)),
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("_id")},
+			Skip:  skip,
+			Limit: int64(pageSize),
+		},
+		&docs,
 	)
 	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		// Cursor close errors cannot change already decoded paginated like records.
-		_ = cur.Close(ctx)
-	}()
-	var docs []reactionDoc
-	if err := cur.All(ctx, &docs); err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.LikedWorkItem, 0, len(docs))
@@ -97,7 +89,7 @@ func (s *ReactionStore) listLikes(ctx context.Context, ownerAccountID, viewerAcc
 	return out, total, nil
 }
 
-func (s *ReactionStore) listCoins(ctx context.Context, ownerAccountID, viewerAccountID, targetType string, page, pageSize int, primary bool) ([]api.CoinHistoryItem, int64, error) {
+func (s *ReactionStore) listCoins(ctx context.Context, ownerAccountID, viewerAccountID, targetType string, page, pageSize int) ([]api.CoinHistoryItem, int64, error) {
 	filterType, err := normalizeFilterTargetType(targetType)
 	if err != nil {
 		return nil, 0, err
@@ -108,18 +100,16 @@ func (s *ReactionStore) listCoins(ctx context.Context, ownerAccountID, viewerAcc
 	if pageSize < 1 {
 		pageSize = 20
 	}
-	col, err := s.colRead(colCoinGifts)
-	if primary {
-		col, err = s.colPrimary(colCoinGifts)
-	}
+	col, err := s.col(colCoinGifts)
 	if err != nil {
 		return nil, 0, err
 	}
-	filter := bson.M{"accountId": ownerAccountID}
+	preds := []datastore.Filter{datastore.Eq("accountId", ownerAccountID)}
 	if filterType != "" {
-		filter["targetType"] = filterType
+		preds = append(preds, datastore.Eq("targetType", filterType))
 	}
-	total, err := col.CountDocuments(ctx, filter)
+	filter := datastore.And(preds...)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -127,23 +117,18 @@ func (s *ReactionStore) listCoins(ctx context.Context, ownerAccountID, viewerAcc
 		return []api.CoinHistoryItem{}, 0, nil
 	}
 	skip := int64((page - 1) * pageSize)
-	cur, err := col.Find(
+	var docs []coinGiftDoc
+	err = col.Find(
 		ctx,
 		filter,
-		options.Find().
-			SetSort(bson.D{{Key: "lastCoinedAt", Value: -1}, {Key: "_id", Value: -1}}).
-			SetSkip(skip).
-			SetLimit(int64(pageSize)),
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("lastCoinedAt"), datastore.Desc("_id")},
+			Skip:  skip,
+			Limit: int64(pageSize),
+		},
+		&docs,
 	)
 	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		// Cursor close errors cannot change already decoded paginated coin gift records.
-		_ = cur.Close(ctx)
-	}()
-	var docs []coinGiftDoc
-	if err := cur.All(ctx, &docs); err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.CoinHistoryItem, 0, len(docs))
@@ -164,7 +149,7 @@ func (s *ReactionStore) listCoins(ctx context.Context, ownerAccountID, viewerAcc
 
 // ListMyLikes returns the authenticated user's paginated liked works.
 func (s *ReactionStore) ListMyLikes(ctx context.Context, q api.SelfHistoryQuery) ([]api.LikedWorkItem, int64, error) {
-	return s.listLikes(ctx, q.AccountID, q.AccountID, q.TargetType, q.Page, q.PageSize, true)
+	return s.listLikes(ctx, q.AccountID, q.AccountID, q.TargetType, q.Page, q.PageSize)
 }
 
 // ListUserLikes returns a user's paginated liked works after enforcing privacy.likes and block rules.
@@ -172,7 +157,7 @@ func (s *ReactionStore) ListUserLikes(ctx context.Context, q api.PublicHistoryQu
 	if s.Accounts == nil {
 		return nil, 0, api.ErrAccountDirectoryUnavailable
 	}
-	target, found, err := s.Accounts.ByUID(ctx, q.TargetUID)
+	target, found, err := s.Accounts.ByUID(s.detachTx(ctx), q.TargetUID)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -182,12 +167,12 @@ func (s *ReactionStore) ListUserLikes(ctx context.Context, q api.PublicHistoryQu
 	if err := s.checkHistoryAccess(ctx, target.AccountID, target.UID, q.ViewerAccountID, "likes"); err != nil {
 		return nil, 0, err
 	}
-	return s.listLikes(ctx, target.AccountID, q.ViewerAccountID, q.TargetType, q.Page, q.PageSize, q.ViewerAccountID == target.AccountID)
+	return s.listLikes(ctx, target.AccountID, q.ViewerAccountID, q.TargetType, q.Page, q.PageSize)
 }
 
 // ListMyCoinHistory returns the authenticated user's paginated recent coin tips.
 func (s *ReactionStore) ListMyCoinHistory(ctx context.Context, q api.SelfHistoryQuery) ([]api.CoinHistoryItem, int64, error) {
-	return s.listCoins(ctx, q.AccountID, q.AccountID, q.TargetType, q.Page, q.PageSize, true)
+	return s.listCoins(ctx, q.AccountID, q.AccountID, q.TargetType, q.Page, q.PageSize)
 }
 
 // ListUserCoinHistory returns a user's paginated recent coin tips after enforcing privacy.coins and block rules.
@@ -195,7 +180,7 @@ func (s *ReactionStore) ListUserCoinHistory(ctx context.Context, q api.PublicHis
 	if s.Accounts == nil {
 		return nil, 0, api.ErrAccountDirectoryUnavailable
 	}
-	target, found, err := s.Accounts.ByUID(ctx, q.TargetUID)
+	target, found, err := s.Accounts.ByUID(s.detachTx(ctx), q.TargetUID)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -205,5 +190,5 @@ func (s *ReactionStore) ListUserCoinHistory(ctx context.Context, q api.PublicHis
 	if err := s.checkHistoryAccess(ctx, target.AccountID, target.UID, q.ViewerAccountID, "coins"); err != nil {
 		return nil, 0, err
 	}
-	return s.listCoins(ctx, target.AccountID, q.ViewerAccountID, q.TargetType, q.Page, q.PageSize, q.ViewerAccountID == target.AccountID)
+	return s.listCoins(ctx, target.AccountID, q.ViewerAccountID, q.TargetType, q.Page, q.PageSize)
 }

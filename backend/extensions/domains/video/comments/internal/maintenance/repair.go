@@ -7,27 +7,100 @@ import (
 	"errors"
 	"strconv"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-func Repair(conn docconn.Connection) (port.Repair, error) {
-	return docconn.NewSequenceBuilder(conn).SequenceRepair(docconn.SequencePlan{
-		ID: "comments.floor", Version: 1, Namespace: "KVID-", Maximum: 1<<53 - 1, SeedEmpty: false,
-		Sources: []docconn.SequenceSource{{Collection: "video-comments", Value: "commentIndex", Group: "videoId"}, {Collection: "removed-video-comments", Value: "commentIndex", Group: "videoId"}},
-		Counter: func(_ context.Context, group int64) string { return "KVID-" + strconv.FormatInt(group, 10) },
-	})
+const legacyFloorRepairDef = "comments.floor.v1:reconcile-legacy-video-comment-floor-sequences"
+
+// Repair reconciles per-videoId legacy floor counters ("KVID-<videoId>")
+// against active and archived comments.
+func Repair(st datastore.Store) (port.Repair, error) {
+	sum := sha256.Sum256([]byte(legacyFloorRepairDef))
+	def := hex.EncodeToString(sum[:])
+	return port.NewRepair(
+		"comments.floor",
+		1,
+		def,
+		func(cp port.Checkpoint) bool { return cp.Phase == 0 || cp.Phase == 1 },
+		func(ctx context.Context, cp port.Checkpoint, batch port.Batch) (port.Checkpoint, bool, error) {
+			if st == nil {
+				return cp, false, errors.New("comments datastore unavailable")
+			}
+			colName := "video-comments"
+			if cp.Phase == 1 {
+				colName = "removed-video-comments"
+			}
+			var lastVideoID int64
+			if len(cp.Token) > 0 {
+				parsed, err := strconv.ParseInt(string(cp.Token), 10, 64)
+				if err != nil {
+					return cp, false, err
+				}
+				lastVideoID = parsed
+			}
+			var groups []struct {
+				VideoID  int64 `store:"_id"`
+				MaxIndex int64 `store:"maxIndex"`
+			}
+			err := st.Collection(colName).AggregateGroup(ctx, datastore.GroupQuery{
+				Match: datastore.And(
+					datastore.Exists("videoId", true),
+					datastore.Gt("videoId", lastVideoID),
+					datastore.Exists("commentIndex", true),
+					datastore.Gt("commentIndex", int64(0)),
+				),
+				GroupBy: []string{"videoId"},
+				Metrics: []datastore.GroupMetric{{As: "maxIndex", Func: datastore.AggMax, Field: "commentIndex"}},
+				Sort:    []datastore.SortField{datastore.Asc("videoId")},
+				Limit:   int64(batch.Limit),
+			}, &groups)
+			if err != nil {
+				return cp, false, err
+			}
+			for _, g := range groups {
+				if g.VideoID <= 0 || g.MaxIndex <= 0 {
+					continue
+				}
+				cp.Checked++
+				seqKey := "KVID-" + strconv.FormatInt(g.VideoID, 10)
+				current, err := st.EnsureSequenceAtLeast(ctx, seqKey, 0)
+				if err != nil {
+					return cp, false, err
+				}
+				if current < g.MaxIndex {
+					cp.Pending++
+					if batch.Apply {
+						if _, err := st.EnsureSequenceAtLeast(ctx, seqKey, g.MaxIndex); err != nil {
+							return cp, false, err
+						}
+						cp.Changed++
+					}
+				}
+				cp.Cursor++
+				lastVideoID = g.VideoID
+			}
+			if len(groups) < batch.Limit {
+				if cp.Phase == 0 {
+					cp.Phase = 1
+					cp.Token = nil
+					return cp, false, nil
+				}
+				cp.Token = []byte(strconv.FormatInt(lastVideoID, 10))
+				return cp, true, nil
+			}
+			cp.Token = []byte(strconv.FormatInt(lastVideoID, 10))
+			return cp, false, nil
+		},
+	)
 }
 
 const uuidFloorRepairDef = "comments.uuidfloor.v1:reconcile-video-comment-uuid-sequences"
 
 // RepairUUIDFloor reconciles per-videoUuid floor counters ("video-comment:<videoUuid>")
 // against active and archived modern comments.
-func RepairUUIDFloor(conn docconn.Connection) (port.Repair, error) {
+func RepairUUIDFloor(st datastore.Store) (port.Repair, error) {
 	sum := sha256.Sum256([]byte(uuidFloorRepairDef))
 	def := hex.EncodeToString(sum[:])
 	return port.NewRepair(
@@ -36,25 +109,24 @@ func RepairUUIDFloor(conn docconn.Connection) (port.Repair, error) {
 		def,
 		func(cp port.Checkpoint) bool { return cp.Phase == 0 || cp.Phase == 1 },
 		func(ctx context.Context, cp port.Checkpoint, batch port.Batch) (port.Checkpoint, bool, error) {
-			db := docconn.Database(conn)
-			if db == nil {
-				return cp, false, errors.New("comments database unavailable")
+			if st == nil {
+				return cp, false, errors.New("comments datastore unavailable")
 			}
-			active := db.Collection("video-comments")
-			removed := db.Collection("removed-video-comments")
-			seqs := db.Collection("sequence-values")
+			active := st.Collection("video-comments")
+			removed := st.Collection("removed-video-comments")
 			lastID := string(cp.Token)
 
 			reconcile := func(videoUUID string) error {
 				maxFloor := int64(0)
-				for _, col := range []*mongo.Collection{active, removed} {
+				for _, col := range []datastore.Collection{active, removed} {
 					var row struct {
-						Floor int64 `bson:"floor"`
+						Floor int64 `store:"floor"`
 					}
-					err := col.FindOne(ctx, bson.M{"videoUuid": videoUUID}, options.FindOne().
-						SetSort(bson.D{{Key: "floor", Value: -1}}).
-						SetProjection(bson.M{"floor": 1})).Decode(&row)
-					if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
+					err := col.FindOne(ctx, datastore.Eq("videoUuid", videoUUID), datastore.FindOneOptions{
+						Sort:       []datastore.SortField{datastore.Desc("floor")},
+						Projection: []string{"floor"},
+					}, &row)
+					if err != nil && !errors.Is(err, datastore.ErrNotFound) {
 						return err
 					}
 					if row.Floor > maxFloor {
@@ -64,31 +136,20 @@ func RepairUUIDFloor(conn docconn.Connection) (port.Repair, error) {
 				if maxFloor <= 0 {
 					return nil
 				}
-				seqID := "video-comment:" + videoUUID
-				var cur struct {
-					Val int64 `bson:"sequenceValue"`
-				}
-				err := seqs.FindOne(ctx, bson.M{"_id": seqID}).Decode(&cur)
-				missing := errors.Is(err, mongo.ErrNoDocuments)
-				if err != nil && !missing {
+				cp.Checked++
+				seqKey := "video-comment:" + videoUUID
+				current, err := st.EnsureSequenceAtLeast(ctx, seqKey, 0)
+				if err != nil {
 					return err
 				}
-				cp.Checked++
-				if !missing && cur.Val >= maxFloor {
-					return nil
-				}
-				cp.Pending++
-				if batch.Apply {
-					_, err = seqs.UpdateOne(
-						ctx,
-						bson.M{"_id": seqID},
-						bson.M{"$max": bson.M{"sequenceValue": maxFloor}},
-						options.UpdateOne().SetUpsert(true),
-					)
-					if err != nil {
-						return err
+				if current < maxFloor {
+					cp.Pending++
+					if batch.Apply {
+						if _, err := st.EnsureSequenceAtLeast(ctx, seqKey, maxFloor); err != nil {
+							return err
+						}
+						cp.Changed++
 					}
-					cp.Changed++
 				}
 				return nil
 			}
@@ -97,31 +158,26 @@ func RepairUUIDFloor(conn docconn.Connection) (port.Repair, error) {
 			if cp.Phase == 1 {
 				col = removed
 			}
-			pipeline := bson.A{
-				bson.M{"$match": bson.M{"videoUuid": bson.M{"$type": "string", "$gt": lastID}}},
-				bson.M{"$group": bson.M{"_id": "$videoUuid"}},
-				bson.M{"$sort": bson.M{"_id": 1}},
-				bson.M{"$limit": int64(batch.Limit)},
+			var groups []struct {
+				ID string `store:"_id"`
 			}
-			cur, err := col.Aggregate(ctx, pipeline)
+			err := col.AggregateGroup(ctx, datastore.GroupQuery{
+				Match: datastore.And(
+					datastore.Exists("videoUuid", true),
+					datastore.Gt("videoUuid", lastID),
+				),
+				GroupBy: []string{"videoUuid"},
+				Sort:    []datastore.SortField{datastore.Asc("videoUuid")},
+				Limit:   int64(batch.Limit),
+			}, &groups)
 			if err != nil {
 				return cp, false, err
 			}
-			defer cur.Close(ctx)
-			var ids []string
-			for cur.Next(ctx) {
-				var row struct {
-					ID string `bson:"_id"`
+			ids := make([]string, 0, len(groups))
+			for _, g := range groups {
+				if g.ID != "" {
+					ids = append(ids, g.ID)
 				}
-				if err := cur.Decode(&row); err != nil {
-					return cp, false, err
-				}
-				if row.ID != "" {
-					ids = append(ids, row.ID)
-				}
-			}
-			if err := cur.Err(); err != nil {
-				return cp, false, err
 			}
 			for _, id := range ids {
 				if err := reconcile(id); err != nil {
@@ -148,7 +204,7 @@ func RepairUUIDFloor(conn docconn.Connection) (port.Repair, error) {
 const voteCountersRepairDef = "comments.votecounters.v1:reconcile-video-comment-votes-into-video-comments"
 
 // RepairVoteCounters reconciles cached upvotes/downvotes on video-comments from video-comment-votes.
-func RepairVoteCounters(conn docconn.Connection) (port.Repair, error) {
+func RepairVoteCounters(st datastore.Store) (port.Repair, error) {
 	sum := sha256.Sum256([]byte(voteCountersRepairDef))
 	def := hex.EncodeToString(sum[:])
 	return port.NewRepair(
@@ -157,37 +213,32 @@ func RepairVoteCounters(conn docconn.Connection) (port.Repair, error) {
 		def,
 		func(cp port.Checkpoint) bool { return cp.Phase == 0 },
 		func(ctx context.Context, cp port.Checkpoint, batch port.Batch) (port.Checkpoint, bool, error) {
-			db := docconn.Database(conn)
-			if db == nil {
-				return cp, false, errors.New("comments database unavailable")
+			if st == nil {
+				return cp, false, errors.New("comments datastore unavailable")
 			}
-			comments := db.Collection("video-comments")
-			votes := db.Collection("video-comment-votes")
+			comments := st.Collection("video-comments")
+			votes := st.Collection("video-comment-votes")
 			lastID := string(cp.Token)
 
-			cur, err := comments.Find(ctx, bson.M{"commentId": bson.M{"$gt": lastID}}, options.Find().
-				SetProjection(bson.M{"commentId": 1, "upvotes": 1, "downvotes": 1}).
-				SetSort(bson.D{{Key: "commentId", Value: 1}}).
-				SetLimit(int64(batch.Limit)))
-			if err != nil {
-				return cp, false, err
-			}
-			defer cur.Close(ctx)
 			type row struct {
-				CommentID string `bson:"commentId"`
-				Upvotes   int64  `bson:"upvotes"`
-				Downvotes int64  `bson:"downvotes"`
+				CommentID string `store:"commentId"`
+				Upvotes   int64  `store:"upvotes"`
+				Downvotes int64  `store:"downvotes"`
 			}
 			var rows []row
-			if err := cur.All(ctx, &rows); err != nil {
+			if err := comments.Find(ctx, datastore.Gt("commentId", lastID), datastore.FindOptions{
+				Projection: []string{"commentId", "upvotes", "downvotes"},
+				Sort:       []datastore.SortField{datastore.Asc("commentId")},
+				Limit:      int64(batch.Limit),
+			}, &rows); err != nil {
 				return cp, false, err
 			}
 			for _, r := range rows {
-				up, err := votes.CountDocuments(ctx, bson.M{"commentId": r.CommentID, "direction": api.VoteUp})
+				up, err := votes.Count(ctx, datastore.And(datastore.Eq("commentId", r.CommentID), datastore.Eq("direction", api.VoteUp)))
 				if err != nil {
 					return cp, false, err
 				}
-				down, err := votes.CountDocuments(ctx, bson.M{"commentId": r.CommentID, "direction": api.VoteDown})
+				down, err := votes.Count(ctx, datastore.And(datastore.Eq("commentId", r.CommentID), datastore.Eq("direction", api.VoteDown)))
 				if err != nil {
 					return cp, false, err
 				}
@@ -195,7 +246,12 @@ func RepairVoteCounters(conn docconn.Connection) (port.Repair, error) {
 				if r.Upvotes != up || r.Downvotes != down {
 					cp.Pending++
 					if batch.Apply {
-						if _, err := comments.UpdateOne(ctx, bson.M{"commentId": r.CommentID}, bson.M{"$set": bson.M{"upvotes": up, "downvotes": down}}); err != nil {
+						if _, err := comments.UpdateOne(
+							ctx,
+							datastore.Eq("commentId", r.CommentID),
+							datastore.NewMutation().Set("upvotes", up).Set("downvotes", down),
+							false,
+						); err != nil {
 							return cp, false, err
 						}
 						cp.Changed++

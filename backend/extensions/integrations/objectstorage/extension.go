@@ -12,6 +12,8 @@ import (
 	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/extensions/integrations/objectstorage/internal/config"
 	"github.com/reina0721/dokidoki/backend/extensions/integrations/objectstorage/internal/factory"
@@ -43,12 +45,16 @@ type LocalTokenHandler interface {
 }
 
 type Inputs struct {
-	Units    spi.UnitSink
-	Settings Settings
-	HTTP     *http.Client
-	Gates    dependency.Factory
-	Clock    clock.Source
-	Random   io.Reader
+	Units         spi.UnitSink
+	Settings      Settings
+	HTTP          *http.Client
+	Gates         dependency.Factory
+	Clock         clock.Source
+	Random        io.Reader
+	Topology      storage.Router
+	RuntimeCfg    runtimecfg.Reader
+	Probers       storage.ProberSink
+	SlotReporters storage.SlotReporterSink
 }
 
 type Outputs struct {
@@ -61,28 +67,52 @@ func Bind(in Inputs) (ports Outputs, err error) {
 	if err != nil {
 		return Outputs{}, err
 	}
-	bundle := factory.Build(in.Settings, in.HTTP, gate, in.Clock, in.Random)
+	proxy := factory.NewProxy(factory.ProxyOptions{
+		Settings:   in.Settings,
+		HTTP:       in.HTTP,
+		Gate:       gate,
+		Clock:      in.Clock,
+		Random:     in.Random,
+		Topology:   in.Topology,
+		RuntimeCfg: in.RuntimeCfg,
+	})
+	if in.Probers != nil {
+		for _, prober := range factory.Probers(in.HTTP) {
+			if err := in.Probers.AddProber(prober); err != nil {
+				return Outputs{}, err
+			}
+		}
+	}
+	if in.SlotReporters != nil {
+		if err := in.SlotReporters.AddSlotReporter(storage.SlotStatusReporter{
+			ID:     "objectstorage",
+			Report: proxy.SlotStatuses,
+		}); err != nil {
+			return Outputs{}, err
+		}
+	}
 	if in.Units != nil {
 		unit := host.Unit{
 			ID: "integrations.objectstorage.store",
 			Init: func(ctx context.Context, res host.ResourceScope, _ host.TaskScope) error {
-				if err := bundle.Open(ctx); err != nil {
+				if err := proxy.Open(ctx); err != nil {
 					return err
 				}
-				if err := res.Defer("object storage root", func(context.Context) error {
-					return bundle.Close()
+				if err := res.Defer("object storage root", func(closeCtx context.Context) error {
+					return proxy.Close(closeCtx)
 				}); err != nil {
-					return errors.Join(err, bundle.Close())
+					return errors.Join(err, proxy.Close(ctx))
 				}
 				return nil
 			},
+			Quiesce: proxy.Quiesce,
 		}
 		if err := in.Units.Add(unit); err != nil {
 			return Outputs{}, err
 		}
 	}
 	return Outputs{
-		Store:       bundle.Store,
-		LocalTokens: bundle.LocalTokens,
+		Store:       proxy.Store(),
+		LocalTokens: proxy.LocalTokens(),
 	}, nil
 }

@@ -6,37 +6,35 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/operations/api"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 type supportTicketDoc struct {
-	ID           string `bson:"id"`
-	AccountID    string `bson:"accountId"`
-	UID          int64  `bson:"uid"`
-	Category     string `bson:"category"`
-	Subject      string `bson:"subject"`
-	Status       string `bson:"status"`
-	Priority     string `bson:"priority"`
-	Assignee     string `bson:"assignee"`
-	MessageCount int    `bson:"messageCount"`
-	LastReplyAt  int64  `bson:"lastReplyAt"`
-	CreatedAt    int64  `bson:"createdAt"`
-	UpdatedAt    int64  `bson:"updatedAt"`
-	ClosedAt     int64  `bson:"closedAt"`
+	ID           string `store:"id"`
+	AccountID    string `store:"accountId"`
+	UID          int64  `store:"uid"`
+	Category     string `store:"category"`
+	Subject      string `store:"subject"`
+	Status       string `store:"status"`
+	Priority     string `store:"priority"`
+	Assignee     string `store:"assignee"`
+	MessageCount int    `store:"messageCount"`
+	LastReplyAt  int64  `store:"lastReplyAt"`
+	CreatedAt    int64  `store:"createdAt"`
+	UpdatedAt    int64  `store:"updatedAt"`
+	ClosedAt     int64  `store:"closedAt"`
 }
 
 type supportTicketMessageDoc struct {
-	ID              string `bson:"id"`
-	TicketID        string `bson:"ticketId"`
-	AuthorAccountID string `bson:"authorAccountId"`
-	AuthorUID       int64  `bson:"authorUid"`
-	AuthorRole      string `bson:"authorRole"`
-	Body            string `bson:"body"`
-	InternalNote    bool   `bson:"internalNote"`
-	CreatedAt       int64  `bson:"createdAt"`
+	ID              string `store:"id"`
+	TicketID        string `store:"ticketId"`
+	AuthorAccountID string `store:"authorAccountId"`
+	AuthorUID       int64  `store:"authorUid"`
+	AuthorRole      string `store:"authorRole"`
+	Body            string `store:"body"`
+	InternalNote    bool   `store:"internalNote"`
+	CreatedAt       int64  `store:"createdAt"`
 }
 
 func toSupportTicketModel(d supportTicketDoc) api.SupportTicket {
@@ -97,19 +95,19 @@ func (s *OperationsStore) CreateSupportTicket(ctx context.Context, in api.Create
 	var createdMsg api.SupportTicketMessage
 
 	err := s.withTx(ctx, func(txCtx context.Context) error {
-		ticketCol, err := s.colPrimary(colSupportTickets)
+		ticketCol, err := s.col(colSupportTickets)
 		if err != nil {
 			return err
 		}
-		msgCol, err := s.colPrimary(colSupportTicketMsgs)
+		msgCol, err := s.col(colSupportTicketMsgs)
 		if err != nil {
 			return err
 		}
 
-		todayCount, err := ticketCol.CountDocuments(txCtx, bson.M{
-			"accountId": accountID,
-			"createdAt": bson.M{"$gte": dayStart},
-		})
+		todayCount, err := ticketCol.Count(txCtx, datastore.And(
+			datastore.Eq("accountId", accountID),
+			datastore.Gte("createdAt", dayStart),
+		))
 		if err != nil {
 			return err
 		}
@@ -149,10 +147,10 @@ func (s *OperationsStore) CreateSupportTicket(ctx context.Context, in api.Create
 			InternalNote:    false,
 			CreatedAt:       now,
 		}
-		if _, err := ticketCol.InsertOne(txCtx, tDoc); err != nil {
+		if err := ticketCol.InsertOne(txCtx, tDoc); err != nil {
 			return err
 		}
-		if _, err := msgCol.InsertOne(txCtx, mDoc); err != nil {
+		if err := msgCol.InsertOne(txCtx, mDoc); err != nil {
 			return err
 		}
 		createdTicket = toSupportTicketModel(tDoc)
@@ -166,48 +164,43 @@ func (s *OperationsStore) CreateSupportTicket(ctx context.Context, in api.Create
 }
 
 func (s *OperationsStore) ListSupportTickets(ctx context.Context, q api.ListSupportTicketsQuery) ([]api.SupportTicket, int64, error) {
-	col, err := s.colPrimary(colSupportTickets)
+	col, err := s.col(colSupportTickets)
 	if err != nil {
 		return nil, 0, err
 	}
-	filter := bson.M{}
+	var conds []datastore.Filter
 	if aid := strings.TrimSpace(q.AccountID); aid != "" {
-		filter["accountId"] = aid
+		conds = append(conds, datastore.Eq("accountId", aid))
 	}
 	if st := strings.TrimSpace(q.Status); st != "" {
-		filter["status"] = st
+		conds = append(conds, datastore.Eq("status", st))
 	}
 	if cat := strings.TrimSpace(q.Category); cat != "" {
-		filter["category"] = cat
+		conds = append(conds, datastore.Eq("category", cat))
 	}
 	if pri := strings.TrimSpace(q.Priority); pri != "" {
-		filter["priority"] = pri
+		conds = append(conds, datastore.Eq("priority", pri))
 	}
 	if asgn := strings.TrimSpace(q.Assignee); asgn != "" {
-		filter["assignee"] = asgn
+		conds = append(conds, datastore.Eq("assignee", asgn))
 	}
+	filter := datastore.And(conds...)
 
-	total, err := col.CountDocuments(ctx, filter)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
 	page, pageSize := normalizePagination(q.Page, q.PageSize)
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{
-			{Key: "updatedAt", Value: -1},
-			{Key: "id", Value: -1},
-		}).
-		SetSkip(int64((page-1)*pageSize)).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		_ = cur.Close(ctx) // Cursor decoding finished; releasing server cursor preserves support tickets slice.
-	}()
-
 	var docs []supportTicketDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	err = col.Find(ctx, filter, datastore.FindOptions{
+		Sort: []datastore.SortField{
+			datastore.Desc("updatedAt"),
+			datastore.Desc("id"),
+		},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs)
+	if err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.SupportTicket, 0, len(docs))
@@ -222,39 +215,34 @@ func (s *OperationsStore) GetSupportTicket(ctx context.Context, ticketID string,
 	if ticketID == "" {
 		return api.SupportTicket{}, nil, api.ErrTicketNotFound
 	}
-	ticketCol, err := s.colPrimary(colSupportTickets)
+	ticketCol, err := s.col(colSupportTickets)
 	if err != nil {
 		return api.SupportTicket{}, nil, err
 	}
 	var tDoc supportTicketDoc
-	if err := ticketCol.FindOne(ctx, bson.M{"id": ticketID}).Decode(&tDoc); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := ticketCol.FindOne(ctx, datastore.Eq("id", ticketID), datastore.FindOneOptions{}, &tDoc); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.SupportTicket{}, nil, api.ErrTicketNotFound
 		}
 		return api.SupportTicket{}, nil, err
 	}
 
-	msgCol, err := s.colPrimary(colSupportTicketMsgs)
+	msgCol, err := s.col(colSupportTicketMsgs)
 	if err != nil {
 		return api.SupportTicket{}, nil, err
 	}
-	msgFilter := bson.M{"ticketId": ticketID}
+	msgFilter := datastore.Eq("ticketId", ticketID)
 	if !includeInternal {
-		msgFilter["internalNote"] = bson.M{"$ne": true}
+		msgFilter = datastore.And(msgFilter, datastore.Ne("internalNote", true))
 	}
-	cur, err := msgCol.Find(ctx, msgFilter, options.Find().SetSort(bson.D{
-		{Key: "createdAt", Value: 1},
-		{Key: "id", Value: 1},
-	}))
-	if err != nil {
-		return api.SupportTicket{}, nil, err
-	}
-	defer func() {
-		_ = cur.Close(ctx) // Cursor decoding finished; releasing server cursor preserves ticket messages slice.
-	}()
-
 	var mDocs []supportTicketMessageDoc
-	if err := cur.All(ctx, &mDocs); err != nil {
+	err = msgCol.Find(ctx, msgFilter, datastore.FindOptions{
+		Sort: []datastore.SortField{
+			datastore.Asc("createdAt"),
+			datastore.Asc("id"),
+		},
+	}, &mDocs)
+	if err != nil {
 		return api.SupportTicket{}, nil, err
 	}
 	msgs := make([]api.SupportTicketMessage, 0, len(mDocs))
@@ -269,13 +257,13 @@ func (s *OperationsStore) UpdateSupportTicket(ctx context.Context, ticketID stri
 	if ticketID == "" {
 		return api.SupportTicket{}, api.ErrTicketNotFound
 	}
-	col, err := s.colPrimary(colSupportTickets)
+	col, err := s.col(colSupportTickets)
 	if err != nil {
 		return api.SupportTicket{}, err
 	}
 	var existing supportTicketDoc
-	if err := col.FindOne(ctx, bson.M{"id": ticketID}).Decode(&existing); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := col.FindOne(ctx, datastore.Eq("id", ticketID), datastore.FindOneOptions{}, &existing); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.SupportTicket{}, api.ErrTicketNotFound
 		}
 		return api.SupportTicket{}, err
@@ -309,15 +297,17 @@ func (s *OperationsStore) UpdateSupportTicket(ctx context.Context, ticketID stri
 		merged.ClosedAt = 0
 	}
 
-	_, err = col.UpdateOne(ctx, bson.M{"id": ticketID}, bson.M{
-		"$set": bson.M{
-			"assignee":  merged.Assignee,
-			"status":    merged.Status,
-			"priority":  merged.Priority,
-			"updatedAt": merged.UpdatedAt,
-			"closedAt":  merged.ClosedAt,
-		},
-	})
+	_, err = col.UpdateOne(
+		ctx,
+		datastore.Eq("id", ticketID),
+		datastore.NewMutation().
+			Set("assignee", merged.Assignee).
+			Set("status", merged.Status).
+			Set("priority", merged.Priority).
+			Set("updatedAt", merged.UpdatedAt).
+			Set("closedAt", merged.ClosedAt),
+		false,
+	)
 	if err != nil {
 		return api.SupportTicket{}, err
 	}
@@ -355,18 +345,18 @@ func (s *OperationsStore) AddSupportTicketMessage(ctx context.Context, in api.Ad
 	var createdMsg api.SupportTicketMessage
 
 	err := s.withTx(ctx, func(txCtx context.Context) error {
-		ticketCol, err := s.colPrimary(colSupportTickets)
+		ticketCol, err := s.col(colSupportTickets)
 		if err != nil {
 			return err
 		}
-		msgCol, err := s.colPrimary(colSupportTicketMsgs)
+		msgCol, err := s.col(colSupportTicketMsgs)
 		if err != nil {
 			return err
 		}
 
 		var tDoc supportTicketDoc
-		if err := ticketCol.FindOne(txCtx, bson.M{"id": ticketID}).Decode(&tDoc); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := ticketCol.FindOne(txCtx, datastore.Eq("id", ticketID), datastore.FindOneOptions{}, &tDoc); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrTicketNotFound
 			}
 			return err
@@ -394,7 +384,7 @@ func (s *OperationsStore) AddSupportTicketMessage(ctx context.Context, in api.Ad
 			InternalNote:    internalNote,
 			CreatedAt:       now,
 		}
-		if _, err := msgCol.InsertOne(txCtx, mDoc); err != nil {
+		if err := msgCol.InsertOne(txCtx, mDoc); err != nil {
 			return err
 		}
 
@@ -419,15 +409,17 @@ func (s *OperationsStore) AddSupportTicketMessage(ctx context.Context, in api.Ad
 		tDoc.UpdatedAt = now
 		tDoc.ClosedAt = closedAt
 
-		if _, err := ticketCol.UpdateOne(txCtx, bson.M{"id": ticketID}, bson.M{
-			"$set": bson.M{
-				"status":       tDoc.Status,
-				"messageCount": tDoc.MessageCount,
-				"lastReplyAt":  tDoc.LastReplyAt,
-				"updatedAt":    tDoc.UpdatedAt,
-				"closedAt":     tDoc.ClosedAt,
-			},
-		}); err != nil {
+		if _, err := ticketCol.UpdateOne(
+			txCtx,
+			datastore.Eq("id", ticketID),
+			datastore.NewMutation().
+				Set("status", tDoc.Status).
+				Set("messageCount", tDoc.MessageCount).
+				Set("lastReplyAt", tDoc.LastReplyAt).
+				Set("updatedAt", tDoc.UpdatedAt).
+				Set("closedAt", tDoc.ClosedAt),
+			false,
+		); err != nil {
 			return err
 		}
 		updatedTicket = toSupportTicketModel(tDoc)

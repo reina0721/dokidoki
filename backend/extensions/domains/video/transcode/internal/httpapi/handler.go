@@ -14,6 +14,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
@@ -68,17 +69,18 @@ type Following interface {
 }
 
 type Handlers struct {
-	Store     api.Store
-	Videos    VideoAccessReader
-	Enqueuer  jobs.Enqueuer
-	Objects   objectstore.Store
-	Guard     Guard
-	Responder transport.Responder
-	Following Following
-	Clock     clock.Source
-	Random    io.Reader
-	Admission admission.Policy
-	Audit     audit.Recorder
+	Store        api.Store
+	Videos       VideoAccessReader
+	Enqueuer     jobs.Enqueuer
+	Objects      objectstore.Store
+	Guard        Guard
+	Responder    transport.Responder
+	Following    Following
+	Entitlements entitlement.Evaluator
+	Clock        clock.Source
+	Random       io.Reader
+	Admission    admission.Policy
+	Audit        audit.Recorder
 }
 
 func (h Handlers) Register(routes transport.Routes) error {
@@ -203,6 +205,30 @@ func (h Handlers) requireViewerVideo(w http.ResponseWriter, r *http.Request, ref
 			}
 			if !ok {
 				h.writeErr(w, r, http.StatusForbidden, "transcode.video_access_denied")
+				return VideoAccessInfo{}, false
+			}
+		case entitlement.GateSponsorsOnly, entitlement.GateVIPOnly, entitlement.GatePaid:
+			if h.Entitlements == nil {
+				h.writeErr(w, r, http.StatusForbidden, "transcode.entitlement_required")
+				return VideoAccessInfo{}, false
+			}
+			var viewerID string
+			if viewer != nil {
+				viewerID = viewer.AccountID
+			}
+			decision, entErr := h.Entitlements.CheckWorkAccess(r.Context(), entitlement.WorkAccessRequest{
+				ViewerAccountID:  viewerID,
+				CreatorAccountID: info.AuthorAccountID,
+				WorkKind:         "video",
+				WorkID:           info.VideoUUID,
+				RequiredGate:     info.Visibility,
+			})
+			if entErr != nil {
+				h.writeErr(w, r, http.StatusServiceUnavailable, "transcode.service_unavailable")
+				return VideoAccessInfo{}, false
+			}
+			if !decision.Allowed {
+				h.writeErr(w, r, http.StatusForbidden, "transcode.entitlement_required")
 				return VideoAccessInfo{}, false
 			}
 		default:
@@ -474,6 +500,32 @@ func (h Handlers) getPlaybackManifest(w http.ResponseWriter, r *http.Request, vi
 		}
 	}
 
+	var (
+		hasPolicy        bool
+		policy           entitlement.PlaybackPolicy
+		viewerIsVIP      bool
+		maxAllowedHeight int
+		maxAllowedFPS    int
+		allowHDR         = true
+	)
+	if h.Entitlements != nil {
+		var viewerAccountID string
+		if viewer != nil {
+			viewerAccountID = viewer.AccountID
+		}
+		p, policyErr := h.Entitlements.GetPlaybackPolicy(r.Context(), viewerAccountID, info.AuthorAccountID, info.VideoUUID)
+		if policyErr != nil {
+			h.writeErr(w, r, http.StatusServiceUnavailable, "transcode.service_unavailable")
+			return
+		}
+		hasPolicy = true
+		policy = p
+		viewerIsVIP = policy.IsVIP
+		maxAllowedHeight = policy.MaxHeight
+		maxAllowedFPS = policy.MaxFPS
+		allowHDR = policy.IsVIP || policy.AllowHDR
+	}
+
 	audioTracks := make([]AudioTrackData, 0, len(rend.AudioTracks))
 	for _, a := range rend.AudioTracks {
 		audioTracks = append(audioTracks, AudioTrackData{
@@ -485,8 +537,9 @@ func (h Handlers) getPlaybackManifest(w http.ResponseWriter, r *http.Request, vi
 		})
 	}
 	renditions := make([]RenditionData, 0, len(rend.Renditions))
+	var unlockedMaxHeight, unlockedMaxFPS int
 	for _, item := range rend.Renditions {
-		renditions = append(renditions, RenditionData{
+		rd := RenditionData{
 			Name:      item.Name,
 			Codec:     item.Codec,
 			Width:     item.Width,
@@ -495,7 +548,35 @@ func (h Handlers) getPlaybackManifest(w http.ResponseWriter, r *http.Request, vi
 			VideoKbps: item.VideoKbps,
 			AudioKbps: item.AudioKbps,
 			HDR:       item.HDR,
-		})
+		}
+		if hasPolicy && !policy.IsVIP {
+			if (policy.VIPMinHeight > 0 && item.Height >= policy.VIPMinHeight && (policy.VIPMinFPS <= 0 || item.MaxFPS >= policy.VIPMinFPS)) ||
+				(policy.VIPMinHeight > 0 && item.Height > policy.VIPMinHeight) ||
+				(policy.VIPRequiresHDR && item.HDR) {
+				rd.Locked = true
+				rd.RequiredEntitlement = "vip"
+			}
+		}
+		if !rd.Locked {
+			if item.Height > unlockedMaxHeight {
+				unlockedMaxHeight = item.Height
+			}
+			if item.MaxFPS > unlockedMaxFPS {
+				unlockedMaxFPS = item.MaxFPS
+			}
+		}
+		renditions = append(renditions, rd)
+	}
+	if hasPolicy {
+		if maxAllowedHeight == 0 {
+			maxAllowedHeight = unlockedMaxHeight
+			if maxAllowedHeight == 0 && !policy.IsVIP && policy.VIPMinHeight > 0 && policy.VIPMinFPS > 0 {
+				maxAllowedHeight = policy.VIPMinHeight
+			}
+		}
+		if maxAllowedFPS == 0 {
+			maxAllowedFPS = unlockedMaxFPS
+		}
 	}
 
 	var expStr string
@@ -513,6 +594,10 @@ func (h Handlers) getPlaybackManifest(w http.ResponseWriter, r *http.Request, vi
 		DurationSeconds:    rend.DurationSeconds,
 		AudioTracks:        audioTracks,
 		Renditions:         renditions,
+		ViewerIsVIP:        viewerIsVIP,
+		MaxAllowedHeight:   maxAllowedHeight,
+		MaxAllowedFPS:      maxAllowedFPS,
+		AllowHDR:           allowHDR,
 		ExpiresAt:          expStr,
 		UpdatedAt:          formatMillis(rend.UpdatedAt),
 	})

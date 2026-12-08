@@ -4,12 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/subtitles/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 // AssetReferences matches assets.references@1 without cross-leaf Go imports.
@@ -20,68 +16,56 @@ type AssetReferences interface {
 }
 
 type Store struct {
-	conn       docconn.Connection
-	tx         transaction.Transactor
+	store      datastore.Store
 	references AssetReferences
 }
 
-func New(conn docconn.Connection, tx transaction.Transactor, refs AssetReferences) *Store {
-	return &Store{conn: conn, tx: tx, references: refs}
+func New(st datastore.Store, refs AssetReferences) *Store {
+	return &Store{store: st, references: refs}
 }
 
-func (s *Store) db() (*mongo.Database, error) {
-	if s == nil || s.conn == nil {
+func (s *Store) requireStore() (datastore.Store, error) {
+	if s == nil || s.store == nil {
 		return nil, api.ErrStoreUnavailable
 	}
-	db := docconn.Database(s.conn)
-	if db == nil {
-		return nil, api.ErrStoreUnavailable
-	}
-	return db, nil
-}
-
-func (s *Store) withinTx(ctx context.Context, fn func(context.Context) error) error {
-	if s.tx != nil {
-		return s.tx.Within(ctx, fn)
-	}
-	return fn(ctx)
+	return s.store, nil
 }
 
 type subtitleDoc struct {
-	SubtitleID           string `bson:"subtitleId"`
-	VideoUUID            string `bson:"videoUuid"`
-	PartID               string `bson:"partId"`
-	Language             string `bson:"language"`
-	Label                string `bson:"label"`
-	Format               string `bson:"format"`
-	Source               string `bson:"source"`
-	ContributorAccountID string `bson:"contributorAccountId"`
-	ContributorUID       int64  `bson:"contributorUid"`
-	RawObjectKey         string `bson:"rawObjectKey"`
-	VTTObjectKey         string `bson:"vttObjectKey"`
-	CueCount             int    `bson:"cueCount"`
-	CreatedAt            int64  `bson:"createdAt"`
-	UpdatedAt            int64  `bson:"updatedAt"`
+	SubtitleID           string `store:"subtitleId"`
+	VideoUUID            string `store:"videoUuid"`
+	PartID               string `store:"partId"`
+	Language             string `store:"language"`
+	Label                string `store:"label"`
+	Format               string `store:"format"`
+	Source               string `store:"source"`
+	ContributorAccountID string `store:"contributorAccountId"`
+	ContributorUID       int64  `store:"contributorUid"`
+	RawObjectKey         string `store:"rawObjectKey"`
+	VTTObjectKey         string `store:"vttObjectKey"`
+	CueCount             int    `store:"cueCount"`
+	CreatedAt            int64  `store:"createdAt"`
+	UpdatedAt            int64  `store:"updatedAt"`
 }
 
 type submissionDoc struct {
-	SubmissionID         string `bson:"submissionId"`
-	VideoUUID            string `bson:"videoUuid"`
-	PartID               string `bson:"partId"`
-	Language             string `bson:"language"`
-	Label                string `bson:"label"`
-	Format               string `bson:"format"`
-	ContributorAccountID string `bson:"contributorAccountId"`
-	ContributorUID       int64  `bson:"contributorUid"`
-	RawObjectKey         string `bson:"rawObjectKey"`
-	VTTObjectKey         string `bson:"vttObjectKey"`
-	CueCount             int    `bson:"cueCount"`
-	Note                 string `bson:"note,omitempty"`
-	Status               string `bson:"status"`
-	ReviewNote           string `bson:"reviewNote,omitempty"`
-	ReviewerAccountID    string `bson:"reviewerAccountId,omitempty"`
-	CreatedAt            int64  `bson:"createdAt"`
-	ReviewedAt           *int64 `bson:"reviewedAt,omitempty"`
+	SubmissionID         string `store:"submissionId"`
+	VideoUUID            string `store:"videoUuid"`
+	PartID               string `store:"partId"`
+	Language             string `store:"language"`
+	Label                string `store:"label"`
+	Format               string `store:"format"`
+	ContributorAccountID string `store:"contributorAccountId"`
+	ContributorUID       int64  `store:"contributorUid"`
+	RawObjectKey         string `store:"rawObjectKey"`
+	VTTObjectKey         string `store:"vttObjectKey"`
+	CueCount             int    `store:"cueCount"`
+	Note                 string `store:"note,omitempty"`
+	Status               string `store:"status"`
+	ReviewNote           string `store:"reviewNote,omitempty"`
+	ReviewerAccountID    string `store:"reviewerAccountId,omitempty"`
+	CreatedAt            int64  `store:"createdAt"`
+	ReviewedAt           *int64 `store:"reviewedAt,omitempty"`
 }
 
 func toSubtitleAPI(d subtitleDoc) api.Subtitle {
@@ -160,7 +144,7 @@ func (s *Store) detachSubtitleAssets(ctx context.Context, owner, entity, rawKey,
 }
 
 func (s *Store) CreateSubtitle(ctx context.Context, sub api.Subtitle) error {
-	db, err := s.db()
+	st, err := s.requireStore()
 	if err != nil {
 		return err
 	}
@@ -180,8 +164,8 @@ func (s *Store) CreateSubtitle(ctx context.Context, sub api.Subtitle) error {
 		CreatedAt:            sub.CreatedAt,
 		UpdatedAt:            sub.UpdatedAt,
 	}
-	return s.withinTx(ctx, func(txCtx context.Context) error {
-		if _, err := db.Collection(collectionSubtitles).InsertOne(txCtx, doc); err != nil {
+	return st.WithinTx(ctx, func(txCtx context.Context) error {
+		if err := st.Collection(collectionSubtitles).InsertOne(txCtx, doc); err != nil {
 			return err
 		}
 		return s.attachSubtitleAssets(txCtx, sub.ContributorAccountID, "subtitle/"+sub.SubtitleID, sub.RawObjectKey, sub.VTTObjectKey)
@@ -189,23 +173,22 @@ func (s *Store) CreateSubtitle(ctx context.Context, sub api.Subtitle) error {
 }
 
 func (s *Store) ListSubtitles(ctx context.Context, videoUUID, partID string) ([]api.Subtitle, error) {
-	db, err := s.db()
+	st, err := s.requireStore()
 	if err != nil {
 		return nil, err
 	}
-	cur, err := db.Collection(collectionSubtitles).Find(
-		ctx,
-		bson.M{"videoUuid": videoUUID, "partId": partID},
-		options.Find().SetSort(bson.D{{Key: "language", Value: 1}, {Key: "createdAt", Value: 1}}),
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		_ = cur.Close(ctx) // Cursor already drained or failed; close error does not alter decoded tracks.
-	}()
 	var docs []subtitleDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := st.Collection(collectionSubtitles).Find(
+		ctx,
+		datastore.And(
+			datastore.Eq("videoUuid", videoUUID),
+			datastore.Eq("partId", partID),
+		),
+		datastore.FindOptions{
+			Sort: []datastore.SortField{datastore.Asc("language"), datastore.Asc("createdAt")},
+		},
+		&docs,
+	); err != nil {
 		return nil, err
 	}
 	out := make([]api.Subtitle, 0, len(docs))
@@ -216,13 +199,21 @@ func (s *Store) ListSubtitles(ctx context.Context, videoUUID, partID string) ([]
 }
 
 func (s *Store) FindSubtitle(ctx context.Context, videoUUID, subtitleID string) (api.Subtitle, bool, error) {
-	db, err := s.db()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.Subtitle{}, false, err
 	}
 	var doc subtitleDoc
-	err = db.Collection(collectionSubtitles).FindOne(ctx, bson.M{"videoUuid": videoUUID, "subtitleId": subtitleID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = st.Collection(collectionSubtitles).FindOne(
+		ctx,
+		datastore.And(
+			datastore.Eq("videoUuid", videoUUID),
+			datastore.Eq("subtitleId", subtitleID),
+		),
+		datastore.FindOneOptions{},
+		&doc,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.Subtitle{}, false, nil
 	}
 	if err != nil {
@@ -232,18 +223,23 @@ func (s *Store) FindSubtitle(ctx context.Context, videoUUID, subtitleID string) 
 }
 
 func (s *Store) DeleteSubtitle(ctx context.Context, videoUUID, subtitleID string) (api.Subtitle, bool, error) {
-	db, err := s.db()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.Subtitle{}, false, err
 	}
 	var deleted subtitleDoc
 	found := false
-	err = s.withinTx(ctx, func(txCtx context.Context) error {
-		findErr := db.Collection(collectionSubtitles).FindOneAndDelete(txCtx, bson.M{
-			"videoUuid":  videoUUID,
-			"subtitleId": subtitleID,
-		}).Decode(&deleted)
-		if errors.Is(findErr, mongo.ErrNoDocuments) {
+	err = st.WithinTx(ctx, func(txCtx context.Context) error {
+		findErr := st.Collection(collectionSubtitles).FindOneAndDelete(
+			txCtx,
+			datastore.And(
+				datastore.Eq("videoUuid", videoUUID),
+				datastore.Eq("subtitleId", subtitleID),
+			),
+			datastore.FindOneOptions{},
+			&deleted,
+		)
+		if errors.Is(findErr, datastore.ErrNotFound) {
 			found = false
 			return nil
 		}
@@ -263,7 +259,7 @@ func (s *Store) DeleteSubtitle(ctx context.Context, videoUUID, subtitleID string
 }
 
 func (s *Store) CreateSubmission(ctx context.Context, sub api.Submission) error {
-	db, err := s.db()
+	st, err := s.requireStore()
 	if err != nil {
 		return err
 	}
@@ -286,21 +282,20 @@ func (s *Store) CreateSubmission(ctx context.Context, sub api.Submission) error 
 		CreatedAt:            sub.CreatedAt,
 		ReviewedAt:           sub.ReviewedAt,
 	}
-	_, err = db.Collection(collectionSubmissions).InsertOne(ctx, doc)
-	return err
+	return st.Collection(collectionSubmissions).InsertOne(ctx, doc)
 }
 
 func (s *Store) ListSubmissions(ctx context.Context, videoUUID, status string, page, pageSize int) ([]api.Submission, int64, error) {
-	db, err := s.db()
+	st, err := s.requireStore()
 	if err != nil {
 		return nil, 0, err
 	}
-	filter := bson.M{"videoUuid": videoUUID}
+	filter := datastore.Eq("videoUuid", videoUUID)
 	if status != "" && status != "all" {
-		filter["status"] = status
+		filter = datastore.And(filter, datastore.Eq("status", status))
 	}
-	col := db.Collection(collectionSubmissions)
-	total, err := col.CountDocuments(ctx, filter)
+	col := st.Collection(collectionSubmissions)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -308,18 +303,17 @@ func (s *Store) ListSubmissions(ctx context.Context, videoUUID, status string, p
 		return []api.Submission{}, 0, nil
 	}
 	skip := int64((page - 1) * pageSize)
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "submissionId", Value: -1}}).
-		SetSkip(skip).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		_ = cur.Close(ctx) // Cursor drained or errored; close failure cannot affect decoded submissions.
-	}()
 	var docs []submissionDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(
+		ctx,
+		filter,
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("submissionId")},
+			Skip:  skip,
+			Limit: int64(pageSize),
+		},
+		&docs,
+	); err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.Submission, 0, len(docs))
@@ -331,29 +325,41 @@ func (s *Store) ListSubmissions(ctx context.Context, videoUUID, status string, p
 
 // ApproveSubmission atomically transitions a pending submission to approved and promotes it to video-subtitles.
 func (s *Store) ApproveSubmission(ctx context.Context, in api.ApproveInput) (api.Submission, api.Subtitle, error) {
-	db, err := s.db()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.Submission{}, api.Subtitle{}, err
 	}
 	var updatedSubm submissionDoc
 	var promoted subtitleDoc
-	err = s.withinTx(ctx, func(txCtx context.Context) error {
-		submCol := db.Collection(collectionSubmissions)
+	err = st.WithinTx(ctx, func(txCtx context.Context) error {
+		submCol := st.Collection(collectionSubmissions)
 		findErr := submCol.FindOneAndUpdate(
 			txCtx,
-			bson.M{"submissionId": in.SubmissionID, "videoUuid": in.VideoUUID, "status": api.SubmissionPending},
-			bson.M{"$set": bson.M{
-				"status":            api.SubmissionApproved,
-				"reviewNote":        in.ReviewNote,
-				"reviewerAccountId": in.ReviewerAccountID,
-				"reviewedAt":        in.Now,
-			}},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&updatedSubm)
-		if errors.Is(findErr, mongo.ErrNoDocuments) {
+			datastore.And(
+				datastore.Eq("submissionId", in.SubmissionID),
+				datastore.Eq("videoUuid", in.VideoUUID),
+				datastore.Eq("status", api.SubmissionPending),
+			),
+			datastore.NewMutation().
+				Set("status", api.SubmissionApproved).
+				Set("reviewNote", in.ReviewNote).
+				Set("reviewerAccountId", in.ReviewerAccountID).
+				Set("reviewedAt", in.Now),
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&updatedSubm,
+		)
+		if errors.Is(findErr, datastore.ErrNotFound) {
 			var existing submissionDoc
-			checkErr := submCol.FindOne(txCtx, bson.M{"submissionId": in.SubmissionID, "videoUuid": in.VideoUUID}).Decode(&existing)
-			if errors.Is(checkErr, mongo.ErrNoDocuments) {
+			checkErr := submCol.FindOne(
+				txCtx,
+				datastore.And(
+					datastore.Eq("submissionId", in.SubmissionID),
+					datastore.Eq("videoUuid", in.VideoUUID),
+				),
+				datastore.FindOneOptions{},
+				&existing,
+			)
+			if errors.Is(checkErr, datastore.ErrNotFound) {
 				return api.ErrNotFound
 			}
 			if checkErr != nil {
@@ -381,7 +387,7 @@ func (s *Store) ApproveSubmission(ctx context.Context, in api.ApproveInput) (api
 			CreatedAt:            in.Now,
 			UpdatedAt:            in.Now,
 		}
-		if _, insErr := db.Collection(collectionSubtitles).InsertOne(txCtx, promoted); insErr != nil {
+		if insErr := st.Collection(collectionSubtitles).InsertOne(txCtx, promoted); insErr != nil {
 			return insErr
 		}
 		return s.attachSubtitleAssets(txCtx, promoted.ContributorAccountID, "subtitle/"+promoted.SubtitleID, promoted.RawObjectKey, promoted.VTTObjectKey)
@@ -393,27 +399,39 @@ func (s *Store) ApproveSubmission(ctx context.Context, in api.ApproveInput) (api
 }
 
 func (s *Store) RejectSubmission(ctx context.Context, in api.RejectInput) (api.Submission, error) {
-	db, err := s.db()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.Submission{}, err
 	}
-	submCol := db.Collection(collectionSubmissions)
+	submCol := st.Collection(collectionSubmissions)
 	var updated submissionDoc
 	err = submCol.FindOneAndUpdate(
 		ctx,
-		bson.M{"submissionId": in.SubmissionID, "videoUuid": in.VideoUUID, "status": api.SubmissionPending},
-		bson.M{"$set": bson.M{
-			"status":            api.SubmissionRejected,
-			"reviewNote":        in.ReviewNote,
-			"reviewerAccountId": in.ReviewerAccountID,
-			"reviewedAt":        in.Now,
-		}},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&updated)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.And(
+			datastore.Eq("submissionId", in.SubmissionID),
+			datastore.Eq("videoUuid", in.VideoUUID),
+			datastore.Eq("status", api.SubmissionPending),
+		),
+		datastore.NewMutation().
+			Set("status", api.SubmissionRejected).
+			Set("reviewNote", in.ReviewNote).
+			Set("reviewerAccountId", in.ReviewerAccountID).
+			Set("reviewedAt", in.Now),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		var existing submissionDoc
-		checkErr := submCol.FindOne(ctx, bson.M{"submissionId": in.SubmissionID, "videoUuid": in.VideoUUID}).Decode(&existing)
-		if errors.Is(checkErr, mongo.ErrNoDocuments) {
+		checkErr := submCol.FindOne(
+			ctx,
+			datastore.And(
+				datastore.Eq("submissionId", in.SubmissionID),
+				datastore.Eq("videoUuid", in.VideoUUID),
+			),
+			datastore.FindOneOptions{},
+			&existing,
+		)
+		if errors.Is(checkErr, datastore.ErrNotFound) {
 			return api.Submission{}, api.ErrNotFound
 		}
 		if checkErr != nil {

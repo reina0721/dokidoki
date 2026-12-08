@@ -1,0 +1,1843 @@
+paths:
+  /api/v1/brand-deals/briefs:
+    post:
+      operationId: promotionsCreateBrief
+      tags: [commerce, promotions, brand-deals]
+      summary: Publish an official brand sponsorship brief
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PromotionsCreateBriefRequest'
+      responses:
+        "201":
+          description: Created brand sponsorship brief
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PromotionsBrandBriefData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: promotionsListBriefs
+      tags: [commerce, promotions, brand-deals]
+      summary: Browse brand sponsorship briefs filtered by status, partition, kind, or ownership
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [open, closed, archived]
+        - name: partition
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [video, moment, article, visual_work]
+        - name: mine
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated brand sponsorship briefs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PromotionsBrandBriefData'
+                  meta:
+                    $ref: '#/components/schemas/PromotionsResponseMeta'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/brand-deals/briefs/{briefId}:
+    get:
+      operationId: promotionsGetBrief
+      tags: [commerce, promotions, brand-deals]
+      summary: Get details of a brand sponsorship brief
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: briefId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Brand sponsorship brief detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PromotionsBrandBriefData'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: promotionsUpdateBrief
+      tags: [commerce, promotions, brand-deals]
+      summary: Update or close an owned brand sponsorship brief
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: briefId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PromotionsUpdateBriefRequest'
+      responses:
+        "200":
+          description: Updated brand sponsorship brief
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PromotionsBrandBriefData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/brand-deals/briefs/{briefId}/quotes:
+    post:
+      operationId: promotionsSubmitQuote
+      tags: [commerce, promotions, brand-deals]
+      summary: Submit a creator quote against an open brand sponsorship brief
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: briefId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PromotionsSubmitQuoteRequest'
+      responses:
+        "201":
+          description: Created creator quote deal
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PromotionsBrandDealData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/brand-deals:
+    get:
+      operationId: promotionsListDeals
+      tags: [commerce, promotions, brand-deals]
+      summary: List brand deals involving the authenticated brand or creator account
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: role
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, brand, creator]
+            default: all
+        - name: briefId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [quoted, contracted, escrow_funded, submitted, accepted_settled, disputed, canceled, refunded]
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated brand deals
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PromotionsBrandDealData'
+                  meta:
+                    $ref: '#/components/schemas/PromotionsResponseMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/brand-deals/{dealId}:
+    get:
+      operationId: promotionsGetDeal
+      tags: [commerce, promotions, brand-deals]
+      summary: Get brand deal detail for an authorized brand or creator participant
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: dealId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Brand deal detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PromotionsBrandDealData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/brand-deals/{dealId}/fund:
+    post:
+      operationId: promotionsFundDeal
+      tags: [commerce, promotions, brand-deals]
+      summary: Sign contract and freeze deal amount in escrow via commerce settlement
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: dealId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Escrow funded brand deal
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PromotionsDealSettlementData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/brand-deals/{dealId}/submit-deliverable:
+    post:
+      operationId: promotionsSubmitDeliverable
+      tags: [commerce, promotions, brand-deals]
+      summary: Submit deliverable work and lock mandatory commercial promotion disclosure
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: dealId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PromotionsSubmitDeliverableRequest'
+      responses:
+        "200":
+          description: Submitted deliverable and locked work disclosure
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PromotionsSubmitDeliverableData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/brand-deals/{dealId}/accept:
+    post:
+      operationId: promotionsAcceptDeliverable
+      tags: [commerce, promotions, brand-deals]
+      summary: Accept deliverable and release escrowed payout with commission deduction
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: dealId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Accepted and settled brand deal
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PromotionsDealSettlementData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/brand-deals/{dealId}/dispute:
+    post:
+      operationId: promotionsDisputeDeal
+      tags: [commerce, promotions, brand-deals]
+      summary: Open a dispute on a funded or submitted brand deal, pausing auto-acceptance
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: dealId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PromotionsDisputeDealRequest'
+      responses:
+        "200":
+          description: Disputed brand deal
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PromotionsBrandDealData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/brand-deals/{dealId}/cancel:
+    post:
+      operationId: promotionsCancelDeal
+      tags: [commerce, promotions, brand-deals]
+      summary: Cancel a pre-submission brand deal and refund escrow if funded
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: dealId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Canceled or refunded brand deal
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PromotionsDealSettlementData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/brand-deals/{dealId}/resolve:
+    post:
+      operationId: promotionsAdminResolveDeal
+      tags: [commerce, promotions, admin]
+      summary: Administratively resolve a disputed brand deal by releasing or refunding escrow
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: dealId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PromotionsResolveDealRequest'
+      responses:
+        "200":
+          description: Resolved brand deal and escrow settlement outcome
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PromotionsDealSettlementData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/promotions/creative-upload-sessions:
+    post:
+      operationId: promotionsCreateCreativeUploadSession
+      tags: [commerce, promotions, native-ads]
+      summary: Issue a signed direct-upload session for a native promotion creative cover
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PromotionsCreativeUploadSessionRequest'
+      responses:
+        "201":
+          description: Signed creative upload grant
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PromotionsCreativeUploadGrantData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/promotions/campaigns:
+    post:
+      operationId: promotionsCreateCampaign
+      tags: [commerce, promotions, native-ads]
+      summary: Create a self-serve native feed promotion campaign and freeze its budget in escrow
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PromotionsCreateCampaignRequest'
+      responses:
+        "201":
+          description: Created promotion campaign
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PromotionsCampaignData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: promotionsListMyCampaigns
+      tags: [commerce, promotions, native-ads]
+      summary: List self-serve promotion campaigns owned by the authenticated advertiser
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [pending_review, active, paused, exhausted, rejected, completed]
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated advertiser campaigns
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PromotionsCampaignData'
+                  meta:
+                    $ref: '#/components/schemas/PromotionsResponseMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/promotions/campaigns/{campaignId}:
+    get:
+      operationId: promotionsGetMyCampaign
+      tags: [commerce, promotions, native-ads]
+      summary: Get details and spend telemetry of an owned promotion campaign
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Promotion campaign detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PromotionsCampaignData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: promotionsUpdateCampaign
+      tags: [commerce, promotions, native-ads]
+      summary: Edit targeting, bid, schedule, or creative fields of an owned promotion campaign
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PromotionsUpdateCampaignRequest'
+      responses:
+        "200":
+          description: Updated promotion campaign
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PromotionsCampaignData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/promotions/campaigns/{campaignId}/pause:
+    post:
+      operationId: promotionsPauseCampaign
+      tags: [commerce, promotions, native-ads]
+      summary: Pause an active promotion campaign
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Paused promotion campaign
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PromotionsCampaignData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/promotions/campaigns/{campaignId}/resume:
+    post:
+      operationId: promotionsResumeCampaign
+      tags: [commerce, promotions, native-ads]
+      summary: Resume a paused promotion campaign with remaining budget
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Resumed active promotion campaign
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PromotionsCampaignData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/promotions/campaigns/{campaignId}/complete:
+    post:
+      operationId: promotionsCompleteCampaign
+      tags: [commerce, promotions, native-ads]
+      summary: Complete a promotion campaign and refund remaining unspent escrow budget
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Completed promotion campaign and unspent refund summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PromotionsCampaignRefundData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/promotions/campaigns:
+    get:
+      operationId: promotionsAdminListCampaigns
+      tags: [commerce, promotions, admin]
+      summary: List all self-serve promotion campaigns for administrative review
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [pending_review, active, paused, exhausted, rejected, completed]
+        - name: advertiserUid
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated campaigns across all advertisers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PromotionsCampaignData'
+                  meta:
+                    $ref: '#/components/schemas/PromotionsResponseMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/promotions/campaigns/{campaignId}/approve:
+    post:
+      operationId: promotionsAdminApproveCampaign
+      tags: [commerce, promotions, admin]
+      summary: Approve a pending_review promotion campaign into active feed delivery
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Approved active promotion campaign
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PromotionsCampaignData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/promotions/campaigns/{campaignId}/reject:
+    post:
+      operationId: promotionsAdminRejectCampaign
+      tags: [commerce, promotions, admin]
+      summary: Reject a pending_review promotion campaign and refund frozen escrow budget
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: campaignId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PromotionsRejectCampaignRequest'
+      responses:
+        "200":
+          description: Rejected campaign and escrow refund outcome
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PromotionsCampaignRefundData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/promotions/events:
+    post:
+      operationId: promotionsRecordEvent
+      tags: [commerce, promotions, native-ads]
+      summary: Record a deduplicated impression or click event using a signed impressionToken
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PromotionsRecordEventRequest'
+      responses:
+        "200":
+          description: Recorded or deduplicated event billing outcome
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PromotionsRecordEventData'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/promotions/feedback:
+    post:
+      operationId: promotionsAddNegativeFeedback
+      tags: [commerce, promotions, native-ads]
+      summary: Submit viewer negative feedback to hide matching creatives, campaigns, advertisers, or categories
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PromotionsCreateFeedbackRequest'
+      responses:
+        "201":
+          description: Persisted negative feedback rule
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PromotionsNegativeFeedbackData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: promotionsListNegativeFeedback
+      tags: [commerce, promotions, native-ads]
+      summary: List viewer-owned promotion negative feedback rules
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Viewer negative feedback rules
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PromotionsNegativeFeedbackData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/promotions/feedback/{feedbackId}:
+    delete:
+      operationId: promotionsDeleteNegativeFeedback
+      tags: [commerce, promotions, native-ads]
+      summary: Delete one viewer-owned promotion negative feedback rule
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: feedbackId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Negative feedback rule removed
+        "401":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    PromotionsPageMeta:
+      type: object
+      required: [page, pageSize, total, hasMore]
+      properties:
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+          format: int64
+        hasMore:
+          type: boolean
+
+    PromotionsResponseMeta:
+      type: object
+      properties:
+        page:
+          $ref: '#/components/schemas/PromotionsPageMeta'
+
+    PromotionsProfilePreviewData:
+      type: object
+      required: [uid]
+      properties:
+        uid:
+          type: integer
+          format: int64
+        username:
+          type: string
+        nickname:
+          type: string
+        avatar:
+          type: string
+
+    PromotionsCreateBriefRequest:
+      type: object
+      required: [brandName, title, description, budgetMinCents, budgetMaxCents]
+      properties:
+        brandName:
+          type: string
+          maxLength: 120
+        title:
+          type: string
+          maxLength: 160
+        description:
+          type: string
+          maxLength: 4000
+        budgetMinCents:
+          type: integer
+          format: int64
+          minimum: 1
+        budgetMaxCents:
+          type: integer
+          format: int64
+          minimum: 1
+        currency:
+          type: string
+          default: CNY
+        targetKinds:
+          type: array
+          items:
+            type: string
+            enum: [video, moment, article, visual_work]
+        targetPartitions:
+          type: array
+          items:
+            type: string
+        deliverableRequirements:
+          type: string
+          maxLength: 2000
+        disclosureLabel:
+          type: string
+          maxLength: 80
+        deadlineAt:
+          type: integer
+          format: int64
+
+    PromotionsUpdateBriefRequest:
+      type: object
+      properties:
+        brandName:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        budgetMinCents:
+          type: integer
+          format: int64
+        budgetMaxCents:
+          type: integer
+          format: int64
+        targetKinds:
+          type: array
+          items:
+            type: string
+            enum: [video, moment, article, visual_work]
+        targetPartitions:
+          type: array
+          items:
+            type: string
+        deliverableRequirements:
+          type: string
+        disclosureLabel:
+          type: string
+        status:
+          type: string
+          enum: [open, closed, archived]
+        deadlineAt:
+          type: integer
+          format: int64
+
+    PromotionsBrandBriefData:
+      type: object
+      required:
+        - briefId
+        - brandAccountId
+        - brandUid
+        - brandName
+        - title
+        - description
+        - budgetMinCents
+        - budgetMaxCents
+        - currency
+        - targetKinds
+        - targetPartitions
+        - disclosureLabel
+        - status
+        - createdAt
+        - updatedAt
+      properties:
+        briefId:
+          type: string
+        brandAccountId:
+          type: string
+        brandUid:
+          type: integer
+          format: int64
+        brandName:
+          type: string
+        brandProfile:
+          $ref: '#/components/schemas/PromotionsProfilePreviewData'
+        title:
+          type: string
+        description:
+          type: string
+        budgetMinCents:
+          type: integer
+          format: int64
+        budgetMaxCents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        targetKinds:
+          type: array
+          items:
+            type: string
+        targetPartitions:
+          type: array
+          items:
+            type: string
+        deliverableRequirements:
+          type: string
+        disclosureLabel:
+          type: string
+        status:
+          type: string
+          enum: [open, closed, archived]
+        deadlineAt:
+          type: integer
+          format: int64
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+
+    PromotionsSubmitQuoteRequest:
+      type: object
+      required: [quotedCents]
+      properties:
+        quotedCents:
+          type: integer
+          format: int64
+          minimum: 1
+        proposalNote:
+          type: string
+          maxLength: 2000
+
+    PromotionsSubmitDeliverableRequest:
+      type: object
+      required: [workKind, workId]
+      properties:
+        workKind:
+          type: string
+          enum: [video, moment, article, visual_work]
+        workId:
+          type: string
+          maxLength: 128
+
+    PromotionsDisputeDealRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          maxLength: 1000
+
+    PromotionsResolveDealRequest:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [release, refund]
+        note:
+          type: string
+          maxLength: 1000
+
+    PromotionsSettlementSummaryData:
+      type: object
+      required: [grossCents, platformFeeCents, netCents, buyerBalanceAfter, splitApplied, idempotent]
+      properties:
+        txId:
+          type: string
+        orderId:
+          type: string
+        status:
+          type: string
+        grossCents:
+          type: integer
+          format: int64
+        platformFeeCents:
+          type: integer
+          format: int64
+        netCents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        buyerBalanceAfter:
+          type: integer
+          format: int64
+        splitApplied:
+          type: boolean
+        idempotent:
+          type: boolean
+
+    PromotionsWorkDisclosureData:
+      type: object
+      required: [containsCommercialPromotion, disclosureLabel, brandDealId, brandName, locked]
+      properties:
+        containsCommercialPromotion:
+          type: boolean
+        disclosureLabel:
+          type: string
+        brandDealId:
+          type: string
+        brandName:
+          type: string
+        locked:
+          type: boolean
+
+    PromotionsBrandDealData:
+      type: object
+      required:
+        - dealId
+        - briefId
+        - brandAccountId
+        - brandName
+        - creatorAccountId
+        - creatorUid
+        - quotedCents
+        - currency
+        - status
+        - disclosureLabel
+        - disclosureLocked
+        - createdAt
+        - updatedAt
+      properties:
+        dealId:
+          type: string
+        briefId:
+          type: string
+        brandAccountId:
+          type: string
+        brandName:
+          type: string
+        brandProfile:
+          $ref: '#/components/schemas/PromotionsProfilePreviewData'
+        creatorAccountId:
+          type: string
+        creatorUid:
+          type: integer
+          format: int64
+        creatorProfile:
+          $ref: '#/components/schemas/PromotionsProfilePreviewData'
+        quotedCents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        proposalNote:
+          type: string
+        status:
+          type: string
+          enum: [quoted, contracted, escrow_funded, submitted, accepted_settled, disputed, canceled, refunded]
+        escrowId:
+          type: string
+        deliverableWorkKind:
+          type: string
+        deliverableWorkId:
+          type: string
+        disclosureLabel:
+          type: string
+        disclosureLocked:
+          type: boolean
+        submittedAt:
+          type: integer
+          format: int64
+        autoAcceptAt:
+          type: integer
+          format: int64
+        settledAt:
+          type: integer
+          format: int64
+        disputeReason:
+          type: string
+        resolutionNote:
+          type: string
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+
+    PromotionsDealSettlementData:
+      type: object
+      required: [deal, idempotent]
+      properties:
+        deal:
+          $ref: '#/components/schemas/PromotionsBrandDealData'
+        settlement:
+          $ref: '#/components/schemas/PromotionsSettlementSummaryData'
+        idempotent:
+          type: boolean
+
+    PromotionsSubmitDeliverableData:
+      type: object
+      required: [deal, workKey, disclosure]
+      properties:
+        deal:
+          $ref: '#/components/schemas/PromotionsBrandDealData'
+        workKey:
+          type: string
+        disclosure:
+          $ref: '#/components/schemas/PromotionsWorkDisclosureData'
+
+    PromotionsCreativeUploadSessionRequest:
+      type: object
+      required: [contentType]
+      properties:
+        contentType:
+          type: string
+        maxBytes:
+          type: integer
+          format: int64
+          minimum: 1
+
+    PromotionsCreativeUploadGrantData:
+      type: object
+      required: [assetKey, uploadUrl, method, expiresAt, purpose]
+      properties:
+        assetKey:
+          type: string
+        uploadUrl:
+          type: string
+        method:
+          type: string
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        expiresAt:
+          type: string
+          format: date-time
+        purpose:
+          type: string
+
+    PromotionsCreateCampaignRequest:
+      type: object
+      required: [title, creativeTitle, billingModel, bidCents, budgetCents]
+      properties:
+        title:
+          type: string
+          maxLength: 140
+        targetKind:
+          type: string
+          enum: [video, moment, article, visual_work]
+        targetId:
+          type: string
+        creativeTitle:
+          type: string
+          maxLength: 120
+        creativeSummary:
+          type: string
+          maxLength: 400
+        coverKey:
+          type: string
+        landingUrl:
+          type: string
+        billingModel:
+          type: string
+          enum: [cpm, cpc]
+        bidCents:
+          type: integer
+          format: int64
+          minimum: 1
+        budgetCents:
+          type: integer
+          format: int64
+          minimum: 100
+        currency:
+          type: string
+          default: CNY
+        targetPartitions:
+          type: array
+          items:
+            type: string
+        targetTags:
+          type: array
+          items:
+            type: string
+        targetKinds:
+          type: array
+          items:
+            type: string
+            enum: [video, moment, article, visual_work]
+        dailyCapPerViewer:
+          type: integer
+          minimum: 1
+        startAt:
+          type: integer
+          format: int64
+        endAt:
+          type: integer
+          format: int64
+
+    PromotionsUpdateCampaignRequest:
+      type: object
+      properties:
+        title:
+          type: string
+        creativeTitle:
+          type: string
+        creativeSummary:
+          type: string
+        coverKey:
+          type: string
+        landingUrl:
+          type: string
+        bidCents:
+          type: integer
+          format: int64
+        targetPartitions:
+          type: array
+          items:
+            type: string
+        targetTags:
+          type: array
+          items:
+            type: string
+        targetKinds:
+          type: array
+          items:
+            type: string
+            enum: [video, moment, article, visual_work]
+        dailyCapPerViewer:
+          type: integer
+        startAt:
+          type: integer
+          format: int64
+        endAt:
+          type: integer
+          format: int64
+
+    PromotionsRejectCampaignRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          maxLength: 1000
+
+    PromotionsCampaignData:
+      type: object
+      required:
+        - campaignId
+        - advertiserAccountId
+        - advertiserUid
+        - title
+        - creativeId
+        - creativeTitle
+        - billingModel
+        - bidCents
+        - budgetCents
+        - spentCents
+        - remainingBudgetCents
+        - currency
+        - targetPartitions
+        - targetTags
+        - targetKinds
+        - dailyCapPerViewer
+        - status
+        - startAt
+        - impressions
+        - clicks
+        - createdAt
+        - updatedAt
+      properties:
+        campaignId:
+          type: string
+        advertiserAccountId:
+          type: string
+        advertiserUid:
+          type: integer
+          format: int64
+        advertiserProfile:
+          $ref: '#/components/schemas/PromotionsProfilePreviewData'
+        title:
+          type: string
+        creativeId:
+          type: string
+        targetKind:
+          type: string
+        targetId:
+          type: string
+        creativeTitle:
+          type: string
+        creativeSummary:
+          type: string
+        coverKey:
+          type: string
+        landingUrl:
+          type: string
+        billingModel:
+          type: string
+          enum: [cpm, cpc]
+        bidCents:
+          type: integer
+          format: int64
+        budgetCents:
+          type: integer
+          format: int64
+        spentCents:
+          type: integer
+          format: int64
+        remainingBudgetCents:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        escrowId:
+          type: string
+        targetPartitions:
+          type: array
+          items:
+            type: string
+        targetTags:
+          type: array
+          items:
+            type: string
+        targetKinds:
+          type: array
+          items:
+            type: string
+        dailyCapPerViewer:
+          type: integer
+        status:
+          type: string
+          enum: [pending_review, active, paused, exhausted, rejected, completed]
+        rejectionReason:
+          type: string
+        startAt:
+          type: integer
+          format: int64
+        endAt:
+          type: integer
+          format: int64
+        impressions:
+          type: integer
+          format: int64
+        clicks:
+          type: integer
+          format: int64
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+
+    PromotionsCampaignRefundData:
+      type: object
+      required: [campaign, refundedCents]
+      properties:
+        campaign:
+          $ref: '#/components/schemas/PromotionsCampaignData'
+        refundedCents:
+          type: integer
+          format: int64
+        settlement:
+          $ref: '#/components/schemas/PromotionsSettlementSummaryData'
+
+    PromotionsRecordEventRequest:
+      type: object
+      required: [impressionToken, eventType]
+      properties:
+        impressionToken:
+          type: string
+        eventType:
+          type: string
+          enum: [impression, click]
+
+    PromotionsRecordEventData:
+      type: object
+      required:
+        - eventId
+        - campaignId
+        - creativeId
+        - eventType
+        - recorded
+        - deduplicated
+        - chargedCents
+        - remainingBudgetCents
+        - campaignStatus
+      properties:
+        eventId:
+          type: string
+        campaignId:
+          type: string
+        creativeId:
+          type: string
+        eventType:
+          type: string
+          enum: [impression, click]
+        recorded:
+          type: boolean
+        deduplicated:
+          type: boolean
+        chargedCents:
+          type: integer
+          format: int64
+        remainingBudgetCents:
+          type: integer
+          format: int64
+        campaignStatus:
+          type: string
+
+    PromotionsCreateFeedbackRequest:
+      type: object
+      required: [scope, targetValue]
+      properties:
+        scope:
+          type: string
+          enum: [creative, campaign, advertiser, category]
+        targetValue:
+          type: string
+          maxLength: 160
+        reason:
+          type: string
+          maxLength: 300
+
+    PromotionsNegativeFeedbackData:
+      type: object
+      required: [feedbackId, scope, targetValue, createdAt]
+      properties:
+        feedbackId:
+          type: string
+        scope:
+          type: string
+          enum: [creative, campaign, advertiser, category]
+        targetValue:
+          type: string
+        reason:
+          type: string
+        createdAt:
+          type: integer
+          format: int64

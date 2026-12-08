@@ -1,0 +1,455 @@
+{
+  "format": 2,
+  "id": "domains.storefront",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.storefront.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "datastore.schemas",
+          "major": 1,
+          "ids": [
+            "storefront"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
+      "id": "domains.storefront.schema",
+      "register": "RegisterSchema",
+      "contributes": [
+        {
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "storefront"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
+      "id": "domains.storefront.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "datastore.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "eventbus.publisher",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Events"
+        },
+        {
+          "name": "commerce.settlement",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Settlement"
+        },
+        {
+          "name": "decorations.grants",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Decorations"
+        },
+        {
+          "name": "growth.coins",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Coins"
+        },
+        {
+          "name": "assets.references",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.References"
+        },
+        {
+          "name": "storage.objects",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Objects"
+        },
+        {
+          "name": "accounts.directory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "notifications.inbox",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Notifications"
+        },
+        {
+          "name": "jobs.enqueuer",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Jobs"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Random"
+        }
+      ],
+      "provides": [
+        {
+          "name": "storefront.store",
+          "version": "1.0.0",
+          "from": "out.Store"
+        }
+      ]
+    },
+    {
+      "id": "domains.storefront.entitlement-provider",
+      "register": "RegisterEntitlementProvider",
+      "requires": [
+        {
+          "name": "storefront.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "commerce.entitlement-providers",
+          "major": 1,
+          "ids": [
+            "storefront"
+          ],
+          "to": "in.Providers"
+        }
+      ]
+    },
+    {
+      "id": "domains.storefront.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "storefront.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "accounts.directory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "profiles.cards",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Profiles"
+        },
+        {
+          "name": "assets.purpose-upload",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.PurposeUpload"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Audit"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "GET /api/v1/vip/plans",
+            "GET /api/v1/admin/vip/plans",
+            "POST /api/v1/admin/vip/plans",
+            "PATCH /api/v1/admin/vip/plans/{planId}",
+            "DELETE /api/v1/admin/vip/plans/{planId}",
+            "GET /api/v1/me/vip",
+            "POST /api/v1/me/vip/subscribe",
+            "POST /api/v1/me/vip/cancel",
+            "GET /api/v1/me/coupons",
+            "POST /api/v1/creator/paid-offerings",
+            "GET /api/v1/creator/paid-offerings",
+            "PATCH /api/v1/creator/paid-offerings/{offeringId}",
+            "DELETE /api/v1/creator/paid-offerings/{offeringId}",
+            "GET /api/v1/paid-offerings",
+            "GET /api/v1/paid-offerings/{offeringId}",
+            "POST /api/v1/paid-offerings/{offeringId}/purchase",
+            "GET /api/v1/me/paid-offerings",
+            "PUT /api/v1/me/courses/{offeringId}/progress",
+            "GET /api/v1/me/courses/{offeringId}/progress",
+            "GET /api/v1/mall/decorations",
+            "GET /api/v1/mall/decorations/{skuId}",
+            "POST /api/v1/mall/decorations/{skuId}/purchase",
+            "GET /api/v1/me/mall/orders",
+            "GET /api/v1/admin/mall/decorations",
+            "POST /api/v1/admin/mall/decorations",
+            "PATCH /api/v1/admin/mall/decorations/{skuId}",
+            "DELETE /api/v1/admin/mall/decorations/{skuId}",
+            "POST /api/v1/creator/showcase/products",
+            "GET /api/v1/creator/showcase/products",
+            "PATCH /api/v1/creator/showcase/products/{productId}",
+            "DELETE /api/v1/creator/showcase/products/{productId}",
+            "GET /api/v1/creators/{uid}/showcase",
+            "POST /api/v1/showcase/products/upload-sessions",
+            "POST /api/v1/showcase/orders",
+            "GET /api/v1/me/showcase/orders",
+            "POST /api/v1/me/showcase/orders/{orderId}/pay",
+            "POST /api/v1/me/showcase/orders/{orderId}/cancel",
+            "POST /api/v1/me/showcase/orders/{orderId}/confirm-receipt",
+            "POST /api/v1/me/showcase/orders/{orderId}/digital-download",
+            "GET /api/v1/creator/showcase/orders",
+            "PATCH /api/v1/creator/showcase/orders/{orderId}/fulfillment"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.storefront.worker",
+      "register": "RegisterWorker",
+      "requires": [
+        {
+          "name": "storefront.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "telemetry.logger",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Logger"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "jobs.heavy-handlers",
+          "major": 1,
+          "ids": [
+            "storefront.sweep-vip-subscriptions",
+            "storefront.sweep-showcase-reservations",
+            "storefront.retry-decoration-grant"
+          ],
+          "to": "in.Handlers"
+        },
+        {
+          "slot": "jobs.heavy-schedules",
+          "major": 1,
+          "ids": [
+            "storefront.vip-sweep-schedule",
+            "storefront.showcase-reservation-sweep-schedule"
+          ],
+          "to": "in.Schedules"
+        }
+      ]
+    },
+    {
+      "id": "domains.storefront.analytics",
+      "register": "RegisterAnalytics",
+      "requires": [
+        {
+          "name": "storefront.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "analytics.collectors",
+          "major": 1,
+          "ids": [
+            "storefront"
+          ],
+          "to": "in.Collectors"
+        }
+      ]
+    },
+    {
+      "id": "domains.storefront.assets",
+      "register": "RegisterAssets",
+      "requires": [
+        {
+          "name": "datastore.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "assets.uses",
+          "major": 1,
+          "ids": [
+            "storefront"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    },
+    {
+      "id": "domains.storefront.export",
+      "register": "RegisterExport",
+      "requires": [
+        {
+          "name": "storefront.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "storefront"
+          ],
+          "to": "in.Sources"
+        }
+      ]
+    },
+    {
+      "id": "domains.storefront.cleanup",
+      "register": "RegisterCleanup",
+      "requires": [
+        {
+          "name": "storefront.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "accounts.cleanup",
+          "major": 1,
+          "ids": [
+            "storefront"
+          ],
+          "to": "in.Hooks"
+        }
+      ]
+    },
+    {
+      "id": "domains.storefront.index-inspections",
+      "register": "RegisterIndexInspections",
+      "requires": [
+        {
+          "name": "datastore.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "storefront"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    }
+  ]
+}

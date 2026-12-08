@@ -2,60 +2,54 @@ package store
 
 import (
 	"context"
+	"errors"
 	"strconv"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 // AssetReader scans article covers, inline article images, and anthology covers for assets.uses@1.
 type AssetReader struct {
-	Database docconn.Connection
+	Store datastore.Store
 }
 
 // AssetUses streams bounded pages of asset reference fingerprints owned by domains.articles.
 func (r AssetReader) AssetUses(ctx context.Context, limit int, visit media.Visit) error {
 	return media.ReadPages(ctx, limit, visit, func(emit func(media.Use) error) error {
 		for _, colName := range []string{articlesCollection, removedArticlesCollection} {
-			if err := r.scanArticles(ctx, colName, limit, emit); err != nil {
+			if err := r.scanArticles(ctx, colName, emit); err != nil {
 				return err
 			}
 		}
-		return r.scanAnthologies(ctx, limit, emit)
+		return r.scanAnthologies(ctx, emit)
 	})
 }
 
-func (r AssetReader) scanArticles(ctx context.Context, colName string, limit int, emit func(media.Use) error) error {
-	cursor, err := docconn.Database(r.Database).Collection(colName).Find(
+func (r AssetReader) scanArticles(ctx context.Context, colName string, emit func(media.Use) error) error {
+	if r.Store == nil {
+		return errors.New("articles datastore unavailable")
+	}
+	var rows []struct {
+		ArticleID string   `store:"articleId"`
+		Cover     string   `store:"cover"`
+		ImageKeys []string `store:"imageKeys"`
+		ASTBlocks []struct {
+			ImageKey string `store:"imageKey"`
+		} `store:"astBlocks"`
+	}
+	if err := r.Store.Collection(colName).Find(
 		ctx,
-		bson.M{},
-		options.Find().
-			SetSort(bson.D{{Key: "_id", Value: 1}}).
-			SetBatchSize(int32(limit)).
-			SetProjection(bson.M{"articleId": 1, "cover": 1, "imageKeys": 1, "astBlocks.imageKey": 1}),
-	)
-	if err != nil {
+		datastore.All(),
+		datastore.FindOptions{
+			Sort:       []datastore.SortField{datastore.Asc("_id")},
+			Projection: []string{"articleId", "cover", "imageKeys", "astBlocks"},
+		},
+		&rows,
+	); err != nil {
 		return err
 	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate already emitted inventory entries.
-		_ = cursor.Close(ctx)
-	}()
-
-	for cursor.Next(ctx) {
-		var row struct {
-			ArticleID string   `bson:"articleId"`
-			Cover     string   `bson:"cover"`
-			ImageKeys []string `bson:"imageKeys"`
-			ASTBlocks []struct {
-				ImageKey string `bson:"imageKey"`
-			} `bson:"astBlocks"`
-		}
-		if err := cursor.Decode(&row); err != nil {
-			return err
-		}
+	for _, row := range rows {
 		if row.ArticleID == "" {
 			continue
 		}
@@ -94,34 +88,29 @@ func (r AssetReader) scanArticles(ctx context.Context, colName string, limit int
 			idx++
 		}
 	}
-	return cursor.Err()
+	return nil
 }
 
-func (r AssetReader) scanAnthologies(ctx context.Context, limit int, emit func(media.Use) error) error {
-	cursor, err := docconn.Database(r.Database).Collection(anthologiesCollection).Find(
+func (r AssetReader) scanAnthologies(ctx context.Context, emit func(media.Use) error) error {
+	if r.Store == nil {
+		return errors.New("articles datastore unavailable")
+	}
+	var rows []struct {
+		AnthologyID string `store:"anthologyId"`
+		Cover       string `store:"cover"`
+	}
+	if err := r.Store.Collection(anthologiesCollection).Find(
 		ctx,
-		bson.M{"cover": bson.M{"$ne": ""}},
-		options.Find().
-			SetSort(bson.D{{Key: "_id", Value: 1}}).
-			SetBatchSize(int32(limit)).
-			SetProjection(bson.M{"anthologyId": 1, "cover": 1}),
-	)
-	if err != nil {
+		datastore.Gt("cover", ""),
+		datastore.FindOptions{
+			Sort:       []datastore.SortField{datastore.Asc("_id")},
+			Projection: []string{"anthologyId", "cover"},
+		},
+		&rows,
+	); err != nil {
 		return err
 	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate already emitted inventory entries.
-		_ = cursor.Close(ctx)
-	}()
-
-	for cursor.Next(ctx) {
-		var row struct {
-			AnthologyID string `bson:"anthologyId"`
-			Cover       string `bson:"cover"`
-		}
-		if err := cursor.Decode(&row); err != nil {
-			return err
-		}
+	for _, row := range rows {
 		if row.AnthologyID == "" || row.Cover == "" {
 			continue
 		}
@@ -133,5 +122,5 @@ func (r AssetReader) scanAnthologies(ctx context.Context, limit int, emit func(m
 			return err
 		}
 	}
-	return cursor.Err()
+	return nil
 }

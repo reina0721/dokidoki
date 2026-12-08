@@ -7,24 +7,24 @@ import (
 )
 
 type draftDoc struct {
-	DraftID         string         `bson:"draftId"`
-	AuthorAccountID string         `bson:"authorAccountId"`
-	AuthorUID       int64          `bson:"authorUid"`
-	Kind            string         `bson:"kind"`
-	Title           string         `bson:"title"`
-	Summary         string         `bson:"summary,omitempty"`
-	Body            string         `bson:"body,omitempty"`
-	CoverAssetKey   string         `bson:"coverAssetKey,omitempty"`
-	Partition       string         `bson:"partition,omitempty"`
-	SubPartition    string         `bson:"subPartition,omitempty"`
-	Visibility      string         `bson:"visibility,omitempty"`
-	Tags            []string       `bson:"tags,omitempty"`
-	MediaKeys       []string       `bson:"mediaKeys,omitempty"`
-	Metadata        map[string]any `bson:"metadata,omitempty"`
-	Status          string         `bson:"status"`
-	CurrentVersion  int            `bson:"currentVersion"`
-	CreatedAt       int64          `bson:"createdAt"`
-	UpdatedAt       int64          `bson:"updatedAt"`
+	DraftID         string         `store:"draftId"`
+	AuthorAccountID string         `store:"authorAccountId"`
+	AuthorUID       int64          `store:"authorUid"`
+	Kind            string         `store:"kind"`
+	Title           string         `store:"title"`
+	Summary         string         `store:"summary,omitempty"`
+	Body            string         `store:"body,omitempty"`
+	CoverAssetKey   string         `store:"coverAssetKey,omitempty"`
+	Partition       string         `store:"partition,omitempty"`
+	SubPartition    string         `store:"subPartition,omitempty"`
+	Visibility      string         `store:"visibility,omitempty"`
+	Tags            []string       `store:"tags,omitempty"`
+	MediaKeys       []string       `store:"mediaKeys,omitempty"`
+	Metadata        map[string]any `store:"metadata,omitempty"`
+	Status          string         `store:"status"`
+	CurrentVersion  int            `store:"currentVersion"`
+	CreatedAt       int64          `store:"createdAt"`
+	UpdatedAt       int64          `store:"updatedAt"`
 }
 
 func toAPIDraft(d draftDoc) api.Draft {
@@ -59,23 +59,23 @@ func toAPIDraft(d draftDoc) api.Draft {
 }
 
 type draftVersionDoc struct {
-	VersionID           string         `bson:"versionId"`
-	DraftID             string         `bson:"draftId"`
-	AuthorAccountID     string         `bson:"authorAccountId"`
-	VersionNumber       int            `bson:"versionNumber"`
-	Title               string         `bson:"title"`
-	Summary             string         `bson:"summary,omitempty"`
-	Body                string         `bson:"body,omitempty"`
-	CoverAssetKey       string         `bson:"coverAssetKey,omitempty"`
-	Partition           string         `bson:"partition,omitempty"`
-	SubPartition        string         `bson:"subPartition,omitempty"`
-	Visibility          string         `bson:"visibility,omitempty"`
-	Tags                []string       `bson:"tags,omitempty"`
-	MediaKeys           []string       `bson:"mediaKeys,omitempty"`
-	Metadata            map[string]any `bson:"metadata,omitempty"`
-	ChangeNote          string         `bson:"changeNote,omitempty"`
-	RestoredFromVersion int            `bson:"restoredFromVersion,omitempty"`
-	CreatedAt           int64          `bson:"createdAt"`
+	VersionID           string         `store:"versionId"`
+	DraftID             string         `store:"draftId"`
+	AuthorAccountID     string         `store:"authorAccountId"`
+	VersionNumber       int            `store:"versionNumber"`
+	Title               string         `store:"title"`
+	Summary             string         `store:"summary,omitempty"`
+	Body                string         `store:"body,omitempty"`
+	CoverAssetKey       string         `store:"coverAssetKey,omitempty"`
+	Partition           string         `store:"partition,omitempty"`
+	SubPartition        string         `store:"subPartition,omitempty"`
+	Visibility          string         `store:"visibility,omitempty"`
+	Tags                []string       `store:"tags,omitempty"`
+	MediaKeys           []string       `store:"mediaKeys,omitempty"`
+	Metadata            map[string]any `store:"metadata,omitempty"`
+	ChangeNote          string         `store:"changeNote,omitempty"`
+	RestoredFromVersion int            `store:"restoredFromVersion,omitempty"`
+	CreatedAt           int64          `store:"createdAt"`
 }
 
 func toAPIDraftVersion(d draftVersionDoc) api.DraftVersion {
@@ -109,21 +109,21 @@ func toAPIDraftVersion(d draftVersionDoc) api.DraftVersion {
 }
 
 type scheduleDoc struct {
-	ScheduleID      string `bson:"scheduleId"`
-	AuthorAccountID string `bson:"authorAccountId"`
-	AuthorUID       int64  `bson:"authorUid"`
-	Kind            string `bson:"kind"`
-	TargetID        string `bson:"targetId,omitempty"`
-	DraftID         string `bson:"draftId,omitempty"`
-	Title           string `bson:"title,omitempty"`
-	ScheduledAt     int64  `bson:"scheduledAt"`
-	Status          string `bson:"status"`
-	PublishedID     string `bson:"publishedId,omitempty"`
-	FailureCode     string `bson:"failureCode,omitempty"`
-	Payload         []byte `bson:"payload,omitempty"`
-	CreatedAt       int64  `bson:"createdAt"`
-	UpdatedAt       int64  `bson:"updatedAt"`
-	PublishedAt     int64  `bson:"publishedAt,omitempty"`
+	ScheduleID      string `store:"scheduleId"`
+	AuthorAccountID string `store:"authorAccountId"`
+	AuthorUID       int64  `store:"authorUid"`
+	Kind            string `store:"kind"`
+	TargetID        string `store:"targetId,omitempty"`
+	DraftID         string `store:"draftId,omitempty"`
+	Title           string `store:"title,omitempty"`
+	ScheduledAt     int64  `store:"scheduledAt"`
+	Status          string `store:"status"`
+	PublishedID     string `store:"publishedId,omitempty"`
+	FailureCode     string `store:"failureCode,omitempty"`
+	Payload         []byte `store:"payload,omitempty"`
+	CreatedAt       int64  `store:"createdAt"`
+	UpdatedAt       int64  `store:"updatedAt"`
+	PublishedAt     int64  `store:"publishedAt,omitempty"`
 }
 
 func toAPISchedule(d scheduleDoc) api.Schedule {
@@ -147,26 +147,26 @@ func toAPISchedule(d scheduleDoc) api.Schedule {
 }
 
 type partSourceDoc struct {
-	PartID   int     `bson:"partId"`
-	Title    string  `bson:"title,omitempty"`
-	Link     string  `bson:"link"`
-	Duration float64 `bson:"duration,omitempty"`
+	PartID   int     `store:"partId"`
+	Title    string  `store:"title,omitempty"`
+	Link     string  `store:"link"`
+	Duration float64 `store:"duration,omitempty"`
 }
 
 type sourceReplacementDoc struct {
-	ReplacementID   string          `bson:"replacementId"`
-	VideoUUID       string          `bson:"videoUuid"`
-	VideoID         int64           `bson:"videoId,omitempty"`
-	ShortCode       string          `bson:"shortCode,omitempty"`
-	AuthorAccountID string          `bson:"authorAccountId"`
-	AuthorUID       int64           `bson:"authorUid"`
-	Parts           []partSourceDoc `bson:"parts"`
-	ChangeSummary   string          `bson:"changeSummary,omitempty"`
-	Status          string          `bson:"status"`
-	ReviewNote      string          `bson:"reviewNote,omitempty"`
-	ReviewerID      string          `bson:"reviewerId,omitempty"`
-	CreatedAt       int64           `bson:"createdAt"`
-	ReviewedAt      int64           `bson:"reviewedAt,omitempty"`
+	ReplacementID   string          `store:"replacementId"`
+	VideoUUID       string          `store:"videoUuid"`
+	VideoID         int64           `store:"videoId,omitempty"`
+	ShortCode       string          `store:"shortCode,omitempty"`
+	AuthorAccountID string          `store:"authorAccountId"`
+	AuthorUID       int64           `store:"authorUid"`
+	Parts           []partSourceDoc `store:"parts"`
+	ChangeSummary   string          `store:"changeSummary,omitempty"`
+	Status          string          `store:"status"`
+	ReviewNote      string          `store:"reviewNote,omitempty"`
+	ReviewerID      string          `store:"reviewerId,omitempty"`
+	CreatedAt       int64           `store:"createdAt"`
+	ReviewedAt      int64           `store:"reviewedAt,omitempty"`
 }
 
 func toAPISourceReplacement(d sourceReplacementDoc) api.SourceReplacement {
@@ -197,27 +197,27 @@ func toAPISourceReplacement(d sourceReplacementDoc) api.SourceReplacement {
 }
 
 type coverExperimentDoc struct {
-	ExperimentID     string  `bson:"experimentId"`
-	AuthorAccountID  string  `bson:"authorAccountId"`
-	AuthorUID        int64   `bson:"authorUid"`
-	WorkKind         string  `bson:"workKind"`
-	WorkRef          string  `bson:"workRef"`
-	VariantACoverKey string  `bson:"variantACoverKey"`
-	VariantBCoverKey string  `bson:"variantBCoverKey"`
-	TargetSampleSize int64   `bson:"targetSampleSize"`
-	Status           string  `bson:"status"`
-	ExposuresA       int64   `bson:"exposuresA"`
-	ClicksA          int64   `bson:"clicksA"`
-	ExposuresB       int64   `bson:"exposuresB"`
-	ClicksB          int64   `bson:"clicksB"`
-	WinnerVariant    string  `bson:"winnerVariant,omitempty"`
-	CTRA             float64 `bson:"ctrA,omitempty"`
-	CTRB             float64 `bson:"ctrB,omitempty"`
-	ZScore           float64 `bson:"zScore,omitempty"`
-	Confidence       float64 `bson:"confidence,omitempty"`
-	CreatedAt        int64   `bson:"createdAt"`
-	UpdatedAt        int64   `bson:"updatedAt"`
-	ConcludedAt      int64   `bson:"concludedAt,omitempty"`
+	ExperimentID     string  `store:"experimentId"`
+	AuthorAccountID  string  `store:"authorAccountId"`
+	AuthorUID        int64   `store:"authorUid"`
+	WorkKind         string  `store:"workKind"`
+	WorkRef          string  `store:"workRef"`
+	VariantACoverKey string  `store:"variantACoverKey"`
+	VariantBCoverKey string  `store:"variantBCoverKey"`
+	TargetSampleSize int64   `store:"targetSampleSize"`
+	Status           string  `store:"status"`
+	ExposuresA       int64   `store:"exposuresA"`
+	ClicksA          int64   `store:"clicksA"`
+	ExposuresB       int64   `store:"exposuresB"`
+	ClicksB          int64   `store:"clicksB"`
+	WinnerVariant    string  `store:"winnerVariant,omitempty"`
+	CTRA             float64 `store:"ctrA,omitempty"`
+	CTRB             float64 `store:"ctrB,omitempty"`
+	ZScore           float64 `store:"zScore,omitempty"`
+	Confidence       float64 `store:"confidence,omitempty"`
+	CreatedAt        int64   `store:"createdAt"`
+	UpdatedAt        int64   `store:"updatedAt"`
+	ConcludedAt      int64   `store:"concludedAt,omitempty"`
 }
 
 func toAPICoverExperiment(d coverExperimentDoc) api.CoverExperiment {
@@ -247,14 +247,14 @@ func toAPICoverExperiment(d coverExperimentDoc) api.CoverExperiment {
 }
 
 type watermarkTemplateDoc struct {
-	AuthorAccountID string  `bson:"authorAccountId"`
-	Enabled         bool    `bson:"enabled"`
-	Position        string  `bson:"position"`
-	Text            string  `bson:"text,omitempty"`
-	ImageAssetKey   string  `bson:"imageAssetKey,omitempty"`
-	Opacity         float64 `bson:"opacity"`
-	Scale           float64 `bson:"scale"`
-	UpdatedAt       int64   `bson:"updatedAt"`
+	AuthorAccountID string  `store:"authorAccountId"`
+	Enabled         bool    `store:"enabled"`
+	Position        string  `store:"position"`
+	Text            string  `store:"text,omitempty"`
+	ImageAssetKey   string  `store:"imageAssetKey,omitempty"`
+	Opacity         float64 `store:"opacity"`
+	Scale           float64 `store:"scale"`
+	UpdatedAt       int64   `store:"updatedAt"`
 }
 
 func toAPIWatermarkTemplate(d watermarkTemplateDoc) api.WatermarkTemplate {
@@ -271,28 +271,28 @@ func toAPIWatermarkTemplate(d watermarkTemplateDoc) api.WatermarkTemplate {
 }
 
 type blockedWordsDoc struct {
-	AuthorAccountID string   `bson:"authorAccountId"`
-	Words           []string `bson:"words"`
-	UpdatedAt       int64    `bson:"updatedAt"`
+	AuthorAccountID string   `store:"authorAccountId"`
+	Words           []string `store:"words"`
+	UpdatedAt       int64    `store:"updatedAt"`
 }
 
 type interactionItemDoc struct {
-	ItemID          string `bson:"itemId"`
-	AuthorAccountID string `bson:"authorAccountId"`
-	Kind            string `bson:"kind"`
-	WorkKind        string `bson:"workKind"`
-	WorkRef         string `bson:"workRef"`
-	WorkTitle       string `bson:"workTitle,omitempty"`
-	SenderAccountID string `bson:"senderAccountId,omitempty"`
-	SenderUID       int64  `bson:"senderUid,omitempty"`
-	SenderName      string `bson:"senderName,omitempty"`
-	Body            string `bson:"body"`
-	Unread          bool   `bson:"unread"`
-	Pinned          bool   `bson:"pinned"`
-	Approved        bool   `bson:"approved"`
-	Deleted         bool   `bson:"deleted"`
-	CreatedAt       int64  `bson:"createdAt"`
-	UpdatedAt       int64  `bson:"updatedAt"`
+	ItemID          string `store:"itemId"`
+	AuthorAccountID string `store:"authorAccountId"`
+	Kind            string `store:"kind"`
+	WorkKind        string `store:"workKind"`
+	WorkRef         string `store:"workRef"`
+	WorkTitle       string `store:"workTitle,omitempty"`
+	SenderAccountID string `store:"senderAccountId,omitempty"`
+	SenderUID       int64  `store:"senderUid,omitempty"`
+	SenderName      string `store:"senderName,omitempty"`
+	Body            string `store:"body"`
+	Unread          bool   `store:"unread"`
+	Pinned          bool   `store:"pinned"`
+	Approved        bool   `store:"approved"`
+	Deleted         bool   `store:"deleted"`
+	CreatedAt       int64  `store:"createdAt"`
+	UpdatedAt       int64  `store:"updatedAt"`
 }
 
 func toAPIInteractionItem(d interactionItemDoc) api.InteractionItem {
@@ -317,19 +317,19 @@ func toAPIInteractionItem(d interactionItemDoc) api.InteractionItem {
 }
 
 type dailyMetricDoc struct {
-	Date            string `bson:"date"`
-	AuthorAccountID string `bson:"authorAccountId"`
-	NewFollowers    int64  `bson:"newFollowers"`
-	Unfollowers     int64  `bson:"unfollowers"`
-	Impressions     int64  `bson:"impressions"`
-	Views           int64  `bson:"views"`
-	Reads           int64  `bson:"reads"`
-	Likes           int64  `bson:"likes"`
-	Coins           int64  `bson:"coins"`
-	Favorites       int64  `bson:"favorites"`
-	Reposts         int64  `bson:"reposts"`
-	Comments        int64  `bson:"comments"`
-	UpdatedAt       int64  `bson:"updatedAt"`
+	Date            string `store:"date"`
+	AuthorAccountID string `store:"authorAccountId"`
+	NewFollowers    int64  `store:"newFollowers"`
+	Unfollowers     int64  `store:"unfollowers"`
+	Impressions     int64  `store:"impressions"`
+	Views           int64  `store:"views"`
+	Reads           int64  `store:"reads"`
+	Likes           int64  `store:"likes"`
+	Coins           int64  `store:"coins"`
+	Favorites       int64  `store:"favorites"`
+	Reposts         int64  `store:"reposts"`
+	Comments        int64  `store:"comments"`
+	UpdatedAt       int64  `store:"updatedAt"`
 }
 
 func toAPIDailyMetric(d dailyMetricDoc) api.DailyMetric {
@@ -351,58 +351,58 @@ func toAPIDailyMetric(d dailyMetricDoc) api.DailyMetric {
 }
 
 type trafficSourcesDoc struct {
-	Feed     int64 `bson:"feed"`
-	Search   int64 `bson:"search"`
-	Ranking  int64 `bson:"ranking"`
-	Related  int64 `bson:"related"`
-	External int64 `bson:"external"`
-	Direct   int64 `bson:"direct"`
+	Feed     int64 `store:"feed"`
+	Search   int64 `store:"search"`
+	Ranking  int64 `store:"ranking"`
+	Related  int64 `store:"related"`
+	External int64 `store:"external"`
+	Direct   int64 `store:"direct"`
 }
 
 type workFunnelDoc struct {
-	AuthorAccountID string            `bson:"authorAccountId"`
-	WorkKind        string            `bson:"workKind"`
-	WorkRef         string            `bson:"workRef"`
-	Impressions     int64             `bson:"impressions"`
-	Clicks          int64             `bson:"clicks"`
-	Buckets         map[string]int64  `bson:"buckets,omitempty"`
-	Sources         trafficSourcesDoc `bson:"sources"`
-	UpdatedAt       int64             `bson:"updatedAt"`
+	AuthorAccountID string            `store:"authorAccountId"`
+	WorkKind        string            `store:"workKind"`
+	WorkRef         string            `store:"workRef"`
+	Impressions     int64             `store:"impressions"`
+	Clicks          int64             `store:"clicks"`
+	Buckets         map[string]int64  `store:"buckets,omitempty"`
+	Sources         trafficSourcesDoc `store:"sources"`
+	UpdatedAt       int64             `store:"updatedAt"`
 }
 
 type deviceDistDoc struct {
-	Web     int64 `bson:"web"`
-	IOS     int64 `bson:"ios"`
-	Android int64 `bson:"android"`
-	TV      int64 `bson:"tv"`
-	Other   int64 `bson:"other"`
+	Web     int64 `store:"web"`
+	IOS     int64 `store:"ios"`
+	Android int64 `store:"android"`
+	TV      int64 `store:"tv"`
+	Other   int64 `store:"other"`
 }
 
 type audienceProfileDoc struct {
-	Date             string           `bson:"date"`
-	AuthorAccountID  string           `bson:"authorAccountId"`
-	ActiveHours      map[string]int64 `bson:"activeHours,omitempty"`
-	Devices          deviceDistDoc    `bson:"devices"`
-	NewViewers       int64            `bson:"newViewers"`
-	ReturningViewers int64            `bson:"returningViewers"`
-	InterestTags     map[string]int64 `bson:"interestTags,omitempty"`
-	UpdatedAt        int64            `bson:"updatedAt"`
+	Date             string           `store:"date"`
+	AuthorAccountID  string           `store:"authorAccountId"`
+	ActiveHours      map[string]int64 `store:"activeHours,omitempty"`
+	Devices          deviceDistDoc    `store:"devices"`
+	NewViewers       int64            `store:"newViewers"`
+	ReturningViewers int64            `store:"returningViewers"`
+	InterestTags     map[string]int64 `store:"interestTags,omitempty"`
+	UpdatedAt        int64            `store:"updatedAt"`
 }
 
 type reportExportDoc struct {
-	ExportID        string `bson:"exportId"`
-	AuthorAccountID string `bson:"authorAccountId"`
-	Format          string `bson:"format"`
-	Range           string `bson:"range"`
-	Status          string `bson:"status"`
-	ObjectKey       string `bson:"objectKey,omitempty"`
-	ContentType     string `bson:"contentType,omitempty"`
-	SizeBytes       int64  `bson:"sizeBytes,omitempty"`
-	JobID           string `bson:"jobId,omitempty"`
-	FailureCode     string `bson:"failureCode,omitempty"`
-	CreatedAt       int64  `bson:"createdAt"`
-	UpdatedAt       int64  `bson:"updatedAt"`
-	CompletedAt     int64  `bson:"completedAt,omitempty"`
+	ExportID        string `store:"exportId"`
+	AuthorAccountID string `store:"authorAccountId"`
+	Format          string `store:"format"`
+	Range           string `store:"range"`
+	Status          string `store:"status"`
+	ObjectKey       string `store:"objectKey,omitempty"`
+	ContentType     string `store:"contentType,omitempty"`
+	SizeBytes       int64  `store:"sizeBytes,omitempty"`
+	JobID           string `store:"jobId,omitempty"`
+	FailureCode     string `store:"failureCode,omitempty"`
+	CreatedAt       int64  `store:"createdAt"`
+	UpdatedAt       int64  `store:"updatedAt"`
+	CompletedAt     int64  `store:"completedAt,omitempty"`
 }
 
 func toAPIReportExport(d reportExportDoc) api.ReportExport {
@@ -424,14 +424,14 @@ func toAPIReportExport(d reportExportDoc) api.ReportExport {
 }
 
 type copyrightDeclDoc struct {
-	AuthorAccountID string `bson:"authorAccountId"`
-	WorkKind        string `bson:"workKind"`
-	WorkRef         string `bson:"workRef"`
-	Declaration     string `bson:"declaration"`
-	CCLicense       string `bson:"ccLicense"`
-	SourceAuthor    string `bson:"sourceAuthor,omitempty"`
-	SourceURL       string `bson:"sourceUrl,omitempty"`
-	UpdatedAt       int64  `bson:"updatedAt"`
+	AuthorAccountID string `store:"authorAccountId"`
+	WorkKind        string `store:"workKind"`
+	WorkRef         string `store:"workRef"`
+	Declaration     string `store:"declaration"`
+	CCLicense       string `store:"ccLicense"`
+	SourceAuthor    string `store:"sourceAuthor,omitempty"`
+	SourceURL       string `store:"sourceUrl,omitempty"`
+	UpdatedAt       int64  `store:"updatedAt"`
 }
 
 func toAPICopyrightDecl(d copyrightDeclDoc) api.CopyrightDeclaration {
@@ -448,14 +448,14 @@ func toAPICopyrightDecl(d copyrightDeclDoc) api.CopyrightDeclaration {
 }
 
 type fingerprintDoc struct {
-	FingerprintID   string    `bson:"fingerprintId"`
-	AuthorAccountID string    `bson:"authorAccountId"`
-	WorkKind        string    `bson:"workKind"`
-	WorkRef         string    `bson:"workRef"`
-	KeyframeHashes  []string  `bson:"keyframeHashes,omitempty"`
-	AudioSignature  []float64 `bson:"audioSignature,omitempty"`
-	CreatedAt       int64     `bson:"createdAt"`
-	UpdatedAt       int64     `bson:"updatedAt"`
+	FingerprintID   string    `store:"fingerprintId"`
+	AuthorAccountID string    `store:"authorAccountId"`
+	WorkKind        string    `store:"workKind"`
+	WorkRef         string    `store:"workRef"`
+	KeyframeHashes  []string  `store:"keyframeHashes,omitempty"`
+	AudioSignature  []float64 `store:"audioSignature,omitempty"`
+	CreatedAt       int64     `store:"createdAt"`
+	UpdatedAt       int64     `store:"updatedAt"`
 }
 
 func toAPIFingerprint(d fingerprintDoc) api.FingerprintRecord {
@@ -472,17 +472,17 @@ func toAPIFingerprint(d fingerprintDoc) api.FingerprintRecord {
 }
 
 type collisionAlertDoc struct {
-	AlertID                string  `bson:"alertId"`
-	OwnerAccountID         string  `bson:"ownerAccountId"`
-	SourceWorkKind         string  `bson:"sourceWorkKind"`
-	SourceWorkRef          string  `bson:"sourceWorkRef"`
-	MatchedWorkKind        string  `bson:"matchedWorkKind"`
-	MatchedWorkRef         string  `bson:"matchedWorkRef"`
-	MatchedAuthorAccountID string  `bson:"matchedAuthorAccountId"`
-	MinHammingDistance     int     `bson:"minHammingDistance"`
-	AudioSimilarity        float64 `bson:"audioSimilarity"`
-	Status                 string  `bson:"status"`
-	CreatedAt              int64   `bson:"createdAt"`
+	AlertID                string  `store:"alertId"`
+	OwnerAccountID         string  `store:"ownerAccountId"`
+	SourceWorkKind         string  `store:"sourceWorkKind"`
+	SourceWorkRef          string  `store:"sourceWorkRef"`
+	MatchedWorkKind        string  `store:"matchedWorkKind"`
+	MatchedWorkRef         string  `store:"matchedWorkRef"`
+	MatchedAuthorAccountID string  `store:"matchedAuthorAccountId"`
+	MinHammingDistance     int     `store:"minHammingDistance"`
+	AudioSimilarity        float64 `store:"audioSimilarity"`
+	Status                 string  `store:"status"`
+	CreatedAt              int64   `store:"createdAt"`
 }
 
 func toAPICollisionAlert(d collisionAlertDoc) api.CollisionAlert {
@@ -502,22 +502,22 @@ func toAPICollisionAlert(d collisionAlertDoc) api.CollisionAlert {
 }
 
 type dmcaClaimDoc struct {
-	ClaimID               string   `bson:"claimId"`
-	ClaimantAccountID     string   `bson:"claimantAccountId"`
-	ClaimantUID           int64    `bson:"claimantUid"`
-	ClaimantName          string   `bson:"claimantName"`
-	ClaimantContact       string   `bson:"claimantContact"`
-	TargetWorkKind        string   `bson:"targetWorkKind"`
-	TargetWorkRef         string   `bson:"targetWorkRef"`
-	TargetAuthorAccountID string   `bson:"targetAuthorAccountId,omitempty"`
-	ClaimBasis            string   `bson:"claimBasis"`
-	EvidenceSnapshot      string   `bson:"evidenceSnapshot"`
-	AttachmentKeys        []string `bson:"attachmentKeys,omitempty"`
-	Status                string   `bson:"status"`
-	ResolutionNote        string   `bson:"resolutionNote,omitempty"`
-	ResolverID            string   `bson:"resolverId,omitempty"`
-	CreatedAt             int64    `bson:"createdAt"`
-	ResolvedAt            int64    `bson:"resolvedAt,omitempty"`
+	ClaimID               string   `store:"claimId"`
+	ClaimantAccountID     string   `store:"claimantAccountId"`
+	ClaimantUID           int64    `store:"claimantUid"`
+	ClaimantName          string   `store:"claimantName"`
+	ClaimantContact       string   `store:"claimantContact"`
+	TargetWorkKind        string   `store:"targetWorkKind"`
+	TargetWorkRef         string   `store:"targetWorkRef"`
+	TargetAuthorAccountID string   `store:"targetAuthorAccountId,omitempty"`
+	ClaimBasis            string   `store:"claimBasis"`
+	EvidenceSnapshot      string   `store:"evidenceSnapshot"`
+	AttachmentKeys        []string `store:"attachmentKeys,omitempty"`
+	Status                string   `store:"status"`
+	ResolutionNote        string   `store:"resolutionNote,omitempty"`
+	ResolverID            string   `store:"resolverId,omitempty"`
+	CreatedAt             int64    `store:"createdAt"`
+	ResolvedAt            int64    `store:"resolvedAt,omitempty"`
 }
 
 func toAPIDMCAClaim(d dmcaClaimDoc) api.DMCAClaim {

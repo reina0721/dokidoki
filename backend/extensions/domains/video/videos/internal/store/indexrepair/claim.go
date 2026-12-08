@@ -4,66 +4,126 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/indexstate"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 type Claim = indexstate.Claim
 
 func (l *Ledger) Claim(ctx context.Context) (Claim, bool, error) {
-	db, err := l.database()
+	st, err := l.requireStore()
 	if err != nil {
 		return Claim{}, false, err
 	}
-	due := bson.M{"_id": bson.M{"$gt": int64(0), "$lte": maxID}, "state": bson.M{"$in": bson.A{"waiting", "running"}}, "dueAt": bson.M{"$type": "date"}, "$expr": bson.M{"$lte": bson.A{"$dueAt", "$$NOW"}}}
-	exhausted := bson.M{"$gte": bson.A{"$attempts", l.cfg.MaxAttempts}}
-	choose := func(over, otherwise any) bson.M { return bson.M{"$cond": bson.A{exhausted, over, otherwise}} }
-	pipeline := bson.A{bson.M{"$set": bson.M{
-		"dirty": true,
-		"state": choose("manual", "running"), "token": choose(bson.NilObjectID, bson.NewObjectID()),
-		"attempts": choose("$attempts", bson.M{"$add": bson.A{"$attempts", 1}}),
-		"dueAt":    choose(nil, after(l.cfg.Lease)), "reason": choose("expired", ""),
-	}}}
-	var r record
-	err = db.Collection(WorkCollection).FindOneAndUpdate(independent(ctx), due, pipeline, options.FindOneAndUpdate().SetSort(bson.D{{Key: "dueAt", Value: 1}, {Key: "_id", Value: 1}}).SetReturnDocument(options.After)).Decode(&r)
-	if errors.Is(err, mongo.ErrNoDocuments) {
-		return Claim{}, false, nil
+	opCtx := l.independent(ctx)
+	coll := st.Collection(WorkCollection)
+
+	for attempt := 0; attempt < maxCASRetries; attempt++ {
+		now := time.Now().UTC()
+		due := datastore.And(
+			datastore.Gt("_id", int64(0)),
+			datastore.Lte("_id", maxID),
+			datastore.In("state", []string{"waiting", "running"}),
+			datastore.Exists("dueAt", true),
+			datastore.Ne("dueAt", nil),
+			datastore.Lte("dueAt", now),
+		)
+		var cand record
+		err := coll.FindOne(opCtx, due, datastore.FindOneOptions{
+			Sort: []datastore.SortField{datastore.Asc("dueAt"), datastore.Asc("_id")},
+		}, &cand)
+		if errors.Is(err, datastore.ErrNotFound) {
+			return Claim{}, false, nil
+		}
+		if err != nil {
+			return Claim{}, false, err
+		}
+
+		casFilter := datastore.And(
+			datastore.Eq("_id", cand.ID),
+			datastore.Eq("generation", cand.Generation),
+			datastore.Eq("state", cand.State),
+			eqOrZeroInt("attempts", cand.Attempts),
+			eqOrEmptyStr("token", cand.Token),
+			datastore.Lte("dueAt", now),
+		)
+
+		var mut datastore.Mutation
+		if cand.Attempts >= l.cfg.MaxAttempts {
+			mut = datastore.NewMutation().
+				Set("dirty", true).
+				Set("state", "manual").
+				Set("token", "").
+				Set("dueAt", nil).
+				Set("reason", "expired")
+		} else {
+			mut = datastore.NewMutation().
+				Set("dirty", true).
+				Set("state", "running").
+				Set("token", datastore.NewID()).
+				Set("attempts", cand.Attempts+1).
+				Set("dueAt", now.Add(l.cfg.Lease)).
+				Set("reason", "")
+		}
+
+		var r record
+		err = coll.FindOneAndUpdate(opCtx, casFilter, mut, datastore.FindOneAndUpdateOptions{ReturnAfter: true}, &r)
+		if errors.Is(err, datastore.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return Claim{}, false, err
+		}
+		if r.State == "manual" {
+			return Claim{}, false, nil
+		}
+		return Claim{ID: r.ID, Generation: r.Generation, Token: r.Token, Attempts: r.Attempts}, true, nil
 	}
-	if err != nil {
-		return Claim{}, false, err
-	}
-	if r.State == "manual" {
-		return Claim{}, false, nil
-	}
-	return Claim{ID: r.ID, Generation: r.Generation, Token: r.Token.Hex(), Attempts: r.Attempts}, true, nil
+	return Claim{}, false, nil
 }
 
-func owned(c Claim) bson.M {
-	token, err := bson.ObjectIDFromHex(c.Token)
-	if err != nil {
-		return bson.M{"$expr": false}
+func owned(c Claim, now time.Time) datastore.Filter {
+	if strings.TrimSpace(c.Token) == "" {
+		return datastore.Eq("_id", int64(-1))
 	}
-	return bson.M{"_id": c.ID, "generation": c.Generation, "state": "running", "token": token, "attempts": c.Attempts, "$expr": bson.M{"$gt": bson.A{"$dueAt", "$$NOW"}}}
+	return datastore.And(
+		datastore.Eq("_id", c.ID),
+		datastore.Eq("generation", c.Generation),
+		datastore.Eq("state", "running"),
+		datastore.Eq("token", c.Token),
+		datastore.Eq("attempts", c.Attempts),
+		datastore.Exists("dueAt", true),
+		datastore.Ne("dueAt", nil),
+		datastore.Gt("dueAt", now),
+	)
 }
 
 func (l *Ledger) Owns(ctx context.Context, c Claim) (bool, error) {
-	db, err := l.database()
+	st, err := l.requireStore()
 	if err != nil {
 		return false, err
 	}
-	err = db.Collection(WorkCollection).FindOne(independent(ctx), owned(c), options.FindOne().SetProjection(bson.M{"_id": 1})).Err()
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	var row struct {
+		ID int64 `store:"_id"`
+	}
+	err = st.Collection(WorkCollection).FindOne(
+		l.independent(ctx),
+		owned(c, time.Now().UTC()),
+		datastore.FindOneOptions{Projection: []string{"_id"}},
+		&row,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return false, nil
 	}
 	return err == nil, err
 }
+
 func (l *Ledger) Finish(ctx context.Context, c Claim) (bool, error) {
-	return l.transition(ctx, owned(c), clean())
+	now := time.Now().UTC()
+	return l.transition(ctx, owned(c, now), cleanMutation(now))
 }
 
 func failureClasses() []string {
@@ -76,6 +136,7 @@ func reasonClass(s string) string {
 	}
 	return "unknown"
 }
+
 func (l *Ledger) delay(attempts int) time.Duration {
 	d := min(l.cfg.Backoff, l.cfg.MaxBackoff)
 	for i := 1; i < attempts && d < l.cfg.MaxBackoff; i++ {
@@ -86,32 +147,40 @@ func (l *Ledger) delay(attempts int) time.Duration {
 	}
 	return d
 }
+
 func (l *Ledger) Fail(ctx context.Context, c Claim, reason string) (bool, error) {
-	next := bson.M{"state": "waiting", "dueAt": after(l.delay(c.Attempts)), "waitingSince": "$$NOW", "reason": reasonClass(reason), "token": bson.NilObjectID}
+	now := time.Now().UTC()
+	mut := datastore.NewMutation().
+		Set("waitingSince", now).
+		Set("reason", reasonClass(reason)).
+		Set("token", "")
 	if c.Attempts >= l.cfg.MaxAttempts {
-		next["state"] = "manual"
-		next["dueAt"] = nil
+		mut = mut.Set("state", "manual").Set("dueAt", nil)
+	} else {
+		mut = mut.Set("state", "waiting").Set("dueAt", now.Add(l.delay(c.Attempts)))
 	}
-	return l.transition(ctx, owned(c), next)
+	return l.transition(ctx, owned(c, now), mut)
 }
 
 type Stats = indexstate.Stats
 
 func (l *Ledger) Stats(ctx context.Context) (Stats, error) {
-	db, err := l.database()
-	if err != nil {
-		return Stats{}, err
-	}
-	cur, err := db.Collection(WorkCollection).Aggregate(independent(ctx), bson.A{bson.M{"$group": bson.M{"_id": "$state", "count": bson.M{"$sum": 1}, "oldest": bson.M{"$min": "$waitingSince"}}}})
+	st, err := l.requireStore()
 	if err != nil {
 		return Stats{}, err
 	}
 	var rows []struct {
-		State  string `bson:"_id"`
-		Count  int64
-		Oldest time.Time
+		State  string    `store:"_id"`
+		Count  int64     `store:"count"`
+		Oldest time.Time `store:"oldest"`
 	}
-	if err := cur.All(ctx, &rows); err != nil {
+	if err := st.Collection(WorkCollection).AggregateGroup(l.independent(ctx), datastore.GroupQuery{
+		GroupBy: []string{"state"},
+		Metrics: []datastore.GroupMetric{
+			{As: "count", Func: datastore.AggCount},
+			{As: "oldest", Func: datastore.AggMin, Field: "waitingSince"},
+		},
+	}, &rows); err != nil {
 		return Stats{}, err
 	}
 	var stats Stats

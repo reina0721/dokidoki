@@ -9,14 +9,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/indexworker"
 	persistence "github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/store/indexrepair"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
 type index struct {
@@ -61,15 +59,19 @@ func waitStats(t *testing.T, ctx context.Context, l *indexrepair.Ledger, want fu
 }
 
 func TestRealHostRetriesToManualAndReplayClearsBacklog(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 12*time.Second)
-	a := mongoadapters.ForDatabase(db)
-	l := indexrepair.New(a.Connection(), indexrepair.Settings{Lease: 2 * time.Second, Backoff: 10 * time.Millisecond, MaxBackoff: 20 * time.Millisecond, MaxAttempts: 2})
-	if _, err := db.Collection("videos").InsertMany(ctx, []any{bson.M{"videoId": 1, "pendingReview": false}, bson.M{"videoId": 2, "pendingReview": true}}); err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	ds := datastoretest.NewStore(t, "domains.videos")
+	l := indexrepair.New(ds, indexrepair.Settings{Lease: 2 * time.Second, Backoff: 10 * time.Millisecond, MaxBackoff: 20 * time.Millisecond, MaxAttempts: 2})
+	if err := ds.Collection("videos").InsertMany(ctx, []any{
+		datastore.Document{"videoId": int64(1), "pendingReview": false},
+		datastore.Document{"videoId": int64(2), "pendingReview": true},
+	}, true); err != nil {
 		t.Fatal(err)
 	}
 	remote := &index{fail: true, published: map[int64]bool{2: true, 3: true}}
-	svc := &persistence.VideoStore{DB: a.Connection(), Tx: a, Index: remote}
-	u, err := indexworker.Unit(indexworker.Settings{Poll: 10 * time.Millisecond, AttemptTimeout: time.Second, InventoryInterval: time.Hour}, l, svc, indexrepair.Inventory{DB: a.Connection(), Work: l}, nil)
+	svc := &persistence.VideoStore{Store: ds, Index: remote}
+	u, err := indexworker.Unit(indexworker.Settings{Poll: 10 * time.Millisecond, AttemptTimeout: time.Second, InventoryInterval: time.Hour}, l, svc, indexrepair.Inventory{Store: ds, Work: l}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +93,7 @@ func TestRealHostRetriesToManualAndReplayClearsBacklog(t *testing.T) {
 		}
 	}()
 	waitStats(t, ctx, l, func(s indexrepair.Stats) bool { return s.Manual == 3 && s.Running+s.Waiting == 0 })
-	n, err := db.Collection(indexrepair.WorkCollection).CountDocuments(ctx, bson.M{"reason": "upstream", "attempts": 2})
+	n, err := ds.Collection(indexrepair.WorkCollection).Count(ctx, datastore.And(datastore.Eq("reason", "upstream"), datastore.Eq("attempts", 2)))
 	if err != nil || n != 3 {
 		t.Fatal(n, err)
 	}
@@ -102,7 +104,7 @@ func TestRealHostRetriesToManualAndReplayClearsBacklog(t *testing.T) {
 	runOps := func(s indexworker.OpsSettings) report {
 		t.Helper()
 		out.Reset()
-		ops, err := indexworker.Ops(s, l, indexrepair.Inventory{DB: a.Connection(), Work: l}, &out)
+		ops, err := indexworker.Ops(s, l, indexrepair.Inventory{Store: ds, Work: l}, &out)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -137,15 +139,16 @@ func TestRealHostRetriesToManualAndReplayClearsBacklog(t *testing.T) {
 }
 
 func TestPeriodicInventoryRepairsUnregisteredAndLateEffects(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 10*time.Second)
-	a := mongoadapters.ForDatabase(db)
-	l := indexrepair.New(a.Connection(), indexrepair.Settings{Lease: 2 * time.Second})
-	if _, err := db.Collection("removed-videos").InsertOne(ctx, bson.M{"videoId": 71}); err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	ds := datastoretest.NewStore(t, "domains.videos")
+	l := indexrepair.New(ds, indexrepair.Settings{Lease: 2 * time.Second})
+	if err := ds.Collection("removed-videos").InsertOne(ctx, datastore.Document{"videoId": int64(71)}); err != nil {
 		t.Fatal(err)
 	}
 	remote := &index{published: map[int64]bool{71: true}}
-	svc := &persistence.VideoStore{DB: a.Connection(), Tx: a, Index: remote}
-	u, err := indexworker.Unit(indexworker.Settings{Poll: time.Millisecond * 5, AttemptTimeout: time.Second, InventoryInterval: time.Millisecond * 25}, l, svc, indexrepair.Inventory{DB: a.Connection(), Work: l}, nil)
+	svc := &persistence.VideoStore{Store: ds, Index: remote}
+	u, err := indexworker.Unit(indexworker.Settings{Poll: time.Millisecond * 5, AttemptTimeout: time.Second, InventoryInterval: time.Millisecond * 25}, l, svc, indexrepair.Inventory{Store: ds, Work: l}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +182,7 @@ func TestPeriodicInventoryRepairsUnregisteredAndLateEffects(t *testing.T) {
 	}
 	waitMissing()
 	waitStats(t, ctx, l, func(s indexrepair.Stats) bool { return s.Clean == 1 })
-	if _, err := db.Collection("removed-videos").DeleteOne(ctx, bson.M{"videoId": 71}); err != nil {
+	if _, err := ds.Collection("removed-videos").DeleteOne(ctx, datastore.Eq("videoId", int64(71))); err != nil {
 		t.Fatal(err)
 	}
 	remote.mu.Lock()
@@ -195,9 +198,10 @@ func (f controlledRestore) RestoreIndex(ctx context.Context, id int64, fn func(c
 }
 
 func TestStaleExternalCompletionRechecksNewGeneration(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 8*time.Second)
-	a := mongoadapters.ForDatabase(db)
-	l := indexrepair.New(a.Connection(), indexrepair.Settings{Hold: time.Millisecond, Lease: time.Second})
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	ds := datastoretest.NewStore(t, "domains.videos")
+	l := indexrepair.New(ds, indexrepair.Settings{Hold: time.Millisecond, Lease: time.Second})
 	if err := l.Prepare(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +214,7 @@ func TestStaleExternalCompletionRechecksNewGeneration(t *testing.T) {
 	}
 	var next int64
 	r := controlledRestore(func(call context.Context, id int64, fence func(context.Context) error) error {
-		if err := a.Within(call, fence); err != nil {
+		if err := ds.WithinTx(call, fence); err != nil {
 			return err
 		}
 		// Simulate an old completion arriving after a newer synchronous writer
@@ -230,11 +234,17 @@ func TestStaleExternalCompletionRechecksNewGeneration(t *testing.T) {
 	if err := indexworker.RunClaim(ctx, 500*time.Millisecond, l, r, c); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Collection(indexrepair.WorkCollection).FindOne(ctx, bson.M{"_id": 11, "state": "waiting", "generation": next + 1}).Err(); err != nil {
+	var doc datastore.Document
+	if err := ds.Collection(indexrepair.WorkCollection).FindOne(
+		ctx,
+		datastore.And(datastore.Eq("_id", int64(11)), datastore.Eq("state", "waiting"), datastore.Eq("generation", next+1)),
+		datastore.FindOneOptions{},
+		&doc,
+	); err != nil {
 		t.Fatal(err)
 	}
 	r = controlledRestore(func(ctx context.Context, _ int64, fence func(context.Context) error) error {
-		err := a.Within(ctx, fence)
+		err := ds.WithinTx(ctx, fence)
 		if !errors.Is(err, indexworker.ErrClaimLost) {
 			t.Fatal(err)
 		}
@@ -243,15 +253,21 @@ func TestStaleExternalCompletionRechecksNewGeneration(t *testing.T) {
 	if err := indexworker.RunClaim(ctx, 500*time.Millisecond, l, r, c); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Collection(indexrepair.WorkCollection).FindOne(ctx, bson.M{"_id": 11, "generation": next + 1}).Err(); err != nil {
+	if err := ds.Collection(indexrepair.WorkCollection).FindOne(
+		ctx,
+		datastore.And(datastore.Eq("_id", int64(11)), datastore.Eq("generation", next+1)),
+		datastore.FindOneOptions{},
+		&doc,
+	); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestQuiesceCancelsInFlightAndLeavesClaimForTakeover(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 10*time.Second)
-	a := mongoadapters.ForDatabase(db)
-	l := indexrepair.New(a.Connection(), indexrepair.Settings{Lease: 150 * time.Millisecond})
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	ds := datastoretest.NewStore(t, "domains.videos")
+	l := indexrepair.New(ds, indexrepair.Settings{Lease: 150 * time.Millisecond})
 	if err := l.Enroll(ctx, 17); err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +278,7 @@ func TestQuiesceCancelsInFlightAndLeavesClaimForTakeover(t *testing.T) {
 		<-release
 		return call.Err()
 	})
-	u, err := indexworker.Unit(indexworker.Settings{Poll: time.Millisecond, AttemptTimeout: 100 * time.Millisecond, InventoryInterval: time.Hour}, l, r, indexrepair.Inventory{DB: a.Connection(), Work: l}, nil)
+	u, err := indexworker.Unit(indexworker.Settings{Poll: time.Millisecond, AttemptTimeout: 100 * time.Millisecond, InventoryInterval: time.Hour}, l, r, indexrepair.Inventory{Store: ds, Work: l}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,9 +294,9 @@ func TestQuiesceCancelsInFlightAndLeavesClaimForTakeover(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	deadline, cancel := context.WithTimeout(ctx, 10*time.Millisecond)
+	deadline, cancelQ := context.WithTimeout(ctx, 10*time.Millisecond)
 	err = u.Quiesce(deadline)
-	cancel()
+	cancelQ()
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal(err)
 	}
@@ -288,7 +304,13 @@ func TestQuiesceCancelsInFlightAndLeavesClaimForTakeover(t *testing.T) {
 	if err := app.Stop(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Collection(indexrepair.WorkCollection).FindOne(ctx, bson.M{"_id": 17, "state": "running", "attempts": 1}).Err(); err != nil {
+	var doc datastore.Document
+	if err := ds.Collection(indexrepair.WorkCollection).FindOne(
+		ctx,
+		datastore.And(datastore.Eq("_id", int64(17)), datastore.Eq("state", "running"), datastore.Eq("attempts", 1)),
+		datastore.FindOneOptions{},
+		&doc,
+	); err != nil {
 		t.Fatal(err)
 	}
 	for {

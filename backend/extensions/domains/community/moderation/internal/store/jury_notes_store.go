@@ -4,39 +4,33 @@ import (
 	"context"
 	"errors"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/moderation/api"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 // --- 6. Discipline Jury ---
 
 func (s *ModerationStore) UpsertJuryMember(ctx context.Context, m api.JuryMember) (api.JuryMember, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.JuryMember{}, err
 	}
 	now := s.nowMillis(m.UpdatedAt)
 	var doc juryMemberDoc
-	err = s.primaryCol(db, colJuryMembers).FindOneAndUpdate(
+	err = ds.Collection(colJuryMembers).FindOneAndUpdate(
 		ctx,
-		bson.M{"accountId": m.AccountID},
-		bson.M{
-			"$set": bson.M{
-				"uid":       m.UID,
-				"status":    m.Status,
-				"updatedAt": now,
-			},
-			"$setOnInsert": bson.M{
-				"accountId":      m.AccountID,
-				"totalVotes":     int64(0),
-				"consensusVotes": int64(0),
-				"joinedAt":       now,
-			},
-		},
-		options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After),
-	).Decode(&doc)
+		datastore.Eq("accountId", m.AccountID),
+		datastore.NewMutation().
+			Set("uid", m.UID).
+			Set("status", m.Status).
+			Set("updatedAt", now).
+			SetOnInsert("accountId", m.AccountID).
+			SetOnInsert("totalVotes", int64(0)).
+			SetOnInsert("consensusVotes", int64(0)).
+			SetOnInsert("joinedAt", now),
+		datastore.FindOneAndUpdateOptions{Upsert: true, ReturnAfter: true},
+		&doc,
+	)
 	if err != nil {
 		return api.JuryMember{}, err
 	}
@@ -44,13 +38,13 @@ func (s *ModerationStore) UpsertJuryMember(ctx context.Context, m api.JuryMember
 }
 
 func (s *ModerationStore) GetJuryMember(ctx context.Context, accountID string) (api.JuryMember, bool, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.JuryMember{}, false, err
 	}
 	var doc juryMemberDoc
-	err = s.readCol(db, colJuryMembers).FindOne(ctx, bson.M{"accountId": accountID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(colJuryMembers).FindOne(ctx, datastore.Eq("accountId", accountID), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.JuryMember{}, false, nil
 	}
 	if err != nil {
@@ -60,7 +54,7 @@ func (s *ModerationStore) GetJuryMember(ctx context.Context, accountID string) (
 }
 
 func (s *ModerationStore) CreateJuryCase(ctx context.Context, jc api.JuryCase) (api.JuryCase, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.JuryCase{}, err
 	}
@@ -88,21 +82,21 @@ func (s *ModerationStore) CreateJuryCase(ctx context.Context, jc api.JuryCase) (
 		CreatedBy:          jc.CreatedBy,
 		CreatedAt:          now,
 	}
-	if _, err := s.primaryCol(db, colJuryCases).InsertOne(ctx, doc); err != nil {
+	if err := ds.Collection(colJuryCases).InsertOne(ctx, doc); err != nil {
 		return api.JuryCase{}, err
 	}
 	return toAPIJuryCase(doc), nil
 }
 
 func (s *ModerationStore) GetJuryCase(ctx context.Context, juryCaseID string) (api.JuryCase, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.JuryCase{}, err
 	}
 	var doc juryCaseDoc
-	err = s.primaryCol(db, colJuryCases).FindOne(ctx, bson.M{"juryCaseId": juryCaseID}).Decode(&doc)
+	err = ds.Collection(colJuryCases).FindOne(ctx, datastore.Eq("juryCaseId", juryCaseID), datastore.FindOneOptions{}, &doc)
 	if err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.JuryCase{}, api.ErrNotFound
 		}
 		return api.JuryCase{}, err
@@ -111,7 +105,7 @@ func (s *ModerationStore) GetJuryCase(ctx context.Context, juryCaseID string) (a
 }
 
 func (s *ModerationStore) ListOpenJuryCasesForJuror(ctx context.Context, jurorAccountID string, limit int) ([]api.JuryCase, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, err
 	}
@@ -119,19 +113,12 @@ func (s *ModerationStore) ListOpenJuryCasesForJuror(ctx context.Context, jurorAc
 		limit = 32
 	}
 	// Exclude cases this juror already voted on.
-	voteCur, err := s.readCol(db, colJuryVotes).Find(
-		ctx,
-		bson.M{"jurorAccountId": jurorAccountID},
-		options.Find().SetProjection(bson.M{"juryCaseId": 1}),
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer closeCursor(ctx, voteCur)
 	var votes []struct {
-		JuryCaseID string `bson:"juryCaseId"`
+		JuryCaseID string `store:"juryCaseId"`
 	}
-	if err := voteCur.All(ctx, &votes); err != nil {
+	if err := ds.Collection(colJuryVotes).Find(ctx, datastore.Eq("jurorAccountId", jurorAccountID), datastore.FindOptions{
+		Projection: []string{"juryCaseId"},
+	}, &votes); err != nil {
 		return nil, err
 	}
 	votedIDs := make([]string, 0, len(votes))
@@ -139,26 +126,20 @@ func (s *ModerationStore) ListOpenJuryCasesForJuror(ctx context.Context, jurorAc
 		votedIDs = append(votedIDs, v.JuryCaseID)
 	}
 
-	filter := bson.M{
-		"status":             api.JuryCaseOpen,
-		"subjectAccountId":   bson.M{"$ne": jurorAccountID},
-		"reporterAccountIds": bson.M{"$nin": []string{jurorAccountID}},
+	conds := []datastore.Filter{
+		datastore.Eq("status", api.JuryCaseOpen),
+		datastore.Ne("subjectAccountId", jurorAccountID),
+		datastore.Nin("reporterAccountIds", []string{jurorAccountID}),
 	}
 	if len(votedIDs) > 0 {
-		filter["juryCaseId"] = bson.M{"$nin": votedIDs}
+		conds = append(conds, datastore.Nin("juryCaseId", votedIDs))
 	}
 
-	cur, err := s.readCol(db, colJuryCases).Find(
-		ctx,
-		filter,
-		options.Find().SetSort(bson.D{{Key: "createdAt", Value: 1}}).SetLimit(int64(limit)),
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer closeCursor(ctx, cur)
 	var docs []juryCaseDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := ds.Collection(colJuryCases).Find(ctx, datastore.And(conds...), datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Asc("createdAt")},
+		Limit: int64(limit),
+	}, &docs); err != nil {
 		return nil, err
 	}
 	out := make([]api.JuryCase, 0, len(docs))
@@ -169,7 +150,7 @@ func (s *ModerationStore) ListOpenJuryCasesForJuror(ctx context.Context, jurorAc
 }
 
 func (s *ModerationStore) RecordJuryVote(ctx context.Context, vote api.JuryVote) (api.JuryVote, api.JuryCase, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.JuryVote{}, api.JuryCase{}, err
 	}
@@ -183,9 +164,9 @@ func (s *ModerationStore) RecordJuryVote(ctx context.Context, vote api.JuryVote)
 	var savedCase api.JuryCase
 
 	err = s.withTx(ctx, func(tx context.Context) error {
-		votesCol := s.primaryCol(db, colJuryVotes)
-		casesCol := s.primaryCol(db, colJuryCases)
-		membersCol := s.primaryCol(db, colJuryMembers)
+		votesCol := ds.Collection(colJuryVotes)
+		casesCol := ds.Collection(colJuryCases)
+		membersCol := ds.Collection(colJuryMembers)
 
 		vDoc := juryVoteDoc{
 			VoteID:         voteID,
@@ -195,32 +176,36 @@ func (s *ModerationStore) RecordJuryVote(ctx context.Context, vote api.JuryVote)
 			ReasonTag:      vote.ReasonTag,
 			CreatedAt:      now,
 		}
-		if _, insErr := votesCol.InsertOne(tx, vDoc); insErr != nil {
-			if mongo.IsDuplicateKeyError(insErr) {
+		if insErr := votesCol.InsertOne(tx, vDoc); insErr != nil {
+			if errors.Is(insErr, datastore.ErrDuplicateKey) {
 				return api.ErrAlreadyVoted
 			}
 			return insErr
 		}
 
-		inc := bson.M{"totalVotes": 1}
+		mut := datastore.NewMutation().Inc("totalVotes", 1)
 		switch vote.Verdict {
 		case api.JuryVerdictViolation:
-			inc["violationVotes"] = 1
+			mut = mut.Inc("violationVotes", 1)
 		case api.JuryVerdictNoViolation:
-			inc["noViolationVotes"] = 1
+			mut = mut.Inc("noViolationVotes", 1)
 		case api.JuryVerdictAbstain:
-			inc["abstainVotes"] = 1
+			mut = mut.Inc("abstainVotes", 1)
 		}
 
 		var cDoc juryCaseDoc
 		updErr := casesCol.FindOneAndUpdate(
 			tx,
-			bson.M{"juryCaseId": vote.JuryCaseID, "status": api.JuryCaseOpen},
-			bson.M{"$inc": inc},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&cDoc)
+			datastore.And(
+				datastore.Eq("juryCaseId", vote.JuryCaseID),
+				datastore.Eq("status", api.JuryCaseOpen),
+			),
+			mut,
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&cDoc,
+		)
 		if updErr != nil {
-			if errors.Is(updErr, mongo.ErrNoDocuments) {
+			if errors.Is(updErr, datastore.ErrNotFound) {
 				return api.ErrInvalidState
 			}
 			return updErr
@@ -228,8 +213,9 @@ func (s *ModerationStore) RecordJuryVote(ctx context.Context, vote api.JuryVote)
 
 		_, _ = membersCol.UpdateOne(
 			tx,
-			bson.M{"accountId": vote.JurorAccountID},
-			bson.M{"$inc": bson.M{"totalVotes": 1}, "$set": bson.M{"updatedAt": now}},
+			datastore.Eq("accountId", vote.JurorAccountID),
+			datastore.NewMutation().Inc("totalVotes", int64(1)).Set("updatedAt", now),
+			false,
 		)
 
 		savedVote = toAPIJuryVote(vDoc)
@@ -243,25 +229,26 @@ func (s *ModerationStore) RecordJuryVote(ctx context.Context, vote api.JuryVote)
 }
 
 func (s *ModerationStore) TrySettleJuryCase(ctx context.Context, juryCaseID, finalVerdict string, now int64) (api.JuryCase, bool, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.JuryCase{}, false, err
 	}
 	now = s.nowMillis(now)
 	var doc juryCaseDoc
-	err = s.primaryCol(db, colJuryCases).FindOneAndUpdate(
+	err = ds.Collection(colJuryCases).FindOneAndUpdate(
 		ctx,
-		bson.M{"juryCaseId": juryCaseID, "status": api.JuryCaseOpen},
-		bson.M{
-			"$set": bson.M{
-				"status":       api.JuryCaseSettled,
-				"finalVerdict": finalVerdict,
-				"settledAt":    now,
-			},
-		},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.And(
+			datastore.Eq("juryCaseId", juryCaseID),
+			datastore.Eq("status", api.JuryCaseOpen),
+		),
+		datastore.NewMutation().
+			Set("status", api.JuryCaseSettled).
+			Set("finalVerdict", finalVerdict).
+			Set("settledAt", now),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&doc,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.JuryCase{}, false, nil
 	}
 	if err != nil {
@@ -271,23 +258,18 @@ func (s *ModerationStore) TrySettleJuryCase(ctx context.Context, juryCaseID, fin
 }
 
 func (s *ModerationStore) RecordJurorConsensusOutcome(ctx context.Context, juryCaseID, finalVerdict string, now int64) error {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return err
 	}
 	if finalVerdict != api.JuryVerdictViolation && finalVerdict != api.JuryVerdictNoViolation {
 		return nil
 	}
-	cur, err := s.readCol(db, colJuryVotes).Find(ctx, bson.M{
-		"juryCaseId": juryCaseID,
-		"verdict":    finalVerdict,
-	})
-	if err != nil {
-		return err
-	}
-	defer closeCursor(ctx, cur)
 	var aligned []juryVoteDoc
-	if err := cur.All(ctx, &aligned); err != nil {
+	if err := ds.Collection(colJuryVotes).Find(ctx, datastore.And(
+		datastore.Eq("juryCaseId", juryCaseID),
+		datastore.Eq("verdict", finalVerdict),
+	), datastore.FindOptions{}, &aligned); err != nil {
 		return err
 	}
 	if len(aligned) == 0 {
@@ -297,10 +279,10 @@ func (s *ModerationStore) RecordJurorConsensusOutcome(ctx context.Context, juryC
 	for _, v := range aligned {
 		ids = append(ids, v.JurorAccountID)
 	}
-	_, err = s.primaryCol(db, colJuryMembers).UpdateMany(
+	_, err = ds.Collection(colJuryMembers).UpdateMany(
 		ctx,
-		bson.M{"accountId": bson.M{"$in": ids}},
-		bson.M{"$inc": bson.M{"consensusVotes": 1}, "$set": bson.M{"updatedAt": s.nowMillis(now)}},
+		datastore.In("accountId", ids),
+		datastore.NewMutation().Inc("consensusVotes", int64(1)).Set("updatedAt", s.nowMillis(now)),
 	)
 	return err
 }
@@ -308,7 +290,7 @@ func (s *ModerationStore) RecordJurorConsensusOutcome(ctx context.Context, juryC
 // --- 7. Community Notes ---
 
 func (s *ModerationStore) CreateCommunityNote(ctx context.Context, note api.CommunityNote) (api.CommunityNote, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.CommunityNote{}, err
 	}
@@ -330,21 +312,21 @@ func (s *ModerationStore) CreateCommunityNote(ctx context.Context, note api.Comm
 		CreatedAt:       now,
 		UpdatedAt:       now,
 	}
-	if _, err := s.primaryCol(db, colCommunityNotes).InsertOne(ctx, doc); err != nil {
+	if err := ds.Collection(colCommunityNotes).InsertOne(ctx, doc); err != nil {
 		return api.CommunityNote{}, err
 	}
 	return toAPICommunityNote(doc), nil
 }
 
 func (s *ModerationStore) GetCommunityNote(ctx context.Context, noteID string) (api.CommunityNote, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.CommunityNote{}, err
 	}
 	var doc communityNoteDoc
-	err = s.primaryCol(db, colCommunityNotes).FindOne(ctx, bson.M{"noteId": noteID}).Decode(&doc)
+	err = ds.Collection(colCommunityNotes).FindOne(ctx, datastore.Eq("noteId", noteID), datastore.FindOneOptions{}, &doc)
 	if err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.CommunityNote{}, api.ErrNotFound
 		}
 		return api.CommunityNote{}, err
@@ -353,7 +335,7 @@ func (s *ModerationStore) GetCommunityNote(ctx context.Context, noteID string) (
 }
 
 func (s *ModerationStore) ListCommunityNotes(ctx context.Context, targetType, targetRef string, includePending bool) ([]api.CommunityNote, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, err
 	}
@@ -361,21 +343,15 @@ func (s *ModerationStore) ListCommunityNotes(ctx context.Context, targetType, ta
 	if includePending {
 		statuses = append(statuses, api.NoteStatusNeedsMoreRatings)
 	}
-	cur, err := s.readCol(db, colCommunityNotes).Find(
-		ctx,
-		bson.M{
-			"targetType": targetType,
-			"targetRef":  targetRef,
-			"status":     bson.M{"$in": statuses},
-		},
-		options.Find().SetSort(bson.D{{Key: "publishedAt", Value: -1}, {Key: "updatedAt", Value: -1}}).SetLimit(50),
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer closeCursor(ctx, cur)
 	var docs []communityNoteDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := ds.Collection(colCommunityNotes).Find(ctx, datastore.And(
+		datastore.Eq("targetType", targetType),
+		datastore.Eq("targetRef", targetRef),
+		datastore.In("status", statuses),
+	), datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("publishedAt"), datastore.Desc("updatedAt")},
+		Limit: 50,
+	}, &docs); err != nil {
 		return nil, err
 	}
 	out := make([]api.CommunityNote, 0, len(docs))
@@ -386,7 +362,7 @@ func (s *ModerationStore) ListCommunityNotes(ctx context.Context, targetType, ta
 }
 
 func (s *ModerationStore) CreateCommunityNoteRating(ctx context.Context, rating api.CommunityNoteRating) (api.CommunityNoteRating, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.CommunityNoteRating{}, err
 	}
@@ -404,8 +380,8 @@ func (s *ModerationStore) CreateCommunityNoteRating(ctx context.Context, rating 
 		FactorScore:    rating.FactorScore,
 		CreatedAt:      now,
 	}
-	if _, err := s.primaryCol(db, colCommunityNoteRatings).InsertOne(ctx, doc); err != nil {
-		if mongo.IsDuplicateKeyError(err) {
+	if err := ds.Collection(colCommunityNoteRatings).InsertOne(ctx, doc); err != nil {
+		if errors.Is(err, datastore.ErrDuplicateKey) {
 			return api.CommunityNoteRating{}, api.ErrAlreadyRated
 		}
 		return api.CommunityNoteRating{}, err
@@ -414,21 +390,14 @@ func (s *ModerationStore) CreateCommunityNoteRating(ctx context.Context, rating 
 }
 
 func (s *ModerationStore) ListRatingsForNote(ctx context.Context, noteID string) ([]api.CommunityNoteRating, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, err
 	}
-	cur, err := s.primaryCol(db, colCommunityNoteRatings).Find(
-		ctx,
-		bson.M{"noteId": noteID},
-		options.Find().SetSort(bson.D{{Key: "createdAt", Value: 1}}),
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer closeCursor(ctx, cur)
 	var docs []communityNoteRatingDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := ds.Collection(colCommunityNoteRatings).Find(ctx, datastore.Eq("noteId", noteID), datastore.FindOptions{
+		Sort: []datastore.SortField{datastore.Asc("createdAt")},
+	}, &docs); err != nil {
 		return nil, err
 	}
 	out := make([]api.CommunityNoteRating, 0, len(docs))
@@ -439,24 +408,18 @@ func (s *ModerationStore) ListRatingsForNote(ctx context.Context, noteID string)
 }
 
 func (s *ModerationStore) ListRecentCommunityNoteRatings(ctx context.Context, limit int) ([]api.CommunityNoteRating, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, err
 	}
 	if limit <= 0 {
 		limit = 2000
 	}
-	cur, err := s.readCol(db, colCommunityNoteRatings).Find(
-		ctx,
-		bson.M{},
-		options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}).SetLimit(int64(limit)),
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer closeCursor(ctx, cur)
 	var docs []communityNoteRatingDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := ds.Collection(colCommunityNoteRatings).Find(ctx, datastore.All(), datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createdAt")},
+		Limit: int64(limit),
+	}, &docs); err != nil {
 		return nil, err
 	}
 	out := make([]api.CommunityNoteRating, 0, len(docs))
@@ -467,34 +430,32 @@ func (s *ModerationStore) ListRecentCommunityNoteRatings(ctx context.Context, li
 }
 
 func (s *ModerationStore) UpdateCommunityNoteConsensus(ctx context.Context, note api.CommunityNote) (api.CommunityNote, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.CommunityNote{}, err
 	}
 	var doc communityNoteDoc
-	err = s.primaryCol(db, colCommunityNotes).FindOneAndUpdate(
+	err = ds.Collection(colCommunityNotes).FindOneAndUpdate(
 		ctx,
-		bson.M{"noteId": note.NoteID},
-		bson.M{
-			"$set": bson.M{
-				"status":             note.Status,
-				"totalRaters":        note.TotalRaters,
-				"helpfulCount":       note.HelpfulCount,
-				"somewhatCount":      note.SomewhatCount,
-				"notHelpfulCount":    note.NotHelpfulCount,
-				"totalHelpfulRatio":  note.TotalHelpfulRatio,
-				"groupACount":        note.GroupACount,
-				"groupAHelpfulRatio": note.GroupAHelpfulRatio,
-				"groupBCount":        note.GroupBCount,
-				"groupBHelpfulRatio": note.GroupBHelpfulRatio,
-				"publishedAt":        note.PublishedAt,
-				"updatedAt":          note.UpdatedAt,
-			},
-		},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&doc)
+		datastore.Eq("noteId", note.NoteID),
+		datastore.NewMutation().
+			Set("status", note.Status).
+			Set("totalRaters", note.TotalRaters).
+			Set("helpfulCount", note.HelpfulCount).
+			Set("somewhatCount", note.SomewhatCount).
+			Set("notHelpfulCount", note.NotHelpfulCount).
+			Set("totalHelpfulRatio", note.TotalHelpfulRatio).
+			Set("groupACount", note.GroupACount).
+			Set("groupAHelpfulRatio", note.GroupAHelpfulRatio).
+			Set("groupBCount", note.GroupBCount).
+			Set("groupBHelpfulRatio", note.GroupBHelpfulRatio).
+			Set("publishedAt", note.PublishedAt).
+			Set("updatedAt", note.UpdatedAt),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&doc,
+	)
 	if err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.CommunityNote{}, api.ErrNotFound
 		}
 		return api.CommunityNote{}, err
@@ -505,21 +466,18 @@ func (s *ModerationStore) UpdateCommunityNoteConsensus(ctx context.Context, note
 // --- 8. Export & Cleanup ---
 
 func (s *ModerationStore) ExportAccountData(ctx context.Context, accountID string) (api.ExportBundle, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.ExportBundle{}, err
 	}
 	var bundle api.ExportBundle
 
 	// Reports
-	if cur, err := s.readCol(db, colReports).Find(ctx, bson.M{"reporterAccountId": accountID}); err == nil {
-		var docs []userReportDoc
-		if err := cur.All(ctx, &docs); err == nil {
-			for _, d := range docs {
-				bundle.Reports = append(bundle.Reports, toAPIReport(d))
-			}
+	var repDocs []userReportDoc
+	if err := ds.Collection(colReports).Find(ctx, datastore.Eq("reporterAccountId", accountID), datastore.FindOptions{}, &repDocs); err == nil {
+		for _, d := range repDocs {
+			bundle.Reports = append(bundle.Reports, toAPIReport(d))
 		}
-		closeCursor(ctx, cur)
 	}
 	// Restrictions
 	if restrs, err := s.ListCapabilityRestrictions(ctx, accountID, true, s.nowMillis(0)); err == nil {
@@ -529,104 +487,86 @@ func (s *ModerationStore) ExportAccountData(ctx context.Context, accountID strin
 	if cs, err := s.GetCreditScore(ctx, accountID, 100); err == nil {
 		bundle.CreditScore = cs
 	}
-	if cur, err := s.readCol(db, colCreditScoreLedger).Find(ctx, bson.M{"accountId": accountID}); err == nil {
-		var docs []creditLedgerDoc
-		if err := cur.All(ctx, &docs); err == nil {
-			for _, d := range docs {
-				bundle.CreditLedger = append(bundle.CreditLedger, toAPICreditLedger(d))
-			}
+	var ledDocs []creditLedgerDoc
+	if err := ds.Collection(colCreditScoreLedger).Find(ctx, datastore.Eq("accountId", accountID), datastore.FindOptions{}, &ledDocs); err == nil {
+		for _, d := range ledDocs {
+			bundle.CreditLedger = append(bundle.CreditLedger, toAPICreditLedger(d))
 		}
-		closeCursor(ctx, cur)
 	}
 	// Penalty notices
-	if cur, err := s.readCol(db, colPenaltyNotices).Find(ctx, bson.M{"accountId": accountID}); err == nil {
-		var docs []penaltyNoticeDoc
-		if err := cur.All(ctx, &docs); err == nil {
-			for _, d := range docs {
-				bundle.Penalties = append(bundle.Penalties, toAPIPenaltyNotice(d))
-			}
+	var penDocs []penaltyNoticeDoc
+	if err := ds.Collection(colPenaltyNotices).Find(ctx, datastore.Eq("accountId", accountID), datastore.FindOptions{}, &penDocs); err == nil {
+		for _, d := range penDocs {
+			bundle.Penalties = append(bundle.Penalties, toAPIPenaltyNotice(d))
 		}
-		closeCursor(ctx, cur)
 	}
 	// Appeals
-	if cur, err := s.readCol(db, colAppeals).Find(ctx, bson.M{"accountId": accountID}); err == nil {
-		var docs []moderationAppealDoc
-		if err := cur.All(ctx, &docs); err == nil {
-			for _, d := range docs {
-				bundle.Appeals = append(bundle.Appeals, toAPIAppeal(d))
-			}
+	var appDocs []moderationAppealDoc
+	if err := ds.Collection(colAppeals).Find(ctx, datastore.Eq("accountId", accountID), datastore.FindOptions{}, &appDocs); err == nil {
+		for _, d := range appDocs {
+			bundle.Appeals = append(bundle.Appeals, toAPIAppeal(d))
 		}
-		closeCursor(ctx, cur)
 	}
 	// Jury member & votes
 	if m, found, err := s.GetJuryMember(ctx, accountID); err == nil && found {
 		bundle.JuryMember = &m
 	}
-	if cur, err := s.readCol(db, colJuryVotes).Find(ctx, bson.M{"jurorAccountId": accountID}); err == nil {
-		var docs []juryVoteDoc
-		if err := cur.All(ctx, &docs); err == nil {
-			for _, d := range docs {
-				bundle.JuryVotes = append(bundle.JuryVotes, toAPIJuryVote(d))
-			}
+	var voteDocs []juryVoteDoc
+	if err := ds.Collection(colJuryVotes).Find(ctx, datastore.Eq("jurorAccountId", accountID), datastore.FindOptions{}, &voteDocs); err == nil {
+		for _, d := range voteDocs {
+			bundle.JuryVotes = append(bundle.JuryVotes, toAPIJuryVote(d))
 		}
-		closeCursor(ctx, cur)
 	}
 	// Community notes & ratings
-	if cur, err := s.readCol(db, colCommunityNotes).Find(ctx, bson.M{"authorAccountId": accountID}); err == nil {
-		var docs []communityNoteDoc
-		if err := cur.All(ctx, &docs); err == nil {
-			for _, d := range docs {
-				bundle.Notes = append(bundle.Notes, toAPICommunityNote(d))
-			}
+	var noteDocs []communityNoteDoc
+	if err := ds.Collection(colCommunityNotes).Find(ctx, datastore.Eq("authorAccountId", accountID), datastore.FindOptions{}, &noteDocs); err == nil {
+		for _, d := range noteDocs {
+			bundle.Notes = append(bundle.Notes, toAPICommunityNote(d))
 		}
-		closeCursor(ctx, cur)
 	}
-	if cur, err := s.readCol(db, colCommunityNoteRatings).Find(ctx, bson.M{"raterAccountId": accountID}); err == nil {
-		var docs []communityNoteRatingDoc
-		if err := cur.All(ctx, &docs); err == nil {
-			for _, d := range docs {
-				bundle.NoteRatings = append(bundle.NoteRatings, toAPICommunityNoteRating(d))
-			}
+	var ratingDocs []communityNoteRatingDoc
+	if err := ds.Collection(colCommunityNoteRatings).Find(ctx, datastore.Eq("raterAccountId", accountID), datastore.FindOptions{}, &ratingDocs); err == nil {
+		for _, d := range ratingDocs {
+			bundle.NoteRatings = append(bundle.NoteRatings, toAPICommunityNoteRating(d))
 		}
-		closeCursor(ctx, cur)
 	}
 	return bundle, nil
 }
 
 func (s *ModerationStore) CleanupAccountData(ctx context.Context, accountID string) error {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return err
 	}
 	anon := "anonymized"
-	if _, err := s.primaryCol(db, colReports).UpdateMany(ctx, bson.M{"reporterAccountId": accountID}, bson.M{"$set": bson.M{"reporterAccountId": anon, "reporterUid": int64(0), "description": ""}}); err != nil {
+	if _, err := ds.Collection(colReports).UpdateMany(ctx, datastore.Eq("reporterAccountId", accountID), datastore.NewMutation().Set("reporterAccountId", anon).Set("reporterUid", int64(0)).Set("description", "")); err != nil {
 		return err
 	}
-	if _, err := s.primaryCol(db, colCapabilityRestrictions).DeleteMany(ctx, bson.M{"accountId": accountID}); err != nil {
+	if _, err := ds.Collection(colCapabilityRestrictions).DeleteMany(ctx, datastore.Eq("accountId", accountID)); err != nil {
 		return err
 	}
-	if _, err := s.primaryCol(db, colCreditScores).DeleteMany(ctx, bson.M{"accountId": accountID}); err != nil {
+	if _, err := ds.Collection(colCreditScores).DeleteMany(ctx, datastore.Eq("accountId", accountID)); err != nil {
 		return err
 	}
-	if _, err := s.primaryCol(db, colCreditScoreLedger).DeleteMany(ctx, bson.M{"accountId": accountID}); err != nil {
+	if _, err := ds.Collection(colCreditScoreLedger).DeleteMany(ctx, datastore.Eq("accountId", accountID)); err != nil {
 		return err
 	}
-	if _, err := s.primaryCol(db, colPenaltyNotices).UpdateMany(ctx, bson.M{"accountId": accountID}, bson.M{"$set": bson.M{"accountId": anon, "uid": int64(0)}}); err != nil {
+	if _, err := ds.Collection(colPenaltyNotices).UpdateMany(ctx, datastore.Eq("accountId", accountID), datastore.NewMutation().Set("accountId", anon).Set("uid", int64(0))); err != nil {
 		return err
 	}
-	if _, err := s.primaryCol(db, colAppeals).UpdateMany(ctx, bson.M{"accountId": accountID}, bson.M{"$set": bson.M{"accountId": anon, "uid": int64(0), "statement": "", "evidenceAssetKeys": []string{}}}); err != nil {
+	if _, err := ds.Collection(colAppeals).UpdateMany(ctx, datastore.Eq("accountId", accountID), datastore.NewMutation().Set("accountId", anon).Set("uid", int64(0)).Set("statement", "").Set("evidenceAssetKeys", []string{})); err != nil {
 		return err
 	}
-	if _, err := s.primaryCol(db, colJuryMembers).DeleteMany(ctx, bson.M{"accountId": accountID}); err != nil {
+	if _, err := ds.Collection(colJuryMembers).DeleteMany(ctx, datastore.Eq("accountId", accountID)); err != nil {
 		return err
 	}
-	if _, err := s.primaryCol(db, colJuryVotes).UpdateMany(ctx, bson.M{"jurorAccountId": accountID}, bson.M{"$set": bson.M{"jurorAccountId": anon}}); err != nil {
+	if _, err := ds.Collection(colJuryVotes).UpdateMany(ctx, datastore.Eq("jurorAccountId", accountID), datastore.NewMutation().Set("jurorAccountId", anon)); err != nil {
 		return err
 	}
-	if _, err := s.primaryCol(db, colCommunityNotes).UpdateMany(ctx, bson.M{"authorAccountId": accountID}, bson.M{"$set": bson.M{"authorAccountId": anon, "authorUid": int64(0)}}); err != nil {
+	if _, err := ds.Collection(colCommunityNotes).UpdateMany(ctx, datastore.Eq("authorAccountId", accountID), datastore.NewMutation().Set("authorAccountId", anon).Set("authorUid", int64(0))); err != nil {
 		return err
 	}
-	if _, err := s.primaryCol(db, colCommunityNoteRatings).UpdateMany(ctx, bson.M{"raterAccountId": accountID}, bson.M{"$set": bson.M{"raterAccountId": anon}}); err != nil {
+	if _, err := ds.Collection(colCommunityNoteRatings).UpdateMany(ctx, datastore.Eq("raterAccountId", accountID), datastore.NewMutation().Set("raterAccountId", anon)); err != nil {
 		return err
 	}
 	if s.capCache != nil {

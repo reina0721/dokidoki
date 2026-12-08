@@ -91,7 +91,7 @@ func (h Handlers) getUnreadCount(w http.ResponseWriter, r *http.Request, p acces
 	if !resolved {
 		return
 	}
-	authors, excludedTags, textMatch := h.resolveBlockPolicy(r.Context(), p.AccountID, authors)
+	authors, policy := h.resolveBlockPolicy(r.Context(), p.AccountID, authors)
 	if len(authors) == 0 {
 		h.Responder.OK(w, r, FeedUnreadCountData{
 			Kind:        normKind,
@@ -108,7 +108,7 @@ func (h Handlers) getUnreadCount(w http.ResponseWriter, r *http.Request, p acces
 		maxUnread = config.DefaultMaxUnreadCount
 	}
 
-	count, capped, err := h.countUnreadDelta(r.Context(), p.AccountID, authors, excludedTags, textMatch, normKind, lastReadAt, maxUnread)
+	count, capped, err := h.countUnreadDelta(r.Context(), p.AccountID, authors, policy, normKind, lastReadAt, maxUnread)
 	if err != nil {
 		h.writeErr(w, r, http.StatusServiceUnavailable, "feed.service_unavailable")
 		return
@@ -173,14 +173,15 @@ func (h Handlers) countUnreadDelta(
 	ctx context.Context,
 	viewerAccountID string,
 	authors []string,
-	excludedTags []int64,
-	textMatch func(string) bool,
+	policy resolvedBlockPolicy,
 	normKind string,
 	lastReadAt int64,
 	maxUnread int,
 ) (int, bool, error) {
 	col := newUnreadCollector(maxUnread, lastReadAt)
 	nowMs := clock.Now(h.Clock).UnixMilli()
+	excludedTags := policy.excludedTagIDs
+	textMatch := policy.textMatch
 	batchSize := min(maxUnread+1, unreadScanBatchSize)
 	if batchSize < 1 {
 		batchSize = 1
@@ -215,7 +216,7 @@ func (h Handlers) countUnreadDelta(
 					stop = true
 					break
 				}
-				if feedItemMatchesText(it, textMatch) {
+				if feedItemBlocked(it, policy) {
 					continue
 				}
 				if !col.add(entryFromFeedItem(it)) && col.capped {
@@ -272,7 +273,7 @@ func (h Handlers) countUnreadDelta(
 						stop = true
 						break
 					}
-					if feedItemMatchesText(it, textMatch) {
+					if feedItemBlocked(it, policy) {
 						continue
 					}
 					if !col.add(entryFromFeedItem(it)) && col.capped {

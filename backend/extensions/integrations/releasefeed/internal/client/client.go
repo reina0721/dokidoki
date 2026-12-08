@@ -9,11 +9,13 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/release"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 )
 
@@ -22,20 +24,19 @@ const (
 	maxRedirects     = 5
 )
 
-type Client struct {
+type compiledState struct {
 	settings Settings
 	http     *http.Client
-	clock    clock.Source
-	gate     dependency.Gate
 }
 
-func New(s Settings, borrowed *http.Client, clk clock.Source, gate dependency.Gate) *Client {
+func buildState(s Settings, borrowed *http.Client) *compiledState {
 	if s.MaxBundleBytes <= 0 {
 		s.MaxBundleBytes = DefaultMaxBundleBytes
 	}
 	var guarded *http.Client
 	if borrowed != nil {
-		rt := wrapSSRFRoundTripper(borrowed.Transport, s.AllowedCIDRs, s.AllowInsecureHTTP)
+		allowInsecure := s.AllowInsecureHTTP
+		rt := wrapSSRFRoundTripper(borrowed.Transport, s.AllowedCIDRs, allowInsecure)
 		guarded = &http.Client{
 			Transport: rt,
 			Timeout:   borrowed.Timeout,
@@ -43,31 +44,85 @@ func New(s Settings, borrowed *http.Client, clk clock.Source, gate dependency.Ga
 				if len(via) >= maxRedirects {
 					return release.NewError(release.ErrUpstreamUnavailable, "too many redirects")
 				}
-				if req.URL.Scheme != "https" && !(s.AllowInsecureHTTP && req.URL.Scheme == "http") {
+				if req.URL.Scheme != "https" && !(allowInsecure && req.URL.Scheme == "http") {
 					return release.NewError(release.ErrInvalidEndpoint, "redirect downgraded scheme")
 				}
 				return nil
 			},
 		}
 	}
-	return &Client{
+	return &compiledState{
 		settings: s,
 		http:     guarded,
-		clock:    clk,
-		gate:     gate,
 	}
 }
 
+type Client struct {
+	base     Settings
+	borrowed *http.Client
+	clock    clock.Source
+	gate     dependency.Gate
+	reader   runtimecfg.Reader
+	snap     runtimecfg.Snapshot[DynamicSettings]
+	liveSnap bool
+	state    atomic.Pointer[compiledState]
+}
+
+func New(s Settings, borrowed *http.Client, clk clock.Source, gate dependency.Gate) *Client {
+	if s.MaxBundleBytes <= 0 {
+		s.MaxBundleBytes = DefaultMaxBundleBytes
+	}
+	c := &Client{
+		base:     s,
+		borrowed: borrowed,
+		clock:    clk,
+		gate:     gate,
+	}
+	c.state.Store(buildState(s, borrowed))
+	return c
+}
+
+func (c *Client) WithRuntimeCfg(reader runtimecfg.Reader) *Client {
+	c.reader = reader
+	if reader == nil {
+		return c
+	}
+	_, c.liveSnap = reader.(runtimecfg.SnapshotProvider)
+	c.snap = runtimecfg.NewSnapshot(reader, Namespace, c.base.Dynamic())
+	if c.liveSnap {
+		c.state.Store(buildState(applyDynamic(c.base, c.snap.Get()), c.borrowed))
+		c.snap.Watch(func(_, next DynamicSettings) {
+			c.state.Store(buildState(applyDynamic(c.base, next), c.borrowed))
+		})
+	}
+	return c
+}
+
+func (c *Client) activeState(ctx context.Context) *compiledState {
+	if c.reader != nil && !c.liveSnap {
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		if loaded, _, err := runtimecfg.Load(ctx, c.reader, Namespace, c.base.Dynamic()); err == nil {
+			next := buildState(applyDynamic(c.base, loaded), c.borrowed)
+			c.state.Store(next)
+			return next
+		}
+	}
+	return c.state.Load()
+}
+
 func (c *Client) TrustedKeyIDs() []string {
-	ids := make([]string, 0, len(c.settings.TrustedKeys))
-	for _, k := range c.settings.TrustedKeys {
+	st := c.activeState(context.Background())
+	ids := make([]string, 0, len(st.settings.TrustedKeys))
+	for _, k := range st.settings.TrustedKeys {
 		ids = append(ids, k.ID)
 	}
 	return ids
 }
 
 func (c *Client) DefaultBaseURL() string {
-	return c.settings.DefaultFeedURL
+	return c.activeState(context.Background()).settings.DefaultFeedURL
 }
 
 func (c *Client) now() time.Time {
@@ -84,7 +139,8 @@ func (c *Client) FetchChannel(ctx context.Context, ep release.Endpoint) (out rel
 	if !release.ValidChannelName(ep.Channel) {
 		return out, release.NewError(release.ErrInvalidEndpoint, "invalid channel name")
 	}
-	root, httpClient, err := c.prepareEndpoint(ep)
+	st := c.activeState(ctx)
+	root, httpClient, err := c.prepareEndpoint(st, ep)
 	if err != nil {
 		return out, err
 	}
@@ -113,7 +169,7 @@ func (c *Client) FetchChannel(ctx context.Context, ep release.Endpoint) (out rel
 		}
 		return out, err
 	}
-	matchedID, err := release.VerifyPayload(c.settings.TrustedKeys, rawJSON, rawSig)
+	matchedID, err := release.VerifyPayload(st.settings.TrustedKeys, rawJSON, rawSig)
 	if err != nil {
 		return out, err
 	}
@@ -137,7 +193,8 @@ func (c *Client) FetchManifest(ctx context.Context, ep release.Endpoint, channel
 	if ref.Bytes <= 0 || ref.Bytes > maxMetadataBytes || !release.ValidSHA256Hex(ref.SHA256) {
 		return out, release.NewError(release.ErrInvalidContract, "invalid manifest target reference")
 	}
-	root, httpClient, err := c.prepareEndpoint(ep)
+	st := c.activeState(ctx)
+	root, httpClient, err := c.prepareEndpoint(st, ep)
 	if err != nil {
 		return out, err
 	}
@@ -173,7 +230,7 @@ func (c *Client) FetchManifest(ctx context.Context, ep release.Endpoint, channel
 		}
 		return out, err
 	}
-	matchedID, err := release.VerifyPayload(c.settings.TrustedKeys, rawJSON, rawSig)
+	matchedID, err := release.VerifyPayload(st.settings.TrustedKeys, rawJSON, rawSig)
 	if err != nil {
 		return out, err
 	}
@@ -194,10 +251,11 @@ func (c *Client) DownloadBundle(ctx context.Context, ep release.Endpoint, manife
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if archive.Bytes <= 0 || archive.Bytes > c.settings.MaxBundleBytes || !release.ValidSHA256Hex(archive.SHA256) || !release.SafeRelativeAssetName(archive.Path) {
+	st := c.activeState(ctx)
+	if archive.Bytes <= 0 || archive.Bytes > st.settings.MaxBundleBytes || !release.ValidSHA256Hex(archive.SHA256) || !release.SafeRelativeAssetName(archive.Path) {
 		return release.NewError(release.ErrInvalidContract, "archive exceeds limit or fails contract validation")
 	}
-	root, httpClient, err := c.prepareEndpoint(ep)
+	root, httpClient, err := c.prepareEndpoint(st, ep)
 	if err != nil {
 		return err
 	}
@@ -247,25 +305,25 @@ func (c *Client) DownloadBundle(ctx context.Context, ep release.Endpoint, manife
 	return nil
 }
 
-func (c *Client) prepareEndpoint(ep release.Endpoint) (*url.URL, *http.Client, error) {
-	if c.http == nil {
+func (c *Client) prepareEndpoint(st *compiledState, ep release.Endpoint) (*url.URL, *http.Client, error) {
+	if st.http == nil {
 		return nil, nil, release.NewError(release.ErrUpstreamUnavailable, "outbound HTTP client not configured")
 	}
 	baseURL := strings.TrimSpace(ep.BaseURL)
 	if baseURL == "" {
-		baseURL = c.settings.DefaultFeedURL
+		baseURL = st.settings.DefaultFeedURL
 	}
-	root, err := normalizeFeedRoot(baseURL, ep.Channel, c.settings.AllowInsecureHTTP)
+	root, err := normalizeFeedRoot(baseURL, ep.Channel, st.settings.AllowInsecureHTTP)
 	if err != nil {
 		return nil, nil, err
 	}
-	hc := c.http
+	hc := st.http
 	if ep.Auth == release.AuthBearer {
 		if strings.TrimSpace(ep.BearerToken) == "" {
 			return nil, nil, release.NewError(release.ErrInvalidEndpoint, "bearer auth selected without token")
 		}
 		// Pin credentialed mirror traffic strictly to the configured origin so redirects cannot leak tokens.
-		pinned, err := transport.SameOriginClient(c.http, root.String())
+		pinned, err := transport.SameOriginClient(st.http, root.String())
 		if err != nil {
 			return nil, nil, release.NewError(release.ErrInvalidEndpoint, "invalid origin for bearer-authenticated feed")
 		}

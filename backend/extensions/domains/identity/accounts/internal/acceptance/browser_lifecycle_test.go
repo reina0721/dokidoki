@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/tests/compat/fixtures"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 func TestUserBrowserLifecycle(t *testing.T) {
@@ -13,12 +13,27 @@ func TestUserBrowserLifecycle(t *testing.T) {
 	const email = "Reader@example.test"
 	now := time.Now().UnixMilli()
 	const invitation = "INV1-AB24-CD68"
-	_, err := d.DB.Collection("user-invitation-codes").InsertOne(t.Context(), bson.M{"creatorUUID": "existing", "creatorUid": int64(919), "invitationCode": invitation, "disabled": false, "generationDateTime": now, "editDateTime": now, "createDateTime": now})
-	if err != nil {
+	if err := d.Store.Collection("user-invitation-codes").InsertOne(t.Context(), datastore.Document{
+		"creatorUUID":        "existing",
+		"creatorUid":         int64(919),
+		"invitationCode":     invitation,
+		"disabled":           false,
+		"generationDateTime": now,
+		"editDateTime":       now,
+		"createDateTime":     now,
+	}); err != nil {
 		t.Fatal(err)
 	}
-	_, err = d.DB.Collection("general-email-verification-codes").InsertOne(t.Context(), bson.M{"email": email, "emailLowerCase": "reader@example.test", "exclusive": "registration", "verificationCreatedDate": now, "verificationCode": "001234", "used": false, "totalCreateTimesToday": 1, "totalVerifierTimesToday": 0})
-	if err != nil {
+	if err := d.Store.Collection("general-email-verification-codes").InsertOne(t.Context(), datastore.Document{
+		"email":                   email,
+		"emailLowerCase":          "reader@example.test",
+		"exclusive":               "registration",
+		"verificationCreatedDate": now,
+		"verificationCode":        "001234",
+		"used":                    false,
+		"totalCreateTimesToday":   1,
+		"totalVerifierTimesToday": 0,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	reg := d.Call("POST", "/api/v1/auth/register", map[string]any{"email": email, "username": "reader", "password": "browser-test-password", "verificationCode": "001234", "invitationCode": invitation})

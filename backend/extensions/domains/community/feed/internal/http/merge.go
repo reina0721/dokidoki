@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"math"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -72,7 +73,8 @@ func parseUnifiedCursor(token string) (parsedUnifiedCursor, bool) {
 		} else if strings.HasPrefix(suffix, "-") {
 			return parsedUnifiedCursor{}, false
 		}
-	case "m", api.KindArticle, api.KindPost, api.KindRepost, api.KindLive, api.KindAnswer:
+	case "m", api.KindArticle, api.KindPost, api.KindRepost, api.KindLive, api.KindAnswer,
+		api.KindIllustration, api.KindManga, api.KindPhoto, api.KindQuestion, api.KindEntry:
 	default:
 		return parsedUnifiedCursor{}, false
 	}
@@ -285,6 +287,126 @@ func extractFloat64(extra map[string]any, key string) float64 {
 	return 0
 }
 
+type resolvedBlockPolicy struct {
+	blockedAuthors    []string
+	excludedTagIDs    []int64
+	blockedTagIDSet   map[int64]struct{}
+	blockedTagTermSet map[string]struct{}
+	blockedTagTokens  []string
+	textMatch         func(string) bool
+}
+
+func (p resolvedBlockPolicy) hasFeedItemFilter() bool {
+	return p.textMatch != nil || len(p.blockedTagIDSet) > 0 || len(p.blockedTagTermSet) > 0
+}
+
+func parsePositiveTagID(v any) (int64, bool) {
+	switch n := v.(type) {
+	case int64:
+		return n, n > 0
+	case int:
+		return int64(n), n > 0
+	case int32:
+		return int64(n), n > 0
+	case uint64:
+		if n > 0 && n <= math.MaxInt64 {
+			return int64(n), true
+		}
+	case uint32:
+		return int64(n), n > 0
+	case float64:
+		if !math.IsNaN(n) && !math.IsInf(n, 0) && n > 0 && n == math.Trunc(n) && n <= float64(math.MaxInt64) {
+			return int64(n), true
+		}
+	case float32:
+		f := float64(n)
+		if !math.IsNaN(f) && !math.IsInf(f, 0) && f > 0 && f == math.Trunc(f) {
+			return int64(f), true
+		}
+	case string:
+		s := strings.TrimSpace(n)
+		if strings.HasPrefix(strings.ToLower(s), "tag:") {
+			s = strings.TrimSpace(s[4:])
+		}
+		if parsed, err := strconv.ParseInt(s, 10, 64); err == nil && parsed > 0 {
+			return parsed, true
+		}
+	}
+	return 0, false
+}
+
+func extractInt64Slice(extra map[string]any, key string) []int64 {
+	if extra == nil {
+		return nil
+	}
+	raw, ok := extra[key]
+	if !ok || raw == nil {
+		return nil
+	}
+	switch s := raw.(type) {
+	case []int64:
+		out := make([]int64, 0, len(s))
+		for _, v := range s {
+			if v > 0 {
+				out = append(out, v)
+			}
+		}
+		return out
+	case []int:
+		out := make([]int64, 0, len(s))
+		for _, v := range s {
+			if v > 0 {
+				out = append(out, int64(v))
+			}
+		}
+		return out
+	case []int32:
+		out := make([]int64, 0, len(s))
+		for _, v := range s {
+			if v > 0 {
+				out = append(out, int64(v))
+			}
+		}
+		return out
+	case []float64:
+		out := make([]int64, 0, len(s))
+		for _, v := range s {
+			if id, ok := parsePositiveTagID(v); ok {
+				out = append(out, id)
+			}
+		}
+		return out
+	case []string:
+		out := make([]int64, 0, len(s))
+		for _, v := range s {
+			if id, ok := parsePositiveTagID(v); ok {
+				out = append(out, id)
+			}
+		}
+		return out
+	case []any:
+		out := make([]int64, 0, len(s))
+		for _, v := range s {
+			if id, ok := parsePositiveTagID(v); ok {
+				out = append(out, id)
+			}
+		}
+		return out
+	default:
+		rv := reflect.ValueOf(raw)
+		if rv.Kind() == reflect.Slice || rv.Kind() == reflect.Array {
+			out := make([]int64, 0, rv.Len())
+			for i := 0; i < rv.Len(); i++ {
+				if id, ok := parsePositiveTagID(rv.Index(i).Interface()); ok {
+					out = append(out, id)
+				}
+			}
+			return out
+		}
+	}
+	return nil
+}
+
 func feedItemMatchesText(it content.FeedItem, match func(string) bool) bool {
 	if match == nil {
 		return false
@@ -298,18 +420,143 @@ func feedItemMatchesText(it content.FeedItem, match func(string) bool) bool {
 	return false
 }
 
-func filterFeedItemsText(items []content.FeedItem, match func(string) bool) []content.FeedItem {
-	if match == nil || len(items) == 0 {
+func feedItemMatchesBlockedTags(it content.FeedItem, policy resolvedBlockPolicy) bool {
+	if len(policy.blockedTagIDSet) == 0 && len(policy.blockedTagTermSet) == 0 {
+		return false
+	}
+	if len(policy.blockedTagIDSet) > 0 {
+		for _, tid := range extractInt64Slice(it.Extra, "tagIds") {
+			if _, blocked := policy.blockedTagIDSet[tid]; blocked {
+				return true
+			}
+		}
+	}
+	for _, rawTag := range it.Tags {
+		trimmed := strings.TrimSpace(rawTag)
+		if trimmed == "" {
+			continue
+		}
+		lower := strings.ToLower(trimmed)
+		if _, blocked := policy.blockedTagTermSet[lower]; blocked {
+			return true
+		}
+		if len(policy.blockedTagIDSet) > 0 {
+			if tid, ok := parsePositiveTagID(trimmed); ok {
+				if _, blocked := policy.blockedTagIDSet[tid]; blocked {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func feedItemBlocked(it content.FeedItem, policy resolvedBlockPolicy) bool {
+	return feedItemMatchesText(it, policy.textMatch) || feedItemMatchesBlockedTags(it, policy)
+}
+
+func filterFeedItemsBlocked(items []content.FeedItem, policy resolvedBlockPolicy) []content.FeedItem {
+	if !policy.hasFeedItemFilter() || len(items) == 0 {
 		return items
 	}
 	kept := make([]content.FeedItem, 0, len(items))
 	for _, it := range items {
-		if feedItemMatchesText(it, match) {
+		if feedItemBlocked(it, policy) {
 			continue
 		}
 		kept = append(kept, it)
 	}
 	return kept
+}
+
+func promotedSlotToUnifiedItem(slot PromotedSlot) UnifiedFeedItem {
+	kind := strings.ToLower(strings.TrimSpace(slot.TargetKind))
+	if norm, ok := api.NormalizeKind(kind); ok && norm != api.KindAll {
+		kind = norm
+	}
+	if kind == "" {
+		kind = "promoted"
+	}
+	targetID := strings.TrimSpace(slot.TargetID)
+	if targetID == "" {
+		targetID = strings.TrimSpace(slot.CreativeID)
+	}
+	if targetID == "" {
+		targetID = strings.TrimSpace(slot.CampaignID)
+	}
+	badge := strings.TrimSpace(slot.Badge)
+	if badge == "" {
+		badge = "sponsored"
+	}
+	return UnifiedFeedItem{
+		ItemType: kind,
+		ID:       "promo:" + strings.TrimSpace(slot.CampaignID) + ":" + strings.TrimSpace(slot.CreativeID),
+		Content: &FeedContentData{
+			Kind:      kind,
+			ItemID:    targetID,
+			Title:     slot.Title,
+			Summary:   slot.Summary,
+			CoverURL:  slot.CoverURL,
+			AuthorUID: slot.AdvertiserUID,
+		},
+		Sponsored: &SponsoredInfoDTO{
+			IsSponsored:     true,
+			Badge:           badge,
+			DisclosureText:  slot.DisclosureText,
+			CampaignID:      slot.CampaignID,
+			CreativeID:      slot.CreativeID,
+			ImpressionToken: slot.ImpressionToken,
+			LandingURL:      slot.LandingURL,
+		},
+	}
+}
+
+func splicePromotedSlots(organic []UnifiedFeedItem, slots []PromotedSlot) []UnifiedFeedItem {
+	if len(slots) == 0 {
+		return organic
+	}
+	type indexedSlot struct {
+		pos  int
+		ord  int
+		slot PromotedSlot
+	}
+	ordered := make([]indexedSlot, 0, len(slots))
+	for i, s := range slots {
+		pos := s.InsertIndex
+		if pos < 0 {
+			pos = 0
+		} else if pos > len(organic) {
+			pos = len(organic)
+		}
+		ordered = append(ordered, indexedSlot{pos: pos, ord: i, slot: s})
+	}
+	slices.SortStableFunc(ordered, func(a, b indexedSlot) int {
+		if a.pos != b.pos {
+			if a.pos < b.pos {
+				return -1
+			}
+			return 1
+		}
+		if a.ord < b.ord {
+			return -1
+		}
+		if a.ord > b.ord {
+			return 1
+		}
+		return 0
+	})
+	out := make([]UnifiedFeedItem, 0, len(organic)+len(ordered))
+	si := 0
+	for i := 0; i <= len(organic); i++ {
+		for si < len(ordered) && ordered[si].pos == i {
+			out = append(out, promotedSlotToUnifiedItem(ordered[si].slot))
+			si++
+		}
+		if i < len(organic) {
+			out = append(out, organic[i])
+		}
+	}
+	return out
 }
 
 func feedItemToVideoDTO(it content.FeedItem, profiles map[string]ProfileCard, aliases map[string]string) FeedVideoData {

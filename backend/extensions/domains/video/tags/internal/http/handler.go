@@ -1,8 +1,10 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -12,33 +14,107 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/api"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/internal/config"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/tags/internal/locales"
 )
 
+const (
+	permTagsModerate = "admin.tags.moderate"
+
+	maxWikiLocales       = 32
+	maxWikiSummaryRunes  = 300
+	maxWikiDescRunes     = 10000
+	maxEditCommentRunes  = 200
+	maxLockReasonRunes   = 200
+	maxCoverKeyRunes     = 256
+	maxWorkIDRunes       = 128
+	maxWikiPatchBodySize = 1 << 20
+)
+
+var validWorkKindRe = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
+
+// Guard structurally matches sessionguard.decisions@1.
 type Guard interface {
+	Optional(func(http.ResponseWriter, *http.Request, *access.Principal)) http.HandlerFunc
 	RequireSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 	RequireActiveSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 	RequirePermission(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
+	CheckCompliance(w http.ResponseWriter, r *http.Request, principal *access.Principal, contentRating string, youthApproved bool) (access.ComplianceDecision, bool)
+}
+
+// WorkLookup structurally matches space.work-lookup@1.
+type WorkLookup interface {
+	ResolveWork(ctx context.Context, viewerAccountID, kind, id string) (content.WorkSummary, bool, error)
+}
+
+// BlockRuleSet structurally matches blocking.content-policy@1.
+type BlockRuleSet = struct {
+	Viewer      string
+	Authors     []*string
+	Tags        []float64
+	Keywords    []string
+	Expressions []*string
+}
+
+// ContentPolicy structurally matches blocking.content-policy@1.
+type ContentPolicy interface {
+	ForAccount(context.Context, string) (BlockRuleSet, error)
+	TextFilter(context.Context, string) (func(string) bool, error)
+}
+
+// ModeratorPermission structurally matches rbac.path@1.0.0.
+type ModeratorPermission interface {
+	AllowedPermission(context.Context, access.Principal, string) (bool, error)
 }
 
 type Handlers struct {
-	Store     api.Repository
-	Guard     Guard
-	Responder transport.Responder
-	Admission admission.Policy
-	Audit     audit.Recorder
-	Clock     clock.Source
+	Store          api.Repository
+	ContentSources api.ContentRegistry
+	Works          WorkLookup
+	ContentPolicy  ContentPolicy
+	Permissions    ModeratorPermission
+	RuntimeCfg     runtimecfg.Reader
+	Guard          Guard
+	Responder      transport.Responder
+	Admission      admission.Policy
+	Audit          audit.Recorder
+	Clock          clock.Source
 }
 
 func (h Handlers) Register(routes transport.Routes) error {
 	for _, rt := range []transport.Route{
+		// Backward-compatible core CRUD & search routes
 		{Method: http.MethodGet, Path: "/api/v1/tags", Handle: http.HandlerFunc(h.search)},
 		{Method: http.MethodPost, Path: "/api/v1/tags", Handle: h.Guard.RequireActiveSession(h.create)},
 		{Method: http.MethodGet, Path: "/api/v1/tags/{tagId}", Handle: http.HandlerFunc(h.getByID)},
 		{Method: http.MethodPatch, Path: "/api/v1/tags/{tagId}", Handle: h.Guard.RequireActiveSession(h.update)},
-		{Method: http.MethodDelete, Path: "/api/v1/admin/tags/{tagId}", Permission: "admin.tags.moderate", Handle: h.Guard.RequirePermission("admin.tags.moderate", h.adminDelete)},
+		{Method: http.MethodDelete, Path: "/api/v1/admin/tags/{tagId}", Permission: permTagsModerate, Handle: h.Guard.RequirePermission(permTagsModerate, h.adminDelete)},
+
+		// Tag wiki & details
+		{Method: http.MethodGet, Path: "/api/v1/tags/{tagId}/wiki", Handle: h.Guard.Optional(h.getWiki)},
+		{Method: http.MethodPatch, Path: "/api/v1/tags/{tagId}/wiki", Handle: h.Guard.RequireActiveSession(h.updateWiki)},
+
+		// User tag subscriptions
+		{Method: http.MethodPut, Path: "/api/v1/tags/{tagId}/subscription", Handle: h.Guard.RequireActiveSession(h.subscribe)},
+		{Method: http.MethodDelete, Path: "/api/v1/tags/{tagId}/subscription", Handle: h.Guard.RequireSession(h.unsubscribe)},
+		{Method: http.MethodGet, Path: "/api/v1/me/subscribed-tags", Handle: h.Guard.RequireSession(h.listSubscribedTags)},
+
+		// Cross-genre tag aggregation feeds
+		{Method: http.MethodGet, Path: "/api/v1/tags/{tagId}/works", Handle: h.Guard.Optional(h.listTagWorks)},
+
+		// Admin hierarchy, synonym merge, high-heat lock & featured curation
+		{Method: http.MethodPut, Path: "/api/v1/admin/tags/{tagId}/parents/{parentTagId}", Permission: permTagsModerate, Handle: h.Guard.RequirePermission(permTagsModerate, h.adminAddParent)},
+		{Method: http.MethodDelete, Path: "/api/v1/admin/tags/{tagId}/parents/{parentTagId}", Permission: permTagsModerate, Handle: h.Guard.RequirePermission(permTagsModerate, h.adminRemoveParent)},
+		{Method: http.MethodPost, Path: "/api/v1/admin/tags/{tagId}/merge", Permission: permTagsModerate, Handle: h.Guard.RequirePermission(permTagsModerate, h.adminMergeTag)},
+		{Method: http.MethodDelete, Path: "/api/v1/admin/tags/{tagId}/merge", Permission: permTagsModerate, Handle: h.Guard.RequirePermission(permTagsModerate, h.adminUnmergeTag)},
+		{Method: http.MethodPut, Path: "/api/v1/admin/tags/{tagId}/lock", Permission: permTagsModerate, Handle: h.Guard.RequirePermission(permTagsModerate, h.adminLockTag)},
+		{Method: http.MethodDelete, Path: "/api/v1/admin/tags/{tagId}/lock", Permission: permTagsModerate, Handle: h.Guard.RequirePermission(permTagsModerate, h.adminUnlockTag)},
+		{Method: http.MethodPut, Path: "/api/v1/admin/tags/{tagId}/featured", Permission: permTagsModerate, Handle: h.Guard.RequirePermission(permTagsModerate, h.adminSetFeatured)},
+		{Method: http.MethodDelete, Path: "/api/v1/admin/tags/{tagId}/featured/{kind}/{workId}", Permission: permTagsModerate, Handle: h.Guard.RequirePermission(permTagsModerate, h.adminRemoveFeatured)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
 		rt.OperationOwner = "tags"
@@ -50,9 +126,71 @@ func (h Handlers) Register(routes transport.Routes) error {
 	return nil
 }
 
+func (h Handlers) nowMillis() int64 {
+	return clock.Now(h.Clock).UnixMilli()
+}
+
+func (h Handlers) settings(ctx context.Context) config.Settings {
+	return config.Load(ctx, h.RuntimeCfg)
+}
+
 func (h Handlers) writeErr(w http.ResponseWriter, r *http.Request, status int, code string, details ...transport.FieldError) {
 	w.Header().Set("Cache-Control", "no-store")
 	transport.WriteError(h.Responder, w, r, locales.Catalog(), status, code, nil, details...)
+}
+
+func (h Handlers) writeRateLimited(w http.ResponseWriter, r *http.Request, retryAfter int) {
+	w.Header().Set("Cache-Control", "no-store")
+	transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "tags.rate_limited", nil)
+}
+
+func (h Handlers) isTagModerator(ctx context.Context, p access.Principal) bool {
+	if h.Permissions == nil {
+		return false
+	}
+	ok, err := h.Permissions.AllowedPermission(ctx, p, permTagsModerate)
+	return err == nil && ok
+}
+
+// evaluateUsageAndLock computes effective usage count (max of stored usageCount and live
+// passive content source counts) and determines manual vs heat-based lock status.
+func (h Handlers) evaluateUsageAndLock(ctx context.Context, tag api.Tag, cfg config.Settings) (usage int64, effectiveLocked, manualLocked, heatLocked bool) {
+	usage = tag.UsageCount
+	if h.ContentSources != nil {
+		sources := h.ContentSources.ListSources()
+		if len(sources) > 0 {
+			expanded, err := h.Store.ExpandQueryIDs(ctx, []int64{tag.TagID}, false)
+			if err != nil || len(expanded) == 0 {
+				expanded = []int64{tag.TagID}
+			}
+			var liveSum int64
+			for _, src := range sources {
+				if src.CountByTags == nil {
+					continue
+				}
+				if n, err := src.CountByTags(ctx, expanded); err == nil && n > 0 {
+					liveSum += n
+				}
+			}
+			if liveSum > usage {
+				usage = liveSum
+			}
+		}
+	}
+	manualLocked = tag.Locked
+	if !tag.AutoLockExempt && cfg.AutoLockUsageThreshold > 0 && usage >= int64(cfg.AutoLockUsageThreshold) {
+		heatLocked = true
+	}
+	effectiveLocked = manualLocked || heatLocked
+	return usage, effectiveLocked, manualLocked, heatLocked
+}
+
+func parsePositiveTagID(raw string) (int64, bool) {
+	id, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	if err != nil || id <= 0 {
+		return 0, false
+	}
+	return id, true
 }
 
 func validateLocalizedNames(raw []LocalizedNameDTO) ([]api.LocalizedName, string) {
@@ -108,8 +246,8 @@ func (h Handlers) search(w http.ResponseWriter, r *http.Request) {
 			if part == "" {
 				continue
 			}
-			id, err := strconv.ParseInt(part, 10, 64)
-			if err != nil || id <= 0 {
+			id, ok := parsePositiveTagID(part)
+			if !ok {
 				h.writeErr(w, r, http.StatusUnprocessableEntity, "tags.invalid_id")
 				return
 			}
@@ -141,8 +279,8 @@ func (h Handlers) search(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h Handlers) getByID(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("tagId"), 10, 64)
-	if err != nil || id <= 0 {
+	id, ok := parsePositiveTagID(r.PathValue("tagId"))
+	if !ok {
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "tags.invalid_id")
 		return
 	}
@@ -159,6 +297,11 @@ func (h Handlers) getByID(w http.ResponseWriter, r *http.Request) {
 
 func (h Handlers) create(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
+	cfg := h.settings(r.Context())
+	if !cfg.AllowUserCreateTags && !h.isTagModerator(r.Context(), p) {
+		h.writeErr(w, r, http.StatusForbidden, "tags.user_creation_disabled")
+		return
+	}
 	var in CreateTagRequest
 	if !h.Responder.Decode(w, r, &in) {
 		return
@@ -182,15 +325,14 @@ func (h Handlers) create(w http.ResponseWriter, r *http.Request, p access.Princi
 	}
 	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
 	if !allowed {
-		w.Header().Set("Cache-Control", "no-store")
-		transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "tags.rate_limited", nil)
+		h.writeRateLimited(w, r, retryAfter)
 		return
 	}
 	defer release()
 	saved, err := h.Store.Create(r.Context(), api.CreateInput{
 		DefaultLocale: defLocale,
 		Names:         names,
-		Now:           clock.Now(h.Clock).UnixMilli(),
+		Now:           h.nowMillis(),
 	})
 	switch {
 	case err == nil:
@@ -204,8 +346,8 @@ func (h Handlers) create(w http.ResponseWriter, r *http.Request, p access.Princi
 
 func (h Handlers) update(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
-	id, err := strconv.ParseInt(r.PathValue("tagId"), 10, 64)
-	if err != nil || id <= 0 {
+	id, ok := parsePositiveTagID(r.PathValue("tagId"))
+	if !ok {
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "tags.invalid_id")
 		return
 	}
@@ -234,10 +376,30 @@ func (h Handlers) update(w http.ResponseWriter, r *http.Request, p access.Princi
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "tags.invalid_input")
 		return
 	}
+
+	existing, err := h.Store.GetByID(r.Context(), id, nil)
+	if errors.Is(err, api.ErrNotFound) {
+		h.writeErr(w, r, http.StatusNotFound, "tags.not_found")
+		return
+	}
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "tags.service_unavailable")
+		return
+	}
+	if existing.MergedIntoTagID > 0 {
+		h.writeErr(w, r, http.StatusConflict, "tags.tag_merged")
+		return
+	}
+	cfg := h.settings(r.Context())
+	_, effectiveLocked, _, _ := h.evaluateUsageAndLock(r.Context(), existing, cfg)
+	if effectiveLocked && !h.isTagModerator(r.Context(), p) {
+		h.writeErr(w, r, http.StatusForbidden, "tags.locked")
+		return
+	}
+
 	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
 	if !allowed {
-		w.Header().Set("Cache-Control", "no-store")
-		transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "tags.rate_limited", nil)
+		h.writeRateLimited(w, r, retryAfter)
 		return
 	}
 	defer release()
@@ -245,7 +407,7 @@ func (h Handlers) update(w http.ResponseWriter, r *http.Request, p access.Princi
 		TagID:         id,
 		DefaultLocale: defPtr,
 		Names:         names,
-		Now:           clock.Now(h.Clock).UnixMilli(),
+		Now:           h.nowMillis(),
 	})
 	switch {
 	case err == nil:
@@ -261,12 +423,12 @@ func (h Handlers) update(w http.ResponseWriter, r *http.Request, p access.Princi
 
 func (h Handlers) adminDelete(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
-	id, err := strconv.ParseInt(r.PathValue("tagId"), 10, 64)
-	if err != nil || id <= 0 {
+	id, ok := parsePositiveTagID(r.PathValue("tagId"))
+	if !ok {
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "tags.invalid_id")
 		return
 	}
-	err = h.Store.Delete(r.Context(), id)
+	err := h.Store.Delete(r.Context(), id)
 	event := audit.Event{Action: audit.Define("tags.admin.delete"), Actor: audit.UUID(p.AccountID), Object: audit.Ref("video_tag", strconv.FormatInt(id, 10)), Outcome: audit.Succeeded}
 	switch {
 	case err == nil:

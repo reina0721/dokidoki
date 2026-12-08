@@ -403,6 +403,7 @@ func (h Handlers) acceptErrata(w http.ResponseWriter, r *http.Request, p access.
 	}
 
 	cards := h.fetchProfileMap(r.Context(), []string{savedArticle.AuthorAccountID, savedErrata.ProposerAccountID})
+	disclosures := h.fetchDisclosures(r.Context(), []string{savedArticle.ArticleID})
 	authorCard, hasAuthor := cards[savedArticle.AuthorAccountID]
 	propCard, hasProp := cards[savedErrata.ProposerAccountID]
 	embeds := h.hydrateEmbeds(r.Context(), p.AccountID, savedArticle.EmbeddedRefs)
@@ -414,7 +415,7 @@ func (h Handlers) acceptErrata(w http.ResponseWriter, r *http.Request, p access.
 	}
 	h.Responder.OK(w, r, AcceptErrataResponseDTO{
 		Errata:   toErrataDTO(savedErrata, toAuthorCard(propCard, hasProp)),
-		Article:  toArticleDetail(savedArticle, toAuthorCard(authorCard, hasAuthor), embeds),
+		Article:  toArticleDetail(savedArticle, toAuthorCard(authorCard, hasAuthor), embeds, disclosures["article:"+savedArticle.ArticleID]),
 		Revision: revDTO,
 	})
 }

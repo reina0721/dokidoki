@@ -1,0 +1,385 @@
+{
+  "format": 2,
+  "id": "domains.monetization",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.monetization.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "datastore.schemas",
+          "major": 1,
+          "ids": [
+            "monetization"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
+      "id": "domains.monetization.schema",
+      "register": "RegisterSchema",
+      "contributes": [
+        {
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "monetization"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
+      "id": "domains.monetization.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "datastore.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "eventbus.publisher",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Events"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "riskcontrol.trust-signals",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.TrustSignals"
+        },
+        {
+          "name": "videos.access",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Videos"
+        },
+        {
+          "name": "notifications.inbox",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Notifications"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "provides": [
+        {
+          "name": "monetization.store",
+          "version": "1.0.0",
+          "from": "out.Store"
+        },
+        {
+          "name": "commerce.settlement",
+          "version": "1.0.0",
+          "from": "out.Settlement"
+        },
+        {
+          "name": "billing.checkout",
+          "version": "1.0.0",
+          "from": "out.Checkout"
+        }
+      ]
+    },
+    {
+      "id": "domains.monetization.entitlements",
+      "register": "BindEntitlements",
+      "accepts": [
+        {
+          "slot": "commerce.entitlement-providers",
+          "major": 1,
+          "factory": "NewEntitlementProviders",
+          "method": "AddEntitlementProvider",
+          "identity": "Name",
+          "afterContributors": true,
+          "to": "in.Providers"
+        }
+      ],
+      "requires": [
+        {
+          "name": "monetization.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "provides": [
+        {
+          "name": "commerce.entitlements",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    },
+    {
+      "id": "domains.monetization.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "monetization.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "billing.checkout",
+          "range": "1.0",
+          "to": "in.Checkout"
+        },
+        {
+          "name": "accounts.directory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "profiles.cards",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Profiles"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Audit"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "GET /api/v1/me/commerce/wallet",
+            "POST /api/v1/admin/commerce/wallets/{uid}/credit",
+            "POST /api/v1/commerce/payments/callback",
+            "POST /api/v1/monetization/charges",
+            "GET /api/v1/monetization/charges/{orderId}",
+            "GET /api/v1/monetization/creators/{uid}/thank-you-board",
+            "GET /api/v1/monetization/works/{workKind}/{workId}/thank-you-board",
+            "POST /api/v1/creator/sponsorship-tiers",
+            "GET /api/v1/creator/sponsorship-tiers",
+            "PATCH /api/v1/creator/sponsorship-tiers/{tierId}",
+            "DELETE /api/v1/creator/sponsorship-tiers/{tierId}",
+            "GET /api/v1/creators/{uid}/sponsorship-tiers",
+            "POST /api/v1/creators/{uid}/sponsorships",
+            "POST /api/v1/me/sponsorships/{sponsorshipId}/cancel",
+            "POST /api/v1/me/sponsorships/{sponsorshipId}/renew",
+            "GET /api/v1/me/sponsorships",
+            "GET /api/v1/creator/sponsorships/subscribers",
+            "POST /api/v1/admin/monetization/incentives/telemetry",
+            "POST /api/v1/admin/monetization/incentives/runs",
+            "GET /api/v1/admin/monetization/incentives/runs",
+            "GET /api/v1/creator/incentives/statements",
+            "PUT /api/v1/creator/works/{workKind}/{workId}/split-agreement",
+            "GET /api/v1/creator/works/{workKind}/{workId}/split-agreement",
+            "POST /api/v1/me/split-agreements/{agreementId}/respond",
+            "GET /api/v1/me/split-agreements",
+            "GET /api/v1/creator/split-ledger"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.monetization.worker",
+      "register": "RegisterWorker",
+      "requires": [
+        {
+          "name": "monetization.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "telemetry.logger",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Logger"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "jobs.heavy-handlers",
+          "major": 1,
+          "ids": [
+            "monetization.sponsorship-sweep",
+            "monetization.incentive-settlement"
+          ],
+          "to": "in.Handlers"
+        },
+        {
+          "slot": "jobs.heavy-schedules",
+          "major": 1,
+          "ids": [
+            "monetization.sponsorship-sweep-schedule",
+            "monetization.incentive-settlement-schedule"
+          ],
+          "to": "in.Schedules"
+        }
+      ]
+    },
+    {
+      "id": "domains.monetization.analytics",
+      "register": "RegisterAnalytics",
+      "requires": [
+        {
+          "name": "monetization.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "analytics.collectors",
+          "major": 1,
+          "ids": [
+            "monetization"
+          ],
+          "to": "in.Collectors"
+        }
+      ]
+    },
+    {
+      "id": "domains.monetization.export",
+      "register": "RegisterExport",
+      "requires": [
+        {
+          "name": "monetization.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "monetization"
+          ],
+          "to": "in.Sources"
+        }
+      ]
+    },
+    {
+      "id": "domains.monetization.cleanup",
+      "register": "RegisterCleanup",
+      "requires": [
+        {
+          "name": "monetization.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "accounts.cleanup",
+          "major": 1,
+          "ids": [
+            "monetization"
+          ],
+          "to": "in.Hooks"
+        }
+      ]
+    },
+    {
+      "id": "domains.monetization.index-inspections",
+      "register": "RegisterIndexInspections",
+      "requires": [
+        {
+          "name": "datastore.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "monetization"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    }
+  ]
+}

@@ -13,6 +13,7 @@
   "moments.not_found": "Moment not found.",
   "moments.forbidden": "You do not have permission to access or modify this moment.",
   "moments.visibility_restricted": "This moment is not visible to your account.",
+  "moments.entitlement_required": "An active sponsorship, VIP membership, or paid purchase is required to view this moment.",
   "moments.user_blocked": "Content from this user is unavailable due to block settings.",
   "moments.youth_restricted": "This content is unavailable under youth mode or age-rating settings.",
   "moments.anchor_mention_forbidden": "Mentioning one or more tagged users is not allowed by privacy or block settings.",

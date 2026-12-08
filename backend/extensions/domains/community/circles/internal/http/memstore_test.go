@@ -617,7 +617,7 @@ func (m *memStore) CreatePost(_ context.Context, in api.CreatePostInput) (api.Ci
 		PostID: m.nextID("pst"), CircleID: in.CircleID, FlairID: in.FlairID,
 		AuthorAccountID: in.AuthorAccountID, AuthorUID: in.AuthorUID,
 		Title: in.Title, Body: in.Body, TemplateValues: maps.Clone(in.TemplateValues),
-		MediaKeys: slices.Clone(in.MediaKeys), Status: status, Flagged: in.Flagged,
+		MediaKeys: slices.Clone(in.MediaKeys), TagIDs: slices.Clone(in.TagIDs), Status: status, Flagged: in.Flagged,
 		HotScore: in.HotScore, IPRegion: in.IPRegion,
 		LastRepliedAt: in.Now, CreatedAt: in.Now, UpdatedAt: in.Now,
 	}
@@ -626,6 +626,9 @@ func (m *memStore) CreatePost(_ context.Context, in api.CreatePostInput) (api.Ci
 	}
 	if p.MediaKeys == nil {
 		p.MediaKeys = []string{}
+	}
+	if p.TagIDs == nil {
+		p.TagIDs = []int64{}
 	}
 	m.posts[p.PostID] = p
 	if status == api.PostStatusActive {
@@ -677,6 +680,12 @@ func (m *memStore) ListPosts(_ context.Context, q api.ListPostsQuery) ([]api.Cir
 			continue
 		}
 		if ql != "" && !strings.Contains(strings.ToLower(p.Title+" "+p.Body), ql) {
+			continue
+		}
+		if len(q.ExcludedAuthors) > 0 && slices.Contains(q.ExcludedAuthors, p.AuthorAccountID) {
+			continue
+		}
+		if len(q.ExcludedTagIDs) > 0 && slices.ContainsFunc(p.TagIDs, func(id int64) bool { return slices.Contains(q.ExcludedTagIDs, id) }) {
 			continue
 		}
 		rows = append(rows, p)
@@ -753,6 +762,9 @@ func (m *memStore) UpdatePost(_ context.Context, in api.UpdatePostInput) (api.Ci
 	}
 	if in.MediaKeysSet {
 		p.MediaKeys = slices.Clone(in.MediaKeys)
+	}
+	if in.TagIDsSet {
+		p.TagIDs = slices.Clone(in.TagIDs)
 	}
 	if in.Flagged != nil {
 		p.Flagged = *in.Flagged
@@ -1056,6 +1068,28 @@ func (m *memStore) ListSpacePosts(_ context.Context, _ api.SpacePostsQuery) ([]a
 }
 func (m *memStore) CountSpacePosts(_ context.Context, _ api.SpacePostsQuery) (int64, error) {
 	return 0, nil
+}
+func (m *memStore) ListPostsByTagIDs(_ context.Context, q content.TagContentQuery) ([]api.CirclePost, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var rows []api.CirclePost
+	for _, p := range m.posts {
+		if p.Status != api.PostStatusActive {
+			continue
+		}
+		c := m.circles[p.CircleID]
+		if c.Status != api.CircleStatusActive || c.JoinMode == api.JoinModeInvitePrivate {
+			continue
+		}
+		if slices.ContainsFunc(p.TagIDs, func(id int64) bool { return slices.Contains(q.TagIDs, id) }) {
+			rows = append(rows, p)
+		}
+	}
+	return rows, false, nil
+}
+func (m *memStore) CountPostsByTagIDs(ctx context.Context, tagIDs []int64) (int64, error) {
+	rows, _, err := m.ListPostsByTagIDs(ctx, content.TagContentQuery{TagIDs: tagIDs})
+	return int64(len(rows)), err
 }
 func (m *memStore) ExportAccountData(_ context.Context, _ string) (api.ExportBundle, error) {
 	return api.ExportBundle{}, nil

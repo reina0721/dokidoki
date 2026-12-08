@@ -59,13 +59,13 @@ func openJournal(cfg Settings) (*journal, error) {
 			return err
 		}
 		name := []byte("database")
-		if stored := meta.Get(name); stored != nil && string(stored) != cfg.Database {
+		if stored := meta.Get(name); stored != nil && string(stored) != cfg.Destination {
 			return errJournal
 		}
 		if b.Sequence() > uint64(cfg.Capacity) {
 			return errFull
 		}
-		return meta.Put(name, []byte(cfg.Database))
+		return meta.Put(name, []byte(cfg.Destination))
 	})
 	if err != nil {
 		_ = db.Close()

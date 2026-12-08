@@ -11,7 +11,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/expression"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/tests/compat/fixtures"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 )
 
 func TestModernAPIEnvelopeWireShapeAndHeaders(t *testing.T) {
@@ -76,8 +75,7 @@ func TestModernAPIEnvelopeWireShapeAndHeaders(t *testing.T) {
 }
 
 func TestServerfullModernErrorEnvelopeLive(t *testing.T) {
-	_, db := mongotest.MongoDatabase(t, 0)
-	site := fixtures.Start(t, "dev", db)
+	site := fixtures.StartZeroConfig(t, "dev", nil)
 
 	// Unknown JSON field on /api/v1/auth/login must return 400 http.bad_request in modern error envelope.
 	req := httptest.NewRequest(http.MethodPost, site.URL+"/api/v1/auth/login", strings.NewReader(`{"email":"a@b.c","password":"x","unexpected":1}`))

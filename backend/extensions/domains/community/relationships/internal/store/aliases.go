@@ -4,38 +4,25 @@ import (
 	"context"
 	"errors"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 const aliasBatchChunkSize = 500
 
 type aliasDoc struct {
-	OwnerAccountID  string `bson:"ownerAccountId"`
-	TargetAccountID string `bson:"targetAccountId"`
-	TargetUID       int64  `bson:"targetUid"`
-	Alias           string `bson:"alias"`
-	UpdatedAt       int64  `bson:"updatedAt"`
+	OwnerAccountID  string `store:"ownerAccountId"`
+	TargetAccountID string `store:"targetAccountId"`
+	TargetUID       int64  `store:"targetUid"`
+	Alias           string `store:"alias"`
+	UpdatedAt       int64  `store:"updatedAt"`
 }
 
-func (s *Store) aliasesWrite() (*mongo.Collection, error) {
-	db := docconn.Database(s.DB)
-	if db == nil {
-		return nil, errors.New("relationships database unavailable")
+func (s *Store) aliasesCol() (datastore.Collection, error) {
+	if s.Store == nil {
+		return nil, errors.New("relationships datastore unavailable")
 	}
-	return db.Collection("relationship-aliases", options.Collection().SetReadPreference(readpref.Primary())), nil
-}
-
-func (s *Store) aliasesRead() (*mongo.Collection, error) {
-	db := docconn.Database(s.DB)
-	if db == nil {
-		return nil, errors.New("relationships database unavailable")
-	}
-	return db.Collection("relationship-aliases", options.Collection().SetReadPreference(readpref.SecondaryPreferred())), nil
+	return s.Store.Collection("relationship-aliases"), nil
 }
 
 // SetAlias creates or updates a viewer's private follow alias for a followed target user.
@@ -61,25 +48,23 @@ func (s *Store) SetAlias(ctx context.Context, actorAccountID string, targetUID i
 	if !following {
 		return api.AliasEntry{}, api.ErrNotFollowing
 	}
-	col, err := s.aliasesWrite()
+	col, err := s.aliasesCol()
 	if err != nil {
 		return api.AliasEntry{}, err
 	}
 	_, err = col.UpdateOne(
 		ctx,
-		bson.M{"ownerAccountId": actorAccountID, "targetAccountId": target.AccountID},
-		bson.M{
-			"$set": bson.M{
-				"targetUid": target.UID,
-				"alias":     alias,
-				"updatedAt": now,
-			},
-			"$setOnInsert": bson.M{
-				"ownerAccountId":  actorAccountID,
-				"targetAccountId": target.AccountID,
-			},
-		},
-		options.UpdateOne().SetUpsert(true),
+		datastore.And(
+			datastore.Eq("ownerAccountId", actorAccountID),
+			datastore.Eq("targetAccountId", target.AccountID),
+		),
+		datastore.NewMutation().
+			Set("targetUid", target.UID).
+			Set("alias", alias).
+			Set("updatedAt", now).
+			SetOnInsert("ownerAccountId", actorAccountID).
+			SetOnInsert("targetAccountId", target.AccountID),
+		true,
 	)
 	if err != nil {
 		return api.AliasEntry{}, err
@@ -130,11 +115,14 @@ func (s *Store) deleteAliasPair(ctx context.Context, ownerAccountID, targetAccou
 	if ownerAccountID == "" || targetAccountID == "" {
 		return nil
 	}
-	col, err := s.aliasesWrite()
+	col, err := s.aliasesCol()
 	if err != nil {
 		return err
 	}
-	_, err = col.DeleteOne(ctx, bson.M{"ownerAccountId": ownerAccountID, "targetAccountId": targetAccountID})
+	_, err = col.DeleteOne(ctx, datastore.And(
+		datastore.Eq("ownerAccountId", ownerAccountID),
+		datastore.Eq("targetAccountId", targetAccountID),
+	))
 	return err
 }
 
@@ -154,12 +142,12 @@ func (s *Store) ListAliases(ctx context.Context, q api.AliasListQuery) ([]api.Al
 	if pageSize > 100 {
 		pageSize = 100
 	}
-	col, err := s.aliasesRead()
+	col, err := s.aliasesCol()
 	if err != nil {
 		return nil, 0, err
 	}
-	filter := bson.M{"ownerAccountId": q.ViewerAccountID}
-	total, err := col.CountDocuments(ctx, filter)
+	filter := datastore.Eq("ownerAccountId", q.ViewerAccountID)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -167,16 +155,12 @@ func (s *Store) ListAliases(ctx context.Context, q api.AliasListQuery) ([]api.Al
 		return []api.AliasEntry{}, 0, nil
 	}
 	skip := int64((page - 1) * pageSize)
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "updatedAt", Value: -1}, {Key: "_id", Value: -1}}).
-		SetSkip(skip).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer cur.Close(ctx)
 	var docs []aliasDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("updatedAt"), datastore.Desc("_id")},
+		Skip:  skip,
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
 	ids := make([]string, 0, len(docs))
@@ -230,42 +214,29 @@ func (s *Store) BatchAliases(ctx context.Context, viewerAccountID string, target
 	if len(unique) == 0 {
 		return out, nil
 	}
-	col, err := s.aliasesRead()
+	col, err := s.aliasesCol()
 	if err != nil {
 		return nil, err
 	}
-	proj := options.Find().SetProjection(bson.M{"_id": 0, "targetAccountId": 1, "alias": 1})
+	type aliasRow struct {
+		TargetAccountID string `store:"targetAccountId"`
+		Alias           string `store:"alias"`
+	}
+	opts := datastore.FindOptions{Projection: []string{"targetAccountId", "alias"}}
 	for start := 0; start < len(unique); start += aliasBatchChunkSize {
 		end := min(start+aliasBatchChunkSize, len(unique))
 		chunk := unique[start:end]
-		cur, err := col.Find(ctx, bson.M{
-			"ownerAccountId":  viewerAccountID,
-			"targetAccountId": bson.M{"$in": chunk},
-		}, proj)
-		if err != nil {
+		var rows []aliasRow
+		if err := col.Find(ctx, datastore.And(
+			datastore.Eq("ownerAccountId", viewerAccountID),
+			datastore.In("targetAccountId", chunk),
+		), opts, &rows); err != nil {
 			return nil, err
 		}
-		for cur.Next(ctx) {
-			var row struct {
-				TargetAccountID string `bson:"targetAccountId"`
-				Alias           string `bson:"alias"`
-			}
-			if err := cur.Decode(&row); err != nil {
-				// Close cursor promptly before returning decode error; decode error takes precedence.
-				_ = cur.Close(ctx)
-				return nil, err
-			}
+		for _, row := range rows {
 			if row.TargetAccountID != "" && row.Alias != "" {
 				out[row.TargetAccountID] = row.Alias
 			}
-		}
-		if err := cur.Err(); err != nil {
-			// Close cursor promptly before returning iteration error; iteration error takes precedence.
-			_ = cur.Close(ctx)
-			return nil, err
-		}
-		if err := cur.Close(ctx); err != nil {
-			return nil, err
 		}
 	}
 	return out, nil

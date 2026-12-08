@@ -34,6 +34,9 @@ func LoadSettings(ctx context.Context, section configport.Section) (Settings, er
 	if err := ctx.Err(); err != nil {
 		return Settings{}, err
 	}
+	if section == nil {
+		return Settings{RootURL: defaultBaseOrigin}, nil
+	}
 	raw, _ := section.Lookup("SERVER_ROOT_URL")
 	return Settings{RootURL: normalizeRootURL(raw)}, nil
 }

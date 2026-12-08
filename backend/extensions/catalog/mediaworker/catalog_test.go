@@ -36,7 +36,7 @@ func TestMediaWorkerSelectionIsolatesHeavyMediaPipelineFromHTTP(t *testing.T) {
 		}
 	}
 	for id := range graph.Units {
-		if strings.HasPrefix(id, "integrations.") {
+		if strings.HasPrefix(id, "integrations.") && !strings.HasPrefix(id, "integrations.datastore-") {
 			if got := graph.Providers[id]["dependency.gates@1"]; got != "system.dependency.channels" {
 				t.Errorf("integration %s must bind dependency.gates@1 to system.dependency.channels, got %q", id, got)
 			}

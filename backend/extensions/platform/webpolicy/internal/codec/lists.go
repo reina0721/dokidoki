@@ -17,6 +17,9 @@ func LoadLists(ctx context.Context, s config.Section) (ListSettings, error) {
 	if err := ctx.Err(); err != nil {
 		return out, err
 	}
+	if s == nil {
+		return out, nil
+	}
 	for _, field := range []struct {
 		name     string
 		target   *int

@@ -42,6 +42,26 @@ func (w *WakeupBrokers) AddWakeupBroker(item WakeupBrokerEntry) error {
 	return nil
 }
 
+type Backends struct {
+	plugins map[string]runtimecfg.BackendPlugin
+}
+
+func NewBackends() *Backends {
+	return &Backends{plugins: map[string]runtimecfg.BackendPlugin{}}
+}
+
+func (b *Backends) BackendID(item runtimecfg.BackendPlugin) string { return item.ID }
+
+func (b *Backends) AddBackend(item runtimecfg.BackendPlugin) error {
+	if item.Open == nil || len(item.Drivers) == 0 {
+		return errors.New("controlconfig backend plugin requires Open and Drivers")
+	}
+	for _, drv := range item.Drivers {
+		b.plugins[drv] = item
+	}
+	return nil
+}
+
 func NewSchemas() *Schemas { return schemas.NewCollection() }
 
 func LoadSettings(ctx context.Context, section configport.Section) (Settings, error) {
@@ -55,6 +75,7 @@ type StoreInputs struct {
 	LocalPolicy   configport.LocalKeyPolicy
 	Schemas       *Schemas
 	WakeupBrokers *WakeupBrokers
+	Backends      *Backends
 	Probes        storageport.ProbeSink
 	HotCache      hotcache.Factory
 	Clock         clock.Source
@@ -79,8 +100,14 @@ func BindStore(in StoreInputs) (out StoreOutputs, err error) {
 	if in.WakeupBrokers != nil {
 		broker = in.WakeupBrokers.broker
 	}
+	var plugins map[string]runtimecfg.BackendPlugin
+	if in.Backends != nil {
+		plugins = in.Backends.plugins
+	}
 	svc, err := store.NewService(store.Options{
+		ClusterMode: in.Topology.ClusterMode(),
 		Endpoint:    ep,
+		Backends:    plugins,
 		Schemas:     in.Schemas,
 		LocalPolicy: in.LocalPolicy,
 		Settings:    in.Settings,

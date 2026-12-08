@@ -5,67 +5,67 @@ import (
 )
 
 type topicHostDoc struct {
-	AccountID           string `bson:"accountId"`
-	UID                 int64  `bson:"uid"`
-	AssignedByAccountID string `bson:"assignedByAccountId,omitempty"`
-	AssignedAt          int64  `bson:"assignedAt"`
+	AccountID           string `store:"accountId"`
+	UID                 int64  `store:"uid"`
+	AssignedByAccountID string `store:"assignedByAccountId,omitempty"`
+	AssignedAt          int64  `store:"assignedAt"`
 }
 
 type pinnedWorkDoc struct {
-	WorkKind string `bson:"workKind"`
-	WorkID   string `bson:"workId"`
+	WorkKind string `store:"workKind"`
+	WorkID   string `store:"workId"`
 }
 
 type topicDoc struct {
-	TopicID          string          `bson:"topicId"`
-	Name             string          `bson:"name"`
-	NormalizedName   string          `bson:"normalizedName"`
-	Summary          string          `bson:"summary"`
-	Cover            string          `bson:"cover,omitempty"`
-	Category         string          `bson:"category,omitempty"`
-	Status           string          `bson:"status"`
-	Locked           bool            `bson:"locked"`
-	Hosts            []topicHostDoc  `bson:"hosts"`
-	PinnedWorks      []pinnedWorkDoc `bson:"pinnedWorks"`
-	CreatorAccountID string          `bson:"creatorAccountId,omitempty"`
-	CreatorUID       int64           `bson:"creatorUid"`
-	WorkCount        int64           `bson:"workCount"`
-	TimelineCount    int64           `bson:"timelineCount"`
-	ViewCount        int64           `bson:"viewCount"`
-	HotScore         float64         `bson:"hotScore"`
-	LastActivityAt   int64           `bson:"lastActivityAt"`
-	CreatedAt        int64           `bson:"createdAt"`
-	UpdatedAt        int64           `bson:"updatedAt"`
+	TopicID          string          `store:"topicId"`
+	Name             string          `store:"name"`
+	NormalizedName   string          `store:"normalizedName"`
+	Summary          string          `store:"summary"`
+	Cover            string          `store:"cover,omitempty"`
+	Category         string          `store:"category,omitempty"`
+	Status           string          `store:"status"`
+	Locked           bool            `store:"locked"`
+	Hosts            []topicHostDoc  `store:"hosts"`
+	PinnedWorks      []pinnedWorkDoc `store:"pinnedWorks"`
+	CreatorAccountID string          `store:"creatorAccountId,omitempty"`
+	CreatorUID       int64           `store:"creatorUid"`
+	WorkCount        int64           `store:"workCount"`
+	TimelineCount    int64           `store:"timelineCount"`
+	ViewCount        int64           `store:"viewCount"`
+	HotScore         float64         `store:"hotScore"`
+	LastActivityAt   int64           `store:"lastActivityAt"`
+	CreatedAt        int64           `store:"createdAt"`
+	UpdatedAt        int64           `store:"updatedAt"`
 }
 
 type timelineEventDoc struct {
-	EventID         string `bson:"eventId"`
-	TopicID         string `bson:"topicId"`
-	Title           string `bson:"title"`
-	Summary         string `bson:"summary"`
-	OccurredAt      int64  `bson:"occurredAt"`
-	SortOrder       int    `bson:"sortOrder"`
-	StageTag        string `bson:"stageTag,omitempty"`
-	LinkedWorkKind  string `bson:"linkedWorkKind,omitempty"`
-	LinkedWorkID    string `bson:"linkedWorkId,omitempty"`
-	SourceURL       string `bson:"sourceUrl,omitempty"`
-	AuthorAccountID string `bson:"authorAccountId,omitempty"`
-	AuthorUID       int64  `bson:"authorUid"`
-	CreatedAt       int64  `bson:"createdAt"`
-	UpdatedAt       int64  `bson:"updatedAt"`
+	EventID         string `store:"eventId"`
+	TopicID         string `store:"topicId"`
+	Title           string `store:"title"`
+	Summary         string `store:"summary"`
+	OccurredAt      int64  `store:"occurredAt"`
+	SortOrder       int    `store:"sortOrder"`
+	StageTag        string `store:"stageTag,omitempty"`
+	LinkedWorkKind  string `store:"linkedWorkKind,omitempty"`
+	LinkedWorkID    string `store:"linkedWorkId,omitempty"`
+	SourceURL       string `store:"sourceUrl,omitempty"`
+	AuthorAccountID string `store:"authorAccountId,omitempty"`
+	AuthorUID       int64  `store:"authorUid"`
+	CreatedAt       int64  `store:"createdAt"`
+	UpdatedAt       int64  `store:"updatedAt"`
 }
 
 type workLinkDoc struct {
-	TopicID         string  `bson:"topicId"`
-	WorkKind        string  `bson:"workKind"`
-	WorkID          string  `bson:"workId"`
-	AuthorAccountID string  `bson:"authorAccountId,omitempty"`
-	AuthorUID       int64   `bson:"authorUid"`
-	Engagement      int64   `bson:"engagement"`
-	HotScore        float64 `bson:"hotScore"`
-	PublishedAt     int64   `bson:"publishedAt"`
-	CreatedAt       int64   `bson:"createdAt"`
-	UpdatedAt       int64   `bson:"updatedAt"`
+	TopicID         string  `store:"topicId"`
+	WorkKind        string  `store:"workKind"`
+	WorkID          string  `store:"workId"`
+	AuthorAccountID string  `store:"authorAccountId,omitempty"`
+	AuthorUID       int64   `store:"authorUid"`
+	Engagement      int64   `store:"engagement"`
+	HotScore        float64 `store:"hotScore"`
+	PublishedAt     int64   `store:"publishedAt"`
+	CreatedAt       int64   `store:"createdAt"`
+	UpdatedAt       int64   `store:"updatedAt"`
 }
 
 func toTopicDoc(t api.Topic) topicDoc {

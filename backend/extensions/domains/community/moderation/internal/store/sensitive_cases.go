@@ -3,14 +3,11 @@ package store
 import (
 	"context"
 	"errors"
-	"regexp"
 	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/moderation/api"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 const (
@@ -25,41 +22,36 @@ func wordKeyOf(word string) string {
 }
 
 func (s *ModerationStore) ListSensitiveWords(ctx context.Context, q api.SensitiveWordQuery) ([]api.SensitiveWord, int64, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, 0, err
 	}
 	page, pageSize := normalizePage(q.Page, q.PageSize)
-	filter := bson.M{}
+	var conds []datastore.Filter
 	if q.Tier != "" {
-		filter["tier"] = q.Tier
+		conds = append(conds, datastore.Eq("tier", q.Tier))
 	}
 	if q.Category != "" {
-		filter["category"] = q.Category
+		conds = append(conds, datastore.Eq("category", q.Category))
 	}
 	if q.Enabled != nil {
-		filter["enabled"] = *q.Enabled
+		conds = append(conds, datastore.Eq("enabled", *q.Enabled))
 	}
 	if q.Keyword != "" {
-		filter["wordKey"] = bson.M{"$regex": regexp.QuoteMeta(strings.ToLower(q.Keyword))}
+		conds = append(conds, datastore.Contains("wordKey", strings.ToLower(q.Keyword), false))
 	}
-	col := s.readCol(db, colSensitiveWords)
-	total, err := col.CountDocuments(ctx, filter)
+	filter := datastore.And(conds...)
+	col := ds.Collection(colSensitiveWords)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
-	opts := options.Find().
-		SetSort(bson.D{{Key: "updatedAt", Value: -1}, {Key: "wordId", Value: -1}}).
-		SetSkip(int64((page - 1) * pageSize)).
-		SetLimit(int64(pageSize))
-	cur, err := col.Find(ctx, filter, opts)
-	if err != nil {
-		return nil, 0, err
-	}
-	defer closeCursor(ctx, cur)
-
 	var docs []sensitiveWordDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("updatedAt"), datastore.Desc("wordId")},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.SensitiveWord, 0, len(docs))
@@ -70,18 +62,12 @@ func (s *ModerationStore) ListSensitiveWords(ctx context.Context, q api.Sensitiv
 }
 
 func (s *ModerationStore) ListAllEnabledSensitiveWords(ctx context.Context) ([]api.SensitiveWord, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, err
 	}
-	cur, err := s.primaryCol(db, colSensitiveWords).Find(ctx, bson.M{"enabled": true})
-	if err != nil {
-		return nil, err
-	}
-	defer closeCursor(ctx, cur)
-
 	var docs []sensitiveWordDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := ds.Collection(colSensitiveWords).Find(ctx, datastore.Eq("enabled", true), datastore.FindOptions{}, &docs); err != nil {
 		return nil, err
 	}
 	out := make([]api.SensitiveWord, 0, len(docs))
@@ -92,7 +78,7 @@ func (s *ModerationStore) ListAllEnabledSensitiveWords(ctx context.Context) ([]a
 }
 
 func (s *ModerationStore) CreateSensitiveWord(ctx context.Context, in api.SensitiveWordInput) (api.SensitiveWord, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.SensitiveWord{}, err
 	}
@@ -118,8 +104,8 @@ func (s *ModerationStore) CreateSensitiveWord(ctx context.Context, in api.Sensit
 		CreatedAt:   now,
 		UpdatedAt:   now,
 	}
-	if _, err := s.primaryCol(db, colSensitiveWords).InsertOne(ctx, doc); err != nil {
-		if mongo.IsDuplicateKeyError(err) {
+	if err := ds.Collection(colSensitiveWords).InsertOne(ctx, doc); err != nil {
+		if errors.Is(err, datastore.ErrDuplicateKey) {
 			return api.SensitiveWord{}, api.ErrDuplicateWord
 		}
 		return api.SensitiveWord{}, err
@@ -128,11 +114,11 @@ func (s *ModerationStore) CreateSensitiveWord(ctx context.Context, in api.Sensit
 }
 
 func (s *ModerationStore) BulkUpsertSensitiveWords(ctx context.Context, items []api.SensitiveWordInput) (int, int, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return 0, 0, err
 	}
-	col := s.primaryCol(db, colSensitiveWords)
+	col := ds.Collection(colSensitiveWords)
 	created := 0
 	updated := 0
 	for _, it := range items {
@@ -148,30 +134,25 @@ func (s *ModerationStore) BulkUpsertSensitiveWords(ctx context.Context, items []
 		wk := wordKeyOf(it.Word)
 		res, err := col.UpdateOne(
 			ctx,
-			bson.M{"wordKey": wk},
-			bson.M{
-				"$set": bson.M{
-					"word":        strings.TrimSpace(it.Word),
-					"tier":        it.Tier,
-					"category":    it.Category,
-					"replacement": it.Replacement,
-					"enabled":     enabled,
-					"updatedBy":   it.ActorID,
-					"updatedAt":   now,
-				},
-				"$setOnInsert": bson.M{
-					"wordId":    id,
-					"wordKey":   wk,
-					"createdBy": it.ActorID,
-					"createdAt": now,
-				},
-			},
-			options.UpdateOne().SetUpsert(true),
+			datastore.Eq("wordKey", wk),
+			datastore.NewMutation().
+				Set("word", strings.TrimSpace(it.Word)).
+				Set("tier", it.Tier).
+				Set("category", it.Category).
+				Set("replacement", it.Replacement).
+				Set("enabled", enabled).
+				Set("updatedBy", it.ActorID).
+				Set("updatedAt", now).
+				SetOnInsert("wordId", id).
+				SetOnInsert("wordKey", wk).
+				SetOnInsert("createdBy", it.ActorID).
+				SetOnInsert("createdAt", now),
+			true,
 		)
 		if err != nil {
 			return created, updated, err
 		}
-		if res.UpsertedCount > 0 {
+		if res.Upserted > 0 {
 			created++
 		} else {
 			updated++
@@ -181,43 +162,42 @@ func (s *ModerationStore) BulkUpsertSensitiveWords(ctx context.Context, items []
 }
 
 func (s *ModerationStore) UpdateSensitiveWord(ctx context.Context, wordID string, patch api.SensitiveWordPatch) (api.SensitiveWord, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.SensitiveWord{}, err
 	}
 	now := s.nowMillis(patch.Now)
-	set := bson.M{
-		"updatedBy": patch.ActorID,
-		"updatedAt": now,
-	}
+	mut := datastore.NewMutation().
+		Set("updatedBy", patch.ActorID).
+		Set("updatedAt", now)
 	if patch.Word != nil {
-		set["word"] = *patch.Word
-		set["wordKey"] = wordKeyOf(*patch.Word)
+		mut = mut.Set("word", *patch.Word).Set("wordKey", wordKeyOf(*patch.Word))
 	}
 	if patch.Tier != nil {
-		set["tier"] = *patch.Tier
+		mut = mut.Set("tier", *patch.Tier)
 	}
 	if patch.Category != nil {
-		set["category"] = *patch.Category
+		mut = mut.Set("category", *patch.Category)
 	}
 	if patch.Replacement != nil {
-		set["replacement"] = *patch.Replacement
+		mut = mut.Set("replacement", *patch.Replacement)
 	}
 	if patch.Enabled != nil {
-		set["enabled"] = *patch.Enabled
+		mut = mut.Set("enabled", *patch.Enabled)
 	}
 	var doc sensitiveWordDoc
-	err = s.primaryCol(db, colSensitiveWords).FindOneAndUpdate(
+	err = ds.Collection(colSensitiveWords).FindOneAndUpdate(
 		ctx,
-		bson.M{"wordId": wordID},
-		bson.M{"$set": set},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&doc)
+		datastore.Eq("wordId", wordID),
+		mut,
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&doc,
+	)
 	if err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.SensitiveWord{}, api.ErrNotFound
 		}
-		if mongo.IsDuplicateKeyError(err) {
+		if errors.Is(err, datastore.ErrDuplicateKey) {
 			return api.SensitiveWord{}, api.ErrDuplicateWord
 		}
 		return api.SensitiveWord{}, err
@@ -226,15 +206,15 @@ func (s *ModerationStore) UpdateSensitiveWord(ctx context.Context, wordID string
 }
 
 func (s *ModerationStore) DeleteSensitiveWord(ctx context.Context, wordID string) error {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return err
 	}
-	res, err := s.primaryCol(db, colSensitiveWords).DeleteOne(ctx, bson.M{"wordId": wordID})
+	deleted, err := ds.Collection(colSensitiveWords).DeleteOne(ctx, datastore.Eq("wordId", wordID))
 	if err != nil {
 		return err
 	}
-	if res.DeletedCount == 0 {
+	if deleted == 0 {
 		return api.ErrNotFound
 	}
 	return nil
@@ -250,7 +230,7 @@ func (s *ModerationStore) SubmitReportAndMergeCase(
 	escalationThreshold int,
 	now int64,
 ) (api.SubmitReportOutcome, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.SubmitReportOutcome{}, err
 	}
@@ -262,17 +242,17 @@ func (s *ModerationStore) SubmitReportAndMergeCase(
 
 	var outcome api.SubmitReportOutcome
 	err = s.withTx(ctx, func(tx context.Context) error {
-		casesCol := s.primaryCol(db, colCases)
-		reportsCol := s.primaryCol(db, colReports)
+		casesCol := ds.Collection(colCases)
+		reportsCol := ds.Collection(colReports)
 
 		var existing moderationCaseDoc
-		findErr := casesCol.FindOne(tx, bson.M{
-			"targetType": report.TargetType,
-			"targetId":   report.TargetID,
-			"status":     bson.M{"$in": []string{api.CaseStatusOpen, api.CaseStatusInReview}},
-		}).Decode(&existing)
+		findErr := casesCol.FindOne(tx, datastore.And(
+			datastore.Eq("targetType", report.TargetType),
+			datastore.Eq("targetId", report.TargetID),
+			datastore.In("status", []string{api.CaseStatusOpen, api.CaseStatusInReview}),
+		), datastore.FindOneOptions{}, &existing)
 
-		if errors.Is(findErr, mongo.ErrNoDocuments) {
+		if errors.Is(findErr, datastore.ErrNotFound) {
 			caseID, idErr := s.newID(now)
 			if idErr != nil {
 				return idErr
@@ -300,7 +280,7 @@ func (s *ModerationStore) SubmitReportAndMergeCase(
 				CreatedAt:        now,
 				UpdatedAt:        now,
 			}
-			if _, insErr := casesCol.InsertOne(tx, newCase); insErr != nil {
+			if insErr := casesCol.InsertOne(tx, newCase); insErr != nil {
 				return insErr
 			}
 			repDoc := userReportDoc{
@@ -315,8 +295,8 @@ func (s *ModerationStore) SubmitReportAndMergeCase(
 				EvidenceKeys:      report.EvidenceKeys,
 				CreatedAt:         now,
 			}
-			if _, insErr := reportsCol.InsertOne(tx, repDoc); insErr != nil {
-				if mongo.IsDuplicateKeyError(insErr) {
+			if insErr := reportsCol.InsertOne(tx, repDoc); insErr != nil {
+				if errors.Is(insErr, datastore.ErrDuplicateKey) {
 					return api.ErrDuplicateReport
 				}
 				return insErr
@@ -345,8 +325,8 @@ func (s *ModerationStore) SubmitReportAndMergeCase(
 			EvidenceKeys:      report.EvidenceKeys,
 			CreatedAt:         now,
 		}
-		if _, insErr := reportsCol.InsertOne(tx, repDoc); insErr != nil {
-			if mongo.IsDuplicateKeyError(insErr) {
+		if insErr := reportsCol.InsertOne(tx, repDoc); insErr != nil {
+			if errors.Is(insErr, datastore.ErrDuplicateKey) {
 				return api.ErrDuplicateReport
 			}
 			return insErr
@@ -358,27 +338,24 @@ func (s *ModerationStore) SubmitReportAndMergeCase(
 		if basePriority > existing.PriorityScore {
 			priorityInc += basePriority - existing.PriorityScore
 		}
-		setFields := bson.M{"updatedAt": now}
+		mut := datastore.NewMutation().
+			Inc("reportCount", int64(1)).
+			Inc("reasonCounts."+report.ReasonCategory, int64(1)).
+			Set("updatedAt", now)
 		if newlyEscalated {
 			priorityInc += escalationPriorityBoost
-			setFields["escalated"] = true
-			setFields["escalatedAt"] = now
+			mut = mut.Set("escalated", true).Set("escalatedAt", now)
 		}
+		mut = mut.Inc("priorityScore", priorityInc)
 
 		var updatedCase moderationCaseDoc
 		updErr := casesCol.FindOneAndUpdate(
 			tx,
-			bson.M{"caseId": existing.CaseID},
-			bson.M{
-				"$inc": bson.M{
-					"reportCount":                      1,
-					"priorityScore":                    priorityInc,
-					"reasonCounts." + report.ReasonCategory: 1,
-				},
-				"$set": setFields,
-			},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&updatedCase)
+			datastore.Eq("caseId", existing.CaseID),
+			mut,
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&updatedCase,
+		)
 		if updErr != nil {
 			return updErr
 		}
@@ -397,24 +374,21 @@ func (s *ModerationStore) SubmitReportAndMergeCase(
 }
 
 func (s *ModerationStore) ListMyReports(ctx context.Context, reporterAccountID, status string, page, pageSize int) ([]api.UserReportWithReceipt, int64, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, 0, err
 	}
 	page, pageSize = normalizePage(page, pageSize)
-	reportsCol := s.readCol(db, colReports)
-	casesCol := s.readCol(db, colCases)
+	reportsCol := ds.Collection(colReports)
+	casesCol := ds.Collection(colCases)
 
-	filter := bson.M{"reporterAccountId": reporterAccountID}
+	filter := datastore.Eq("reporterAccountId", reporterAccountID)
 	if status != "" {
 		// Find all reports for this reporter and filter by matching case status when status filter is supplied.
-		curAll, err := reportsCol.Find(ctx, filter, options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}))
-		if err != nil {
-			return nil, 0, err
-		}
-		defer closeCursor(ctx, curAll)
 		var allReports []userReportDoc
-		if err := curAll.All(ctx, &allReports); err != nil {
+		if err := reportsCol.Find(ctx, filter, datastore.FindOptions{
+			Sort: []datastore.SortField{datastore.Desc("createdAt")},
+		}, &allReports); err != nil {
 			return nil, 0, err
 		}
 		caseMap, err := s.loadCasesByIDs(ctx, casesCol, allReports)
@@ -444,25 +418,16 @@ func (s *ModerationStore) ListMyReports(ctx context.Context, reporterAccountID, 
 		return matched[start:end], total, nil
 	}
 
-	total, err := reportsCol.CountDocuments(ctx, filter)
+	total, err := reportsCol.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
-	cur, err := reportsCol.Find(
-		ctx,
-		filter,
-		options.Find().
-			SetSort(bson.D{{Key: "createdAt", Value: -1}}).
-			SetSkip(int64((page - 1) * pageSize)).
-			SetLimit(int64(pageSize)),
-	)
-	if err != nil {
-		return nil, 0, err
-	}
-	defer closeCursor(ctx, cur)
-
 	var docs []userReportDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := reportsCol.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createdAt")},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
 	caseMap, err := s.loadCasesByIDs(ctx, casesCol, docs)
@@ -483,7 +448,7 @@ func (s *ModerationStore) ListMyReports(ctx context.Context, reporterAccountID, 
 	return out, total, nil
 }
 
-func (s *ModerationStore) loadCasesByIDs(ctx context.Context, casesCol *mongo.Collection, reports []userReportDoc) (map[string]moderationCaseDoc, error) {
+func (s *ModerationStore) loadCasesByIDs(ctx context.Context, casesCol datastore.Collection, reports []userReportDoc) (map[string]moderationCaseDoc, error) {
 	out := make(map[string]moderationCaseDoc, len(reports))
 	if len(reports) == 0 {
 		return out, nil
@@ -496,13 +461,8 @@ func (s *ModerationStore) loadCasesByIDs(ctx context.Context, casesCol *mongo.Co
 			ids = append(ids, r.CaseID)
 		}
 	}
-	cur, err := casesCol.Find(ctx, bson.M{"caseId": bson.M{"$in": ids}})
-	if err != nil {
-		return nil, err
-	}
-	defer closeCursor(ctx, cur)
 	var docs []moderationCaseDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := casesCol.Find(ctx, datastore.In("caseId", ids), datastore.FindOptions{}, &docs); err != nil {
 		return nil, err
 	}
 	for _, d := range docs {
@@ -512,43 +472,38 @@ func (s *ModerationStore) loadCasesByIDs(ctx context.Context, casesCol *mongo.Co
 }
 
 func (s *ModerationStore) ListCases(ctx context.Context, q api.CaseQuery) ([]api.ModerationCase, int64, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, 0, err
 	}
 	page, pageSize := normalizePage(q.Page, q.PageSize)
-	filter := bson.M{}
+	var conds []datastore.Filter
 	if q.Status != "" {
-		filter["status"] = q.Status
+		conds = append(conds, datastore.Eq("status", q.Status))
 	}
 	if q.TargetType != "" {
-		filter["targetType"] = q.TargetType
+		conds = append(conds, datastore.Eq("targetType", q.TargetType))
 	}
 	if q.MinPriority > 0 {
-		filter["priorityScore"] = bson.M{"$gte": q.MinPriority}
+		conds = append(conds, datastore.Gte("priorityScore", q.MinPriority))
 	}
-	sortDoc := bson.D{{Key: "priorityScore", Value: -1}, {Key: "updatedAt", Value: -1}}
+	filter := datastore.And(conds...)
+	sortFields := []datastore.SortField{datastore.Desc("priorityScore"), datastore.Desc("updatedAt")}
 	if q.Sort == "latest" {
-		sortDoc = bson.D{{Key: "updatedAt", Value: -1}, {Key: "caseId", Value: -1}}
+		sortFields = []datastore.SortField{datastore.Desc("updatedAt"), datastore.Desc("caseId")}
 	}
 
-	col := s.readCol(db, colCases)
-	total, err := col.CountDocuments(ctx, filter)
+	col := ds.Collection(colCases)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
-	cur, err := col.Find(
-		ctx,
-		filter,
-		options.Find().SetSort(sortDoc).SetSkip(int64((page - 1) * pageSize)).SetLimit(int64(pageSize)),
-	)
-	if err != nil {
-		return nil, 0, err
-	}
-	defer closeCursor(ctx, cur)
-
 	var docs []moderationCaseDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  sortFields,
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.ModerationCase, 0, len(docs))
@@ -559,14 +514,14 @@ func (s *ModerationStore) ListCases(ctx context.Context, q api.CaseQuery) ([]api
 }
 
 func (s *ModerationStore) GetCase(ctx context.Context, caseID string) (api.ModerationCase, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.ModerationCase{}, err
 	}
 	var doc moderationCaseDoc
-	err = s.primaryCol(db, colCases).FindOne(ctx, bson.M{"caseId": caseID}).Decode(&doc)
+	err = ds.Collection(colCases).FindOne(ctx, datastore.Eq("caseId", caseID), datastore.FindOneOptions{}, &doc)
 	if err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.ModerationCase{}, api.ErrNotFound
 		}
 		return api.ModerationCase{}, err
@@ -575,7 +530,7 @@ func (s *ModerationStore) GetCase(ctx context.Context, caseID string) (api.Moder
 }
 
 func (s *ModerationStore) GetCaseDetail(ctx context.Context, caseID string) (api.CaseDetail, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.CaseDetail{}, err
 	}
@@ -584,17 +539,11 @@ func (s *ModerationStore) GetCaseDetail(ctx context.Context, caseID string) (api
 		return api.CaseDetail{}, err
 	}
 
-	repCur, err := s.readCol(db, colReports).Find(
-		ctx,
-		bson.M{"caseId": caseID},
-		options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}).SetLimit(200),
-	)
-	if err != nil {
-		return api.CaseDetail{}, err
-	}
-	defer closeCursor(ctx, repCur)
 	var repDocs []userReportDoc
-	if err := repCur.All(ctx, &repDocs); err != nil {
+	if err := ds.Collection(colReports).Find(ctx, datastore.Eq("caseId", caseID), datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createdAt")},
+		Limit: 200,
+	}, &repDocs); err != nil {
 		return api.CaseDetail{}, err
 	}
 	reports := make([]api.UserReport, 0, len(repDocs))
@@ -602,17 +551,11 @@ func (s *ModerationStore) GetCaseDetail(ctx context.Context, caseID string) (api
 		reports = append(reports, toAPIReport(rd))
 	}
 
-	actCur, err := s.readCol(db, colActions).Find(
-		ctx,
-		bson.M{"caseId": caseID},
-		options.Find().SetSort(bson.D{{Key: "createdAt", Value: 1}}).SetLimit(200),
-	)
-	if err != nil {
-		return api.CaseDetail{}, err
-	}
-	defer closeCursor(ctx, actCur)
 	var actDocs []moderationActionDoc
-	if err := actCur.All(ctx, &actDocs); err != nil {
+	if err := ds.Collection(colActions).Find(ctx, datastore.Eq("caseId", caseID), datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Asc("createdAt")},
+		Limit: 200,
+	}, &actDocs); err != nil {
 		return api.CaseDetail{}, err
 	}
 	actions := make([]api.ModerationAction, 0, len(actDocs))
@@ -629,39 +572,31 @@ func (s *ModerationStore) GetCaseDetail(ctx context.Context, caseID string) (api
 
 // ClaimCaseLease atomically acquires or refreshes a reviewer lease lock via FindOneAndUpdate.
 func (s *ModerationStore) ClaimCaseLease(ctx context.Context, caseID, reviewerID string, leaseTTLMs, now int64) (api.ModerationCase, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.ModerationCase{}, err
 	}
 	now = s.nowMillis(now)
-	col := s.primaryCol(db, colCases)
-	filter := bson.M{
-		"caseId": caseID,
-		"status": bson.M{"$in": []string{api.CaseStatusOpen, api.CaseStatusInReview}},
-		"$or": []bson.M{
-			{"leasedBy": ""},
-			{"leasedBy": reviewerID},
-			{"leaseExpiresAt": bson.M{"$lte": now}},
-		},
-	}
-	update := bson.M{
-		"$set": bson.M{
-			"status":         api.CaseStatusInReview,
-			"leasedBy":       reviewerID,
-			"leasedAt":       now,
-			"leaseExpiresAt": now + leaseTTLMs,
-			"updatedAt":      now,
-		},
-	}
+	col := ds.Collection(colCases)
+	filter := datastore.And(
+		datastore.Eq("caseId", caseID),
+		datastore.In("status", []string{api.CaseStatusOpen, api.CaseStatusInReview}),
+		datastore.Or(
+			datastore.Eq("leasedBy", ""),
+			datastore.Eq("leasedBy", reviewerID),
+			datastore.Lte("leaseExpiresAt", now),
+		),
+	)
+	mut := datastore.NewMutation().
+		Set("status", api.CaseStatusInReview).
+		Set("leasedBy", reviewerID).
+		Set("leasedAt", now).
+		Set("leaseExpiresAt", now+leaseTTLMs).
+		Set("updatedAt", now)
 	var doc moderationCaseDoc
-	err = col.FindOneAndUpdate(
-		ctx,
-		filter,
-		update,
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&doc)
+	err = col.FindOneAndUpdate(ctx, filter, mut, datastore.FindOneAndUpdateOptions{ReturnAfter: true}, &doc)
 	if err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+		if errors.Is(err, datastore.ErrNotFound) {
 			cur, gErr := s.GetCase(ctx, caseID)
 			if gErr != nil {
 				return api.ModerationCase{}, gErr
@@ -678,39 +613,31 @@ func (s *ModerationStore) ClaimCaseLease(ctx context.Context, caseID, reviewerID
 
 // ReleaseCaseLease atomically releases an active reviewer lease back to open status.
 func (s *ModerationStore) ReleaseCaseLease(ctx context.Context, caseID, reviewerID string, now int64) (api.ModerationCase, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.ModerationCase{}, err
 	}
 	now = s.nowMillis(now)
-	col := s.primaryCol(db, colCases)
-	filter := bson.M{
-		"caseId": caseID,
-		"status": bson.M{"$in": []string{api.CaseStatusOpen, api.CaseStatusInReview}},
-		"$or": []bson.M{
-			{"leasedBy": ""},
-			{"leasedBy": reviewerID},
-			{"leaseExpiresAt": bson.M{"$lte": now}},
-		},
-	}
-	update := bson.M{
-		"$set": bson.M{
-			"status":         api.CaseStatusOpen,
-			"leasedBy":       "",
-			"leasedAt":       int64(0),
-			"leaseExpiresAt": int64(0),
-			"updatedAt":      now,
-		},
-	}
+	col := ds.Collection(colCases)
+	filter := datastore.And(
+		datastore.Eq("caseId", caseID),
+		datastore.In("status", []string{api.CaseStatusOpen, api.CaseStatusInReview}),
+		datastore.Or(
+			datastore.Eq("leasedBy", ""),
+			datastore.Eq("leasedBy", reviewerID),
+			datastore.Lte("leaseExpiresAt", now),
+		),
+	)
+	mut := datastore.NewMutation().
+		Set("status", api.CaseStatusOpen).
+		Set("leasedBy", "").
+		Set("leasedAt", int64(0)).
+		Set("leaseExpiresAt", int64(0)).
+		Set("updatedAt", now)
 	var doc moderationCaseDoc
-	err = col.FindOneAndUpdate(
-		ctx,
-		filter,
-		update,
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&doc)
+	err = col.FindOneAndUpdate(ctx, filter, mut, datastore.FindOneAndUpdateOptions{ReturnAfter: true}, &doc)
 	if err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+		if errors.Is(err, datastore.ErrNotFound) {
 			cur, gErr := s.GetCase(ctx, caseID)
 			if gErr != nil {
 				return api.ModerationCase{}, gErr
@@ -726,7 +653,7 @@ func (s *ModerationStore) ReleaseCaseLease(ctx context.Context, caseID, reviewer
 }
 
 func (s *ModerationStore) ResolveCaseRecord(ctx context.Context, caseID, reviewerID, decision, reason, violationClause string, now int64) (api.ModerationCase, []string, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.ModerationCase{}, nil, err
 	}
@@ -735,43 +662,34 @@ func (s *ModerationStore) ResolveCaseRecord(ctx context.Context, caseID, reviewe
 	if decision == api.DecisionDismiss {
 		nextStatus = api.CaseStatusDismissed
 	}
-	col := s.primaryCol(db, colCases)
-	filter := bson.M{
-		"caseId": caseID,
-		"status": bson.M{"$in": []string{api.CaseStatusOpen, api.CaseStatusInReview}},
-		"$or": []bson.M{
-			{"leasedBy": ""},
-			{"leasedBy": reviewerID},
-			{"leaseExpiresAt": bson.M{"$lte": now}},
-		},
+	col := ds.Collection(colCases)
+	conds := []datastore.Filter{
+		datastore.Eq("caseId", caseID),
+		datastore.In("status", []string{api.CaseStatusOpen, api.CaseStatusInReview}),
 	}
-	if strings.HasPrefix(reviewerID, "jury:") {
+	if !strings.HasPrefix(reviewerID, "jury:") {
 		// Jury settlement overrides any stale reviewer lease on the linked case.
-		delete(filter, "$or")
+		conds = append(conds, datastore.Or(
+			datastore.Eq("leasedBy", ""),
+			datastore.Eq("leasedBy", reviewerID),
+			datastore.Lte("leaseExpiresAt", now),
+		))
 	}
-	update := bson.M{
-		"$set": bson.M{
-			"status":          nextStatus,
-			"decision":        decision,
-			"resolutionNote":  reason,
-			"violationClause": violationClause,
-			"resolvedBy":      reviewerID,
-			"resolvedAt":      now,
-			"leasedBy":        "",
-			"leasedAt":        int64(0),
-			"leaseExpiresAt":  int64(0),
-			"updatedAt":       now,
-		},
-	}
+	mut := datastore.NewMutation().
+		Set("status", nextStatus).
+		Set("decision", decision).
+		Set("resolutionNote", reason).
+		Set("violationClause", violationClause).
+		Set("resolvedBy", reviewerID).
+		Set("resolvedAt", now).
+		Set("leasedBy", "").
+		Set("leasedAt", int64(0)).
+		Set("leaseExpiresAt", int64(0)).
+		Set("updatedAt", now)
 	var doc moderationCaseDoc
-	err = col.FindOneAndUpdate(
-		ctx,
-		filter,
-		update,
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&doc)
+	err = col.FindOneAndUpdate(ctx, datastore.And(conds...), mut, datastore.FindOneAndUpdateOptions{ReturnAfter: true}, &doc)
 	if err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+		if errors.Is(err, datastore.ErrNotFound) {
 			cur, gErr := s.GetCase(ctx, caseID)
 			if gErr != nil {
 				return api.ModerationCase{}, nil, gErr
@@ -785,13 +703,8 @@ func (s *ModerationStore) ResolveCaseRecord(ctx context.Context, caseID, reviewe
 	}
 
 	// Collect all distinct reporter account IDs for resolution notification receipts.
-	cur, err := s.readCol(db, colReports).Find(ctx, bson.M{"caseId": caseID})
-	if err != nil {
-		return toAPICase(doc), nil, nil
-	}
-	defer closeCursor(ctx, cur)
 	var reps []userReportDoc
-	if err := cur.All(ctx, &reps); err != nil {
+	if err := ds.Collection(colReports).Find(ctx, datastore.Eq("caseId", caseID), datastore.FindOptions{}, &reps); err != nil {
 		return toAPICase(doc), nil, nil
 	}
 	seen := make(map[string]struct{}, len(reps))
@@ -810,7 +723,7 @@ func (s *ModerationStore) ResolveCaseRecord(ctx context.Context, caseID, reviewe
 }
 
 func (s *ModerationStore) RecordAction(ctx context.Context, action api.ModerationAction) (api.ModerationAction, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.ModerationAction{}, err
 	}
@@ -834,14 +747,14 @@ func (s *ModerationStore) RecordAction(ctx context.Context, action api.Moderatio
 		CreditDelta:      action.CreditDelta,
 		CreatedAt:        now,
 	}
-	if _, err := s.primaryCol(db, colActions).InsertOne(ctx, doc); err != nil {
+	if err := ds.Collection(colActions).InsertOne(ctx, doc); err != nil {
 		return api.ModerationAction{}, err
 	}
 	return toAPIAction(doc), nil
 }
 
 func (s *ModerationStore) ListUnsampledResolvedCases(ctx context.Context, reviewerAccountID string, limit int) ([]api.ModerationCase, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, err
 	}
@@ -849,15 +762,12 @@ func (s *ModerationStore) ListUnsampledResolvedCases(ctx context.Context, review
 		limit = 50
 	}
 	// Gather already-sampled case IDs.
-	qaCur, err := s.readCol(db, colQASamples).Find(ctx, bson.M{}, options.Find().SetProjection(bson.M{"caseId": 1}))
-	if err != nil {
-		return nil, err
-	}
-	defer closeCursor(ctx, qaCur)
 	var sampled []struct {
-		CaseID string `bson:"caseId"`
+		CaseID string `store:"caseId"`
 	}
-	if err := qaCur.All(ctx, &sampled); err != nil {
+	if err := ds.Collection(colQASamples).Find(ctx, datastore.All(), datastore.FindOptions{
+		Projection: []string{"caseId"},
+	}, &sampled); err != nil {
 		return nil, err
 	}
 	sampledIDs := make([]string, 0, len(sampled))
@@ -865,27 +775,21 @@ func (s *ModerationStore) ListUnsampledResolvedCases(ctx context.Context, review
 		sampledIDs = append(sampledIDs, sItem.CaseID)
 	}
 
-	filter := bson.M{
-		"status": bson.M{"$in": []string{api.CaseStatusResolved, api.CaseStatusDismissed}},
+	conds := []datastore.Filter{
+		datastore.In("status", []string{api.CaseStatusResolved, api.CaseStatusDismissed}),
 	}
 	if len(sampledIDs) > 0 {
-		filter["caseId"] = bson.M{"$nin": sampledIDs}
+		conds = append(conds, datastore.Nin("caseId", sampledIDs))
 	}
 	if reviewerAccountID != "" {
-		filter["resolvedBy"] = reviewerAccountID
+		conds = append(conds, datastore.Eq("resolvedBy", reviewerAccountID))
 	}
 
-	cur, err := s.readCol(db, colCases).Find(
-		ctx,
-		filter,
-		options.Find().SetSort(bson.D{{Key: "resolvedAt", Value: -1}}).SetLimit(int64(limit)),
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer closeCursor(ctx, cur)
 	var docs []moderationCaseDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := ds.Collection(colCases).Find(ctx, datastore.And(conds...), datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("resolvedAt")},
+		Limit: int64(limit),
+	}, &docs); err != nil {
 		return nil, err
 	}
 	out := make([]api.ModerationCase, 0, len(docs))
@@ -896,11 +800,11 @@ func (s *ModerationStore) ListUnsampledResolvedCases(ctx context.Context, review
 }
 
 func (s *ModerationStore) InsertQASamples(ctx context.Context, samples []api.QASample) ([]api.QASample, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, err
 	}
-	col := s.primaryCol(db, colQASamples)
+	col := ds.Collection(colQASamples)
 	inserted := make([]api.QASample, 0, len(samples))
 	for _, sp := range samples {
 		now := s.nowMillis(sp.DrawnAt)
@@ -918,8 +822,8 @@ func (s *ModerationStore) InsertQASamples(ctx context.Context, samples []api.QAS
 			Status:           api.QAStatusPending,
 			DrawnAt:          now,
 		}
-		if _, insErr := col.InsertOne(ctx, doc); insErr != nil {
-			if mongo.IsDuplicateKeyError(insErr) {
+		if insErr := col.InsertOne(ctx, doc); insErr != nil {
+			if errors.Is(insErr, datastore.ErrDuplicateKey) {
 				continue
 			}
 			return inserted, insErr
@@ -930,40 +834,33 @@ func (s *ModerationStore) InsertQASamples(ctx context.Context, samples []api.QAS
 }
 
 func (s *ModerationStore) ListQASamples(ctx context.Context, q api.QASampleQuery) ([]api.QASample, int64, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, 0, err
 	}
 	page, pageSize := normalizePage(q.Page, q.PageSize)
-	filter := bson.M{}
+	var conds []datastore.Filter
 	if q.Status != "" {
-		filter["status"] = q.Status
+		conds = append(conds, datastore.Eq("status", q.Status))
 	}
 	if q.OriginalReviewer != "" {
-		filter["originalReviewer"] = q.OriginalReviewer
+		conds = append(conds, datastore.Eq("originalReviewer", q.OriginalReviewer))
 	}
 	if q.Verdict != "" {
-		filter["verdict"] = q.Verdict
+		conds = append(conds, datastore.Eq("verdict", q.Verdict))
 	}
-	col := s.readCol(db, colQASamples)
-	total, err := col.CountDocuments(ctx, filter)
+	filter := datastore.And(conds...)
+	col := ds.Collection(colQASamples)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
-	cur, err := col.Find(
-		ctx,
-		filter,
-		options.Find().
-			SetSort(bson.D{{Key: "drawnAt", Value: -1}, {Key: "sampleId", Value: -1}}).
-			SetSkip(int64((page - 1) * pageSize)).
-			SetLimit(int64(pageSize)),
-	)
-	if err != nil {
-		return nil, 0, err
-	}
-	defer closeCursor(ctx, cur)
 	var docs []qaSampleDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("drawnAt"), datastore.Desc("sampleId")},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.QASample, 0, len(docs))
@@ -974,31 +871,32 @@ func (s *ModerationStore) ListQASamples(ctx context.Context, q api.QASampleQuery
 }
 
 func (s *ModerationStore) ReviewQASample(ctx context.Context, sampleID, qaReviewerID, verdict, note string, now int64) (api.QASample, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.QASample{}, err
 	}
 	now = s.nowMillis(now)
 	var doc qaSampleDoc
-	err = s.primaryCol(db, colQASamples).FindOneAndUpdate(
+	err = ds.Collection(colQASamples).FindOneAndUpdate(
 		ctx,
-		bson.M{"sampleId": sampleID, "status": api.QAStatusPending},
-		bson.M{
-			"$set": bson.M{
-				"status":       api.QAStatusReviewed,
-				"verdict":      verdict,
-				"qaReviewerId": qaReviewerID,
-				"note":         note,
-				"reviewedAt":   now,
-			},
-		},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&doc)
+		datastore.And(
+			datastore.Eq("sampleId", sampleID),
+			datastore.Eq("status", api.QAStatusPending),
+		),
+		datastore.NewMutation().
+			Set("status", api.QAStatusReviewed).
+			Set("verdict", verdict).
+			Set("qaReviewerId", qaReviewerID).
+			Set("note", note).
+			Set("reviewedAt", now),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&doc,
+	)
 	if err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+		if errors.Is(err, datastore.ErrNotFound) {
 			var existing qaSampleDoc
-			if findErr := s.primaryCol(db, colQASamples).FindOne(ctx, bson.M{"sampleId": sampleID}).Decode(&existing); findErr != nil {
-				if errors.Is(findErr, mongo.ErrNoDocuments) {
+			if findErr := ds.Collection(colQASamples).FindOne(ctx, datastore.Eq("sampleId", sampleID), datastore.FindOneOptions{}, &existing); findErr != nil {
+				if errors.Is(findErr, datastore.ErrNotFound) {
 					return api.QASample{}, api.ErrNotFound
 				}
 				return api.QASample{}, findErr
@@ -1011,21 +909,16 @@ func (s *ModerationStore) ReviewQASample(ctx context.Context, sampleID, qaReview
 }
 
 func (s *ModerationStore) GetReviewerQAStats(ctx context.Context, reviewerAccountID string) (api.ReviewerQAStats, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.ReviewerQAStats{}, err
 	}
-	filter := bson.M{}
+	filter := datastore.All()
 	if reviewerAccountID != "" {
-		filter["originalReviewer"] = reviewerAccountID
+		filter = datastore.Eq("originalReviewer", reviewerAccountID)
 	}
-	cur, err := s.readCol(db, colQASamples).Find(ctx, filter)
-	if err != nil {
-		return api.ReviewerQAStats{}, err
-	}
-	defer closeCursor(ctx, cur)
 	var docs []qaSampleDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := ds.Collection(colQASamples).Find(ctx, filter, datastore.FindOptions{}, &docs); err != nil {
 		return api.ReviewerQAStats{}, err
 	}
 	stats := api.ReviewerQAStats{

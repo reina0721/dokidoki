@@ -6,17 +6,15 @@ import (
 	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 type lifecycleDoc struct {
-	UUID                  string `bson:"UUID"`
-	LifecycleState        string `bson:"lifecycleState"`
-	MemorializedAt        *int64 `bson:"memorializedAt"`
-	MemorialCommentPolicy string `bson:"memorialCommentPolicy"`
+	UUID                  string `store:"UUID"`
+	LifecycleState        string `store:"lifecycleState"`
+	MemorializedAt        *int64 `store:"memorializedAt"`
+	MemorialCommentPolicy string `store:"memorialCommentPolicy"`
 }
 
 func (d lifecycleDoc) toLifecycle() api.AccountLifecycle {
@@ -35,9 +33,7 @@ func (d lifecycleDoc) toLifecycle() api.AccountLifecycle {
 	}
 }
 
-func lifecycleProjection() bson.M {
-	return bson.M{"_id": 0, "UUID": 1, "lifecycleState": 1, "memorializedAt": 1, "memorialCommentPolicy": 1}
-}
+var lifecycleFields = []string{"UUID", "lifecycleState", "memorializedAt", "memorialCommentPolicy"}
 
 type lifecycleView struct{ store *Store }
 
@@ -49,8 +45,13 @@ func (l lifecycleView) GetLifecycle(ctx context.Context, accountID string) (api.
 		return api.AccountLifecycle{}, false, nil
 	}
 	var row lifecycleDoc
-	err := l.store.accounts().FindOne(ctx, bson.M{"UUID": accountID}, options.FindOne().SetProjection(lifecycleProjection())).Decode(&row)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := l.store.accounts().FindOne(
+		ctx,
+		datastore.Eq("UUID", accountID),
+		datastore.FindOneOptions{Projection: lifecycleFields},
+		&row,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.AccountLifecycle{}, false, nil
 	}
 	if err != nil {
@@ -64,19 +65,19 @@ func (l lifecycleView) BatchLifecycle(ctx context.Context, accountIDs []string) 
 	if len(accountIDs) == 0 {
 		return out, nil
 	}
-	cur, err := l.store.accounts().Find(ctx, bson.M{"UUID": bson.M{"$in": accountIDs}}, options.Find().SetProjection(lifecycleProjection()))
-	if err != nil {
+	var rows []lifecycleDoc
+	if err := l.store.accounts().Find(
+		ctx,
+		datastore.In("UUID", accountIDs),
+		datastore.FindOptions{Projection: lifecycleFields},
+		&rows,
+	); err != nil {
 		return nil, err
 	}
-	defer cur.Close(ctx)
-	for cur.Next(ctx) {
-		var row lifecycleDoc
-		if err := cur.Decode(&row); err != nil {
-			return nil, err
-		}
+	for _, row := range rows {
 		out[row.UUID] = row.toLifecycle()
 	}
-	return out, cur.Err()
+	return out, nil
 }
 
 // RequestDeactivation atomically transitions an active account to deactivating, revokes all active
@@ -85,27 +86,29 @@ func (s *Store) RequestDeactivation(ctx context.Context, accountID string, cooli
 	if accountID == "" || coolingOffDays < 7 || coolingOffDays > 30 || scheduledDeletionAt <= now {
 		return api.DeactivationRecord{}, errors.New("invalid deactivation request")
 	}
-	filter := bson.M{
-		"UUID": accountID,
-		"$or": bson.A{
-			bson.M{"lifecycleState": bson.M{"$exists": false}},
-			bson.M{"lifecycleState": ""},
-			bson.M{"lifecycleState": access.LifecycleActive},
-		},
-	}
+	filter := datastore.And(
+		datastore.Eq("UUID", accountID),
+		datastore.Or(
+			datastore.Exists("lifecycleState", false),
+			datastore.Eq("lifecycleState", ""),
+			datastore.Eq("lifecycleState", access.LifecycleActive),
+		),
+	)
 	var updated document
-	err := s.accounts().FindOneAndUpdate(ctx, filter,
-		bson.M{"$set": bson.M{
-			"lifecycleState":          access.LifecycleDeactivating,
-			"deactivationRequestedAt": now,
-			"coolingOffDays":          coolingOffDays,
-			"scheduledDeletionAt":     scheduledDeletionAt,
-			"editDateTime":            now,
-		}},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&updated)
-	if errors.Is(err, mongo.ErrNoDocuments) {
-		return api.DeactivationRecord{}, absentAccount{mongo.ErrNoDocuments}
+	err := s.accounts().FindOneAndUpdate(
+		ctx,
+		filter,
+		datastore.NewMutation().
+			Set("lifecycleState", access.LifecycleDeactivating).
+			Set("deactivationRequestedAt", now).
+			Set("coolingOffDays", coolingOffDays).
+			Set("scheduledDeletionAt", scheduledDeletionAt).
+			Set("editDateTime", now),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
+		return api.DeactivationRecord{}, absentAccount{datastore.ErrNotFound}
 	}
 	if err != nil {
 		return api.DeactivationRecord{}, err
@@ -132,28 +135,23 @@ func (s *Store) CancelDeactivation(ctx context.Context, accountID string, now in
 	if accountID == "" {
 		return false, nil
 	}
-	res, err := s.accounts().UpdateOne(ctx,
-		bson.M{
-			"UUID":                accountID,
-			"lifecycleState":      access.LifecycleDeactivating,
-			"scheduledDeletionAt": bson.M{"$gt": now},
-		},
-		bson.M{
-			"$set": bson.M{
-				"lifecycleState": access.LifecycleActive,
-				"editDateTime":   now,
-			},
-			"$unset": bson.M{
-				"deactivationRequestedAt": "",
-				"coolingOffDays":          "",
-				"scheduledDeletionAt":     "",
-			},
-		},
+	res, err := s.accounts().UpdateOne(
+		ctx,
+		datastore.And(
+			datastore.Eq("UUID", accountID),
+			datastore.Eq("lifecycleState", access.LifecycleDeactivating),
+			datastore.Gt("scheduledDeletionAt", now),
+		),
+		datastore.NewMutation().
+			Set("lifecycleState", access.LifecycleActive).
+			Set("editDateTime", now).
+			Unset("deactivationRequestedAt", "coolingOffDays", "scheduledDeletionAt"),
+		false,
 	)
 	if err != nil {
 		return false, err
 	}
-	if res.MatchedCount != 1 {
+	if res.Matched != 1 {
 		return false, nil
 	}
 	s.invalidateAccountSessions(ctx, accountID)
@@ -165,33 +163,31 @@ func (s *Store) ListDueDeactivations(ctx context.Context, now int64, limit int) 
 	if limit <= 0 || limit > 200 {
 		limit = 100
 	}
-	cur, err := s.accounts().Find(ctx,
-		bson.M{
-			"lifecycleState":      access.LifecycleDeactivating,
-			"scheduledDeletionAt": bson.M{"$lte": now},
+	var rows []struct {
+		UUID string `store:"UUID"`
+	}
+	if err := s.accounts().Find(
+		ctx,
+		datastore.And(
+			datastore.Eq("lifecycleState", access.LifecycleDeactivating),
+			datastore.Lte("scheduledDeletionAt", now),
+		),
+		datastore.FindOptions{
+			Projection: []string{"UUID"},
+			Sort:       []datastore.SortField{datastore.Asc("scheduledDeletionAt")},
+			Limit:      int64(limit),
 		},
-		options.Find().
-			SetProjection(bson.M{"_id": 0, "UUID": 1}).
-			SetSort(bson.D{{Key: "scheduledDeletionAt", Value: 1}}).
-			SetLimit(int64(limit)),
-	)
-	if err != nil {
+		&rows,
+	); err != nil {
 		return nil, err
 	}
-	defer cur.Close(ctx)
-	out := make([]string, 0, 16)
-	for cur.Next(ctx) {
-		var row struct {
-			UUID string `bson:"UUID"`
-		}
-		if err := cur.Decode(&row); err != nil {
-			return nil, err
-		}
+	out := make([]string, 0, len(rows))
+	for _, row := range rows {
 		if row.UUID != "" {
 			out = append(out, row.UUID)
 		}
 	}
-	return out, cur.Err()
+	return out, nil
 }
 
 // FinalizeDeactivation atomically transitions a due deactivating account to anonymized,
@@ -201,33 +197,27 @@ func (s *Store) FinalizeDeactivation(ctx context.Context, accountID string, now 
 		return false, nil
 	}
 	anonEmail := "deleted-" + accountID + "@anonymized.invalid"
-	res, err := s.accounts().UpdateOne(ctx,
-		bson.M{
-			"UUID":                accountID,
-			"lifecycleState":      access.LifecycleDeactivating,
-			"scheduledDeletionAt": bson.M{"$lte": now},
-		},
-		bson.M{
-			"$set": bson.M{
-				"lifecycleState":   access.LifecycleAnonymized,
-				"email":            anonEmail,
-				"emailLowerCase":   strings.ToLower(anonEmail),
-				"passwordHashHash": "",
-				"token":            "",
-				"editDateTime":     now,
-			},
-			"$unset": bson.M{
-				"passwordHint":            "",
-				"deactivationRequestedAt": "",
-				"coolingOffDays":          "",
-				"scheduledDeletionAt":     "",
-			},
-		},
+	res, err := s.accounts().UpdateOne(
+		ctx,
+		datastore.And(
+			datastore.Eq("UUID", accountID),
+			datastore.Eq("lifecycleState", access.LifecycleDeactivating),
+			datastore.Lte("scheduledDeletionAt", now),
+		),
+		datastore.NewMutation().
+			Set("lifecycleState", access.LifecycleAnonymized).
+			Set("email", anonEmail).
+			Set("emailLowerCase", strings.ToLower(anonEmail)).
+			Set("passwordHashHash", "").
+			Set("token", "").
+			Set("editDateTime", now).
+			Unset("passwordHint", "deactivationRequestedAt", "coolingOffDays", "scheduledDeletionAt"),
+		false,
 	)
 	if err != nil {
 		return false, err
 	}
-	if res.MatchedCount != 1 {
+	if res.Matched != 1 {
 		return false, nil
 	}
 	if err := s.RevokeAllSessions(ctx, accountID, "", now); err != nil {
@@ -248,26 +238,24 @@ func (s *Store) SetMemorialized(ctx context.Context, uid int64, reason, commentP
 		return api.MemorialRecord{}, errors.New("invalid memorial comment policy")
 	}
 	var updated document
-	err := s.accounts().FindOneAndUpdate(ctx,
-		bson.M{"uid": uid, "lifecycleState": bson.M{"$ne": access.LifecycleAnonymized}},
-		bson.M{
-			"$set": bson.M{
-				"lifecycleState":        access.LifecycleMemorialized,
-				"memorializedAt":        now,
-				"memorialReason":        strings.TrimSpace(reason),
-				"memorialCommentPolicy": commentPolicy,
-				"editDateTime":          now,
-			},
-			"$unset": bson.M{
-				"deactivationRequestedAt": "",
-				"coolingOffDays":          "",
-				"scheduledDeletionAt":     "",
-			},
-		},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&updated)
-	if errors.Is(err, mongo.ErrNoDocuments) {
-		return api.MemorialRecord{}, absentAccount{mongo.ErrNoDocuments}
+	err := s.accounts().FindOneAndUpdate(
+		ctx,
+		datastore.And(
+			datastore.Eq("uid", uid),
+			datastore.Ne("lifecycleState", access.LifecycleAnonymized),
+		),
+		datastore.NewMutation().
+			Set("lifecycleState", access.LifecycleMemorialized).
+			Set("memorializedAt", now).
+			Set("memorialReason", strings.TrimSpace(reason)).
+			Set("memorialCommentPolicy", commentPolicy).
+			Set("editDateTime", now).
+			Unset("deactivationRequestedAt", "coolingOffDays", "scheduledDeletionAt"),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
+		return api.MemorialRecord{}, absentAccount{datastore.ErrNotFound}
 	}
 	if err != nil {
 		return api.MemorialRecord{}, err
@@ -284,23 +272,21 @@ func (s *Store) ClearMemorialized(ctx context.Context, uid int64, _ string, now 
 		return api.MemorialRecord{}, errors.New("invalid uid")
 	}
 	var updated document
-	err := s.accounts().FindOneAndUpdate(ctx,
-		bson.M{"uid": uid, "lifecycleState": bson.M{"$ne": access.LifecycleAnonymized}},
-		bson.M{
-			"$set": bson.M{
-				"lifecycleState": access.LifecycleActive,
-				"editDateTime":   now,
-			},
-			"$unset": bson.M{
-				"memorializedAt":        "",
-				"memorialReason":        "",
-				"memorialCommentPolicy": "",
-			},
-		},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&updated)
-	if errors.Is(err, mongo.ErrNoDocuments) {
-		return api.MemorialRecord{}, absentAccount{mongo.ErrNoDocuments}
+	err := s.accounts().FindOneAndUpdate(
+		ctx,
+		datastore.And(
+			datastore.Eq("uid", uid),
+			datastore.Ne("lifecycleState", access.LifecycleAnonymized),
+		),
+		datastore.NewMutation().
+			Set("lifecycleState", access.LifecycleActive).
+			Set("editDateTime", now).
+			Unset("memorializedAt", "memorialReason", "memorialCommentPolicy"),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
+		return api.MemorialRecord{}, absentAccount{datastore.ErrNotFound}
 	}
 	if err != nil {
 		return api.MemorialRecord{}, err

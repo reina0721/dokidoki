@@ -16,6 +16,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/topics/api"
 )
 
 type fakeRoutes map[string]transport.Route
@@ -920,5 +921,71 @@ func TestWorkAttachmentHotScoreHydrationBlockingAndTrendingCache(t *testing.T) {
 	})
 	if badCover.Code != http.StatusForbidden {
 		t.Fatalf("foreign cover create status = %d, want 403", badCover.Code)
+	}
+}
+
+func TestCrossGenreWorkKindsAttachAndFilter(t *testing.T) {
+	env := newTestEnv(t)
+	env.guard.setViewer(&env.alice)
+
+	createRec := env.doJSON(t, http.MethodPost, "/api/v1/topics", map[string]any{
+		"name": "#CrossGenreShowcase#",
+	})
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("create topic status = %d, want 201", createRec.Code)
+	}
+	topic := decodeData[TopicDetailDTO](t, createRec)
+
+	newKinds := []string{
+		api.WorkKindIllustration,
+		api.WorkKindManga,
+		api.WorkKindPhoto,
+		api.WorkKindEntry,
+		api.WorkKindPoll,
+		api.WorkKindDebate,
+	}
+	for _, kind := range newKinds {
+		workID := "w-" + kind
+		env.works.items[kind+":"+workID] = content.WorkSummary{
+			Kind:            kind,
+			ID:              workID,
+			Title:           "Sample " + kind,
+			AuthorAccountID: env.alice.AccountID,
+			AuthorUID:       env.alice.UID,
+			Visibility:      "public",
+			YouthApproved:   true,
+			Popularity:      42,
+			CreatedAt:       env.clock.Now().UnixMilli(),
+		}
+
+		attachRec := env.doJSON(t, http.MethodPost, "/api/v1/topics/"+topic.TopicID+"/works", map[string]any{
+			"workKind": kind,
+			"workId":   workID,
+		})
+		if attachRec.Code != http.StatusCreated {
+			t.Fatalf("attach %s status = %d, want 201 (body=%s)", kind, attachRec.Code, attachRec.Body.String())
+		}
+
+		listRec := env.doJSON(t, http.MethodGet, "/api/v1/topics/"+topic.TopicID+"/works?kind="+kind, nil)
+		if listRec.Code != http.StatusOK {
+			t.Fatalf("list works kind=%s status = %d, want 200", kind, listRec.Code)
+		}
+		items := decodeData[[]TopicWorkItemDTO](t, listRec)
+		if len(items) != 1 || items[0].WorkKind != kind || items[0].WorkID != workID {
+			t.Fatalf("kind=%s list mismatch: %+v", kind, items)
+		}
+	}
+
+	// Reject unsupported work kinds cleanly.
+	badAttach := env.doJSON(t, http.MethodPost, "/api/v1/topics/"+topic.TopicID+"/works", map[string]any{
+		"workKind": "unsupported_kind",
+		"workId":   "w-bad",
+	})
+	if badAttach.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid workKind attach status = %d, want 422", badAttach.Code)
+	}
+	badQuery := env.doJSON(t, http.MethodGet, "/api/v1/topics/"+topic.TopicID+"/works?kind=unsupported_kind", nil)
+	if badQuery.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid kind query status = %d, want 422", badQuery.Code)
 	}
 }

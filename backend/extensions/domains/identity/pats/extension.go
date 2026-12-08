@@ -13,6 +13,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
@@ -23,7 +24,6 @@ import (
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/identity/pats/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/pats/internal/resolver"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/pats/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type Guard = httpapi.Guard
@@ -36,14 +36,14 @@ type PATResolverSink interface {
 }
 
 type SetupInputs struct {
-	Setups docconn.Preparations
+	Schemas datastore.SchemaSink
 }
 
 func RegisterSetup(in SetupInputs) error {
-	if in.Setups == nil {
-		return errors.New("domains.pats.setup requires database setup receiver")
+	if in.Schemas == nil {
+		return errors.New("domains.pats.setup requires datastore schema sink")
 	}
-	return in.Setups.AddSetup(store.Preparation())
+	return in.Schemas.AddSchema(store.Schema())
 }
 
 type SchemaInputs struct {
@@ -58,7 +58,7 @@ func RegisterSchema(in SchemaInputs) error {
 }
 
 type StoreInputs struct {
-	Database  docconn.Connection
+	Store     datastore.Store
 	HotCache  hotcache.Factory
 	Accounts  AccountDirectory
 	Lifecycle AccountLifecycle
@@ -71,7 +71,7 @@ type StoreOutputs struct {
 }
 
 func BindStore(in StoreInputs) (out StoreOutputs, err error) {
-	st, err := store.NewPATStore(in.Database, in.HotCache, in.Accounts, in.Lifecycle, in.Clock, in.Random)
+	st, err := store.NewPATStore(in.Store, in.HotCache, in.Accounts, in.Lifecycle, in.Clock, in.Random)
 	if err != nil {
 		return StoreOutputs{}, err
 	}

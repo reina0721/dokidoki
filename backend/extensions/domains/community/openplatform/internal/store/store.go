@@ -8,35 +8,29 @@ import (
 	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/openplatform/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
-// OpenPlatformStore implements api.Store on MongoDB collections owned by domains.openplatform.
+// OpenPlatformStore implements api.Store on engine-agnostic datastore collections owned by domains.openplatform.
 type OpenPlatformStore struct {
-	DB     docconn.Connection
-	Tx     transaction.Transactor
+	Store  datastore.Store
 	Clock  clock.Source
 	Random io.Reader
 }
 
-func (s *OpenPlatformStore) col(name string) *mongo.Collection {
-	return docconn.Database(s.DB).Collection(name, options.Collection().SetReadPreference(readpref.Primary()))
+func (s *OpenPlatformStore) col(name string) datastore.Collection {
+	return s.Store.Collection(name)
 }
 
 func (s *OpenPlatformStore) newID() (string, error) {
 	return entropy.UUIDv7(s.Random)
 }
 
-func (s *OpenPlatformStore) requireDB() error {
-	if s.DB == nil {
-		return errors.New("openplatform store database unavailable")
+func (s *OpenPlatformStore) requireStore() error {
+	if s.Store == nil {
+		return errors.New("openplatform datastore unavailable")
 	}
 	return nil
 }
@@ -44,14 +38,14 @@ func (s *OpenPlatformStore) requireDB() error {
 // --- Webhooks ---
 
 func (s *OpenPlatformStore) CreateWebhook(ctx context.Context, in api.CreateWebhookInput) (api.WebhookRecord, error) {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return api.WebhookRecord{}, err
 	}
 	if in.MaxAllowed > 0 {
-		cnt, err := s.col(colWebhooks).CountDocuments(ctx, bson.M{
-			"ownerType": in.OwnerType,
-			"ownerId":   in.OwnerID,
-		})
+		cnt, err := s.col(colWebhooks).Count(ctx, datastore.And(
+			datastore.Eq("ownerType", in.OwnerType),
+			datastore.Eq("ownerId", in.OwnerID),
+		))
 		if err != nil {
 			return api.WebhookRecord{}, err
 		}
@@ -76,8 +70,8 @@ func (s *OpenPlatformStore) CreateWebhook(ctx context.Context, in api.CreateWebh
 		CreatedAt:        in.Now,
 		UpdatedAt:        in.Now,
 	}
-	if _, err := s.col(colWebhooks).InsertOne(ctx, doc); err != nil {
-		if mongo.IsDuplicateKeyError(err) {
+	if err := s.col(colWebhooks).InsertOne(ctx, doc); err != nil {
+		if errors.Is(err, datastore.ErrDuplicateKey) {
 			return api.WebhookRecord{}, api.ErrDuplicate
 		}
 		return api.WebhookRecord{}, err
@@ -86,42 +80,35 @@ func (s *OpenPlatformStore) CreateWebhook(ctx context.Context, in api.CreateWebh
 }
 
 func (s *OpenPlatformStore) ListWebhooks(ctx context.Context, ownerType, ownerID string) ([]api.WebhookRecord, error) {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return nil, err
 	}
-	cur, err := s.col(colWebhooks).Find(
+	var rows []webhookDoc
+	if err := s.col(colWebhooks).Find(
 		ctx,
-		bson.M{"ownerType": ownerType, "ownerId": ownerID},
-		options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}),
-	)
-	if err != nil {
+		datastore.And(datastore.Eq("ownerType", ownerType), datastore.Eq("ownerId", ownerID)),
+		datastore.FindOptions{Sort: []datastore.SortField{datastore.Desc("createdAt")}},
+		&rows,
+	); err != nil {
 		return nil, err
 	}
-	defer func() {
-		// Cursor iteration completed or failed; close failure does not alter decoded webhooks.
-		_ = cur.Close(ctx)
-	}()
-	out := []api.WebhookRecord{}
-	for cur.Next(ctx) {
-		var row webhookDoc
-		if err := cur.Decode(&row); err != nil {
-			return nil, err
-		}
+	out := make([]api.WebhookRecord, 0, len(rows))
+	for _, row := range rows {
 		out = append(out, row.toAPI())
 	}
-	return out, cur.Err()
+	return out, nil
 }
 
 func (s *OpenPlatformStore) GetWebhook(ctx context.Context, webhookID string) (api.WebhookRecord, bool, error) {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return api.WebhookRecord{}, false, err
 	}
 	if webhookID == "" {
 		return api.WebhookRecord{}, false, nil
 	}
 	var doc webhookDoc
-	err := s.col(colWebhooks).FindOne(ctx, bson.M{"webhookId": webhookID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := s.col(colWebhooks).FindOne(ctx, datastore.Eq("webhookId", webhookID), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.WebhookRecord{}, false, nil
 	}
 	if err != nil {
@@ -131,30 +118,35 @@ func (s *OpenPlatformStore) GetWebhook(ctx context.Context, webhookID string) (a
 }
 
 func (s *OpenPlatformStore) UpdateWebhook(ctx context.Context, webhookID, ownerType, ownerID string, in api.UpdateWebhookInput) (api.WebhookRecord, error) {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return api.WebhookRecord{}, err
 	}
-	set := bson.M{"updatedAt": in.Now}
+	mut := datastore.NewMutation().Set("updatedAt", in.Now)
 	if in.Name != nil {
-		set["name"] = *in.Name
+		mut = mut.Set("name", *in.Name)
 	}
 	if in.TargetURL != nil {
-		set["targetUrl"] = *in.TargetURL
+		mut = mut.Set("targetUrl", *in.TargetURL)
 	}
 	if in.HasEvents {
-		set["events"] = slices.Clone(in.Events)
+		mut = mut.Set("events", slices.Clone(in.Events))
 	}
 	if in.Enabled != nil {
-		set["enabled"] = *in.Enabled
+		mut = mut.Set("enabled", *in.Enabled)
 	}
 	var doc webhookDoc
 	err := s.col(colWebhooks).FindOneAndUpdate(
 		ctx,
-		bson.M{"webhookId": webhookID, "ownerType": ownerType, "ownerId": ownerID},
-		bson.M{"$set": set},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.And(
+			datastore.Eq("webhookId", webhookID),
+			datastore.Eq("ownerType", ownerType),
+			datastore.Eq("ownerId", ownerID),
+		),
+		mut,
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&doc,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.WebhookRecord{}, api.ErrNotFound
 	}
 	if err != nil {
@@ -164,26 +156,26 @@ func (s *OpenPlatformStore) UpdateWebhook(ctx context.Context, webhookID, ownerT
 }
 
 func (s *OpenPlatformStore) DeleteWebhook(ctx context.Context, webhookID, ownerType, ownerID string) error {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return err
 	}
-	res, err := s.col(colWebhooks).DeleteOne(ctx, bson.M{
-		"webhookId": webhookID,
-		"ownerType": ownerType,
-		"ownerId":   ownerID,
-	})
+	deleted, err := s.col(colWebhooks).DeleteOne(ctx, datastore.And(
+		datastore.Eq("webhookId", webhookID),
+		datastore.Eq("ownerType", ownerType),
+		datastore.Eq("ownerId", ownerID),
+	))
 	if err != nil {
 		return err
 	}
-	if res.DeletedCount == 0 {
+	if deleted == 0 {
 		return api.ErrNotFound
 	}
-	_, _ = s.col(colWebhookDeliveries).DeleteMany(ctx, bson.M{"webhookId": webhookID})
+	_, _ = s.col(colWebhookDeliveries).DeleteMany(ctx, datastore.Eq("webhookId", webhookID))
 	return nil
 }
 
 func (s *OpenPlatformStore) CreateDelivery(ctx context.Context, d api.WebhookDelivery) (api.WebhookDelivery, error) {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return api.WebhookDelivery{}, err
 	}
 	if d.DeliveryID == "" {
@@ -208,19 +200,19 @@ func (s *OpenPlatformStore) CreateDelivery(ctx context.Context, d api.WebhookDel
 		CreatedAt:   d.CreatedAt,
 		UpdatedAt:   d.UpdatedAt,
 	}
-	if _, err := s.col(colWebhookDeliveries).InsertOne(ctx, doc); err != nil {
+	if err := s.col(colWebhookDeliveries).InsertOne(ctx, doc); err != nil {
 		return api.WebhookDelivery{}, err
 	}
 	return doc.toAPI(), nil
 }
 
 func (s *OpenPlatformStore) GetDelivery(ctx context.Context, deliveryID string) (api.WebhookDelivery, bool, error) {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return api.WebhookDelivery{}, false, err
 	}
 	var doc webhookDeliveryDoc
-	err := s.col(colWebhookDeliveries).FindOne(ctx, bson.M{"deliveryId": deliveryID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := s.col(colWebhookDeliveries).FindOne(ctx, datastore.Eq("deliveryId", deliveryID), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.WebhookDelivery{}, false, nil
 	}
 	if err != nil {
@@ -230,68 +222,58 @@ func (s *OpenPlatformStore) GetDelivery(ctx context.Context, deliveryID string) 
 }
 
 func (s *OpenPlatformStore) UpdateDeliveryAttempt(ctx context.Context, deliveryID string, status string, attempts int, statusCode int, latencyMs int64, outcomeCode string, nextRetryAt, deliveredAt *int64, now int64) error {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return err
 	}
-	set := bson.M{
-		"status":      status,
-		"attempts":    attempts,
-		"statusCode":  statusCode,
-		"latencyMs":   latencyMs,
-		"outcomeCode": outcomeCode,
-		"updatedAt":   now,
-	}
-	unset := bson.M{}
+	mut := datastore.NewMutation().
+		Set("status", status).
+		Set("attempts", attempts).
+		Set("statusCode", statusCode).
+		Set("latencyMs", latencyMs).
+		Set("outcomeCode", outcomeCode).
+		Set("updatedAt", now)
 	if nextRetryAt != nil {
-		set["nextRetryAt"] = *nextRetryAt
+		mut = mut.Set("nextRetryAt", *nextRetryAt)
 	} else {
-		unset["nextRetryAt"] = ""
+		mut = mut.Unset("nextRetryAt")
 	}
 	if deliveredAt != nil {
-		set["deliveredAt"] = *deliveredAt
+		mut = mut.Set("deliveredAt", *deliveredAt)
 	}
-	update := bson.M{"$set": set}
-	if len(unset) > 0 {
-		update["$unset"] = unset
-	}
-	_, err := s.col(colWebhookDeliveries).UpdateOne(ctx, bson.M{"deliveryId": deliveryID}, update)
+	_, err := s.col(colWebhookDeliveries).UpdateOne(ctx, datastore.Eq("deliveryId", deliveryID), mut, false)
 	return err
 }
 
 func (s *OpenPlatformStore) ListDeliveries(ctx context.Context, webhookID string, limit int) ([]api.WebhookDelivery, error) {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return nil, err
 	}
 	if limit <= 0 || limit > 100 {
 		limit = 50
 	}
-	cur, err := s.col(colWebhookDeliveries).Find(
+	var rows []webhookDeliveryDoc
+	if err := s.col(colWebhookDeliveries).Find(
 		ctx,
-		bson.M{"webhookId": webhookID},
-		options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}).SetLimit(int64(limit)),
-	)
-	if err != nil {
+		datastore.Eq("webhookId", webhookID),
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("createdAt")},
+			Limit: int64(limit),
+		},
+		&rows,
+	); err != nil {
 		return nil, err
 	}
-	defer func() {
-		// Cursor iteration completed or failed; close failure does not alter decoded delivery logs.
-		_ = cur.Close(ctx)
-	}()
-	out := []api.WebhookDelivery{}
-	for cur.Next(ctx) {
-		var row webhookDeliveryDoc
-		if err := cur.Decode(&row); err != nil {
-			return nil, err
-		}
+	out := make([]api.WebhookDelivery, 0, len(rows))
+	for _, row := range rows {
 		out = append(out, row.toAPI())
 	}
-	return out, cur.Err()
+	return out, nil
 }
 
 // --- Bots ---
 
 func (s *OpenPlatformStore) CreateBot(ctx context.Context, in api.CreateBotInput) (api.BotRecord, error) {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return api.BotRecord{}, err
 	}
 	id, err := s.newID()
@@ -312,8 +294,8 @@ func (s *OpenPlatformStore) CreateBot(ctx context.Context, in api.CreateBotInput
 		CreatedAt:       in.Now,
 		UpdatedAt:       in.Now,
 	}
-	if _, err := s.col(colBots).InsertOne(ctx, doc); err != nil {
-		if mongo.IsDuplicateKeyError(err) {
+	if err := s.col(colBots).InsertOne(ctx, doc); err != nil {
+		if errors.Is(err, datastore.ErrDuplicateKey) {
 			return api.BotRecord{}, api.ErrDuplicate
 		}
 		return api.BotRecord{}, err
@@ -322,39 +304,36 @@ func (s *OpenPlatformStore) CreateBot(ctx context.Context, in api.CreateBotInput
 }
 
 func (s *OpenPlatformStore) ListBots(ctx context.Context, activeOnly bool) ([]api.BotRecord, error) {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return nil, err
 	}
-	q := bson.M{}
+	filter := datastore.All()
 	if activeOnly {
-		q["active"] = true
+		filter = datastore.Eq("active", true)
 	}
-	cur, err := s.col(colBots).Find(ctx, q, options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}))
-	if err != nil {
+	var rows []botDoc
+	if err := s.col(colBots).Find(
+		ctx,
+		filter,
+		datastore.FindOptions{Sort: []datastore.SortField{datastore.Desc("createdAt")}},
+		&rows,
+	); err != nil {
 		return nil, err
 	}
-	defer func() {
-		// Cursor iteration completed or failed; close failure does not alter decoded bots.
-		_ = cur.Close(ctx)
-	}()
-	out := []api.BotRecord{}
-	for cur.Next(ctx) {
-		var row botDoc
-		if err := cur.Decode(&row); err != nil {
-			return nil, err
-		}
+	out := make([]api.BotRecord, 0, len(rows))
+	for _, row := range rows {
 		out = append(out, row.toAPI())
 	}
-	return out, cur.Err()
+	return out, nil
 }
 
 func (s *OpenPlatformStore) GetBot(ctx context.Context, botID string) (api.BotRecord, bool, error) {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return api.BotRecord{}, false, err
 	}
 	var doc botDoc
-	err := s.col(colBots).FindOne(ctx, bson.M{"botId": botID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := s.col(colBots).FindOne(ctx, datastore.Eq("botId", botID), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.BotRecord{}, false, nil
 	}
 	if err != nil {
@@ -364,33 +343,34 @@ func (s *OpenPlatformStore) GetBot(ctx context.Context, botID string) (api.BotRe
 }
 
 func (s *OpenPlatformStore) UpdateBot(ctx context.Context, botID string, in api.UpdateBotInput) (api.BotRecord, error) {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return api.BotRecord{}, err
 	}
-	set := bson.M{"updatedAt": in.Now}
+	mut := datastore.NewMutation().Set("updatedAt", in.Now)
 	if in.Name != nil {
-		set["name"] = *in.Name
+		mut = mut.Set("name", *in.Name)
 	}
 	if in.Summary != nil {
-		set["summary"] = *in.Summary
+		mut = mut.Set("summary", *in.Summary)
 	}
 	if in.CallbackURL != nil {
-		set["callbackUrl"] = *in.CallbackURL
+		mut = mut.Set("callbackUrl", *in.CallbackURL)
 	}
 	if in.HasCommands {
-		set["allowedCommands"] = slices.Clone(in.AllowedCommands)
+		mut = mut.Set("allowedCommands", slices.Clone(in.AllowedCommands))
 	}
 	if in.Active != nil {
-		set["active"] = *in.Active
+		mut = mut.Set("active", *in.Active)
 	}
 	var doc botDoc
 	err := s.col(colBots).FindOneAndUpdate(
 		ctx,
-		bson.M{"botId": botID},
-		bson.M{"$set": set},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.Eq("botId", botID),
+		mut,
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&doc,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.BotRecord{}, api.ErrNotFound
 	}
 	if err != nil {
@@ -400,21 +380,21 @@ func (s *OpenPlatformStore) UpdateBot(ctx context.Context, botID string, in api.
 }
 
 func (s *OpenPlatformStore) DeleteBot(ctx context.Context, botID string) error {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return err
 	}
-	res, err := s.col(colBots).DeleteOne(ctx, bson.M{"botId": botID})
+	deleted, err := s.col(colBots).DeleteOne(ctx, datastore.Eq("botId", botID))
 	if err != nil {
 		return err
 	}
-	if res.DeletedCount == 0 {
+	if deleted == 0 {
 		return api.ErrNotFound
 	}
 	return nil
 }
 
 func (s *OpenPlatformStore) RecordBotInvocation(ctx context.Context, inv api.BotCommandInvocation) (api.BotCommandInvocation, error) {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return api.BotCommandInvocation{}, err
 	}
 	if inv.InvocationID == "" {
@@ -440,7 +420,7 @@ func (s *OpenPlatformStore) RecordBotInvocation(ctx context.Context, inv api.Bot
 		LatencyMs:      inv.LatencyMs,
 		CreatedAt:      inv.CreatedAt,
 	}
-	if _, err := s.col(colBotCommands).InsertOne(ctx, doc); err != nil {
+	if err := s.col(colBotCommands).InsertOne(ctx, doc); err != nil {
 		return api.BotCommandInvocation{}, err
 	}
 	return doc.toAPI(), nil
@@ -449,7 +429,7 @@ func (s *OpenPlatformStore) RecordBotInvocation(ctx context.Context, inv api.Bot
 // --- Syndication Items ---
 
 func (s *OpenPlatformStore) UpsertSyndicationItem(ctx context.Context, rec api.SyndicationRecord) (api.SyndicationRecord, error) {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return api.SyndicationRecord{}, err
 	}
 	if rec.ItemID == "" {
@@ -472,12 +452,7 @@ func (s *OpenPlatformStore) UpsertSyndicationItem(ctx context.Context, rec api.S
 		PublishedAt: rec.PublishedAt,
 		UpdatedAt:   rec.UpdatedAt,
 	}
-	_, err := s.col(colSyndicationItems).ReplaceOne(
-		ctx,
-		bson.M{"itemId": doc.ItemID},
-		doc,
-		options.Replace().SetUpsert(true),
-	)
+	_, err := s.col(colSyndicationItems).ReplaceOne(ctx, datastore.Eq("itemId", doc.ItemID), doc, true)
 	if err != nil {
 		return api.SyndicationRecord{}, err
 	}
@@ -485,67 +460,56 @@ func (s *OpenPlatformStore) UpsertSyndicationItem(ctx context.Context, rec api.S
 }
 
 func (s *OpenPlatformStore) ListSyndicationItems(ctx context.Context, scope, scopeRef string, limit int) ([]api.SyndicationRecord, error) {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return nil, err
 	}
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
-	cur, err := s.col(colSyndicationItems).Find(
+	var rows []syndicationItemDoc
+	if err := s.col(colSyndicationItems).Find(
 		ctx,
-		bson.M{"scope": scope, "scopeRef": scopeRef},
-		options.Find().SetSort(bson.D{{Key: "publishedAt", Value: -1}}).SetLimit(int64(limit)),
-	)
-	if err != nil {
+		datastore.And(datastore.Eq("scope", scope), datastore.Eq("scopeRef", scopeRef)),
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("publishedAt")},
+			Limit: int64(limit),
+		},
+		&rows,
+	); err != nil {
 		return nil, err
 	}
-	defer func() {
-		// Cursor iteration completed or failed; close failure does not alter decoded syndication items.
-		_ = cur.Close(ctx)
-	}()
-	out := []api.SyndicationRecord{}
-	for cur.Next(ctx) {
-		var row syndicationItemDoc
-		if err := cur.Decode(&row); err != nil {
-			return nil, err
-		}
+	out := make([]api.SyndicationRecord, 0, len(rows))
+	for _, row := range rows {
 		out = append(out, row.toAPI())
 	}
-	return out, cur.Err()
+	return out, nil
 }
 
 // --- Export & Cleanup ---
 
 func (s *OpenPlatformStore) ExportAccountData(ctx context.Context, accountID string) (api.ExportBundle, error) {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return api.ExportBundle{}, err
 	}
 	hooks, err := s.ListWebhooks(ctx, api.OwnerCreator, accountID)
 	if err != nil {
 		return api.ExportBundle{}, err
 	}
-	cur, err := s.col(colBotCommands).Find(
+	var rows []botCommandDoc
+	if err := s.col(colBotCommands).Find(
 		ctx,
-		bson.M{"actorAccountId": accountID},
-		options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}).SetLimit(500),
-	)
-	if err != nil {
+		datastore.Eq("actorAccountId", accountID),
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("createdAt")},
+			Limit: 500,
+		},
+		&rows,
+	); err != nil {
 		return api.ExportBundle{}, err
 	}
-	defer func() {
-		// Cursor iteration completed or failed; close failure does not alter decoded invocations.
-		_ = cur.Close(ctx)
-	}()
-	invs := []api.BotCommandInvocation{}
-	for cur.Next(ctx) {
-		var row botCommandDoc
-		if err := cur.Decode(&row); err != nil {
-			return api.ExportBundle{}, err
-		}
+	invs := make([]api.BotCommandInvocation, 0, len(rows))
+	for _, row := range rows {
 		invs = append(invs, row.toAPI())
-	}
-	if err := cur.Err(); err != nil {
-		return api.ExportBundle{}, err
 	}
 	return api.ExportBundle{
 		Webhooks:    hooks,
@@ -554,7 +518,7 @@ func (s *OpenPlatformStore) ExportAccountData(ctx context.Context, accountID str
 }
 
 func (s *OpenPlatformStore) CleanupAccountData(ctx context.Context, accountID string) error {
-	if err := s.requireDB(); err != nil {
+	if err := s.requireStore(); err != nil {
 		return err
 	}
 	hooks, err := s.ListWebhooks(ctx, api.OwnerCreator, accountID)
@@ -562,12 +526,15 @@ func (s *OpenPlatformStore) CleanupAccountData(ctx context.Context, accountID st
 		return err
 	}
 	for _, h := range hooks {
-		_, _ = s.col(colWebhookDeliveries).DeleteMany(ctx, bson.M{"webhookId": h.WebhookID})
+		_, _ = s.col(colWebhookDeliveries).DeleteMany(ctx, datastore.Eq("webhookId", h.WebhookID))
 	}
-	if _, err := s.col(colWebhooks).DeleteMany(ctx, bson.M{"ownerType": api.OwnerCreator, "ownerId": accountID}); err != nil {
+	if _, err := s.col(colWebhooks).DeleteMany(ctx, datastore.And(
+		datastore.Eq("ownerType", api.OwnerCreator),
+		datastore.Eq("ownerId", accountID),
+	)); err != nil {
 		return err
 	}
-	if _, err := s.col(colBotCommands).DeleteMany(ctx, bson.M{"actorAccountId": accountID}); err != nil {
+	if _, err := s.col(colBotCommands).DeleteMany(ctx, datastore.Eq("actorAccountId", accountID)); err != nil {
 		return err
 	}
 	return nil

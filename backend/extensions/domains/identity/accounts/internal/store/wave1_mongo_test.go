@@ -11,8 +11,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/credentials"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/store"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
 type staticClock struct {
@@ -33,13 +32,10 @@ func (c *staticClock) Advance(d time.Duration) {
 }
 
 func TestWave1StoreMongoPoliciesSessionsLifecycleAndMemorial(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 45*time.Second)
-	native := mongoadapters.Database{DB: db}
-	if err := store.Ensure(ctx, db, mongoadapters.ForDatabase(db)); err != nil {
-		t.Fatalf("ensure indexes: %v", err)
-	}
-	clk := &staticClock{now: time.Date(2026, 12, 6, 8, 0, 0, 0, time.UTC)}
-	st, err := store.NewWithCache(native.Connection(), native, nil, clk)
+	ctx := t.Context()
+	ds := datastoretest.NewStore(t, "domains.accounts", store.Schema())
+	clk := &staticClock{now: time.Now().UTC().Truncate(time.Second)}
+	st, err := store.NewWithCache(ds, nil, clk)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +101,7 @@ func TestWave1StoreMongoPoliciesSessionsLifecycleAndMemorial(t *testing.T) {
 
 	// 3. Seed an account, test ByUID, enriched sessions, trust toggle, and LifecycleState hydration.
 	uid := int64(42)
-	err = native.Within(ctx, func(tx context.Context) error {
+	err = ds.WithinTx(ctx, func(tx context.Context) error {
 		return st.InsertAccount(tx, api.Credentials{
 			UUID:       "acct-42",
 			UID:        &uid,

@@ -230,6 +230,26 @@ type AntiFraudService interface {
 	DismissIncident(ctx context.Context, incidentID, actorAccountID, reason string) (Incident, error)
 }
 
+// WorkTrustSignal summarizes anti-fraud risk signals for one work and its creator
+// over an evaluation window. Declared as an unnamed struct alias so downstream leaves
+// can consume riskcontrol.trust-signals@1 via a local structural interface without
+// importing domains.riskcontrol.
+type WorkTrustSignal = struct {
+	TargetKind         string
+	TargetID           string
+	CreatorAccountID   string
+	FraudFactor        float64 // [0.0, 1.0]: 1.0 clean, lower when incidents/quarantine detected
+	EstimatedFakeViews int64
+	CreatorQuarantined bool
+	IncidentCount      int
+}
+
+// TrustSignalReader exposes read-only anti-fraud trust evaluation for works and creators
+// ("riskcontrol.trust-signals@1").
+type TrustSignalReader interface {
+	EvaluateWorkTrust(ctx context.Context, targetKind, targetID, creatorAccountID string, windowStart, windowEnd int64) (WorkTrustSignal, error)
+}
+
 // Store defines the persistence port over risk-telemetry-events, risk-antifraud-incidents,
 // and risk-quarantined-actors.
 type Store interface {

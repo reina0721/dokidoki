@@ -1,270 +1,276 @@
 package store
 
 import (
-	"context"
+	"time"
 
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
 const (
-	colPlacements           = "site-placements"
-	colContests             = "site-contests"
-	colContestEntries       = "contest-entries"
-	colContestRewardLedger  = "contest-reward-ledger"
-	colEditorialDocs        = "site-editorial-docs"
-	colSupportTickets       = "support-tickets"
-	colSupportTicketMsgs    = "support-ticket-messages"
-	colStatusHealthSamples  = "status-health-samples"
-	colStatusIncidents      = "status-incidents"
-	healthSampleTTLSeconds  = int32(30 * 24 * 60 * 60) // 30 days retention
+	colPlacements          = "site-placements"
+	colContests            = "site-contests"
+	colContestEntries      = "contest-entries"
+	colContestRewardLedger = "contest-reward-ledger"
+	colEditorialDocs       = "site-editorial-docs"
+	colSupportTickets      = "support-tickets"
+	colSupportTicketMsgs   = "support-ticket-messages"
+	colStatusHealthSamples = "status-health-samples"
+	colStatusIncidents     = "status-incidents"
+	healthSampleTTL        = 30 * 24 * time.Hour // 30 days retention
 )
 
-// Preparation returns the database.setup@1 preparation registering all operations indexes.
-func Preparation() docconn.Preparation {
-	return docconn.Preparation{
+// Schema returns the engine-agnostic datastore.schemas@1 specification for domains.operations.
+func Schema() datastore.SchemaSpec {
+	return datastore.SchemaSpec{
 		ID:       "operations",
 		Order:    166,
 		Suborder: 0,
-		Ensure: func(ctx context.Context, connection docconn.Connection) error {
-			db := docconn.Database(connection)
-			if db == nil {
-				return nil
-			}
-			return EnsureIndexes(ctx, db)
+		Collections: []datastore.CollectionSpec{
+			{
+				Name:       colPlacements,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "placement_id_unique",
+						Keys:   []datastore.IndexKey{datastore.AscKey("id")},
+						Unique: true,
+					},
+					{
+						Name: "enabled_priority_updatedAt_idx",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("enabled"),
+							datastore.DescKey("priority"),
+							datastore.DescKey("updatedAt"),
+						},
+					},
+					{
+						Name: "kind_partition_enabled_idx",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("kind"),
+							datastore.AscKey("partitionId"),
+							datastore.AscKey("enabled"),
+						},
+					},
+				},
+			},
+			{
+				Name:       colContests,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "contest_id_unique",
+						Keys:   []datastore.IndexKey{datastore.AscKey("id")},
+						Unique: true,
+					},
+					{
+						Name:   "contest_slug_unique",
+						Keys:   []datastore.IndexKey{datastore.AscKey("slug")},
+						Unique: true,
+					},
+					{
+						Name: "status_startAt_desc",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("status"),
+							datastore.DescKey("startAt"),
+						},
+					},
+				},
+			},
+			{
+				Name:       colContestEntries,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "contest_entry_id_unique",
+						Keys:   []datastore.IndexKey{datastore.AscKey("id")},
+						Unique: true,
+					},
+					{
+						Name: "contest_work_unique",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("contestId"),
+							datastore.AscKey("workType"),
+							datastore.AscKey("workRef"),
+						},
+						Unique: true,
+					},
+					{
+						Name: "contest_author_idx",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("contestId"),
+							datastore.AscKey("authorAccountId"),
+						},
+					},
+					{
+						Name: "contest_score_rank_idx",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("contestId"),
+							datastore.DescKey("finalScore"),
+							datastore.AscKey("submittedAt"),
+						},
+					},
+					{
+						Name: "entry_authorAccountId_idx",
+						Keys: []datastore.IndexKey{datastore.AscKey("authorAccountId")},
+					},
+				},
+			},
+			{
+				Name:       colContestRewardLedger,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "reward_id_unique",
+						Keys:   []datastore.IndexKey{datastore.AscKey("id")},
+						Unique: true,
+					},
+					{
+						Name: "contest_entry_reward_unique",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("contestId"),
+							datastore.AscKey("entryId"),
+						},
+						Unique: true,
+					},
+					{
+						Name: "contest_rank_asc",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("contestId"),
+							datastore.AscKey("rank"),
+						},
+					},
+				},
+			},
+			{
+				Name:       colEditorialDocs,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "editorial_doc_id_unique",
+						Keys:   []datastore.IndexKey{datastore.AscKey("id")},
+						Unique: true,
+					},
+					{
+						Name: "docType_slug_locale_unique",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("docType"),
+							datastore.AscKey("slug"),
+							datastore.AscKey("locale"),
+						},
+						Unique:        true,
+						PartialFilter: datastore.Gt("slug", ""),
+					},
+					{
+						Name: "docType_published_pinned_publishedAt_idx",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("docType"),
+							datastore.AscKey("published"),
+							datastore.DescKey("pinned"),
+							datastore.DescKey("publishedAt"),
+						},
+					},
+				},
+			},
+			{
+				Name:       colSupportTickets,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "support_ticket_id_unique",
+						Keys:   []datastore.IndexKey{datastore.AscKey("id")},
+						Unique: true,
+					},
+					{
+						Name: "ticket_account_createdAt_desc",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("accountId"),
+							datastore.DescKey("createdAt"),
+						},
+					},
+					{
+						Name: "ticket_status_priority_updatedAt_desc",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("status"),
+							datastore.AscKey("priority"),
+							datastore.DescKey("updatedAt"),
+						},
+					},
+					{
+						Name: "ticket_assignee_updatedAt_desc",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("assignee"),
+							datastore.DescKey("updatedAt"),
+						},
+					},
+				},
+			},
+			{
+				Name:       colSupportTicketMsgs,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "ticket_msg_id_unique",
+						Keys:   []datastore.IndexKey{datastore.AscKey("id")},
+						Unique: true,
+					},
+					{
+						Name: "ticket_msg_ticketId_createdAt_asc",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("ticketId"),
+							datastore.AscKey("createdAt"),
+						},
+					},
+					{
+						Name: "ticket_msg_authorAccountId_idx",
+						Keys: []datastore.IndexKey{datastore.AscKey("authorAccountId")},
+					},
+				},
+			},
+			{
+				Name:       colStatusHealthSamples,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "health_sample_id_unique",
+						Keys:   []datastore.IndexKey{datastore.AscKey("id")},
+						Unique: true,
+					},
+					{
+						Name:        "health_sample_ttl",
+						Keys:        []datastore.IndexKey{datastore.AscKey("sampledAtTime")},
+						ExpireAfter: healthSampleTTL,
+					},
+					{
+						Name: "health_sample_component_sampledAt_desc",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("component"),
+							datastore.DescKey("sampledAt"),
+						},
+					},
+					{
+						Name: "health_sample_sampledAt_desc",
+						Keys: []datastore.IndexKey{datastore.DescKey("sampledAt")},
+					},
+				},
+			},
+			{
+				Name:       colStatusIncidents,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "incident_id_unique",
+						Keys:   []datastore.IndexKey{datastore.AscKey("id")},
+						Unique: true,
+					},
+					{
+						Name: "incident_status_startedAt_desc",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("status"),
+							datastore.DescKey("startedAt"),
+						},
+					},
+				},
+			},
 		},
 	}
-}
-
-// EnsureIndexes creates all unique, query, and TTL indexes across the nine operations collections.
-func EnsureIndexes(ctx context.Context, db *mongo.Database) error {
-	if _, err := db.Collection(colPlacements).Indexes().CreateMany(ctx, []mongo.IndexModel{
-		{
-			Keys:    bson.D{{Key: "id", Value: 1}},
-			Options: options.Index().SetName("placement_id_unique").SetUnique(true),
-		},
-		{
-			Keys: bson.D{
-				{Key: "enabled", Value: 1},
-				{Key: "priority", Value: -1},
-				{Key: "updatedAt", Value: -1},
-			},
-			Options: options.Index().SetName("enabled_priority_updatedAt_idx"),
-		},
-		{
-			Keys: bson.D{
-				{Key: "kind", Value: 1},
-				{Key: "partitionId", Value: 1},
-				{Key: "enabled", Value: 1},
-			},
-			Options: options.Index().SetName("kind_partition_enabled_idx"),
-		},
-	}); err != nil {
-		return err
-	}
-
-	if _, err := db.Collection(colContests).Indexes().CreateMany(ctx, []mongo.IndexModel{
-		{
-			Keys:    bson.D{{Key: "id", Value: 1}},
-			Options: options.Index().SetName("contest_id_unique").SetUnique(true),
-		},
-		{
-			Keys:    bson.D{{Key: "slug", Value: 1}},
-			Options: options.Index().SetName("contest_slug_unique").SetUnique(true),
-		},
-		{
-			Keys: bson.D{
-				{Key: "status", Value: 1},
-				{Key: "startAt", Value: -1},
-			},
-			Options: options.Index().SetName("status_startAt_desc"),
-		},
-	}); err != nil {
-		return err
-	}
-
-	if _, err := db.Collection(colContestEntries).Indexes().CreateMany(ctx, []mongo.IndexModel{
-		{
-			Keys:    bson.D{{Key: "id", Value: 1}},
-			Options: options.Index().SetName("contest_entry_id_unique").SetUnique(true),
-		},
-		{
-			Keys: bson.D{
-				{Key: "contestId", Value: 1},
-				{Key: "workType", Value: 1},
-				{Key: "workRef", Value: 1},
-			},
-			Options: options.Index().SetName("contest_work_unique").SetUnique(true),
-		},
-		{
-			Keys: bson.D{
-				{Key: "contestId", Value: 1},
-				{Key: "authorAccountId", Value: 1},
-			},
-			Options: options.Index().SetName("contest_author_idx"),
-		},
-		{
-			Keys: bson.D{
-				{Key: "contestId", Value: 1},
-				{Key: "finalScore", Value: -1},
-				{Key: "submittedAt", Value: 1},
-			},
-			Options: options.Index().SetName("contest_score_rank_idx"),
-		},
-		{
-			Keys:    bson.D{{Key: "authorAccountId", Value: 1}},
-			Options: options.Index().SetName("entry_authorAccountId_idx"),
-		},
-	}); err != nil {
-		return err
-	}
-
-	if _, err := db.Collection(colContestRewardLedger).Indexes().CreateMany(ctx, []mongo.IndexModel{
-		{
-			Keys:    bson.D{{Key: "id", Value: 1}},
-			Options: options.Index().SetName("reward_id_unique").SetUnique(true),
-		},
-		{
-			Keys: bson.D{
-				{Key: "contestId", Value: 1},
-				{Key: "entryId", Value: 1},
-			},
-			Options: options.Index().SetName("contest_entry_reward_unique").SetUnique(true),
-		},
-		{
-			Keys: bson.D{
-				{Key: "contestId", Value: 1},
-				{Key: "rank", Value: 1},
-			},
-			Options: options.Index().SetName("contest_rank_asc"),
-		},
-	}); err != nil {
-		return err
-	}
-
-	if _, err := db.Collection(colEditorialDocs).Indexes().CreateMany(ctx, []mongo.IndexModel{
-		{
-			Keys:    bson.D{{Key: "id", Value: 1}},
-			Options: options.Index().SetName("editorial_doc_id_unique").SetUnique(true),
-		},
-		{
-			Keys: bson.D{
-				{Key: "docType", Value: 1},
-				{Key: "slug", Value: 1},
-				{Key: "locale", Value: 1},
-			},
-			Options: options.Index().
-				SetName("docType_slug_locale_unique").
-				SetUnique(true).
-				SetPartialFilterExpression(bson.M{"slug": bson.M{"$gt": ""}}),
-		},
-		{
-			Keys: bson.D{
-				{Key: "docType", Value: 1},
-				{Key: "published", Value: 1},
-				{Key: "pinned", Value: -1},
-				{Key: "publishedAt", Value: -1},
-			},
-			Options: options.Index().SetName("docType_published_pinned_publishedAt_idx"),
-		},
-	}); err != nil {
-		return err
-	}
-
-	if _, err := db.Collection(colSupportTickets).Indexes().CreateMany(ctx, []mongo.IndexModel{
-		{
-			Keys:    bson.D{{Key: "id", Value: 1}},
-			Options: options.Index().SetName("support_ticket_id_unique").SetUnique(true),
-		},
-		{
-			Keys: bson.D{
-				{Key: "accountId", Value: 1},
-				{Key: "createdAt", Value: -1},
-			},
-			Options: options.Index().SetName("ticket_account_createdAt_desc"),
-		},
-		{
-			Keys: bson.D{
-				{Key: "status", Value: 1},
-				{Key: "priority", Value: 1},
-				{Key: "updatedAt", Value: -1},
-			},
-			Options: options.Index().SetName("ticket_status_priority_updatedAt_desc"),
-		},
-		{
-			Keys: bson.D{
-				{Key: "assignee", Value: 1},
-				{Key: "updatedAt", Value: -1},
-			},
-			Options: options.Index().SetName("ticket_assignee_updatedAt_desc"),
-		},
-	}); err != nil {
-		return err
-	}
-
-	if _, err := db.Collection(colSupportTicketMsgs).Indexes().CreateMany(ctx, []mongo.IndexModel{
-		{
-			Keys:    bson.D{{Key: "id", Value: 1}},
-			Options: options.Index().SetName("ticket_msg_id_unique").SetUnique(true),
-		},
-		{
-			Keys: bson.D{
-				{Key: "ticketId", Value: 1},
-				{Key: "createdAt", Value: 1},
-			},
-			Options: options.Index().SetName("ticket_msg_ticketId_createdAt_asc"),
-		},
-		{
-			Keys:    bson.D{{Key: "authorAccountId", Value: 1}},
-			Options: options.Index().SetName("ticket_msg_authorAccountId_idx"),
-		},
-	}); err != nil {
-		return err
-	}
-
-	if _, err := db.Collection(colStatusHealthSamples).Indexes().CreateMany(ctx, []mongo.IndexModel{
-		{
-			Keys:    bson.D{{Key: "id", Value: 1}},
-			Options: options.Index().SetName("health_sample_id_unique").SetUnique(true),
-		},
-		{
-			Keys: bson.D{{Key: "sampledAtTime", Value: 1}},
-			Options: options.Index().
-				SetName("health_sample_ttl").
-				SetExpireAfterSeconds(healthSampleTTLSeconds),
-		},
-		{
-			Keys: bson.D{
-				{Key: "component", Value: 1},
-				{Key: "sampledAt", Value: -1},
-			},
-			Options: options.Index().SetName("health_sample_component_sampledAt_desc"),
-		},
-		{
-			Keys:    bson.D{{Key: "sampledAt", Value: -1}},
-			Options: options.Index().SetName("health_sample_sampledAt_desc"),
-		},
-	}); err != nil {
-		return err
-	}
-
-	if _, err := db.Collection(colStatusIncidents).Indexes().CreateMany(ctx, []mongo.IndexModel{
-		{
-			Keys:    bson.D{{Key: "id", Value: 1}},
-			Options: options.Index().SetName("incident_id_unique").SetUnique(true),
-		},
-		{
-			Keys: bson.D{
-				{Key: "status", Value: 1},
-				{Key: "startedAt", Value: -1},
-			},
-			Options: options.Index().SetName("incident_status_startedAt_desc"),
-		},
-	}); err != nil {
-		return err
-	}
-
-	return nil
 }

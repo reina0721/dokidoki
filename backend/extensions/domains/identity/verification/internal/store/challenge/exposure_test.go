@@ -1,39 +1,73 @@
 package challenge
 
 import (
-	"bytes"
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/event"
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
+
+type spyStore struct {
+	datastore.Store
+	mu       sync.Mutex
+	calls    int
+	returned int
+	leaked   bool
+}
+
+func (s *spyStore) Collection(name string) datastore.Collection {
+	return spyCollection{Collection: s.Store.Collection(name), spy: s}
+}
+
+type spyCollection struct {
+	datastore.Collection
+	spy *spyStore
+}
+
+func (c spyCollection) checkProjection(proj []string) {
+	forbidden := []string{"email", "deliveryGeneration", "createdBy", "oldExtraField"}
+	c.spy.mu.Lock()
+	defer c.spy.mu.Unlock()
+	if len(proj) == 0 {
+		c.spy.leaked = true
+		return
+	}
+	for _, f := range forbidden {
+		if slices.Contains(proj, f) {
+			c.spy.leaked = true
+		}
+	}
+}
+
+func (c spyCollection) FindOne(ctx context.Context, filter datastore.Filter, opts datastore.FindOneOptions, out any) error {
+	c.checkProjection(opts.Projection)
+	err := c.Collection.FindOne(ctx, filter, opts, out)
+	c.spy.mu.Lock()
+	c.spy.calls++
+	if err == nil {
+		c.spy.returned++
+	}
+	c.spy.mu.Unlock()
+	return err
+}
+
+func (c spyCollection) FindOneAndUpdate(ctx context.Context, filter datastore.Filter, mutation datastore.Mutation, opts datastore.FindOneAndUpdateOptions, out any) error {
+	c.checkProjection(opts.Projection)
+	return c.Collection.FindOneAndUpdate(ctx, filter, mutation, opts, out)
+}
 
 func TestProofResponseNeverReadsUsedExpiredOrUnrelatedFields(t *testing.T) {
 	const private = "not-a-proof-field-private-sentinel"
-	var mu sync.Mutex
-	var calls, returned int
-	var leaked bool
-	monitor := &event.CommandMonitor{Succeeded: func(_ context.Context, e *event.CommandSucceededEvent) {
-		if e.CommandName != "findAndModify" {
-			return
-		}
-		mu.Lock()
-		defer mu.Unlock()
-		calls++
-		if row, ok := e.Reply.Lookup("value").DocumentOK(); ok {
-			returned++
-			leaked = leaked || bytes.Contains(row, []byte(private)) || row.Lookup("email").Type != 0 || row.Lookup("deliveryGeneration").Type != 0
-		}
-	}}
-	ctx, db := mongotest.MongoDatabaseWithMonitor(t, 0, monitor)
-	s := Challenges{DB: mongoadapters.ForDatabase(db).Connection()}
+	ctx := t.Context()
+	rawDS := datastoretest.NewStore(t, "domains.verification", store.Schema())
+	spy := &spyStore{Store: rawDS}
+	s := Challenges{Store: spy}
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	for _, bound := range []bool{false, true} {
 		col, key := s.challenges(bound)
@@ -46,8 +80,21 @@ func TestProofResponseNeverReadsUsedExpiredOrUnrelatedFields(t *testing.T) {
 			if k != "active" {
 				code = private
 			}
-			_, err := col.InsertOne(ctx, bson.M{key: k, "exclusive": "fixture", "email": private, "used": k == "used", "verificationCode": code, "createdBy": private, "verificationCreatedDate": stamp.UnixMilli(), "deliveryGeneration": bson.NewObjectID(), "oldExtraField": private, "totalCreateTimesToday": 1, "totalVerifierTimesToday": 0})
-			if err != nil {
+			doc := datastore.Document{
+				"_id":                     datastore.NewID(),
+				key:                       k,
+				"exclusive":               "fixture",
+				"email":                   k + "-" + private,
+				"used":                    k == "used",
+				"verificationCode":        code,
+				"createdBy":               private,
+				"verificationCreatedDate": stamp.UnixMilli(),
+				"deliveryGeneration":      datastore.NewID(),
+				"oldExtraField":           private,
+				"totalCreateTimesToday":   1,
+				"totalVerifierTimesToday": 0,
+			}
+			if err := col.InsertOne(ctx, doc); err != nil {
 				t.Fatal(err)
 			}
 			proof, err := s.ClaimEmail(ctx, bound, k, "fixture", now, 5, time.Minute)
@@ -55,14 +102,14 @@ func TestProofResponseNeverReadsUsedExpiredOrUnrelatedFields(t *testing.T) {
 				if err != nil || proof.Code != code || proof.Created != stamp.UnixMilli() || proof.Attempts != 1 || proof.Sends != 1 {
 					t.Fatal("active exact-TTL boundary or proof DTO changed", err)
 				}
-			} else if !errors.Is(err, mongo.ErrNoDocuments) {
+			} else if !errors.Is(err, datastore.ErrNotFound) {
 				t.Fatal("received inactive challenge", err)
 			}
 		}
 	}
-	mu.Lock()
-	defer mu.Unlock()
-	if calls != 6 || returned != 2 || leaked {
-		t.Fatal("proof data exposure changed", calls, returned, leaked)
+	spy.mu.Lock()
+	defer spy.mu.Unlock()
+	if spy.calls != 6 || spy.returned != 2 || spy.leaked {
+		t.Fatal("proof data exposure changed", spy.calls, spy.returned, spy.leaked)
 	}
 }

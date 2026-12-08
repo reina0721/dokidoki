@@ -1,3 +1,4 @@
+// Package store persists durable background jobs and recurring schedules over contracts/infra/datastore.
 package store
 
 import (
@@ -5,28 +6,25 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/extensions/system/jobs/internal/queue"
 	"github.com/robfig/cron/v3"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readconcern"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
-	"go.mongodb.org/mongo-driver/v2/mongo/writeconcern"
 )
 
 const (
-	DefaultMaxAttempts = 5
-	maxErrorRunes      = 2048
-	maxManualSkipLoops = 16
+	JobsCollection           = "system-jobs"
+	SchedulesCollection      = "system-job-schedules"
+	DefaultMaxAttempts       = 5
+	DefaultFinishedRetention = 30 * 24 * time.Hour
+	maxErrorRunes            = 2048
 )
 
 var (
@@ -36,99 +34,157 @@ var (
 	errInvalidLease     = errors.New("lease duration must be positive")
 )
 
+// Schema returns the engine-agnostic datastore.schemas@1 specification for system.jobs.
+func Schema() datastore.SchemaSpec {
+	return datastore.SchemaSpec{
+		ID:       "jobs",
+		Order:    5,
+		Suborder: 0,
+		Collections: []datastore.CollectionSpec{
+			{
+				Name:       JobsCollection,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "system_jobs_job_id_unique",
+						Keys:   []datastore.IndexKey{datastore.AscKey("jobId")},
+						Unique: true,
+					},
+					{
+						Name: "system_jobs_queue_status_run_at",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("queue"),
+							datastore.AscKey("status"),
+							datastore.AscKey("runAt"),
+							datastore.DescKey("priority"),
+						},
+					},
+					{
+						Name: "system_jobs_active_dedupe_unique",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("queue"),
+							datastore.AscKey("dedupeKey"),
+						},
+						Unique: true,
+						PartialFilter: datastore.And(
+							datastore.Exists("dedupeKey", true),
+							datastore.In("status", []string{
+								string(jobs.StatePending),
+								string(jobs.StateRunning),
+							}),
+						),
+					},
+					{
+						Name: "system_jobs_lease_expiry",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("status"),
+							datastore.AscKey("leaseUntil"),
+						},
+					},
+					{
+						Name: "system_jobs_updated_at",
+						Keys: []datastore.IndexKey{datastore.AscKey("updatedAt")},
+					},
+					{
+						Name:        "system_jobs_finished_ttl",
+						Keys:        []datastore.IndexKey{datastore.AscKey("finishedAt")},
+						ExpireAfter: DefaultFinishedRetention,
+					},
+				},
+			},
+			{
+				Name:       SchedulesCollection,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "system_job_schedules_id_unique",
+						Keys:   []datastore.IndexKey{datastore.AscKey("scheduleId")},
+						Unique: true,
+					},
+				},
+			},
+		},
+	}
+}
+
 type jobDocument struct {
-	JobID       string     `bson:"jobId"`
-	Queue       string     `bson:"queue"`
-	Kind        string     `bson:"kind"`
-	DedupeKey   string     `bson:"dedupeKey,omitempty"`
-	Payload     []byte     `bson:"payload,omitempty"`
-	Status      string     `bson:"status"`
-	Priority    int        `bson:"priority"`
-	Attempts    int        `bson:"attempts"`
-	MaxAttempts int        `bson:"maxAttempts"`
-	ProgressPct int        `bson:"progressPct"`
-	Stage       string     `bson:"stage,omitempty"`
-	LastError   string     `bson:"lastError,omitempty"`
-	LeaseToken  string     `bson:"leaseToken,omitempty"`
-	LeaseUntil  *time.Time `bson:"leaseUntil,omitempty"`
-	RunAt       time.Time  `bson:"runAt"`
-	CreatedAt   time.Time  `bson:"createdAt"`
-	UpdatedAt   time.Time  `bson:"updatedAt"`
-	FinishedAt  *time.Time `bson:"finishedAt,omitempty"`
+	ID          string     `store:"_id" json:"_id"`
+	JobID       string     `store:"jobId" json:"jobId"`
+	Queue       string     `store:"queue" json:"queue"`
+	Kind        string     `store:"kind" json:"kind"`
+	DedupeKey   string     `store:"dedupeKey,omitempty" json:"dedupeKey,omitempty"`
+	Payload     []byte     `store:"payload,omitempty" json:"payload,omitempty"`
+	Status      string     `store:"status" json:"status"`
+	Priority    int        `store:"priority" json:"priority"`
+	Attempts    int        `store:"attempts" json:"attempts"`
+	MaxAttempts int        `store:"maxAttempts" json:"maxAttempts"`
+	ProgressPct int        `store:"progressPct" json:"progressPct"`
+	Stage       string     `store:"stage,omitempty" json:"stage,omitempty"`
+	LastError   string     `store:"lastError,omitempty" json:"lastError,omitempty"`
+	LeaseToken  string     `store:"leaseToken,omitempty" json:"leaseToken,omitempty"`
+	LeaseUntil  *time.Time `store:"leaseUntil,omitempty" json:"leaseUntil,omitempty"`
+	RunAt       time.Time  `store:"runAt" json:"runAt"`
+	CreatedAt   time.Time  `store:"createdAt" json:"createdAt"`
+	UpdatedAt   time.Time  `store:"updatedAt" json:"updatedAt"`
+	FinishedAt  *time.Time `store:"finishedAt,omitempty" json:"finishedAt,omitempty"`
 }
 
 type scheduleDocument struct {
-	ScheduleID string     `bson:"scheduleId"`
-	Queue      string     `bson:"queue"`
-	Kind       string     `bson:"kind"`
-	IntervalMs int64      `bson:"intervalMs"`
-	CronExpr   string     `bson:"cronExpr,omitempty"`
-	LastRunAt  *time.Time `bson:"lastRunAt,omitempty"`
-	NextRunAt  time.Time  `bson:"nextRunAt"`
-	LastJobID  string     `bson:"lastJobId,omitempty"`
-	UpdatedAt  time.Time  `bson:"updatedAt"`
+	ID         string     `store:"_id" json:"_id"`
+	ScheduleID string     `store:"scheduleId" json:"scheduleId"`
+	Queue      string     `store:"queue" json:"queue"`
+	Kind       string     `store:"kind" json:"kind"`
+	IntervalMs int64      `store:"intervalMs" json:"intervalMs"`
+	CronExpr   string     `store:"cronExpr,omitempty" json:"cronExpr,omitempty"`
+	LastRunAt  *time.Time `store:"lastRunAt,omitempty" json:"lastRunAt,omitempty"`
+	NextRunAt  time.Time  `store:"nextRunAt" json:"nextRunAt"`
+	LastJobID  string     `store:"lastJobId,omitempty" json:"lastJobId,omitempty"`
+	UpdatedAt  time.Time  `store:"updatedAt" json:"updatedAt"`
 }
 
-// Store implements durable MongoDB-backed job queuing, leasing, and scheduling.
+// Store implements durable engine-agnostic job queuing, leasing, retention pruning, and scheduling.
 type Store struct {
-	conn               docconn.Connection
+	ds                 datastore.Store
 	clock              clock.Source
 	defaultMaxAttempts int
 }
 
-// New creates a job store bound to the routed document store connection publication.
-func New(conn docconn.Connection, clk clock.Source) *Store {
+// New creates a job store bound to the routed engine-agnostic DataStore handle.
+func New(ds datastore.Store, clk clock.Source) *Store {
 	return &Store{
-		conn:               conn,
+		ds:                 ds,
 		clock:              clk,
 		defaultMaxAttempts: DefaultMaxAttempts,
 	}
 }
 
-func primaryMajorityDatabase(conn docconn.Connection) (*mongo.Database, error) {
-	if conn == nil {
-		return nil, jobs.ErrUnavailable
+func (s *Store) collection(ctx context.Context, name string) (context.Context, datastore.Collection, error) {
+	if s == nil || s.ds == nil {
+		return nil, nil, jobs.ErrUnavailable
 	}
-	db := docconn.Database(conn)
-	if db == nil {
-		return nil, jobs.ErrUnavailable
+	if ctx == nil {
+		ctx = context.Background()
 	}
-	return db.Client().Database(
-		db.Name(),
-		options.Database().
-			SetReadPreference(readpref.Primary()).
-			SetReadConcern(readconcern.Majority()).
-			SetWriteConcern(writeconcern.Majority()),
-	), nil
+	return s.ds.DetachTx(ctx), s.ds.Collection(name), nil
 }
 
-// independent forces an implicit session and detaches foreign transaction owners
-// so cross-extension job enqueue and background worker operations never inherit
-// or collide with an unrelated caller's database transaction.
-func independent(ctx context.Context) context.Context {
-	return docconn.Independent(ctx)
+func (s *Store) nowUTC() time.Time {
+	return clock.Now(s.clock).UTC()
 }
 
-func (s *Store) database() (*mongo.Database, error) {
-	if s == nil {
-		return nil, jobs.ErrUnavailable
+func wrapStoreErr(err error) error {
+	if err == nil {
+		return nil
 	}
-	return primaryMajorityDatabase(s.conn)
-}
-
-// isolatedCollection enforces Primary read preference and Majority read/write
-// concern on an independent context so jobs never share a caller's transaction.
-func (s *Store) isolatedCollection(ctx context.Context, name string) (context.Context, *mongo.Collection, error) {
-	db, err := s.database()
-	if err != nil {
-		return nil, nil, err
+	if errors.Is(err, datastore.ErrUnavailable) {
+		return fmt.Errorf("%w: %w", jobs.ErrUnavailable, err)
 	}
-	return independent(ctx), db.Collection(name), nil
+	return err
 }
 
 func newRandomToken() string {
 	var raw [16]byte
-	_, _ = rand.Read(raw[:]) // crypto/rand.Read never fails on supported Go 1.24+ platforms.
+	_, _ = rand.Read(raw[:]) // crypto/rand.Read never fails on supported Go platforms.
 	return hex.EncodeToString(raw[:])
 }
 
@@ -140,15 +196,8 @@ func truncateError(msg string) string {
 	return string(runes[:maxErrorRunes])
 }
 
-func (s *Store) EnsureIndexes(ctx context.Context) error {
-	if s == nil {
-		return jobs.ErrUnavailable
-	}
-	return EnsureIndexes(ctx, s.conn)
-}
-
 // Enqueue inserts a new durable pending job, returning jobs.ErrDuplicateJob when
-// another pending or running job holds the same non-empty dedupeKey.
+// another pending or running job in the same queue holds the same non-empty dedupeKey.
 func (s *Store) Enqueue(ctx context.Context, req jobs.Request) (string, error) {
 	kind := strings.TrimSpace(req.Kind)
 	if kind == "" {
@@ -161,25 +210,27 @@ func (s *Store) Enqueue(ctx context.Context, req jobs.Request) (string, error) {
 	dedupeKey := strings.TrimSpace(req.DedupeKey)
 	maxAttempts := req.MaxAttempts
 	if maxAttempts <= 0 {
-		maxAttempts = s.defaultMaxAttempts
-		if maxAttempts <= 0 {
-			maxAttempts = DefaultMaxAttempts
+		maxAttempts = DefaultMaxAttempts
+		if s != nil && s.defaultMaxAttempts > 0 {
+			maxAttempts = s.defaultMaxAttempts
 		}
 	}
 
-	opCtx, col, err := s.isolatedCollection(ctx, JobsCollection)
+	opCtx, col, err := s.collection(ctx, JobsCollection)
 	if err != nil {
 		return "", err
 	}
 
-	now := clock.Now(s.clock).UTC()
+	now := s.nowUTC()
 	runAt := req.RunAt.UTC()
 	if req.RunAt.IsZero() {
 		runAt = now
 	}
 
+	jobID := newRandomToken()
 	doc := jobDocument{
-		JobID:       newRandomToken(),
+		ID:          jobID,
+		JobID:       jobID,
 		Queue:       targetQueue,
 		Kind:        kind,
 		DedupeKey:   dedupeKey,
@@ -194,20 +245,24 @@ func (s *Store) Enqueue(ctx context.Context, req jobs.Request) (string, error) {
 		UpdatedAt:   now,
 	}
 
-	if _, err := col.InsertOne(opCtx, doc); err != nil {
-		if mongo.IsDuplicateKeyError(err) && dedupeKey != "" {
+	if err := col.InsertOne(opCtx, doc); err != nil {
+		if errors.Is(err, datastore.ErrDuplicateKey) && dedupeKey != "" {
 			return "", jobs.ErrDuplicateJob
 		}
-		return "", err
+		return "", wrapStoreErr(err)
 	}
 	return doc.JobID, nil
 }
 
 // EnqueueIdempotent inserts a job or returns the active job's ID when the
-// dedupeKey already maps to a pending or running job.
+// dedupeKey already maps to a pending or running job in the target queue.
 func (s *Store) EnqueueIdempotent(ctx context.Context, req jobs.Request) (string, bool, error) {
 	dedupeKey := strings.TrimSpace(req.DedupeKey)
-	for attempt := 0; attempt < 2; attempt++ {
+	targetQueue := strings.TrimSpace(req.Queue)
+	if targetQueue == "" {
+		targetQueue = jobs.QueueGeneral
+	}
+	for range 2 {
 		id, err := s.Enqueue(ctx, req)
 		if err == nil {
 			return id, true, nil
@@ -215,26 +270,27 @@ func (s *Store) EnqueueIdempotent(ctx context.Context, req jobs.Request) (string
 		if !errors.Is(err, jobs.ErrDuplicateJob) || dedupeKey == "" {
 			return "", false, err
 		}
-		opCtx, col, colErr := s.isolatedCollection(ctx, JobsCollection)
+		opCtx, col, colErr := s.collection(ctx, JobsCollection)
 		if colErr != nil {
 			return "", false, colErr
 		}
 		var existing struct {
-			JobID string `bson:"jobId"`
+			JobID string `store:"jobId" json:"jobId"`
 		}
-		filter := bson.M{
-			"dedupeKey": dedupeKey,
-			"status":    bson.M{"$in": bson.A{string(jobs.StatePending), string(jobs.StateRunning)}},
-		}
-		findErr := col.FindOne(opCtx, filter, options.FindOne().SetProjection(bson.M{"jobId": 1})).Decode(&existing)
+		filter := datastore.And(
+			datastore.Eq("queue", targetQueue),
+			datastore.Eq("dedupeKey", dedupeKey),
+			datastore.In("status", []string{string(jobs.StatePending), string(jobs.StateRunning)}),
+		)
+		findErr := col.FindOne(opCtx, filter, datastore.FindOneOptions{Projection: []string{"jobId"}}, &existing)
 		if findErr == nil {
 			return existing.JobID, false, nil
 		}
-		if errors.Is(findErr, mongo.ErrNoDocuments) {
+		if errors.Is(findErr, datastore.ErrNotFound) {
 			// Active job finished between insert conflict and lookup; retry once.
 			continue
 		}
-		return "", false, findErr
+		return "", false, wrapStoreErr(findErr)
 	}
 	return "", false, jobs.ErrDuplicateJob
 }
@@ -246,25 +302,23 @@ func (s *Store) CancelByDedupe(ctx context.Context, dedupeKey string) error {
 	if dedupeKey == "" {
 		return errInvalidDedupeKey
 	}
-	opCtx, col, err := s.isolatedCollection(ctx, JobsCollection)
+	opCtx, col, err := s.collection(ctx, JobsCollection)
 	if err != nil {
 		return err
 	}
-	filter := bson.M{
-		"dedupeKey": dedupeKey,
-		"status":    bson.M{"$in": bson.A{string(jobs.StatePending), string(jobs.StateRunning)}},
-	}
-	update := bson.A{
-		bson.M{"$set": bson.M{
-			"status":     string(jobs.StateCanceled),
-			"leaseToken": "",
-			"leaseUntil": nil,
-			"finishedAt": "$$NOW",
-			"updatedAt":  "$$NOW",
-		}},
-	}
-	_, err = col.UpdateMany(opCtx, filter, update)
-	return err
+	now := s.nowUTC()
+	filter := datastore.And(
+		datastore.Eq("dedupeKey", dedupeKey),
+		datastore.In("status", []string{string(jobs.StatePending), string(jobs.StateRunning)}),
+	)
+	mut := datastore.NewMutation().
+		Set("status", string(jobs.StateCanceled)).
+		Set("leaseToken", "").
+		Unset("leaseUntil").
+		Set("finishedAt", now).
+		Set("updatedAt", now)
+	_, err = col.UpdateMany(opCtx, filter, mut)
+	return wrapStoreErr(err)
 }
 
 // GetStatus returns the current durable record for jobID.
@@ -273,17 +327,17 @@ func (s *Store) GetStatus(ctx context.Context, jobID string) (jobs.Record, bool,
 	if jobID == "" {
 		return jobs.Record{}, false, nil
 	}
-	opCtx, col, err := s.isolatedCollection(ctx, JobsCollection)
+	opCtx, col, err := s.collection(ctx, JobsCollection)
 	if err != nil {
 		return jobs.Record{}, false, err
 	}
 	var doc jobDocument
-	err = col.FindOne(opCtx, bson.M{"jobId": jobID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = col.FindOne(opCtx, datastore.Eq("jobId", jobID), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return jobs.Record{}, false, nil
 	}
 	if err != nil {
-		return jobs.Record{}, false, err
+		return jobs.Record{}, false, wrapStoreErr(err)
 	}
 	return toRecord(doc), true, nil
 }
@@ -312,34 +366,35 @@ func toRecord(doc jobDocument) jobs.Record {
 	}
 }
 
-func leaseMillisExpr(defaultLease time.Duration, kindLeases map[string]time.Duration) any {
-	defaultMs := max(defaultLease.Milliseconds(), int64(1))
+func initialClaimLease(defaultLease time.Duration, kindLeases map[string]time.Duration) time.Duration {
+	base := max(defaultLease, time.Millisecond)
 	if len(kindLeases) == 0 {
-		return defaultMs
+		return base
 	}
-	var branches bson.A
-	for _, kind := range slices.Sorted(maps.Keys(kindLeases)) {
-		d := kindLeases[kind]
+	var common time.Duration
+	first := true
+	for _, d := range kindLeases {
 		if d <= 0 {
+			return base
+		}
+		norm := max(d, time.Millisecond)
+		if first {
+			common = norm
+			first = false
 			continue
 		}
-		branches = append(branches, bson.M{
-			"case": bson.M{"$eq": bson.A{"$kind", kind}},
-			"then": max(d.Milliseconds(), int64(1)),
-		})
+		if norm != common {
+			return base
+		}
 	}
-	if len(branches) == 0 {
-		return defaultMs
+	if !first {
+		return common
 	}
-	return bson.M{"$switch": bson.M{
-		"branches": branches,
-		"default":  defaultMs,
-	}}
+	return base
 }
 
-// Claim atomically claims the highest-priority due pending job or reclaims an
-// expired running lease in targetQueue using server-side $$NOW timestamps.
-// Expired running jobs that already exhausted maxAttempts transition to manual.
+// Claim atomically dead-letters expired running jobs that exhausted maxAttempts
+// and claims the highest-priority due pending job or expired running lease in targetQueue.
 func (s *Store) Claim(ctx context.Context, targetQueue string, defaultLease time.Duration, kindLeases map[string]time.Duration) (queue.ClaimedJob, bool, error) {
 	targetQueue = strings.TrimSpace(targetQueue)
 	if targetQueue == "" {
@@ -348,95 +403,146 @@ func (s *Store) Claim(ctx context.Context, targetQueue string, defaultLease time
 	if defaultLease <= 0 {
 		return queue.ClaimedJob{}, false, errInvalidLease
 	}
-	db, err := s.database()
+	opCtx, col, err := s.collection(ctx, JobsCollection)
 	if err != nil {
 		return queue.ClaimedJob{}, false, err
 	}
-	col := db.Collection(JobsCollection)
-	opCtx := independent(ctx)
 
-	filter := bson.M{
-		"queue": targetQueue,
-		"$or": bson.A{
-			bson.M{
-				"status": string(jobs.StatePending),
-				"runAt":  bson.M{"$type": "date"},
-				"$expr":  bson.M{"$lte": bson.A{"$runAt", "$$NOW"}},
-			},
-			bson.M{
-				"status":     string(jobs.StateRunning),
-				"leaseUntil": bson.M{"$type": "date"},
-				"$expr":      bson.M{"$lte": bson.A{"$leaseUntil", "$$NOW"}},
-			},
-		},
-	}
+	now := s.nowUTC()
+	var kinds []string
 	if len(kindLeases) > 0 {
-		kinds := slices.Sorted(maps.Keys(kindLeases))
-		filter["kind"] = bson.M{"$in": kinds}
+		kinds = slices.Sorted(maps.Keys(kindLeases))
 	}
 
-	leaseMs := leaseMillisExpr(defaultLease, kindLeases)
-	exhausted := bson.M{"$gte": bson.A{"$attempts", "$maxAttempts"}}
-	choose := func(over, otherwise any) bson.M {
-		return bson.M{"$cond": bson.A{exhausted, over, otherwise}}
+	// Step 1: transition expired running leases that already reached maxAttempts to manual dead-letter.
+	exhaustedFilter := datastore.And(
+		datastore.Eq("queue", targetQueue),
+		datastore.Eq("status", string(jobs.StateRunning)),
+		datastore.Exists("leaseUntil", true),
+		datastore.Ne("leaseUntil", nil),
+		datastore.Lte("leaseUntil", now),
+		datastore.FieldCmp("attempts", datastore.OpGte, "maxAttempts"),
+	)
+	if len(kinds) > 0 {
+		exhaustedFilter = datastore.And(exhaustedFilter, datastore.In("kind", kinds))
+	}
+	exhaustedMut := datastore.NewMutation().
+		Set("status", string(jobs.StateManual)).
+		Set("leaseToken", "").
+		Unset("leaseUntil").
+		Set("lastError", "lease expired after max attempts").
+		Set("finishedAt", now).
+		Set("updatedAt", now)
+	if _, err := col.UpdateMany(opCtx, exhaustedFilter, exhaustedMut); err != nil {
+		return queue.ClaimedJob{}, false, wrapStoreErr(err)
 	}
 
-	findOpts := options.FindOneAndUpdate().
-		SetSort(bson.D{{Key: "priority", Value: -1}, {Key: "runAt", Value: 1}, {Key: "createdAt", Value: 1}}).
-		SetReturnDocument(options.After)
-
-	for range maxManualSkipLoops {
-		token := newRandomToken()
-		pipeline := bson.A{
-			bson.M{"$set": bson.M{
-				"status":     choose(string(jobs.StateManual), string(jobs.StateRunning)),
-				"leaseToken": choose("", token),
-				"leaseUntil": choose(nil, bson.M{"$add": bson.A{"$$NOW", leaseMs}}),
-				"attempts":   choose("$attempts", bson.M{"$add": bson.A{"$attempts", 1}}),
-				"lastError":  choose("lease expired after max attempts", "$lastError"),
-				"finishedAt": choose("$$NOW", nil),
-				"updatedAt":  "$$NOW",
-			}},
-		}
-		var doc jobDocument
-		err := col.FindOneAndUpdate(opCtx, filter, pipeline, findOpts).Decode(&doc)
-		if errors.Is(err, mongo.ErrNoDocuments) {
-			return queue.ClaimedJob{}, false, nil
-		}
-		if err != nil {
-			return queue.ClaimedJob{}, false, err
-		}
-		if doc.Status == string(jobs.StateManual) {
-			// Exhausted lease transitioned to dead-letter; try claiming next due job.
-			continue
-		}
-		var leaseUntil time.Time
-		if doc.LeaseUntil != nil {
-			leaseUntil = doc.LeaseUntil.UTC()
-		}
-		return queue.ClaimedJob{
-			JobID:       doc.JobID,
-			Queue:       doc.Queue,
-			Kind:        doc.Kind,
-			DedupeKey:   doc.DedupeKey,
-			Payload:     slices.Clone(doc.Payload),
-			Attempt:     doc.Attempts,
-			MaxAttempts: doc.MaxAttempts,
-			LeaseToken:  doc.LeaseToken,
-			LeaseUntil:  leaseUntil,
-		}, true, nil
+	// Step 2: atomically claim the single highest-priority due job with remaining attempts.
+	dueFilter := datastore.And(
+		datastore.Eq("queue", targetQueue),
+		datastore.FieldCmp("attempts", datastore.OpLt, "maxAttempts"),
+		datastore.Or(
+			datastore.And(
+				datastore.Eq("status", string(jobs.StatePending)),
+				datastore.Lte("runAt", now),
+			),
+			datastore.And(
+				datastore.Eq("status", string(jobs.StateRunning)),
+				datastore.Exists("leaseUntil", true),
+				datastore.Ne("leaseUntil", nil),
+				datastore.Lte("leaseUntil", now),
+			),
+		),
+	)
+	if len(kinds) > 0 {
+		dueFilter = datastore.And(dueFilter, datastore.In("kind", kinds))
 	}
-	return queue.ClaimedJob{}, false, nil
+
+	token := newRandomToken()
+	claimLease := initialClaimLease(defaultLease, kindLeases)
+	leaseUntil := now.Add(claimLease)
+
+	claimMut := datastore.NewMutation().
+		Set("status", string(jobs.StateRunning)).
+		Set("leaseToken", token).
+		Set("leaseUntil", leaseUntil).
+		Inc("attempts", 1).
+		Unset("finishedAt").
+		Set("updatedAt", now)
+
+	var doc jobDocument
+	err = col.FindOneAndUpdate(
+		opCtx,
+		dueFilter,
+		claimMut,
+		datastore.FindOneAndUpdateOptions{
+			Sort: []datastore.SortField{
+				datastore.Desc("priority"),
+				datastore.Asc("runAt"),
+				datastore.Asc("createdAt"),
+			},
+			ReturnAfter: true,
+		},
+		&doc,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
+		return queue.ClaimedJob{}, false, nil
+	}
+	if err != nil {
+		return queue.ClaimedJob{}, false, wrapStoreErr(err)
+	}
+
+	// Apply per-kind lease override under our unique leaseToken when kinds use heterogeneous leases.
+	if d := kindLeases[doc.Kind]; d > 0 {
+		kindLease := max(d, time.Millisecond)
+		if kindLease != claimLease {
+			adjusted := now.Add(kindLease)
+			res, adjErr := col.UpdateOne(
+				opCtx,
+				datastore.And(
+					datastore.Eq("jobId", doc.JobID),
+					datastore.Eq("status", string(jobs.StateRunning)),
+					datastore.Eq("leaseToken", token),
+				),
+				datastore.NewMutation().Set("leaseUntil", adjusted),
+				false,
+			)
+			if adjErr != nil {
+				return queue.ClaimedJob{}, false, wrapStoreErr(adjErr)
+			}
+			if res.Matched == 0 {
+				return queue.ClaimedJob{}, false, nil
+			}
+			doc.LeaseUntil = &adjusted
+		}
+	}
+
+	var claimedUntil time.Time
+	if doc.LeaseUntil != nil {
+		claimedUntil = doc.LeaseUntil.UTC()
+	}
+	return queue.ClaimedJob{
+		JobID:       doc.JobID,
+		Queue:       doc.Queue,
+		Kind:        doc.Kind,
+		DedupeKey:   doc.DedupeKey,
+		Payload:     slices.Clone(doc.Payload),
+		Attempt:     doc.Attempts,
+		MaxAttempts: doc.MaxAttempts,
+		LeaseToken:  doc.LeaseToken,
+		LeaseUntil:  claimedUntil,
+	}, true, nil
 }
 
-func activeLeaseFilter(jobID, leaseToken string) bson.M {
-	return bson.M{
-		"jobId":      jobID,
-		"status":     string(jobs.StateRunning),
-		"leaseToken": leaseToken,
-		"leaseUntil": bson.M{"$type": "date"},
-		"$expr":      bson.M{"$gt": bson.A{"$leaseUntil", "$$NOW"}},
-	}
+func activeLeaseFilter(jobID, leaseToken string, now time.Time) datastore.Filter {
+	return datastore.And(
+		datastore.Eq("jobId", jobID),
+		datastore.Eq("status", string(jobs.StateRunning)),
+		datastore.Eq("leaseToken", leaseToken),
+		datastore.Exists("leaseUntil", true),
+		datastore.Ne("leaseUntil", nil),
+		datastore.Gt("leaseUntil", now),
+	)
 }
 
 // ExtendLease renews an active fenced lease and optionally updates progressPct
@@ -448,34 +554,30 @@ func (s *Store) ExtendLease(ctx context.Context, jobID, leaseToken string, lease
 	if leaseDur <= 0 {
 		return false, errInvalidLease
 	}
-	db, err := s.database()
+	opCtx, col, err := s.collection(ctx, JobsCollection)
 	if err != nil {
 		return false, err
 	}
-	setFields := bson.M{
-		"leaseUntil": bson.M{"$add": bson.A{"$$NOW", max(leaseDur.Milliseconds(), int64(1))}},
-		"updatedAt":  "$$NOW",
-	}
+	now := s.nowUTC()
+	leaseUntil := now.Add(max(leaseDur, time.Millisecond))
+
+	mut := datastore.NewMutation().
+		Set("leaseUntil", leaseUntil).
+		Set("updatedAt", now)
 	if progressPct >= 0 {
 		if progressPct > 100 {
 			progressPct = 100
 		}
-		setFields["progressPct"] = progressPct
-		if stage != "" {
-			setFields["stage"] = stage
-		}
-	} else if stage != "" {
-		setFields["stage"] = stage
+		mut = mut.Set("progressPct", progressPct)
 	}
-	res, err := db.Collection(JobsCollection).UpdateOne(
-		independent(ctx),
-		activeLeaseFilter(jobID, leaseToken),
-		bson.A{bson.M{"$set": setFields}},
-	)
+	if stage != "" {
+		mut = mut.Set("stage", stage)
+	}
+	res, err := col.UpdateOne(opCtx, activeLeaseFilter(jobID, leaseToken, now), mut, false)
 	if err != nil {
-		return false, err
+		return false, wrapStoreErr(err)
 	}
-	return res.MatchedCount == 1, nil
+	return res.Matched == 1, nil
 }
 
 // Complete marks a fenced running job succeeded and releases its active dedupe key.
@@ -483,26 +585,24 @@ func (s *Store) Complete(ctx context.Context, jobID, leaseToken string) (bool, e
 	if jobID == "" || leaseToken == "" {
 		return false, nil
 	}
-	db, err := s.database()
+	opCtx, col, err := s.collection(ctx, JobsCollection)
 	if err != nil {
 		return false, err
 	}
-	update := bson.A{
-		bson.M{"$set": bson.M{
-			"status":      string(jobs.StateSucceeded),
-			"progressPct": 100,
-			"leaseToken":  "",
-			"leaseUntil":  nil,
-			"lastError":   "",
-			"finishedAt":  "$$NOW",
-			"updatedAt":   "$$NOW",
-		}},
-	}
-	res, err := db.Collection(JobsCollection).UpdateOne(independent(ctx), activeLeaseFilter(jobID, leaseToken), update)
+	now := s.nowUTC()
+	mut := datastore.NewMutation().
+		Set("status", string(jobs.StateSucceeded)).
+		Set("progressPct", 100).
+		Set("leaseToken", "").
+		Unset("leaseUntil").
+		Set("lastError", "").
+		Set("finishedAt", now).
+		Set("updatedAt", now)
+	res, err := col.UpdateOne(opCtx, activeLeaseFilter(jobID, leaseToken, now), mut, false)
 	if err != nil {
-		return false, err
+		return false, wrapStoreErr(err)
 	}
-	return res.MatchedCount == 1, nil
+	return res.Matched == 1, nil
 }
 
 // Fail settles a failed attempt: retries via pending with backoff when attempts
@@ -511,38 +611,57 @@ func (s *Store) Fail(ctx context.Context, jobID, leaseToken, errMsg string, back
 	if jobID == "" || leaseToken == "" {
 		return false, nil
 	}
-	db, err := s.database()
+	opCtx, col, err := s.collection(ctx, JobsCollection)
 	if err != nil {
 		return false, err
 	}
-	var maxExpr any = "$maxAttempts"
+	now := s.nowUTC()
+	truncated := truncateError(errMsg)
+	baseFilter := activeLeaseFilter(jobID, leaseToken, now)
+
+	var exhaustedPred, retryPred datastore.Filter
 	if maxAttempts > 0 {
-		maxExpr = maxAttempts
+		exhaustedPred = datastore.Gte("attempts", maxAttempts)
+		retryPred = datastore.Lt("attempts", maxAttempts)
+	} else {
+		exhaustedPred = datastore.FieldCmp("attempts", datastore.OpGte, "maxAttempts")
+		retryPred = datastore.FieldCmp("attempts", datastore.OpLt, "maxAttempts")
 	}
-	exhausted := bson.M{"$gte": bson.A{"$attempts", maxExpr}}
-	choose := func(over, otherwise any) bson.M {
-		return bson.M{"$cond": bson.A{exhausted, over, otherwise}}
-	}
-	var nextRunAt any = "$$NOW"
-	if backoff > 0 {
-		nextRunAt = bson.M{"$add": bson.A{"$$NOW", backoff.Milliseconds()}}
-	}
-	update := bson.A{
-		bson.M{"$set": bson.M{
-			"status":     choose(string(jobs.StateManual), string(jobs.StatePending)),
-			"leaseToken": "",
-			"leaseUntil": nil,
-			"lastError":  truncateError(errMsg),
-			"runAt":      choose("$runAt", nextRunAt),
-			"finishedAt": choose("$$NOW", nil),
-			"updatedAt":  "$$NOW",
-		}},
-	}
-	res, err := db.Collection(JobsCollection).UpdateOne(independent(ctx), activeLeaseFilter(jobID, leaseToken), update)
+
+	// Disjoint atomic update 1: attempts exhausted -> dead-letter to manual.
+	manualMut := datastore.NewMutation().
+		Set("status", string(jobs.StateManual)).
+		Set("leaseToken", "").
+		Unset("leaseUntil").
+		Set("lastError", truncated).
+		Set("finishedAt", now).
+		Set("updatedAt", now)
+	res, err := col.UpdateOne(opCtx, datastore.And(baseFilter, exhaustedPred), manualMut, false)
 	if err != nil {
-		return false, err
+		return false, wrapStoreErr(err)
 	}
-	return res.MatchedCount == 1, nil
+	if res.Matched == 1 {
+		return true, nil
+	}
+
+	// Disjoint atomic update 2: attempts remain -> reschedule to pending with backoff.
+	nextRunAt := now
+	if backoff > 0 {
+		nextRunAt = now.Add(backoff)
+	}
+	retryMut := datastore.NewMutation().
+		Set("status", string(jobs.StatePending)).
+		Set("leaseToken", "").
+		Unset("leaseUntil").
+		Set("lastError", truncated).
+		Set("runAt", nextRunAt).
+		Unset("finishedAt").
+		Set("updatedAt", now)
+	res, err = col.UpdateOne(opCtx, datastore.And(baseFilter, retryPred), retryMut, false)
+	if err != nil {
+		return false, wrapStoreErr(err)
+	}
+	return res.Matched == 1, nil
 }
 
 // ReleaseLease returns an interrupted running job back to pending immediately
@@ -551,30 +670,68 @@ func (s *Store) ReleaseLease(ctx context.Context, jobID, leaseToken string) (boo
 	if jobID == "" || leaseToken == "" {
 		return false, nil
 	}
-	db, err := s.database()
+	opCtx, col, err := s.collection(ctx, JobsCollection)
 	if err != nil {
 		return false, err
 	}
-	filter := bson.M{
-		"jobId":      jobID,
-		"status":     string(jobs.StateRunning),
-		"leaseToken": leaseToken,
-	}
-	update := bson.A{
-		bson.M{"$set": bson.M{
-			"status":     string(jobs.StatePending),
-			"leaseToken": "",
-			"leaseUntil": nil,
-			"runAt":      "$$NOW",
-			"attempts":   bson.M{"$max": bson.A{0, bson.M{"$subtract": bson.A{"$attempts", 1}}}},
-			"updatedAt":  "$$NOW",
-		}},
-	}
-	res, err := db.Collection(JobsCollection).UpdateOne(independent(ctx), filter, update)
+	now := s.nowUTC()
+	baseFilter := datastore.And(
+		datastore.Eq("jobId", jobID),
+		datastore.Eq("status", string(jobs.StateRunning)),
+		datastore.Eq("leaseToken", leaseToken),
+	)
+
+	decMut := datastore.NewMutation().
+		Set("status", string(jobs.StatePending)).
+		Set("leaseToken", "").
+		Unset("leaseUntil").
+		Set("runAt", now).
+		Inc("attempts", -1).
+		Set("updatedAt", now)
+	res, err := col.UpdateOne(opCtx, datastore.And(baseFilter, datastore.Gt("attempts", 0)), decMut, false)
 	if err != nil {
-		return false, err
+		return false, wrapStoreErr(err)
 	}
-	return res.MatchedCount == 1, nil
+	if res.Matched == 1 {
+		return true, nil
+	}
+
+	zeroMut := datastore.NewMutation().
+		Set("status", string(jobs.StatePending)).
+		Set("leaseToken", "").
+		Unset("leaseUntil").
+		Set("runAt", now).
+		Set("attempts", 0).
+		Set("updatedAt", now)
+	res, err = col.UpdateOne(opCtx, datastore.And(baseFilter, datastore.Lte("attempts", 0)), zeroMut, false)
+	if err != nil {
+		return false, wrapStoreErr(err)
+	}
+	return res.Matched == 1, nil
+}
+
+// PruneFinished deletes terminal (succeeded, failed, manual, canceled) jobs whose
+// updatedAt timestamp is at or before now - olderThan.
+func (s *Store) PruneFinished(ctx context.Context, olderThan time.Duration) (int64, error) {
+	if olderThan <= 0 {
+		olderThan = DefaultFinishedRetention
+	}
+	opCtx, col, err := s.collection(ctx, JobsCollection)
+	if err != nil {
+		return 0, err
+	}
+	cutoff := s.nowUTC().Add(-olderThan)
+	filter := datastore.And(
+		datastore.In("status", []string{
+			string(jobs.StateSucceeded),
+			string(jobs.StateFailed),
+			string(jobs.StateManual),
+			string(jobs.StateCanceled),
+		}),
+		datastore.Lte("updatedAt", cutoff),
+	)
+	deleted, err := col.DeleteMany(opCtx, filter)
+	return deleted, wrapStoreErr(err)
 }
 
 // EnsureScheduleDue atomically advances a recurring schedule when due and
@@ -600,8 +757,14 @@ func (s *Store) EnsureScheduleDue(ctx context.Context, spec jobs.ScheduleSpec, n
 	if targetQueue == "" {
 		targetQueue = jobs.QueueGeneral
 	}
+
+	opCtx, schedulesCol, err := s.collection(ctx, SchedulesCollection)
+	if err != nil {
+		return "", false, err
+	}
+
 	if now.IsZero() {
-		now = clock.Now(s.clock)
+		now = s.nowUTC()
 	}
 	now = now.UTC()
 	var nextRunAt time.Time
@@ -613,38 +776,36 @@ func (s *Store) EnsureScheduleDue(ctx context.Context, spec jobs.ScheduleSpec, n
 		nextRunAt = now.Add(spec.Interval)
 	}
 
-	db, err := s.database()
-	if err != nil {
-		return "", false, err
-	}
-	opCtx := independent(ctx)
-	schedulesCol := db.Collection(SchedulesCollection)
-
 	// Step 1: atomically claim an existing due schedule slot.
-	dueFilter := bson.M{
-		"scheduleId": id,
-		"nextRunAt":  bson.M{"$lte": now},
-	}
-	dueUpdate := bson.M{
-		"$set": bson.M{
-			"queue":      targetQueue,
-			"kind":       kind,
-			"intervalMs": intervalMs,
-			"cronExpr":   cronExpr,
-			"lastRunAt":  now,
-			"nextRunAt":  nextRunAt,
-			"updatedAt":  now,
-		},
-	}
+	dueFilter := datastore.And(
+		datastore.Eq("scheduleId", id),
+		datastore.Lte("nextRunAt", now),
+	)
+	dueMut := datastore.NewMutation().
+		Set("queue", targetQueue).
+		Set("kind", kind).
+		Set("intervalMs", intervalMs).
+		Set("cronExpr", cronExpr).
+		Set("lastRunAt", now).
+		Set("nextRunAt", nextRunAt).
+		Set("updatedAt", now)
+
 	var prev scheduleDocument
-	err = schedulesCol.FindOneAndUpdate(opCtx, dueFilter, dueUpdate, options.FindOneAndUpdate().SetReturnDocument(options.Before)).Decode(&prev)
+	err = schedulesCol.FindOneAndUpdate(
+		opCtx,
+		dueFilter,
+		dueMut,
+		datastore.FindOneAndUpdateOptions{ReturnAfter: false},
+		&prev,
+	)
 	claimed := false
 	switch {
 	case err == nil:
 		claimed = true
-	case errors.Is(err, mongo.ErrNoDocuments):
+	case errors.Is(err, datastore.ErrNotFound):
 		// Either first-ever run or not yet due; race-safe insert decides.
 		doc := scheduleDocument{
+			ID:         id,
 			ScheduleID: id,
 			Queue:      targetQueue,
 			Kind:       kind,
@@ -654,23 +815,23 @@ func (s *Store) EnsureScheduleDue(ctx context.Context, spec jobs.ScheduleSpec, n
 			NextRunAt:  nextRunAt,
 			UpdatedAt:  now,
 		}
-		_, insErr := schedulesCol.InsertOne(opCtx, doc)
+		insErr := schedulesCol.InsertOne(opCtx, doc)
 		if insErr == nil {
 			claimed = true
-		} else if !mongo.IsDuplicateKeyError(insErr) {
-			return "", false, insErr
+		} else if !errors.Is(insErr, datastore.ErrDuplicateKey) {
+			return "", false, wrapStoreErr(insErr)
 		}
 	default:
-		return "", false, err
+		return "", false, wrapStoreErr(err)
 	}
 	if !claimed {
 		return "", false, nil
 	}
 
-	// A due scheduled run must be immediately claimable against server $$NOW even
-	// when tests supply a forward-shifted clock timestamp to advance schedules.
+	// A due scheduled run must be immediately claimable even when tests supply
+	// a forward-shifted timestamp to advance schedules.
 	runAt := now
-	if wallNow := time.Now().UTC(); runAt.After(wallNow) {
+	if wallNow := s.nowUTC(); runAt.After(wallNow) {
 		runAt = wallNow
 	}
 	jobID, err := s.Enqueue(opCtx, jobs.Request{
@@ -686,20 +847,22 @@ func (s *Store) EnsureScheduleDue(ctx context.Context, spec jobs.ScheduleSpec, n
 	}
 	if err != nil {
 		// Roll back nextRunAt so the next tick retries promptly after transient failures.
-		rollbackCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		rollbackCtx, cancel := context.WithTimeout(s.ds.DetachTx(context.Background()), 2*time.Second)
 		defer cancel()
 		_, _ = schedulesCol.UpdateOne( // Best-effort schedule rollback; if it fails, next interval still triggers cleanly.
 			rollbackCtx,
-			bson.M{"scheduleId": id, "nextRunAt": nextRunAt},
-			bson.M{"$set": bson.M{"nextRunAt": now}},
+			datastore.And(datastore.Eq("scheduleId", id), datastore.Eq("nextRunAt", nextRunAt)),
+			datastore.NewMutation().Set("nextRunAt", now),
+			false,
 		)
 		return "", false, err
 	}
 
 	_, _ = schedulesCol.UpdateOne( // Best-effort audit pointer update; the durable job is already enqueued.
 		opCtx,
-		bson.M{"scheduleId": id, "nextRunAt": nextRunAt},
-		bson.M{"$set": bson.M{"lastJobId": jobID}},
+		datastore.And(datastore.Eq("scheduleId", id), datastore.Eq("nextRunAt", nextRunAt)),
+		datastore.NewMutation().Set("lastJobId", jobID),
+		false,
 	)
 	return jobID, true, nil
 }

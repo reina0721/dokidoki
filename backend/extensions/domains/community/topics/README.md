@@ -32,7 +32,7 @@
   - 若同名归一化键（`normalizedName`）尚未存在，新建话题并返回 `201 Created`（`data.created: true`）；若已存在，不覆盖既有简介/封面，直接幂等返回 `200 OK`（`data.created: false`）。
   - 后续所有带 `{topicRef}` 的端点既可传不可变 `topicId`（`UUID`），也可直接传 URL 编码后的 `normalizedName`（例如 `/api/v1/topics/2026%E5%86%AC%E5%AD%A3%E6%96%B0%E7%95%AA`）。
 - **跨体裁公开作品挂载（`POST /api/v1/topics/{topicRef}/works`）**：
-  - `workKind` 支持六种体裁：`video`、`moment`、`article`、`circle_post`、`question`、`audio`。
+  - `workKind` 支持十二种体裁：`video`、`moment`、`article`、`circle_post`、`question`、`audio`、`illustration`、`manga`、`photo`、`entry`、`poll`、`debate`。
   - **所有权与公开性校验**：当装配了 `space.work-lookup@1` 时，服务端校验目标作品必须存在（否则 `404 topics.work_not_found`）且 `visibility` 必须为 `public`（非公开作品返回 `403 topics.work_not_public`）；普通用户只能把**本人创作**的作品挂入未锁定的话题，挂载他人作品或向已锁定（`locked: true`）的话题追加作品仅限该话题主持人或管理员。
 
 ### 主持人（Host）策展与事件进展脉络（Timeline）编排
@@ -139,7 +139,7 @@ Cookie: dokidoki_session=<opaque-session>
 |---|---|---|---|
 | `topics.invalid_name` | `422` | 话题名称剥离外层 `#` 并经 NFKC 归一化后为空、超过 `50` 字符、含内部 `#` 或控制字符 | 提示话题名称格式规范并高亮非法字符 |
 | `topics.invalid_input` | `400` / `422` | `PATCH` 请求体格式错误或含未知字段、简介/标题/分类/搜索词超长、封面非 `image/*` 或超 `20 MiB`、`linkedWorkKind` 与 `linkedWorkId` 未成对出现、非法 RFC3339 时间或非 `http(s)` 来源链接 | 按字段约束校验表单输入与时间戳格式 |
-| `topics.invalid_work_kind` | `422` | `workKind` / `linkedWorkKind` / `kind` 不属于 `video`、`moment`、`article`、`circle_post`、`question`、`audio` | 使用受支持的六类作品体裁标识 |
+| `topics.invalid_work_kind` | `422` | `workKind` / `linkedWorkKind` / `kind` 不属于 `video`、`moment`、`article`、`circle_post`、`question`、`audio`、`illustration`、`manga`、`photo`、`entry`、`poll`、`debate` | 使用受支持的十二类作品体裁标识 |
 | `topics.invalid_pagination` | `422` | `page < 1`、`pageSize` / `limit` 超出 `[1, 100]`，或 `sort` / `order` 取值非法 | 重置为默认分页与排序枚举 |
 | `topics.invalid_uid` | `422` | 主持人任命或撤销路径 `{uid}` 不是正整数 | 传入正整数公开 `uid` |
 | `topics.content_blocked` | `422` | 话题名称、话题简介或脉络节点标题/摘要/阶段标签命中敏感词拦截策略 | 提示修改违规文本后重新提交 |

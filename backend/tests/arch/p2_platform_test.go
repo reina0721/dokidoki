@@ -103,7 +103,7 @@ func TestProductWithoutDomains(t *testing.T) {
 	f.binary("minimal")
 	f.observeListeners = true
 	f.run("minimal", true, 0)
-	f.platformDependencies("minimal", "extensions/domains", "extensions/system/http", "extensions/system/docstore", "extensions/system/sqlstore", "extensions/catalog/serverfull")
+	f.platformDependencies("minimal", "extensions/domains", "extensions/system/http", "extensions/system/datastore", "extensions/integrations/datastore_mongo", "extensions/catalog/serverfull")
 	f.catalog("generate", "serverfull", 0)
 	f.checkFullPreflight("full preflight without domains", f.removedSelectedUnits("extensions/domains"),
 		`missing selected unit "domains.probes.http"`, `missing selected unit "domains.probes.require-writer"`)
@@ -316,7 +316,7 @@ func TestPlatformRemoveNativeHTTP(t *testing.T) {
 	f.binary("minimal")
 	f.observeListeners = true
 	task := f.run("minimal", true, 0)
-	f.platformDependencies("minimal", "extensions/system/http", "extensions/platform/webpolicy", "extensions/system/docstore", "extensions/system/sqlstore", "extensions/domains")
+	f.platformDependencies("minimal", "extensions/system/http", "extensions/platform/webpolicy", "extensions/system/datastore", "extensions/integrations/datastore_mongo", "extensions/domains")
 	var caps []string
 	for _, rel := range []string{"system/memory", "platform/memorycheck", "platform/driver", "integrations/report"} {
 		var m spi.Manifest

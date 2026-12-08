@@ -15,6 +15,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/geoip"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/api"
@@ -228,6 +229,7 @@ func (f fakeBlocking) BlockRelations(_ context.Context, a, b string, _ int64) (b
 
 type fakeContentPolicy struct {
 	blockedAuthors []string
+	blockedTags    []float64
 	blockedWord    string
 }
 
@@ -236,7 +238,7 @@ func (f fakeContentPolicy) ForAccount(_ context.Context, viewer string) (BlockRu
 	for i := range f.blockedAuthors {
 		ptrs = append(ptrs, &f.blockedAuthors[i])
 	}
-	return BlockRuleSet{Viewer: viewer, Authors: ptrs}, nil
+	return BlockRuleSet{Viewer: viewer, Authors: ptrs, Tags: slices.Clone(f.blockedTags)}, nil
 }
 func (f fakeContentPolicy) TextFilter(context.Context, string) (func(string) bool, error) {
 	if f.blockedWord == "" {
@@ -306,24 +308,29 @@ func (m *memStore) Create(_ context.Context, in api.CreateInput) (api.Moment, er
 		}
 	}
 	doc := api.Moment{
-		MomentID:        id,
-		AuthorAccountID: in.AuthorAccountID,
-		AuthorUID:       in.AuthorUID,
-		Kind:            in.Kind,
-		Title:           in.Title,
-		Body:            in.Body,
-		Topics:          in.Topics,
-		Media:           in.Media,
-		Attachments:     in.Attachments,
-		Repost:          rp,
-		Visibility:      in.Visibility,
-		AllowedGroupIDs: in.AllowedGroupIDs,
-		Status:          in.Status,
-		AgeRating:       in.AgeRating,
-		CommentPolicy:   in.CommentPolicy,
-		IPRegion:        in.IPRegion,
-		CreatedAt:       in.Now,
-		UpdatedAt:       in.Now,
+		MomentID:                    id,
+		AuthorAccountID:             in.AuthorAccountID,
+		AuthorUID:                   in.AuthorUID,
+		Kind:                        in.Kind,
+		Title:                       in.Title,
+		Body:                        in.Body,
+		Topics:                      in.Topics,
+		TagIDs:                      slices.Clone(in.TagIDs),
+		Media:                       in.Media,
+		Attachments:                 in.Attachments,
+		Repost:                      rp,
+		Visibility:                  in.Visibility,
+		AllowedGroupIDs:             in.AllowedGroupIDs,
+		RequiredTierID:              in.RequiredTierID,
+		IsTrialPreview:              in.IsTrialPreview,
+		ContainsCommercialPromotion: in.ContainsCommercialPromotion,
+		DisclosureLabel:             in.DisclosureLabel,
+		Status:                      in.Status,
+		AgeRating:                   in.AgeRating,
+		CommentPolicy:               in.CommentPolicy,
+		IPRegion:                    in.IPRegion,
+		CreatedAt:                   in.Now,
+		UpdatedAt:                   in.Now,
 	}
 	m.moments[id] = doc
 	return doc, nil
@@ -346,6 +353,9 @@ func (m *memStore) Update(_ context.Context, in api.UpdateInput) (api.Moment, er
 	if in.Topics != nil {
 		cur.Topics = *in.Topics
 	}
+	if in.TagIDs != nil {
+		cur.TagIDs = slices.Clone(*in.TagIDs)
+	}
 	if in.Media != nil {
 		cur.Media = *in.Media
 	}
@@ -357,6 +367,18 @@ func (m *memStore) Update(_ context.Context, in api.UpdateInput) (api.Moment, er
 	}
 	if in.AllowedGroupIDs != nil {
 		cur.AllowedGroupIDs = *in.AllowedGroupIDs
+	}
+	if in.RequiredTierID != nil {
+		cur.RequiredTierID = *in.RequiredTierID
+	}
+	if in.IsTrialPreview != nil {
+		cur.IsTrialPreview = *in.IsTrialPreview
+	}
+	if in.ContainsCommercialPromotion != nil {
+		cur.ContainsCommercialPromotion = *in.ContainsCommercialPromotion
+	}
+	if in.DisclosureLabel != nil {
+		cur.DisclosureLabel = *in.DisclosureLabel
 	}
 	if cur.Status == api.StatusRejected {
 		cur.Status = api.StatusPending
@@ -426,6 +448,16 @@ func (m *memStore) ListPublic(_ context.Context, q api.PublicListQuery) ([]api.M
 			continue
 		}
 		if slices.Contains(q.ExcludedAuthors, doc.AuthorAccountID) {
+			continue
+		}
+		blockedTag := false
+		for _, tid := range doc.TagIDs {
+			if slices.Contains(q.ExcludedTagIDs, tid) {
+				blockedTag = true
+				break
+			}
+		}
+		if blockedTag {
 			continue
 		}
 		if q.HasCursor && !(doc.CreatedAt < q.BeforeTime || (doc.CreatedAt == q.BeforeTime && doc.MomentID < q.BeforeID)) {
@@ -541,7 +573,11 @@ func (m *memStore) CountSpaceWorks(context.Context, content.SpaceQuery) (int64, 
 func (m *memStore) ResolveSpaceWorks(context.Context, string, []string) (map[string]content.WorkSummary, error) {
 	return nil, nil
 }
-func (m *memStore) ExportAccountData(context.Context, string) ([]byte, error) { return []byte("{}"), nil }
+func (m *memStore) ListMomentsByTagIDs(context.Context, content.TagContentQuery) ([]api.Moment, bool, error) {
+	return nil, false, nil
+}
+func (m *memStore) CountMomentsByTagIDs(context.Context, []int64) (int64, error) { return 0, nil }
+func (m *memStore) ExportAccountData(context.Context, string) ([]byte, error)    { return []byte("{}"), nil }
 func (m *memStore) AnonymizeAccount(context.Context, string) error            { return nil }
 
 func TestMediaUploadSessionsImageAndLivePhoto(t *testing.T) {
@@ -885,5 +921,224 @@ func TestMomentsFullWorkflowAnchorsEmbedsRepostsVisibilityAndAdmin(t *testing.T)
 		if !slices.Contains(actions, want) {
 			t.Fatalf("missing audit event %q in %v", want, actions)
 		}
+	}
+}
+
+type fakeTagResolver struct {
+	canon  map[int64]int64
+	expand map[int64][]int64
+}
+
+func (f fakeTagResolver) CanonicalizeIDs(_ context.Context, ids []int64) ([]int64, error) {
+	out := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if c, ok := f.canon[id]; ok {
+			out = append(out, c)
+		} else {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+func (f fakeTagResolver) ExpandQueryIDs(_ context.Context, ids []int64, _ bool) ([]int64, error) {
+	out := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if ex, ok := f.expand[id]; ok {
+			out = append(out, ex...)
+		} else {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+func (f fakeTagResolver) BatchCardsLocalized(context.Context, []int64, []string) (map[int64]ResolvedTagCard, error) {
+	return nil, nil
+}
+
+type fakeDisclosures map[string]WorkDisclosure
+
+func (f fakeDisclosures) BatchWorkDisclosures(_ context.Context, keys []string) (map[string]WorkDisclosure, error) {
+	out := make(map[string]WorkDisclosure, len(keys))
+	for _, k := range keys {
+		if d, ok := f[k]; ok {
+			out[k] = d
+		}
+	}
+	return out, nil
+}
+
+type fakeEntitlements struct {
+	allow map[string]bool
+}
+
+func (f fakeEntitlements) CheckWorkAccess(_ context.Context, req entitlement.WorkAccessRequest) (entitlement.WorkAccessDecision, error) {
+	if f.allow[req.ViewerAccountID+"|"+req.RequiredGate+"|"+req.RequiredTierID] {
+		return entitlement.WorkAccessDecision{Allowed: true, Reason: "ok"}, nil
+	}
+	return entitlement.WorkAccessDecision{Allowed: false, Reason: "denied"}, nil
+}
+
+func (f fakeEntitlements) GetPlaybackPolicy(context.Context, string, string, string) (entitlement.PlaybackPolicy, error) {
+	return entitlement.PlaybackPolicy{}, nil
+}
+
+func TestMomentsPhase4HooksTagCanonicalizationBlockingEntitlementsAndDisclosure(t *testing.T) {
+	st := newMemStore()
+	g := &fakeGuard{principal: &access.Principal{AccountID: "author-1", UID: 100}}
+	tags := fakeTagResolver{
+		canon:  map[int64]int64{99: 10},
+		expand: map[int64][]int64{77: {77, 78}},
+	}
+	disclosures := fakeDisclosures{}
+	policy := fakeContentPolicy{blockedTags: []float64{77}}
+	ent := fakeEntitlements{
+		allow: map[string]bool{
+			"sponsor-1|sponsors_only|tier-1": true,
+			"vip-1|vip_only|":                true,
+			"buyer-1|paid|":                  true,
+		},
+	}
+
+	routes := fakeRoutes{}
+	h := Handlers{
+		Store:         st,
+		Guard:         g,
+		Responder:     stubResponder{},
+		ContentPolicy: policy,
+		Entitlements:  ent,
+		Tags:          tags,
+		Disclosures:   disclosures,
+		Clock:         fakeClock{now: time.UnixMilli(1700000100000)},
+	}
+	if err := h.Register(routes); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Canonicalize tagIds on write (99 -> 10, dedup with 10).
+	rec := httptest.NewRecorder()
+	routes["POST /api/v1/moments"].Handle.ServeHTTP(
+		rec,
+		httptest.NewRequest(http.MethodPost, "/api/v1/moments", strings.NewReader(`{"kind":"short","body":"Canon tag moment","tagIds":[99,10,20],"visibility":"public"}`)),
+	)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 create tagged moment: %d %s", rec.Code, rec.Body.String())
+	}
+	var m1Env struct {
+		Data MomentData `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &m1Env); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(m1Env.Data.TagIDs, []int64{10, 20}) {
+		t.Fatalf("expected canonicalized tagIds [10,20], got %v", m1Env.Data.TagIDs)
+	}
+
+	// 2. Create a second public moment with tag 78 (synonym of blocked tag 77) and verify listMoments filters it out!
+	rec = httptest.NewRecorder()
+	routes["POST /api/v1/moments"].Handle.ServeHTTP(
+		rec,
+		httptest.NewRequest(http.MethodPost, "/api/v1/moments", strings.NewReader(`{"kind":"short","body":"Blocked tag moment","tagIds":[78],"visibility":"public"}`)),
+	)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 second moment: %d %s", rec.Code, rec.Body.String())
+	}
+	var m2Env struct {
+		Data MomentData `json:"data"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &m2Env)
+
+	// Attach locked brand deal disclosure to m1.
+	disclosures["moment:"+m1Env.Data.MomentID] = WorkDisclosure{
+		ContainsCommercialPromotion: true,
+		DisclosureLabel:             "含商业推广",
+		BrandDealID:                 "deal-42",
+		BrandName:                   "DokiBrand",
+		Locked:                      true,
+	}
+
+	// Authenticated viewer with RuleSet.Tags=[77] must see only m1 (NOT m2) AND m1 MUST carry locked commercialDisclosure!
+	g.principal = &access.Principal{AccountID: "viewer-1", UID: 200}
+	rec = httptest.NewRecorder()
+	routes["GET /api/v1/moments"].Handle.ServeHTTP(
+		rec,
+		httptest.NewRequest(http.MethodGet, "/api/v1/moments?limit=20", nil),
+	)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 list moments: %d %s", rec.Code, rec.Body.String())
+	}
+	var listEnv struct {
+		Data []MomentData `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &listEnv); err != nil {
+		t.Fatal(err)
+	}
+	if len(listEnv.Data) != 1 || listEnv.Data[0].MomentID != m1Env.Data.MomentID {
+		t.Fatalf("expected tag-blocked moment filtered out, got %+v", listEnv.Data)
+	}
+	cd := listEnv.Data[0].CommercialDisclosure
+	if cd == nil || !cd.ContainsCommercialPromotion || !cd.Locked || cd.BrandDealID != "deal-42" || cd.BrandName != "DokiBrand" || cd.DisclosureLabel != "含商业推广" || !listEnv.Data[0].ContainsCommercialPromotion {
+		t.Fatalf("expected locked commercialDisclosure overlay on m1, got %+v", listEnv.Data[0])
+	}
+
+	// 3. Entitlement gating (sponsors_only): deny stranger (403 moments.entitlement_required), allow sponsor & owner, and fail closed when evaluator nil!
+	g.principal = &access.Principal{AccountID: "author-1", UID: 100}
+	rec = httptest.NewRecorder()
+	routes["POST /api/v1/moments"].Handle.ServeHTTP(
+		rec,
+		httptest.NewRequest(http.MethodPost, "/api/v1/moments", strings.NewReader(`{"kind":"short","body":"Sponsor perk","visibility":"sponsors_only","requiredTierId":"tier-1"}`)),
+	)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 sponsor moment: %d %s", rec.Code, rec.Body.String())
+	}
+	var spEnv struct {
+		Data MomentData `json:"data"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &spEnv)
+	spID := spEnv.Data.MomentID
+
+	// Stranger denied with 403 moments.entitlement_required
+	g.principal = &access.Principal{AccountID: "stranger", UID: 300}
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/moments/"+spID, nil)
+	req.SetPathValue("momentId", spID)
+	rec = httptest.NewRecorder()
+	routes["GET /api/v1/moments/{momentId}"].Handle.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), `"moments.entitlement_required"`) {
+		t.Fatalf("expected 403 moments.entitlement_required for stranger, got %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Entitled sponsor allowed
+	g.principal = &access.Principal{AccountID: "sponsor-1", UID: 301}
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/moments/"+spID, nil)
+	req.SetPathValue("momentId", spID)
+	rec = httptest.NewRecorder()
+	routes["GET /api/v1/moments/{momentId}"].Handle.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for entitled sponsor, got %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Fail-closed when Entitlements is nil, while owner still bypasses!
+	routesNoEnt := fakeRoutes{}
+	hNoEnt := h
+	hNoEnt.Entitlements = nil
+	if err := hNoEnt.Register(routesNoEnt); err != nil {
+		t.Fatal(err)
+	}
+	g.principal = &access.Principal{AccountID: "sponsor-1", UID: 301}
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/moments/"+spID, nil)
+	req.SetPathValue("momentId", spID)
+	rec = httptest.NewRecorder()
+	routesNoEnt["GET /api/v1/moments/{momentId}"].Handle.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), `"moments.entitlement_required"`) {
+		t.Fatalf("nil evaluator must fail closed with 403, got %d %s", rec.Code, rec.Body.String())
+	}
+	g.principal = &access.Principal{AccountID: "author-1", UID: 100}
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/moments/"+spID, nil)
+	req.SetPathValue("momentId", spID)
+	rec = httptest.NewRecorder()
+	routesNoEnt["GET /api/v1/moments/{momentId}"].Handle.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("owner must bypass even when Entitlements is nil, got %d %s", rec.Code, rec.Body.String())
 	}
 }

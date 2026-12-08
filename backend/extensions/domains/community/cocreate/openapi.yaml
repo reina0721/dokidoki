@@ -1,0 +1,1941 @@
+paths:
+  /api/v1/polls/image-upload-sessions:
+    post:
+      operationId: cocreateCreatePollImageUploadSession
+      tags: [community, cocreate, polls]
+      summary: Sign a direct upload session for a poll option image (purpose poll-image)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CocreateImageUploadSessionRequest'
+      responses:
+        "201":
+          description: Signed upload session
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CocreateUploadSession'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/polls:
+    post:
+      operationId: cocreateCreatePoll
+      tags: [community, cocreate, polls]
+      summary: Create a single-choice or multi-choice text/image poll
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CocreateCreatePollRequest'
+      responses:
+        "201":
+          description: Poll created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CocreatePoll'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: cocreateListPolls
+      tags: [community, cocreate, polls]
+      summary: List polls with optional status or creator UID filter
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [open, closed]
+        - name: creatorUid
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Paginated polls list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CocreatePoll'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/polls/{pollId}:
+    get:
+      operationId: cocreateGetPoll
+      tags: [community, cocreate, polls]
+      summary: Get poll details with hide-before-vote tally masking and caller ballot
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: pollId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Poll details
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CocreatePoll'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/polls/{pollId}/vote:
+    post:
+      operationId: cocreateCastPollVote
+      tags: [community, cocreate, polls]
+      summary: Cast a single atomic ballot on an open poll (strictly one ballot per user)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: pollId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CocreateCastPollVoteRequest'
+      responses:
+        "200":
+          description: Updated poll with caller choices and tallies
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CocreatePoll'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/polls/{pollId}/close:
+    post:
+      operationId: cocreateClosePoll
+      tags: [community, cocreate, polls]
+      summary: Close an open poll early (creator or administrator only)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: pollId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Closed poll
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CocreatePoll'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/polls/{pollId}/voters:
+    get:
+      operationId: cocreateListPollVoters
+      tags: [community, cocreate, polls]
+      summary: List voters of a non-anonymous poll (returns 403 cocreate.poll_anonymous for anonymous polls)
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: pollId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Paginated voter entries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CocreatePollVoter'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/debates:
+    post:
+      operationId: cocreateCreateDebate
+      tags: [community, cocreate, debates]
+      summary: Create a red/blue stance PK debate arena
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CocreateCreateDebateRequest'
+      responses:
+        "201":
+          description: Debate created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CocreateDebate'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: cocreateListDebates
+      tags: [community, cocreate, debates]
+      summary: List red/blue debates with optional status filter
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [open, closed, settled]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Paginated debates list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CocreateDebate'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/debates/{debateId}:
+    get:
+      operationId: cocreateGetDebate
+      tags: [community, cocreate, debates]
+      summary: Get red/blue debate scoreboard, ratios, and caller stance
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: debateId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Debate detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CocreateDebate'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/debates/{debateId}/settle:
+    post:
+      operationId: cocreateSettleDebate
+      tags: [community, cocreate, debates]
+      summary: Close and settle a red/blue debate (creator or administrator only)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: debateId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CocreateSettleDebateRequest'
+      responses:
+        "200":
+          description: Settled debate
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CocreateDebate'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/debates/{debateId}/stance:
+    put:
+      operationId: cocreatePickDebateStance
+      tags: [community, cocreate, debates]
+      summary: Pick or switch red/blue stance atomically with configurable cooldown and realtime broadcast
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: debateId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CocreatePickDebateStanceRequest'
+      responses:
+        "200":
+          description: Updated stance and debate counts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CocreatePickDebateStanceResponse'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/debates/{debateId}/comments:
+    get:
+      operationId: cocreateListDebateComments
+      tags: [community, cocreate, debates]
+      summary: List stance-segmented short comments for a debate
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: debateId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: stance
+          in: query
+          schema:
+            type: string
+            enum: [red, blue]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Paginated debate comments
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CocreateDebateComment'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: cocreateCreateDebateComment
+      tags: [community, cocreate, debates]
+      summary: Post a short comment to the caller's picked debate stance pool
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: debateId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CocreateCreateDebateCommentRequest'
+      responses:
+        "201":
+          description: Debate comment created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CocreateDebateComment'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/debates/{debateId}/danmaku:
+    get:
+      operationId: cocreateListDebateDanmaku
+      tags: [community, cocreate, debates]
+      summary: List recent stance-segmented debate danmaku bullets
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: debateId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: stance
+          in: query
+          schema:
+            type: string
+            enum: [red, blue]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: Recent debate danmaku list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CocreateDebateDanmaku'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: cocreateCreateDebateDanmaku
+      tags: [community, cocreate, debates]
+      summary: Post a debate danmaku bullet and publish realtime frame to room:debate_<debateId>
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: debateId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CocreateCreateDebateDanmakuRequest'
+      responses:
+        "201":
+          description: Debate danmaku created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CocreateDebateDanmaku'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/forms:
+    post:
+      operationId: cocreateCreateForm
+      tags: [community, cocreate, forms]
+      summary: Create a structured questionnaire or quota-limited event registration form
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CocreateCreateFormRequest'
+      responses:
+        "201":
+          description: Form created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CocreateForm'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: cocreateListForms
+      tags: [community, cocreate, forms]
+      summary: List questionnaires and event registration forms
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: kind
+          in: query
+          schema:
+            type: string
+            enum: [questionnaire, event_registration]
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [open, closed]
+        - name: ownerUid
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Paginated forms list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CocreateForm'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/forms/{formId}:
+    get:
+      operationId: cocreateGetForm
+      tags: [community, cocreate, forms]
+      summary: Get structured form definition, remaining quota, and caller's active submission
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: formId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Form detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CocreateForm'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: cocreatePatchForm
+      tags: [community, cocreate, forms]
+      summary: Partially update form metadata, schedule window, quota, or questions (owner or administrator)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: formId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CocreatePatchFormRequest'
+      responses:
+        "200":
+          description: Updated form
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CocreateForm'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/forms/{formId}/close:
+    post:
+      operationId: cocreateCloseForm
+      tags: [community, cocreate, forms]
+      summary: Close an open form or event registration (owner or administrator)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: formId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Closed form
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CocreateForm'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/forms/{formId}/submissions:
+    post:
+      operationId: cocreateSubmitForm
+      tags: [community, cocreate, forms]
+      summary: Validate answers against form schema and atomically reserve registration quota
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: formId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CocreateSubmitFormRequest'
+      responses:
+        "201":
+          description: Form submission persisted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CocreateFormSubmitResponse'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: cocreateListFormSubmissions
+      tags: [community, cocreate, forms]
+      summary: List form submissions (owner or administrator only)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: formId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [submitted, canceled]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        - name: pageSize
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        "200":
+          description: Paginated submissions list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CocreateFormSubmission'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/forms/{formId}/my-submission:
+    delete:
+      operationId: cocreateCancelMyFormSubmission
+      tags: [community, cocreate, forms]
+      summary: Cancel caller's active registration/submission and atomically release quota while form is open
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: formId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Submission canceled and quota released
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CocreateFormSubmitResponse'
+        "401":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/forms/{formId}/exports:
+    post:
+      operationId: cocreateCreateFormExport
+      tags: [community, cocreate, forms]
+      summary: Enqueue an asynchronous heavy CSV export job for form submissions (owner-only)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: formId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "201":
+          description: Async CSV export enqueued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CocreateFormExport'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/forms/{formId}/exports/{exportId}:
+    get:
+      operationId: cocreateGetFormExport
+      tags: [community, cocreate, forms]
+      summary: Poll CSV export status and obtain an owner-gated presigned download URL (owner-only)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: formId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: exportId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Export status and download URL when completed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CocreateFormExport'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/remixes:
+    post:
+      operationId: cocreateCreateRemix
+      tags: [community, cocreate, remixes]
+      summary: Link a child work to a parent work in the remix/relay lineage graph with O(1) cycle rejection
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CocreateCreateRemixRequest'
+      responses:
+        "201":
+          description: Remix link created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CocreateRemixNode'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/remixes/{workKind}/{workId}:
+    delete:
+      operationId: cocreateDeleteRemix
+      tags: [community, cocreate, remixes]
+      summary: Unlink a work from its remix parent (author or moderator only)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: workKind
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: workId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Remix link removed
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/remixes/{workKind}/{workId}/lineage:
+    get:
+      operationId: cocreateGetRemixLineage
+      tags: [community, cocreate, remixes]
+      summary: Fetch ancestor chain, current remix node, and direct children (hydrated via content.embed-lookup@1)
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: workKind
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: workId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        - name: hydrate
+          in: query
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: Remix lineage view
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CocreateRemixLineage'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/remixes/{workKind}/{workId}/tree:
+    get:
+      operationId: cocreateGetRemixTree
+      tags: [community, cocreate, remixes]
+      summary: Fetch bounded BFS remix subtree up to maxDepth and maxNodes
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: workKind
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: workId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: maxDepth
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 64
+        - name: maxNodes
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+        - name: hydrate
+          in: query
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: Bounded BFS remix tree
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CocreateRemixTree'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+components:
+  schemas:
+    CocreateImageUploadSessionRequest:
+      type: object
+      required: [contentType]
+      properties:
+        contentType:
+          type: string
+          enum: [image/png, image/jpeg, image/webp, image/gif]
+        maxBytes:
+          type: integer
+          format: int64
+
+    CocreateUploadSession:
+      type: object
+      required: [assetKey, uploadUrl, method, expiresAt]
+      properties:
+        assetKey:
+          type: string
+        uploadUrl:
+          type: string
+        method:
+          type: string
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        expiresAt:
+          type: integer
+          format: int64
+
+    CocreateAuthorSummary:
+      type: object
+      required: [uid]
+      properties:
+        uid:
+          type: integer
+          format: int64
+        nickname:
+          type: string
+        avatar:
+          type: string
+
+    CocreateCreatePollOptionRequest:
+      type: object
+      required: [text]
+      properties:
+        optionId:
+          type: string
+        text:
+          type: string
+        imageKey:
+          type: string
+
+    CocreateCreatePollRequest:
+      type: object
+      required: [title, options]
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        selectionMode:
+          type: string
+          enum: [single, multiple]
+        minChoices:
+          type: integer
+        maxChoices:
+          type: integer
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/CocreateCreatePollOptionRequest'
+        anonymous:
+          type: boolean
+        hideResultsBeforeVote:
+          type: boolean
+        closesAt:
+          type: integer
+          format: int64
+
+    CocreateCastPollVoteRequest:
+      type: object
+      required: [optionIds]
+      properties:
+        optionIds:
+          type: array
+          items:
+            type: string
+
+    CocreatePollOption:
+      type: object
+      required: [optionId, text, voteCount]
+      properties:
+        optionId:
+          type: string
+        text:
+          type: string
+        imageKey:
+          type: string
+        voteCount:
+          type: integer
+          format: int64
+
+    CocreatePoll:
+      type: object
+      required: [pollId, creatorUid, title, selectionMode, minChoices, maxChoices, options, anonymous, hideResultsBeforeVote, resultsVisible, totalVoters, totalVotes, status, createdAt, updatedAt]
+      properties:
+        pollId:
+          type: string
+        creatorUid:
+          type: integer
+          format: int64
+        title:
+          type: string
+        description:
+          type: string
+        selectionMode:
+          type: string
+          enum: [single, multiple]
+        minChoices:
+          type: integer
+        maxChoices:
+          type: integer
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/CocreatePollOption'
+        anonymous:
+          type: boolean
+        hideResultsBeforeVote:
+          type: boolean
+        resultsVisible:
+          type: boolean
+        closesAt:
+          type: integer
+          format: int64
+        totalVoters:
+          type: integer
+          format: int64
+        totalVotes:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum: [open, closed]
+        myChoices:
+          type: array
+          items:
+            type: string
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+        closedAt:
+          type: integer
+          format: int64
+
+    CocreatePollVoter:
+      type: object
+      required: [uid, optionIds, votedAt]
+      properties:
+        uid:
+          type: integer
+          format: int64
+        nickname:
+          type: string
+        avatar:
+          type: string
+        optionIds:
+          type: array
+          items:
+            type: string
+        votedAt:
+          type: integer
+          format: int64
+
+    CocreateCreateDebateRequest:
+      type: object
+      required: [title, redLabel, blueLabel]
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        redLabel:
+          type: string
+        blueLabel:
+          type: string
+        closesAt:
+          type: integer
+          format: int64
+
+    CocreateSettleDebateRequest:
+      type: object
+      properties:
+        winnerStance:
+          type: string
+          enum: [red, blue, draw]
+
+    CocreatePickDebateStanceRequest:
+      type: object
+      required: [stance]
+      properties:
+        stance:
+          type: string
+          enum: [red, blue]
+
+    CocreateCreateDebateCommentRequest:
+      type: object
+      required: [body]
+      properties:
+        stance:
+          type: string
+          enum: [red, blue]
+        body:
+          type: string
+
+    CocreateCreateDebateDanmakuRequest:
+      type: object
+      required: [text]
+      properties:
+        stance:
+          type: string
+          enum: [red, blue]
+        text:
+          type: string
+        color:
+          type: string
+
+    CocreateDebate:
+      type: object
+      required: [debateId, creatorUid, title, redLabel, blueLabel, redCount, blueCount, redRatio, blueRatio, status, createdAt, updatedAt]
+      properties:
+        debateId:
+          type: string
+        creatorUid:
+          type: integer
+          format: int64
+        title:
+          type: string
+        description:
+          type: string
+        redLabel:
+          type: string
+        blueLabel:
+          type: string
+        redCount:
+          type: integer
+          format: int64
+        blueCount:
+          type: integer
+          format: int64
+        redRatio:
+          type: number
+          format: double
+        blueRatio:
+          type: number
+          format: double
+        status:
+          type: string
+          enum: [open, closed, settled]
+        winnerStance:
+          type: string
+          enum: [red, blue, draw]
+        closesAt:
+          type: integer
+          format: int64
+        myStance:
+          type: string
+          enum: [red, blue]
+        stanceSwitchedAt:
+          type: integer
+          format: int64
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+        settledAt:
+          type: integer
+          format: int64
+
+    CocreatePickDebateStanceResponse:
+      type: object
+      required: [debate, stance, switched, switchedAt]
+      properties:
+        debate:
+          $ref: '#/components/schemas/CocreateDebate'
+        stance:
+          type: string
+          enum: [red, blue]
+        switched:
+          type: boolean
+        previousStance:
+          type: string
+          enum: [red, blue]
+        switchedAt:
+          type: integer
+          format: int64
+
+    CocreateDebateComment:
+      type: object
+      required: [commentId, debateId, author, stance, body, createdAt]
+      properties:
+        commentId:
+          type: string
+        debateId:
+          type: string
+        author:
+          $ref: '#/components/schemas/CocreateAuthorSummary'
+        stance:
+          type: string
+          enum: [red, blue]
+        body:
+          type: string
+        createdAt:
+          type: integer
+          format: int64
+
+    CocreateDebateDanmaku:
+      type: object
+      required: [danmakuId, debateId, uid, stance, text, createdAt]
+      properties:
+        danmakuId:
+          type: string
+        debateId:
+          type: string
+        uid:
+          type: integer
+          format: int64
+        stance:
+          type: string
+          enum: [red, blue]
+        text:
+          type: string
+        color:
+          type: string
+        createdAt:
+          type: integer
+          format: int64
+
+    CocreateFormQuestion:
+      type: object
+      required: [questionId, type, label, required]
+      properties:
+        questionId:
+          type: string
+        type:
+          type: string
+          enum: [single_choice, multi_choice, text, number, date, rating, file]
+        label:
+          type: string
+        required:
+          type: boolean
+        options:
+          type: array
+          items:
+            type: string
+        min:
+          type: number
+          format: double
+        max:
+          type: number
+          format: double
+        maxLength:
+          type: integer
+
+    CocreateCreateFormRequest:
+      type: object
+      required: [title, questions]
+      properties:
+        kind:
+          type: string
+          enum: [questionnaire, event_registration]
+        title:
+          type: string
+        description:
+          type: string
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/CocreateFormQuestion'
+        maxQuota:
+          type: integer
+          format: int64
+        onePerUser:
+          type: boolean
+        opensAt:
+          type: integer
+          format: int64
+        closesAt:
+          type: integer
+          format: int64
+
+    CocreatePatchFormRequest:
+      type: object
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/CocreateFormQuestion'
+        maxQuota:
+          type: integer
+          format: int64
+        opensAt:
+          type: integer
+          format: int64
+        closesAt:
+          type: integer
+          format: int64
+
+    CocreateSubmitFormRequest:
+      type: object
+      required: [answers]
+      properties:
+        answers:
+          type: object
+          additionalProperties: true
+
+    CocreateFormSubmission:
+      type: object
+      required: [submissionId, formId, uid, status, answers, createdAt, updatedAt]
+      properties:
+        submissionId:
+          type: string
+        formId:
+          type: string
+        uid:
+          type: integer
+          format: int64
+        nickname:
+          type: string
+        status:
+          type: string
+          enum: [submitted, canceled]
+        answers:
+          type: object
+          additionalProperties: true
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+        canceledAt:
+          type: integer
+          format: int64
+
+    CocreateForm:
+      type: object
+      required: [formId, ownerUid, kind, title, questions, maxQuota, registeredCount, submissionCount, onePerUser, status, createdAt, updatedAt]
+      properties:
+        formId:
+          type: string
+        ownerUid:
+          type: integer
+          format: int64
+        kind:
+          type: string
+          enum: [questionnaire, event_registration]
+        title:
+          type: string
+        description:
+          type: string
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/CocreateFormQuestion'
+        maxQuota:
+          type: integer
+          format: int64
+        registeredCount:
+          type: integer
+          format: int64
+        remainingQuota:
+          type: integer
+          format: int64
+        submissionCount:
+          type: integer
+          format: int64
+        onePerUser:
+          type: boolean
+        opensAt:
+          type: integer
+          format: int64
+        closesAt:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum: [open, closed]
+        mySubmission:
+          $ref: '#/components/schemas/CocreateFormSubmission'
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+        closedAt:
+          type: integer
+          format: int64
+
+    CocreateFormSubmitResponse:
+      type: object
+      required: [form, submission]
+      properties:
+        form:
+          $ref: '#/components/schemas/CocreateForm'
+        submission:
+          $ref: '#/components/schemas/CocreateFormSubmission'
+
+    CocreateFormExport:
+      type: object
+      required: [exportId, formId, status, rowCount, sizeBytes, createdAt, updatedAt]
+      properties:
+        exportId:
+          type: string
+        formId:
+          type: string
+        status:
+          type: string
+          enum: [pending, running, completed, failed]
+        jobId:
+          type: string
+        rowCount:
+          type: integer
+          format: int64
+        sizeBytes:
+          type: integer
+          format: int64
+        contentType:
+          type: string
+        errorReason:
+          type: string
+        downloadUrl:
+          type: string
+        downloadExpiresAt:
+          type: string
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+        completedAt:
+          type: integer
+          format: int64
+
+    CocreateCreateRemixRequest:
+      type: object
+      required: [workKind, workId, parentKind, parentId, remixType]
+      properties:
+        workKind:
+          type: string
+        workId:
+          type: string
+        parentKind:
+          type: string
+        parentId:
+          type: string
+        remixType:
+          type: string
+          enum: [relay, cover, adaptation, response, collab_branch]
+        relayTopic:
+          type: string
+        note:
+          type: string
+
+    CocreateWorkCard:
+      type: object
+      required: [kind, id, available]
+      properties:
+        kind:
+          type: string
+        id:
+          type: string
+        title:
+          type: string
+        summary:
+          type: string
+        coverUrl:
+          type: string
+        authorUid:
+          type: integer
+          format: int64
+        authorName:
+          type: string
+        available:
+          type: boolean
+        reason:
+          type: string
+
+    CocreateRemixNode:
+      type: object
+      required: [workKind, workId, rootKind, rootId, ancestors, depth, remixType, childCount, createdAt, updatedAt]
+      properties:
+        workKind:
+          type: string
+        workId:
+          type: string
+        rootKind:
+          type: string
+        rootId:
+          type: string
+        parentKind:
+          type: string
+        parentId:
+          type: string
+        ancestors:
+          type: array
+          items:
+            type: string
+        depth:
+          type: integer
+        remixType:
+          type: string
+        relayTopic:
+          type: string
+        note:
+          type: string
+        authorUid:
+          type: integer
+          format: int64
+        childCount:
+          type: integer
+          format: int64
+        workCard:
+          $ref: '#/components/schemas/CocreateWorkCard'
+        createdAt:
+          type: integer
+          format: int64
+        updatedAt:
+          type: integer
+          format: int64
+
+    CocreateRemixLineage:
+      type: object
+      required: [ancestors, node, children, hasMore]
+      properties:
+        ancestors:
+          type: array
+          items:
+            $ref: '#/components/schemas/CocreateRemixNode'
+        node:
+          $ref: '#/components/schemas/CocreateRemixNode'
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/CocreateRemixNode'
+        hasMore:
+          type: boolean
+
+    CocreateRemixTree:
+      type: object
+      required: [root, nodes, truncated, totalReturned]
+      properties:
+        root:
+          $ref: '#/components/schemas/CocreateRemixNode'
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/CocreateRemixNode'
+        truncated:
+          type: boolean
+        totalReturned:
+          type: integer

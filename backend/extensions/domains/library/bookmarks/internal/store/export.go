@@ -4,34 +4,26 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
 // ExportAccountBookmarks serializes one account's private bookmarks and notes for dataexport.sources@1.
-func ExportAccountBookmarks(ctx context.Context, conn docconn.Connection, accountID string) ([]byte, error) {
-	db, err := database(conn)
+func ExportAccountBookmarks(ctx context.Context, ds datastore.Store, accountID string) ([]byte, error) {
+	col, err := bookmarksCollection(ds)
 	if err != nil {
 		return nil, err
 	}
-	cur, err := db.Collection(collectionBookmarks).Find(
+	var docs []bookmarkDoc
+	if err := col.Find(
 		ctx,
-		bson.M{"accountId": accountID},
-		options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "bookmarkId", Value: -1}}),
-	)
-	if err != nil {
+		datastore.Eq("accountId", accountID),
+		datastore.FindOptions{Sort: []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("bookmarkId")}},
+		&docs,
+	); err != nil {
 		return nil, err
 	}
-	defer func() {
-		_ = cur.Close(ctx) // Bookmark export cursor drained or errored; close error cannot alter decoded rows.
-	}()
-	items := make([]map[string]any, 0)
-	for cur.Next(ctx) {
-		var d bookmarkDoc
-		if err := cur.Decode(&d); err != nil {
-			return nil, err
-		}
+	items := make([]map[string]any, 0, len(docs))
+	for _, d := range docs {
 		tags := d.Tags
 		if tags == nil {
 			tags = []string{}
@@ -74,18 +66,15 @@ func ExportAccountBookmarks(ctx context.Context, conn docconn.Connection, accoun
 		}
 		items = append(items, entry)
 	}
-	if err := cur.Err(); err != nil {
-		return nil, err
-	}
 	return json.MarshalIndent(map[string]any{"bookmarks": items}, "", "  ")
 }
 
 // CleanupAccountBookmarks removes all private bookmarks owned by accountID upon account anonymization (accounts.cleanup@1).
-func CleanupAccountBookmarks(ctx context.Context, conn docconn.Connection, accountID string) error {
-	db, err := database(conn)
+func CleanupAccountBookmarks(ctx context.Context, ds datastore.Store, accountID string) error {
+	col, err := bookmarksCollection(ds)
 	if err != nil {
 		return err
 	}
-	_, err = db.Collection(collectionBookmarks).DeleteMany(ctx, bson.M{"accountId": accountID})
+	_, err = col.DeleteMany(ctx, datastore.Eq("accountId", accountID))
 	return err
 }

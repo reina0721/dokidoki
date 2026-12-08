@@ -2,7 +2,7 @@
 
 [← 业务域目录](../../../../docs/specs/domain-catalog.md) · [HTTP 协议与认证规范](../../../../docs/specs/http-and-auth.md) · [OpenAPI 契约](openapi.yaml)
 
-为九类内容体裁（`video`、`moment`、`article`、`comment`、`illustration`、`post`、`answer`、`podcast`、`entry`）提供统一的 `16` 键表情回应（含点赞 `like`）、原子硬币打赏、一键三连（点赞 + 投币 + 默认收藏夹）、每日登录领币及受隐私保护的点赞/投币历史查询，并与成长体系硬币账本（`growth.coins@1`）及默认收藏夹（`favorites.default-video@1`）协同记账。
+为十四类内容体裁（`video`、`moment`、`article`、`comment`、`illustration`、`post`、`answer`、`podcast`、`entry`、`manga`、`photo`、`question`、`poll`、`debate`）提供统一的 `16` 键表情回应（含点赞 `like`）、原子硬币打赏、一键三连（点赞 + 投币 + 默认收藏夹）、每日登录领币及受隐私保护的点赞/投币历史查询，并与成长体系硬币账本（`growth.coins@1`）及默认收藏夹（`favorites.default-video@1`）协同记账。
 
 ## 接口与鉴权
 
@@ -26,7 +26,7 @@
 ### 16 键多态表情回应与目标寻址约定
 
 - **多态寻址（`{targetType}/{targetRef}`）**：
-  - `{targetType}` 限定为 `video`、`moment`、`article`、`comment`、`illustration`、`post`、`answer`、`podcast`、`entry` 九种枚举；
+  - `{targetType}` 限定为 `video`、`moment`、`article`、`comment`、`illustration`、`post`、`answer`、`podcast`、`entry`、`manga`、`photo`、`question`、`poll`、`debate` 十四种枚举；
   - `{targetRef}` 为 `1–128` 字符且不含空白/控制符的目标标识：当 `targetType="video"` 时，同时兼容数字 `videoId`、`DK1...` 公开短号或视频内部 `UUID`，服务端通过 `videos.resolver@1` 统一归一为标准 `targetId` 后落库，因此使用任一形式访问均指向同一份计数。
 - **16 个标准 `reactionKey` 枚举**：
   `like`、`love`、`haha`、`wow`、`sad`、`angry`、`fire`、`clap`、`star`、`rocket`、`heart`、`cry`、`party`、`thinking`、`100`、`sparkles`。同一账号可在同一目标上同时点亮多个不同的 `reactionKey`；其中 `like` 同步维护独立的 `likeCount`、`viewerLiked` 与个人点赞作品历史列表。
@@ -143,7 +143,7 @@ Cookie: dokidoki_session=<opaque-session>
 
 | 错误码 | HTTP 状态码 | 触发条件 | 客户端处理建议 |
 |---|---|---|---|
-| `reactions.invalid_target_type` | `422` | 路径或查询参数 `targetType` 不属于受支持的九类内容体裁 | 检查目标体裁枚举拼写 |
+| `reactions.invalid_target_type` | `422` | 路径或查询参数 `targetType` 不属于受支持的十四类内容体裁 | 检查目标体裁枚举拼写 |
 | `reactions.invalid_target_ref` | `422` | `{targetRef}` 为空、超过 `128` 字符、包含空白/控制字符，或格式无法被对应体裁解析器识别 | 传入合法的 `videoId`、`DK1` 短码或 `UUID` |
 | `reactions.invalid_reaction_key` | `422` | `{reactionKey}` 不属于 `16` 个受控表情键名之一 | 使用受控英文/数字表情键名 |
 | `reactions.invalid_coin_amount` | `422` | 投币/三连币数不在 `[1, 2]` 内，或管理端发币数量不在 `[1, 10000]` 内 | 限制投币选择器为 `1` 或 `2` |

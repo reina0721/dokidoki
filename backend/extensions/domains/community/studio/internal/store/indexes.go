@@ -1,11 +1,7 @@
 package store
 
 import (
-	"context"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
 const (
@@ -27,132 +23,134 @@ const (
 	colDMCAClaims            = "studio-dmca-claims"
 )
 
-// EnsureIndexes installs unique and read-path indexes across all 16 studio collections.
-func EnsureIndexes(ctx context.Context, db *mongo.Database) error {
-	if db == nil {
-		return nil
+func collections() []datastore.CollectionSpec {
+	return []datastore.CollectionSpec{
+		{
+			Name:       colDrafts,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "draftId_unique", Keys: []datastore.IndexKey{datastore.AscKey("draftId")}, Unique: true},
+				{Name: "author_kind_updated", Keys: []datastore.IndexKey{datastore.AscKey("authorAccountId"), datastore.AscKey("kind"), datastore.DescKey("updatedAt")}},
+			},
+		},
+		{
+			Name:       colDraftVersions,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "draft_version_unique", Keys: []datastore.IndexKey{datastore.AscKey("draftId"), datastore.DescKey("versionNumber")}, Unique: true},
+				{Name: "author_created", Keys: []datastore.IndexKey{datastore.AscKey("authorAccountId"), datastore.DescKey("createdAt")}},
+			},
+		},
+		{
+			Name:       colSchedules,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "scheduleId_unique", Keys: []datastore.IndexKey{datastore.AscKey("scheduleId")}, Unique: true},
+				{Name: "status_scheduledAt", Keys: []datastore.IndexKey{datastore.AscKey("status"), datastore.AscKey("scheduledAt")}},
+				{Name: "author_scheduledAt", Keys: []datastore.IndexKey{datastore.AscKey("authorAccountId"), datastore.DescKey("scheduledAt")}},
+			},
+		},
+		{
+			Name:       colSourceReplacements,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "replacementId_unique", Keys: []datastore.IndexKey{datastore.AscKey("replacementId")}, Unique: true},
+				{Name: "video_created", Keys: []datastore.IndexKey{datastore.AscKey("videoUuid"), datastore.DescKey("createdAt")}},
+				{Name: "status_created", Keys: []datastore.IndexKey{datastore.AscKey("status"), datastore.AscKey("createdAt")}},
+			},
+		},
+		{
+			Name:       colCoverExperiments,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "experimentId_unique", Keys: []datastore.IndexKey{datastore.AscKey("experimentId")}, Unique: true},
+				{Name: "author_work", Keys: []datastore.IndexKey{datastore.AscKey("authorAccountId"), datastore.AscKey("workKind"), datastore.AscKey("workRef")}},
+			},
+		},
+		{
+			Name:       colWatermarkTemplates,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "author_unique", Keys: []datastore.IndexKey{datastore.AscKey("authorAccountId")}, Unique: true},
+			},
+		},
+		{
+			Name:       colBlockedWords,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "author_unique", Keys: []datastore.IndexKey{datastore.AscKey("authorAccountId")}, Unique: true},
+			},
+		},
+		{
+			Name:       colInteractionItems,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "itemId_unique", Keys: []datastore.IndexKey{datastore.AscKey("itemId")}, Unique: true},
+				{Name: "author_inbox", Keys: []datastore.IndexKey{datastore.AscKey("authorAccountId"), datastore.AscKey("deleted"), datastore.AscKey("kind"), datastore.AscKey("unread"), datastore.DescKey("createdAt")}},
+				{Name: "author_work_created", Keys: []datastore.IndexKey{datastore.AscKey("authorAccountId"), datastore.AscKey("workRef"), datastore.DescKey("createdAt")}},
+			},
+		},
+		{
+			Name:       colDailyMetrics,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "author_date_unique", Keys: []datastore.IndexKey{datastore.AscKey("authorAccountId"), datastore.AscKey("date")}, Unique: true},
+			},
+		},
+		{
+			Name:       colWorkFunnels,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "author_work_unique", Keys: []datastore.IndexKey{datastore.AscKey("authorAccountId"), datastore.AscKey("workKind"), datastore.AscKey("workRef")}, Unique: true},
+			},
+		},
+		{
+			Name:       colAudienceProfiles,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "author_date_unique", Keys: []datastore.IndexKey{datastore.AscKey("authorAccountId"), datastore.AscKey("date")}, Unique: true},
+			},
+		},
+		{
+			Name:       colReportExports,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "exportId_unique", Keys: []datastore.IndexKey{datastore.AscKey("exportId")}, Unique: true},
+				{Name: "author_created", Keys: []datastore.IndexKey{datastore.AscKey("authorAccountId"), datastore.DescKey("createdAt")}},
+			},
+		},
+		{
+			Name:       colCopyrightDeclarations,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "work_unique", Keys: []datastore.IndexKey{datastore.AscKey("workKind"), datastore.AscKey("workRef")}, Unique: true},
+				{Name: "author_updated", Keys: []datastore.IndexKey{datastore.AscKey("authorAccountId"), datastore.DescKey("updatedAt")}},
+			},
+		},
+		{
+			Name:       colFingerprints,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "work_unique", Keys: []datastore.IndexKey{datastore.AscKey("workKind"), datastore.AscKey("workRef")}, Unique: true},
+				{Name: "author_updated", Keys: []datastore.IndexKey{datastore.AscKey("authorAccountId"), datastore.DescKey("updatedAt")}},
+			},
+		},
+		{
+			Name:       colCollisionAlerts,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "alertId_unique", Keys: []datastore.IndexKey{datastore.AscKey("alertId")}, Unique: true},
+				{Name: "owner_created", Keys: []datastore.IndexKey{datastore.AscKey("ownerAccountId"), datastore.DescKey("createdAt")}},
+			},
+		},
+		{
+			Name:       colDMCAClaims,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "claimId_unique", Keys: []datastore.IndexKey{datastore.AscKey("claimId")}, Unique: true},
+				{Name: "claimant_created", Keys: []datastore.IndexKey{datastore.AscKey("claimantAccountId"), datastore.DescKey("createdAt")}},
+				{Name: "status_created", Keys: []datastore.IndexKey{datastore.AscKey("status"), datastore.AscKey("createdAt")}},
+			},
+		},
 	}
-	specs := []struct {
-		col    string
-		models []mongo.IndexModel
-	}{
-		{
-			col: colDrafts,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "draftId", Value: 1}}, Options: options.Index().SetName("draftId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "authorAccountId", Value: 1}, {Key: "kind", Value: 1}, {Key: "updatedAt", Value: -1}}, Options: options.Index().SetName("author_kind_updated")},
-			},
-		},
-		{
-			col: colDraftVersions,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "draftId", Value: 1}, {Key: "versionNumber", Value: -1}}, Options: options.Index().SetName("draft_version_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "authorAccountId", Value: 1}, {Key: "createdAt", Value: -1}}, Options: options.Index().SetName("author_created")},
-			},
-		},
-		{
-			col: colSchedules,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "scheduleId", Value: 1}}, Options: options.Index().SetName("scheduleId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "status", Value: 1}, {Key: "scheduledAt", Value: 1}}, Options: options.Index().SetName("status_scheduledAt")},
-				{Keys: bson.D{{Key: "authorAccountId", Value: 1}, {Key: "scheduledAt", Value: -1}}, Options: options.Index().SetName("author_scheduledAt")},
-			},
-		},
-		{
-			col: colSourceReplacements,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "replacementId", Value: 1}}, Options: options.Index().SetName("replacementId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "videoUuid", Value: 1}, {Key: "createdAt", Value: -1}}, Options: options.Index().SetName("video_created")},
-				{Keys: bson.D{{Key: "status", Value: 1}, {Key: "createdAt", Value: 1}}, Options: options.Index().SetName("status_created")},
-			},
-		},
-		{
-			col: colCoverExperiments,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "experimentId", Value: 1}}, Options: options.Index().SetName("experimentId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "authorAccountId", Value: 1}, {Key: "workKind", Value: 1}, {Key: "workRef", Value: 1}}, Options: options.Index().SetName("author_work")},
-			},
-		},
-		{
-			col: colWatermarkTemplates,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "authorAccountId", Value: 1}}, Options: options.Index().SetName("author_unique").SetUnique(true)},
-			},
-		},
-		{
-			col: colBlockedWords,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "authorAccountId", Value: 1}}, Options: options.Index().SetName("author_unique").SetUnique(true)},
-			},
-		},
-		{
-			col: colInteractionItems,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "itemId", Value: 1}}, Options: options.Index().SetName("itemId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "authorAccountId", Value: 1}, {Key: "deleted", Value: 1}, {Key: "kind", Value: 1}, {Key: "unread", Value: 1}, {Key: "createdAt", Value: -1}}, Options: options.Index().SetName("author_inbox")},
-				{Keys: bson.D{{Key: "authorAccountId", Value: 1}, {Key: "workRef", Value: 1}, {Key: "createdAt", Value: -1}}, Options: options.Index().SetName("author_work_created")},
-			},
-		},
-		{
-			col: colDailyMetrics,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "authorAccountId", Value: 1}, {Key: "date", Value: 1}}, Options: options.Index().SetName("author_date_unique").SetUnique(true)},
-			},
-		},
-		{
-			col: colWorkFunnels,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "authorAccountId", Value: 1}, {Key: "workKind", Value: 1}, {Key: "workRef", Value: 1}}, Options: options.Index().SetName("author_work_unique").SetUnique(true)},
-			},
-		},
-		{
-			col: colAudienceProfiles,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "authorAccountId", Value: 1}, {Key: "date", Value: 1}}, Options: options.Index().SetName("author_date_unique").SetUnique(true)},
-			},
-		},
-		{
-			col: colReportExports,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "exportId", Value: 1}}, Options: options.Index().SetName("exportId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "authorAccountId", Value: 1}, {Key: "createdAt", Value: -1}}, Options: options.Index().SetName("author_created")},
-			},
-		},
-		{
-			col: colCopyrightDeclarations,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "workKind", Value: 1}, {Key: "workRef", Value: 1}}, Options: options.Index().SetName("work_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "authorAccountId", Value: 1}, {Key: "updatedAt", Value: -1}}, Options: options.Index().SetName("author_updated")},
-			},
-		},
-		{
-			col: colFingerprints,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "workKind", Value: 1}, {Key: "workRef", Value: 1}}, Options: options.Index().SetName("work_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "authorAccountId", Value: 1}, {Key: "updatedAt", Value: -1}}, Options: options.Index().SetName("author_updated")},
-			},
-		},
-		{
-			col: colCollisionAlerts,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "alertId", Value: 1}}, Options: options.Index().SetName("alertId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "ownerAccountId", Value: 1}, {Key: "createdAt", Value: -1}}, Options: options.Index().SetName("owner_created")},
-			},
-		},
-		{
-			col: colDMCAClaims,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "claimId", Value: 1}}, Options: options.Index().SetName("claimId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "claimantAccountId", Value: 1}, {Key: "createdAt", Value: -1}}, Options: options.Index().SetName("claimant_created")},
-				{Keys: bson.D{{Key: "status", Value: 1}, {Key: "createdAt", Value: 1}}, Options: options.Index().SetName("status_created")},
-			},
-		},
-	}
-
-	for _, sp := range specs {
-		if _, err := db.Collection(sp.col).Indexes().CreateMany(ctx, sp.models); err != nil {
-			return err
-		}
-	}
-	return nil
 }

@@ -11,14 +11,11 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/internal/extlink"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 const (
@@ -38,7 +35,7 @@ type VerifyExtLinkJobPayload struct {
 }
 
 // VerifyExtLinkHandler builds the jobs.handlers@1 worker spec for async external link verification.
-func VerifyExtLinkHandler(db Source, clk clock.Source, verifier extlink.Verifier) jobs.HandlerSpec {
+func VerifyExtLinkHandler(ds datastore.Store, clk clock.Source, verifier extlink.Verifier) jobs.HandlerSpec {
 	return jobs.HandlerSpec{
 		ID:    "profiles.verify-extlink",
 		Queue: jobs.QueueGeneral,
@@ -49,7 +46,7 @@ func VerifyExtLinkHandler(db Source, clk clock.Source, verifier extlink.Verifier
 			if err := json.Unmarshal(job.Payload, &payload); err != nil {
 				return err
 			}
-			st := &Profiles{Database: db, Clock: clk}
+			st := &Profiles{Store: ds, Clock: clk}
 			_, err := st.VerifyExternalLinkByJob(ctx, verifier, payload.AccountID, payload.LinkID, payload.Method)
 			if errors.Is(err, api.ErrExternalLinkNotFound) {
 				return nil
@@ -60,14 +57,14 @@ func VerifyExtLinkHandler(db Source, clk clock.Source, verifier extlink.Verifier
 }
 
 // ExpireMoodsHandler builds the jobs.handlers@1 worker spec for clearing expired timed moods.
-func ExpireMoodsHandler(db Source, cards CardInvalidator, clk clock.Source) jobs.HandlerSpec {
+func ExpireMoodsHandler(ds datastore.Store, cards CardInvalidator, clk clock.Source) jobs.HandlerSpec {
 	return jobs.HandlerSpec{
 		ID:    "profiles.expire-moods",
 		Queue: jobs.QueueGeneral,
 		Kind:  JobKindExpireMoods,
 		Lease: 2 * time.Minute,
 		Handle: func(ctx context.Context, _ jobs.JobContext) error {
-			st := &Profiles{Database: db, Cards: cards, Clock: clk}
+			st := &Profiles{Store: ds, Cards: cards, Clock: clk}
 			_, err := st.ExpireMoods(ctx, clock.Now(clk).UnixMilli())
 			return err
 		},
@@ -85,11 +82,11 @@ func MoodSweepSchedule() jobs.ScheduleSpec {
 }
 
 type visitorDoc struct {
-	SpaceAccountID   string    `bson:"spaceAccountId"`
-	VisitorAccountID string    `bson:"visitorAccountId"`
-	VisitorUID       int64     `bson:"visitorUid"`
-	VisitedAt        int64     `bson:"visitedAt"`
-	VisitedAtDate    time.Time `bson:"visitedAtDate"`
+	SpaceAccountID   string    `store:"spaceAccountId"`
+	VisitorAccountID string    `store:"visitorAccountId"`
+	VisitorUID       int64     `store:"visitorUid"`
+	VisitedAt        int64     `store:"visitedAt"`
+	VisitedAtDate    time.Time `store:"visitedAtDate"`
 }
 
 func (p *Profiles) hydrateProfileExtras(ctx context.Context, prof *api.Profile, refs []featuredWorkDoc, viewerAccountID string) {
@@ -198,21 +195,20 @@ func (p *Profiles) GetOnboardingRecommendations(ctx context.Context, viewerAccou
 			}
 		}
 	}
-	filter := bson.M{
-		"username": bson.M{"$type": "string", "$ne": ""},
-	}
+	filter := datastore.Gt("username", "")
 	if viewerAccountID != "" {
-		filter["UUID"] = bson.M{"$ne": viewerAccountID}
+		filter = datastore.And(filter, datastore.Ne("UUID", viewerAccountID))
 	}
-	cur, err := p.infos().Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "editDateTime", Value: -1}, {Key: "UUID", Value: -1}}).
-		SetLimit(maxRecommendedCreators*2))
-	if err != nil {
-		return api.OnboardingRecommendations{}, err
-	}
-	defer cur.Close(ctx)
 	var docs []profileDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := p.infos().Find(
+		ctx,
+		filter,
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("editDateTime"), datastore.Desc("UUID")},
+			Limit: maxRecommendedCreators * 2,
+		},
+		&docs,
+	); err != nil {
 		return api.OnboardingRecommendations{}, err
 	}
 	creators := make([]api.RecommendedCreator, 0, maxRecommendedCreators)
@@ -260,24 +256,18 @@ func (p *Profiles) CompleteOnboarding(ctx context.Context, accountID string, uid
 	if interestTagIDs == nil {
 		interestTagIDs = []int64{}
 	}
-	_, err := p.settingsCol().UpdateOne(
+	if _, err := p.settingsCol().UpdateOne(
 		ctx,
-		bson.M{"UUID": accountID},
-		bson.M{
-			"$set": bson.M{
-				"interestTagIds":        interestTagIDs,
-				"onboardingCompletedAt": now,
-				"editDateTime":          now,
-			},
-			"$setOnInsert": bson.M{
-				"UUID":           accountID,
-				"uid":            uid,
-				"createDateTime": now,
-			},
-		},
-		options.UpdateOne().SetUpsert(true),
-	)
-	if err != nil {
+		datastore.Eq("UUID", accountID),
+		datastore.NewMutation().
+			Set("interestTagIds", interestTagIDs).
+			Set("onboardingCompletedAt", now).
+			Set("editDateTime", now).
+			SetOnInsert("UUID", accountID).
+			SetOnInsert("uid", uid).
+			SetOnInsert("createDateTime", now),
+		true,
+	); err != nil {
 		return api.OnboardingResult{}, err
 	}
 	followedCount := 0
@@ -332,8 +322,8 @@ func (p *Profiles) SetPinnedWorks(ctx context.Context, accountID string, uid int
 	}
 	// Preserve existing pinnedAt timestamps for already-pinned items.
 	var existing profileDoc
-	err := p.infos().FindOne(ctx, bson.M{"UUID": accountID}, options.FindOne().SetProjection(bson.M{"featuredWorks": 1})).Decode(&existing)
-	if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
+	err := p.infos().FindOne(ctx, datastore.Eq("UUID", accountID), datastore.FindOneOptions{Projection: []string{"featuredWorks"}}, &existing)
+	if err != nil && !errors.Is(err, datastore.ErrNotFound) {
 		return nil, err
 	}
 	existingAt := make(map[string]int64, len(existing.FeaturedWorks))
@@ -352,23 +342,17 @@ func (p *Profiles) SetPinnedWorks(ctx context.Context, accountID string, uid int
 			PinnedAt: pinnedAt,
 		})
 	}
-	_, err = p.infos().UpdateOne(
+	if _, err := p.infos().UpdateOne(
 		ctx,
-		bson.M{"UUID": accountID},
-		bson.M{
-			"$set": bson.M{
-				"featuredWorks": docs,
-				"editDateTime":  now,
-			},
-			"$setOnInsert": bson.M{
-				"UUID":           accountID,
-				"uid":            uid,
-				"createDateTime": now,
-			},
-		},
-		options.UpdateOne().SetUpsert(true),
-	)
-	if err != nil {
+		datastore.Eq("UUID", accountID),
+		datastore.NewMutation().
+			Set("featuredWorks", docs).
+			Set("editDateTime", now).
+			SetOnInsert("UUID", accountID).
+			SetOnInsert("uid", uid).
+			SetOnInsert("createDateTime", now),
+		true,
+	); err != nil {
 		return nil, err
 	}
 	cards := p.hydrateFeaturedWorks(ctx, docs, accountID)
@@ -388,8 +372,8 @@ func generateVerifyToken() (string, error) {
 
 func (p *Profiles) GetExternalLinks(ctx context.Context, accountID string) ([]api.ExternalLink, error) {
 	var doc profileDoc
-	err := p.infos().FindOne(ctx, bson.M{"UUID": accountID}, options.FindOne().SetProjection(bson.M{"externalLinks": 1})).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := p.infos().FindOne(ctx, datastore.Eq("UUID", accountID), datastore.FindOneOptions{Projection: []string{"externalLinks"}}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return []api.ExternalLink{}, nil
 	}
 	if err != nil {
@@ -404,8 +388,8 @@ func (p *Profiles) GetExternalLinks(ctx context.Context, accountID string) ([]ap
 
 func (p *Profiles) PutExternalLinks(ctx context.Context, accountID string, uid int64, links []api.ExternalLinkInput, now int64) ([]api.ExternalLink, error) {
 	var existing profileDoc
-	err := p.infos().FindOne(ctx, bson.M{"UUID": accountID}, options.FindOne().SetProjection(bson.M{"externalLinks": 1})).Decode(&existing)
-	if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
+	err := p.infos().FindOne(ctx, datastore.Eq("UUID", accountID), datastore.FindOneOptions{Projection: []string{"externalLinks"}}, &existing)
+	if err != nil && !errors.Is(err, datastore.ErrNotFound) {
 		return nil, err
 	}
 	byID := make(map[string]externalLinkDoc, len(existing.ExternalLinks))
@@ -471,23 +455,17 @@ func (p *Profiles) PutExternalLinks(ctx context.Context, accountID string, uid i
 			Status:       extlink.StatusUnverified,
 		})
 	}
-	_, err = p.infos().UpdateOne(
+	if _, err := p.infos().UpdateOne(
 		ctx,
-		bson.M{"UUID": accountID},
-		bson.M{
-			"$set": bson.M{
-				"externalLinks": docs,
-				"editDateTime":  now,
-			},
-			"$setOnInsert": bson.M{
-				"UUID":           accountID,
-				"uid":            uid,
-				"createDateTime": now,
-			},
-		},
-		options.UpdateOne().SetUpsert(true),
-	)
-	if err != nil {
+		datastore.Eq("UUID", accountID),
+		datastore.NewMutation().
+			Set("externalLinks", docs).
+			Set("editDateTime", now).
+			SetOnInsert("UUID", accountID).
+			SetOnInsert("uid", uid).
+			SetOnInsert("createDateTime", now),
+		true,
+	); err != nil {
 		return nil, err
 	}
 	out := make([]api.ExternalLink, 0, len(docs))
@@ -506,47 +484,64 @@ func (p *Profiles) UpdateExternalLinkVerification(ctx context.Context, accountID
 }
 
 func (p *Profiles) updateExternalLinkStatus(ctx context.Context, accountID, linkID, method, status string, now int64) (api.ExternalLink, error) {
-	set := bson.M{
-		"externalLinks.$.status": status,
-		"editDateTime":           now,
-	}
-	if method != "" {
-		set["externalLinks.$.verifyMethod"] = method
-	}
-	if status == extlink.StatusVerified {
-		set["externalLinks.$.verifiedAt"] = now
-		set["externalLinks.$.lastCheckedAt"] = now
-	} else if status == extlink.StatusFailed {
-		set["externalLinks.$.verifiedAt"] = int64(0)
-		set["externalLinks.$.lastCheckedAt"] = now
-	}
-	var updated profileDoc
-	err := p.infos().FindOneAndUpdate(
-		ctx,
-		bson.M{"UUID": accountID, "externalLinks.linkId": linkID},
-		bson.M{"$set": set},
-		options.FindOneAndUpdate().SetReturnDocument(options.After).SetProjection(bson.M{"externalLinks": 1}),
-	).Decode(&updated)
-	if errors.Is(err, mongo.ErrNoDocuments) {
-		return api.ExternalLink{}, api.ErrExternalLinkNotFound
-	}
-	if err != nil {
-		return api.ExternalLink{}, err
-	}
-	for _, l := range updated.ExternalLinks {
-		if l.LinkID == linkID {
-			return toAPIExternalLink(l), nil
+	var result api.ExternalLink
+	err := p.Store.WithinTx(ctx, func(txCtx context.Context) error {
+		var doc profileDoc
+		err := p.infos().FindOne(
+			txCtx,
+			datastore.Eq("UUID", accountID),
+			datastore.FindOneOptions{Projection: []string{"externalLinks"}},
+			&doc,
+		)
+		if errors.Is(err, datastore.ErrNotFound) {
+			return api.ErrExternalLinkNotFound
 		}
-	}
-	return api.ExternalLink{}, api.ErrExternalLinkNotFound
+		if err != nil {
+			return err
+		}
+		idx := -1
+		for i := range doc.ExternalLinks {
+			if doc.ExternalLinks[i].LinkID == linkID {
+				idx = i
+				break
+			}
+		}
+		if idx < 0 {
+			return api.ErrExternalLinkNotFound
+		}
+		doc.ExternalLinks[idx].Status = status
+		if method != "" {
+			doc.ExternalLinks[idx].VerifyMethod = method
+		}
+		if status == extlink.StatusVerified {
+			doc.ExternalLinks[idx].VerifiedAt = now
+			doc.ExternalLinks[idx].LastCheckedAt = now
+		} else if status == extlink.StatusFailed {
+			doc.ExternalLinks[idx].VerifiedAt = 0
+			doc.ExternalLinks[idx].LastCheckedAt = now
+		}
+		if _, err := p.infos().UpdateOne(
+			txCtx,
+			datastore.Eq("UUID", accountID),
+			datastore.NewMutation().
+				Set("externalLinks", doc.ExternalLinks).
+				Set("editDateTime", now),
+			false,
+		); err != nil {
+			return err
+		}
+		result = toAPIExternalLink(doc.ExternalLinks[idx])
+		return nil
+	})
+	return result, err
 }
 
 // VerifyExternalLinkByJob loads the profile and executes DNS TXT or rel="me" verification
 // for a specific linkId, updating its verification state in user-infos.
 func (p *Profiles) VerifyExternalLinkByJob(ctx context.Context, verifier extlink.Verifier, accountID, linkID, method string) (api.ExternalLink, error) {
 	var doc profileDoc
-	err := p.infos().FindOne(ctx, bson.M{"UUID": accountID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := p.infos().FindOne(ctx, datastore.Eq("UUID", accountID), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.ExternalLink{}, api.ErrExternalLinkNotFound
 	}
 	if err != nil {
@@ -589,53 +584,44 @@ func (p *Profiles) TouchActiveRegion(ctx context.Context, accountID, countryCode
 		nowMillis = clock.Now(p.Clock).UnixMilli()
 	}
 	cutoff := nowMillis - int64(ipRegionThrottleWindow/time.Millisecond)
-	filter := bson.M{
-		"UUID": accountID,
-		"$or": bson.A{
-			bson.M{"lastActiveIpRegion": bson.M{"$exists": false}},
-			bson.M{"lastActiveIpRegion.updatedAt": bson.M{"$lte": cutoff}},
-			bson.M{"lastActiveIpRegion.countryCode": bson.M{"$ne": countryCode}},
-			bson.M{"lastActiveIpRegion.regionName": bson.M{"$ne": regionName}},
-		},
-	}
+	filter := datastore.And(
+		datastore.Eq("UUID", accountID),
+		datastore.Or(
+			datastore.Exists("lastActiveIpRegion", false),
+			datastore.Lte("lastActiveIpRegion.updatedAt", cutoff),
+			datastore.Ne("lastActiveIpRegion.countryCode", countryCode),
+			datastore.Ne("lastActiveIpRegion.regionName", regionName),
+		),
+	)
 	_, err := p.infos().UpdateOne(
 		ctx,
 		filter,
-		bson.M{
-			"$set": bson.M{
-				"lastActiveIpRegion": ipRegionDoc{
-					CountryCode: countryCode,
-					RegionName:  regionName,
-					UpdatedAt:   nowMillis,
-				},
-			},
-		},
+		datastore.NewMutation().Set("lastActiveIpRegion", ipRegionDoc{
+			CountryCode: countryCode,
+			RegionName:  regionName,
+			UpdatedAt:   nowMillis,
+		}),
+		false,
 	)
 	return err
 }
 
 func (p *Profiles) SetOnlineStatus(ctx context.Context, accountID string, uid int64, status api.OnlineStatus, now int64) (api.OnlineStatus, error) {
-	_, err := p.infos().UpdateOne(
+	if _, err := p.infos().UpdateOne(
 		ctx,
-		bson.M{"UUID": accountID},
-		bson.M{
-			"$set": bson.M{
-				"onlineStatus": onlineStatusDoc{
-					Code:  status.Code,
-					Label: status.Label,
-					Emoji: status.Emoji,
-				},
-				"editDateTime": now,
-			},
-			"$setOnInsert": bson.M{
-				"UUID":           accountID,
-				"uid":            uid,
-				"createDateTime": now,
-			},
-		},
-		options.UpdateOne().SetUpsert(true),
-	)
-	if err != nil {
+		datastore.Eq("UUID", accountID),
+		datastore.NewMutation().
+			Set("onlineStatus", onlineStatusDoc{
+				Code:  status.Code,
+				Label: status.Label,
+				Emoji: status.Emoji,
+			}).
+			Set("editDateTime", now).
+			SetOnInsert("UUID", accountID).
+			SetOnInsert("uid", uid).
+			SetOnInsert("createDateTime", now),
+		true,
+	); err != nil {
 		return api.OnlineStatus{}, err
 	}
 	if p.Cards != nil {
@@ -645,15 +631,12 @@ func (p *Profiles) SetOnlineStatus(ctx context.Context, accountID string, uid in
 }
 
 func (p *Profiles) ClearOnlineStatus(ctx context.Context, accountID string, uid int64, now int64) error {
-	_, err := p.infos().UpdateOne(
+	if _, err := p.infos().UpdateOne(
 		ctx,
-		bson.M{"UUID": accountID},
-		bson.M{
-			"$unset": bson.M{"onlineStatus": ""},
-			"$set":   bson.M{"editDateTime": now},
-		},
-	)
-	if err != nil {
+		datastore.Eq("UUID", accountID),
+		datastore.NewMutation().Unset("onlineStatus").Set("editDateTime", now),
+		false,
+	); err != nil {
 		return err
 	}
 	if p.Cards != nil {
@@ -663,27 +646,21 @@ func (p *Profiles) ClearOnlineStatus(ctx context.Context, accountID string, uid 
 }
 
 func (p *Profiles) SetMood(ctx context.Context, accountID string, uid int64, mood api.Mood, now int64) (api.Mood, error) {
-	_, err := p.infos().UpdateOne(
+	if _, err := p.infos().UpdateOne(
 		ctx,
-		bson.M{"UUID": accountID},
-		bson.M{
-			"$set": bson.M{
-				"mood": moodDoc{
-					Text:      mood.Text,
-					Emoji:     mood.Emoji,
-					ExpiresAt: mood.ExpiresAt,
-				},
-				"editDateTime": now,
-			},
-			"$setOnInsert": bson.M{
-				"UUID":           accountID,
-				"uid":            uid,
-				"createDateTime": now,
-			},
-		},
-		options.UpdateOne().SetUpsert(true),
-	)
-	if err != nil {
+		datastore.Eq("UUID", accountID),
+		datastore.NewMutation().
+			Set("mood", moodDoc{
+				Text:      mood.Text,
+				Emoji:     mood.Emoji,
+				ExpiresAt: mood.ExpiresAt,
+			}).
+			Set("editDateTime", now).
+			SetOnInsert("UUID", accountID).
+			SetOnInsert("uid", uid).
+			SetOnInsert("createDateTime", now),
+		true,
+	); err != nil {
 		return api.Mood{}, err
 	}
 	if p.Cards != nil {
@@ -693,15 +670,12 @@ func (p *Profiles) SetMood(ctx context.Context, accountID string, uid int64, moo
 }
 
 func (p *Profiles) ClearMood(ctx context.Context, accountID string, uid int64, now int64) error {
-	_, err := p.infos().UpdateOne(
+	if _, err := p.infos().UpdateOne(
 		ctx,
-		bson.M{"UUID": accountID},
-		bson.M{
-			"$unset": bson.M{"mood": ""},
-			"$set":   bson.M{"editDateTime": now},
-		},
-	)
-	if err != nil {
+		datastore.Eq("UUID", accountID),
+		datastore.NewMutation().Unset("mood").Set("editDateTime", now),
+		false,
+	); err != nil {
 		return err
 	}
 	if p.Cards != nil {
@@ -712,24 +686,25 @@ func (p *Profiles) ClearMood(ctx context.Context, accountID string, uid int64, n
 
 // ExpireMoods clears expired mood signatures from user-infos and invalidates cached cards.
 func (p *Profiles) ExpireMoods(ctx context.Context, nowMillis int64) (int64, error) {
-	filter := bson.M{
-		"mood.expiresAt": bson.M{"$gt": int64(0), "$lte": nowMillis},
-	}
+	filter := datastore.And(
+		datastore.Gt("mood.expiresAt", int64(0)),
+		datastore.Lte("mood.expiresAt", nowMillis),
+	)
 	var affected []struct {
-		UUID string `bson:"UUID"`
-		UID  int64  `bson:"uid"`
+		UUID string `store:"UUID"`
+		UID  int64  `store:"uid"`
 	}
 	if p.Cards != nil {
-		cur, err := p.infos().Find(ctx, filter, options.Find().SetProjection(bson.M{"UUID": 1, "uid": 1}).SetLimit(1000))
-		if err != nil {
-			return 0, err
-		}
-		defer cur.Close(ctx)
-		if err := cur.All(ctx, &affected); err != nil {
+		if err := p.infos().Find(
+			ctx,
+			filter,
+			datastore.FindOptions{Projection: []string{"UUID", "uid"}, Limit: 1000},
+			&affected,
+		); err != nil {
 			return 0, err
 		}
 	}
-	res, err := p.infos().UpdateMany(ctx, filter, bson.M{"$unset": bson.M{"mood": ""}})
+	res, err := p.infos().UpdateMany(ctx, filter, datastore.NewMutation().Unset("mood"))
 	if err != nil {
 		return 0, err
 	}
@@ -738,7 +713,7 @@ func (p *Profiles) ExpireMoods(ctx context.Context, nowMillis int64) (int64, err
 			p.Cards.InvalidateCard(a.UUID, a.UID)
 		}
 	}
-	return res.ModifiedCount, nil
+	return res.Modified, nil
 }
 
 func (p *Profiles) RecordVisit(ctx context.Context, targetUID int64, viewerAccountID string, viewerUID int64, now int64) error {
@@ -776,19 +751,14 @@ func (p *Profiles) RecordVisit(ctx context.Context, targetUID int64, viewerAccou
 	}
 	_, err = p.visitorsCol().UpdateOne(
 		ctx,
-		bson.M{"spaceAccountId": target.AccountID, "visitorAccountId": viewerAccountID},
-		bson.M{
-			"$set": bson.M{
-				"visitorUid":    viewerUID,
-				"visitedAt":     now,
-				"visitedAtDate": time.UnixMilli(now).UTC(),
-			},
-			"$setOnInsert": bson.M{
-				"spaceAccountId":   target.AccountID,
-				"visitorAccountId": viewerAccountID,
-			},
-		},
-		options.UpdateOne().SetUpsert(true),
+		datastore.And(datastore.Eq("spaceAccountId", target.AccountID), datastore.Eq("visitorAccountId", viewerAccountID)),
+		datastore.NewMutation().
+			Set("visitorUid", viewerUID).
+			Set("visitedAt", now).
+			Set("visitedAtDate", time.UnixMilli(now).UTC()).
+			SetOnInsert("spaceAccountId", target.AccountID).
+			SetOnInsert("visitorAccountId", viewerAccountID),
+		true,
 	)
 	return err
 }
@@ -801,8 +771,8 @@ func (p *Profiles) ListMyVisitors(ctx context.Context, accountID string, page, p
 	if settings.Privacy.InvisibleVisit {
 		return []api.Visitor{}, 0, true, nil
 	}
-	filter := bson.M{"spaceAccountId": accountID}
-	total, err := p.visitorsCol().CountDocuments(ctx, filter)
+	filter := datastore.Eq("spaceAccountId", accountID)
+	total, err := p.visitorsCol().Count(ctx, filter)
 	if err != nil {
 		return nil, 0, false, err
 	}
@@ -810,16 +780,17 @@ func (p *Profiles) ListMyVisitors(ctx context.Context, accountID string, page, p
 		return []api.Visitor{}, 0, false, nil
 	}
 	skip := int64((page - 1) * pageSize)
-	cur, err := p.visitorsCol().Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "visitedAt", Value: -1}, {Key: "_id", Value: -1}}).
-		SetSkip(skip).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, false, err
-	}
-	defer cur.Close(ctx)
 	var rows []visitorDoc
-	if err := cur.All(ctx, &rows); err != nil {
+	if err := p.visitorsCol().Find(
+		ctx,
+		filter,
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("visitedAt"), datastore.Desc("_id")},
+			Skip:  skip,
+			Limit: int64(pageSize),
+		},
+		&rows,
+	); err != nil {
 		return nil, 0, false, err
 	}
 	ids := make([]string, 0, len(rows))
@@ -828,22 +799,17 @@ func (p *Profiles) ListMyVisitors(ctx context.Context, accountID string, page, p
 	}
 	profilesByID := make(map[string]profileDoc, len(ids))
 	if len(ids) > 0 {
-		pCur, err := p.infos().Find(ctx, bson.M{"UUID": bson.M{"$in": ids}}, options.Find().SetProjection(bson.M{
-			"UUID": 1, "uid": 1, "username": 1, "userNickname": 1, "avatar": 1, "signature": 1,
-		}))
-		if err != nil {
+		var pdocs []profileDoc
+		if err := p.infos().Find(
+			ctx,
+			datastore.In("UUID", ids),
+			datastore.FindOptions{Projection: []string{"UUID", "uid", "username", "userNickname", "avatar", "signature"}},
+			&pdocs,
+		); err != nil {
 			return nil, 0, false, err
 		}
-		defer pCur.Close(ctx)
-		for pCur.Next(ctx) {
-			var pd profileDoc
-			if err := pCur.Decode(&pd); err != nil {
-				return nil, 0, false, err
-			}
+		for _, pd := range pdocs {
 			profilesByID[pd.UUID] = pd
-		}
-		if err := pCur.Err(); err != nil {
-			return nil, 0, false, err
 		}
 	}
 	out := make([]api.Visitor, 0, len(rows))
@@ -868,47 +834,47 @@ func (p *Profiles) ListMyVisitors(ctx context.Context, accountID string, page, p
 }
 
 func (p *Profiles) DeleteMyVisitor(ctx context.Context, accountID string, visitorUID int64) error {
-	_, err := p.visitorsCol().DeleteOne(ctx, bson.M{"spaceAccountId": accountID, "visitorUid": visitorUID})
+	_, err := p.visitorsCol().DeleteOne(ctx, datastore.And(datastore.Eq("spaceAccountId", accountID), datastore.Eq("visitorUid", visitorUID)))
 	return err
 }
 
 func (p *Profiles) ClearMyVisitors(ctx context.Context, accountID string) error {
-	_, err := p.visitorsCol().DeleteMany(ctx, bson.M{"spaceAccountId": accountID})
+	_, err := p.visitorsCol().DeleteMany(ctx, datastore.Eq("spaceAccountId", accountID))
 	return err
 }
 
 // ExportAccountData serializes the account's profile, settings, and space visitor history
 // for the dataexport.sources@1 contribution slot.
-func ExportAccountData(ctx context.Context, db Source, accountID string) ([]byte, error) {
+func ExportAccountData(ctx context.Context, ds datastore.Store, accountID string) ([]byte, error) {
 	if accountID == "" {
 		return []byte("{}"), nil
 	}
-	mdb := docconn.Database(db)
-	if mdb == nil {
+	if ds == nil {
 		return nil, errors.New("profiles database unavailable")
 	}
 	var info profileDoc
-	infoErr := mdb.Collection("user-infos").FindOne(ctx, bson.M{"UUID": accountID}).Decode(&info)
-	if infoErr != nil && !errors.Is(infoErr, mongo.ErrNoDocuments) {
+	infoErr := ds.Collection("user-infos").FindOne(ctx, datastore.Eq("UUID", accountID), datastore.FindOneOptions{}, &info)
+	if infoErr != nil && !errors.Is(infoErr, datastore.ErrNotFound) {
 		return nil, infoErr
 	}
 	var settings settingsDoc
-	settingsErr := mdb.Collection("user-settings").FindOne(ctx, bson.M{"UUID": accountID}).Decode(&settings)
-	if settingsErr != nil && !errors.Is(settingsErr, mongo.ErrNoDocuments) {
+	settingsErr := ds.Collection("user-settings").FindOne(ctx, datastore.Eq("UUID", accountID), datastore.FindOneOptions{}, &settings)
+	if settingsErr != nil && !errors.Is(settingsErr, datastore.ErrNotFound) {
 		return nil, settingsErr
 	}
-	cur, err := mdb.Collection("space-visitors").Find(ctx, bson.M{
-		"$or": bson.A{
-			bson.M{"spaceAccountId": accountID},
-			bson.M{"visitorAccountId": accountID},
-		},
-	}, options.Find().SetSort(bson.D{{Key: "visitedAt", Value: -1}}).SetLimit(5000))
-	if err != nil {
-		return nil, err
-	}
-	defer cur.Close(ctx)
 	var visitors []visitorDoc
-	if err := cur.All(ctx, &visitors); err != nil {
+	if err := ds.Collection("space-visitors").Find(
+		ctx,
+		datastore.Or(
+			datastore.Eq("spaceAccountId", accountID),
+			datastore.Eq("visitorAccountId", accountID),
+		),
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("visitedAt")},
+			Limit: 5000,
+		},
+		&visitors,
+	); err != nil {
 		return nil, err
 	}
 	type exportVisitor struct {
@@ -945,12 +911,11 @@ func ExportAccountData(ctx context.Context, db Source, accountID string) ([]byte
 
 // AnonymizeAccount wipes PII, personal media, links, status/mood, and visitor traces
 // upon account deletion cooling-off completion for the accounts.cleanup@1 slot.
-func AnonymizeAccount(ctx context.Context, db Source, cards CardInvalidator, clk clock.Source, accountID string) error {
+func AnonymizeAccount(ctx context.Context, ds datastore.Store, cards CardInvalidator, clk clock.Source, accountID string) error {
 	if accountID == "" {
 		return nil
 	}
-	mdb := docconn.Database(db)
-	if mdb == nil {
+	if ds == nil {
 		return errors.New("profiles database unavailable")
 	}
 	now := clock.Now(clk).UnixMilli()
@@ -958,57 +923,44 @@ func AnonymizeAccount(ctx context.Context, db Source, cards CardInvalidator, clk
 	anonUsername := "deleted_" + hex.EncodeToString(sum[:6]) // 20 chars, valid lowercase username
 
 	var saved struct {
-		UID int64 `bson:"uid"`
+		UID int64 `store:"uid"`
 	}
-	err := mdb.Collection("user-infos").FindOneAndUpdate(
+	err := ds.Collection("user-infos").FindOneAndUpdate(
 		ctx,
-		bson.M{"UUID": accountID},
-		bson.M{
-			"$set": bson.M{
-				"username":             anonUsername,
-				"usernameLowerCase":    anonUsername,
-				"userNickname":         "",
-				"signature":            "",
-				"avatar":               "",
-				"userBannerImage":      "",
-				"gender":               "",
-				"userBirthday":         "",
-				"isUpdatedAfterReview": false,
-				"editDateTime":         now,
-			},
-			"$unset": bson.M{
-				"bannerCrop":         "",
-				"featuredWorks":      "",
-				"externalLinks":      "",
-				"lastActiveIpRegion": "",
-				"onlineStatus":       "",
-				"mood":               "",
-			},
-		},
-		options.FindOneAndUpdate().SetProjection(bson.M{"uid": 1}),
-	).Decode(&saved)
-	if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.Eq("UUID", accountID),
+		datastore.NewMutation().
+			Set("username", anonUsername).
+			Set("usernameLowerCase", anonUsername).
+			Set("userNickname", "").
+			Set("signature", "").
+			Set("avatar", "").
+			Set("userBannerImage", "").
+			Set("gender", "").
+			Set("userBirthday", "").
+			Set("isUpdatedAfterReview", false).
+			Set("editDateTime", now).
+			Unset("bannerCrop", "featuredWorks", "externalLinks", "lastActiveIpRegion", "onlineStatus", "mood"),
+		datastore.FindOneAndUpdateOptions{Projection: []string{"uid"}},
+		&saved,
+	)
+	if err != nil && !errors.Is(err, datastore.ErrNotFound) {
 		return err
 	}
-	if _, err := mdb.Collection("user-settings").UpdateOne(
+	if _, err := ds.Collection("user-settings").UpdateOne(
 		ctx,
-		bson.M{"UUID": accountID},
-		bson.M{
-			"$set": bson.M{
-				"privacy":        bson.M{},
-				"interestTagIds": bson.A{},
-				"editDateTime":   now,
-			},
-		},
+		datastore.Eq("UUID", accountID),
+		datastore.NewMutation().
+			Set("privacy", datastore.Document{}).
+			Set("interestTagIds", []int64{}).
+			Set("editDateTime", now),
+		false,
 	); err != nil {
 		return err
 	}
-	if _, err := mdb.Collection("space-visitors").DeleteMany(ctx, bson.M{
-		"$or": bson.A{
-			bson.M{"spaceAccountId": accountID},
-			bson.M{"visitorAccountId": accountID},
-		},
-	}); err != nil {
+	if _, err := ds.Collection("space-visitors").DeleteMany(ctx, datastore.Or(
+		datastore.Eq("spaceAccountId", accountID),
+		datastore.Eq("visitorAccountId", accountID),
+	)); err != nil {
 		return err
 	}
 	if cards != nil {

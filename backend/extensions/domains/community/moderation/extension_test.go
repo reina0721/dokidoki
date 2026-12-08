@@ -13,17 +13,18 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/expression"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/moderation"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 	"go.yaml.in/yaml/v3"
 )
 
-type captureSetups struct{ items []docconn.Preparation }
+type captureSetups struct{ items []datastore.SchemaSpec }
 
-func (c *captureSetups) AddSetup(p docconn.Preparation) error { c.items = append(c.items, p); return nil }
+func (c *captureSetups) AddSchema(s datastore.SchemaSpec) error { c.items = append(c.items, s); return nil }
 
 type captureSchemas struct{ items []runtimecfg.SchemaSpec }
 
@@ -78,16 +79,17 @@ func (noopGuard) RequirePermission(string, func(http.ResponseWriter, *http.Reque
 
 func TestModerationExtensionRegistrationAndManifestParity(t *testing.T) {
 	setups := &captureSetups{}
-	if err := moderation.RegisterSetup(moderation.SetupInputs{Setups: setups}); err != nil || len(setups.items) != 1 || setups.items[0].ID != "moderation" {
+	if err := moderation.RegisterSetup(moderation.SetupInputs{Schemas: setups}); err != nil || len(setups.items) != 1 || setups.items[0].ID != "moderation" {
 		t.Fatalf("RegisterSetup: %+v err=%v", setups.items, err)
 	}
+	ds := datastoretest.NewStore(t, "domains.moderation", setups.items[0])
 
 	schemas := &captureSchemas{}
 	if err := moderation.RegisterSchema(moderation.SchemaInputs{Schemas: schemas}); err != nil || len(schemas.items) != 1 || schemas.items[0].Namespace != "moderation" {
 		t.Fatalf("RegisterSchema: %+v err=%v", schemas.items, err)
 	}
 
-	storeOut, err := moderation.BindStore(moderation.StoreInputs{})
+	storeOut, err := moderation.BindStore(moderation.StoreInputs{Store: ds})
 	if err != nil || storeOut.Store == nil || storeOut.Demotion == nil {
 		t.Fatalf("BindStore: %+v err=%v", storeOut, err)
 	}

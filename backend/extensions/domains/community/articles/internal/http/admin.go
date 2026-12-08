@@ -26,14 +26,17 @@ func (h Handlers) adminListPending(w http.ResponseWriter, r *http.Request, _ acc
 		return
 	}
 	authorIDs := make([]string, 0, len(rows))
+	articleIDs := make([]string, 0, len(rows))
 	for _, row := range rows {
 		authorIDs = append(authorIDs, row.AuthorAccountID)
+		articleIDs = append(articleIDs, row.ArticleID)
 	}
 	cards := h.fetchProfileMap(r.Context(), authorIDs)
+	disclosures := h.fetchDisclosures(r.Context(), articleIDs)
 	items := make([]ArticleSummaryDTO, 0, len(rows))
 	for _, row := range rows {
 		card, ok := cards[row.AuthorAccountID]
-		items = append(items, toArticleSummary(row, toAuthorCard(card, ok)))
+		items = append(items, toArticleSummary(row, toAuthorCard(card, ok), disclosures["article:"+row.ArticleID]))
 	}
 	h.Responder.OK(w, r, items, &transport.Meta{
 		Page: &transport.PageMeta{
@@ -68,8 +71,9 @@ func (h Handlers) adminApprove(w http.ResponseWriter, r *http.Request, p access.
 		// Audit emission is non-fatal after the moderation commit succeeds.
 		_ = audit.Emit(r.Context(), h.Audit, event)
 		cards := h.fetchProfileMap(r.Context(), []string{saved.AuthorAccountID})
+		disclosures := h.fetchDisclosures(r.Context(), []string{saved.ArticleID})
 		card, ok := cards[saved.AuthorAccountID]
-		h.Responder.OK(w, r, toArticleSummary(saved, toAuthorCard(card, ok)))
+		h.Responder.OK(w, r, toArticleSummary(saved, toAuthorCard(card, ok), disclosures["article:"+saved.ArticleID]))
 	case errors.Is(err, api.ErrNotFound):
 		event.Outcome = audit.Denied
 		// Audit emission is non-fatal for denied moderation attempts.
@@ -116,8 +120,9 @@ func (h Handlers) adminReject(w http.ResponseWriter, r *http.Request, p access.P
 		// Audit emission is non-fatal after moderation rejection commits.
 		_ = audit.Emit(r.Context(), h.Audit, event)
 		cards := h.fetchProfileMap(r.Context(), []string{saved.AuthorAccountID})
+		disclosures := h.fetchDisclosures(r.Context(), []string{saved.ArticleID})
 		card, ok := cards[saved.AuthorAccountID]
-		h.Responder.OK(w, r, toArticleSummary(saved, toAuthorCard(card, ok)))
+		h.Responder.OK(w, r, toArticleSummary(saved, toAuthorCard(card, ok), disclosures["article:"+saved.ArticleID]))
 	case errors.Is(err, api.ErrNotFound):
 		event.Outcome = audit.Denied
 		// Audit emission is non-fatal for missing article rejection attempts.

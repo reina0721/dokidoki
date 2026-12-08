@@ -6,16 +6,9 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
-
-type Source = docconn.Connection
 
 type AccountSummary = struct {
 	AccountID string
@@ -115,9 +108,8 @@ type TagCards interface {
 
 type Profiles struct {
 	References   AssetReferences
-	Tx           transaction.Transactor
 	Clock        clock.Source
-	Database     Source
+	Store        datastore.Store
 	Accounts     AccountDirectory
 	Restrictions AccountRestrictions
 	Blocking     Blocking
@@ -132,127 +124,127 @@ type Profiles struct {
 }
 
 type bannerCropDoc struct {
-	FocusX float64 `bson:"focusX"`
-	FocusY float64 `bson:"focusY"`
-	Zoom   float64 `bson:"zoom"`
+	FocusX float64 `store:"focusX"`
+	FocusY float64 `store:"focusY"`
+	Zoom   float64 `store:"zoom"`
 }
 
 type featuredWorkDoc struct {
-	Kind     string `bson:"kind"`
-	TargetID string `bson:"targetId"`
-	PinnedAt int64  `bson:"pinnedAt"`
+	Kind     string `store:"kind"`
+	TargetID string `store:"targetId"`
+	PinnedAt int64  `store:"pinnedAt"`
 }
 
 type externalLinkDoc struct {
-	LinkID        string `bson:"linkId"`
-	Label         string `bson:"label"`
-	URL           string `bson:"url"`
-	VerifyMethod  string `bson:"verifyMethod,omitempty"`
-	VerifyToken   string `bson:"verifyToken,omitempty"`
-	Status        string `bson:"status"`
-	VerifiedAt    int64  `bson:"verifiedAt,omitempty"`
-	LastCheckedAt int64  `bson:"lastCheckedAt,omitempty"`
+	LinkID        string `store:"linkId"`
+	Label         string `store:"label"`
+	URL           string `store:"url"`
+	VerifyMethod  string `store:"verifyMethod,omitempty"`
+	VerifyToken   string `store:"verifyToken,omitempty"`
+	Status        string `store:"status"`
+	VerifiedAt    int64  `store:"verifiedAt,omitempty"`
+	LastCheckedAt int64  `store:"lastCheckedAt,omitempty"`
 }
 
 type ipRegionDoc struct {
-	CountryCode string `bson:"countryCode,omitempty"`
-	RegionName  string `bson:"regionName,omitempty"`
-	UpdatedAt   int64  `bson:"updatedAt,omitempty"`
+	CountryCode string `store:"countryCode,omitempty"`
+	RegionName  string `store:"regionName,omitempty"`
+	UpdatedAt   int64  `store:"updatedAt,omitempty"`
 }
 
 type onlineStatusDoc struct {
-	Code  string `bson:"code"`
-	Label string `bson:"label,omitempty"`
-	Emoji string `bson:"emoji,omitempty"`
+	Code  string `store:"code"`
+	Label string `store:"label,omitempty"`
+	Emoji string `store:"emoji,omitempty"`
 }
 
 type moodDoc struct {
-	Text      string `bson:"text"`
-	Emoji     string `bson:"emoji,omitempty"`
-	ExpiresAt int64  `bson:"expiresAt"`
+	Text      string `store:"text"`
+	Emoji     string `store:"emoji,omitempty"`
+	ExpiresAt int64  `store:"expiresAt"`
 }
 
 type profileDoc struct {
-	UUID               string            `bson:"UUID"`
-	UID                int64             `bson:"uid"`
-	Username           string            `bson:"username"`
-	UsernameLowerCase  string            `bson:"usernameLowerCase,omitempty"`
-	Nickname           string            `bson:"userNickname,omitempty"`
-	Avatar             string            `bson:"avatar,omitempty"`
-	BannerImage        string            `bson:"userBannerImage,omitempty"`
-	BannerCrop         *bannerCropDoc    `bson:"bannerCrop,omitempty"`
-	Signature          string            `bson:"signature,omitempty"`
-	Gender             string            `bson:"gender,omitempty"`
-	Birthday           string            `bson:"userBirthday,omitempty"`
-	PendingReview      bool              `bson:"isUpdatedAfterReview,omitempty"`
-	FeaturedWorks      []featuredWorkDoc `bson:"featuredWorks,omitempty"`
-	ExternalLinks      []externalLinkDoc `bson:"externalLinks,omitempty"`
-	LastActiveIPRegion *ipRegionDoc      `bson:"lastActiveIpRegion,omitempty"`
-	OnlineStatus       *onlineStatusDoc  `bson:"onlineStatus,omitempty"`
-	Mood               *moodDoc          `bson:"mood,omitempty"`
-	CreatedAt          int64             `bson:"createDateTime,omitempty"`
-	EditedAt           int64             `bson:"editDateTime,omitempty"`
+	UUID               string            `store:"UUID"`
+	UID                int64             `store:"uid"`
+	Username           string            `store:"username"`
+	UsernameLowerCase  string            `store:"usernameLowerCase,omitempty"`
+	Nickname           string            `store:"userNickname,omitempty"`
+	Avatar             string            `store:"avatar,omitempty"`
+	BannerImage        string            `store:"userBannerImage,omitempty"`
+	BannerCrop         *bannerCropDoc    `store:"bannerCrop,omitempty"`
+	Signature          string            `store:"signature,omitempty"`
+	Gender             string            `store:"gender,omitempty"`
+	Birthday           string            `store:"userBirthday,omitempty"`
+	PendingReview      bool              `store:"isUpdatedAfterReview,omitempty"`
+	FeaturedWorks      []featuredWorkDoc `store:"featuredWorks,omitempty"`
+	ExternalLinks      []externalLinkDoc `store:"externalLinks,omitempty"`
+	LastActiveIPRegion *ipRegionDoc      `store:"lastActiveIpRegion,omitempty"`
+	OnlineStatus       *onlineStatusDoc  `store:"onlineStatus,omitempty"`
+	Mood               *moodDoc          `store:"mood,omitempty"`
+	CreatedAt          int64             `store:"createDateTime,omitempty"`
+	EditedAt           int64             `store:"editDateTime,omitempty"`
 }
 
 type privacyDoc struct {
-	Favorites                    string `bson:"favorites,omitempty"`
-	Following                    string `bson:"following,omitempty"`
-	Followers                    string `bson:"followers,omitempty"`
-	Likes                        string `bson:"likes,omitempty"`
-	Coins                        string `bson:"coins,omitempty"`
-	History                      string `bson:"history,omitempty"`
-	LinkedAccounts               string `bson:"linkedAccounts,omitempty"`
-	Website                      string `bson:"website,omitempty"`
-	TimelineRange                string `bson:"timelineRange,omitempty"`
-	AllowDirectMessage           string `bson:"allowDirectMessage,omitempty"`
-	AllowMention                 string `bson:"allowMention,omitempty"`
-	DefaultOriginalImageDownload string `bson:"defaultOriginalImageDownload,omitempty"`
-	DefaultWatermarkEnabled      bool   `bson:"defaultWatermarkEnabled,omitempty"`
-	WatermarkText                string `bson:"watermarkText,omitempty"`
-	DisallowSearchIndexing       bool   `bson:"disallowSearchIndexing,omitempty"`
-	DisallowAICrawling           bool   `bson:"disallowAICrawling,omitempty"`
-	InvisibleVisit               bool   `bson:"invisibleVisit,omitempty"`
-	ShowRecentVisitors           string `bson:"showRecentVisitors,omitempty"`
+	Favorites                    string `store:"favorites,omitempty"`
+	Following                    string `store:"following,omitempty"`
+	Followers                    string `store:"followers,omitempty"`
+	Likes                        string `store:"likes,omitempty"`
+	Coins                        string `store:"coins,omitempty"`
+	History                      string `store:"history,omitempty"`
+	LinkedAccounts               string `store:"linkedAccounts,omitempty"`
+	Website                      string `store:"website,omitempty"`
+	TimelineRange                string `store:"timelineRange,omitempty"`
+	AllowDirectMessage           string `store:"allowDirectMessage,omitempty"`
+	AllowMention                 string `store:"allowMention,omitempty"`
+	DefaultOriginalImageDownload string `store:"defaultOriginalImageDownload,omitempty"`
+	DefaultWatermarkEnabled      bool   `store:"defaultWatermarkEnabled,omitempty"`
+	WatermarkText                string `store:"watermarkText,omitempty"`
+	DisallowSearchIndexing       bool   `store:"disallowSearchIndexing,omitempty"`
+	DisallowAICrawling           bool   `store:"disallowAICrawling,omitempty"`
+	InvisibleVisit               bool   `store:"invisibleVisit,omitempty"`
+	ShowRecentVisitors           string `store:"showRecentVisitors,omitempty"`
 }
 
 type settingsDoc struct {
-	UUID                    string     `bson:"UUID"`
-	UID                     int64      `bson:"uid"`
-	Locale                  string     `bson:"locale,omitempty"`
-	Timezone                string     `bson:"timezone,omitempty"`
-	UnitSystem              string     `bson:"unitSystem,omitempty"`
-	ReducedMotion           bool       `bson:"reducedMotion,omitempty"`
-	ThemeType               string     `bson:"themeType,omitempty"`
-	ThemeColor              string     `bson:"themeColor,omitempty"`
-	ThemeColorCustom        string     `bson:"themeColorCustom,omitempty"`
-	Wallpaper               string     `bson:"wallpaper,omitempty"`
-	ColoredSidebar          bool       `bson:"coloredSidebar,omitempty"`
-	DataSaverMode           bool       `bson:"dataSaverMode,omitempty"`
-	NoSearchRecommendations bool       `bson:"noSearchRecommendations,omitempty"`
-	NoRelatedVideos         bool       `bson:"noRelatedVideos,omitempty"`
-	NoRecentSearch          bool       `bson:"noRecentSearch,omitempty"`
-	NoViewHistory           bool       `bson:"noViewHistory,omitempty"`
-	OpenInNewWindow         bool       `bson:"openInNewWindow,omitempty"`
-	DevMode                 bool       `bson:"devMode,omitempty"`
-	SharpAppearanceMode     bool       `bson:"sharpAppearanceMode,omitempty"`
-	FlatAppearanceMode      bool       `bson:"flatAppearanceMode,omitempty"`
-	ShowCSSDoodle           bool       `bson:"showCssDoodle,omitempty"`
-	Privacy                 privacyDoc `bson:"privacy,omitempty"`
-	InterestTagIDs          []int64    `bson:"interestTagIds,omitempty"`
-	OnboardingCompletedAt   int64      `bson:"onboardingCompletedAt,omitempty"`
-	EditedAt                int64      `bson:"editDateTime,omitempty"`
+	UUID                    string     `store:"UUID"`
+	UID                     int64      `store:"uid"`
+	Locale                  string     `store:"locale,omitempty"`
+	Timezone                string     `store:"timezone,omitempty"`
+	UnitSystem              string     `store:"unitSystem,omitempty"`
+	ReducedMotion           bool       `store:"reducedMotion,omitempty"`
+	ThemeType               string     `store:"themeType,omitempty"`
+	ThemeColor              string     `store:"themeColor,omitempty"`
+	ThemeColorCustom        string     `store:"themeColorCustom,omitempty"`
+	Wallpaper               string     `store:"wallpaper,omitempty"`
+	ColoredSidebar          bool       `store:"coloredSidebar,omitempty"`
+	DataSaverMode           bool       `store:"dataSaverMode,omitempty"`
+	NoSearchRecommendations bool       `store:"noSearchRecommendations,omitempty"`
+	NoRelatedVideos         bool       `store:"noRelatedVideos,omitempty"`
+	NoRecentSearch          bool       `store:"noRecentSearch,omitempty"`
+	NoViewHistory           bool       `store:"noViewHistory,omitempty"`
+	OpenInNewWindow         bool       `store:"openInNewWindow,omitempty"`
+	DevMode                 bool       `store:"devMode,omitempty"`
+	SharpAppearanceMode     bool       `store:"sharpAppearanceMode,omitempty"`
+	FlatAppearanceMode      bool       `store:"flatAppearanceMode,omitempty"`
+	ShowCSSDoodle           bool       `store:"showCssDoodle,omitempty"`
+	Privacy                 privacyDoc `store:"privacy,omitempty"`
+	InterestTagIDs          []int64    `store:"interestTagIds,omitempty"`
+	OnboardingCompletedAt   int64      `store:"onboardingCompletedAt,omitempty"`
+	EditedAt                int64      `store:"editDateTime,omitempty"`
 }
 
-func (p *Profiles) infos() *mongo.Collection {
-	return docconn.Database(p.Database).Collection("user-infos", options.Collection().SetReadPreference(readpref.Primary()))
+func (p *Profiles) infos() datastore.Collection {
+	return p.Store.Collection("user-infos")
 }
 
-func (p *Profiles) settingsCol() *mongo.Collection {
-	return docconn.Database(p.Database).Collection("user-settings", options.Collection().SetReadPreference(readpref.Primary()))
+func (p *Profiles) settingsCol() datastore.Collection {
+	return p.Store.Collection("user-settings")
 }
 
-func (p *Profiles) visitorsCol() *mongo.Collection {
-	return docconn.Database(p.Database).Collection("space-visitors", options.Collection().SetReadPreference(readpref.Primary()))
+func (p *Profiles) visitorsCol() datastore.Collection {
+	return p.Store.Collection("space-visitors")
 }
 
 func toAPIExternalLink(d externalLinkDoc) api.ExternalLink {
@@ -414,8 +406,8 @@ func (p *Profiles) GetMe(ctx context.Context, accountID string) (api.Profile, ap
 		return api.Profile{}, api.Settings{}, api.ErrNotFound
 	}
 	var info profileDoc
-	err = p.infos().FindOne(ctx, bson.M{"UUID": accountID}).Decode(&info)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = p.infos().FindOne(ctx, datastore.Eq("UUID", accountID), datastore.FindOneOptions{}, &info)
+	if errors.Is(err, datastore.ErrNotFound) {
 		info = profileDoc{UUID: acc.AccountID, UID: acc.UID}
 	} else if err != nil {
 		return api.Profile{}, api.Settings{}, err

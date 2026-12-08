@@ -9,21 +9,20 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 	"github.com/reina0721/dokidoki/backend/extensions/assemble"
 	"github.com/reina0721/dokidoki/backend/extensions/catalog/datamaintain"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 	"github.com/reina0721/dokidoki/backend/tests/compat/fixtures"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
 type seededUser struct {
@@ -38,7 +37,7 @@ func sha256Hex(raw string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func seedUserWithSession(t *testing.T, ctx context.Context, db *mongo.Database, uid int64, roles []string) seededUser {
+func seedUserWithSession(t *testing.T, ctx context.Context, store datastore.Store, uid int64, roles []string) seededUser {
 	t.Helper()
 	now := time.Now().UnixMilli()
 	accountID := fmt.Sprintf("0194a1b0-7c42-7000-8a10-%012d", uid)
@@ -50,7 +49,7 @@ func seedUserWithSession(t *testing.T, ctx context.Context, db *mongo.Database, 
 	if roles == nil {
 		roles = []string{"user"}
 	}
-	if _, err := db.Collection("user-auths").InsertOne(ctx, bson.M{
+	if err := store.Collection("user-auths").InsertOne(ctx, datastore.Document{
 		"UUID":           accountID,
 		"uid":            uid,
 		"email":          email,
@@ -62,7 +61,7 @@ func seedUserWithSession(t *testing.T, ctx context.Context, db *mongo.Database, 
 	}); err != nil {
 		t.Fatalf("seed user-auths uid=%d: %v", uid, err)
 	}
-	if _, err := db.Collection("user-infos").InsertOne(ctx, bson.M{
+	if err := store.Collection("user-infos").InsertOne(ctx, datastore.Document{
 		"UUID":           accountID,
 		"uid":            uid,
 		"username":       username,
@@ -73,20 +72,20 @@ func seedUserWithSession(t *testing.T, ctx context.Context, db *mongo.Database, 
 	}); err != nil {
 		t.Fatalf("seed user-infos uid=%d: %v", uid, err)
 	}
-	if _, err := db.Collection("user-settings").InsertOne(ctx, bson.M{
+	if err := store.Collection("user-settings").InsertOne(ctx, datastore.Document{
 		"UUID":           accountID,
 		"uid":            uid,
 		"locale":         "en",
 		"timezone":       "UTC",
 		"unitSystem":     "metric",
-		"privacy":        bson.M{},
+		"privacy":        datastore.Document{},
 		"createDateTime": now,
 		"editDateTime":   now,
 	}); err != nil {
 		t.Fatalf("seed user-settings uid=%d: %v", uid, err)
 	}
-	exp := time.Now().Add(24 * time.Hour)
-	if _, err := db.Collection("user_sessions").InsertOne(ctx, bson.M{
+	exp := time.Now().UTC().Add(24 * time.Hour)
+	if err := store.Collection("user_sessions").InsertOne(ctx, datastore.Document{
 		"sessionId":     sessionID,
 		"accountId":     accountID,
 		"uid":           uid,
@@ -102,10 +101,10 @@ func seedUserWithSession(t *testing.T, ctx context.Context, db *mongo.Database, 
 	return seededUser{accountID: accountID, uid: uid, username: username, token: rawToken}
 }
 
-func seedPublishedVideo(t *testing.T, ctx context.Context, db *mongo.Database, author seededUser, videoID int64, title string, uploadedAt int64) string {
+func seedPublishedVideo(t *testing.T, ctx context.Context, store datastore.Store, author seededUser, videoID int64, title string, uploadedAt int64) string {
 	t.Helper()
 	videoUUID := fmt.Sprintf("0194a1b0-7c42-7000-8c30-%012d", videoID)
-	if _, err := db.Collection("videos").InsertOne(ctx, bson.M{
+	if err := store.Collection("videos").InsertOne(ctx, datastore.Document{
 		"videoUuid":     videoUUID,
 		"videoId":       videoID,
 		"pendingReview": false,
@@ -116,9 +115,9 @@ func seedPublishedVideo(t *testing.T, ctx context.Context, db *mongo.Database, a
 		"videoCategory": "tech",
 		"copyright":     "original",
 		"duration":      120.0,
-		"tagIds":        bson.A{},
-		"videoPart": bson.A{
-			bson.M{"id": 1, "videoPartTitle": "P1", "link": "part-1", "duration": 120.0},
+		"tagIds":        []any{},
+		"videoPart": []any{
+			datastore.Document{"id": 1, "videoPartTitle": "P1", "link": "part-1", "duration": 120.0},
 		},
 		"uploaderUUID": author.accountID,
 		"uploaderId":   author.uid,
@@ -174,16 +173,18 @@ func doJSON(t *testing.T, srv *fixtures.Server, method, path, bearer string, pay
 // allocation (zero WriteConflict storms), atomic non-negative video/comment vote
 // counters matching detail counts, uploader comment delete, and danmaku deletion.
 func TestPhase1ConcurrentCommentsFloorAndVoteCounters(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 60*time.Second)
-	srv := fixtures.Start(t, "dev", db)
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+	srv := fixtures.StartZeroConfig(t, "dev", nil)
+	store := srv.DataStore(t)
 
-	author := seedUserWithSession(t, ctx, db, 100, nil)
+	author := seedUserWithSession(t, ctx, store, 100, nil)
 	const workers = 50
 	users := make([]seededUser, workers)
 	for i := 0; i < workers; i++ {
-		users[i] = seedUserWithSession(t, ctx, db, int64(200+i), nil)
+		users[i] = seedUserWithSession(t, ctx, store, int64(200+i), nil)
 	}
-	videoUUID := seedPublishedVideo(t, ctx, db, author, 1001, "Hot Concurrent Video", time.Now().UnixMilli())
+	videoUUID := seedPublishedVideo(t, ctx, store, author, 1001, "Hot Concurrent Video", time.Now().UnixMilli())
 
 	// 1. 50 concurrent comment creations -> zero conflicts, 50 unique floors 1..50.
 	start := make(chan struct{})
@@ -280,40 +281,40 @@ func TestPhase1ConcurrentCommentsFloorAndVoteCounters(t *testing.T) {
 		t.Fatalf("concurrent votes failed (%d): %v", len(voteErrs), voteErrs[:min(5, len(voteErrs))])
 	}
 
-	// Verify pre-aggregated video-vote-counters matches CountDocuments on video-votes.
-	wantVideoUp, err := db.Collection("video-votes").CountDocuments(ctx, bson.M{"videoUuid": videoUUID, "direction": "up"})
+	// Verify pre-aggregated video-vote-counters matches Count on video-votes.
+	wantVideoUp, err := store.Collection("video-votes").Count(ctx, datastore.And(datastore.Eq("videoUuid", videoUUID), datastore.Eq("direction", "up")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantVideoDown, err := db.Collection("video-votes").CountDocuments(ctx, bson.M{"videoUuid": videoUUID, "direction": "down"})
+	wantVideoDown, err := store.Collection("video-votes").Count(ctx, datastore.And(datastore.Eq("videoUuid", videoUUID), datastore.Eq("direction", "down")))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var videoCounter struct {
-		Up   int64 `bson:"upvotes"`
-		Down int64 `bson:"downvotes"`
+		Up   int64 `store:"upvotes"`
+		Down int64 `store:"downvotes"`
 	}
-	if err := db.Collection("video-vote-counters").FindOne(ctx, bson.M{"_id": videoUUID}).Decode(&videoCounter); err != nil {
+	if err := store.Collection("video-vote-counters").FindOne(ctx, datastore.Eq("_id", videoUUID), datastore.FindOneOptions{}, &videoCounter); err != nil {
 		t.Fatalf("read video-vote-counters: %v", err)
 	}
 	if videoCounter.Up != wantVideoUp || videoCounter.Down != wantVideoDown || videoCounter.Up < 0 || videoCounter.Down < 0 {
 		t.Fatalf("video-vote-counters mismatch: got (%d,%d) want (%d,%d)", videoCounter.Up, videoCounter.Down, wantVideoUp, wantVideoDown)
 	}
 
-	// Verify comment vote counters match CountDocuments on video-comment-votes.
-	wantCmtUp, err := db.Collection("video-comment-votes").CountDocuments(ctx, bson.M{"commentId": targetCommentID, "direction": "up"})
+	// Verify comment vote counters match Count on video-comment-votes.
+	wantCmtUp, err := store.Collection("video-comment-votes").Count(ctx, datastore.And(datastore.Eq("commentId", targetCommentID), datastore.Eq("direction", "up")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantCmtDown, err := db.Collection("video-comment-votes").CountDocuments(ctx, bson.M{"commentId": targetCommentID, "direction": "down"})
+	wantCmtDown, err := store.Collection("video-comment-votes").Count(ctx, datastore.And(datastore.Eq("commentId", targetCommentID), datastore.Eq("direction", "down")))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var cmtDoc struct {
-		Up   int64 `bson:"upvotes"`
-		Down int64 `bson:"downvotes"`
+		Up   int64 `store:"upvotes"`
+		Down int64 `store:"downvotes"`
 	}
-	if err := db.Collection("video-comments").FindOne(ctx, bson.M{"commentId": targetCommentID}).Decode(&cmtDoc); err != nil {
+	if err := store.Collection("video-comments").FindOne(ctx, datastore.Eq("commentId", targetCommentID), datastore.FindOneOptions{}, &cmtDoc); err != nil {
 		t.Fatalf("read video-comments: %v", err)
 	}
 	if cmtDoc.Up != wantCmtUp || cmtDoc.Down != wantCmtDown || cmtDoc.Up < 0 || cmtDoc.Down < 0 {
@@ -352,7 +353,7 @@ func TestPhase1ConcurrentCommentsFloorAndVoteCounters(t *testing.T) {
 	if st, _, body := doJSON(t, srv, http.MethodDelete, "/api/v1/danmaku/"+dm2ID, author.token, nil, nil); st != http.StatusNoContent {
 		t.Fatalf("uploader delete danmaku failed: %d %v", st, body)
 	}
-	archived, err := db.Collection("removed-danmakus").CountDocuments(ctx, bson.M{"videoUuid": videoUUID})
+	archived, err := store.Collection("removed-danmakus").Count(ctx, datastore.Eq("videoUuid", videoUUID))
 	if err != nil || archived != 2 {
 		t.Fatalf("expected 2 archived danmakus, got %d (err=%v)", archived, err)
 	}
@@ -362,11 +363,12 @@ func TestPhase1ConcurrentCommentsFloorAndVoteCounters(t *testing.T) {
 // - 200 concurrent video detail reads via hotcache with per-viewer state isolation;
 // - immediate cache invalidation on PATCH /api/v1/videos/{videoUuid};
 // - blocking keyword + regexp2 filtering on comments & danmaku, user block -> mutual unfollow,
-//   and IXSCAN (zero COLLSCAN) via MongoDB explain on blocklists;
+//   and engine-agnostic blocklists index + exact lookup verification;
 // - async coalesced view counting with authed/anon dedup and Quiesce graceful drain.
 func TestPhase1HotCacheSingleflightIsolationViewsAndBlockingIndex(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 60*time.Second)
-	srv, stop := fixtures.Open(t, "dev", db, map[string]string{
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+	srv, stop := fixtures.OpenZeroConfig(t, "dev", map[string]string{
 		"HOTCACHE_ENABLED":         "true",
 		"VIDEOS_VIEW_DEDUP_WINDOW": "6h",
 	})
@@ -376,11 +378,12 @@ func TestPhase1HotCacheSingleflightIsolationViewsAndBlockingIndex(t *testing.T) 
 			stop()
 		}
 	}()
+	store := srv.DataStore(t)
 
-	author := seedUserWithSession(t, ctx, db, 300, nil)
-	viewerA := seedUserWithSession(t, ctx, db, 301, nil)
-	viewerB := seedUserWithSession(t, ctx, db, 302, nil)
-	videoUUID := seedPublishedVideo(t, ctx, db, author, 2001, "Initial Cached Title", time.Now().UnixMilli())
+	author := seedUserWithSession(t, ctx, store, 300, nil)
+	viewerA := seedUserWithSession(t, ctx, store, 301, nil)
+	viewerB := seedUserWithSession(t, ctx, store, 302, nil)
+	videoUUID := seedPublishedVideo(t, ctx, store, author, 2001, "Initial Cached Title", time.Now().UnixMilli())
 
 	// viewerA follows author and upvotes video 2001; viewerB does neither yet.
 	if st, _, body := doJSON(t, srv, http.MethodPut, fmt.Sprintf("/api/v1/me/following/%d", author.uid), viewerA.token, nil, nil); st != http.StatusOK && st != http.StatusNoContent {
@@ -484,30 +487,34 @@ func TestPhase1HotCacheSingleflightIsolationViewsAndBlockingIndex(t *testing.T) 
 	if st, _, body := doJSON(t, srv, http.MethodPost, "/api/v1/me/blocks", viewerB.token, map[string]any{"kind": "user", "targetUid": author.uid}, nil); st != http.StatusCreated {
 		t.Fatalf("viewerB block author: %d %v", st, body)
 	}
-	nFollow, err := db.Collection("followings").CountDocuments(ctx, bson.M{"followerUuid": viewerB.accountID, "followingUuid": author.accountID})
+	nFollow, err := store.Collection("followings").Count(ctx, datastore.And(datastore.Eq("followerUuid", viewerB.accountID), datastore.Eq("followingUuid", author.accountID)))
 	if err != nil || nFollow != 0 {
 		t.Fatalf("expected user block to remove follow relationship, got count=%d err=%v", nFollow, err)
 	}
 
-	// 5. Verify MongoDB explain on blocklists uses IXSCAN (zero COLLSCAN).
-	var explain bson.M
-	err = db.RunCommand(ctx, bson.D{
-		{Key: "explain", Value: bson.D{
-			{Key: "find", Value: "blocklists"},
-			{Key: "filter", Value: bson.D{
-				{Key: "operatorUid", Value: viewerB.uid},
-				{Key: "value", Value: strconv.FormatInt(author.uid, 10)},
-				{Key: "type", Value: "block"},
-			}},
-		}},
-		{Key: "verbosity", Value: "executionStats"},
-	}).Decode(&explain)
+	// 5. Verify blocklists secondary index exists in schema metadata and indexed lookup matches exactly 1 rule.
+	stats, err := store.Inspect(ctx, "blocklists")
 	if err != nil {
-		t.Fatalf("explain blocklists failed: %v", err)
+		t.Fatalf("inspect blocklists failed: %v", err)
 	}
-	rawExplain, _ := json.Marshal(explain)
-	if !strings.Contains(string(rawExplain), `"IXSCAN"`) || strings.Contains(string(rawExplain), `"COLLSCAN"`) {
-		t.Fatalf("expected IXSCAN without COLLSCAN on blocklists, got: %s", string(rawExplain))
+	hasBlockIndex := false
+	for _, idx := range stats.Indexes {
+		if idx.Name == "operatorUid_1_value_1_type_1" {
+			hasBlockIndex = true
+			break
+		}
+	}
+	if !hasBlockIndex {
+		t.Fatalf("expected operatorUid_1_value_1_type_1 index on blocklists, got indexes=%+v", stats.Indexes)
+	}
+	blockFilter := datastore.And(
+		datastore.Eq("operatorUid", viewerB.uid),
+		datastore.Eq("value", author.accountID),
+		datastore.Eq("type", "block"),
+	)
+	matchedBlocks, err := store.Collection("blocklists").Count(ctx, blockFilter)
+	if err != nil || matchedBlocks != 1 {
+		t.Fatalf("expected 1 matching blocklist rule, got count=%d err=%v", matchedBlocks, err)
 	}
 
 	// 6. Async view counting: viewerA posts twice (deduped to 1), anon posts twice with same UA (deduped to 1).
@@ -524,9 +531,9 @@ func TestPhase1HotCacheSingleflightIsolationViewsAndBlockingIndex(t *testing.T) 
 	stopped = true
 
 	var vdoc struct {
-		WatchedCount int64 `bson:"watchedCount"`
+		WatchedCount int64 `store:"watchedCount"`
 	}
-	if err := db.Collection("videos").FindOne(ctx, bson.M{"videoUuid": videoUUID}).Decode(&vdoc); err != nil {
+	if err := store.Collection("videos").FindOne(ctx, datastore.Eq("videoUuid", videoUUID), datastore.FindOneOptions{}, &vdoc); err != nil {
 		t.Fatalf("read watchedCount: %v", err)
 	}
 	if vdoc.WatchedCount != 2 {
@@ -540,18 +547,20 @@ func TestPhase1HotCacheSingleflightIsolationViewsAndBlockingIndex(t *testing.T) 
 // - enforced admission returns 429 with real Retry-After >= 1 and separates account vs peer quotas;
 // - feed cursor pagination walks all pages deterministically and deep offset > 10000 returns 422.
 func TestPhase1MuteBanAdmissionRetryAfterAndFeedCursor(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 60*time.Second)
-	srv := fixtures.StartWithConfig(t, "dev", db, map[string]string{
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+	srv := fixtures.StartZeroConfig(t, "dev", map[string]string{
 		"ADMISSION_DEFAULT_MODE":       "enforce",
 		"ADMISSION_INTERACTION_POLICY": `{"mode":"enforce","peerRatePerSecond":100,"peerBurst":100,"accountRatePerSecond":0.2,"accountBurst":2,"maxKeys":1024,"idleTTL":"5m"}`,
 	})
+	store := srv.DataStore(t)
 
 	// Seed admin role with admin.accounts.moderate permission.
 	now := time.Now().UnixMilli()
-	if _, err := db.Collection("rbac-roles").InsertOne(ctx, bson.M{
+	if err := store.Collection("rbac-roles").InsertOne(ctx, datastore.Document{
 		"roleUuid":           "0194a1b0-7c42-7000-8d00-000000000001",
 		"roleName":           "moderator",
-		"apiPathPermissions": bson.A{"admin.accounts.moderate"},
+		"apiPathPermissions": []string{"admin.accounts.moderate"},
 		"creatorUuid":        "system",
 		"lastEditorUuid":     "system",
 		"createDateTime":     now,
@@ -559,13 +568,13 @@ func TestPhase1MuteBanAdmissionRetryAfterAndFeedCursor(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	admin := seedUserWithSession(t, ctx, db, 400, []string{"moderator"})
-	target := seedUserWithSession(t, ctx, db, 401, nil)
-	author := seedUserWithSession(t, ctx, db, 402, nil)
-	voter := seedUserWithSession(t, ctx, db, 403, nil)
+	admin := seedUserWithSession(t, ctx, store, 400, []string{"moderator"})
+	target := seedUserWithSession(t, ctx, store, 401, nil)
+	author := seedUserWithSession(t, ctx, store, 402, nil)
+	voter := seedUserWithSession(t, ctx, store, 403, nil)
 
 	for i := 0; i < 5; i++ {
-		seedPublishedVideo(t, ctx, db, author, int64(3001+i), fmt.Sprintf("Feed Video %d", i+1), now+int64(i*1000))
+		seedPublishedVideo(t, ctx, store, author, int64(3001+i), fmt.Sprintf("Feed Video %d", i+1), now+int64(i*1000))
 	}
 
 	// 1. Mute target -> session & public browse still work, UGC write (comment/vote) blocked with 403.
@@ -663,63 +672,69 @@ func TestPhase1MuteBanAdmissionRetryAfterAndFeedCursor(t *testing.T) {
 }
 
 // TestPhase1DataMaintainCounterAndFloorReconciliation runs the real datamaintain
-// profile in-process to verify plan -> apply -> verify across all 4 Phase 1 repairs:
-// relationships.counters, votes.counters, comments.uuidfloor, and comments.votecounters.
+// profile in-process against isolated SQLite DATA_DIR to verify plan -> apply -> verify
+// across all 4 Phase 1 repairs: relationships.counters, votes.counters, comments.uuidfloor,
+// and comments.votecounters.
 func TestPhase1DataMaintainCounterAndFloorReconciliation(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 60*time.Second)
-	uri := os.Getenv("DOKIDOKI_TEST_MONGODB_URI")
-	if uri == "" {
-		t.Skip("DOKIDOKI_TEST_MONGODB_URI not set")
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+	dataDir := t.TempDir()
+	dataEP := storage.Endpoint{
+		ID:       "data_local",
+		Driver:   "sqlite",
+		Kind:     storage.KindRelational,
+		Locality: storage.LocalityEmbeddedLocal,
+		Path:     filepath.Join(dataDir, "data.db"),
 	}
+	store := datastoretest.OpenEndpoint(t, "domains.comments", dataEP)
 
 	now := time.Now().UnixMilli()
 	// Seed drifted followings vs relationship-counters.
-	if _, err := db.Collection("followings").InsertMany(ctx, []any{
-		bson.M{"followerUuid": "acc-1", "followingUuid": "acc-2", "followingType": "normal", "followingCreateTime": now},
-		bson.M{"followerUuid": "acc-1", "followingUuid": "acc-3", "followingType": "normal", "followingCreateTime": now},
-		bson.M{"followerUuid": "acc-2", "followingUuid": "acc-3", "followingType": "normal", "followingCreateTime": now},
-	}); err != nil {
+	if err := store.Collection("followings").InsertMany(ctx, []any{
+		datastore.Document{"followerUuid": "acc-1", "followingUuid": "acc-2", "followingType": "normal", "followingCreateTime": now},
+		datastore.Document{"followerUuid": "acc-1", "followingUuid": "acc-3", "followingType": "normal", "followingCreateTime": now},
+		datastore.Document{"followerUuid": "acc-2", "followingUuid": "acc-3", "followingType": "normal", "followingCreateTime": now},
+	}, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Collection("relationship-counters").InsertOne(ctx, bson.M{
+	if err := store.Collection("relationship-counters").InsertOne(ctx, datastore.Document{
 		"_id": "acc-1", "followingCount": int64(99), "followersCount": int64(5), "updatedAt": now,
 	}); err != nil {
 		t.Fatal(err)
 	}
 
 	// Seed drifted video-votes vs video-vote-counters.
-	if _, err := db.Collection("video-votes").InsertMany(ctx, []any{
-		bson.M{"videoUuid": "vid-1", "accountId": "acc-1", "direction": "up", "editDateTime": now},
-		bson.M{"videoUuid": "vid-1", "accountId": "acc-2", "direction": "up", "editDateTime": now},
-		bson.M{"videoUuid": "vid-1", "accountId": "acc-3", "direction": "down", "editDateTime": now},
-	}); err != nil {
+	if err := store.Collection("video-votes").InsertMany(ctx, []any{
+		datastore.Document{"videoUuid": "vid-1", "accountId": "acc-1", "direction": "up", "editDateTime": now},
+		datastore.Document{"videoUuid": "vid-1", "accountId": "acc-2", "direction": "up", "editDateTime": now},
+		datastore.Document{"videoUuid": "vid-1", "accountId": "acc-3", "direction": "down", "editDateTime": now},
+	}, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Collection("video-vote-counters").InsertOne(ctx, bson.M{
+	if err := store.Collection("video-vote-counters").InsertOne(ctx, datastore.Document{
 		"_id": "vid-1", "upvotes": int64(0), "downvotes": int64(7), "updatedAt": now,
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	// Seed comments with stale sequence-values & drifted comment vote counts.
-	if _, err := db.Collection("video-comments").InsertMany(ctx, []any{
-		bson.M{"commentId": "cmt-1", "videoUuid": "vid-1", "floor": int64(7), "upvotes": int64(99), "downvotes": int64(99), "createDateTime": now},
-		bson.M{"commentId": "cmt-2", "videoUuid": "vid-1", "floor": int64(12), "upvotes": int64(0), "downvotes": int64(0), "createDateTime": now},
-	}); err != nil {
+	// Seed comments with stale sequence floor & drifted comment vote counts.
+	if err := store.Collection("video-comments").InsertMany(ctx, []any{
+		datastore.Document{"commentId": "cmt-1", "videoUuid": "vid-1", "floor": int64(7), "upvotes": int64(99), "downvotes": int64(99), "createDateTime": now},
+		datastore.Document{"commentId": "cmt-2", "videoUuid": "vid-1", "floor": int64(12), "upvotes": int64(0), "downvotes": int64(0), "createDateTime": now},
+	}, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Collection("video-comment-votes").InsertMany(ctx, []any{
-		bson.M{"commentId": "cmt-1", "accountId": "acc-1", "direction": "up"},
-		bson.M{"commentId": "cmt-1", "accountId": "acc-2", "direction": "down"},
-		bson.M{"commentId": "cmt-2", "accountId": "acc-1", "direction": "up"},
-	}); err != nil {
+	if err := store.Collection("video-comment-votes").InsertMany(ctx, []any{
+		datastore.Document{"commentId": "cmt-1", "accountId": "acc-1", "direction": "up"},
+		datastore.Document{"commentId": "cmt-1", "accountId": "acc-2", "direction": "down"},
+		datastore.Document{"commentId": "cmt-2", "accountId": "acc-1", "direction": "up"},
+	}, true); err != nil {
 		t.Fatal(err)
 	}
 
 	runMaintain := func(mode, repair string) error {
 		inputs := map[string]string{
-			"DATABASE_URI":       uri,
-			"DATABASE_NAME":      db.Name(),
+			"DATA_DIR":           dataDir,
 			"MAINTENANCE_MODE":   mode,
 			"MAINTENANCE_REPAIR": repair,
 		}
@@ -759,38 +774,36 @@ func TestPhase1DataMaintainCounterAndFloorReconciliation(t *testing.T) {
 		}
 	}
 
-	// Assert ground truth in MongoDB.
+	// Assert ground truth in SQLite datastore.
 	var relCounter struct {
-		Following int64 `bson:"followingCount"`
-		Follower  int64 `bson:"followersCount"`
+		Following int64 `store:"followingCount"`
+		Follower  int64 `store:"followersCount"`
 	}
-	if err := db.Collection("relationship-counters").FindOne(ctx, bson.M{"_id": "acc-1"}).Decode(&relCounter); err != nil || relCounter.Following != 2 || relCounter.Follower != 0 {
+	if err := store.Collection("relationship-counters").FindOne(ctx, datastore.Eq("_id", "acc-1"), datastore.FindOneOptions{}, &relCounter); err != nil || relCounter.Following != 2 || relCounter.Follower != 0 {
 		t.Fatalf("reconciled acc-1 relationship-counters mismatch: %+v (%v)", relCounter, err)
 	}
-	if err := db.Collection("relationship-counters").FindOne(ctx, bson.M{"_id": "acc-3"}).Decode(&relCounter); err != nil || relCounter.Following != 0 || relCounter.Follower != 2 {
+	if err := store.Collection("relationship-counters").FindOne(ctx, datastore.Eq("_id", "acc-3"), datastore.FindOneOptions{}, &relCounter); err != nil || relCounter.Following != 0 || relCounter.Follower != 2 {
 		t.Fatalf("reconciled acc-3 relationship-counters mismatch: %+v (%v)", relCounter, err)
 	}
 
 	var voteCounter struct {
-		Up   int64 `bson:"upvotes"`
-		Down int64 `bson:"downvotes"`
+		Up   int64 `store:"upvotes"`
+		Down int64 `store:"downvotes"`
 	}
-	if err := db.Collection("video-vote-counters").FindOne(ctx, bson.M{"_id": "vid-1"}).Decode(&voteCounter); err != nil || voteCounter.Up != 2 || voteCounter.Down != 1 {
+	if err := store.Collection("video-vote-counters").FindOne(ctx, datastore.Eq("_id", "vid-1"), datastore.FindOneOptions{}, &voteCounter); err != nil || voteCounter.Up != 2 || voteCounter.Down != 1 {
 		t.Fatalf("reconciled video-vote-counters mismatch: %+v (%v)", voteCounter, err)
 	}
 
-	var seqDoc struct {
-		Val int64 `bson:"sequenceValue"`
-	}
-	if err := db.Collection("sequence-values").FindOne(ctx, bson.M{"_id": "video-comment:vid-1"}).Decode(&seqDoc); err != nil || seqDoc.Val != 12 {
-		t.Fatalf("reconciled comments.uuidfloor mismatch: %+v (%v)", seqDoc, err)
+	floorVal, err := store.EnsureSequenceAtLeast(ctx, "video-comment:vid-1", 0)
+	if err != nil || floorVal != 12 {
+		t.Fatalf("reconciled comments.uuidfloor mismatch: val=%d err=%v", floorVal, err)
 	}
 
 	var cmt1 struct {
-		Up   int64 `bson:"upvotes"`
-		Down int64 `bson:"downvotes"`
+		Up   int64 `store:"upvotes"`
+		Down int64 `store:"downvotes"`
 	}
-	if err := db.Collection("video-comments").FindOne(ctx, bson.M{"commentId": "cmt-1"}).Decode(&cmt1); err != nil || cmt1.Up != 1 || cmt1.Down != 1 {
+	if err := store.Collection("video-comments").FindOne(ctx, datastore.Eq("commentId", "cmt-1"), datastore.FindOneOptions{}, &cmt1); err != nil || cmt1.Up != 1 || cmt1.Down != 1 {
 		t.Fatalf("reconciled cmt-1 vote counters mismatch: %+v (%v)", cmt1, err)
 	}
 }

@@ -7,16 +7,11 @@ import (
 	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/richparse"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 const (
@@ -148,8 +143,7 @@ type DecorationReader interface {
 }
 
 type CommentStore struct {
-	DB                 docconn.Connection
-	Tx                 transaction.Transactor
+	Store              datastore.Store
 	Targets            api.TargetRegistry
 	Resolver           VideoResolver
 	Profiles           ProfileCards
@@ -167,52 +161,52 @@ type CommentStore struct {
 }
 
 type timestampDoc struct {
-	Raw     string  `bson:"raw"`
-	Seconds float64 `bson:"seconds"`
-	Offset  int     `bson:"offset"`
-	Length  int     `bson:"length"`
+	Raw     string  `store:"raw"`
+	Seconds float64 `store:"seconds"`
+	Offset  int     `store:"offset"`
+	Length  int     `store:"length"`
 }
 
 type ipRegionDoc struct {
-	CountryCode string `bson:"countryCode,omitempty"`
-	RegionName  string `bson:"regionName,omitempty"`
+	CountryCode string `store:"countryCode,omitempty"`
+	RegionName  string `store:"regionName,omitempty"`
 }
 
 type commentDoc struct {
-	CommentID            string         `bson:"commentId"`
-	TargetType           string         `bson:"targetType,omitempty"`
-	TargetID             string         `bson:"targetId,omitempty"`
-	TargetOwnerAccountID string         `bson:"targetOwnerAccountId,omitempty"`
-	VideoUUID            string         `bson:"videoUuid,omitempty"`
-	VideoID              int64          `bson:"videoId,omitempty"`
-	Floor                int64          `bson:"floor,omitempty"`
-	RootCommentID        string         `bson:"rootCommentId"`
-	ParentCommentID      string         `bson:"parentCommentId,omitempty"`
-	ReplyToAccountID     string         `bson:"replyToAccountId,omitempty"`
-	ReplyToUID           int64          `bson:"replyToUid,omitempty"`
-	ReplyCount           int64          `bson:"replyCount"`
-	Tombstoned           bool           `bson:"tombstoned,omitempty"`
-	HotScore             float64        `bson:"hotScore"`
-	IsTargetAuthor       bool           `bson:"isTargetAuthor,omitempty"`
-	Pinned               bool           `bson:"pinned,omitempty"`
-	Featured             bool           `bson:"featured,omitempty"`
-	AuthorLiked          bool           `bson:"authorLiked,omitempty"`
-	AuthorReplied        bool           `bson:"authorReplied,omitempty"`
-	AuthorAccountID      string         `bson:"accountId"`
-	AuthorUID            int64          `bson:"uid"`
-	Text                 string         `bson:"text"`
-	Images               []string       `bson:"images,omitempty"`
-	StickerID            string         `bson:"stickerId,omitempty"`
-	Timestamps           []timestampDoc `bson:"timestamps,omitempty"`
-	MentionAccountIDs    []string       `bson:"mentionAccountIds,omitempty"`
-	MentionUIDs          []int64        `bson:"mentionUids,omitempty"`
-	ModerationStatus     string         `bson:"moderationStatus,omitempty"`
-	ParagraphHash        string         `bson:"paragraphHash,omitempty"`
-	IPRegion             *ipRegionDoc   `bson:"ipRegion,omitempty"`
-	Upvotes              int64          `bson:"upvotes"`
-	Downvotes            int64          `bson:"downvotes"`
-	CreatedAt            int64          `bson:"createdAt"`
-	UpdatedAt            int64          `bson:"updatedAt"`
+	CommentID            string         `store:"commentId"`
+	TargetType           string         `store:"targetType,omitempty"`
+	TargetID             string         `store:"targetId,omitempty"`
+	TargetOwnerAccountID string         `store:"targetOwnerAccountId,omitempty"`
+	VideoUUID            string         `store:"videoUuid,omitempty"`
+	VideoID              int64          `store:"videoId,omitempty"`
+	Floor                int64          `store:"floor,omitempty"`
+	RootCommentID        string         `store:"rootCommentId"`
+	ParentCommentID      string         `store:"parentCommentId,omitempty"`
+	ReplyToAccountID     string         `store:"replyToAccountId,omitempty"`
+	ReplyToUID           int64          `store:"replyToUid,omitempty"`
+	ReplyCount           int64          `store:"replyCount"`
+	Tombstoned           bool           `store:"tombstoned,omitempty"`
+	HotScore             float64        `store:"hotScore"`
+	IsTargetAuthor       bool           `store:"isTargetAuthor,omitempty"`
+	Pinned               bool           `store:"pinned,omitempty"`
+	Featured             bool           `store:"featured,omitempty"`
+	AuthorLiked          bool           `store:"authorLiked,omitempty"`
+	AuthorReplied        bool           `store:"authorReplied,omitempty"`
+	AuthorAccountID      string         `store:"accountId"`
+	AuthorUID            int64          `store:"uid"`
+	Text                 string         `store:"text"`
+	Images               []string       `store:"images,omitempty"`
+	StickerID            string         `store:"stickerId,omitempty"`
+	Timestamps           []timestampDoc `store:"timestamps,omitempty"`
+	MentionAccountIDs    []string       `store:"mentionAccountIds,omitempty"`
+	MentionUIDs          []int64        `store:"mentionUids,omitempty"`
+	ModerationStatus     string         `store:"moderationStatus,omitempty"`
+	ParagraphHash        string         `store:"paragraphHash,omitempty"`
+	IPRegion             *ipRegionDoc   `store:"ipRegion,omitempty"`
+	Upvotes              int64          `store:"upvotes"`
+	Downvotes            int64          `store:"downvotes"`
+	CreatedAt            int64          `store:"createdAt"`
+	UpdatedAt            int64          `store:"updatedAt"`
 }
 
 func effectiveTarget(d commentDoc) (targetType, targetID string) {
@@ -293,17 +287,16 @@ func toAPIComment(d commentDoc) api.Comment {
 	}
 }
 
-func (s *CommentStore) database() (*mongo.Database, error) {
-	db := docconn.Database(s.DB)
-	if db == nil {
-		return nil, errors.New("comments database unavailable")
+func (s *CommentStore) requireStore() (datastore.Store, error) {
+	if s.Store == nil {
+		return nil, errors.New("comments datastore unavailable")
 	}
-	return db, nil
+	return s.Store, nil
 }
 
 func (s *CommentStore) withTx(ctx context.Context, fn func(context.Context) error) error {
-	if s.Tx != nil {
-		return s.Tx.Within(ctx, fn)
+	if s.Store != nil {
+		return s.Store.WithinTx(ctx, fn)
 	}
 	return fn(ctx)
 }
@@ -393,15 +386,15 @@ func (s *CommentStore) resolveCommentOwner(ctx context.Context, doc commentDoc, 
 	return ""
 }
 
-func targetMatchFilter(targetType, targetID string) bson.M {
+func targetMatchFilter(targetType, targetID string) datastore.Filter {
 	if targetType == api.DefaultTargetType {
-		return bson.M{"$or": bson.A{
-			bson.M{"targetType": api.DefaultTargetType, "targetId": targetID},
-			bson.M{"targetType": bson.M{"$exists": false}, "videoUuid": targetID},
-			bson.M{"targetType": "", "videoUuid": targetID},
-		}}
+		return datastore.Or(
+			datastore.And(datastore.Eq("targetType", api.DefaultTargetType), datastore.Eq("targetId", targetID)),
+			datastore.And(datastore.Exists("targetType", false), datastore.Eq("videoUuid", targetID)),
+			datastore.And(datastore.Eq("targetType", ""), datastore.Eq("videoUuid", targetID)),
+		)
 	}
-	return bson.M{"targetType": targetType, "targetId": targetID}
+	return datastore.And(datastore.Eq("targetType", targetType), datastore.Eq("targetId", targetID))
 }
 
 func floorSequenceKey(targetType, targetID string) string {
@@ -409,57 +402,6 @@ func floorSequenceKey(targetType, targetID string) string {
 		return "video-comment:" + targetID
 	}
 	return "comment:" + targetType + ":" + targetID
-}
-
-// hotScorePipelineStage returns an aggregation-pipeline $set stage that atomically
-// recomputes hotScore on the server using the exact same formula as richparse.ComputeHotScore.
-func hotScorePipelineStage() bson.M {
-	sExpr := bson.M{
-		"$add": bson.A{
-			bson.M{"$subtract": bson.A{
-				bson.M{"$ifNull": bson.A{"$upvotes", int64(0)}},
-				bson.M{"$ifNull": bson.A{"$downvotes", int64(0)}},
-			}},
-			bson.M{"$multiply": bson.A{
-				bson.M{"$ifNull": bson.A{"$replyCount", int64(0)}},
-				1.5,
-			}},
-			bson.M{"$cond": bson.A{bson.M{"$eq": bson.A{"$authorLiked", true}}, 15.0, 0.0}},
-			bson.M{"$cond": bson.A{bson.M{"$eq": bson.A{"$authorReplied", true}}, 20.0, 0.0}},
-		},
-	}
-	return bson.M{
-		"$set": bson.M{
-			"hotScore": bson.M{
-				"$let": bson.M{
-					"vars": bson.M{"s": sExpr},
-					"in": bson.M{
-						"$add": bson.A{
-							bson.M{
-								"$multiply": bson.A{
-									bson.M{"$cond": bson.A{
-										bson.M{"$gt": bson.A{"$$s", 0}},
-										1.0,
-										bson.M{"$cond": bson.A{bson.M{"$lt": bson.A{"$$s", 0}}, -1.0, 0.0}},
-									}},
-									bson.M{"$log10": bson.M{"$max": bson.A{bson.M{"$abs": "$$s"}, 1.0}}},
-								},
-							},
-							bson.M{
-								"$divide": bson.A{
-									bson.M{"$subtract": bson.A{
-										bson.M{"$divide": bson.A{bson.M{"$ifNull": bson.A{"$createdAt", int64(0)}}, 1000.0}},
-										1700000000.0,
-									}},
-									45000.0,
-								},
-							},
-						},
-					},
-				},
-			},
-		},
-	}
 }
 
 func (s *CommentStore) evaluateAdmissionPolicy(ctx context.Context, target content.ResolvedTarget, actorAccountID string, now int64) (string, error) {
@@ -626,7 +568,7 @@ func (s *CommentStore) resolveMentions(ctx context.Context, authorAccountID stri
 
 // Create posts a root comment or 2-level nested reply on any commentable target.
 // Root comments allocate an immutable monotonic floor outside multi-document transactions
-// to avoid WriteConflict storms on hot works; child replies set floor = 0 and atomically
+// to avoid write conflicts on hot works; child replies set floor = 0 and atomically
 // increment their root comment's replyCount.
 func (s *CommentStore) Create(ctx context.Context, in api.CreateInput) (api.Comment, error) {
 	targetType := strings.ToLower(strings.TrimSpace(in.TargetType))
@@ -680,11 +622,11 @@ func (s *CommentStore) Create(ctx context.Context, in api.CreateInput) (api.Comm
 		return api.Comment{}, api.ErrInvalidParagraphAnchor
 	}
 
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.Comment{}, err
 	}
-	commentsCol := db.Collection("video-comments", options.Collection().SetReadPreference(readpref.Primary()))
+	commentsCol := st.Collection("video-comments")
 
 	// Two-level nested reply resolution (#46).
 	var (
@@ -695,8 +637,8 @@ func (s *CommentStore) Create(ctx context.Context, in api.CreateInput) (api.Comm
 	)
 	if parentID := strings.TrimSpace(in.ParentCommentID); parentID != "" {
 		var parent commentDoc
-		if err := commentsCol.FindOne(ctx, bson.M{"commentId": parentID}).Decode(&parent); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := commentsCol.FindOne(ctx, datastore.Eq("commentId", parentID), datastore.FindOneOptions{}, &parent); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.Comment{}, api.ErrParentNotFound
 			}
 			return api.Comment{}, err
@@ -770,19 +712,10 @@ func (s *CommentStore) Create(ctx context.Context, in api.CreateInput) (api.Comm
 	// Only root comments allocate a floor (#46).
 	var floor int64
 	if rootCommentID == "" {
-		var seq struct {
-			Val int64 `bson:"sequenceValue"`
-		}
-		err = db.Collection("sequence-values", options.Collection().SetReadPreference(readpref.Primary())).FindOneAndUpdate(
-			ctx,
-			bson.M{"_id": floorSequenceKey(target.TargetType, target.TargetID)},
-			bson.M{"$inc": bson.M{"sequenceValue": int64(1)}},
-			options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After),
-		).Decode(&seq)
+		floor, err = st.NextSequence(ctx, floorSequenceKey(target.TargetType, target.TargetID), 1)
 		if err != nil {
 			return api.Comment{}, err
 		}
-		floor = seq.Val
 	}
 
 	isTargetAuthor := target.OwnerAccountID != "" && in.AuthorAccountID == target.OwnerAccountID
@@ -829,7 +762,7 @@ func (s *CommentStore) Create(ctx context.Context, in api.CreateInput) (api.Comm
 	needsTx := (len(in.Images) > 0 && s.AssetRefs != nil) || (rootCommentID != "" && moderationStatus == api.ModerationApproved)
 	if needsTx {
 		err = s.withTx(ctx, func(tx context.Context) error {
-			if _, iErr := commentsCol.InsertOne(tx, saved); iErr != nil {
+			if iErr := commentsCol.InsertOne(tx, saved); iErr != nil {
 				return iErr
 			}
 			if s.AssetRefs != nil && len(in.Images) > 0 {
@@ -848,36 +781,39 @@ func (s *CommentStore) Create(ctx context.Context, in api.CreateInput) (api.Comm
 			return nil
 		})
 	} else {
-		_, err = commentsCol.InsertOne(ctx, saved)
+		err = commentsCol.InsertOne(ctx, saved)
 	}
 	if err != nil {
 		return api.Comment{}, err
 	}
 
 	out := []api.Comment{toAPIComment(saved)}
-	s.hydrateComments(ctx, db, out, in.AuthorAccountID)
+	s.hydrateComments(ctx, st, out, in.AuthorAccountID)
 	return out[0], nil
 }
 
-func (s *CommentStore) incrementRootReplyState(ctx context.Context, commentsCol *mongo.Collection, rootCommentID string, isTargetAuthor bool) error {
-	setStage := bson.M{
-		"replyCount": bson.M{"$add": bson.A{bson.M{"$ifNull": bson.A{"$replyCount", int64(0)}}, int64(1)}},
+func (s *CommentStore) incrementRootReplyState(ctx context.Context, commentsCol datastore.Collection, rootCommentID string, isTargetAuthor bool) error {
+	var root commentDoc
+	if err := commentsCol.FindOne(ctx, datastore.Eq("commentId", rootCommentID), datastore.FindOneOptions{}, &root); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
+			return api.ErrParentNotFound
+		}
+		return err
 	}
+	nextReplies := root.ReplyCount + 1
+	authorReplied := root.AuthorReplied || isTargetAuthor
+	hotScore := richparse.ComputeHotScore(root.Upvotes, root.Downvotes, nextReplies, root.AuthorLiked, authorReplied, root.CreatedAt)
+	mut := datastore.NewMutation().
+		Set("replyCount", nextReplies).
+		Set("hotScore", hotScore)
 	if isTargetAuthor {
-		setStage["authorReplied"] = true
+		mut = mut.Set("authorReplied", true)
 	}
-	res, err := commentsCol.UpdateOne(
-		ctx,
-		bson.M{"commentId": rootCommentID},
-		bson.A{
-			bson.M{"$set": setStage},
-			hotScorePipelineStage(),
-		},
-	)
+	res, err := commentsCol.UpdateOne(ctx, datastore.Eq("commentId", rootCommentID), mut, false)
 	if err != nil {
 		return err
 	}
-	if res.MatchedCount == 0 {
+	if res.Matched == 0 {
 		return api.ErrParentNotFound
 	}
 	return nil
@@ -902,15 +838,21 @@ func (s *CommentStore) viewerBlockingRules(ctx context.Context, viewerAccountID 
 	return blockedAuthors, textMatch
 }
 
-func publicModerationFilter(viewerAccountID string) bson.M {
-	approved := bson.M{"moderationStatus": bson.M{"$in": bson.A{api.ModerationApproved, "", nil}}}
+func publicModerationFilter(viewerAccountID string) datastore.Filter {
+	approved := datastore.Or(
+		datastore.Exists("moderationStatus", false),
+		datastore.InAny("moderationStatus", api.ModerationApproved, "", nil),
+	)
 	if viewerAccountID == "" {
 		return approved
 	}
-	return bson.M{"$or": bson.A{
+	return datastore.Or(
 		approved,
-		bson.M{"moderationStatus": api.ModerationPending, "accountId": viewerAccountID},
-	}}
+		datastore.And(
+			datastore.Eq("moderationStatus", api.ModerationPending),
+			datastore.Eq("accountId", viewerAccountID),
+		),
+	)
 }
 
 func (s *CommentStore) List(ctx context.Context, q api.ListQuery) ([]api.Comment, int64, error) {
@@ -926,37 +868,37 @@ func (s *CommentStore) List(ctx context.Context, q api.ListQuery) ([]api.Comment
 	if err != nil {
 		return nil, 0, err
 	}
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return nil, 0, err
 	}
 
-	andClauses := bson.A{
+	clauses := []datastore.Filter{
 		targetMatchFilter(target.TargetType, target.TargetID),
-		bson.M{"rootCommentId": bson.M{"$in": bson.A{"", nil}}},
+		datastore.Or(datastore.Exists("rootCommentId", false), datastore.InAny("rootCommentId", "", nil)),
 		publicModerationFilter(q.ViewerAccountID),
 	}
 	if q.AuthorOnly {
 		if target.TargetType == api.DefaultTargetType && target.OwnerAccountID != "" {
-			andClauses = append(andClauses, bson.M{"$or": bson.A{
-				bson.M{"isTargetAuthor": true},
-				bson.M{"accountId": target.OwnerAccountID},
-			}})
+			clauses = append(clauses, datastore.Or(
+				datastore.Eq("isTargetAuthor", true),
+				datastore.Eq("accountId", target.OwnerAccountID),
+			))
 		} else {
-			andClauses = append(andClauses, bson.M{"isTargetAuthor": true})
+			clauses = append(clauses, datastore.Eq("isTargetAuthor", true))
 		}
 	}
 	if ph := strings.TrimSpace(q.ParagraphHash); ph != "" {
-		andClauses = append(andClauses, bson.M{"paragraphHash": ph})
+		clauses = append(clauses, datastore.Eq("paragraphHash", ph))
 	}
 	blockedAuthors, textMatch := s.viewerBlockingRules(ctx, q.ViewerAccountID)
 	if len(blockedAuthors) > 0 {
-		andClauses = append(andClauses, bson.M{"accountId": bson.M{"$nin": blockedAuthors}})
+		clauses = append(clauses, datastore.Nin("accountId", blockedAuthors))
 	}
-	filter := bson.M{"$and": andClauses}
+	filter := datastore.And(clauses...)
 
-	col := db.Collection("video-comments", options.Collection().SetReadPreference(readpref.SecondaryPreferred()))
-	total, err := col.CountDocuments(ctx, filter)
+	col := st.Collection("video-comments")
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -964,32 +906,25 @@ func (s *CommentStore) List(ctx context.Context, q api.ListQuery) ([]api.Comment
 		return []api.Comment{}, 0, nil
 	}
 
-	dir := int32(1)
-	if q.SortOrder == "desc" {
-		dir = -1
-	}
-	var sortSpec bson.D
+	desc := q.SortOrder == "desc"
+	var sortSpec []datastore.SortField
 	switch q.SortBy {
 	case "hot":
-		sortSpec = bson.D{{Key: "pinned", Value: int32(-1)}, {Key: "hotScore", Value: dir}, {Key: "commentId", Value: dir}}
+		sortSpec = []datastore.SortField{datastore.Desc("pinned"), {Field: "hotScore", Desc: desc}, {Field: "commentId", Desc: desc}}
 	case "createdAt":
-		sortSpec = bson.D{{Key: "pinned", Value: int32(-1)}, {Key: "createdAt", Value: dir}, {Key: "commentId", Value: dir}}
+		sortSpec = []datastore.SortField{datastore.Desc("pinned"), {Field: "createdAt", Desc: desc}, {Field: "commentId", Desc: desc}}
 	default:
-		sortSpec = bson.D{{Key: "pinned", Value: int32(-1)}, {Key: "floor", Value: dir}, {Key: "commentId", Value: dir}}
+		sortSpec = []datastore.SortField{datastore.Desc("pinned"), {Field: "floor", Desc: desc}, {Field: "commentId", Desc: desc}}
 	}
 
 	fetch := func(skip int64) ([]commentDoc, error) {
-		cur, fErr := col.Find(ctx, filter, options.Find().
-			SetSort(sortSpec).
-			SetSkip(skip).
-			SetLimit(int64(q.PageSize)))
-		if fErr != nil {
-			return nil, fErr
-		}
-		defer cur.Close(ctx)
 		var docs []commentDoc
-		if aErr := cur.All(ctx, &docs); aErr != nil {
-			return nil, aErr
+		if fErr := col.Find(ctx, filter, datastore.FindOptions{
+			Sort:  sortSpec,
+			Skip:  skip,
+			Limit: int64(q.PageSize),
+		}, &docs); fErr != nil {
+			return nil, fErr
 		}
 		return docs, nil
 	}
@@ -1030,7 +965,6 @@ func (s *CommentStore) List(ctx context.Context, q api.ListQuery) ([]api.Comment
 		}
 	}
 
-	// Single batched $in + $topN aggregation for preview replies (zero N+1).
 	previewLimit := q.PreviewReplies
 	if previewLimit > maxPreviewReplies {
 		previewLimit = maxPreviewReplies
@@ -1046,59 +980,42 @@ func (s *CommentStore) List(ctx context.Context, q api.ListQuery) ([]api.Comment
 		}
 	}
 
-	s.hydrateComments(ctx, db, out, q.ViewerAccountID)
+	s.hydrateComments(ctx, st, out, q.ViewerAccountID)
 	return out, total, nil
 }
 
 func (s *CommentStore) fetchPreviewReplies(
 	ctx context.Context,
-	col *mongo.Collection,
+	col datastore.Collection,
 	rootIDs []string,
 	viewerAccountID string,
 	blockedAuthors []string,
 	textMatch func(string) bool,
 	previewLimit int,
 ) (map[string][]api.Comment, error) {
-	matchClauses := bson.A{
-		bson.M{"rootCommentId": bson.M{"$in": rootIDs}},
-		publicModerationFilter(viewerAccountID),
-	}
-	if len(blockedAuthors) > 0 {
-		matchClauses = append(matchClauses, bson.M{"accountId": bson.M{"$nin": blockedAuthors}})
-	}
 	fetchN := previewLimit
 	if textMatch != nil {
 		fetchN = previewLimit * 2
 	}
-	pipeline := bson.A{
-		bson.M{"$match": bson.M{"$and": matchClauses}},
-		bson.M{"$group": bson.M{
-			"_id": "$rootCommentId",
-			"replies": bson.M{
-				"$topN": bson.M{
-					"n":      fetchN,
-					"sortBy": bson.D{{Key: "createdAt", Value: int32(1)}, {Key: "commentId", Value: int32(1)}},
-					"output": "$$ROOT",
-				},
-			},
-		}},
-	}
-	cur, err := col.Aggregate(ctx, pipeline)
-	if err != nil {
-		return nil, err
-	}
-	defer cur.Close(ctx)
-	var groups []struct {
-		RootID  string       `bson:"_id"`
-		Replies []commentDoc `bson:"replies"`
-	}
-	if err := cur.All(ctx, &groups); err != nil {
-		return nil, err
-	}
-	out := make(map[string][]api.Comment, len(groups))
-	for _, g := range groups {
-		items := make([]api.Comment, 0, min(len(g.Replies), previewLimit))
-		for _, r := range g.Replies {
+	modFilter := publicModerationFilter(viewerAccountID)
+	out := make(map[string][]api.Comment, len(rootIDs))
+	for _, rootID := range rootIDs {
+		clauses := []datastore.Filter{
+			datastore.Eq("rootCommentId", rootID),
+			modFilter,
+		}
+		if len(blockedAuthors) > 0 {
+			clauses = append(clauses, datastore.Nin("accountId", blockedAuthors))
+		}
+		var replies []commentDoc
+		if err := col.Find(ctx, datastore.And(clauses...), datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Asc("createdAt"), datastore.Asc("commentId")},
+			Limit: int64(fetchN),
+		}, &replies); err != nil {
+			return nil, err
+		}
+		items := make([]api.Comment, 0, min(len(replies), previewLimit))
+		for _, r := range replies {
 			if textMatch != nil && textMatch(r.Text) {
 				continue
 			}
@@ -1108,7 +1025,7 @@ func (s *CommentStore) fetchPreviewReplies(
 			}
 		}
 		if len(items) > 0 {
-			out[g.RootID] = items
+			out[rootID] = items
 		}
 	}
 	return out, nil
@@ -1117,7 +1034,7 @@ func (s *CommentStore) fetchPreviewReplies(
 // hydrateComments batch-hydrates profile cards, reply-to names, official badges,
 // equipped decorations, and viewer votes across comments and nested preview replies
 // in one call per dependency (zero N+1).
-func (s *CommentStore) hydrateComments(ctx context.Context, db *mongo.Database, items []api.Comment, viewerAccountID string) {
+func (s *CommentStore) hydrateComments(ctx context.Context, st datastore.Store, items []api.Comment, viewerAccountID string) {
 	if len(items) == 0 {
 		return
 	}
@@ -1215,21 +1132,23 @@ func (s *CommentStore) hydrateComments(ctx context.Context, db *mongo.Database, 
 	}
 
 	if viewerAccountID != "" && len(commentIDs) > 0 {
-		vcur, vErr := db.Collection("video-comment-votes", options.Collection().SetReadPreference(readpref.SecondaryPreferred())).Find(ctx, bson.M{
-			"commentId": bson.M{"$in": commentIDs},
-			"accountId": viewerAccountID,
-		})
-		if vErr == nil {
-			defer vcur.Close(ctx)
-			votes := make(map[string]string, len(commentIDs))
-			for vcur.Next(ctx) {
-				var row struct {
-					CommentID string `bson:"commentId"`
-					Direction string `bson:"direction"`
-				}
-				if vcur.Decode(&row) == nil {
-					votes[row.CommentID] = row.Direction
-				}
+		var rows []struct {
+			CommentID string `store:"commentId"`
+			Direction string `store:"direction"`
+		}
+		err := st.Collection("video-comment-votes").Find(
+			ctx,
+			datastore.And(
+				datastore.In("commentId", commentIDs),
+				datastore.Eq("accountId", viewerAccountID),
+			),
+			datastore.FindOptions{Projection: []string{"commentId", "direction"}},
+			&rows,
+		)
+		if err == nil {
+			votes := make(map[string]string, len(rows))
+			for _, row := range rows {
+				votes[row.CommentID] = row.Direction
 			}
 			for _, c := range all {
 				c.ViewerVote = votes[c.CommentID]
@@ -1256,14 +1175,14 @@ func (s *CommentStore) detachCommentAssets(ctx context.Context, doc commentDoc) 
 // threads stay anchored; child replies and leaf roots are hard-deleted, decrementing the
 // parent root's replyCount, refreshing authorReplied, and cleaning up empty tombstones.
 func (s *CommentStore) Delete(ctx context.Context, commentID, actorAccountID string, isAdmin bool, now int64) error {
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return err
 	}
-	col := db.Collection("video-comments", options.Collection().SetReadPreference(readpref.Primary()))
+	col := st.Collection("video-comments")
 	var cur commentDoc
-	if err := col.FindOne(ctx, bson.M{"commentId": commentID}).Decode(&cur); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := col.FindOne(ctx, datastore.Eq("commentId", commentID), datastore.FindOneOptions{}, &cur); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.ErrNotFound
 		}
 		return err
@@ -1280,8 +1199,8 @@ func (s *CommentStore) Delete(ctx context.Context, commentID, actorAccountID str
 
 	return s.withTx(ctx, func(tx context.Context) error {
 		var latest commentDoc
-		if err := col.FindOne(tx, bson.M{"commentId": commentID}).Decode(&latest); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := col.FindOne(tx, datastore.Eq("commentId", commentID), datastore.FindOneOptions{}, &latest); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotFound
 			}
 			return err
@@ -1291,7 +1210,7 @@ func (s *CommentStore) Delete(ctx context.Context, commentID, actorAccountID str
 		}
 		snapshot := latest
 		snapshot.UpdatedAt = now
-		if _, err := db.Collection("removed-video-comments").InsertOne(tx, snapshot); err != nil && !mongo.IsDuplicateKeyError(err) {
+		if err := st.Collection("removed-video-comments").InsertOne(tx, snapshot); err != nil && !errors.Is(err, datastore.ErrDuplicateKey) {
 			return err
 		}
 		if err := s.detachCommentAssets(tx, latest); err != nil {
@@ -1300,88 +1219,85 @@ func (s *CommentStore) Delete(ctx context.Context, commentID, actorAccountID str
 
 		// Tombstone root comment if it still anchors child replies (#46).
 		if latest.RootCommentID == "" && latest.ReplyCount > 0 {
-			_, err := col.UpdateOne(tx, bson.M{"commentId": commentID}, bson.M{
-				"$set": bson.M{
-					"tombstoned": true,
-					"text":       "",
-					"pinned":     false,
-					"featured":   false,
-					"updatedAt":  now,
-				},
-				"$unset": bson.M{
-					"images":            "",
-					"stickerId":         "",
-					"timestamps":        "",
-					"mentionAccountIds": "",
-					"mentionUids":       "",
-				},
-			})
+			_, err := col.UpdateOne(
+				tx,
+				datastore.Eq("commentId", commentID),
+				datastore.NewMutation().
+					Set("tombstoned", true).
+					Set("text", "").
+					Set("pinned", false).
+					Set("featured", false).
+					Set("updatedAt", now).
+					Unset("images", "stickerId", "timestamps", "mentionAccountIds", "mentionUids"),
+				false,
+			)
 			return err
 		}
 
 		// Hard delete leaf root or child reply.
-		if _, err := col.DeleteOne(tx, bson.M{"commentId": commentID}); err != nil {
+		if _, err := col.DeleteOne(tx, datastore.Eq("commentId", commentID)); err != nil {
 			return err
 		}
-		if _, err := db.Collection("video-comment-votes").DeleteMany(tx, bson.M{"commentId": commentID}); err != nil {
+		if _, err := st.Collection("video-comment-votes").DeleteMany(tx, datastore.Eq("commentId", commentID)); err != nil {
 			return err
 		}
 
 		// If this was an approved child reply, decrement parent root replyCount,
 		// refresh authorReplied, and purge an empty tombstone root (#46, #48).
 		if latest.RootCommentID != "" && effectiveModerationStatus(latest.ModerationStatus) == api.ModerationApproved {
-			var afterRoot commentDoc
-			decErr := col.FindOneAndUpdate(
-				tx,
-				bson.M{"commentId": latest.RootCommentID},
-				bson.A{
-					bson.M{"$set": bson.M{
-						"replyCount": bson.M{"$max": bson.A{int64(0), bson.M{"$subtract": bson.A{bson.M{"$ifNull": bson.A{"$replyCount", int64(0)}}, int64(1)}}}},
-					}},
-					hotScorePipelineStage(),
-				},
-				options.FindOneAndUpdate().SetReturnDocument(options.After),
-			).Decode(&afterRoot)
-			if errors.Is(decErr, mongo.ErrNoDocuments) {
-				return nil
-			}
-			if decErr != nil {
-				return decErr
-			}
-			if afterRoot.Tombstoned && afterRoot.ReplyCount <= 0 {
-				if _, err := col.DeleteOne(tx, bson.M{"commentId": afterRoot.CommentID}); err != nil {
-					return err
+			var rootDoc commentDoc
+			if err := col.FindOne(tx, datastore.Eq("commentId", latest.RootCommentID), datastore.FindOneOptions{}, &rootDoc); err != nil {
+				if errors.Is(err, datastore.ErrNotFound) {
+					return nil
 				}
-				_, err := db.Collection("video-comment-votes").DeleteMany(tx, bson.M{"commentId": afterRoot.CommentID})
 				return err
 			}
-			rootOwner := afterRoot.TargetOwnerAccountID
+			nextReplies := rootDoc.ReplyCount - 1
+			if nextReplies < 0 {
+				nextReplies = 0
+			}
+			if rootDoc.Tombstoned && nextReplies <= 0 {
+				if _, err := col.DeleteOne(tx, datastore.Eq("commentId", rootDoc.CommentID)); err != nil {
+					return err
+				}
+				_, err := st.Collection("video-comment-votes").DeleteMany(tx, datastore.Eq("commentId", rootDoc.CommentID))
+				return err
+			}
+			authorReplied := rootDoc.AuthorReplied
+			rootOwner := rootDoc.TargetOwnerAccountID
 			if latest.IsTargetAuthor || (rootOwner != "" && latest.AuthorAccountID == rootOwner) {
-				authorFilter := bson.M{
-					"rootCommentId":    afterRoot.CommentID,
-					"moderationStatus": bson.M{"$in": bson.A{api.ModerationApproved, "", nil}},
+				clauses := []datastore.Filter{
+					datastore.Eq("rootCommentId", rootDoc.CommentID),
+					datastore.Or(
+						datastore.Exists("moderationStatus", false),
+						datastore.InAny("moderationStatus", api.ModerationApproved, "", nil),
+					),
 				}
 				if rootOwner != "" {
-					authorFilter["$or"] = bson.A{
-						bson.M{"isTargetAuthor": true},
-						bson.M{"accountId": rootOwner},
-					}
+					clauses = append(clauses, datastore.Or(
+						datastore.Eq("isTargetAuthor", true),
+						datastore.Eq("accountId", rootOwner),
+					))
 				} else {
-					authorFilter["isTargetAuthor"] = true
+					clauses = append(clauses, datastore.Eq("isTargetAuthor", true))
 				}
-				remaining, cErr := col.CountDocuments(tx, authorFilter, options.Count().SetLimit(1))
+				remaining, cErr := col.Count(tx, datastore.And(clauses...))
 				if cErr != nil {
 					return cErr
 				}
-				stillReplied := remaining > 0
-				if stillReplied != afterRoot.AuthorReplied {
-					_, uErr := col.UpdateOne(tx, bson.M{"commentId": afterRoot.CommentID}, bson.A{
-						bson.M{"$set": bson.M{"authorReplied": stillReplied}},
-						hotScorePipelineStage(),
-					})
-					return uErr
-				}
+				authorReplied = remaining > 0
 			}
+			hotScore := richparse.ComputeHotScore(rootDoc.Upvotes, rootDoc.Downvotes, nextReplies, rootDoc.AuthorLiked, authorReplied, rootDoc.CreatedAt)
+			_, uErr := col.UpdateOne(
+				tx,
+				datastore.Eq("commentId", rootDoc.CommentID),
+				datastore.NewMutation().
+					Set("replyCount", nextReplies).
+					Set("authorReplied", authorReplied).
+					Set("hotScore", hotScore),
+				false,
+			)
+			return uErr
 		}
 		return nil
 	})
@@ -1406,50 +1322,60 @@ func commentVoteDelta(prevDir, nextDir string) (deltaUp, deltaDown int64) {
 	return deltaUp, deltaDown
 }
 
-func (s *CommentStore) applyVoteDelta(ctx context.Context, comments *mongo.Collection, commentID string, deltaUp, deltaDown int64, setAuthorLiked *bool) (int64, int64, bool, error) {
-	setFields := bson.M{
-		"upvotes":   bson.M{"$max": bson.A{int64(0), bson.M{"$add": bson.A{bson.M{"$ifNull": bson.A{"$upvotes", int64(0)}}, deltaUp}}}},
-		"downvotes": bson.M{"$max": bson.A{int64(0), bson.M{"$add": bson.A{bson.M{"$ifNull": bson.A{"$downvotes", int64(0)}}, deltaDown}}}},
-	}
-	if setAuthorLiked != nil {
-		setFields["authorLiked"] = *setAuthorLiked
-	}
-	pipeline := bson.A{
-		bson.M{"$set": setFields},
-		hotScorePipelineStage(),
-	}
-	var updated struct {
-		Upvotes     int64 `bson:"upvotes"`
-		Downvotes   int64 `bson:"downvotes"`
-		AuthorLiked bool  `bson:"authorLiked"`
-	}
-	err := comments.FindOneAndUpdate(
-		ctx,
-		bson.M{"commentId": commentID},
-		pipeline,
-		options.FindOneAndUpdate().SetReturnDocument(options.After).SetProjection(bson.M{"upvotes": 1, "downvotes": 1, "authorLiked": 1}),
-	).Decode(&updated)
-	if errors.Is(err, mongo.ErrNoDocuments) {
-		return 0, 0, false, api.ErrNotFound
-	}
-	return updated.Upvotes, updated.Downvotes, updated.AuthorLiked, err
+func (s *CommentStore) applyVoteDelta(ctx context.Context, comments datastore.Collection, commentID string, deltaUp, deltaDown int64, setAuthorLiked *bool) (int64, int64, bool, error) {
+	var up, down int64
+	var authorLiked bool
+	err := s.withTx(ctx, func(tx context.Context) error {
+		var cur commentDoc
+		if err := comments.FindOne(tx, datastore.Eq("commentId", commentID), datastore.FindOneOptions{}, &cur); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
+				return api.ErrNotFound
+			}
+			return err
+		}
+		up = cur.Upvotes + deltaUp
+		if up < 0 {
+			up = 0
+		}
+		down = cur.Downvotes + deltaDown
+		if down < 0 {
+			down = 0
+		}
+		authorLiked = cur.AuthorLiked
+		if setAuthorLiked != nil {
+			authorLiked = *setAuthorLiked
+		}
+		hotScore := richparse.ComputeHotScore(up, down, cur.ReplyCount, authorLiked, cur.AuthorReplied, cur.CreatedAt)
+		mut := datastore.NewMutation().
+			Set("upvotes", up).
+			Set("downvotes", down).
+			Set("hotScore", hotScore)
+		if setAuthorLiked != nil {
+			mut = mut.Set("authorLiked", authorLiked)
+		}
+		_, err := comments.UpdateOne(tx, datastore.Eq("commentId", commentID), mut, false)
+		return err
+	})
+	return up, down, authorLiked, err
 }
 
 func (s *CommentStore) Vote(ctx context.Context, commentID, accountID, direction string, now int64) (api.VoteSummary, error) {
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.VoteSummary{}, err
 	}
-	comments := db.Collection("video-comments", options.Collection().SetReadPreference(readpref.Primary()))
-	votes := db.Collection("video-comment-votes", options.Collection().SetReadPreference(readpref.Primary()))
+	comments := st.Collection("video-comments")
+	votes := st.Collection("video-comment-votes")
 
 	var target commentDoc
-	if err := comments.FindOne(ctx, bson.M{"commentId": commentID}, options.FindOne().SetProjection(bson.M{
-		"commentId": 1, "targetType": 1, "targetId": 1, "targetOwnerAccountId": 1,
-		"videoUuid": 1, "accountId": 1, "uid": 1, "upvotes": 1, "downvotes": 1,
-		"authorLiked": 1, "tombstoned": 1, "moderationStatus": 1,
-	})).Decode(&target); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := comments.FindOne(ctx, datastore.Eq("commentId", commentID), datastore.FindOneOptions{
+		Projection: []string{
+			"commentId", "targetType", "targetId", "targetOwnerAccountId",
+			"videoUuid", "accountId", "uid", "upvotes", "downvotes",
+			"authorLiked", "tombstoned", "moderationStatus",
+		},
+	}, &target); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.VoteSummary{}, api.ErrNotFound
 		}
 		return api.VoteSummary{}, err
@@ -1470,21 +1396,28 @@ func (s *CommentStore) Vote(ctx context.Context, commentID, accountID, direction
 	var prevDir string
 	for attempt := 0; attempt < maxCommentVoteUpsertRetries; attempt++ {
 		var prev struct {
-			Direction string `bson:"direction"`
+			Direction string `store:"direction"`
 		}
 		err = votes.FindOneAndUpdate(
 			ctx,
-			bson.M{"commentId": commentID, "accountId": accountID},
-			bson.M{
-				"$set":         bson.M{"direction": direction, "updatedAt": now},
-				"$setOnInsert": bson.M{"commentId": commentID, "accountId": accountID, "createdAt": now},
+			datastore.And(datastore.Eq("commentId", commentID), datastore.Eq("accountId", accountID)),
+			datastore.NewMutation().
+				Set("direction", direction).
+				Set("updatedAt", now).
+				SetOnInsert("commentId", commentID).
+				SetOnInsert("accountId", accountID).
+				SetOnInsert("createdAt", now),
+			datastore.FindOneAndUpdateOptions{
+				Upsert:      true,
+				ReturnAfter: false,
+				Projection:  []string{"direction"},
 			},
-			options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.Before).SetProjection(bson.M{"direction": 1}),
-		).Decode(&prev)
-		if mongo.IsDuplicateKeyError(err) {
+			&prev,
+		)
+		if errors.Is(err, datastore.ErrDuplicateKey) {
 			continue
 		}
-		if errors.Is(err, mongo.ErrNoDocuments) {
+		if errors.Is(err, datastore.ErrNotFound) {
 			prevDir = ""
 			err = nil
 			break
@@ -1530,30 +1463,31 @@ func (s *CommentStore) Vote(ctx context.Context, commentID, accountID, direction
 }
 
 func (s *CommentStore) RemoveVote(ctx context.Context, commentID, accountID string) error {
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return err
 	}
-	comments := db.Collection("video-comments", options.Collection().SetReadPreference(readpref.Primary()))
-	votes := db.Collection("video-comment-votes", options.Collection().SetReadPreference(readpref.Primary()))
+	comments := st.Collection("video-comments")
+	votes := st.Collection("video-comment-votes")
 	var target commentDoc
-	if err := comments.FindOne(ctx, bson.M{"commentId": commentID}, options.FindOne().SetProjection(bson.M{
-		"commentId": 1, "targetType": 1, "targetId": 1, "targetOwnerAccountId": 1, "videoUuid": 1,
-	})).Decode(&target); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := comments.FindOne(ctx, datastore.Eq("commentId", commentID), datastore.FindOneOptions{
+		Projection: []string{"commentId", "targetType", "targetId", "targetOwnerAccountId", "videoUuid"},
+	}, &target); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.ErrNotFound
 		}
 		return err
 	}
 	var deleted struct {
-		Direction string `bson:"direction"`
+		Direction string `store:"direction"`
 	}
 	err = votes.FindOneAndDelete(
 		ctx,
-		bson.M{"commentId": commentID, "accountId": accountID},
-		options.FindOneAndDelete().SetProjection(bson.M{"direction": 1}),
-	).Decode(&deleted)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.And(datastore.Eq("commentId", commentID), datastore.Eq("accountId", accountID)),
+		datastore.FindOneOptions{Projection: []string{"direction"}},
+		&deleted,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return nil
 	}
 	if err != nil {

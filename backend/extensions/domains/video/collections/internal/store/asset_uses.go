@@ -2,39 +2,40 @@ package store
 
 import (
 	"context"
+	"errors"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 type AssetReader struct {
-	Database docconn.Connection
+	Store datastore.Store
 }
 
 func (r AssetReader) AssetUses(ctx context.Context, limit int, visit media.Visit) error {
+	if r.Store == nil {
+		return errors.New("collections store unavailable")
+	}
 	return media.ReadPages(ctx, limit, visit, func(emit func(media.Use) error) error {
-		cur, err := docconn.Database(r.Database).Collection("video-collections").Find(
+		var rows []struct {
+			CollectionID string `store:"collectionId"`
+			Cover        string `store:"cover"`
+		}
+		if err := r.Store.Collection(CollectionsCollection).Find(
 			ctx,
-			bson.M{"cover": bson.M{"$nin": bson.A{"", nil}}},
-			options.Find().
-				SetSort(bson.D{{Key: "_id", Value: 1}}).
-				SetProjection(bson.M{"_id": 0, "collectionId": 1, "cover": 1}).
-				SetBatchSize(int32(limit)),
-		)
-		if err != nil {
+			datastore.And(
+				datastore.Exists("cover", true),
+				datastore.NinAny("cover", "", nil),
+			),
+			datastore.FindOptions{
+				Sort:       []datastore.SortField{datastore.Asc("_id")},
+				Projection: []string{"collectionId", "cover"},
+			},
+			&rows,
+		); err != nil {
 			return err
 		}
-		defer cur.Close(ctx)
-		for cur.Next(ctx) {
-			var row struct {
-				CollectionID string `bson:"collectionId"`
-				Cover        string `bson:"cover"`
-			}
-			if err := cur.Decode(&row); err != nil {
-				return err
-			}
+		for _, row := range rows {
 			if row.CollectionID == "" || row.Cover == "" {
 				continue
 			}
@@ -46,6 +47,6 @@ func (r AssetReader) AssetUses(ctx context.Context, limit int, visit media.Visit
 				return err
 			}
 		}
-		return cur.Err()
+		return nil
 	})
 }

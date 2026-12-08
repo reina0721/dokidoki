@@ -1,27 +1,27 @@
 package store
 
 type permissionDoc struct {
-	PermissionID string `bson:"apiPathUuid"`
-	Code         string `bson:"apiPath"`
-	Category     string `bson:"apiPathType,omitempty"`
-	Color        string `bson:"apiPathColor,omitempty"`
-	Description  string `bson:"apiPathDescription,omitempty"`
-	Creator      string `bson:"creatorUuid"`
-	Editor       string `bson:"lastEditorUuid"`
-	Created      int64  `bson:"createDateTime"`
-	Edited       int64  `bson:"editDateTime"`
-	Assigned     bool   `bson:"isAssignedOnce,omitempty"`
+	PermissionID string `store:"apiPathUuid"`
+	Code         string `store:"apiPath"`
+	Category     string `store:"apiPathType,omitempty"`
+	Color        string `store:"apiPathColor,omitempty"`
+	Description  string `store:"apiPathDescription,omitempty"`
+	Creator      string `store:"creatorUuid"`
+	Editor       string `store:"lastEditorUuid"`
+	Created      int64  `store:"createDateTime"`
+	Edited       int64  `store:"editDateTime"`
+	Assigned     bool   `store:"isAssignedOnce,omitempty"`
 }
 
 type roleDoc struct {
-	RoleID      string   `bson:"roleUuid"`
-	Name        string   `bson:"roleName"`
-	Category    string   `bson:"roleType,omitempty"`
-	Color       string   `bson:"roleColor,omitempty"`
-	Description string   `bson:"roleDescription,omitempty"`
-	Permissions []string `bson:"apiPathPermissions"`
-	Creator     string   `bson:"creatorUuid"`
-	Editor      string   `bson:"lastEditorUuid"`
-	Created     int64    `bson:"createDateTime"`
-	Edited      int64    `bson:"editDateTime"`
+	RoleID      string   `store:"roleUuid"`
+	Name        string   `store:"roleName"`
+	Category    string   `store:"roleType,omitempty"`
+	Color       string   `store:"roleColor,omitempty"`
+	Description string   `store:"roleDescription,omitempty"`
+	Permissions []string `store:"apiPathPermissions"`
+	Creator     string   `store:"creatorUuid"`
+	Editor      string   `store:"lastEditorUuid"`
+	Created     int64    `store:"createDateTime"`
+	Edited      int64    `store:"editDateTime"`
 }

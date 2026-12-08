@@ -32,6 +32,9 @@ func LoadPasswords(ctx context.Context, s config.Section) (PasswordSettings, err
 		Time:      credentials.DefaultArgonTime,
 		Threads:   credentials.DefaultArgonThreads,
 	}
+	if s == nil {
+		return cfg, ctx.Err()
+	}
 	if raw, _ := s.Lookup("ACCOUNTS_PASSWORD_MEMORY_KIB"); raw != "" {
 		n, err := strconv.ParseUint(raw, 10, 32)
 		if err != nil || n < 1024 || n > 1024*1024 {

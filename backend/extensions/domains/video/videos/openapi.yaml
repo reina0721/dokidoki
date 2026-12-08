@@ -33,7 +33,7 @@ paths:
         - name: tagIds
           in: query
           required: false
-          description: Comma-separated positive integer tag IDs (up to 20 tags).
+          description: Comma-separated positive integer tag IDs (up to 20 tags; expanded across synonyms and child tags when tags.resolve@1 is wired).
           schema:
             type: string
         - name: query
@@ -1311,7 +1311,17 @@ components:
           format: date-time
         visibility:
           type: string
-          enum: [public, followers_only, unlisted, password, private]
+          enum: [public, followers_only, unlisted, password, private, sponsors_only, vip_only, paid]
+        requiredTierId:
+          type: string
+          maxLength: 64
+        isTrialPreview:
+          type: boolean
+        containsCommercialPromotion:
+          type: boolean
+        disclosureLabel:
+          type: string
+          maxLength: 64
         password:
           type: string
           minLength: 4
@@ -1390,7 +1400,17 @@ components:
       properties:
         visibility:
           type: string
-          enum: [public, followers_only, unlisted, password, private]
+          enum: [public, followers_only, unlisted, password, private, sponsors_only, vip_only, paid]
+        requiredTierId:
+          type: [string, "null"]
+          maxLength: 64
+        isTrialPreview:
+          type: [boolean, "null"]
+        containsCommercialPromotion:
+          type: [boolean, "null"]
+        disclosureLabel:
+          type: [string, "null"]
+          maxLength: 64
         password:
           type: [string, "null"]
           minLength: 4
@@ -1671,6 +1691,21 @@ components:
         viewerVote:
           type: string
 
+    VideosCommercialDisclosureData:
+      type: object
+      required: [containsCommercialPromotion, locked]
+      properties:
+        containsCommercialPromotion:
+          type: boolean
+        disclosureLabel:
+          type: string
+        brandDealId:
+          type: string
+        brandName:
+          type: string
+        locked:
+          type: boolean
+
     VideosVideoData:
       type: object
       required: [videoUuid, status, title, duration, tagIds, author, watchedCount]
@@ -1693,7 +1728,13 @@ components:
           format: date-time
         visibility:
           type: string
-          enum: [public, followers_only, unlisted, password, private]
+          enum: [public, followers_only, unlisted, password, private, sponsors_only, vip_only, paid]
+        requiredTierId:
+          type: string
+        isTrialPreview:
+          type: boolean
+        commercialDisclosure:
+          $ref: '#/components/schemas/VideosCommercialDisclosureData'
         hasPassword:
           type: boolean
         ageRating:

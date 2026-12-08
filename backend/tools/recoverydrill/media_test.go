@@ -37,7 +37,7 @@ func require(t testing.TB, err error, operation string) {
 func child(ctx context.Context, bin, dir string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = dir
-	cmd.Env = []string{"TMP=" + dir, "TEMP=" + dir, "TMPDIR=" + dir, "HOME=" + dir, "AWS_EC2_METADATA_DISABLED=true"}
+	cmd.Env = []string{"TMP=" + dir, "TEMP=" + dir, "TMPDIR=" + dir, "HOME=" + dir, "DATA_DIR=" + dir, "AWS_EC2_METADATA_DISABLED=true"}
 	if runtime.GOOS == "windows" {
 		cmd.Env = append(cmd.Env, "SystemRoot="+os.Getenv("SystemRoot"))
 	}

@@ -6,6 +6,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/geoip"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/api"
@@ -22,12 +24,15 @@ import (
 )
 
 const (
-	maxTitleRunes        = 120
-	maxShortBodyRunes    = 2000
-	maxNoteBodyRunes     = 20000
-	maxTopics            = 10
-	maxTopicRunes        = 40
-	maxMediaItems        = 18
+	maxTitleRunes           = 120
+	maxShortBodyRunes       = 2000
+	maxNoteBodyRunes        = 20000
+	maxTopics               = 10
+	maxTopicRunes           = 40
+	maxTagIDs               = 20
+	maxRequiredTierIDLen    = 128
+	maxDisclosureLabelRunes = 120
+	maxMediaItems           = 18
 	maxAnchorsPerMedia   = 20
 	maxAnchorLabelRunes  = 120
 	maxAnchorMetaKeys    = 16
@@ -145,6 +150,37 @@ type ContentPolicy interface {
 	TextFilter(context.Context, string) (func(string) bool, error)
 }
 
+// WorkDisclosure structurally matches promotions.disclosures@1.0.0.
+type WorkDisclosure = struct {
+	ContainsCommercialPromotion bool
+	DisclosureLabel             string
+	BrandDealID                 string
+	BrandName                   string
+	Locked                      bool
+}
+
+// DisclosureReader structurally matches promotions.disclosures@1.0.0.
+type DisclosureReader interface {
+	BatchWorkDisclosures(ctx context.Context, keys []string) (map[string]WorkDisclosure, error)
+}
+
+// ResolvedTagCard structurally matches tags.resolve@1.0.0.
+type ResolvedTagCard = struct {
+	TagID           int64
+	CanonicalTagID  int64
+	DefaultLocale   string
+	DisplayName     string
+	MergedIntoTagID int64
+	Locked          bool
+}
+
+// TagResolver structurally matches tags.resolve@1.0.0.
+type TagResolver interface {
+	CanonicalizeIDs(ctx context.Context, ids []int64) ([]int64, error)
+	ExpandQueryIDs(ctx context.Context, ids []int64, includeChildren bool) ([]int64, error)
+	BatchCardsLocalized(ctx context.Context, ids []int64, locales []string) (map[int64]ResolvedTagCard, error)
+}
+
 // Handlers binds all HTTP routes owned by domains.moments.
 type Handlers struct {
 	Store         api.Store
@@ -160,6 +196,9 @@ type Handlers struct {
 	FeedGroups    visibility.FeedGroups
 	Blocking      visibility.BlockRelations
 	ContentPolicy ContentPolicy
+	Entitlements  entitlement.Evaluator
+	Tags          TagResolver
+	Disclosures   DisclosureReader
 	PeerExtractor geoip.PeerExtractor
 	GeoIP         geoip.Lookup
 	Audit         audit.Recorder
@@ -169,10 +208,11 @@ type Handlers struct {
 
 func (h Handlers) checker() visibility.Checker {
 	return visibility.Checker{
-		Following:  h.Following,
-		Mutual:     h.Mutual,
-		FeedGroups: h.FeedGroups,
-		Blocking:   h.Blocking,
+		Following:    h.Following,
+		Mutual:       h.Mutual,
+		FeedGroups:   h.FeedGroups,
+		Blocking:     h.Blocking,
+		Entitlements: h.Entitlements,
 	}
 }
 
@@ -491,13 +531,53 @@ func validateAttachments(raw []AttachmentInput) ([]api.Attachment, bool) {
 	return out, true
 }
 
+func normalizeTagIDs(ctx context.Context, raw []int64, resolver TagResolver) ([]int64, bool) {
+	if len(raw) > maxTagIDs {
+		return nil, false
+	}
+	if len(raw) == 0 {
+		return []int64{}, true
+	}
+	seen := make(map[int64]struct{}, len(raw))
+	clean := make([]int64, 0, len(raw))
+	for _, id := range raw {
+		if id <= 0 {
+			return nil, false
+		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		clean = append(clean, id)
+	}
+	if resolver != nil && len(clean) > 0 {
+		if canon, err := resolver.CanonicalizeIDs(ctx, clean); err == nil {
+			dedup := make([]int64, 0, len(canon))
+			seenCanon := make(map[int64]struct{}, len(canon))
+			for _, id := range canon {
+				if id <= 0 {
+					continue
+				}
+				if _, dup := seenCanon[id]; dup {
+					continue
+				}
+				seenCanon[id] = struct{}{}
+				dedup = append(dedup, id)
+			}
+			return dedup, true
+		}
+	}
+	return clean, true
+}
+
 func validateVisibility(vis string, groupIDs []string) (string, []string, bool) {
 	v := strings.ToLower(strings.TrimSpace(vis))
 	if v == "" {
 		v = api.VisibilityPublic
 	}
 	switch v {
-	case api.VisibilityPublic, api.VisibilityFollowersOnly, api.VisibilityMutualOnly, api.VisibilityPrivate:
+	case api.VisibilityPublic, api.VisibilityFollowersOnly, api.VisibilityMutualOnly, api.VisibilityPrivate,
+		api.VisibilitySponsorsOnly, api.VisibilityVIPOnly, api.VisibilityPaid:
 		return v, nil, true
 	case api.VisibilityGroupsOnly:
 		if len(groupIDs) == 0 || len(groupIDs) > maxAllowedGroups {
@@ -656,16 +736,21 @@ func (h Handlers) repostMoment(w http.ResponseWriter, r *http.Request, p access.
 		}
 	}
 	h.executeCreate(w, r, p, CreateMomentRequest{
-		Kind:            api.KindShort,
-		Body:            in.Body,
-		Topics:          in.Topics,
-		Media:           in.Media,
-		Attachments:     in.Attachments,
-		Repost:          &RepostInput{Mode: mode, ParentMomentID: targetID},
-		Visibility:      in.Visibility,
-		AllowedGroupIDs: in.AllowedGroupIDs,
-		AgeRating:       in.AgeRating,
-		CommentPolicy:   in.CommentPolicy,
+		Kind:                        api.KindShort,
+		Body:                        in.Body,
+		Topics:                      in.Topics,
+		TagIDs:                      in.TagIDs,
+		Media:                       in.Media,
+		Attachments:                 in.Attachments,
+		Repost:                      &RepostInput{Mode: mode, ParentMomentID: targetID},
+		Visibility:                  in.Visibility,
+		AllowedGroupIDs:             in.AllowedGroupIDs,
+		RequiredTierID:              in.RequiredTierID,
+		IsTrialPreview:              in.IsTrialPreview,
+		ContainsCommercialPromotion: in.ContainsCommercialPromotion,
+		DisclosureLabel:             in.DisclosureLabel,
+		AgeRating:                   in.AgeRating,
+		CommentPolicy:               in.CommentPolicy,
 	})
 }
 
@@ -698,6 +783,17 @@ func (h Handlers) executeCreate(w http.ResponseWriter, r *http.Request, p access
 
 	topics, ok := normalizeTopics(in.Topics)
 	if !ok {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "moments.invalid_input")
+		return
+	}
+	tagIDs, ok := normalizeTagIDs(r.Context(), in.TagIDs, h.Tags)
+	if !ok {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "moments.invalid_input")
+		return
+	}
+	requiredTierID := strings.TrimSpace(in.RequiredTierID)
+	disclosureLabel := strings.TrimSpace(in.DisclosureLabel)
+	if len(requiredTierID) > maxRequiredTierIDLen || utf8.RuneCountInString(disclosureLabel) > maxDisclosureLabelRunes {
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "moments.invalid_input")
 		return
 	}
@@ -769,22 +865,27 @@ func (h Handlers) executeCreate(w http.ResponseWriter, r *http.Request, p access
 		return
 	}
 	saved, err := h.Store.Create(r.Context(), api.CreateInput{
-		AuthorAccountID: p.AccountID,
-		AuthorUID:       p.UID,
-		Kind:            kind,
-		Title:           title,
-		Body:            body,
-		Topics:          topics,
-		Media:           media,
-		Attachments:     attachments,
-		Repost:          repost,
-		Visibility:      vis,
-		AllowedGroupIDs: allowedGroups,
-		Status:          status,
-		AgeRating:       ageRating,
-		CommentPolicy:   commentPolicy,
-		IPRegion:        h.resolveIPRegion(r),
-		Now:             clock.Now(h.Clock).UnixMilli(),
+		AuthorAccountID:             p.AccountID,
+		AuthorUID:                   p.UID,
+		Kind:                        kind,
+		Title:                       title,
+		Body:                        body,
+		Topics:                      topics,
+		TagIDs:                      tagIDs,
+		Media:                       media,
+		Attachments:                 attachments,
+		Repost:                      repost,
+		Visibility:                  vis,
+		AllowedGroupIDs:             allowedGroups,
+		RequiredTierID:              requiredTierID,
+		IsTrialPreview:              in.IsTrialPreview,
+		ContainsCommercialPromotion: in.ContainsCommercialPromotion,
+		DisclosureLabel:             disclosureLabel,
+		Status:                      status,
+		AgeRating:                   ageRating,
+		CommentPolicy:               commentPolicy,
+		IPRegion:                    h.resolveIPRegion(r),
+		Now:                         clock.Now(h.Clock).UnixMilli(),
 	})
 	switch {
 	case err == nil:
@@ -844,6 +945,8 @@ func (h Handlers) getMoment(w http.ResponseWriter, r *http.Request, viewer *acce
 			h.writeErr(w, r, http.StatusForbidden, "moments.user_blocked")
 		case "private", "followers_only", "mutual_only", "groups_only":
 			h.writeErr(w, r, http.StatusForbidden, "moments.visibility_restricted")
+		case "sponsors_only", "vip_only", "paid":
+			h.writeErr(w, r, http.StatusForbidden, "moments.entitlement_required")
 		default:
 			h.writeErr(w, r, http.StatusNotFound, "moments.not_found")
 		}
@@ -871,13 +974,13 @@ func (h Handlers) getMoment(w http.ResponseWriter, r *http.Request, viewer *acce
 	h.Responder.OK(w, r, items[0])
 }
 
-func (h Handlers) resolveContentBlockPolicy(ctx context.Context, viewerID string) ([]string, func(string) bool) {
+func (h Handlers) resolveContentBlockPolicy(ctx context.Context, viewerID string) ([]string, []int64, map[int64]struct{}, func(string) bool) {
 	if h.ContentPolicy == nil || viewerID == "" {
-		return nil, nil
+		return nil, nil, nil, nil
 	}
 	rules, err := h.ContentPolicy.ForAccount(ctx, viewerID)
 	if err != nil {
-		return nil, nil
+		return nil, nil, nil, nil
 	}
 	var excluded []string
 	for _, a := range rules.Authors {
@@ -885,8 +988,47 @@ func (h Handlers) resolveContentBlockPolicy(ctx context.Context, viewerID string
 			excluded = append(excluded, *a)
 		}
 	}
+	var excludedTags []int64
+	var blockedTagSet map[int64]struct{}
+	if len(rules.Tags) > 0 {
+		rawTags := make([]int64, 0, len(rules.Tags))
+		seen := make(map[int64]struct{}, len(rules.Tags))
+		for _, t := range rules.Tags {
+			if !math.IsNaN(t) && !math.IsInf(t, 0) && t > 0 && t == math.Trunc(t) {
+				tid := int64(t)
+				if _, dup := seen[tid]; !dup {
+					seen[tid] = struct{}{}
+					rawTags = append(rawTags, tid)
+				}
+			}
+		}
+		if len(rawTags) > 0 {
+			if h.Tags != nil {
+				if expanded, expErr := h.Tags.ExpandQueryIDs(ctx, rawTags, false); expErr == nil && len(expanded) > 0 {
+					rawTags = expanded
+				}
+			}
+			excludedTags = rawTags
+			blockedTagSet = make(map[int64]struct{}, len(rawTags))
+			for _, tid := range rawTags {
+				blockedTagSet[tid] = struct{}{}
+			}
+		}
+	}
 	textMatch, _ := h.ContentPolicy.TextFilter(ctx, viewerID)
-	return excluded, textMatch
+	return excluded, excludedTags, blockedTagSet, textMatch
+}
+
+func hasBlockedTag(tagIDs []int64, blocked map[int64]struct{}) bool {
+	if len(blocked) == 0 || len(tagIDs) == 0 {
+		return false
+	}
+	for _, id := range tagIDs {
+		if _, hit := blocked[id]; hit {
+			return true
+		}
+	}
+	return false
 }
 
 func (h Handlers) listMoments(w http.ResponseWriter, r *http.Request, viewer *access.Principal) {
@@ -947,7 +1089,7 @@ func (h Handlers) listMoments(w http.ResponseWriter, r *http.Request, viewer *ac
 		return
 	}
 
-	excludedAuthors, textMatch := h.resolveContentBlockPolicy(r.Context(), viewerID)
+	excludedAuthors, excludedTagIDs, blockedTagSet, textMatch := h.resolveContentBlockPolicy(r.Context(), viewerID)
 	chk := h.checker()
 
 	filterBatch := func(raw []api.Moment) ([]api.Moment, bool, api.Moment) {
@@ -957,6 +1099,9 @@ func (h Handlers) listMoments(w http.ResponseWriter, r *http.Request, viewer *ac
 		for _, m := range raw {
 			last = m
 			hasLast = true
+			if hasBlockedTag(m.TagIDs, blockedTagSet) {
+				continue
+			}
 			if textMatch != nil && (textMatch(m.Title) || textMatch(m.Body)) {
 				continue
 			}
@@ -976,6 +1121,7 @@ func (h Handlers) listMoments(w http.ResponseWriter, r *http.Request, viewer *ac
 		Kind:            kind,
 		YouthOnly:       youthOnly,
 		ExcludedAuthors: excludedAuthors,
+		ExcludedTagIDs:  excludedTagIDs,
 		BeforeTime:      cur.T,
 		BeforeID:        cur.ID,
 		HasCursor:       hasCursor,
@@ -993,6 +1139,7 @@ func (h Handlers) listMoments(w http.ResponseWriter, r *http.Request, viewer *ac
 			Kind:            kind,
 			YouthOnly:       youthOnly,
 			ExcludedAuthors: excludedAuthors,
+			ExcludedTagIDs:  excludedTagIDs,
 			BeforeTime:      lastScanned.CreatedAt,
 			BeforeID:        lastScanned.MomentID,
 			HasCursor:       true,
@@ -1003,6 +1150,9 @@ func (h Handlers) listMoments(w http.ResponseWriter, r *http.Request, viewer *ac
 			for _, m := range extra {
 				lastScanned = m
 				hasLast = true
+				if hasBlockedTag(m.TagIDs, blockedTagSet) {
+					continue
+				}
 				if textMatch != nil && (textMatch(m.Title) || textMatch(m.Body)) {
 					continue
 				}
@@ -1134,6 +1284,19 @@ func (h Handlers) updateMoment(w http.ResponseWriter, r *http.Request, p access.
 			upd.Topics = &topics
 		}
 	}
+	if in.TagIDs.Set {
+		if in.TagIDs.Null {
+			empty := []int64{}
+			upd.TagIDs = &empty
+		} else {
+			tagIDs, ok := normalizeTagIDs(r.Context(), in.TagIDs.Value, h.Tags)
+			if !ok {
+				h.writeErr(w, r, http.StatusUnprocessableEntity, "moments.invalid_input")
+				return
+			}
+			upd.TagIDs = &tagIDs
+		}
+	}
 	if in.Media.Set {
 		if in.Media.Null {
 			empty := []api.MediaItem{}
@@ -1193,6 +1356,48 @@ func (h Handlers) updateMoment(w http.ResponseWriter, r *http.Request, p access.
 		}
 		upd.Visibility = &vis
 		upd.AllowedGroupIDs = &groups
+	}
+	if in.RequiredTierID.Set {
+		if in.RequiredTierID.Null {
+			empty := ""
+			upd.RequiredTierID = &empty
+		} else {
+			tierID := strings.TrimSpace(in.RequiredTierID.Value)
+			if len(tierID) > maxRequiredTierIDLen {
+				h.writeErr(w, r, http.StatusUnprocessableEntity, "moments.invalid_input")
+				return
+			}
+			upd.RequiredTierID = &tierID
+		}
+	}
+	if in.IsTrialPreview.Set {
+		if in.IsTrialPreview.Null {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "moments.invalid_input")
+			return
+		}
+		v := in.IsTrialPreview.Value
+		upd.IsTrialPreview = &v
+	}
+	if in.ContainsCommercialPromotion.Set {
+		if in.ContainsCommercialPromotion.Null {
+			h.writeErr(w, r, http.StatusUnprocessableEntity, "moments.invalid_input")
+			return
+		}
+		v := in.ContainsCommercialPromotion.Value
+		upd.ContainsCommercialPromotion = &v
+	}
+	if in.DisclosureLabel.Set {
+		if in.DisclosureLabel.Null {
+			empty := ""
+			upd.DisclosureLabel = &empty
+		} else {
+			label := strings.TrimSpace(in.DisclosureLabel.Value)
+			if utf8.RuneCountInString(label) > maxDisclosureLabelRunes {
+				h.writeErr(w, r, http.StatusUnprocessableEntity, "moments.invalid_input")
+				return
+			}
+			upd.DisclosureLabel = &label
+		}
 	}
 	if in.AgeRating.Set {
 		if in.AgeRating.Null {
@@ -1614,6 +1819,17 @@ func (h Handlers) hydrateMoments(ctx context.Context, viewerAccountID string, it
 		}
 	}
 
+	var disclosures map[string]WorkDisclosure
+	if h.Disclosures != nil && len(momentIDs) > 0 {
+		discKeys := make([]string, 0, len(momentIDs))
+		for _, id := range momentIDs {
+			discKeys = append(discKeys, "moment:"+id)
+		}
+		if fetched, err := h.Disclosures.BatchWorkDisclosures(ctx, discKeys); err == nil {
+			disclosures = fetched
+		}
+	}
+
 	chk := h.checker()
 	privacyCache := make(map[string]InteractionPrivacy)
 	getPrivacy := func(accountID string) (InteractionPrivacy, bool) {
@@ -1633,6 +1849,10 @@ func (h Handlers) hydrateMoments(ctx context.Context, viewerAccountID string, it
 
 	out := make([]MomentData, 0, len(items))
 	for _, m := range items {
+		tagIDs := slices.Clone(m.TagIDs)
+		if tagIDs == nil {
+			tagIDs = []int64{}
+		}
 		dto := MomentData{
 			MomentID:          m.MomentID,
 			AuthorUID:         m.AuthorUID,
@@ -1640,9 +1860,12 @@ func (h Handlers) hydrateMoments(ctx context.Context, viewerAccountID string, it
 			Title:             m.Title,
 			Body:              m.Body,
 			Topics:            m.Topics,
+			TagIDs:            tagIDs,
 			Media:             make([]MediaItemDTO, 0, len(m.Media)),
 			Attachments:       make([]AttachmentDTO, 0, len(m.Attachments)),
 			Visibility:        m.Visibility,
+			RequiredTierID:    m.RequiredTierID,
+			IsTrialPreview:    m.IsTrialPreview,
 			Status:            m.Status,
 			RejectReason:      m.RejectReason,
 			AgeRating:         m.AgeRating,
@@ -1654,6 +1877,11 @@ func (h Handlers) hydrateMoments(ctx context.Context, viewerAccountID string, it
 			ViewerLiked:       viewerLikes[m.MomentID],
 			CreatedAt:         formatMillis(m.CreatedAt),
 			UpdatedAt:         formatMillis(m.UpdatedAt),
+		}
+		if cd := resolveCommercialDisclosure(m.ContainsCommercialPromotion, m.DisclosureLabel, disclosures["moment:"+m.MomentID]); cd != nil {
+			dto.ContainsCommercialPromotion = cd.ContainsCommercialPromotion
+			dto.DisclosureLabel = cd.DisclosureLabel
+			dto.CommercialDisclosure = cd
 		}
 		if dto.Topics == nil {
 			dto.Topics = []string{}
@@ -1877,4 +2105,29 @@ func (h Handlers) hydrateMoments(ctx context.Context, viewerAccountID string, it
 		out = append(out, dto)
 	}
 	return out
+}
+
+func resolveCommercialDisclosure(selfFlag bool, selfLabel string, ext WorkDisclosure) *CommercialDisclosureDTO {
+	trimmedSelf := strings.TrimSpace(selfLabel)
+	if ext.Locked || ext.ContainsCommercialPromotion {
+		label := strings.TrimSpace(ext.DisclosureLabel)
+		if label == "" {
+			label = trimmedSelf
+		}
+		return &CommercialDisclosureDTO{
+			ContainsCommercialPromotion: true,
+			DisclosureLabel:             label,
+			BrandDealID:                 strings.TrimSpace(ext.BrandDealID),
+			BrandName:                   strings.TrimSpace(ext.BrandName),
+			Locked:                      ext.Locked,
+		}
+	}
+	if selfFlag || trimmedSelf != "" {
+		return &CommercialDisclosureDTO{
+			ContainsCommercialPromotion: selfFlag,
+			DisclosureLabel:             trimmedSelf,
+			Locked:                      false,
+		}
+	}
+	return nil
 }

@@ -11,17 +11,16 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/contentfilter"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/topics/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/topics/internal/config"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/topics/internal/contributions"
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/community/topics/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/topics/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type Guard = httpapi.Guard
@@ -33,20 +32,19 @@ type ContentPolicy = httpapi.ContentPolicy
 type AssetReferences = store.AssetReferences
 
 type SetupInputs struct {
-	Setups docconn.Preparations
+	Schemas datastore.SchemaSink
 }
 
 func RegisterSetup(in SetupInputs) error {
-	return in.Setups.AddSetup(store.Preparation())
+	return in.Schemas.AddSchema(store.Schema())
 }
 
 type StoreInputs struct {
-	Database     docconn.Connection
-	Transactions transaction.Transactor
-	Clock        clock.Source
-	Random       io.Reader
-	RuntimeCfg   runtimecfg.Reader
-	References   AssetReferences
+	Store      datastore.Store
+	Clock      clock.Source
+	Random     io.Reader
+	RuntimeCfg runtimecfg.Reader
+	References AssetReferences
 }
 
 type StoreOutputs struct {
@@ -56,8 +54,7 @@ type StoreOutputs struct {
 
 func BindStore(in StoreInputs) (out StoreOutputs, err error) {
 	st := &store.TopicStore{
-		DB:         in.Database,
-		Tx:         in.Transactions,
+		Store:      in.Store,
 		Clock:      in.Clock,
 		Random:     in.Random,
 		RuntimeCfg: in.RuntimeCfg,
@@ -133,13 +130,13 @@ func RegisterSearchSource(in SearchSourceInputs) error {
 }
 
 type AssetInputs struct {
-	Database docconn.Connection
-	Out      media.SourceSink
+	Store datastore.Store
+	Out   media.SourceSink
 }
 
 func RegisterAssets(in AssetInputs) error {
 	return in.Out.AddSource(media.Source{
 		ID:     "topics",
-		Reader: store.AssetReader{Database: in.Database},
+		Reader: store.AssetReader{Store: in.Store},
 	})
 }

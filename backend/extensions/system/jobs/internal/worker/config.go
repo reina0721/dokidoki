@@ -50,6 +50,9 @@ func LoadGeneralSettings(ctx context.Context, section config.Section) (GeneralSe
 		Concurrency:  DefaultGeneralConcurrency,
 		PollInterval: DefaultPollInterval,
 	}
+	if section == nil {
+		return result, ctx.Err()
+	}
 
 	rawEnabled, _ := section.Lookup("JOBS_GENERAL_WORKER_ENABLED")
 	switch strings.ToLower(strings.TrimSpace(rawEnabled)) {
@@ -91,6 +94,9 @@ func LoadMediaSettings(ctx context.Context, section config.Section) (MediaSettin
 		Concurrency:  DefaultMediaConcurrency,
 		PollInterval: DefaultPollInterval,
 	}
+	if section == nil {
+		return result, ctx.Err()
+	}
 
 	rawConcurrency, _ := section.Lookup("JOBS_MEDIA_CONCURRENCY")
 	if trimmed := strings.TrimSpace(rawConcurrency); trimmed != "" {
@@ -122,6 +128,9 @@ func LoadHeavySettings(ctx context.Context, section config.Section) (HeavySettin
 		Enabled:      true,
 		Concurrency:  DefaultHeavyConcurrency,
 		PollInterval: DefaultPollInterval,
+	}
+	if section == nil {
+		return result, ctx.Err()
 	}
 
 	rawEnabled, _ := section.Lookup("JOBS_HEAVY_ENABLED")

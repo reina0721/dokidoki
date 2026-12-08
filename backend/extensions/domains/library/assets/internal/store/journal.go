@@ -5,56 +5,69 @@ import (
 	"errors"
 	"net/url"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/writeconcern"
 )
 
-type Store struct{ conn docconn.Connection }
+type Store struct{ store datastore.Store }
 
-func New(conn docconn.Connection) Store { return Store{conn: conn} }
-func (s Store) database() (*mongo.Database, error) {
-	db := docconn.Database(s.conn)
-	if db == nil {
+func New(store datastore.Store) Store { return Store{store: store} }
+
+func (s Store) ds() (datastore.Store, error) {
+	if s.store == nil {
 		return nil, errors.New("asset database unavailable")
 	}
-	return db, nil
+	return s.store, nil
 }
 
-const reservations = "media-asset-reservations"
-const references = "media-asset-references"
+const (
+	reservations = "media-asset-reservations"
+	references   = "media-asset-references"
+)
+
+type refKey struct {
+	Entity string `store:"entity"`
+	Slot   string `store:"slot"`
+}
 
 // A grant is usable immediately. Refuse to expose one from an unfinished business transaction.
-func (s Store) journal(ctx context.Context) (*mongo.Collection, error) {
-	tx := mongo.SessionFromContext(ctx)
-	if tx != nil && tx.TransactionRunning() {
+func (s Store) journal(ctx context.Context) (datastore.Collection, error) {
+	if transaction.OwnerFrom(ctx) != "" {
 		return nil, errors.New("media signing requires its own committed reservation")
 	}
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, err
 	}
-	return db.Collection(reservations, options.Collection().SetWriteConcern(writeconcern.Majority())), nil
+	return ds.Collection(reservations), nil
 }
 
-// writer returns an isolated context and database handle owned exclusively by
+// writer returns an isolated context and datastore handle owned exclusively by
 // domains.assets so cross-domain callers never share transactions across stores.
-func (s Store) writer(ctx context.Context) (context.Context, *mongo.Database, error) {
-	db, err := s.database()
+func (s Store) writer(ctx context.Context) (context.Context, datastore.Store, error) {
+	ds, err := s.ds()
 	if err != nil {
 		return nil, nil, err
 	}
-	return docconn.Independent(ctx), db, nil
+	return ds.DetachTx(ctx), ds, nil
 }
+
 func (s Store) Reserve(ctx context.Context, r api.Reservation) error {
 	if !r.Valid() {
 		return errors.New("invalid media reservation")
 	}
-	doc := bson.M{"_id": media.Fingerprint(r.ID), "name": r.Name, "owner": r.Owner, "purpose": r.Purpose, "generation": int64(1), "status": "reserved", "createdAt": r.Created.UTC(), "correlation": "planned"}
+	doc := datastore.Document{
+		"_id":         media.Fingerprint(r.ID),
+		"name":        r.Name,
+		"owner":       r.Owner,
+		"purpose":     r.Purpose,
+		"generation":  int64(1),
+		"status":      "reserved",
+		"createdAt":   r.Created.UTC(),
+		"correlation": "planned",
+	}
 	if r.Name == "" {
 		doc["correlation"] = "unknown"
 	}
@@ -68,15 +81,15 @@ func (s Store) Reserve(ctx context.Context, r api.Reservation) error {
 	if err != nil {
 		return err
 	}
-	_, err = col.InsertOne(ctx, doc)
-	return err
+	return col.InsertOne(ctx, doc)
 }
+
 func (s Store) Finish(ctx context.Context, id string, issued bool) error {
 	state := "issuing-unknown"
 	if issued {
 		state = "issued"
 	}
-	statuses := bson.A{"reserved", state}
+	statuses := []string{"reserved", state}
 	if issued {
 		statuses = append(statuses, "issuing-unknown")
 	}
@@ -84,15 +97,24 @@ func (s Store) Finish(ctx context.Context, id string, issued bool) error {
 	if err != nil {
 		return err
 	}
-	result, err := col.UpdateOne(ctx, bson.M{"_id": media.Fingerprint(id), "status": bson.M{"$in": statuses}, "generation": int64(1)}, bson.M{"$set": bson.M{"status": state}})
-	if err == nil && result.MatchedCount != 1 {
+	result, err := col.UpdateOne(
+		ctx,
+		datastore.And(
+			datastore.Eq("_id", media.Fingerprint(id)),
+			datastore.In("status", statuses),
+			datastore.Eq("generation", int64(1)),
+		),
+		datastore.NewMutation().Set("status", state),
+		false,
+	)
+	if err == nil && result.Matched != 1 {
 		return errors.New("media reservation no longer current")
 	}
 	return err
 }
 
 func (s Store) Attach(ctx context.Context, owner, purpose, entity, slot, name string) error {
-	opCtx, db, err := s.writer(ctx)
+	opCtx, ds, err := s.writer(ctx)
 	if err != nil {
 		return err
 	}
@@ -100,21 +122,33 @@ func (s Store) Attach(ctx context.Context, owner, purpose, entity, slot, name st
 		return errors.New("invalid media reference")
 	}
 	// Hash keys to avoid storing submitted URLs, query credentials or unbounded client strings.
-	key := bson.D{{Key: "entity", Value: entity}, {Key: "slot", Value: slot}}
+	key := refKey{Entity: entity, Slot: slot}
 	keyID := media.Fingerprint(name)
-	col := db.Collection(references, options.Collection().SetWriteConcern(writeconcern.Majority()))
+	col := ds.Collection(references)
 	if name == "" {
-		_, err := col.UpdateOne(opCtx, bson.M{"_id": key}, bson.M{"$set": bson.M{"owner": owner, "purpose": purpose, "source": "default"}, "$unset": bson.M{"asset": "", "generation": ""}}, options.UpdateOne().SetUpsert(true))
+		_, err := col.UpdateOne(
+			opCtx,
+			datastore.Eq("_id", key),
+			datastore.NewMutation().
+				Set("owner", owner).
+				Set("purpose", purpose).
+				Set("source", "default").
+				Unset("asset").
+				Unset("generation"),
+			true,
+		)
 		return err
 	}
 	var record struct {
-		Owner, Purpose, Status string
-		Generation             int64
+		Owner      string `store:"owner"`
+		Purpose    string `store:"purpose"`
+		Status     string `store:"status"`
+		Generation int64  `store:"generation"`
 	}
-	err = db.Collection(reservations).FindOne(opCtx, bson.M{"_id": keyID}).Decode(&record)
+	err = ds.Collection(reservations).FindOne(opCtx, datastore.Eq("_id", keyID), datastore.FindOneOptions{}, &record)
 	source := "pending"
 	switch {
-	case errors.Is(err, mongo.ErrNoDocuments):
+	case errors.Is(err, datastore.ErrNotFound):
 		source = "historical"
 		if u, e := url.Parse(name); e == nil && (u.Scheme == "http" || u.Scheme == "https") {
 			source = "external"
@@ -124,30 +158,51 @@ func (s Store) Attach(ctx context.Context, owner, purpose, entity, slot, name st
 	case record.Owner != owner || record.Purpose != purpose:
 		return api.ErrOwnershipMismatch
 	}
-	_, err = col.UpdateOne(opCtx, bson.M{"_id": key}, bson.M{"$set": bson.M{"owner": owner, "purpose": purpose, "asset": keyID, "source": source, "generation": record.Generation}}, options.UpdateOne().SetUpsert(true))
+	_, err = col.UpdateOne(
+		opCtx,
+		datastore.Eq("_id", key),
+		datastore.NewMutation().
+			Set("owner", owner).
+			Set("purpose", purpose).
+			Set("asset", keyID).
+			Set("source", source).
+			Set("generation", record.Generation),
+		true,
+	)
 	return err
 }
 
 func (s Store) Mark(ctx context.Context, entity, stage string) error {
-	opCtx, db, err := s.writer(ctx)
+	opCtx, ds, err := s.writer(ctx)
 	if err != nil {
 		return err
 	}
 	if entity == "" || stage != "approved" && stage != "archived" {
 		return errors.New("invalid media review")
 	}
-	_, err = db.Collection(references, options.Collection().SetWriteConcern(writeconcern.Majority())).UpdateMany(opCtx, bson.M{"_id.entity": entity}, bson.M{"$set": bson.M{"entityStage": stage}})
+	_, err = ds.Collection(references).UpdateMany(
+		opCtx,
+		datastore.Eq("_id.entity", entity),
+		datastore.NewMutation().Set("entityStage", stage),
+	)
 	return err
 }
 
 func (s Store) Detach(ctx context.Context, owner, purpose, entity, slot string) error {
-	opCtx, db, err := s.writer(ctx)
+	opCtx, ds, err := s.writer(ctx)
 	if err != nil {
 		return err
 	}
 	if owner == "" || purpose == "" || entity == "" || slot == "" {
 		return errors.New("invalid media reference")
 	}
-	_, err = db.Collection(references, options.Collection().SetWriteConcern(writeconcern.Majority())).DeleteOne(opCtx, bson.M{"_id": bson.D{{Key: "entity", Value: entity}, {Key: "slot", Value: slot}}, "owner": owner, "purpose": purpose})
+	_, err = ds.Collection(references).DeleteOne(
+		opCtx,
+		datastore.And(
+			datastore.Eq("_id", refKey{Entity: entity, Slot: slot}),
+			datastore.Eq("owner", owner),
+			datastore.Eq("purpose", purpose),
+		),
+	)
 	return err
 }

@@ -13,18 +13,21 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/expression"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/growth"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/growth/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"go.yaml.in/yaml/v3"
 )
 
-type captureSetups struct{ items []docconn.Preparation }
+type captureSetups struct{ items []datastore.SchemaSpec }
 
-func (c *captureSetups) AddSetup(p docconn.Preparation) error { c.items = append(c.items, p); return nil }
+func (c *captureSetups) AddSchema(s datastore.SchemaSpec) error {
+	c.items = append(c.items, s)
+	return nil
+}
 
 type captureSchemas struct{ items []runtimecfg.SchemaSpec }
 
@@ -171,13 +174,85 @@ type siblingFanMedals interface {
 	}, error)
 }
 
+type siblingCoinEscrow interface {
+	Hold(ctx context.Context, in struct {
+		EscrowID       string
+		PayerAccountID string
+		Amount         int64
+		Reason         string
+		RefKind        string
+		RefID          string
+		IdempotencyKey string
+		Now            int64
+	}) (struct {
+		EscrowID       string
+		PayerAccountID string
+		Amount         int64
+		Reason         string
+		RefKind        string
+		RefID          string
+		Status         string
+		CreatedAt      int64
+		SettledAt      int64
+		Idempotent     bool
+	}, error)
+	Settle(ctx context.Context, in struct {
+		EscrowID string
+		Payouts  []struct {
+			RecipientAccountID string
+			Amount             int64
+		}
+		IdempotencyKey string
+		Now            int64
+	}) (struct {
+		EscrowID       string
+		PayerAccountID string
+		Amount         int64
+		Reason         string
+		RefKind        string
+		RefID          string
+		Status         string
+		CreatedAt      int64
+		SettledAt      int64
+		Idempotent     bool
+	}, error)
+	Refund(ctx context.Context, in struct {
+		EscrowID       string
+		IdempotencyKey string
+		Now            int64
+	}) (struct {
+		EscrowID       string
+		PayerAccountID string
+		Amount         int64
+		Reason         string
+		RefKind        string
+		RefID          string
+		Status         string
+		CreatedAt      int64
+		SettledAt      int64
+		Idempotent     bool
+	}, error)
+	GetEscrow(ctx context.Context, escrowID string) (struct {
+		EscrowID       string
+		PayerAccountID string
+		Amount         int64
+		Reason         string
+		RefKind        string
+		RefID          string
+		Status         string
+		CreatedAt      int64
+		SettledAt      int64
+		Idempotent     bool
+	}, bool, error)
+}
+
 func TestAllUnitRegistrationsPortsAndLevelGuard(t *testing.T) {
 	setups := &captureSetups{}
-	if err := growth.RegisterSetup(growth.SetupInputs{Setups: setups}); err != nil {
+	if err := growth.RegisterSetup(growth.SetupInputs{Schemas: setups}); err != nil {
 		t.Fatalf("RegisterSetup failed: %v", err)
 	}
-	if len(setups.items) != 1 || setups.items[0].ID != "growth" || setups.items[0].Ensure == nil {
-		t.Fatalf("unexpected setup preparation: %+v", setups.items)
+	if len(setups.items) != 1 || setups.items[0].ID != "growth" || len(setups.items[0].Collections) != 14 {
+		t.Fatalf("unexpected setup schema: %+v", setups.items)
 	}
 
 	schemas := &captureSchemas{}
@@ -189,14 +264,19 @@ func TestAllUnitRegistrationsPortsAndLevelGuard(t *testing.T) {
 	}
 
 	out, err := growth.BindStore(growth.StoreInputs{})
-	if err != nil || out.Store == nil || out.Exp == nil || out.Coins == nil || out.FanMedals == nil {
+	if err != nil || out.Store == nil || out.Exp == nil || out.Coins == nil || out.FanMedals == nil || out.Escrow == nil {
 		t.Fatalf("BindStore failed: out=%+v err=%v", out, err)
 	}
 
-	// Verify compile-time structural compatibility of all 3 narrow exported ports.
+	// Verify compile-time structural compatibility of all 4 narrow exported ports.
 	var _ siblingExpAwarder = out.Exp
 	var _ siblingCoinLedger = out.Coins
 	var _ siblingFanMedals = out.FanMedals
+	var _ siblingCoinEscrow = out.Escrow
+
+	if !api.ValidCoinReason(api.CoinReasonVIPMonthlyGrant) || api.ValidSpendReason(api.CoinReasonVIPMonthlyGrant) {
+		t.Fatalf("vip_monthly_grant reason classification mismatch")
+	}
 
 	// Level guard evaluates default & overridden runtimecfg thresholds.
 	st := &stubStore{levels: map[string]int{"lv1-user": 1, "lv3-user": 3, "lv4-user": 4}}
@@ -288,7 +368,12 @@ func TestManifestOpenAPIAndAllFiveLocalesParity(t *testing.T) {
 	var m struct {
 		ID    string `json:"id"`
 		Units []struct {
-			ID          string `json:"id"`
+			ID       string `json:"id"`
+			Provides []struct {
+				Name    string `json:"name"`
+				Version string `json:"version"`
+				From    string `json:"from"`
+			} `json:"provides"`
 			Contributes []struct {
 				Slot string   `json:"slot"`
 				IDs  []string `json:"ids"`
@@ -302,12 +387,23 @@ func TestManifestOpenAPIAndAllFiveLocalesParity(t *testing.T) {
 		t.Fatalf("manifest id = %q, want domains.growth", m.ID)
 	}
 	var declared []string
+	var hasEscrowPort bool
 	for _, u := range m.Units {
+		if u.ID == "domains.growth.store" {
+			for _, p := range u.Provides {
+				if p.Name == "growth.escrow" && p.Version == "1.0.0" && p.From == "out.Escrow" {
+					hasEscrowPort = true
+				}
+			}
+		}
 		for _, c := range u.Contributes {
 			if c.Slot == "transport.http.routes" {
 				declared = append(declared, c.IDs...)
 			}
 		}
+	}
+	if !hasEscrowPort {
+		t.Fatal("domains.growth.store missing growth.escrow@1.0.0 from out.Escrow")
 	}
 	if len(declared) != 33 {
 		t.Fatalf("expected 33 declared routes, got %d", len(declared))

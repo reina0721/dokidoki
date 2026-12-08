@@ -7,12 +7,9 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/translation/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 const (
@@ -21,9 +18,9 @@ const (
 )
 
 // TranslationStore implements api.Store backed by an optional L1 hotcache namespace
-// and L2 MongoDB persistence in translation-cache and translation-daily-usage.
+// and L2 datastore persistence in translation-cache and translation-daily-usage.
 type TranslationStore struct {
-	DB    docconn.Connection
+	Store datastore.Store
 	Clock clock.Source
 
 	l1     hotcache.Namespace
@@ -32,9 +29,9 @@ type TranslationStore struct {
 
 // New constructs a TranslationStore, opening an optional bounded L1 hotcache namespace
 // without performing I/O or spawning background goroutines.
-func New(db docconn.Connection, cacheFactory hotcache.Factory, clk clock.Source) *TranslationStore {
+func New(ds datastore.Store, cacheFactory hotcache.Factory, clk clock.Source) *TranslationStore {
 	s := &TranslationStore{
-		DB:    db,
+		Store: ds,
 		Clock: clk,
 	}
 	if cacheFactory != nil {
@@ -49,15 +46,11 @@ func New(db docconn.Connection, cacheFactory hotcache.Factory, clk clock.Source)
 	return s
 }
 
-func (s *TranslationStore) database() (*mongo.Database, error) {
-	if s == nil || s.DB == nil {
-		return nil, errors.New("translation database unavailable")
+func (s *TranslationStore) requireStore() (datastore.Store, error) {
+	if s == nil || s.Store == nil {
+		return nil, errors.New("translation datastore unavailable")
 	}
-	db := docconn.Database(s.DB)
-	if db == nil {
-		return nil, errors.New("translation database unavailable")
-	}
-	return db, nil
+	return s.Store, nil
 }
 
 func (s *TranslationStore) effectiveNow(explicit time.Time) time.Time {
@@ -82,7 +75,7 @@ func l1TTL(expiresAt, now time.Time) time.Duration {
 	return remaining
 }
 
-// GetCached checks the L1 hotcache first and falls back to MongoDB translation-cache.
+// GetCached checks the L1 hotcache first and falls back to datastore translation-cache.
 func (s *TranslationStore) GetCached(ctx context.Context, key api.CacheKey, now time.Time) (api.CacheEntry, bool, error) {
 	now = s.effectiveNow(now)
 	ck := l1Key(key)
@@ -99,24 +92,24 @@ func (s *TranslationStore) GetCached(ctx context.Context, key api.CacheKey, now 
 		}
 	}
 
-	db, err := s.database()
+	ds, err := s.requireStore()
 	if err != nil {
 		return api.CacheEntry{}, false, err
 	}
-	col := db.Collection(cacheCollection)
-	filter := bson.D{
-		{Key: "textHash", Value: key.TextHash},
-		{Key: "sourceLang", Value: key.SourceLang},
-		{Key: "targetLang", Value: key.TargetLang},
-		{Key: "expiresAt", Value: bson.D{{Key: "$gt", Value: now}}},
-	}
-	update := bson.D{
-		{Key: "$inc", Value: bson.D{{Key: "hits", Value: int64(1)}}},
-		{Key: "$set", Value: bson.D{{Key: "lastAccessedAt", Value: now}}},
-	}
+	col := ds.Collection(cacheCollection)
+	filter := datastore.And(
+		datastore.Eq("textHash", key.TextHash),
+		datastore.Eq("sourceLang", key.SourceLang),
+		datastore.Eq("targetLang", key.TargetLang),
+		datastore.Gt("expiresAt", now),
+	)
+	mut := datastore.NewMutation().
+		Inc("hits", int64(1)).
+		Set("lastAccessedAt", now)
+
 	var doc cacheDoc
-	err = col.FindOneAndUpdate(ctx, filter, update, options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = col.FindOneAndUpdate(ctx, filter, mut, datastore.FindOneAndUpdateOptions{ReturnAfter: true}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.CacheEntry{}, false, nil
 	}
 	if err != nil {
@@ -132,9 +125,9 @@ func (s *TranslationStore) GetCached(ctx context.Context, key api.CacheKey, now 
 	return entry, true, nil
 }
 
-// PutCached upserts a translation cache entry into MongoDB and populates L1 hotcache.
+// PutCached upserts a translation cache entry into datastore and populates L1 hotcache.
 func (s *TranslationStore) PutCached(ctx context.Context, entry api.CacheEntry) error {
-	db, err := s.database()
+	ds, err := s.requireStore()
 	if err != nil {
 		return err
 	}
@@ -142,30 +135,26 @@ func (s *TranslationStore) PutCached(ctx context.Context, entry api.CacheEntry) 
 	if entry.CreatedAt.IsZero() {
 		entry.CreatedAt = now
 	}
-	col := db.Collection(cacheCollection)
-	filter := bson.D{
-		{Key: "textHash", Value: entry.TextHash},
-		{Key: "sourceLang", Value: entry.SourceLang},
-		{Key: "targetLang", Value: entry.TargetLang},
-	}
-	update := bson.D{
-		{Key: "$set", Value: bson.D{
-			{Key: "translatedText", Value: entry.TranslatedText},
-			{Key: "detectedSourceLang", Value: entry.DetectedSourceLang},
-			{Key: "provider", Value: entry.Provider},
-			{Key: "expiresAt", Value: entry.ExpiresAt.UTC()},
-			{Key: "updatedAt", Value: now},
-			{Key: "lastAccessedAt", Value: now},
-		}},
-		{Key: "$setOnInsert", Value: bson.D{
-			{Key: "textHash", Value: entry.TextHash},
-			{Key: "sourceLang", Value: entry.SourceLang},
-			{Key: "targetLang", Value: entry.TargetLang},
-			{Key: "createdAt", Value: entry.CreatedAt.UTC()},
-			{Key: "hits", Value: int64(0)},
-		}},
-	}
-	if _, err := col.UpdateOne(ctx, filter, update, options.UpdateOne().SetUpsert(true)); err != nil {
+	col := ds.Collection(cacheCollection)
+	filter := datastore.And(
+		datastore.Eq("textHash", entry.TextHash),
+		datastore.Eq("sourceLang", entry.SourceLang),
+		datastore.Eq("targetLang", entry.TargetLang),
+	)
+	mut := datastore.NewMutation().
+		Set("translatedText", entry.TranslatedText).
+		Set("detectedSourceLang", entry.DetectedSourceLang).
+		Set("provider", entry.Provider).
+		Set("expiresAt", entry.ExpiresAt.UTC()).
+		Set("updatedAt", now).
+		Set("lastAccessedAt", now).
+		SetOnInsert("textHash", entry.TextHash).
+		SetOnInsert("sourceLang", entry.SourceLang).
+		SetOnInsert("targetLang", entry.TargetLang).
+		SetOnInsert("createdAt", entry.CreatedAt.UTC()).
+		SetOnInsert("hits", int64(0))
+
+	if _, err := col.UpdateOne(ctx, filter, mut, true); err != nil {
 		return err
 	}
 
@@ -186,7 +175,7 @@ func (s *TranslationStore) ConsumeDailyQuota(ctx context.Context, req api.QuotaC
 	if req.Limit <= 0 {
 		return api.QuotaOutcome{Allowed: false, Used: 0, Limit: 0, Remaining: 0}, nil
 	}
-	db, err := s.database()
+	ds, err := s.requireStore()
 	if err != nil {
 		return api.QuotaOutcome{}, err
 	}
@@ -195,24 +184,21 @@ func (s *TranslationStore) ConsumeDailyQuota(ctx context.Context, req api.QuotaC
 	if expiresAt.IsZero() {
 		expiresAt = now.Add(48 * time.Hour)
 	}
-	col := db.Collection(dailyUsageCollection)
+	col := ds.Collection(dailyUsageCollection)
 
 	tryIncrement := func() (dailyUsageDoc, bool, error) {
 		var doc dailyUsageDoc
-		filter := bson.D{
-			{Key: "actorKey", Value: req.ActorKey},
-			{Key: "dayKey", Value: req.DayKey},
-			{Key: "count", Value: bson.D{{Key: "$lt", Value: req.Limit}}},
-		}
-		update := bson.D{
-			{Key: "$inc", Value: bson.D{{Key: "count", Value: 1}}},
-			{Key: "$set", Value: bson.D{
-				{Key: "updatedAt", Value: now},
-				{Key: "expiresAt", Value: expiresAt},
-			}},
-		}
-		err := col.FindOneAndUpdate(ctx, filter, update, options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&doc)
-		if errors.Is(err, mongo.ErrNoDocuments) {
+		filter := datastore.And(
+			datastore.Eq("actorKey", req.ActorKey),
+			datastore.Eq("dayKey", req.DayKey),
+			datastore.Lt("count", req.Limit),
+		)
+		mut := datastore.NewMutation().
+			Inc("count", 1).
+			Set("updatedAt", now).
+			Set("expiresAt", expiresAt)
+		err := col.FindOneAndUpdate(ctx, filter, mut, datastore.FindOneAndUpdateOptions{ReturnAfter: true}, &doc)
+		if errors.Is(err, datastore.ErrNotFound) {
 			return dailyUsageDoc{}, false, nil
 		}
 		if err != nil {
@@ -239,9 +225,9 @@ func (s *TranslationStore) ConsumeDailyQuota(ctx context.Context, req api.QuotaC
 		UpdatedAt: now,
 		ExpiresAt: expiresAt,
 	}
-	if _, err := col.InsertOne(ctx, newDoc); err == nil {
+	if err := col.InsertOne(ctx, newDoc); err == nil {
 		return api.QuotaOutcome{Allowed: true, Used: 1, Limit: req.Limit, Remaining: req.Limit - 1}, nil
-	} else if !mongo.IsDuplicateKeyError(err) {
+	} else if !errors.Is(err, datastore.ErrDuplicateKey) {
 		return api.QuotaOutcome{}, err
 	}
 
@@ -258,10 +244,10 @@ func (s *TranslationStore) ConsumeDailyQuota(ctx context.Context, req api.QuotaC
 
 	used := req.Limit
 	var existing dailyUsageDoc
-	if err := col.FindOne(ctx, bson.D{
-		{Key: "actorKey", Value: req.ActorKey},
-		{Key: "dayKey", Value: req.DayKey},
-	}).Decode(&existing); err == nil && existing.Count > 0 {
+	if err := col.FindOne(ctx, datastore.And(
+		datastore.Eq("actorKey", req.ActorKey),
+		datastore.Eq("dayKey", req.DayKey),
+	), datastore.FindOneOptions{}, &existing); err == nil && existing.Count > 0 {
 		used = existing.Count
 	}
 	return api.QuotaOutcome{Allowed: false, Used: used, Limit: req.Limit, Remaining: 0}, nil
@@ -269,39 +255,26 @@ func (s *TranslationStore) ConsumeDailyQuota(ctx context.Context, req api.QuotaC
 
 // Stats returns translation cache entry counts and aggregate cache hits across L1 and L2.
 func (s *TranslationStore) Stats(ctx context.Context, now time.Time) (api.CacheStats, error) {
-	db, err := s.database()
+	ds, err := s.requireStore()
 	if err != nil {
 		return api.CacheStats{}, err
 	}
 	now = s.effectiveNow(now)
-	col := db.Collection(cacheCollection)
+	col := ds.Collection(cacheCollection)
 
-	pipeline := mongo.Pipeline{
-		{{Key: "$group", Value: bson.D{
-			{Key: "_id", Value: nil},
-			{Key: "totalEntries", Value: bson.D{{Key: "$sum", Value: int64(1)}}},
-			{Key: "activeEntries", Value: bson.D{{Key: "$sum", Value: bson.D{
-				{Key: "$cond", Value: bson.A{
-					bson.D{{Key: "$gt", Value: bson.A{"$expiresAt", now}}},
-					int64(1),
-					int64(0),
-				}},
-			}}}},
-			{Key: "totalHits", Value: bson.D{{Key: "$sum", Value: "$hits"}}},
-		}}},
-	}
-	cur, err := col.Aggregate(ctx, pipeline)
-	if err != nil {
+	var rows []statsAggDoc
+	if err := col.AggregateGroup(ctx, datastore.GroupQuery{
+		Metrics: []datastore.GroupMetric{
+			{As: "totalEntries", Func: datastore.AggCount},
+			{As: "totalHits", Func: datastore.AggSum, Field: "hits"},
+		},
+	}, &rows); err != nil {
 		return api.CacheStats{}, err
 	}
-	var rows []statsAggDoc
-	decodeErr := cur.All(ctx, &rows)
-	closeErr := cur.Close(ctx)
-	if decodeErr != nil {
-		return api.CacheStats{}, decodeErr
-	}
-	if closeErr != nil {
-		return api.CacheStats{}, closeErr
+
+	activeEntries, err := col.Count(ctx, datastore.Gt("expiresAt", now))
+	if err != nil {
+		return api.CacheStats{}, err
 	}
 
 	out := api.CacheStats{
@@ -309,30 +282,30 @@ func (s *TranslationStore) Stats(ctx context.Context, now time.Time) (api.CacheS
 	}
 	if len(rows) > 0 {
 		out.TotalEntries = rows[0].TotalEntries
-		out.ActiveEntries = rows[0].ActiveEntries
-		out.ExpiredEntries = max(int64(0), rows[0].TotalEntries-rows[0].ActiveEntries)
+		out.ActiveEntries = activeEntries
+		out.ExpiredEntries = max(int64(0), rows[0].TotalEntries-activeEntries)
 		out.TotalHits += rows[0].TotalHits
 	}
 	return out, nil
 }
 
-// Purge deletes either expired or all cached translations from MongoDB and flushes L1 hotcache.
+// Purge deletes either expired or all cached translations from datastore and flushes L1 hotcache.
 func (s *TranslationStore) Purge(ctx context.Context, scope string, now time.Time) (api.PurgeOutcome, error) {
-	db, err := s.database()
+	ds, err := s.requireStore()
 	if err != nil {
 		return api.PurgeOutcome{}, err
 	}
 	now = s.effectiveNow(now)
-	col := db.Collection(cacheCollection)
+	col := ds.Collection(cacheCollection)
 
 	effectiveScope := api.PurgeScopeExpired
-	filter := bson.D{{Key: "expiresAt", Value: bson.D{{Key: "$lte", Value: now}}}}
+	filter := datastore.Lte("expiresAt", now)
 	if scope == api.PurgeScopeAll {
 		effectiveScope = api.PurgeScopeAll
-		filter = bson.D{}
+		filter = datastore.All()
 	}
 
-	res, err := col.DeleteMany(ctx, filter)
+	deleted, err := col.DeleteMany(ctx, filter)
 	if err != nil {
 		return api.PurgeOutcome{}, err
 	}
@@ -344,6 +317,6 @@ func (s *TranslationStore) Purge(ctx context.Context, scope string, now time.Tim
 	}
 	return api.PurgeOutcome{
 		Scope:        effectiveScope,
-		DeletedCount: res.DeletedCount,
+		DeletedCount: deleted,
 	}, nil
 }

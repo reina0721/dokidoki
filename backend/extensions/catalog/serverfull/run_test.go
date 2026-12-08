@@ -64,7 +64,7 @@ func TestFullStartupUsesConfiguredPreparationWindow(t *testing.T) {
 	for _, tc := range []struct {
 		setting string
 		want    time.Duration
-	}{{"", 39 * time.Second}, {"600ms", 16800 * time.Millisecond}, {time.Duration(math.MaxInt64 / 3).String(), time.Duration(math.MaxInt64)}} {
+	}{{"", 51 * time.Second}, {"600ms", 28800 * time.Millisecond}, {time.Duration(math.MaxInt64 / 3).String(), time.Duration(math.MaxInt64)}} {
 		c := Catalog()
 		values := map[string]string{"DATABASE_URI": "mongodb://127.0.0.1:1", "DATABASE_NAME": "test", "DATABASE_TIMEOUT": tc.setting, "SERVER_TLS_MODE": "proxy"}
 		plan, err := assemble.Build(t.Context(), c, func(_ context.Context, keys []string) (map[string]string, error) {

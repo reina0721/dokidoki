@@ -1,58 +1,140 @@
 package store
 
 import (
-	"context"
-
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
-type Indexes interface {
-	EnsureIndexes(context.Context, *mongo.Collection, bool, ...[]string) error
-}
+const (
+	DanmakuCollection        = "danmakus"
+	RemovedDanmakuCollection = "removed-danmakus"
+	DanmakuUpvotesCollection = "danmaku-upvotes"
+	MaskSegmentsCollection   = "danmaku-mask-segments"
+)
 
-func EnsureIndex(indexes Indexes) func(context.Context, *mongo.Database) error {
-	return func(ctx context.Context, db *mongo.Database) error {
-		col := db.Collection("danmakus")
-		if err := indexes.EnsureIndexes(ctx, col, true, []string{"danmakuId"}); err != nil {
-			return err
-		}
-		if err := indexes.EnsureIndexes(ctx, col, false,
-			[]string{"videoUuid", "timeSeconds", "createdAt"},
-			[]string{"videoUuid", "partId", "timeSeconds", "createdAt"},
-			[]string{"videoUuid", "partId", "dayKey", "timeSeconds"},
-			[]string{"videoUuid", "partId", "pool", "timeSeconds"},
-			[]string{"videoUuid", "partId", "pool", "accountId"},
-		); err != nil {
-			return err
-		}
-
-		removed := db.Collection("removed-danmakus")
-		if err := indexes.EnsureIndexes(ctx, removed, true, []string{"danmakuId"}); err != nil {
-			return err
-		}
-		if err := indexes.EnsureIndexes(ctx, removed, false, []string{"videoUuid", "removedAt"}); err != nil {
-			return err
-		}
-
-		upvotes := db.Collection("danmaku-upvotes")
-		if err := indexes.EnsureIndexes(ctx, upvotes, true, []string{"danmakuId", "accountId"}); err != nil {
-			return err
-		}
-		if err := indexes.EnsureIndexes(ctx, upvotes, false, []string{"accountId", "createdAt"}); err != nil {
-			return err
-		}
-
-		masks := db.Collection("danmaku-mask-segments")
-		if err := indexes.EnsureIndexes(ctx, masks, true, []string{"videoUuid", "partId", "segmentIndex"}); err != nil {
-			return err
-		}
-		return indexes.EnsureIndexes(ctx, masks, false, []string{"videoUuid", "partId", "startMs", "endMs"})
+func Schema() datastore.SchemaSpec {
+	return datastore.SchemaSpec{
+		ID:       "danmaku",
+		Order:    140,
+		Suborder: 0,
+		Collections: []datastore.CollectionSpec{
+			{
+				Name:       DanmakuCollection,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "danmakuId_unique",
+						Keys:   []datastore.IndexKey{datastore.AscKey("danmakuId")},
+						Unique: true,
+					},
+					{
+						Name: "videoUuid_timeSeconds_createdAt",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("videoUuid"),
+							datastore.AscKey("timeSeconds"),
+							datastore.AscKey("createdAt"),
+						},
+					},
+					{
+						Name: "videoUuid_partId_timeSeconds_createdAt",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("videoUuid"),
+							datastore.AscKey("partId"),
+							datastore.AscKey("timeSeconds"),
+							datastore.AscKey("createdAt"),
+						},
+					},
+					{
+						Name: "videoUuid_partId_dayKey_timeSeconds",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("videoUuid"),
+							datastore.AscKey("partId"),
+							datastore.AscKey("dayKey"),
+							datastore.AscKey("timeSeconds"),
+						},
+					},
+					{
+						Name: "videoUuid_partId_pool_timeSeconds",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("videoUuid"),
+							datastore.AscKey("partId"),
+							datastore.AscKey("pool"),
+							datastore.AscKey("timeSeconds"),
+						},
+					},
+					{
+						Name: "videoUuid_partId_pool_accountId",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("videoUuid"),
+							datastore.AscKey("partId"),
+							datastore.AscKey("pool"),
+							datastore.AscKey("accountId"),
+						},
+					},
+				},
+			},
+			{
+				Name:       RemovedDanmakuCollection,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "danmakuId_unique",
+						Keys:   []datastore.IndexKey{datastore.AscKey("danmakuId")},
+						Unique: true,
+					},
+					{
+						Name: "videoUuid_removedAt",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("videoUuid"),
+							datastore.AscKey("removedAt"),
+						},
+					},
+				},
+			},
+			{
+				Name:       DanmakuUpvotesCollection,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name: "danmakuId_accountId_unique",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("danmakuId"),
+							datastore.AscKey("accountId"),
+						},
+						Unique: true,
+					},
+					{
+						Name: "accountId_createdAt",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("accountId"),
+							datastore.AscKey("createdAt"),
+						},
+					},
+				},
+			},
+			{
+				Name:       MaskSegmentsCollection,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name: "videoUuid_partId_segmentIndex_unique",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("videoUuid"),
+							datastore.AscKey("partId"),
+							datastore.AscKey("segmentIndex"),
+						},
+						Unique: true,
+					},
+					{
+						Name: "videoUuid_partId_startMs_endMs",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("videoUuid"),
+							datastore.AscKey("partId"),
+							datastore.AscKey("startMs"),
+							datastore.AscKey("endMs"),
+						},
+					},
+				},
+			},
+		},
 	}
-}
-
-func Preparation() docconn.Preparation {
-	return docconn.Preparation{ID: "danmaku", Order: 140, Suborder: 0, Ensure: func(ctx context.Context, connection docconn.Connection) error {
-		return EnsureIndex(docconn.Adapters{})(ctx, docconn.Database(connection))
-	}}
 }

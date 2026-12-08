@@ -11,6 +11,9 @@ func Domain(ctx context.Context, section configport.Section) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
+	if section == nil {
+		return "", nil
+	}
 	mode, _ := section.Lookup("SERVER_ENV")
 	if mode == "" || mode == "dev" {
 		return "", nil

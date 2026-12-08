@@ -1,11 +1,7 @@
 package store
 
 import (
-	"context"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
 const (
@@ -16,59 +12,46 @@ const (
 	colSyndicationItems  = "openplatform-syndication-items"
 )
 
-// EnsureIndexes installs unique and read-path indexes across all five openplatform collections.
-func EnsureIndexes(ctx context.Context, db *mongo.Database) error {
-	if db == nil {
-		return nil
-	}
-	specs := []struct {
-		col    string
-		models []mongo.IndexModel
-	}{
+func collections() []datastore.CollectionSpec {
+	return []datastore.CollectionSpec{
 		{
-			col: colWebhooks,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "webhookId", Value: 1}}, Options: options.Index().SetName("webhookId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "ownerType", Value: 1}, {Key: "ownerId", Value: 1}, {Key: "createdAt", Value: -1}}, Options: options.Index().SetName("owner_created")},
-				{Keys: bson.D{{Key: "creatorAccountId", Value: 1}, {Key: "createdAt", Value: -1}}, Options: options.Index().SetName("creator_created")},
+			Name: colWebhooks,
+			Indexes: []datastore.IndexSpec{
+				{Name: "webhookId_unique", Keys: []datastore.IndexKey{datastore.AscKey("webhookId")}, Unique: true},
+				{Name: "owner_created", Keys: []datastore.IndexKey{datastore.AscKey("ownerType"), datastore.AscKey("ownerId"), datastore.DescKey("createdAt")}},
+				{Name: "creator_created", Keys: []datastore.IndexKey{datastore.AscKey("creatorAccountId"), datastore.DescKey("createdAt")}},
 			},
 		},
 		{
-			col: colWebhookDeliveries,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "deliveryId", Value: 1}}, Options: options.Index().SetName("deliveryId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "webhookId", Value: 1}, {Key: "createdAt", Value: -1}}, Options: options.Index().SetName("webhook_created")},
-				{Keys: bson.D{{Key: "status", Value: 1}, {Key: "nextRetryAt", Value: 1}}, Options: options.Index().SetName("status_nextRetry")},
+			Name: colWebhookDeliveries,
+			Indexes: []datastore.IndexSpec{
+				{Name: "deliveryId_unique", Keys: []datastore.IndexKey{datastore.AscKey("deliveryId")}, Unique: true},
+				{Name: "webhook_created", Keys: []datastore.IndexKey{datastore.AscKey("webhookId"), datastore.DescKey("createdAt")}},
+				{Name: "status_nextRetry", Keys: []datastore.IndexKey{datastore.AscKey("status"), datastore.AscKey("nextRetryAt")}},
 			},
 		},
 		{
-			col: colBots,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "botId", Value: 1}}, Options: options.Index().SetName("botId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "handleLower", Value: 1}}, Options: options.Index().SetName("handleLower_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "active", Value: 1}, {Key: "createdAt", Value: -1}}, Options: options.Index().SetName("active_created")},
+			Name: colBots,
+			Indexes: []datastore.IndexSpec{
+				{Name: "botId_unique", Keys: []datastore.IndexKey{datastore.AscKey("botId")}, Unique: true},
+				{Name: "handleLower_unique", Keys: []datastore.IndexKey{datastore.AscKey("handleLower")}, Unique: true},
+				{Name: "active_created", Keys: []datastore.IndexKey{datastore.AscKey("active"), datastore.DescKey("createdAt")}},
 			},
 		},
 		{
-			col: colBotCommands,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "invocationId", Value: 1}}, Options: options.Index().SetName("invocationId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "botId", Value: 1}, {Key: "createdAt", Value: -1}}, Options: options.Index().SetName("bot_created")},
-				{Keys: bson.D{{Key: "actorAccountId", Value: 1}, {Key: "createdAt", Value: -1}}, Options: options.Index().SetName("actor_created")},
+			Name: colBotCommands,
+			Indexes: []datastore.IndexSpec{
+				{Name: "invocationId_unique", Keys: []datastore.IndexKey{datastore.AscKey("invocationId")}, Unique: true},
+				{Name: "bot_created", Keys: []datastore.IndexKey{datastore.AscKey("botId"), datastore.DescKey("createdAt")}},
+				{Name: "actor_created", Keys: []datastore.IndexKey{datastore.AscKey("actorAccountId"), datastore.DescKey("createdAt")}},
 			},
 		},
 		{
-			col: colSyndicationItems,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "itemId", Value: 1}}, Options: options.Index().SetName("itemId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "scope", Value: 1}, {Key: "scopeRef", Value: 1}, {Key: "publishedAt", Value: -1}}, Options: options.Index().SetName("scope_ref_published")},
+			Name: colSyndicationItems,
+			Indexes: []datastore.IndexSpec{
+				{Name: "itemId_unique", Keys: []datastore.IndexKey{datastore.AscKey("itemId")}, Unique: true},
+				{Name: "scope_ref_published", Keys: []datastore.IndexKey{datastore.AscKey("scope"), datastore.AscKey("scopeRef"), datastore.DescKey("publishedAt")}},
 			},
 		},
 	}
-	for _, sp := range specs {
-		if _, err := db.Collection(sp.col).Indexes().CreateMany(ctx, sp.models); err != nil {
-			return err
-		}
-	}
-	return nil
 }

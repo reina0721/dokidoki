@@ -103,44 +103,12 @@ func (s *liveRawSnapshot) publish(raw []byte, version int64) {
 	}
 }
 
-// Settings holds Tier 0 configuration for the control-plane config service.
-type Settings struct {
-	MasterKey    string
-	MasterKeyID  string
-	SyncInterval time.Duration
-}
-
-// ParseSettings parses Tier 0 settings for system/controlconfig.
-func ParseSettings(ctx context.Context, section configport.Section) (Settings, error) {
-	if err := ctx.Err(); err != nil {
-		return Settings{}, err
-	}
-	lookup := func(k string) string {
-		if section == nil {
-			return ""
-		}
-		v, _ := section.Lookup(k)
-		return strings.TrimSpace(v)
-	}
-	interval := DefaultSyncInterval
-	if raw := lookup("CONFIG_SYNC_INTERVAL"); raw != "" {
-		d, err := time.ParseDuration(raw)
-		if err != nil || d <= 0 {
-			return Settings{}, &configport.FieldError{Field: "CONFIG_SYNC_INTERVAL"}
-		}
-		interval = d
-	}
-	return Settings{
-		MasterKey:    lookup("CONFIG_MASTER_KEY"),
-		MasterKeyID:  lookup("CONFIG_MASTER_KEY_ID"),
-		SyncInterval: interval,
-	}, nil
-}
-
 // Options configures Service construction.
 type Options struct {
+	ClusterMode  storageport.ClusterMode
 	Endpoint     storageport.Endpoint
 	Backend      Backend
+	Backends     map[string]runtimecfg.BackendPlugin
 	Schemas      *schemas.Collection
 	LocalPolicy  configport.LocalKeyPolicy
 	Settings     Settings
@@ -156,10 +124,14 @@ type Options struct {
 // AES-256-GCM sensitive field encryption, local-key lock enforcement,
 // lock-free live atomic snapshots, and monotonic change_seq cluster sync.
 type Service struct {
+	clusterMode   storageport.ClusterMode
+	dataDir       string
+	masterKeyID   string
 	endpoint      storageport.Endpoint
 	backend       Backend
 	schemas       *schemas.Collection
 	localPolicy   configport.LocalKeyPolicy
+	boxMu         sync.Mutex
 	box           *ctrlcrypto.Box
 	settingsCache hotcache.Namespace
 	flagsCache    hotcache.Namespace
@@ -179,32 +151,49 @@ type Service struct {
 	readyOK atomic.Bool
 }
 
-// OpenBackend instantiates the matching ConfigStore driver from a storage.Endpoint.
-func OpenBackend(ep storageport.Endpoint) (Backend, error) {
-	switch strings.ToLower(strings.TrimSpace(ep.Driver)) {
+// OpenBackend instantiates the matching ConfigStore driver from a storage.Endpoint,
+// consulting optional pluggable BackendPlugins before built-in SQLite/PostgreSQL engines.
+func OpenBackend(ep storageport.Endpoint, plugins map[string]runtimecfg.BackendPlugin) (Backend, error) {
+	drv := strings.ToLower(strings.TrimSpace(ep.Driver))
+	if plugins != nil {
+		if p, ok := plugins[drv]; ok && p.Open != nil {
+			return p.Open(ep)
+		}
+	}
+	switch drv {
 	case "sqlite":
 		return NewSQLiteBackend(ep.Path), nil
 	case "postgresql", "postgres":
 		return NewPostgresBackend(ep.URI), nil
-	case "mongodb", "mongo":
-		return NewMongoBackend(ep), nil
 	default:
 		return nil, fmt.Errorf("unsupported control store driver %q", ep.Driver)
 	}
 }
 
 func NewService(opts Options) (*Service, error) {
+	clusterMode := opts.ClusterMode
+	if clusterMode == "" {
+		clusterMode = storageport.ClusterSingleNode
+	}
+	masterKey := strings.TrimSpace(opts.Settings.MasterKey)
+	if clusterMode == storageport.ClusterStatelessHA && masterKey == "" {
+		return nil, fmt.Errorf("%w: stateless_ha cluster mode requires an explicit cluster-shared CONFIG_MASTER_KEY", ctrlcrypto.ErrMissingMasterKey)
+	}
 	backend := opts.Backend
 	if backend == nil {
 		var err error
-		backend, err = OpenBackend(opts.Endpoint)
+		backend, err = OpenBackend(opts.Endpoint, opts.Backends)
 		if err != nil {
 			return nil, err
 		}
 	}
-	box, err := ctrlcrypto.NewBox(opts.Settings.MasterKeyID, opts.Settings.MasterKey)
-	if err != nil {
-		return nil, err
+	var box *ctrlcrypto.Box
+	if masterKey != "" {
+		var err error
+		box, err = ctrlcrypto.NewBox(opts.Settings.MasterKeyID, masterKey)
+		if err != nil {
+			return nil, err
+		}
 	}
 	col := opts.Schemas
 	if col == nil {
@@ -221,7 +210,14 @@ func NewService(opts Options) (*Service, error) {
 	if syncInterval <= 0 {
 		syncInterval = DefaultSyncInterval
 	}
+	dataDir := strings.TrimSpace(opts.Settings.DataDir)
+	if dataDir == "" {
+		dataDir = DefaultDataDir
+	}
 	svc := &Service{
+		clusterMode:  clusterMode,
+		dataDir:      dataDir,
+		masterKeyID:  strings.TrimSpace(opts.Settings.MasterKeyID),
 		endpoint:     opts.Endpoint.Clone(),
 		backend:      backend,
 		schemas:      col,
@@ -257,11 +253,53 @@ func NewService(opts Options) (*Service, error) {
 	return svc, nil
 }
 
+// ensureBox returns the active AES-256-GCM envelope box, lazily loading or generating
+// <dataDir>/master.key on single_node deployments when CONFIG_MASTER_KEY is unset.
+func (s *Service) ensureBox() (*ctrlcrypto.Box, error) {
+	s.boxMu.Lock()
+	defer s.boxMu.Unlock()
+	if s.box != nil && s.box.Enabled() {
+		return s.box, nil
+	}
+	if s.clusterMode == storageport.ClusterStatelessHA {
+		return nil, fmt.Errorf("%w: stateless_ha cluster mode requires an explicit cluster-shared CONFIG_MASTER_KEY", ctrlcrypto.ErrMissingMasterKey)
+	}
+	rawKey, err := ctrlcrypto.LoadOrGenerateMasterKey(s.dataDir)
+	if err != nil {
+		return nil, err
+	}
+	box, err := ctrlcrypto.NewBox(s.masterKeyID, rawKey)
+	if err != nil {
+		return nil, err
+	}
+	s.box = box
+	return s.box, nil
+}
+
+func schemaHasSensitiveFields(spec runtimecfg.SchemaSpec) bool {
+	for _, f := range spec.Fields {
+		if f.Sensitive {
+			return true
+		}
+	}
+	return false
+}
+
+func redactRecordJSON(values map[string]any) []byte {
+	if raw, err := json.Marshal(values); err == nil {
+		return raw
+	}
+	return nil
+}
+
 // Unit attaches ConfigStore lifecycle, native PushWatcher, broker wakeup, and anti-entropy sync.
 func (s *Service) Unit(id string) host.Unit {
 	return host.Unit{
 		ID: id,
 		Init: func(ctx context.Context, res host.ResourceScope, _ host.TaskScope) error {
+			if _, err := s.ensureBox(); err != nil {
+				return err
+			}
 			if err := s.backend.Open(ctx); err != nil {
 				return err
 			}
@@ -488,7 +526,14 @@ func (s *Service) loadDecryptedRaw(ctx context.Context, namespace string) ([]byt
 		return nil, 0, found, err
 	}
 	if spec, ok := s.schemas.Lookup(namespace, s.localPolicy); ok {
-		decrypted, err := schemas.DecryptValues(spec, rec.Values, s.box)
+		var box *ctrlcrypto.Box
+		if schemaHasSensitiveFields(spec) {
+			box, err = s.ensureBox()
+			if err != nil {
+				return nil, 0, false, err
+			}
+		}
+		decrypted, err := schemas.DecryptValues(spec, rec.Values, box)
 		if err != nil {
 			return nil, 0, false, err
 		}
@@ -555,6 +600,7 @@ func (s *Service) GetNamespace(ctx context.Context, namespace string) (runtimecf
 	}
 	if spec, ok := s.schemas.Lookup(namespace, s.localPolicy); ok {
 		rec.Values = schemas.RedactSensitive(spec, rec.Values)
+		rec.RawJSON = redactRecordJSON(rec.Values)
 	}
 	return rec, true, nil
 }
@@ -567,6 +613,14 @@ func (s *Service) PutNamespace(ctx context.Context, namespace string, values map
 	if !ok {
 		return runtimecfg.NamespaceRecord{}, runtimecfg.ErrNotFound
 	}
+	var box *ctrlcrypto.Box
+	if schemaHasSensitiveFields(spec) {
+		var err error
+		box, err = s.ensureBox()
+		if err != nil {
+			return runtimecfg.NamespaceRecord{}, err
+		}
+	}
 	cur, found, err := s.backend.GetNamespace(ctx, namespace)
 	if err != nil {
 		return runtimecfg.NamespaceRecord{}, err
@@ -577,7 +631,7 @@ func (s *Service) PutNamespace(ctx context.Context, namespace string, values map
 		existing = cur.Values
 		nextVersion = cur.Version + 1
 	}
-	sealedValues, reloadMode, issues, err := schemas.ValidateAndSeal(spec, values, existing, s.localPolicy, s.box)
+	sealedValues, reloadMode, issues, err := schemas.ValidateAndSeal(spec, values, existing, s.localPolicy, box)
 	if err != nil {
 		return runtimecfg.NamespaceRecord{}, err
 	}
@@ -622,6 +676,7 @@ func (s *Service) PutNamespace(ctx context.Context, namespace string, values map
 	}
 	s.notifyCluster(ctx, seq)
 	rec.Values = schemas.RedactSensitive(spec, rec.Values)
+	rec.RawJSON = redactRecordJSON(rec.Values)
 	return rec, nil
 }
 
@@ -642,6 +697,7 @@ func (s *Service) ListNamespaceRevisions(ctx context.Context, namespace string, 
 	if spec, ok := s.schemas.Lookup(namespace, s.localPolicy); ok {
 		for i := range revs {
 			revs[i].Values = schemas.RedactSensitive(spec, revs[i].Values)
+			revs[i].RawJSON = redactRecordJSON(revs[i].Values)
 		}
 	}
 	return revs, total, nil
@@ -714,6 +770,7 @@ func (s *Service) RollbackNamespace(ctx context.Context, namespace string, targe
 	}
 	s.notifyCluster(ctx, seq)
 	rec.Values = schemas.RedactSensitive(spec, rec.Values)
+	rec.RawJSON = redactRecordJSON(rec.Values)
 	return rec, nil
 }
 

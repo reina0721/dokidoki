@@ -6,7 +6,7 @@
   "feed.group_not_found": "找不到該動態分組。",
   "feed.invalid_cursor": "動態流分頁游標不合法。",
   "feed.invalid_input": "動態流請求參數不合法。",
-  "feed.invalid_kind": "動態流類型不合法，僅支援 all、video、moment、article、post、repost、live 或 answer。",
+  "feed.invalid_kind": "動態流類型不合法，僅支援 all、video、moment、article、post、repost、live、answer、illustration、manga、photo、question 或 entry。",
   "feed.invalid_pagination": "分頁參數不合法。",
   "feed.service_unavailable": "動態流服務暫時無法使用。"
 }

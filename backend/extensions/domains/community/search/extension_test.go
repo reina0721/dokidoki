@@ -18,19 +18,22 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/expression"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/search"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 	"go.yaml.in/yaml/v3"
 )
 
-type captureSetup struct{ items []docconn.Preparation }
+type captureSetup struct{ items []datastore.SchemaSpec }
 
-func (c *captureSetup) AddSetup(p docconn.Preparation) error { c.items = append(c.items, p); return nil }
+func (c *captureSetup) AddSchema(s datastore.SchemaSpec) error {
+	c.items = append(c.items, s)
+	return nil
+}
 
 type captureSchemas struct{ items []runtimecfg.SchemaSpec }
 
@@ -166,7 +169,7 @@ func TestManifestRoutesOpenAPIAndContributionsParity(t *testing.T) {
 	}
 
 	var setups captureSetup
-	if err := search.RegisterSetup(search.SetupInputs{Setups: &setups}); err != nil || len(setups.items) != 1 || setups.items[0].ID != "search" {
+	if err := search.RegisterSetup(search.SetupInputs{Schemas: &setups}); err != nil || len(setups.items) != 1 || setups.items[0].ID != "search" {
 		t.Fatalf("RegisterSetup: %+v err=%v", setups.items, err)
 	}
 	var schemas captureSchemas

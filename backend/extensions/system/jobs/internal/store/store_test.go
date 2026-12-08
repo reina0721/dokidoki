@@ -8,75 +8,97 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/system/jobs/internal/store"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 )
 
-func openTestStore(t *testing.T, timeout time.Duration) (context.Context, *store.Store) {
-	t.Helper()
-	ctx, db := mongotest.MongoDatabase(t, timeout)
-	s := store.New(mongoadapters.ForDatabase(db).Connection(), nil)
-	if err := s.EnsureIndexes(ctx); err != nil {
-		t.Fatalf("ensure indexes: %v", err)
-	}
-	return ctx, s
+type fakeClock struct {
+	mu  sync.Mutex
+	now time.Time
 }
 
-func TestPreparationCreatesRequiredIndexes(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 15*time.Second)
-	conn := mongoadapters.ForDatabase(db).Connection()
-	prep := store.Preparation()
-	if prep.ID != "jobs" {
-		t.Fatalf("preparation ID = %q, want jobs", prep.ID)
+func newFakeClock(start time.Time) *fakeClock {
+	return &fakeClock{now: start.UTC()}
+}
+
+func (c *fakeClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *fakeClock) Advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
+}
+
+func openTestStore(t *testing.T, clk *fakeClock) (context.Context, *store.Store) {
+	t.Helper()
+	ds := newMemStore("system.jobs", "jobs-mem", store.Schema())
+	return context.Background(), store.New(ds, clk)
+}
+
+func TestSchemaDeclaresRequiredCollectionsAndIndexes(t *testing.T) {
+	sc := store.Schema()
+	if sc.ID != "jobs" {
+		t.Fatalf("schema ID = %q, want jobs", sc.ID)
 	}
-	if err := prep.Ensure(ctx, conn); err != nil {
-		t.Fatalf("first Ensure failed: %v", err)
-	}
-	if err := prep.Ensure(ctx, conn); err != nil {
-		t.Fatalf("idempotent Ensure failed: %v", err)
+	if len(sc.Collections) != 2 {
+		t.Fatalf("collections len = %d, want 2", len(sc.Collections))
 	}
 
-	jobSpecs, err := db.Collection(store.JobsCollection).Indexes().ListSpecifications(ctx)
-	if err != nil {
-		t.Fatalf("list job indexes: %v", err)
+	jobsSpec := sc.Collections[0]
+	if store.JobsCollection != "system-jobs" || jobsSpec.Name != store.JobsCollection {
+		t.Fatalf("jobs collection name = %q, want system-jobs", jobsSpec.Name)
 	}
-	jobNames := map[string]bool{}
-	for _, spec := range jobSpecs {
-		jobNames[spec.Name] = true
+	byName := map[string]datastore.IndexSpec{}
+	for _, idx := range jobsSpec.Indexes {
+		byName[idx.Name] = idx
 	}
 	for _, want := range []string{
-		"background_jobs_job_id_unique",
-		"background_jobs_queue_status_run_priority",
-		"background_jobs_active_dedupe_unique",
-		"background_jobs_lease_expiry",
+		"system_jobs_job_id_unique",
+		"system_jobs_queue_status_run_at",
+		"system_jobs_active_dedupe_unique",
+		"system_jobs_lease_expiry",
+		"system_jobs_updated_at",
+		"system_jobs_finished_ttl",
 	} {
-		if !jobNames[want] {
-			t.Errorf("missing job index %q (got %v)", want, jobNames)
+		if _, ok := byName[want]; !ok {
+			t.Errorf("missing index %q in system-jobs schema", want)
 		}
 	}
+	if !byName["system_jobs_job_id_unique"].Unique {
+		t.Error("system_jobs_job_id_unique must be unique")
+	}
+	dedupeIdx := byName["system_jobs_active_dedupe_unique"]
+	if !dedupeIdx.Unique || dedupeIdx.PartialFilter.IsEmpty() {
+		t.Errorf("system_jobs_active_dedupe_unique must be partial unique: %+v", dedupeIdx)
+	}
+	if byName["system_jobs_finished_ttl"].ExpireAfter <= 0 {
+		t.Error("system_jobs_finished_ttl must declare positive ExpireAfter")
+	}
 
-	schedSpecs, err := db.Collection(store.SchedulesCollection).Indexes().ListSpecifications(ctx)
-	if err != nil {
-		t.Fatalf("list schedule indexes: %v", err)
+	schedSpec := sc.Collections[1]
+	if schedSpec.Name != store.SchedulesCollection {
+		t.Fatalf("schedules collection name = %q, want %q", schedSpec.Name, store.SchedulesCollection)
 	}
-	schedNames := map[string]bool{}
-	for _, spec := range schedSpecs {
-		schedNames[spec.Name] = true
-	}
-	if !schedNames["background_job_schedules_id_unique"] {
-		t.Errorf("missing schedule unique index (got %v)", schedNames)
+	if len(schedSpec.Indexes) != 1 || !schedSpec.Indexes[0].Unique {
+		t.Fatalf("unexpected schedules indexes: %+v", schedSpec.Indexes)
 	}
 }
 
-func TestEnqueueDedupeAndCancelLifecycle(t *testing.T) {
-	ctx, s := openTestStore(t, 15*time.Second)
+func TestEnqueueDedupeForeignTxAndCancelLifecycle(t *testing.T) {
+	clk := newFakeClock(time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC))
+	ctx, s := openTestStore(t, clk)
 
-	// Multiple non-deduped jobs coexist freely.
-	idA, err := s.Enqueue(ctx, jobs.Request{Queue: jobs.QueueGeneral, Kind: "email.send", Payload: []byte("a")})
+	// Foreign extension transaction context must be detached automatically.
+	foreignCtx := transaction.WithOwner(ctx, "domains.accounts")
+	idA, err := s.Enqueue(foreignCtx, jobs.Request{Queue: jobs.QueueGeneral, Kind: "email.send", Payload: []byte("a")})
 	if err != nil || idA == "" {
-		t.Fatalf("enqueue A: id=%q err=%v", idA, err)
+		t.Fatalf("enqueue A under foreign tx: id=%q err=%v", idA, err)
 	}
 	idB, err := s.Enqueue(ctx, jobs.Request{Queue: jobs.QueueGeneral, Kind: "email.send", Payload: []byte("b")})
 	if err != nil || idB == "" || idB == idA {
@@ -156,14 +178,15 @@ func TestEnqueueDedupeAndCancelLifecycle(t *testing.T) {
 }
 
 func TestAtomicClaimPriorityAndConcurrency(t *testing.T) {
-	ctx, s := openTestStore(t, 15*time.Second)
+	clk := newFakeClock(time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC))
+	ctx, s := openTestStore(t, clk)
 
 	// Future job must not be claimed yet.
 	if _, err := s.Enqueue(ctx, jobs.Request{
 		Queue:    jobs.QueueGeneral,
 		Kind:     "task.future",
 		Priority: 100,
-		RunAt:    time.Now().Add(time.Hour),
+		RunAt:    clk.Now().Add(time.Hour),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -196,6 +219,9 @@ func TestAtomicClaimPriorityAndConcurrency(t *testing.T) {
 	if err != nil || !ok || first.JobID != highID {
 		t.Fatalf("first claim = (%+v, %v, %v), want high priority %q", first, ok, err, highID)
 	}
+	if wantUntil := clk.Now().Add(3 * time.Second); !first.LeaseUntil.Equal(wantUntil) {
+		t.Fatalf("kind leaseUntil = %v, want %v", first.LeaseUntil, wantUntil)
+	}
 
 	// Race 8 goroutines for the single remaining due job; exactly 1 must win.
 	var wins atomic.Int32
@@ -227,7 +253,8 @@ func TestAtomicClaimPriorityAndConcurrency(t *testing.T) {
 }
 
 func TestLeaseExpiryTakeoverFencingAndManualExhaustion(t *testing.T) {
-	ctx, s := openTestStore(t, 15*time.Second)
+	clk := newFakeClock(time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC))
+	ctx, s := openTestStore(t, clk)
 
 	id, err := s.Enqueue(ctx, jobs.Request{
 		Queue:       jobs.QueueMedia,
@@ -249,27 +276,11 @@ func TestLeaseExpiryTakeoverFencingAndManualExhaustion(t *testing.T) {
 		t.Fatalf("unexpected early takeover: (%v, %v)", ok, err)
 	}
 
-	// Wait until server $$NOW passes leaseUntil and reclaim on attempt 2.
-	var c2JobID, c2Token string
-	var c2Attempt int
-	deadline := time.Now().Add(4 * time.Second)
-	for time.Now().Before(deadline) {
-		c2, found, claimErr := s.Claim(ctx, jobs.QueueMedia, 120*time.Millisecond, nil)
-		if claimErr != nil {
-			t.Fatal(claimErr)
-		}
-		if found {
-			c2JobID, c2Token, c2Attempt = c2.JobID, c2.LeaseToken, c2.Attempt
-			break
-		}
-		select {
-		case <-ctx.Done():
-			t.Fatal(ctx.Err())
-		case <-time.After(20 * time.Millisecond):
-		}
-	}
-	if c2JobID != id || c2Attempt != 2 || c2Token == "" || c2Token == c1.LeaseToken {
-		t.Fatalf("reclaim 2 = (id=%q attempt=%d token=%q), oldToken=%q", c2JobID, c2Attempt, c2Token, c1.LeaseToken)
+	// Advance past leaseUntil and reclaim on attempt 2.
+	clk.Advance(200 * time.Millisecond)
+	c2, ok, err := s.Claim(ctx, jobs.QueueMedia, 120*time.Millisecond, nil)
+	if err != nil || !ok || c2.JobID != id || c2.Attempt != 2 || c2.LeaseToken == "" || c2.LeaseToken == c1.LeaseToken {
+		t.Fatalf("reclaim 2 = (%+v, %v, %v), oldToken=%q", c2, ok, err, c1.LeaseToken)
 	}
 
 	// Stale worker 1 is completely fenced out of every state transition.
@@ -286,35 +297,20 @@ func TestLeaseExpiryTakeoverFencingAndManualExhaustion(t *testing.T) {
 		t.Fatalf("stale ReleaseLease = (%v, %v), want (false, nil)", ok, err)
 	}
 
-	// Let attempt 2 (maxAttempts=2) also expire; next Claim transitions it to manual dead-letter.
-	deadline = time.Now().Add(4 * time.Second)
-	for time.Now().Before(deadline) {
-		if _, found, claimErr := s.Claim(ctx, jobs.QueueMedia, 120*time.Millisecond, nil); claimErr != nil {
-			t.Fatal(claimErr)
-		} else if found {
-			t.Fatal("exhausted job must not be claimed for attempt 3")
-		}
-		rec, found, statusErr := s.GetStatus(ctx, id)
-		if statusErr != nil || !found {
-			t.Fatalf("GetStatus: (%+v, %v, %v)", rec, found, statusErr)
-		}
-		if rec.State == jobs.StateManual {
-			if rec.Attempts != 2 || rec.FinishedAt == nil {
-				t.Fatalf("unexpected manual record: %+v", rec)
-			}
-			return
-		}
-		select {
-		case <-ctx.Done():
-			t.Fatal(ctx.Err())
-		case <-time.After(20 * time.Millisecond):
-		}
+	// Expire attempt 2 (maxAttempts=2); next Claim transitions it to manual dead-letter.
+	clk.Advance(200 * time.Millisecond)
+	if _, found, err := s.Claim(ctx, jobs.QueueMedia, 120*time.Millisecond, nil); err != nil || found {
+		t.Fatalf("exhausted job must not be claimed for attempt 3: found=%v err=%v", found, err)
 	}
-	t.Fatal("timed out waiting for expired final attempt to transition to manual")
+	rec, found, err := s.GetStatus(ctx, id)
+	if err != nil || !found || rec.State != jobs.StateManual || rec.Attempts != 2 || rec.FinishedAt == nil {
+		t.Fatalf("unexpected manual record: (%+v, %v, %v)", rec, found, err)
+	}
 }
 
 func TestExtendLeasePreservesProgressAndBlocksTakeover(t *testing.T) {
-	ctx, s := openTestStore(t, 15*time.Second)
+	clk := newFakeClock(time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC))
+	ctx, s := openTestStore(t, clk)
 
 	id, err := s.Enqueue(ctx, jobs.Request{Queue: jobs.QueueMedia, Kind: "media.pack"})
 	if err != nil {
@@ -344,8 +340,9 @@ func TestExtendLeasePreservesProgressAndBlocksTakeover(t *testing.T) {
 	}
 }
 
-func TestFailRetryBackoffToManualDeadLetter(t *testing.T) {
-	ctx, s := openTestStore(t, 15*time.Second)
+func TestFailRetryBackoffToManualDeadLetterAndPruneFinished(t *testing.T) {
+	clk := newFakeClock(time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC))
+	ctx, s := openTestStore(t, clk)
 
 	id, err := s.Enqueue(ctx, jobs.Request{
 		Queue:       jobs.QueueGeneral,
@@ -374,31 +371,13 @@ func TestFailRetryBackoffToManualDeadLetter(t *testing.T) {
 		t.Fatalf("claimed before backoff elapsed: (%v, %v)", ok, err)
 	}
 
-	var c2Token string
-	deadline := time.Now().Add(4 * time.Second)
-	for time.Now().Before(deadline) {
-		c2, claimed, claimErr := s.Claim(ctx, jobs.QueueGeneral, 2*time.Second, nil)
-		if claimErr != nil {
-			t.Fatal(claimErr)
-		}
-		if claimed {
-			if c2.JobID != id || c2.Attempt != 2 {
-				t.Fatalf("unexpected claim 2: %+v", c2)
-			}
-			c2Token = c2.LeaseToken
-			break
-		}
-		select {
-		case <-ctx.Done():
-			t.Fatal(ctx.Err())
-		case <-time.After(20 * time.Millisecond):
-		}
-	}
-	if c2Token == "" {
-		t.Fatal("timed out waiting for backoff retry claim")
+	clk.Advance(200 * time.Millisecond)
+	c2, ok, err := s.Claim(ctx, jobs.QueueGeneral, 2*time.Second, nil)
+	if err != nil || !ok || c2.JobID != id || c2.Attempt != 2 {
+		t.Fatalf("claim 2 after backoff: (%+v, %v, %v)", c2, ok, err)
 	}
 
-	if ok, err := s.Fail(ctx, id, c2Token, "permanent 400", 150*time.Millisecond, 2); err != nil || !ok {
+	if ok, err := s.Fail(ctx, id, c2.LeaseToken, "permanent 400", 150*time.Millisecond, 2); err != nil || !ok {
 		t.Fatalf("fail 2: (%v, %v)", ok, err)
 	}
 	rec, found, err = s.GetStatus(ctx, id)
@@ -407,13 +386,28 @@ func TestFailRetryBackoffToManualDeadLetter(t *testing.T) {
 	}
 
 	// Dead-lettered manual job releases its active dedupeKey.
-	if _, err := s.Enqueue(ctx, jobs.Request{Queue: jobs.QueueGeneral, Kind: "webhook.deliver", DedupeKey: "hook:99"}); err != nil {
+	reID, err := s.Enqueue(ctx, jobs.Request{Queue: jobs.QueueGeneral, Kind: "webhook.deliver", DedupeKey: "hook:99"})
+	if err != nil {
 		t.Fatalf("re-enqueue after manual failed: %v", err)
+	}
+
+	// Advance past retention window: PruneFinished removes terminal manual job but keeps pending reID.
+	clk.Advance(31 * 24 * time.Hour)
+	pruned, err := s.PruneFinished(ctx, 30*24*time.Hour)
+	if err != nil || pruned != 1 {
+		t.Fatalf("PruneFinished = (%d, %v), want (1, nil)", pruned, err)
+	}
+	if _, found, err := s.GetStatus(ctx, id); err != nil || found {
+		t.Fatalf("pruned job still exists: found=%v err=%v", found, err)
+	}
+	if _, found, err := s.GetStatus(ctx, reID); err != nil || !found {
+		t.Fatalf("pending job must survive PruneFinished: found=%v err=%v", found, err)
 	}
 }
 
 func TestReleaseLeaseAllowsImmediateTakeover(t *testing.T) {
-	ctx, s := openTestStore(t, 15*time.Second)
+	clk := newFakeClock(time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC))
+	ctx, s := openTestStore(t, clk)
 
 	id, err := s.Enqueue(ctx, jobs.Request{Queue: jobs.QueueGeneral, Kind: "cleanup.run", MaxAttempts: 1})
 	if err != nil {
@@ -437,7 +431,9 @@ func TestReleaseLeaseAllowsImmediateTakeover(t *testing.T) {
 }
 
 func TestEnsureScheduleDueAtomicityAndNoPileup(t *testing.T) {
-	ctx, s := openTestStore(t, 15*time.Second)
+	t0 := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+	clk := newFakeClock(t0)
+	ctx, s := openTestStore(t, clk)
 
 	spec := jobs.ScheduleSpec{
 		ID:       "sessions.prune",
@@ -446,7 +442,6 @@ func TestEnsureScheduleDueAtomicityAndNoPileup(t *testing.T) {
 		Interval: 5 * time.Minute,
 		Payload:  []byte(`{"batch":100}`),
 	}
-	t0 := time.Now().UTC().Add(-time.Hour)
 
 	// Concurrent replicas calling EnsureScheduleDue at t0 must fire exactly once.
 	var triggeredCount atomic.Int32
@@ -523,7 +518,9 @@ func TestEnsureScheduleDueCronValidationWithoutDB(t *testing.T) {
 }
 
 func TestEnsureScheduleDueCronPersistence(t *testing.T) {
-	ctx, s := openTestStore(t, 15*time.Second)
+	t0 := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	clk := newFakeClock(t0)
+	ctx, s := openTestStore(t, clk)
 
 	spec := jobs.ScheduleSpec{
 		ID:       "heavy.nightly",
@@ -531,7 +528,6 @@ func TestEnsureScheduleDueCronPersistence(t *testing.T) {
 		Kind:     "metrics.rollup",
 		CronExpr: "*/5 * * * *",
 	}
-	t0 := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 
 	jid1, fired, err := s.EnsureScheduleDue(ctx, spec, t0)
 	if err != nil || !fired || jid1 == "" {

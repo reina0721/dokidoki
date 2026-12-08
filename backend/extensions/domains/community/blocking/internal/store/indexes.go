@@ -1,27 +1,44 @@
 package store
 
 import (
-	"context"
-
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
-type Indexes interface {
-	EnsureIndexes(context.Context, *mongo.Collection, bool, ...[]string) error
-}
-
-func EnsureBlockIndexes(ctx context.Context, db *mongo.Database, indexes Indexes) error {
-	coll := db.Collection("blocklists")
-	if err := indexes.EnsureIndexes(ctx, coll, true, []string{"ruleId"}, []string{"operatorUUID", "type", "value"}); err != nil {
-		return err
+func blockIndexes() []datastore.IndexSpec {
+	return []datastore.IndexSpec{
+		{
+			Name:   "ruleId_1",
+			Keys:   []datastore.IndexKey{datastore.AscKey("ruleId")},
+			Unique: true,
+		},
+		{
+			Name: "operatorUUID_1_type_1_value_1",
+			Keys: []datastore.IndexKey{
+				datastore.AscKey("operatorUUID"),
+				datastore.AscKey("type"),
+				datastore.AscKey("value"),
+			},
+			Unique: true,
+		},
+		{
+			Name: "createDateTime_1",
+			Keys: []datastore.IndexKey{datastore.AscKey("createDateTime")},
+		},
+		{
+			Name: "operatorUid_1_value_1_type_1",
+			Keys: []datastore.IndexKey{
+				datastore.AscKey("operatorUid"),
+				datastore.AscKey("value"),
+				datastore.AscKey("type"),
+			},
+		},
+		{
+			Name: "operatorUUID_1_type_1_createDateTime_1",
+			Keys: []datastore.IndexKey{
+				datastore.AscKey("operatorUUID"),
+				datastore.AscKey("type"),
+				datastore.AscKey("createDateTime"),
+			},
+		},
 	}
-	if err := indexes.EnsureIndexes(ctx, coll, false, []string{"createDateTime"}, []string{"operatorUid", "value", "type"}); err != nil {
-		return err
-	}
-	if read, ok := indexes.(interface {
-		EnsureReadIndex(context.Context, *mongo.Collection, ...string) error
-	}); ok {
-		return read.EnsureReadIndex(ctx, coll, "operatorUUID", "type", "createDateTime")
-	}
-	return nil
 }

@@ -5,10 +5,22 @@ import (
 	"testing"
 	"time"
 
+	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/realtime"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/realtimehub"
+	"github.com/reina0721/dokidoki/backend/extensions/platform/realtimehub/api"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 )
+
+func TestLoadSettingsZeroConfig(t *testing.T) {
+	cfg, err := realtimehub.LoadSettings(t.Context(), configport.Values{})
+	if err != nil {
+		t.Fatalf("LoadSettings empty: %v", err)
+	}
+	if cfg.MaxConnsPerAccount != api.DefaultMaxConnsPerAccount {
+		t.Fatalf("MaxConnsPerAccount = %d, want %d", cfg.MaxConnsPerAccount, api.DefaultMaxConnsPerAccount)
+	}
+}
 
 type drainSink struct {
 	hooks []realtime.DrainHook

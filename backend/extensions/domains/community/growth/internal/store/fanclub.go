@@ -6,13 +6,11 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/growth/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/growth/internal/config"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/growth/internal/ledger"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 func toFanclubMemberWithDecay(m fanclubMemberDoc, medalName, today string, cfg config.Settings) api.FanclubMember {
@@ -67,8 +65,8 @@ func (s *GrowthStore) CreateFanclub(ctx context.Context, in api.CreateFanclubInp
 		CreatedAt:        now,
 		UpdatedAt:        now,
 	}
-	if _, err := col.InsertOne(ctx, doc); err != nil {
-		if mongo.IsDuplicateKeyError(err) {
+	if err := col.InsertOne(ctx, doc); err != nil {
+		if errors.Is(err, datastore.ErrDuplicateKey) {
 			return api.Fanclub{}, api.ErrFanclubAlreadyExists
 		}
 		return api.Fanclub{}, err
@@ -83,32 +81,33 @@ func (s *GrowthStore) UpdateFanclub(ctx context.Context, in api.UpdateFanclubInp
 		return api.Fanclub{}, err
 	}
 	now := s.nowMilli(in.Now)
-	setFields := bson.M{"updatedAt": now}
+	mut := datastore.NewMutation().Set("updatedAt", now)
 	if in.MedalName != nil {
 		name, ok := ledger.ValidateMedalName(*in.MedalName)
 		if !ok {
 			return api.Fanclub{}, api.ErrInvalidMedalName
 		}
-		setFields["medalName"] = name
+		mut = mut.Set("medalName", name)
 	}
 	if in.Description != nil {
 		desc := strings.TrimSpace(*in.Description)
 		if utf8.RuneCountInString(desc) > api.MaxFanclubDescRunes {
 			return api.Fanclub{}, api.ErrInvalidInput
 		}
-		setFields["description"] = desc
+		mut = mut.Set("description", desc)
 	}
 	if in.Active != nil {
-		setFields["active"] = *in.Active
+		mut = mut.Set("active", *in.Active)
 	}
 	var updated fanclubDoc
 	err = col.FindOneAndUpdate(
 		ctx,
-		bson.M{"_id": in.CreatorAccountID},
-		bson.M{"$set": setFields},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&updated)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.Eq("_id", in.CreatorAccountID),
+		mut,
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.Fanclub{}, api.ErrFanclubNotFound
 	}
 	if err != nil {
@@ -127,8 +126,8 @@ func (s *GrowthStore) GetFanclubByCreator(ctx context.Context, creatorAccountID 
 		return api.Fanclub{}, nil, err
 	}
 	var clubDoc fanclubDoc
-	if err := clubCol.FindOne(ctx, bson.M{"_id": creatorAccountID}).Decode(&clubDoc); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := clubCol.FindOne(ctx, datastore.Eq("_id", creatorAccountID), datastore.FindOneOptions{}, &clubDoc); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.Fanclub{}, nil, api.ErrFanclubNotFound
 		}
 		return api.Fanclub{}, nil, err
@@ -142,11 +141,11 @@ func (s *GrowthStore) GetFanclubByCreator(ctx context.Context, creatorAccountID 
 		return api.Fanclub{}, nil, err
 	}
 	var memDoc fanclubMemberDoc
-	mErr := memCol.FindOne(ctx, bson.M{
-		"creatorAccountId": creatorAccountID,
-		"memberAccountId":  viewerAccountID,
-	}).Decode(&memDoc)
-	if errors.Is(mErr, mongo.ErrNoDocuments) {
+	mErr := memCol.FindOne(ctx, datastore.And(
+		datastore.Eq("creatorAccountId", creatorAccountID),
+		datastore.Eq("memberAccountId", viewerAccountID),
+	), datastore.FindOneOptions{}, &memDoc)
+	if errors.Is(mErr, datastore.ErrNotFound) {
 		return club, nil, nil
 	}
 	if mErr != nil {
@@ -186,8 +185,8 @@ func (s *GrowthStore) JoinFanclub(ctx context.Context, creatorAccountID string, 
 		}
 
 		var club fanclubDoc
-		if err := clubCol.FindOne(txCtx, bson.M{"_id": creatorAccountID}).Decode(&club); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := clubCol.FindOne(txCtx, datastore.Eq("_id", creatorAccountID), datastore.FindOneOptions{}, &club); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrFanclubNotFound
 			}
 			return err
@@ -197,20 +196,23 @@ func (s *GrowthStore) JoinFanclub(ctx context.Context, creatorAccountID string, 
 		}
 
 		var existing fanclubMemberDoc
-		findErr := memCol.FindOne(txCtx, bson.M{
-			"creatorAccountId": creatorAccountID,
-			"memberAccountId":  memberAccountID,
-		}).Decode(&existing)
+		findErr := memCol.FindOne(txCtx, datastore.And(
+			datastore.Eq("creatorAccountId", creatorAccountID),
+			datastore.Eq("memberAccountId", memberAccountID),
+		), datastore.FindOneOptions{}, &existing)
 		if findErr == nil {
 			member = toFanclubMemberWithDecay(existing, club.MedalName, today, cfg)
 			return nil
 		}
-		if !errors.Is(findErr, mongo.ErrNoDocuments) {
+		if !errors.Is(findErr, datastore.ErrNotFound) {
 			return findErr
 		}
 
 		// Equip automatically if the user has no equipped medal yet.
-		equippedCount, cntErr := memCol.CountDocuments(txCtx, bson.M{"memberAccountId": memberAccountID, "equipped": true})
+		equippedCount, cntErr := memCol.Count(txCtx, datastore.And(
+			datastore.Eq("memberAccountId", memberAccountID),
+			datastore.Eq("equipped", true),
+		))
 		if cntErr != nil {
 			return cntErr
 		}
@@ -227,13 +229,16 @@ func (s *GrowthStore) JoinFanclub(ctx context.Context, creatorAccountID string, 
 			JoinedAt:         now,
 			UpdatedAt:        now,
 		}
-		if _, insErr := memCol.InsertOne(txCtx, doc); insErr != nil {
+		if insErr := memCol.InsertOne(txCtx, doc); insErr != nil {
 			return insErr
 		}
 		if _, incErr := clubCol.UpdateOne(
 			txCtx,
-			bson.M{"_id": creatorAccountID},
-			bson.M{"$inc": bson.M{"memberCount": int64(1)}, "$set": bson.M{"updatedAt": now}},
+			datastore.Eq("_id", creatorAccountID),
+			datastore.NewMutation().
+				Inc("memberCount", int64(1)).
+				Set("updatedAt", now),
+			false,
 		); incErr != nil {
 			return incErr
 		}
@@ -264,21 +269,27 @@ func (s *GrowthStore) LeaveFanclub(ctx context.Context, creatorAccountID string,
 		if colErr != nil {
 			return colErr
 		}
-		res, delErr := memCol.DeleteOne(txCtx, bson.M{
-			"creatorAccountId": creatorAccountID,
-			"memberAccountId":  memberAccountID,
-		})
+		deleted, delErr := memCol.DeleteOne(txCtx, datastore.And(
+			datastore.Eq("creatorAccountId", creatorAccountID),
+			datastore.Eq("memberAccountId", memberAccountID),
+		))
 		if delErr != nil {
 			return delErr
 		}
-		if res.DeletedCount == 0 {
+		if deleted == 0 {
 			return api.ErrNotFanclubMember
 		}
 		removed = true
 		if _, upErr := clubCol.UpdateOne(
 			txCtx,
-			bson.M{"_id": creatorAccountID, "memberCount": bson.M{"$gt": int64(0)}},
-			bson.M{"$inc": bson.M{"memberCount": int64(-1)}, "$set": bson.M{"updatedAt": now}},
+			datastore.And(
+				datastore.Eq("_id", creatorAccountID),
+				datastore.Gt("memberCount", int64(0)),
+			),
+			datastore.NewMutation().
+				Inc("memberCount", int64(-1)).
+				Set("updatedAt", now),
+			false,
 		); upErr != nil {
 			return upErr
 		}
@@ -316,8 +327,8 @@ func (s *GrowthStore) RecordIntimacy(ctx context.Context, in api.RecordIntimacyI
 		}
 
 		var club fanclubDoc
-		if err := clubCol.FindOne(txCtx, bson.M{"_id": in.CreatorAccountID}).Decode(&club); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := clubCol.FindOne(txCtx, datastore.Eq("_id", in.CreatorAccountID), datastore.FindOneOptions{}, &club); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrFanclubNotFound
 			}
 			return err
@@ -327,11 +338,11 @@ func (s *GrowthStore) RecordIntimacy(ctx context.Context, in api.RecordIntimacyI
 		}
 
 		var mem fanclubMemberDoc
-		if err := memCol.FindOne(txCtx, bson.M{
-			"creatorAccountId": in.CreatorAccountID,
-			"memberAccountId":  in.MemberAccountID,
-		}).Decode(&mem); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := memCol.FindOne(txCtx, datastore.And(
+			datastore.Eq("creatorAccountId", in.CreatorAccountID),
+			datastore.Eq("memberAccountId", in.MemberAccountID),
+		), datastore.FindOneOptions{}, &mem); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotFanclubMember
 			}
 			return err
@@ -351,14 +362,17 @@ func (s *GrowthStore) RecordIntimacy(ctx context.Context, in api.RecordIntimacyI
 
 		if _, upErr := memCol.UpdateOne(
 			txCtx,
-			bson.M{"creatorAccountId": in.CreatorAccountID, "memberAccountId": in.MemberAccountID},
-			bson.M{"$set": bson.M{
-				"intimacy":        newIntimacy,
-				"dailyIntimacy":   newDaily,
-				"lastIntimacyDay": today,
-				"level":           newLevel,
-				"updatedAt":       now,
-			}},
+			datastore.And(
+				datastore.Eq("creatorAccountId", in.CreatorAccountID),
+				datastore.Eq("memberAccountId", in.MemberAccountID),
+			),
+			datastore.NewMutation().
+				Set("intimacy", newIntimacy).
+				Set("dailyIntimacy", newDaily).
+				Set("lastIntimacyDay", today).
+				Set("level", newLevel).
+				Set("updatedAt", now),
+			false,
 		); upErr != nil {
 			return upErr
 		}
@@ -398,54 +412,30 @@ func (s *GrowthStore) ListMyFanclubs(ctx context.Context, memberAccountID string
 		return nil, err
 	}
 
-	cur, err := memCol.Find(
-		ctx,
-		bson.M{"memberAccountId": memberAccountID},
-		options.Find().SetSort(bson.D{{Key: "equipped", Value: -1}, {Key: "intimacy", Value: -1}}),
-	)
-	if err != nil {
-		return nil, err
-	}
 	var mems []fanclubMemberDoc
-	creatorIDs := make([]string, 0)
-	for cur.Next(ctx) {
-		var m fanclubMemberDoc
-		if decErr := cur.Decode(&m); decErr != nil {
-			// Close cursor before returning decode failure while listing joined fanclubs.
-			_ = cur.Close(ctx)
-			return nil, decErr
-		}
-		mems = append(mems, m)
-		creatorIDs = append(creatorIDs, m.CreatorAccountID)
-	}
-	curErr := cur.Err()
-	// Cursor fully drained; close error cannot alter collected fanclub memberships.
-	_ = cur.Close(ctx)
-	if curErr != nil {
-		return nil, curErr
+	if err := memCol.Find(
+		ctx,
+		datastore.Eq("memberAccountId", memberAccountID),
+		datastore.FindOptions{Sort: []datastore.SortField{datastore.Desc("equipped"), datastore.Desc("intimacy")}},
+		&mems,
+	); err != nil {
+		return nil, err
 	}
 	if len(mems) == 0 {
 		return []api.FanclubMember{}, nil
 	}
+	creatorIDs := make([]string, 0, len(mems))
+	for _, m := range mems {
+		creatorIDs = append(creatorIDs, m.CreatorAccountID)
+	}
 
-	clubCur, err := clubCol.Find(ctx, bson.M{"_id": bson.M{"$in": creatorIDs}})
-	if err != nil {
+	var clubs []fanclubDoc
+	if err := clubCol.Find(ctx, datastore.In("_id", creatorIDs), datastore.FindOptions{}, &clubs); err != nil {
 		return nil, err
 	}
-	defer func() {
-		// Cursor close errors cannot alter already decoded fanclub metadata.
-		_ = clubCur.Close(ctx)
-	}()
-	medalByCreator := make(map[string]string, len(creatorIDs))
-	for clubCur.Next(ctx) {
-		var c fanclubDoc
-		if decErr := clubCur.Decode(&c); decErr != nil {
-			return nil, decErr
-		}
+	medalByCreator := make(map[string]string, len(clubs))
+	for _, c := range clubs {
 		medalByCreator[c.CreatorAccountID] = c.MedalName
-	}
-	if err := clubCur.Err(); err != nil {
-		return nil, err
 	}
 
 	today := ledger.UTCDateString(s.nowMilli(now))
@@ -475,18 +465,18 @@ func (s *GrowthStore) EquipFanMedal(ctx context.Context, memberAccountID string,
 		}
 
 		var club fanclubDoc
-		if err := clubCol.FindOne(txCtx, bson.M{"_id": creatorAccountID}).Decode(&club); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := clubCol.FindOne(txCtx, datastore.Eq("_id", creatorAccountID), datastore.FindOneOptions{}, &club); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrFanclubNotFound
 			}
 			return err
 		}
 		var target fanclubMemberDoc
-		if err := memCol.FindOne(txCtx, bson.M{
-			"creatorAccountId": creatorAccountID,
-			"memberAccountId":  memberAccountID,
-		}).Decode(&target); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := memCol.FindOne(txCtx, datastore.And(
+			datastore.Eq("creatorAccountId", creatorAccountID),
+			datastore.Eq("memberAccountId", memberAccountID),
+		), datastore.FindOneOptions{}, &target); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotFanclubMember
 			}
 			return err
@@ -494,15 +484,26 @@ func (s *GrowthStore) EquipFanMedal(ctx context.Context, memberAccountID string,
 
 		if _, unErr := memCol.UpdateMany(
 			txCtx,
-			bson.M{"memberAccountId": memberAccountID, "equipped": true},
-			bson.M{"$set": bson.M{"equipped": false, "updatedAt": now}},
+			datastore.And(
+				datastore.Eq("memberAccountId", memberAccountID),
+				datastore.Eq("equipped", true),
+			),
+			datastore.NewMutation().
+				Set("equipped", false).
+				Set("updatedAt", now),
 		); unErr != nil {
 			return unErr
 		}
 		if _, eqErr := memCol.UpdateOne(
 			txCtx,
-			bson.M{"creatorAccountId": creatorAccountID, "memberAccountId": memberAccountID},
-			bson.M{"$set": bson.M{"equipped": true, "updatedAt": now}},
+			datastore.And(
+				datastore.Eq("creatorAccountId", creatorAccountID),
+				datastore.Eq("memberAccountId", memberAccountID),
+			),
+			datastore.NewMutation().
+				Set("equipped", true).
+				Set("updatedAt", now),
+			false,
 		); eqErr != nil {
 			return eqErr
 		}
@@ -562,30 +563,16 @@ func (s *GrowthStore) BatchEquippedMedals(ctx context.Context, accountIDs []stri
 		return nil, err
 	}
 
-	cur, err := memCol.Find(ctx, bson.M{
-		"memberAccountId": bson.M{"$in": missing},
-		"equipped":        true,
-	})
-	if err != nil {
+	var mems []fanclubMemberDoc
+	if err := memCol.Find(ctx, datastore.And(
+		datastore.In("memberAccountId", missing),
+		datastore.Eq("equipped", true),
+	), datastore.FindOptions{}, &mems); err != nil {
 		return nil, err
 	}
-	mems := make([]fanclubMemberDoc, 0, len(missing))
-	creatorSet := make(map[string]bool)
-	for cur.Next(ctx) {
-		var m fanclubMemberDoc
-		if decErr := cur.Decode(&m); decErr != nil {
-			// Close cursor before returning decode failure during medal batch hydration.
-			_ = cur.Close(ctx)
-			return nil, decErr
-		}
-		mems = append(mems, m)
+	creatorSet := make(map[string]bool, len(mems))
+	for _, m := range mems {
 		creatorSet[m.CreatorAccountID] = true
-	}
-	curErr := cur.Err()
-	// Cursor fully drained; close error cannot alter hydrated equipped medals.
-	_ = cur.Close(ctx)
-	if curErr != nil {
-		return nil, curErr
 	}
 
 	clubsByCreator := make(map[string]fanclubDoc, len(creatorSet))
@@ -594,24 +581,15 @@ func (s *GrowthStore) BatchEquippedMedals(ctx context.Context, accountIDs []stri
 		for id := range creatorSet {
 			cIDs = append(cIDs, id)
 		}
-		cCur, cErr := clubCol.Find(ctx, bson.M{"_id": bson.M{"$in": cIDs}, "active": true})
-		if cErr != nil {
+		var clubs []fanclubDoc
+		if cErr := clubCol.Find(ctx, datastore.And(
+			datastore.In("_id", cIDs),
+			datastore.Eq("active", true),
+		), datastore.FindOptions{}, &clubs); cErr != nil {
 			return nil, cErr
 		}
-		for cCur.Next(ctx) {
-			var c fanclubDoc
-			if decErr := cCur.Decode(&c); decErr != nil {
-				// Close cursor before returning decode failure when hydrating creator fanclubs.
-				_ = cCur.Close(ctx)
-				return nil, decErr
-			}
+		for _, c := range clubs {
 			clubsByCreator[c.CreatorAccountID] = c
-		}
-		cCurErr := cCur.Err()
-		// Cursor drained; close error cannot alter loaded active fanclubs.
-		_ = cCur.Close(ctx)
-		if cCurErr != nil {
-			return nil, cCurErr
 		}
 	}
 

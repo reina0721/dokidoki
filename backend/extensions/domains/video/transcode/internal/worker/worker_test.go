@@ -27,8 +27,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/transcode/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/transcode/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/transcode/internal/worker"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
 type fixedClock struct{ now time.Time }
@@ -454,7 +453,7 @@ func synthesizeTestMP4(t *testing.T, ffmpegBin string) []byte {
 	return raw
 }
 
-func TestWorkerRealFFmpegEndToEndMongo(t *testing.T) {
+func TestWorkerRealFFmpegEndToEnd(t *testing.T) {
 	ffmpegBin, err := exec.LookPath("ffmpeg")
 	if err != nil {
 		t.Skip("ffmpeg not found in PATH")
@@ -464,12 +463,9 @@ func TestWorkerRealFFmpegEndToEndMongo(t *testing.T) {
 		t.Skip("ffprobe not found in PATH")
 	}
 
-	ctx, db := mongotest.MongoDatabase(t, 60*time.Second)
-	conn := mongoadapters.ForDatabase(db).Connection()
-	if err := store.EnsureIndexes(ctx, db); err != nil {
-		t.Fatalf("EnsureIndexes: %v", err)
-	}
-	st := store.New(conn)
+	ctx := context.Background()
+	ds := datastoretest.NewStore(t, "domains.transcode", store.Schema())
+	st := store.New(ds)
 
 	objects := newMemObjectStore()
 	sourceBytes := synthesizeTestMP4(t, ffmpegBin)

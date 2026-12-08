@@ -4,28 +4,15 @@ import (
 	"context"
 	"strings"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/studio/api"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 )
-
-func decodeAll[T any](ctx context.Context, col *mongo.Collection, filter bson.M, dst *[]T) error {
-	cur, err := col.Find(ctx, filter)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		// Cursor close failure after draining records does not invalidate decoded items.
-		_ = cur.Close(ctx)
-	}()
-	return cur.All(ctx, dst)
-}
 
 // ExportAccountData collects an account's creator studio drafts, schedules, templates,
 // blocked words, experiments, copyrights, exports, and DMCA claims for dataexport.sources@1.
 func (s *StudioStore) ExportAccountData(ctx context.Context, accountID string) (api.ExportBundle, error) {
 	accountID = strings.TrimSpace(accountID)
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.ExportBundle{}, err
 	}
@@ -40,8 +27,10 @@ func (s *StudioStore) ExportAccountData(ctx context.Context, accountID string) (
 		DMCAClaims:         []api.DMCAClaim{},
 	}
 
+	authorFilter := datastore.Eq("authorAccountId", accountID)
+
 	var drafts []draftDoc
-	if err := decodeAll(ctx, s.readCol(db, colDrafts), bson.M{"authorAccountId": accountID}, &drafts); err != nil {
+	if err := ds.Collection(colDrafts).Find(ctx, authorFilter, datastore.FindOptions{}, &drafts); err != nil {
 		return api.ExportBundle{}, err
 	}
 	for _, d := range drafts {
@@ -49,7 +38,7 @@ func (s *StudioStore) ExportAccountData(ctx context.Context, accountID string) (
 	}
 
 	var scheds []scheduleDoc
-	if err := decodeAll(ctx, s.readCol(db, colSchedules), bson.M{"authorAccountId": accountID}, &scheds); err != nil {
+	if err := ds.Collection(colSchedules).Find(ctx, authorFilter, datastore.FindOptions{}, &scheds); err != nil {
 		return api.ExportBundle{}, err
 	}
 	for _, sc := range scheds {
@@ -57,7 +46,7 @@ func (s *StudioStore) ExportAccountData(ctx context.Context, accountID string) (
 	}
 
 	var reps []sourceReplacementDoc
-	if err := decodeAll(ctx, s.readCol(db, colSourceReplacements), bson.M{"authorAccountId": accountID}, &reps); err != nil {
+	if err := ds.Collection(colSourceReplacements).Find(ctx, authorFilter, datastore.FindOptions{}, &reps); err != nil {
 		return api.ExportBundle{}, err
 	}
 	for _, r := range reps {
@@ -65,7 +54,7 @@ func (s *StudioStore) ExportAccountData(ctx context.Context, accountID string) (
 	}
 
 	var exps []coverExperimentDoc
-	if err := decodeAll(ctx, s.readCol(db, colCoverExperiments), bson.M{"authorAccountId": accountID}, &exps); err != nil {
+	if err := ds.Collection(colCoverExperiments).Find(ctx, authorFilter, datastore.FindOptions{}, &exps); err != nil {
 		return api.ExportBundle{}, err
 	}
 	for _, e := range exps {
@@ -80,7 +69,7 @@ func (s *StudioStore) ExportAccountData(ctx context.Context, accountID string) (
 	}
 
 	var decls []copyrightDeclDoc
-	if err := decodeAll(ctx, s.readCol(db, colCopyrightDeclarations), bson.M{"authorAccountId": accountID}, &decls); err != nil {
+	if err := ds.Collection(colCopyrightDeclarations).Find(ctx, authorFilter, datastore.FindOptions{}, &decls); err != nil {
 		return api.ExportBundle{}, err
 	}
 	for _, d := range decls {
@@ -88,7 +77,7 @@ func (s *StudioStore) ExportAccountData(ctx context.Context, accountID string) (
 	}
 
 	var exts []reportExportDoc
-	if err := decodeAll(ctx, s.readCol(db, colReportExports), bson.M{"authorAccountId": accountID}, &exts); err != nil {
+	if err := ds.Collection(colReportExports).Find(ctx, authorFilter, datastore.FindOptions{}, &exts); err != nil {
 		return api.ExportBundle{}, err
 	}
 	for _, e := range exts {
@@ -96,7 +85,7 @@ func (s *StudioStore) ExportAccountData(ctx context.Context, accountID string) (
 	}
 
 	var claims []dmcaClaimDoc
-	if err := decodeAll(ctx, s.readCol(db, colDMCAClaims), bson.M{"claimantAccountId": accountID}, &claims); err != nil {
+	if err := ds.Collection(colDMCAClaims).Find(ctx, datastore.Eq("claimantAccountId", accountID), datastore.FindOptions{}, &claims); err != nil {
 		return api.ExportBundle{}, err
 	}
 	for _, c := range claims {
@@ -113,10 +102,11 @@ func (s *StudioStore) CleanupAccountData(ctx context.Context, accountID string) 
 	if accountID == "" {
 		return nil
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return err
 	}
+	authorFilter := datastore.Eq("authorAccountId", accountID)
 	for _, colName := range []string{
 		colDrafts,
 		colDraftVersions,
@@ -127,11 +117,11 @@ func (s *StudioStore) CleanupAccountData(ctx context.Context, accountID string) 
 		colReportExports,
 		colCoverExperiments,
 	} {
-		if _, err := s.primaryCol(db, colName).DeleteMany(ctx, bson.M{"authorAccountId": accountID}); err != nil {
+		if _, err := ds.Collection(colName).DeleteMany(ctx, authorFilter); err != nil {
 			return err
 		}
 	}
-	if _, err := s.primaryCol(db, colCollisionAlerts).DeleteMany(ctx, bson.M{"ownerAccountId": accountID}); err != nil {
+	if _, err := ds.Collection(colCollisionAlerts).DeleteMany(ctx, datastore.Eq("ownerAccountId", accountID)); err != nil {
 		return err
 	}
 	if s.blockedWordsCache != nil {

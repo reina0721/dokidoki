@@ -6,11 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/analytics/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 // Backend abstracts raw durable persistence so caching, PII hashing, and rollup
@@ -30,84 +27,80 @@ type Backend interface {
 }
 
 type eventDoc struct {
-	DayKey          string    `bson:"dayKey"`
-	Category        string    `bson:"category"`
-	Metric          string    `bson:"metric"`
-	Dimension       string    `bson:"dimension,omitempty"`
-	ActorHash       string    `bson:"actorHash,omitempty"`
-	IsNewUser       bool      `bson:"isNewUser,omitempty"`
-	IsCreator       bool      `bson:"isCreator,omitempty"`
-	Value           int64     `bson:"value"`
-	DurationSeconds int64     `bson:"durationSeconds,omitempty"`
-	OccurredAt      time.Time `bson:"occurredAt"`
+	DayKey          string    `store:"dayKey"`
+	Category        string    `store:"category"`
+	Metric          string    `store:"metric"`
+	Dimension       string    `store:"dimension,omitempty"`
+	ActorHash       string    `store:"actorHash,omitempty"`
+	IsNewUser       bool      `store:"isNewUser,omitempty"`
+	IsCreator       bool      `store:"isCreator,omitempty"`
+	Value           int64     `store:"value"`
+	DurationSeconds int64     `store:"durationSeconds,omitempty"`
+	OccurredAt      time.Time `store:"occurredAt"`
 }
 
 type consumedDoc struct {
-	Views int64 `bson:"views"`
-	Plays int64 `bson:"plays"`
-	Reads int64 `bson:"reads"`
-	Total int64 `bson:"total"`
+	Views int64 `store:"views"`
+	Plays int64 `store:"plays"`
+	Reads int64 `store:"reads"`
+	Total int64 `store:"total"`
 }
 
 type dailyDoc struct {
-	DayKey                  string           `bson:"dayKey"`
-	DAU                     int64            `bson:"dau"`
-	MAU                     int64            `bson:"mau"`
-	NewUsers                int64            `bson:"newUsers"`
-	ActiveCreators          int64            `bson:"activeCreators"`
-	ContentCreated          map[string]int64 `bson:"contentCreated"`
-	ContentCreatedTotal     int64            `bson:"contentCreatedTotal"`
-	ContentConsumed         consumedDoc      `bson:"contentConsumed"`
-	Interactions            int64            `bson:"interactions"`
-	ModerationBacklog       int64            `bson:"moderationBacklog"`
-	ModerationResolved      int64            `bson:"moderationResolved"`
-	ModerationAvgSLASeconds float64          `bson:"moderationAvgSlaSeconds"`
-	ModerationBreachedSLA   int64            `bson:"moderationBreachedSla"`
-	RevenueGrossCents       int64            `bson:"revenueGrossCents"`
-	CoinIssued              int64            `bson:"coinIssued"`
-	CoinSpent               int64            `bson:"coinSpent"`
-	CollectorCounters       map[string]int64 `bson:"collectorCounters,omitempty"`
-	ComputedAt              time.Time        `bson:"computedAt"`
+	DayKey                  string           `store:"dayKey"`
+	DAU                     int64            `store:"dau"`
+	MAU                     int64            `store:"mau"`
+	NewUsers                int64            `store:"newUsers"`
+	ActiveCreators          int64            `store:"activeCreators"`
+	ContentCreated          map[string]int64 `store:"contentCreated"`
+	ContentCreatedTotal     int64            `store:"contentCreatedTotal"`
+	ContentConsumed         consumedDoc      `store:"contentConsumed"`
+	Interactions            int64            `store:"interactions"`
+	ModerationBacklog       int64            `store:"moderationBacklog"`
+	ModerationResolved      int64            `store:"moderationResolved"`
+	ModerationAvgSLASeconds float64          `store:"moderationAvgSlaSeconds"`
+	ModerationBreachedSLA   int64            `store:"moderationBreachedSla"`
+	RevenueGrossCents       int64            `store:"revenueGrossCents"`
+	CoinIssued              int64            `store:"coinIssued"`
+	CoinSpent               int64            `store:"coinSpent"`
+	CollectorCounters       map[string]int64 `store:"collectorCounters,omitempty"`
+	ComputedAt              time.Time        `store:"computedAt"`
 }
 
 type cohortDoc struct {
-	CohortDay   string    `bson:"cohortDay"`
-	CohortSize  int64     `bson:"cohortSize"`
-	D1Retained  int64     `bson:"d1Retained"`
-	D7Retained  int64     `bson:"d7Retained"`
-	D30Retained int64     `bson:"d30Retained"`
-	D1Rate      float64   `bson:"d1Rate"`
-	D7Rate      float64   `bson:"d7Rate"`
-	D30Rate     float64   `bson:"d30Rate"`
-	ComputedAt  time.Time `bson:"computedAt"`
+	CohortDay   string    `store:"cohortDay"`
+	CohortSize  int64     `store:"cohortSize"`
+	D1Retained  int64     `store:"d1Retained"`
+	D7Retained  int64     `store:"d7Retained"`
+	D30Retained int64     `store:"d30Retained"`
+	D1Rate      float64   `store:"d1Rate"`
+	D7Rate      float64   `store:"d7Rate"`
+	D30Rate     float64   `store:"d30Rate"`
+	ComputedAt  time.Time `store:"computedAt"`
 }
 
-// DatabaseBackend implements Backend over the host's MongoDB connection.
+// DatabaseBackend implements Backend over contracts/infra/datastore.
 type DatabaseBackend struct {
-	conn docconn.Connection
+	store datastore.Store
 }
 
-// NewBackend constructs a durable Backend bound to conn.
-func NewBackend(conn docconn.Connection) *DatabaseBackend {
-	return &DatabaseBackend{conn: conn}
+// NewBackend constructs a durable Backend bound to store.
+func NewBackend(store datastore.Store) *DatabaseBackend {
+	return &DatabaseBackend{store: store}
 }
 
-func (m *DatabaseBackend) database() (*mongo.Database, error) {
-	if m == nil || m.conn == nil {
+func (m *DatabaseBackend) collection(name string) (datastore.Collection, error) {
+	if m == nil || m.store == nil {
 		return nil, api.ErrUnavailable
 	}
-	db := docconn.Database(m.conn)
-	if db == nil {
-		return nil, api.ErrUnavailable
-	}
-	return db, nil
+	return m.store.Collection(name), nil
 }
 
 func (m *DatabaseBackend) InsertEvents(ctx context.Context, events []api.Event) error {
 	if len(events) == 0 {
 		return nil
 	}
-	db, err := m.database()
+	col, err := m.collection(EventsCollection)
 	if err != nil {
 		return err
 	}
@@ -126,63 +119,54 @@ func (m *DatabaseBackend) InsertEvents(ctx context.Context, events []api.Event) 
 			OccurredAt:      ev.OccurredAt.UTC(),
 		})
 	}
-	_, err = db.Collection(EventsCollection).InsertMany(ctx, docs)
-	return err
+	return col.InsertMany(ctx, docs, true)
 }
 
 func (m *DatabaseBackend) UpsertActiveActor(ctx context.Context, dayKey, accountHash string, isNewUser, isCreator bool, seenAt time.Time) error {
-	db, err := m.database()
+	col, err := m.collection(ActiveActorsCollection)
 	if err != nil {
 		return err
 	}
-	setFields := bson.M{"seenAt": seenAt.UTC()}
-	setOnInsert := bson.M{
-		"dayKey":      dayKey,
-		"accountHash": accountHash,
-	}
+	mut := datastore.NewMutation().
+		Set("seenAt", seenAt.UTC()).
+		SetOnInsert("dayKey", dayKey).
+		SetOnInsert("accountHash", accountHash)
 	if isNewUser {
-		setFields["isNewUser"] = true
+		mut = mut.Set("isNewUser", true)
 	} else {
-		setOnInsert["isNewUser"] = false
+		mut = mut.SetOnInsert("isNewUser", false)
 	}
 	if isCreator {
-		setFields["isCreator"] = true
+		mut = mut.Set("isCreator", true)
 	} else {
-		setOnInsert["isCreator"] = false
+		mut = mut.SetOnInsert("isCreator", false)
 	}
-	_, err = db.Collection(ActiveActorsCollection).UpdateOne(
+	_, err = col.UpdateOne(
 		ctx,
-		bson.M{"dayKey": dayKey, "accountHash": accountHash},
-		bson.M{
-			"$set":         setFields,
-			"$setOnInsert": setOnInsert,
-		},
-		options.UpdateOne().SetUpsert(true),
+		datastore.And(datastore.Eq("dayKey", dayKey), datastore.Eq("accountHash", accountHash)),
+		mut,
+		true,
 	)
 	return err
 }
 
 func (m *DatabaseBackend) AggregateDayEvents(ctx context.Context, dayKey string, slaTargetSeconds int64) (api.DayEventAggregate, error) {
-	db, err := m.database()
+	col, err := m.collection(EventsCollection)
 	if err != nil {
 		return api.DayEventAggregate{}, err
 	}
-	findOpts := options.Find().SetSort(bson.D{{Key: "occurredAt", Value: 1}})
-	cursor, err := db.Collection(EventsCollection).Find(ctx, bson.M{"dayKey": dayKey}, findOpts)
+	var docs []eventDoc
+	err = col.Find(
+		ctx,
+		datastore.Eq("dayKey", dayKey),
+		datastore.FindOptions{Sort: []datastore.SortField{datastore.Asc("occurredAt")}},
+		&docs,
+	)
 	if err != nil {
 		return api.DayEventAggregate{}, err
 	}
-	defer func() {
-		// Cursor close after aggregation read; caller already holds result or primary query error.
-		_ = cursor.Close(context.WithoutCancel(ctx))
-	}()
-
-	var events []api.Event
-	for cursor.Next(ctx) {
-		var doc eventDoc
-		if err := cursor.Decode(&doc); err != nil {
-			return api.DayEventAggregate{}, err
-		}
+	events := make([]api.Event, 0, len(docs))
+	for _, doc := range docs {
 		events = append(events, api.Event{
 			DayKey:          doc.DayKey,
 			Category:        doc.Category,
@@ -195,9 +179,6 @@ func (m *DatabaseBackend) AggregateDayEvents(ctx context.Context, dayKey string,
 			DurationSeconds: doc.DurationSeconds,
 			OccurredAt:      doc.OccurredAt.UTC(),
 		})
-	}
-	if err := cursor.Err(); err != nil {
-		return api.DayEventAggregate{}, err
 	}
 	return AggregateEventsSlice(events, slaTargetSeconds), nil
 }
@@ -282,116 +263,103 @@ func AggregateEventsSlice(events []api.Event, slaTargetSeconds int64) api.DayEve
 }
 
 func (m *DatabaseBackend) CountActiveActors(ctx context.Context, fromDay, toDay string) (int64, error) {
-	db, err := m.database()
+	col, err := m.collection(ActiveActorsCollection)
 	if err != nil {
 		return 0, err
 	}
-	coll := db.Collection(ActiveActorsCollection)
 	if fromDay == toDay {
-		return coll.CountDocuments(ctx, bson.M{"dayKey": fromDay})
+		return col.Count(ctx, datastore.Eq("dayKey", fromDay))
 	}
-	pipeline := mongo.Pipeline{
-		{{Key: "$match", Value: bson.M{"dayKey": bson.M{"$gte": fromDay, "$lte": toDay}}}},
-		{{Key: "$group", Value: bson.M{"_id": "$accountHash"}}},
-		{{Key: "$count", Value: "total"}},
+	var rows []struct {
+		AccountHash string `store:"accountHash"`
 	}
-	cursor, err := coll.Aggregate(ctx, pipeline)
+	err = col.AggregateGroup(ctx, datastore.GroupQuery{
+		Match:   datastore.And(datastore.Gte("dayKey", fromDay), datastore.Lte("dayKey", toDay)),
+		GroupBy: []string{"accountHash"},
+	}, &rows)
 	if err != nil {
 		return 0, err
 	}
-	defer func() {
-		// Cursor close after distinct-actor count; caller already holds decoded count or error.
-		_ = cursor.Close(context.WithoutCancel(ctx))
-	}()
-	var rows []struct {
-		Total int64 `bson:"total"`
-	}
-	if err := cursor.All(ctx, &rows); err != nil {
-		return 0, err
-	}
-	if len(rows) == 0 {
-		return 0, nil
-	}
-	return rows[0].Total, nil
+	return int64(len(rows)), nil
 }
 
 func (m *DatabaseBackend) CountActiveCreators(ctx context.Context, dayKey string) (int64, error) {
-	db, err := m.database()
+	col, err := m.collection(ActiveActorsCollection)
 	if err != nil {
 		return 0, err
 	}
-	return db.Collection(ActiveActorsCollection).CountDocuments(ctx, bson.M{
-		"dayKey":    dayKey,
-		"isCreator": true,
-	})
+	return col.Count(ctx, datastore.And(datastore.Eq("dayKey", dayKey), datastore.Eq("isCreator", true)))
 }
 
 func (m *DatabaseBackend) CountNewUsers(ctx context.Context, dayKey string) (int64, error) {
-	db, err := m.database()
+	col, err := m.collection(ActiveActorsCollection)
 	if err != nil {
 		return 0, err
 	}
-	return db.Collection(ActiveActorsCollection).CountDocuments(ctx, bson.M{
-		"dayKey":    dayKey,
-		"isNewUser": true,
-	})
+	return col.Count(ctx, datastore.And(datastore.Eq("dayKey", dayKey), datastore.Eq("isNewUser", true)))
 }
 
 func (m *DatabaseBackend) ComputeCohortRetention(ctx context.Context, cohortDay, d1Day, d7Day, d30Day string) (int64, int64, int64, int64, error) {
-	db, err := m.database()
+	col, err := m.collection(ActiveActorsCollection)
 	if err != nil {
 		return 0, 0, 0, 0, err
 	}
-	pipeline := mongo.Pipeline{
-		{{Key: "$match", Value: bson.M{"dayKey": bson.M{"$in": []string{cohortDay, d1Day, d7Day, d30Day}}}}},
-		{{Key: "$group", Value: bson.M{
-			"_id": "$accountHash",
-			"inCohort": bson.M{"$max": bson.M{"$cond": bson.A{
-				bson.M{"$and": bson.A{
-					bson.M{"$eq": bson.A{"$dayKey", cohortDay}},
-					bson.M{"$eq": bson.A{"$isNewUser", true}},
-				}},
-				1,
-				0,
-			}}},
-			"inD1":  bson.M{"$max": bson.M{"$cond": bson.A{bson.M{"$eq": bson.A{"$dayKey", d1Day}}, 1, 0}}},
-			"inD7":  bson.M{"$max": bson.M{"$cond": bson.A{bson.M{"$eq": bson.A{"$dayKey", d7Day}}, 1, 0}}},
-			"inD30": bson.M{"$max": bson.M{"$cond": bson.A{bson.M{"$eq": bson.A{"$dayKey", d30Day}}, 1, 0}}},
-		}}},
-		{{Key: "$match", Value: bson.M{"inCohort": 1}}},
-		{{Key: "$group", Value: bson.M{
-			"_id":         nil,
-			"cohortSize":  bson.M{"$sum": 1},
-			"d1Retained":  bson.M{"$sum": "$inD1"},
-			"d7Retained":  bson.M{"$sum": "$inD7"},
-			"d30Retained": bson.M{"$sum": "$inD30"},
-		}}},
+	var cohortRows []struct {
+		AccountHash string `store:"accountHash"`
 	}
-	cursor, err := db.Collection(ActiveActorsCollection).Aggregate(ctx, pipeline)
+	err = col.AggregateGroup(ctx, datastore.GroupQuery{
+		Match:   datastore.And(datastore.Eq("dayKey", cohortDay), datastore.Eq("isNewUser", true)),
+		GroupBy: []string{"accountHash"},
+	}, &cohortRows)
 	if err != nil {
 		return 0, 0, 0, 0, err
 	}
-	defer func() {
-		// Cursor close after cohort intersection aggregation; caller already holds result or error.
-		_ = cursor.Close(context.WithoutCancel(ctx))
-	}()
-	var rows []struct {
-		CohortSize  int64 `bson:"cohortSize"`
-		D1Retained  int64 `bson:"d1Retained"`
-		D7Retained  int64 `bson:"d7Retained"`
-		D30Retained int64 `bson:"d30Retained"`
-	}
-	if err := cursor.All(ctx, &rows); err != nil {
-		return 0, 0, 0, 0, err
-	}
-	if len(rows) == 0 {
+	if len(cohortRows) == 0 {
 		return 0, 0, 0, 0, nil
 	}
-	return rows[0].CohortSize, rows[0].D1Retained, rows[0].D7Retained, rows[0].D30Retained, nil
+	cohortSet := make(map[string]struct{}, len(cohortRows))
+	for _, r := range cohortRows {
+		if r.AccountHash != "" {
+			cohortSet[r.AccountHash] = struct{}{}
+		}
+	}
+	cohortSize := int64(len(cohortSet))
+	if cohortSize == 0 {
+		return 0, 0, 0, 0, nil
+	}
+
+	var activityRows []struct {
+		DayKey      string `store:"dayKey"`
+		AccountHash string `store:"accountHash"`
+	}
+	err = col.AggregateGroup(ctx, datastore.GroupQuery{
+		Match:   datastore.In("dayKey", []string{d1Day, d7Day, d30Day}),
+		GroupBy: []string{"dayKey", "accountHash"},
+	}, &activityRows)
+	if err != nil {
+		return 0, 0, 0, 0, err
+	}
+
+	var d1Retained, d7Retained, d30Retained int64
+	for _, row := range activityRows {
+		if _, ok := cohortSet[row.AccountHash]; !ok {
+			continue
+		}
+		if row.DayKey == d1Day {
+			d1Retained++
+		}
+		if row.DayKey == d7Day {
+			d7Retained++
+		}
+		if row.DayKey == d30Day {
+			d30Retained++
+		}
+	}
+	return cohortSize, d1Retained, d7Retained, d30Retained, nil
 }
 
 func (m *DatabaseBackend) SaveDailySnapshot(ctx context.Context, snap api.DailySnapshot) error {
-	db, err := m.database()
+	col, err := m.collection(DailyCollection)
 	if err != nil {
 		return err
 	}
@@ -415,36 +383,23 @@ func (m *DatabaseBackend) SaveDailySnapshot(ctx context.Context, snap api.DailyS
 		CollectorCounters:       cloneCounters(snap.CollectorCounters),
 		ComputedAt:              snap.ComputedAt.UTC(),
 	}
-	_, err = db.Collection(DailyCollection).ReplaceOne(
-		ctx,
-		bson.M{"dayKey": snap.DayKey},
-		doc,
-		options.Replace().SetUpsert(true),
-	)
+	_, err = col.ReplaceOne(ctx, datastore.Eq("dayKey", snap.DayKey), doc, true)
 	return err
 }
 
 func (m *DatabaseBackend) ListDailySnapshots(ctx context.Context, fromDay, toDay string) ([]api.DailySnapshot, error) {
-	db, err := m.database()
+	col, err := m.collection(DailyCollection)
 	if err != nil {
 		return nil, err
 	}
-	findOpts := options.Find().SetSort(bson.D{{Key: "dayKey", Value: 1}})
-	cursor, err := db.Collection(DailyCollection).Find(
+	var docs []dailyDoc
+	err = col.Find(
 		ctx,
-		bson.M{"dayKey": bson.M{"$gte": fromDay, "$lte": toDay}},
-		findOpts,
+		datastore.And(datastore.Gte("dayKey", fromDay), datastore.Lte("dayKey", toDay)),
+		datastore.FindOptions{Sort: []datastore.SortField{datastore.Asc("dayKey")}},
+		&docs,
 	)
 	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		// Cursor close after listing daily BI snapshots; caller already holds decoded slice or error.
-		_ = cursor.Close(context.WithoutCancel(ctx))
-	}()
-
-	var docs []dailyDoc
-	if err := cursor.All(ctx, &docs); err != nil {
 		return nil, err
 	}
 	out := make([]api.DailySnapshot, 0, len(docs))
@@ -474,7 +429,7 @@ func (m *DatabaseBackend) ListDailySnapshots(ctx context.Context, fromDay, toDay
 }
 
 func (m *DatabaseBackend) SaveCohortSnapshot(ctx context.Context, snap api.CohortSnapshot) error {
-	db, err := m.database()
+	col, err := m.collection(CohortsCollection)
 	if err != nil {
 		return err
 	}
@@ -489,36 +444,23 @@ func (m *DatabaseBackend) SaveCohortSnapshot(ctx context.Context, snap api.Cohor
 		D30Rate:     snap.D30Rate,
 		ComputedAt:  snap.ComputedAt.UTC(),
 	}
-	_, err = db.Collection(CohortsCollection).ReplaceOne(
-		ctx,
-		bson.M{"cohortDay": snap.CohortDay},
-		doc,
-		options.Replace().SetUpsert(true),
-	)
+	_, err = col.ReplaceOne(ctx, datastore.Eq("cohortDay", snap.CohortDay), doc, true)
 	return err
 }
 
 func (m *DatabaseBackend) ListCohortSnapshots(ctx context.Context, fromDay, toDay string) ([]api.CohortSnapshot, error) {
-	db, err := m.database()
+	col, err := m.collection(CohortsCollection)
 	if err != nil {
 		return nil, err
 	}
-	findOpts := options.Find().SetSort(bson.D{{Key: "cohortDay", Value: 1}})
-	cursor, err := db.Collection(CohortsCollection).Find(
+	var docs []cohortDoc
+	err = col.Find(
 		ctx,
-		bson.M{"cohortDay": bson.M{"$gte": fromDay, "$lte": toDay}},
-		findOpts,
+		datastore.And(datastore.Gte("cohortDay", fromDay), datastore.Lte("cohortDay", toDay)),
+		datastore.FindOptions{Sort: []datastore.SortField{datastore.Asc("cohortDay")}},
+		&docs,
 	)
 	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		// Cursor close after listing cohort snapshots; caller already holds decoded slice or error.
-		_ = cursor.Close(context.WithoutCancel(ctx))
-	}()
-
-	var docs []cohortDoc
-	if err := cursor.All(ctx, &docs); err != nil {
 		return nil, err
 	}
 	out := make([]api.CohortSnapshot, 0, len(docs))

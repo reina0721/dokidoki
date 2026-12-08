@@ -4,15 +4,15 @@ import (
 	"errors"
 	"testing"
 
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
 func TestCASRequiresSingleAffectedAccount(t *testing.T) {
-	if Matched(&mongo.UpdateResult{MatchedCount: 1}, nil) != nil || Matched(&mongo.UpdateResult{}, nil) == nil {
+	if Matched(datastore.UpdateResult{Matched: 1}, nil) != nil || Matched(datastore.UpdateResult{}, nil) == nil {
 		t.Fatal("incorrect single-document condition")
 	}
 	expected := errors.New("database failure")
-	if err := Matched(nil, expected); err != expected {
+	if err := Matched(datastore.UpdateResult{}, expected); err != expected {
 		t.Fatal(err)
 	}
 }

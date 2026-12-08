@@ -15,14 +15,13 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/realname"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/compliance"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/compliance/internal/locales"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 	"go.yaml.in/yaml/v3"
 )
@@ -93,10 +92,10 @@ func (m *routeMux) AddRoute(rt transport.Route) error {
 	return nil
 }
 
-type setupSink struct{ items []docconn.Preparation }
+type schemaSink struct{ items []datastore.SchemaSpec }
 
-func (s *setupSink) AddSetup(p docconn.Preparation) error {
-	s.items = append(s.items, p)
+func (s *schemaSink) AddSchema(spec datastore.SchemaSpec) error {
+	s.items = append(s.items, spec)
 	return nil
 }
 
@@ -138,18 +137,13 @@ func (stubRealname) Verify(_ context.Context, req realname.Request) (realname.Re
 }
 
 func TestComplianceExtensionEndToEndMongo(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 45*time.Second)
-	conn := mongoadapters.ForDatabase(db).Connection()
+	ctx := t.Context()
 
-	var setups setupSink
-	if err := compliance.RegisterSetups(compliance.SetupInputs{Setups: &setups}); err != nil {
+	var schemas schemaSink
+	if err := compliance.RegisterSetups(compliance.SetupInputs{Schemas: &schemas}); err != nil {
 		t.Fatalf("RegisterSetups: %v", err)
 	}
-	for _, prep := range setups.items {
-		if err := prep.Ensure(ctx, conn); err != nil {
-			t.Fatalf("setup %s: %v", prep.ID, err)
-		}
-	}
+	ds := datastoretest.NewStore(t, "domains.compliance", schemas.items...)
 
 	shanghai, err := time.LoadLocation("Asia/Shanghai")
 	if err != nil {
@@ -159,7 +153,7 @@ func TestComplianceExtensionEndToEndMongo(t *testing.T) {
 
 	var evalSink evaluatorSink
 	storeOut, err := compliance.BindStore(compliance.StoreInputs{
-		Database:   conn,
+		Store:      ds,
 		Clock:      clk,
 		Evaluators: &evalSink,
 	})

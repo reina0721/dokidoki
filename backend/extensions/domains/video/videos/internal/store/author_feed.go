@@ -8,11 +8,8 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/shortcode"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 // AuthorFeedItem is the unnamed struct alias exposed via videos.author-feed@1
@@ -32,37 +29,36 @@ type AuthorFeedItem = struct {
 }
 
 type AuthorFeedReader struct {
-	Database docconn.Connection
+	Store datastore.Store
 }
 
 type authorFeedDoc struct {
-	VideoUUID       string  `bson:"videoUuid"`
-	VideoID         int64   `bson:"videoId"`
-	Title           string  `bson:"title"`
-	Cover           string  `bson:"image"`
-	Description     string  `bson:"description"`
-	Duration        float64 `bson:"duration"`
-	UploadedAt      int64   `bson:"uploadDate"`
-	EditedAt        int64   `bson:"editDateTime"`
-	WatchedCount    int64   `bson:"watchedCount"`
-	AuthorAccountID string  `bson:"uploaderUUID"`
-	AuthorUID       int64   `bson:"uploaderId"`
+	VideoUUID       string  `store:"videoUuid"`
+	VideoID         int64   `store:"videoId"`
+	Title           string  `store:"title"`
+	Cover           string  `store:"image"`
+	Description     string  `store:"description"`
+	Duration        float64 `store:"duration"`
+	UploadedAt      int64   `store:"uploadDate"`
+	EditedAt        int64   `store:"editDateTime"`
+	WatchedCount    int64   `store:"watchedCount"`
+	AuthorAccountID string  `store:"uploaderUUID"`
+	AuthorUID       int64   `store:"uploaderId"`
 }
 
-func authorFeedProjection() bson.M {
-	return bson.M{
-		"_id":          0,
-		"videoUuid":    1,
-		"videoId":      1,
-		"title":        1,
-		"image":        1,
-		"description":  1,
-		"duration":     1,
-		"uploadDate":   1,
-		"editDateTime": 1,
-		"watchedCount": 1,
-		"uploaderUUID": 1,
-		"uploaderId":   1,
+func authorFeedProjection() []string {
+	return []string{
+		"videoUuid",
+		"videoId",
+		"title",
+		"image",
+		"description",
+		"duration",
+		"uploadDate",
+		"editDateTime",
+		"watchedCount",
+		"uploaderUUID",
+		"uploaderId",
 	}
 }
 
@@ -86,25 +82,25 @@ func mapAuthorFeedDocs(docs []authorFeedDoc) []AuthorFeedItem {
 	return out
 }
 
-func authorFeedFilter(authorAccountIDs []string, excludedTagIDs []int64, now int64) bson.M {
-	clauses := bson.A{
-		bson.M{"$or": bson.A{
-			bson.M{"uploaderUUID": bson.M{"$in": authorAccountIDs}},
-			bson.M{"acceptedParticipantAccountIds": bson.M{"$in": authorAccountIDs}},
-		}},
+func authorFeedFilter(authorAccountIDs []string, excludedTagIDs []int64, now int64) datastore.Filter {
+	clauses := []datastore.Filter{
+		datastore.Or(
+			datastore.In("uploaderUUID", authorAccountIDs),
+			datastore.In("acceptedParticipantAccountIds", authorAccountIDs),
+		),
 		publishedStatusFilter(),
-		bson.M{"$or": bson.A{
-			bson.M{"visibility": bson.M{"$exists": false}},
-			bson.M{"visibility": ""},
-			bson.M{"visibility": "public"},
-			bson.M{"visibility": "followers_only"},
-		}},
+		datastore.Or(
+			datastore.Exists("visibility", false),
+			datastore.Eq("visibility", ""),
+			datastore.Eq("visibility", "public"),
+			datastore.Eq("visibility", "followers_only"),
+		),
 		activeStoryFilter(now),
 	}
 	if len(excludedTagIDs) > 0 {
-		clauses = append(clauses, bson.M{"tagIds": bson.M{"$nin": excludedTagIDs}})
+		clauses = append(clauses, datastore.Nin("tagIds", excludedTagIDs))
 	}
-	return bson.M{"$and": clauses}
+	return datastore.And(clauses...)
 }
 
 func (r AuthorFeedReader) PageByAuthors(ctx context.Context, authorAccountIDs []string, page, pageSize int) ([]AuthorFeedItem, int64, error) {
@@ -115,13 +111,12 @@ func (r AuthorFeedReader) PageByAuthorsFiltered(ctx context.Context, authorAccou
 	if len(authorAccountIDs) == 0 {
 		return []AuthorFeedItem{}, 0, nil
 	}
-	db := docconn.Database(r.Database)
-	if db == nil {
-		return nil, 0, errors.New("videos database unavailable")
+	if r.Store == nil {
+		return nil, 0, errors.New("videos datastore unavailable")
 	}
-	col := db.Collection("videos", options.Collection().SetReadPreference(readpref.SecondaryPreferred()))
+	col := r.Store.Collection("videos")
 	filter := authorFeedFilter(authorAccountIDs, excludedTagIDs, time.Now().UnixMilli())
-	total, err := col.CountDocuments(ctx, filter)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -129,17 +124,13 @@ func (r AuthorFeedReader) PageByAuthorsFiltered(ctx context.Context, authorAccou
 		return []AuthorFeedItem{}, 0, nil
 	}
 	skip := int64((page - 1) * pageSize)
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetProjection(authorFeedProjection()).
-		SetSort(bson.D{{Key: "uploadDate", Value: -1}, {Key: "videoId", Value: -1}}).
-		SetSkip(skip).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer cur.Close(ctx)
 	var docs []authorFeedDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Projection: authorFeedProjection(),
+		Sort:       []datastore.SortField{datastore.Desc("uploadDate"), datastore.Desc("videoId")},
+		Skip:       skip,
+		Limit:      int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
 	return mapAuthorFeedDocs(docs), total, nil
@@ -149,30 +140,23 @@ func (r AuthorFeedReader) CursorByAuthors(ctx context.Context, authorAccountIDs 
 	if len(authorAccountIDs) == 0 || limit <= 0 {
 		return []AuthorFeedItem{}, false, nil
 	}
-	db := docconn.Database(r.Database)
-	if db == nil {
-		return nil, false, errors.New("videos database unavailable")
+	if r.Store == nil {
+		return nil, false, errors.New("videos datastore unavailable")
 	}
-	col := db.Collection("videos", options.Collection().SetReadPreference(readpref.SecondaryPreferred()))
+	col := r.Store.Collection("videos")
 	filter := authorFeedFilter(authorAccountIDs, excludedTagIDs, time.Now().UnixMilli())
 	if hasCursor {
-		clauses := filter["$and"].(bson.A)
-		clauses = append(clauses, bson.M{"$or": bson.A{
-			bson.M{"uploadDate": bson.M{"$lt": beforeUploadDate}},
-			bson.M{"uploadDate": beforeUploadDate, "videoId": bson.M{"$lt": beforeVideoID}},
-		}})
-		filter["$and"] = clauses
+		filter = datastore.And(filter, datastore.Or(
+			datastore.Lt("uploadDate", beforeUploadDate),
+			datastore.And(datastore.Eq("uploadDate", beforeUploadDate), datastore.Lt("videoId", beforeVideoID)),
+		))
 	}
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetProjection(authorFeedProjection()).
-		SetSort(bson.D{{Key: "uploadDate", Value: -1}, {Key: "videoId", Value: -1}}).
-		SetLimit(int64(limit)+1))
-	if err != nil {
-		return nil, false, err
-	}
-	defer cur.Close(ctx)
 	var docs []authorFeedDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Projection: authorFeedProjection(),
+		Sort:       []datastore.SortField{datastore.Desc("uploadDate"), datastore.Desc("videoId")},
+		Limit:      int64(limit) + 1,
+	}, &docs); err != nil {
 		return nil, false, err
 	}
 	hasMore := len(docs) > limit
@@ -188,7 +172,7 @@ func (s *VideoStore) ListFeedVideos(ctx context.Context, q content.FeedQuery, no
 	if len(q.AuthorAccountIDs) == 0 {
 		return []content.FeedItem{}, false, nil
 	}
-	db, err := s.database()
+	st, err := s.requireStore()
 	if err != nil {
 		return nil, false, err
 	}
@@ -202,40 +186,31 @@ func (s *VideoStore) ListFeedVideos(ctx context.Context, q content.FeedQuery, no
 	if now <= 0 {
 		now = s.nowMillis()
 	}
-	col := db.Collection("videos", options.Collection().SetReadPreference(readpref.SecondaryPreferred()))
+	col := st.Collection("videos")
 	filter := authorFeedFilter(q.AuthorAccountIDs, nil, now)
 	if q.HasCursor {
-		clauses := filter["$and"].(bson.A)
 		beforeID := strings.TrimSpace(q.BeforeID)
 		if beforeID != "" {
 			if vid, parseErr := strconv.ParseInt(beforeID, 10, 64); parseErr == nil && vid >= 0 {
-				clauses = append(clauses, bson.M{"$or": bson.A{
-					bson.M{"uploadDate": bson.M{"$lt": q.BeforeCreatedAt}},
-					bson.M{"uploadDate": q.BeforeCreatedAt, "videoId": bson.M{"$lt": vid}},
-				}})
+				filter = datastore.And(filter, datastore.Or(
+					datastore.Lt("uploadDate", q.BeforeCreatedAt),
+					datastore.And(datastore.Eq("uploadDate", q.BeforeCreatedAt), datastore.Lt("videoId", vid)),
+				))
 			} else {
-				clauses = append(clauses, bson.M{"$or": bson.A{
-					bson.M{"uploadDate": bson.M{"$lt": q.BeforeCreatedAt}},
-					bson.M{"uploadDate": q.BeforeCreatedAt, "videoUuid": bson.M{"$lt": beforeID}},
-				}})
+				filter = datastore.And(filter, datastore.Or(
+					datastore.Lt("uploadDate", q.BeforeCreatedAt),
+					datastore.And(datastore.Eq("uploadDate", q.BeforeCreatedAt), datastore.Lt("videoUuid", beforeID)),
+				))
 			}
 		} else {
-			clauses = append(clauses, bson.M{"uploadDate": bson.M{"$lt": q.BeforeCreatedAt}})
+			filter = datastore.And(filter, datastore.Lt("uploadDate", q.BeforeCreatedAt))
 		}
-		filter["$and"] = clauses
 	}
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "uploadDate", Value: -1}, {Key: "videoId", Value: -1}, {Key: "videoUuid", Value: -1}}).
-		SetLimit(int64(limit)+1))
-	if err != nil {
-		return nil, false, err
-	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate decoded video feed rows.
-		_ = cur.Close(ctx)
-	}()
 	var docs []videoDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("uploadDate"), datastore.Desc("videoId"), datastore.Desc("videoUuid")},
+		Limit: int64(limit) + 1,
+	}, &docs); err != nil {
 		return nil, false, err
 	}
 	hasMore := len(docs) > limit

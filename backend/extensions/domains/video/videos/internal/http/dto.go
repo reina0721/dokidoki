@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"strings"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
@@ -51,10 +52,14 @@ type CollaboratorData struct {
 }
 
 type CreateVideoRequest struct {
-	SaveAsDraft        bool              `json:"saveAsDraft,omitempty"`
-	ScheduledPublishAt string            `json:"scheduledPublishAt,omitempty"`
-	Visibility         string            `json:"visibility,omitempty"`
-	Password           string            `json:"password,omitempty"`
+	SaveAsDraft                 bool              `json:"saveAsDraft,omitempty"`
+	ScheduledPublishAt          string            `json:"scheduledPublishAt,omitempty"`
+	Visibility                  string            `json:"visibility,omitempty"`
+	RequiredTierID              string            `json:"requiredTierId,omitempty"`
+	IsTrialPreview              bool              `json:"isTrialPreview,omitempty"`
+	ContainsCommercialPromotion bool              `json:"containsCommercialPromotion,omitempty"`
+	DisclosureLabel             string            `json:"disclosureLabel,omitempty"`
+	Password                    string            `json:"password,omitempty"`
 	AgeRating          string            `json:"ageRating,omitempty"`
 	YouthPoolApproved  bool              `json:"youthPoolApproved,omitempty"`
 	CommentPolicy      *CommentPolicyDTO `json:"commentPolicy,omitempty"`
@@ -78,8 +83,12 @@ type CreateVideoRequest struct {
 }
 
 type UpdateVideoRequest struct {
-	Visibility        transport.Optional[string]           `json:"visibility"`
-	Password          transport.Optional[string]           `json:"password"`
+	Visibility                  transport.Optional[string]           `json:"visibility"`
+	RequiredTierID              transport.Optional[string]           `json:"requiredTierId"`
+	IsTrialPreview              transport.Optional[bool]             `json:"isTrialPreview"`
+	ContainsCommercialPromotion transport.Optional[bool]             `json:"containsCommercialPromotion"`
+	DisclosureLabel             transport.Optional[string]           `json:"disclosureLabel"`
+	Password                    transport.Optional[string]           `json:"password"`
 	AgeRating         transport.Optional[string]           `json:"ageRating"`
 	YouthPoolApproved transport.Optional[bool]             `json:"youthPoolApproved"`
 	CommentPolicy     transport.Optional[CommentPolicyDTO] `json:"commentPolicy"`
@@ -186,15 +195,26 @@ type VoteSummaryData struct {
 	ViewerVote string `json:"viewerVote,omitempty"`
 }
 
+type CommercialDisclosureData struct {
+	ContainsCommercialPromotion bool   `json:"containsCommercialPromotion"`
+	DisclosureLabel             string `json:"disclosureLabel,omitempty"`
+	BrandDealID                 string `json:"brandDealId,omitempty"`
+	BrandName                   string `json:"brandName,omitempty"`
+	Locked                      bool   `json:"locked"`
+}
+
 type VideoData struct {
-	VideoUUID          string             `json:"videoUuid"`
-	VideoID            int64              `json:"videoId,omitempty"`
-	ShortCode          string             `json:"shortCode,omitempty"`
-	Status             string             `json:"status"`
-	RejectReason       string             `json:"rejectReason,omitempty"`
-	ScheduledPublishAt string             `json:"scheduledPublishAt,omitempty"`
-	Visibility         string             `json:"visibility,omitempty"`
-	HasPassword        bool               `json:"hasPassword,omitempty"`
+	VideoUUID            string                    `json:"videoUuid"`
+	VideoID              int64                     `json:"videoId,omitempty"`
+	ShortCode            string                    `json:"shortCode,omitempty"`
+	Status               string                    `json:"status"`
+	RejectReason         string                    `json:"rejectReason,omitempty"`
+	ScheduledPublishAt   string                    `json:"scheduledPublishAt,omitempty"`
+	Visibility           string                    `json:"visibility,omitempty"`
+	RequiredTierID       string                    `json:"requiredTierId,omitempty"`
+	IsTrialPreview       bool                      `json:"isTrialPreview,omitempty"`
+	CommercialDisclosure *CommercialDisclosureData `json:"commercialDisclosure,omitempty"`
+	HasPassword          bool                      `json:"hasPassword,omitempty"`
 	AgeRating          string             `json:"ageRating,omitempty"`
 	YouthPoolApproved  bool               `json:"youthPoolApproved,omitempty"`
 	CommentPolicy      *CommentPolicyDTO  `json:"commentPolicy,omitempty"`
@@ -224,6 +244,31 @@ type VideoData struct {
 	IsBlocked          bool               `json:"isBlocked,omitempty"`
 	UploadedAt         string             `json:"uploadedAt,omitempty"`
 	UpdatedAt          string             `json:"updatedAt,omitempty"`
+}
+
+func buildCommercialDisclosure(v api.Video, deal *WorkDisclosure) *CommercialDisclosureData {
+	authorLabel := strings.TrimSpace(v.DisclosureLabel)
+	if deal != nil && (deal.ContainsCommercialPromotion || deal.Locked || strings.TrimSpace(deal.BrandDealID) != "") {
+		label := strings.TrimSpace(deal.DisclosureLabel)
+		if label == "" {
+			label = authorLabel
+		}
+		return &CommercialDisclosureData{
+			ContainsCommercialPromotion: deal.ContainsCommercialPromotion || deal.Locked || v.ContainsCommercialPromotion,
+			DisclosureLabel:             label,
+			BrandDealID:                 strings.TrimSpace(deal.BrandDealID),
+			BrandName:                   strings.TrimSpace(deal.BrandName),
+			Locked:                      deal.Locked,
+		}
+	}
+	if v.ContainsCommercialPromotion || authorLabel != "" {
+		return &CommercialDisclosureData{
+			ContainsCommercialPromotion: v.ContainsCommercialPromotion,
+			DisclosureLabel:             authorLabel,
+			Locked:                      false,
+		}
+	}
+	return nil
 }
 
 func formatMillis(ms int64) string {
@@ -311,14 +356,17 @@ func toVideoData(v api.Video, author *ProfileCard) VideoData {
 		partition = v.Category
 	}
 	return VideoData{
-		VideoUUID:          v.VideoUUID,
-		VideoID:            v.VideoID,
-		ShortCode:          v.ShortCode,
-		Status:             v.Status,
-		RejectReason:       v.RejectReason,
-		ScheduledPublishAt: formatMillis(v.ScheduledPublishAt),
-		Visibility:         v.Visibility,
-		HasPassword:        v.HasPassword,
+		VideoUUID:            v.VideoUUID,
+		VideoID:              v.VideoID,
+		ShortCode:            v.ShortCode,
+		Status:               v.Status,
+		RejectReason:         v.RejectReason,
+		ScheduledPublishAt:   formatMillis(v.ScheduledPublishAt),
+		Visibility:           v.Visibility,
+		RequiredTierID:       v.RequiredTierID,
+		IsTrialPreview:       v.IsTrialPreview,
+		CommercialDisclosure: buildCommercialDisclosure(v, nil),
+		HasPassword:          v.HasPassword,
 		AgeRating:          v.AgeRating,
 		YouthPoolApproved:  v.YouthPoolApproved,
 		CommentPolicy:      cp,

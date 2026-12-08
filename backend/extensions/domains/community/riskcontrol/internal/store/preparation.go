@@ -1,14 +1,9 @@
-// Package store implements MongoDB persistence and index preparation for the three
-// private collections owned by domains.riskcontrol.
+// Package store implements engine-agnostic datastore persistence and schema declaration
+// for the three private collections owned by domains.riskcontrol.
 package store
 
 import (
-	"context"
-
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
 const (
@@ -17,113 +12,106 @@ const (
 	colQuarantinedActors = "risk-quarantined-actors"
 )
 
-// Preparation declares MongoDB collections and indexes exclusively owned by domains.riskcontrol.
-func Preparation() docconn.Preparation {
-	return docconn.Preparation{
+// Schema declares the collections and indexes exclusively owned by domains.riskcontrol.
+func Schema() datastore.SchemaSpec {
+	return datastore.SchemaSpec{
 		ID:       "riskcontrol",
 		Order:    59,
 		Suborder: 2,
-		Ensure: func(ctx context.Context, connection docconn.Connection) error {
-			return EnsureIndexes(ctx, docconn.Database(connection))
-		},
-	}
-}
-
-// EnsureIndexes installs unique, query-serving, and TTL indexes across all three riskcontrol collections.
-func EnsureIndexes(ctx context.Context, db *mongo.Database) error {
-	if db == nil {
-		return nil
-	}
-
-	specs := []struct {
-		col    string
-		models []mongo.IndexModel
-	}{
-		{
-			col: colTelemetryEvents,
-			models: []mongo.IndexModel{
-				{
-					Keys:    bson.D{{Key: "eventId", Value: 1}},
-					Options: options.Index().SetName("risk_telemetry_events_eventId_unique").SetUnique(true),
-				},
-				{
-					Keys:    bson.D{{Key: "occurredAt", Value: -1}},
-					Options: options.Index().SetName("risk_telemetry_events_occurredAt"),
-				},
-				{
-					Keys: bson.D{
-						{Key: "kind", Value: 1},
-						{Key: "occurredAt", Value: -1},
+		Collections: []datastore.CollectionSpec{
+			{
+				Name:        colTelemetryEvents,
+				PrimaryKey:  "_id",
+				RetentionAt: "expiresAtDate",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "risk_telemetry_events_eventId_unique",
+						Keys:   []datastore.IndexKey{datastore.AscKey("eventId")},
+						Unique: true,
 					},
-					Options: options.Index().SetName("risk_telemetry_events_kind_occurredAt"),
-				},
-				{
-					Keys: bson.D{
-						{Key: "targetKind", Value: 1},
-						{Key: "targetId", Value: 1},
-						{Key: "kind", Value: 1},
-						{Key: "occurredAt", Value: -1},
+					{
+						Name: "risk_telemetry_events_occurredAt",
+						Keys: []datastore.IndexKey{datastore.DescKey("occurredAt")},
 					},
-					Options: options.Index().SetName("risk_telemetry_events_target_kind_occurredAt"),
+					{
+						Name: "risk_telemetry_events_kind_occurredAt",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("kind"),
+							datastore.DescKey("occurredAt"),
+						},
+					},
+					{
+						Name: "risk_telemetry_events_target_kind_occurredAt",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("targetKind"),
+							datastore.AscKey("targetId"),
+							datastore.AscKey("kind"),
+							datastore.DescKey("occurredAt"),
+						},
+					},
 				},
-				{
-					Keys:    bson.D{{Key: "expiresAtDate", Value: 1}},
-					Options: options.Index().SetName("risk_telemetry_events_ttl").SetExpireAfterSeconds(0),
+			},
+			{
+				Name:       colIncidents,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "risk_antifraud_incidents_incidentId_unique",
+						Keys:   []datastore.IndexKey{datastore.AscKey("incidentId")},
+						Unique: true,
+					},
+					{
+						Name: "risk_antifraud_incidents_dedupeKey",
+						Keys: []datastore.IndexKey{datastore.AscKey("dedupeKey")},
+					},
+					{
+						Name: "risk_antifraud_incidents_status_kind_detectedAt",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("status"),
+							datastore.AscKey("kind"),
+							datastore.DescKey("detectedAt"),
+						},
+					},
+					{
+						Name: "risk_antifraud_incidents_detectedAt",
+						Keys: []datastore.IndexKey{datastore.DescKey("detectedAt")},
+					},
+					{
+						Name: "risk_antifraud_incidents_target_detectedAt",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("targetKind"),
+							datastore.AscKey("targetId"),
+							datastore.DescKey("detectedAt"),
+						},
+					},
+				},
+			},
+			{
+				Name:       colQuarantinedActors,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "risk_quarantined_actors_actorKey_unique",
+						Keys:   []datastore.IndexKey{datastore.AscKey("actorKey")},
+						Unique: true,
+					},
+					{
+						Name: "risk_quarantined_actors_kind_quarantinedAt",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("actorKind"),
+							datastore.DescKey("quarantinedAt"),
+						},
+					},
+					{
+						Name: "risk_quarantined_actors_quarantinedAt",
+						Keys: []datastore.IndexKey{datastore.DescKey("quarantinedAt")},
+					},
+					{
+						Name: "risk_quarantined_actors_expiresAt",
+						Keys: []datastore.IndexKey{datastore.AscKey("expiresAt")},
+					},
 				},
 			},
 		},
-		{
-			col: colIncidents,
-			models: []mongo.IndexModel{
-				{
-					Keys:    bson.D{{Key: "incidentId", Value: 1}},
-					Options: options.Index().SetName("risk_antifraud_incidents_incidentId_unique").SetUnique(true),
-				},
-				{
-					Keys:    bson.D{{Key: "dedupeKey", Value: 1}},
-					Options: options.Index().SetName("risk_antifraud_incidents_dedupeKey"),
-				},
-				{
-					Keys: bson.D{
-						{Key: "status", Value: 1},
-						{Key: "kind", Value: 1},
-						{Key: "detectedAt", Value: -1},
-					},
-					Options: options.Index().SetName("risk_antifraud_incidents_status_kind_detectedAt"),
-				},
-				{
-					Keys:    bson.D{{Key: "detectedAt", Value: -1}},
-					Options: options.Index().SetName("risk_antifraud_incidents_detectedAt"),
-				},
-			},
-		},
-		{
-			col: colQuarantinedActors,
-			models: []mongo.IndexModel{
-				{
-					Keys:    bson.D{{Key: "actorKey", Value: 1}},
-					Options: options.Index().SetName("risk_quarantined_actors_actorKey_unique").SetUnique(true),
-				},
-				{
-					Keys:    bson.D{{Key: "actorKind", Value: 1}, {Key: "quarantinedAt", Value: -1}},
-					Options: options.Index().SetName("risk_quarantined_actors_kind_quarantinedAt"),
-				},
-				{
-					Keys:    bson.D{{Key: "quarantinedAt", Value: -1}},
-					Options: options.Index().SetName("risk_quarantined_actors_quarantinedAt"),
-				},
-				{
-					Keys:    bson.D{{Key: "expiresAt", Value: 1}},
-					Options: options.Index().SetName("risk_quarantined_actors_expiresAt"),
-				},
-			},
-		},
 	}
-
-	for _, sp := range specs {
-		if _, err := db.Collection(sp.col).Indexes().CreateMany(ctx, sp.models); err != nil {
-			return err
-		}
-	}
-	return nil
 }

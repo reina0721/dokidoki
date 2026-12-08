@@ -13,12 +13,12 @@
       "register": "RegisterSetups",
       "contributes": [
         {
-          "slot": "docstore.setup",
+          "slot": "datastore.schemas",
           "major": 1,
           "ids": [
             "favorites"
           ],
-          "to": "in.Setups"
+          "to": "in.Schemas"
         }
       ]
     },
@@ -117,9 +117,9 @@
       ],
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Connection"
+          "to": "in.Store"
         }
       ]
     },
@@ -128,14 +128,9 @@
       "register": "BindRepository",
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Database"
-        },
-        {
-          "name": "docstore.transactions",
-          "range": "1.0",
-          "to": "in.Transactions"
+          "to": "in.Store"
         },
         {
           "name": "videos.resolver",
@@ -226,9 +221,9 @@
       "register": "RegisterAssets",
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Store"
         }
       ],
       "contributes": [
@@ -247,9 +242,9 @@
       "register": "RegisterExport",
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Store"
         }
       ],
       "contributes": [

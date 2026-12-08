@@ -7,14 +7,9 @@ import (
 	"errors"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readconcern"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
-	"go.mongodb.org/mongo-driver/v2/mongo/writeconcern"
 )
 
 const Collection = "verification-delivery-statements"
@@ -25,52 +20,57 @@ var (
 	errConflict    = errors.New("verification delivery statement no longer matches")
 )
 
-type Ledger struct{ source store.Database }
+type Ledger struct{ store datastore.Store }
 
-func New(db store.Database) *Ledger { return &Ledger{source: db} }
+func New(st datastore.Store) *Ledger { return &Ledger{store: st} }
 
-func (l *Ledger) database() (*mongo.Database, error) {
-	if l == nil || l.source == nil {
+func (l *Ledger) activeStore() (datastore.Store, error) {
+	if l == nil || l.store == nil {
 		return nil, errUnavailable
 	}
-	db := docconn.Database(l.source)
-	if db == nil {
-		return nil, errUnavailable
-	}
-	return db.Client().Database(db.Name(), options.Database().SetReadConcern(readconcern.Majority()).SetReadPreference(readpref.Primary()).SetWriteConcern(writeconcern.Majority())), nil
+	return l.store, nil
 }
 
-// Reserve participates in the exact session and database which wrote the code.
+// Reserve participates in the exact transaction and store which wrote the code.
 // No caller-supplied purpose, owner or mail data enters the statement.
-func (l *Ledger) Reserve(ctx context.Context, challengeDB *mongo.Database, id bson.ObjectID, bound bool, at time.Time) error {
-	db, err := l.database()
+func (l *Ledger) Reserve(ctx context.Context, challengeStore datastore.Store, id string, bound bool, at time.Time) error {
+	st, err := l.activeStore()
 	if err != nil {
 		return err
 	}
-	s := mongo.SessionFromContext(ctx)
-	if challengeDB == nil || db.Client() != challengeDB.Client() || db.Name() != challengeDB.Name() || s == nil || s.Client() != db.Client() || !s.TransactionRunning() {
+	if !store.ValidID(id) {
+		return errInvalid
+	}
+	if challengeStore == nil || st.Owner() != challengeStore.Owner() || st.StoreID() != challengeStore.StoreID() {
+		return errUnavailable
+	}
+	_, active, txErr := transaction.HandleFrom(ctx, st.Owner())
+	if txErr != nil || !active {
 		return errUnavailable
 	}
 	kind := "general"
 	if bound {
 		kind = "factor"
 	}
-	_, err = db.Collection(Collection).InsertOne(ctx, bson.D{
-		{Key: "_id", Value: id}, {Key: "kind", Value: kind}, {Key: "reservedAt", Value: at.UTC()},
-		{Key: "outcome", Value: "reserved"}, {Key: "restoration", Value: "pending"},
-		{Key: "revision", Value: int64(1)}, {Key: "open", Value: true},
+	return st.Collection(Collection).InsertOne(ctx, datastore.Document{
+		"_id":         id,
+		"kind":        kind,
+		"reservedAt":  at.UTC().Truncate(time.Millisecond),
+		"outcome":     "reserved",
+		"restoration": "pending",
+		"revision":    int64(1),
+		"open":        true,
 	})
-	return err
 }
 
-func (l *Ledger) Accepted(ctx context.Context, id bson.ObjectID, outcome string) error {
+func (l *Ledger) Accepted(ctx context.Context, id string, outcome string) error {
 	if outcome != "accepted" {
 		return errInvalid
 	}
 	return l.record(ctx, id, outcome, "none", false)
 }
 
-func (l *Ledger) Rejected(ctx context.Context, id bson.ObjectID, outcome string, matched bool, restoreErr error) error {
+func (l *Ledger) Rejected(ctx context.Context, id string, outcome string, matched bool, restoreErr error) error {
 	switch outcome {
 	case "pre_send", "rejected", "unknown":
 	default:
@@ -85,25 +85,33 @@ func (l *Ledger) Rejected(ctx context.Context, id bson.ObjectID, outcome string,
 	return l.record(ctx, id, outcome, restoration, outcome == "unknown" || restoration == "failed")
 }
 
-func (l *Ledger) record(ctx context.Context, id bson.ObjectID, outcome, restoration string, open bool) error {
-	db, err := l.database()
+func (l *Ledger) record(ctx context.Context, id string, outcome, restoration string, open bool) error {
+	st, err := l.activeStore()
 	if err != nil {
 		return err
 	}
-	c := db.Collection(Collection)
-	ctx = mongo.NewSessionContext(ctx, nil)
-	from := bson.A{bson.M{"outcome": "reserved"}}
+	if !store.ValidID(id) {
+		return errInvalid
+	}
+	c := st.Collection(Collection)
+	opCtx := st.DetachTx(ctx)
+	from := []datastore.Filter{datastore.Eq("outcome", "reserved")}
 	// A caller which retains the original in-memory CAS can report a later
 	// confirmed repair. A repeated result must not reopen an acknowledged row.
 	if restoration == "restored" || restoration == "superseded" {
-		from = append(from, bson.M{"outcome": outcome, "restoration": "failed"})
+		from = append(from, datastore.And(datastore.Eq("outcome", outcome), datastore.Eq("restoration", "failed")))
 	}
-	update := bson.M{"$set": bson.M{"outcome": outcome, "restoration": restoration, "open": open}, "$inc": bson.M{"revision": int64(1)}, "$currentDate": bson.M{"recordedAt": true}}
-	result, err := c.UpdateOne(ctx, bson.M{"_id": id, "$or": from}, update)
-	if err != nil || result.MatchedCount == 1 {
+	mut := datastore.NewMutation().
+		Set("outcome", outcome).
+		Set("restoration", restoration).
+		Set("open", open).
+		Inc("revision", int64(1)).
+		CurrentTime("recordedAt", time.Now().UTC())
+	result, err := c.UpdateOne(opCtx, datastore.And(datastore.Eq("_id", id), datastore.Or(from...)), mut, false)
+	if err != nil || result.Matched == 1 {
 		return err
 	}
-	n, err := c.CountDocuments(ctx, bson.M{"_id": id, "outcome": outcome, "restoration": restoration})
+	n, err := c.Count(opCtx, datastore.And(datastore.Eq("_id", id), datastore.Eq("outcome", outcome), datastore.Eq("restoration", restoration)))
 	if err != nil || n == 1 {
 		return err
 	}

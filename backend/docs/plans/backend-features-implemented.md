@@ -10,9 +10,9 @@
 
 | 序号 | 一级能力域 | 已实现 `[x]` | 已落盘核心模块 |
 |---:|---|---:|---|
-| 一 | 账号体系、身份认证与账户安全 | 20 | `identity/{accounts,verification,invitations,compliance,dataexport}`、`integrations/{maildelivery,geoip,realname}`、`system/jobs`、`cmd/mail-delivery-ops` |
+| 一 | 账号体系、身份认证与账户安全 | 21 | `identity/{accounts,verification,invitations,compliance,dataexport,passkeys}`、`integrations/{maildelivery,geoip,realname}`、`system/jobs`、`cmd/mail-delivery-ops` |
 | 二 | 个人主页、身份形象与用户偏好设置 | 15 | `identity/{profiles,avatars,badges,decorations}`、`community/space`、`library/assets`、`system/outboundhttp` |
-| 三 | 多元内容载体（视频/图文/专栏/圈子/问答/条目/音频/共创） | 24 | `video/{videos,interactive,collections}`、`community/{moments,articles,circles,feed}` |
+| 三 | 多元内容载体（视频/图文/专栏/圈子/问答/条目/音频/共创） | 35 | `video/{videos,interactive,collections}`、`community/{moments,articles,circles,feed,visualworks,qa,wiki,cocreate}` |
 | 四 | 媒体上传、转码处理与播放阅读服务端支撑 | 12 | `integrations/{objectstorage,mediaproc,speechasr,videoupload,imageupload}`、`library/{assets,mediaedge,history}`、`video/{videos,transcode,subtitles}`、`cmd/media-worker` |
 | 五 | 内容互动、情感表态与弹幕服务端 | 25 | `video/{comments,votes,danmaku}`、`community/reactions`、`site/oembed` |
 | 六 | 直播、语聊派对与实时同屏服务端 | 0 | — |
@@ -20,13 +20,13 @@
 | 八 | 社交关系链、内容屏蔽与即时通讯（IM） | 9 | `community/{relationships,feedgroups,blocking}`、`platform/patterncheck` |
 | 九 | 全渠道消息通知与订阅推送服务端 | 9 | `community/notifications`、`realtime/gateway`、`platform/realtimehub`、`integrations/{webpush,pubsub,maildelivery}`、`cmd/{realtime-gateway,async-worker}` |
 | 十 | 信息流分发、个性化推荐与榜单服务 | 11 | `community/{feed,discovery}`、`video/videos`、`cmd/async-worker` |
-| 十一 | 全站综合搜索、多语言标签与话题服务 | 9 | `community/{search,topics}`、`integrations/{searchindex,embedding,videosearch}`、`video/tags`、`cmd/video-index-{worker,ops}` |
+| 十一 | 全站综合搜索、多语言标签与话题服务 | 11 | `community/{search,topics}`、`integrations/{searchindex,embedding,videosearch}`、`video/tags`、`cmd/video-index-{worker,ops}` |
 | 十二 | 创作者工作台（Creator Studio）与数据洞察服务 | 12 | `community/studio`、`video/videos`、`cmd/async-worker` |
 | 十三 | 社区文化、成长激励与荣誉装扮服务 | 11 | `community/{growth,vanity,playgrounds}`、`identity/accounts`、`video/videos`、`platform/sessionguard` |
-| 十四 | 商业化生态与创作者变现清结算服务 | 0 | — |
+| 十四 | 商业化生态与创作者变现清结算服务 | 10 | `commerce/{monetization,storefront,promotions}`、`contracts/infra/{billing,entitlement}`、`identity/decorations`、`community/riskcontrol`、`site/analytics`、`cmd/async-worker` |
 | 十五 | 社区治理、信任安全（Trust & Safety）与风控防刷 | 16 | `community/{moderation,riskcontrol}`、`platform/{contentfilter,sessionguard,webpolicy}`、`integrations/captcha`、`site/runtimeconfig` |
 | 十六 | 国际化、运营配置、开放平台、管理鉴权与高可用运维底座 | 27 | `site/{runtimeconfig,operations,auditquery,analytics,secrets,systemupdate}`、`identity/{pats,rbac}`、`community/{translation,openplatform,federation}`、`platform/{realtimehub,cachecoord}`、`integrations/{pubsub,cachestore,ratestore,translate}`、`library/assets`、`cmd/{realtime-gateway,async-worker}` |
-| **合计** | **16 大后端能力域** | **211** | **四象限 97 个扩展叶 + 9 个可执行进程** |
+| **合计** | **16 大后端能力域** | **235** | **四象限 108 个扩展叶 + 9 个可执行进程** |
 
 ---
 
@@ -42,6 +42,7 @@
 - [x] **邮箱 + 密码登录与 Argon2id 抗暴力哈希校验**（[`identity/accounts`](../../extensions/domains/identity/accounts) 默认 `m=64MiB, t=3, p=2` 常量时间比对与并发信号量保护，签发默认 30 天 `HttpOnly` 单会话 Cookie `dokidoki_session` 并兼容 `Authorization: Bearer` 令牌）
 - [x] **用户名或数字 UID + 密码多标识符统一登录解析**（[`identity/accounts`](../../extensions/domains/identity/accounts) `POST /api/v1/auth/login` 支持 `identifier` 统一解析邮箱 / 正整数 `uid` / 规范化 `username`，未知标识符走常量时间哑哈希防枚举）
 - [x] **邮箱魔法链接（Magic Link）与免密一次性邮箱登录令牌签发核销**（[`identity/verification`](../../extensions/domains/identity/verification) + [`identity/accounts`](../../extensions/domains/identity/accounts) `POST /api/v1/auth/magic-link`、`POST /api/v1/auth/magic-link/verify` 15 分钟 SHA-256 哈希一次性原子核销，兼容 2FA 挑战与 9 语种邮件模板）
+- [x] **WebAuthn / Passkey 通行密钥（FIDO2 公钥注册、挑战签发与无密码断言验签）**（[`identity/passkeys`](../../extensions/domains/identity/passkeys) + [`identity/accounts`](../../extensions/domains/identity/accounts) `accounts.session-issuer@1`；基于 `go-webauthn/webauthn`，提供 `/api/v1/me/passkeys*` 与 `/api/v1/auth/passkeys/login/{begin,finish}`，支持 Discoverable 无用户名与标识优先登录、单次 CAS 挑战核销、克隆计数检测、完整封禁/异地预警及 `passkeys` 控制台动态配置）
 
 ### 1.3 多因素认证（2FA）与验证投递
 - [x] **TOTP 动态口令验证器两步绑定、登录挑战核验与解绑接口**（[`identity/verification`](../../extensions/domains/identity/verification) 标准 RFC 6238 `otpauth://` 签发确认、登录挑战与每日错误锁定）
@@ -108,6 +109,11 @@
 - [x] **带评转发 / 快转引用链路存储、原贴转发计数维护与原贴删除后的占位降级处理**（[`community/moments`](../../extensions/domains/community/moments) 原子维护 `repostCount`，原贴删除或不可见时自动降级为墓碑占位卡片）
 - [x] **图文动态可见范围守卫（公开、仅粉丝、仅互关好友、指定分组可见、仅自己可见）**（[`community/moments`](../../extensions/domains/community/moments) + [`community/feed`](../../extensions/domains/community/feed) 五级可见性校验，联动 `relationships.mutual@1`、`feedgroups.membership@1` 与 `GET /api/v1/feed` 多源归并）
 
+### 3.3 插画、漫画、摄影与视觉作品集服务
+- [x] **高清插画与摄影作品集存储（相机 EXIF 参数结构化提取/可选擦除、主色调色板提取与原图下载权限门控）**（[`community/visualworks`](../../extensions/domains/community/visualworks) + [`integrations/mediaproc`](../../extensions/integrations/mediaproc) + [`library/assets`](../../extensions/domains/library/assets) 基于 `bep/imagemeta` 提取结构化 EXIF 并默认剥离 GPS、基于 `marekm4/color-extractor` 提取主色调色板、支持 JPEG/PNG 无损 EXIF 擦除洁净原档，提供 `/api/v1/visual-works*` 与 `POST /api/v1/visual-works/{workId}/pages/{pageId}/original-download` 原图下载门控）
+- [x] **多页连载漫画章节与页序元数据、阅读方向（条漫/右翻/左翻）标记及上下话目录串联接口**（[`community/visualworks`](../../extensions/domains/community/visualworks) `/api/v1/manga-series*`、`/directory` 与 `GET /api/v1/visual-works/{workId}/navigation` 支持 `webtoon`/`rtl`/`ltr` 阅读方向与分卷分话顺序导航）
+- [x] **视觉作品敏感分级标记（全年龄 / 敏感遮罩 / 防剧透标记）与 AIGC 生成内容声明字段及过滤查询支持**（[`community/visualworks`](../../extensions/domains/community/visualworks) 支持 `all_ages`/`sensitive_mask`/`spoiler` 分级与青少年模式强制隔离、`none`/`assisted`/`generated` AIGC 声明、`?kind=&sensitivity=&excludeAigc=&aigcOnly=&colorHex=&tagIds=` 过滤与 `visualworks` 动态配置）
+
 ### 3.4 深度长文、专栏与连载文集服务
 - [x] **结构化富文本 AST / Markdown 双格式长文存储、服务端 XSS 净化、字数与预计阅读时长计算及目录大纲（TOC）提取**（[`community/articles`](../../extensions/domains/community/articles) 基于 `goldmark` + `bluemonday` 服务端渲染净化、CJK/拉丁字数与阅读时长估算、TOC 提取与段落确定性哈希 `paragraphs`）
 - [x] **长文内嵌站内富媒体资源引用核验（视频、音频、投票卡片所有权与可见性校验）**（[`community/articles`](../../extensions/domains/community/articles) + [`community/space`](../../extensions/domains/community/space) 经 `content.embed-lookup@1` 发布核验与读时可见性水合）
@@ -120,6 +126,18 @@
 - [x] **论坛帖双模列表查询索引（按最后回复时间 `lastRepliedAt` 顶帖排序、按发布时间排序、按热度排序）**（[`community/circles`](../../extensions/domains/community/circles) `GET /api/v1/circles/{circleId}/posts?sort=last_replied|newest|hot` 与置顶优先复合索引）
 - [x] **圈子自治版务权限体系（圈主/大小吧主任命、圈内加精/置顶/锁帖禁回/移出圈子/圈内局部禁言封禁及公开版务审计日志接口）**（[`community/circles`](../../extensions/domains/community/circles) `/api/v1/circles/{circleId}/{roles*,bans*,mod-logs}` 与 `/api/v1/circle-posts/{postId}/{pin,essence,lock}` 完整公开版务记录）
 - [x] **圈子每日签到计数、圈内经验头衔晋升与圈内精品资料库聚合接口**（[`community/circles`](../../extensions/domains/community/circles) `POST /api/v1/circles/{circleId}/check-in`、`GET /api/v1/circles/{circleId}/essence` 与 `GET /api/v1/circles/{circleId}/ranks`）
+
+### 3.6 问答社区、悬赏求助与众包百科（Wiki）服务
+- [x] **结构化问题发布、话题关联、问题描述补充与定向邀请用户回答接口**（[`community/qa`](../../extensions/domains/community/qa) `/api/v1/questions*`、`/supplements`、`/invitations` 联动 `topics.ensure@1`、`tags.resolve@1`、`blocking`、`profiles.interaction-privacy@1` 与 `notifications.inbox@1`）
+- [x] **积分/硬币悬赏托管提问、提问者采纳最佳答案原子结算及超时未采纳按高赞比例自动分账任务**（[`community/qa`](../../extensions/domains/community/qa) + [`community/growth`](../../extensions/domains/community/growth) `growth.escrow@1` 单事务原子托管与守恒结算、`POST /api/v1/questions/{questionId}/accept-answer` 与 `domains.qa.worker` 最大余数法按净赞比例精确分账/零有效回答退款）
+- [x] **一问多答列表服务（每人限一答约束、回答增补修订、赞同反对加权排序与低质回答折叠标记）**（[`community/qa`](../../extensions/domains/community/qa) `(questionId, authorAccountId)` 部分唯一索引强锁每人限一答、`qa-answer-revisions` 不可变修订、Wilson 加权排序、`PUT/DELETE /api/v1/answers/{answerId}/vote` 与自动/管理低质折叠）
+- [x] **众包社区百科（Wiki 词条创建、协作者编辑提案提交、版主审核合并、历史版本回滚、词条锁定与术语卡片批量查询接口）**（[`community/wiki`](../../extensions/domains/community/wiki) `/api/v1/wiki/{entries*,proposals*,glossary/batch}`、`/api/v1/admin/wiki/*` 基于 `goldmark`+`bluemonday`+`sergi/go-diff` 实现提案 Diff、乐观锁合入、不可变追加回滚、锁定与 L1 缓存化术语卡端口 `wiki.glossary@1`）
+
+### 3.9 投票、PK 辩论、问卷与接龙共创服务
+- [x] **单选/多选文字与图片投票引擎（截止时间、实名/匿名票箱、防重唯一选票约束、投票前隐藏结果控制与票数预聚合）**（[`community/cocreate`](../../extensions/domains/community/cocreate) `/api/v1/polls*` 唯一索引防重投、匿名票箱隔离、投票前隐藏与事务原子计数）
+- [x] **红蓝正反阵营观点 PK 台状态管理与分阵营弹幕/短评池接口**（[`community/cocreate`](../../extensions/domains/community/cocreate) `/api/v1/debates*` 站队冷却防刷、分阵营短评/弹幕池及可选 `realtime.publish@1` 实时广播）
+- [x] **结构化调查问卷与活动报名表引擎（题型校验、报名名额原子扣减与提交结果异步导出 CSV）**（[`community/cocreate`](../../extensions/domains/community/cocreate) `/api/v1/forms*` + `domains.cocreate.export-worker` 支持 7 类题型严格校验、条件更新零超卖名额扣减/取消释放及防公式注入 UTF-8 BOM 异步 CSV 导出）
+- [x] **社区接龙与衍生共创树状父子溯源关系（Parent-Child Remix Graph）存储与查询接口**（[`community/cocreate`](../../extensions/domains/community/cocreate) `/api/v1/remixes*` 物化祖先路径 O(1) 拒环、深度限流与 `content.embed-lookup@1` 树状水合查询）
 
 ---
 
@@ -269,6 +287,8 @@
 
 ### 11.2 多语言标签与话题服务
 - [x] **多语言 UGC 视频标签创建、多语种主名与别名维护、按请求语言动态协商展示名、检索及管理端删除接口**（[`video/tags`](../../extensions/domains/video/tags) 单标签支持最多 32 种语言译名与别名）
+- [x] **多语言标签体系跨体裁扩展（图文、长文、问答、音频统一接入 `tags`）与用户订阅关注标签接口**（[`video/tags`](../../extensions/domains/video/tags) + [`contracts/infra/content`](../../contracts/infra/content/content.go) `tags.content-sources@1` 与 `tags.resolve@1`；视频、图文、长文、圈子、视觉作品、问答与百科全量接入规范化 `tagIds`、同义标签屏蔽展开与 `/api/v1/tags/{tagId}/subscription`、`/api/v1/me/subscribed-tags` 用户订阅）
+- [x] **标签百科详情、父子上下位与同义标签归并映射、高热标签锁定权限及标签页精选/最新流接口**（[`video/tags`](../../extensions/domains/video/tags) `/api/v1/tags/{tagId}/{wiki,works}`、`/api/v1/admin/tags/{tagId}/{parents/*,merge,lock,featured*}` 支持不可变百科修订、DAG 防环层级、同义归并迁移、人工与高热自动锁定、跨体裁精选/最新/热门流及标准标签 RSS 订阅源）
 - [x] **`#话题#` 实体自动创建与管理、话题主持人指派、事件进展时间轴编排及话题热度聚合流接口**（[`community/topics`](../../extensions/domains/community/topics) `/api/v1/topics*`、`/api/v1/admin/topics*` 提供 `topics.ensure@1` 自动落库、主持人指派、事件时间轴与热门聚合流）
 
 ---
@@ -316,7 +336,21 @@
 
 ## 十四、商业化生态与创作者变现清结算服务
 
-> 当前暂无已落地条目，待建项见 [后端待建勾选池 §十四](backend-features-unimplemented.md#十四商业化生态与创作者变现清结算服务)。
+### 14.1 创作者直接激励与订阅服务
+- [x] **单次打赏 / 充电订单创建、支付回调入账与作品/创作者月度及总充电鸣谢榜聚合接口**（[`commerce/monetization`](../../extensions/domains/commerce/monetization) + [`contracts/infra/billing`](../../contracts/infra/billing/billing.go) `/api/v1/monetization/charges*`、`/api/v1/commerce/payments/callback` HMAC 签名回调与月度/总充电鸣谢榜预聚合）
+- [x] **创作者包月分档赞助订阅体系（档位定义、周期续费状态机与赞助者专属视频/图文/高清原档访问鉴权守卫）**（[`commerce/monetization`](../../extensions/domains/commerce/monetization) + [`contracts/infra/entitlement`](../../contracts/infra/entitlement/entitlement.go) `/api/v1/creator/sponsorship-tiers*`、`/api/v1/me/sponsorships*`、`domains.monetization.worker` 续费宽限期巡检及统一 `commerce.entitlements@1` 守卫）
+- [x] **平台流量分成创作激励金周期核算批处理任务（结合有效完播/完读时长、互动质量与反作弊系数计算分成）**（[`commerce/monetization`](../../extensions/domains/commerce/monetization) + [`community/riskcontrol`](../../extensions/domains/community/riskcontrol) `riskcontrol.trust-signals@1` 与 `domains.monetization.worker` 最大余数法精确分账、`/api/v1/admin/monetization/incentives/*` 与 `/api/v1/creator/incentives/statements`）
+- [x] **联合投稿多创作者收益按签约比例自动分账（Split Ledger）结算服务**（[`commerce/monetization`](../../extensions/domains/commerce/monetization) `/api/v1/creator/works/{workKind}/{workId}/split-agreement`、`/api/v1/me/split-agreements*` 与 `/api/v1/creator/split-ledger`，校验 `videos.access@1` 联投成员、全员确认握手与 `sum(shareBps)==10000` 守恒拆账）
+
+### 14.2 会员、付费内容与商城服务
+- [x] **平台大会员 / VIP 订阅状态机、续费宽限期管理、高码率流/专享内容鉴权及月度卡券硬币自动派发任务**（[`commerce/storefront`](../../extensions/domains/commerce/storefront) + [`video/transcode`](../../extensions/domains/video/transcode) + [`community/growth`](../../extensions/domains/community/growth) `/api/v1/vip/*`、`/api/v1/me/{vip*,coupons}`、高码率/HDR 播放策略门控及 `domains.storefront.worker` 幂等月度硬币与优惠券派发）
+- [x] **买断制付费专栏、系统视频课程（试看试读章节放行、已购鉴权、学习进度记录）与单点付费点播（PPV）服务**（[`commerce/storefront`](../../extensions/domains/commerce/storefront) `/api/v1/paid-offerings*`、`/api/v1/creator/paid-offerings*`、`/api/v1/me/courses/{offeringId}/progress` 试看试读放行与已购鉴权贡献至 `commerce.entitlement-providers@1`）
+- [x] **数字个性装扮商城（套装/头像框/表情包专辑库存、购买发放事务与联名创作者销售分成记账）**（[`commerce/storefront`](../../extensions/domains/commerce/storefront) + [`identity/decorations`](../../extensions/domains/identity/decorations) `decorations.grants@1` `/api/v1/mall/decorations*` 限量原子库存扣减、联名创作者分成结算与单调续期背包发放重试补偿）
+- [x] **创作者周边与数字商品橱窗管理、库存预占扣减及订单履约状态跟踪服务**（[`commerce/storefront`](../../extensions/domains/commerce/storefront) `/api/v1/creator/showcase/*`、`/api/v1/showcase/orders`、`/api/v1/me/showcase/orders*` 原子库存预占与超时自动释放、物流履约与数字商品签名下载）
+
+### 14.3 商单撮合与原生推广服务
+- [x] **官方品牌商单撮合服务（需求发布、创作者报价签约、托管资金冻结验收结算与作品「含商业推广」强制披露标记）**（[`commerce/promotions`](../../extensions/domains/commerce/promotions) `/api/v1/brand-deals/*`、`/api/v1/admin/brand-deals/*` 资金托管冻结/验收自动结算与 `promotions.disclosures@1` 跨载体强制披露锁）
+- [x] **自助原生信息流推广投放服务（预算包扣减、定向曝光频控、「推广」透明标记注入与用户负反馈屏蔽过滤）**（[`commerce/promotions`](../../extensions/domains/commerce/promotions) + [`community/feed`](../../extensions/domains/community/feed) + [`community/discovery`](../../extensions/domains/community/discovery) `/api/v1/promotions/*`、`promotions.feed-injector@1` 青少年/VIP 屏蔽、单用户日频控、HMAC 防重放事件扣费与负反馈屏蔽）
 
 ---
 

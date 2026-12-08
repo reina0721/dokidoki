@@ -3,35 +3,33 @@ package store
 import (
 	"testing"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku/api"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 func TestPartFilterClauseBackwardCompatibility(t *testing.T) {
 	// Part 1 (and default 0) must match legacy docs where partId is missing or 0.
 	for _, p := range []int{0, 1} {
 		clause := partFilterClause(p)
-		orList, ok := clause["$or"].(bson.A)
-		if !ok || len(orList) != 3 {
-			t.Fatalf("part %d: expected 3-branch legacy $or filter, got %#v", p, clause)
+		if clause.Op != datastore.OpOr || len(clause.Children) != 3 {
+			t.Fatalf("part %d: expected 3-branch legacy Or filter, got %#v", p, clause)
 		}
 	}
 	// Part > 1 must match exact partId.
 	clause2 := partFilterClause(2)
-	if clause2["partId"] != 2 {
+	if clause2.Op != datastore.OpEq || clause2.Field != "partId" || clause2.Value != 2 {
 		t.Fatalf("part 2: expected exact match, got %#v", clause2)
 	}
 }
 
 func TestCombineFilterPreservesIndependentOrClauses(t *testing.T) {
-	combined := combineFilter(
-		bson.M{"videoUuid": "vid-1"},
+	combined := datastore.And(
+		datastore.Eq("videoUuid", "vid-1"),
 		partFilterClause(1),
 		poolFilterClause(api.PoolStandard),
 	)
-	andList, ok := combined["$and"].(bson.A)
-	if !ok || len(andList) != 3 {
-		t.Fatalf("expected 3 clauses inside $and, got %#v", combined)
+	if combined.Op != datastore.OpAnd || len(combined.Children) != 3 {
+		t.Fatalf("expected 3 clauses inside And, got %#v", combined)
 	}
 }
 

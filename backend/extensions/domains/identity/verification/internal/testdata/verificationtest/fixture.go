@@ -3,12 +3,13 @@ package verificationtest
 import (
 	"context"
 	"errors"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
 	"regexp"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
 	settings "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/devices"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/email"
@@ -16,9 +17,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/proof"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store/factor"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
 type Fixture struct {
@@ -28,25 +27,15 @@ type Fixture struct {
 	Capture *MailCapture
 }
 
-type backend interface {
-	Connection() docconn.Connection
-	Within(context.Context, func(context.Context) error) error
-	store.Indexes
-}
-
-func New[T backend](t *testing.T, adapt func(*mongo.Database) T) (*Fixture, *mongo.Database) {
+func New(t *testing.T) (*Fixture, datastore.Store) {
 	t.Helper()
-	_, db := mongotest.MongoDatabase(t, 0)
-	mongoFixture := adapt(db)
-	if err := store.EnsureUserFactorIndexes(t.Context(), db, mongoFixture); err != nil {
-		t.Fatal(err)
-	}
+	ds := datastoretest.NewStore(t, "domains.verification", store.Schema())
 	account := &Account{}
-	r := factor.New(mongoFixture.Connection(), mongoFixture, account)
+	r := factor.New(ds, account)
 	p := proof.New(r, settings.Verification{})
 	capture := &MailCapture{}
 	m := &email.Sender{Service: p, Challenges: r, Mailer: capture, Templates: mailcopy.New()}
-	return &Fixture{&devices.Actions{Service: p, Devices: r}, m, account, capture}, db
+	return &Fixture{&devices.Actions{Service: p, Devices: r}, m, account, capture}, ds
 }
 
 type MailCapture struct {

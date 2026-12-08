@@ -3,6 +3,7 @@ package contributions_test
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
@@ -110,6 +111,34 @@ func (m *mockStore) CountSpacePosts(ctx context.Context, q api.SpacePostsQuery) 
 	return int64(len(rows)), err
 }
 
+func (m *mockStore) ListPostsByTagIDs(_ context.Context, q content.TagContentQuery) ([]api.CirclePost, bool, error) {
+	var out []api.CirclePost
+	for _, p := range m.posts {
+		if p.Status != api.PostStatusActive {
+			continue
+		}
+		c := m.circles[p.CircleID]
+		if c.Status != api.CircleStatusActive || c.JoinMode == api.JoinModeInvitePrivate {
+			continue
+		}
+		if len(q.BlockedAuthors) > 0 && slices.Contains(q.BlockedAuthors, p.AuthorAccountID) {
+			continue
+		}
+		if len(q.BlockedTagIDs) > 0 && slices.ContainsFunc(p.TagIDs, func(id int64) bool { return slices.Contains(q.BlockedTagIDs, id) }) {
+			continue
+		}
+		if slices.ContainsFunc(p.TagIDs, func(id int64) bool { return slices.Contains(q.TagIDs, id) }) {
+			out = append(out, p)
+		}
+	}
+	return out, false, nil
+}
+
+func (m *mockStore) CountPostsByTagIDs(ctx context.Context, tagIDs []int64) (int64, error) {
+	rows, _, err := m.ListPostsByTagIDs(ctx, content.TagContentQuery{TagIDs: tagIDs})
+	return int64(len(rows)), err
+}
+
 func (m *mockStore) ExportAccountData(_ context.Context, accountID string) (api.ExportBundle, error) {
 	return api.ExportBundle{
 		Circles:      []api.Circle{m.circles["c-pub"]},
@@ -141,7 +170,7 @@ func TestPassiveContributions(t *testing.T) {
 		posts: map[string]api.CirclePost{
 			"p-pub": {
 				PostID: "p-pub", CircleID: "c-pub", AuthorAccountID: "acc-1", AuthorUID: 100,
-				Title: "Best Synths", Body: "DX7 and Juno", MediaKeys: []string{"img-1"},
+				Title: "Best Synths", Body: "DX7 and Juno", MediaKeys: []string{"img-1"}, TagIDs: []int64{42, 77},
 				Status: api.PostStatusActive, ReplyCount: 5, CreatedAt: 2000, UpdatedAt: 2000,
 			},
 			"p-locked": {
@@ -150,7 +179,7 @@ func TestPassiveContributions(t *testing.T) {
 			},
 			"p-priv": {
 				PostID: "p-priv", CircleID: "c-priv", AuthorAccountID: "acc-1", AuthorUID: 100,
-				Title: "Private Notes", Body: "Top secret", Status: api.PostStatusActive, CreatedAt: 2200,
+				Title: "Private Notes", Body: "Top secret", TagIDs: []int64{42}, Status: api.PostStatusActive, CreatedAt: 2200,
 			},
 		},
 		members: map[string]api.Member{
@@ -267,5 +296,19 @@ func TestPassiveContributions(t *testing.T) {
 		if it.Kind != "post" {
 			t.Fatalf("expected normalized Kind=post on feed item, got %+v", it)
 		}
+	}
+
+	// 7. tags.content-sources@1 ("post") excludes invite_private circle posts
+	ts := contributions.NewTagContentSource(st)
+	if ts.Kind != "post" {
+		t.Fatalf("expected tag content source kind=post, got %q", ts.Kind)
+	}
+	tagItems, tagMore, err := ts.ListByTagIDs(ctx, content.TagContentQuery{TagIDs: []int64{42}, Limit: 10})
+	if err != nil || tagMore || len(tagItems) != 1 || tagItems[0].ID != "p-pub" || tagItems[0].Kind != "post" {
+		t.Fatalf("ListByTagIDs should return only public circle post: items=%+v hasMore=%v err=%v", tagItems, tagMore, err)
+	}
+	tagCnt, err := ts.CountByTags(ctx, []int64{42})
+	if err != nil || tagCnt != 1 {
+		t.Fatalf("CountByTags: %d err=%v", tagCnt, err)
 	}
 }

@@ -1,14 +1,11 @@
-// Package store implements MongoDB persistence, index preparation, and bounded
-// L1 caching for domains.analytics.
+// Package store implements engine-agnostic datastore persistence, schema
+// declaration, and bounded L1 caching for domains.analytics.
 package store
 
 import (
-	"context"
+	"time"
 
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
 const (
@@ -17,101 +14,105 @@ const (
 	CohortsCollection      = "site-bi-cohorts"
 	ActiveActorsCollection = "site-bi-active-actors"
 
-	defaultEventTTLSeconds       int32 = 35 * 86400
-	defaultActiveActorTTLSeconds int32 = 90 * 86400
+	defaultEventTTL       = 35 * 24 * time.Hour
+	defaultActiveActorTTL = 90 * 24 * time.Hour
 )
 
-// Preparation declares MongoDB collections and indexes owned by domains.analytics.
-func Preparation() docconn.Preparation {
-	return docconn.Preparation{
+// Schema returns the engine-agnostic datastore.schemas@1 specification for domains.analytics.
+func Schema() datastore.SchemaSpec {
+	return datastore.SchemaSpec{
 		ID:       "analytics",
 		Order:    170,
 		Suborder: 0,
-		Ensure: func(ctx context.Context, connection docconn.Connection) error {
-			return EnsureIndexes(ctx, docconn.Database(connection))
-		},
-	}
-}
-
-// EnsureIndexes installs TTL, uniqueness, and range-scan indexes on all four BI collections.
-func EnsureIndexes(ctx context.Context, db *mongo.Database) error {
-	adapters := docconn.Adapters{}
-
-	eventIndexes := []mongo.IndexModel{
-		{
-			Keys: bson.D{{Key: "occurredAt", Value: 1}},
-			Options: options.Index().
-				SetName("site_bi_events_occurred_ttl").
-				SetExpireAfterSeconds(defaultEventTTLSeconds),
-		},
-		{
-			Keys: bson.D{
-				{Key: "dayKey", Value: 1},
-				{Key: "category", Value: 1},
-				{Key: "metric", Value: 1},
+		Collections: []datastore.CollectionSpec{
+			{
+				Name:       EventsCollection,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:        "site_bi_events_occurred_ttl",
+						Keys:        []datastore.IndexKey{datastore.AscKey("occurredAt")},
+						ExpireAfter: defaultEventTTL,
+					},
+					{
+						Name: "site_bi_events_day_cat_metric",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("dayKey"),
+							datastore.AscKey("category"),
+							datastore.AscKey("metric"),
+						},
+					},
+					{
+						Name: "site_bi_events_day_occurred",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("dayKey"),
+							datastore.DescKey("occurredAt"),
+						},
+					},
+				},
 			},
-			Options: options.Index().SetName("site_bi_events_day_cat_metric"),
-		},
-		{
-			Keys: bson.D{
-				{Key: "dayKey", Value: 1},
-				{Key: "occurredAt", Value: -1},
+			{
+				Name:       DailyCollection,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "site_bi_daily_day_key_unique",
+						Keys:   []datastore.IndexKey{datastore.AscKey("dayKey")},
+						Unique: true,
+					},
+				},
 			},
-			Options: options.Index().SetName("site_bi_events_day_occurred"),
-		},
-	}
-	if _, err := db.Collection(EventsCollection).Indexes().CreateMany(ctx, eventIndexes); err != nil {
-		return err
-	}
-
-	if err := adapters.EnsureUniqueFields(ctx, db.Collection(DailyCollection), "dayKey"); err != nil {
-		return err
-	}
-
-	if err := adapters.EnsureUniqueFields(ctx, db.Collection(CohortsCollection), "cohortDay"); err != nil {
-		return err
-	}
-
-	actorIndexes := []mongo.IndexModel{
-		{
-			Keys: bson.D{
-				{Key: "dayKey", Value: 1},
-				{Key: "accountHash", Value: 1},
+			{
+				Name:       CohortsCollection,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "site_bi_cohorts_cohort_day_unique",
+						Keys:   []datastore.IndexKey{datastore.AscKey("cohortDay")},
+						Unique: true,
+					},
+				},
 			},
-			Options: options.Index().
-				SetName("site_bi_active_actors_day_hash_unique").
-				SetUnique(true),
-		},
-		{
-			Keys: bson.D{
-				{Key: "accountHash", Value: 1},
-				{Key: "dayKey", Value: 1},
+			{
+				Name:       ActiveActorsCollection,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name: "site_bi_active_actors_day_hash_unique",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("dayKey"),
+							datastore.AscKey("accountHash"),
+						},
+						Unique: true,
+					},
+					{
+						Name: "site_bi_active_actors_hash_day",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("accountHash"),
+							datastore.AscKey("dayKey"),
+						},
+					},
+					{
+						Name: "site_bi_active_actors_day_new",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("dayKey"),
+							datastore.AscKey("isNewUser"),
+						},
+					},
+					{
+						Name: "site_bi_active_actors_day_creator",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("dayKey"),
+							datastore.AscKey("isCreator"),
+						},
+					},
+					{
+						Name:        "site_bi_active_actors_seen_ttl",
+						Keys:        []datastore.IndexKey{datastore.AscKey("seenAt")},
+						ExpireAfter: defaultActiveActorTTL,
+					},
+				},
 			},
-			Options: options.Index().SetName("site_bi_active_actors_hash_day"),
-		},
-		{
-			Keys: bson.D{
-				{Key: "dayKey", Value: 1},
-				{Key: "isNewUser", Value: 1},
-			},
-			Options: options.Index().SetName("site_bi_active_actors_day_new"),
-		},
-		{
-			Keys: bson.D{
-				{Key: "dayKey", Value: 1},
-				{Key: "isCreator", Value: 1},
-			},
-			Options: options.Index().SetName("site_bi_active_actors_day_creator"),
-		},
-		{
-			Keys: bson.D{{Key: "seenAt", Value: 1}},
-			Options: options.Index().
-				SetName("site_bi_active_actors_seen_ttl").
-				SetExpireAfterSeconds(defaultActiveActorTTLSeconds),
 		},
 	}
-	if _, err := db.Collection(ActiveActorsCollection).Indexes().CreateMany(ctx, actorIndexes); err != nil {
-		return err
-	}
-	return nil
 }

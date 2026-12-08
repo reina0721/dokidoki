@@ -1,6 +1,7 @@
 // Package storage defines vendor-neutral multi-store topology contracts,
-// logical-to-physical slot routing, engine capability classification, and
-// aggregated readiness probes.
+// logical-to-physical slot routing, engine capability classification,
+// dynamic Console orchestration, online endpoint probing, live cross-engine
+// migration statuses, and aggregated readiness probes.
 package storage
 
 import (
@@ -21,9 +22,16 @@ const (
 	KindDocument   EngineKind = "document"
 	KindBlob       EngineKind = "blob"
 	KindEphemeral  EngineKind = "ephemeral"
+	KindSearch     EngineKind = "search"
 )
 
-// Locality distinguishes single-node embedded files from network-shared cluster stores.
+// IsDataStoreKind reports whether k can host engine-agnostic structured domain data
+// (SQLite, PostgreSQL, or MongoDB via contracts/infra/datastore).
+func IsDataStoreKind(k EngineKind) bool {
+	return k == KindRelational || k == KindDocument
+}
+
+// Locality distinguishes single-node embedded files/memory from network-shared cluster stores.
 type Locality string
 
 const (
@@ -47,6 +55,7 @@ const (
 	RoleBlob    = "blob"
 	RoleCache   = "cache"
 	RolePubSub  = "pubsub"
+	RoleSearch  = "search"
 	RoleDefault = "default"
 )
 
@@ -56,9 +65,15 @@ var (
 	ErrEngineIncompatible  = errors.New("bound storage engine kind is incompatible with consumer")
 	ErrClusterLocalStore   = errors.New("stateless_ha cluster mode forbids embedded_local store for shared role")
 	ErrInvalidStorageState = errors.New("invalid storage topology configuration")
+	ErrStoreInUse          = errors.New("storage endpoint is still referenced by active bindings")
+	ErrBootstrapStoreLock  = errors.New("tier-0 bootstrap config store cannot be deleted or replaced from runtime console")
+	ErrMigrationRequired   = errors.New("target binding change requires controlled migration for non-empty source store")
+	ErrMigrationConflict   = errors.New("another migration is already active for the same target scope")
+	ErrMigrationNotFound   = errors.New("storage migration task not found")
 )
 
-// Endpoint describes one named physical store instance declared in Tier 0 bootstrap ([store.<id>]).
+// Endpoint describes one named physical store instance managed dynamically via ConfigStore
+// (or seeded from Tier 0 bootstrap).
 type Endpoint struct {
 	ID          string            `json:"id"`
 	Driver      string            `json:"driver"`
@@ -86,17 +101,20 @@ func (e Endpoint) Clone() Endpoint {
 	return out
 }
 
-// Bindings maps logical roles, domain groups, and extension manifests to physical store IDs ([storage]).
+// Bindings maps logical roles, domain groups, and extension manifests to physical store IDs.
 type Bindings struct {
-	Config     string            `json:"config"`
-	Audit      string            `json:"audit,omitempty"`
-	Jobs       string            `json:"jobs,omitempty"`
-	Blob       string            `json:"blob,omitempty"`
-	Cache      string            `json:"cache,omitempty"`
-	PubSub     string            `json:"pubsub,omitempty"`
-	Default    string            `json:"default,omitempty"`
-	Groups     map[string]string `json:"groups,omitempty"`
-	Extensions map[string]string `json:"extensions,omitempty"`
+	Config       string            `json:"config"`
+	Audit        string            `json:"audit,omitempty"`
+	Jobs         string            `json:"jobs,omitempty"`
+	Blob         string            `json:"blob,omitempty"`
+	Cache        string            `json:"cache,omitempty"`
+	PubSub       string            `json:"pubsub,omitempty"`
+	Search       string            `json:"search,omitempty"`
+	Default      string            `json:"default,omitempty"`
+	Groups       map[string]string `json:"groups,omitempty"`
+	Extensions   map[string]string `json:"extensions,omitempty"`
+	DomainBlobs  map[string]string `json:"domainBlobs,omitempty"`
+	DomainSearch map[string]string `json:"domainSearch,omitempty"`
 }
 
 // Clone returns an isolated deep copy of b.
@@ -108,17 +126,38 @@ func (b Bindings) Clone() Bindings {
 	if b.Extensions != nil {
 		out.Extensions = maps.Clone(b.Extensions)
 	}
+	if b.DomainBlobs != nil {
+		out.DomainBlobs = maps.Clone(b.DomainBlobs)
+	}
+	if b.DomainSearch != nil {
+		out.DomainSearch = maps.Clone(b.DomainSearch)
+	}
 	return out
 }
 
-// Topology is the validated Tier 0 storage graph shared across engine hosts.
+// Topology is the validated multi-store graph shared across engine hosts and synced across replicas.
 type Topology struct {
+	Version     int64               `json:"version,omitempty"`
 	ClusterMode ClusterMode         `json:"clusterMode"`
 	Stores      map[string]Endpoint `json:"stores"`
 	Bindings    Bindings            `json:"bindings"`
 }
 
-// Validate checks internal referential integrity and cluster split-brain invariants.
+// Clone returns a deep isolated copy of t.
+func (t Topology) Clone() Topology {
+	cp := Topology{
+		Version:     t.Version,
+		ClusterMode: t.ClusterMode,
+		Stores:      make(map[string]Endpoint, len(t.Stores)),
+		Bindings:    t.Bindings.Clone(),
+	}
+	for id, ep := range t.Stores {
+		cp.Stores[id] = ep.Clone()
+	}
+	return cp
+}
+
+// Validate checks internal referential integrity and stateless HA cluster split-brain invariants.
 func (t Topology) Validate() error {
 	mode := t.ClusterMode
 	if mode == "" {
@@ -142,8 +181,12 @@ func (t Topology) Validate() error {
 		if storeID == "" {
 			return nil
 		}
-		if _, ok := t.Stores[storeID]; !ok {
+		ep, ok := t.Stores[storeID]
+		if !ok {
 			return fmt.Errorf("%w: slot %q references unknown store %q", ErrStoreNotFound, slot, storeID)
+		}
+		if mode == ClusterStatelessHA && ep.Locality == LocalityEmbeddedLocal {
+			return fmt.Errorf("%w: slot %q bound to embedded local store %q (%s)", ErrClusterLocalStore, slot, ep.ID, ep.Driver)
 		}
 		return nil
 	}
@@ -154,6 +197,7 @@ func (t Topology) Validate() error {
 		{RoleBlob, t.Bindings.Blob},
 		{RoleCache, t.Bindings.Cache},
 		{RolePubSub, t.Bindings.PubSub},
+		{RoleSearch, t.Bindings.Search},
 		{RoleDefault, t.Bindings.Default},
 	} {
 		if err := checkRef(pair[0], pair[1]); err != nil {
@@ -170,18 +214,51 @@ func (t Topology) Validate() error {
 			return err
 		}
 	}
-	if mode == ClusterStatelessHA {
-		if ep, ok := t.ResolveRole(RoleConfig); ok && ep.Locality == LocalityEmbeddedLocal {
-			return fmt.Errorf("%w: role %q bound to embedded local store %q", ErrClusterLocalStore, RoleConfig, ep.ID)
+	for _, ext := range slices.Sorted(maps.Keys(t.Bindings.DomainBlobs)) {
+		if err := checkRef("domainBlobs."+ext, t.Bindings.DomainBlobs[ext]); err != nil {
+			return err
 		}
-		if ep, ok := t.ResolveRole(RoleJobs); ok && ep.Locality == LocalityEmbeddedLocal {
-			return fmt.Errorf("%w: role %q bound to embedded local store %q", ErrClusterLocalStore, RoleJobs, ep.ID)
+	}
+	for _, ext := range slices.Sorted(maps.Keys(t.Bindings.DomainSearch)) {
+		if err := checkRef("domainSearch."+ext, t.Bindings.DomainSearch[ext]); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
-// ResolveRole resolves a logical infrastructure role (config, audit, jobs, blob, cache, pubsub, default).
+// ReferencedStoreIDs returns all store IDs currently referenced by any role, group, or extension binding.
+func (t Topology) ReferencedStoreIDs() map[string][]string {
+	refs := map[string][]string{}
+	add := func(slot, id string) {
+		if id != "" {
+			refs[id] = append(refs[id], slot)
+		}
+	}
+	add(RoleConfig, t.Bindings.Config)
+	add(RoleAudit, t.Bindings.Audit)
+	add(RoleJobs, t.Bindings.Jobs)
+	add(RoleBlob, t.Bindings.Blob)
+	add(RoleCache, t.Bindings.Cache)
+	add(RolePubSub, t.Bindings.PubSub)
+	add(RoleSearch, t.Bindings.Search)
+	add(RoleDefault, t.Bindings.Default)
+	for _, g := range slices.Sorted(maps.Keys(t.Bindings.Groups)) {
+		add("groups."+g, t.Bindings.Groups[g])
+	}
+	for _, e := range slices.Sorted(maps.Keys(t.Bindings.Extensions)) {
+		add("extensions."+e, t.Bindings.Extensions[e])
+	}
+	for _, e := range slices.Sorted(maps.Keys(t.Bindings.DomainBlobs)) {
+		add("domainBlobs."+e, t.Bindings.DomainBlobs[e])
+	}
+	for _, e := range slices.Sorted(maps.Keys(t.Bindings.DomainSearch)) {
+		add("domainSearch."+e, t.Bindings.DomainSearch[e])
+	}
+	return refs
+}
+
+// ResolveRole resolves a logical infrastructure role (config, audit, jobs, blob, cache, pubsub, search, default).
 func (t Topology) ResolveRole(role string) (Endpoint, bool) {
 	var id string
 	switch role {
@@ -189,6 +266,9 @@ func (t Topology) ResolveRole(role string) (Endpoint, bool) {
 		id = t.Bindings.Config
 	case RoleAudit:
 		id = t.Bindings.Audit
+		if id == "" {
+			id = t.Bindings.Default
+		}
 	case RoleJobs:
 		id = t.Bindings.Jobs
 		if id == "" {
@@ -200,6 +280,8 @@ func (t Topology) ResolveRole(role string) (Endpoint, bool) {
 		id = t.Bindings.Cache
 	case RolePubSub:
 		id = t.Bindings.PubSub
+	case RoleSearch:
+		id = t.Bindings.Search
 	case RoleDefault:
 		id = t.Bindings.Default
 	default:
@@ -257,19 +339,38 @@ func (t Topology) StoresByKind(kind EngineKind) []Endpoint {
 
 // StoreSummary is the credential-redacted store entry returned to admin consoles.
 type StoreSummary struct {
-	ID       string     `json:"id"`
-	Driver   string     `json:"driver"`
-	Kind     EngineKind `json:"kind"`
-	Locality Locality   `json:"locality"`
-	Database string     `json:"database,omitempty"`
-	Target   string     `json:"target,omitempty"`
+	ID          string            `json:"id"`
+	Driver      string            `json:"driver"`
+	Kind        EngineKind        `json:"kind"`
+	Locality    Locality          `json:"locality"`
+	Database    string            `json:"database,omitempty"`
+	Target      string            `json:"target,omitempty"`
+	MaxPoolSize uint64            `json:"maxPoolSize,omitempty"`
+	Timeout     string            `json:"timeout,omitempty"`
+	HasSecret   bool              `json:"hasSecret,omitempty"`
+	Options     map[string]string `json:"options,omitempty"`
+	UsedBy      []string          `json:"usedBy,omitempty"`
+}
+
+// SlotStatus reports runtime active generation and draining state for a dynamically managed slot.
+type SlotStatus struct {
+	Slot                string `json:"slot"`
+	Scope               string `json:"scope,omitempty"`
+	StoreID             string `json:"storeId"`
+	Driver              string `json:"driver"`
+	ActiveGeneration    uint64 `json:"activeGeneration"`
+	DrainingGenerations int    `json:"drainingGenerations"`
+	LastSwapError       string `json:"lastSwapError,omitempty"`
+	LastSwapAt          int64  `json:"lastSwapAt,omitempty"`
 }
 
 // TopologyView is the credential-safe snapshot exposed by topology introspection APIs.
 type TopologyView struct {
+	Version     int64          `json:"version"`
 	ClusterMode ClusterMode    `json:"clusterMode"`
 	Stores      []StoreSummary `json:"stores"`
 	Bindings    Bindings       `json:"bindings"`
+	Slots       []SlotStatus   `json:"slots,omitempty"`
 }
 
 // RedactedView builds a deterministic, credential-free summary of t.
@@ -278,23 +379,60 @@ func (t Topology) RedactedView() TopologyView {
 	if mode == "" {
 		mode = ClusterSingleNode
 	}
+	refs := t.ReferencedStoreIDs()
 	summaries := make([]StoreSummary, 0, len(t.Stores))
 	for _, id := range slices.Sorted(maps.Keys(t.Stores)) {
 		ep := t.Stores[id]
+		safeOpts := redactOptions(ep.Options)
 		summaries = append(summaries, StoreSummary{
-			ID:       ep.ID,
-			Driver:   ep.Driver,
-			Kind:     ep.Kind,
-			Locality: ep.Locality,
-			Database: ep.Database,
-			Target:   redactTarget(ep),
+			ID:          ep.ID,
+			Driver:      ep.Driver,
+			Kind:        ep.Kind,
+			Locality:    ep.Locality,
+			Database:    ep.Database,
+			Target:      redactTarget(ep),
+			MaxPoolSize: ep.MaxPoolSize,
+			Timeout:     ep.Timeout,
+			HasSecret:   ep.Password != "" || ep.TLSKey != "" || hasSecretOption(ep.Options),
+			Options:     safeOpts,
+			UsedBy:      refs[id],
 		})
 	}
 	return TopologyView{
+		Version:     t.Version,
 		ClusterMode: mode,
 		Stores:      summaries,
 		Bindings:    t.Bindings.Clone(),
 	}
+}
+
+func hasSecretOption(opts map[string]string) bool {
+	for k, v := range opts {
+		if v == "" {
+			continue
+		}
+		lk := strings.ToLower(k)
+		if strings.Contains(lk, "secret") || strings.Contains(lk, "token") || strings.Contains(lk, "key") || strings.Contains(lk, "password") {
+			return true
+		}
+	}
+	return false
+}
+
+func redactOptions(opts map[string]string) map[string]string {
+	if len(opts) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(opts))
+	for k, v := range opts {
+		lk := strings.ToLower(k)
+		if v != "" && (strings.Contains(lk, "secret") || strings.Contains(lk, "token") || strings.Contains(lk, "key") || strings.Contains(lk, "password")) {
+			out[k] = "********"
+		} else {
+			out[k] = v
+		}
+	}
+	return out
 }
 
 func redactTarget(ep Endpoint) string {
@@ -313,28 +451,107 @@ func redactTarget(ep Endpoint) string {
 	return u.String()
 }
 
-// Router provides read-only access to the validated storage topology during assembly and runtime.
+// ProbeResult captures live connectivity and latency diagnostics for a candidate endpoint.
+type ProbeResult struct {
+	StoreID   string            `json:"storeId,omitempty"`
+	Driver    string            `json:"driver"`
+	Kind      EngineKind        `json:"kind"`
+	Reachable bool              `json:"reachable"`
+	LatencyMs int64             `json:"latencyMs"`
+	Error     string            `json:"error,omitempty"`
+	Details   map[string]string `json:"details,omitempty"`
+}
+
+// EndpointProber is contributed by engine drivers to passive slot "storage.probers@1"
+// so system.storage can test live connectivity without importing any vendor SDK.
+type EndpointProber struct {
+	ID      string
+	Drivers []string
+	Probe   func(ctx context.Context, ep Endpoint) ProbeResult
+}
+
+// ProberSink collects engine connectivity probers during assembly.
+type ProberSink interface {
+	AddProber(EndpointProber) error
+}
+
+// SlotStatusReporter is contributed by dynamic hosts (datastore, objectstorage, cachestore, pubsub, search)
+// to passive slot "storage.slot-reporters@1".
+type SlotStatusReporter struct {
+	ID     string
+	Report func() []SlotStatus
+}
+
+// SlotReporterSink collects live slot status reporters during assembly.
+type SlotReporterSink interface {
+	AddSlotReporter(SlotStatusReporter) error
+}
+
+// MigrationRequest specifies a controlled online cross-engine or cross-instance data migration.
+type MigrationRequest struct {
+	ScopeKind     string `json:"scopeKind"` // "extension" | "group" | "role"
+	Target        string `json:"target"`    // e.g. "domains.accounts", "community", "jobs", "audit", "default"
+	TargetStoreID string `json:"targetStoreId"`
+	CopyOnly      bool   `json:"copyOnly,omitempty"`
+}
+
+// MigrationStatus tracks the deterministic state machine of one cross-engine live migration.
+type MigrationStatus struct {
+	ID                   string `json:"id"`
+	ScopeKind            string `json:"scopeKind"`
+	Target               string `json:"target"`
+	SourceStoreID        string `json:"sourceStoreId"`
+	TargetStoreID        string `json:"targetStoreId"`
+	CopyOnly             bool   `json:"copyOnly,omitempty"`
+	State                string `json:"state"` // pending | preparing | copying | freezing | verifying | cutting_over | completed | failed
+	TotalCollections     int    `json:"totalCollections"`
+	CompletedCollections int    `json:"completedCollections"`
+	CopiedDocuments      int64  `json:"copiedDocuments"`
+	VerifiedChecksum     string `json:"verifiedChecksum,omitempty"`
+	Error                string `json:"error,omitempty"`
+	ActorAccountID       string `json:"actorAccountId,omitempty"`
+	StartedAt            int64  `json:"startedAt"`
+	UpdatedAt            int64  `json:"updatedAt"`
+	CompletedAt          int64  `json:"completedAt,omitempty"`
+}
+
+// MigrationExecutor is provided by system.datastore to execute live cross-engine migrations.
+type MigrationExecutor interface {
+	HasPersistedData(ctx context.Context, scopeKind, target string) (bool, error)
+	ExecuteMigration(ctx context.Context, req MigrationRequest, sourceStoreID, actor string, onCutover func(ctx context.Context) error) (MigrationStatus, error)
+	GetMigration(ctx context.Context, id string) (MigrationStatus, bool, error)
+	ListMigrations(ctx context.Context, limit int) ([]MigrationStatus, error)
+}
+
+// Router provides live read and subscription access to the validated storage topology.
 type Router interface {
 	ClusterMode() ClusterMode
+	Snapshot() Topology
+	Subscribe(fn func(Topology)) (unsubscribe func())
 	ResolveRole(role string) (Endpoint, bool)
 	ResolveExtension(manifestID, group string, supported ...EngineKind) (Endpoint, error)
 	StoresByKind(kind EngineKind) []Endpoint
 	RedactedView() TopologyView
 }
 
+// Manager extends Router with full Console dynamic infrastructure orchestration capabilities.
+type Manager interface {
+	Router
+	SlotStatuses() []SlotStatus
+	ProbeEndpoint(ctx context.Context, ep Endpoint) ProbeResult
+	UpsertEndpoint(ctx context.Context, ep Endpoint, expectedVersion *int64, actor, note string) (TopologyView, error)
+	DeleteEndpoint(ctx context.Context, storeID string, expectedVersion *int64, actor, note string) (TopologyView, error)
+	UpdateBindings(ctx context.Context, bindings Bindings, forceNonEmpty bool, expectedVersion *int64, actor, note string) (TopologyView, error)
+	StartMigration(ctx context.Context, req MigrationRequest, actor string) (MigrationStatus, error)
+	GetMigration(ctx context.Context, id string) (MigrationStatus, bool, error)
+	ListMigrations(ctx context.Context, limit int) ([]MigrationStatus, error)
+}
+
 type staticRouter struct{ top Topology }
 
 // NewRouter returns an immutable Router backed by a deep copy of t.
 func NewRouter(t Topology) Router {
-	cp := Topology{
-		ClusterMode: t.ClusterMode,
-		Stores:      make(map[string]Endpoint, len(t.Stores)),
-		Bindings:    t.Bindings.Clone(),
-	}
-	for id, ep := range t.Stores {
-		cp.Stores[id] = ep.Clone()
-	}
-	return &staticRouter{top: cp}
+	return &staticRouter{top: t.Clone()}
 }
 
 func (r *staticRouter) ClusterMode() ClusterMode {
@@ -343,6 +560,8 @@ func (r *staticRouter) ClusterMode() ClusterMode {
 	}
 	return r.top.ClusterMode
 }
+func (r *staticRouter) Snapshot() Topology                     { return r.top.Clone() }
+func (r *staticRouter) Subscribe(func(Topology)) func()        { return func() {} }
 func (r *staticRouter) ResolveRole(role string) (Endpoint, bool) { return r.top.ResolveRole(role) }
 func (r *staticRouter) ResolveExtension(manifestID, group string, supported ...EngineKind) (Endpoint, error) {
 	return r.top.ResolveExtension(manifestID, group, supported...)

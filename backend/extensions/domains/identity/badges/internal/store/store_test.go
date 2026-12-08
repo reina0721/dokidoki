@@ -10,9 +10,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/badges/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
 type fakeClock struct {
@@ -94,33 +92,14 @@ func (f *fakeCacheFactory) Namespace(spec hotcache.Spec) (hotcache.Namespace, er
 	return f.ns, nil
 }
 
-type mongoTransactor struct {
-	client *mongo.Client
-}
-
-func (t mongoTransactor) Within(ctx context.Context, fn func(context.Context) error) error {
-	session, err := t.client.StartSession()
-	if err != nil {
-		return err
-	}
-	defer session.EndSession(ctx)
-	_, err = session.WithTransaction(ctx, func(txCtx context.Context) (any, error) {
-		return nil, fn(txCtx)
-	})
-	return err
-}
-
 func TestBadgesStoreLifecycleCacheExpiryAndCleanup(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
-	conn := docconn.New(func() *mongo.Database { return db })
-	if err := Preparation().Ensure(ctx, conn); err != nil {
-		t.Fatalf("prepare badges indexes: %v", err)
-	}
+	ctx := t.Context()
+	ds := datastoretest.NewStore(t, "domains.badges", Schema())
 
 	clk := &fakeClock{now: time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)}
 	ns := newFakeNamespace()
 	factory := &fakeCacheFactory{ns: ns}
-	s, err := New(conn, mongoTransactor{client: db.Client()}, factory, clk)
+	s, err := New(ds, factory, clk)
 	if err != nil {
 		t.Fatalf("New store: %v", err)
 	}

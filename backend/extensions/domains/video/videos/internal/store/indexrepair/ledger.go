@@ -4,16 +4,11 @@ package indexrepair
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readconcern"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
-	"go.mongodb.org/mongo-driver/v2/mongo/writeconcern"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 )
 
 const (
@@ -21,6 +16,7 @@ const (
 	WorkCollection  = "video-index-repairs"
 	fenceCollection = "video-index-fences"
 	maxID           = int64(1<<53 - 1)
+	maxCASRetries   = 64
 )
 
 var (
@@ -29,7 +25,6 @@ var (
 	errFence       = errors.New("video index fence requires the active video transaction")
 )
 
-type Database = docconn.Connection
 type Settings struct {
 	Hold, Lease, Backoff, MaxBackoff time.Duration
 	MaxAttempts                      int
@@ -40,11 +35,11 @@ func Defaults() Settings {
 }
 
 type Ledger struct {
-	source Database
+	source datastore.Store
 	cfg    Settings
 }
 
-func New(db Database, cfg Settings) *Ledger {
+func New(st datastore.Store, cfg Settings) *Ledger {
 	def := Defaults()
 	if cfg.Hold == 0 {
 		cfg.Hold = def.Hold
@@ -61,97 +56,63 @@ func New(db Database, cfg Settings) *Ledger {
 	if cfg.MaxAttempts == 0 {
 		cfg.MaxAttempts = def.MaxAttempts
 	}
-	return &Ledger{db, cfg}
+	return &Ledger{source: st, cfg: cfg}
 }
 
 func (l *Ledger) LeaseDuration() time.Duration { return l.cfg.Lease }
-func (l *Ledger) database() (*mongo.Database, error) {
+
+func (l *Ledger) requireStore() (datastore.Store, error) {
 	if l == nil || l.source == nil {
 		return nil, errUnavailable
 	}
-	db := docconn.Database(l.source)
-	if db == nil {
-		return nil, errUnavailable
-	}
-	return db.Client().Database(db.Name(), options.Database().SetReadPreference(readpref.Primary()).SetReadConcern(readconcern.Majority()).SetWriteConcern(writeconcern.Majority())), nil
+	return l.source, nil
 }
 
 func validID(id int64) bool { return id > 0 && id <= maxID }
 
-// NewSessionContext keeps all the caller's deadlines and operation values,
-// but forces the driver to use an independent implicit session.
-func independent(ctx context.Context) context.Context { return mongo.NewSessionContext(ctx, nil) }
+func eqOrZeroInt(field string, val int) datastore.Filter {
+	if val == 0 {
+		return datastore.Or(datastore.Exists(field, false), datastore.Eq(field, 0))
+	}
+	return datastore.Eq(field, val)
+}
+
+func eqOrEmptyStr(field string, val string) datastore.Filter {
+	if val == "" {
+		return datastore.Or(datastore.Exists(field, false), datastore.Eq(field, ""))
+	}
+	return datastore.Eq(field, val)
+}
+
+// independent preserves caller deadlines/cancellation while detaching any active
+// transaction handle so repair-ledger operations settle independently.
+func (l *Ledger) independent(ctx context.Context) context.Context {
+	if l == nil || l.source == nil {
+		return ctx
+	}
+	return l.source.DetachTx(ctx)
+}
 
 func (l *Ledger) PrepareStorage(ctx context.Context) error {
-	db, err := l.database()
+	st, err := l.requireStore()
 	if err != nil {
 		return err
 	}
-	ctx = independent(ctx)
+	opCtx := l.independent(ctx)
+	if err := st.Ping(opCtx); err != nil {
+		return err
+	}
 	for _, name := range []string{WorkCollection, fenceCollection} {
-		filter := bson.M{"name": name}
-		specs, err := db.ListCollectionSpecifications(ctx, filter)
-		if err != nil {
-			return err
-		}
-		if len(specs) == 0 {
-			// Re-read after a concurrent create; the winner could have supplied different options.
-			err := db.CreateCollection(ctx, name)
-			if err != nil && !hasCode(err, 48) {
-				return err
-			}
-			specs, err = db.ListCollectionSpecifications(ctx, filter)
-			if err != nil {
-				return err
-			}
-		}
-		if len(specs) != 1 {
-			return errUnavailable
-		}
-		capped, _ := specs[0].Options.Lookup("capped").BooleanOK()
-		if specs[0].Type != "collection" || specs[0].ReadOnly || capped || specs[0].Options.Lookup("timeseries").Type != 0 || specs[0].Options.Lookup("expireAfterSeconds").Type != 0 {
-			return errors.New("video index repair requires ordinary durable collections")
-		}
-		if err := checkRetention(ctx, db.Collection(name)); err != nil {
+		if _, err := st.Inspect(opCtx, name); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func checkRetention(ctx context.Context, coll *mongo.Collection) error {
-	cur, err := coll.Indexes().List(ctx)
-	if err != nil {
-		return err
-	}
-	defer cur.Close(ctx)
-	for cur.Next(ctx) {
-		if cur.Current.Lookup("expireAfterSeconds").Type != 0 {
-			return errors.New("video index repair collections cannot expire")
-		}
-	}
-	return cur.Err()
-}
-func hasCode(err error, code int) bool {
-	var e mongo.ServerError
-	return errors.As(err, &e) && e.HasErrorCode(code)
-}
-
-// Prepare is for the worker. The _id key and CAS are sufficient for correctness;
-// a deployment can prebuild the due-work index using a separate DDL role.
+// Prepare verifies durable storage availability for the repair worker.
 func (l *Ledger) Prepare(ctx context.Context) error {
-	if err := l.PrepareStorage(ctx); err != nil {
-		return err
-	}
-	db, err := l.database()
-	if err != nil {
-		return err
-	}
-	_, err = db.Collection(WorkCollection).Indexes().CreateOne(independent(ctx), mongo.IndexModel{Keys: bson.D{{Key: "state", Value: 1}, {Key: "dueAt", Value: 1}, {Key: "_id", Value: 1}}})
-	if ctx.Err() == nil && (hasCode(err, 13) || hasCode(err, 85) || hasCode(err, 86)) {
-		return nil
-	}
-	return err
+	return l.PrepareStorage(ctx)
 }
 
 // Fence is the sole method that must participate in the caller's transaction.
@@ -160,111 +121,201 @@ func (l *Ledger) Fence(ctx context.Context, id int64) error {
 	if !validID(id) {
 		return errID
 	}
-	db, err := l.database()
+	st, err := l.requireStore()
 	if err != nil {
 		return err
 	}
-	session := mongo.SessionFromContext(ctx)
-	if session == nil || session.Client() != db.Client() || !session.TransactionRunning() {
+	_, hasTx, txErr := transaction.HandleFrom(ctx, st.Owner())
+	if txErr != nil || !hasTx {
 		return errFence
 	}
-	_, err = db.Collection(fenceCollection).UpdateOne(ctx, bson.M{"_id": id}, bson.M{"$inc": bson.M{"revision": int64(1)}}, options.UpdateOne().SetUpsert(true))
+	_, err = st.Collection(fenceCollection).UpdateOne(
+		ctx,
+		datastore.Eq("_id", id),
+		datastore.NewMutation().Inc("revision", int64(1)),
+		true,
+	)
 	return err
-}
-
-func after(d time.Duration) any {
-	if d == 0 {
-		return "$$NOW"
-	}
-	return bson.M{"$add": bson.A{"$$NOW", d.Milliseconds()}}
 }
 
 type record struct {
-	ID         int64 `bson:"_id"`
-	Generation int64
-	State      string
-	Attempts   int
-	Token      bson.ObjectID
+	ID           int64      `store:"_id"`
+	Generation   int64      `store:"generation"`
+	State        string     `store:"state"`
+	Attempts     int        `store:"attempts"`
+	Token        string     `store:"token"`
+	Reason       string     `store:"reason"`
+	Dirty        bool       `store:"dirty"`
+	DueAt        *time.Time `store:"dueAt"`
+	WaitingSince *time.Time `store:"waitingSince,omitempty"`
+	FinishedAt   *time.Time `store:"finishedAt,omitempty"`
 }
 
-// Revision and lease times are assigned by the primary, including during a
-// multi-host failover. Clean tombstones retain the monotonic generation.
-func (l *Ledger) queue(ctx context.Context, id int64, change any, delay time.Duration, late bool) (record, error) {
+func (l *Ledger) queue(ctx context.Context, id int64, changeAll bool, changeStates []string, delay time.Duration, late bool) (record, error) {
 	if !validID(id) {
 		return record{}, errID
 	}
-	db, err := l.database()
+	st, err := l.requireStore()
 	if err != nil {
 		return record{}, err
 	}
-	queued := bson.M{
-		"generation": bson.M{"$add": bson.A{bson.M{"$ifNull": bson.A{"$generation", int64(0)}}, int64(1)}},
-		"state":      "waiting", "attempts": 0, "token": bson.NilObjectID, "reason": "",
-		"dueAt": after(delay), "waitingSince": "$$NOW", "dirty": false,
+	opCtx := l.independent(ctx)
+	coll := st.Collection(WorkCollection)
+
+	for attempt := 0; attempt < maxCASRetries; attempt++ {
+		var cur record
+		err := coll.FindOne(opCtx, datastore.Eq("_id", id), datastore.FindOneOptions{}, &cur)
+		if errors.Is(err, datastore.ErrNotFound) {
+			if !changeAll && !slices.Contains(changeStates, "missing") {
+				return record{}, nil
+			}
+			now := time.Now().UTC()
+			dueAt := now.Add(delay)
+			doc := record{
+				ID:           id,
+				Generation:   1,
+				State:        "waiting",
+				Attempts:     0,
+				Token:        "",
+				Reason:       "",
+				Dirty:        late,
+				DueAt:        &dueAt,
+				WaitingSince: &now,
+			}
+			iErr := coll.InsertOne(opCtx, doc)
+			if errors.Is(iErr, datastore.ErrDuplicateKey) {
+				continue
+			}
+			return doc, iErr
+		}
+		if err != nil {
+			return record{}, err
+		}
+
+		shouldChange := changeAll || slices.Contains(changeStates, cur.State)
+		if !shouldChange {
+			if late && cur.State == "waiting" && !cur.Dirty {
+				var updated record
+				uErr := coll.FindOneAndUpdate(
+					opCtx,
+					datastore.And(
+						datastore.Eq("_id", id),
+						datastore.Eq("generation", cur.Generation),
+						datastore.Eq("state", cur.State),
+					),
+					datastore.NewMutation().Set("dirty", true),
+					datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+					&updated,
+				)
+				if errors.Is(uErr, datastore.ErrNotFound) {
+					continue
+				}
+				return updated, uErr
+			}
+			return cur, nil
+		}
+
+		nextAttempts := 0
+		if late && cur.State == "running" {
+			nextAttempts = cur.Attempts
+		}
+		now := time.Now().UTC()
+		dueAt := now.Add(delay)
+		var updated record
+		uErr := coll.FindOneAndUpdate(
+			opCtx,
+			datastore.And(
+				datastore.Eq("_id", id),
+				datastore.Eq("generation", cur.Generation),
+				datastore.Eq("state", cur.State),
+				eqOrZeroInt("attempts", cur.Attempts),
+				eqOrEmptyStr("token", cur.Token),
+			),
+			datastore.NewMutation().
+				Set("generation", cur.Generation+1).
+				Set("state", "waiting").
+				Set("attempts", nextAttempts).
+				Set("token", "").
+				Set("reason", "").
+				Set("dueAt", dueAt).
+				Set("waitingSince", now).
+				Set("dirty", late),
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&updated,
+		)
+		if errors.Is(uErr, datastore.ErrNotFound) {
+			continue
+		}
+		return updated, uErr
 	}
-	var unchanged any = "$$ROOT"
-	if late {
-		// An overtaken worker must not reset the retry budget. A newer sync
-		// may currently be waiting to confirm: keep its generation and hold,
-		// but require a fresh fenced read before it can become clean.
-		queued["attempts"] = bson.M{"$cond": bson.A{workStates("running"), "$attempts", 0}}
-		queued["dirty"] = true
-		unchanged = bson.M{"$cond": bson.A{workStates("waiting"), bson.M{"$mergeObjects": bson.A{"$$ROOT", bson.M{"dirty": true}}}, "$$ROOT"}}
-	}
-	next := bson.M{"$mergeObjects": bson.A{"$$ROOT", queued}}
-	pipeline := bson.A{bson.M{"$replaceWith": bson.M{"$cond": bson.A{change, next, unchanged}}}}
-	coll := db.Collection(WorkCollection)
-	opts := options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After)
-	var r record
-	err = coll.FindOneAndUpdate(independent(ctx), bson.M{"_id": id}, pipeline, opts).Decode(&r)
-	// A concurrent first insert for the same _id may win the upsert race.
-	if mongo.IsDuplicateKeyError(err) {
-		err = coll.FindOneAndUpdate(independent(ctx), bson.M{"_id": id}, pipeline, options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&r)
-	}
-	return r, err
+	return record{}, errors.New("video index repair queue contention limit exceeded")
 }
 
 func (l *Ledger) Intent(ctx context.Context, id int64) (int64, error) {
-	r, err := l.queue(ctx, id, true, l.cfg.Hold, false)
+	r, err := l.queue(ctx, id, true, nil, l.cfg.Hold, false)
 	return r.Generation, err
 }
 
-func workStates(states ...string) bson.M {
-	return bson.M{"$in": bson.A{bson.M{"$ifNull": bson.A{"$state", "missing"}}, states}}
-}
-
 func (l *Ledger) Enroll(ctx context.Context, id int64) error {
-	_, err := l.queue(ctx, id, workStates("missing", "clean"), 0, false)
-	return err
-}
-func (l *Ledger) Recheck(ctx context.Context, id int64) error {
-	_, err := l.queue(ctx, id, workStates("missing", "running", "clean"), l.cfg.Hold, true)
+	_, err := l.queue(ctx, id, false, []string{"missing", "clean"}, 0, false)
 	return err
 }
 
-func (l *Ledger) transition(ctx context.Context, filter bson.M, update bson.M) (bool, error) {
-	db, err := l.database()
+func (l *Ledger) Recheck(ctx context.Context, id int64) error {
+	_, err := l.queue(ctx, id, false, []string{"missing", "running", "clean"}, l.cfg.Hold, true)
+	return err
+}
+
+func (l *Ledger) transition(ctx context.Context, filter datastore.Filter, mutation datastore.Mutation) (bool, error) {
+	st, err := l.requireStore()
 	if err != nil {
 		return false, err
 	}
-	res, err := db.Collection(WorkCollection).UpdateOne(independent(ctx), filter, bson.A{bson.M{"$set": update}})
-	return err == nil && res.MatchedCount == 1, err
+	res, err := st.Collection(WorkCollection).UpdateOne(l.independent(ctx), filter, mutation, false)
+	return err == nil && res.Matched == 1, err
 }
 
-func clean() bson.M {
-	return bson.M{"state": "clean", "reason": "", "token": bson.NilObjectID, "dueAt": nil, "dirty": false, "finishedAt": "$$NOW"}
+func cleanMutation(now time.Time) datastore.Mutation {
+	return datastore.NewMutation().
+		Set("state", "clean").
+		Set("reason", "").
+		Set("token", "").
+		Set("dueAt", nil).
+		Set("dirty", false).
+		Set("finishedAt", now)
 }
 
 func (l *Ledger) Confirm(ctx context.Context, id, generation int64) (bool, error) {
 	if !validID(id) || generation < 1 {
 		return false, errID
 	}
-	return l.transition(ctx, bson.M{"_id": id, "generation": generation, "state": "waiting", "dirty": bson.M{"$ne": true}}, clean())
+	return l.transition(
+		ctx,
+		datastore.And(
+			datastore.Eq("_id", id),
+			datastore.Eq("generation", generation),
+			datastore.Eq("state", "waiting"),
+			datastore.Ne("dirty", true),
+		),
+		cleanMutation(time.Now().UTC()),
+	)
 }
 
 func (l *Ledger) Replay(ctx context.Context, id int64) (bool, error) {
 	if !validID(id) {
 		return false, errID
 	}
-	return l.transition(ctx, bson.M{"_id": id, "state": "manual"}, bson.M{"state": "waiting", "generation": bson.M{"$add": bson.A{"$generation", int64(1)}}, "reason": "", "attempts": 0, "dueAt": "$$NOW", "waitingSince": "$$NOW", "token": bson.NilObjectID})
+	now := time.Now().UTC()
+	return l.transition(
+		ctx,
+		datastore.And(datastore.Eq("_id", id), datastore.Eq("state", "manual")),
+		datastore.NewMutation().
+			Set("state", "waiting").
+			Inc("generation", int64(1)).
+			Set("reason", "").
+			Set("attempts", 0).
+			Set("dueAt", now).
+			Set("waitingSince", now).
+			Set("token", ""),
+	)
 }

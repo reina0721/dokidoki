@@ -3,8 +3,8 @@ package videos
 import (
 	"context"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	persistence "github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type AuthorFeedItem = persistence.AuthorFeedItem
@@ -15,6 +15,6 @@ type AuthorFeed interface {
 	CursorByAuthors(ctx context.Context, authorAccountIDs []string, excludedTagIDs []int64, beforeUploadDate, beforeVideoID int64, hasCursor bool, limit int) ([]AuthorFeedItem, bool, error)
 }
 
-func BindAuthorFeed(db docconn.Connection) (feed AuthorFeed, err error) {
-	return persistence.AuthorFeedReader{Database: db}, nil
+func BindAuthorFeed(st datastore.Store) (feed AuthorFeed, err error) {
+	return persistence.AuthorFeedReader{Store: st}, nil
 }

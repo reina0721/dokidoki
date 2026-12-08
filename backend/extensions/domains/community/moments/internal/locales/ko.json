@@ -13,6 +13,7 @@
   "moments.not_found": "모멘트를 찾을 수 없습니다.",
   "moments.forbidden": "이 모멘트에 접근하거나 수정할 권한이 없습니다.",
   "moments.visibility_restricted": "공개 범위 설정에 따라 현재 계정에서는 이 모멘트를 볼 수 없습니다.",
+  "moments.entitlement_required": "이 모멘트를 보려면 유효한 크리에이터 후원, VIP 멤버십 또는 유료 구매 권한이 필요합니다.",
   "moments.user_blocked": "차단 설정으로 인해 이 사용자의 콘텐츠를 볼 수 없습니다.",
   "moments.youth_restricted": "청소년 보호 모드 또는 연령 등급 설정으로 인해 이 콘텐츠를 이용할 수 없습니다.",
   "moments.anchor_mention_forbidden": "개인정보 설정 또는 차단 관계로 인해 일부 사용자를 이미지에 태그할 수 없습니다.",

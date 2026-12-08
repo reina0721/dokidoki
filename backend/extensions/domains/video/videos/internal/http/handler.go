@@ -19,6 +19,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/geoip"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
@@ -153,6 +154,37 @@ type StreamReserver interface {
 	ReserveFor(context.Context, int64, StreamRequest) (string, error)
 }
 
+// WorkDisclosure structurally matches promotions.disclosures@1.0.0 without cross-leaf imports.
+type WorkDisclosure = struct {
+	ContainsCommercialPromotion bool
+	DisclosureLabel             string
+	BrandDealID                 string
+	BrandName                   string
+	Locked                      bool
+}
+
+// DisclosureReader structurally matches promotions.disclosures@1.0.0 without cross-leaf imports.
+type DisclosureReader interface {
+	BatchWorkDisclosures(ctx context.Context, keys []string) (map[string]WorkDisclosure, error)
+}
+
+// ResolvedTagCard structurally matches tags.resolve@1.0.0 without cross-leaf imports.
+type ResolvedTagCard = struct {
+	TagID           int64
+	CanonicalTagID  int64
+	DefaultLocale   string
+	DisplayName     string
+	MergedIntoTagID int64
+	Locked          bool
+}
+
+// TagResolver structurally matches tags.resolve@1.0.0 without cross-leaf imports.
+type TagResolver interface {
+	CanonicalizeIDs(ctx context.Context, ids []int64) ([]int64, error)
+	ExpandQueryIDs(ctx context.Context, ids []int64, includeChildren bool) ([]int64, error)
+	BatchCardsLocalized(ctx context.Context, ids []int64, locales []string) (map[int64]ResolvedTagCard, error)
+}
+
 type Handlers struct {
 	Store         api.Store
 	Profiles      ProfileCards
@@ -161,6 +193,9 @@ type Handlers struct {
 	Blocking      ContentPolicy
 	Relations     BlockRelations
 	Following     Following
+	Entitlements  entitlement.Evaluator
+	Disclosures   DisclosureReader
+	Tags          TagResolver
 	History       WatchRecorder
 	Views         ViewCounter
 	Votes         VoteSummary
@@ -268,6 +303,7 @@ func checkViewerVideoAccess(
 	viewer *access.Principal,
 	st api.Store,
 	following Following,
+	entitlements entitlement.Evaluator,
 	guard Guard,
 	resp transport.Responder,
 	clk clock.Source,
@@ -314,6 +350,36 @@ func checkViewerVideoAccess(
 		ok, err := st.VerifyUnlockToken(r.Context(), v.VideoUUID, tok)
 		if err != nil || !ok {
 			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusForbidden, "videos.password_required", nil)
+			return false
+		}
+	case api.VisibilitySponsorsOnly, api.VisibilityVIPOnly, api.VisibilityPaid:
+		w.Header().Set("Cache-Control", "no-store")
+		if v.IsTrialPreview {
+			break
+		}
+		if entitlements == nil {
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusForbidden, "videos.entitlement_required", nil)
+			return false
+		}
+		var viewerID string
+		if viewer != nil {
+			viewerID = viewer.AccountID
+		}
+		decision, err := entitlements.CheckWorkAccess(r.Context(), entitlement.WorkAccessRequest{
+			ViewerAccountID:  viewerID,
+			CreatorAccountID: v.AuthorAccountID,
+			WorkKind:         "video",
+			WorkID:           v.VideoUUID,
+			RequiredGate:     v.Visibility,
+			RequiredTierID:   v.RequiredTierID,
+			IsTrialPreview:   v.IsTrialPreview,
+		})
+		if err != nil {
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusServiceUnavailable, "videos.service_unavailable", nil)
+			return false
+		}
+		if !decision.Allowed {
+			transport.WriteError(resp, w, r, locales.Catalog(), http.StatusForbidden, "videos.entitlement_required", nil)
 			return false
 		}
 	default:
@@ -398,6 +464,11 @@ func (h Handlers) listVideos(w http.ResponseWriter, r *http.Request, viewer *acc
 				return
 			}
 		}
+		if h.Tags != nil && len(q.TagIDs) > 0 {
+			if expanded, expErr := h.Tags.ExpandQueryIDs(r.Context(), q.TagIDs, true); expErr == nil && len(expanded) > 0 {
+				q.TagIDs = expanded
+			}
+		}
 	}
 	if kw := strings.TrimSpace(r.URL.Query().Get("query")); kw != "" {
 		if utf8.RuneCountInString(kw) > 100 {
@@ -434,6 +505,11 @@ func (h Handlers) listVideos(w http.ResponseWriter, r *http.Request, viewer *acc
 					q.BlockedTags = append(q.BlockedTags, int64(tid))
 				}
 			}
+			if h.Tags != nil && len(q.BlockedTags) > 0 {
+				if expanded, expErr := h.Tags.ExpandQueryIDs(r.Context(), q.BlockedTags, false); expErr == nil && len(expanded) > 0 {
+					q.BlockedTags = expanded
+				}
+			}
 		}
 		textMatch, _ = h.Blocking.TextFilter(r.Context(), viewer.AccountID)
 	}
@@ -460,7 +536,7 @@ func (h Handlers) listVideos(w http.ResponseWriter, r *http.Request, viewer *acc
 			}
 		}
 	}
-	out := hydrateVideoList(r.Context(), filtered, h.Profiles)
+	out := hydrateVideoList(r.Context(), filtered, h.Profiles, h.Disclosures)
 	h.Responder.OK(w, r, out, &transport.Meta{Page: &transport.PageMeta{
 		Page: pg.Page, PageSize: pg.PageSize, Total: total, HasMore: hasMore,
 	}})
@@ -488,16 +564,25 @@ func (h Handlers) listMyVideos(w http.ResponseWriter, r *http.Request, p access.
 		h.writeErr(w, r, http.StatusServiceUnavailable, "videos.service_unavailable")
 		return
 	}
-	out := hydrateVideoList(r.Context(), rows, h.Profiles)
+	out := hydrateVideoList(r.Context(), rows, h.Profiles, h.Disclosures)
 	h.Responder.OK(w, r, out, &transport.Meta{Page: &transport.PageMeta{
 		Page: pg.Page, PageSize: pg.PageSize, Total: total, HasMore: int64(pg.Page*pg.PageSize) < total,
 	}})
 }
 
-func hydrateVideoList(ctx context.Context, rows []api.Video, profiles ProfileCards) []VideoData {
+func hydrateVideoList(ctx context.Context, rows []api.Video, profiles ProfileCards, disclosures DisclosureReader) []VideoData {
 	seen := make(map[string]struct{}, len(rows))
 	authorIDs := make([]string, 0, len(rows))
+	seenKeys := make(map[string]struct{}, len(rows))
+	disclosureKeys := make([]string, 0, len(rows))
 	for _, r := range rows {
+		if r.VideoUUID != "" {
+			key := "video:" + r.VideoUUID
+			if _, ok := seenKeys[key]; !ok {
+				seenKeys[key] = struct{}{}
+				disclosureKeys = append(disclosureKeys, key)
+			}
+		}
 		if r.AuthorAccountID != "" {
 			if _, ok := seen[r.AuthorAccountID]; !ok {
 				seen[r.AuthorAccountID] = struct{}{}
@@ -519,6 +604,12 @@ func hydrateVideoList(ctx context.Context, rows []api.Video, profiles ProfileCar
 			cards = c
 		}
 	}
+	var dealDisclosures map[string]WorkDisclosure
+	if disclosures != nil && len(disclosureKeys) > 0 {
+		if d, err := disclosures.BatchWorkDisclosures(ctx, disclosureKeys); err == nil {
+			dealDisclosures = d
+		}
+	}
 	out := make([]VideoData, 0, len(rows))
 	for _, row := range rows {
 		var pc *ProfileCard
@@ -527,6 +618,12 @@ func hydrateVideoList(ctx context.Context, rows []api.Video, profiles ProfileCar
 			pc = &copyC
 		}
 		dto := toVideoData(row, pc)
+		if row.VideoUUID != "" {
+			if deal, ok := dealDisclosures["video:"+row.VideoUUID]; ok {
+				copyDeal := deal
+				dto.CommercialDisclosure = buildCommercialDisclosure(row, &copyDeal)
+			}
+		}
 		for i, c := range row.Collaborators {
 			if cc, ok := cards[c.AccountID]; ok && i < len(dto.Collaborators) {
 				dto.Collaborators[i].Username = cc.Username
@@ -564,10 +661,16 @@ func (h Handlers) getVideo(w http.ResponseWriter, r *http.Request, viewer *acces
 		h.writeErr(w, r, http.StatusServiceUnavailable, "videos.service_unavailable")
 		return
 	}
-	if !checkViewerVideoAccess(w, r, v, viewer, h.Store, h.Following, h.Guard, h.Responder, h.Clock) {
+	if !checkViewerVideoAccess(w, r, v, viewer, h.Store, h.Following, h.Entitlements, h.Guard, h.Responder, h.Clock) {
 		return
 	}
-	disallowSearch := v.Visibility == api.VisibilityUnlisted || v.Visibility == api.VisibilityPrivate || v.Visibility == api.VisibilityPassword || v.Visibility == api.VisibilityFollowersOnly
+	disallowSearch := v.Visibility == api.VisibilityUnlisted ||
+		v.Visibility == api.VisibilityPrivate ||
+		v.Visibility == api.VisibilityPassword ||
+		v.Visibility == api.VisibilityFollowersOnly ||
+		v.Visibility == api.VisibilitySponsorsOnly ||
+		v.Visibility == api.VisibilityVIPOnly ||
+		v.Visibility == api.VisibilityPaid
 	disallowAI := false
 	if h.Privacy != nil && v.AuthorAccountID != "" {
 		if priv, pErr := h.Privacy.InteractionPrivacy(r.Context(), v.AuthorAccountID); pErr == nil {
@@ -577,7 +680,7 @@ func (h Handlers) getVideo(w http.ResponseWriter, r *http.Request, viewer *acces
 	}
 	transport.ApplyIndexingHeaders(w.Header(), disallowSearch, disallowAI)
 
-	hydrated := hydrateVideoList(r.Context(), []api.Video{v}, h.Profiles)
+	hydrated := hydrateVideoList(r.Context(), []api.Video{v}, h.Profiles, h.Disclosures)
 	dto := hydrated[0]
 	var viewerID string
 	if viewer != nil {
@@ -651,7 +754,7 @@ func (h Handlers) recordView(w http.ResponseWriter, r *http.Request, viewer *acc
 		h.writeErr(w, r, http.StatusNotFound, "videos.not_found")
 		return
 	}
-	if !checkViewerVideoAccess(w, r, v, viewer, h.Store, h.Following, h.Guard, h.Responder, h.Clock) {
+	if !checkViewerVideoAccess(w, r, v, viewer, h.Store, h.Following, h.Entitlements, h.Guard, h.Responder, h.Clock) {
 		return
 	}
 
@@ -773,8 +876,19 @@ func (h Handlers) createDraft(w http.ResponseWriter, r *http.Request, p access.P
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "videos.invalid_input")
 		return
 	}
+	if h.Tags != nil && len(tagIDs) > 0 {
+		if canon, cErr := h.Tags.CanonicalizeIDs(r.Context(), tagIDs); cErr == nil {
+			tagIDs = canon
+		}
+	}
 	vis := api.NormalizeVisibility(in.Visibility)
 	if vis == "" {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "videos.invalid_input")
+		return
+	}
+	requiredTierID := strings.TrimSpace(in.RequiredTierID)
+	disclosureLabel := strings.TrimSpace(in.DisclosureLabel)
+	if utf8.RuneCountInString(requiredTierID) > 64 || utf8.RuneCountInString(disclosureLabel) > 64 {
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "videos.invalid_input")
 		return
 	}
@@ -867,12 +981,16 @@ func (h Handlers) createDraft(w http.ResponseWriter, r *http.Request, p access.P
 		partition = category
 	}
 	saved, err := h.Store.CreateDraft(r.Context(), api.CreateDraftInput{
-		AuthorAccountID:    p.AccountID,
-		AuthorUID:          p.UID,
-		SaveAsDraft:        in.SaveAsDraft,
-		ScheduledPublishAt: scheduledAt,
-		Visibility:         vis,
-		Password:           in.Password,
+		AuthorAccountID:             p.AccountID,
+		AuthorUID:                   p.UID,
+		SaveAsDraft:                 in.SaveAsDraft,
+		ScheduledPublishAt:          scheduledAt,
+		Visibility:                  vis,
+		RequiredTierID:              requiredTierID,
+		IsTrialPreview:              in.IsTrialPreview,
+		ContainsCommercialPromotion: in.ContainsCommercialPromotion,
+		DisclosureLabel:             disclosureLabel,
+		Password:                    in.Password,
 		AgeRating:          ageRating,
 		YouthPoolApproved:  in.YouthPoolApproved,
 		CommentPolicy:      cp,
@@ -1039,6 +1157,11 @@ func (h Handlers) updateVideo(w http.ResponseWriter, r *http.Request, p access.P
 				h.writeErr(w, r, http.StatusUnprocessableEntity, "videos.invalid_input")
 				return
 			}
+			if h.Tags != nil && len(tags) > 0 {
+				if canon, cErr := h.Tags.CanonicalizeIDs(r.Context(), tags); cErr == nil {
+					tags = canon
+				}
+			}
 		}
 		patch.TagIDs = &tags
 	}
@@ -1065,6 +1188,36 @@ func (h Handlers) updateVideo(w http.ResponseWriter, r *http.Request, p access.P
 			return
 		}
 		patch.Visibility = &vis
+	}
+	if in.RequiredTierID.Set {
+		v := ""
+		if !in.RequiredTierID.Null {
+			v = strings.TrimSpace(in.RequiredTierID.Value)
+			if utf8.RuneCountInString(v) > 64 {
+				h.writeErr(w, r, http.StatusUnprocessableEntity, "videos.invalid_input")
+				return
+			}
+		}
+		patch.RequiredTierID = &v
+	}
+	if in.IsTrialPreview.Set && !in.IsTrialPreview.Null {
+		v := in.IsTrialPreview.Value
+		patch.IsTrialPreview = &v
+	}
+	if in.ContainsCommercialPromotion.Set && !in.ContainsCommercialPromotion.Null {
+		v := in.ContainsCommercialPromotion.Value
+		patch.ContainsCommercialPromotion = &v
+	}
+	if in.DisclosureLabel.Set {
+		v := ""
+		if !in.DisclosureLabel.Null {
+			v = strings.TrimSpace(in.DisclosureLabel.Value)
+			if utf8.RuneCountInString(v) > 64 {
+				h.writeErr(w, r, http.StatusUnprocessableEntity, "videos.invalid_input")
+				return
+			}
+		}
+		patch.DisclosureLabel = &v
 	}
 	if in.Password.Set && !in.Password.Null {
 		pw := in.Password.Value
@@ -1139,7 +1292,7 @@ func (h Handlers) updateVideo(w http.ResponseWriter, r *http.Request, p access.P
 	updated, err := h.Store.UpdateVideo(r.Context(), patch)
 	switch {
 	case err == nil:
-		h.Responder.OK(w, r, toVideoData(updated, nil))
+		h.Responder.OK(w, r, hydrateVideoList(r.Context(), []api.Video{updated}, nil, h.Disclosures)[0])
 	case errors.Is(err, api.ErrNotFound):
 		h.writeErr(w, r, http.StatusNotFound, "videos.not_found")
 	case errors.Is(err, api.ErrForbidden):
@@ -1252,7 +1405,7 @@ func (h Handlers) adminListPending(w http.ResponseWriter, r *http.Request, _ acc
 		h.writeErr(w, r, http.StatusServiceUnavailable, "videos.service_unavailable")
 		return
 	}
-	out := hydrateVideoList(r.Context(), rows, h.Profiles)
+	out := hydrateVideoList(r.Context(), rows, h.Profiles, h.Disclosures)
 	h.Responder.OK(w, r, out, &transport.Meta{Page: &transport.PageMeta{
 		Page: pg.Page, PageSize: pg.PageSize, Total: total, HasMore: int64(pg.Page*pg.PageSize) < total,
 	}})

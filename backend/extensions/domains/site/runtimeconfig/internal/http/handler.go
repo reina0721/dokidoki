@@ -48,6 +48,7 @@ type Guard interface {
 type Handlers struct {
 	Admin     runtimecfg.AdminStore
 	Topology  storageport.Router
+	Manager   storageport.Manager
 	Guard     Guard
 	Responder transport.Responder
 	Audit     audit.Recorder
@@ -143,7 +144,8 @@ type evaluateFlagsPayload struct {
 	Flags map[string]runtimecfg.FlagResult `json:"flags"`
 }
 
-// Register contributes all 13 Console runtime-config and feature-flag HTTP routes.
+// Register contributes all 20 Console runtime-config, dynamic infrastructure,
+// and feature-flag HTTP routes.
 func (h Handlers) Register(routes transport.Routes) error {
 	defs := []transport.Route{
 		{
@@ -163,6 +165,69 @@ func (h Handlers) Register(routes transport.Routes) error {
 			OperationName:  "GET /api/v1/admin/runtime-config/topology",
 			Permission:     PermConfigRead,
 			Handle:         h.Guard.RequirePermission(PermConfigRead, h.getTopology),
+		},
+		{
+			ID:             "POST /api/v1/admin/runtime-config/stores/probe",
+			Method:         http.MethodPost,
+			Path:           "/api/v1/admin/runtime-config/stores/probe",
+			OperationOwner: "runtimeconfig",
+			OperationName:  "POST /api/v1/admin/runtime-config/stores/probe",
+			Permission:     PermConfigWrite,
+			Handle:         h.Guard.RequirePermission(PermConfigWrite, h.probeStore),
+		},
+		{
+			ID:             "PUT /api/v1/admin/runtime-config/stores/{storeId}",
+			Method:         http.MethodPut,
+			Path:           "/api/v1/admin/runtime-config/stores/{storeId}",
+			OperationOwner: "runtimeconfig",
+			OperationName:  "PUT /api/v1/admin/runtime-config/stores/{storeId}",
+			Permission:     PermConfigWrite,
+			Handle:         h.Guard.RequirePermission(PermConfigWrite, h.upsertStore),
+		},
+		{
+			ID:             "DELETE /api/v1/admin/runtime-config/stores/{storeId}",
+			Method:         http.MethodDelete,
+			Path:           "/api/v1/admin/runtime-config/stores/{storeId}",
+			OperationOwner: "runtimeconfig",
+			OperationName:  "DELETE /api/v1/admin/runtime-config/stores/{storeId}",
+			Permission:     PermConfigWrite,
+			Handle:         h.Guard.RequirePermission(PermConfigWrite, h.deleteStore),
+		},
+		{
+			ID:             "PUT /api/v1/admin/runtime-config/bindings",
+			Method:         http.MethodPut,
+			Path:           "/api/v1/admin/runtime-config/bindings",
+			OperationOwner: "runtimeconfig",
+			OperationName:  "PUT /api/v1/admin/runtime-config/bindings",
+			Permission:     PermConfigWrite,
+			Handle:         h.Guard.RequirePermission(PermConfigWrite, h.updateBindings),
+		},
+		{
+			ID:             "POST /api/v1/admin/runtime-config/migrations",
+			Method:         http.MethodPost,
+			Path:           "/api/v1/admin/runtime-config/migrations",
+			OperationOwner: "runtimeconfig",
+			OperationName:  "POST /api/v1/admin/runtime-config/migrations",
+			Permission:     PermConfigWrite,
+			Handle:         h.Guard.RequirePermission(PermConfigWrite, h.startMigration),
+		},
+		{
+			ID:             "GET /api/v1/admin/runtime-config/migrations",
+			Method:         http.MethodGet,
+			Path:           "/api/v1/admin/runtime-config/migrations",
+			OperationOwner: "runtimeconfig",
+			OperationName:  "GET /api/v1/admin/runtime-config/migrations",
+			Permission:     PermConfigRead,
+			Handle:         h.Guard.RequirePermission(PermConfigRead, h.listMigrations),
+		},
+		{
+			ID:             "GET /api/v1/admin/runtime-config/migrations/{migrationId}",
+			Method:         http.MethodGet,
+			Path:           "/api/v1/admin/runtime-config/migrations/{migrationId}",
+			OperationOwner: "runtimeconfig",
+			OperationName:  "GET /api/v1/admin/runtime-config/migrations/{migrationId}",
+			Permission:     PermConfigRead,
+			Handle:         h.Guard.RequirePermission(PermConfigRead, h.getMigration),
 		},
 		{
 			ID:             "POST /api/v1/admin/runtime-config/reload",
@@ -297,7 +362,10 @@ func (h Handlers) getTopology(w http.ResponseWriter, r *http.Request, _ access.P
 	resp := topologyResponseDTO{
 		Cluster: h.Admin.ClusterStatus(),
 	}
-	if h.Topology != nil {
+	if h.Manager != nil {
+		view := h.enrichTopologyView(h.Manager.RedactedView())
+		resp.Topology = &view
+	} else if h.Topology != nil {
 		view := h.Topology.RedactedView()
 		resp.Topology = &view
 	}

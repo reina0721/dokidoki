@@ -10,28 +10,23 @@ import (
 	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/notifications/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-// NotificationStore implements api.Store on MongoDB across the six collections
+// NotificationStore implements api.Store on datastore across the six collections
 // strictly owned by domains.notifications.
 type NotificationStore struct {
-	DB     docconn.Connection
-	Tx     transaction.Transactor
+	Store  datastore.Store
 	Clock  clock.Source
 	Random io.Reader
 }
 
-func (s *NotificationStore) db() *mongo.Database {
-	if s == nil || s.DB == nil {
+func (s *NotificationStore) ds() datastore.Store {
+	if s == nil {
 		return nil
 	}
-	return docconn.Database(s.DB)
+	return s.Store
 }
 
 func (s *NotificationStore) nowMillis(explicit int64) int64 {
@@ -66,8 +61,8 @@ func (s *NotificationStore) newID() (string, error) {
 }
 
 func (s *NotificationStore) withinTx(ctx context.Context, fn func(context.Context) error) error {
-	if s.Tx != nil {
-		return s.Tx.Within(ctx, fn)
+	if s != nil && s.Store != nil {
+		return s.Store.WithinTx(ctx, fn)
 	}
 	return fn(ctx)
 }
@@ -75,8 +70,8 @@ func (s *NotificationStore) withinTx(ctx context.Context, fn func(context.Contex
 // UpsertNotification persists a notification, folding eligible high-frequency interactions
 // into an active unread record within the rolling window and updating unread counters atomically.
 func (s *NotificationStore) UpsertNotification(ctx context.Context, in api.UpsertNotificationInput) (api.PersistOutcome, error) {
-	db := s.db()
-	if db == nil {
+	ds := s.ds()
+	if ds == nil {
 		return api.PersistOutcome{}, api.ErrUnavailable
 	}
 	now := s.nowMillis(in.Now)
@@ -91,7 +86,7 @@ func (s *NotificationStore) UpsertNotification(ctx context.Context, in api.Upser
 
 	var outcome api.PersistOutcome
 	err := s.withinTx(ctx, func(txCtx context.Context) error {
-		notifCol := db.Collection(notificationsCollection)
+		notifCol := ds.Collection(notificationsCollection)
 		if in.Foldable && in.TargetID != "" {
 			foldedDoc, folded, err := s.tryFoldNotification(txCtx, notifCol, in, now, foldWindowMs, maxRecent)
 			if err != nil {
@@ -143,10 +138,10 @@ func (s *NotificationStore) UpsertNotification(ctx context.Context, in api.Upser
 			CreatedAt:          now,
 			UpdatedAt:          now,
 		}
-		if _, err := notifCol.InsertOne(txCtx, doc); err != nil {
+		if err := notifCol.InsertOne(txCtx, doc); err != nil {
 			return err
 		}
-		counts, err := s.adjustCounter(txCtx, db, in.RecipientAccountID, in.Category, 1, now)
+		counts, err := s.adjustCounter(txCtx, ds, in.RecipientAccountID, in.Category, 1, now)
 		if err != nil {
 			return err
 		}
@@ -162,114 +157,103 @@ func (s *NotificationStore) UpsertNotification(ctx context.Context, in api.Upser
 
 func (s *NotificationStore) tryFoldNotification(
 	ctx context.Context,
-	col *mongo.Collection,
+	col datastore.Collection,
 	in api.UpsertNotificationInput,
 	now, foldWindowMs int64,
 	maxRecent int,
 ) (notificationDoc, bool, error) {
-	baseFilter := bson.M{
-		"recipientAccountId": in.RecipientAccountID,
-		"eventType":          in.EventType,
-		"targetKind":         in.TargetKind,
-		"targetId":           in.TargetID,
-		"readAt":             int64(0),
-		"foldWindowEnd":      bson.M{"$gte": now},
-	}
+	baseFilter := datastore.And(
+		datastore.Eq("recipientAccountId", in.RecipientAccountID),
+		datastore.Eq("eventType", in.EventType),
+		datastore.Eq("targetKind", in.TargetKind),
+		datastore.Eq("targetId", in.TargetID),
+		datastore.Eq("readAt", int64(0)),
+		datastore.Gte("foldWindowEnd", now),
+	)
 
-	// Atomically fold a new actor into an active unread interaction row.
-	newActorFilter := bson.M{
-		"recipientAccountId": in.RecipientAccountID,
-		"eventType":          in.EventType,
-		"targetKind":         in.TargetKind,
-		"targetId":           in.TargetID,
-		"readAt":             int64(0),
-		"foldWindowEnd":      bson.M{"$gte": now},
+	var existing notificationDoc
+	err := col.FindOne(ctx, baseFilter, datastore.FindOneOptions{
+		Sort: []datastore.SortField{datastore.Desc("updatedAt")},
+	}, &existing)
+	if errors.Is(err, datastore.ErrNotFound) {
+		return notificationDoc{}, false, nil
 	}
-	if in.ActorAccountID != "" {
-		newActorFilter["recentActorIds"] = bson.M{"$ne": in.ActorAccountID}
-	}
-
-	setFields := bson.M{
-		"updatedAt":     now,
-		"foldWindowEnd": now + foldWindowMs,
-	}
-	if in.ActorAccountID != "" {
-		setFields["actorAccountId"] = in.ActorAccountID
-	}
-	if in.ActorUID > 0 {
-		setFields["actorUid"] = in.ActorUID
-	}
-	if in.Title != "" {
-		setFields["title"] = in.Title
-	}
-	if in.Summary != "" {
-		setFields["summary"] = in.Summary
-	}
-	if in.LinkPath != "" {
-		setFields["linkPath"] = in.LinkPath
-	}
-
-	update := bson.M{
-		"$inc": bson.M{"actorCount": int64(1)},
-		"$set": setFields,
-	}
-	if in.ActorAccountID != "" {
-		update["$push"] = bson.M{
-			"recentActorIds": bson.M{
-				"$each":     bson.A{in.ActorAccountID},
-				"$position": 0,
-				"$slice":    maxRecent,
-			},
-		}
-	}
-
-	opts := options.FindOneAndUpdate().
-		SetSort(bson.D{{Key: "updatedAt", Value: -1}}).
-		SetReturnDocument(options.After)
-
-	var doc notificationDoc
-	err := col.FindOneAndUpdate(ctx, newActorFilter, update, opts).Decode(&doc)
-	if err == nil {
-		return doc, true, nil
-	}
-	if !errors.Is(err, mongo.ErrNoDocuments) {
+	if err != nil {
 		return notificationDoc{}, false, err
 	}
 
-	// If the same actor already triggered this folded notification within the window,
-	// refresh timestamp and keep actorCount stable without creating a duplicate row.
-	if in.ActorAccountID == "" {
+	mut := datastore.NewMutation().
+		Set("updatedAt", now).
+		Set("foldWindowEnd", now+foldWindowMs)
+	if in.ActorAccountID != "" {
+		mut = mut.Set("actorAccountId", in.ActorAccountID)
+	}
+	if in.ActorUID > 0 {
+		mut = mut.Set("actorUid", in.ActorUID)
+	}
+	if in.Title != "" {
+		mut = mut.Set("title", in.Title)
+	}
+	if in.Summary != "" {
+		mut = mut.Set("summary", in.Summary)
+	}
+	if in.LinkPath != "" {
+		mut = mut.Set("linkPath", in.LinkPath)
+	}
+
+	alreadySeen := in.ActorAccountID != "" && slices.Contains(existing.RecentActorIDs, in.ActorAccountID)
+	if !alreadySeen {
+		mut = mut.Inc("actorCount", int64(1))
+		if in.ActorAccountID != "" {
+			nextRecent := make([]string, 0, min(len(existing.RecentActorIDs)+1, maxRecent))
+			nextRecent = append(nextRecent, in.ActorAccountID)
+			for _, id := range existing.RecentActorIDs {
+				if len(nextRecent) >= maxRecent {
+					break
+				}
+				nextRecent = append(nextRecent, id)
+			}
+			mut = mut.Set("recentActorIds", nextRecent)
+		}
+	}
+
+	var updated notificationDoc
+	err = col.FindOneAndUpdate(
+		ctx,
+		datastore.And(
+			datastore.Eq("notificationId", existing.NotificationID),
+			datastore.Eq("readAt", int64(0)),
+		),
+		mut,
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return notificationDoc{}, false, nil
 	}
-	err = col.FindOneAndUpdate(ctx, baseFilter, bson.M{"$set": setFields}, opts).Decode(&doc)
-	if err == nil {
-		return doc, true, nil
+	if err != nil {
+		return notificationDoc{}, false, err
 	}
-	if errors.Is(err, mongo.ErrNoDocuments) {
-		return notificationDoc{}, false, nil
-	}
-	return notificationDoc{}, false, err
+	return updated, true, nil
 }
 
-func (s *NotificationStore) adjustCounter(ctx context.Context, db *mongo.Database, accountID, category string, delta, now int64) (api.UnreadCounts, error) {
-	col := db.Collection(notificationCountersCollection)
+func (s *NotificationStore) adjustCounter(ctx context.Context, ds datastore.Store, accountID, category string, delta, now int64) (api.UnreadCounts, error) {
+	col := ds.Collection(notificationCountersCollection)
 	catField := "byCategory." + category
 
 	if delta > 0 {
 		var doc counterDoc
 		err := col.FindOneAndUpdate(
 			ctx,
-			bson.M{"accountId": accountID},
-			bson.M{
-				"$inc": bson.M{
-					"total":  delta,
-					catField: delta,
-				},
-				"$set":         bson.M{"updatedAt": now},
-				"$setOnInsert": bson.M{"accountId": accountID},
-			},
-			options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After),
-		).Decode(&doc)
+			datastore.Eq("accountId", accountID),
+			datastore.NewMutation().
+				Inc("total", delta).
+				Inc(catField, delta).
+				Set("updatedAt", now).
+				SetOnInsert("accountId", accountID),
+			datastore.FindOneAndUpdateOptions{Upsert: true, ReturnAfter: true},
+			&doc,
+		)
 		if err != nil {
 			return api.EmptyUnreadCounts(), err
 		}
@@ -278,8 +262,8 @@ func (s *NotificationStore) adjustCounter(ctx context.Context, db *mongo.Databas
 
 	// Decrements clamp at zero to guard against any negative drift.
 	var doc counterDoc
-	err := col.FindOne(ctx, bson.M{"accountId": accountID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := col.FindOne(ctx, datastore.Eq("accountId", accountID), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.EmptyUnreadCounts(), nil
 	}
 	if err != nil {
@@ -299,12 +283,12 @@ func (s *NotificationStore) adjustCounter(ctx context.Context, db *mongo.Databas
 	doc.UpdatedAt = now
 	if _, err := col.UpdateOne(
 		ctx,
-		bson.M{"accountId": accountID},
-		bson.M{"$set": bson.M{
-			"total":      doc.Total,
-			"byCategory": doc.ByCategory,
-			"updatedAt":  now,
-		}},
+		datastore.Eq("accountId", accountID),
+		datastore.NewMutation().
+			Set("total", doc.Total).
+			Set("byCategory", doc.ByCategory).
+			Set("updatedAt", now),
+		false,
 	); err != nil {
 		return api.EmptyUnreadCounts(), err
 	}
@@ -313,8 +297,8 @@ func (s *NotificationStore) adjustCounter(ctx context.Context, db *mongo.Databas
 
 // ListNotifications returns cursor-paginated notifications sorted by (updatedAt DESC, notificationId DESC).
 func (s *NotificationStore) ListNotifications(ctx context.Context, q api.ListQuery) ([]api.Notification, bool, error) {
-	db := s.db()
-	if db == nil {
+	ds := s.ds()
+	if ds == nil {
 		return nil, false, api.ErrUnavailable
 	}
 	limit := q.Limit
@@ -325,46 +309,34 @@ func (s *NotificationStore) ListNotifications(ctx context.Context, q api.ListQue
 		limit = 100
 	}
 
-	filter := bson.M{"recipientAccountId": q.RecipientAccountID}
+	clauses := []datastore.Filter{datastore.Eq("recipientAccountId", q.RecipientAccountID)}
 	if q.Category != "" {
-		filter["category"] = q.Category
+		clauses = append(clauses, datastore.Eq("category", q.Category))
 	}
 	if q.UnreadOnly {
-		filter["readAt"] = int64(0)
+		clauses = append(clauses, datastore.Eq("readAt", int64(0)))
 	}
 	if q.HasCursor {
-		filter["$or"] = bson.A{
-			bson.M{"updatedAt": bson.M{"$lt": q.CursorUpdatedAt}},
-			bson.M{
-				"updatedAt":      q.CursorUpdatedAt,
-				"notificationId": bson.M{"$lt": q.CursorID},
-			},
-		}
+		clauses = append(clauses, datastore.Or(
+			datastore.Lt("updatedAt", q.CursorUpdatedAt),
+			datastore.And(
+				datastore.Eq("updatedAt", q.CursorUpdatedAt),
+				datastore.Lt("notificationId", q.CursorID),
+			),
+		))
 	}
 
-	opts := options.Find().
-		SetSort(bson.D{{Key: "updatedAt", Value: -1}, {Key: "notificationId", Value: -1}}).
-		SetLimit(int64(limit + 1))
-
-	cursor, err := db.Collection(notificationsCollection).Find(ctx, filter, opts)
-	if err != nil {
+	var docs []notificationDoc
+	if err := ds.Collection(notificationsCollection).Find(ctx, datastore.And(clauses...), datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("updatedAt"), datastore.Desc("notificationId")},
+		Limit: int64(limit + 1),
+	}, &docs); err != nil {
 		return nil, false, err
 	}
-	defer func() {
-		// Cursor iteration completed; closing releases server-side cursor resources.
-		_ = cursor.Close(ctx)
-	}()
 
-	rows := make([]api.Notification, 0, limit+1)
-	for cursor.Next(ctx) {
-		var doc notificationDoc
-		if err := cursor.Decode(&doc); err != nil {
-			return nil, false, err
-		}
+	rows := make([]api.Notification, 0, len(docs))
+	for _, doc := range docs {
 		rows = append(rows, doc.toAPI())
-	}
-	if err := cursor.Err(); err != nil {
-		return nil, false, err
 	}
 
 	hasMore := len(rows) > limit
@@ -376,13 +348,13 @@ func (s *NotificationStore) ListNotifications(ctx context.Context, q api.ListQue
 
 // GetUnreadCounts returns the recipient's atomic total and per-category unread counts.
 func (s *NotificationStore) GetUnreadCounts(ctx context.Context, accountID string) (api.UnreadCounts, error) {
-	db := s.db()
-	if db == nil {
+	ds := s.ds()
+	if ds == nil {
 		return api.EmptyUnreadCounts(), api.ErrUnavailable
 	}
 	var doc counterDoc
-	err := db.Collection(notificationCountersCollection).FindOne(ctx, bson.M{"accountId": accountID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := ds.Collection(notificationCountersCollection).FindOne(ctx, datastore.Eq("accountId", accountID), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.EmptyUnreadCounts(), nil
 	}
 	if err != nil {
@@ -393,8 +365,8 @@ func (s *NotificationStore) GetUnreadCounts(ctx context.Context, accountID strin
 
 // MarkRead marks one notification as read and decrements unread counters only if it transitioned from unread.
 func (s *NotificationStore) MarkRead(ctx context.Context, accountID, notificationID string, now int64) (api.Notification, api.UnreadCounts, error) {
-	db := s.db()
-	if db == nil {
+	ds := s.ds()
+	if ds == nil {
 		return api.Notification{}, api.EmptyUnreadCounts(), api.ErrUnavailable
 	}
 	ts := s.nowMillis(now)
@@ -402,33 +374,34 @@ func (s *NotificationStore) MarkRead(ctx context.Context, accountID, notificatio
 	var notif api.Notification
 	var counts api.UnreadCounts
 	err := s.withinTx(ctx, func(txCtx context.Context) error {
-		col := db.Collection(notificationsCollection)
+		col := ds.Collection(notificationsCollection)
 		var doc notificationDoc
 		err := col.FindOneAndUpdate(
 			txCtx,
-			bson.M{
-				"recipientAccountId": accountID,
-				"notificationId":     notificationID,
-				"readAt":             int64(0),
-			},
-			bson.M{"$set": bson.M{"readAt": ts}},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&doc)
+			datastore.And(
+				datastore.Eq("recipientAccountId", accountID),
+				datastore.Eq("notificationId", notificationID),
+				datastore.Eq("readAt", int64(0)),
+			),
+			datastore.NewMutation().Set("readAt", ts),
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&doc,
+		)
 		if err == nil {
 			notif = doc.toAPI()
-			counts, err = s.adjustCounter(txCtx, db, accountID, doc.Category, -1, ts)
+			counts, err = s.adjustCounter(txCtx, ds, accountID, doc.Category, -1, ts)
 			return err
 		}
-		if !errors.Is(err, mongo.ErrNoDocuments) {
+		if !errors.Is(err, datastore.ErrNotFound) {
 			return err
 		}
 
 		// Already read or does not exist.
-		err = col.FindOne(txCtx, bson.M{
-			"recipientAccountId": accountID,
-			"notificationId":     notificationID,
-		}).Decode(&doc)
-		if errors.Is(err, mongo.ErrNoDocuments) {
+		err = col.FindOne(txCtx, datastore.And(
+			datastore.Eq("recipientAccountId", accountID),
+			datastore.Eq("notificationId", notificationID),
+		), datastore.FindOneOptions{}, &doc)
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.ErrNotFound
 		}
 		if err != nil {
@@ -443,8 +416,8 @@ func (s *NotificationStore) MarkRead(ctx context.Context, accountID, notificatio
 
 // MarkAllRead marks all unread notifications (or a single category) as read and reconciles unread counters.
 func (s *NotificationStore) MarkAllRead(ctx context.Context, accountID, category string, now int64) (int64, api.UnreadCounts, error) {
-	db := s.db()
-	if db == nil {
+	ds := s.ds()
+	if ds == nil {
 		return 0, api.EmptyUnreadCounts(), api.ErrUnavailable
 	}
 	ts := s.nowMillis(now)
@@ -452,38 +425,35 @@ func (s *NotificationStore) MarkAllRead(ctx context.Context, accountID, category
 	var marked int64
 	var counts api.UnreadCounts
 	err := s.withinTx(ctx, func(txCtx context.Context) error {
-		filter := bson.M{
-			"recipientAccountId": accountID,
-			"readAt":             int64(0),
+		clauses := []datastore.Filter{
+			datastore.Eq("recipientAccountId", accountID),
+			datastore.Eq("readAt", int64(0)),
 		}
 		if category != "" {
-			filter["category"] = category
+			clauses = append(clauses, datastore.Eq("category", category))
 		}
-		res, err := db.Collection(notificationsCollection).UpdateMany(
+		res, err := ds.Collection(notificationsCollection).UpdateMany(
 			txCtx,
-			filter,
-			bson.M{"$set": bson.M{"readAt": ts}},
+			datastore.And(clauses...),
+			datastore.NewMutation().Set("readAt", ts),
 		)
 		if err != nil {
 			return err
 		}
-		marked = res.ModifiedCount
+		marked = res.Modified
 
-		countersCol := db.Collection(notificationCountersCollection)
+		countersCol := ds.Collection(notificationCountersCollection)
 		if category == "" {
 			zero := api.EmptyUnreadCounts()
 			_, err = countersCol.UpdateOne(
 				txCtx,
-				bson.M{"accountId": accountID},
-				bson.M{
-					"$set": bson.M{
-						"total":      int64(0),
-						"byCategory": zero.ByCategory,
-						"updatedAt":  ts,
-					},
-					"$setOnInsert": bson.M{"accountId": accountID},
-				},
-				options.UpdateOne().SetUpsert(true),
+				datastore.Eq("accountId", accountID),
+				datastore.NewMutation().
+					Set("total", int64(0)).
+					Set("byCategory", zero.ByCategory).
+					Set("updatedAt", ts).
+					SetOnInsert("accountId", accountID),
+				true,
 			)
 			if err != nil {
 				return err
@@ -493,8 +463,8 @@ func (s *NotificationStore) MarkAllRead(ctx context.Context, accountID, category
 		}
 
 		var doc counterDoc
-		err = countersCol.FindOne(txCtx, bson.M{"accountId": accountID}).Decode(&doc)
-		if errors.Is(err, mongo.ErrNoDocuments) {
+		err = countersCol.FindOne(txCtx, datastore.Eq("accountId", accountID), datastore.FindOneOptions{}, &doc)
+		if errors.Is(err, datastore.ErrNotFound) {
 			counts = api.EmptyUnreadCounts()
 			return nil
 		}
@@ -526,12 +496,12 @@ func (s *NotificationStore) MarkAllRead(ctx context.Context, accountID, category
 		doc.Total = sum
 		if _, err := countersCol.UpdateOne(
 			txCtx,
-			bson.M{"accountId": accountID},
-			bson.M{"$set": bson.M{
-				"total":      doc.Total,
-				"byCategory": doc.ByCategory,
-				"updatedAt":  ts,
-			}},
+			datastore.Eq("accountId", accountID),
+			datastore.NewMutation().
+				Set("total", doc.Total).
+				Set("byCategory", doc.ByCategory).
+				Set("updatedAt", ts),
+			false,
 		); err != nil {
 			return err
 		}
@@ -543,8 +513,8 @@ func (s *NotificationStore) MarkAllRead(ctx context.Context, accountID, category
 
 // DeleteNotification removes one owned notification and decrements counters if it was unread.
 func (s *NotificationStore) DeleteNotification(ctx context.Context, accountID, notificationID string, now int64) (api.UnreadCounts, error) {
-	db := s.db()
-	if db == nil {
+	ds := s.ds()
+	if ds == nil {
 		return api.EmptyUnreadCounts(), api.ErrUnavailable
 	}
 	ts := s.nowMillis(now)
@@ -552,21 +522,23 @@ func (s *NotificationStore) DeleteNotification(ctx context.Context, accountID, n
 	var counts api.UnreadCounts
 	err := s.withinTx(ctx, func(txCtx context.Context) error {
 		var doc notificationDoc
-		err := db.Collection(notificationsCollection).FindOneAndDelete(
+		err := ds.Collection(notificationsCollection).FindOneAndDelete(
 			txCtx,
-			bson.M{
-				"recipientAccountId": accountID,
-				"notificationId":     notificationID,
-			},
-		).Decode(&doc)
-		if errors.Is(err, mongo.ErrNoDocuments) {
+			datastore.And(
+				datastore.Eq("recipientAccountId", accountID),
+				datastore.Eq("notificationId", notificationID),
+			),
+			datastore.FindOneOptions{},
+			&doc,
+		)
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
 		if doc.ReadAt == 0 {
-			counts, err = s.adjustCounter(txCtx, db, accountID, doc.Category, -1, ts)
+			counts, err = s.adjustCounter(txCtx, ds, accountID, doc.Category, -1, ts)
 			return err
 		}
 		counts, err = s.GetUnreadCounts(txCtx, accountID)
@@ -577,13 +549,13 @@ func (s *NotificationStore) DeleteNotification(ctx context.Context, accountID, n
 
 // GetSettings loads the user's Type x Channel matrix, digest schedule, and DND settings.
 func (s *NotificationStore) GetSettings(ctx context.Context, accountID string) (api.NotificationSettings, error) {
-	db := s.db()
-	if db == nil {
+	ds := s.ds()
+	if ds == nil {
 		return api.DefaultSettings(accountID), api.ErrUnavailable
 	}
 	var doc settingsDoc
-	err := db.Collection(notificationPrefsCollection).FindOne(ctx, bson.M{"accountId": accountID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := ds.Collection(notificationPrefsCollection).FindOne(ctx, datastore.Eq("accountId", accountID), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.DefaultSettings(accountID), nil
 	}
 	if err != nil {
@@ -594,21 +566,15 @@ func (s *NotificationStore) GetSettings(ctx context.Context, accountID string) (
 
 // PutSettings persists normalized notification settings for accountID.
 func (s *NotificationStore) PutSettings(ctx context.Context, settings api.NotificationSettings, now int64) (api.NotificationSettings, error) {
-	db := s.db()
-	if db == nil {
+	ds := s.ds()
+	if ds == nil {
 		return api.NotificationSettings{}, api.ErrUnavailable
 	}
 	settings.UpdatedAt = s.nowMillis(now)
 	norm := api.NormalizeSettings(settings)
 	doc := settingsDocFromAPI(norm)
 
-	_, err := db.Collection(notificationPrefsCollection).ReplaceOne(
-		ctx,
-		bson.M{"accountId": norm.AccountID},
-		doc,
-		options.Replace().SetUpsert(true),
-	)
-	if err != nil {
+	if _, err := ds.Collection(notificationPrefsCollection).ReplaceOne(ctx, datastore.Eq("accountId", norm.AccountID), doc, true); err != nil {
 		return api.NotificationSettings{}, err
 	}
 	return norm, nil
@@ -616,48 +582,38 @@ func (s *NotificationStore) PutSettings(ctx context.Context, settings api.Notifi
 
 // ListDigestEnabledSettings scans accounts with daily or weekly email digests enabled in bounded keyset batches.
 func (s *NotificationStore) ListDigestEnabledSettings(ctx context.Context, afterAccountID string, limit int) ([]api.NotificationSettings, error) {
-	db := s.db()
-	if db == nil {
+	ds := s.ds()
+	if ds == nil {
 		return nil, api.ErrUnavailable
 	}
 	if limit <= 0 {
 		limit = 200
 	}
-	filter := bson.M{
-		"digestFrequency": bson.M{"$in": bson.A{api.DigestDaily, api.DigestWeekly}},
+	clauses := []datastore.Filter{
+		datastore.In("digestFrequency", []string{api.DigestDaily, api.DigestWeekly}),
 	}
 	if afterAccountID != "" {
-		filter["accountId"] = bson.M{"$gt": afterAccountID}
+		clauses = append(clauses, datastore.Gt("accountId", afterAccountID))
 	}
-	opts := options.Find().
-		SetSort(bson.D{{Key: "accountId", Value: 1}}).
-		SetLimit(int64(limit))
-
-	cursor, err := db.Collection(notificationPrefsCollection).Find(ctx, filter, opts)
-	if err != nil {
+	var docs []settingsDoc
+	if err := ds.Collection(notificationPrefsCollection).Find(ctx, datastore.And(clauses...), datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Asc("accountId")},
+		Limit: int64(limit),
+	}, &docs); err != nil {
 		return nil, err
 	}
-	defer func() {
-		// Cursor iteration completed; closing releases server-side cursor resources.
-		_ = cursor.Close(ctx)
-	}()
-
-	var out []api.NotificationSettings
-	for cursor.Next(ctx) {
-		var doc settingsDoc
-		if err := cursor.Decode(&doc); err != nil {
-			return nil, err
-		}
+	out := make([]api.NotificationSettings, 0, len(docs))
+	for _, doc := range docs {
 		out = append(out, doc.toAPI())
 	}
-	return out, cursor.Err()
+	return out, nil
 }
 
 // ListKnownAccountIDs scans accounts known to the notifications domain (from prefs and counters)
 // in sorted keyset batches for system broadcasts.
 func (s *NotificationStore) ListKnownAccountIDs(ctx context.Context, afterAccountID string, limit int) ([]string, error) {
-	db := s.db()
-	if db == nil {
+	ds := s.ds()
+	if ds == nil {
 		return nil, api.ErrUnavailable
 	}
 	if limit <= 0 {
@@ -665,34 +621,26 @@ func (s *NotificationStore) ListKnownAccountIDs(ctx context.Context, afterAccoun
 	}
 	seen := make(map[string]struct{}, limit)
 	collect := func(colName string) error {
-		filter := bson.M{}
+		filter := datastore.All()
 		if afterAccountID != "" {
-			filter["accountId"] = bson.M{"$gt": afterAccountID}
+			filter = datastore.Gt("accountId", afterAccountID)
 		}
-		opts := options.Find().
-			SetProjection(bson.M{"accountId": 1}).
-			SetSort(bson.D{{Key: "accountId", Value: 1}}).
-			SetLimit(int64(limit))
-		cur, err := db.Collection(colName).Find(ctx, filter, opts)
-		if err != nil {
+		var rows []struct {
+			AccountID string `store:"accountId"`
+		}
+		if err := ds.Collection(colName).Find(ctx, filter, datastore.FindOptions{
+			Projection: []string{"accountId"},
+			Sort:       []datastore.SortField{datastore.Asc("accountId")},
+			Limit:      int64(limit),
+		}, &rows); err != nil {
 			return err
 		}
-		defer func() {
-			// Cursor iteration completed; closing releases server-side cursor resources.
-			_ = cur.Close(ctx)
-		}()
-		for cur.Next(ctx) {
-			var row struct {
-				AccountID string `bson:"accountId"`
-			}
-			if err := cur.Decode(&row); err != nil {
-				return err
-			}
+		for _, row := range rows {
 			if row.AccountID != "" {
 				seen[row.AccountID] = struct{}{}
 			}
 		}
-		return cur.Err()
+		return nil
 	}
 	if err := collect(notificationPrefsCollection); err != nil {
 		return nil, err
@@ -713,8 +661,8 @@ func (s *NotificationStore) ListKnownAccountIDs(ctx context.Context, afterAccoun
 
 // UpsertWebPushSubscription creates or updates one browser PushSubscription keyed by (accountId, endpoint).
 func (s *NotificationStore) UpsertWebPushSubscription(ctx context.Context, sub api.WebPushSubscription, now int64) (api.WebPushSubscription, error) {
-	db := s.db()
-	if db == nil {
+	ds := s.ds()
+	if ds == nil {
 		return api.WebPushSubscription{}, api.ErrUnavailable
 	}
 	ts := s.nowMillis(now)
@@ -728,28 +676,24 @@ func (s *NotificationStore) UpsertWebPushSubscription(ctx context.Context, sub a
 	}
 
 	var doc webPushSubDoc
-	err := db.Collection(webPushSubscriptionsCollection).FindOneAndUpdate(
+	err := ds.Collection(webPushSubscriptionsCollection).FindOneAndUpdate(
 		ctx,
-		bson.M{
-			"accountId": sub.AccountID,
-			"endpoint":  sub.Endpoint,
-		},
-		bson.M{
-			"$set": bson.M{
-				"p256dh":    sub.P256dh,
-				"auth":      sub.Auth,
-				"userAgent": sub.UserAgent,
-				"updatedAt": ts,
-			},
-			"$setOnInsert": bson.M{
-				"subscriptionId": subID,
-				"accountId":      sub.AccountID,
-				"endpoint":       sub.Endpoint,
-				"createdAt":      ts,
-			},
-		},
-		options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After),
-	).Decode(&doc)
+		datastore.And(
+			datastore.Eq("accountId", sub.AccountID),
+			datastore.Eq("endpoint", sub.Endpoint),
+		),
+		datastore.NewMutation().
+			Set("p256dh", sub.P256dh).
+			Set("auth", sub.Auth).
+			Set("userAgent", sub.UserAgent).
+			Set("updatedAt", ts).
+			SetOnInsert("subscriptionId", subID).
+			SetOnInsert("accountId", sub.AccountID).
+			SetOnInsert("endpoint", sub.Endpoint).
+			SetOnInsert("createdAt", ts),
+		datastore.FindOneAndUpdateOptions{Upsert: true, ReturnAfter: true},
+		&doc,
+	)
 	if err != nil {
 		return api.WebPushSubscription{}, err
 	}
@@ -758,59 +702,54 @@ func (s *NotificationStore) UpsertWebPushSubscription(ctx context.Context, sub a
 
 // ListWebPushSubscriptions returns all browser push subscriptions owned by accountID.
 func (s *NotificationStore) ListWebPushSubscriptions(ctx context.Context, accountID string) ([]api.WebPushSubscription, error) {
-	db := s.db()
-	if db == nil {
+	ds := s.ds()
+	if ds == nil {
 		return nil, api.ErrUnavailable
 	}
-	cursor, err := db.Collection(webPushSubscriptionsCollection).Find(
+	var docs []webPushSubDoc
+	if err := ds.Collection(webPushSubscriptionsCollection).Find(
 		ctx,
-		bson.M{"accountId": accountID},
-		options.Find().SetSort(bson.D{{Key: "updatedAt", Value: -1}}),
-	)
-	if err != nil {
+		datastore.Eq("accountId", accountID),
+		datastore.FindOptions{
+			Sort: []datastore.SortField{datastore.Desc("updatedAt")},
+		},
+		&docs,
+	); err != nil {
 		return nil, err
 	}
-	defer func() {
-		// Cursor iteration completed; closing releases server-side cursor resources.
-		_ = cursor.Close(ctx)
-	}()
-	var out []api.WebPushSubscription
-	for cursor.Next(ctx) {
-		var doc webPushSubDoc
-		if err := cursor.Decode(&doc); err != nil {
-			return nil, err
-		}
+	out := make([]api.WebPushSubscription, 0, len(docs))
+	for _, doc := range docs {
 		out = append(out, doc.toAPI())
 	}
-	return out, cursor.Err()
+	return out, nil
 }
 
 // DeleteWebPushSubscription deletes a browser push subscription by subscriptionId or endpoint.
 func (s *NotificationStore) DeleteWebPushSubscription(ctx context.Context, accountID, subscriptionID, endpoint string) (bool, error) {
-	db := s.db()
-	if db == nil {
+	ds := s.ds()
+	if ds == nil {
 		return false, api.ErrUnavailable
 	}
-	filter := bson.M{"accountId": accountID}
+	clauses := []datastore.Filter{datastore.Eq("accountId", accountID)}
 	switch {
 	case strings.TrimSpace(subscriptionID) != "":
-		filter["subscriptionId"] = strings.TrimSpace(subscriptionID)
+		clauses = append(clauses, datastore.Eq("subscriptionId", strings.TrimSpace(subscriptionID)))
 	case strings.TrimSpace(endpoint) != "":
-		filter["endpoint"] = strings.TrimSpace(endpoint)
+		clauses = append(clauses, datastore.Eq("endpoint", strings.TrimSpace(endpoint)))
 	default:
 		return false, api.ErrInvalidSubscription
 	}
-	res, err := db.Collection(webPushSubscriptionsCollection).DeleteOne(ctx, filter)
+	deleted, err := ds.Collection(webPushSubscriptionsCollection).DeleteOne(ctx, datastore.And(clauses...))
 	if err != nil {
 		return false, err
 	}
-	return res.DeletedCount > 0, nil
+	return deleted > 0, nil
 }
 
 // UpsertDevicePushToken creates or updates a mobile APNs/FCM token keyed by (accountId, platform, token).
 func (s *NotificationStore) UpsertDevicePushToken(ctx context.Context, dev api.DevicePushToken, now int64) (api.DevicePushToken, error) {
-	db := s.db()
-	if db == nil {
+	ds := s.ds()
+	if ds == nil {
 		return api.DevicePushToken{}, api.ErrUnavailable
 	}
 	ts := s.nowMillis(now)
@@ -824,28 +763,24 @@ func (s *NotificationStore) UpsertDevicePushToken(ctx context.Context, dev api.D
 	}
 
 	var doc devicePushTokenDoc
-	err := db.Collection(devicePushTokensCollection).FindOneAndUpdate(
+	err := ds.Collection(devicePushTokensCollection).FindOneAndUpdate(
 		ctx,
-		bson.M{
-			"accountId": dev.AccountID,
-			"platform":  dev.Platform,
-			"token":     dev.Token,
-		},
-		bson.M{
-			"$set": bson.M{
-				"deviceName": dev.DeviceName,
-				"updatedAt":  ts,
-			},
-			"$setOnInsert": bson.M{
-				"deviceId":  devID,
-				"accountId": dev.AccountID,
-				"platform":  dev.Platform,
-				"token":     dev.Token,
-				"createdAt": ts,
-			},
-		},
-		options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After),
-	).Decode(&doc)
+		datastore.And(
+			datastore.Eq("accountId", dev.AccountID),
+			datastore.Eq("platform", dev.Platform),
+			datastore.Eq("token", dev.Token),
+		),
+		datastore.NewMutation().
+			Set("deviceName", dev.DeviceName).
+			Set("updatedAt", ts).
+			SetOnInsert("deviceId", devID).
+			SetOnInsert("accountId", dev.AccountID).
+			SetOnInsert("platform", dev.Platform).
+			SetOnInsert("token", dev.Token).
+			SetOnInsert("createdAt", ts),
+		datastore.FindOneAndUpdateOptions{Upsert: true, ReturnAfter: true},
+		&doc,
+	)
 	if err != nil {
 		return api.DevicePushToken{}, err
 	}
@@ -854,64 +789,59 @@ func (s *NotificationStore) UpsertDevicePushToken(ctx context.Context, dev api.D
 
 // ListDevicePushTokens lists all mobile push device tokens owned by accountID.
 func (s *NotificationStore) ListDevicePushTokens(ctx context.Context, accountID string) ([]api.DevicePushToken, error) {
-	db := s.db()
-	if db == nil {
+	ds := s.ds()
+	if ds == nil {
 		return nil, api.ErrUnavailable
 	}
-	cursor, err := db.Collection(devicePushTokensCollection).Find(
+	var docs []devicePushTokenDoc
+	if err := ds.Collection(devicePushTokensCollection).Find(
 		ctx,
-		bson.M{"accountId": accountID},
-		options.Find().SetSort(bson.D{{Key: "updatedAt", Value: -1}}),
-	)
-	if err != nil {
+		datastore.Eq("accountId", accountID),
+		datastore.FindOptions{
+			Sort: []datastore.SortField{datastore.Desc("updatedAt")},
+		},
+		&docs,
+	); err != nil {
 		return nil, err
 	}
-	defer func() {
-		// Cursor iteration completed; closing releases server-side cursor resources.
-		_ = cursor.Close(ctx)
-	}()
-	var out []api.DevicePushToken
-	for cursor.Next(ctx) {
-		var doc devicePushTokenDoc
-		if err := cursor.Decode(&doc); err != nil {
-			return nil, err
-		}
+	out := make([]api.DevicePushToken, 0, len(docs))
+	for _, doc := range docs {
 		out = append(out, doc.toAPI())
 	}
-	return out, cursor.Err()
+	return out, nil
 }
 
 // DeleteDevicePushToken removes a mobile push token by deviceId or token.
 func (s *NotificationStore) DeleteDevicePushToken(ctx context.Context, accountID, deviceID, token string) (bool, error) {
-	db := s.db()
-	if db == nil {
+	ds := s.ds()
+	if ds == nil {
 		return false, api.ErrUnavailable
 	}
-	filter := bson.M{"accountId": accountID}
+	clauses := []datastore.Filter{datastore.Eq("accountId", accountID)}
 	switch {
 	case strings.TrimSpace(deviceID) != "":
-		filter["deviceId"] = strings.TrimSpace(deviceID)
+		clauses = append(clauses, datastore.Eq("deviceId", strings.TrimSpace(deviceID)))
 	case strings.TrimSpace(token) != "":
-		filter["token"] = strings.TrimSpace(token)
+		clauses = append(clauses, datastore.Eq("token", strings.TrimSpace(token)))
 	default:
 		return false, api.ErrInvalidSubscription
 	}
-	res, err := db.Collection(devicePushTokensCollection).DeleteOne(ctx, filter)
+	deleted, err := ds.Collection(devicePushTokensCollection).DeleteOne(ctx, datastore.And(clauses...))
 	if err != nil {
 		return false, err
 	}
-	return res.DeletedCount > 0, nil
+	return deleted > 0, nil
 }
 
 // GetDigestState returns the recipient's last delivered email digest checkpoint.
 func (s *NotificationStore) GetDigestState(ctx context.Context, accountID string) (api.DigestState, bool, error) {
-	db := s.db()
-	if db == nil {
+	ds := s.ds()
+	if ds == nil {
 		return api.DigestState{}, false, api.ErrUnavailable
 	}
 	var doc digestStateDoc
-	err := db.Collection(digestStateCollection).FindOne(ctx, bson.M{"accountId": accountID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := ds.Collection(digestStateCollection).FindOne(ctx, datastore.Eq("accountId", accountID), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.DigestState{AccountID: accountID}, false, nil
 	}
 	if err != nil {
@@ -922,8 +852,8 @@ func (s *NotificationStore) GetDigestState(ctx context.Context, accountID string
 
 // SaveDigestState upserts the recipient's email digest delivery checkpoint.
 func (s *NotificationStore) SaveDigestState(ctx context.Context, state api.DigestState) error {
-	db := s.db()
-	if db == nil {
+	ds := s.ds()
+	if ds == nil {
 		return api.ErrUnavailable
 	}
 	doc := digestStateDoc{
@@ -933,19 +863,14 @@ func (s *NotificationStore) SaveDigestState(ctx context.Context, state api.Diges
 		LastDigestCount:     state.LastDigestCount,
 		UpdatedAt:           s.nowMillis(state.UpdatedAt),
 	}
-	_, err := db.Collection(digestStateCollection).ReplaceOne(
-		ctx,
-		bson.M{"accountId": doc.AccountID},
-		doc,
-		options.Replace().SetUpsert(true),
-	)
+	_, err := ds.Collection(digestStateCollection).ReplaceOne(ctx, datastore.Eq("accountId", doc.AccountID), doc, true)
 	return err
 }
 
 // ListUnreadForDigest fetches unread notifications updated after sinceMillis within the allowed categories.
 func (s *NotificationStore) ListUnreadForDigest(ctx context.Context, accountID string, sinceMillis int64, categories []string, limit int) ([]api.Notification, error) {
-	db := s.db()
-	if db == nil {
+	ds := s.ds()
+	if ds == nil {
 		return nil, api.ErrUnavailable
 	}
 	if len(categories) == 0 {
@@ -954,65 +879,50 @@ func (s *NotificationStore) ListUnreadForDigest(ctx context.Context, accountID s
 	if limit <= 0 {
 		limit = 20
 	}
-	filter := bson.M{
-		"recipientAccountId": accountID,
-		"readAt":             int64(0),
-		"category":           bson.M{"$in": categories},
+	clauses := []datastore.Filter{
+		datastore.Eq("recipientAccountId", accountID),
+		datastore.Eq("readAt", int64(0)),
+		datastore.In("category", categories),
 	}
 	if sinceMillis > 0 {
-		filter["updatedAt"] = bson.M{"$gt": sinceMillis}
+		clauses = append(clauses, datastore.Gt("updatedAt", sinceMillis))
 	}
-	opts := options.Find().
-		SetSort(bson.D{{Key: "updatedAt", Value: -1}, {Key: "notificationId", Value: -1}}).
-		SetLimit(int64(limit))
-	cursor, err := db.Collection(notificationsCollection).Find(ctx, filter, opts)
-	if err != nil {
+	var docs []notificationDoc
+	if err := ds.Collection(notificationsCollection).Find(ctx, datastore.And(clauses...), datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("updatedAt"), datastore.Desc("notificationId")},
+		Limit: int64(limit),
+	}, &docs); err != nil {
 		return nil, err
 	}
-	defer func() {
-		// Cursor iteration completed; closing releases server-side cursor resources.
-		_ = cursor.Close(ctx)
-	}()
-	var out []api.Notification
-	for cursor.Next(ctx) {
-		var doc notificationDoc
-		if err := cursor.Decode(&doc); err != nil {
-			return nil, err
-		}
+	out := make([]api.Notification, 0, len(docs))
+	for _, doc := range docs {
 		out = append(out, doc.toAPI())
 	}
-	return out, cursor.Err()
+	return out, nil
 }
 
 // ExportAccountData collects all notification records, settings, push endpoints, and digest state for accountID.
 func (s *NotificationStore) ExportAccountData(ctx context.Context, accountID string) (api.ExportBundle, error) {
-	db := s.db()
-	if db == nil {
+	ds := s.ds()
+	if ds == nil {
 		return api.ExportBundle{}, api.ErrUnavailable
 	}
 
-	cursor, err := db.Collection(notificationsCollection).Find(
+	var docs []notificationDoc
+	if err := ds.Collection(notificationsCollection).Find(
 		ctx,
-		bson.M{"recipientAccountId": accountID},
-		options.Find().SetSort(bson.D{{Key: "updatedAt", Value: -1}}).SetLimit(5000),
-	)
-	if err != nil {
+		datastore.Eq("recipientAccountId", accountID),
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("updatedAt")},
+			Limit: 5000,
+		},
+		&docs,
+	); err != nil {
 		return api.ExportBundle{}, err
 	}
-	defer func() {
-		// Cursor iteration completed; closing releases server-side cursor resources.
-		_ = cursor.Close(ctx)
-	}()
-	var notifs []api.Notification
-	for cursor.Next(ctx) {
-		var doc notificationDoc
-		if err := cursor.Decode(&doc); err != nil {
-			return api.ExportBundle{}, err
-		}
+	notifs := make([]api.Notification, 0, len(docs))
+	for _, doc := range docs {
 		notifs = append(notifs, doc.toAPI())
-	}
-	if err := cursor.Err(); err != nil {
-		return api.ExportBundle{}, err
 	}
 
 	settings, err := s.GetSettings(ctx, accountID)
@@ -1047,26 +957,26 @@ func (s *NotificationStore) ExportAccountData(ctx context.Context, accountID str
 // CleanupAccountData deletes all private notification state, preferences, push subscriptions,
 // device tokens, counters, and digest checkpoints for an anonymized/deleted account.
 func (s *NotificationStore) CleanupAccountData(ctx context.Context, accountID string) error {
-	db := s.db()
-	if db == nil {
+	ds := s.ds()
+	if ds == nil {
 		return api.ErrUnavailable
 	}
-	if _, err := db.Collection(notificationsCollection).DeleteMany(ctx, bson.M{"recipientAccountId": accountID}); err != nil {
+	if _, err := ds.Collection(notificationsCollection).DeleteMany(ctx, datastore.Eq("recipientAccountId", accountID)); err != nil {
 		return err
 	}
-	if _, err := db.Collection(notificationCountersCollection).DeleteMany(ctx, bson.M{"accountId": accountID}); err != nil {
+	if _, err := ds.Collection(notificationCountersCollection).DeleteMany(ctx, datastore.Eq("accountId", accountID)); err != nil {
 		return err
 	}
-	if _, err := db.Collection(notificationPrefsCollection).DeleteMany(ctx, bson.M{"accountId": accountID}); err != nil {
+	if _, err := ds.Collection(notificationPrefsCollection).DeleteMany(ctx, datastore.Eq("accountId", accountID)); err != nil {
 		return err
 	}
-	if _, err := db.Collection(webPushSubscriptionsCollection).DeleteMany(ctx, bson.M{"accountId": accountID}); err != nil {
+	if _, err := ds.Collection(webPushSubscriptionsCollection).DeleteMany(ctx, datastore.Eq("accountId", accountID)); err != nil {
 		return err
 	}
-	if _, err := db.Collection(devicePushTokensCollection).DeleteMany(ctx, bson.M{"accountId": accountID}); err != nil {
+	if _, err := ds.Collection(devicePushTokensCollection).DeleteMany(ctx, datastore.Eq("accountId", accountID)); err != nil {
 		return err
 	}
-	if _, err := db.Collection(digestStateCollection).DeleteMany(ctx, bson.M{"accountId": accountID}); err != nil {
+	if _, err := ds.Collection(digestStateCollection).DeleteMany(ctx, datastore.Eq("accountId", accountID)); err != nil {
 		return err
 	}
 	return nil

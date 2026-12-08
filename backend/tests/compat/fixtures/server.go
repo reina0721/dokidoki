@@ -1,4 +1,4 @@
-// Package fixtures starts the generated full release against test-owned resources.
+// Package fixtures starts generated product catalogs against test-owned resources.
 package fixtures
 
 import (
@@ -13,22 +13,46 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 	"github.com/reina0721/dokidoki/backend/extensions/assemble"
 	"github.com/reina0721/dokidoki/backend/extensions/catalog/serverfull"
+	"github.com/reina0721/dokidoki/backend/extensions/catalog/serverlite"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 type Server struct {
-	URL    string
-	client *http.Client
+	URL           string
+	DataDir       string
+	client        *http.Client
+	dataEndpoint  storage.Endpoint
+	auditEndpoint storage.Endpoint
 }
 
 func (s *Server) Client() *http.Client { return s.client }
+
+// DataStore opens an engine-neutral datastore.Store pointing at this server's
+// primary business data store (isolated SQLite data.db by default, or MongoDB
+// when started against a MongoDB replica).
+func (s *Server) DataStore(t testing.TB) datastore.Store {
+	t.Helper()
+	return datastoretest.OpenEndpoint(t, "test.fixture.data", s.dataEndpoint)
+}
+
+// AuditStore opens an engine-neutral datastore.Store pointing at this server's
+// audit log store (isolated SQLite audit.db by default, or MongoDB when started
+// against a MongoDB replica).
+func (s *Server) AuditStore(t testing.TB) datastore.Store {
+	t.Helper()
+	return datastoretest.OpenEndpoint(t, "test.fixture.audit", s.auditEndpoint)
+}
 
 func certificate(t testing.TB) (string, string, *x509.CertPool) {
 	t.Helper()
@@ -55,8 +79,39 @@ func certificate(t testing.TB) (string, string, *x509.CertPool) {
 	return string(pub), string(priv), roots
 }
 
-// Start uses the caller's disposable database. Cleanup drains the listener before
-// the caller's database cleanup runs.
+// StartZeroConfig boots serverfull with zero external database dependencies on
+// isolated embedded SQLite files inside t.TempDir() (unless DATA_DIR or a
+// storage topology override is provided in integration).
+func StartZeroConfig(t testing.TB, environment string, integration map[string]string) *Server {
+	t.Helper()
+	server, stop := OpenZeroConfig(t, environment, integration)
+	t.Cleanup(stop)
+	return server
+}
+
+// OpenZeroConfig boots serverfull on isolated embedded SQLite files and returns
+// an explicit stop hook.
+func OpenZeroConfig(t testing.TB, environment string, integration map[string]string) (*Server, func()) {
+	t.Helper()
+	return openCatalog(t, serverfull.Catalog(), environment, "", "", integration)
+}
+
+// StartLite boots the zero-Mongo serverlite catalog on isolated embedded SQLite.
+func StartLite(t testing.TB, environment string, integration map[string]string) *Server {
+	t.Helper()
+	server, stop := OpenLite(t, environment, integration)
+	t.Cleanup(stop)
+	return server
+}
+
+// OpenLite boots serverlite on isolated embedded SQLite and returns an explicit stop hook.
+func OpenLite(t testing.TB, environment string, integration map[string]string) (*Server, func()) {
+	t.Helper()
+	return openCatalog(t, serverlite.Catalog(), environment, "", "", integration)
+}
+
+// Start uses the caller's disposable MongoDB database. Cleanup drains the listener
+// before the caller's database cleanup runs.
 func Start(t *testing.T, environment string, db *mongo.Database) *Server {
 	t.Helper()
 	return StartWithConfig(t, environment, db, nil)
@@ -70,7 +125,7 @@ func StartWithConfig(t testing.TB, environment string, db *mongo.Database, integ
 	return server
 }
 
-// Open starts a full release. The caller must stop it before releasing its database.
+// Open starts a full release against MongoDB. The caller must stop it before releasing its database.
 func Open(t testing.TB, environment string, db *mongo.Database, integration map[string]string) (*Server, func()) {
 	t.Helper()
 	return OpenWithURI(t, environment, db, os.Getenv("DOKIDOKI_TEST_MONGODB_URI"), integration)
@@ -83,6 +138,11 @@ func OpenWithURI(t testing.TB, environment string, db *mongo.Database, uri strin
 	if uri == "" {
 		t.Fatal("missing replica fixture")
 	}
+	return openCatalog(t, serverfull.Catalog(), environment, uri, db.Name(), integration)
+}
+
+func openCatalog(t testing.TB, catalog assemble.Catalog, environment, dbURI, dbName string, integration map[string]string) (*Server, func()) {
+	t.Helper()
 	socket, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -92,17 +152,39 @@ func OpenWithURI(t testing.TB, environment string, db *mongo.Database, uri strin
 		t.Fatal(err)
 	}
 	cert, key, roots := certificate(t)
-	inputs := map[string]string{"SERVER_ENV": environment, "SERVER_HOST": address.IP.String(), "SERVER_PORT": strconv.Itoa(address.Port), "SERVER_TLS_MODE": "direct", "SSL_CERT": cert, "SSL_KEY": key, "DATABASE_URI": uri, "DATABASE_NAME": db.Name()}
-	for key, value := range integration {
-		if _, local := inputs[key]; local {
-			t.Fatalf("integration setting conflicts with fixture setting %s", key)
+	dataDir := ""
+	if integration != nil {
+		dataDir = integration["DATA_DIR"]
+	}
+	if dataDir == "" {
+		dataDir = t.TempDir()
+	}
+	inputs := map[string]string{
+		"SERVER_ENV":      environment,
+		"SERVER_HOST":     address.IP.String(),
+		"SERVER_PORT":     strconv.Itoa(address.Port),
+		"SERVER_TLS_MODE": "direct",
+		"SSL_CERT":        cert,
+		"SSL_KEY":         key,
+		"DATA_DIR":        dataDir,
+	}
+	if dbURI != "" {
+		inputs["DATABASE_URI"] = dbURI
+		inputs["DATABASE_NAME"] = dbName
+	}
+	for k, value := range integration {
+		if k == "DATA_DIR" {
+			inputs[k] = value
+			continue
 		}
-		inputs[key] = value
+		if _, local := inputs[k]; local {
+			t.Fatalf("integration setting conflicts with fixture setting %s", k)
+		}
+		inputs[k] = value
 	}
 	if _, specified := inputs["LOG_LEVEL"]; !specified {
 		inputs["LOG_LEVEL"] = "error"
 	}
-	catalog := serverfull.Catalog()
 	plan, err := assemble.Build(t.Context(), catalog, func(_ context.Context, keys []string) (map[string]string, error) {
 		out := make(map[string]string, len(keys))
 		for _, k := range keys {
@@ -129,5 +211,40 @@ func OpenWithURI(t testing.TB, environment string, db *mongo.Database, uri strin
 			t.Error(err)
 		}
 	}
-	return &Server{URL: "https://" + address.String(), client: client}, stop
+
+	var dataEP, auditEP storage.Endpoint
+	if dbURI != "" {
+		dataEP = storage.Endpoint{
+			ID:       "fixture_mongo",
+			Driver:   "mongodb",
+			Kind:     storage.KindDocument,
+			Locality: storage.LocalityNetworkShared,
+			URI:      dbURI,
+			Database: dbName,
+		}
+		auditEP = dataEP
+	} else {
+		dataEP = storage.Endpoint{
+			ID:       "fixture_sqlite_data",
+			Driver:   "sqlite",
+			Kind:     storage.KindRelational,
+			Locality: storage.LocalityEmbeddedLocal,
+			Path:     filepath.Join(dataDir, "data.db"),
+		}
+		auditEP = storage.Endpoint{
+			ID:       "fixture_sqlite_audit",
+			Driver:   "sqlite",
+			Kind:     storage.KindRelational,
+			Locality: storage.LocalityEmbeddedLocal,
+			Path:     filepath.Join(dataDir, "audit.db"),
+		}
+	}
+
+	return &Server{
+		URL:           "https://" + address.String(),
+		DataDir:       dataDir,
+		client:        client,
+		dataEndpoint:  dataEP,
+		auditEndpoint: auditEP,
+	}, stop
 }

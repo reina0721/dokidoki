@@ -231,7 +231,10 @@ func ValidateAndSeal(
 			continue
 		}
 		if fieldSpec.Sensitive {
-			if s, ok := val.(string); ok && s != "" && box != nil && box.Enabled() {
+			if s, ok := val.(string); ok && s != "" {
+				if box == nil || !box.Enabled() {
+					return nil, reloadMode, nil, ctrlcrypto.ErrMissingMasterKey
+				}
 				sealed, err := box.Encrypt(spec.Namespace, k, s)
 				if err != nil {
 					return nil, reloadMode, nil, err

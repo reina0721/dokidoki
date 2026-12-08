@@ -2,15 +2,12 @@ package store
 
 import (
 	"context"
-	"regexp"
 	"strings"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 // ProfileCard matches profiles.cards@1 via unnamed struct alias (zero cross-domain Go import).
@@ -29,7 +26,7 @@ type ProfileCards interface {
 	BatchByUIDs(ctx context.Context, uids []int64) (map[int64]ProfileCard, error)
 }
 
-// VideoCard matches videos.cards@1 via unnamed struct alias (optional until Batch 6).
+// VideoCard matches videos.cards@1 via unnamed struct alias.
 type VideoCard = struct {
 	VideoUUID       string
 	VideoID         int64
@@ -45,14 +42,14 @@ type VideoCards interface {
 }
 
 type Filter struct {
-	conn     docconn.Connection
+	store    datastore.Store
 	observer telemetry.Observer
 	profiles ProfileCards
 	videos   VideoCards
 }
 
-func NewFilter(conn docconn.Connection, observer telemetry.Observer, profiles ProfileCards, videos VideoCards) Filter {
-	return Filter{conn: conn, observer: observer, profiles: profiles, videos: videos}
+func NewFilter(store datastore.Store, observer telemetry.Observer, profiles ProfileCards, videos VideoCards) Filter {
+	return Filter{store: store, observer: observer, profiles: profiles, videos: videos}
 }
 
 func (f Filter) List(ctx context.Context, q api.ListQuery) (items []api.Entry, total int64, err error) {
@@ -60,20 +57,20 @@ func (f Filter) List(ctx context.Context, q api.ListQuery) (items []api.Entry, t
 		start := time.Now()
 		defer func() { telemetry.RecordQueryWork(ctx, f.observer, start, err) }()
 	}
-	db, err := database(f.conn)
+	col, err := collection(f.store, "browsing-histories")
 	if err != nil {
 		return nil, 0, err
 	}
-	col := db.Collection("browsing-histories")
-	filter := bson.M{"accountId": q.AccountID}
+	conds := []datastore.Filter{datastore.Eq("accountId", q.AccountID)}
 	if q.TargetType != "" {
-		filter["targetType"] = q.TargetType
+		conds = append(conds, datastore.Eq("targetType", q.TargetType))
 	}
 	if term := strings.TrimSpace(q.Query); term != "" {
-		// ReDoS-safe literal substring match via regexp.QuoteMeta (zero cross-collection $lookup).
-		filter["title"] = bson.M{"$regex": regexp.QuoteMeta(term), "$options": "i"}
+		// ReDoS-safe literal substring match across all datastore engines.
+		conds = append(conds, datastore.Contains("title", term, true))
 	}
-	total, err = col.CountDocuments(ctx, filter)
+	filter := datastore.And(conds...)
+	total, err = col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -81,16 +78,13 @@ func (f Filter) List(ctx context.Context, q api.ListQuery) (items []api.Entry, t
 		return []api.Entry{}, 0, nil
 	}
 	skip := int64((q.Page - 1) * q.PageSize)
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "updatedAt", Value: -1}, {Key: "targetId", Value: 1}}).
-		SetSkip(skip).
-		SetLimit(int64(q.PageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer cur.Close(ctx)
 	var docs []historyDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	err = col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("updatedAt"), datastore.Asc("targetId")},
+		Skip:  skip,
+		Limit: int64(q.PageSize),
+	}, &docs)
+	if err != nil {
 		return nil, 0, err
 	}
 	items = make([]api.Entry, 0, len(docs))

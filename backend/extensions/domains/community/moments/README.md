@@ -2,7 +2,7 @@
 
 [← 业务域目录](../../../../docs/specs/domain-catalog.md) · [HTTP 协议与认证规范](../../../../docs/specs/http-and-auth.md) · [OpenAPI 契约](openapi.yaml)
 
-承载短动态（`short`）与长图文笔记（`note`）的媒体直传签发、最多 `18` 张静态图片或实况照片（`Live Photo`）编排、图片锚点标注、跨体裁内嵌卡片与地理位置（POI）挂载、五档可见性控制、快转/引用转发链及管理端审核归档，并向关注流、个人空间与评论系统输出标准扩展端口（`moments.author-feed@1`、`feed.sources@1`、`space.works@1`、`content.embed-resolvers@1`、`comments.targets@1`）。所有动态以 `UUIDv7`（`momentId`）寻址。
+承载短动态（`short`）与长图文笔记（`note`）的媒体直传签发、最多 `18` 张静态图片或实况照片（`Live Photo`）编排、图片锚点标注、跨体裁内嵌卡片与地理位置（POI）挂载、多档可见性与权益门控、标准化标签（`tagIds`）与商业推广强制披露、快转/引用转发链及管理端审核归档，并向关注流、个人空间、跨体裁标签聚合与评论系统输出标准扩展端口（`moments.author-feed@1`、`feed.sources@1`、`space.works@1`、`content.embed-resolvers@1`、`tags.content-sources@1`、`comments.targets@1`）。所有动态以 `UUIDv7`（`momentId`）寻址。
 
 ## 接口与鉴权
 
@@ -10,8 +10,8 @@
 |---|---|---|---|
 | `POST /api/v1/moments/media-upload-sessions` | `RequireActiveSession` + 签名源校验（`BeginSigningWithRetry`） | 非幂等 · 签名通道限流 | 为单张图片或 `live_photo`（静态图 + 动态短片对）签发对象存储直传授权 |
 | `POST /api/v1/moments` | `RequireActiveSession`（非禁言；Cookie 写校验 `Origin`） | 非幂等 · `admission.Interaction` 限流 | 发布短动态、长图文笔记或带引用的转发动态 |
-| `GET /api/v1/moments` | `Optional` + 合规守卫 `EvaluateCompliance` | 只读 · `admission.Lookup` 限流 · `Cache-Control: no-store` | 按话题或体裁游标分页浏览全站公开动态，自动过滤拉黑作者与屏蔽词 |
-| `GET /api/v1/moments/{momentId}` | `Optional` + 五档可见性守卫 + `CheckCompliance` | 只读 · `admission.Lookup` 限流 · `Cache-Control: no-store` | 获取单条动态详情，自动水合媒体多分辨率变体、锚点用户、内嵌卡与转发链 |
+| `GET /api/v1/moments` | `Optional` + 合规守卫 `EvaluateCompliance` | 只读 · `admission.Lookup` 限流 · `Cache-Control: no-store` | 按话题或体裁游标分页浏览全站公开动态，自动过滤拉黑作者、拉黑标签（`blocking.content-policy@1`）与屏蔽词 |
+| `GET /api/v1/moments/{momentId}` | `Optional` + 可见性与权益守卫 + `CheckCompliance` | 只读 · `admission.Lookup` 限流 · `Cache-Control: no-store` | 获取单条动态详情，自动水合媒体多分辨率变体、锚点用户、内嵌卡、转发链与锁定商单披露（`commercialDisclosure`） |
 | `PATCH /api/v1/moments/{momentId}` | `RequireActiveSession`（仅作者本人） | 幂等 · `admission.Interaction` 限流 | 局部更新动态文本、话题、`1–18` 项媒体、挂载卡片、可见性或评论策略 |
 | `DELETE /api/v1/moments/{momentId}` | `RequireSession`（仅作者本人） | 非幂等（重复删除返回 `404`）· `admission.Interaction` 限流 | 作者软删除并归档自身动态 |
 | `PUT /api/v1/moments/{momentId}/like` | `RequireActiveSession`（须对当前访问者可见） | 幂等 · `admission.Interaction` 限流 | 点赞指定动态并返回最新 `likeCount` |
@@ -38,7 +38,8 @@
 - **体裁与富附件边界**：
   - `short`（短动态）：`title` 可选（`<= 120` 字符），`body <= 2000` 字符；非快转动态须至少包含 `body`、`media` 或 `attachments` 之一。
   - `note`（长图文笔记）：`title` **必填**（`1–120` 字符），`body <= 20000` 字符。
-  - `topics` 最多 `10` 个（单个去 `#` 后 `1–40` 字符，自动去重）；`attachments` 最多 `5` 项（支持 `video`、`article`、`moment`、`collection` 内嵌卡引用或带经纬度的 `poi` 地点）。
+  - `topics` 最多 `10` 个（单个去 `#` 后 `1–40` 字符，自动去重）；`tagIds` 最多 `20` 个正整数标签 ID，写入时经可选 `tags.resolve@1` 自动归一化同义词标签，并向 `tags.content-sources@1`（`kind="moment"`）提供跨体裁标签聚合；`attachments` 最多 `5` 项（支持 `video`、`article`、`moment`、`collection` 内嵌卡引用或带经纬度的 `poi` 地点）。
+  - 商业推广声明支持作者自填 `containsCommercialPromotion` 与 `disclosureLabel`（`<= 120` 字符）；若已绑定官方商单（可选 `promotions.disclosures@1`，键 `"moment:" + momentId`），响应始终将锁定披露叠加至 `commercialDisclosure`（含 `locked: true`、`brandDealId` 与 `brandName`）。
 
 请求示例（签发 Live Photo 双资产直传后发布带人物锚点的笔记）：
 
@@ -132,14 +133,15 @@ Cookie: dokidoki_session=<opaque-session>
 }
 ```
 
-### 五档可见性、转发链与墓碑降级
+### 可见性、权益门控、转发链与墓碑降级
 
-- **五档可见性契约**：
-  - `public`：全站公开（受拉黑与年龄分级合规约束）；
+- **可见性与权益门控契约**：
+  - `public`：全站公开（受拉黑、拉黑标签与年龄分级合规约束）；
   - `followers_only`：仅作者自己及关注作者的粉丝可见（自动设置禁止搜索引擎收录头）；
   - `mutual_only`：仅作者自己及双向公开互关好友（非悄悄关注）可见；
   - `groups_only`：仅作者自己及位于 `allowedGroupIds`（必填 `1–20` 个由作者拥有的关注分组 `UUID`）内的成员可见；`allowedGroupIds` 明细仅对作者本人回显，不向外部访客暴露分组列表；
-  - `private`：仅作者本人可见。
+  - `private`：仅作者本人可见；
+  - `sponsors_only` / `vip_only` / `paid`：作者本人始终放行；标明 `isTrialPreview=true` 的试看条目直接放行；其余访问经可选 `commerce.entitlements@1` 校验赞助档位（`requiredTierId`）、大会员或付费权益，未装配权益服务或校验不通过时闭环拒绝（`403 moments.entitlement_required`）。
 - **快转与引用转发（`POST /api/v1/moments/{momentId}/repost`）**：
   - `mode="fast"` 允许空请求体一键快转；`mode="quote"` 须至少附带 `body`、`media` 或 `attachments` 之一（未显式传 `mode` 时，携带正文/媒体/附件自动归为 `quote`，否则归为 `fast`）。
   - 非 `public` 可见性或未处于 `published` 状态的动态禁止被转发（返回 `403 moments.repost_forbidden` 或 `404 moments.repost_target_unavailable`）。
@@ -212,6 +214,7 @@ Cookie: dokidoki_session=<opaque-session>
 | `moments.origin_denied` | `403` | 媒体直传会话请求的 `Origin` 未在签名白名单内 | 从授信同源站点发起直传签名请求 |
 | `moments.forbidden` | `403` | 非动态作者本人尝试 `PATCH` 编辑或 `DELETE` 删除该动态 | 仅对本人创作的动态展示编辑与删除菜单 |
 | `moments.visibility_restricted` | `403` | 动态处于 `private`、`followers_only`、`mutual_only` 或 `groups_only` 且当前访问者不满足查看或点赞条件 | 展示“因作者隐私设置暂不可见”提示态 |
+| `moments.entitlement_required` | `403` | 动态处于 `sponsors_only`、`vip_only` 或 `paid` 门控且当前访问者缺少对应赞助/大会员/付费权益（或权益评估器未装配） | 引导用户开通对应赞助档位、大会员或购买付费内容 |
 | `moments.user_blocked` | `403` | 当前访问者与动态作者之间存在任一方向的拉黑关系 | 展示拉黑隔离提示态，不自动重试 |
 | `moments.youth_restricted` | `403` | 当前会话受青少年模式或内容年龄分级限制无法浏览 | 展示年龄分级/青少年模式拦截提示 |
 | `moments.anchor_mention_forbidden` | `403` | 图片 `user` 锚点圈出的某位用户开启了禁止被 `@` 提及或与作者存在拉黑关系 | 引导作者移除受限用户锚点后重新提交 |

@@ -6,19 +6,18 @@ import (
 	"strings"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/api"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 const (
-	peerRecCacheName        = "relationships-peer-rec"
-	peerRecCacheMaxEntries  = 4096
-	peerRecMaxSeeds         = 200
-	peerRecRawCandidateCap  = 200
-	mutualQueryChunkSize    = 500
-	mutualBlockCheckCap     = 500
+	peerRecCacheName       = "relationships-peer-rec"
+	peerRecCacheMaxEntries = 4096
+	peerRecMaxSeeds        = 200
+	peerRecRawCandidateCap = 200
+	mutualQueryChunkSize   = 500
+	mutualBlockCheckCap    = 500
 )
 
 // NewPeerRecCache opens the bounded L1 cache namespace for 2-hop peer recommendations.
@@ -57,71 +56,79 @@ func (s *Store) ListFriends(ctx context.Context, q api.FriendsQuery) ([]api.Rela
 	if pageSize > 100 {
 		pageSize = 100
 	}
-	col, err := s.colRead()
+	col, err := s.followingsCol()
 	if err != nil {
 		return nil, 0, err
 	}
-	skip := int64((page - 1) * pageSize)
-	pipeline := bson.A{
-		bson.M{"$match": publicEdgeFilter(bson.M{"followerUuid": q.ViewerAccountID})},
-		bson.M{"$lookup": bson.M{
-			"from": "followings",
-			"let":  bson.M{"peer": "$followingUuid"},
-			"pipeline": bson.A{
-				bson.M{"$match": bson.M{
-					"$expr": bson.M{"$and": bson.A{
-						bson.M{"$eq": bson.A{"$followerUuid", "$$peer"}},
-						bson.M{"$eq": bson.A{"$followingUuid", q.ViewerAccountID}},
-					}},
-					"relationType":  bson.M{"$ne": api.RelationWhisper},
-					"followingType": bson.M{"$ne": api.RelationWhisper},
-				}},
-				bson.M{"$limit": int64(1)},
-				bson.M{"$project": bson.M{"_id": 0, "followingCreateTime": 1}},
-			},
-			"as": "reverseEdge",
-		}},
-		bson.M{"$match": bson.M{"reverseEdge.0": bson.M{"$exists": true}}},
-		bson.M{"$sort": bson.D{{Key: "followingCreateTime", Value: -1}, {Key: "_id", Value: -1}}},
-		bson.M{"$facet": bson.M{
-			"total": bson.A{bson.M{"$count": "n"}},
-			"rows": bson.A{
-				bson.M{"$skip": skip},
-				bson.M{"$limit": int64(pageSize)},
-				bson.M{"$project": bson.M{
-					"_id":                 0,
-					"followingUuid":       1,
-					"relationType":        1,
-					"followingType":       1,
-					"followingCreateTime": 1,
-				}},
-			},
-		}},
+	type outgoingRow struct {
+		FollowingUUID string `store:"followingUuid"`
+		RelationType  string `store:"relationType"`
+		FollowingType string `store:"followingType"`
+		CreatedAt     int64  `store:"followingCreateTime"`
 	}
-	cur, err := col.Aggregate(ctx, pipeline)
-	if err != nil {
+	var outgoing []outgoingRow
+	if err := col.Find(
+		ctx,
+		publicEdgeFilter(datastore.Eq("followerUuid", q.ViewerAccountID)),
+		datastore.FindOptions{
+			Sort:       []datastore.SortField{datastore.Desc("followingCreateTime"), datastore.Desc("_id")},
+			Projection: []string{"followingUuid", "relationType", "followingType", "followingCreateTime"},
+		},
+		&outgoing,
+	); err != nil {
 		return nil, 0, err
 	}
-	defer cur.Close(ctx)
-	var facet []struct {
-		Total []struct {
-			N int64 `bson:"n"`
-		} `bson:"total"`
-		Rows []struct {
-			FollowingUUID string `bson:"followingUuid"`
-			RelationType  string `bson:"relationType"`
-			FollowingType string `bson:"followingType"`
-			CreatedAt     int64  `bson:"followingCreateTime"`
-		} `bson:"rows"`
-	}
-	if err := cur.All(ctx, &facet); err != nil {
-		return nil, 0, err
-	}
-	if len(facet) == 0 || len(facet[0].Total) == 0 || facet[0].Total[0].N == 0 {
+	if len(outgoing) == 0 {
 		return []api.RelationUser{}, 0, nil
 	}
-	total := facet[0].Total[0].N
-	rows := facet[0].Rows
+
+	peerIDs := make([]string, 0, len(outgoing))
+	for _, r := range outgoing {
+		if r.FollowingUUID != "" {
+			peerIDs = append(peerIDs, r.FollowingUUID)
+		}
+	}
+	reverseSet := make(map[string]bool, len(peerIDs))
+	type revRow struct {
+		FollowerUUID string `store:"followerUuid"`
+	}
+	for start := 0; start < len(peerIDs); start += mutualQueryChunkSize {
+		end := min(start+mutualQueryChunkSize, len(peerIDs))
+		var revs []revRow
+		if err := col.Find(
+			ctx,
+			publicEdgeFilter(datastore.And(
+				datastore.In("followerUuid", peerIDs[start:end]),
+				datastore.Eq("followingUuid", q.ViewerAccountID),
+			)),
+			datastore.FindOptions{Projection: []string{"followerUuid"}},
+			&revs,
+		); err != nil {
+			return nil, 0, err
+		}
+		for _, r := range revs {
+			if r.FollowerUUID != "" {
+				reverseSet[r.FollowerUUID] = true
+			}
+		}
+	}
+
+	mutualRows := make([]outgoingRow, 0, len(reverseSet))
+	for _, r := range outgoing {
+		if reverseSet[r.FollowingUUID] {
+			mutualRows = append(mutualRows, r)
+		}
+	}
+	total := int64(len(mutualRows))
+	if total == 0 {
+		return []api.RelationUser{}, 0, nil
+	}
+	skip := (page - 1) * pageSize
+	if skip >= len(mutualRows) {
+		return []api.RelationUser{}, total, nil
+	}
+	end := min(skip+pageSize, len(mutualRows))
+	rows := mutualRows[skip:end]
 	out := make([]api.RelationUser, 0, len(rows))
 	ids := make([]string, 0, len(rows))
 	for _, row := range rows {
@@ -179,7 +186,7 @@ func (s *Store) ListMutualFollows(ctx context.Context, q api.MutualFollowsQuery)
 		}
 	}
 
-	col, err := s.colRead()
+	col, err := s.followingsCol()
 	if err != nil {
 		return api.MutualFollowsResult{}, err
 	}
@@ -187,43 +194,31 @@ func (s *Store) ListMutualFollows(ctx context.Context, q api.MutualFollowsQuery)
 	viewerLimit := int64(max(policy.MaxFollowing, DefaultMaxFollowing))
 
 	// 1. Collect viewer's public (normal/special) followings.
-	cur, err := col.Find(
+	var viewerRows []struct {
+		FollowingUUID string `store:"followingUuid"`
+		RelationType  string `store:"relationType"`
+		FollowingType string `store:"followingType"`
+	}
+	if err := col.Find(
 		ctx,
-		publicEdgeFilter(bson.M{"followerUuid": q.ViewerAccountID}),
-		options.Find().
-			SetProjection(bson.M{"_id": 0, "followingUuid": 1, "relationType": 1, "followingType": 1}).
-			SetLimit(viewerLimit),
-	)
-	if err != nil {
+		publicEdgeFilter(datastore.Eq("followerUuid", q.ViewerAccountID)),
+		datastore.FindOptions{
+			Projection: []string{"followingUuid", "relationType", "followingType"},
+			Limit:      viewerLimit,
+		},
+		&viewerRows,
+	); err != nil {
 		return api.MutualFollowsResult{}, err
 	}
-	viewerRelType := make(map[string]string)
-	candidates := make([]string, 0)
-	for cur.Next(ctx) {
-		var row struct {
-			FollowingUUID string `bson:"followingUuid"`
-			RelationType  string `bson:"relationType"`
-			FollowingType string `bson:"followingType"`
-		}
-		if err := cur.Decode(&row); err != nil {
-			// Close cursor promptly before returning decode error; decode error takes precedence.
-			_ = cur.Close(ctx)
-			return api.MutualFollowsResult{}, err
-		}
+	viewerRelType := make(map[string]string, len(viewerRows))
+	candidates := make([]string, 0, len(viewerRows))
+	for _, row := range viewerRows {
 		id := row.FollowingUUID
 		if id == "" || id == q.ViewerAccountID || id == target.AccountID || blockedSet[id] {
 			continue
 		}
 		viewerRelType[id] = NormalizeRelationType(row.RelationType, row.FollowingType)
 		candidates = append(candidates, id)
-	}
-	if err := cur.Err(); err != nil {
-		// Close cursor promptly before returning iteration error; iteration error takes precedence.
-		_ = cur.Close(ctx)
-		return api.MutualFollowsResult{}, err
-	}
-	if err := cur.Close(ctx); err != nil {
-		return api.MutualFollowsResult{}, err
 	}
 	if len(candidates) == 0 {
 		return api.MutualFollowsResult{TargetUID: target.UID, TotalCount: 0, Users: []api.RelationUser{}}, nil
@@ -238,41 +233,28 @@ func (s *Store) ListMutualFollows(ctx context.Context, q api.MutualFollowsQuery)
 	for start := 0; start < len(candidates); start += mutualQueryChunkSize {
 		end := min(start+mutualQueryChunkSize, len(candidates))
 		chunk := candidates[start:end]
-		c2, err := col.Find(
+		var rows []struct {
+			FollowerUUID string `store:"followerUuid"`
+			CreatedAt    int64  `store:"followingCreateTime"`
+		}
+		if err := col.Find(
 			ctx,
-			publicEdgeFilter(bson.M{
-				"followerUuid":  bson.M{"$in": chunk},
-				"followingUuid": target.AccountID,
-			}),
-			options.Find().SetProjection(bson.M{"_id": 0, "followerUuid": 1, "followingCreateTime": 1}),
-		)
-		if err != nil {
+			publicEdgeFilter(datastore.And(
+				datastore.In("followerUuid", chunk),
+				datastore.Eq("followingUuid", target.AccountID),
+			)),
+			datastore.FindOptions{Projection: []string{"followerUuid", "followingCreateTime"}},
+			&rows,
+		); err != nil {
 			return api.MutualFollowsResult{}, err
 		}
-		for c2.Next(ctx) {
-			var row struct {
-				FollowerUUID string `bson:"followerUuid"`
-				CreatedAt    int64  `bson:"followingCreateTime"`
-			}
-			if err := c2.Decode(&row); err != nil {
-				// Close cursor promptly before returning decode error; decode error takes precedence.
-				_ = c2.Close(ctx)
-				return api.MutualFollowsResult{}, err
-			}
+		for _, row := range rows {
 			if row.FollowerUUID != "" {
 				intersected = append(intersected, matchedEdge{
 					accountID:  row.FollowerUUID,
 					followedAt: row.CreatedAt,
 				})
 			}
-		}
-		if err := c2.Err(); err != nil {
-			// Close cursor promptly before returning iteration error; iteration error takes precedence.
-			_ = c2.Close(ctx)
-			return api.MutualFollowsResult{}, err
-		}
-		if err := c2.Close(ctx); err != nil {
-			return api.MutualFollowsResult{}, err
 		}
 	}
 	if len(intersected) == 0 {
@@ -378,7 +360,7 @@ func (s *Store) RecommendPeople(ctx context.Context, viewerAccountID string, lim
 }
 
 func (s *Store) computePeerRecommendations(ctx context.Context, viewerAccountID string, policy RuntimePolicy) ([]api.RecommendedPerson, error) {
-	col, err := s.colRead()
+	col, err := s.followingsCol()
 	if err != nil {
 		return nil, err
 	}
@@ -391,15 +373,21 @@ func (s *Store) computePeerRecommendations(ctx context.Context, viewerAccountID 
 	// 1. Load all viewer followings (normal, special, whisper) so we exclude already-followed accounts,
 	// and select bounded non-whisper seeds (prioritizing special follows, then most recent).
 	readLimit := int64(max(policy.MaxFollowing, DefaultMaxFollowing))
-	cur, err := col.Find(
+	var viewerRows []struct {
+		FollowingUUID string `store:"followingUuid"`
+		RelationType  string `store:"relationType"`
+		FollowingType string `store:"followingType"`
+	}
+	if err := col.Find(
 		ctx,
-		bson.M{"followerUuid": viewerAccountID},
-		options.Find().
-			SetProjection(bson.M{"_id": 0, "followingUuid": 1, "relationType": 1, "followingType": 1, "followingCreateTime": 1}).
-			SetSort(bson.D{{Key: "followingCreateTime", Value: -1}, {Key: "_id", Value: -1}}).
-			SetLimit(readLimit),
-	)
-	if err != nil {
+		datastore.Eq("followerUuid", viewerAccountID),
+		datastore.FindOptions{
+			Projection: []string{"followingUuid", "relationType", "followingType", "followingCreateTime"},
+			Sort:       []datastore.SortField{datastore.Desc("followingCreateTime"), datastore.Desc("_id")},
+			Limit:      readLimit,
+		},
+		&viewerRows,
+	); err != nil {
 		return nil, err
 	}
 	excluded := make(map[string]bool, 64)
@@ -410,17 +398,7 @@ func (s *Store) computePeerRecommendations(ctx context.Context, viewerAccountID 
 	specialSeedsList := make([]string, 0)
 	normalSeedsList := make([]string, 0)
 	specialSeedSet := make(map[string]bool)
-	for cur.Next(ctx) {
-		var row struct {
-			FollowingUUID string `bson:"followingUuid"`
-			RelationType  string `bson:"relationType"`
-			FollowingType string `bson:"followingType"`
-		}
-		if err := cur.Decode(&row); err != nil {
-			// Close cursor promptly before returning decode error; decode error takes precedence.
-			_ = cur.Close(ctx)
-			return nil, err
-		}
+	for _, row := range viewerRows {
 		id := row.FollowingUUID
 		if id == "" || id == viewerAccountID {
 			continue
@@ -437,14 +415,6 @@ func (s *Store) computePeerRecommendations(ctx context.Context, viewerAccountID 
 		case api.RelationNormal:
 			normalSeedsList = append(normalSeedsList, id)
 		}
-	}
-	if err := cur.Err(); err != nil {
-		// Close cursor promptly before returning iteration error; iteration error takes precedence.
-		_ = cur.Close(ctx)
-		return nil, err
-	}
-	if err := cur.Close(ctx); err != nil {
-		return nil, err
 	}
 
 	seeds := make([]string, 0, min(len(specialSeedsList)+len(normalSeedsList), peerRecMaxSeeds))
@@ -466,37 +436,24 @@ func (s *Store) computePeerRecommendations(ctx context.Context, viewerAccountID 
 
 	// 2. Identify which seeds are mutual friends with viewer (public reverse edge exists).
 	mutualSeedSet := make(map[string]bool)
-	revCur, err := col.Find(
+	var revRows []struct {
+		FollowerUUID string `store:"followerUuid"`
+	}
+	if err := col.Find(
 		ctx,
-		publicEdgeFilter(bson.M{
-			"followerUuid":  bson.M{"$in": seeds},
-			"followingUuid": viewerAccountID,
-		}),
-		options.Find().SetProjection(bson.M{"_id": 0, "followerUuid": 1}),
-	)
-	if err != nil {
+		publicEdgeFilter(datastore.And(
+			datastore.In("followerUuid", seeds),
+			datastore.Eq("followingUuid", viewerAccountID),
+		)),
+		datastore.FindOptions{Projection: []string{"followerUuid"}},
+		&revRows,
+	); err != nil {
 		return nil, err
 	}
-	for revCur.Next(ctx) {
-		var row struct {
-			FollowerUUID string `bson:"followerUuid"`
-		}
-		if err := revCur.Decode(&row); err != nil {
-			// Close cursor promptly before returning decode error; decode error takes precedence.
-			_ = revCur.Close(ctx)
-			return nil, err
-		}
+	for _, row := range revRows {
 		if row.FollowerUUID != "" {
 			mutualSeedSet[row.FollowerUUID] = true
 		}
-	}
-	if err := revCur.Err(); err != nil {
-		// Close cursor promptly before returning iteration error; iteration error takes precedence.
-		_ = revCur.Close(ctx)
-		return nil, err
-	}
-	if err := revCur.Close(ctx); err != nil {
-		return nil, err
 	}
 
 	// 3. Hop 2 aggregation: ONLY traverse public (non-whisper) outgoing edges of seeds!
@@ -505,43 +462,81 @@ func (s *Store) computePeerRecommendations(ctx context.Context, viewerAccountID 
 	for id := range excluded {
 		excludedList = append(excludedList, id)
 	}
-	pipeline := bson.A{
-		bson.M{"$match": publicEdgeFilter(bson.M{
-			"followerUuid":  bson.M{"$in": seeds},
-			"followingUuid": bson.M{"$nin": excludedList},
-		})},
-		bson.M{"$group": bson.M{
-			"_id":           "$followingUuid",
-			"seedIds":       bson.M{"$addToSet": "$followerUuid"},
-			"coFollowCount": bson.M{"$sum": int64(1)},
-		}},
-		bson.M{"$sort": bson.D{{Key: "coFollowCount", Value: -1}, {Key: "_id", Value: 1}}},
-		bson.M{"$limit": int64(peerRecRawCandidateCap)},
+	var grouped []struct {
+		AccountID     string `store:"followingUuid"`
+		CoFollowCount int64  `store:"coFollowCount"`
 	}
-	aggCur, err := col.Aggregate(ctx, pipeline)
-	if err != nil {
+	if err := col.AggregateGroup(ctx, datastore.GroupQuery{
+		Match: publicEdgeFilter(datastore.And(
+			datastore.In("followerUuid", seeds),
+			datastore.Nin("followingUuid", excludedList),
+		)),
+		GroupBy: []string{"followingUuid"},
+		Metrics: []datastore.GroupMetric{{As: "coFollowCount", Func: datastore.AggCount}},
+		Sort:    []datastore.SortField{datastore.Desc("coFollowCount"), datastore.Asc("followingUuid")},
+		Limit:   int64(peerRecRawCandidateCap),
+	}, &grouped); err != nil {
 		return nil, err
 	}
-	defer aggCur.Close(ctx)
-	var rawCandidates []PeerCandidateRaw
-	for aggCur.Next(ctx) {
-		var row struct {
-			AccountID string   `bson:"_id"`
-			SeedIDs   []string `bson:"seedIds"`
+	if len(grouped) == 0 {
+		return []api.RecommendedPerson{}, nil
+	}
+
+	topIDs := make([]string, 0, len(grouped))
+	for _, g := range grouped {
+		if g.AccountID == "" || excluded[g.AccountID] {
+			continue
 		}
-		if err := aggCur.Decode(&row); err != nil {
-			return nil, err
+		topIDs = append(topIDs, g.AccountID)
+	}
+	if len(topIDs) == 0 {
+		return []api.RecommendedPerson{}, nil
+	}
+
+	// Fetch exact seed contributors for the bounded top candidates (<= peerRecRawCandidateCap).
+	var edgeRows []struct {
+		FollowerUUID  string `store:"followerUuid"`
+		FollowingUUID string `store:"followingUuid"`
+	}
+	if err := col.Find(
+		ctx,
+		publicEdgeFilter(datastore.And(
+			datastore.In("followerUuid", seeds),
+			datastore.In("followingUuid", topIDs),
+		)),
+		datastore.FindOptions{Projection: []string{"followerUuid", "followingUuid"}},
+		&edgeRows,
+	); err != nil {
+		return nil, err
+	}
+	seedsByCandidate := make(map[string][]string, len(topIDs))
+	seenPair := make(map[string]map[string]struct{}, len(topIDs))
+	for _, e := range edgeRows {
+		if e.FollowerUUID == "" || e.FollowingUUID == "" {
+			continue
 		}
-		if row.AccountID == "" || excluded[row.AccountID] {
+		set := seenPair[e.FollowingUUID]
+		if set == nil {
+			set = make(map[string]struct{})
+			seenPair[e.FollowingUUID] = set
+		}
+		if _, dup := set[e.FollowerUUID]; dup {
+			continue
+		}
+		set[e.FollowerUUID] = struct{}{}
+		seedsByCandidate[e.FollowingUUID] = append(seedsByCandidate[e.FollowingUUID], e.FollowerUUID)
+	}
+
+	rawCandidates := make([]PeerCandidateRaw, 0, len(topIDs))
+	for _, id := range topIDs {
+		seedList := seedsByCandidate[id]
+		if len(seedList) == 0 {
 			continue
 		}
 		rawCandidates = append(rawCandidates, PeerCandidateRaw{
-			AccountID: row.AccountID,
-			SeedIDs:   row.SeedIDs,
+			AccountID: id,
+			SeedIDs:   seedList,
 		})
-	}
-	if err := aggCur.Err(); err != nil {
-		return nil, err
 	}
 	if len(rawCandidates) == 0 {
 		return []api.RecommendedPerson{}, nil

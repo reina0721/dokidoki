@@ -71,8 +71,10 @@ Cookie: dokidoki_session=<opaque-session>
 
 ### 播放器自适应清单与进度条雪碧图拉取
 
-- **预签名有效期与分 P 回退策略**：
+- **预签名有效期、权益守卫与高码率档位门控**：
   - `GET /api/v1/videos/{videoRef}/playback-manifest` 与 `GET /api/v1/videos/{videoRef}/parts/{partId}/sprites` 面向观众开放，`{videoRef}` 支持 `videoId`、`DK1` 短码或 `videoUuid`；若视频配置了访问密码，须携带请求头 `X-Video-Access-Token`。
+  - 对于可见性为 `sponsors_only`、`vip_only` 或 `paid` 的宿主视频，主创与已接受共创者直接放行；其他观众委派 `commerce.entitlements@1.CheckWorkAccess` 校验权益，权益服务未装配或校验拒绝时闭环返回 `403 transcode.entitlement_required`。
+  - `playback-manifest` 在装配 `commerce.entitlements@1` 时调用 `GetPlaybackPolicy` 返回 `viewerIsVip`、`maxAllowedHeight`、`maxAllowedFps` 与 `allowHdr`；当观众非大会员（`viewerIsVip: false`）时，达到大会员高帧率/高分辨率阈值或要求大会员的 HDR 清晰度档位自动标注 `locked: true` 与 `requiredEntitlement: "vip"`。
   - `playback-manifest` 的查询参数 `partId` 省略时，优先定位稿件首个分 P（如 `"1"`），若首个分 P 尚无产物则自动回退至该稿件首个已完成转码的分 P。
   - 返回的 `hlsMasterUrl`、`dashManifestUrl`、`audioOnlyUrl`、`webvttUrl` 与 `spriteUrls` 均为有效期 **2 小时** 的对象存储临时预签名 URL（响应头固定 `Cache-Control: no-store`）。长视频暂停超过 `expiresAt` 后恢复播放时，播放器应重新请求 `playback-manifest` 刷新签名地址。
 
@@ -138,5 +140,6 @@ Cookie: dokidoki_session=<opaque-session>
 | `transcode.sprites_not_found` | `404` | 目标视频分 P 尚未生成进度条预览雪碧图 | 播放器静默降级为纯时间文字进度条悬停提示 |
 | `transcode.forbidden` | `403` | 非视频主创且非已接受联合创作者尝试触发转码、查看作业列表或候选封面 | 隐藏创作端转码管理与候选封面入口 |
 | `transcode.video_access_denied` | `403` | 观众不满足视频的 `private`、`followers_only` 或 `password`（缺有效 `X-Video-Access-Token`）访问条件 | 按视频可见性引导登录关注或输入密码解锁 |
+| `transcode.entitlement_required` | `403` | 非创作者访问 `sponsors_only`、`vip_only` 或 `paid` 视频的播放清单或雪碧图，且缺少有效赞助/大会员/付费权益或权益服务未装配 | 引导用户开通对应创作者赞助、大会员或购买付费课程/单集 |
 | `transcode.rate_limited` | `429` | 触发转码作业投递 `Guarded` 频控（含 `Retry-After` 头） | 按 `Retry-After` 秒数退避后再触发重转码 |
 | `transcode.service_unavailable` | `503` | 数据库、媒体任务队列、对象存储预签名器或视频访问校验服务暂时不可用 | 提示转码或播放签名服务繁忙，稍后重试 |

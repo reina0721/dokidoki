@@ -46,7 +46,7 @@ func maintain(t testing.TB, ctx context.Context, bin, dir, uri, mode, repair str
 func repairPrincipal(t testing.TB, rs mongotest.AuthReplica) string {
 	t.Helper()
 	privileges := bson.A{bson.M{"resource": bson.M{"db": dbName, "collection": ""}, "actions": bson.A{"find", "listCollections", "listIndexes"}}}
-	for _, coll := range []string{"sequence-values", "maintenance-checkpoints"} {
+	for _, coll := range []string{"_dokidoki_sequences", "maintenance-checkpoints"} {
 		privileges = append(privileges, bson.M{"resource": bson.M{"db": dbName, "collection": coll}, "actions": bson.A{"insert", "update"}})
 	}
 	cmd := bson.D{{Key: "createRole", Value: "drill-repair-scope"}, {Key: "privileges", Value: privileges}, {Key: "roles", Value: bson.A{}}}

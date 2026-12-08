@@ -26,6 +26,21 @@ type ImageVariantRecord = struct {
 	Bytes  int64
 }
 
+type AssetEXIF = struct {
+	Make         string
+	Model        string
+	LensModel    string
+	FocalLength  string
+	Aperture     string
+	ExposureTime string
+	ISO          int
+	TakenAt      int64
+	Orientation  int
+	ColorSpace   string
+	HasGPS       bool
+	GPSScrubbed  bool
+}
+
 type AssetMetadata = struct {
 	AssetKey  string
 	Owner     string
@@ -38,10 +53,47 @@ type AssetMetadata = struct {
 	UpdatedAt int64
 }
 
+type AssetExtendedMetadata = struct {
+	AssetKey       string
+	Owner          string
+	Purpose        string
+	Width          int
+	Height         int
+	BlurHash       string
+	Status         string
+	Variants       []ImageVariantRecord
+	UpdatedAt      int64
+	EXIF           *AssetEXIF
+	DominantColors []string
+	EXIFScrubbed   bool
+	ScrubbedKey    string
+}
+
 type MetadataStore interface {
 	UpsertMetadata(ctx context.Context, meta AssetMetadata) error
 	GetMetadata(ctx context.Context, assetKey string) (AssetMetadata, bool, error)
 	BatchMetadata(ctx context.Context, assetKeys []string) (map[string]AssetMetadata, error)
+	UpsertExtendedMetadata(ctx context.Context, meta AssetExtendedMetadata) error
+	GetExtendedMetadata(ctx context.Context, assetKey string) (AssetExtendedMetadata, bool, error)
+	BatchExtendedMetadata(ctx context.Context, assetKeys []string) (map[string]AssetExtendedMetadata, error)
+}
+
+type ImageProcessEnqueueInput = struct {
+	AssetKey          string
+	Owner             string
+	Purpose           string
+	ExtractEXIF       bool
+	StripGPS          bool
+	ExtractPalette    bool
+	PaletteMaxColors  int
+	ScrubOriginalEXIF bool
+	WatermarkEnabled  bool
+	WatermarkText     string
+	WatermarkOpacity  float64
+}
+
+type ImageProcessorEnqueuer interface {
+	EnqueueImageProcess(ctx context.Context, in ImageProcessEnqueueInput) (string, error)
 }
 
 type MultipartSession = struct {

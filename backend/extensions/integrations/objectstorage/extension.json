@@ -54,6 +54,20 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.Random"
+        },
+        {
+          "name": "storage.topology",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Topology"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
         }
       ],
       "provides": [
@@ -66,6 +80,27 @@
           "name": "storage.local-tokens",
           "version": "1.0.0",
           "from": "ports.LocalTokens"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "storage.probers",
+          "major": 1,
+          "ids": [
+            "local",
+            "s3",
+            "r2",
+            "minio"
+          ],
+          "to": "in.Probers"
+        },
+        {
+          "slot": "storage.slot-reporters",
+          "major": 1,
+          "ids": [
+            "objectstorage"
+          ],
+          "to": "in.SlotReporters"
         }
       ]
     }

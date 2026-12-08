@@ -2,10 +2,12 @@ package history
 
 import (
 	"context"
+	"strings"
+	"time"
+
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/watch"
-	"time"
 )
 
 type WatchMode string
@@ -14,9 +16,12 @@ func LoadWatch(ctx context.Context, s config.Section) (WatchMode, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
+	if s == nil {
+		return "coalesce", nil
+	}
 	const name = "HISTORY_WATCH_MODE"
 	v, _ := s.Lookup(name)
-	switch v {
+	switch strings.TrimSpace(v) {
 	case "", "coalesce":
 		return "coalesce", nil
 	case "sync":

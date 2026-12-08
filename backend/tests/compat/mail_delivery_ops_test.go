@@ -64,7 +64,7 @@ func TestMailDeliveryReviewCommandHasOnlyReceiptAccess(t *testing.T) {
 		if i == 34 {
 			timestamp = at.Add(time.Hour)
 		}
-		row := bson.M{"_id": bson.NewObjectID(), "kind": "general", "reservedAt": timestamp, "outcome": "reserved", "restoration": "pending", "open": true, "revision": int64(1), "privateFixtureOnly": sentinel}
+		row := bson.M{"_id": bson.NewObjectID().Hex(), "kind": "general", "reservedAt": timestamp, "outcome": "reserved", "restoration": "pending", "open": true, "revision": int64(1), "privateFixtureOnly": sentinel}
 		if _, err := rows.InsertOne(t.Context(), row); err != nil {
 			t.Fatal("seed receipt")
 		}
@@ -91,7 +91,7 @@ func TestMailDeliveryReviewCommandHasOnlyReceiptAccess(t *testing.T) {
 		t.Helper()
 		cmd := exec.CommandContext(t.Context(), bin)
 		cmd.Dir = work
-		cmd.Env = append(testcheckout.RuntimeEnv(), "DATABASE_URI="+replica.CredentialURI(db.Name(), account, key), "DATABASE_NAME="+db.Name(), "VERIFICATION_DELIVERY_ACTION="+action, "VERIFICATION_DELIVERY_BEFORE="+before)
+		cmd.Env = append(testcheckout.RuntimeEnv(), "DATA_DIR="+filepath.Join(work, "data"), "DATABASE_URI="+replica.CredentialURI(db.Name(), account, key), "DATABASE_NAME="+db.Name(), "VERIFICATION_DELIVERY_ACTION="+action, "VERIFICATION_DELIVERY_BEFORE="+before)
 		if id != "" {
 			cmd.Env = append(cmd.Env, "VERIFICATION_DELIVERY_ID="+id)
 		}

@@ -1,0 +1,291 @@
+package topology
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"sync"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
+	storageport "github.com/reina0721/dokidoki/backend/contracts/infra/storage"
+	"github.com/reina0721/dokidoki/backend/kernel/host"
+)
+
+const (
+	Namespace         = "system.topology"
+	FieldStoresJSON   = "stores_json"
+	FieldBindingsJSON = "bindings_json"
+	FieldClusterMode  = "cluster_mode"
+)
+
+// SchemaSpec declares the runtimecfg.schemas@1 specification for namespace "system.topology".
+// stores_json is marked Sensitive so ConfigStore encrypts all endpoint credentials at rest
+// with AES-256-GCM while cluster_mode stays pinned to Tier 0 local bootstrap configuration.
+func SchemaSpec() runtimecfg.SchemaSpec {
+	return runtimecfg.SchemaSpec{
+		Namespace: Namespace,
+		Owner:     "system.storage",
+		Fields: []runtimecfg.FieldSpec{
+			{
+				Key:            FieldStoresJSON,
+				Type:           runtimecfg.TypeString,
+				Default:        "{}",
+				Sensitive:      true,
+				HotReload:      true,
+				ReloadMode:     runtimecfg.ReloadHot,
+				Group:          "infrastructure",
+				DescriptionKey: "system.topology.stores_json",
+			},
+			{
+				Key:            FieldBindingsJSON,
+				Type:           runtimecfg.TypeString,
+				Default:        "{}",
+				HotReload:      true,
+				ReloadMode:     runtimecfg.ReloadHot,
+				Group:          "infrastructure",
+				DescriptionKey: "system.topology.bindings_json",
+			},
+			{
+				Key:            FieldClusterMode,
+				Type:           runtimecfg.TypeString,
+				Default:        string(storageport.ClusterSingleNode),
+				HotReload:      false,
+				ReloadMode:     runtimecfg.ReloadBootstrapOnly,
+				LockedLocal:    true,
+				Group:          "infrastructure",
+				DescriptionKey: "system.topology.cluster_mode",
+			},
+		},
+	}
+}
+
+type persistedTopologyDoc struct {
+	StoresJSON   string `json:"stores_json"`
+	BindingsJSON string `json:"bindings_json"`
+}
+
+func encodeTopologyValues(top storageport.Topology) (map[string]any, error) {
+	stores := top.Stores
+	if stores == nil {
+		stores = map[string]storageport.Endpoint{}
+	}
+	storesRaw, err := json.Marshal(stores)
+	if err != nil {
+		return nil, fmt.Errorf("marshal topology stores: %w", err)
+	}
+	bindingsRaw, err := json.Marshal(top.Bindings)
+	if err != nil {
+		return nil, fmt.Errorf("marshal topology bindings: %w", err)
+	}
+	return map[string]any{
+		FieldStoresJSON:   string(storesRaw),
+		FieldBindingsJSON: string(bindingsRaw),
+	}, nil
+}
+
+func overlayPersistedTopology(current storageport.Topology, bootstrapConfigID string, raw []byte, version int64) (storageport.Topology, error) {
+	var doc persistedTopologyDoc
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return storageport.Topology{}, fmt.Errorf("decode %s document: %w", Namespace, err)
+	}
+
+	stores := map[string]storageport.Endpoint{}
+	if trimmed := strings.TrimSpace(doc.StoresJSON); trimmed != "" {
+		if err := json.Unmarshal([]byte(trimmed), &stores); err != nil {
+			return storageport.Topology{}, fmt.Errorf("decode %s.%s: %w", Namespace, FieldStoresJSON, err)
+		}
+	}
+
+	var bindings storageport.Bindings
+	if trimmed := strings.TrimSpace(doc.BindingsJSON); trimmed != "" {
+		if err := json.Unmarshal([]byte(trimmed), &bindings); err != nil {
+			return storageport.Topology{}, fmt.Errorf("decode %s.%s: %w", Namespace, FieldBindingsJSON, err)
+		}
+	}
+
+	next := storageport.Topology{
+		Version:     version,
+		ClusterMode: current.ClusterMode,
+		Stores:      make(map[string]storageport.Endpoint, len(stores)+1),
+		Bindings:    normalizeBindings(bindings),
+	}
+	if next.ClusterMode == "" {
+		next.ClusterMode = storageport.ClusterSingleNode
+	}
+
+	for id, ep := range stores {
+		key := strings.TrimSpace(id)
+		if key == "" {
+			continue
+		}
+		epCopy := ep.Clone()
+		if strings.TrimSpace(epCopy.ID) == "" {
+			epCopy.ID = key
+		}
+		next.Stores[key] = epCopy
+	}
+
+	// Preserve Tier-0 bootstrap ConfigStore endpoint and binding intact across restarts and syncs.
+	configID := strings.TrimSpace(bootstrapConfigID)
+	if configID == "" {
+		configID = current.Bindings.Config
+	}
+	if configID != "" {
+		if bootEP, ok := current.Stores[configID]; ok {
+			next.Stores[configID] = bootEP.Clone()
+		}
+		next.Bindings.Config = configID
+	}
+
+	return next, nil
+}
+
+// SyncOptions configures the storage topology ConfigStore synchronizer.
+type SyncOptions struct {
+	Router  storageport.Router
+	Mutator RouterMutator
+	Reader  runtimecfg.Reader
+	Admin   runtimecfg.AdminStore
+	Logger  *slog.Logger
+}
+
+// Syncer hydrates persisted topology overrides from ConfigStore on startup,
+// seeds initial zero-config bootstrap stores on first boot, and applies
+// cross-replica live updates via SnapshotProvider.SubscribeNamespace.
+type Syncer struct {
+	router  storageport.Router
+	mutator RouterMutator
+	reader  runtimecfg.Reader
+	admin   runtimecfg.AdminStore
+	logger  *slog.Logger
+
+	unsubOnce sync.Once
+	unsubMu   sync.Mutex
+	unsubFn   func()
+}
+
+// NewSyncer constructs a Syncer without performing I/O.
+func NewSyncer(opts SyncOptions) *Syncer {
+	return &Syncer{
+		router:  opts.Router,
+		mutator: opts.Mutator,
+		reader:  opts.Reader,
+		admin:   opts.Admin,
+		logger:  opts.Logger,
+	}
+}
+
+// Init hydrates or seeds "system.topology" in ConfigStore and subscribes to live replica updates.
+func (s *Syncer) Init(ctx context.Context, res host.ResourceScope, _ host.TaskScope) error {
+	if s.router == nil || s.mutator == nil || s.reader == nil {
+		return errors.New("system.storage.sync requires router, mutator, and runtimecfg reader")
+	}
+	if err := s.hydrateOrSeed(ctx); err != nil {
+		return err
+	}
+	if sp, ok := s.reader.(runtimecfg.SnapshotProvider); ok && sp != nil {
+		rawSnap := sp.SubscribeNamespace(Namespace)
+		if rawSnap != nil {
+			unsub := rawSnap.WatchRaw(func(raw []byte, version int64) {
+				if len(raw) == 0 {
+					return
+				}
+				if err := s.applyRaw(raw, version); err != nil && s.logger != nil {
+					s.logger.Warn("failed to apply synced storage topology update", "version", version, "error", err)
+				}
+			})
+			s.unsubMu.Lock()
+			s.unsubFn = unsub
+			s.unsubMu.Unlock()
+
+			if res != nil {
+				if err := res.Defer("storage-topology-sync-unsub", func(context.Context) error {
+					s.stopWatching()
+					return nil
+				}); err != nil {
+					s.stopWatching()
+					return err
+				}
+			}
+
+			// Close any gap between initial GetRaw and WatchRaw registration.
+			if raw, ver := rawSnap.Raw(); len(raw) > 0 && ver > s.router.Snapshot().Version {
+				if err := s.applyRaw(raw, ver); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// Quiesce detaches the ConfigStore live watcher during graceful shutdown.
+func (s *Syncer) Quiesce(context.Context) error {
+	s.stopWatching()
+	return nil
+}
+
+func (s *Syncer) stopWatching() {
+	s.unsubOnce.Do(func() {
+		s.unsubMu.Lock()
+		fn := s.unsubFn
+		s.unsubFn = nil
+		s.unsubMu.Unlock()
+		if fn != nil {
+			fn()
+		}
+	})
+}
+
+func (s *Syncer) hydrateOrSeed(ctx context.Context) error {
+	raw, version, found, err := s.reader.GetRaw(ctx, Namespace)
+	if err != nil {
+		return fmt.Errorf("read %s from control config: %w", Namespace, err)
+	}
+	if found && len(raw) > 0 {
+		return s.applyRaw(raw, version)
+	}
+	if s.admin == nil {
+		return nil
+	}
+
+	initial := s.router.Snapshot()
+	values, err := encodeTopologyValues(initial)
+	if err != nil {
+		return err
+	}
+	v0 := int64(0)
+	rec, err := s.admin.PutNamespace(ctx, Namespace, values, runtimecfg.PutNamespaceOptions{
+		ExpectedVersion: &v0,
+		ActorAccountID:  "system.storage.sync",
+		ChangeNote:      "seed initial bootstrap storage topology",
+	})
+	if err != nil {
+		if errors.Is(err, runtimecfg.ErrVersionConflict) {
+			// Another stateless replica seeded first; load and apply its persisted topology.
+			raw, version, found, reloadErr := s.reader.GetRaw(ctx, Namespace)
+			if reloadErr != nil {
+				return fmt.Errorf("reload %s after concurrent seed: %w", Namespace, reloadErr)
+			}
+			if found && len(raw) > 0 {
+				return s.applyRaw(raw, version)
+			}
+			return nil
+		}
+		return fmt.Errorf("seed initial %s namespace: %w", Namespace, err)
+	}
+
+	initial.Version = rec.Version
+	return s.mutator.Apply(initial)
+}
+
+func (s *Syncer) applyRaw(raw []byte, version int64) error {
+	next, err := overlayPersistedTopology(s.router.Snapshot(), s.mutator.BootstrapConfigStoreID(), raw, version)
+	if err != nil {
+		return err
+	}
+	return s.mutator.Apply(next)
+}

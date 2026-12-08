@@ -4,6 +4,7 @@
   "articles.anthology_not_found": "Anthology not found.",
   "articles.asset_ownership_mismatch": "One or more referenced media assets do not belong to your account.",
   "articles.duplicate_anthology_article": "Duplicate article entry in anthology ordering.",
+  "articles.entitlement_required": "Access to this article requires an active sponsorship, membership, or purchase.",
   "articles.errata_already_reviewed": "This errata suggestion has already been reviewed.",
   "articles.errata_excerpt_mismatch": "The original excerpt could not be found in the current article revision.",
   "articles.errata_not_found": "Errata suggestion not found.",

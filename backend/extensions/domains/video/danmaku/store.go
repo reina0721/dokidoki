@@ -1,27 +1,26 @@
 package danmaku
 
 import (
+	"errors"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku/api"
 	storage "github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku/internal/maintenance"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/danmaku/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type StoreInputs struct {
-	Connection   docconn.Connection
-	Transactions transaction.Transactor
-	Resolver     store.VideoResolver
-	AuthorFeed   store.AuthorVideos
-	Blocking     store.ContentPolicy
-	Relations    store.BlockRelations
+	Store      datastore.Store
+	Resolver   store.VideoResolver
+	AuthorFeed store.AuthorVideos
+	Blocking   store.ContentPolicy
+	Relations  store.BlockRelations
 }
 
 func BindStore(in StoreInputs) (result api.Store, err error) {
 	return &store.DanmakuStore{
-		DB:         in.Connection,
-		Tx:         in.Transactions,
+		Store:      in.Store,
 		Resolver:   in.Resolver,
 		AuthorFeed: in.AuthorFeed,
 		Blocking:   in.Blocking,
@@ -29,17 +28,20 @@ func BindStore(in StoreInputs) (result api.Store, err error) {
 	}, nil
 }
 
-type SetupInputs struct{ Setups docconn.Preparations }
+type SetupInputs struct{ Schemas datastore.SchemaSink }
 
 func RegisterSetup(in SetupInputs) error {
-	return in.Setups.AddSetup(store.Preparation())
+	if in.Schemas == nil {
+		return errors.New("domains.danmaku.setup requires datastore schema sink")
+	}
+	return in.Schemas.AddSchema(store.Schema())
 }
 
 type InspectionInputs struct {
-	Connection docconn.Connection
-	Out        port.InspectionSink
+	Store datastore.Store
+	Out   port.InspectionSink
 }
 
 func RegisterIndexInspections(in InspectionInputs) error {
-	return in.Out.AddInspection(storage.Inspection(in.Connection))
+	return in.Out.AddInspection(storage.Inspection(in.Store))
 }

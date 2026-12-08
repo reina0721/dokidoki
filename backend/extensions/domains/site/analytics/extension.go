@@ -10,6 +10,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
@@ -20,7 +21,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/analytics/internal/policy"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/analytics/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/analytics/internal/worker"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type Guard = httpapi.Guard
@@ -31,14 +31,14 @@ func NewCollectors() *Collectors {
 }
 
 type SetupInputs struct {
-	Setups docconn.Preparations
+	Schemas datastore.SchemaSink
 }
 
 func RegisterSetup(in SetupInputs) error {
-	if in.Setups == nil {
-		return errors.New("domains.analytics.setup requires database setup receiver")
+	if in.Schemas == nil {
+		return errors.New("domains.analytics.setup requires datastore schema receiver")
 	}
-	return in.Setups.AddSetup(store.Preparation())
+	return in.Schemas.AddSchema(store.Schema())
 }
 
 type SchemaInputs struct {
@@ -53,7 +53,7 @@ func RegisterSchema(in SchemaInputs) error {
 }
 
 type StoreInputs struct {
-	Database docconn.Connection
+	Store    datastore.Store
 	HotCache hotcache.Factory
 	Clock    clock.Source
 }
@@ -64,11 +64,11 @@ type StoreOutputs struct {
 }
 
 func BindStore(in StoreInputs) (out StoreOutputs, err error) {
-	if in.Database == nil {
-		return StoreOutputs{}, errors.New("domains.analytics.store requires database connection")
+	if in.Store == nil {
+		return StoreOutputs{}, errors.New("domains.analytics.store requires datastore.store")
 	}
 	svc, err := store.NewService(store.Options{
-		Backend:  store.NewBackend(in.Database),
+		Backend:  store.NewBackend(in.Store),
 		HotCache: in.HotCache,
 		Clock:    in.Clock,
 	})

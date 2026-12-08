@@ -2,7 +2,7 @@
 
 [← 业务域目录](../../../../docs/specs/domain-catalog.md) · [HTTP 协议与认证规范](../../../../docs/specs/http-and-auth.md) · [OpenAPI 契约](openapi.yaml)
 
-管理 DokiDoki 兴趣圈子、四模式入圈准入、子板块结构化发帖模板、双模贴吧流、四级社区自治审核与公开审计日志、每日连签头衔阶梯及精华知识库；所有 `{circleId}` 路径参数同时兼容圈子 `UUIDv7` 与小写 URL `slug`，成员治理路径 `{uid}` 统一使用公开正整数 `uid`。
+管理 DokiDoki 兴趣圈子、四模式入圈准入、子板块结构化发帖模板、双模贴吧流、四级社区自治审核与公开审计日志、每日连签头衔阶梯及精华知识库，并向个人空间（`space.works`）、关注流（`feed.sources`）、结构化标签内容源（`tags.content-sources`）、评论目标（`comments.targets`）、站内卡片内嵌（`content.embed-resolvers`）与资产引用审计（`assets.uses`）暴露标准贡献槽；所有 `{circleId}` 路径参数同时兼容圈子 `UUIDv7` 与小写 URL `slug`，成员治理路径 `{uid}` 统一使用公开正整数 `uid`。
 
 ## 接口与鉴权
 
@@ -77,8 +77,9 @@
   1. 若帖子配图不为空，先调用 `POST /api/v1/circles/media-upload-sessions`（`purpose` 支持 `icon`、`banner`、`post-image`）完成直传，再把最多 `16` 个本人名下 `assetKey` 传入 `mediaKeys`。
   2. `POST /api/v1/circles/{circleId}/posts` 指定 `flairId` 时，服务端按该子板块的 `templateFields` 逐项校验 `templateValues`（单值 `<= 500` 字符，禁止夹带未声明的未知键；未传 `flairId` 时禁止传非空 `templateValues`）。
   3. 标题、正文与所有结构化字段值统一经过 `contentfilter`：命中拦截直接返回 `422 circles.content_blocked`；命中静默先审则落库为 `status: "pending"`（仅作者本人可见）；命中先发后审则正常公开并标记 `flagged: true`。
-- **双模贴吧排序**：
-  `GET /api/v1/circles/{circleId}/posts` 始终优先置顶 `pinned: true` 帖，其下支持三种排序：传统贴吧顶帖流 `sort=last_replied`（默认，配合 `POST /api/v1/circle-posts/{postId}/bump` 推进最新回复时间）、发布时间流 `sort=latest`、以及结合回复/点赞对数权重与 `hotGravity` 时间衰减的社区热度流 `sort=hot`。
+  4. 发帖与改帖均支持传入最多 `20` 个正整数结构化标签 `tagIds`（写入时经可选 `tags.resolve@1` 归一到规范标签 ID）；公开圈子内活跃帖子通过 `tags.content-sources@1`（种类 `"post"`）供全站标签聚合页检索（私密 `invite_private` 圈子不暴露）。
+- **双模贴吧排序与内容屏蔽过滤**：
+  `GET /api/v1/circles/{circleId}/posts` 与 `GET /api/v1/circles/{circleId}/essence` 在登录态下自动按可选 `blocking.content-policy@1` 过滤已屏蔽作者与标签（含同义词展开）。帖子流始终优先置顶 `pinned: true` 帖，其下支持三种排序：传统贴吧顶帖流 `sort=last_replied`（默认，配合 `POST /api/v1/circle-posts/{postId}/bump` 推进最新回复时间）、发布时间流 `sort=latest`、以及结合回复/点赞对数权重与 `hotGravity` 时间衰减的社区热度流 `sort=hot`。
 
 请求示例（在硬件交易子板块下按结构化模板发帖）：
 

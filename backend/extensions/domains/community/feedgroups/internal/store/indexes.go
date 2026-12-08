@@ -1,32 +1,49 @@
 package store
 
 import (
-	"context"
-
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
-type Indexes interface {
-	EnsureIndexes(context.Context, *mongo.Collection, bool, ...[]string) error
-}
-
-func EnsureIndex(indexes Indexes) func(context.Context, *mongo.Database) error {
-	return func(ctx context.Context, db *mongo.Database) error {
-		col := db.Collection("feed-groups")
-		if err := indexes.EnsureIndexes(ctx, col, true, []string{"feedGroupUuid"}); err != nil {
-			return err
-		}
-		return indexes.EnsureIndexes(ctx, col, false,
-			[]string{"feedGroupCreatorUuid", "createDateTime", "feedGroupUuid"},
-			[]string{"feedGroupCreatorUuid", "uuidList"},
-			[]string{"isUpdatedAfterReview", "createDateTime", "feedGroupUuid"},
-		)
+func Schema() datastore.SchemaSpec {
+	return datastore.SchemaSpec{
+		ID:       "feedgroups",
+		Order:    130,
+		Suborder: 0,
+		Collections: []datastore.CollectionSpec{
+			{
+				Name:       "feed-groups",
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "feedGroupUuid_1",
+						Keys:   []datastore.IndexKey{datastore.AscKey("feedGroupUuid")},
+						Unique: true,
+					},
+					{
+						Name: "feedGroupCreatorUuid_1_createDateTime_1_feedGroupUuid_1",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("feedGroupCreatorUuid"),
+							datastore.AscKey("createDateTime"),
+							datastore.AscKey("feedGroupUuid"),
+						},
+					},
+					{
+						Name: "feedGroupCreatorUuid_1_uuidList_1",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("feedGroupCreatorUuid"),
+							datastore.MultikeyKey("uuidList"),
+						},
+					},
+					{
+						Name: "isUpdatedAfterReview_1_createDateTime_1_feedGroupUuid_1",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("isUpdatedAfterReview"),
+							datastore.AscKey("createDateTime"),
+							datastore.AscKey("feedGroupUuid"),
+						},
+					},
+				},
+			},
+		},
 	}
-}
-
-func Preparation() docconn.Preparation {
-	return docconn.Preparation{ID: "feedgroups", Order: 130, Suborder: 0, Ensure: func(ctx context.Context, connection docconn.Connection) error {
-		return EnsureIndex(docconn.Adapters{})(ctx, docconn.Database(connection))
-	}}
 }

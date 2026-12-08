@@ -8,14 +8,11 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"path/filepath"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
 func TestBuildQueryFilter(t *testing.T) {
-	if got := buildQueryFilter(audit.QueryFilter{}); len(got) != 0 {
+	if got := buildQueryFilter(audit.QueryFilter{}); !got.IsEmpty() {
 		t.Fatalf("empty filter produced non-empty query: %+v", got)
 	}
 
@@ -31,39 +28,37 @@ func TestBuildQueryFilter(t *testing.T) {
 		From:    &from,
 		To:      &to,
 	})
-	want := bson.M{
-		"action":  "secrets.read",
-		"actor":   "uuid:abc",
-		"object":  "uid:123",
-		"outcome": "succeeded",
-		"occurredAt": bson.M{
-			"$gte": from.UTC(),
-			"$lte": to.UTC(),
-		},
-	}
+	want := datastore.And(
+		datastore.Eq("action", "secrets.read"),
+		datastore.Eq("actorAccountId", "uuid:abc"),
+		datastore.Eq("object", "uid:123"),
+		datastore.Eq("outcome", "succeeded"),
+		datastore.Gte("occurredAt", from.UTC()),
+		datastore.Lte("occurredAt", to.UTC()),
+	)
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("buildQueryFilter = %#v, want %#v", got, want)
 	}
 
 	onlyFrom := buildQueryFilter(audit.QueryFilter{From: &from})
-	if !reflect.DeepEqual(onlyFrom, bson.M{"occurredAt": bson.M{"$gte": from.UTC()}}) {
+	if !reflect.DeepEqual(onlyFrom, datastore.Gte("occurredAt", from.UTC())) {
 		t.Fatalf("from-only filter = %#v", onlyFrom)
 	}
 
 	onlyTo := buildQueryFilter(audit.QueryFilter{To: &to})
-	if !reflect.DeepEqual(onlyTo, bson.M{"occurredAt": bson.M{"$lte": to.UTC()}}) {
+	if !reflect.DeepEqual(onlyTo, datastore.Lte("occurredAt", to.UTC())) {
 		t.Fatalf("to-only filter = %#v", onlyTo)
 	}
 }
 
 func TestNormalizePaginationBounds(t *testing.T) {
 	cases := []struct {
-		name      string
-		page      int
-		pageSize  int
-		wantPage  int
-		wantSize  int
-		wantSkip  int64
+		name     string
+		page     int
+		pageSize int
+		wantPage int
+		wantSize int
+		wantSkip int64
 	}{
 		{name: "zero defaults", page: 0, pageSize: 0, wantPage: 1, wantSize: 50, wantSkip: 0},
 		{name: "negative clamped", page: -3, pageSize: -10, wantPage: 1, wantSize: 50, wantSkip: 0},
@@ -83,20 +78,34 @@ func TestNormalizePaginationBounds(t *testing.T) {
 	}
 }
 
-func TestReadIndexesMatchSpec(t *testing.T) {
-	models := readIndexes()
-	wantKeys := []bson.D{
-		{{Key: "occurredAt", Value: -1}},
-		{{Key: "action", Value: 1}, {Key: "occurredAt", Value: -1}},
-		{{Key: "actor", Value: 1}, {Key: "occurredAt", Value: -1}},
-		{{Key: "object", Value: 1}, {Key: "occurredAt", Value: -1}},
+func TestSchemaDeclaresRequiredCollectionAndIndexes(t *testing.T) {
+	sc := Schema()
+	if sc.ID != "auditstore" {
+		t.Fatalf("schema ID = %q, want auditstore", sc.ID)
 	}
-	if len(models) != len(wantKeys) {
-		t.Fatalf("readIndexes len = %d, want %d", len(models), len(wantKeys))
+	if len(sc.Collections) != 1 {
+		t.Fatalf("collections len = %d, want 1", len(sc.Collections))
+	}
+	col := sc.Collections[0]
+	if EventsCollection != "audit-events" || col.Name != EventsCollection || col.RetentionAt != "expiresAt" {
+		t.Fatalf("unexpected collection spec: %+v", col)
+	}
+	wantKeys := [][]datastore.IndexKey{
+		{datastore.AscKey("eventId")},
+		{datastore.DescKey("occurredAt")},
+		{datastore.AscKey("actorAccountId"), datastore.DescKey("occurredAt")},
+		{datastore.AscKey("action"), datastore.DescKey("occurredAt")},
+		{datastore.AscKey("object"), datastore.DescKey("occurredAt")},
+	}
+	if len(col.Indexes) != len(wantKeys) {
+		t.Fatalf("indexes len = %d, want %d", len(col.Indexes), len(wantKeys))
+	}
+	if !col.Indexes[0].Unique {
+		t.Fatal("eventId index must be unique")
 	}
 	for i, want := range wantKeys {
-		if !reflect.DeepEqual(models[i].Keys, want) {
-			t.Errorf("index[%d] keys = %#v, want %#v", i, models[i].Keys, want)
+		if !reflect.DeepEqual(col.Indexes[i].Keys, want) {
+			t.Errorf("index[%d] keys = %#v, want %#v", i, col.Indexes[i].Keys, want)
 		}
 	}
 }
@@ -112,18 +121,21 @@ func TestStoreQueryHandlesDisabledAndUninitializedPrimary(t *testing.T) {
 		t.Fatalf("disabled store Query err = %v, want audit.ErrDisabled", err)
 	}
 
-	uninitialized := New(Settings{Database: "audit_only"}, nil, nil)
+	uninitialized := New(Settings{Days: 30}, nil, nil)
+	uninitialized.Enable()
 	if _, err := uninitialized.Query(context.Background(), audit.QueryFilter{}); !errors.Is(err, errReaderUnavailable) {
 		t.Fatalf("uninitialized store Query err = %v, want errReaderUnavailable", err)
 	}
 
-	typedNil := New(Settings{Database: "audit_only"}, nil, nil)
-	typedNil.primary = (*primary)(nil)
+	typedNil := New(Settings{Days: 30}, nil, nil)
+	typedNil.Enable()
+	typedNil.primary = (*datastorePrimary)(nil)
 	if _, err := typedNil.Query(context.Background(), audit.QueryFilter{}); !errors.Is(err, errReaderUnavailable) {
 		t.Fatalf("typed nil primary Query err = %v, want errReaderUnavailable", err)
 	}
 
-	nonQueryable := New(Settings{Database: "audit_only"}, nil, nil)
+	nonQueryable := New(Settings{Days: 30}, nil, nil)
+	nonQueryable.Enable()
 	nonQueryable.primary = unavailable{}
 	if _, err := nonQueryable.Query(context.Background(), audit.QueryFilter{}); !errors.Is(err, errReaderUnavailable) {
 		t.Fatalf("non-queryable primary Query err = %v, want errReaderUnavailable", err)
@@ -150,13 +162,14 @@ func TestDocumentToFactRoundTrip(t *testing.T) {
 	}
 }
 
-func testQueryPaginationAndOrder(t *testing.T, ctx context.Context, db *mongo.Database) {
-	coll := db.Collection(factsCollection)
-	if _, err := coll.Indexes().CreateMany(ctx, readIndexes()); err != nil {
+func TestQueryPaginationOrderingAndMultiDimensionalFilters(t *testing.T) {
+	ctx := t.Context()
+	ds := newMemStore("system.auditstore", "audit-query", Schema())
+	s := New(Settings{Days: 30}, nil, nil)
+	if err := s.Open(ctx, ds); err != nil {
 		t.Fatal(err)
 	}
-	cfg := Settings{Database: db.Name(), Journal: filepath.Join(mongotest.PrivateDir(t), "query.db"), Capacity: 10, Days: 30}
-	s := local(t, cfg, &primary{facts: coll, days: 30}, nil)
+	t.Cleanup(func() { _ = s.Close() })
 
 	base := time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC)
 	actorA := audit.UUID("actor-a").String()
@@ -190,15 +203,16 @@ func testQueryPaginationAndOrder(t *testing.T, ctx context.Context, db *mongo.Da
 	if err != nil || p3.Total != 4 || len(p3.Items) != 0 || p3.Items == nil {
 		t.Fatalf("page 3 = (%+v, %v)", p3, err)
 	}
-	// Multi-dimensional filter: action + actor + time window.
+	// Multi-dimensional filter: action + actor + object + outcome + time window.
 	from := base.Add(90 * time.Second)
 	to := base.Add(150 * time.Second)
 	filtered, err := s.Query(ctx, audit.QueryFilter{
-		Action: "users.ban",
-		Actor:  actorA,
-		Object: obj1,
-		From:   &from,
-		To:     &to,
+		Action:  "users.ban",
+		Actor:   actorA,
+		Object:  obj1,
+		Outcome: string(audit.Denied),
+		From:    &from,
+		To:      &to,
 	})
 	if err != nil || filtered.Total != 1 || len(filtered.Items) != 1 || filtered.Items[0].ID != fixtures[1].ID {
 		t.Fatalf("filtered query = (%+v, %v)", filtered, err)

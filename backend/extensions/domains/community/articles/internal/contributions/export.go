@@ -62,10 +62,15 @@ type exportArticle struct {
 	TOC                []exportTOCEntry        `json:"toc"`
 	Paragraphs         []exportParagraphAnchor `json:"paragraphs"`
 	EmbeddedRefs       []exportEmbedRef        `json:"embeddedRefs"`
-	ImageKeys          []string                `json:"imageKeys,omitempty"`
-	Tags               []string                `json:"tags"`
-	Visibility         string                  `json:"visibility"`
-	Status             string                  `json:"status"`
+	ImageKeys                   []string                `json:"imageKeys,omitempty"`
+	Tags                        []string                `json:"tags"`
+	TagIDs                      []int64                 `json:"tagIds,omitempty"`
+	Visibility                  string                  `json:"visibility"`
+	RequiredTierID              string                  `json:"requiredTierId,omitempty"`
+	IsTrialPreview              bool                    `json:"isTrialPreview,omitempty"`
+	ContainsCommercialPromotion bool                    `json:"containsCommercialPromotion,omitempty"`
+	DisclosureLabel             string                  `json:"disclosureLabel,omitempty"`
+	Status                      string                  `json:"status"`
 	RejectReason       string                  `json:"rejectReason,omitempty"`
 	AgeRating          string                  `json:"ageRating"`
 	YouthPoolApproved  bool                    `json:"youthPoolApproved"`
@@ -186,10 +191,15 @@ func marshalExportBundle(bundle api.ExportBundle) ([]byte, error) {
 			TOC:                toc,
 			Paragraphs:         paragraphs,
 			EmbeddedRefs:       refs,
-			ImageKeys:          slices.Clone(a.ImageKeys),
-			Tags:               tags,
-			Visibility:         a.Visibility,
-			Status:             a.Status,
+			ImageKeys:                   slices.Clone(a.ImageKeys),
+			Tags:                        tags,
+			TagIDs:                      slices.Clone(a.TagIDs),
+			Visibility:                  a.Visibility,
+			RequiredTierID:              a.RequiredTierID,
+			IsTrialPreview:              a.IsTrialPreview,
+			ContainsCommercialPromotion: a.ContainsCommercialPromotion,
+			DisclosureLabel:             a.DisclosureLabel,
+			Status:                      a.Status,
 			RejectReason:       a.RejectReason,
 			AgeRating:          a.AgeRating,
 			YouthPoolApproved:  a.YouthPoolApproved,

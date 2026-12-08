@@ -13,6 +13,7 @@
   "moments.not_found": "モーメントが見つかりません。",
   "moments.forbidden": "このモーメントにアクセスまたは変更する権限がありません。",
   "moments.visibility_restricted": "公開範囲の設定により、現在のアカウントではこのモーメントを閲覧できません。",
+  "moments.entitlement_required": "このモーメントを閲覧するには、有効なスポンサー支援、VIP会員、または有料購入の権利が必要です。",
   "moments.user_blocked": "ブロック設定のため、このユーザーのコンテンツを表示できません。",
   "moments.youth_restricted": "青少年モードまたは年齢制限設定により、このコンテンツは利用できません。",
   "moments.anchor_mention_forbidden": "プライバシー設定またはブロック関係により、一部のユーザーをタグ付けできません。",

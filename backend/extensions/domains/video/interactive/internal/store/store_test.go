@@ -1,24 +1,20 @@
 package store
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/interactive/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
 func TestInteractiveStoreGraphReachIdempotencyAndStats(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
-	src := mongoadapters.ForDatabase(db)
-	if err := EnsureIndexes(ctx, db, docconn.Adapters{}); err != nil {
-		t.Fatalf("EnsureIndexes: %v", err)
-	}
-	st := &InteractiveStore{DB: src.Connection()}
+	ctx := context.Background()
+	ds := datastoretest.NewStore(t, "domains.interactive", Schema())
+	st := &InteractiveStore{Store: ds}
 	vid := "01950000-0000-7000-8000-000000000900"
 	now := time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC).UnixMilli()
 

@@ -5,6 +5,8 @@ package api
 import (
 	"context"
 	"errors"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
 )
 
 const (
@@ -15,6 +17,9 @@ const (
 	VisibilityFollowersOnly = "followers_only"
 	VisibilityUnlisted      = "unlisted"
 	VisibilityPrivate       = "private"
+	VisibilitySponsorsOnly  = "sponsors_only"
+	VisibilityVIPOnly       = "vip_only"
+	VisibilityPaid          = "paid"
 
 	StatusDraft     = "draft"
 	StatusPending   = "pending"
@@ -97,34 +102,39 @@ type IPRegion struct {
 
 // Article is the canonical persisted representation of a long-form article.
 type Article struct {
-	ArticleID          string
-	AuthorAccountID    string
-	AuthorUID          int64
-	Title              string
-	Summary            string
-	Cover              string
-	Format             string
-	Markdown           string
-	ASTBlocks          []ASTBlock
-	SanitizedHTML      string
-	WordCount          int
-	ReadingTimeSeconds int
-	TOC                []TOCEntry
-	Paragraphs         []ParagraphAnchor
-	EmbeddedRefs       []EmbedRef
-	ImageKeys          []string
-	Tags               []string
-	Visibility         string
-	Status             string
-	RejectReason       string
-	AgeRating          string
-	YouthPoolApproved  bool
-	CommentPolicy      CommentPolicy
-	IPRegion           *IPRegion
-	CurrentRevision    int
-	ViewCount          int64
-	CreatedAt          int64
-	UpdatedAt          int64
+	ArticleID                   string
+	AuthorAccountID             string
+	AuthorUID                   int64
+	Title                       string
+	Summary                     string
+	Cover                       string
+	Format                      string
+	Markdown                    string
+	ASTBlocks                   []ASTBlock
+	SanitizedHTML               string
+	WordCount                   int
+	ReadingTimeSeconds          int
+	TOC                         []TOCEntry
+	Paragraphs                  []ParagraphAnchor
+	EmbeddedRefs                []EmbedRef
+	ImageKeys                   []string
+	Tags                        []string
+	TagIDs                      []int64
+	Visibility                  string
+	RequiredTierID              string
+	IsTrialPreview              bool
+	ContainsCommercialPromotion bool
+	DisclosureLabel             string
+	Status                      string
+	RejectReason                string
+	AgeRating                   string
+	YouthPoolApproved           bool
+	CommentPolicy               CommentPolicy
+	IPRegion                    *IPRegion
+	CurrentRevision             int
+	ViewCount                   int64
+	CreatedAt                   int64
+	UpdatedAt                   int64
 }
 
 // Revision is an immutable content snapshot stored in article-revisions.
@@ -190,58 +200,69 @@ type AnthologySubscription struct {
 }
 
 type CreateArticleInput struct {
-	AuthorAccountID    string
-	AuthorUID          int64
-	Title              string
-	Summary            string
-	Cover              string
-	Format             string
-	Markdown           string
-	ASTBlocks          []ASTBlock
-	SanitizedHTML      string
-	WordCount          int
-	ReadingTimeSeconds int
-	TOC                []TOCEntry
-	Paragraphs         []ParagraphAnchor
-	EmbeddedRefs       []EmbedRef
-	ImageKeys          []string
-	Tags               []string
-	Visibility         string
-	Status             string
-	AgeRating          string
-	CommentPolicy      CommentPolicy
-	IPRegion           *IPRegion
-	ChangeSummary      string
-	Now                int64
+	AuthorAccountID             string
+	AuthorUID                   int64
+	Title                       string
+	Summary                     string
+	Cover                       string
+	Format                      string
+	Markdown                    string
+	ASTBlocks                   []ASTBlock
+	SanitizedHTML               string
+	WordCount                   int
+	ReadingTimeSeconds          int
+	TOC                         []TOCEntry
+	Paragraphs                  []ParagraphAnchor
+	EmbeddedRefs                []EmbedRef
+	ImageKeys                   []string
+	Tags                        []string
+	TagIDs                      []int64
+	Visibility                  string
+	RequiredTierID              string
+	IsTrialPreview              bool
+	ContainsCommercialPromotion bool
+	DisclosureLabel             string
+	Status                      string
+	AgeRating                   string
+	CommentPolicy               CommentPolicy
+	IPRegion                    *IPRegion
+	ChangeSummary               string
+	Now                         int64
 }
 
 type UpdateArticleInput struct {
-	ArticleID          string
-	ActorAccountID     string
-	Title              *string
-	Summary            *string
-	Cover              *string
-	Format             *string
-	Markdown           *string
-	ASTBlocks          []ASTBlock
-	ASTBlocksSet       bool
-	SanitizedHTML      *string
-	WordCount          *int
-	ReadingTimeSeconds *int
-	TOC                []TOCEntry
-	Paragraphs         []ParagraphAnchor
-	EmbeddedRefs       []EmbedRef
-	ImageKeys          []string
-	ContentUpdated     bool
-	Tags               []string
-	TagsSet            bool
-	Visibility         *string
-	Status             *string
-	AgeRating          *string
-	CommentPolicy      *CommentPolicy
-	IPRegion           *IPRegion
-	ChangeSummary      string
-	Now                int64
+	ArticleID                   string
+	ActorAccountID              string
+	Title                       *string
+	Summary                     *string
+	Cover                       *string
+	Format                      *string
+	Markdown                    *string
+	ASTBlocks                   []ASTBlock
+	ASTBlocksSet                bool
+	SanitizedHTML               *string
+	WordCount                   *int
+	ReadingTimeSeconds          *int
+	TOC                         []TOCEntry
+	Paragraphs                  []ParagraphAnchor
+	EmbeddedRefs                []EmbedRef
+	ImageKeys                   []string
+	ContentUpdated              bool
+	Tags                        []string
+	TagsSet                     bool
+	TagIDs                      []int64
+	TagIDsSet                   bool
+	Visibility                  *string
+	RequiredTierID              *string
+	IsTrialPreview              *bool
+	ContainsCommercialPromotion *bool
+	DisclosureLabel             *string
+	Status                      *string
+	AgeRating                   *string
+	CommentPolicy               *CommentPolicy
+	IPRegion                    *IPRegion
+	ChangeSummary               string
+	Now                         int64
 }
 
 type ListArticlesQuery struct {
@@ -252,6 +273,8 @@ type ListArticlesQuery struct {
 	Status          string
 	Visibility      string
 	YouthOnly       bool
+	ExcludedAuthors []string
+	ExcludedTagIDs  []int64
 	Page            int
 	PageSize        int
 	SortBy          string
@@ -368,6 +391,8 @@ type Store interface {
 	ListSpaceArticles(ctx context.Context, q SpaceListQuery) ([]Article, bool, error)
 	CountSpaceArticles(ctx context.Context, q SpaceListQuery) (int64, error)
 	ListFeedArticles(ctx context.Context, q FeedListQuery) ([]Article, bool, error)
+	ListArticlesByTagIDs(ctx context.Context, q content.TagContentQuery) ([]Article, bool, error)
+	CountArticlesByTagIDs(ctx context.Context, tagIDs []int64) (int64, error)
 
 	ListPendingArticles(ctx context.Context, page, pageSize int) ([]Article, int64, error)
 	ApproveArticle(ctx context.Context, articleID string, youthPoolApproved *bool, editorID string, now int64) (Article, error)

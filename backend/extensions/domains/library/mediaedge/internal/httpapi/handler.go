@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
@@ -210,7 +209,7 @@ func (h *Handler) InitMultipart() http.HandlerFunc {
 
 func (h *Handler) PresignPart() http.HandlerFunc {
 	return h.auth.RequireActiveSession(func(w http.ResponseWriter, r *http.Request, p access.Principal) {
-		uploadID := chi.URLParam(r, "uploadId")
+		uploadID := r.PathValue("uploadId")
 		var req partReq
 		if !h.resp.Decode(w, r, &req) {
 			return
@@ -237,7 +236,7 @@ func (h *Handler) PresignPart() http.HandlerFunc {
 
 func (h *Handler) CompleteMultipart() http.HandlerFunc {
 	return h.auth.RequireActiveSession(func(w http.ResponseWriter, r *http.Request, p access.Principal) {
-		uploadID := chi.URLParam(r, "uploadId")
+		uploadID := r.PathValue("uploadId")
 		var req completeReq
 		if !h.resp.Decode(w, r, &req) {
 			return
@@ -266,7 +265,7 @@ func (h *Handler) CompleteMultipart() http.HandlerFunc {
 
 func (h *Handler) AbortMultipart() http.HandlerFunc {
 	return h.auth.RequireActiveSession(func(w http.ResponseWriter, r *http.Request, p access.Principal) {
-		uploadID := chi.URLParam(r, "uploadId")
+		uploadID := r.PathValue("uploadId")
 		if uploadID == "" {
 			transport.WriteError(h.resp, w, r, locales.Catalog(), http.StatusBadRequest, "mediaedge.invalid_request", nil)
 			return
@@ -281,7 +280,7 @@ func (h *Handler) AbortMultipart() http.HandlerFunc {
 
 func (h *Handler) DirectUpload() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		token := chi.URLParam(r, "token")
+		token := r.PathValue("token")
 		if token == "" || h.localTokens == nil {
 			transport.WriteError(h.resp, w, r, locales.Catalog(), http.StatusUnauthorized, "mediaedge.invalid_token", nil)
 			return
@@ -306,7 +305,7 @@ func (h *Handler) DirectUpload() http.HandlerFunc {
 
 func (h *Handler) DownloadObject() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		token := chi.URLParam(r, "token")
+		token := r.PathValue("token")
 		if token == "" || h.localTokens == nil || h.objects == nil {
 			transport.WriteError(h.resp, w, r, locales.Catalog(), http.StatusUnauthorized, "mediaedge.invalid_token", nil)
 			return
@@ -368,7 +367,7 @@ func (h *Handler) DownloadObject() http.HandlerFunc {
 
 func (h *Handler) GetAssetMetadata() http.HandlerFunc {
 	return h.auth.Optional(func(w http.ResponseWriter, r *http.Request, _ *access.Principal) {
-		key := chi.URLParam(r, "assetKey")
+		key := r.PathValue("assetKey")
 		if key == "" {
 			transport.WriteError(h.resp, w, r, locales.Catalog(), http.StatusBadRequest, "mediaedge.invalid_request", nil)
 			return

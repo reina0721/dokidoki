@@ -9,17 +9,17 @@ import (
 )
 
 type partitionDoc struct {
-	Slug        string            `bson:"slug"`
-	ParentSlug  string            `bson:"parentSlug,omitempty"`
-	Level       int               `bson:"level"`
-	Titles      map[string]string `bson:"titles"`
-	Description string            `bson:"description,omitempty"`
-	Icon        string            `bson:"icon,omitempty"`
-	SortOrder   int               `bson:"sortOrder"`
-	Visible     bool              `bson:"visible"`
-	AgeRating   string            `bson:"ageRating"`
-	CreatedAt   int64             `bson:"createdAt"`
-	UpdatedAt   int64             `bson:"updatedAt"`
+	Slug        string            `store:"slug"`
+	ParentSlug  string            `store:"parentSlug,omitempty"`
+	Level       int               `store:"level"`
+	Titles      map[string]string `store:"titles"`
+	Description string            `store:"description,omitempty"`
+	Icon        string            `store:"icon,omitempty"`
+	SortOrder   int               `store:"sortOrder"`
+	Visible     bool              `store:"visible"`
+	AgeRating   string            `store:"ageRating"`
+	CreatedAt   int64             `store:"createdAt"`
+	UpdatedAt   int64             `store:"updatedAt"`
 }
 
 func toAPIPartition(d partitionDoc) api.Partition {
@@ -77,33 +77,33 @@ func toPartitionInfo(p api.Partition) api.PartitionInfo {
 }
 
 type itemDoc struct {
-	ItemKey         string   `bson:"itemKey"`
-	Kind            string   `bson:"kind"`
-	TargetID        string   `bson:"targetId"`
-	ShortCode       string   `bson:"shortCode,omitempty"`
-	Title           string   `bson:"title"`
-	Summary         string   `bson:"summary,omitempty"`
-	CoverURL        string   `bson:"coverUrl,omitempty"`
-	AuthorAccountID string   `bson:"authorAccountId"`
-	AuthorUID       int64    `bson:"authorUid"`
-	AuthorFollowers int64    `bson:"authorFollowers"`
-	Partition       string   `bson:"partition,omitempty"`
-	SubPartition    string   `bson:"subPartition,omitempty"`
-	Tags            []string `bson:"tags,omitempty"`
-	Topics          []string `bson:"topics,omitempty"`
-	AgeRating       string   `bson:"ageRating"`
-	YouthApproved   bool     `bson:"youthApproved"`
-	Status          string   `bson:"status"`
-	Views           int64    `bson:"views"`
-	Likes           int64    `bson:"likes"`
-	Coins           int64    `bson:"coins"`
-	Favorites       int64    `bson:"favorites"`
-	Comments        int64    `bson:"comments"`
-	Reposts         int64    `bson:"reposts"`
-	DemotionFactor  float64  `bson:"demotionFactor,omitempty"`
-	HotScore        float64  `bson:"hotScore"`
-	PublishedAt     int64    `bson:"publishedAt"`
-	UpdatedAt       int64    `bson:"updatedAt"`
+	ItemKey         string   `store:"itemKey"`
+	Kind            string   `store:"kind"`
+	TargetID        string   `store:"targetId"`
+	ShortCode       string   `store:"shortCode,omitempty"`
+	Title           string   `store:"title"`
+	Summary         string   `store:"summary,omitempty"`
+	CoverURL        string   `store:"coverUrl,omitempty"`
+	AuthorAccountID string   `store:"authorAccountId"`
+	AuthorUID       int64    `store:"authorUid"`
+	AuthorFollowers int64    `store:"authorFollowers"`
+	Partition       string   `store:"partition,omitempty"`
+	SubPartition    string   `store:"subPartition,omitempty"`
+	Tags            []string `store:"tags,omitempty"`
+	Topics          []string `store:"topics,omitempty"`
+	AgeRating       string   `store:"ageRating"`
+	YouthApproved   bool     `store:"youthApproved"`
+	Status          string   `store:"status"`
+	Views           int64    `store:"views"`
+	Likes           int64    `store:"likes"`
+	Coins           int64    `store:"coins"`
+	Favorites       int64    `store:"favorites"`
+	Comments        int64    `store:"comments"`
+	Reposts         int64    `store:"reposts"`
+	DemotionFactor  float64  `store:"demotionFactor,omitempty"`
+	HotScore        float64  `store:"hotScore"`
+	PublishedAt     int64    `store:"publishedAt"`
+	UpdatedAt       int64    `store:"updatedAt"`
 }
 
 func toAPIItem(d itemDoc) api.DiscoveryItem {
@@ -171,16 +171,16 @@ func fromAPIItem(it api.DiscoveryItem) itemDoc {
 }
 
 type interactionDoc struct {
-	AccountID    string   `bson:"accountId"`
-	ItemKey      string   `bson:"itemKey"`
-	Kind         string   `bson:"kind"`
-	TargetID     string   `bson:"targetId"`
-	Signal       string   `bson:"signal"`
-	Weight       float64  `bson:"weight"`
-	Partition    string   `bson:"partition,omitempty"`
-	SubPartition string   `bson:"subPartition,omitempty"`
-	Tags         []string `bson:"tags,omitempty"`
-	CreatedAt    int64    `bson:"createdAt"`
+	AccountID    string   `store:"accountId"`
+	ItemKey      string   `store:"itemKey"`
+	Kind         string   `store:"kind"`
+	TargetID     string   `store:"targetId"`
+	Signal       string   `store:"signal"`
+	Weight       float64  `store:"weight"`
+	Partition    string   `store:"partition,omitempty"`
+	SubPartition string   `store:"subPartition,omitempty"`
+	Tags         []string `store:"tags,omitempty"`
+	CreatedAt    int64    `store:"createdAt"`
 }
 
 func toAPIInteraction(d interactionDoc) api.Interaction {
@@ -199,11 +199,11 @@ func toAPIInteraction(d interactionDoc) api.Interaction {
 }
 
 type exposureDoc struct {
-	AccountID     string    `bson:"accountId"`
-	ItemKey       string    `bson:"itemKey"`
-	ServedAt      int64     `bson:"servedAt"`
-	ExpiresAt     int64     `bson:"expiresAt"`
-	ExpiresAtDate time.Time `bson:"expiresAtDate"`
+	AccountID     string    `store:"accountId"`
+	ItemKey       string    `store:"itemKey"`
+	ServedAt      int64     `store:"servedAt"`
+	ExpiresAt     int64     `store:"expiresAt"`
+	ExpiresAtDate time.Time `store:"expiresAtDate"`
 }
 
 func toAPIExposure(d exposureDoc) api.Exposure {
@@ -216,16 +216,16 @@ func toAPIExposure(d exposureDoc) api.Exposure {
 }
 
 type negativeSignalDoc struct {
-	FeedbackID      string `bson:"feedbackId"`
-	AccountID       string `bson:"accountId"`
-	Action          string `bson:"action"`
-	TargetKind      string `bson:"targetKind,omitempty"`
-	TargetID        string `bson:"targetId,omitempty"`
-	AuthorAccountID string `bson:"authorAccountId,omitempty"`
-	AuthorUID       int64  `bson:"authorUid,omitempty"`
-	Tag             string `bson:"tag,omitempty"`
-	Topic           string `bson:"topic,omitempty"`
-	CreatedAt       int64  `bson:"createdAt"`
+	FeedbackID      string `store:"feedbackId"`
+	AccountID       string `store:"accountId"`
+	Action          string `store:"action"`
+	TargetKind      string `store:"targetKind,omitempty"`
+	TargetID        string `store:"targetId,omitempty"`
+	AuthorAccountID string `store:"authorAccountId,omitempty"`
+	AuthorUID       int64  `store:"authorUid,omitempty"`
+	Tag             string `store:"tag,omitempty"`
+	Topic           string `store:"topic,omitempty"`
+	CreatedAt       int64  `store:"createdAt"`
 }
 
 func toAPINegativeSignal(d negativeSignalDoc) api.NegativeSignal {
@@ -244,15 +244,15 @@ func toAPINegativeSignal(d negativeSignalDoc) api.NegativeSignal {
 }
 
 type rankingDoc struct {
-	Board     string  `bson:"board"`
-	Partition string  `bson:"partition"`
-	Rank      int     `bson:"rank"`
-	ItemKey   string  `bson:"itemKey"`
-	Kind      string  `bson:"kind"`
-	TargetID  string  `bson:"targetId"`
-	Score     float64 `bson:"score"`
-	Item      itemDoc `bson:"item"`
-	UpdatedAt int64   `bson:"updatedAt"`
+	Board     string  `store:"board"`
+	Partition string  `store:"partition"`
+	Rank      int     `store:"rank"`
+	ItemKey   string  `store:"itemKey"`
+	Kind      string  `store:"kind"`
+	TargetID  string  `store:"targetId"`
+	Score     float64 `store:"score"`
+	Item      itemDoc `store:"item"`
+	UpdatedAt int64   `store:"updatedAt"`
 }
 
 func toAPIRanking(d rankingDoc) api.RankingEntry {
@@ -270,25 +270,25 @@ func toAPIRanking(d rankingDoc) api.RankingEntry {
 }
 
 type hourlySnapshotDoc struct {
-	ItemKey        string  `bson:"itemKey"`
-	Kind           string  `bson:"kind"`
-	TargetID       string  `bson:"targetId"`
-	Partition      string  `bson:"partition,omitempty"`
-	HourBucket     int64   `bson:"hourBucket"`
-	Views          int64   `bson:"views"`
-	Likes          int64   `bson:"likes"`
-	Coins          int64   `bson:"coins"`
-	Favorites      int64   `bson:"favorites"`
-	Comments       int64   `bson:"comments"`
-	Reposts        int64   `bson:"reposts"`
-	DeltaViews     int64   `bson:"deltaViews"`
-	DeltaLikes     int64   `bson:"deltaLikes"`
-	DeltaCoins     int64   `bson:"deltaCoins"`
-	DeltaFavorites int64   `bson:"deltaFavorites"`
-	DeltaComments  int64   `bson:"deltaComments"`
-	DeltaReposts   int64   `bson:"deltaReposts"`
-	VelocityScore  float64 `bson:"velocityScore"`
-	UpdatedAt      int64   `bson:"updatedAt"`
+	ItemKey        string  `store:"itemKey"`
+	Kind           string  `store:"kind"`
+	TargetID       string  `store:"targetId"`
+	Partition      string  `store:"partition,omitempty"`
+	HourBucket     int64   `store:"hourBucket"`
+	Views          int64   `store:"views"`
+	Likes          int64   `store:"likes"`
+	Coins          int64   `store:"coins"`
+	Favorites      int64   `store:"favorites"`
+	Comments       int64   `store:"comments"`
+	Reposts        int64   `store:"reposts"`
+	DeltaViews     int64   `store:"deltaViews"`
+	DeltaLikes     int64   `store:"deltaLikes"`
+	DeltaCoins     int64   `store:"deltaCoins"`
+	DeltaFavorites int64   `store:"deltaFavorites"`
+	DeltaComments  int64   `store:"deltaComments"`
+	DeltaReposts   int64   `store:"deltaReposts"`
+	VelocityScore  float64 `store:"velocityScore"`
+	UpdatedAt      int64   `store:"updatedAt"`
 }
 
 func toAPIHourlySnapshot(d hourlySnapshotDoc) api.HourlySnapshot {
@@ -316,24 +316,24 @@ func toAPIHourlySnapshot(d hourlySnapshotDoc) api.HourlySnapshot {
 }
 
 type weeklyPickItemDoc struct {
-	Kind           string `bson:"kind"`
-	TargetID       string `bson:"targetId"`
-	EditorialBlurb string `bson:"editorialBlurb"`
-	Badge          string `bson:"badge,omitempty"`
-	SortOrder      int    `bson:"sortOrder"`
+	Kind           string `store:"kind"`
+	TargetID       string `store:"targetId"`
+	EditorialBlurb string `store:"editorialBlurb"`
+	Badge          string `store:"badge,omitempty"`
+	SortOrder      int    `store:"sortOrder"`
 }
 
 type weeklyPickDoc struct {
-	IssueNumber int                 `bson:"issueNumber"`
-	Title       string              `bson:"title"`
-	Subtitle    string              `bson:"subtitle,omitempty"`
-	CoverURL    string              `bson:"coverUrl,omitempty"`
-	Status      string              `bson:"status"`
-	PublishedAt int64               `bson:"publishedAt,omitempty"`
-	EditorID    string              `bson:"editorId,omitempty"`
-	Items       []weeklyPickItemDoc `bson:"items"`
-	CreatedAt   int64               `bson:"createdAt"`
-	UpdatedAt   int64               `bson:"updatedAt"`
+	IssueNumber int                 `store:"issueNumber"`
+	Title       string              `store:"title"`
+	Subtitle    string              `store:"subtitle,omitempty"`
+	CoverURL    string              `store:"coverUrl,omitempty"`
+	Status      string              `store:"status"`
+	PublishedAt int64               `store:"publishedAt,omitempty"`
+	EditorID    string              `store:"editorId,omitempty"`
+	Items       []weeklyPickItemDoc `store:"items"`
+	CreatedAt   int64               `store:"createdAt"`
+	UpdatedAt   int64               `store:"updatedAt"`
 }
 
 func toAPIWeeklyPick(d weeklyPickDoc) api.WeeklyPickIssue {
@@ -380,28 +380,28 @@ func fromAPIWeeklyPickItems(items []api.WeeklyPickItem) []weeklyPickItemDoc {
 }
 
 type geoItemDoc struct {
-	GeoItemID       string   `bson:"geoItemId"`
-	Kind            string   `bson:"kind"`
-	TargetID        string   `bson:"targetId"`
-	Title           string   `bson:"title"`
-	Summary         string   `bson:"summary,omitempty"`
-	CoverURL        string   `bson:"coverUrl,omitempty"`
-	AuthorAccountID string   `bson:"authorAccountId"`
-	AuthorUID       int64    `bson:"authorUid"`
-	CityCode        string   `bson:"cityCode,omitempty"`
-	PlaceName       string   `bson:"placeName,omitempty"`
-	Lat             float64  `bson:"lat"`
-	Lng             float64  `bson:"lng"`
-	GeoHash4        string   `bson:"geohash4"`
-	GeoHash5        string   `bson:"geohash5"`
-	GeoHash6        string   `bson:"geohash6"`
-	GeoHash9        string   `bson:"geohash9"`
-	Tags            []string `bson:"tags,omitempty"`
-	Topics          []string `bson:"topics,omitempty"`
-	AgeRating       string   `bson:"ageRating"`
-	YouthApproved   bool     `bson:"youthApproved"`
-	CreatedAt       int64    `bson:"createdAt"`
-	UpdatedAt       int64    `bson:"updatedAt"`
+	GeoItemID       string   `store:"geoItemId"`
+	Kind            string   `store:"kind"`
+	TargetID        string   `store:"targetId"`
+	Title           string   `store:"title"`
+	Summary         string   `store:"summary,omitempty"`
+	CoverURL        string   `store:"coverUrl,omitempty"`
+	AuthorAccountID string   `store:"authorAccountId"`
+	AuthorUID       int64    `store:"authorUid"`
+	CityCode        string   `store:"cityCode,omitempty"`
+	PlaceName       string   `store:"placeName,omitempty"`
+	Lat             float64  `store:"lat"`
+	Lng             float64  `store:"lng"`
+	GeoHash4        string   `store:"geohash4"`
+	GeoHash5        string   `store:"geohash5"`
+	GeoHash6        string   `store:"geohash6"`
+	GeoHash9        string   `store:"geohash9"`
+	Tags            []string `store:"tags,omitempty"`
+	Topics          []string `store:"topics,omitempty"`
+	AgeRating       string   `store:"ageRating"`
+	YouthApproved   bool     `store:"youthApproved"`
+	CreatedAt       int64    `store:"createdAt"`
+	UpdatedAt       int64    `store:"updatedAt"`
 }
 
 func toAPIGeoItem(d geoItemDoc) api.GeoItem {

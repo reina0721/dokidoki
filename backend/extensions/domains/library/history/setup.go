@@ -1,10 +1,17 @@
 package history
 
 import (
+	"errors"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
-type SetupInputs struct{ Setups docconn.Preparations }
+type SetupInputs struct{ Schemas datastore.SchemaSink }
 
-func RegisterSetups(in SetupInputs) error { return in.Setups.AddSetup(store.Preparation()) }
+func RegisterSetups(in SetupInputs) error {
+	if in.Schemas == nil {
+		return errors.New("domains.history.setup requires datastore schema sink")
+	}
+	return in.Schemas.AddSchema(store.Schema())
+}

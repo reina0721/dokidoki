@@ -14,7 +14,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [video, moment, article, comment, illustration, post, answer, podcast, entry]
+            enum: [video, moment, article, comment, illustration, post, answer, podcast, entry, manga, photo, question, poll, debate]
         - name: targetRef
           in: path
           required: true
@@ -55,7 +55,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [video, moment, article, comment, illustration, post, answer, podcast, entry]
+            enum: [video, moment, article, comment, illustration, post, answer, podcast, entry, manga, photo, question, poll, debate]
         - name: targetRef
           in: path
           required: true
@@ -105,7 +105,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [video, moment, article, comment, illustration, post, answer, podcast, entry]
+            enum: [video, moment, article, comment, illustration, post, answer, podcast, entry, manga, photo, question, poll, debate]
         - name: targetRef
           in: path
           required: true
@@ -157,7 +157,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [video, moment, article, comment, illustration, post, answer, podcast, entry]
+            enum: [video, moment, article, comment, illustration, post, answer, podcast, entry, manga, photo, question, poll, debate]
         - name: targetRef
           in: path
           required: true
@@ -213,7 +213,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [video, moment, article, comment, illustration, post, answer, podcast, entry]
+            enum: [video, moment, article, comment, illustration, post, answer, podcast, entry, manga, photo, question, poll, debate]
         - name: targetRef
           in: path
           required: true
@@ -269,7 +269,7 @@ paths:
           required: false
           schema:
             type: string
-            enum: [video, moment, article, comment, illustration, post, answer, podcast, entry]
+            enum: [video, moment, article, comment, illustration, post, answer, podcast, entry, manga, photo, question, poll, debate]
         - name: page
           in: query
           required: false
@@ -376,7 +376,7 @@ paths:
           required: false
           schema:
             type: string
-            enum: [video, moment, article, comment, illustration, post, answer, podcast, entry]
+            enum: [video, moment, article, comment, illustration, post, answer, podcast, entry, manga, photo, question, poll, debate]
         - name: page
           in: query
           required: false
@@ -439,7 +439,7 @@ paths:
           required: false
           schema:
             type: string
-            enum: [video, moment, article, comment, illustration, post, answer, podcast, entry]
+            enum: [video, moment, article, comment, illustration, post, answer, podcast, entry, manga, photo, question, poll, debate]
         - name: page
           in: query
           required: false
@@ -504,7 +504,7 @@ paths:
           required: false
           schema:
             type: string
-            enum: [video, moment, article, comment, illustration, post, answer, podcast, entry]
+            enum: [video, moment, article, comment, illustration, post, answer, podcast, entry, manga, photo, question, poll, debate]
         - name: page
           in: query
           required: false
@@ -603,7 +603,7 @@ components:
       properties:
         targetType:
           type: string
-          enum: [video, moment, article, comment, illustration, post, answer, podcast, entry]
+          enum: [video, moment, article, comment, illustration, post, answer, podcast, entry, manga, photo, question, poll, debate]
         targetId:
           type: string
         likeCount:

@@ -5,19 +5,16 @@ import (
 	"sync"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/vanity/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/vanity/internal/jumppolicy"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 // PolicyService owns the acyclic domains.vanity.allocator-policy runtime state.
-// It depends solely on database.connection (and optional clock) and performs zero I/O at bind time.
+// It depends solely on datastore.store (and optional clock) and performs zero I/O at bind time.
 type PolicyService struct {
-	db          docconn.Connection
+	store       datastore.Store
 	clock       clock.Source
 	uidEngine   *jumppolicy.Engine
 	videoEngine *jumppolicy.Engine
@@ -28,9 +25,9 @@ type PolicyService struct {
 }
 
 // NewPolicyService constructs a zero-I/O PolicyService with empty default snapshots.
-func NewPolicyService(db docconn.Connection, clk clock.Source) *PolicyService {
+func NewPolicyService(ds datastore.Store, clk clock.Source) *PolicyService {
 	return &PolicyService{
-		db:          db,
+		store:       ds,
 		clock:       clk,
 		uidEngine:   jumppolicy.NewEngine(nil, nil),
 		videoEngine: jumppolicy.NewEngine(nil, nil),
@@ -59,19 +56,15 @@ func (p *PolicyService) Unit(id string) host.Unit {
 
 // Reload fetches active skip rules and vault numbers from persistence and swaps snapshots atomically.
 func (p *PolicyService) Reload(ctx context.Context) error {
-	if p == nil || p.db == nil {
-		return nil
-	}
-	db := docconn.Database(p.db)
-	if db == nil {
+	if p == nil || p.store == nil {
 		return nil
 	}
 
-	uidRules, vidRules, err := loadActiveSkipRules(ctx, db)
+	uidRules, vidRules, err := loadActiveSkipRules(ctx, p.store)
 	if err != nil {
 		return err
 	}
-	uidVault, vidVault, err := loadVaultNumbers(ctx, db)
+	uidVault, vidVault, err := loadVaultNumbers(ctx, p.store)
 	if err != nil {
 		return err
 	}
@@ -99,8 +92,8 @@ func (p *PolicyService) UpdateRules(ctx context.Context, kind string, rules []ap
 	}
 
 	var vaultNums []int64
-	if p.db != nil && docconn.Database(p.db) != nil {
-		uidVault, vidVault, err := loadVaultNumbers(ctx, docconn.Database(p.db))
+	if p.store != nil {
+		uidVault, vidVault, err := loadVaultNumbers(ctx, p.store)
 		if err != nil {
 			return err
 		}
@@ -131,17 +124,12 @@ func (p *PolicyService) UpdateRules(ctx context.Context, kind string, rules []ap
 	return nil
 }
 
-func loadActiveSkipRules(ctx context.Context, db *mongo.Database) (uidRules []api.SkipRule, vidRules []api.SkipRule, err error) {
-	cur, err := db.Collection(colSkipRules).Find(ctx, bson.M{"enabled": true})
-	if err != nil {
+func loadActiveSkipRules(ctx context.Context, ds datastore.Store) (uidRules []api.SkipRule, vidRules []api.SkipRule, err error) {
+	var rows []skipRuleDoc
+	if err := ds.Collection(colSkipRules).Find(ctx, datastore.Eq("enabled", true), datastore.FindOptions{}, &rows); err != nil {
 		return nil, nil, err
 	}
-	defer cur.Close(ctx)
-	for cur.Next(ctx) {
-		var row skipRuleDoc
-		if err := cur.Decode(&row); err != nil {
-			return nil, nil, err
-		}
+	for _, row := range rows {
 		rule := row.toAPI()
 		switch rule.Kind {
 		case api.KindVideoID:
@@ -150,23 +138,20 @@ func loadActiveSkipRules(ctx context.Context, db *mongo.Database) (uidRules []ap
 			uidRules = append(uidRules, rule)
 		}
 	}
-	return uidRules, vidRules, cur.Err()
+	return uidRules, vidRules, nil
 }
 
-func loadVaultNumbers(ctx context.Context, db *mongo.Database) (uidNums []int64, vidNums []int64, err error) {
-	cur, err := db.Collection(colVault).Find(ctx, bson.M{}, options.Find().SetProjection(bson.M{"_id": 0, "kind": 1, "number": 1}))
-	if err != nil {
+func loadVaultNumbers(ctx context.Context, ds datastore.Store) (uidNums []int64, vidNums []int64, err error) {
+	var rows []struct {
+		Kind   string `store:"kind"`
+		Number int64  `store:"number"`
+	}
+	if err := ds.Collection(colVault).Find(ctx, datastore.All(), datastore.FindOptions{
+		Projection: []string{"kind", "number"},
+	}, &rows); err != nil {
 		return nil, nil, err
 	}
-	defer cur.Close(ctx)
-	for cur.Next(ctx) {
-		var row struct {
-			Kind   string `bson:"kind"`
-			Number int64  `bson:"number"`
-		}
-		if err := cur.Decode(&row); err != nil {
-			return nil, nil, err
-		}
+	for _, row := range rows {
 		if row.Number < 1 {
 			continue
 		}
@@ -176,5 +161,5 @@ func loadVaultNumbers(ctx context.Context, db *mongo.Database) (uidNums []int64,
 			uidNums = append(uidNums, row.Number)
 		}
 	}
-	return uidNums, vidNums, cur.Err()
+	return uidNums, vidNums, nil
 }

@@ -1,14 +1,9 @@
-// Package store implements MongoDB persistence, index preparation, and asset-use
-// scanning for the private collections owned by domains.topics.
+// Package store implements engine-agnostic datastore persistence, schema declaration,
+// and asset-use scanning for the private collections owned by domains.topics.
 package store
 
 import (
-	"context"
-
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
 const (
@@ -17,115 +12,119 @@ const (
 	workLinksCollection      = "topic-work-links"
 )
 
-// Preparation declares MongoDB collections and indexes exclusively owned by domains.topics.
-func Preparation() docconn.Preparation {
-	return docconn.Preparation{
+// Schema declares collections and indexes exclusively owned by domains.topics.
+func Schema() datastore.SchemaSpec {
+	return datastore.SchemaSpec{
 		ID:       "topics",
 		Order:    25,
 		Suborder: 6,
-		Ensure: func(ctx context.Context, connection docconn.Connection) error {
-			return EnsureIndexes(ctx, docconn.Database(connection))
+		Collections: []datastore.CollectionSpec{
+			{
+				Name:       topicsCollection,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "topicId_1",
+						Keys:   []datastore.IndexKey{datastore.AscKey("topicId")},
+						Unique: true,
+					},
+					{
+						Name:   "normalizedName_1",
+						Keys:   []datastore.IndexKey{datastore.AscKey("normalizedName")},
+						Unique: true,
+					},
+					{
+						Name: "community_topics_hot_score",
+						Keys: []datastore.IndexKey{datastore.DescKey("hotScore")},
+					},
+					{
+						Name: "community_topics_status_work_count",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("status"),
+							datastore.DescKey("workCount"),
+						},
+					},
+					{
+						Name: "community_topics_status_category_hot",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("status"),
+							datastore.AscKey("category"),
+							datastore.DescKey("hotScore"),
+						},
+					},
+					{
+						Name: "community_topics_status_created",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("status"),
+							datastore.DescKey("createdAt"),
+						},
+					},
+				},
+			},
+			{
+				Name:       timelineEventsCollection,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "eventId_1",
+						Keys:   []datastore.IndexKey{datastore.AscKey("eventId")},
+						Unique: true,
+					},
+					{
+						Name: "topic_timeline_events_topic_occurred_order",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("topicId"),
+							datastore.DescKey("occurredAt"),
+							datastore.AscKey("sortOrder"),
+						},
+					},
+				},
+			},
+			{
+				Name:       workLinksCollection,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name: "topic_work_links_unique_work",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("topicId"),
+							datastore.AscKey("workKind"),
+							datastore.AscKey("workId"),
+						},
+						Unique: true,
+					},
+					{
+						Name: "topic_work_links_topic_hot",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("topicId"),
+							datastore.DescKey("hotScore"),
+						},
+					},
+					{
+						Name: "topic_work_links_topic_created",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("topicId"),
+							datastore.DescKey("createdAt"),
+						},
+					},
+					{
+						Name: "topic_work_links_topic_kind_hot",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("topicId"),
+							datastore.AscKey("workKind"),
+							datastore.DescKey("hotScore"),
+						},
+					},
+					{
+						Name: "topic_work_links_topic_kind_created",
+						Keys: []datastore.IndexKey{
+							datastore.AscKey("topicId"),
+							datastore.AscKey("workKind"),
+							datastore.DescKey("createdAt"),
+						},
+					},
+				},
+			},
 		},
 	}
-}
-
-// EnsureIndexes installs all unique and query-serving compound indexes across the three topics collections.
-func EnsureIndexes(ctx context.Context, db *mongo.Database) error {
-	adapters := docconn.Adapters{}
-
-	topicsCol := db.Collection(topicsCollection)
-	if err := adapters.EnsureUniqueFields(ctx, topicsCol, "topicId", "normalizedName"); err != nil {
-		return err
-	}
-	if _, err := topicsCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
-		{
-			Keys:    bson.D{{Key: "hotScore", Value: -1}},
-			Options: options.Index().SetName("community_topics_hot_score"),
-		},
-		{
-			Keys: bson.D{
-				{Key: "status", Value: 1},
-				{Key: "workCount", Value: -1},
-			},
-			Options: options.Index().SetName("community_topics_status_work_count"),
-		},
-		{
-			Keys: bson.D{
-				{Key: "status", Value: 1},
-				{Key: "category", Value: 1},
-				{Key: "hotScore", Value: -1},
-			},
-			Options: options.Index().SetName("community_topics_status_category_hot"),
-		},
-		{
-			Keys: bson.D{
-				{Key: "status", Value: 1},
-				{Key: "createdAt", Value: -1},
-			},
-			Options: options.Index().SetName("community_topics_status_created"),
-		},
-	}); err != nil {
-		return err
-	}
-
-	timelineCol := db.Collection(timelineEventsCollection)
-	if err := adapters.EnsureUniqueFields(ctx, timelineCol, "eventId"); err != nil {
-		return err
-	}
-	if _, err := timelineCol.Indexes().CreateOne(ctx, mongo.IndexModel{
-		Keys: bson.D{
-			{Key: "topicId", Value: 1},
-			{Key: "occurredAt", Value: -1},
-			{Key: "sortOrder", Value: 1},
-		},
-		Options: options.Index().SetName("topic_timeline_events_topic_occurred_order"),
-	}); err != nil {
-		return err
-	}
-
-	linksCol := db.Collection(workLinksCollection)
-	if _, err := linksCol.Indexes().CreateMany(ctx, []mongo.IndexModel{
-		{
-			Keys: bson.D{
-				{Key: "topicId", Value: 1},
-				{Key: "workKind", Value: 1},
-				{Key: "workId", Value: 1},
-			},
-			Options: options.Index().SetName("topic_work_links_unique_work").SetUnique(true),
-		},
-		{
-			Keys: bson.D{
-				{Key: "topicId", Value: 1},
-				{Key: "hotScore", Value: -1},
-			},
-			Options: options.Index().SetName("topic_work_links_topic_hot"),
-		},
-		{
-			Keys: bson.D{
-				{Key: "topicId", Value: 1},
-				{Key: "createdAt", Value: -1},
-			},
-			Options: options.Index().SetName("topic_work_links_topic_created"),
-		},
-		{
-			Keys: bson.D{
-				{Key: "topicId", Value: 1},
-				{Key: "workKind", Value: 1},
-				{Key: "hotScore", Value: -1},
-			},
-			Options: options.Index().SetName("topic_work_links_topic_kind_hot"),
-		},
-		{
-			Keys: bson.D{
-				{Key: "topicId", Value: 1},
-				{Key: "workKind", Value: 1},
-				{Key: "createdAt", Value: -1},
-			},
-			Options: options.Index().SetName("topic_work_links_topic_kind_created"),
-		},
-	}); err != nil {
-		return err
-	}
-
-	return nil
 }

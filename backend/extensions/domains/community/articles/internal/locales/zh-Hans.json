@@ -4,6 +4,7 @@
   "articles.anthology_not_found": "未找到对应文集。",
   "articles.asset_ownership_mismatch": "引用的媒体资源不属于当前账号。",
   "articles.duplicate_anthology_article": "文集文章列表中存在重复的文章条目。",
+  "articles.entitlement_required": "访问该文章需要有效的赞助、会员或已购权益。",
   "articles.errata_already_reviewed": "该勘误建议已被审核处理。",
   "articles.errata_excerpt_mismatch": "当前文章版本中未找到待替换的原文片段。",
   "articles.errata_not_found": "未找到对应的勘误建议。",

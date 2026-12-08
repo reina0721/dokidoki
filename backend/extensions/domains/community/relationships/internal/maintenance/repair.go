@@ -5,18 +5,16 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"slices"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 const repairDefinition = "relationships.counters.v1:reconcile-followings-into-relationship-counters"
 
-func Repair(conn docconn.Connection) (port.Repair, error) {
+func Repair(ds datastore.Store) (port.Repair, error) {
 	sum := sha256.Sum256([]byte(repairDefinition))
 	def := hex.EncodeToString(sum[:])
 	return port.NewRepair(
@@ -25,38 +23,37 @@ func Repair(conn docconn.Connection) (port.Repair, error) {
 		def,
 		func(cp port.Checkpoint) bool { return cp.Phase == 0 || cp.Phase == 1 },
 		func(ctx context.Context, cp port.Checkpoint, batch port.Batch) (port.Checkpoint, bool, error) {
-			db := docconn.Database(conn)
-			if db == nil {
-				return cp, false, errors.New("relationships database unavailable")
+			if ds == nil {
+				return cp, false, errors.New("relationships datastore unavailable")
 			}
-			edges := db.Collection("followings")
-			counters := db.Collection("relationship-counters")
+			edges := ds.Collection("followings")
+			counters := ds.Collection("relationship-counters")
 			lastID := string(cp.Token)
 			now := time.Now().UnixMilli()
 
 			reconcile := func(accountID string) error {
-				following, err := edges.CountDocuments(ctx, bson.M{
-					"followerUuid":  accountID,
-					"relationType":  bson.M{"$ne": "whisper"},
-					"followingType": bson.M{"$ne": "whisper"},
-				})
+				following, err := edges.Count(ctx, datastore.And(
+					datastore.Eq("followerUuid", accountID),
+					datastore.Ne("relationType", "whisper"),
+					datastore.Ne("followingType", "whisper"),
+				))
 				if err != nil {
 					return err
 				}
-				followers, err := edges.CountDocuments(ctx, bson.M{
-					"followingUuid": accountID,
-					"relationType":  bson.M{"$ne": "whisper"},
-					"followingType": bson.M{"$ne": "whisper"},
-				})
+				followers, err := edges.Count(ctx, datastore.And(
+					datastore.Eq("followingUuid", accountID),
+					datastore.Ne("relationType", "whisper"),
+					datastore.Ne("followingType", "whisper"),
+				))
 				if err != nil {
 					return err
 				}
 				var cur struct {
-					FollowingCount int64 `bson:"followingCount"`
-					FollowersCount int64 `bson:"followersCount"`
+					FollowingCount int64 `store:"followingCount"`
+					FollowersCount int64 `store:"followersCount"`
 				}
-				err = counters.FindOne(ctx, bson.M{"_id": accountID}).Decode(&cur)
-				missing := errors.Is(err, mongo.ErrNoDocuments)
+				err = counters.FindOne(ctx, datastore.Eq("_id", accountID), datastore.FindOneOptions{}, &cur)
+				missing := errors.Is(err, datastore.ErrNotFound)
 				if err != nil && !missing {
 					return err
 				}
@@ -68,13 +65,12 @@ func Repair(conn docconn.Connection) (port.Repair, error) {
 				if batch.Apply {
 					_, err = counters.UpdateOne(
 						ctx,
-						bson.M{"_id": accountID},
-						bson.M{"$set": bson.M{
-							"followingCount": following,
-							"followersCount": followers,
-							"updatedAt":      now,
-						}},
-						options.UpdateOne().SetUpsert(true),
+						datastore.Eq("_id", accountID),
+						datastore.NewMutation().
+							Set("followingCount", following).
+							Set("followersCount", followers).
+							Set("updatedAt", now),
+						true,
 					)
 					if err != nil {
 						return err
@@ -85,33 +81,51 @@ func Repair(conn docconn.Connection) (port.Repair, error) {
 			}
 
 			if cp.Phase == 0 {
-				pipeline := bson.A{
-					bson.M{"$project": bson.M{"ids": bson.A{"$followerUuid", "$followingUuid"}}},
-					bson.M{"$unwind": "$ids"},
-					bson.M{"$match": bson.M{"ids": bson.M{"$type": "string", "$gt": lastID}}},
-					bson.M{"$group": bson.M{"_id": "$ids"}},
-					bson.M{"$sort": bson.M{"_id": 1}},
-					bson.M{"$limit": int64(batch.Limit)},
+				var followerRows []struct {
+					ID string `store:"followerUuid"`
 				}
-				cur, err := edges.Aggregate(ctx, pipeline)
-				if err != nil {
+				if err := edges.AggregateGroup(ctx, datastore.GroupQuery{
+					Match:   datastore.Gt("followerUuid", lastID),
+					GroupBy: []string{"followerUuid"},
+					Sort:    []datastore.SortField{datastore.Asc("followerUuid")},
+					Limit:   int64(batch.Limit),
+				}, &followerRows); err != nil {
 					return cp, false, err
 				}
-				defer cur.Close(ctx)
-				var ids []string
-				for cur.Next(ctx) {
-					var row struct {
-						ID string `bson:"_id"`
+				var followingRows []struct {
+					ID string `store:"followingUuid"`
+				}
+				if err := edges.AggregateGroup(ctx, datastore.GroupQuery{
+					Match:   datastore.Gt("followingUuid", lastID),
+					GroupBy: []string{"followingUuid"},
+					Sort:    []datastore.SortField{datastore.Asc("followingUuid")},
+					Limit:   int64(batch.Limit),
+				}, &followingRows); err != nil {
+					return cp, false, err
+				}
+				mergedSet := make(map[string]struct{}, len(followerRows)+len(followingRows))
+				ids := make([]string, 0, len(followerRows)+len(followingRows))
+				for _, r := range followerRows {
+					if r.ID == "" {
+						continue
 					}
-					if err := cur.Decode(&row); err != nil {
-						return cp, false, err
-					}
-					if row.ID != "" {
-						ids = append(ids, row.ID)
+					if _, dup := mergedSet[r.ID]; !dup {
+						mergedSet[r.ID] = struct{}{}
+						ids = append(ids, r.ID)
 					}
 				}
-				if err := cur.Err(); err != nil {
-					return cp, false, err
+				for _, r := range followingRows {
+					if r.ID == "" {
+						continue
+					}
+					if _, dup := mergedSet[r.ID]; !dup {
+						mergedSet[r.ID] = struct{}{}
+						ids = append(ids, r.ID)
+					}
+				}
+				slices.Sort(ids)
+				if len(ids) > batch.Limit {
+					ids = ids[:batch.Limit]
 				}
 				for _, id := range ids {
 					if err := reconcile(id); err != nil {
@@ -130,29 +144,21 @@ func Repair(conn docconn.Connection) (port.Repair, error) {
 			}
 
 			// Phase 1: check counter docs whose edges may have been removed out of band.
-			filter := bson.M{"_id": bson.M{"$gt": lastID}}
-			cur, err := counters.Find(ctx, filter, options.Find().
-				SetProjection(bson.M{"_id": 1}).
-				SetSort(bson.D{{Key: "_id", Value: 1}}).
-				SetLimit(int64(batch.Limit)))
-			if err != nil {
+			var rows []struct {
+				ID string `store:"_id"`
+			}
+			if err := counters.Find(ctx, datastore.Gt("_id", lastID), datastore.FindOptions{
+				Projection: []string{"_id"},
+				Sort:       []datastore.SortField{datastore.Asc("_id")},
+				Limit:      int64(batch.Limit),
+			}, &rows); err != nil {
 				return cp, false, err
 			}
-			defer cur.Close(ctx)
-			var ids []string
-			for cur.Next(ctx) {
-				var row struct {
-					ID string `bson:"_id"`
-				}
-				if err := cur.Decode(&row); err != nil {
-					return cp, false, err
-				}
+			ids := make([]string, 0, len(rows))
+			for _, row := range rows {
 				if row.ID != "" {
 					ids = append(ids, row.ID)
 				}
-			}
-			if err := cur.Err(); err != nil {
-				return cp, false, err
 			}
 			for _, id := range ids {
 				if err := reconcile(id); err != nil {

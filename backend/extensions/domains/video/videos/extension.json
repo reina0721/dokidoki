@@ -23,9 +23,9 @@
       ],
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Connection"
+          "to": "in.Store"
         }
       ]
     },
@@ -34,12 +34,12 @@
       "register": "RegisterSetup",
       "contributes": [
         {
-          "slot": "docstore.setup",
+          "slot": "datastore.schemas",
           "major": 1,
           "ids": [
             "video-management"
           ],
-          "to": "in.Setups"
+          "to": "in.Schemas"
         }
       ]
     },
@@ -51,14 +51,9 @@
       ],
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Connection"
-        },
-        {
-          "name": "docstore.transactions",
-          "range": "1.0",
-          "to": "in.Transactions"
+          "to": "in.Store"
         },
         {
           "name": "time.clock",
@@ -143,9 +138,9 @@
       "unitSink": "in.Units",
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Connection"
+          "to": "in.Store"
         },
         {
           "name": "time.clock",
@@ -220,6 +215,27 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.Following"
+        },
+        {
+          "name": "commerce.entitlements",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Entitlements"
+        },
+        {
+          "name": "promotions.disclosures",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Disclosures"
+        },
+        {
+          "name": "tags.resolve",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Tags"
         },
         {
           "name": "history.watch",
@@ -384,6 +400,20 @@
           "to": "in.Following"
         },
         {
+          "name": "commerce.entitlements",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Entitlements"
+        },
+        {
+          "name": "promotions.disclosures",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Disclosures"
+        },
+        {
           "name": "sessionguard.decisions",
           "range": "1.0",
           "to": "in.Guard"
@@ -439,9 +469,9 @@
       "unitSink": "in.Units",
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Connection"
+          "to": "in.Store"
         },
         {
           "name": "hotcache.factory",
@@ -486,6 +516,13 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.Following"
+        },
+        {
+          "name": "commerce.entitlements",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Entitlements"
         },
         {
           "name": "sessionguard.decisions",
@@ -564,6 +601,14 @@
             "video"
           ],
           "to": "in.Embeds"
+        },
+        {
+          "slot": "tags.content-sources",
+          "major": 1,
+          "ids": [
+            "video"
+          ],
+          "to": "in.TagSources"
         }
       ]
     },
@@ -589,6 +634,13 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.Blocking"
+        },
+        {
+          "name": "commerce.entitlements",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Entitlements"
         },
         {
           "name": "time.clock",
@@ -711,9 +763,9 @@
       ],
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Connection"
+          "to": "in.Store"
         }
       ]
     },
@@ -722,9 +774,9 @@
       "register": "RegisterRepair",
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Connection"
+          "to": "in.Store"
         }
       ],
       "contributes": [
@@ -751,9 +803,9 @@
       ],
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Connection"
+          "to": "in.Store"
         }
       ],
       "provides": [
@@ -874,14 +926,9 @@
       "register": "BindRestorer",
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Connection"
-        },
-        {
-          "name": "docstore.transactions",
-          "range": "1.0",
-          "to": "in.Transactions"
+          "to": "in.Store"
         },
         {
           "name": "video-search.projection",
@@ -909,9 +956,9 @@
       "register": "BindInventory",
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Connection"
+          "to": "in.Store"
         },
         {
           "name": "videos.index-enrollment",
@@ -932,9 +979,9 @@
       "register": "BindAuthorFeed",
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "db"
+          "to": "st"
         }
       ],
       "provides": [
@@ -978,9 +1025,9 @@
       "register": "RegisterAssetUses",
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Store"
         }
       ],
       "contributes": [

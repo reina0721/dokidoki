@@ -2,11 +2,10 @@ package indexrepair
 
 import (
 	"context"
+	"slices"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/indexstate"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 type ManualItem = indexstate.ManualItem
@@ -16,25 +15,39 @@ func (l *Ledger) Manual(ctx context.Context, afterID int64) ([]ManualItem, error
 	if afterID < 0 || afterID > maxID {
 		return nil, errID
 	}
-	db, err := l.database()
+	st, err := l.requireStore()
 	if err != nil {
 		return nil, err
 	}
-	filter := bson.M{"state": "manual", "_id": bson.M{"$gt": afterID, "$lte": maxID}}
-	ctx = independent(ctx)
-	// Historical rows may contain raw errors or a malformed value. Restrict
-	// the projection on the server so those fields never reach the operator.
+	filter := datastore.And(
+		datastore.Eq("state", "manual"),
+		datastore.Gt("_id", afterID),
+		datastore.Lte("_id", maxID),
+	)
+	var rows []struct {
+		ID       int64  `store:"_id"`
+		Attempts int    `store:"attempts"`
+		Reason   string `store:"reason"`
+	}
+	if err := st.Collection(WorkCollection).Find(l.independent(ctx), filter, datastore.FindOptions{
+		Sort:       []datastore.SortField{datastore.Asc("_id")},
+		Limit:      33,
+		Projection: []string{"_id", "attempts", "reason"},
+	}, &rows); err != nil {
+		return nil, err
+	}
 	allowed := append(failureClasses(), "expired", "unknown")
-	projection := bson.M{"_id": 0, "id": "$_id", "attempts": 1, "reason": bson.M{"$cond": bson.A{
-		bson.M{"$in": bson.A{"$reason", allowed}}, "$reason", "unknown",
-	}}}
-	cur, err := db.Collection(WorkCollection).Find(ctx, filter, options.Find().SetSort(bson.D{{Key: "_id", Value: 1}}).SetLimit(33).SetProjection(projection))
-	if err != nil {
-		return nil, err
-	}
-	items := []ManualItem{}
-	if err := cur.All(ctx, &items); err != nil {
-		return nil, err
+	items := make([]ManualItem, 0, len(rows))
+	for _, r := range rows {
+		reason := r.Reason
+		if !slices.Contains(allowed, reason) {
+			reason = "unknown"
+		}
+		items = append(items, ManualItem{
+			ID:       r.ID,
+			Attempts: r.Attempts,
+			Reason:   reason,
+		})
 	}
 	return items, nil
 }

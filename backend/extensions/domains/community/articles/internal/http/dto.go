@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
@@ -87,28 +88,42 @@ type EmbeddedCardDTO struct {
 	Reason     string `json:"reason,omitempty"`
 }
 
+type CommercialDisclosureDTO struct {
+	ContainsCommercialPromotion bool   `json:"containsCommercialPromotion"`
+	DisclosureLabel             string `json:"disclosureLabel,omitempty"`
+	BrandDealID                 string `json:"brandDealId,omitempty"`
+	BrandName                   string `json:"brandName,omitempty"`
+	Locked                      bool   `json:"locked"`
+}
+
 type ArticleSummaryDTO struct {
-	ArticleID          string           `json:"articleId"`
-	AuthorUID          int64            `json:"authorUid"`
-	Author             *AuthorCardDTO   `json:"author,omitempty"`
-	Title              string           `json:"title"`
-	Summary            string           `json:"summary"`
-	Cover              string           `json:"cover,omitempty"`
-	Format             string           `json:"format"`
-	WordCount          int              `json:"wordCount"`
-	ReadingTimeSeconds int              `json:"readingTimeSeconds"`
-	Tags               []string         `json:"tags"`
-	Visibility         string           `json:"visibility"`
-	Status             string           `json:"status"`
-	RejectReason       string           `json:"rejectReason,omitempty"`
-	AgeRating          string           `json:"ageRating"`
-	YouthPoolApproved  bool             `json:"youthPoolApproved"`
-	CommentPolicy      CommentPolicyDTO `json:"commentPolicy"`
-	IPRegion           *IPRegionDTO     `json:"ipRegion,omitempty"`
-	CurrentRevision    int              `json:"currentRevision"`
-	ViewCount          int64            `json:"viewCount"`
-	CreatedAt          string           `json:"createdAt"`
-	UpdatedAt          string           `json:"updatedAt"`
+	ArticleID                   string                   `json:"articleId"`
+	AuthorUID                   int64                    `json:"authorUid"`
+	Author                      *AuthorCardDTO           `json:"author,omitempty"`
+	Title                       string                   `json:"title"`
+	Summary                     string                   `json:"summary"`
+	Cover                       string                   `json:"cover,omitempty"`
+	Format                      string                   `json:"format"`
+	WordCount                   int                      `json:"wordCount"`
+	ReadingTimeSeconds          int                      `json:"readingTimeSeconds"`
+	Tags                        []string                 `json:"tags"`
+	TagIDs                      []int64                  `json:"tagIds"`
+	Visibility                  string                   `json:"visibility"`
+	RequiredTierID              string                   `json:"requiredTierId,omitempty"`
+	IsTrialPreview              bool                     `json:"isTrialPreview"`
+	ContainsCommercialPromotion bool                     `json:"containsCommercialPromotion"`
+	DisclosureLabel             string                   `json:"disclosureLabel,omitempty"`
+	CommercialDisclosure        *CommercialDisclosureDTO `json:"commercialDisclosure,omitempty"`
+	Status                      string                   `json:"status"`
+	RejectReason                string                   `json:"rejectReason,omitempty"`
+	AgeRating                   string                   `json:"ageRating"`
+	YouthPoolApproved           bool                     `json:"youthPoolApproved"`
+	CommentPolicy               CommentPolicyDTO         `json:"commentPolicy"`
+	IPRegion                    *IPRegionDTO             `json:"ipRegion,omitempty"`
+	CurrentRevision             int                      `json:"currentRevision"`
+	ViewCount                   int64                    `json:"viewCount"`
+	CreatedAt                   string                   `json:"createdAt"`
+	UpdatedAt                   string                   `json:"updatedAt"`
 }
 
 type ArticleDetailDTO struct {
@@ -123,35 +138,45 @@ type ArticleDetailDTO struct {
 }
 
 type CreateArticleRequest struct {
-	Title         string            `json:"title"`
-	Summary       string            `json:"summary"`
-	Cover         string            `json:"cover"`
-	Format        string            `json:"format"`
-	Markdown      string            `json:"markdown"`
-	ASTBlocks     []ASTBlockDTO     `json:"astBlocks"`
-	EmbeddedRefs  []EmbedRefDTO     `json:"embeddedRefs"`
-	Tags          []string          `json:"tags"`
-	Visibility    string            `json:"visibility"`
-	Status        string            `json:"status"`
-	AgeRating     string            `json:"ageRating"`
-	CommentPolicy *CommentPolicyDTO `json:"commentPolicy"`
-	ChangeSummary string            `json:"changeSummary"`
+	Title                       string            `json:"title"`
+	Summary                     string            `json:"summary"`
+	Cover                       string            `json:"cover"`
+	Format                      string            `json:"format"`
+	Markdown                    string            `json:"markdown"`
+	ASTBlocks                   []ASTBlockDTO     `json:"astBlocks"`
+	EmbeddedRefs                []EmbedRefDTO     `json:"embeddedRefs"`
+	Tags                        []string          `json:"tags"`
+	TagIDs                      []int64           `json:"tagIds,omitempty"`
+	Visibility                  string            `json:"visibility"`
+	RequiredTierID              string            `json:"requiredTierId,omitempty"`
+	IsTrialPreview              bool              `json:"isTrialPreview,omitempty"`
+	ContainsCommercialPromotion bool              `json:"containsCommercialPromotion,omitempty"`
+	DisclosureLabel             string            `json:"disclosureLabel,omitempty"`
+	Status                      string            `json:"status"`
+	AgeRating                   string            `json:"ageRating"`
+	CommentPolicy               *CommentPolicyDTO `json:"commentPolicy"`
+	ChangeSummary               string            `json:"changeSummary"`
 }
 
 type UpdateArticleRequest struct {
-	Title         *string           `json:"title"`
-	Summary       *string           `json:"summary"`
-	Cover         *string           `json:"cover"`
-	Format        *string           `json:"format"`
-	Markdown      *string           `json:"markdown"`
-	ASTBlocks     *[]ASTBlockDTO    `json:"astBlocks"`
-	EmbeddedRefs  *[]EmbedRefDTO    `json:"embeddedRefs"`
-	Tags          *[]string         `json:"tags"`
-	Visibility    *string           `json:"visibility"`
-	Status        *string           `json:"status"`
-	AgeRating     *string           `json:"ageRating"`
-	CommentPolicy *CommentPolicyDTO `json:"commentPolicy"`
-	ChangeSummary string            `json:"changeSummary"`
+	Title                       *string           `json:"title"`
+	Summary                     *string           `json:"summary"`
+	Cover                       *string           `json:"cover"`
+	Format                      *string           `json:"format"`
+	Markdown                    *string           `json:"markdown"`
+	ASTBlocks                   *[]ASTBlockDTO    `json:"astBlocks"`
+	EmbeddedRefs                *[]EmbedRefDTO    `json:"embeddedRefs"`
+	Tags                        *[]string         `json:"tags"`
+	TagIDs                      *[]int64          `json:"tagIds"`
+	Visibility                  *string           `json:"visibility"`
+	RequiredTierID              *string           `json:"requiredTierId"`
+	IsTrialPreview              *bool             `json:"isTrialPreview"`
+	ContainsCommercialPromotion *bool             `json:"containsCommercialPromotion"`
+	DisclosureLabel             *string           `json:"disclosureLabel"`
+	Status                      *string           `json:"status"`
+	AgeRating                   *string           `json:"ageRating"`
+	CommentPolicy               *CommentPolicyDTO `json:"commentPolicy"`
+	ChangeSummary               string            `json:"changeSummary"`
 }
 
 type ImageUploadSessionRequest struct {
@@ -446,12 +471,45 @@ func toDiffSummaryDTO(in diff.Summary) DiffSummaryDTO {
 	}
 }
 
-func toArticleSummary(a api.Article, author *AuthorCardDTO) ArticleSummaryDTO {
+func resolveCommercialDisclosure(selfFlag bool, selfLabel string, ext WorkDisclosure) *CommercialDisclosureDTO {
+	trimmedSelf := strings.TrimSpace(selfLabel)
+	if ext.Locked || ext.ContainsCommercialPromotion {
+		label := strings.TrimSpace(ext.DisclosureLabel)
+		if label == "" {
+			label = trimmedSelf
+		}
+		return &CommercialDisclosureDTO{
+			ContainsCommercialPromotion: true,
+			DisclosureLabel:             label,
+			BrandDealID:                 strings.TrimSpace(ext.BrandDealID),
+			BrandName:                   strings.TrimSpace(ext.BrandName),
+			Locked:                      ext.Locked,
+		}
+	}
+	if selfFlag || trimmedSelf != "" {
+		return &CommercialDisclosureDTO{
+			ContainsCommercialPromotion: selfFlag,
+			DisclosureLabel:             trimmedSelf,
+			Locked:                      false,
+		}
+	}
+	return nil
+}
+
+func toArticleSummary(a api.Article, author *AuthorCardDTO, ext ...WorkDisclosure) ArticleSummaryDTO {
 	tags := a.Tags
 	if tags == nil {
 		tags = []string{}
 	}
-	return ArticleSummaryDTO{
+	tagIDs := slices.Clone(a.TagIDs)
+	if tagIDs == nil {
+		tagIDs = []int64{}
+	}
+	var disc WorkDisclosure
+	if len(ext) > 0 {
+		disc = ext[0]
+	}
+	dto := ArticleSummaryDTO{
 		ArticleID:          a.ArticleID,
 		AuthorUID:          a.AuthorUID,
 		Author:             author,
@@ -462,7 +520,10 @@ func toArticleSummary(a api.Article, author *AuthorCardDTO) ArticleSummaryDTO {
 		WordCount:          a.WordCount,
 		ReadingTimeSeconds: a.ReadingTimeSeconds,
 		Tags:               tags,
+		TagIDs:             tagIDs,
 		Visibility:         a.Visibility,
+		RequiredTierID:     a.RequiredTierID,
+		IsTrialPreview:     a.IsTrialPreview,
 		Status:             a.Status,
 		RejectReason:       a.RejectReason,
 		AgeRating:          a.AgeRating,
@@ -474,14 +535,20 @@ func toArticleSummary(a api.Article, author *AuthorCardDTO) ArticleSummaryDTO {
 		CreatedAt:          formatMillis(a.CreatedAt),
 		UpdatedAt:          formatMillis(a.UpdatedAt),
 	}
+	if cd := resolveCommercialDisclosure(a.ContainsCommercialPromotion, a.DisclosureLabel, disc); cd != nil {
+		dto.ContainsCommercialPromotion = cd.ContainsCommercialPromotion
+		dto.DisclosureLabel = cd.DisclosureLabel
+		dto.CommercialDisclosure = cd
+	}
+	return dto
 }
 
-func toArticleDetail(a api.Article, author *AuthorCardDTO, embeddedCards []EmbeddedCardDTO) ArticleDetailDTO {
+func toArticleDetail(a api.Article, author *AuthorCardDTO, embeddedCards []EmbeddedCardDTO, ext ...WorkDisclosure) ArticleDetailDTO {
 	if embeddedCards == nil {
 		embeddedCards = []EmbeddedCardDTO{}
 	}
 	return ArticleDetailDTO{
-		ArticleSummaryDTO: toArticleSummary(a, author),
+		ArticleSummaryDTO: toArticleSummary(a, author, ext...),
 		Markdown:          a.Markdown,
 		ASTBlocks:         toASTBlockDTOs(a.ASTBlocks),
 		SanitizedHTML:     a.SanitizedHTML,

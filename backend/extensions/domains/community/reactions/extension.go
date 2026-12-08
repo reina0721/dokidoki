@@ -7,13 +7,12 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/reactions/api"
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/community/reactions/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/reactions/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type Guard = httpapi.Guard
@@ -27,26 +26,25 @@ type DefaultVideoFavoriter = store.DefaultVideoFavoriter
 type CoinLedger = store.CoinLedger
 
 type SetupInputs struct {
-	Setups docconn.Preparations
+	Schemas datastore.SchemaSink
 }
 
 func RegisterSetup(in SetupInputs) error {
-	return in.Setups.AddSetup(store.Preparation())
+	return in.Schemas.AddSchema(store.Schema())
 }
 
 type StoreInputs struct {
-	Connection   docconn.Connection
-	Transactions transaction.Transactor
-	Videos       VideoResolver
-	Works        WorkLookup
-	Accounts     AccountDirectory
-	Privacy      PrivacyReader
-	Following    FollowingReader
-	Blocking     BlockRelations
-	Favorites    DefaultVideoFavoriter
-	Coins        CoinLedger
-	HotCache     hotcache.Factory
-	Clock        clock.Source
+	Store     datastore.Store
+	Videos    VideoResolver
+	Works     WorkLookup
+	Accounts  AccountDirectory
+	Privacy   PrivacyReader
+	Following FollowingReader
+	Blocking  BlockRelations
+	Favorites DefaultVideoFavoriter
+	Coins     CoinLedger
+	HotCache  hotcache.Factory
+	Clock     clock.Source
 }
 
 type StoreOutputs struct {
@@ -54,7 +52,7 @@ type StoreOutputs struct {
 }
 
 func BindStore(in StoreInputs) (out StoreOutputs, err error) {
-	st, err := store.New(in.Connection, in.Transactions, store.Dependencies{
+	st, err := store.New(in.Store, store.Dependencies{
 		Videos:    in.Videos,
 		Works:     in.Works,
 		Accounts:  in.Accounts,

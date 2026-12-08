@@ -268,6 +268,7 @@ func TestTwoRoundOrphanGCLifecycle(t *testing.T) {
 	objects := newMemObjectStore(
 		objectstore.ObjectInfo{Key: "live-cover.jpg", Size: 100, LastModified: oldTime},
 		objectstore.ObjectInfo{Key: "variants/live-cover.jpg/thumb.webp", Size: 40, LastModified: oldTime},
+		objectstore.ObjectInfo{Key: "variants/live-cover.jpg/scrubbed.jpg", Size: 95, LastModified: oldTime},
 		objectstore.ObjectInfo{Key: "reserved-in-flight.png", Size: 200, LastModified: oldTime},
 		objectstore.ObjectInfo{Key: "multipart-in-flight.mp4", Size: 5000, LastModified: oldTime},
 		objectstore.ObjectInfo{Key: "young-orphan.png", Size: 80, LastModified: youngTime},
@@ -306,6 +307,7 @@ func TestTwoRoundOrphanGCLifecycle(t *testing.T) {
 	for _, protected := range []string{
 		"live-cover.jpg",
 		"variants/live-cover.jpg/thumb.webp",
+		"variants/live-cover.jpg/scrubbed.jpg",
 		"reserved-in-flight.png",
 		"multipart-in-flight.mp4",
 		"young-orphan.png",

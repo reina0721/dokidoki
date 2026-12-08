@@ -11,9 +11,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/relationships/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
 type fixedClock struct{ t time.Time }
@@ -140,15 +138,12 @@ func (n *fakeHotCacheNamespace) Purge() {
 }
 
 func TestRelationshipsMutualFollowedSinceBatchFollowAndExport(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
-	conn := mongoadapters.ForDatabase(db).Connection()
-	if err := EnsureIndex(docconn.Adapters{})(ctx, db); err != nil {
-		t.Fatalf("EnsureIndex: %v", err)
-	}
+	ctx := t.Context()
+	ds := datastoretest.NewStore(t, "domains.relationships", Schema())
 
 	now := time.UnixMilli(1700000000000).UTC()
 	st := &Store{
-		DB: conn,
+		Store: ds,
 		Accounts: fakeAccounts{
 			"acct-a": {AccountID: "acct-a", UID: 1},
 			"acct-b": {AccountID: "acct-b", UID: 2},
@@ -215,16 +210,13 @@ func TestRelationshipsMutualFollowedSinceBatchFollowAndExport(t *testing.T) {
 }
 
 func TestRelationshipsWhisperSpecialAliasesRemoveFollowerAndGraph(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 45*time.Second)
-	conn := mongoadapters.ForDatabase(db).Connection()
-	if err := EnsureIndex(docconn.Adapters{})(ctx, db); err != nil {
-		t.Fatalf("EnsureIndex: %v", err)
-	}
+	ctx := t.Context()
+	ds := datastoretest.NewStore(t, "domains.relationships", Schema())
 
 	now := time.UnixMilli(1700000100000).UTC()
 	cacheNS := &fakeHotCacheNamespace{}
 	st := &Store{
-		DB: conn,
+		Store: ds,
 		Accounts: fakeAccounts{
 			"acct-a": {AccountID: "acct-a", UID: 1},
 			"acct-b": {AccountID: "acct-b", UID: 2},

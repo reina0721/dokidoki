@@ -12,17 +12,18 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/expression"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/vanity"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 	"go.yaml.in/yaml/v3"
 )
 
-type captureSetups struct{ items []docconn.Preparation }
+type captureSetups struct{ items []datastore.SchemaSpec }
 
-func (c *captureSetups) AddSetup(p docconn.Preparation) error { c.items = append(c.items, p); return nil }
+func (c *captureSetups) AddSchema(s datastore.SchemaSpec) error { c.items = append(c.items, s); return nil }
 
 type captureSchemas struct{ items []runtimecfg.SchemaSpec }
 
@@ -70,9 +71,10 @@ func (noopGuard) RequirePermission(string, func(http.ResponseWriter, *http.Reque
 
 func TestVanityExtensionRegistrationAcyclicSplitAndManifestParity(t *testing.T) {
 	setups := &captureSetups{}
-	if err := vanity.RegisterSetup(vanity.SetupInputs{Setups: setups}); err != nil || len(setups.items) != 1 || setups.items[0].ID != "vanity" {
+	if err := vanity.RegisterSetup(vanity.SetupInputs{Schemas: setups}); err != nil || len(setups.items) != 1 || setups.items[0].ID != "vanity" {
 		t.Fatalf("RegisterSetup: %+v err=%v", setups.items, err)
 	}
+	ds := datastoretest.NewStore(t, "domains.vanity", setups.items[0])
 
 	schemas := &captureSchemas{}
 	if err := vanity.RegisterSchema(vanity.SchemaInputs{Schemas: schemas}); err != nil || len(schemas.items) != 1 || schemas.items[0].Namespace != "vanity" {
@@ -80,7 +82,7 @@ func TestVanityExtensionRegistrationAcyclicSplitAndManifestParity(t *testing.T) 
 	}
 
 	units := &captureUnits{}
-	polOut, err := vanity.BindAllocatorPolicy(vanity.AllocatorPolicyInputs{Units: units})
+	polOut, err := vanity.BindAllocatorPolicy(vanity.AllocatorPolicyInputs{Store: ds, Units: units})
 	if err != nil || polOut.IDPolicy == nil || polOut.Reloader == nil || len(units.items) != 1 || units.items[0].ID != "domains.vanity.allocator-policy" {
 		t.Fatalf("BindAllocatorPolicy: out=%+v units=%+v err=%v", polOut, units.items, err)
 	}
@@ -90,7 +92,7 @@ func TestVanityExtensionRegistrationAcyclicSplitAndManifestParity(t *testing.T) 
 		t.Fatalf("empty IDPolicy.NextEligible(42) = %d, want 42", got)
 	}
 
-	stOut, err := vanity.BindStore(vanity.StoreInputs{})
+	stOut, err := vanity.BindStore(vanity.StoreInputs{Store: ds})
 	if err != nil || stOut.Store == nil {
 		t.Fatalf("BindStore: %+v err=%v", stOut, err)
 	}
@@ -142,8 +144,8 @@ func TestVanityExtensionRegistrationAcyclicSplitAndManifestParity(t *testing.T) 
 		if u.ID == "domains.vanity.allocator-policy" {
 			foundPolicyUnit = true
 			for _, req := range u.Requires {
-				if req.Name != "docstore.connection" && req.Name != "time.clock" {
-					t.Fatalf("allocator-policy must only require database.connection/time.clock; found forbidden require %q", req.Name)
+				if req.Name != "datastore.store" && req.Name != "time.clock" {
+					t.Fatalf("allocator-policy must only require datastore.store/time.clock; found forbidden require %q", req.Name)
 				}
 			}
 		}

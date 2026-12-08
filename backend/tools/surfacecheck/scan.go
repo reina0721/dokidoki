@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -22,14 +23,34 @@ import (
 )
 
 // SurfaceLock is the canonical, deterministic snapshot of external HTTP/OpenAPI,
-// runtime configuration, and MongoDB persistence contracts across all leaves.
+// runtime configuration, dynamic runtimecfg.schemas, datastore.schemas, and
+// persisted store struct contracts across all leaves.
 type SurfaceLock struct {
-	Schema       int                 `json:"schema"`
-	HTTPRoutes   []RouteSurface      `json:"httpRoutes"`
-	OpenAPIFiles []OpenAPIDigest     `json:"openAPIFiles"`
-	ConfigUnits  []ConfigUnitSurface `json:"configUnits"`
-	DBSetups     []SetupSurface      `json:"dbSetups"`
-	BSONModels   []BSONModelSurface  `json:"bsonModels"`
+	Schema          int                     `json:"schema"`
+	HTTPRoutes      []RouteSurface          `json:"httpRoutes"`
+	OpenAPIFiles    []OpenAPIDigest         `json:"openAPIFiles"`
+	ConfigUnits     []ConfigUnitSurface     `json:"configUnits"`
+	RuntimeSchemas  []SetupSurface          `json:"runtimeSchemas,omitempty"`
+	DBSetups        []SetupSurface          `json:"dbSetups"`
+	PersistedModels []PersistedModelSurface `json:"persistedModels"`
+}
+
+// UnmarshalJSON decodes both current "persistedModels" and legacy "bsonModels"
+// lock snapshots so diffs across the BSON-to-datastore transition remain exact.
+func (s *SurfaceLock) UnmarshalJSON(data []byte) error {
+	type alias SurfaceLock
+	var raw struct {
+		alias
+		LegacyBSONModels []PersistedModelSurface `json:"bsonModels"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	*s = SurfaceLock(raw.alias)
+	if len(s.PersistedModels) == 0 && len(raw.LegacyBSONModels) > 0 {
+		s.PersistedModels = raw.LegacyBSONModels
+	}
+	return nil
 }
 
 type RouteSurface struct {
@@ -55,7 +76,7 @@ type SetupSurface struct {
 	IDs  []string `json:"ids"`
 }
 
-type BSONModelSurface struct {
+type PersistedModelSurface struct {
 	Leaf   string   `json:"leaf"`
 	Pkg    string   `json:"pkg"`
 	Struct string   `json:"struct"`
@@ -64,7 +85,7 @@ type BSONModelSurface struct {
 
 // ScanSurface inspects manifests, OpenAPI fragments, and non-test Go ASTs under backendRoot.
 func ScanSurface(backendRoot string) (SurfaceLock, error) {
-	lock := SurfaceLock{Schema: 1}
+	lock := SurfaceLock{Schema: 2}
 
 	var manifestFiles []string
 	for _, pattern := range []string{"extensions/*/*/extension.json", "extensions/domains/*/*/extension.json"} {
@@ -101,6 +122,8 @@ func ScanSurface(backendRoot string) (SurfaceLock, error) {
 					Keys: slices.Compact(keys),
 				})
 			}
+			var runtimeSchemaIDs []string
+			var dbSetupIDs []string
 			for _, c := range u.Contributes {
 				switch c.Slot {
 				case "transport.http.routes":
@@ -112,15 +135,35 @@ func ScanSurface(backendRoot string) (SurfaceLock, error) {
 						})
 					}
 					openAPISeen[leafRel] = true
-				case "docstore.setup", "sqlstore.setup":
-					ids := slices.Clone(c.IDs)
-					slices.Sort(ids)
-					lock.DBSetups = append(lock.DBSetups, SetupSurface{
-						Leaf: leafRel,
-						Unit: u.ID,
-						IDs:  slices.Compact(ids),
-					})
+				case "runtimecfg.schemas":
+					for _, id := range c.IDs {
+						if trimmed := strings.TrimSpace(id); trimmed != "" {
+							runtimeSchemaIDs = append(runtimeSchemaIDs, trimmed)
+						}
+					}
+				case "datastore.schemas":
+					for _, id := range c.IDs {
+						if trimmed := strings.TrimSpace(id); trimmed != "" {
+							dbSetupIDs = append(dbSetupIDs, trimmed)
+						}
+					}
 				}
+			}
+			if len(runtimeSchemaIDs) > 0 {
+				slices.Sort(runtimeSchemaIDs)
+				lock.RuntimeSchemas = append(lock.RuntimeSchemas, SetupSurface{
+					Leaf: leafRel,
+					Unit: u.ID,
+					IDs:  slices.Compact(runtimeSchemaIDs),
+				})
+			}
+			if len(dbSetupIDs) > 0 {
+				slices.Sort(dbSetupIDs)
+				lock.DBSetups = append(lock.DBSetups, SetupSurface{
+					Leaf: leafRel,
+					Unit: u.ID,
+					IDs:  slices.Compact(dbSetupIDs),
+				})
 			}
 		}
 
@@ -136,11 +179,11 @@ func ScanSurface(backendRoot string) (SurfaceLock, error) {
 			}
 		}
 
-		models, err := scanLeafBSONModels(backendRoot, filepath.Dir(mf), leafRel)
+		models, err := scanLeafPersistedModels(backendRoot, filepath.Dir(mf), leafRel)
 		if err != nil {
 			return SurfaceLock{}, err
 		}
-		lock.BSONModels = append(lock.BSONModels, models...)
+		lock.PersistedModels = append(lock.PersistedModels, models...)
 	}
 
 	_ = spi.Manifest{}
@@ -148,7 +191,7 @@ func ScanSurface(backendRoot string) (SurfaceLock, error) {
 	return lock, nil
 }
 
-func scanLeafBSONModels(backendRoot, absLeafDir, leafRel string) ([]BSONModelSurface, error) {
+func scanLeafPersistedModels(backendRoot, absLeafDir, leafRel string) ([]PersistedModelSurface, error) {
 	type modelKey struct{ pkg, name string }
 	byModel := map[modelKey]map[string]bool{}
 
@@ -190,7 +233,7 @@ func scanLeafBSONModels(backendRoot, absLeafDir, leafRel string) ([]BSONModelSur
 				if !ok || st.Fields == nil {
 					continue
 				}
-				var bsonFields []string
+				var storeFields []string
 				for _, field := range st.Fields.List {
 					if field.Tag == nil {
 						continue
@@ -199,11 +242,11 @@ func scanLeafBSONModels(backendRoot, absLeafDir, leafRel string) ([]BSONModelSur
 					if unqErr != nil {
 						continue
 					}
-					bsonTag, ok := reflect.StructTag(rawTag).Lookup("bson")
+					storeTag, ok := reflect.StructTag(rawTag).Lookup("store")
 					if !ok {
 						continue
 					}
-					name, opts, _ := strings.Cut(bsonTag, ",")
+					name, opts, _ := strings.Cut(storeTag, ",")
 					name = strings.TrimSpace(name)
 					if name == "-" {
 						continue
@@ -212,20 +255,20 @@ func scanLeafBSONModels(backendRoot, absLeafDir, leafRel string) ([]BSONModelSur
 						if strings.Contains(opts, "inline") {
 							name = "<inline>"
 						} else if len(field.Names) > 0 {
-							name = strings.ToLower(field.Names[0].Name)
+							name = field.Names[0].Name
 						}
 					}
 					if name != "" {
-						bsonFields = append(bsonFields, name)
+						storeFields = append(storeFields, name)
 					}
 				}
-				if len(bsonFields) > 0 {
+				if len(storeFields) > 0 {
 					mk := modelKey{pkg: pkgSlash, name: ts.Name.Name}
 					if byModel[mk] == nil {
 						byModel[mk] = map[string]bool{}
 					}
-					for _, bf := range bsonFields {
-						byModel[mk][bf] = true
+					for _, sf := range storeFields {
+						byModel[mk][sf] = true
 					}
 				}
 			}
@@ -236,9 +279,9 @@ func scanLeafBSONModels(backendRoot, absLeafDir, leafRel string) ([]BSONModelSur
 		return nil, err
 	}
 
-	var out []BSONModelSurface
+	var out []PersistedModelSurface
 	for mk, fset := range byModel {
-		out = append(out, BSONModelSurface{
+		out = append(out, PersistedModelSurface{
 			Leaf:   leafRel,
 			Pkg:    mk.pkg,
 			Struct: mk.name,
@@ -267,13 +310,19 @@ func sortSurface(lock *SurfaceLock) {
 		}
 		return strings.Compare(a.Unit, b.Unit)
 	})
+	slices.SortFunc(lock.RuntimeSchemas, func(a, b SetupSurface) int {
+		if c := strings.Compare(a.Leaf, b.Leaf); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Unit, b.Unit)
+	})
 	slices.SortFunc(lock.DBSetups, func(a, b SetupSurface) int {
 		if c := strings.Compare(a.Leaf, b.Leaf); c != 0 {
 			return c
 		}
 		return strings.Compare(a.Unit, b.Unit)
 	})
-	slices.SortFunc(lock.BSONModels, func(a, b BSONModelSurface) int {
+	slices.SortFunc(lock.PersistedModels, func(a, b PersistedModelSurface) int {
 		if c := strings.Compare(a.Leaf, b.Leaf); c != 0 {
 			return c
 		}

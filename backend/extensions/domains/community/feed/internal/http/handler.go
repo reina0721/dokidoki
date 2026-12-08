@@ -12,6 +12,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feed/api"
@@ -105,6 +106,66 @@ type ContentPolicy interface {
 	TextFilter(context.Context, string) (func(string) bool, error)
 }
 
+// ResolvedTagCard structurally matches tags.resolve@1.0.0.
+type ResolvedTagCard = struct {
+	TagID           int64
+	CanonicalTagID  int64
+	DefaultLocale   string
+	DisplayName     string
+	MergedIntoTagID int64
+	Locked          bool
+}
+
+// TagResolver structurally matches tags.resolve@1.0.0.
+type TagResolver interface {
+	CanonicalizeIDs(ctx context.Context, ids []int64) ([]int64, error)
+	ExpandQueryIDs(ctx context.Context, ids []int64, includeChildren bool) ([]int64, error)
+	BatchCardsLocalized(ctx context.Context, ids []int64, locales []string) (map[int64]ResolvedTagCard, error)
+}
+
+// PromotionRequest structurally matches promotions.feed-injector@1.0.0.
+type PromotionRequest = struct {
+	Surface         string // "for_you" | "following_feed"
+	ViewerAccountID string
+	Partition       string
+	Kind            string
+	YouthOnly       bool
+	ViewerIsVIP     bool
+	PageLimit       int
+	PageOffset      int
+	OrganicKeys     []string
+	BlockedAuthors  []string
+	BlockedTags     []string
+	BlockedTopics   []string
+	ExcludedKeys    []string
+}
+
+// PromotedSlot structurally matches promotions.feed-injector@1.0.0.
+type PromotedSlot = struct {
+	InsertIndex     int
+	CampaignID      string
+	CreativeID      string
+	AdvertiserUID   int64
+	TargetKind      string
+	TargetID        string
+	Title           string
+	Summary         string
+	CoverURL        string
+	LandingURL      string
+	Badge           string
+	DisclosureText  string
+	ImpressionToken string
+}
+
+// FeedPromotionInjector structurally matches promotions.feed-injector@1.0.0.
+type FeedPromotionInjector interface {
+	SelectSlots(ctx context.Context, req PromotionRequest) ([]PromotedSlot, error)
+}
+
+type complianceEvaluator interface {
+	EvaluateCompliance(ctx context.Context, principal *access.Principal, contentRating string, youthApproved bool) (access.ComplianceDecision, error)
+}
+
 type feedCursor struct {
 	U int64 `json:"u"`
 	V int64 `json:"v"`
@@ -116,19 +177,22 @@ type unifiedCursor struct {
 }
 
 type Handlers struct {
-	Following  FollowingAuthors
-	Groups     GroupAuthors
-	Videos     AuthorVideos
-	Moments    MomentAuthorFeed
-	Sources    *registry.Registry
-	Store      api.Store
-	Profiles   ProfileCards
-	Aliases    AliasReader
-	Blocking   ContentPolicy
-	RuntimeCfg runtimecfg.Reader
-	Clock      clock.Source
-	Guard      Guard
-	Responder  transport.Responder
+	Following    FollowingAuthors
+	Groups       GroupAuthors
+	Videos       AuthorVideos
+	Moments      MomentAuthorFeed
+	Sources      *registry.Registry
+	Store        api.Store
+	Profiles     ProfileCards
+	Aliases      AliasReader
+	Blocking     ContentPolicy
+	Tags         TagResolver
+	Promotions   FeedPromotionInjector
+	Entitlements entitlement.Evaluator
+	RuntimeCfg   runtimecfg.Reader
+	Clock        clock.Source
+	Guard        Guard
+	Responder    transport.Responder
 }
 
 func (h Handlers) Register(routes transport.Routes) error {
@@ -198,22 +262,29 @@ func filterMomentText(items []MomentFeedItem, match func(string) bool) []MomentF
 	return kept
 }
 
-func (h Handlers) resolveBlockPolicy(ctx context.Context, accountID string, authors []string) ([]string, []int64, func(string) bool) {
+func (h Handlers) resolveBlockPolicy(ctx context.Context, accountID string, authors []string) ([]string, resolvedBlockPolicy) {
+	var policy resolvedBlockPolicy
 	if h.Blocking == nil || accountID == "" {
-		return authors, nil, nil
+		return authors, policy
 	}
 	rules, err := h.Blocking.ForAccount(ctx, accountID)
 	if err != nil {
-		return authors, nil, nil
+		return authors, policy
 	}
-	if len(rules.Authors) > 0 && len(authors) > 0 {
+	if len(rules.Authors) > 0 {
 		blocked := make(map[string]struct{}, len(rules.Authors))
 		for _, a := range rules.Authors {
-			if a != nil && *a != "" {
-				blocked[*a] = struct{}{}
+			if a == nil {
+				continue
+			}
+			if trimmed := strings.TrimSpace(*a); trimmed != "" {
+				if _, dup := blocked[trimmed]; !dup {
+					blocked[trimmed] = struct{}{}
+					policy.blockedAuthors = append(policy.blockedAuthors, trimmed)
+				}
 			}
 		}
-		if len(blocked) > 0 {
+		if len(blocked) > 0 && len(authors) > 0 {
 			filtered := make([]string, 0, len(authors))
 			for _, id := range authors {
 				if _, skip := blocked[id]; !skip {
@@ -223,21 +294,97 @@ func (h Handlers) resolveBlockPolicy(ctx context.Context, accountID string, auth
 			authors = filtered
 		}
 	}
-	var excludedTags []int64
 	if len(rules.Tags) > 0 {
-		seen := make(map[int64]struct{}, len(rules.Tags))
+		rawTagIDs := make([]int64, 0, len(rules.Tags))
+		tagIDSet := make(map[int64]struct{}, len(rules.Tags))
 		for _, t := range rules.Tags {
 			if !math.IsNaN(t) && !math.IsInf(t, 0) && t > 0 && t == math.Trunc(t) {
 				tid := int64(t)
-				if _, dup := seen[tid]; !dup {
-					seen[tid] = struct{}{}
-					excludedTags = append(excludedTags, tid)
+				if _, dup := tagIDSet[tid]; !dup {
+					tagIDSet[tid] = struct{}{}
+					rawTagIDs = append(rawTagIDs, tid)
 				}
 			}
 		}
+		if len(rawTagIDs) > 0 {
+			expandedIDs := slices.Clone(rawTagIDs)
+			if h.Tags != nil {
+				if expanded, expErr := h.Tags.ExpandQueryIDs(ctx, rawTagIDs, true); expErr == nil && len(expanded) > 0 {
+					for _, tid := range expanded {
+						if tid <= 0 {
+							continue
+						}
+						if _, dup := tagIDSet[tid]; !dup {
+							tagIDSet[tid] = struct{}{}
+							expandedIDs = append(expandedIDs, tid)
+						}
+					}
+				}
+			}
+			termSet := make(map[string]struct{})
+			tokenSeen := make(map[string]struct{}, len(expandedIDs)*2)
+			tokens := make([]string, 0, len(expandedIDs)*2)
+			addToken := func(tok string) {
+				tok = strings.TrimSpace(tok)
+				if tok == "" {
+					return
+				}
+				lower := strings.ToLower(tok)
+				if _, dup := tokenSeen[lower]; !dup {
+					tokenSeen[lower] = struct{}{}
+					tokens = append(tokens, tok)
+				}
+			}
+			if h.Tags != nil {
+				if cards, cardErr := h.Tags.BatchCardsLocalized(ctx, expandedIDs, transport.AcceptedLocales(ctx)); cardErr == nil {
+					for _, card := range cards {
+						if card.CanonicalTagID > 0 {
+							if _, dup := tagIDSet[card.CanonicalTagID]; !dup {
+								tagIDSet[card.CanonicalTagID] = struct{}{}
+								expandedIDs = append(expandedIDs, card.CanonicalTagID)
+							}
+						}
+						if name := strings.TrimSpace(card.DisplayName); name != "" {
+							termSet[strings.ToLower(name)] = struct{}{}
+							addToken(name)
+						}
+					}
+				}
+			}
+			for _, tid := range expandedIDs {
+				addToken(strconv.FormatInt(tid, 10))
+			}
+			policy.excludedTagIDs = expandedIDs
+			policy.blockedTagIDSet = tagIDSet
+			if len(termSet) > 0 {
+				policy.blockedTagTermSet = termSet
+			}
+			policy.blockedTagTokens = tokens
+		}
 	}
-	textMatch, _ := h.Blocking.TextFilter(ctx, accountID)
-	return authors, excludedTags, textMatch
+	policy.textMatch, _ = h.Blocking.TextFilter(ctx, accountID)
+	return authors, policy
+}
+
+func (h Handlers) isViewerVIP(ctx context.Context, viewerAccountID string) bool {
+	if h.Entitlements == nil || viewerAccountID == "" {
+		return false
+	}
+	pol, err := h.Entitlements.GetPlaybackPolicy(ctx, viewerAccountID, "", "")
+	if err != nil {
+		return false
+	}
+	return pol.IsVIP
+}
+
+func (h Handlers) isYouthMode(ctx context.Context, p access.Principal) bool {
+	youthOnly := p.YouthMode
+	if cg, ok := h.Guard.(complianceEvaluator); ok {
+		if dec, err := cg.EvaluateCompliance(ctx, &p, access.RatingAll, true); err == nil && dec.YouthOnly {
+			youthOnly = true
+		}
+	}
+	return youthOnly
 }
 
 func (h Handlers) fetchProfiles(ctx context.Context, authorIDs []string) map[string]ProfileCard {
@@ -493,7 +640,8 @@ func (h Handlers) getVideosFeed(w http.ResponseWriter, r *http.Request, p access
 	if !ok {
 		return
 	}
-	authors, excludedTags, textMatch := h.resolveBlockPolicy(r.Context(), p.AccountID, authors)
+	authors, policy := h.resolveBlockPolicy(r.Context(), p.AccountID, authors)
+	excludedTags, textMatch := policy.excludedTagIDs, policy.textMatch
 	if len(authors) == 0 {
 		if cursorMode {
 			h.Responder.OK(w, r, []FeedVideoData{}, &transport.Meta{
@@ -529,7 +677,7 @@ func (h Handlers) getVideosFeed(w http.ResponseWriter, r *http.Request, p access
 				HasNumericVideoID: true,
 			}
 		}
-		entries, hasMore, err := h.collectMergedStreams(r.Context(), p.AccountID, authors, excludedTags, textMatch, api.KindVideo, parsedCur, hasCursor, limit+1)
+		entries, hasMore, err := h.collectMergedStreams(r.Context(), p.AccountID, authors, policy, api.KindVideo, parsedCur, hasCursor, limit+1)
 		if err != nil {
 			h.writeErr(w, r, http.StatusServiceUnavailable, "feed.service_unavailable")
 			return
@@ -670,7 +818,8 @@ func (h Handlers) getMomentsFeed(w http.ResponseWriter, r *http.Request, p acces
 	if !ok {
 		return
 	}
-	authors, _, textMatch := h.resolveBlockPolicy(r.Context(), p.AccountID, authors)
+	authors, policy := h.resolveBlockPolicy(r.Context(), p.AccountID, authors)
+	textMatch := policy.textMatch
 	_, hasMomentSrc := h.Sources.Get(api.KindMoment)
 	if len(authors) == 0 || (h.Moments == nil && !hasMomentSrc && h.Store == nil) {
 		h.Responder.OK(w, r, []FeedMomentData{}, &transport.Meta{
@@ -689,7 +838,7 @@ func (h Handlers) getMomentsFeed(w http.ResponseWriter, r *http.Request, p acces
 				RawID:  cur.ID,
 			}
 		}
-		entries, hasMore, err := h.collectMergedStreams(r.Context(), p.AccountID, authors, nil, textMatch, api.KindMoment, parsedCur, hasCursor, cp.Limit+1)
+		entries, hasMore, err := h.collectMergedStreams(r.Context(), p.AccountID, authors, policy, api.KindMoment, parsedCur, hasCursor, cp.Limit+1)
 		if err != nil {
 			h.writeErr(w, r, http.StatusServiceUnavailable, "feed.service_unavailable")
 			return
@@ -798,7 +947,7 @@ func (h Handlers) getUnifiedFeed(w http.ResponseWriter, r *http.Request, p acces
 	if !ok {
 		return
 	}
-	authors, excludedTags, textMatch := h.resolveBlockPolicy(r.Context(), p.AccountID, authors)
+	authors, policy := h.resolveBlockPolicy(r.Context(), p.AccountID, authors)
 	if len(authors) == 0 {
 		h.Responder.OK(w, r, []UnifiedFeedItem{}, &transport.Meta{
 			Page: &transport.PageMeta{PageSize: cp.Limit, HasMore: false},
@@ -819,7 +968,7 @@ func (h Handlers) getUnifiedFeed(w http.ResponseWriter, r *http.Request, p acces
 	}
 
 	fetchLimit := cp.Limit + 1
-	merged, anyStreamMore, err := h.collectMergedStreams(r.Context(), p.AccountID, authors, excludedTags, textMatch, filterKind, cur, hasCursor, fetchLimit)
+	merged, anyStreamMore, err := h.collectMergedStreams(r.Context(), p.AccountID, authors, policy, filterKind, cur, hasCursor, fetchLimit)
 	if err != nil {
 		h.writeErr(w, r, http.StatusServiceUnavailable, "feed.service_unavailable")
 		return
@@ -830,6 +979,7 @@ func (h Handlers) getUnifiedFeed(w http.ResponseWriter, r *http.Request, p acces
 		merged = merged[:cp.Limit]
 	}
 
+	// CRITICAL: nextCursor MUST be derived strictly from organic items so injected promos never shift pagination.
 	var nextCursor string
 	if hasMore && len(merged) > 0 {
 		last := merged[len(merged)-1]
@@ -838,7 +988,46 @@ func (h Handlers) getUnifiedFeed(w http.ResponseWriter, r *http.Request, p acces
 		}
 	}
 
-	h.Responder.OK(w, r, h.hydrateMerged(r.Context(), p.AccountID, merged), &transport.Meta{
+	items := h.hydrateMerged(r.Context(), p.AccountID, merged)
+
+	if h.Promotions != nil && len(items) > 0 {
+		organicKeys := make([]string, 0, len(merged))
+		var excludedKeys []string
+		for _, e := range merged {
+			key := e.id
+			if e.rawID != "" {
+				key = e.kind + ":" + e.rawID
+			}
+			organicKeys = append(organicKeys, key)
+			if e.kind == api.KindVideo && e.video != nil && e.video.VideoID > 0 {
+				alt := "video:" + strconv.FormatInt(e.video.VideoID, 10)
+				if alt != key {
+					excludedKeys = append(excludedKeys, alt)
+				}
+			}
+		}
+		reqKind := filterKind
+		if reqKind == api.KindAll {
+			reqKind = ""
+		}
+		slots, slotErr := h.Promotions.SelectSlots(r.Context(), PromotionRequest{
+			Surface:         "following_feed",
+			ViewerAccountID: p.AccountID,
+			Kind:            reqKind,
+			YouthOnly:       h.isYouthMode(r.Context(), p),
+			ViewerIsVIP:     h.isViewerVIP(r.Context(), p.AccountID),
+			PageLimit:       cp.Limit,
+			OrganicKeys:     organicKeys,
+			BlockedAuthors:  policy.blockedAuthors,
+			BlockedTags:     policy.blockedTagTokens,
+			ExcludedKeys:    excludedKeys,
+		})
+		if slotErr == nil && len(slots) > 0 {
+			items = splicePromotedSlots(items, slots)
+		}
+	}
+
+	h.Responder.OK(w, r, items, &transport.Meta{
 		Page: &transport.PageMeta{
 			PageSize:   cp.Limit,
 			HasMore:    hasMore,
@@ -851,8 +1040,7 @@ func (h Handlers) collectMergedStreams(
 	ctx context.Context,
 	viewerAccountID string,
 	authors []string,
-	excludedTags []int64,
-	textMatch func(string) bool,
+	policy resolvedBlockPolicy,
 	filterKind string,
 	cur parsedUnifiedCursor,
 	hasCursor bool,
@@ -860,6 +1048,8 @@ func (h Handlers) collectMergedStreams(
 ) ([]mergedEntry, bool, error) {
 	candidates := make([]mergedEntry, 0, fetchLimit*2)
 	anyMore := false
+	excludedTags := policy.excludedTagIDs
+	textMatch := policy.textMatch
 
 	// 1. Write-fanout feed-inbox pointers (filtered by recipient, followed/group authors, and kind).
 	if h.Store != nil {
@@ -889,8 +1079,8 @@ func (h Handlers) collectMergedStreams(
 		if hasLast {
 			inboxLast = inboxRaw[len(inboxRaw)-1]
 		}
-		kept := filterFeedItemsText(inboxRaw, textMatch)
-		if textMatch != nil && len(kept) < fetchLimit && more && hasLast {
+		kept := filterFeedItemsBlocked(inboxRaw, policy)
+		if policy.hasFeedItemFilter() && len(kept) < fetchLimit && more && hasLast {
 			extra, extraMore, extraErr := h.Store.ListInbox(ctx, api.InboxQuery{
 				RecipientAccountID: viewerAccountID,
 				AuthorAccountIDs:   authors,
@@ -906,7 +1096,7 @@ func (h Handlers) collectMergedStreams(
 					anyMore = true
 				}
 				for _, it := range extra {
-					if feedItemMatchesText(it, textMatch) {
+					if feedItemBlocked(it, policy) {
 						continue
 					}
 					kept = append(kept, it)
@@ -958,8 +1148,8 @@ func (h Handlers) collectMergedStreams(
 			if hasLast {
 				lastItem = raw[len(raw)-1]
 			}
-			kept := filterFeedItemsText(raw, textMatch)
-			if textMatch != nil && len(kept) < fetchLimit && more && hasLast {
+			kept := filterFeedItemsBlocked(raw, policy)
+			if policy.hasFeedItemFilter() && len(kept) < fetchLimit && more && hasLast {
 				nextBeforeID := lastItem.ID
 				if src.Kind == api.KindVideo {
 					if vid := api.ExtractInt64(lastItem.Extra, "videoId"); vid > 0 {
@@ -979,7 +1169,7 @@ func (h Handlers) collectMergedStreams(
 						anyMore = true
 					}
 					for _, it := range extra {
-						if feedItemMatchesText(it, textMatch) {
+						if feedItemBlocked(it, policy) {
 							continue
 						}
 						kept = append(kept, it)

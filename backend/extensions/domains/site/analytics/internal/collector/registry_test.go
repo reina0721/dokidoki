@@ -64,3 +64,40 @@ func TestCollectorsLifecycleAndFailureIsolation(t *testing.T) {
 		t.Fatalf("expected moderation.backlog=42 despite sibling failure, got %+v", counters)
 	}
 }
+
+func TestCollectAllPreservesDistinctKeysAndSumsIdenticalKeys(t *testing.T) {
+	rec := NewCollectors()
+	if err := rec.AddCollector(api.CollectorSpec{
+		Name: "orders",
+		Collect: func(context.Context, string) (map[string]int64, error) {
+			return map[string]int64{
+				"orders.revenue.gross_cents": 1500,
+				"revenue.gross_cents":        400,
+			}, nil
+		},
+	}); err != nil {
+		t.Fatalf("add orders collector: %v", err)
+	}
+	if err := rec.AddCollector(api.CollectorSpec{
+		Name: "membership",
+		Collect: func(context.Context, string) (map[string]int64, error) {
+			return map[string]int64{
+				"membership.revenue.gross_cents": 2500,
+				"revenue.gross_cents":            600,
+			}, nil
+		},
+	}); err != nil {
+		t.Fatalf("add membership collector: %v", err)
+	}
+
+	counters := rec.Seal().CollectAll(t.Context(), "2026-12-06", nil)
+	if counters["orders.revenue.gross_cents"] != 1500 {
+		t.Fatalf("expected orders.revenue.gross_cents=1500, got %+v", counters)
+	}
+	if counters["membership.revenue.gross_cents"] != 2500 {
+		t.Fatalf("expected membership.revenue.gross_cents=2500, got %+v", counters)
+	}
+	if counters["revenue.gross_cents"] != 1000 {
+		t.Fatalf("expected colliding revenue.gross_cents to sum to 1000, got %+v", counters)
+	}
+}

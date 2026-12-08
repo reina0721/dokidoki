@@ -7,11 +7,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/growth/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/growth/internal/ledger"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 func validateQuizQuestionFields(category, prompt string, optionsList []string, correctIndex int, difficulty string) (string, string, []string, string, error) {
@@ -62,24 +60,16 @@ func (s *GrowthStore) CreateQuizSession(ctx context.Context, accountID string, u
 		return api.QuizSession{}, err
 	}
 
-	cur, err := qCol.Find(ctx, bson.M{"category": cat, "active": true})
-	if err != nil {
+	var qDocs []quizQuestionDoc
+	if err := qCol.Find(ctx, datastore.And(
+		datastore.Eq("category", cat),
+		datastore.Eq("active", true),
+	), datastore.FindOptions{}, &qDocs); err != nil {
 		return api.QuizSession{}, err
 	}
-	defer func() {
-		// Cursor close errors cannot alter already loaded quiz bank questions.
-		_ = cur.Close(ctx)
-	}()
-	var pool []api.QuizQuestion
-	for cur.Next(ctx) {
-		var d quizQuestionDoc
-		if decErr := cur.Decode(&d); decErr != nil {
-			return api.QuizSession{}, decErr
-		}
+	pool := make([]api.QuizQuestion, 0, len(qDocs))
+	for _, d := range qDocs {
 		pool = append(pool, toQuizQuestion(d))
-	}
-	if err := cur.Err(); err != nil {
-		return api.QuizSession{}, err
 	}
 	if len(pool) == 0 {
 		return api.QuizSession{}, api.ErrQuizBankEmpty
@@ -112,7 +102,7 @@ func (s *GrowthStore) CreateQuizSession(ctx context.Context, accountID string, u
 		PassScore:   cfg.QuizPassScore,
 		Status:      api.QuizStatusInProgress,
 	}
-	if _, err := sCol.InsertOne(ctx, doc); err != nil {
+	if err := sCol.InsertOne(ctx, doc); err != nil {
 		return api.QuizSession{}, err
 	}
 	sess := toQuizSession(doc)
@@ -147,8 +137,11 @@ func (s *GrowthStore) SubmitQuizSession(ctx context.Context, in api.SubmitQuizIn
 		}
 
 		var sessDoc quizSessionDoc
-		findErr := sCol.FindOne(txCtx, bson.M{"sessionId": sessionID, "accountId": in.AccountID}).Decode(&sessDoc)
-		if errors.Is(findErr, mongo.ErrNoDocuments) {
+		findErr := sCol.FindOne(txCtx, datastore.And(
+			datastore.Eq("sessionId", sessionID),
+			datastore.Eq("accountId", in.AccountID),
+		), datastore.FindOneOptions{}, &sessDoc)
+		if errors.Is(findErr, datastore.ErrNotFound) {
 			return api.ErrQuizSessionNotFound
 		}
 		if findErr != nil {
@@ -161,8 +154,13 @@ func (s *GrowthStore) SubmitQuizSession(ctx context.Context, in api.SubmitQuizIn
 			// Mark expired idempotently if still open.
 			if _, expErr := sCol.UpdateOne(
 				txCtx,
-				bson.M{"sessionId": sessionID, "accountId": in.AccountID, "status": api.QuizStatusInProgress},
-				bson.M{"$set": bson.M{"status": api.QuizStatusExpired}},
+				datastore.And(
+					datastore.Eq("sessionId", sessionID),
+					datastore.Eq("accountId", in.AccountID),
+					datastore.Eq("status", api.QuizStatusInProgress),
+				),
+				datastore.NewMutation().Set("status", api.QuizStatusExpired),
+				false,
 			); expErr != nil {
 				return expErr
 			}
@@ -170,25 +168,15 @@ func (s *GrowthStore) SubmitQuizSession(ctx context.Context, in api.SubmitQuizIn
 		}
 
 		// Load session questions for grading.
-		cur, qErr := qCol.Find(txCtx, bson.M{"questionId": bson.M{"$in": sessDoc.QuestionIDs}})
-		if qErr != nil {
-			return qErr
-		}
 		qMap := make(map[string]api.QuizQuestion, len(sessDoc.QuestionIDs))
-		for cur.Next(txCtx) {
-			var qd quizQuestionDoc
-			if decErr := cur.Decode(&qd); decErr != nil {
-				// Close cursor before propagating decode failure from quiz submit transaction.
-				_ = cur.Close(txCtx)
-				return decErr
+		if len(sessDoc.QuestionIDs) > 0 {
+			var qDocs []quizQuestionDoc
+			if qErr := qCol.Find(txCtx, datastore.In("questionId", sessDoc.QuestionIDs), datastore.FindOptions{}, &qDocs); qErr != nil {
+				return qErr
 			}
-			qMap[qd.QuestionID] = toQuizQuestion(qd)
-		}
-		curErr := cur.Err()
-		// Cursor drained before grading; close error cannot alter loaded questions.
-		_ = cur.Close(txCtx)
-		if curErr != nil {
-			return curErr
+			for _, qd := range qDocs {
+				qMap[qd.QuestionID] = toQuizQuestion(qd)
+			}
 		}
 		orderedQuestions := make([]api.QuizQuestion, 0, len(sessDoc.QuestionIDs))
 		for _, id := range sessDoc.QuestionIDs {
@@ -207,25 +195,23 @@ func (s *GrowthStore) SubmitQuizSession(ctx context.Context, in api.SubmitQuizIn
 		var updatedSess quizSessionDoc
 		casErr := sCol.FindOneAndUpdate(
 			txCtx,
-			bson.M{
-				"sessionId": sessionID,
-				"accountId": in.AccountID,
-				"status":    api.QuizStatusInProgress,
-				"expiresAt": bson.M{"$gte": now},
-			},
-			bson.M{
-				"$set": bson.M{
-					"status":       api.QuizStatusSubmitted,
-					"submittedAt":  now,
-					"score":        score,
-					"correctCount": correct,
-					"totalCount":   total,
-					"passed":       passed,
-				},
-			},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&updatedSess)
-		if errors.Is(casErr, mongo.ErrNoDocuments) {
+			datastore.And(
+				datastore.Eq("sessionId", sessionID),
+				datastore.Eq("accountId", in.AccountID),
+				datastore.Eq("status", api.QuizStatusInProgress),
+				datastore.Gte("expiresAt", now),
+			),
+			datastore.NewMutation().
+				Set("status", api.QuizStatusSubmitted).
+				Set("submittedAt", now).
+				Set("score", score).
+				Set("correctCount", correct).
+				Set("totalCount", total).
+				Set("passed", passed),
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&updatedSess,
+		)
+		if errors.Is(casErr, datastore.ErrNotFound) {
 			return api.ErrQuizAlreadySubmitted
 		}
 		if casErr != nil {
@@ -251,7 +237,7 @@ func (s *GrowthStore) SubmitQuizSession(ctx context.Context, in api.SubmitQuizIn
 					promotedFormal = true
 					shouldAwardExp = true
 					if !foundAcct {
-						if _, insErr := acctCol.InsertOne(txCtx, accountDoc{
+						if insErr := acctCol.InsertOne(txCtx, accountDoc{
 							ID:                 in.AccountID,
 							AccountID:          in.AccountID,
 							UID:                in.UID,
@@ -264,8 +250,11 @@ func (s *GrowthStore) SubmitQuizSession(ctx context.Context, in api.SubmitQuizIn
 					} else {
 						if _, upErr := acctCol.UpdateOne(
 							txCtx,
-							bson.M{"_id": in.AccountID},
-							bson.M{"$set": bson.M{"isFormalMember": true, "updatedAt": now}},
+							datastore.Eq("_id", in.AccountID),
+							datastore.NewMutation().
+								Set("isFormalMember", true).
+								Set("updatedAt", now),
+							false,
 						); upErr != nil {
 							return upErr
 						}
@@ -276,7 +265,7 @@ func (s *GrowthStore) SubmitQuizSession(ctx context.Context, in api.SubmitQuizIn
 					unlockedPartition = sessDoc.Category
 					shouldAwardExp = true
 					if !foundAcct {
-						if _, insErr := acctCol.InsertOne(txCtx, accountDoc{
+						if insErr := acctCol.InsertOne(txCtx, accountDoc{
 							ID:                 in.AccountID,
 							AccountID:          in.AccountID,
 							UID:                in.UID,
@@ -288,11 +277,11 @@ func (s *GrowthStore) SubmitQuizSession(ctx context.Context, in api.SubmitQuizIn
 					} else {
 						if _, upErr := acctCol.UpdateOne(
 							txCtx,
-							bson.M{"_id": in.AccountID},
-							bson.M{
-								"$addToSet": bson.M{"unlockedPartitions": sessDoc.Category},
-								"$set":      bson.M{"updatedAt": now},
-							},
+							datastore.Eq("_id", in.AccountID),
+							datastore.NewMutation().
+								AddToSet("unlockedPartitions", sessDoc.Category).
+								Set("updatedAt", now),
+							false,
 						); upErr != nil {
 							return upErr
 						}
@@ -347,11 +336,11 @@ func (s *GrowthStore) ListQuizHistory(ctx context.Context, q api.QuizHistoryQuer
 	if err != nil {
 		return nil, 0, err
 	}
-	filter := bson.M{"accountId": q.AccountID}
+	filter := datastore.Eq("accountId", q.AccountID)
 	if cat := api.NormalizeSlug(q.Category); cat != "" {
-		filter["category"] = cat
+		filter = datastore.And(filter, datastore.Eq("category", cat))
 	}
-	total, err := col.CountDocuments(ctx, filter)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -359,27 +348,17 @@ func (s *GrowthStore) ListQuizHistory(ctx context.Context, q api.QuizHistoryQuer
 		return []api.QuizSession{}, 0, nil
 	}
 	skip := int64((page - 1) * pageSize)
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "startedAt", Value: -1}}).
-		SetSkip(skip).
-		SetLimit(int64(pageSize)))
-	if err != nil {
+	var docs []quizSessionDoc
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("startedAt")},
+		Skip:  skip,
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
-	defer func() {
-		// Cursor close errors cannot alter already decoded quiz history rows.
-		_ = cur.Close(ctx)
-	}()
-	rows := make([]api.QuizSession, 0, pageSize)
-	for cur.Next(ctx) {
-		var d quizSessionDoc
-		if decErr := cur.Decode(&d); decErr != nil {
-			return nil, 0, decErr
-		}
+	rows := make([]api.QuizSession, 0, len(docs))
+	for _, d := range docs {
 		rows = append(rows, toQuizSession(d))
-	}
-	if err := cur.Err(); err != nil {
-		return nil, 0, err
 	}
 	return rows, total, nil
 }
@@ -391,14 +370,15 @@ func (s *GrowthStore) ListQuizQuestions(ctx context.Context, q api.ListQuizQuest
 	if err != nil {
 		return nil, 0, err
 	}
-	filter := bson.M{}
+	var parts []datastore.Filter
 	if cat := api.NormalizeSlug(q.Category); cat != "" {
-		filter["category"] = cat
+		parts = append(parts, datastore.Eq("category", cat))
 	}
 	if q.Active != nil {
-		filter["active"] = *q.Active
+		parts = append(parts, datastore.Eq("active", *q.Active))
 	}
-	total, err := col.CountDocuments(ctx, filter)
+	filter := datastore.And(parts...)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -406,27 +386,17 @@ func (s *GrowthStore) ListQuizQuestions(ctx context.Context, q api.ListQuizQuest
 		return []api.QuizQuestion{}, 0, nil
 	}
 	skip := int64((page - 1) * pageSize)
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "questionId", Value: -1}}).
-		SetSkip(skip).
-		SetLimit(int64(pageSize)))
-	if err != nil {
+	var docs []quizQuestionDoc
+	if err := col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("questionId")},
+		Skip:  skip,
+		Limit: int64(pageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
-	defer func() {
-		// Cursor close errors cannot alter already decoded quiz question pages.
-		_ = cur.Close(ctx)
-	}()
-	rows := make([]api.QuizQuestion, 0, pageSize)
-	for cur.Next(ctx) {
-		var d quizQuestionDoc
-		if decErr := cur.Decode(&d); decErr != nil {
-			return nil, 0, decErr
-		}
+	rows := make([]api.QuizQuestion, 0, len(docs))
+	for _, d := range docs {
 		rows = append(rows, toQuizQuestion(d))
-	}
-	if err := cur.Err(); err != nil {
-		return nil, 0, err
 	}
 	return rows, total, nil
 }
@@ -457,7 +427,7 @@ func (s *GrowthStore) CreateQuizQuestion(ctx context.Context, in api.CreateQuizQ
 		CreatedAt:    now,
 		UpdatedAt:    now,
 	}
-	if _, err := col.InsertOne(ctx, doc); err != nil {
+	if err := col.InsertOne(ctx, doc); err != nil {
 		return api.QuizQuestion{}, err
 	}
 	return toQuizQuestion(doc), nil
@@ -474,8 +444,8 @@ func (s *GrowthStore) UpdateQuizQuestion(ctx context.Context, in api.UpdateQuizQ
 		return api.QuizQuestion{}, err
 	}
 	var existing quizQuestionDoc
-	if err := col.FindOne(ctx, bson.M{"questionId": qID}).Decode(&existing); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := col.FindOne(ctx, datastore.Eq("questionId", qID), datastore.FindOneOptions{}, &existing); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.QuizQuestion{}, api.ErrQuizQuestionNotFound
 		}
 		return api.QuizQuestion{}, err
@@ -514,19 +484,19 @@ func (s *GrowthStore) UpdateQuizQuestion(ctx context.Context, in api.UpdateQuizQ
 	var updated quizQuestionDoc
 	err = col.FindOneAndUpdate(
 		ctx,
-		bson.M{"questionId": qID},
-		bson.M{"$set": bson.M{
-			"category":     cat,
-			"prompt":       prompt,
-			"options":      opts,
-			"correctIndex": correctIdx,
-			"difficulty":   diff,
-			"active":       active,
-			"updatedAt":    now,
-		}},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&updated)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.Eq("questionId", qID),
+		datastore.NewMutation().
+			Set("category", cat).
+			Set("prompt", prompt).
+			Set("options", opts).
+			Set("correctIndex", correctIdx).
+			Set("difficulty", diff).
+			Set("active", active).
+			Set("updatedAt", now),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.QuizQuestion{}, api.ErrQuizQuestionNotFound
 	}
 	if err != nil {
@@ -545,11 +515,11 @@ func (s *GrowthStore) DeleteQuizQuestion(ctx context.Context, questionID string)
 	if err != nil {
 		return err
 	}
-	res, err := col.DeleteOne(ctx, bson.M{"questionId": qID})
+	deleted, err := col.DeleteOne(ctx, datastore.Eq("questionId", qID))
 	if err != nil {
 		return err
 	}
-	if res.DeletedCount == 0 {
+	if deleted == 0 {
 		return api.ErrQuizQuestionNotFound
 	}
 	return nil

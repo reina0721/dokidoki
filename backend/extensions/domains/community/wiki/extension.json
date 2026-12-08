@@ -1,0 +1,352 @@
+{
+  "format": 2,
+  "id": "domains.wiki",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.wiki.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "datastore.schemas",
+          "major": 1,
+          "ids": [
+            "wiki"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
+      "id": "domains.wiki.schema",
+      "register": "RegisterSchema",
+      "contributes": [
+        {
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "wiki"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
+      "id": "domains.wiki.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "datastore.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Random"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "hotcache.factory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.HotCache"
+        },
+        {
+          "name": "assets.references",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.References"
+        }
+      ],
+      "provides": [
+        {
+          "name": "wiki.store",
+          "version": "1.0.0",
+          "from": "out.Store"
+        },
+        {
+          "name": "wiki.glossary",
+          "version": "1.0.0",
+          "from": "out.Glossary"
+        }
+      ]
+    },
+    {
+      "id": "domains.wiki.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "wiki.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "tags.resolve",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Tags"
+        },
+        {
+          "name": "rbac.path",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Permissions"
+        },
+        {
+          "name": "profiles.cards",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Profiles"
+        },
+        {
+          "name": "assets.purpose-upload",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.PurposeUpload"
+        },
+        {
+          "name": "contentfilter.checker",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.ContentFilter"
+        },
+        {
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Audit"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "POST /api/v1/wiki/image-upload-sessions",
+            "POST /api/v1/wiki/entries",
+            "GET /api/v1/wiki/entries",
+            "GET /api/v1/wiki/entries/{entryRef}",
+            "POST /api/v1/wiki/entries/{entryRef}/proposals",
+            "GET /api/v1/wiki/entries/{entryRef}/proposals",
+            "GET /api/v1/wiki/proposals/{proposalId}",
+            "DELETE /api/v1/wiki/proposals/{proposalId}",
+            "GET /api/v1/wiki/entries/{entryRef}/revisions",
+            "GET /api/v1/wiki/entries/{entryRef}/revisions/diff",
+            "POST /api/v1/wiki/glossary/batch",
+            "POST /api/v1/admin/wiki/proposals/{proposalId}/approve",
+            "POST /api/v1/admin/wiki/proposals/{proposalId}/reject",
+            "POST /api/v1/admin/wiki/entries/{entryRef}/rollback",
+            "PUT /api/v1/admin/wiki/entries/{entryRef}/lock",
+            "DELETE /api/v1/admin/wiki/entries/{entryRef}/lock"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.wiki.contributions",
+      "register": "RegisterContributions",
+      "requires": [
+        {
+          "name": "wiki.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "comments.targets",
+          "major": 1,
+          "ids": [
+            "entry"
+          ],
+          "to": "in.Targets"
+        },
+        {
+          "slot": "content.embed-resolvers",
+          "major": 1,
+          "ids": [
+            "entry"
+          ],
+          "to": "in.Embeds"
+        },
+        {
+          "slot": "search.sources",
+          "major": 1,
+          "ids": [
+            "entry"
+          ],
+          "to": "in.SearchSources"
+        },
+        {
+          "slot": "tags.content-sources",
+          "major": 1,
+          "ids": [
+            "entry"
+          ],
+          "to": "in.TagSources"
+        },
+        {
+          "slot": "moderation.targets",
+          "major": 1,
+          "ids": [
+            "entry"
+          ],
+          "to": "in.ModerationTargets"
+        },
+        {
+          "slot": "embed.metadata",
+          "major": 1,
+          "ids": [
+            "entry"
+          ],
+          "to": "in.EmbedMetadata"
+        }
+      ]
+    },
+    {
+      "id": "domains.wiki.assets",
+      "register": "RegisterAssets",
+      "requires": [
+        {
+          "name": "datastore.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "assets.uses",
+          "major": 1,
+          "ids": [
+            "wiki"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    },
+    {
+      "id": "domains.wiki.export",
+      "register": "RegisterExport",
+      "requires": [
+        {
+          "name": "wiki.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "wiki"
+          ],
+          "to": "in.Sources"
+        }
+      ]
+    },
+    {
+      "id": "domains.wiki.cleanup",
+      "register": "RegisterCleanup",
+      "requires": [
+        {
+          "name": "wiki.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "accounts.cleanup",
+          "major": 1,
+          "ids": [
+            "wiki"
+          ],
+          "to": "in.Hooks"
+        }
+      ]
+    },
+    {
+      "id": "domains.wiki.index-inspections",
+      "register": "RegisterIndexInspections",
+      "requires": [
+        {
+          "name": "datastore.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "wiki"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    }
+  ]
+}

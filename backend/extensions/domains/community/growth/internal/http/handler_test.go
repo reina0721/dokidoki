@@ -232,6 +232,7 @@ func (f *fakeJobs) GetStatus(context.Context, string) (jobs.Record, bool, error)
 
 // memStore is a concurrency-safe in-memory api.Store mirroring every invariant of GrowthStore for fast L1 tests.
 type memStore struct {
+	api.CoinEscrow
 	mu            sync.Mutex
 	seq           int64
 	cfg           config.Settings
@@ -1515,6 +1516,10 @@ func TestGrowthHTTPAllSixItemsAndConcurrency(t *testing.T) {
 	rec = do(http.MethodGet, "/api/v1/me/coins/ledger", "")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"debitAccount"`) || !strings.Contains(rec.Body.String(), `"creditAccount"`) {
 		t.Fatalf("GET /me/coins/ledger failed: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = do(http.MethodGet, "/api/v1/me/coins/ledger?reason=vip_monthly_grant", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /me/coins/ledger?reason=vip_monthly_grant failed: %d %s", rec.Code, rec.Body.String())
 	}
 
 	// --- ITEM 5: Creator Fanclub, Daily Intimacy Cap, Decay, Equip & Hydration ---

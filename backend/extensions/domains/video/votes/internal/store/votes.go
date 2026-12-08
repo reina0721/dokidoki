@@ -5,13 +5,9 @@ import (
 	"errors"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 const (
@@ -44,13 +40,13 @@ type VoteCounts struct {
 }
 
 type VoteStore struct {
-	DB           docconn.Connection
+	Store        datastore.Store
 	Resolver     VideoResolver
 	Relations    BlockRelations
 	summaryCache hotcache.Namespace
 }
 
-func NewVoteStore(conn docconn.Connection, resolver VideoResolver, relations BlockRelations, factory hotcache.Factory) (*VoteStore, error) {
+func NewVoteStore(st datastore.Store, resolver VideoResolver, relations BlockRelations, factory hotcache.Factory) (*VoteStore, error) {
 	var ns hotcache.Namespace
 	if factory != nil {
 		var err error
@@ -64,69 +60,35 @@ func NewVoteStore(conn docconn.Connection, resolver VideoResolver, relations Blo
 		}
 	}
 	return &VoteStore{
-		DB:           conn,
+		Store:        st,
 		Resolver:     resolver,
 		Relations:    relations,
 		summaryCache: ns,
 	}, nil
 }
 
-func (s *VoteStore) database() (*mongo.Database, error) {
-	db := docconn.Database(s.DB)
-	if db == nil {
-		return nil, errors.New("votes database unavailable")
+func (s *VoteStore) requireStore() (datastore.Store, error) {
+	if s == nil || s.Store == nil {
+		return nil, errors.New("votes datastore unavailable")
 	}
-	return db, nil
+	return s.Store, nil
 }
 
-func (s *VoteStore) votesWrite() (*mongo.Collection, error) {
-	db, err := s.database()
-	if err != nil {
-		return nil, err
-	}
-	return db.Collection("video-votes", options.Collection().SetReadPreference(readpref.Primary())), nil
-}
-
-func (s *VoteStore) votesRead() (*mongo.Collection, error) {
-	db, err := s.database()
-	if err != nil {
-		return nil, err
-	}
-	return db.Collection("video-votes", options.Collection().SetReadPreference(readpref.SecondaryPreferred())), nil
-}
-
-func (s *VoteStore) countersWrite() (*mongo.Collection, error) {
-	db, err := s.database()
-	if err != nil {
-		return nil, err
-	}
-	return db.Collection("video-vote-counters", options.Collection().SetReadPreference(readpref.Primary())), nil
-}
-
-func (s *VoteStore) countersRead() (*mongo.Collection, error) {
-	db, err := s.database()
-	if err != nil {
-		return nil, err
-	}
-	return db.Collection("video-vote-counters", options.Collection().SetReadPreference(readpref.SecondaryPreferred())), nil
-}
-
-func (s *VoteStore) loadCounts(ctx context.Context, videoUUID string, primary bool) (VoteCounts, error) {
-	var counters, votes *mongo.Collection
-	var err error
-	if primary {
-		counters, err = s.countersWrite()
-	} else {
-		counters, err = s.countersRead()
-	}
+func (s *VoteStore) loadCounts(ctx context.Context, videoUUID string) (VoteCounts, error) {
+	st, err := s.requireStore()
 	if err != nil {
 		return VoteCounts{}, err
 	}
 	var doc struct {
-		Upvotes   int64 `bson:"upvotes"`
-		Downvotes int64 `bson:"downvotes"`
+		Upvotes   int64 `store:"upvotes"`
+		Downvotes int64 `store:"downvotes"`
 	}
-	err = counters.FindOne(ctx, bson.M{"_id": videoUUID}).Decode(&doc)
+	err = st.Collection(CountersCollection).FindOne(
+		ctx,
+		datastore.Eq("_id", videoUUID),
+		datastore.FindOneOptions{},
+		&doc,
+	)
 	if err == nil {
 		if doc.Upvotes < 0 {
 			doc.Upvotes = 0
@@ -136,22 +98,21 @@ func (s *VoteStore) loadCounts(ctx context.Context, videoUUID string, primary bo
 		}
 		return VoteCounts{Upvotes: doc.Upvotes, Downvotes: doc.Downvotes}, nil
 	}
-	if !errors.Is(err, mongo.ErrNoDocuments) {
+	if !errors.Is(err, datastore.ErrNotFound) {
 		return VoteCounts{}, err
 	}
-	if primary {
-		votes, err = s.votesWrite()
-	} else {
-		votes, err = s.votesRead()
-	}
+	votes := st.Collection(VotesCollection)
+	up, err := votes.Count(ctx, datastore.And(
+		datastore.Eq("videoUuid", videoUUID),
+		datastore.Eq("direction", api.DirectionUp),
+	))
 	if err != nil {
 		return VoteCounts{}, err
 	}
-	up, err := votes.CountDocuments(ctx, bson.M{"videoUuid": videoUUID, "direction": api.DirectionUp})
-	if err != nil {
-		return VoteCounts{}, err
-	}
-	down, err := votes.CountDocuments(ctx, bson.M{"videoUuid": videoUUID, "direction": api.DirectionDown})
+	down, err := votes.Count(ctx, datastore.And(
+		datastore.Eq("videoUuid", videoUUID),
+		datastore.Eq("direction", api.DirectionDown),
+	))
 	if err != nil {
 		return VoteCounts{}, err
 	}
@@ -162,26 +123,34 @@ func (s *VoteStore) Summary(ctx context.Context, videoUUID, viewerAccountID stri
 	var counts VoteCounts
 	if s.summaryCache != nil && videoUUID != "" {
 		counts, err = hotcache.GetOrLoad(ctx, s.summaryCache, videoUUID, func(loadCtx context.Context) (VoteCounts, error) {
-			return s.loadCounts(loadCtx, videoUUID, false)
+			return s.loadCounts(loadCtx, videoUUID)
 		})
 	} else {
-		counts, err = s.loadCounts(ctx, videoUUID, false)
+		counts, err = s.loadCounts(ctx, videoUUID)
 	}
 	if err != nil {
 		return 0, 0, "", err
 	}
 	if viewerAccountID != "" {
-		votes, vErr := s.votesRead()
+		st, vErr := s.requireStore()
 		if vErr != nil {
 			return 0, 0, "", vErr
 		}
 		var row struct {
-			Direction string `bson:"direction"`
+			Direction string `store:"direction"`
 		}
-		e := votes.FindOne(ctx, bson.M{"videoUuid": videoUUID, "accountId": viewerAccountID}, options.FindOne().SetProjection(bson.M{"direction": 1})).Decode(&row)
+		e := st.Collection(VotesCollection).FindOne(
+			ctx,
+			datastore.And(
+				datastore.Eq("videoUuid", videoUUID),
+				datastore.Eq("accountId", viewerAccountID),
+			),
+			datastore.FindOneOptions{Projection: []string{"direction"}},
+			&row,
+		)
 		if e == nil {
 			viewerVote = row.Direction
-		} else if !errors.Is(e, mongo.ErrNoDocuments) {
+		} else if !errors.Is(e, datastore.ErrNotFound) {
 			return 0, 0, "", e
 		}
 	}
@@ -222,37 +191,65 @@ func voteDelta(prevDir, nextDir string) (deltaUp, deltaDown int64) {
 }
 
 func (s *VoteStore) applyCounterDelta(ctx context.Context, videoUUID string, deltaUp, deltaDown, now int64, upsert bool) (VoteCounts, error) {
-	counters, err := s.countersWrite()
+	st, err := s.requireStore()
 	if err != nil {
 		return VoteCounts{}, err
 	}
-	pipeline := bson.A{
-		bson.M{"$set": bson.M{
-			"upvotes":   bson.M{"$max": bson.A{int64(0), bson.M{"$add": bson.A{bson.M{"$ifNull": bson.A{"$upvotes", int64(0)}}, deltaUp}}}},
-			"downvotes": bson.M{"$max": bson.A{int64(0), bson.M{"$add": bson.A{bson.M{"$ifNull": bson.A{"$downvotes", int64(0)}}, deltaDown}}}},
-			"updatedAt": now,
-		}},
-	}
-	var updated struct {
-		Upvotes   int64 `bson:"upvotes"`
-		Downvotes int64 `bson:"downvotes"`
-	}
-	err = counters.FindOneAndUpdate(
-		ctx,
-		bson.M{"_id": videoUUID},
-		pipeline,
-		options.FindOneAndUpdate().SetUpsert(upsert).SetReturnDocument(options.After),
-	).Decode(&updated)
-	if errors.Is(err, mongo.ErrNoDocuments) && !upsert {
-		return VoteCounts{}, nil
-	}
+	var out VoteCounts
+	err = st.WithinTx(ctx, func(txCtx context.Context) error {
+		counters := st.Collection(CountersCollection)
+		var cur struct {
+			Upvotes   int64 `store:"upvotes"`
+			Downvotes int64 `store:"downvotes"`
+		}
+		findErr := counters.FindOne(txCtx, datastore.Eq("_id", videoUUID), datastore.FindOneOptions{}, &cur)
+		if errors.Is(findErr, datastore.ErrNotFound) {
+			if !upsert {
+				out = VoteCounts{}
+				return nil
+			}
+			up := max(int64(0), deltaUp)
+			down := max(int64(0), deltaDown)
+			if _, err := counters.UpdateOne(
+				txCtx,
+				datastore.Eq("_id", videoUUID),
+				datastore.NewMutation().
+					Set("upvotes", up).
+					Set("downvotes", down).
+					Set("updatedAt", now),
+				true,
+			); err != nil {
+				return err
+			}
+			out = VoteCounts{Upvotes: up, Downvotes: down}
+			return nil
+		}
+		if findErr != nil {
+			return findErr
+		}
+		up := max(int64(0), cur.Upvotes+deltaUp)
+		down := max(int64(0), cur.Downvotes+deltaDown)
+		if _, err := counters.UpdateOne(
+			txCtx,
+			datastore.Eq("_id", videoUUID),
+			datastore.NewMutation().
+				Set("upvotes", up).
+				Set("downvotes", down).
+				Set("updatedAt", now),
+			false,
+		); err != nil {
+			return err
+		}
+		out = VoteCounts{Upvotes: up, Downvotes: down}
+		return nil
+	})
 	if err != nil {
 		return VoteCounts{}, err
 	}
 	if s.summaryCache != nil {
 		s.summaryCache.Delete(videoUUID)
 	}
-	return VoteCounts{Upvotes: updated.Upvotes, Downvotes: updated.Downvotes}, nil
+	return out, nil
 }
 
 func (s *VoteStore) Vote(ctx context.Context, videoRef, accountID string, uid int64, direction string, now int64) (api.SummaryResult, error) {
@@ -269,37 +266,41 @@ func (s *VoteStore) Vote(ctx context.Context, videoRef, accountID string, uid in
 			return api.SummaryResult{}, api.ErrBlocked
 		}
 	}
-	col, err := s.votesWrite()
+	st, err := s.requireStore()
 	if err != nil {
 		return api.SummaryResult{}, err
 	}
+	col := st.Collection(VotesCollection)
 	var prevDir string
 	for attempt := 0; attempt < maxVoteUpsertRetries; attempt++ {
 		var prev struct {
-			Direction string `bson:"direction"`
+			Direction string `store:"direction"`
 		}
 		err = col.FindOneAndUpdate(
 			ctx,
-			bson.M{"videoUuid": v.VideoUUID, "accountId": accountID},
-			bson.M{
-				"$set": bson.M{
-					"videoId":   v.VideoID,
-					"uid":       uid,
-					"direction": direction,
-					"updatedAt": now,
-				},
-				"$setOnInsert": bson.M{
-					"videoUuid": v.VideoUUID,
-					"accountId": accountID,
-					"createdAt": now,
-				},
+			datastore.And(
+				datastore.Eq("videoUuid", v.VideoUUID),
+				datastore.Eq("accountId", accountID),
+			),
+			datastore.NewMutation().
+				Set("videoId", v.VideoID).
+				Set("uid", uid).
+				Set("direction", direction).
+				Set("updatedAt", now).
+				SetOnInsert("videoUuid", v.VideoUUID).
+				SetOnInsert("accountId", accountID).
+				SetOnInsert("createdAt", now),
+			datastore.FindOneAndUpdateOptions{
+				Upsert:      true,
+				ReturnAfter: false,
+				Projection:  []string{"direction"},
 			},
-			options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.Before).SetProjection(bson.M{"direction": 1}),
-		).Decode(&prev)
-		if mongo.IsDuplicateKeyError(err) {
+			&prev,
+		)
+		if errors.Is(err, datastore.ErrDuplicateKey) {
 			continue
 		}
-		if errors.Is(err, mongo.ErrNoDocuments) {
+		if errors.Is(err, datastore.ErrNotFound) {
 			prevDir = ""
 			err = nil
 			break
@@ -318,7 +319,7 @@ func (s *VoteStore) Vote(ctx context.Context, videoRef, accountID string, uid in
 	if deltaUp != 0 || deltaDown != 0 {
 		counts, err = s.applyCounterDelta(ctx, v.VideoUUID, deltaUp, deltaDown, now, true)
 	} else {
-		counts, err = s.loadCounts(ctx, v.VideoUUID, true)
+		counts, err = s.loadCounts(ctx, v.VideoUUID)
 	}
 	if err != nil {
 		return api.SummaryResult{}, err
@@ -337,19 +338,23 @@ func (s *VoteStore) RemoveVote(ctx context.Context, videoRef, accountID string) 
 	if err != nil {
 		return err
 	}
-	col, err := s.votesWrite()
+	st, err := s.requireStore()
 	if err != nil {
 		return err
 	}
 	var deleted struct {
-		Direction string `bson:"direction"`
+		Direction string `store:"direction"`
 	}
-	err = col.FindOneAndDelete(
+	err = st.Collection(VotesCollection).FindOneAndDelete(
 		ctx,
-		bson.M{"videoUuid": v.VideoUUID, "accountId": accountID},
-		options.FindOneAndDelete().SetProjection(bson.M{"direction": 1}),
-	).Decode(&deleted)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.And(
+			datastore.Eq("videoUuid", v.VideoUUID),
+			datastore.Eq("accountId", accountID),
+		),
+		datastore.FindOneOptions{Projection: []string{"direction"}},
+		&deleted,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return nil
 	}
 	if err != nil {

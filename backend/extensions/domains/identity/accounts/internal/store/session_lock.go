@@ -4,10 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
 type lockFailure string
@@ -29,22 +26,31 @@ const ErrAccountLockSession lockFailure = "session"
 
 // LockSession verifies the account and active session token in accounts' own routed store.
 func (s *Store) LockSession(ctx context.Context, uuid, token string) (int64, func() error, error) {
-	opCtx := docconn.Independent(ctx)
-	accounts := docconn.Database(s.db).Collection("user-auths")
-	filter := bson.M{"UUID": uuid, "token": token}
+	opCtx := s.store.DetachTx(ctx)
+	accounts := s.accounts()
 	var previous struct {
-		UID int64 `bson:"uid"`
+		UID int64 `store:"uid"`
 	}
-	err := mongo.ErrNoDocuments
+	err := datastore.ErrNotFound
 	if token != "" {
-		err = accounts.FindOne(opCtx, filter, options.FindOne().SetProjection(bson.M{"uid": 1})).Decode(&previous)
+		err = accounts.FindOne(
+			opCtx,
+			datastore.And(datastore.Eq("UUID", uuid), datastore.Eq("token", token)),
+			datastore.FindOneOptions{Projection: []string{"uid"}},
+			&previous,
+		)
 	}
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	if errors.Is(err, datastore.ErrNotFound) {
 		var owner struct {
-			UID int64 `bson:"uid"`
+			UID int64 `store:"uid"`
 		}
-		err = accounts.FindOne(opCtx, bson.M{"UUID": uuid}, options.FindOne().SetProjection(bson.M{"uid": 1})).Decode(&owner)
-		if errors.Is(err, mongo.ErrNoDocuments) || (err == nil && owner.UID == 0) {
+		err = accounts.FindOne(
+			opCtx,
+			datastore.Eq("UUID", uuid),
+			datastore.FindOneOptions{Projection: []string{"uid"}},
+			&owner,
+		)
+		if errors.Is(err, datastore.ErrNotFound) || (err == nil && owner.UID == 0) {
 			return 0, nil, ErrAccountLockUser
 		}
 		if err == nil {

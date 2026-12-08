@@ -19,11 +19,11 @@ func TestGeneratedMongoOnlyPool(t *testing.T) {
 	}
 	db := "dokidoki_test_" + bson.NewObjectID().Hex()
 	catalog := mongoonly.Catalog()
-	if !slices.Equal(catalog.Profile.Selected, []string{"system.storage.router", "system.storage.readiness", "system.docstore.pool"}) {
+	if !slices.Equal(catalog.Profile.Selected, []string{"system.storage.router", "system.storage.readiness", "system.datastore.coordinator", "integrations.datastore-mongo.driver"}) {
 		t.Fatal("unexpected selection")
 	}
 	plan, err := assemble.Build(t.Context(), catalog, func(context.Context, []string) (map[string]string, error) {
-		return map[string]string{"DATABASE_URI": uri, "DATABASE_NAME": db}, nil
+		return map[string]string{"DATABASE_URI": uri, "DATABASE_NAME": db, "DATA_DIR": t.TempDir()}, nil
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -44,7 +44,7 @@ func TestGeneratedMongoOnlyPool(t *testing.T) {
 		t.Fatal("isolated pool failed readiness or started an unrelated worker")
 	}
 	for _, r := range app.Resources() {
-		if r.Node != "system.docstore.pool" {
+		if r.Node != "system.datastore.coordinator" {
 			t.Fatalf("unexpected resource owner: %+v", r)
 		}
 	}
@@ -53,7 +53,7 @@ func TestGeneratedMongoOnlyPool(t *testing.T) {
 	}
 	for _, r := range app.Resources() {
 		if r.Status != "released" {
-			t.Fatalf("docstore pool resource not released: %+v", r)
+			t.Fatalf("datastore coordinator resource not released: %+v", r)
 		}
 	}
 }

@@ -43,16 +43,16 @@ func InvalidField(s Section, field string) error {
 	return &FieldError{Field: field}
 }
 
-// DefaultLocalKeyPatterns returns the infrastructure key prefixes always pinned
-// to Tier 0 local bootstrap configuration so runtime console edits cannot
-// disconnect storage pools or listeners.
+// DefaultLocalKeyPatterns returns the minimal Tier 0 bootstrap key prefixes
+// pinned to local process configuration so runtime console edits cannot
+// disconnect the ConfigStore itself or expose its envelope master key.
+// All business data stores, caches, object stores, search engines, and
+// extension bindings remain dynamically editable from the admin console.
 func DefaultLocalKeyPatterns() []string {
 	return []string{
-		"store.*",
-		"storage.*",
-		"config.*",
-		"cluster.*",
-		"server.listen.*",
+		"bootstrap.config_store.*",
+		"bootstrap.master_key",
+		"bootstrap.cluster_mode",
 	}
 }
 

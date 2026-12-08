@@ -9,7 +9,7 @@ import (
 
 // SurfaceChange classifies one difference between baseline and current surface locks.
 type SurfaceChange struct {
-	Surface  string `json:"surface"`  // http-route | openapi | config | db-setup | bson-model
+	Surface  string `json:"surface"`  // http-route | openapi | config | runtime-schema | db-setup | persisted-model
 	Kind     string `json:"kind"`     // added | removed | modified
 	Breaking bool   `json:"breaking"` // true when an existing wire/config/persistence contract shrinks or mutates
 	Subject  string `json:"subject"`
@@ -158,7 +158,63 @@ func DiffSurface(before, after SurfaceLock) DiffReport {
 		}
 	}
 
-	// 4. Database setups
+	// 4. Dynamic runtimecfg.schemas namespaces
+	beforeRuntimeSchemas := map[string][]string{}
+	for _, s := range before.RuntimeSchemas {
+		beforeRuntimeSchemas[s.Unit] = s.IDs
+	}
+	afterRuntimeSchemas := map[string][]string{}
+	for _, s := range after.RuntimeSchemas {
+		afterRuntimeSchemas[s.Unit] = s.IDs
+	}
+	for unit, oldIDs := range beforeRuntimeSchemas {
+		newIDs, ok := afterRuntimeSchemas[unit]
+		if !ok {
+			changes = append(changes, SurfaceChange{
+				Surface:  "runtime-schema",
+				Kind:     "removed",
+				Breaking: true,
+				Subject:  unit,
+				Detail:   fmt.Sprintf("runtimecfg.schemas unit %q removed", unit),
+			})
+			continue
+		}
+		for _, id := range oldIDs {
+			if !slices.Contains(newIDs, id) {
+				changes = append(changes, SurfaceChange{
+					Surface:  "runtime-schema",
+					Kind:     "removed",
+					Breaking: true,
+					Subject:  unit + ":" + id,
+					Detail:   fmt.Sprintf("runtimecfg.schemas ID %q removed from %q", id, unit),
+				})
+			}
+		}
+		for _, id := range newIDs {
+			if !slices.Contains(oldIDs, id) {
+				changes = append(changes, SurfaceChange{
+					Surface:  "runtime-schema",
+					Kind:     "added",
+					Breaking: false,
+					Subject:  unit + ":" + id,
+					Detail:   fmt.Sprintf("runtimecfg.schemas ID %q added to %q", id, unit),
+				})
+			}
+		}
+	}
+	for unit, newIDs := range afterRuntimeSchemas {
+		if _, ok := beforeRuntimeSchemas[unit]; !ok {
+			changes = append(changes, SurfaceChange{
+				Surface:  "runtime-schema",
+				Kind:     "added",
+				Breaking: false,
+				Subject:  unit,
+				Detail:   fmt.Sprintf("runtimecfg.schemas unit %q added (%v)", unit, newIDs),
+			})
+		}
+	}
+
+	// 5. Datastore schema setups
 	beforeSetup := map[string][]string{}
 	for _, s := range before.DBSetups {
 		beforeSetup[s.Unit] = s.IDs
@@ -175,7 +231,7 @@ func DiffSurface(before, after SurfaceLock) DiffReport {
 				Kind:     "removed",
 				Breaking: true,
 				Subject:  unit,
-				Detail:   fmt.Sprintf("database.setup unit %q removed", unit),
+				Detail:   fmt.Sprintf("datastore.schemas unit %q removed", unit),
 			})
 			continue
 		}
@@ -186,7 +242,7 @@ func DiffSurface(before, after SurfaceLock) DiffReport {
 					Kind:     "removed",
 					Breaking: true,
 					Subject:  unit + ":" + id,
-					Detail:   fmt.Sprintf("database.setup ID %q removed from %q", id, unit),
+					Detail:   fmt.Sprintf("datastore.schemas ID %q removed from %q", id, unit),
 				})
 			}
 		}
@@ -197,7 +253,7 @@ func DiffSurface(before, after SurfaceLock) DiffReport {
 					Kind:     "added",
 					Breaking: false,
 					Subject:  unit + ":" + id,
-					Detail:   fmt.Sprintf("database.setup ID %q added to %q", id, unit),
+					Detail:   fmt.Sprintf("datastore.schemas ID %q added to %q", id, unit),
 				})
 			}
 		}
@@ -209,63 +265,63 @@ func DiffSurface(before, after SurfaceLock) DiffReport {
 				Kind:     "added",
 				Breaking: false,
 				Subject:  unit,
-				Detail:   fmt.Sprintf("database.setup unit %q added (%v)", unit, newIDs),
+				Detail:   fmt.Sprintf("datastore.schemas unit %q added (%v)", unit, newIDs),
 			})
 		}
 	}
 
-	// 5. MongoDB BSON document models
-	beforeBSON := map[string]BSONModelSurface{}
-	for _, m := range before.BSONModels {
-		beforeBSON[m.Pkg+"."+m.Struct] = m
+	// 6. Persisted store document models
+	beforeModels := map[string]PersistedModelSurface{}
+	for _, m := range before.PersistedModels {
+		beforeModels[m.Pkg+"."+m.Struct] = m
 	}
-	afterBSON := map[string]BSONModelSurface{}
-	for _, m := range after.BSONModels {
-		afterBSON[m.Pkg+"."+m.Struct] = m
+	afterModels := map[string]PersistedModelSurface{}
+	for _, m := range after.PersistedModels {
+		afterModels[m.Pkg+"."+m.Struct] = m
 	}
-	for id, oldM := range beforeBSON {
-		newM, ok := afterBSON[id]
+	for id, oldM := range beforeModels {
+		newM, ok := afterModels[id]
 		if !ok {
 			changes = append(changes, SurfaceChange{
-				Surface:  "bson-model",
+				Surface:  "persisted-model",
 				Kind:     "removed",
 				Breaking: true,
 				Subject:  id,
-				Detail:   fmt.Sprintf("persisted BSON struct %q removed (fields: %v)", id, oldM.Fields),
+				Detail:   fmt.Sprintf("persisted store struct %q removed (fields: %v)", id, oldM.Fields),
 			})
 			continue
 		}
 		for _, f := range oldM.Fields {
 			if !slices.Contains(newM.Fields, f) {
 				changes = append(changes, SurfaceChange{
-					Surface:  "bson-model",
+					Surface:  "persisted-model",
 					Kind:     "removed",
 					Breaking: true,
 					Subject:  id + "." + f,
-					Detail:   fmt.Sprintf("persisted BSON field %q removed or renamed on %s", f, id),
+					Detail:   fmt.Sprintf("persisted store field %q removed or renamed on %s", f, id),
 				})
 			}
 		}
 		for _, f := range newM.Fields {
 			if !slices.Contains(oldM.Fields, f) {
 				changes = append(changes, SurfaceChange{
-					Surface:  "bson-model",
+					Surface:  "persisted-model",
 					Kind:     "added",
 					Breaking: false,
 					Subject:  id + "." + f,
-					Detail:   fmt.Sprintf("persisted BSON field %q added on %s", f, id),
+					Detail:   fmt.Sprintf("persisted store field %q added on %s", f, id),
 				})
 			}
 		}
 	}
-	for id, newM := range afterBSON {
-		if _, ok := beforeBSON[id]; !ok {
+	for id, newM := range afterModels {
+		if _, ok := beforeModels[id]; !ok {
 			changes = append(changes, SurfaceChange{
-				Surface:  "bson-model",
+				Surface:  "persisted-model",
 				Kind:     "added",
 				Breaking: false,
 				Subject:  id,
-				Detail:   fmt.Sprintf("persisted BSON struct %q added (fields: %v)", id, newM.Fields),
+				Detail:   fmt.Sprintf("persisted store struct %q added (fields: %v)", id, newM.Fields),
 			})
 		}
 	}
@@ -296,7 +352,7 @@ func DiffSurface(before, after SurfaceLock) DiffReport {
 }
 
 // ValidateUpgradeGuide enforces the bounded <=500-word 3-section contract on an
-// upgrade/compatibility guide acknowledging a breaking contract or BSON change.
+// upgrade/compatibility guide acknowledging a breaking contract or persisted schema change.
 func ValidateUpgradeGuide(guidePath string) error {
 	raw, err := os.ReadFile(guidePath)
 	if err != nil {

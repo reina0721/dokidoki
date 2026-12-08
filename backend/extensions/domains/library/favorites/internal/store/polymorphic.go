@@ -4,24 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/favorites/api"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
-func legacyAwareVideoFilter() bson.M {
-	return bson.M{
-		"$or": bson.A{
-			bson.M{"targetType": api.TargetVideo},
-			bson.M{"targetType": bson.M{"$exists": false}},
-			bson.M{"targetType": ""},
-		},
-	}
+func legacyAwareVideoFilter() datastore.Filter {
+	return datastore.Or(
+		datastore.Eq("targetType", api.TargetVideo),
+		datastore.Exists("targetType", false),
+		datastore.Eq("targetType", ""),
+	)
 }
 
 func (s Store) resolveTargetMetadata(ctx context.Context, actorAccountID, targetType, targetRef string, titleHint *string) (canonicalRef string, videoID int64, title, summary, cover string, duration float64, authorAccountID string, authorUID int64, err error) {
@@ -156,19 +150,19 @@ func (s Store) AddItem(ctx context.Context, in api.UpsertItemInput) (api.Favorit
 	if !api.ValidTargetType(in.TargetType) || strings.TrimSpace(in.TargetRef) == "" {
 		return api.FavoriteItem{}, api.ErrItemNotFound
 	}
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.FavoriteItem{}, err
 	}
 	var folder folderDoc
-	err = db.Collection(collectionFavorites).FindOne(ctx, bson.M{"favoritesId": in.FavoriteID}).Decode(&folder)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(collectionFavorites).FindOne(ctx, datastore.Eq("favoritesId", in.FavoriteID), datastore.FindOneOptions{}, &folder)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.FavoriteItem{}, api.ErrNotFound
 	}
 	if err != nil {
 		return api.FavoriteItem{}, err
 	}
-	canEdit, err := s.canEditFolder(ctx, db, folder, in.ActorAccountID)
+	canEdit, err := s.canEditFolder(ctx, ds, folder, in.ActorAccountID)
 	if err != nil {
 		return api.FavoriteItem{}, err
 	}
@@ -183,18 +177,18 @@ func (s Store) AddItem(ctx context.Context, in api.UpsertItemInput) (api.Favorit
 		return api.FavoriteItem{}, err
 	}
 	slotKey := itemSlotKey(in.TargetType, canonicalRef)
-	itemsCol := db.Collection(collectionFavoriteItems)
+	itemsCol := ds.Collection(collectionFavoriteItems)
 
 	// Check if already present so updates remain idempotent even at cap.
 	var existing favoriteItemDoc
-	findErr := itemsCol.FindOne(ctx, bson.M{"favoriteId": in.FavoriteID, "videoUuid": slotKey}).Decode(&existing)
+	findErr := itemsCol.FindOne(ctx, datastore.And(datastore.Eq("favoriteId", in.FavoriteID), datastore.Eq("videoUuid", slotKey)), datastore.FindOneOptions{}, &existing)
 	alreadyExists := findErr == nil
-	if findErr != nil && !errors.Is(findErr, mongo.ErrNoDocuments) {
+	if findErr != nil && !errors.Is(findErr, datastore.ErrNotFound) {
 		return api.FavoriteItem{}, findErr
 	}
 	if !alreadyExists {
 		maxItems := s.maxItemsPerFolder(ctx)
-		currentCount, cErr := itemsCol.CountDocuments(ctx, bson.M{"favoriteId": in.FavoriteID})
+		currentCount, cErr := itemsCol.Count(ctx, datastore.Eq("favoriteId", in.FavoriteID))
 		if cErr != nil {
 			return api.FavoriteItem{}, cErr
 		}
@@ -203,70 +197,58 @@ func (s Store) AddItem(ctx context.Context, in api.UpsertItemInput) (api.Favorit
 		}
 	}
 
-	setFields := bson.M{
-		"targetType": in.TargetType,
-		"targetRef":  canonicalRef,
-		"updatedAt":  in.Now,
-	}
+	setMut := datastore.NewMutation().
+		Set("targetType", in.TargetType).
+		Set("targetRef", canonicalRef).
+		Set("updatedAt", in.Now)
 	if videoID > 0 {
-		setFields["videoId"] = videoID
+		setMut = setMut.Set("videoId", videoID)
 	}
 	if title != "" {
-		setFields["title"] = title
+		setMut = setMut.Set("title", title)
 	}
 	if cover != "" {
-		setFields["cover"] = cover
+		setMut = setMut.Set("cover", cover)
 	}
 	if duration > 0 {
-		setFields["duration"] = duration
+		setMut = setMut.Set("duration", duration)
 	}
 	if authorAccountID != "" {
-		setFields["authorAccountId"] = authorAccountID
+		setMut = setMut.Set("authorAccountId", authorAccountID)
 	}
 	if authorUID > 0 {
-		setFields["authorUid"] = authorUID
+		setMut = setMut.Set("authorUid", authorUID)
 	}
 	if in.Note != nil {
-		setFields["note"] = *in.Note
+		setMut = setMut.Set("note", *in.Note)
 	}
 	if in.SortWeight != nil {
-		setFields["sortWeight"] = *in.SortWeight
+		setMut = setMut.Set("sortWeight", *in.SortWeight)
 	}
+	upsertMut := setMut.
+		SetOnInsert("favoriteId", in.FavoriteID).
+		SetOnInsert("videoUuid", slotKey).
+		SetOnInsert("addedByAccountId", in.ActorAccountID).
+		SetOnInsert("addedAt", in.Now)
 
+	match := datastore.And(datastore.Eq("favoriteId", in.FavoriteID), datastore.Eq("videoUuid", slotKey))
 	var saved favoriteItemDoc
-	err = itemsCol.FindOneAndUpdate(
-		ctx,
-		bson.M{"favoriteId": in.FavoriteID, "videoUuid": slotKey},
-		bson.M{
-			"$set": setFields,
-			"$setOnInsert": bson.M{
-				"favoriteId":       in.FavoriteID,
-				"videoUuid":        slotKey,
-				"addedByAccountId": in.ActorAccountID,
-				"addedAt":          in.Now,
-			},
-		},
-		options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After),
-	).Decode(&saved)
-	if mongo.IsDuplicateKeyError(err) {
-		err = itemsCol.FindOneAndUpdate(
-			ctx,
-			bson.M{"favoriteId": in.FavoriteID, "videoUuid": slotKey},
-			bson.M{"$set": setFields},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&saved)
+	err = itemsCol.FindOneAndUpdate(ctx, match, upsertMut, datastore.FindOneAndUpdateOptions{Upsert: true, ReturnAfter: true}, &saved)
+	if errors.Is(err, datastore.ErrDuplicateKey) {
+		err = itemsCol.FindOneAndUpdate(ctx, match, setMut, datastore.FindOneAndUpdateOptions{ReturnAfter: true}, &saved)
 	}
 	if err != nil {
 		return api.FavoriteItem{}, err
 	}
 
-	_, _ = db.Collection(collectionFavorites).UpdateOne(
+	_, _ = ds.Collection(collectionFavorites).UpdateOne(
 		ctx,
-		bson.M{"favoritesId": in.FavoriteID},
-		bson.M{"$set": bson.M{"updatedAt": in.Now}},
+		datastore.Eq("favoritesId", in.FavoriteID),
+		datastore.NewMutation().Set("updatedAt", in.Now),
+		false,
 	)
 	if !alreadyExists {
-		_ = s.appendCollabLog(ctx, db, collabLogDoc{
+		_ = s.appendCollabLog(ctx, ds, collabLogDoc{
 			LogID:          s.newLogID(in.Now),
 			FavoriteID:     in.FavoriteID,
 			ActorAccountID: in.ActorAccountID,
@@ -289,19 +271,19 @@ func (s Store) RemoveItem(ctx context.Context, actorAccountID string, actorUID, 
 	if !api.ValidTargetType(targetType) || strings.TrimSpace(targetRef) == "" {
 		return api.ErrItemNotFound
 	}
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return err
 	}
 	var folder folderDoc
-	err = db.Collection(collectionFavorites).FindOne(ctx, bson.M{"favoritesId": favoriteID}).Decode(&folder)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(collectionFavorites).FindOne(ctx, datastore.Eq("favoritesId", favoriteID), datastore.FindOneOptions{}, &folder)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.ErrNotFound
 	}
 	if err != nil {
 		return err
 	}
-	canEdit, err := s.canEditFolder(ctx, db, folder, actorAccountID)
+	canEdit, err := s.canEditFolder(ctx, ds, folder, actorAccountID)
 	if err != nil {
 		return err
 	}
@@ -316,17 +298,21 @@ func (s Store) RemoveItem(ctx context.Context, actorAccountID string, actorUID, 
 		}
 	}
 	slotKey := itemSlotKey(targetType, canonicalRef)
-	res, err := db.Collection(collectionFavoriteItems).DeleteOne(ctx, bson.M{"favoriteId": favoriteID, "videoUuid": slotKey})
+	deleted, err := ds.Collection(collectionFavoriteItems).DeleteOne(ctx, datastore.And(
+		datastore.Eq("favoriteId", favoriteID),
+		datastore.Eq("videoUuid", slotKey),
+	))
 	if err != nil {
 		return err
 	}
-	_, _ = db.Collection(collectionFavorites).UpdateOne(
+	_, _ = ds.Collection(collectionFavorites).UpdateOne(
 		ctx,
-		bson.M{"favoritesId": favoriteID},
-		bson.M{"$set": bson.M{"updatedAt": now}},
+		datastore.Eq("favoritesId", favoriteID),
+		datastore.NewMutation().Set("updatedAt", now),
+		false,
 	)
-	if res != nil && res.DeletedCount > 0 {
-		_ = s.appendCollabLog(ctx, db, collabLogDoc{
+	if deleted > 0 {
+		_ = s.appendCollabLog(ctx, ds, collabLogDoc{
 			LogID:          s.newLogID(now),
 			FavoriteID:     favoriteID,
 			ActorAccountID: actorAccountID,
@@ -340,28 +326,24 @@ func (s Store) RemoveItem(ctx context.Context, actorAccountID string, actorUID, 
 	return nil
 }
 
-func (s Store) queryItems(ctx context.Context, db *mongo.Database, q api.ListItemsQuery) ([]api.FavoriteItem, int64, error) {
-	itemsCol := db.Collection(collectionFavoriteItems, options.Collection().SetReadPreference(readpref.SecondaryPreferred()))
-	var andClauses bson.A
-	andClauses = append(andClauses, bson.M{"favoriteId": q.FavoriteID})
+func (s Store) queryItems(ctx context.Context, ds datastore.Store, q api.ListItemsQuery) ([]api.FavoriteItem, int64, error) {
+	itemsCol := ds.Collection(collectionFavoriteItems)
+	andClauses := []datastore.Filter{datastore.Eq("favoriteId", q.FavoriteID)}
 	if q.TargetType != "" {
 		if q.TargetType == api.TargetVideo {
 			andClauses = append(andClauses, legacyAwareVideoFilter())
 		} else {
-			andClauses = append(andClauses, bson.M{"targetType": q.TargetType})
+			andClauses = append(andClauses, datastore.Eq("targetType", q.TargetType))
 		}
 	}
 	if term := strings.TrimSpace(q.Query); term != "" {
-		re := bson.Regex{Pattern: regexp.QuoteMeta(term), Options: "i"}
-		andClauses = append(andClauses, bson.M{
-			"$or": bson.A{
-				bson.M{"title": re},
-				bson.M{"note": re},
-			},
-		})
+		andClauses = append(andClauses, datastore.Or(
+			datastore.Contains("title", term, true),
+			datastore.Contains("note", term, true),
+		))
 	}
-	filter := bson.M{"$and": andClauses}
-	total, err := itemsCol.CountDocuments(ctx, filter)
+	filter := datastore.And(andClauses...)
+	total, err := itemsCol.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -369,26 +351,20 @@ func (s Store) queryItems(ctx context.Context, db *mongo.Database, q api.ListIte
 		return []api.FavoriteItem{}, 0, nil
 	}
 
-	sortSpec := bson.D{{Key: "addedAt", Value: -1}, {Key: "videoUuid", Value: -1}}
+	sortSpec := []datastore.SortField{datastore.Desc("addedAt"), datastore.Desc("videoUuid")}
 	switch q.Sort {
 	case api.SortCustom:
-		sortSpec = bson.D{{Key: "sortWeight", Value: 1}, {Key: "addedAt", Value: -1}, {Key: "videoUuid", Value: 1}}
+		sortSpec = []datastore.SortField{datastore.Asc("sortWeight"), datastore.Desc("addedAt"), datastore.Asc("videoUuid")}
 	case api.SortAddedAsc:
-		sortSpec = bson.D{{Key: "addedAt", Value: 1}, {Key: "videoUuid", Value: 1}}
+		sortSpec = []datastore.SortField{datastore.Asc("addedAt"), datastore.Asc("videoUuid")}
 	}
 	skip := int64((q.Page - 1) * q.PageSize)
-	cur, err := itemsCol.Find(ctx, filter, options.Find().
-		SetSort(sortSpec).
-		SetSkip(skip).
-		SetLimit(int64(q.PageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		_ = cur.Close(ctx) // Item list cursor drained or errored; close error cannot alter decoded items.
-	}()
 	var docs []favoriteItemDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := itemsCol.Find(ctx, filter, datastore.FindOptions{
+		Sort:  sortSpec,
+		Skip:  skip,
+		Limit: int64(q.PageSize),
+	}, &docs); err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.FavoriteItem, 0, len(docs))
@@ -400,80 +376,79 @@ func (s Store) queryItems(ctx context.Context, db *mongo.Database, q api.ListIte
 }
 
 func (s Store) ListItems(ctx context.Context, q api.ListItemsQuery) ([]api.FavoriteItem, int64, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, 0, err
 	}
 	var folder folderDoc
-	err = db.Collection(collectionFavorites, options.Collection().SetReadPreference(readpref.SecondaryPreferred())).
-		FindOne(ctx, bson.M{"favoritesId": q.FavoriteID}).Decode(&folder)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(collectionFavorites).FindOne(ctx, datastore.Eq("favoritesId", q.FavoriteID), datastore.FindOneOptions{}, &folder)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return nil, 0, api.ErrNotFound
 	}
 	if err != nil {
 		return nil, 0, err
 	}
-	if _, err := s.canViewFolder(ctx, db, folder, q.ViewerAccountID); err != nil {
+	if _, err := s.canViewFolder(ctx, ds, folder, q.ViewerAccountID); err != nil {
 		return nil, 0, err
 	}
-	return s.queryItems(ctx, db, q)
+	return s.queryItems(ctx, ds, q)
 }
 
 func (s Store) ReorderItems(ctx context.Context, actorAccountID string, actorUID, favoriteID int64, items []api.ReorderItemInput, now int64) (int, error) {
 	if len(items) == 0 {
 		return 0, nil
 	}
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return 0, err
 	}
 	var updated int
 	err = s.withTx(ctx, func(tx context.Context) error {
 		var folder folderDoc
-		err := db.Collection(collectionFavorites, options.Collection().SetReadPreference(readpref.Primary())).
-			FindOne(tx, bson.M{"favoritesId": favoriteID}).Decode(&folder)
-		if errors.Is(err, mongo.ErrNoDocuments) {
+		err := ds.Collection(collectionFavorites).FindOne(tx, datastore.Eq("favoritesId", favoriteID), datastore.FindOneOptions{}, &folder)
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
-		canEdit, err := s.canEditFolder(tx, db, folder, actorAccountID)
+		canEdit, err := s.canEditFolder(tx, ds, folder, actorAccountID)
 		if err != nil {
 			return err
 		}
 		if !canEdit {
 			return api.ErrForbidden
 		}
-		itemsCol := db.Collection(collectionFavoriteItems)
+		itemsCol := ds.Collection(collectionFavoriteItems)
 		count := 0
 		for _, item := range items {
 			slotKey := itemSlotKey(item.TargetType, item.TargetRef)
 			res, uErr := itemsCol.UpdateOne(
 				tx,
-				bson.M{"favoriteId": favoriteID, "videoUuid": slotKey},
-				bson.M{"$set": bson.M{
-					"targetType": item.TargetType,
-					"targetRef":  item.TargetRef,
-					"sortWeight": item.SortWeight,
-					"updatedAt":  now,
-				}},
+				datastore.And(datastore.Eq("favoriteId", favoriteID), datastore.Eq("videoUuid", slotKey)),
+				datastore.NewMutation().
+					Set("targetType", item.TargetType).
+					Set("targetRef", item.TargetRef).
+					Set("sortWeight", item.SortWeight).
+					Set("updatedAt", now),
+				false,
 			)
 			if uErr != nil {
 				return uErr
 			}
-			if res != nil && res.MatchedCount > 0 {
+			if res.Matched > 0 {
 				count++
 			}
 		}
-		if _, err := db.Collection(collectionFavorites).UpdateOne(
+		if _, err := ds.Collection(collectionFavorites).UpdateOne(
 			tx,
-			bson.M{"favoritesId": favoriteID},
-			bson.M{"$set": bson.M{"updatedAt": now}},
+			datastore.Eq("favoritesId", favoriteID),
+			datastore.NewMutation().Set("updatedAt", now),
+			false,
 		); err != nil {
 			return err
 		}
-		if err := s.appendCollabLog(tx, db, collabLogDoc{
+		if err := s.appendCollabLog(tx, ds, collabLogDoc{
 			LogID:          s.newLogID(now),
 			FavoriteID:     favoriteID,
 			ActorAccountID: actorAccountID,
@@ -496,32 +471,32 @@ func (s Store) BatchTransfer(ctx context.Context, in api.BatchTransferInput) (ap
 		in.SourceFavoriteID == in.TargetFavoriteID || len(in.Items) == 0 {
 		return api.BatchTransferSummary{}, api.ErrInvalidTransfer
 	}
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.BatchTransferSummary{}, err
 	}
 	maxItems := s.maxItemsPerFolder(ctx)
 	var summary api.BatchTransferSummary
 	err = s.withTx(ctx, func(tx context.Context) error {
-		foldersCol := db.Collection(collectionFavorites, options.Collection().SetReadPreference(readpref.Primary()))
+		foldersCol := ds.Collection(collectionFavorites)
 		var srcFolder, dstFolder folderDoc
-		if err := foldersCol.FindOne(tx, bson.M{"favoritesId": in.SourceFavoriteID}).Decode(&srcFolder); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := foldersCol.FindOne(tx, datastore.Eq("favoritesId", in.SourceFavoriteID), datastore.FindOneOptions{}, &srcFolder); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotFound
 			}
 			return err
 		}
-		if err := foldersCol.FindOne(tx, bson.M{"favoritesId": in.TargetFavoriteID}).Decode(&dstFolder); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := foldersCol.FindOne(tx, datastore.Eq("favoritesId", in.TargetFavoriteID), datastore.FindOneOptions{}, &dstFolder); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotFound
 			}
 			return err
 		}
-		srcEdit, err := s.canEditFolder(tx, db, srcFolder, in.ActorAccountID)
+		srcEdit, err := s.canEditFolder(tx, ds, srcFolder, in.ActorAccountID)
 		if err != nil {
 			return err
 		}
-		dstEdit, err := s.canEditFolder(tx, db, dstFolder, in.ActorAccountID)
+		dstEdit, err := s.canEditFolder(tx, ds, dstFolder, in.ActorAccountID)
 		if err != nil {
 			return err
 		}
@@ -529,7 +504,7 @@ func (s Store) BatchTransfer(ctx context.Context, in api.BatchTransferInput) (ap
 			return api.ErrForbidden
 		}
 
-		itemsCol := db.Collection(collectionFavoriteItems)
+		itemsCol := ds.Collection(collectionFavoriteItems)
 		slotKeys := make([]string, 0, len(in.Items))
 		seen := make(map[string]bool, len(in.Items))
 		for _, ref := range in.Items {
@@ -541,18 +516,12 @@ func (s Store) BatchTransfer(ctx context.Context, in api.BatchTransferInput) (ap
 			slotKeys = append(slotKeys, key)
 		}
 
-		srcCur, err := itemsCol.Find(tx, bson.M{
-			"favoriteId": in.SourceFavoriteID,
-			"videoUuid":  bson.M{"$in": slotKeys},
-		})
-		if err != nil {
-			return err
-		}
 		var srcDocs []favoriteItemDoc
-		decodeErr := srcCur.All(tx, &srcDocs)
-		_ = srcCur.Close(tx) // Source transfer cursor drained; close error cannot alter decoded documents.
-		if decodeErr != nil {
-			return decodeErr
+		if err := itemsCol.Find(tx, datastore.And(
+			datastore.Eq("favoriteId", in.SourceFavoriteID),
+			datastore.In("videoUuid", slotKeys),
+		), datastore.FindOptions{}, &srcDocs); err != nil {
+			return err
 		}
 		if len(srcDocs) == 0 {
 			summary = api.BatchTransferSummary{
@@ -566,20 +535,14 @@ func (s Store) BatchTransfer(ctx context.Context, in api.BatchTransferInput) (ap
 		}
 
 		// Determine how many items are genuinely new in target folder for accurate cap enforcement.
-		existingDstCur, err := itemsCol.Find(tx, bson.M{
-			"favoriteId": in.TargetFavoriteID,
-			"videoUuid":  bson.M{"$in": slotKeys},
-		}, options.Find().SetProjection(bson.M{"videoUuid": 1}))
-		if err != nil {
-			return err
-		}
 		var existingDst []struct {
-			VideoUUID string `bson:"videoUuid"`
+			VideoUUID string `store:"videoUuid"`
 		}
-		dstDecErr := existingDstCur.All(tx, &existingDst)
-		_ = existingDstCur.Close(tx) // Target overlap cursor drained; close error cannot alter overlap set.
-		if dstDecErr != nil {
-			return dstDecErr
+		if err := itemsCol.Find(tx, datastore.And(
+			datastore.Eq("favoriteId", in.TargetFavoriteID),
+			datastore.In("videoUuid", slotKeys),
+		), datastore.FindOptions{Projection: []string{"videoUuid"}}, &existingDst); err != nil {
+			return err
 		}
 		inDst := make(map[string]bool, len(existingDst))
 		for _, row := range existingDst {
@@ -593,7 +556,7 @@ func (s Store) BatchTransfer(ctx context.Context, in api.BatchTransferInput) (ap
 			}
 		}
 		if netNew > 0 {
-			dstCount, cErr := itemsCol.CountDocuments(tx, bson.M{"favoriteId": in.TargetFavoriteID})
+			dstCount, cErr := itemsCol.Count(tx, datastore.Eq("favoriteId", in.TargetFavoriteID))
 			if cErr != nil {
 				return cErr
 			}
@@ -608,29 +571,24 @@ func (s Store) BatchTransfer(ctx context.Context, in api.BatchTransferInput) (ap
 			transferredKeys = append(transferredKeys, doc.VideoUUID)
 			_, uErr := itemsCol.UpdateOne(
 				tx,
-				bson.M{"favoriteId": in.TargetFavoriteID, "videoUuid": doc.VideoUUID},
-				bson.M{
-					"$set": bson.M{
-						"targetType":       doc.TargetType,
-						"targetRef":        doc.TargetRef,
-						"videoId":          doc.VideoID,
-						"title":            doc.Title,
-						"cover":            doc.Cover,
-						"duration":         doc.Duration,
-						"authorAccountId":  doc.AuthorAccountID,
-						"authorUid":        doc.AuthorUID,
-						"note":             doc.Note,
-						"sortWeight":       doc.SortWeight,
-						"addedByAccountId": in.ActorAccountID,
-						"updatedAt":        in.Now,
-					},
-					"$setOnInsert": bson.M{
-						"favoriteId": in.TargetFavoriteID,
-						"videoUuid":  doc.VideoUUID,
-						"addedAt":    in.Now,
-					},
-				},
-				options.UpdateOne().SetUpsert(true),
+				datastore.And(datastore.Eq("favoriteId", in.TargetFavoriteID), datastore.Eq("videoUuid", doc.VideoUUID)),
+				datastore.NewMutation().
+					Set("targetType", doc.TargetType).
+					Set("targetRef", doc.TargetRef).
+					Set("videoId", doc.VideoID).
+					Set("title", doc.Title).
+					Set("cover", doc.Cover).
+					Set("duration", doc.Duration).
+					Set("authorAccountId", doc.AuthorAccountID).
+					Set("authorUid", doc.AuthorUID).
+					Set("note", doc.Note).
+					Set("sortWeight", doc.SortWeight).
+					Set("addedByAccountId", in.ActorAccountID).
+					Set("updatedAt", in.Now).
+					SetOnInsert("favoriteId", in.TargetFavoriteID).
+					SetOnInsert("videoUuid", doc.VideoUUID).
+					SetOnInsert("addedAt", in.Now),
+				true,
 			)
 			if uErr != nil {
 				return uErr
@@ -638,21 +596,21 @@ func (s Store) BatchTransfer(ctx context.Context, in api.BatchTransferInput) (ap
 		}
 
 		if in.Mode == api.TransferModeMove {
-			if _, err := itemsCol.DeleteMany(tx, bson.M{
-				"favoriteId": in.SourceFavoriteID,
-				"videoUuid":  bson.M{"$in": transferredKeys},
-			}); err != nil {
+			if _, err := itemsCol.DeleteMany(tx, datastore.And(
+				datastore.Eq("favoriteId", in.SourceFavoriteID),
+				datastore.In("videoUuid", transferredKeys),
+			)); err != nil {
 				return err
 			}
-			if _, err := foldersCol.UpdateOne(tx, bson.M{"favoritesId": in.SourceFavoriteID}, bson.M{"$set": bson.M{"updatedAt": in.Now}}); err != nil {
+			if _, err := foldersCol.UpdateOne(tx, datastore.Eq("favoritesId", in.SourceFavoriteID), datastore.NewMutation().Set("updatedAt", in.Now), false); err != nil {
 				return err
 			}
 		}
-		if _, err := foldersCol.UpdateOne(tx, bson.M{"favoritesId": in.TargetFavoriteID}, bson.M{"$set": bson.M{"updatedAt": in.Now}}); err != nil {
+		if _, err := foldersCol.UpdateOne(tx, datastore.Eq("favoritesId", in.TargetFavoriteID), datastore.NewMutation().Set("updatedAt", in.Now), false); err != nil {
 			return err
 		}
 
-		if err := s.appendCollabLog(tx, db, collabLogDoc{
+		if err := s.appendCollabLog(tx, ds, collabLogDoc{
 			LogID:          s.newLogID(in.Now),
 			FavoriteID:     in.TargetFavoriteID,
 			ActorAccountID: in.ActorAccountID,
@@ -663,7 +621,7 @@ func (s Store) BatchTransfer(ctx context.Context, in api.BatchTransferInput) (ap
 		}); err != nil {
 			return err
 		}
-		if err := s.appendCollabLog(tx, db, collabLogDoc{
+		if err := s.appendCollabLog(tx, ds, collabLogDoc{
 			LogID:          s.newLogID(in.Now + 1),
 			FavoriteID:     in.SourceFavoriteID,
 			ActorAccountID: in.ActorAccountID,

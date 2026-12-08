@@ -8,15 +8,11 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/search/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/search/internal/hotboard"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/search/internal/textnorm"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 const (
@@ -25,28 +21,23 @@ const (
 	maxDocScanLimit       = 5000
 )
 
-// SearchStore implements api.Store over the five private MongoDB collections owned by domains.search.
+// SearchStore implements api.Store over the five private datastore collections owned by domains.search.
 type SearchStore struct {
-	DB     docconn.Connection
-	Tx     transaction.Transactor
+	Store  datastore.Store
 	Clock  clock.Source
 	Random io.Reader
 }
 
-func (s *SearchStore) database() (*mongo.Database, error) {
-	if s == nil || s.DB == nil {
+func (s *SearchStore) ds() (datastore.Store, error) {
+	if s == nil || s.Store == nil {
 		return nil, api.ErrUnavailable
 	}
-	db := docconn.Database(s.DB)
-	if db == nil {
-		return nil, api.ErrUnavailable
-	}
-	return db, nil
+	return s.Store, nil
 }
 
 func (s *SearchStore) withTx(ctx context.Context, fn func(context.Context) error) error {
-	if s.Tx != nil {
-		return s.Tx.Within(ctx, fn)
+	if s != nil && s.Store != nil {
+		return s.Store.WithinTx(ctx, fn)
 	}
 	return fn(ctx)
 }
@@ -64,7 +55,7 @@ func (s *SearchStore) newUUID(nowMillis int64) (string, error) {
 
 // UpsertDocument stores or updates one enriched cross-genre search projection.
 func (s *SearchStore) UpsertDocument(ctx context.Context, doc api.SearchDocument) error {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return err
 	}
@@ -81,18 +72,13 @@ func (s *SearchStore) UpsertDocument(ctx context.Context, doc api.SearchDocument
 		doc.PublishedAt = doc.UpdatedAt
 	}
 	raw := fromAPIDocument(doc)
-	_, err = db.Collection(documentsCollection).ReplaceOne(
-		ctx,
-		bson.M{"docKey": raw.DocKey},
-		raw,
-		options.Replace().SetUpsert(true),
-	)
+	_, err = ds.Collection(documentsCollection).ReplaceOne(ctx, datastore.Eq("docKey", raw.DocKey), raw, true)
 	return err
 }
 
 // DeleteDocument deletes one indexed document by kind and id.
 func (s *SearchStore) DeleteDocument(ctx context.Context, kind, id string) (bool, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return false, err
 	}
@@ -100,16 +86,16 @@ func (s *SearchStore) DeleteDocument(ctx context.Context, kind, id string) (bool
 	if docKey == "" {
 		return false, api.ErrInvalidInput
 	}
-	res, err := db.Collection(documentsCollection).DeleteOne(ctx, bson.M{"docKey": docKey})
+	deleted, err := ds.Collection(documentsCollection).DeleteOne(ctx, datastore.Eq("docKey", docKey))
 	if err != nil {
 		return false, err
 	}
-	return res.DeletedCount > 0, nil
+	return deleted > 0, nil
 }
 
 // GetDocument fetches one indexed document by kind and id.
 func (s *SearchStore) GetDocument(ctx context.Context, kind, id string) (api.SearchDocument, bool, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.SearchDocument{}, false, err
 	}
@@ -118,8 +104,8 @@ func (s *SearchStore) GetDocument(ctx context.Context, kind, id string) (api.Sea
 		return api.SearchDocument{}, false, nil
 	}
 	var raw searchDocumentDoc
-	err = db.Collection(documentsCollection).FindOne(ctx, bson.M{"docKey": docKey}).Decode(&raw)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(documentsCollection).FindOne(ctx, datastore.Eq("docKey", docKey), datastore.FindOneOptions{}, &raw)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.SearchDocument{}, false, nil
 	}
 	if err != nil {
@@ -130,51 +116,43 @@ func (s *SearchStore) GetDocument(ctx context.Context, kind, id string) (api.Sea
 
 // ListDocuments fetches bounded candidate documents matching structured metadata filters.
 func (s *SearchStore) ListDocuments(ctx context.Context, f api.DocumentFilter) ([]api.SearchDocument, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, err
 	}
-	query := bson.M{}
+	var clauses []datastore.Filter
 	if len(f.Kinds) > 0 {
-		query["kind"] = bson.M{"$in": f.Kinds}
+		clauses = append(clauses, datastore.In("kind", f.Kinds))
 	}
 	if f.AuthorUID != nil {
-		query["authorUid"] = *f.AuthorUID
+		clauses = append(clauses, datastore.Eq("authorUid", *f.AuthorUID))
 	}
 	if p := strings.ToLower(strings.TrimSpace(f.Partition)); p != "" {
-		query["partition"] = p
+		clauses = append(clauses, datastore.Eq("partition", p))
 	}
 	if sp := strings.ToLower(strings.TrimSpace(f.SubPartition)); sp != "" {
-		query["subPartition"] = sp
+		clauses = append(clauses, datastore.Eq("subPartition", sp))
 	}
 	if f.HasSubtitles != nil {
-		query["hasSubtitles"] = *f.HasSubtitles
+		clauses = append(clauses, datastore.Eq("hasSubtitles", *f.HasSubtitles))
 	}
-	if f.MinDuration != nil || f.MaxDuration != nil {
-		rng := bson.M{}
-		if f.MinDuration != nil {
-			rng["$gte"] = *f.MinDuration
-		}
-		if f.MaxDuration != nil {
-			rng["$lte"] = *f.MaxDuration
-		}
-		query["durationSeconds"] = rng
+	if f.MinDuration != nil {
+		clauses = append(clauses, datastore.Gte("durationSeconds", *f.MinDuration))
 	}
-	if f.PublishedFrom != nil || f.PublishedTo != nil {
-		rng := bson.M{}
-		if f.PublishedFrom != nil {
-			rng["$gte"] = *f.PublishedFrom
-		}
-		if f.PublishedTo != nil {
-			rng["$lte"] = *f.PublishedTo
-		}
-		query["publishedAt"] = rng
+	if f.MaxDuration != nil {
+		clauses = append(clauses, datastore.Lte("durationSeconds", *f.MaxDuration))
+	}
+	if f.PublishedFrom != nil {
+		clauses = append(clauses, datastore.Gte("publishedAt", *f.PublishedFrom))
+	}
+	if f.PublishedTo != nil {
+		clauses = append(clauses, datastore.Lte("publishedAt", *f.PublishedTo))
 	}
 	if f.RequireVector {
-		query["hasEmbedding"] = true
+		clauses = append(clauses, datastore.Eq("hasEmbedding", true))
 	}
 	if f.RequireImage {
-		query["hasImage"] = true
+		clauses = append(clauses, datastore.Eq("hasImage", true))
 	}
 
 	limit := f.Limit
@@ -185,23 +163,16 @@ func (s *SearchStore) ListDocuments(ctx context.Context, f api.DocumentFilter) (
 		limit = maxDocScanLimit
 	}
 
-	cur, err := db.Collection(documentsCollection).Find(
-		ctx,
-		query,
-		options.Find().
-			SetSort(bson.D{{Key: "publishedAt", Value: -1}, {Key: "docKey", Value: 1}}).
-			SetLimit(int64(limit)),
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		// Read-only search documents cursor already decoded; closing error does not affect returned slice.
-		_ = cur.Close(ctx)
-	}()
-
 	var rawDocs []searchDocumentDoc
-	if err := cur.All(ctx, &rawDocs); err != nil {
+	if err := ds.Collection(documentsCollection).Find(
+		ctx,
+		datastore.And(clauses...),
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("publishedAt"), datastore.Asc("docKey")},
+			Limit: int64(limit),
+		},
+		&rawDocs,
+	); err != nil {
 		return nil, err
 	}
 	out := make([]api.SearchDocument, 0, len(rawDocs))
@@ -213,28 +184,23 @@ func (s *SearchStore) ListDocuments(ctx context.Context, f api.DocumentFilter) (
 
 // ListSynonyms returns persisted synonym groups ordered by groupId.
 func (s *SearchStore) ListSynonyms(ctx context.Context, onlyEnabled bool) ([]api.SynonymGroup, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, err
 	}
-	filter := bson.M{}
+	filter := datastore.All()
 	if onlyEnabled {
-		filter["enabled"] = true
+		filter = datastore.Eq("enabled", true)
 	}
-	cur, err := db.Collection(synonymsCollection).Find(
+	var docs []synonymGroupDoc
+	if err := ds.Collection(synonymsCollection).Find(
 		ctx,
 		filter,
-		options.Find().SetSort(bson.D{{Key: "groupId", Value: 1}}),
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		// Read-only synonyms cursor already decoded; closing error does not affect returned slice.
-		_ = cur.Close(ctx)
-	}()
-	var docs []synonymGroupDoc
-	if err := cur.All(ctx, &docs); err != nil {
+		datastore.FindOptions{
+			Sort: []datastore.SortField{datastore.Asc("groupId")},
+		},
+		&docs,
+	); err != nil {
 		return nil, err
 	}
 	out := make([]api.SynonymGroup, 0, len(docs))
@@ -246,7 +212,7 @@ func (s *SearchStore) ListSynonyms(ctx context.Context, onlyEnabled bool) ([]api
 
 // ReplaceSynonyms atomically replaces the curated synonym groups in search-synonyms.
 func (s *SearchStore) ReplaceSynonyms(ctx context.Context, groups []api.SynonymGroup, nowMillis int64) ([]api.SynonymGroup, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, err
 	}
@@ -289,13 +255,13 @@ func (s *SearchStore) ReplaceSynonyms(ctx context.Context, groups []api.SynonymG
 		docs = append(docs, fromAPISynonym(item))
 	}
 
-	col := db.Collection(synonymsCollection)
+	col := ds.Collection(synonymsCollection)
 	err = s.withTx(ctx, func(txCtx context.Context) error {
-		if _, delErr := col.DeleteMany(txCtx, bson.M{}); delErr != nil {
+		if _, delErr := col.DeleteMany(txCtx, datastore.All()); delErr != nil {
 			return delErr
 		}
 		if len(docs) > 0 {
-			if _, insErr := col.InsertMany(txCtx, docs); insErr != nil {
+			if insErr := col.InsertMany(txCtx, docs, true); insErr != nil {
 				return insErr
 			}
 		}
@@ -315,7 +281,7 @@ func (s *SearchStore) UpsertHistory(
 	maxPerUser int,
 	nowMillis int64,
 ) (api.HistoryEntry, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.HistoryEntry{}, err
 	}
@@ -333,31 +299,25 @@ func (s *SearchStore) UpsertHistory(
 		return api.HistoryEntry{}, err
 	}
 
-	col := db.Collection(userHistoryCollection)
+	col := ds.Collection(userHistoryCollection)
 	var updated userHistoryDoc
 	err = col.FindOneAndUpdate(
 		ctx,
-		bson.M{
-			"accountId":       accountID,
-			"normalizedQuery": normalizedQuery,
-		},
-		bson.M{
-			"$set": bson.M{
-				"query":     query,
-				"updatedAt": now,
-			},
-			"$inc": bson.M{
-				"searchCount": 1,
-			},
-			"$setOnInsert": bson.M{
-				"termId":          termID,
-				"accountId":       accountID,
-				"normalizedQuery": normalizedQuery,
-				"createdAt":       now,
-			},
-		},
-		options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After),
-	).Decode(&updated)
+		datastore.And(
+			datastore.Eq("accountId", accountID),
+			datastore.Eq("normalizedQuery", normalizedQuery),
+		),
+		datastore.NewMutation().
+			Set("query", query).
+			Set("updatedAt", now).
+			Inc("searchCount", int64(1)).
+			SetOnInsert("termId", termID).
+			SetOnInsert("accountId", accountID).
+			SetOnInsert("normalizedQuery", normalizedQuery).
+			SetOnInsert("createdAt", now),
+		datastore.FindOneAndUpdateOptions{Upsert: true, ReturnAfter: true},
+		&updated,
+	)
 	if err != nil {
 		return api.HistoryEntry{}, err
 	}
@@ -368,26 +328,20 @@ func (s *SearchStore) UpsertHistory(
 	return toAPIHistory(updated), nil
 }
 
-func (s *SearchStore) trimHistoryOverflow(ctx context.Context, col *mongo.Collection, accountID string, maxPerUser int) {
-	cur, err := col.Find(
-		ctx,
-		bson.M{"accountId": accountID},
-		options.Find().
-			SetSort(bson.D{{Key: "updatedAt", Value: -1}, {Key: "termId", Value: -1}}).
-			SetSkip(int64(maxPerUser)).
-			SetProjection(bson.M{"termId": 1}),
-	)
-	if err != nil {
-		return
-	}
-	defer func() {
-		// Best-effort history cap trim cursor already scanned; closing error does not affect write result.
-		_ = cur.Close(ctx)
-	}()
+func (s *SearchStore) trimHistoryOverflow(ctx context.Context, col datastore.Collection, accountID string, maxPerUser int) {
 	var overflow []struct {
-		TermID string `bson:"termId"`
+		TermID string `store:"termId"`
 	}
-	if err := cur.All(ctx, &overflow); err != nil || len(overflow) == 0 {
+	if err := col.Find(
+		ctx,
+		datastore.Eq("accountId", accountID),
+		datastore.FindOptions{
+			Sort:       []datastore.SortField{datastore.Desc("updatedAt"), datastore.Desc("termId")},
+			Skip:       int64(maxPerUser),
+			Projection: []string{"termId"},
+		},
+		&overflow,
+	); err != nil || len(overflow) == 0 {
 		return
 	}
 	ids := make([]string, 0, len(overflow))
@@ -397,13 +351,16 @@ func (s *SearchStore) trimHistoryOverflow(ctx context.Context, col *mongo.Collec
 		}
 	}
 	if len(ids) > 0 {
-		_, _ = col.DeleteMany(ctx, bson.M{"accountId": accountID, "termId": bson.M{"$in": ids}})
+		_, _ = col.DeleteMany(ctx, datastore.And(
+			datastore.Eq("accountId", accountID),
+			datastore.In("termId", ids),
+		))
 	}
 }
 
 // ListHistory returns a user's recent search history ordered by updatedAt descending.
 func (s *SearchStore) ListHistory(ctx context.Context, accountID string, limit int) ([]api.HistoryEntry, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, err
 	}
@@ -417,22 +374,16 @@ func (s *SearchStore) ListHistory(ctx context.Context, accountID string, limit i
 	if limit > 500 {
 		limit = 500
 	}
-	cur, err := db.Collection(userHistoryCollection).Find(
-		ctx,
-		bson.M{"accountId": accountID},
-		options.Find().
-			SetSort(bson.D{{Key: "updatedAt", Value: -1}, {Key: "termId", Value: -1}}).
-			SetLimit(int64(limit)),
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		// Read-only user history cursor already decoded; closing error does not affect returned slice.
-		_ = cur.Close(ctx)
-	}()
 	var docs []userHistoryDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := ds.Collection(userHistoryCollection).Find(
+		ctx,
+		datastore.Eq("accountId", accountID),
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("updatedAt"), datastore.Desc("termId")},
+			Limit: int64(limit),
+		},
+		&docs,
+	); err != nil {
 		return nil, err
 	}
 	out := make([]api.HistoryEntry, 0, len(docs))
@@ -444,36 +395,34 @@ func (s *SearchStore) ListHistory(ctx context.Context, accountID string, limit i
 
 // DeleteHistoryByTermID removes one search history entry belonging to accountID.
 func (s *SearchStore) DeleteHistoryByTermID(ctx context.Context, accountID, termID string) (bool, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return false, err
 	}
-	res, err := db.Collection(userHistoryCollection).DeleteOne(ctx, bson.M{
-		"accountId": strings.TrimSpace(accountID),
-		"termId":    strings.TrimSpace(termID),
-	})
+	deleted, err := ds.Collection(userHistoryCollection).DeleteOne(ctx, datastore.And(
+		datastore.Eq("accountId", strings.TrimSpace(accountID)),
+		datastore.Eq("termId", strings.TrimSpace(termID)),
+	))
 	if err != nil {
 		return false, err
 	}
-	return res.DeletedCount > 0, nil
+	return deleted > 0, nil
 }
 
 // ClearHistory removes all search history entries belonging to accountID.
 func (s *SearchStore) ClearHistory(ctx context.Context, accountID string) error {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return err
 	}
-	_, err = db.Collection(userHistoryCollection).DeleteMany(ctx, bson.M{
-		"accountId": strings.TrimSpace(accountID),
-	})
+	_, err = ds.Collection(userHistoryCollection).DeleteMany(ctx, datastore.Eq("accountId", strings.TrimSpace(accountID)))
 	return err
 }
 
 // RecordHotEvent inserts an anti-spam deduplicated search event keyed uniquely on
 // (bucketHour, normalizedQuery, actorKey). Returns (false, nil) on duplicate.
 func (s *SearchStore) RecordHotEvent(ctx context.Context, ev api.HotEvent) (bool, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return false, err
 	}
@@ -497,8 +446,8 @@ func (s *SearchStore) RecordHotEvent(ctx context.Context, ev api.HotEvent) (bool
 		CreatedAt:       now,
 		ExpiresAtDate:   time.UnixMilli(now).UTC().Add(hotEventRetentionDays * 24 * time.Hour),
 	}
-	_, err = db.Collection(hotEventsCollection).InsertOne(ctx, doc)
-	if mongo.IsDuplicateKeyError(err) {
+	err = ds.Collection(hotEventsCollection).InsertOne(ctx, doc)
+	if errors.Is(err, datastore.ErrDuplicateKey) {
 		return false, nil
 	}
 	if err != nil {
@@ -509,29 +458,23 @@ func (s *SearchStore) RecordHotEvent(ctx context.Context, ev api.HotEvent) (bool
 
 // ListHotEventsSince reads anti-spam hot-search events with bucketHour >= minBucketHour.
 func (s *SearchStore) ListHotEventsSince(ctx context.Context, minBucketHour int64, limit int) ([]api.HotEvent, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, err
 	}
 	if limit <= 0 {
 		limit = 50000
 	}
-	cur, err := db.Collection(hotEventsCollection).Find(
-		ctx,
-		bson.M{"bucketHour": bson.M{"$gte": minBucketHour}},
-		options.Find().
-			SetSort(bson.D{{Key: "bucketHour", Value: -1}}).
-			SetLimit(int64(limit)),
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		// Read-only hot events cursor already decoded; closing error does not affect returned slice.
-		_ = cur.Close(ctx)
-	}()
 	var docs []hotEventDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := ds.Collection(hotEventsCollection).Find(
+		ctx,
+		datastore.Gte("bucketHour", minBucketHour),
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("bucketHour")},
+			Limit: int64(limit),
+		},
+		&docs,
+	); err != nil {
 		return nil, err
 	}
 	out := make([]api.HotEvent, 0, len(docs))
@@ -543,39 +486,33 @@ func (s *SearchStore) ListHotEventsSince(ctx context.Context, minBucketHour int6
 
 // ListHotBoard reads ranked hot-search terms from search-hot-board.
 func (s *SearchStore) ListHotBoard(ctx context.Context, includeBlocked bool, limit int) ([]api.HotTerm, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, err
 	}
 	if limit <= 0 {
 		limit = 50
 	}
-	filter := bson.M{}
+	filter := datastore.All()
 	if !includeBlocked {
-		filter["blocked"] = false
+		filter = datastore.Eq("blocked", false)
 	}
-	cur, err := db.Collection(hotBoardCollection).Find(
+	var docs []hotTermDoc
+	if err := ds.Collection(hotBoardCollection).Find(
 		ctx,
 		filter,
-		options.Find().
-			SetSort(bson.D{
-				{Key: "blocked", Value: 1},
-				{Key: "pinned", Value: -1},
-				{Key: "pinOrder", Value: 1},
-				{Key: "score", Value: -1},
-				{Key: "normalizedQuery", Value: 1},
-			}).
-			SetLimit(int64(limit)),
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		// Read-only hot board cursor already decoded; closing error does not affect returned slice.
-		_ = cur.Close(ctx)
-	}()
-	var docs []hotTermDoc
-	if err := cur.All(ctx, &docs); err != nil {
+		datastore.FindOptions{
+			Sort: []datastore.SortField{
+				datastore.Asc("blocked"),
+				datastore.Desc("pinned"),
+				datastore.Asc("pinOrder"),
+				datastore.Desc("score"),
+				datastore.Asc("normalizedQuery"),
+			},
+			Limit: int64(limit),
+		},
+		&docs,
+	); err != nil {
 		return nil, err
 	}
 	out := make([]api.HotTerm, 0, len(docs))
@@ -588,15 +525,15 @@ func (s *SearchStore) ListHotBoard(ctx context.Context, includeBlocked bool, lim
 // ReplaceComputedHotBoard writes the newly computed hot-search board snapshot while
 // preserving curated entries supplied in computed.
 func (s *SearchStore) ReplaceComputedHotBoard(ctx context.Context, computed []api.HotTerm, nowMillis int64) error {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return err
 	}
 	now := s.nowMillis(nowMillis)
-	col := db.Collection(hotBoardCollection)
+	col := ds.Collection(hotBoardCollection)
 	return s.withTx(ctx, func(txCtx context.Context) error {
 		keep := make([]string, 0, len(computed))
-		models := make([]mongo.WriteModel, 0, len(computed))
+		ops := make([]datastore.BulkOp, 0, len(computed))
 		for _, t := range computed {
 			norm := t.NormalizedQuery
 			if norm == "" {
@@ -614,38 +551,40 @@ func (s *SearchStore) ReplaceComputedHotBoard(ctx context.Context, computed []ap
 			}
 			keep = append(keep, norm)
 			doc := fromAPIHotTerm(t)
-			models = append(models, mongo.NewReplaceOneModel().
-				SetFilter(bson.M{"normalizedQuery": norm}).
-				SetReplacement(doc).
-				SetUpsert(true))
+			ops = append(ops, datastore.BulkOp{
+				Kind:   datastore.BulkReplaceOne,
+				Filter: datastore.Eq("normalizedQuery", norm),
+				Doc:    doc,
+				Upsert: true,
+			})
 		}
-		if len(models) > 0 {
-			if _, err := col.BulkWrite(txCtx, models, options.BulkWrite().SetOrdered(false)); err != nil {
+		if len(ops) > 0 {
+			if _, err := col.BulkWrite(txCtx, ops, false); err != nil {
 				return err
 			}
 		}
 		// Prune stale uncurated terms no longer in the computed board.
-		pruneFilter := bson.M{
-			"pinned":  false,
-			"blocked": false,
-			"boost":   0,
+		pruneClauses := []datastore.Filter{
+			datastore.Eq("pinned", false),
+			datastore.Eq("blocked", false),
+			datastore.Eq("boost", float64(0)),
 		}
 		if len(keep) > 0 {
-			pruneFilter["normalizedQuery"] = bson.M{"$nin": keep}
+			pruneClauses = append(pruneClauses, datastore.Nin("normalizedQuery", keep))
 		}
-		_, err := col.DeleteMany(txCtx, pruneFilter)
+		_, err := col.DeleteMany(txCtx, datastore.And(pruneClauses...))
 		return err
 	})
 }
 
 // ApplyHotTermMutations updates or removes curated pin/block/boost settings on search-hot-board.
 func (s *SearchStore) ApplyHotTermMutations(ctx context.Context, mutations []api.HotTermMutation, nowMillis int64) ([]api.HotTerm, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, err
 	}
 	now := s.nowMillis(nowMillis)
-	col := db.Collection(hotBoardCollection)
+	col := ds.Collection(hotBoardCollection)
 	for _, m := range mutations {
 		norm := m.NormalizedQuery
 		if norm == "" {
@@ -655,17 +594,17 @@ func (s *SearchStore) ApplyHotTermMutations(ctx context.Context, mutations []api
 			continue
 		}
 		if m.Remove {
-			if _, delErr := col.DeleteOne(ctx, bson.M{"normalizedQuery": norm}); delErr != nil {
+			if _, delErr := col.DeleteOne(ctx, datastore.Eq("normalizedQuery", norm)); delErr != nil {
 				return nil, delErr
 			}
 			continue
 		}
 		var existing hotTermDoc
-		findErr := col.FindOne(ctx, bson.M{"normalizedQuery": norm}).Decode(&existing)
-		if findErr != nil && !errors.Is(findErr, mongo.ErrNoDocuments) {
+		findErr := col.FindOne(ctx, datastore.Eq("normalizedQuery", norm), datastore.FindOneOptions{}, &existing)
+		if findErr != nil && !errors.Is(findErr, datastore.ErrNotFound) {
 			return nil, findErr
 		}
-		if errors.Is(findErr, mongo.ErrNoDocuments) {
+		if errors.Is(findErr, datastore.ErrNotFound) {
 			existing = hotTermDoc{
 				NormalizedQuery: norm,
 				DisplayQuery:    strings.TrimSpace(m.Query),
@@ -692,12 +631,7 @@ func (s *SearchStore) ApplyHotTermMutations(ctx context.Context, mutations []api
 			existing.Boost = *m.Boost
 		}
 		existing.UpdatedAt = now
-		if _, repErr := col.ReplaceOne(
-			ctx,
-			bson.M{"normalizedQuery": norm},
-			existing,
-			options.Replace().SetUpsert(true),
-		); repErr != nil {
+		if _, repErr := col.ReplaceOne(ctx, datastore.Eq("normalizedQuery", norm), existing, true); repErr != nil {
 			return nil, repErr
 		}
 	}
@@ -716,7 +650,7 @@ func (s *SearchStore) ExportAccountData(ctx context.Context, accountID string) (
 // CleanupAccountData deletes a user's private search history and removes their actor key
 // from hot-search event logs for accounts.cleanup@1.
 func (s *SearchStore) CleanupAccountData(ctx context.Context, accountID string) error {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return err
 	}
@@ -724,9 +658,9 @@ func (s *SearchStore) CleanupAccountData(ctx context.Context, accountID string) 
 	if accountID == "" {
 		return nil
 	}
-	if _, err := db.Collection(userHistoryCollection).DeleteMany(ctx, bson.M{"accountId": accountID}); err != nil {
+	if _, err := ds.Collection(userHistoryCollection).DeleteMany(ctx, datastore.Eq("accountId", accountID)); err != nil {
 		return err
 	}
-	_, err = db.Collection(hotEventsCollection).DeleteMany(ctx, bson.M{"actorKey": "acct:" + accountID})
+	_, err = ds.Collection(hotEventsCollection).DeleteMany(ctx, datastore.Eq("actorKey", "acct:"+accountID))
 	return err
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	smtpconfig "github.com/reina0721/dokidoki/backend/extensions/integrations/maildelivery/internal"
 	"github.com/reina0721/dokidoki/backend/extensions/integrations/maildelivery/internal/client"
@@ -21,6 +22,9 @@ type Mailer struct {
 	TLS      *tls.Config
 	observer telemetry.Observer
 	gate     dependency.Gate
+	reader   runtimecfg.Reader
+	snap     runtimecfg.Snapshot[smtpconfig.DynamicSettings]
+	liveSnap bool
 }
 
 func New(c smtpconfig.Settings) *Mailer {
@@ -36,6 +40,29 @@ func NewGated(c smtpconfig.Settings, observer telemetry.Observer, gate dependenc
 	m.observer = observer
 	m.gate = gate
 	return m
+}
+
+func (m *Mailer) WithRuntimeCfg(reader runtimecfg.Reader) *Mailer {
+	m.reader = reader
+	if reader == nil {
+		return m
+	}
+	_, m.liveSnap = reader.(runtimecfg.SnapshotProvider)
+	m.snap = runtimecfg.NewSnapshot(reader, smtpconfig.Namespace, m.settings.Dynamic())
+	return m
+}
+
+func (m *Mailer) currentSettings(ctx context.Context) smtpconfig.Settings {
+	if m.snap != nil && m.liveSnap {
+		return m.settings.ApplyDynamic(m.snap.Get())
+	}
+	if m.reader != nil {
+		loaded, _, err := runtimecfg.Load(ctx, m.reader, smtpconfig.Namespace, m.settings.Dynamic())
+		if err == nil {
+			return m.settings.ApplyDynamic(loaded)
+		}
+	}
+	return m.settings
 }
 
 var errObservedDelivery = errors.New("SMTP delivery failed")
@@ -86,7 +113,7 @@ func (m *Mailer) SubmitMultipart(ctx context.Context, to, subject, text, html st
 			end(failure)
 		}()
 	}
-	c := m.settings
+	c := m.currentSettings(ctx)
 	port, err := strconv.Atoi(c.Port)
 	if err != nil || c.Host == "" || c.Username == "" || c.Password == "" || c.From == "" {
 		return "pre_send", errors.New("SMTP configuration is incomplete")
@@ -104,7 +131,15 @@ func (m *Mailer) SubmitMultipart(ctx context.Context, to, subject, text, html st
 	// before cancellation, including when client construction fails.
 	deliveryCtx, stop := context.WithTimeout(work, client.Timeout)
 	ctx, cancel = deliveryCtx, stop
-	cSMTP, err := client.New(ctx, c, port, m.TLS)
+	tlsCfg := m.TLS
+	if tlsCfg == nil {
+		tlsCfg = &tls.Config{ServerName: c.Host, MinVersion: tls.VersionTLS12}
+	} else if c.Host != "" && tlsCfg.ServerName != c.Host {
+		cloned := tlsCfg.Clone()
+		cloned.ServerName = c.Host
+		tlsCfg = cloned
+	}
+	cSMTP, err := client.New(ctx, c, port, tlsCfg)
 	if err != nil {
 		return "pre_send", err
 	}

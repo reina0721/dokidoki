@@ -14,6 +14,7 @@ import (
 	"unicode"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/translate"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 )
@@ -33,6 +34,9 @@ type Adapter struct {
 	settings Settings
 	http     HTTPDoer
 	gate     dependency.Gate
+	reader   runtimecfg.Reader
+	snap     runtimecfg.Snapshot[DynamicSettings]
+	liveSnap bool
 }
 
 func New(s Settings, client HTTPDoer, gate dependency.Gate) *Adapter {
@@ -41,6 +45,28 @@ func New(s Settings, client HTTPDoer, gate dependency.Gate) *Adapter {
 		http:     client,
 		gate:     gate,
 	}
+}
+
+func (a *Adapter) WithRuntimeCfg(reader runtimecfg.Reader) *Adapter {
+	a.reader = reader
+	if reader == nil {
+		return a
+	}
+	_, a.liveSnap = reader.(runtimecfg.SnapshotProvider)
+	a.snap = runtimecfg.NewSnapshot(reader, Namespace, a.settings.Dynamic())
+	return a
+}
+
+func (a *Adapter) currentSettings(ctx context.Context) Settings {
+	if a.snap != nil && a.liveSnap {
+		return applyDynamic(a.settings, a.snap.Get())
+	}
+	if a.reader != nil {
+		if loaded, _, err := runtimecfg.Load(ctx, a.reader, Namespace, a.settings.Dynamic()); err == nil {
+			return applyDynamic(a.settings, loaded)
+		}
+	}
+	return a.settings
 }
 
 func (a *Adapter) Translate(ctx context.Context, req translate.Request) (translate.Result, error) {
@@ -52,6 +78,7 @@ func (a *Adapter) Translate(ctx context.Context, req translate.Request) (transla
 	if target == "" {
 		return translate.Result{}, ErrInvalidRequest
 	}
+	cfg := a.currentSettings(ctx)
 	source := strings.TrimSpace(req.SourceLang)
 	if strings.TrimSpace(req.Text) == "" {
 		detected := source
@@ -61,17 +88,17 @@ func (a *Adapter) Translate(ctx context.Context, req translate.Request) (transla
 		return translate.Result{
 			TranslatedText:     req.Text,
 			DetectedSourceLang: detected,
-			Provider:           a.settings.Driver,
+			Provider:           cfg.Driver,
 		}, nil
 	}
 
-	switch a.settings.Driver {
+	switch cfg.Driver {
 	case DriverSandbox, "":
 		return a.translateSandbox(req.Text, source, target), nil
 	case DriverLibreTranslate:
-		return a.translateLibre(ctx, req.Text, source, target)
+		return a.translateLibre(ctx, cfg, req.Text, source, target)
 	case DriverOpenAICompat:
-		return a.translateOpenAICompat(ctx, req.Text, source, target)
+		return a.translateOpenAICompat(ctx, cfg, req.Text, source, target)
 	default:
 		return translate.Result{}, ErrUnavailable
 	}
@@ -89,8 +116,8 @@ func (a *Adapter) translateSandbox(text, source, target string) translate.Result
 	}
 }
 
-func (a *Adapter) translateLibre(ctx context.Context, text, source, target string) (result translate.Result, operationErr error) {
-	if a.http == nil || a.settings.Endpoint == "" {
+func (a *Adapter) translateLibre(ctx context.Context, cfg Settings, text, source, target string) (result translate.Result, operationErr error) {
+	if a.http == nil || cfg.Endpoint == "" {
 		return translate.Result{}, ErrUnavailable
 	}
 
@@ -104,7 +131,7 @@ func (a *Adapter) translateLibre(ctx context.Context, text, source, target strin
 		finish(upstreamFailure && parent.Err() == nil && !errors.Is(operationErr, context.Canceled))
 	}()
 
-	reqCtx, cancel := context.WithTimeout(gatedCtx, a.effectiveTimeout())
+	reqCtx, cancel := context.WithTimeout(gatedCtx, effectiveTimeout(cfg))
 	defer cancel()
 
 	src := source
@@ -122,13 +149,13 @@ func (a *Adapter) translateLibre(ctx context.Context, text, source, target strin
 		Source: src,
 		Target: target,
 		Format: "text",
-		APIKey: a.settings.APIKey,
+		APIKey: cfg.APIKey,
 	})
 	if err != nil {
 		return translate.Result{}, ErrUnavailable
 	}
 
-	endpoint := resolveLibreEndpoint(a.settings.Endpoint)
+	endpoint := resolveLibreEndpoint(cfg.Endpoint)
 	httpReq, err := http.NewRequestWithContext(reqCtx, http.MethodPost, endpoint, bytes.NewReader(payload))
 	if err != nil {
 		return translate.Result{}, ErrUnavailable
@@ -173,8 +200,8 @@ func (a *Adapter) translateLibre(ctx context.Context, text, source, target strin
 	}, nil
 }
 
-func (a *Adapter) translateOpenAICompat(ctx context.Context, text, source, target string) (result translate.Result, operationErr error) {
-	if a.http == nil || a.settings.Endpoint == "" {
+func (a *Adapter) translateOpenAICompat(ctx context.Context, cfg Settings, text, source, target string) (result translate.Result, operationErr error) {
+	if a.http == nil || cfg.Endpoint == "" {
 		return translate.Result{}, ErrUnavailable
 	}
 
@@ -188,10 +215,10 @@ func (a *Adapter) translateOpenAICompat(ctx context.Context, text, source, targe
 		finish(upstreamFailure && parent.Err() == nil && !errors.Is(operationErr, context.Canceled))
 	}()
 
-	reqCtx, cancel := context.WithTimeout(gatedCtx, a.effectiveTimeout())
+	reqCtx, cancel := context.WithTimeout(gatedCtx, effectiveTimeout(cfg))
 	defer cancel()
 
-	model := a.settings.Model
+	model := cfg.Model
 	if model == "" {
 		model = defaultOpenAIModel
 	}
@@ -220,15 +247,15 @@ func (a *Adapter) translateOpenAICompat(ctx context.Context, text, source, targe
 		return translate.Result{}, ErrUnavailable
 	}
 
-	endpoint := resolveOpenAIEndpoint(a.settings.Endpoint)
+	endpoint := resolveOpenAIEndpoint(cfg.Endpoint)
 	httpReq, err := http.NewRequestWithContext(reqCtx, http.MethodPost, endpoint, bytes.NewReader(payload))
 	if err != nil {
 		return translate.Result{}, ErrUnavailable
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "application/json")
-	if a.settings.APIKey != "" {
-		httpReq.Header.Set("Authorization", "Bearer "+a.settings.APIKey)
+	if cfg.APIKey != "" {
+		httpReq.Header.Set("Authorization", "Bearer "+cfg.APIKey)
 	}
 
 	resp, err := a.http.Do(httpReq)
@@ -273,9 +300,9 @@ func (a *Adapter) translateOpenAICompat(ctx context.Context, text, source, targe
 	}, nil
 }
 
-func (a *Adapter) effectiveTimeout() time.Duration {
-	if a.settings.Timeout > 0 {
-		return a.settings.Timeout
+func effectiveTimeout(cfg Settings) time.Duration {
+	if cfg.Timeout > 0 {
+		return cfg.Timeout
 	}
 	return time.Duration(defaultTimeoutSeconds) * time.Second
 }

@@ -4,10 +4,9 @@ import (
 	"context"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/internal/gc"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 const (
@@ -16,56 +15,50 @@ const (
 )
 
 type orphanCandidateDoc struct {
-	ObjectKey   string    `bson:"objectKey"`
-	Size        int64     `bson:"size"`
-	Round       int       `bson:"round"`
-	FirstSeenAt time.Time `bson:"firstSeenAt"`
-	LastSeenAt  time.Time `bson:"lastSeenAt"`
+	ObjectKey   string    `store:"objectKey"`
+	Size        int64     `store:"size"`
+	Round       int       `store:"round"`
+	FirstSeenAt time.Time `store:"firstSeenAt"`
+	LastSeenAt  time.Time `store:"lastSeenAt"`
 }
 
 type orphanGCLedgerDoc struct {
-	ObjectKey   string    `bson:"objectKey"`
-	Size        int64     `bson:"size"`
-	Driver      string    `bson:"driver"`
-	Action      string    `bson:"action"`
-	Round       int       `bson:"round"`
-	FirstSeenAt time.Time `bson:"firstSeenAt"`
-	RecordedAt  time.Time `bson:"recordedAt"`
+	ObjectKey   string    `store:"objectKey"`
+	Size        int64     `store:"size"`
+	Driver      string    `store:"driver"`
+	Action      string    `store:"action"`
+	Round       int       `store:"round"`
+	FirstSeenAt time.Time `store:"firstSeenAt"`
+	RecordedAt  time.Time `store:"recordedAt"`
 }
 
 // ActiveReservationFingerprints returns fingerprints for all unexpired or in-flight asset reservations.
 func (s Store) ActiveReservationFingerprints(ctx context.Context, now time.Time) ([]string, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, err
 	}
-	filter := bson.M{
-		"$or": bson.A{
-			bson.M{"expiresAt": bson.M{"$gt": now.UTC()}},
-			bson.M{"expiresAt": bson.M{"$exists": false}, "status": bson.M{"$in": bson.A{"reserved", "issuing-unknown"}}},
-		},
+	filter := datastore.Or(
+		datastore.Gt("expiresAt", now.UTC()),
+		datastore.And(
+			datastore.Exists("expiresAt", false),
+			datastore.In("status", []string{"reserved", "issuing-unknown"}),
+		),
+	)
+	var rows []struct {
+		ID   string `store:"_id"`
+		Name string `store:"name"`
 	}
-	cur, err := db.Collection(reservations).Find(
+	if err := ds.Collection(reservations).Find(
 		ctx,
 		filter,
-		options.Find().SetProjection(bson.M{"_id": 1, "name": 1}),
-	)
-	if err != nil {
+		datastore.FindOptions{Projection: []string{"_id", "name"}},
+		&rows,
+	); err != nil {
 		return nil, err
 	}
-	defer func() {
-		// Cursor close errors do not invalidate already decoded reservation rows.
-		_ = cur.Close(ctx)
-	}()
 	var out []string
-	for cur.Next(ctx) {
-		var row struct {
-			ID   string `bson:"_id"`
-			Name string `bson:"name"`
-		}
-		if err := cur.Decode(&row); err != nil {
-			return nil, err
-		}
+	for _, row := range rows {
 		if row.ID != "" {
 			out = append(out, row.ID)
 		}
@@ -73,51 +66,42 @@ func (s Store) ActiveReservationFingerprints(ctx context.Context, now time.Time)
 			out = append(out, media.Fingerprint(row.Name))
 		}
 	}
-	return out, cur.Err()
+	return out, nil
 }
 
 // ActiveMultipartFingerprints returns fingerprints for all open or unexpired multipart upload sessions.
 func (s Store) ActiveMultipartFingerprints(ctx context.Context, now time.Time) ([]string, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, err
 	}
-	filter := bson.M{
-		"$or": bson.A{
-			bson.M{"status": "open"},
-			bson.M{"expiresAt": bson.M{"$gt": now.UTC()}},
-		},
+	filter := datastore.Or(
+		datastore.Eq("status", "open"),
+		datastore.Gt("expiresAt", now.UTC()),
+	)
+	var rows []struct {
+		ObjectKey string `store:"objectKey"`
 	}
-	cur, err := db.Collection(multipartSessionsCol).Find(
+	if err := ds.Collection(multipartSessionsCol).Find(
 		ctx,
 		filter,
-		options.Find().SetProjection(bson.M{"objectKey": 1}),
-	)
-	if err != nil {
+		datastore.FindOptions{Projection: []string{"objectKey"}},
+		&rows,
+	); err != nil {
 		return nil, err
 	}
-	defer func() {
-		// Cursor close errors do not invalidate already decoded multipart session rows.
-		_ = cur.Close(ctx)
-	}()
 	var out []string
-	for cur.Next(ctx) {
-		var row struct {
-			ObjectKey string `bson:"objectKey"`
-		}
-		if err := cur.Decode(&row); err != nil {
-			return nil, err
-		}
+	for _, row := range rows {
 		if row.ObjectKey != "" {
 			out = append(out, media.Fingerprint(row.ObjectKey))
 		}
 	}
-	return out, cur.Err()
+	return out, nil
 }
 
 // UpsertOrphanCandidate records a Round 1 shadow candidate while preserving original firstSeenAt.
 func (s Store) UpsertOrphanCandidate(ctx context.Context, cand gc.Candidate) error {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return err
 	}
@@ -125,106 +109,82 @@ func (s Store) UpsertOrphanCandidate(ctx context.Context, cand gc.Candidate) err
 	if round <= 0 {
 		round = 1
 	}
-	_, err = db.Collection(orphanCandidatesCol).UpdateOne(
+	_, err = ds.Collection(orphanCandidatesCol).UpdateOne(
 		ctx,
-		bson.M{"objectKey": cand.ObjectKey},
-		bson.M{
-			"$setOnInsert": bson.M{
-				"objectKey":   cand.ObjectKey,
-				"round":       round,
-				"firstSeenAt": cand.FirstSeenAt.UTC(),
-			},
-			"$set": bson.M{
-				"size":       cand.Size,
-				"lastSeenAt": cand.LastSeenAt.UTC(),
-			},
-		},
-		options.UpdateOne().SetUpsert(true),
+		datastore.Eq("objectKey", cand.ObjectKey),
+		datastore.NewMutation().
+			SetOnInsert("objectKey", cand.ObjectKey).
+			SetOnInsert("round", round).
+			SetOnInsert("firstSeenAt", cand.FirstSeenAt.UTC()).
+			Set("size", cand.Size).
+			Set("lastSeenAt", cand.LastSeenAt.UTC()),
+		true,
 	)
 	return err
 }
 
 // DeleteOrphanCandidate removes a rescued or destroyed candidate from orphan-asset-candidates.
 func (s Store) DeleteOrphanCandidate(ctx context.Context, objectKey string) error {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return err
 	}
-	_, err = db.Collection(orphanCandidatesCol).DeleteOne(ctx, bson.M{"objectKey": objectKey})
+	_, err = ds.Collection(orphanCandidatesCol).DeleteOne(ctx, datastore.Eq("objectKey", objectKey))
 	return err
 }
 
 // MarkOrphanCandidateRound updates a candidate's round number and lastSeenAt timestamp.
 func (s Store) MarkOrphanCandidateRound(ctx context.Context, objectKey string, round int, seenAt time.Time) error {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return err
 	}
-	_, err = db.Collection(orphanCandidatesCol).UpdateOne(
+	_, err = ds.Collection(orphanCandidatesCol).UpdateOne(
 		ctx,
-		bson.M{"objectKey": objectKey},
-		bson.M{"$set": bson.M{"round": round, "lastSeenAt": seenAt.UTC()}},
+		datastore.Eq("objectKey", objectKey),
+		datastore.NewMutation().Set("round", round).Set("lastSeenAt", seenAt.UTC()),
+		false,
 	)
 	return err
 }
 
 // ListAllOrphanCandidates lists existing candidates so Round 1 can immediately rescue newly referenced objects.
 func (s Store) ListAllOrphanCandidates(ctx context.Context, limit int) ([]gc.Candidate, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, err
 	}
-	opts := options.Find().SetSort(bson.D{{Key: "firstSeenAt", Value: 1}})
+	opts := datastore.FindOptions{Sort: []datastore.SortField{{Field: "firstSeenAt"}}}
 	if limit > 0 {
-		opts.SetLimit(int64(limit))
+		opts.Limit = int64(limit)
 	}
-	cur, err := db.Collection(orphanCandidatesCol).Find(ctx, bson.M{}, opts)
-	if err != nil {
+	var docs []orphanCandidateDoc
+	if err := ds.Collection(orphanCandidatesCol).Find(ctx, datastore.All(), opts, &docs); err != nil {
 		return nil, err
 	}
-	defer func() {
-		// Cursor close errors do not invalidate already decoded candidate rows.
-		_ = cur.Close(ctx)
-	}()
-	return decodeCandidates(ctx, cur)
+	return toCandidates(docs), nil
 }
 
 // ListMaturedOrphanCandidates returns candidates whose firstSeenAt is at or before cutoff.
 func (s Store) ListMaturedOrphanCandidates(ctx context.Context, cutoff time.Time, limit int) ([]gc.Candidate, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return nil, err
 	}
-	opts := options.Find().SetSort(bson.D{{Key: "firstSeenAt", Value: 1}})
+	opts := datastore.FindOptions{Sort: []datastore.SortField{{Field: "firstSeenAt"}}}
 	if limit > 0 {
-		opts.SetLimit(int64(limit))
+		opts.Limit = int64(limit)
 	}
-	cur, err := db.Collection(orphanCandidatesCol).Find(
-		ctx,
-		bson.M{"firstSeenAt": bson.M{"$lte": cutoff.UTC()}},
-		opts,
-	)
-	if err != nil {
+	var docs []orphanCandidateDoc
+	if err := ds.Collection(orphanCandidatesCol).Find(ctx, datastore.Lte("firstSeenAt", cutoff.UTC()), opts, &docs); err != nil {
 		return nil, err
 	}
-	defer func() {
-		// Cursor close errors do not invalidate already decoded candidate rows.
-		_ = cur.Close(ctx)
-	}()
-	return decodeCandidates(ctx, cur)
+	return toCandidates(docs), nil
 }
 
-func decodeCandidates(ctx context.Context, cur interface {
-	Next(context.Context) bool
-	Decode(any) error
-	Err() error
-}) ([]gc.Candidate, error) {
-	var out []gc.Candidate
-	for cur.Next(ctx) {
-		var doc orphanCandidateDoc
-		if err := cur.Decode(&doc); err != nil {
-			return nil, err
-		}
+func toCandidates(docs []orphanCandidateDoc) []gc.Candidate {
+	out := make([]gc.Candidate, 0, len(docs))
+	for _, doc := range docs {
 		out = append(out, gc.Candidate{
 			ObjectKey:   doc.ObjectKey,
 			Size:        doc.Size,
@@ -233,16 +193,16 @@ func decodeCandidates(ctx context.Context, cur interface {
 			LastSeenAt:  doc.LastSeenAt.UTC(),
 		})
 	}
-	return out, cur.Err()
+	return out
 }
 
 // AppendOrphanGCLedger writes one immutable audit entry into orphan-asset-gc-ledger.
 func (s Store) AppendOrphanGCLedger(ctx context.Context, entry gc.LedgerEntry) error {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return err
 	}
-	_, err = db.Collection(orphanGCLedgerCol).InsertOne(ctx, orphanGCLedgerDoc{
+	return ds.Collection(orphanGCLedgerCol).InsertOne(ctx, orphanGCLedgerDoc{
 		ObjectKey:   entry.ObjectKey,
 		Size:        entry.Size,
 		Driver:      entry.Driver,
@@ -251,5 +211,4 @@ func (s Store) AppendOrphanGCLedger(ctx context.Context, entry gc.LedgerEntry) e
 		FirstSeenAt: entry.FirstSeenAt.UTC(),
 		RecordedAt:  entry.RecordedAt.UTC(),
 	})
-	return err
 }

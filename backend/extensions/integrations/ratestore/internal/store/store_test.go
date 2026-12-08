@@ -80,7 +80,7 @@ func TestLoadSettings(t *testing.T) {
 	}
 }
 
-func TestDisabledFallback(t *testing.T) {
+func TestZeroConfigInProcessSlidingWindow(t *testing.T) {
 	st := store.New(store.Settings{}, nil)
 	if st.Enabled() {
 		t.Fatal("expected Enabled() == false when addr is empty")
@@ -88,9 +88,20 @@ func TestDisabledFallback(t *testing.T) {
 	if err := st.Open(t.Context()); err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	allowed, retryAfter, err := st.Allow(t.Context(), "login:u1", 10, time.Minute)
-	if !allowed || retryAfter != 0 || !errors.Is(err, store.ErrDisabled) {
-		t.Fatalf("Allow disabled = (%v, %v, %v), want (true, 0, ErrDisabled)", allowed, retryAfter, err)
+	for i := range 2 {
+		allowed, retryAfter, err := st.Allow(t.Context(), "login:u1", 2, 50*time.Millisecond)
+		if err != nil || !allowed || retryAfter != 0 {
+			t.Fatalf("Allow #%d = (%v, %v, %v), want (true, 0, nil)", i+1, allowed, retryAfter, err)
+		}
+	}
+	allowed, retryAfter, err := st.Allow(t.Context(), "login:u1", 2, 50*time.Millisecond)
+	if err != nil || allowed || retryAfter <= 0 {
+		t.Fatalf("Allow #3 = (%v, %v, %v), want (false, >0, nil)", allowed, retryAfter, err)
+	}
+	time.Sleep(60 * time.Millisecond)
+	allowed, retryAfter, err = st.Allow(t.Context(), "login:u1", 2, 50*time.Millisecond)
+	if err != nil || !allowed || retryAfter != 0 {
+		t.Fatalf("Allow after window expiry = (%v, %v, %v), want (true, 0, nil)", allowed, retryAfter, err)
 	}
 	if err := st.Close(); err != nil {
 		t.Fatalf("Close: %v", err)

@@ -3,13 +3,17 @@ package assets
 import (
 	"errors"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/api"
 	storage "github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/internal/maintenance"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
+
+type StoreInputs struct {
+	Store datastore.Store
+}
 
 type StoreOutputs struct {
 	Journal    api.Journal
@@ -17,24 +21,27 @@ type StoreOutputs struct {
 	Metadata   api.MetadataStore
 }
 
-func BindStore(db docconn.Connection) (out StoreOutputs, err error) {
-	repository := store.New(db)
+func BindStore(in StoreInputs) (out StoreOutputs, err error) {
+	repository := store.New(in.Store)
 	return StoreOutputs{repository, repository, repository}, nil
 }
 
-type SetupInputs struct{ Setups docconn.Preparations }
+type SetupInputs struct{ Schemas datastore.SchemaSink }
 
 func RegisterSetups(in SetupInputs) error {
-	return in.Setups.AddSetup(store.Preparation())
+	if in.Schemas == nil {
+		return errors.New("domains.assets.setup requires datastore schema sink")
+	}
+	return in.Schemas.AddSchema(store.Schema())
 }
 
 type InspectionInputs struct {
-	Connection docconn.Connection
-	Out        port.InspectionSink
+	Store datastore.Store
+	Out   port.InspectionSink
 }
 
 func RegisterIndexInspections(in InspectionInputs) error {
-	return in.Out.AddInspection(storage.Inspection(in.Connection))
+	return in.Out.AddInspection(storage.Inspection(in.Store))
 }
 
 // SourceRegistry collects asset-use readers contributed via the multi-provider assets.uses@1 slot.
@@ -63,7 +70,7 @@ func (r *SourceRegistry) AddSource(src media.Source) error {
 
 type ReportInputs struct {
 	Sources *SourceRegistry
-	Pool    docconn.Connection
+	Store   datastore.Store
 	Reports port.RetentionSink
 }
 
@@ -72,5 +79,5 @@ func RegisterReport(in ReportInputs) error {
 	if in.Sources != nil {
 		sources = in.Sources.sources
 	}
-	return in.Reports.AddReport(store.New(in.Pool).Inventory(sources))
+	return in.Reports.AddReport(store.New(in.Store).Inventory(sources))
 }

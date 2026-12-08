@@ -13,11 +13,13 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/asr"
 	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 )
 
@@ -28,10 +30,17 @@ const (
 
 // Client implements contracts/infra/asr.Transcriber across disabled, http, cli, and sandbox drivers.
 type Client struct {
-	settings  Settings
-	http      *http.Client
-	gate      dependency.Gate
-	configErr error
+	settings Settings
+	borrowed *http.Client
+	gate     dependency.Gate
+	reader   runtimecfg.Reader
+	snap     runtimecfg.Snapshot[DynamicSettings]
+	liveSnap bool
+
+	httpMu        sync.Mutex
+	boundEndpoint string
+	boundHTTP     *http.Client
+	boundErr      error
 }
 
 // New constructs a Client without mutating the borrowed HTTP client or executing I/O.
@@ -41,32 +50,78 @@ func New(s Settings, borrowed *http.Client, gate dependency.Gate) *Client {
 	}
 	c := &Client{
 		settings: s,
+		borrowed: borrowed,
 		gate:     gate,
 	}
 	if s.Driver == DriverHTTP && borrowed != nil && s.HTTPEndpoint != "" {
+		c.boundEndpoint = s.HTTPEndpoint
 		bound, err := transport.SameOriginClient(borrowed, s.HTTPEndpoint)
 		if err != nil {
-			c.configErr = &configport.FieldError{Field: "ASR_HTTP_ENDPOINT"}
+			c.boundErr = &configport.FieldError{Field: "ASR_HTTP_ENDPOINT"}
 			return c
 		}
-		c.http = bound
+		c.boundHTTP = bound
 	}
 	return c
+}
+
+func (c *Client) WithRuntimeCfg(reader runtimecfg.Reader) *Client {
+	c.reader = reader
+	if reader == nil {
+		return c
+	}
+	_, c.liveSnap = reader.(runtimecfg.SnapshotProvider)
+	c.snap = runtimecfg.NewSnapshot(reader, Namespace, c.settings.Dynamic())
+	return c
+}
+
+func (c *Client) currentSettings(ctx context.Context) Settings {
+	if c.snap != nil && c.liveSnap {
+		return applyDynamic(c.settings, c.snap.Get())
+	}
+	if c.reader != nil {
+		if loaded, _, err := runtimecfg.Load(ctx, c.reader, Namespace, c.settings.Dynamic()); err == nil {
+			return applyDynamic(c.settings, loaded)
+		}
+	}
+	return c.settings
+}
+
+func (c *Client) resolveHTTPClient(endpoint string) (*http.Client, error) {
+	if c.borrowed == nil || endpoint == "" {
+		return nil, nil
+	}
+	c.httpMu.Lock()
+	defer c.httpMu.Unlock()
+	if c.boundEndpoint == endpoint && (c.boundHTTP != nil || c.boundErr != nil) {
+		return c.boundHTTP, c.boundErr
+	}
+	bound, err := transport.SameOriginClient(c.borrowed, endpoint)
+	c.boundEndpoint = endpoint
+	if err != nil {
+		c.boundHTTP = nil
+		c.boundErr = &configport.FieldError{Field: "ASR_HTTP_ENDPOINT"}
+		return nil, c.boundErr
+	}
+	c.boundHTTP = bound
+	c.boundErr = nil
+	return bound, nil
 }
 
 func (c *Client) Transcribe(ctx context.Context, req asr.Request) (asr.Result, error) {
 	if err := ctx.Err(); err != nil {
 		return asr.Result{}, err
 	}
-	switch c.settings.Driver {
+	cfg := c.currentSettings(ctx)
+	switch cfg.Driver {
 	case DriverDisabled, "":
 		return asr.Result{}, asr.ErrUnavailable
 	case DriverSandbox:
 		return c.transcribeSandbox(req)
 	case DriverHTTP:
-		return c.transcribeHTTP(ctx, req)
+		return c.transcribeHTTP(ctx, cfg, req)
 	case DriverCLI:
-		return c.transcribeCLI(ctx, req)
+		return c.transcribeCLI(ctx, cfg, req)
 	default:
 		return asr.Result{}, asr.ErrUnavailable
 	}
@@ -89,18 +144,19 @@ func (c *Client) transcribeSandbox(req asr.Request) (asr.Result, error) {
 	}, nil
 }
 
-func (c *Client) transcribeHTTP(ctx context.Context, req asr.Request) (out asr.Result, opErr error) {
-	if c.configErr != nil {
-		return out, c.configErr
+func (c *Client) transcribeHTTP(ctx context.Context, cfg Settings, req asr.Request) (out asr.Result, opErr error) {
+	httpClient, cfgErr := c.resolveHTTPClient(cfg.HTTPEndpoint)
+	if cfgErr != nil {
+		return out, cfgErr
 	}
-	if c.settings.HTTPEndpoint == "" || c.http == nil {
+	if cfg.HTTPEndpoint == "" || httpClient == nil {
 		return out, asr.ErrUnavailable
 	}
 	if strings.TrimSpace(req.AudioPath) == "" {
 		return out, fmt.Errorf("audio path is required")
 	}
 
-	body, contentType, err := c.buildMultipartPayload(req)
+	body, contentType, err := c.buildMultipartPayload(cfg, req)
 	if err != nil {
 		return out, err
 	}
@@ -117,17 +173,17 @@ func (c *Client) transcribeHTTP(ctx context.Context, req asr.Request) (out asr.R
 		finish(opErr != nil && parent.Err() == nil && !errors.Is(opErr, context.Canceled))
 	}()
 
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.settings.HTTPEndpoint, bytes.NewReader(body))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, cfg.HTTPEndpoint, bytes.NewReader(body))
 	if err != nil {
 		return out, fmt.Errorf("%w: %v", asr.ErrUnavailable, err)
 	}
 	httpReq.Header.Set("Content-Type", contentType)
 	httpReq.Header.Set("Accept", "text/vtt, text/plain")
-	if c.settings.HTTPAPIKey != "" {
-		httpReq.Header.Set("Authorization", "Bearer "+c.settings.HTTPAPIKey)
+	if cfg.HTTPAPIKey != "" {
+		httpReq.Header.Set("Authorization", "Bearer "+cfg.HTTPAPIKey)
 	}
 
-	resp, err := c.http.Do(httpReq)
+	resp, err := httpClient.Do(httpReq)
 	if err != nil {
 		return out, transport.HTTPFailure(err, asr.ErrUnavailable)
 	}
@@ -158,7 +214,7 @@ func (c *Client) transcribeHTTP(ctx context.Context, req asr.Request) (out asr.R
 	}, nil
 }
 
-func (c *Client) buildMultipartPayload(req asr.Request) ([]byte, string, error) {
+func (c *Client) buildMultipartPayload(cfg Settings, req asr.Request) ([]byte, string, error) {
 	audioFile, err := os.Open(req.AudioPath)
 	if err != nil {
 		return nil, "", fmt.Errorf("open audio input: %w", err)
@@ -178,7 +234,7 @@ func (c *Client) buildMultipartPayload(req asr.Request) ([]byte, string, error) 
 		return nil, "", fmt.Errorf("copy audio into multipart body: %w", err)
 	}
 
-	model := c.settings.Model
+	model := cfg.Model
 	if model == "" {
 		model = DefaultHTTPModel
 	}
@@ -199,8 +255,8 @@ func (c *Client) buildMultipartPayload(req asr.Request) ([]byte, string, error) 
 	return buf.Bytes(), writer.FormDataContentType(), nil
 }
 
-func (c *Client) transcribeCLI(ctx context.Context, req asr.Request) (out asr.Result, opErr error) {
-	if c.settings.CLIBin == "" {
+func (c *Client) transcribeCLI(ctx context.Context, cfg Settings, req asr.Request) (out asr.Result, opErr error) {
+	if cfg.CLIBin == "" {
 		return out, asr.ErrUnavailable
 	}
 	if strings.TrimSpace(req.AudioPath) == "" {
@@ -232,14 +288,14 @@ func (c *Client) transcribeCLI(ctx context.Context, req asr.Request) (out asr.Re
 		"--output_format", "vtt",
 		"--output_dir", outDir,
 	}
-	if c.settings.CLIModelPath != "" {
-		args = append(args, "--model", c.settings.CLIModelPath)
+	if cfg.CLIModelPath != "" {
+		args = append(args, "--model", cfg.CLIModelPath)
 	}
 	if lang := strings.TrimSpace(req.LanguageHint); lang != "" {
 		args = append(args, "--language", lang)
 	}
 
-	cmd := exec.CommandContext(ctx, c.settings.CLIBin, args...)
+	cmd := exec.CommandContext(ctx, cfg.CLIBin, args...)
 	configureProcessGroup(cmd)
 	cmd.WaitDelay = cliWaitDelay
 
@@ -250,7 +306,7 @@ func (c *Client) transcribeCLI(ctx context.Context, req asr.Request) (out asr.Re
 			return out, ctxErr
 		}
 		if errors.Is(err, exec.ErrNotFound) {
-			return out, fmt.Errorf("%w: cli binary %q not found", asr.ErrUnavailable, c.settings.CLIBin)
+			return out, fmt.Errorf("%w: cli binary %q not found", asr.ErrUnavailable, cfg.CLIBin)
 		}
 		return out, fmt.Errorf("%w: cli failed: %v (%s)", asr.ErrUnavailable, err, strings.TrimSpace(stderr.String()))
 	}

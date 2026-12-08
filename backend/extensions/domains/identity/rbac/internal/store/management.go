@@ -3,8 +3,8 @@ package store
 import (
 	"errors"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/rbac/api"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 type Management struct{ *RBAC }
@@ -14,7 +14,7 @@ func accountError(err error) error {
 		error
 		AccountAbsent() bool
 	}
-	if errors.Is(err, mongo.ErrNoDocuments) || errors.As(err, &absent) && absent.AccountAbsent() {
+	if errors.Is(err, datastore.ErrNotFound) || errors.As(err, &absent) && absent.AccountAbsent() {
 		return errors.Join(api.ErrAbsent, err)
 	}
 	return err

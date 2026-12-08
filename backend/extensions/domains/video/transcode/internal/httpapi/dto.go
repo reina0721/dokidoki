@@ -43,14 +43,16 @@ type AudioTrackData struct {
 }
 
 type RenditionData struct {
-	Name      string `json:"name"`
-	Codec     string `json:"codec"`
-	Width     int    `json:"width"`
-	Height    int    `json:"height"`
-	MaxFPS    int    `json:"maxFps"`
-	VideoKbps int    `json:"videoKbps"`
-	AudioKbps int    `json:"audioKbps"`
-	HDR       bool   `json:"hdr"`
+	Name                string `json:"name"`
+	Codec               string `json:"codec"`
+	Width               int    `json:"width"`
+	Height              int    `json:"height"`
+	MaxFPS              int    `json:"maxFps"`
+	VideoKbps           int    `json:"videoKbps"`
+	AudioKbps           int    `json:"audioKbps"`
+	HDR                 bool   `json:"hdr"`
+	Locked              bool   `json:"locked"`
+	RequiredEntitlement string `json:"requiredEntitlement,omitempty"`
 }
 
 type PlaybackManifestData struct {
@@ -64,6 +66,10 @@ type PlaybackManifestData struct {
 	DurationSeconds    float64          `json:"durationSeconds"`
 	AudioTracks        []AudioTrackData `json:"audioTracks"`
 	Renditions         []RenditionData  `json:"renditions"`
+	ViewerIsVIP        bool             `json:"viewerIsVip"`
+	MaxAllowedHeight   int              `json:"maxAllowedHeight,omitempty"`
+	MaxAllowedFPS      int              `json:"maxAllowedFps,omitempty"`
+	AllowHDR           bool             `json:"allowHdr"`
 	ExpiresAt          string           `json:"expiresAt,omitempty"`
 	UpdatedAt          string           `json:"updatedAt,omitempty"`
 }

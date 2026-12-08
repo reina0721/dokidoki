@@ -4,13 +4,13 @@ import (
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
-type setupSink struct{ item docconn.Preparation }
+type setupSink struct{ item datastore.SchemaSpec }
 
-func (s *setupSink) AddSetup(p docconn.Preparation) error { s.item = p; return nil }
+func (s *setupSink) AddSchema(p datastore.SchemaSpec) error { s.item = p; return nil }
 
 type workerSink struct {
 	handlers  []jobs.HandlerSpec
@@ -36,7 +36,7 @@ func (c *cleanupSink) AddCleanupHook(h content.CleanupHook) error {
 
 func TestProfilesSetupOrder(t *testing.T) {
 	var s setupSink
-	if err := RegisterSetups(SetupInputs{Setups: &s}); err != nil || s.item.ID != "profiles" || s.item.Order != 20 || s.item.Suborder != 1 {
+	if err := RegisterSetups(SetupInputs{Schemas: &s}); err != nil || s.item.ID != "profiles" || s.item.Order != 20 || s.item.Suborder != 1 {
 		t.Fatalf("unexpected profiles setup: %+v err=%v", s.item, err)
 	}
 }

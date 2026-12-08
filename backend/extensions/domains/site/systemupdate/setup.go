@@ -1,14 +1,19 @@
 package systemupdate
 
 import (
+	"errors"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/systemupdate/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type SetupInputs struct {
-	Setups docconn.Preparations
+	Schemas datastore.SchemaSink
 }
 
 func RegisterSetups(in SetupInputs) error {
-	return in.Setups.AddSetup(store.Preparation())
+	if in.Schemas == nil {
+		return errors.New("domains.systemupdate.setup requires datastore schema sink")
+	}
+	return in.Schemas.AddSchema(store.Schema())
 }

@@ -7,25 +7,25 @@ import (
 )
 
 type achievementDefDoc struct {
-	AchievementID     string `bson:"achievementId"`
-	Title             string `bson:"title"`
-	Description       string `bson:"description,omitempty"`
-	ClueText          string `bson:"clueText,omitempty"`
-	IconKey           string `bson:"iconKey,omitempty"`
-	Category          string `bson:"category,omitempty"`
-	CertPrefix        string `bson:"certPrefix,omitempty"`
-	CriteriaType      string `bson:"criteriaType"`
-	MinAccountAgeDays int    `bson:"minAccountAgeDays,omitempty"`
-	MaxUID            int64  `bson:"maxUid,omitempty"`
-	ClaimCodeHash     string `bson:"claimCodeHash,omitempty"`
-	MaxSupply         int64  `bson:"maxSupply,omitempty"`
-	UnlockCount       int64  `bson:"unlockCount"`
-	Hidden            bool   `bson:"hidden,omitempty"`
-	Enabled           bool   `bson:"enabled"`
-	SortOrder         int    `bson:"sortOrder,omitempty"`
-	CreatedBy         string `bson:"createdBy,omitempty"`
-	CreatedAt         int64  `bson:"createdAt"`
-	UpdatedAt         int64  `bson:"updatedAt"`
+	AchievementID     string `store:"achievementId"`
+	Title             string `store:"title"`
+	Description       string `store:"description,omitempty"`
+	ClueText          string `store:"clueText,omitempty"`
+	IconKey           string `store:"iconKey,omitempty"`
+	Category          string `store:"category,omitempty"`
+	CertPrefix        string `store:"certPrefix,omitempty"`
+	CriteriaType      string `store:"criteriaType"`
+	MinAccountAgeDays int    `store:"minAccountAgeDays,omitempty"`
+	MaxUID            int64  `store:"maxUid,omitempty"`
+	ClaimCodeHash     string `store:"claimCodeHash,omitempty"`
+	MaxSupply         int64  `store:"maxSupply,omitempty"`
+	UnlockCount       int64  `store:"unlockCount"`
+	Hidden            bool   `store:"hidden,omitempty"`
+	Enabled           bool   `store:"enabled"`
+	SortOrder         int    `store:"sortOrder,omitempty"`
+	CreatedBy         string `store:"createdBy,omitempty"`
+	CreatedAt         int64  `store:"createdAt"`
+	UpdatedAt         int64  `store:"updatedAt"`
 }
 
 func (d achievementDefDoc) toAPI() api.AchievementDefinition {
@@ -53,16 +53,16 @@ func (d achievementDefDoc) toAPI() api.AchievementDefinition {
 }
 
 type achievementUnlockDoc struct {
-	UnlockID      string `bson:"unlockId"`
-	AchievementID string `bson:"achievementId"`
-	AccountID     string `bson:"accountId"`
-	UID           int64  `bson:"uid"`
-	CertNumber    int64  `bson:"certNumber"`
-	CertLabel     string `bson:"certLabel"`
-	CertCode      string `bson:"certCode"`
-	GrantedBy     string `bson:"grantedBy,omitempty"`
-	Reason        string `bson:"reason,omitempty"`
-	UnlockedAt    int64  `bson:"unlockedAt"`
+	UnlockID      string `store:"unlockId"`
+	AchievementID string `store:"achievementId"`
+	AccountID     string `store:"accountId"`
+	UID           int64  `store:"uid"`
+	CertNumber    int64  `store:"certNumber"`
+	CertLabel     string `store:"certLabel"`
+	CertCode      string `store:"certCode"`
+	GrantedBy     string `store:"grantedBy,omitempty"`
+	Reason        string `store:"reason,omitempty"`
+	UnlockedAt    int64  `store:"unlockedAt"`
 }
 
 func (d achievementUnlockDoc) toAPI() api.AchievementUnlock {
@@ -81,25 +81,25 @@ func (d achievementUnlockDoc) toAPI() api.AchievementUnlock {
 }
 
 type floorRaffleDoc struct {
-	RaffleID          string `bson:"raffleId"`
-	CreatorAccountID  string `bson:"creatorAccountId"`
-	CreatorUID        int64  `bson:"creatorUid"`
-	TargetType        string `bson:"targetType"`
-	TargetRef         string `bson:"targetRef"`
-	Title             string `bson:"title"`
-	Description       string `bson:"description,omitempty"`
-	DrawMode          string `bson:"drawMode"`
-	TailNumbers       []int  `bson:"tailNumbers,omitempty"`
-	WinnerCount       int    `bson:"winnerCount"`
-	DrawAt            int64  `bson:"drawAt"`
-	MinAccountAgeDays int    `bson:"minAccountAgeDays,omitempty"`
-	MinLevel          int    `bson:"minLevel,omitempty"`
-	DedupeByAccount   bool   `bson:"dedupeByAccount"`
-	PublicSeed        string `bson:"publicSeed,omitempty"`
-	Status            string `bson:"status"`
-	CreatedAt         int64  `bson:"createdAt"`
-	UpdatedAt         int64  `bson:"updatedAt"`
-	DrawnAt           *int64 `bson:"drawnAt,omitempty"`
+	RaffleID          string `store:"raffleId"`
+	CreatorAccountID  string `store:"creatorAccountId"`
+	CreatorUID        int64  `store:"creatorUid"`
+	TargetType        string `store:"targetType"`
+	TargetRef         string `store:"targetRef"`
+	Title             string `store:"title"`
+	Description       string `store:"description,omitempty"`
+	DrawMode          string `store:"drawMode"`
+	TailNumbers       []int  `store:"tailNumbers,omitempty"`
+	WinnerCount       int    `store:"winnerCount"`
+	DrawAt            int64  `store:"drawAt"`
+	MinAccountAgeDays int    `store:"minAccountAgeDays,omitempty"`
+	MinLevel          int    `store:"minLevel,omitempty"`
+	DedupeByAccount   bool   `store:"dedupeByAccount"`
+	PublicSeed        string `store:"publicSeed,omitempty"`
+	Status            string `store:"status"`
+	CreatedAt         int64  `store:"createdAt"`
+	UpdatedAt         int64  `store:"updatedAt"`
+	DrawnAt           *int64 `store:"drawnAt,omitempty"`
 }
 
 func (d floorRaffleDoc) toAPI() api.FloorRaffle {
@@ -127,27 +127,27 @@ func (d floorRaffleDoc) toAPI() api.FloorRaffle {
 }
 
 type raffleWinnerDoc struct {
-	Rank      int    `bson:"rank"`
-	Floor     int64  `bson:"floor"`
-	CommentID string `bson:"commentId,omitempty"`
-	AccountID string `bson:"accountId"`
-	UID       int64  `bson:"uid"`
-	ProofHash string `bson:"proofHash"`
+	Rank      int    `store:"rank"`
+	Floor     int64  `store:"floor"`
+	CommentID string `store:"commentId,omitempty"`
+	AccountID string `store:"accountId"`
+	UID       int64  `store:"uid"`
+	ProofHash string `store:"proofHash"`
 }
 
 type floorRaffleResultDoc struct {
-	RaffleID              string            `bson:"raffleId"`
-	DrawMode              string            `bson:"drawMode"`
-	PublicSeed            string            `bson:"publicSeed,omitempty"`
-	EffectiveSeed         string            `bson:"effectiveSeed"`
-	VerificationAlgorithm string            `bson:"verificationAlgorithm"`
-	ResultDigest          string            `bson:"resultDigest"`
-	TotalCandidates       int               `bson:"totalCandidates"`
-	EligibleCandidates    int               `bson:"eligibleCandidates"`
-	FilteredAltCount      int               `bson:"filteredAltCount"`
-	Winners               []raffleWinnerDoc `bson:"winners"`
-	DrawnByAccountID      string            `bson:"drawnByAccountId"`
-	DrawnAt               int64             `bson:"drawnAt"`
+	RaffleID              string            `store:"raffleId"`
+	DrawMode              string            `store:"drawMode"`
+	PublicSeed            string            `store:"publicSeed,omitempty"`
+	EffectiveSeed         string            `store:"effectiveSeed"`
+	VerificationAlgorithm string            `store:"verificationAlgorithm"`
+	ResultDigest          string            `store:"resultDigest"`
+	TotalCandidates       int               `store:"totalCandidates"`
+	EligibleCandidates    int               `store:"eligibleCandidates"`
+	FilteredAltCount      int               `store:"filteredAltCount"`
+	Winners               []raffleWinnerDoc `store:"winners"`
+	DrawnByAccountID      string            `store:"drawnByAccountId"`
+	DrawnAt               int64             `store:"drawnAt"`
 }
 
 func (d floorRaffleResultDoc) toAPI() api.FloorRaffleOutcome {
@@ -179,26 +179,26 @@ func (d floorRaffleResultDoc) toAPI() api.FloorRaffleOutcome {
 }
 
 type festivalThemeDoc struct {
-	ThemeID          string  `bson:"themeId"`
-	Name             string  `bson:"name"`
-	Description      string  `bson:"description,omitempty"`
-	LogoURL          string  `bson:"logoUrl,omitempty"`
-	ParticlePreset   string  `bson:"particlePreset,omitempty"`
-	ProgressIconURL  string  `bson:"progressIconUrl,omitempty"`
-	SkinKey          string  `bson:"skinKey,omitempty"`
-	AccentColor      string  `bson:"accentColor,omitempty"`
-	BannerText       string  `bson:"bannerText,omitempty"`
-	Priority         int     `bson:"priority"`
-	StartAt          int64   `bson:"startAt"`
-	EndAt            int64   `bson:"endAt"`
-	Enabled          bool    `bson:"enabled"`
-	KillSwitch       bool    `bson:"killSwitch"`
-	PreviewOnly      bool    `bson:"previewOnly,omitempty"`
-	PreviewAllowUIDs []int64 `bson:"previewAllowUids,omitempty"`
-	Version          int64   `bson:"version"`
-	UpdatedBy        string  `bson:"updatedBy,omitempty"`
-	CreatedAt        int64   `bson:"createdAt"`
-	UpdatedAt        int64   `bson:"updatedAt"`
+	ThemeID          string  `store:"themeId"`
+	Name             string  `store:"name"`
+	Description      string  `store:"description,omitempty"`
+	LogoURL          string  `store:"logoUrl,omitempty"`
+	ParticlePreset   string  `store:"particlePreset,omitempty"`
+	ProgressIconURL  string  `store:"progressIconUrl,omitempty"`
+	SkinKey          string  `store:"skinKey,omitempty"`
+	AccentColor      string  `store:"accentColor,omitempty"`
+	BannerText       string  `store:"bannerText,omitempty"`
+	Priority         int     `store:"priority"`
+	StartAt          int64   `store:"startAt"`
+	EndAt            int64   `store:"endAt"`
+	Enabled          bool    `store:"enabled"`
+	KillSwitch       bool    `store:"killSwitch"`
+	PreviewOnly      bool    `store:"previewOnly,omitempty"`
+	PreviewAllowUIDs []int64 `store:"previewAllowUids,omitempty"`
+	Version          int64   `store:"version"`
+	UpdatedBy        string  `store:"updatedBy,omitempty"`
+	CreatedAt        int64   `store:"createdAt"`
+	UpdatedAt        int64   `store:"updatedAt"`
 }
 
 func (d festivalThemeDoc) toAPI() api.FestivalTheme {
@@ -227,22 +227,22 @@ func (d festivalThemeDoc) toAPI() api.FestivalTheme {
 }
 
 type airdropDoc struct {
-	AirdropID         string `bson:"airdropId"`
-	Title             string `bson:"title"`
-	Description       string `bson:"description,omitempty"`
-	PassphraseHash    string `bson:"passphraseHash"`
-	PassphraseHint    string `bson:"passphraseHint,omitempty"`
-	RewardType        string `bson:"rewardType"`
-	RewardRef         string `bson:"rewardRef"`
-	TotalQuota        int64  `bson:"totalQuota"`
-	RemainingQuota    int64  `bson:"remainingQuota"`
-	MinAccountAgeDays int    `bson:"minAccountAgeDays,omitempty"`
-	Enabled           bool   `bson:"enabled"`
-	StartAt           int64  `bson:"startAt"`
-	EndAt             int64  `bson:"endAt"`
-	CreatedBy         string `bson:"createdBy,omitempty"`
-	CreatedAt         int64  `bson:"createdAt"`
-	UpdatedAt         int64  `bson:"updatedAt"`
+	AirdropID         string `store:"airdropId"`
+	Title             string `store:"title"`
+	Description       string `store:"description,omitempty"`
+	PassphraseHash    string `store:"passphraseHash"`
+	PassphraseHint    string `store:"passphraseHint,omitempty"`
+	RewardType        string `store:"rewardType"`
+	RewardRef         string `store:"rewardRef"`
+	TotalQuota        int64  `store:"totalQuota"`
+	RemainingQuota    int64  `store:"remainingQuota"`
+	MinAccountAgeDays int    `store:"minAccountAgeDays,omitempty"`
+	Enabled           bool   `store:"enabled"`
+	StartAt           int64  `store:"startAt"`
+	EndAt             int64  `store:"endAt"`
+	CreatedBy         string `store:"createdBy,omitempty"`
+	CreatedAt         int64  `store:"createdAt"`
+	UpdatedAt         int64  `store:"updatedAt"`
 }
 
 func (d airdropDoc) toAPI() api.PassphraseAirdrop {
@@ -267,13 +267,13 @@ func (d airdropDoc) toAPI() api.PassphraseAirdrop {
 }
 
 type airdropClaimDoc struct {
-	ClaimID    string `bson:"claimId"`
-	AirdropID  string `bson:"airdropId"`
-	AccountID  string `bson:"accountId"`
-	UID        int64  `bson:"uid"`
-	RewardType string `bson:"rewardType"`
-	RewardRef  string `bson:"rewardRef"`
-	ClaimedAt  int64  `bson:"claimedAt"`
+	ClaimID    string `store:"claimId"`
+	AirdropID  string `store:"airdropId"`
+	AccountID  string `store:"accountId"`
+	UID        int64  `store:"uid"`
+	RewardType string `store:"rewardType"`
+	RewardRef  string `store:"rewardRef"`
+	ClaimedAt  int64  `store:"claimedAt"`
 }
 
 func (d airdropClaimDoc) toAPI() api.AirdropClaim {
@@ -289,16 +289,16 @@ func (d airdropClaimDoc) toAPI() api.AirdropClaim {
 }
 
 type timeCapsuleDoc struct {
-	CapsuleID     string `bson:"capsuleId"`
-	AccountID     string `bson:"accountId"`
-	UID           int64  `bson:"uid"`
-	Title         string `bson:"title"`
-	Visibility    string `bson:"visibility"`
-	UnlockAt      int64  `bson:"unlockAt"`
-	SealedPayload string `bson:"sealedPayload"`
-	SealedSummary string `bson:"sealedSummary,omitempty"`
-	CreatedAt     int64  `bson:"createdAt"`
-	UpdatedAt     int64  `bson:"updatedAt"`
+	CapsuleID     string `store:"capsuleId"`
+	AccountID     string `store:"accountId"`
+	UID           int64  `store:"uid"`
+	Title         string `store:"title"`
+	Visibility    string `store:"visibility"`
+	UnlockAt      int64  `store:"unlockAt"`
+	SealedPayload string `store:"sealedPayload"`
+	SealedSummary string `store:"sealedSummary,omitempty"`
+	CreatedAt     int64  `store:"createdAt"`
+	UpdatedAt     int64  `store:"updatedAt"`
 }
 
 func (d timeCapsuleDoc) toAPI() api.TimeCapsule {

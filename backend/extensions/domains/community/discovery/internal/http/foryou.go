@@ -207,22 +207,48 @@ func (h Handlers) forYouFeed(w http.ResponseWriter, r *http.Request, viewer *acc
 	cards := h.fetchProfileMap(ctx, authorIDs)
 
 	items := make([]ForYouEntryDTO, 0, len(ranked.Items))
+	organicKeys := make([]string, 0, len(ranked.Items))
 	for _, it := range ranked.Items {
 		card, hasCard := cards[it.Item.AuthorAccountID]
+		dto := toDiscoveryItemDTO(it.Item, toAuthorCard(card, hasCard))
 		items = append(items, ForYouEntryDTO{
-			DiscoveryItemDTO: toDiscoveryItemDTO(it.Item, toAuthorCard(card, hasCard)),
+			DiscoveryItemDTO: dto,
 			Score:            it.Score,
 			RecallSources:    it.RecallSources,
 			ColdStart:        it.ColdStart,
 		})
+		organicKeys = append(organicKeys, dto.ItemKey)
 	}
 
+	// CRITICAL: nextCursor offset counts ONLY organic items so injected promos never shift pagination.
 	var nextCursor string
 	if ranked.HasMore {
 		if encoded, err := transport.EncodeCursor(forYouCursor{Offset: offset + len(items)}); err == nil {
 			nextCursor = encoded
 		}
 	}
+
+	if h.Promotions != nil && len(items) > 0 {
+		slots, slotErr := h.Promotions.SelectSlots(ctx, PromotionRequest{
+			Surface:         "for_you",
+			ViewerAccountID: viewerID,
+			Partition:       partition,
+			Kind:            kind,
+			YouthOnly:       youthOnly,
+			ViewerIsVIP:     h.isViewerVIP(ctx, viewerID),
+			PageLimit:       limit,
+			PageOffset:      offset,
+			OrganicKeys:     organicKeys,
+			BlockedAuthors:  filter.BlockedAuthorList(),
+			BlockedTags:     filter.BlockedTagList(),
+			BlockedTopics:   filter.BlockedTopicList(),
+			ExcludedKeys:    filter.ExcludedItemList(),
+		})
+		if slotErr == nil && len(slots) > 0 {
+			items = splicePromotedForYou(items, slots)
+		}
+	}
+
 	h.Responder.OK(w, r, items, &transport.Meta{
 		Page: &transport.PageMeta{
 			PageSize:   limit,

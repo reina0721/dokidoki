@@ -9,52 +9,47 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/feed/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 type inboxDoc struct {
-	RecipientAccountID string         `bson:"recipientAccountId"`
-	Kind               string         `bson:"kind"`
-	ItemID             string         `bson:"itemId"`
-	MergeID            string         `bson:"mergeId"`
-	ShortCode          string         `bson:"shortCode,omitempty"`
-	Title              string         `bson:"title,omitempty"`
-	Summary            string         `bson:"summary,omitempty"`
-	CoverURL           string         `bson:"coverUrl,omitempty"`
-	AuthorAccountID    string         `bson:"authorAccountId"`
-	AuthorUID          int64          `bson:"authorUid,omitempty"`
-	Partition          string         `bson:"partition,omitempty"`
-	Tags               []string       `bson:"tags,omitempty"`
-	CreatedAt          int64          `bson:"createdAt"`
-	Extra              map[string]any `bson:"extra,omitempty"`
-	ExpiresAt          time.Time      `bson:"expiresAt"`
+	RecipientAccountID string         `store:"recipientAccountId"`
+	Kind               string         `store:"kind"`
+	ItemID             string         `store:"itemId"`
+	MergeID            string         `store:"mergeId"`
+	ShortCode          string         `store:"shortCode,omitempty"`
+	Title              string         `store:"title,omitempty"`
+	Summary            string         `store:"summary,omitempty"`
+	CoverURL           string         `store:"coverUrl,omitempty"`
+	AuthorAccountID    string         `store:"authorAccountId"`
+	AuthorUID          int64          `store:"authorUid,omitempty"`
+	Partition          string         `store:"partition,omitempty"`
+	Tags               []string       `store:"tags,omitempty"`
+	CreatedAt          int64          `store:"createdAt"`
+	Extra              map[string]any `store:"extra,omitempty"`
+	ExpiresAt          time.Time      `store:"expiresAt"`
 }
 
 type watermarkDoc struct {
-	AccountID  string `bson:"accountId"`
-	Kind       string `bson:"kind"`
-	LastReadAt int64  `bson:"lastReadAt"`
-	LastItemID string `bson:"lastItemId,omitempty"`
-	UpdatedAt  int64  `bson:"updatedAt"`
+	AccountID  string `store:"accountId"`
+	Kind       string `store:"kind"`
+	LastReadAt int64  `store:"lastReadAt"`
+	LastItemID string `store:"lastItemId,omitempty"`
+	UpdatedAt  int64  `store:"updatedAt"`
 }
 
 // FeedStore implements api.Store over private feed-inbox and feed-watermarks collections.
 type FeedStore struct {
-	DB    docconn.Connection
+	Store datastore.Store
 	Clock clock.Source
 }
 
-func (s *FeedStore) database() (*mongo.Database, error) {
-	db := docconn.Database(s.DB)
-	if db == nil {
+func (s *FeedStore) store() (datastore.Store, error) {
+	if s.Store == nil {
 		return nil, api.ErrUnavailable
 	}
-	return db, nil
+	return s.Store, nil
 }
 
 func fromInboxDoc(d inboxDoc) content.FeedItem {
@@ -82,12 +77,12 @@ func fromInboxDoc(d inboxDoc) content.FeedItem {
 }
 
 // BatchInsertInbox idempotently writes feed-inbox pointers for a batch of recipients.
-// Duplicate (recipientAccountId, kind, itemId) conflicts are ignored via unordered InsertMany.
+// Duplicate (recipientAccountId, kind, itemId) conflicts are ignored via unordered BulkWrite.
 func (s *FeedStore) BatchInsertInbox(ctx context.Context, item content.FeedItem, recipientAccountIDs []string, expiresAt int64) (int, error) {
 	if len(recipientAccountIDs) == 0 {
 		return 0, nil
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return 0, err
 	}
@@ -109,83 +104,74 @@ func (s *FeedStore) BatchInsertInbox(ctx context.Context, item content.FeedItem,
 	}
 	mergeID := api.MergeID(item)
 
-	docs := make([]any, 0, len(recipientAccountIDs))
+	ops := make([]datastore.BulkOp, 0, len(recipientAccountIDs))
 	for _, recipient := range recipientAccountIDs {
 		recipient = strings.TrimSpace(recipient)
 		if recipient == "" {
 			continue
 		}
-		docs = append(docs, inboxDoc{
-			RecipientAccountID: recipient,
-			Kind:               item.Kind,
-			ItemID:             item.ID,
-			MergeID:            mergeID,
-			ShortCode:          item.ShortCode,
-			Title:              item.Title,
-			Summary:            item.Summary,
-			CoverURL:           item.CoverURL,
-			AuthorAccountID:    item.AuthorAccountID,
-			AuthorUID:          item.AuthorUID,
-			Partition:          item.Partition,
-			Tags:               slices.Clone(item.Tags),
-			CreatedAt:          item.CreatedAt,
-			Extra:              item.Extra,
-			ExpiresAt:          expTime,
+		ops = append(ops, datastore.BulkOp{
+			Kind: datastore.BulkInsert,
+			Doc: inboxDoc{
+				RecipientAccountID: recipient,
+				Kind:               item.Kind,
+				ItemID:             item.ID,
+				MergeID:            mergeID,
+				ShortCode:          item.ShortCode,
+				Title:              item.Title,
+				Summary:            item.Summary,
+				CoverURL:           item.CoverURL,
+				AuthorAccountID:    item.AuthorAccountID,
+				AuthorUID:          item.AuthorUID,
+				Partition:          item.Partition,
+				Tags:               slices.Clone(item.Tags),
+				CreatedAt:          item.CreatedAt,
+				Extra:              item.Extra,
+				ExpiresAt:          expTime,
+			},
 		})
 	}
-	if len(docs) == 0 {
+	if len(ops) == 0 {
 		return 0, nil
 	}
-	res, err := db.Collection(inboxCollection).InsertMany(ctx, docs, options.InsertMany().SetOrdered(false))
+	res, err := ds.Collection(inboxCollection).BulkWrite(ctx, ops, false)
 	if err != nil {
-		var bwe mongo.BulkWriteException
-		if errors.As(err, &bwe) {
-			for _, we := range bwe.WriteErrors {
-				if we.Code != 11000 {
-					return 0, err
-				}
-			}
-			if res != nil {
-				return len(res.InsertedIDs), nil
-			}
-			return len(docs) - len(bwe.WriteErrors), nil
-		}
-		if mongo.IsDuplicateKeyError(err) {
-			return 0, nil
+		if errors.Is(err, datastore.ErrDuplicateKey) {
+			return int(res.Inserted), nil
 		}
 		return 0, err
 	}
-	if res == nil {
-		return len(docs), nil
-	}
-	return len(res.InsertedIDs), nil
+	return int(res.Inserted), nil
 }
 
-func buildInboxFilter(q api.InboxQuery, now time.Time) bson.M {
-	clauses := bson.A{
-		bson.M{"recipientAccountId": q.RecipientAccountID},
-		bson.M{"expiresAt": bson.M{"$gt": now}},
+func buildInboxFilter(q api.InboxQuery, now time.Time) datastore.Filter {
+	clauses := []datastore.Filter{
+		datastore.Eq("recipientAccountId", q.RecipientAccountID),
+		datastore.Gt("expiresAt", now),
 	}
 	if len(q.AuthorAccountIDs) > 0 {
-		clauses = append(clauses, bson.M{"authorAccountId": bson.M{"$in": q.AuthorAccountIDs}})
+		clauses = append(clauses, datastore.In("authorAccountId", q.AuthorAccountIDs))
 	}
 	if q.Kind != "" && q.Kind != api.KindAll {
-		clauses = append(clauses, bson.M{"kind": q.Kind})
+		clauses = append(clauses, datastore.Eq("kind", q.Kind))
 	}
 	if q.AfterCreatedAt > 0 {
-		clauses = append(clauses, bson.M{"createdAt": bson.M{"$gt": q.AfterCreatedAt}})
+		clauses = append(clauses, datastore.Gt("createdAt", q.AfterCreatedAt))
 	}
 	if q.HasCursor {
 		if q.BeforeMergeID != "" {
-			clauses = append(clauses, bson.M{"$or": bson.A{
-				bson.M{"createdAt": bson.M{"$lt": q.BeforeCreatedAt}},
-				bson.M{"createdAt": q.BeforeCreatedAt, "mergeId": bson.M{"$lt": q.BeforeMergeID}},
-			}})
+			clauses = append(clauses, datastore.Or(
+				datastore.Lt("createdAt", q.BeforeCreatedAt),
+				datastore.And(
+					datastore.Eq("createdAt", q.BeforeCreatedAt),
+					datastore.Lt("mergeId", q.BeforeMergeID),
+				),
+			))
 		} else {
-			clauses = append(clauses, bson.M{"createdAt": bson.M{"$lt": q.BeforeCreatedAt}})
+			clauses = append(clauses, datastore.Lt("createdAt", q.BeforeCreatedAt))
 		}
 	}
-	return bson.M{"$and": clauses}
+	return datastore.And(clauses...)
 }
 
 // ListInbox retrieves write-fanout feed-inbox items sorted by (createdAt DESC, mergeId DESC, itemId DESC).
@@ -193,7 +179,7 @@ func (s *FeedStore) ListInbox(ctx context.Context, q api.InboxQuery) ([]content.
 	if strings.TrimSpace(q.RecipientAccountID) == "" || len(q.AuthorAccountIDs) == 0 {
 		return []content.FeedItem{}, false, nil
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, false, err
 	}
@@ -208,23 +194,16 @@ func (s *FeedStore) ListInbox(ctx context.Context, q api.InboxQuery) ([]content.
 	if q.Now > 0 {
 		now = time.UnixMilli(q.Now).UTC()
 	}
-	col := db.Collection(inboxCollection, options.Collection().SetReadPreference(readpref.SecondaryPreferred()))
-	cur, err := col.Find(
+	var docs []inboxDoc
+	if err := ds.Collection(inboxCollection).Find(
 		ctx,
 		buildInboxFilter(q, now),
-		options.Find().
-			SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "mergeId", Value: -1}, {Key: "itemId", Value: -1}}).
-			SetLimit(int64(limit+1)),
-	)
-	if err != nil {
-		return nil, false, err
-	}
-	defer func() {
-		// Cursor close errors on read completion do not invalidate decoded inbox entries.
-		_ = cur.Close(ctx)
-	}()
-	var docs []inboxDoc
-	if err := cur.All(ctx, &docs); err != nil {
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("mergeId"), datastore.Desc("itemId")},
+			Limit: int64(limit + 1),
+		},
+		&docs,
+	); err != nil {
 		return nil, false, err
 	}
 	hasMore := len(docs) > limit
@@ -243,7 +222,7 @@ func (s *FeedStore) CountInboxUnread(ctx context.Context, recipientAccountID str
 	if strings.TrimSpace(recipientAccountID) == "" || len(authorAccountIDs) == 0 || capLimit <= 0 {
 		return 0, false, nil
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return 0, false, err
 	}
@@ -257,20 +236,29 @@ func (s *FeedStore) CountInboxUnread(ctx context.Context, recipientAccountID str
 		Kind:               kind,
 		AfterCreatedAt:     afterCreatedAt,
 	}, now)
-	col := db.Collection(inboxCollection, options.Collection().SetReadPreference(readpref.SecondaryPreferred()))
-	n, err := col.CountDocuments(ctx, filter, options.Count().SetLimit(int64(capLimit+1)))
-	if err != nil {
+	var rows []struct {
+		ID string `store:"_id"`
+	}
+	if err := ds.Collection(inboxCollection).Find(
+		ctx,
+		filter,
+		datastore.FindOptions{
+			Projection: []string{"_id"},
+			Limit:      int64(capLimit + 1),
+		},
+		&rows,
+	); err != nil {
 		return 0, false, err
 	}
-	if int(n) > capLimit {
+	if len(rows) > capLimit {
 		return capLimit, true, nil
 	}
-	return int(n), false, nil
+	return len(rows), false, nil
 }
 
 // UpsertWatermark inserts or updates the viewer's reading watermark for a canonical kind.
 func (s *FeedStore) UpsertWatermark(ctx context.Context, accountID, kind string, lastReadAt int64, lastItemID string, now int64) (api.Watermark, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Watermark{}, err
 	}
@@ -281,18 +269,20 @@ func (s *FeedStore) UpsertWatermark(ctx context.Context, accountID, kind string,
 	if now <= 0 {
 		now = clock.Now(s.Clock).UnixMilli()
 	}
-	col := db.Collection(watermarkCollection, options.Collection().SetReadPreference(readpref.Primary()))
 	var updated watermarkDoc
-	err = col.FindOneAndUpdate(
+	err = ds.Collection(watermarkCollection).FindOneAndUpdate(
 		ctx,
-		bson.M{"accountId": accountID, "kind": normKind},
-		bson.M{"$set": bson.M{
-			"lastReadAt": lastReadAt,
-			"lastItemId": strings.TrimSpace(lastItemID),
-			"updatedAt":  now,
-		}},
-		options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After),
-	).Decode(&updated)
+		datastore.And(
+			datastore.Eq("accountId", accountID),
+			datastore.Eq("kind", normKind),
+		),
+		datastore.NewMutation().
+			Set("lastReadAt", lastReadAt).
+			Set("lastItemId", strings.TrimSpace(lastItemID)).
+			Set("updatedAt", now),
+		datastore.FindOneAndUpdateOptions{Upsert: true, ReturnAfter: true},
+		&updated,
+	)
 	if err != nil {
 		return api.Watermark{}, err
 	}
@@ -307,7 +297,7 @@ func (s *FeedStore) UpsertWatermark(ctx context.Context, accountID, kind string,
 
 // GetWatermark fetches the viewer's reading watermark for a canonical kind.
 func (s *FeedStore) GetWatermark(ctx context.Context, accountID, kind string) (api.Watermark, bool, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Watermark{}, false, err
 	}
@@ -315,10 +305,17 @@ func (s *FeedStore) GetWatermark(ctx context.Context, accountID, kind string) (a
 	if !ok {
 		return api.Watermark{}, false, api.ErrInvalidKind
 	}
-	col := db.Collection(watermarkCollection, options.Collection().SetReadPreference(readpref.Primary()))
 	var doc watermarkDoc
-	err = col.FindOne(ctx, bson.M{"accountId": accountID, "kind": normKind}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(watermarkCollection).FindOne(
+		ctx,
+		datastore.And(
+			datastore.Eq("accountId", accountID),
+			datastore.Eq("kind", normKind),
+		),
+		datastore.FindOneOptions{},
+		&doc,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.Watermark{}, false, nil
 	}
 	if err != nil {

@@ -12,16 +12,17 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/expression"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/playgrounds"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 	"go.yaml.in/yaml/v3"
 )
 
-type captureSetups struct{ items []docconn.Preparation }
+type captureSetups struct{ items []datastore.SchemaSpec }
 
-func (c *captureSetups) AddSetup(p docconn.Preparation) error { c.items = append(c.items, p); return nil }
+func (c *captureSetups) AddSchema(s datastore.SchemaSpec) error { c.items = append(c.items, s); return nil }
 
 type captureSchemas struct{ items []runtimecfg.SchemaSpec }
 
@@ -65,16 +66,17 @@ func (noopGuard) RequirePermission(string, func(http.ResponseWriter, *http.Reque
 
 func TestPlaygroundsExtensionRegistrationAndManifestParity(t *testing.T) {
 	setups := &captureSetups{}
-	if err := playgrounds.RegisterSetup(playgrounds.SetupInputs{Setups: setups}); err != nil || len(setups.items) != 1 || setups.items[0].ID != "playgrounds" {
+	if err := playgrounds.RegisterSetup(playgrounds.SetupInputs{Schemas: setups}); err != nil || len(setups.items) != 1 || setups.items[0].ID != "playgrounds" {
 		t.Fatalf("RegisterSetup: %+v err=%v", setups.items, err)
 	}
+	ds := datastoretest.NewStore(t, "domains.playgrounds", setups.items[0])
 
 	schemas := &captureSchemas{}
 	if err := playgrounds.RegisterSchema(playgrounds.SchemaInputs{Schemas: schemas}); err != nil || len(schemas.items) != 1 || schemas.items[0].Namespace != "playgrounds" {
 		t.Fatalf("RegisterSchema: %+v err=%v", schemas.items, err)
 	}
 
-	stOut, err := playgrounds.BindStore(playgrounds.StoreInputs{})
+	stOut, err := playgrounds.BindStore(playgrounds.StoreInputs{Store: ds})
 	if err != nil || stOut.Store == nil {
 		t.Fatalf("BindStore: %+v err=%v", stOut, err)
 	}

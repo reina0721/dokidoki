@@ -56,13 +56,24 @@ type FeedContentData struct {
 	Extra          map[string]any `json:"extra,omitempty"`
 }
 
+type SponsoredInfoDTO struct {
+	IsSponsored     bool   `json:"isSponsored"`
+	Badge           string `json:"badge"`
+	DisclosureText  string `json:"disclosureText"`
+	CampaignID      string `json:"campaignId"`
+	CreativeID      string `json:"creativeId"`
+	ImpressionToken string `json:"impressionToken"`
+	LandingURL      string `json:"landingUrl,omitempty"`
+}
+
 type UnifiedFeedItem struct {
-	ItemType  string           `json:"itemType"`
-	ID        string           `json:"id"`
-	CreatedAt string           `json:"createdAt,omitempty"`
-	Video     *FeedVideoData   `json:"video,omitempty"`
-	Moment    *FeedMomentData  `json:"moment,omitempty"`
-	Content   *FeedContentData `json:"content,omitempty"`
+	ItemType  string            `json:"itemType"`
+	ID        string            `json:"id"`
+	CreatedAt string            `json:"createdAt,omitempty"`
+	Video     *FeedVideoData    `json:"video,omitempty"`
+	Moment    *FeedMomentData   `json:"moment,omitempty"`
+	Content   *FeedContentData  `json:"content,omitempty"`
+	Sponsored *SponsoredInfoDTO `json:"sponsored,omitempty"`
 }
 
 type UpdateWatermarkRequest struct {

@@ -12,11 +12,11 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/push"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/realtime"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/notifications/api"
@@ -27,7 +27,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/notifications/internal/mailcopy"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/notifications/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/notifications/internal/worker"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type Guard = httpapi.Guard
@@ -42,14 +41,14 @@ type AccountDirectory = engine.AccountDirectory
 type MailDelivery = engine.MailDelivery
 
 type SetupInputs struct {
-	Setups docconn.Preparations
+	Schemas datastore.SchemaSink
 }
 
 func RegisterSetup(in SetupInputs) error {
-	if in.Setups == nil {
-		return errors.New("domains.notifications.setup requires database setup receiver")
+	if in.Schemas == nil {
+		return errors.New("domains.notifications.setup requires datastore schema sink")
 	}
-	return in.Setups.AddSetup(store.Preparation())
+	return in.Schemas.AddSchema(store.Schema())
 }
 
 type SchemaInputs struct {
@@ -64,16 +63,14 @@ func RegisterSchema(in SchemaInputs) error {
 }
 
 type StoreInputs struct {
-	Database     docconn.Connection
-	Transactions transaction.Transactor
-	Clock        clock.Source
-	Random       io.Reader
+	Store  datastore.Store
+	Clock  clock.Source
+	Random io.Reader
 }
 
 func BindStore(in StoreInputs) (result api.Store, err error) {
 	return &store.NotificationStore{
-		DB:     in.Database,
-		Tx:     in.Transactions,
+		Store:  in.Store,
 		Clock:  in.Clock,
 		Random: in.Random,
 	}, nil

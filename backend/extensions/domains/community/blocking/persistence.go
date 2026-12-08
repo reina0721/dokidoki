@@ -1,18 +1,17 @@
 package blocking
 
 import (
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/blocking/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
-type Connection = docconn.Connection
 type AccountDirectory = store.AccountDirectory
 type ProfileCards = store.ProfileCards
 type TagCards = store.TagCards
+type TagResolver = store.TagResolver
 type MutualUnfollower = store.MutualUnfollower
 
 type CacheInputs struct {
@@ -24,43 +23,49 @@ func BindCache(in CacheInputs) (result api.PolicyCache, err error) {
 }
 
 type StoreInputs struct {
-	Connection   Connection
-	Transactions transaction.Transactor
-	Accounts     AccountDirectory
-	Profiles     ProfileCards
-	Tags         TagCards
-	Unfollow     MutualUnfollower
-	Cache        api.PolicyCache
-	Observer     telemetry.Observer
+	Store       datastore.Store
+	Accounts    AccountDirectory
+	Profiles    ProfileCards
+	Tags        TagCards
+	TagResolver TagResolver
+	Unfollow    MutualUnfollower
+	Cache       api.PolicyCache
+	Observer    telemetry.Observer
 }
 
 func BindStore(in StoreInputs) (result api.Store, err error) {
 	return &store.BlockStore{
-		DB:       in.Connection,
-		Tx:       in.Transactions,
-		Accounts: in.Accounts,
-		Profiles: in.Profiles,
-		Tags:     in.Tags,
-		Unfollow: in.Unfollow,
-		Cache:    in.Cache,
-		Observer: in.Observer,
+		Store:       in.Store,
+		Accounts:    in.Accounts,
+		Profiles:    in.Profiles,
+		Tags:        in.Tags,
+		TagResolver: in.TagResolver,
+		Unfollow:    in.Unfollow,
+		Cache:       in.Cache,
+		Observer:    in.Observer,
 	}, nil
 }
 
 type ContentPolicyInputs struct {
-	Connection Connection
-	Cache      api.PolicyCache
-	Observer   telemetry.Observer
+	Store       datastore.Store
+	TagResolver TagResolver
+	Cache       api.PolicyCache
+	Observer    telemetry.Observer
 }
 
 func BindContentPolicy(in ContentPolicyInputs) (policy api.ContentPolicy, err error) {
-	return store.Visibility{DB: in.Connection, Cache: in.Cache, Observer: in.Observer}, nil
+	return store.Visibility{
+		Store:       in.Store,
+		TagResolver: in.TagResolver,
+		Cache:       in.Cache,
+		Observer:    in.Observer,
+	}, nil
 }
 
 type RelationsInputs struct {
-	Connection Connection
+	Store datastore.Store
 }
 
 func BindRelations(in RelationsInputs) (result api.Relations, err error) {
-	return store.Visibility{DB: in.Connection}, nil
+	return store.Visibility{Store: in.Store}, nil
 }

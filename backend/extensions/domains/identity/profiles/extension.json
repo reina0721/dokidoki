@@ -13,8 +13,8 @@
       "register": "RegisterSetups",
       "contributes": [
         {
-          "to": "in.Setups",
-          "slot": "docstore.setup",
+          "to": "in.Schemas",
+          "slot": "datastore.schemas",
           "major": 1,
           "ids": [
             "profiles"
@@ -34,8 +34,8 @@
       ],
       "requires": [
         {
-          "to": "database",
-          "name": "docstore.connection",
+          "to": "ds",
+          "name": "datastore.store",
           "range": "1.0"
         }
       ]
@@ -57,8 +57,8 @@
       ],
       "requires": [
         {
-          "to": "database",
-          "name": "docstore.connection",
+          "to": "ds",
+          "name": "datastore.store",
           "range": "1.0"
         }
       ]
@@ -68,8 +68,8 @@
       "register": "RegisterRelationshipPrivacy",
       "requires": [
         {
-          "to": "database",
-          "name": "docstore.connection",
+          "to": "ds",
+          "name": "datastore.store",
           "range": "1.0"
         }
       ],
@@ -229,9 +229,9 @@
       ],
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Connection"
+          "to": "in.Store"
         }
       ]
     },
@@ -252,9 +252,9 @@
       ],
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Store"
         },
         {
           "name": "accounts.directory",
@@ -294,11 +294,6 @@
           "name": "assets.references",
           "range": "1.0",
           "to": "in.References"
-        },
-        {
-          "name": "docstore.transactions",
-          "range": "1.0",
-          "to": "in.Transactions"
         },
         {
           "name": "space.work-lookup",
@@ -376,9 +371,9 @@
       ],
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Store"
         },
         {
           "name": "hotcache.factory",
@@ -401,9 +396,9 @@
       "register": "RegisterAssetUses",
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Store"
         }
       ],
       "contributes": [
@@ -428,9 +423,9 @@
       ],
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Store"
         },
         {
           "name": "time.clock",
@@ -479,9 +474,9 @@
       "register": "RegisterDataExport",
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Store"
         }
       ],
       "contributes": [
@@ -500,9 +495,9 @@
       "register": "RegisterCleanup",
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Store"
         },
         {
           "name": "profiles.card-invalidation",

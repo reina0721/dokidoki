@@ -357,6 +357,12 @@ components:
           type: integer
         hdr:
           type: boolean
+        locked:
+          type: boolean
+          description: True when the viewer lacks the required playback entitlement (such as VIP) for this rendition.
+        requiredEntitlement:
+          type: string
+          enum: [vip]
 
     TranscodePlaybackManifestData:
       type: object
@@ -398,6 +404,16 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TranscodeRenditionData'
+        viewerIsVip:
+          type: boolean
+        maxAllowedHeight:
+          type: integer
+          minimum: 0
+        maxAllowedFps:
+          type: integer
+          minimum: 0
+        allowHdr:
+          type: boolean
         expiresAt:
           type: string
           format: date-time

@@ -4,41 +4,38 @@ import (
 	"context"
 	"errors"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 const collectionPlaybackProgress = "playback-progress"
 
 type ProgressRepo struct {
-	conn docconn.Connection
+	store datastore.Store
 }
 
-func NewProgressRepo(conn docconn.Connection) ProgressRepo {
-	return ProgressRepo{conn: conn}
+func NewProgressRepo(store datastore.Store) ProgressRepo {
+	return ProgressRepo{store: store}
 }
 
 type partProgressDoc struct {
-	PartID          string  `bson:"partId"`
-	PositionSeconds float64 `bson:"positionSeconds"`
-	DurationSeconds float64 `bson:"durationSeconds"`
-	Completed       bool    `bson:"completed"`
-	DeviceID        string  `bson:"deviceId,omitempty"`
-	ClientUpdatedAt int64   `bson:"clientUpdatedAt"`
-	UpdatedAt       int64   `bson:"updatedAt"`
+	PartID          string  `store:"partId"`
+	PositionSeconds float64 `store:"positionSeconds"`
+	DurationSeconds float64 `store:"durationSeconds"`
+	Completed       bool    `store:"completed"`
+	DeviceID        string  `store:"deviceId,omitempty"`
+	ClientUpdatedAt int64   `store:"clientUpdatedAt"`
+	UpdatedAt       int64   `store:"updatedAt"`
 }
 
 type playbackProgressDoc struct {
-	AccountID  string                     `bson:"accountId"`
-	UID        int64                      `bson:"uid"`
-	VideoUUID  string                     `bson:"videoUuid"`
-	VideoID    int64                      `bson:"videoId,omitempty"`
-	LastPartID string                     `bson:"lastPartId"`
-	Parts      map[string]partProgressDoc `bson:"parts"`
-	UpdatedAt  int64                      `bson:"updatedAt"`
+	AccountID  string                     `store:"accountId"`
+	UID        int64                      `store:"uid"`
+	VideoUUID  string                     `store:"videoUuid"`
+	VideoID    int64                      `store:"videoId,omitempty"`
+	LastPartID string                     `store:"lastPartId"`
+	Parts      map[string]partProgressDoc `store:"parts"`
+	UpdatedAt  int64                      `store:"updatedAt"`
 }
 
 func toPlaybackProgressAPI(d playbackProgressDoc) api.PlaybackProgress {
@@ -66,109 +63,96 @@ func toPlaybackProgressAPI(d playbackProgressDoc) api.PlaybackProgress {
 }
 
 // UpsertProgressBatch atomically persists coalesced playback progress items while enforcing the
-// monotonic clientUpdatedAt guard directly in MongoDB so stale out-of-order pings never overwrite newer state.
+// monotonic clientUpdatedAt guard so stale out-of-order pings never overwrite newer state.
 func (r ProgressRepo) UpsertProgressBatch(ctx context.Context, items []api.ProgressSyncInput) error {
 	if len(items) == 0 {
 		return nil
 	}
-	db, err := database(r.conn)
-	if err != nil {
-		return err
+	if r.store == nil {
+		return errors.New("history datastore unavailable")
 	}
-	col := db.Collection(collectionPlaybackProgress)
 	for _, item := range items {
-		if err := upsertOneProgress(ctx, col, item); err != nil {
+		if err := r.upsertOneProgress(ctx, item); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func upsertOneProgress(ctx context.Context, col *mongo.Collection, in api.ProgressSyncInput) error {
-	match := bson.M{
-		"accountId": in.AccountID,
-		"videoUuid": in.VideoUUID,
-	}
-	partPath := "parts." + in.PartID
-	partClientTsExpr := "$" + partPath + ".clientUpdatedAt"
-	newPart := bson.M{
-		"partId":          in.PartID,
-		"positionSeconds": in.PositionSeconds,
-		"durationSeconds": in.DurationSeconds,
-		"completed":       in.Completed,
-		"deviceId":        in.DeviceID,
-		"clientUpdatedAt": in.ClientUpdatedAt,
-		"updatedAt":       in.UpdatedAt,
+func (r ProgressRepo) upsertOneProgress(ctx context.Context, in api.ProgressSyncInput) error {
+	match := datastore.And(
+		datastore.Eq("accountId", in.AccountID),
+		datastore.Eq("videoUuid", in.VideoUUID),
+	)
+	newPart := partProgressDoc{
+		PartID:          in.PartID,
+		PositionSeconds: in.PositionSeconds,
+		DurationSeconds: in.DurationSeconds,
+		Completed:       in.Completed,
+		DeviceID:        in.DeviceID,
+		ClientUpdatedAt: in.ClientUpdatedAt,
+		UpdatedAt:       in.UpdatedAt,
 	}
 
-	isMonotonicNewer := bson.M{
-		"$gte": bson.A{
-			in.ClientUpdatedAt,
-			bson.M{"$ifNull": bson.A{partClientTsExpr, int64(-1)}},
-		},
+	col := r.store.Collection(collectionPlaybackProgress)
+	runOnce := func() error {
+		return r.store.WithinTx(ctx, func(txCtx context.Context) error {
+			var existing playbackProgressDoc
+			err := col.FindOne(txCtx, match, datastore.FindOneOptions{}, &existing)
+			if errors.Is(err, datastore.ErrNotFound) {
+				doc := playbackProgressDoc{
+					AccountID:  in.AccountID,
+					UID:        in.UID,
+					VideoUUID:  in.VideoUUID,
+					VideoID:    in.VideoID,
+					LastPartID: in.PartID,
+					Parts:      map[string]partProgressDoc{in.PartID: newPart},
+					UpdatedAt:  in.UpdatedAt,
+				}
+				return col.InsertOne(txCtx, doc)
+			}
+			if err != nil {
+				return err
+			}
+			if existing.Parts == nil {
+				existing.Parts = map[string]partProgressDoc{}
+			}
+			existing.UID = in.UID
+			if in.VideoID > 0 {
+				existing.VideoID = in.VideoID
+			}
+			oldPart, hasPart := existing.Parts[in.PartID]
+			isMonotonicNewer := !hasPart || in.ClientUpdatedAt >= oldPart.ClientUpdatedAt
+			isLatestForVideo := isMonotonicNewer && in.UpdatedAt >= existing.UpdatedAt
+			if isMonotonicNewer {
+				existing.Parts[in.PartID] = newPart
+			}
+			if isLatestForVideo {
+				existing.LastPartID = in.PartID
+				existing.UpdatedAt = in.UpdatedAt
+			}
+			_, err = col.ReplaceOne(txCtx, match, existing, false)
+			return err
+		})
 	}
-	isLatestForVideo := bson.M{
-		"$and": bson.A{
-			isMonotonicNewer,
-			bson.M{"$gte": bson.A{in.UpdatedAt, bson.M{"$ifNull": bson.A{"$updatedAt", int64(0)}}}},
-		},
-	}
-
-	pipeline := mongo.Pipeline{
-		{{Key: "$set", Value: bson.M{
-			"uid": in.UID,
-			"videoId": bson.M{
-				"$cond": bson.A{
-					bson.M{"$gt": bson.A{in.VideoID, int64(0)}},
-					in.VideoID,
-					bson.M{"$ifNull": bson.A{"$videoId", int64(0)}},
-				},
-			},
-			"parts": bson.M{"$ifNull": bson.A{"$parts", bson.M{}}},
-		}}},
-		{{Key: "$set", Value: bson.M{
-			partPath: bson.M{
-				"$cond": bson.A{
-					isMonotonicNewer,
-					newPart,
-					"$" + partPath,
-				},
-			},
-			"lastPartId": bson.M{
-				"$cond": bson.A{
-					isLatestForVideo,
-					in.PartID,
-					bson.M{"$ifNull": bson.A{"$lastPartId", in.PartID}},
-				},
-			},
-			"updatedAt": bson.M{
-				"$cond": bson.A{
-					isLatestForVideo,
-					in.UpdatedAt,
-					bson.M{"$ifNull": bson.A{"$updatedAt", in.UpdatedAt}},
-				},
-			},
-		}}},
-	}
-
-	_, err := col.UpdateOne(ctx, match, pipeline, options.UpdateOne().SetUpsert(true))
-	if mongo.IsDuplicateKeyError(err) {
-		_, err = col.UpdateOne(ctx, match, pipeline)
+	err := runOnce()
+	if errors.Is(err, datastore.ErrDuplicateKey) {
+		err = runOnce()
 	}
 	return err
 }
 
 func (r ProgressRepo) GetProgress(ctx context.Context, accountID, videoUUID string) (api.PlaybackProgress, bool, error) {
-	db, err := database(r.conn)
+	col, err := collection(r.store, collectionPlaybackProgress)
 	if err != nil {
 		return api.PlaybackProgress{}, false, err
 	}
 	var doc playbackProgressDoc
-	err = db.Collection(collectionPlaybackProgress).FindOne(ctx, bson.M{
-		"accountId": accountID,
-		"videoUuid": videoUUID,
-	}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = col.FindOne(ctx, datastore.And(
+		datastore.Eq("accountId", accountID),
+		datastore.Eq("videoUuid", videoUUID),
+	), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.PlaybackProgress{}, false, nil
 	}
 	if err != nil {
@@ -178,13 +162,12 @@ func (r ProgressRepo) GetProgress(ctx context.Context, accountID, videoUUID stri
 }
 
 func (r ProgressRepo) ListProgress(ctx context.Context, accountID string, page, pageSize int) ([]api.PlaybackProgress, int64, error) {
-	db, err := database(r.conn)
+	col, err := collection(r.store, collectionPlaybackProgress)
 	if err != nil {
 		return nil, 0, err
 	}
-	col := db.Collection(collectionPlaybackProgress)
-	filter := bson.M{"accountId": accountID}
-	total, err := col.CountDocuments(ctx, filter)
+	filter := datastore.Eq("accountId", accountID)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -192,18 +175,13 @@ func (r ProgressRepo) ListProgress(ctx context.Context, accountID string, page, 
 		return []api.PlaybackProgress{}, 0, nil
 	}
 	skip := int64((page - 1) * pageSize)
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{{Key: "updatedAt", Value: -1}, {Key: "videoUuid", Value: 1}}).
-		SetSkip(skip).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		_ = cur.Close(ctx) // Cursor drained or errored; close error cannot alter decoded progress rows.
-	}()
 	var docs []playbackProgressDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	err = col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("updatedAt"), datastore.Asc("videoUuid")},
+		Skip:  skip,
+		Limit: int64(pageSize),
+	}, &docs)
+	if err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.PlaybackProgress, 0, len(docs))

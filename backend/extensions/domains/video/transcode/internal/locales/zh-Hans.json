@@ -6,6 +6,7 @@
   "transcode.invalid_pagination": "分页参数不合法。",
   "transcode.video_not_found": "视频不存在。",
   "transcode.video_access_denied": "无权访问该视频。",
+  "transcode.entitlement_required": "需拥有有效的创作者赞助、大会员或付费权益后方可播放该视频。",
   "transcode.forbidden": "您没有权限管理该视频的转码任务。",
   "transcode.renditions_not_found": "该视频分P的播放清单尚未就绪。",
   "transcode.sprites_not_found": "该视频分P的进度条预览雪碧图尚未就绪。",

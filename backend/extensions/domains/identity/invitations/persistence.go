@@ -3,26 +3,24 @@ package invitations
 import (
 	"context"
 
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type Issuer interface {
 	LockIssuer(context.Context, int64, string) (string, int64, func() error, error)
 }
-type Connection = docconn.Connection
+
 type RepositoryInputs struct {
-	Database     Connection
-	Transactions transaction.Transactor
-	Issuer       Issuer
+	Store  datastore.Store
+	Issuer Issuer
 }
 
 func BindRepository(in RepositoryInputs) (result api.Repository, err error) {
-	return &store.Store{Database: in.Database, Tx: in.Transactions, Issuer: in.Issuer}, nil
+	return &store.Store{Store: in.Store, Issuer: in.Issuer}, nil
 }
 
-func BindClaim(db Connection) (claims api.Claims, err error) {
-	return &store.Store{Database: db}, nil
+func BindClaim(ds datastore.Store) (claims api.Claims, err error) {
+	return &store.Store{Store: ds}, nil
 }

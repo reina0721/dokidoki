@@ -9,12 +9,11 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/heatmap"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/identifier"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
 type spySearch struct {
@@ -36,23 +35,18 @@ type fixedClock struct{ now time.Time }
 
 func (c *fixedClock) Now() time.Time { return c.now }
 
-func newTestVideoStore(t *testing.T) (context.Context, *VideoStore, *spySearch, *fixedClock, docconn.Connection) {
+func newTestVideoStore(t *testing.T) (context.Context, *VideoStore, *spySearch, *fixedClock, datastore.Store) {
 	t.Helper()
-	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
-	src := mongoadapters.ForDatabase(db)
-	if err := EnsureIndexes(ctx, db, docconn.Adapters{}); err != nil {
-		t.Fatalf("EnsureIndexes: %v", err)
-	}
+	ds := datastoretest.NewStore(t, "domains.videos", Schema())
 	search := &spySearch{}
 	clk := &fixedClock{now: time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)}
 	st := &VideoStore{
-		DB:         src.Connection(),
-		Tx:         src,
+		Store:      ds,
 		Clock:      clk,
 		Index:      search,
 		JumpPolicy: identifier.NewJumpTable(),
 	}
-	return ctx, st, search, clk, src.Connection()
+	return context.Background(), st, search, clk, ds
 }
 
 func TestVideosDraftSubmitAndScheduledPublishLifecycle(t *testing.T) {
@@ -332,7 +326,7 @@ func TestVideosShortsTimedStoryCollaboratorsChaptersHeatmapAndLifecycle(t *testi
 	if pub, total, err := st.ListPublished(ctx, api.ListQuery{AuthorUID: &coUID, Page: 1, PageSize: 10, Now: now + 300}); err != nil || total != 1 || len(pub) != 1 {
 		t.Fatalf("co-creator ListPublished failed: total=%d err=%v", total, err)
 	}
-	feed := AuthorFeedReader{Database: conn}
+	feed := AuthorFeedReader{Store: conn}
 	if items, total, err := feed.PageByAuthors(ctx, []string{"acct-2"}, 1, 10); err != nil || total != 1 || len(items) != 1 {
 		t.Fatalf("co-creator AuthorFeed failed: total=%d err=%v", total, err)
 	}
@@ -377,8 +371,8 @@ func TestVideosShortsTimedStoryCollaboratorsChaptersHeatmapAndLifecycle(t *testi
 		t.Fatalf("UpdatePartChapters failed: %+v err=%v", part, err)
 	}
 
-	// 4. Heatmap Mongo persistence: two flushes preserve 100-element BSON array and sum cleanly.
-	hmStore := HeatmapStore{DB: conn}
+	// 4. Heatmap persistence: two flushes preserve 100-element array and sum cleanly.
+	hmStore := HeatmapStore{Store: conn}
 	var d1, d2 [heatmap.BucketCount]int64
 	d1[12] = 4
 	d1[55] = 2
@@ -427,5 +421,118 @@ func TestVideosShortsTimedStoryCollaboratorsChaptersHeatmapAndLifecycle(t *testi
 	}
 	if kept, err := st.GetByRef(ctx, shortV.VideoUUID, false); err != nil || kept.VideoUUID != shortV.VideoUUID {
 		t.Fatalf("cleanup must keep published public video intact: %+v err=%v", kept, err)
+	}
+}
+
+func TestVideosTagContentSourceAndPhase4PersistenceMongo(t *testing.T) {
+	ctx, st, _, clk, _ := newTestVideoStore(t)
+	now := clk.now.UnixMilli()
+
+	// 1. Public youth-approved video tagged [10, 20].
+	v1, err := st.CreateDraft(ctx, api.CreateDraftInput{
+		AuthorAccountID:             "author-a",
+		AuthorUID:                   100,
+		Visibility:                  api.VisibilityPublic,
+		YouthPoolApproved:           true,
+		ContainsCommercialPromotion: true,
+		DisclosureLabel:             "含合作推广",
+		Title:                       "Public Youth Tagged Video",
+		Duration:                    60,
+		TagIDs:                      []int64{10, 20},
+		Parts:                       []api.VideoPart{{PartID: 1, Title: "P1", Link: "s1", Duration: 60}},
+		Now:                         now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v1, err = st.ApproveDraft(ctx, api.ApproveInput{VideoUUID: v1.VideoUUID, Now: now + 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !v1.ContainsCommercialPromotion || v1.DisclosureLabel != "含合作推广" {
+		t.Fatalf("expected commercial disclosure persisted on v1, got %+v", v1)
+	}
+
+	// 2. Public non-youth video by author-b tagged [10, 30].
+	v2, err := st.CreateDraft(ctx, api.CreateDraftInput{
+		AuthorAccountID:   "author-b",
+		AuthorUID:         200,
+		Visibility:        api.VisibilityPublic,
+		YouthPoolApproved: false,
+		Title:             "Public Non-Youth Video",
+		Duration:          90,
+		TagIDs:            []int64{10, 30},
+		Parts:             []api.VideoPart{{PartID: 1, Title: "P1", Link: "s2", Duration: 90}},
+		Now:               now + 100,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v2, err = st.ApproveDraft(ctx, api.ApproveInput{VideoUUID: v2.VideoUUID, Now: now + 110})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 3. Sponsors-only video tagged [10] with RequiredTierID + IsTrialPreview: MUST NOT leak into public tag feed!
+	v3, err := st.CreateDraft(ctx, api.CreateDraftInput{
+		AuthorAccountID: "author-a",
+		AuthorUID:       100,
+		Visibility:      api.VisibilitySponsorsOnly,
+		RequiredTierID:  "tier-vip-1",
+		IsTrialPreview:  true,
+		Title:           "Sponsor Only Video",
+		Duration:        120,
+		TagIDs:          []int64{10},
+		Parts:           []api.VideoPart{{PartID: 1, Title: "P1", Link: "s3", Duration: 120}},
+		Now:             now + 200,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v3, err = st.ApproveDraft(ctx, api.ApproveInput{VideoUUID: v3.VideoUUID, Now: now + 210})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v3.Visibility != api.VisibilitySponsorsOnly || v3.RequiredTierID != "tier-vip-1" || !v3.IsTrialPreview {
+		t.Fatalf("expected sponsor/trial fields persisted on v3, got %+v", v3)
+	}
+	// ResolveAccess exposes sponsors_only without changing VideoAccessInfo shape!
+	acc, found, err := st.ResolveAccess(ctx, v3.VideoUUID)
+	if err != nil || !found || acc.Visibility != api.VisibilitySponsorsOnly {
+		t.Fatalf("expected ResolveAccess visibility=sponsors_only, got %+v found=%v err=%v", acc, found, err)
+	}
+
+	// 4. tags.content-sources@1 CountVideosByTagIDs & ListVideosByTagIDs exclude sponsors_only v3!
+	cnt, err := st.CountVideosByTagIDs(ctx, []int64{10}, now+300)
+	if err != nil || cnt != 2 {
+		t.Fatalf("CountVideosByTagIDs = %d want 2 err=%v", cnt, err)
+	}
+	items, hasMore, err := st.ListVideosByTagIDs(ctx, content.TagContentQuery{TagIDs: []int64{10}, Sort: "latest", Limit: 10}, now+300)
+	if err != nil || hasMore || len(items) != 2 || items[0].ID != v2.VideoUUID || items[1].ID != v1.VideoUUID {
+		t.Fatalf("ListVideosByTagIDs latest unexpected: %+v hasMore=%v err=%v", items, hasMore, err)
+	}
+
+	// 5. YouthOnly filters out v2.
+	youthItems, _, err := st.ListVideosByTagIDs(ctx, content.TagContentQuery{TagIDs: []int64{10}, YouthOnly: true, Limit: 10}, now+300)
+	if err != nil || len(youthItems) != 1 || youthItems[0].ID != v1.VideoUUID {
+		t.Fatalf("YouthOnly filter mismatch: %+v err=%v", youthItems, err)
+	}
+
+	// 6. BlockedAuthors filters out author-b (v2).
+	noAuthorB, _, err := st.ListVideosByTagIDs(ctx, content.TagContentQuery{TagIDs: []int64{10}, BlockedAuthors: []string{"author-b"}, Limit: 10}, now+300)
+	if err != nil || len(noAuthorB) != 1 || noAuthorB[0].ID != v1.VideoUUID {
+		t.Fatalf("BlockedAuthors filter mismatch: %+v err=%v", noAuthorB, err)
+	}
+
+	// 7. BlockedTagIDs filters out tag 30 (v2).
+	noTag30, _, err := st.ListVideosByTagIDs(ctx, content.TagContentQuery{TagIDs: []int64{10}, BlockedTagIDs: []int64{30}, Limit: 10}, now+300)
+	if err != nil || len(noTag30) != 1 || noTag30[0].ID != v1.VideoUUID {
+		t.Fatalf("BlockedTagIDs filter mismatch: %+v err=%v", noTag30, err)
+	}
+
+	// 8. ListPublished with expanded $in tagIds [20, 30] matches both v1 and v2!
+	pubRows, pubTotal, err := st.ListPublished(ctx, api.ListQuery{TagIDs: []int64{20, 30}, Page: 1, PageSize: 10, Now: now + 300})
+	if err != nil || pubTotal != 2 || len(pubRows) != 2 {
+		t.Fatalf("ListPublished expanded TagIDs mismatch: total=%d rows=%+v err=%v", pubTotal, pubRows, err)
 	}
 }

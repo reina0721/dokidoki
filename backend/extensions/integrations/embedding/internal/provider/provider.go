@@ -15,6 +15,7 @@ import (
 	"unicode"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 )
 
@@ -26,6 +27,9 @@ type Adapter struct {
 	settings Settings
 	http     *http.Client
 	gate     dependency.Gate
+	reader   runtimecfg.Reader
+	snap     runtimecfg.Snapshot[DynamicSettings]
+	liveSnap bool
 }
 
 func New(s Settings, client *http.Client) *Adapter {
@@ -47,8 +51,33 @@ func (a *Adapter) WithGate(gate dependency.Gate) *Adapter {
 	return a
 }
 
+func (a *Adapter) WithRuntimeCfg(reader runtimecfg.Reader) *Adapter {
+	a.reader = reader
+	if reader == nil {
+		return a
+	}
+	_, a.liveSnap = reader.(runtimecfg.SnapshotProvider)
+	a.snap = runtimecfg.NewSnapshot(reader, Namespace, a.settings.Dynamic())
+	return a
+}
+
+func (a *Adapter) currentSettings(ctx context.Context) Settings {
+	if a.snap != nil && a.liveSnap {
+		return applyDynamic(a.settings, a.snap.Get())
+	}
+	if a.reader != nil {
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		if loaded, _, err := runtimecfg.Load(ctx, a.reader, Namespace, a.settings.Dynamic()); err == nil {
+			return applyDynamic(a.settings, loaded)
+		}
+	}
+	return a.settings
+}
+
 func (a *Adapter) Dimensions() int {
-	return a.settings.Dimensions
+	return a.currentSettings(context.Background()).Dimensions
 }
 
 func (a *Adapter) Embed(ctx context.Context, texts []string) ([][]float32, error) {
@@ -58,17 +87,18 @@ func (a *Adapter) Embed(ctx context.Context, texts []string) ([][]float32, error
 	if len(texts) == 0 {
 		return [][]float32{}, nil
 	}
-	if a.settings.Endpoint == "" {
+	cfg := a.currentSettings(ctx)
+	if cfg.Endpoint == "" {
 		out := make([][]float32, len(texts))
 		for i, text := range texts {
-			out[i] = localEmbed(text, a.settings.Dimensions)
+			out[i] = localEmbed(text, cfg.Dimensions)
 		}
 		return out, nil
 	}
-	return a.embedRemote(ctx, texts)
+	return a.embedRemote(ctx, cfg, texts)
 }
 
-func (a *Adapter) embedRemote(ctx context.Context, texts []string) (vecs [][]float32, opErr error) {
+func (a *Adapter) embedRemote(ctx context.Context, cfg Settings, texts []string) (vecs [][]float32, opErr error) {
 	if a.http == nil {
 		return nil, ErrUnavailable
 	}
@@ -81,7 +111,7 @@ func (a *Adapter) embedRemote(ctx context.Context, texts []string) (vecs [][]flo
 		finish(opErr != nil && parent.Err() == nil && !errors.Is(opErr, context.Canceled))
 	}()
 
-	model := a.settings.Model
+	model := cfg.Model
 	if model == "" {
 		model = defaultRemoteModel
 	}
@@ -92,21 +122,21 @@ func (a *Adapter) embedRemote(ctx context.Context, texts []string) (vecs [][]flo
 	}{
 		Model:      model,
 		Input:      texts,
-		Dimensions: a.settings.Dimensions,
+		Dimensions: cfg.Dimensions,
 	})
 	if err != nil {
 		return nil, ErrUnavailable
 	}
 
-	endpoint := resolveEmbeddingsEndpoint(a.settings.Endpoint)
+	endpoint := resolveEmbeddingsEndpoint(cfg.Endpoint)
 	req, err := http.NewRequestWithContext(gatedCtx, http.MethodPost, endpoint, bytes.NewReader(payload))
 	if err != nil {
 		return nil, ErrUnavailable
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
-	if a.settings.APIKey != "" {
-		req.Header.Set("Authorization", "Bearer "+a.settings.APIKey)
+	if cfg.APIKey != "" {
+		req.Header.Set("Authorization", "Bearer "+cfg.APIKey)
 	}
 
 	resp, err := a.http.Do(req)

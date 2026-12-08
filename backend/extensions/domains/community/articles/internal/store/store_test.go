@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/internal/richtext"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
 type spyAssetRefs struct {
@@ -43,19 +43,13 @@ func (s *spyAssetRefs) Detach(_ context.Context, owner, purpose, entity, slot st
 	return nil
 }
 
-func TestArticleStoreMongoFullLifecycle(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 45*time.Second)
-	adapter := mongoadapters.ForDatabase(db)
-	conn := adapter.Connection()
-
-	if err := Preparation().Ensure(ctx, conn); err != nil {
-		t.Fatalf("Preparation.Ensure: %v", err)
-	}
+func TestArticleStoreFullLifecycle(t *testing.T) {
+	ctx := t.Context()
+	ds := datastoretest.NewStore(t, "domains.articles", Schema())
 
 	refs := &spyAssetRefs{}
 	st := &ArticleStore{
-		DB:         conn,
-		Tx:         adapter,
+		Store:      ds,
 		References: refs,
 	}
 	proc := richtext.New()
@@ -201,35 +195,31 @@ func TestArticleStoreMongoFullLifecycle(t *testing.T) {
 	if err != nil || len(anth.Items) != 1 || anth.Items[0].ChapterTitle != "Part 1" {
 		t.Fatalf("SetAnthologyArticles: %+v err=%v", anth, err)
 	}
-	// Verify raw MongoDB BSON stores exact camelCase keys for both articles and anthology items ($set).
-	var rawAnth bson.M
-	if err := db.Collection(anthologiesCollection).FindOne(ctx, bson.M{"anthologyId": anth.AnthologyID}).Decode(&rawAnth); err != nil {
+	// Verify raw persisted document stores exact camelCase keys for both articles and anthology items.
+	var rawAnth datastore.Document
+	if err := ds.Collection(anthologiesCollection).FindOne(ctx, datastore.Eq("anthologyId", anth.AnthologyID), datastore.FindOneOptions{}, &rawAnth); err != nil {
 		t.Fatalf("raw anthology lookup: %v", err)
 	}
-	rawItems, ok := rawAnth["items"].(bson.A)
+	rawItems, ok := rawAnth["items"].([]any)
 	if !ok || len(rawItems) != 1 {
 		t.Fatalf("expected 1 raw anthology item, got %#v", rawAnth["items"])
 	}
-	rawItemDoc, ok := rawItems[0].(bson.D)
+	itemMap, ok := rawItems[0].(map[string]any)
 	if !ok {
-		t.Fatalf("expected bson.D anthology item, got %T", rawItems[0])
-	}
-	itemMap := make(map[string]any, len(rawItemDoc))
-	for _, elem := range rawItemDoc {
-		itemMap[elem.Key] = elem.Value
+		t.Fatalf("expected map anthology item, got %T", rawItems[0])
 	}
 	if itemMap["articleId"] != art.ArticleID || itemMap["chapterTitle"] != "Part 1" {
-		t.Fatalf("expected camelCase anthology item keys in BSON, got %#v", itemMap)
+		t.Fatalf("expected camelCase anthology item keys, got %#v", itemMap)
 	}
-	var rawArt bson.M
-	if err := db.Collection(articlesCollection).FindOne(ctx, bson.M{"articleId": art.ArticleID}).Decode(&rawArt); err != nil {
+	var rawArt datastore.Document
+	if err := ds.Collection(articlesCollection).FindOne(ctx, datastore.Eq("articleId", art.ArticleID), datastore.FindOneOptions{}, &rawArt); err != nil {
 		t.Fatalf("raw article lookup: %v", err)
 	}
 	if _, hasPascal := rawArt["ArticleID"]; hasPascal {
-		t.Fatalf("unexpected PascalCase ArticleID in BSON: %#v", rawArt)
+		t.Fatalf("unexpected PascalCase ArticleID: %#v", rawArt)
 	}
 	if rawArt["authorAccountId"] != "author-1" || rawArt["sanitizedHtml"] == "" {
-		t.Fatalf("expected camelCase fields in article BSON, got %#v", rawArt)
+		t.Fatalf("expected camelCase fields in article doc, got %#v", rawArt)
 	}
 
 	// Idempotent subscribe & atomic $inc subscriberCount.
@@ -260,7 +250,7 @@ func TestArticleStoreMongoFullLifecycle(t *testing.T) {
 
 	// 5. AssetReader scans article covers, inline images, and anthology covers.
 	var uses []media.Use
-	if err := (AssetReader{Database: conn}).AssetUses(ctx, 16, func(p media.Page) error {
+	if err := (AssetReader{Store: ds}).AssetUses(ctx, 16, func(p media.Page) error {
 		uses = append(uses, p.Uses...)
 		return nil
 	}); err != nil {
@@ -323,8 +313,110 @@ func TestArticleStoreMongoFullLifecycle(t *testing.T) {
 	if err := st.DeleteArticle(ctx, art.ArticleID, "author-1", false, now+10000); err != nil {
 		t.Fatalf("DeleteArticle: %v", err)
 	}
-	removedCount, err := db.Collection(removedArticlesCollection).CountDocuments(ctx, bson.M{"articleId": art.ArticleID})
+	removedCount, err := ds.Collection(removedArticlesCollection).Count(ctx, datastore.Eq("articleId", art.ArticleID))
 	if err != nil || removedCount != 1 {
 		t.Fatalf("expected archived row in removed-articles, count=%d err=%v", removedCount, err)
+	}
+}
+
+func TestArticleStoreTagQueriesAndExcludedFilters(t *testing.T) {
+	ctx := t.Context()
+	ds := datastoretest.NewStore(t, "domains.articles", Schema())
+
+	stats, err := ds.Inspect(ctx, articlesCollection)
+	if err != nil {
+		t.Fatalf("Inspect: %v", err)
+	}
+	var foundTagIdx bool
+	for _, idx := range stats.Indexes {
+		if idx.Name == "articles_status_tagIds_publishedAt_desc" {
+			foundTagIdx = true
+		}
+	}
+	if !foundTagIdx {
+		t.Fatal("expected index articles_status_tagIds_publishedAt_desc")
+	}
+
+	st := &ArticleStore{Store: ds}
+	proc := richtext.New()
+	parsed, err := proc.Process(richtext.Input{Format: api.FormatMarkdown, Markdown: "Structured tag test body."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseNow := time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC).UnixMilli()
+
+	a1, err := st.CreateArticle(ctx, api.CreateArticleInput{
+		AuthorAccountID: "author-a",
+		AuthorUID:       1,
+		Title:           "Tagged One",
+		Format:          parsed.Format,
+		Markdown:        parsed.Markdown,
+		SanitizedHTML:   parsed.SanitizedHTML,
+		WordCount:       parsed.WordCount,
+		TagIDs:          []int64{10, 20},
+		Visibility:      api.VisibilityPublic,
+		Status:          api.StatusPublished,
+		AgeRating:       "all",
+		CommentPolicy:   api.CommentPolicy{Mode: api.CommentPolicyOpen},
+		Now:             baseNow,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a2, err := st.CreateArticle(ctx, api.CreateArticleInput{
+		AuthorAccountID: "author-b",
+		AuthorUID:       2,
+		Title:           "Tagged Two",
+		Format:          parsed.Format,
+		Markdown:        parsed.Markdown,
+		SanitizedHTML:   parsed.SanitizedHTML,
+		WordCount:       parsed.WordCount,
+		TagIDs:          []int64{20, 30},
+		Visibility:      api.VisibilityPublic,
+		Status:          api.StatusPublished,
+		AgeRating:       "all",
+		CommentPolicy:   api.CommentPolicy{Mode: api.CommentPolicyOpen},
+		Now:             baseNow + 1000,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Sponsors-only article must NOT appear in public tag queries.
+	_, err = st.CreateArticle(ctx, api.CreateArticleInput{
+		AuthorAccountID: "author-a",
+		AuthorUID:       1,
+		Title:           "Sponsor Only Tagged",
+		Format:          parsed.Format,
+		Markdown:        parsed.Markdown,
+		SanitizedHTML:   parsed.SanitizedHTML,
+		WordCount:       parsed.WordCount,
+		TagIDs:          []int64{10, 20},
+		Visibility:      api.VisibilitySponsorsOnly,
+		Status:          api.StatusPublished,
+		AgeRating:       "all",
+		CommentPolicy:   api.CommentPolicy{Mode: api.CommentPolicyOpen},
+		Now:             baseNow + 2000,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	byTag, hasMore, err := st.ListArticlesByTagIDs(ctx, content.TagContentQuery{TagIDs: []int64{20}, Limit: 10})
+	if err != nil || hasMore || len(byTag) != 2 || byTag[0].ArticleID != a2.ArticleID || byTag[1].ArticleID != a1.ArticleID {
+		t.Fatalf("ListArticlesByTagIDs: rows=%+v hasMore=%v err=%v", byTag, hasMore, err)
+	}
+	cnt, err := st.CountArticlesByTagIDs(ctx, []int64{20})
+	if err != nil || cnt != 2 {
+		t.Fatalf("CountArticlesByTagIDs: %d err=%v", cnt, err)
+	}
+
+	filtered, total, err := st.ListPublicArticles(ctx, api.ListArticlesQuery{
+		ExcludedAuthors: []string{"author-b"},
+		ExcludedTagIDs:  []int64{30},
+		Page:            1,
+		PageSize:        10,
+	})
+	if err != nil || total != 1 || len(filtered) != 1 || filtered[0].ArticleID != a1.ArticleID {
+		t.Fatalf("ListPublicArticles excluded filters: total=%d rows=%+v err=%v", total, filtered, err)
 	}
 }

@@ -220,6 +220,7 @@ type CreatePostRequest struct {
 	Body           string            `json:"body"`
 	TemplateValues map[string]string `json:"templateValues"`
 	MediaKeys      []string          `json:"mediaKeys"`
+	TagIDs         []int64           `json:"tagIds,omitempty"`
 }
 
 type UpdatePostRequest struct {
@@ -228,6 +229,7 @@ type UpdatePostRequest struct {
 	Body           *string           `json:"body"`
 	TemplateValues map[string]string `json:"templateValues"`
 	MediaKeys      []string          `json:"mediaKeys"`
+	TagIDs         []int64           `json:"tagIds"`
 }
 
 type BumpPostRequest struct {
@@ -249,6 +251,7 @@ type PostDTO struct {
 	Body            string            `json:"body"`
 	TemplateValues  map[string]string `json:"templateValues"`
 	MediaKeys       []string          `json:"mediaKeys"`
+	TagIDs          []int64           `json:"tagIds"`
 	Status          string            `json:"status"`
 	Pinned          bool              `json:"pinned"`
 	Essence         bool              `json:"essence"`
@@ -517,6 +520,10 @@ func toPostDTO(p api.CirclePost, author *AuthorCardDTO) PostDTO {
 	if media == nil {
 		media = []string{}
 	}
+	tagIDs := slices.Clone(p.TagIDs)
+	if tagIDs == nil {
+		tagIDs = []int64{}
+	}
 	var ip *IPRegionDTO
 	if p.IPRegion != nil {
 		ip = &IPRegionDTO{
@@ -534,6 +541,7 @@ func toPostDTO(p api.CirclePost, author *AuthorCardDTO) PostDTO {
 		Body:            p.Body,
 		TemplateValues:  vals,
 		MediaKeys:       media,
+		TagIDs:          tagIDs,
 		Status:          p.Status,
 		Pinned:          p.Pinned,
 		Essence:         p.Essence,

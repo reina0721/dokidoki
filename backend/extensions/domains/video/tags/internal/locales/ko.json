@@ -3,8 +3,17 @@
   "tags.invalid_locale": "태그 언어 코드는 유효한 BCP-47 언어 태그여야 합니다.",
   "tags.invalid_id": "태그 ID는 양의 정수여야 합니다.",
   "tags.invalid_pagination": "페이지네이션 매개변수가 올바르지 않습니다.",
+  "tags.invalid_cursor": "페이지네이션 커서가 올바르지 않습니다.",
   "tags.duplicate_name": "동일한 기본 이름의 태그가 이미 존재합니다.",
   "tags.not_found": "태그를 찾을 수 없습니다.",
+  "tags.locked": "이 태그는 잠겨 있어 편집하려면 관리자 권한이 필요합니다.",
+  "tags.tag_merged": "이 태그는 다른 대표 태그로 병합되어 직접 수정할 수 없습니다.",
+  "tags.hierarchy_cycle": "태그 계층 구조 또는 동의어 병합은 순환 참조를 만들 수 없습니다.",
+  "tags.parent_depth_exceeded": "이 상위 태그를 추가하면 최대 계층 깊이를 초과합니다.",
+  "tags.parent_limit_reached": "이 태그의 상위 태그 수가 최대치에 도달했습니다.",
+  "tags.subscription_limit_reached": "구독한 태그 수가 최대치에 도달했습니다.",
+  "tags.featured_limit_reached": "추천 작품 수가 태그당 허용 한도를 초과했습니다.",
+  "tags.user_creation_disabled": "현재 일반 사용자의 새 태그 생성이 제한되어 있습니다.",
   "tags.rate_limited": "태그 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
   "tags.service_unavailable": "태그 서비스를 일시적으로 사용할 수 없습니다."
 }

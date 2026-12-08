@@ -3,7 +3,7 @@ paths:
     get:
       operationId: tagsSearch
       tags: [video, tags]
-      summary: Search or batch-fetch multilingual video tags with locale-negotiated display names
+      summary: Search or batch-fetch multilingual tags with locale-negotiated display names
       parameters:
         - name: query
           in: query
@@ -35,7 +35,7 @@ paths:
             default: 20
       responses:
         "200":
-          description: Paginated multilingual video tags
+          description: Paginated multilingual tags
           content:
             application/json:
               schema:
@@ -55,7 +55,7 @@ paths:
     post:
       operationId: tagsCreate
       tags: [video, tags]
-      summary: Create a multilingual UGC video tag
+      summary: Create a multilingual UGC tag
       security:
         - sessionCookie: []
         - bearerAuth: []
@@ -95,15 +95,9 @@ paths:
     get:
       operationId: tagsGetById
       tags: [video, tags]
-      summary: Fetch a single multilingual video tag by numeric tagId
+      summary: Fetch a single multilingual tag by numeric tagId
       parameters:
-        - name: tagId
-          in: path
-          required: true
-          schema:
-            type: integer
-            format: int64
-            minimum: 1
+        - $ref: '#/components/parameters/TagsTagId'
       responses:
         "200":
           description: Tag details with negotiated displayName
@@ -124,18 +118,12 @@ paths:
     patch:
       operationId: tagsUpdate
       tags: [video, tags]
-      summary: Replace localized name entries or update defaultLocale of a video tag
+      summary: Replace localized name entries or update defaultLocale of a tag (blocked on merged or locked tags unless moderator)
       security:
         - sessionCookie: []
         - bearerAuth: []
       parameters:
-        - name: tagId
-          in: path
-          required: true
-          schema:
-            type: integer
-            format: int64
-            minimum: 1
+        - $ref: '#/components/parameters/TagsTagId'
       requestBody:
         required: true
         content:
@@ -170,22 +158,269 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
-  /api/v1/admin/tags/{tagId}:
-    delete:
-      operationId: tagsAdminDelete
-      tags: [video, tags, admin]
-      summary: Delete a video tag by tagId (requires admin.tags.moderate)
+  /api/v1/tags/{tagId}/wiki:
+    get:
+      operationId: tagsGetWiki
+      tags: [video, tags]
+      summary: Fetch localized tag wiki details, hierarchy, synonyms, canonical redirect, lock state, and viewer subscription flag
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TagsTagId'
+      responses:
+        "200":
+          description: Tag wiki details
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TagsWikiDetail'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: tagsUpdateWiki
+      tags: [video, tags]
+      summary: Update multilingual tag wiki summary, description, or coverKey and append an immutable wiki revision
       security:
         - sessionCookie: []
         - bearerAuth: []
       parameters:
-        - name: tagId
-          in: path
-          required: true
+        - $ref: '#/components/parameters/TagsTagId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TagsUpdateWikiRequest'
+      responses:
+        "200":
+          description: Updated tag wiki details with new revisionNumber
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TagsWikiDetail'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/tags/{tagId}/subscription:
+    put:
+      operationId: tagsSubscribe
+      tags: [video, tags]
+      summary: Subscribe to a tag idempotently (canonicalizes merged tags and maintains subscriberCount atomically)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TagsTagId'
+      responses:
+        "200":
+          description: Subscription active
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TagsSubscriptionState'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: tagsUnsubscribe
+      tags: [video, tags]
+      summary: Unsubscribe from a tag idempotently
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TagsTagId'
+      responses:
+        "200":
+          description: Subscription removed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TagsSubscriptionState'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/me/subscribed-tags:
+    get:
+      operationId: tagsListMineSubscribed
+      tags: [video, tags]
+      summary: List the authenticated user's subscribed tags with localized display names and wiki summaries
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
           schema:
             type: integer
-            format: int64
             minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated list of subscribed tags
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TagsSubscribedItem'
+                  meta:
+                    $ref: '#/components/schemas/TagsPageEnvelopeMeta'
+        "401":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/tags/{tagId}/works:
+    get:
+      operationId: tagsListWorks
+      tags: [video, tags]
+      summary: Fetch featured, latest, or hot cross-genre works aggregated under a tag (with synonym and optional child expansion)
+      security:
+        - {}
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TagsTagId'
+        - name: tab
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [featured, latest, hot]
+            default: latest
+        - name: kind
+          in: query
+          required: false
+          description: Optional content kind filter (for example video, article, moment, visualwork, circle_post, qa, wiki).
+          schema:
+            type: string
+            pattern: '^[a-z][a-z0-9_-]{0,31}$'
+        - name: includeChildren
+          in: query
+          required: false
+          description: When true, includes works tagged with descendant child tags in latest/hot feeds.
+          schema:
+            type: boolean
+            default: false
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 512
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: Cross-genre work feed under the canonical tag
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TagsWorkItem'
+                  meta:
+                    $ref: '#/components/schemas/TagsCursorEnvelopeMeta'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/tags/{tagId}:
+    delete:
+      operationId: tagsAdminDelete
+      tags: [video, tags, admin]
+      summary: Delete a tag by tagId (requires admin.tags.moderate)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TagsTagId'
       responses:
         "204":
           description: Tag deleted
@@ -200,7 +435,312 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/tags/{tagId}/parents/{parentTagId}:
+    put:
+      operationId: tagsAdminAddParent
+      tags: [video, tags, admin]
+      summary: Attach a parent tag to a child tag (requires admin.tags.moderate; rejects self-parent, merged tags, cycles, and depth overflow)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TagsTagId'
+        - $ref: '#/components/parameters/TagsParentTagId'
+      responses:
+        "200":
+          description: Updated child tag with attached parent
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TagsItem'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: tagsAdminRemoveParent
+      tags: [video, tags, admin]
+      summary: Detach a parent tag from a child tag (requires admin.tags.moderate)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TagsTagId'
+        - $ref: '#/components/parameters/TagsParentTagId'
+      responses:
+        "200":
+          description: Updated child tag with parent removed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TagsItem'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/tags/{tagId}/merge:
+    post:
+      operationId: tagsAdminMerge
+      tags: [video, tags, admin]
+      summary: Merge a synonym tag into a canonical target tag (requires admin.tags.moderate)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TagsTagId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TagsMergeRequest'
+      responses:
+        "200":
+          description: Tag merged into canonical target
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TagsMergeResult'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: tagsAdminUnmerge
+      tags: [video, tags, admin]
+      summary: Clear synonym merge redirection for a tag (requires admin.tags.moderate)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TagsTagId'
+      responses:
+        "200":
+          description: Tag unmerged
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TagsItem'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/tags/{tagId}/lock:
+    put:
+      operationId: tagsAdminLock
+      tags: [video, tags, admin]
+      summary: Lock a tag against regular user edits (requires admin.tags.moderate)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TagsTagId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TagsLockRequest'
+      responses:
+        "200":
+          description: Tag locked
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TagsItem'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: tagsAdminUnlock
+      tags: [video, tags, admin]
+      summary: Unlock a manually or heat-locked tag (requires admin.tags.moderate)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TagsTagId'
+      responses:
+        "200":
+          description: Tag unlocked
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TagsItem'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/tags/{tagId}/featured:
+    put:
+      operationId: tagsAdminSetFeatured
+      tags: [video, tags, admin]
+      summary: Replace curated featured works pinned on a tag page (requires admin.tags.moderate)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TagsTagId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TagsSetFeaturedRequest'
+      responses:
+        "200":
+          description: Curated featured works updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TagsFeaturedList'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/tags/{tagId}/featured/{kind}/{workId}:
+    delete:
+      operationId: tagsAdminRemoveFeatured
+      tags: [video, tags, admin]
+      summary: Remove one curated featured work from a tag (requires admin.tags.moderate)
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TagsTagId'
+        - name: kind
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[a-z][a-z0-9_-]{0,31}$'
+        - name: workId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+      responses:
+        "204":
+          description: Featured work removed
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
 components:
+  parameters:
+    TagsTagId:
+      name: tagId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+    TagsParentTagId:
+      name: parentTagId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+
   schemas:
     TagsLocalizedName:
       type: object
@@ -222,6 +762,7 @@ components:
             minLength: 1
             maxLength: 40
           description: Optional search synonyms under the same locale (each <= 40 Unicode runes).
+
     TagsCreateRequest:
       type: object
       required: [names]
@@ -236,6 +777,7 @@ components:
           maxItems: 32
           items:
             $ref: '#/components/schemas/TagsLocalizedName'
+
     TagsUpdateRequest:
       type: object
       additionalProperties: false
@@ -250,6 +792,76 @@ components:
           description: Optional full replacement list of localized name entries (1-32 unique BCP-47 locales).
           items:
             $ref: '#/components/schemas/TagsLocalizedName'
+
+    TagsUpdateWikiRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        wikiSummary:
+          type: object
+          additionalProperties:
+            type: string
+            maxLength: 300
+          description: Optional replacement map of canonical BCP-47 locale to localized wiki summary (<= 300 Unicode runes per locale, <= 32 locales).
+        wikiDescription:
+          type: object
+          additionalProperties:
+            type: string
+            maxLength: 10000
+          description: Optional replacement map of canonical BCP-47 locale to localized wiki body (<= 10000 Unicode runes per locale, <= 32 locales).
+        coverKey:
+          type: string
+          maxLength: 256
+          description: Optional asset key for the tag cover image; empty string clears the cover.
+        editComment:
+          type: string
+          maxLength: 200
+          description: Optional revision note persisted in tag-wiki-revisions.
+
+    TagsMergeRequest:
+      type: object
+      required: [targetTagId]
+      additionalProperties: false
+      properties:
+        targetTagId:
+          type: integer
+          format: int64
+          minimum: 1
+
+    TagsLockRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          maxLength: 200
+
+    TagsFeaturedWorkInput:
+      type: object
+      required: [kind, id]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          pattern: '^[a-z][a-z0-9_-]{0,31}$'
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+        order:
+          type: integer
+
+    TagsSetFeaturedRequest:
+      type: object
+      required: [works]
+      additionalProperties: false
+      properties:
+        works:
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/TagsFeaturedWorkInput'
+
     TagsItem:
       type: object
       required: [tagId, defaultLocale, displayName, displayLocale, names]
@@ -268,14 +880,278 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TagsLocalizedName'
+        coverKey:
+          type: string
+        parentTagIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+        mergedIntoTagId:
+          type: integer
+          format: int64
+        locked:
+          type: boolean
+        usageCount:
+          type: integer
+          format: int64
+        subscriberCount:
+          type: integer
+          format: int64
         createdAt:
           type: string
           format: date-time
         updatedAt:
           type: string
           format: date-time
+
+    TagsRelationSummary:
+      type: object
+      required: [tagId, defaultLocale, displayName, displayLocale]
+      properties:
+        tagId:
+          type: integer
+          format: int64
+        defaultLocale:
+          type: string
+        displayName:
+          type: string
+        displayLocale:
+          type: string
+        mergedIntoTagId:
+          type: integer
+          format: int64
+        locked:
+          type: boolean
+
+    TagsWikiDetail:
+      type: object
+      required: [tagId, canonicalTagId, defaultLocale, displayName, displayLocale, names, locked, manualLocked, heatLocked, usageCount, subscriberCount, subscribed, featuredCount, parents, children, synonyms]
+      properties:
+        tagId:
+          type: integer
+          format: int64
+        canonicalTagId:
+          type: integer
+          format: int64
+        mergedIntoTagId:
+          type: integer
+          format: int64
+        defaultLocale:
+          type: string
+        displayName:
+          type: string
+        displayLocale:
+          type: string
+        names:
+          type: array
+          items:
+            $ref: '#/components/schemas/TagsLocalizedName'
+        wikiSummary:
+          type: string
+        wikiSummaryLocale:
+          type: string
+        wikiDescription:
+          type: string
+        wikiDescriptionLocale:
+          type: string
+        wikiSummaries:
+          type: object
+          additionalProperties:
+            type: string
+        wikiDescriptions:
+          type: object
+          additionalProperties:
+            type: string
+        coverKey:
+          type: string
+        locked:
+          type: boolean
+        manualLocked:
+          type: boolean
+        heatLocked:
+          type: boolean
+        lockReason:
+          type: string
+        lockedAt:
+          type: string
+          format: date-time
+        usageCount:
+          type: integer
+          format: int64
+        subscriberCount:
+          type: integer
+          format: int64
+        subscribed:
+          type: boolean
+        featuredCount:
+          type: integer
+        parents:
+          type: array
+          items:
+            $ref: '#/components/schemas/TagsRelationSummary'
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/TagsRelationSummary'
+        synonyms:
+          type: array
+          items:
+            $ref: '#/components/schemas/TagsRelationSummary'
+        revisionNumber:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    TagsSubscriptionState:
+      type: object
+      required: [tagId, requestedTagId, subscribed, subscriberCount]
+      properties:
+        tagId:
+          type: integer
+          format: int64
+        requestedTagId:
+          type: integer
+          format: int64
+        subscribed:
+          type: boolean
+        subscriberCount:
+          type: integer
+          format: int64
+
+    TagsSubscribedItem:
+      type: object
+      required: [tagId, defaultLocale, displayName, displayLocale, usageCount, subscriberCount]
+      properties:
+        tagId:
+          type: integer
+          format: int64
+        defaultLocale:
+          type: string
+        displayName:
+          type: string
+        displayLocale:
+          type: string
+        wikiSummary:
+          type: string
+        wikiSummaryLocale:
+          type: string
+        coverKey:
+          type: string
+        usageCount:
+          type: integer
+          format: int64
+        subscriberCount:
+          type: integer
+          format: int64
+        subscribedAt:
+          type: string
+          format: date-time
+
+    TagsMergeResult:
+      type: object
+      required: [sourceTagId, canonicalTagId, repointedAliasCount, movedSubscribers]
+      properties:
+        sourceTagId:
+          type: integer
+          format: int64
+        canonicalTagId:
+          type: integer
+          format: int64
+        repointedAliasCount:
+          type: integer
+          format: int64
+        movedSubscribers:
+          type: integer
+          format: int64
+
+    TagsFeaturedWorkItem:
+      type: object
+      required: [kind, id, order]
+      properties:
+        kind:
+          type: string
+        id:
+          type: string
+        order:
+          type: integer
+        addedBy:
+          type: string
+        addedAt:
+          type: string
+          format: date-time
+
+    TagsFeaturedList:
+      type: object
+      required: [tagId, featuredWorks]
+      properties:
+        tagId:
+          type: integer
+          format: int64
+        featuredWorks:
+          type: array
+          items:
+            $ref: '#/components/schemas/TagsFeaturedWorkItem'
+
+    TagsWorkItem:
+      type: object
+      required: [kind, id, title, popularity]
+      properties:
+        kind:
+          type: string
+        id:
+          type: string
+        shortCode:
+          type: string
+        title:
+          type: string
+        summary:
+          type: string
+        coverUrl:
+          type: string
+        authorUid:
+          type: integer
+          format: int64
+        tagIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+        popularity:
+          type: integer
+          format: int64
+        publishedAt:
+          type: string
+          format: date-time
+        featured:
+          type: boolean
+        order:
+          type: integer
+
     TagsPageEnvelopeMeta:
       type: object
       properties:
         page:
           $ref: '#/components/schemas/PageMeta'
+
+    TagsCursorPageMeta:
+      type: object
+      required: [pageSize, hasMore]
+      properties:
+        pageSize:
+          type: integer
+        hasMore:
+          type: boolean
+        nextCursor:
+          type: string
+
+    TagsCursorEnvelopeMeta:
+      type: object
+      properties:
+        page:
+          $ref: '#/components/schemas/TagsCursorPageMeta'

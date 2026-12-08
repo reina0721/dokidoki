@@ -1,19 +1,15 @@
 package store
 
 import (
-	"context"
-
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
-// Preparation returns the database.setup@1 preparation for domains.federation.
-func Preparation() docconn.Preparation {
-	return docconn.Preparation{
-		ID:       "federation",
-		Order:    63,
-		Suborder: 0,
-		Ensure: func(ctx context.Context, connection docconn.Connection) error {
-			return EnsureIndexes(ctx, docconn.Database(connection))
-		},
+// Schema returns the datastore.schemas@1 specification for domains.federation.
+func Schema() datastore.SchemaSpec {
+	return datastore.SchemaSpec{
+		ID:          "federation",
+		Order:       63,
+		Suborder:    0,
+		Collections: collections(),
 	}
 }

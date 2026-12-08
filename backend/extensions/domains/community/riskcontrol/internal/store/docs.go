@@ -7,19 +7,19 @@ import (
 )
 
 type telemetryEventDoc struct {
-	EventID        string    `bson:"eventId"`
-	Kind           string    `bson:"kind"`
-	TargetKind     string    `bson:"targetKind,omitempty"`
-	TargetID       string    `bson:"targetId,omitempty"`
-	ActorAccountID string    `bson:"actorAccountId,omitempty"`
-	RemotePeer     string    `bson:"remotePeer,omitempty"`
-	PeerPrefix     string    `bson:"peerPrefix,omitempty"`
-	UserAgent      string    `bson:"userAgent,omitempty"`
-	UAFingerprint  string    `bson:"uaFingerprint,omitempty"`
-	SessionID      string    `bson:"sessionId,omitempty"`
-	OccurredAt     int64     `bson:"occurredAt"`
-	ExpiresAt      int64     `bson:"expiresAt"`
-	ExpiresAtDate  time.Time `bson:"expiresAtDate"`
+	EventID        string    `store:"eventId"`
+	Kind           string    `store:"kind"`
+	TargetKind     string    `store:"targetKind,omitempty"`
+	TargetID       string    `store:"targetId,omitempty"`
+	ActorAccountID string    `store:"actorAccountId,omitempty"`
+	RemotePeer     string    `store:"remotePeer,omitempty"`
+	PeerPrefix     string    `store:"peerPrefix,omitempty"`
+	UserAgent      string    `store:"userAgent,omitempty"`
+	UAFingerprint  string    `store:"uaFingerprint,omitempty"`
+	SessionID      string    `store:"sessionId,omitempty"`
+	OccurredAt     int64     `store:"occurredAt"`
+	ExpiresAt      int64     `store:"expiresAt"`
+	ExpiresAtDate  time.Time `store:"expiresAtDate"`
 }
 
 func toTelemetryEventDoc(ev api.TelemetryEvent) telemetryEventDoc {
@@ -58,28 +58,28 @@ func fromTelemetryEventDoc(d telemetryEventDoc) api.TelemetryEvent {
 }
 
 type incidentDoc struct {
-	IncidentID          string   `bson:"incidentId"`
-	DedupeKey           string   `bson:"dedupeKey,omitempty"`
-	Kind                string   `bson:"kind"`
-	TargetKind          string   `bson:"targetKind"`
-	TargetID            string   `bson:"targetId"`
-	EstimatedFakeDelta  int64    `bson:"estimatedFakeDelta"`
-	SuspectAccountIDs   []string `bson:"suspectAccountIds"`
-	SuspectPeerPrefixes []string `bson:"suspectPeerPrefixes"`
-	Confidence          float64  `bson:"confidence"`
-	Reason              string   `bson:"reason,omitempty"`
-	Status              string   `bson:"status"`
-	WindowStart         int64    `bson:"windowStart"`
-	WindowEnd           int64    `bson:"windowEnd"`
-	DetectedAt          int64    `bson:"detectedAt"`
-	UpdatedAt           int64    `bson:"updatedAt"`
-	ResolvedAt          *int64   `bson:"resolvedAt,omitempty"`
-	ResolvedBy          string   `bson:"resolvedBy,omitempty"`
-	ResolutionNote      string   `bson:"resolutionNote,omitempty"`
-	RollbackClaimed     bool     `bson:"rollbackClaimed"`
-	RollbackApplied     bool     `bson:"rollbackApplied"`
-	RollbackDelta       int64    `bson:"rollbackDelta,omitempty"`
-	RollbackHookKind    string   `bson:"rollbackHookKind,omitempty"`
+	IncidentID          string   `store:"incidentId"`
+	DedupeKey           string   `store:"dedupeKey,omitempty"`
+	Kind                string   `store:"kind"`
+	TargetKind          string   `store:"targetKind"`
+	TargetID            string   `store:"targetId"`
+	EstimatedFakeDelta  int64    `store:"estimatedFakeDelta"`
+	SuspectAccountIDs   []string `store:"suspectAccountIds"`
+	SuspectPeerPrefixes []string `store:"suspectPeerPrefixes"`
+	Confidence          float64  `store:"confidence"`
+	Reason              string   `store:"reason,omitempty"`
+	Status              string   `store:"status"`
+	WindowStart         int64    `store:"windowStart"`
+	WindowEnd           int64    `store:"windowEnd"`
+	DetectedAt          int64    `store:"detectedAt"`
+	UpdatedAt           int64    `store:"updatedAt"`
+	ResolvedAt          *int64   `store:"resolvedAt,omitempty"`
+	ResolvedBy          string   `store:"resolvedBy,omitempty"`
+	ResolutionNote      string   `store:"resolutionNote,omitempty"`
+	RollbackClaimed     bool     `store:"rollbackClaimed"`
+	RollbackApplied     bool     `store:"rollbackApplied"`
+	RollbackDelta       int64    `store:"rollbackDelta,omitempty"`
+	RollbackHookKind    string   `store:"rollbackHookKind,omitempty"`
 }
 
 func toIncidentDoc(inc api.Incident) incidentDoc {
@@ -151,16 +151,16 @@ func fromIncidentDoc(d incidentDoc) api.Incident {
 }
 
 type quarantinedActorDoc struct {
-	ActorKey      string  `bson:"actorKey"`
-	ActorKind     string  `bson:"actorKind"`
-	AccountID     string  `bson:"accountId,omitempty"`
-	RemotePeer    string  `bson:"remotePeer,omitempty"`
-	Reason        string  `bson:"reason,omitempty"`
-	IncidentID    string  `bson:"incidentId,omitempty"`
-	RiskScore     float64 `bson:"riskScore"`
-	QuarantinedAt int64   `bson:"quarantinedAt"`
-	ExpiresAt     *int64  `bson:"expiresAt,omitempty"`
-	UpdatedAt     int64   `bson:"updatedAt"`
+	ActorKey      string  `store:"actorKey"`
+	ActorKind     string  `store:"actorKind"`
+	AccountID     string  `store:"accountId,omitempty"`
+	RemotePeer    string  `store:"remotePeer,omitempty"`
+	Reason        string  `store:"reason,omitempty"`
+	IncidentID    string  `store:"incidentId,omitempty"`
+	RiskScore     float64 `store:"riskScore"`
+	QuarantinedAt int64   `store:"quarantinedAt"`
+	ExpiresAt     *int64  `store:"expiresAt,omitempty"`
+	UpdatedAt     int64   `store:"updatedAt"`
 }
 
 func fromQuarantinedActorDoc(d quarantinedActorDoc) api.QuarantinedActor {

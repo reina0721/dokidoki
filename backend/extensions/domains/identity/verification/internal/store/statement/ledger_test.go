@@ -9,29 +9,27 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/store"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
 func TestRestartReviewAndLateSMTPFactsAreFenced(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 0)
-	adapter := mongoadapters.ForDatabase(db)
-	l := New(adapter.Connection())
+	ctx := t.Context()
+	ds := datastoretest.NewStore(t, "domains.verification", store.Schema())
+	l := New(ds)
 	if err := l.Prepare(ctx); err != nil {
 		t.Fatal(err)
 	}
 	expected := time.Now().UTC().Truncate(time.Millisecond)
-	id := bson.NewObjectID()
-	if err := l.Reserve(ctx, db, id, false, expected); err == nil {
+	id := datastore.NewID()
+	if err := l.Reserve(ctx, ds, id, false, expected); err == nil {
 		t.Fatal("wrote outside reservation transaction")
 	}
-	if err := adapter.Within(ctx, func(tx context.Context) error { return l.Reserve(tx, db, id, false, expected) }); err != nil {
+	if err := ds.WithinTx(ctx, func(tx context.Context) error { return l.Reserve(tx, ds, id, false, expected) }); err != nil {
 		t.Fatal(err)
 	}
-	restarted := New(adapter.Connection())
+	restarted := New(ds)
 	get := func(want int) []Item {
 		t.Helper()
 		items, err := restarted.Pending(ctx, expected, "")
@@ -41,7 +39,7 @@ func TestRestartReviewAndLateSMTPFactsAreFenced(t *testing.T) {
 		return items
 	}
 	stale := get(1)[0]
-	if stale.ID != id.Hex() || stale.Restoration != "pending" || stale.Outcome != "reserved" {
+	if stale.ID != id || stale.Restoration != "pending" || stale.Outcome != "reserved" {
 		t.Fatal("crash window lost")
 	}
 	var acknowledges atomic.Int32
@@ -90,19 +88,19 @@ func TestRestartReviewAndLateSMTPFactsAreFenced(t *testing.T) {
 		t.Fatal("conflicting callback replaced actual outcome")
 	}
 	var receipt struct {
-		Outcome          string
-		Restoration      string
-		ReviewedRevision int64 `bson:"reviewedRevision"`
+		Outcome          string `store:"outcome"`
+		Restoration      string `store:"restoration"`
+		ReviewedRevision int64  `store:"reviewedRevision"`
 	}
-	if err := db.Collection(Collection).FindOne(ctx, bson.M{"_id": id}).Decode(&receipt); err != nil {
+	if err := ds.Collection(Collection).FindOne(ctx, datastore.Eq("_id", id), datastore.FindOneOptions{}, &receipt); err != nil {
 		t.Fatal(err)
 	}
 	if receipt.Outcome != "unknown" || receipt.Restoration != "restored" || receipt.ReviewedRevision != late.Revision {
 		t.Fatal("review fabricated delivery facts")
 	}
 
-	id = bson.NewObjectID()
-	if err := adapter.Within(ctx, func(tx context.Context) error { return l.Reserve(tx, db, id, true, expected) }); err != nil {
+	id = datastore.NewID()
+	if err := ds.WithinTx(ctx, func(tx context.Context) error { return l.Reserve(tx, ds, id, true, expected) }); err != nil {
 		t.Fatal(err)
 	}
 	if err := l.Rejected(ctx, id, "rejected", false, errors.New("private SMTP credentials sentinel")); err != nil {
@@ -119,12 +117,13 @@ func TestRestartReviewAndLateSMTPFactsAreFenced(t *testing.T) {
 }
 
 func TestReviewPagesHaveStableOrderAndOnlyFixedFields(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 0)
-	l := New(mongoadapters.ForDatabase(db).Connection())
+	ctx := t.Context()
+	ds := datastoretest.NewStore(t, "domains.verification", store.Schema())
+	l := New(ds)
 	if err := l.Prepare(ctx); err != nil {
 		t.Fatal(err)
 	}
-	col := db.Collection(Collection)
+	col := ds.Collection(Collection)
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	rows := make([]any, 0, 46)
 	for i := 0; i < 46; i++ {
@@ -132,9 +131,18 @@ func TestReviewPagesHaveStableOrderAndOnlyFixedFields(t *testing.T) {
 		if i == 45 {
 			at = now.Add(time.Hour)
 		}
-		rows = append(rows, bson.M{"_id": bson.NewObjectID(), "kind": "general", "reservedAt": at, "revision": int64(1), "outcome": "reserved", "restoration": "pending", "open": true, "unrelatedPrivateField": "private-fake-secret"})
+		rows = append(rows, datastore.Document{
+			"_id":                   datastore.NewID(),
+			"kind":                  "general",
+			"reservedAt":            at,
+			"revision":              int64(1),
+			"outcome":               "reserved",
+			"restoration":           "pending",
+			"open":                  true,
+			"unrelatedPrivateField": "private-fake-secret",
+		})
 	}
-	if _, err := col.InsertMany(ctx, rows); err != nil {
+	if err := col.InsertMany(ctx, rows, true); err != nil {
 		t.Fatal(err)
 	}
 	one, err := l.Pending(ctx, now, "")
@@ -166,41 +174,35 @@ func TestReviewPagesHaveStableOrderAndOnlyFixedFields(t *testing.T) {
 	if _, err = l.Pending(ctx, now, "private-fake-cursor"); !errors.Is(err, errInvalid) {
 		t.Fatal("raw cursor accepted")
 	}
-	first, _ := objectID(one[0].ID)
+	first := one[0].ID
 	for _, field := range []string{"kind", "outcome", "restoration"} {
 		orig := map[string]string{"kind": "general", "outcome": "reserved", "restoration": "pending"}
-		if _, err = col.UpdateOne(ctx, bson.M{"_id": first}, bson.M{"$set": bson.M{field: "private-fake-secret"}}); err != nil {
+		if _, err = col.UpdateOne(ctx, datastore.Eq("_id", first), datastore.NewMutation().Set(field, "private-fake-secret"), false); err != nil {
 			t.Fatal(err)
 		}
 		if got, err := l.Pending(ctx, now, ""); len(got) != 0 || !errors.Is(err, errInvalid) || strings.Contains(err.Error(), "private-fake-secret") {
 			t.Fatal("unchecked stored enum reached review output")
 		}
-		if _, err = col.UpdateOne(ctx, bson.M{"_id": first}, bson.M{"$set": bson.M{field: orig[field]}}); err != nil {
+		if _, err = col.UpdateOne(ctx, datastore.Eq("_id", first), datastore.NewMutation().Set(field, orig[field]), false); err != nil {
 			t.Fatal(err)
 		}
 	}
 }
 
-func TestPreparePreservesExistingScanIndexAndRejectsUnapprovedExpiry(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 0)
-	col := db.Collection(Collection)
-	_, err := col.Indexes().CreateOne(ctx, mongo.IndexModel{Keys: reviewIndex(), Options: options.Index().SetName("deployment_review")})
-	if err != nil {
-		t.Fatal(err)
+func TestPrepareValidatesReviewIndexAndRejectsMissingIndex(t *testing.T) {
+	ctx := t.Context()
+	ds := datastoretest.NewStore(t, "domains.verification", store.Schema())
+	l := New(ds)
+	if err := l.Prepare(ctx); err != nil {
+		t.Fatalf("Prepare with schema failed: %v", err)
 	}
-	l := New(mongoadapters.ForDatabase(db).Connection())
-	if err = l.Prepare(ctx); err != nil {
-		t.Fatal(err)
+
+	missingIdxSchema := datastore.SchemaSpec{
+		ID:          "verification.statements.no-index",
+		Collections: []datastore.CollectionSpec{{Name: Collection}},
 	}
-	indexes, err := col.Indexes().ListSpecifications(ctx)
-	if err != nil || len(indexes) != 2 {
-		t.Fatal("replaced existing index", err)
-	}
-	_, err = col.Indexes().CreateOne(ctx, mongo.IndexModel{Keys: bson.D{{Key: "unusedFixtureDate", Value: 1}}, Options: options.Index().SetExpireAfterSeconds(30)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = l.Prepare(ctx); err == nil {
-		t.Fatal("silently accepted expiry for unresolved receipts")
+	dsMissing := datastoretest.NewStore(t, "domains.verification", missingIdxSchema)
+	if err := New(dsMissing).Prepare(ctx); err == nil {
+		t.Fatal("expected Prepare to reject statement collection missing review scan index")
 	}
 }

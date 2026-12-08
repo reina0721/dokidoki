@@ -1,0 +1,393 @@
+{
+  "format": 2,
+  "id": "domains.promotions",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.promotions.setup",
+      "register": "RegisterSetup",
+      "contributes": [
+        {
+          "slot": "datastore.schemas",
+          "major": 1,
+          "ids": [
+            "promotions"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
+      "id": "domains.promotions.schema",
+      "register": "RegisterSchema",
+      "contributes": [
+        {
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "promotions"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
+      "id": "domains.promotions.store",
+      "register": "BindStore",
+      "requires": [
+        {
+          "name": "datastore.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "eventbus.publisher",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Events"
+        },
+        {
+          "name": "commerce.settlement",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Settlement"
+        },
+        {
+          "name": "accounts.directory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "assets.references",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.AssetRefs"
+        },
+        {
+          "name": "notifications.inbox",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Notifications"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "hotcache.factory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.HotCache"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "random.bytes",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Random"
+        }
+      ],
+      "provides": [
+        {
+          "name": "promotions.store",
+          "version": "1.0.0",
+          "from": "out.Store"
+        },
+        {
+          "name": "promotions.feed-injector",
+          "version": "1.0.0",
+          "from": "out.FeedInjector"
+        },
+        {
+          "name": "promotions.disclosures",
+          "version": "1.0.0",
+          "from": "out.Disclosures"
+        }
+      ]
+    },
+    {
+      "id": "domains.promotions.http",
+      "register": "RegisterHTTP",
+      "requires": [
+        {
+          "name": "promotions.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "accounts.directory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "profiles.cards",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Profiles"
+        },
+        {
+          "name": "assets.purpose-upload",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.PurposeUpload"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "sessionguard.decisions",
+          "range": "1.0",
+          "to": "in.Guard"
+        },
+        {
+          "name": "webpolicy.responder",
+          "range": "1.0",
+          "to": "in.Responder"
+        },
+        {
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Audit"
+        },
+        {
+          "name": "admission.policy",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admission"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "POST /api/v1/brand-deals/briefs",
+            "GET /api/v1/brand-deals/briefs",
+            "GET /api/v1/brand-deals/briefs/{briefId}",
+            "PATCH /api/v1/brand-deals/briefs/{briefId}",
+            "POST /api/v1/brand-deals/briefs/{briefId}/quotes",
+            "GET /api/v1/brand-deals",
+            "GET /api/v1/brand-deals/{dealId}",
+            "POST /api/v1/brand-deals/{dealId}/fund",
+            "POST /api/v1/brand-deals/{dealId}/submit-deliverable",
+            "POST /api/v1/brand-deals/{dealId}/accept",
+            "POST /api/v1/brand-deals/{dealId}/dispute",
+            "POST /api/v1/brand-deals/{dealId}/cancel",
+            "POST /api/v1/admin/brand-deals/{dealId}/resolve",
+            "POST /api/v1/promotions/creative-upload-sessions",
+            "POST /api/v1/promotions/campaigns",
+            "GET /api/v1/promotions/campaigns",
+            "GET /api/v1/promotions/campaigns/{campaignId}",
+            "PATCH /api/v1/promotions/campaigns/{campaignId}",
+            "POST /api/v1/promotions/campaigns/{campaignId}/pause",
+            "POST /api/v1/promotions/campaigns/{campaignId}/resume",
+            "POST /api/v1/promotions/campaigns/{campaignId}/complete",
+            "GET /api/v1/admin/promotions/campaigns",
+            "POST /api/v1/admin/promotions/campaigns/{campaignId}/approve",
+            "POST /api/v1/admin/promotions/campaigns/{campaignId}/reject",
+            "POST /api/v1/promotions/events",
+            "POST /api/v1/promotions/feedback",
+            "GET /api/v1/promotions/feedback",
+            "DELETE /api/v1/promotions/feedback/{feedbackId}"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    },
+    {
+      "id": "domains.promotions.worker",
+      "register": "RegisterWorker",
+      "requires": [
+        {
+          "name": "promotions.store",
+          "range": "1.0",
+          "to": "in.Store"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "telemetry.logger",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Logger"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "jobs.heavy-handlers",
+          "major": 1,
+          "ids": [
+            "promotions.auto-accept"
+          ],
+          "to": "in.Handlers"
+        },
+        {
+          "slot": "jobs.heavy-schedules",
+          "major": 1,
+          "ids": [
+            "promotions.auto-accept-schedule"
+          ],
+          "to": "in.Schedules"
+        }
+      ]
+    },
+    {
+      "id": "domains.promotions.analytics",
+      "register": "RegisterAnalytics",
+      "requires": [
+        {
+          "name": "promotions.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "analytics.collectors",
+          "major": 1,
+          "ids": [
+            "promotions"
+          ],
+          "to": "in.Collectors"
+        }
+      ]
+    },
+    {
+      "id": "domains.promotions.assets",
+      "register": "RegisterAssets",
+      "requires": [
+        {
+          "name": "datastore.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "assets.uses",
+          "major": 1,
+          "ids": [
+            "promotions"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    },
+    {
+      "id": "domains.promotions.export",
+      "register": "RegisterExport",
+      "requires": [
+        {
+          "name": "promotions.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "dataexport.sources",
+          "major": 1,
+          "ids": [
+            "promotions"
+          ],
+          "to": "in.Sources"
+        }
+      ]
+    },
+    {
+      "id": "domains.promotions.cleanup",
+      "register": "RegisterCleanup",
+      "requires": [
+        {
+          "name": "promotions.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "accounts.cleanup",
+          "major": 1,
+          "ids": [
+            "promotions"
+          ],
+          "to": "in.Hooks"
+        }
+      ]
+    },
+    {
+      "id": "domains.promotions.index-inspections",
+      "register": "RegisterIndexInspections",
+      "requires": [
+        {
+          "name": "datastore.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "maintenance.inspect",
+          "major": 1,
+          "ids": [
+            "promotions"
+          ],
+          "to": "in.Out"
+        }
+      ]
+    }
+  ]
+}

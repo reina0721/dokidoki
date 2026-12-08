@@ -1,19 +1,15 @@
 package store
 
 import (
-	"context"
-
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
-// Preparation registers MongoDB index setup for all 16 studio private collections.
-func Preparation() docconn.Preparation {
-	return docconn.Preparation{
-		ID:       "studio",
-		Order:    58,
-		Suborder: 0,
-		Ensure: func(ctx context.Context, connection docconn.Connection) error {
-			return EnsureIndexes(ctx, docconn.Database(connection))
-		},
+// Schema returns the engine-agnostic datastore.schemas@1 specification for all 16 studio private collections.
+func Schema() datastore.SchemaSpec {
+	return datastore.SchemaSpec{
+		ID:          "studio",
+		Order:       58,
+		Suborder:    0,
+		Collections: collections(),
 	}
 }

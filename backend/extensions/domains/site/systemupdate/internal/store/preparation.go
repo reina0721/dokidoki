@@ -1,35 +1,48 @@
 package store
 
-import (
-	"context"
-
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-)
+import "github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 
 const (
 	ConfigCollection     = "system-update-config"
 	OperationsCollection = "system-update-operations"
 )
 
-func Preparation() docconn.Preparation {
-	return docconn.Preparation{ID: "system-update", Order: 160, Suborder: 0, Ensure: func(ctx context.Context, connection docconn.Connection) error {
-		db := docconn.Database(connection)
-		indexes := docconn.Adapters{}
-		cfgCol := db.Collection(ConfigCollection)
-		if err := indexes.EnsureUniqueFields(ctx, cfgCol, "configKey"); err != nil {
-			return err
-		}
-		opsCol := db.Collection(OperationsCollection)
-		if err := indexes.EnsureUniqueFields(ctx, opsCol, "operationId"); err != nil {
-			return err
-		}
-		_, err := opsCol.Indexes().CreateOne(ctx, mongo.IndexModel{
-			Keys:    bson.D{{Key: "createdAt", Value: -1}, {Key: "operationId", Value: -1}},
-			Options: options.Index().SetName("system_update_operations_timeline"),
-		})
-		return err
-	}}
+// Schema returns the engine-agnostic datastore.schemas@1 specification for domains.systemupdate.
+func Schema() datastore.SchemaSpec {
+	return datastore.SchemaSpec{
+		ID:       "system-update",
+		Order:    160,
+		Suborder: 0,
+		Collections: []datastore.CollectionSpec{
+			{
+				Name:       ConfigCollection,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "system_update_config_key_unique",
+						Keys:   []datastore.IndexKey{datastore.AscKey("configKey")},
+						Unique: true,
+					},
+				},
+			},
+			{
+				Name:       OperationsCollection,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "system_update_operation_id_unique",
+						Keys:   []datastore.IndexKey{datastore.AscKey("operationId")},
+						Unique: true,
+					},
+					{
+						Name: "system_update_operations_timeline",
+						Keys: []datastore.IndexKey{
+							datastore.DescKey("createdAt"),
+							datastore.DescKey("operationId"),
+						},
+					},
+				},
+			},
+		},
+	}
 }

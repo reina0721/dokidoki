@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 )
 
@@ -34,7 +35,13 @@ func (s *Accounts) persistWithPolicy(ctx context.Context, record api.Credentials
 		sessionID string
 	)
 	// Step 1: Single-leaf atomic commit inside accounts' own routed database.
-	err := s.Tx.Within(ctx, func(tx context.Context) error {
+	txRunner := s.Tx
+	if txRunner == nil {
+		if t, ok := s.Store.(transaction.Transactor); ok {
+			txRunner = t
+		}
+	}
+	runStep1 := func(tx context.Context) error {
 		next, err := s.Store.NextUID(tx)
 		if err != nil {
 			return err
@@ -68,7 +75,13 @@ func (s *Accounts) persistWithPolicy(ctx context.Context, record api.Credentials
 		}
 		sessionID = sid
 		return nil
-	})
+	}
+	var err error
+	if txRunner != nil {
+		err = txRunner.Within(ctx, runStep1)
+	} else {
+		err = runStep1(ctx)
+	}
 	if err != nil {
 		return 0, "", err
 	}

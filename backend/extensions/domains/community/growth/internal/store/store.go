@@ -2,19 +2,16 @@ package store
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/growth/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/growth/internal/config"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 const (
@@ -56,8 +53,7 @@ type Dependencies struct {
 
 // GrowthStore implements api.Store backed by private collections owned by domains.growth.
 type GrowthStore struct {
-	DB         docconn.Connection
-	Tx         transaction.Transactor
+	Store      datastore.Store
 	Accounts   AccountDirectory
 	RuntimeCfg runtimecfg.Reader
 	Clock      clock.Source
@@ -66,7 +62,7 @@ type GrowthStore struct {
 }
 
 // New constructs a GrowthStore and initializes its optional bounded hotcache namespaces.
-func New(conn docconn.Connection, tx transaction.Transactor, deps Dependencies) (*GrowthStore, error) {
+func New(ds datastore.Store, deps Dependencies) (*GrowthStore, error) {
 	var levelNS, medalNS hotcache.Namespace
 	if deps.HotCache != nil {
 		var err error
@@ -88,8 +84,7 @@ func New(conn docconn.Connection, tx transaction.Transactor, deps Dependencies) 
 		}
 	}
 	return &GrowthStore{
-		DB:         conn,
-		Tx:         tx,
+		Store:      ds,
 		Accounts:   deps.Accounts,
 		RuntimeCfg: deps.RuntimeCfg,
 		Clock:      deps.Clock,
@@ -98,42 +93,42 @@ func New(conn docconn.Connection, tx transaction.Transactor, deps Dependencies) 
 	}, nil
 }
 
-func (s *GrowthStore) database() (*mongo.Database, error) {
-	db := docconn.Database(s.DB)
-	if db == nil {
+func (s *GrowthStore) store() (datastore.Store, error) {
+	if s == nil || s.Store == nil {
 		return nil, api.ErrStorageUnavailable
 	}
-	return db, nil
+	return s.Store, nil
 }
 
-func (s *GrowthStore) colPrimary(name string) (*mongo.Collection, error) {
-	db, err := s.database()
+func (s *GrowthStore) colPrimary(name string) (datastore.Collection, error) {
+	ds, err := s.store()
 	if err != nil {
 		return nil, err
 	}
-	return db.Collection(name, options.Collection().SetReadPreference(readpref.Primary())), nil
+	return ds.Collection(name), nil
 }
 
-func (s *GrowthStore) colRead(name string) (*mongo.Collection, error) {
-	db, err := s.database()
+func (s *GrowthStore) colRead(name string) (datastore.Collection, error) {
+	ds, err := s.store()
 	if err != nil {
 		return nil, err
 	}
-	return db.Collection(name, options.Collection().SetReadPreference(readpref.SecondaryPreferred())), nil
+	return ds.Collection(name), nil
 }
 
 func (s *GrowthStore) withTx(ctx context.Context, fn func(context.Context) error) error {
-	if s.Tx != nil {
-		return s.Tx.Within(ctx, fn)
+	ds, err := s.store()
+	if err != nil {
+		return err
 	}
-	return fn(ctx)
+	return ds.WithinTx(ctx, fn)
 }
 
 func (s *GrowthStore) withTxRetry(ctx context.Context, fn func(context.Context) error) error {
 	var err error
 	for range maxTxDupRetries {
 		err = s.withTx(ctx, fn)
-		if err == nil || !mongo.IsDuplicateKeyError(err) {
+		if err == nil || !errors.Is(err, datastore.ErrDuplicateKey) {
 			return err
 		}
 	}

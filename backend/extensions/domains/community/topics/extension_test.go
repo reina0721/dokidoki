@@ -20,19 +20,22 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/expression"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/topics"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 	"go.yaml.in/yaml/v3"
 )
 
-type captureSetup struct{ items []docconn.Preparation }
+type captureSetup struct{ items []datastore.SchemaSpec }
 
-func (c *captureSetup) AddSetup(p docconn.Preparation) error { c.items = append(c.items, p); return nil }
+func (c *captureSetup) AddSchema(s datastore.SchemaSpec) error {
+	c.items = append(c.items, s)
+	return nil
+}
 
 type captureSchemas struct{ items []runtimecfg.SchemaSpec }
 
@@ -188,7 +191,7 @@ func TestManifestRoutesOpenAPIAndContributionsParity(t *testing.T) {
 
 	// Verify every thin passive entrypoint registers its exact contribution IDs cleanly without I/O.
 	var setups captureSetup
-	if err := topics.RegisterSetup(topics.SetupInputs{Setups: &setups}); err != nil || len(setups.items) != 1 || setups.items[0].ID != "topics" {
+	if err := topics.RegisterSetup(topics.SetupInputs{Schemas: &setups}); err != nil || len(setups.items) != 1 || setups.items[0].ID != "topics" {
 		t.Fatalf("RegisterSetup: %+v err=%v", setups.items, err)
 	}
 	var schemas captureSchemas
@@ -290,11 +293,11 @@ func TestTopicsLeafStaticArchGuardSelfCheck(t *testing.T) {
 			if dep == "container/list" || dep == "container/ring" || strings.HasPrefix(dep, "golang.org/x/sync/singleflight") {
 				t.Errorf("%s: forbidden hand-rolled wheel import %s", rel, dep)
 			}
-			if inHTTP && (strings.Contains(dep, "/internal/store") || strings.HasPrefix(dep, "go.mongodb.org/mongo-driver")) {
+			if inHTTP && strings.Contains(dep, "/internal/store") {
 				t.Errorf("%s: internal/http must not import %s", rel, dep)
 			}
-			if !inStore && strings.HasPrefix(dep, "go.mongodb.org/mongo-driver") {
-				t.Errorf("%s: mongo driver must stay inside internal/store", rel)
+			if dep == "database/sql" || strings.Contains(dep, "mongo-driver") || strings.Contains(dep, "docconn") || strings.Contains(dep, "sqlite") || strings.Contains(dep, "pgx") {
+				t.Errorf("%s: forbidden database SDK import %s", rel, dep)
 			}
 		}
 
@@ -333,10 +336,8 @@ func TestTopicsLeafStaticArchGuardSelfCheck(t *testing.T) {
 							t.Errorf("%s:%d: json struct tag forbidden outside internal/http/", rel, fset.Position(node.Pos()).Line)
 						}
 					}
-					if !inStore {
-						if _, ok := reflect.StructTag(tag).Lookup("bson"); ok {
-							t.Errorf("%s:%d: bson struct tag forbidden outside internal/store/", rel, fset.Position(node.Pos()).Line)
-						}
+					if _, ok := reflect.StructTag(tag).Lookup("bson"); ok {
+						t.Errorf("%s:%d: bson struct tag forbidden (use store tag)", rel, fset.Position(node.Pos()).Line)
 					}
 				}
 			case *ast.CallExpr:

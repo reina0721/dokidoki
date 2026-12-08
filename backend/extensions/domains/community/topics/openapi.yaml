@@ -538,7 +538,7 @@ paths:
           required: false
           schema:
             type: string
-            enum: [video, moment, article, circle_post, question, audio]
+            enum: [video, moment, article, circle_post, question, audio, illustration, manga, photo, entry, poll, debate]
         - name: sort
           in: query
           required: false
@@ -746,7 +746,7 @@ components:
       properties:
         workKind:
           type: string
-          enum: [video, moment, article, circle_post, question, audio]
+          enum: [video, moment, article, circle_post, question, audio, illustration, manga, photo, entry, poll, debate]
         workId:
           type: string
           maxLength: 128
@@ -946,7 +946,7 @@ components:
           maxLength: 32
         linkedWorkKind:
           type: string
-          enum: [video, moment, article, circle_post, question, audio]
+          enum: [video, moment, article, circle_post, question, audio, illustration, manga, photo, entry, poll, debate]
         linkedWorkId:
           type: string
           maxLength: 128
@@ -974,7 +974,7 @@ components:
           maxLength: 32
         linkedWorkKind:
           type: [string, "null"]
-          enum: [video, moment, article, circle_post, question, audio, null]
+          enum: [video, moment, article, circle_post, question, audio, illustration, manga, photo, entry, poll, debate, null]
         linkedWorkId:
           type: [string, "null"]
           maxLength: 128
@@ -1028,7 +1028,7 @@ components:
       properties:
         workKind:
           type: string
-          enum: [video, moment, article, circle_post, question, audio]
+          enum: [video, moment, article, circle_post, question, audio, illustration, manga, photo, entry, poll, debate]
         workId:
           type: string
           maxLength: 128

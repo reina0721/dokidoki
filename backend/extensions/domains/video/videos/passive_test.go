@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
 )
@@ -24,6 +25,18 @@ func (stubStore) GetByRef(_ context.Context, ref string, _ bool) (api.Video, err
 			CommentPolicy:   api.CommentPolicy{Mode: api.CommentPolicyFollowersOnly},
 		}, nil
 	}
+	if ref == "v-vip" {
+		return api.Video{
+			VideoUUID:       "v-vip",
+			VideoID:         11,
+			Status:          api.StatusPublished,
+			Visibility:      api.VisibilityVIPOnly,
+			AuthorAccountID: "author-1",
+			AuthorUID:       1,
+			Duration:        60,
+			CommentPolicy:   api.CommentPolicy{Mode: api.CommentPolicyOpen},
+		}, nil
+	}
 	return api.Video{}, api.ErrNotFound
 }
 func (stubStore) VerifyUnlockToken(_ context.Context, _, tok string) (bool, error) {
@@ -40,6 +53,12 @@ func (stubStore) ListFeedVideos(_ context.Context, q content.FeedQuery, _ int64)
 }
 func (stubStore) SearchLocalVideos(_ context.Context, q content.SearchFallbackQuery, _ int64) ([]content.SearchItem, error) {
 	return []content.SearchItem{{Kind: "video", ID: "v-1", Title: "Matched " + q.Keyword, AuthorAccountID: "author-1"}}, nil
+}
+func (stubStore) ListVideosByTagIDs(_ context.Context, q content.TagContentQuery, _ int64) ([]content.TagWorkItem, bool, error) {
+	return []content.TagWorkItem{{Kind: "video", ID: "v-1", Title: "Tagged Video", AuthorAccountID: "author-1", TagIDs: q.TagIDs}}, false, nil
+}
+func (stubStore) CountVideosByTagIDs(_ context.Context, _ []int64, _ int64) (int64, error) {
+	return 3, nil
 }
 func (stubStore) PublishFromStudio(_ context.Context, _, targetID string, _ []byte, _ int64) (string, error) {
 	if targetID != "" {
@@ -83,6 +102,22 @@ func (c *captureEmbed) AddEmbedResolver(r content.EmbedResolver) error {
 	return nil
 }
 
+type captureTagSources struct{ sources []content.TagContentSource }
+
+func (c *captureTagSources) AddTagContentSource(s content.TagContentSource) error {
+	c.sources = append(c.sources, s)
+	return nil
+}
+
+type passiveEntitlementStub struct{ allow bool }
+
+func (s passiveEntitlementStub) CheckWorkAccess(_ context.Context, _ entitlement.WorkAccessRequest) (entitlement.WorkAccessDecision, error) {
+	return entitlement.WorkAccessDecision{Allowed: s.allow}, nil
+}
+func (s passiveEntitlementStub) GetPlaybackPolicy(context.Context, string, string, string) (entitlement.PlaybackPolicy, error) {
+	return entitlement.PlaybackPolicy{}, nil
+}
+
 type captureTargets struct{ resolvers []content.TargetResolver }
 
 func (c *captureTargets) AddTargetResolver(r content.TargetResolver) error {
@@ -115,12 +150,20 @@ func (c *captureCleanup) AddCleanupHook(h content.CleanupHook) error {
 func TestPassiveRegistrations(t *testing.T) {
 	st := stubStore{}
 
-	sp, em := &captureSpace{}, &captureEmbed{}
-	if err := RegisterSpace(SpaceInputs{Store: st, Space: sp, Embeds: em}); err != nil {
+	sp, em, ts := &captureSpace{}, &captureEmbed{}, &captureTagSources{}
+	if err := RegisterSpace(SpaceInputs{Store: st, Space: sp, Embeds: em, TagSources: ts}); err != nil {
 		t.Fatalf("RegisterSpace: %v", err)
 	}
-	if len(sp.providers) != 1 || sp.providers[0].Kind != "video" || len(em.resolvers) != 1 || em.resolvers[0].Kind != "video" {
-		t.Fatalf("unexpected space/embed contributions: %+v %+v", sp.providers, em.resolvers)
+	if len(sp.providers) != 1 || sp.providers[0].Kind != "video" || len(em.resolvers) != 1 || em.resolvers[0].Kind != "video" || len(ts.sources) != 1 || ts.sources[0].Kind != "video" {
+		t.Fatalf("unexpected space/embed/tag-source contributions: %+v %+v %+v", sp.providers, em.resolvers, ts.sources)
+	}
+	tItems, tMore, tErr := ts.sources[0].ListByTagIDs(context.Background(), content.TagContentQuery{TagIDs: []int64{42}, Limit: 10})
+	if tErr != nil || tMore || len(tItems) != 1 || tItems[0].Kind != "video" || tItems[0].ID != "v-1" {
+		t.Fatalf("tags.content-sources ListByTagIDs failed: %+v more=%v err=%v", tItems, tMore, tErr)
+	}
+	tCount, cErr := ts.sources[0].CountByTags(context.Background(), []int64{42})
+	if cErr != nil || tCount != 3 {
+		t.Fatalf("tags.content-sources CountByTags=%d err=%v", tCount, cErr)
 	}
 
 	tg := &captureTargets{}
@@ -137,6 +180,18 @@ func TestPassiveRegistrations(t *testing.T) {
 	allowed, found, err := tg.resolvers[0].Resolve(context.Background(), "v-pw", "viewer-2", "good-token")
 	if err != nil || !found || !allowed.Accessible || allowed.Policy.Mode != api.CommentPolicyFollowersOnly {
 		t.Fatalf("expected allowed with valid unlock token, got %+v found=%v err=%v", allowed, found, err)
+	}
+	vipDenied, found, err := tg.resolvers[0].Resolve(context.Background(), "v-vip", "viewer-2", "")
+	if err != nil || !found || vipDenied.Accessible || vipDenied.DenyingReason != "entitlement_required" {
+		t.Fatalf("expected entitlement_required fail-closed denial, got %+v found=%v err=%v", vipDenied, found, err)
+	}
+	tgEnt := &captureTargets{}
+	if err := RegisterCommentTarget(CommentTargetInputs{Store: st, Entitlements: passiveEntitlementStub{allow: true}, Targets: tgEnt}); err != nil {
+		t.Fatalf("RegisterCommentTarget with entitlements: %v", err)
+	}
+	vipAllowed, found, err := tgEnt.resolvers[0].Resolve(context.Background(), "v-vip", "viewer-2", "")
+	if err != nil || !found || !vipAllowed.Accessible {
+		t.Fatalf("expected allowed VIP comment target, got %+v found=%v err=%v", vipAllowed, found, err)
 	}
 
 	cj := &captureJobs{}

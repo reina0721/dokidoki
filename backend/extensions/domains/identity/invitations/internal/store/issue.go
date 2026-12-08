@@ -3,20 +3,21 @@ package store
 import (
 	"context"
 	"errors"
+	"strconv"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/fault"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 const issuerLocks = "invitation-issuer-locks"
 
 func (s *Store) CreateInvitation(ctx context.Context, uid int64, token, code string, now int64, allowed func() bool) (api.Invitation, error) {
+	if s.Store == nil {
+		return api.Invitation{}, errors.New("invitation store unavailable")
+	}
 	id, err := entropy.UUIDv7(nil)
 	if err != nil {
 		return api.Invitation{}, err
@@ -35,26 +36,30 @@ func (s *Store) CreateInvitation(ctx context.Context, uid int64, token, code str
 	}
 
 	var invite Invitation
-	err = s.Tx.Within(ctx, func(tx context.Context) error {
-		db := docconn.Database(s.Database)
+	lockKey := strconv.FormatInt(uid, 10)
+	err = s.Store.WithinTx(ctx, func(tx context.Context) error {
 		// Serialize concurrent invitation issuance per creator inside invitations' own store.
-		if _, err := db.Collection(issuerLocks).UpdateOne(
+		if _, err := s.Store.Collection(issuerLocks).UpdateOne(
 			tx,
-			bson.M{"_id": uid},
-			bson.M{"$inc": bson.M{"seq": int64(1)}, "$set": bson.M{"updatedAt": now}},
-			options.UpdateOne().SetUpsert(true),
+			datastore.Eq("_id", lockKey),
+			datastore.NewMutation().Inc("seq", int64(1)).Set("updatedAt", now),
+			true,
 		); err != nil {
 			return err
 		}
-		recent := db.Collection(invitations).FindOne(
+		recent := s.Store.Collection(invitations).FindOne(
 			tx,
-			bson.M{"creatorUid": uid, "generationDateTime": bson.M{"$gt": cutoff}},
-			options.FindOne().SetProjection(bson.M{"_id": 1}),
-		).Err()
+			datastore.And(
+				datastore.Eq("creatorUid", uid),
+				datastore.Gt("generationDateTime", cutoff),
+			),
+			datastore.FindOneOptions{Projection: []string{"_id"}},
+			nil,
+		)
 		if recent == nil {
 			return api.ErrInvitationCooldown
 		}
-		if !errors.Is(recent, mongo.ErrNoDocuments) {
+		if !errors.Is(recent, datastore.ErrNotFound) {
 			return recent
 		}
 		invite = Invitation{
@@ -66,10 +71,7 @@ func (s *Store) CreateInvitation(ctx context.Context, uid int64, token, code str
 			Edited:       now,
 			Created:      now,
 		}
-		if _, err = db.Collection(invitations).InsertOne(tx, invite); err != nil {
-			return err
-		}
-		return nil
+		return s.Store.Collection(invitations).InsertOne(tx, invite)
 	})
 	if err == nil && restore != nil {
 		if rErr := restore(); rErr != nil {
@@ -89,10 +91,10 @@ func issueError(err error) (classified error) {
 		error
 		AccountAbsent() bool
 	}](err)
-	if fault.Is(err, mongo.ErrNoDocuments) || (ok && absent.AccountAbsent()) {
+	if fault.Is(err, datastore.ErrNotFound) || (ok && absent.AccountAbsent()) {
 		return api.ErrNotFound
 	}
-	if mongo.IsDuplicateKeyError(err) {
+	if errors.Is(err, datastore.ErrDuplicateKey) {
 		return api.ErrCodeTaken
 	}
 	return err

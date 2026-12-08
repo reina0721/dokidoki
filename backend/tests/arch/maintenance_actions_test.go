@@ -24,7 +24,7 @@ func TestMaintenanceHostUsesNeutralActions(t *testing.T) {
 			switch need.Name {
 			case "mongo.maintenance-reader", "mongo.repair-step":
 				t.Errorf("%s requires retired maintenance capability %s", u.ID, need.Name)
-			case "docstore.connection":
+			case "datastore.store":
 				connected = true
 			}
 		}
@@ -43,7 +43,7 @@ func TestMaintenanceHostUsesNeutralActions(t *testing.T) {
 
 func TestDataMaintenanceReplacesRepairOwnerAndLedger(t *testing.T) {
 	f := productCheckout(t, "replace-maintenance-repair", false)
-	for _, dir := range []string{"extensions/domains/identity/accounts", "extensions/domains/video/comments", "extensions/domains/video/videos", "extensions/system/docstore"} {
+	for _, dir := range []string{"extensions/domains/identity/accounts", "extensions/domains/video/comments", "extensions/domains/video/videos", "extensions/system/datastore"} {
 		f.remove(dir)
 	}
 	const command = "cmd/data-maintenance"

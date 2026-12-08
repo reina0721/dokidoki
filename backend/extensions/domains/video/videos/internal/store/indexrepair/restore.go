@@ -4,7 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 )
 
 type Restore struct {
@@ -24,18 +25,15 @@ type failure struct {
 
 func (f failure) Unwrap() error               { return f.error }
 func (f failure) IndexStorageFailure() string { return f.reason }
+
 func StorageFailure(err error) error {
 	if err == nil {
 		return nil
 	}
-	var server mongo.ServerError
-	if errors.As(err, &server) {
-		if server.HasErrorLabel("UnknownTransactionCommitResult") {
-			return failure{err, "uncertain"}
-		}
-		return failure{err, "database"}
+	if errors.Is(err, transaction.ErrCommitUnconfirmed) {
+		return failure{err, "uncertain"}
 	}
-	if mongo.IsNetworkError(err) {
+	if errors.Is(err, datastore.ErrUnavailable) || errors.Is(err, datastore.ErrWriteFrozen) || errors.Is(err, datastore.ErrDuplicateKey) {
 		return failure{err, "database"}
 	}
 	return err

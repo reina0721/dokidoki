@@ -9,25 +9,31 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/sqlconn"
 	"github.com/reina0721/dokidoki/backend/extensions/system/auditstore/internal/store"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 )
 
-type DocConnection = docconn.Connection
-type SQLConnection = sqlconn.Connection
+type SchemaInputs struct {
+	Schemas datastore.SchemaSink
+}
+
+func RegisterSchema(in SchemaInputs) error {
+	if in.Schemas == nil {
+		return errors.New("system.auditstore.schema requires datastore schema receiver")
+	}
+	return in.Schemas.AddSchema(store.Schema())
+}
 
 type Inputs struct {
-	Units         spi.UnitSink
-	Settings      Settings
-	SQLConnection SQLConnection
-	DocConnection DocConnection
-	Logger        *slog.Logger
-	Observer      telemetry.Observer
-	Clock         clock.Source
+	Units    spi.UnitSink
+	Settings Settings
+	Store    datastore.Store
+	Logger   *slog.Logger
+	Observer telemetry.Observer
+	Clock    clock.Source
 }
 
 type SinkOutputs struct {
@@ -36,30 +42,17 @@ type SinkOutputs struct {
 }
 
 func BindClock(in Inputs) (out SinkOutputs, err error) {
+	if in.Units == nil {
+		return SinkOutputs{}, errors.New("system.auditstore.sink requires unit sink")
+	}
 	storage := store.NewWithClock(in.Settings, in.Logger, in.Observer, in.Clock)
 	unit := host.Unit{ID: "system.auditstore.sink"}
-	useSQL := in.SQLConnection != nil
-	useDoc := !useSQL && in.Settings.Database != ""
-	if useSQL {
-		storage.EnableSQL()
-	}
-	if useSQL || useDoc {
+	if in.Store != nil {
+		storage.Enable()
 		unit.InitBudget = 12 * time.Second
 		unit.Init = func(ctx context.Context, resources host.ResourceScope, _ host.TaskScope) error {
-			if in.Logger == nil {
-				return errors.New("audit storage logger unavailable")
-			}
-			if useSQL {
-				if err := storage.OpenSQL(ctx, in.SQLConnection); err != nil {
-					return err
-				}
-			} else {
-				if in.DocConnection == nil {
-					return errors.New("audit document store connection unavailable")
-				}
-				if err := storage.Open(ctx, in.DocConnection); err != nil {
-					return err
-				}
+			if err := storage.Open(ctx, in.Store); err != nil {
+				return err
 			}
 			if err := resources.Defer("audit journal", func(context.Context) error { return storage.Close() }); err != nil {
 				return errors.Join(err, storage.Close())

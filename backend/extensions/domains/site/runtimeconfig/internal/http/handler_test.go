@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	storageport "github.com/reina0721/dokidoki/backend/contracts/infra/storage"
@@ -32,7 +33,9 @@ func (g stubGuard) RequirePermission(_ string, fn func(http.ResponseWriter, *htt
 type stubResponder struct{}
 
 func (stubResponder) Decode(w http.ResponseWriter, r *http.Request, out any) bool {
-	if err := json.NewDecoder(r.Body).Decode(out); err != nil {
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(out); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		return false
 	}
@@ -51,6 +54,9 @@ func (stubResponder) NoContent(w http.ResponseWriter, _ *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 func (stubResponder) Error(w http.ResponseWriter, _ *http.Request, spec transport.ErrorSpec) {
+	if spec.RetryAfter > 0 {
+		w.Header().Set("Retry-After", "5")
+	}
 	writeJSON(w, spec.Status, map[string]any{"error": map[string]any{"code": spec.Code, "message": spec.Message, "details": spec.Details}})
 }
 
@@ -60,10 +66,10 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	_ = json.NewEncoder(w).Encode(body)
 }
 
-type muxRoutes struct{ mux *http.ServeMux }
+type muxRoutes struct{ mux *chi.Mux }
 
 func (m *muxRoutes) AddRoute(rt transport.Route) error {
-	m.mux.Handle(rt.Method+" "+rt.Path, rt.Handle)
+	m.mux.Method(rt.Method, rt.Path, rt.Handle)
 	return nil
 }
 
@@ -211,7 +217,7 @@ func TestConsoleHTTPFacadeTopologyReloadCASAndLocalLock(t *testing.T) {
 		Bindings: storageport.Bindings{Config: "control_sqlite", Default: "main_mongo"},
 	})
 
-	mux := http.NewServeMux()
+	mux := chi.NewRouter()
 	h := httpapi.Handlers{
 		Admin:     admin,
 		Topology:  router,

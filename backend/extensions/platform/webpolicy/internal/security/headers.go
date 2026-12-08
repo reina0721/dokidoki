@@ -37,16 +37,20 @@ type Config struct {
 // Middleware returns an HTTP layer that attaches security headers to every response,
 // merging static configuration defaults with an optional runtime override provider.
 func Middleware(cfg Config, provider Provider) func(http.Handler) http.Handler {
-	base := HeaderValues{
-		ContentTypeOptions: DefaultContentTypeOptions,
-		FrameOptions:       fallbackString(cfg.FrameOptions, DefaultFrameOptions),
-		ReferrerPolicy:     fallbackString(cfg.ReferrerPolicy, DefaultReferrerPolicy),
-		HSTS:               strings.TrimSpace(cfg.HSTSHeader),
-		PermissionsPolicy:  strings.TrimSpace(cfg.PermissionsPolicy),
-	}
+	return MiddlewareWithDynamicBase(cfg, nil, provider)
+}
+
+// MiddlewareWithDynamicBase attaches security headers using static defaults overlaid first
+// by an optional dynamic base resolver (such as platform.webpolicy runtimecfg) and then by
+// an optional slot-contributed security header provider.
+func MiddlewareWithDynamicBase(cfg Config, dynamicBase func(context.Context) Config, provider Provider) func(http.Handler) http.Handler {
+	staticBase := configToHeaders(cfg)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			effective := base
+			effective := staticBase
+			if dynamicBase != nil {
+				effective = configToHeaders(dynamicBase(r.Context()))
+			}
 			if provider != nil {
 				ov := provider(r.Context())
 				if v := cleanHeaderValue(ov.ContentTypeOptions); v != "" {
@@ -80,6 +84,16 @@ func Middleware(cfg Config, provider Provider) func(http.Handler) http.Handler {
 
 			next.ServeHTTP(w, r)
 		})
+	}
+}
+
+func configToHeaders(cfg Config) HeaderValues {
+	return HeaderValues{
+		ContentTypeOptions: DefaultContentTypeOptions,
+		FrameOptions:       fallbackString(cleanHeaderValue(cfg.FrameOptions), DefaultFrameOptions),
+		ReferrerPolicy:     fallbackString(cleanHeaderValue(cfg.ReferrerPolicy), DefaultReferrerPolicy),
+		HSTS:               cleanHeaderValue(cfg.HSTSHeader),
+		PermissionsPolicy:  cleanHeaderValue(cfg.PermissionsPolicy),
 	}
 }
 

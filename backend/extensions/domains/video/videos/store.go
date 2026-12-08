@@ -3,8 +3,9 @@ package videos
 import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
@@ -12,18 +13,16 @@ import (
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/identifier"
 	persistence "github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type StoreInputs struct {
-	Connection   docconn.Connection
-	Transactions transaction.Transactor
-	Clock        clock.Source
-	References   persistence.AssetReferences
-	Index        persistence.SearchWriter
-	Intents      PublicationIntents
-	Tags         persistence.TagTerms
-	HotCache     hotcache.Factory
+	Store      datastore.Store
+	Clock      clock.Source
+	References persistence.AssetReferences
+	Index      persistence.SearchWriter
+	Intents    PublicationIntents
+	Tags       persistence.TagTerms
+	HotCache   hotcache.Factory
 }
 
 type StoreOutputs struct {
@@ -36,8 +35,7 @@ type StoreOutputs struct {
 
 func BindStore(in StoreInputs) (out StoreOutputs, err error) {
 	s := &persistence.VideoStore{
-		DB:         in.Connection,
-		Tx:         in.Transactions,
+		Store:      in.Store,
 		Clock:      in.Clock,
 		References: in.References,
 		Index:      in.Index,
@@ -52,10 +50,10 @@ func BindStore(in StoreInputs) (out StoreOutputs, err error) {
 }
 
 type HeatmapStoreInputs struct {
-	Connection docconn.Connection
-	HotCache   hotcache.Factory
-	Clock      clock.Source
-	Units      spi.UnitSink
+	Store    datastore.Store
+	HotCache hotcache.Factory
+	Clock    clock.Source
+	Units    spi.UnitSink
 }
 
 func BindHeatmap(in HeatmapStoreInputs) (out api.HeatmapService, err error) {
@@ -70,7 +68,7 @@ func BindHeatmap(in HeatmapStoreInputs) (out api.HeatmapService, err error) {
 			return nil, err
 		}
 	}
-	buf := heatmap.New(persistence.HeatmapStore{DB: in.Connection}, in.Clock, cacheNS, heatmap.Settings{})
+	buf := heatmap.New(persistence.HeatmapStore{Store: in.Store}, in.Clock, cacheNS, heatmap.Settings{})
 	if in.Units != nil {
 		if err := in.Units.Add(buf.Unit("domains.videos.heatmap-store")); err != nil {
 			return nil, err
@@ -80,24 +78,26 @@ func BindHeatmap(in HeatmapStoreInputs) (out api.HeatmapService, err error) {
 }
 
 type HeatmapInputs struct {
-	Store     api.Store
-	Buffer    api.HeatmapService
-	Following httpapi.Following
-	Guard     httpapi.Guard
-	Responder transport.Responder
-	Admission admission.Policy
-	Clock     clock.Source
-	Routes    transport.Routes
+	Store        api.Store
+	Buffer       api.HeatmapService
+	Following    httpapi.Following
+	Entitlements entitlement.Evaluator
+	Guard        httpapi.Guard
+	Responder    transport.Responder
+	Admission    admission.Policy
+	Clock        clock.Source
+	Routes       transport.Routes
 }
 
 func RegisterHeatmap(in HeatmapInputs) error {
 	return httpapi.HeatmapHandlers{
-		Store:     in.Store,
-		Buffer:    in.Buffer,
-		Following: in.Following,
-		Guard:     in.Guard,
-		Responder: in.Responder,
-		Admission: in.Admission,
-		Clock:     in.Clock,
+		Store:        in.Store,
+		Buffer:       in.Buffer,
+		Following:    in.Following,
+		Entitlements: in.Entitlements,
+		Guard:        in.Guard,
+		Responder:    in.Responder,
+		Admission:    in.Admission,
+		Clock:        in.Clock,
 	}.Register(in.Routes)
 }

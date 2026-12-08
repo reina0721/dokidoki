@@ -4,11 +4,9 @@ import (
 	"context"
 	"errors"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/growth/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/growth/internal/ledger"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 // ExportAccountData collects all personal growth records for dataexport.sources@1.
@@ -44,89 +42,55 @@ func (s *GrowthStore) ExportAccountData(ctx context.Context, accountID string) (
 	if err != nil {
 		return api.ExportBundle{}, err
 	}
-	expCur, err := expCol.Find(ctx, bson.M{"accountId": accountID}, options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}))
-	if err != nil {
+	var expDocs []expLedgerDoc
+	if err := expCol.Find(ctx, datastore.Eq("accountId", accountID), datastore.FindOptions{
+		Sort: []datastore.SortField{datastore.Desc("createdAt")},
+	}, &expDocs); err != nil {
 		return api.ExportBundle{}, err
 	}
-	for expCur.Next(ctx) {
-		var d expLedgerDoc
-		if decErr := expCur.Decode(&d); decErr != nil {
-			// Close cursor before returning EXP export decode error.
-			_ = expCur.Close(ctx)
-			return api.ExportBundle{}, decErr
-		}
+	for _, d := range expDocs {
 		bundle.ExpLedger = append(bundle.ExpLedger, toExpLedgerEntry(d))
-	}
-	expCurErr := expCur.Err()
-	// Cursor drained; close error cannot alter exported EXP ledger rows.
-	_ = expCur.Close(ctx)
-	if expCurErr != nil {
-		return api.ExportBundle{}, expCurErr
 	}
 
 	quizCol, err := s.colRead(colQuizSessions)
 	if err != nil {
 		return api.ExportBundle{}, err
 	}
-	quizCur, err := quizCol.Find(ctx, bson.M{"accountId": accountID}, options.Find().SetSort(bson.D{{Key: "startedAt", Value: -1}}))
-	if err != nil {
+	var quizDocs []quizSessionDoc
+	if err := quizCol.Find(ctx, datastore.Eq("accountId", accountID), datastore.FindOptions{
+		Sort: []datastore.SortField{datastore.Desc("startedAt")},
+	}, &quizDocs); err != nil {
 		return api.ExportBundle{}, err
 	}
-	for quizCur.Next(ctx) {
-		var d quizSessionDoc
-		if decErr := quizCur.Decode(&d); decErr != nil {
-			// Close cursor before returning quiz export decode error.
-			_ = quizCur.Close(ctx)
-			return api.ExportBundle{}, decErr
-		}
+	for _, d := range quizDocs {
 		bundle.QuizSessions = append(bundle.QuizSessions, toQuizSession(d))
-	}
-	quizCurErr := quizCur.Err()
-	// Cursor drained; close error cannot alter exported quiz sessions.
-	_ = quizCur.Close(ctx)
-	if quizCurErr != nil {
-		return api.ExportBundle{}, quizCurErr
 	}
 
 	chkCol, err := s.colRead(colCheckins)
 	if err != nil {
 		return api.ExportBundle{}, err
 	}
-	chkCur, err := chkCol.Find(ctx, bson.M{"accountId": accountID}, options.Find().SetSort(bson.D{{Key: "dayKey", Value: -1}}))
-	if err != nil {
+	var chkDocs []checkinDoc
+	if err := chkCol.Find(ctx, datastore.Eq("accountId", accountID), datastore.FindOptions{
+		Sort: []datastore.SortField{datastore.Desc("dayKey")},
+	}, &chkDocs); err != nil {
 		return api.ExportBundle{}, err
 	}
-	for chkCur.Next(ctx) {
-		var d checkinDoc
-		if decErr := chkCur.Decode(&d); decErr != nil {
-			// Close cursor before returning check-in export decode error.
-			_ = chkCur.Close(ctx)
-			return api.ExportBundle{}, decErr
-		}
+	for _, d := range chkDocs {
 		bundle.Checkins = append(bundle.Checkins, toCheckinRecord(d))
-	}
-	chkCurErr := chkCur.Err()
-	// Cursor drained; close error cannot alter exported check-in rows.
-	_ = chkCur.Close(ctx)
-	if chkCurErr != nil {
-		return api.ExportBundle{}, chkCurErr
 	}
 
 	progCol, err := s.colRead(colTaskProgress)
 	if err != nil {
 		return api.ExportBundle{}, err
 	}
-	progCur, err := progCol.Find(ctx, bson.M{"accountId": accountID}, options.Find().SetSort(bson.D{{Key: "updatedAt", Value: -1}}))
-	if err != nil {
+	var progDocs []taskProgressDoc
+	if err := progCol.Find(ctx, datastore.Eq("accountId", accountID), datastore.FindOptions{
+		Sort: []datastore.SortField{datastore.Desc("updatedAt")},
+	}, &progDocs); err != nil {
 		return api.ExportBundle{}, err
 	}
-	for progCur.Next(ctx) {
-		var p taskProgressDoc
-		if decErr := progCur.Decode(&p); decErr != nil {
-			// Close cursor before returning task progress export decode error.
-			_ = progCur.Close(ctx)
-			return api.ExportBundle{}, decErr
-		}
+	for _, p := range progDocs {
 		bundle.TaskProgress = append(bundle.TaskProgress, api.TaskProgressView{
 			Task:        api.TaskDef{TaskID: p.TaskID, TargetCount: p.TargetCount},
 			PeriodKey:   p.PeriodKey,
@@ -136,12 +100,6 @@ func (s *GrowthStore) ExportAccountData(ctx context.Context, accountID string) (
 			Claimed:     p.Claimed,
 			ClaimedAt:   p.ClaimedAt,
 		})
-	}
-	progCurErr := progCur.Err()
-	// Cursor drained; close error cannot alter exported task progress rows.
-	_ = progCur.Close(ctx)
-	if progCurErr != nil {
-		return api.ExportBundle{}, progCurErr
 	}
 
 	coinAcctCol, err := s.colRead(colCoinAccounts)
@@ -161,24 +119,14 @@ func (s *GrowthStore) ExportAccountData(ctx context.Context, accountID string) (
 	if err != nil {
 		return api.ExportBundle{}, err
 	}
-	jCur, err := journalCol.Find(ctx, bson.M{"accountId": accountID}, options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}))
-	if err != nil {
+	var journalDocs []coinJournalDoc
+	if err := journalCol.Find(ctx, datastore.Eq("accountId", accountID), datastore.FindOptions{
+		Sort: []datastore.SortField{datastore.Desc("createdAt")},
+	}, &journalDocs); err != nil {
 		return api.ExportBundle{}, err
 	}
-	for jCur.Next(ctx) {
-		var d coinJournalDoc
-		if decErr := jCur.Decode(&d); decErr != nil {
-			// Close cursor before returning coin journal export decode error.
-			_ = jCur.Close(ctx)
-			return api.ExportBundle{}, decErr
-		}
+	for _, d := range journalDocs {
 		bundle.CoinJournal = append(bundle.CoinJournal, toCoinJournalEntry(d))
-	}
-	jCurErr := jCur.Err()
-	// Cursor drained; close error cannot alter exported coin journal rows.
-	_ = jCur.Close(ctx)
-	if jCurErr != nil {
-		return api.ExportBundle{}, jCurErr
 	}
 
 	clubCol, err := s.colRead(colFanclubs)
@@ -186,10 +134,10 @@ func (s *GrowthStore) ExportAccountData(ctx context.Context, accountID string) (
 		return api.ExportBundle{}, err
 	}
 	var ownedClub fanclubDoc
-	if clubErr := clubCol.FindOne(ctx, bson.M{"_id": accountID}).Decode(&ownedClub); clubErr == nil {
+	if clubErr := clubCol.FindOne(ctx, datastore.Eq("_id", accountID), datastore.FindOneOptions{}, &ownedClub); clubErr == nil {
 		c := toFanclub(ownedClub)
 		bundle.OwnedFanclub = &c
-	} else if !errors.Is(clubErr, mongo.ErrNoDocuments) {
+	} else if !errors.Is(clubErr, datastore.ErrNotFound) {
 		return api.ExportBundle{}, clubErr
 	}
 
@@ -203,24 +151,14 @@ func (s *GrowthStore) ExportAccountData(ctx context.Context, accountID string) (
 	if err != nil {
 		return api.ExportBundle{}, err
 	}
-	repCur, err := repCol.Find(ctx, bson.M{"accountId": accountID}, options.Find().SetSort(bson.D{{Key: "year", Value: -1}}))
-	if err != nil {
+	var repDocs []annualReportDoc
+	if err := repCol.Find(ctx, datastore.Eq("accountId", accountID), datastore.FindOptions{
+		Sort: []datastore.SortField{datastore.Desc("year")},
+	}, &repDocs); err != nil {
 		return api.ExportBundle{}, err
 	}
-	for repCur.Next(ctx) {
-		var d annualReportDoc
-		if decErr := repCur.Decode(&d); decErr != nil {
-			// Close cursor before returning annual report export decode error.
-			_ = repCur.Close(ctx)
-			return api.ExportBundle{}, decErr
-		}
+	for _, d := range repDocs {
 		bundle.AnnualReports = append(bundle.AnnualReports, toAnnualReport(d))
-	}
-	repCurErr := repCur.Err()
-	// Cursor drained; close error cannot alter exported annual reports.
-	_ = repCur.Close(ctx)
-	if repCurErr != nil {
-		return api.ExportBundle{}, repCurErr
 	}
 
 	return bundle, nil
@@ -277,82 +215,71 @@ func (s *GrowthStore) CleanupAccountData(ctx context.Context, accountID string) 
 		}
 
 		// Decrement memberCount on every fanclub this user joined before removing memberships.
-		cur, findErr := memCol.Find(
+		var memRows []struct {
+			CreatorAccountID string `store:"creatorAccountId"`
+		}
+		if findErr := memCol.Find(
 			txCtx,
-			bson.M{"memberAccountId": accountID},
-			options.Find().SetProjection(bson.M{"creatorAccountId": 1}),
-		)
-		if findErr != nil {
+			datastore.Eq("memberAccountId", accountID),
+			datastore.FindOptions{Projection: []string{"creatorAccountId"}},
+			&memRows,
+		); findErr != nil {
 			return findErr
 		}
-		var joinedCreators []string
-		for cur.Next(txCtx) {
-			var row struct {
-				CreatorAccountID string `bson:"creatorAccountId"`
+		for _, row := range memRows {
+			if row.CreatorAccountID == "" {
+				continue
 			}
-			if decErr := cur.Decode(&row); decErr != nil {
-				// Close cursor before returning decode failure from cleanup transaction.
-				_ = cur.Close(txCtx)
-				return decErr
-			}
-			if row.CreatorAccountID != "" {
-				joinedCreators = append(joinedCreators, row.CreatorAccountID)
-			}
-		}
-		curErr := cur.Err()
-		// Cursor drained; close error cannot alter collected fanclub creator IDs.
-		_ = cur.Close(txCtx)
-		if curErr != nil {
-			return curErr
-		}
-
-		for _, creatorID := range joinedCreators {
 			if _, upErr := clubCol.UpdateOne(
 				txCtx,
-				bson.M{"_id": creatorID, "memberCount": bson.M{"$gt": int64(0)}},
-				bson.M{"$inc": bson.M{"memberCount": int64(-1)}, "$set": bson.M{"updatedAt": now}},
+				datastore.And(
+					datastore.Eq("_id", row.CreatorAccountID),
+					datastore.Gt("memberCount", int64(0)),
+				),
+				datastore.NewMutation().
+					Inc("memberCount", int64(-1)).
+					Set("updatedAt", now),
+				false,
 			); upErr != nil {
 				return upErr
 			}
 		}
 
 		// Remove memberships held by this user and any fanclub owned by this user.
-		if _, delErr := memCol.DeleteMany(txCtx, bson.M{
-			"$or": []bson.M{
-				{"memberAccountId": accountID},
-				{"creatorAccountId": accountID},
-			},
-		}); delErr != nil {
+		if _, delErr := memCol.DeleteMany(txCtx, datastore.Or(
+			datastore.Eq("memberAccountId", accountID),
+			datastore.Eq("creatorAccountId", accountID),
+		)); delErr != nil {
 			return delErr
 		}
-		if _, delErr := clubCol.DeleteOne(txCtx, bson.M{"_id": accountID}); delErr != nil {
+		if _, delErr := clubCol.DeleteOne(txCtx, datastore.Eq("_id", accountID)); delErr != nil {
 			return delErr
 		}
-		if _, delErr := acctCol.DeleteOne(txCtx, bson.M{"_id": accountID}); delErr != nil {
+		if _, delErr := acctCol.DeleteOne(txCtx, datastore.Eq("_id", accountID)); delErr != nil {
 			return delErr
 		}
-		if _, delErr := expCol.DeleteMany(txCtx, bson.M{"accountId": accountID}); delErr != nil {
+		if _, delErr := expCol.DeleteMany(txCtx, datastore.Eq("accountId", accountID)); delErr != nil {
 			return delErr
 		}
-		if _, delErr := dailyCol.DeleteMany(txCtx, bson.M{"accountId": accountID}); delErr != nil {
+		if _, delErr := dailyCol.DeleteMany(txCtx, datastore.Eq("accountId", accountID)); delErr != nil {
 			return delErr
 		}
-		if _, delErr := quizCol.DeleteMany(txCtx, bson.M{"accountId": accountID}); delErr != nil {
+		if _, delErr := quizCol.DeleteMany(txCtx, datastore.Eq("accountId", accountID)); delErr != nil {
 			return delErr
 		}
-		if _, delErr := chkCol.DeleteMany(txCtx, bson.M{"accountId": accountID}); delErr != nil {
+		if _, delErr := chkCol.DeleteMany(txCtx, datastore.Eq("accountId", accountID)); delErr != nil {
 			return delErr
 		}
-		if _, delErr := progCol.DeleteMany(txCtx, bson.M{"accountId": accountID}); delErr != nil {
+		if _, delErr := progCol.DeleteMany(txCtx, datastore.Eq("accountId", accountID)); delErr != nil {
 			return delErr
 		}
-		if _, delErr := coinAcctCol.DeleteOne(txCtx, bson.M{"_id": accountID}); delErr != nil {
+		if _, delErr := coinAcctCol.DeleteOne(txCtx, datastore.Eq("_id", accountID)); delErr != nil {
 			return delErr
 		}
-		if _, delErr := journalCol.DeleteMany(txCtx, bson.M{"accountId": accountID}); delErr != nil {
+		if _, delErr := journalCol.DeleteMany(txCtx, datastore.Eq("accountId", accountID)); delErr != nil {
 			return delErr
 		}
-		if _, delErr := repCol.DeleteMany(txCtx, bson.M{"accountId": accountID}); delErr != nil {
+		if _, delErr := repCol.DeleteMany(txCtx, datastore.Eq("accountId", accountID)); delErr != nil {
 			return delErr
 		}
 		return nil

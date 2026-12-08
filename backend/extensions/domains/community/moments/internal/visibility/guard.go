@@ -6,6 +6,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/api"
 )
 
@@ -30,18 +31,20 @@ type BlockRelations interface {
 	BlockRelations(ctx context.Context, viewer, target string, targetUID int64) (bool, bool, bool, error)
 }
 
-// Checker enforces fine-grained moment visibility, blocking, and mention privacy uniformly.
+// Checker enforces fine-grained moment visibility, blocking, entitlement gating,
+// and mention privacy uniformly.
 type Checker struct {
-	Following  Following
-	Mutual     Mutual
-	FeedGroups FeedGroups
-	Blocking   BlockRelations
+	Following    Following
+	Mutual       Mutual
+	FeedGroups   FeedGroups
+	Blocking     BlockRelations
+	Entitlements entitlement.Evaluator
 }
 
 // CanView evaluates whether viewerAccountID may view moment m.
 // When allowAuthorNonPublished is true, the author may view their own pending/rejected moments.
 // When denied, reason is one of: "archived", "unavailable", "blocked", "private",
-// "followers_only", "mutual_only", "groups_only".
+// "followers_only", "mutual_only", "groups_only", "sponsors_only", "vip_only", "paid".
 func (c Checker) CanView(ctx context.Context, viewerAccountID string, m api.Moment, allowAuthorNonPublished bool) (bool, string, error) {
 	if m.Status == api.StatusArchived {
 		return false, "archived", nil
@@ -126,9 +129,41 @@ func (c Checker) CanView(ctx context.Context, viewerAccountID string, m api.Mome
 			return false, "groups_only", nil
 		}
 		return true, "", nil
+	case api.VisibilitySponsorsOnly:
+		return c.checkEntitlement(ctx, viewerAccountID, m, entitlement.GateSponsorsOnly, "sponsors_only")
+	case api.VisibilityVIPOnly:
+		return c.checkEntitlement(ctx, viewerAccountID, m, entitlement.GateVIPOnly, "vip_only")
+	case api.VisibilityPaid:
+		return c.checkEntitlement(ctx, viewerAccountID, m, entitlement.GatePaid, "paid")
 	default:
 		return false, "unavailable", nil
 	}
+}
+
+func (c Checker) checkEntitlement(ctx context.Context, viewerAccountID string, m api.Moment, gate, denyReason string) (bool, string, error) {
+	if m.IsTrialPreview {
+		return true, "", nil
+	}
+	// Fail closed when viewer is anonymous or commerce.entitlements@1 is not wired.
+	if viewerAccountID == "" || c.Entitlements == nil {
+		return false, denyReason, nil
+	}
+	dec, err := c.Entitlements.CheckWorkAccess(ctx, entitlement.WorkAccessRequest{
+		ViewerAccountID:  viewerAccountID,
+		CreatorAccountID: m.AuthorAccountID,
+		WorkKind:         "moment",
+		WorkID:           m.MomentID,
+		RequiredGate:     gate,
+		RequiredTierID:   m.RequiredTierID,
+		IsTrialPreview:   m.IsTrialPreview,
+	})
+	if err != nil {
+		return false, "", err
+	}
+	if !dec.Allowed {
+		return false, denyReason, nil
+	}
+	return true, "", nil
 }
 
 // CanMention evaluates whether actorAccountID may mention/tag targetAccountID

@@ -11,22 +11,25 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/articles/internal/richtext"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 	"go.yaml.in/yaml/v3"
 )
 
-type captureSetup struct{ items []docconn.Preparation }
+type captureSetup struct{ items []datastore.SchemaSpec }
 
-func (c *captureSetup) AddSetup(p docconn.Preparation) error { c.items = append(c.items, p); return nil }
+func (c *captureSetup) AddSchema(p datastore.SchemaSpec) error {
+	c.items = append(c.items, p)
+	return nil
+}
 
 type captureSpace struct{ providers []content.SpaceProvider }
 
@@ -40,6 +43,28 @@ type captureEmbeds struct{ resolvers []content.EmbedResolver }
 func (c *captureEmbeds) AddEmbedResolver(r content.EmbedResolver) error {
 	c.resolvers = append(c.resolvers, r)
 	return nil
+}
+
+type captureTagSources struct{ sources []content.TagContentSource }
+
+func (c *captureTagSources) AddTagContentSource(s content.TagContentSource) error {
+	c.sources = append(c.sources, s)
+	return nil
+}
+
+type stubEntitlements struct {
+	allow bool
+}
+
+func (s stubEntitlements) CheckWorkAccess(_ context.Context, _ entitlement.WorkAccessRequest) (entitlement.WorkAccessDecision, error) {
+	if s.allow {
+		return entitlement.WorkAccessDecision{Allowed: true, Reason: "ok", MatchedSource: "sponsorship"}, nil
+	}
+	return entitlement.WorkAccessDecision{Allowed: false, Reason: "sponsor_required"}, nil
+}
+
+func (stubEntitlements) GetPlaybackPolicy(_ context.Context, _, _, _ string) (entitlement.PlaybackPolicy, error) {
+	return entitlement.PlaybackPolicy{}, nil
 }
 
 type captureTargets struct{ resolvers []content.TargetResolver }
@@ -112,24 +137,19 @@ func (f stubFollowing) IsFollowing(context.Context, string, string) (bool, error
 }
 
 func TestPassiveContributionsAndCommentParagraphExists(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 45*time.Second)
-	adapter := mongoadapters.ForDatabase(db)
-	conn := adapter.Connection()
+	ctx := t.Context()
 
 	var setups captureSetup
-	if err := articles.RegisterSetup(articles.SetupInputs{Setups: &setups}); err != nil {
+	if err := articles.RegisterSetup(articles.SetupInputs{Schemas: &setups}); err != nil {
 		t.Fatal(err)
 	}
 	if len(setups.items) != 1 || setups.items[0].ID != "articles" {
 		t.Fatalf("unexpected setup items: %+v", setups.items)
 	}
-	if err := setups.items[0].Ensure(ctx, conn); err != nil {
-		t.Fatal(err)
-	}
+	ds := datastoretest.NewStore(t, "domains.articles", setups.items[0])
 
 	st, err := articles.BindStore(articles.StoreInputs{
-		Database:     conn,
-		Transactions: adapter,
+		Store: ds,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -158,6 +178,7 @@ func TestPassiveContributionsAndCommentParagraphExists(t *testing.T) {
 		TOC:                parsed.TOC,
 		Paragraphs:         parsed.Paragraphs,
 		EmbeddedRefs:       parsed.EmbeddedRefs,
+		TagIDs:             []int64{101, 202},
 		Visibility:         api.VisibilityPublic,
 		Status:             api.StatusPublished,
 		AgeRating:          access.RatingAll,
@@ -167,20 +188,60 @@ func TestPassiveContributionsAndCommentParagraphExists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	gatedArt, err := st.CreateArticle(ctx, api.CreateArticleInput{
+		AuthorAccountID:    "author-1",
+		AuthorUID:          100,
+		Title:              "Sponsor Chapter",
+		Summary:            "Sponsor gated",
+		Format:             parsed.Format,
+		Markdown:           parsed.Markdown,
+		SanitizedHTML:      parsed.SanitizedHTML,
+		WordCount:          parsed.WordCount,
+		ReadingTimeSeconds: parsed.ReadingTimeSeconds,
+		TOC:                parsed.TOC,
+		Paragraphs:         parsed.Paragraphs,
+		TagIDs:             []int64{101},
+		Visibility:         api.VisibilitySponsorsOnly,
+		RequiredTierID:     "tier-gold",
+		Status:             api.StatusPublished,
+		AgeRating:          access.RatingAll,
+		CommentPolicy:      api.CommentPolicy{Mode: api.CommentPolicyOpen},
+		Now:                now + 1000,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	// 1. space.works@1 + content.embed-resolvers@1
+	// 1. space.works@1 + content.embed-resolvers@1 + tags.content-sources@1
 	var sp captureSpace
 	var emb captureEmbeds
+	var tagSrc captureTagSources
 	if err := articles.RegisterSpace(articles.SpaceInputs{
-		Store:     st,
-		Following: stubFollowing{allowed: true},
-		Space:     &sp,
-		Embeds:    &emb,
+		Store:        st,
+		Following:    stubFollowing{allowed: true},
+		Entitlements: stubEntitlements{allow: false},
+		Space:        &sp,
+		Embeds:       &emb,
+		TagSources:   &tagSrc,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if len(sp.providers) != 1 || sp.providers[0].Kind != "article" {
 		t.Fatalf("unexpected space providers: %+v", sp.providers)
+	}
+	if len(tagSrc.sources) != 1 || tagSrc.sources[0].Kind != "article" {
+		t.Fatalf("unexpected tag content sources: %+v", tagSrc.sources)
+	}
+	taggedItems, taggedMore, err := tagSrc.sources[0].ListByTagIDs(ctx, content.TagContentQuery{
+		TagIDs: []int64{101},
+		Limit:  10,
+	})
+	if err != nil || taggedMore || len(taggedItems) != 1 || taggedItems[0].ID != art.ArticleID || taggedItems[0].Kind != "article" {
+		t.Fatalf("ListByTagIDs should return only public published article: items=%+v hasMore=%v err=%v", taggedItems, taggedMore, err)
+	}
+	taggedCount, err := tagSrc.sources[0].CountByTags(ctx, []int64{101})
+	if err != nil || taggedCount != 1 {
+		t.Fatalf("CountByTags: %d err=%v", taggedCount, err)
 	}
 	works, hasMore, err := sp.providers[0].ListWorks(ctx, content.SpaceQuery{
 		AuthorAccountID: "author-1",
@@ -195,21 +256,26 @@ func TestPassiveContributionsAndCommentParagraphExists(t *testing.T) {
 	if err != nil || cnt != 1 {
 		t.Fatalf("CountWorks: %d err=%v", cnt, err)
 	}
-	cards, err := emb.resolvers[0].BatchResolve(ctx, "viewer-2", []string{art.ArticleID, "missing-id"})
-	if err != nil || !cards[art.ArticleID].Available || cards["missing-id"].Available {
+	cards, err := emb.resolvers[0].BatchResolve(ctx, "viewer-2", []string{art.ArticleID, gatedArt.ArticleID, "missing-id"})
+	if err != nil || !cards[art.ArticleID].Available || cards[gatedArt.ArticleID].Available || cards["missing-id"].Available {
 		t.Fatalf("BatchResolve: %+v err=%v", cards, err)
 	}
 
-	// 2. comments.targets@1 with ParagraphExists validation!
+	// 2. comments.targets@1 with ParagraphExists validation & entitlement gating
 	var targets captureTargets
 	if err := articles.RegisterCommentTarget(articles.CommentTargetInputs{
-		Store:   st,
-		Targets: &targets,
+		Store:        st,
+		Entitlements: stubEntitlements{allow: false},
+		Targets:      &targets,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if len(targets.resolvers) != 1 || targets.resolvers[0].TargetType != "article" {
 		t.Fatalf("unexpected target resolvers: %+v", targets.resolvers)
+	}
+	gatedResolved, gatedFound, err := targets.resolvers[0].Resolve(ctx, gatedArt.ArticleID, "viewer-2", "")
+	if err != nil || !gatedFound || gatedResolved.Accessible {
+		t.Fatalf("expected gated article comment target denied when unentitled: %+v found=%v err=%v", gatedResolved, gatedFound, err)
 	}
 	resolved, found, err := targets.resolvers[0].Resolve(ctx, art.ArticleID, "viewer-2", "")
 	if err != nil || !found || !resolved.Accessible || resolved.Policy.Mode != api.CommentPolicyFollowersMinDays || resolved.Policy.MinFollowDays != 7 {
@@ -227,7 +293,7 @@ func TestPassiveContributionsAndCommentParagraphExists(t *testing.T) {
 
 	// 3. assets.uses@1, dataexport.sources@1 ("articles-export.json"), accounts.cleanup@1
 	var assetSink captureAssets
-	if err := articles.RegisterAssets(articles.AssetInputs{Database: conn, Out: &assetSink}); err != nil {
+	if err := articles.RegisterAssets(articles.AssetInputs{Store: ds, Out: &assetSink}); err != nil {
 		t.Fatal(err)
 	}
 	if len(assetSink.sources) != 1 || assetSink.sources[0].ID != "articles" {
@@ -255,19 +321,25 @@ func TestPassiveContributionsAndCommentParagraphExists(t *testing.T) {
 		}
 	}
 	rawArticles, ok := rawExport["articles"].([]any)
-	if !ok || len(rawArticles) != 1 {
+	if !ok || len(rawArticles) != 2 {
 		t.Fatalf("unexpected exported articles: %s", string(exportedBytes))
 	}
-	firstArt, ok := rawArticles[0].(map[string]any)
-	if !ok || firstArt["articleId"] != art.ArticleID {
+	var targetArt map[string]any
+	for _, entry := range rawArticles {
+		if m, ok := entry.(map[string]any); ok && m["articleId"] == art.ArticleID {
+			targetArt = m
+			break
+		}
+	}
+	if targetArt == nil {
 		t.Fatalf("expected camelCase articleId=%q in export payload: %s", art.ArticleID, string(exportedBytes))
 	}
-	cpMap, ok := firstArt["commentPolicy"].(map[string]any)
+	cpMap, ok := targetArt["commentPolicy"].(map[string]any)
 	if !ok || cpMap["mode"] != api.CommentPolicyFollowersMinDays || cpMap["minFollowDays"] != float64(7) {
 		t.Fatalf("expected camelCase commentPolicy in export payload: %s", string(exportedBytes))
 	}
 	var exportedBundle api.ExportBundle
-	if err := json.Unmarshal(exportedBytes, &exportedBundle); err != nil || len(exportedBundle.Articles) != 1 {
+	if err := json.Unmarshal(exportedBytes, &exportedBundle); err != nil || len(exportedBundle.Articles) != 2 {
 		t.Fatalf("unexpected export payload: %s err=%v", string(exportedBytes), err)
 	}
 

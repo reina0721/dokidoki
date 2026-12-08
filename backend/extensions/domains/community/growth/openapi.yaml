@@ -835,6 +835,7 @@ paths:
               - retroactive_card
               - admin_grant
               - contest_reward
+              - vip_monthly_grant
         - name: page
           in: query
           required: false

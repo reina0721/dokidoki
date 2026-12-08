@@ -19,7 +19,46 @@ func TestAssetReportUsesScopedReadIdentityAndCannotDestroy(t *testing.T) {
 	db := rs.Admin.Database("governance")
 	ctx := t.Context()
 	manyHistoricalSlots(t, db)
-	names := []string{"media-asset-reservations", "media-asset-references", "user-infos", "feed-groups", "videos", "removed-videos"}
+	names := []string{
+		"media-asset-reservations",
+		"media-asset-references",
+		"user-infos",
+		"feed-groups",
+		"videos",
+		"removed-videos",
+		"video-collections",
+		"video-comments",
+		"video-subtitles",
+		"video-subtitle-submissions",
+		"favorites",
+		"articles",
+		"removed-articles",
+		"article-anthologies",
+		"circles",
+		"circle-posts",
+		"removed-circle-posts",
+		"cocreate-polls",
+		"cocreate-form-submissions",
+		"cocreate-form-exports",
+		"community-moments",
+		"removed-moments",
+		"community-topics",
+		"promotions-campaigns",
+		"qa-questions",
+		"qa-answers",
+		"storefront-paid-offerings",
+		"storefront-mall-skus",
+		"storefront-showcase-products",
+		"studio-drafts",
+		"studio-cover-experiments",
+		"studio-watermark-templates",
+		"studio-dmca-claims",
+		"studio-report-exports",
+		"visual-works",
+		"removed-visual-works",
+		"manga-series",
+		"wiki-entries",
+	}
 	now := time.Now().UTC().Add(-time.Hour)
 	_, e := db.Collection(names[0]).InsertOne(ctx, bson.M{"status": "issuing-unknown", "createdAt": now, "expiresAt": now, "legacy": private})
 	checked(t, e, "seed reservation")

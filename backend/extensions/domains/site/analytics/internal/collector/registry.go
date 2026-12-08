@@ -93,8 +93,10 @@ func (r *Registry) Names() []string {
 }
 
 // CollectAll executes every registered collector in deterministic name order and merges
-// their point-in-time counters. Individual collector errors are reported via onError
-// without aborting remaining collectors.
+// their point-in-time counters. Distinct keys are preserved intact, and identical keys
+// emitted by multiple collectors are summed so sibling collectors do not overwrite each
+// other. Individual collector errors are reported via onError without aborting remaining
+// collectors.
 func (r *Registry) CollectAll(ctx context.Context, dayKey string, onError func(name string, err error)) map[string]int64 {
 	if r == nil || len(r.names) == 0 {
 		return map[string]int64{}
@@ -120,7 +122,7 @@ func (r *Registry) CollectAll(ctx context.Context, dayKey string, onError func(n
 			if key == "" {
 				continue
 			}
-			merged[key] = v
+			merged[key] += v
 		}
 	}
 	return merged

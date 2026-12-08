@@ -65,7 +65,7 @@ func TestDataMaintenanceCommandUsesOnlySelectedDatabaseWork(t *testing.T) {
 		defer cancel()
 		cmd := exec.CommandContext(ctx, binary)
 		cmd.Dir = work
-		cmd.Env = append(testcheckout.RuntimeEnv(), "DATABASE_URI="+replica.CredentialURI(dbName, actor, secret), "DATABASE_NAME="+dbName)
+		cmd.Env = append(testcheckout.RuntimeEnv(), "DATA_DIR="+filepath.Join(work, "data"), "DATABASE_URI="+replica.CredentialURI(dbName, actor, secret), "DATABASE_NAME="+dbName)
 		if mode != "" {
 			cmd.Env = append(cmd.Env, "MAINTENANCE_MODE="+mode)
 		}
@@ -112,9 +112,9 @@ func TestDataMaintenanceCommandUsesOnlySelectedDatabaseWork(t *testing.T) {
 		t.Fatal("read-only verification did not confirm recovery")
 	}
 	var counter struct {
-		Value int64 `bson:"sequenceValue"`
+		Value int64 `bson:"value"`
 	}
-	if err := db.Collection("sequence-values").FindOne(replica.Context, bson.M{"_id": "user"}).Decode(&counter); err != nil || counter.Value != 41 {
+	if err := db.Collection("_dokidoki_sequences").FindOne(replica.Context, bson.M{"_id": "user"}).Decode(&counter); err != nil || counter.Value != 41 {
 		t.Fatal("wrong account high-water mark")
 	}
 	replayed := call("apply", "accounts.uid", "writer", writerKey, true)

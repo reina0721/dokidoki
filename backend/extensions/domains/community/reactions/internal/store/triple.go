@@ -5,11 +5,9 @@ import (
 	"errors"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/reactions/api"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 // Triple idempotently coordinates Like + Coin + Default Favorite Folder in one request.
@@ -47,23 +45,23 @@ func (s *ReactionStore) Triple(ctx context.Context, in api.TripleInput) (api.Tri
 		balance = 0
 		ledgerEntryID = ""
 
-		reactionsCol, colErr := s.colPrimary(colReactions)
+		reactionsCol, colErr := s.col(colReactions)
 		if colErr != nil {
 			return colErr
 		}
-		countsCol, colErr := s.colPrimary(colReactionCounts)
+		countsCol, colErr := s.col(colReactionCounts)
 		if colErr != nil {
 			return colErr
 		}
-		walletsCol, colErr := s.colPrimary(colCoinWallets)
+		walletsCol, colErr := s.col(colCoinWallets)
 		if colErr != nil {
 			return colErr
 		}
-		giftsCol, colErr := s.colPrimary(colCoinGifts)
+		giftsCol, colErr := s.col(colCoinGifts)
 		if colErr != nil {
 			return colErr
 		}
-		ledgerCol, colErr := s.colPrimary(colCoinLedger)
+		ledgerCol, colErr := s.col(colCoinLedger)
 		if colErr != nil {
 			return colErr
 		}
@@ -71,28 +69,21 @@ func (s *ReactionStore) Triple(ctx context.Context, in api.TripleInput) (api.Tri
 		// Step (a): idempotently add "like".
 		res, upErr := reactionsCol.UpdateOne(
 			txCtx,
-			bson.M{
-				"targetType":  target.Type,
-				"targetId":    target.ID,
-				"accountId":   in.ActorAccountID,
-				"reactionKey": api.ReactionLike,
-			},
-			bson.M{
-				"$setOnInsert": reactionDoc{
-					TargetType:  target.Type,
-					TargetID:    target.ID,
-					AccountID:   in.ActorAccountID,
-					UID:         in.ActorUID,
-					ReactionKey: api.ReactionLike,
-					CreatedAt:   now,
-				},
-			},
-			options.UpdateOne().SetUpsert(true),
+			datastore.And(
+				datastore.Eq("targetType", target.Type),
+				datastore.Eq("targetId", target.ID),
+				datastore.Eq("accountId", in.ActorAccountID),
+				datastore.Eq("reactionKey", api.ReactionLike),
+			),
+			datastore.NewMutation().
+				SetOnInsert("uid", in.ActorUID).
+				SetOnInsert("createdAt", now),
+			true,
 		)
 		if upErr != nil {
 			return upErr
 		}
-		if res.UpsertedCount > 0 {
+		if res.Upserted > 0 {
 			likeAdded = true
 			if incErr := s.incrementReactionCounter(txCtx, countsCol, target.Type, target.ID, api.ReactionLike, now); incErr != nil {
 				return incErr
@@ -101,11 +92,11 @@ func (s *ReactionStore) Triple(ctx context.Context, in api.TripleInput) (api.Tri
 
 		// Step (b): idempotently tip coins if not yet coined and not own work.
 		var existingGift coinGiftDoc
-		giftErr := giftsCol.FindOne(txCtx, bson.M{
-			"targetType": target.Type,
-			"targetId":   target.ID,
-			"accountId":  in.ActorAccountID,
-		}).Decode(&existingGift)
+		giftErr := giftsCol.FindOne(txCtx, datastore.And(
+			datastore.Eq("targetType", target.Type),
+			datastore.Eq("targetId", target.ID),
+			datastore.Eq("accountId", in.ActorAccountID),
+		), datastore.FindOneOptions{}, &existingGift)
 		switch {
 		case giftErr == nil:
 			// Already coined this target -> idempotently satisfied with zero additional debit.
@@ -118,7 +109,7 @@ func (s *ReactionStore) Triple(ctx context.Context, in api.TripleInput) (api.Tri
 			}
 			balance = bal
 
-		case errors.Is(giftErr, mongo.ErrNoDocuments):
+		case errors.Is(giftErr, datastore.ErrNotFound):
 			if target.OwnerAccountID != "" && target.OwnerAccountID == in.ActorAccountID {
 				// Authors do not tip coins to their own work; still complete like + favorite.
 				coined = false
@@ -132,32 +123,30 @@ func (s *ReactionStore) Triple(ctx context.Context, in api.TripleInput) (api.Tri
 				return nil
 			}
 			var updatedWallet coinWalletDoc
-			walletSet := bson.M{"updatedAt": now}
+			walletMut := datastore.NewMutation().
+				Inc("balance", -coins).
+				Inc("totalSpent", coins).
+				Set("updatedAt", now)
 			if in.ActorUID > 0 {
-				walletSet["uid"] = in.ActorUID
+				walletMut = walletMut.Set("uid", in.ActorUID)
 			}
 			debitErr := walletsCol.FindOneAndUpdate(
 				txCtx,
-				bson.M{
-					"_id":     in.ActorAccountID,
-					"balance": bson.M{"$gte": coins},
-				},
-				bson.M{
-					"$inc": bson.M{
-						"balance":    -coins,
-						"totalSpent": coins,
-					},
-					"$set": walletSet,
-				},
-				options.FindOneAndUpdate().SetReturnDocument(options.After),
-			).Decode(&updatedWallet)
-			if errors.Is(debitErr, mongo.ErrNoDocuments) {
+				datastore.And(
+					datastore.Eq("_id", in.ActorAccountID),
+					datastore.Gte("balance", coins),
+				),
+				walletMut,
+				datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+				&updatedWallet,
+			)
+			if errors.Is(debitErr, datastore.ErrNotFound) {
 				return api.ErrInsufficientCoins
 			}
 			if debitErr != nil {
 				return debitErr
 			}
-			if _, insErr := giftsCol.InsertOne(txCtx, coinGiftDoc{
+			if insErr := giftsCol.InsertOne(txCtx, coinGiftDoc{
 				AccountID:          in.ActorAccountID,
 				UID:                in.ActorUID,
 				TargetType:         target.Type,
@@ -183,7 +172,7 @@ func (s *ReactionStore) Triple(ctx context.Context, in api.TripleInput) (api.Tri
 				return idErr
 			}
 			ledgerEntryID = entryID
-			if _, ledErr := ledgerCol.InsertOne(txCtx, coinLedgerDoc{
+			if ledErr := ledgerCol.InsertOne(txCtx, coinLedgerDoc{
 				EntryID:               entryID,
 				AccountID:             in.ActorAccountID,
 				UID:                   in.ActorUID,
@@ -231,7 +220,7 @@ func (s *ReactionStore) Triple(ctx context.Context, in api.TripleInput) (api.Tri
 		favoriteAdded bool
 	)
 	if target.Type == api.TargetTypeVideo && s.Favorites != nil {
-		favID, favAdded, favErr := s.Favorites.AddVideoToDefault(ctx, in.ActorAccountID, in.ActorUID, target.VideoRef, now)
+		favID, favAdded, favErr := s.Favorites.AddVideoToDefault(s.detachTx(ctx), in.ActorAccountID, in.ActorUID, target.VideoRef, now)
 		if favErr != nil {
 			return api.TripleResult{}, favErr
 		}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/api"
@@ -17,12 +18,15 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/internal/locale"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/internal/recover"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/internal/responder"
+	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/internal/runtimepolicy"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/internal/security"
 )
 
 type Settings = cors.Settings
 type SecurityHeaderValues = security.HeaderValues
 type SecurityHeaderProvider = security.Provider
+
+func SchemaSpec() runtimecfg.SchemaSpec { return runtimepolicy.SchemaSpec() }
 
 type SecurityHeaderProviders struct {
 	provider SecurityHeaderProvider
@@ -53,9 +57,16 @@ type LayerInputs struct {
 	Logger          *slog.Logger
 	Observer        telemetry.Observer
 	RequestSource   api.RequestSource
+	RuntimeCfg      runtimecfg.Reader
+	Schemas         runtimecfg.SchemaSink
 }
 
 func BindAdmission(in LayerInputs) error {
+	if in.Schemas != nil {
+		if err := in.Schemas.AddSchema(runtimepolicy.SchemaSpec()); err != nil {
+			return err
+		}
+	}
 	localeWrap := locale.Middleware()
 	if in.RequestSource != nil {
 		baseLocale := localeWrap
@@ -75,11 +86,36 @@ func BindAdmission(in LayerInputs) error {
 		ReferrerPolicy:    in.Settings.SecurityReferrerPolicy,
 		PermissionsPolicy: in.Settings.SecurityPermissions,
 	}
+	var secMiddleware func(http.Handler) http.Handler
+	var corsMiddleware func(http.Handler) http.Handler
+	if in.RuntimeCfg != nil {
+		dyn := runtimepolicy.NewReader(in.RuntimeCfg, runtimepolicy.DynamicPolicy{
+			SecurityHSTSHeader:        in.Settings.SecurityHSTSHeader,
+			SecurityFrameOptions:      in.Settings.SecurityFrameOptions,
+			SecurityReferrerPolicy:    in.Settings.SecurityReferrerPolicy,
+			SecurityPermissionsPolicy: in.Settings.SecurityPermissions,
+		})
+		secMiddleware = security.MiddlewareWithDynamicBase(secCfg, func(ctx context.Context) security.Config {
+			cur := dyn.Get(ctx)
+			return security.Config{
+				HSTSHeader:        cur.SecurityHSTSHeader,
+				FrameOptions:      cur.SecurityFrameOptions,
+				ReferrerPolicy:    cur.SecurityReferrerPolicy,
+				PermissionsPolicy: cur.SecurityPermissionsPolicy,
+			}
+		}, headerProvider)
+		corsMiddleware = cors.CORSWithRuntime(in.Settings, func(ctx context.Context) []string {
+			return dyn.Get(ctx).CORSAllowedOrigins
+		})
+	} else {
+		secMiddleware = security.Middleware(secCfg, headerProvider)
+		corsMiddleware = cors.CORS(in.Settings)
+	}
 	for _, l := range []transport.Layer{
 		{ID: "access-log", Order: 10, Wrap: access.Observe(in.Logger, in.Observer)},
 		{ID: "recovery", Order: 20, Wrap: recover.Recover(in.Logger)},
-		{ID: "security-headers", Order: 25, Wrap: security.Middleware(secCfg, headerProvider)},
-		{ID: "cors", Order: 30, Wrap: cors.CORS(in.Settings)},
+		{ID: "security-headers", Order: 25, Wrap: secMiddleware},
+		{ID: "cors", Order: 30, Wrap: corsMiddleware},
 		{ID: "locale", Order: 35, Wrap: localeWrap},
 		{ID: "head", Order: 40, Wrap: middleware.GetHead},
 		{ID: "request-timeout", Order: 50, SkipStreaming: true, Wrap: middleware.Timeout(20 * time.Second)},

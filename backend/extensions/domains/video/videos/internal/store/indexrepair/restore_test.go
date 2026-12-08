@@ -2,23 +2,24 @@ package indexrepair
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 )
 
 func TestRepairClassifiesNativeErrorWithoutDroppingItsCause(t *testing.T) {
 	for _, tc := range []struct {
-		labels []string
-		want   string
+		cause error
+		want  string
 	}{
-		{[]string{"UnknownTransactionCommitResult"}, "uncertain"},
-		{[]string{"TransientTransactionError"}, "database"},
+		{fmt.Errorf("commit outcome lost: %w", transaction.ErrCommitUnconfirmed), "uncertain"},
+		{fmt.Errorf("backend busy: %w", datastore.ErrUnavailable), "database"},
 	} {
-		cause := &mongo.CommandError{Code: 91, Labels: tc.labels}
-		err := StorageFailure(cause)
+		err := StorageFailure(tc.cause)
 		var classified interface{ IndexStorageFailure() string }
-		if !errors.Is(err, cause) || !errors.As(err, &classified) || classified.IndexStorageFailure() != tc.want {
+		if !errors.Is(err, tc.cause) || !errors.As(err, &classified) || classified.IndexStorageFailure() != tc.want {
 			t.Fatal("unexpected repair classification", tc.want)
 		}
 	}

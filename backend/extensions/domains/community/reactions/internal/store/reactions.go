@@ -5,11 +5,9 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/reactions/api"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 type cachedCounts struct {
@@ -38,20 +36,14 @@ func cloneCachedCounts(c cachedCounts) cachedCounts {
 	}
 }
 
-func (s *ReactionStore) loadCountsFromDB(ctx context.Context, targetType, targetID string, primary bool) (cachedCounts, error) {
-	var col *mongo.Collection
-	var err error
-	if primary {
-		col, err = s.colPrimary(colReactionCounts)
-	} else {
-		col, err = s.colRead(colReactionCounts)
-	}
+func (s *ReactionStore) loadCountsFromDB(ctx context.Context, targetType, targetID string) (cachedCounts, error) {
+	col, err := s.col(colReactionCounts)
 	if err != nil {
 		return cachedCounts{}, err
 	}
 	var doc reactionCountDoc
-	err = col.FindOne(ctx, bson.M{"_id": countDocID(targetType, targetID)}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = col.FindOne(ctx, datastore.Eq("_id", countDocID(targetType, targetID)), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return cachedCounts{Counts: map[string]int64{}}, nil
 	}
 	if err != nil {
@@ -65,80 +57,72 @@ func (s *ReactionStore) loadCountsFromDB(ctx context.Context, targetType, target
 	}, nil
 }
 
-func (s *ReactionStore) loadViewerState(ctx context.Context, targetType, targetID, viewerAccountID string, primary bool) ([]string, int64, error) {
+func (s *ReactionStore) loadViewerState(ctx context.Context, targetType, targetID, viewerAccountID string) ([]string, int64, error) {
 	if viewerAccountID == "" {
 		return []string{}, 0, nil
 	}
-	var reactionsCol, giftsCol *mongo.Collection
-	var err error
-	if primary {
-		reactionsCol, err = s.colPrimary(colReactions)
-		if err == nil {
-			giftsCol, err = s.colPrimary(colCoinGifts)
-		}
-	} else {
-		reactionsCol, err = s.colRead(colReactions)
-		if err == nil {
-			giftsCol, err = s.colRead(colCoinGifts)
-		}
-	}
+	reactionsCol, err := s.col(colReactions)
 	if err != nil {
 		return nil, 0, err
 	}
-	cur, err := reactionsCol.Find(
+	giftsCol, err := s.col(colCoinGifts)
+	if err != nil {
+		return nil, 0, err
+	}
+	var rows []struct {
+		ReactionKey string `store:"reactionKey"`
+	}
+	err = reactionsCol.Find(
 		ctx,
-		bson.M{"targetType": targetType, "targetId": targetID, "accountId": viewerAccountID},
-		options.Find().SetProjection(bson.M{"reactionKey": 1}),
+		datastore.And(
+			datastore.Eq("targetType", targetType),
+			datastore.Eq("targetId", targetID),
+			datastore.Eq("accountId", viewerAccountID),
+		),
+		datastore.FindOptions{Projection: []string{"reactionKey"}},
+		&rows,
 	)
 	if err != nil {
 		return nil, 0, err
 	}
-	defer func() {
-		// Cursor close errors cannot alter already decoded viewer reaction keys.
-		_ = cur.Close(ctx)
-	}()
-	keys := []string{}
-	for cur.Next(ctx) {
-		var row struct {
-			ReactionKey string `bson:"reactionKey"`
-		}
-		if err := cur.Decode(&row); err != nil {
-			return nil, 0, err
-		}
+	keys := make([]string, 0, len(rows))
+	for _, row := range rows {
 		if row.ReactionKey != "" {
 			keys = append(keys, row.ReactionKey)
 		}
 	}
-	if err := cur.Err(); err != nil {
-		return nil, 0, err
-	}
 	slices.Sort(keys)
 
 	var gift struct {
-		Amount int64 `bson:"amount"`
+		Amount int64 `store:"amount"`
 	}
 	var viewerCoins int64
 	err = giftsCol.FindOne(
 		ctx,
-		bson.M{"targetType": targetType, "targetId": targetID, "accountId": viewerAccountID},
-		options.FindOne().SetProjection(bson.M{"amount": 1}),
-	).Decode(&gift)
+		datastore.And(
+			datastore.Eq("targetType", targetType),
+			datastore.Eq("targetId", targetID),
+			datastore.Eq("accountId", viewerAccountID),
+		),
+		datastore.FindOneOptions{Projection: []string{"amount"}},
+		&gift,
+	)
 	if err == nil {
 		viewerCoins = gift.Amount
-	} else if !errors.Is(err, mongo.ErrNoDocuments) {
+	} else if !errors.Is(err, datastore.ErrNotFound) {
 		return nil, 0, err
 	}
 	return keys, viewerCoins, nil
 }
 
-func (s *ReactionStore) buildSummary(ctx context.Context, targetType, targetID, viewerAccountID string, primary bool) (api.ReactionSummary, error) {
+func (s *ReactionStore) buildSummary(ctx context.Context, targetType, targetID, viewerAccountID string, bypassCache bool) (api.ReactionSummary, error) {
 	var counts cachedCounts
 	var err error
-	if primary {
-		counts, err = s.loadCountsFromDB(ctx, targetType, targetID, true)
+	if bypassCache {
+		counts, err = s.loadCountsFromDB(ctx, targetType, targetID)
 	} else {
 		counts, err = hotcache.GetOrLoad(ctx, s.summaryCache, countDocID(targetType, targetID), func(loadCtx context.Context) (cachedCounts, error) {
-			return s.loadCountsFromDB(loadCtx, targetType, targetID, false)
+			return s.loadCountsFromDB(loadCtx, targetType, targetID)
 		})
 		if err == nil {
 			counts = cloneCachedCounts(counts)
@@ -147,7 +131,7 @@ func (s *ReactionStore) buildSummary(ctx context.Context, targetType, targetID, 
 	if err != nil {
 		return api.ReactionSummary{}, err
 	}
-	viewerKeys, viewerCoins, err := s.loadViewerState(ctx, targetType, targetID, viewerAccountID, primary)
+	viewerKeys, viewerCoins, err := s.loadViewerState(ctx, targetType, targetID, viewerAccountID)
 	if err != nil {
 		return api.ReactionSummary{}, err
 	}
@@ -173,62 +157,47 @@ func (s *ReactionStore) GetSummary(ctx context.Context, targetType, targetRef, v
 	return s.buildSummary(ctx, target.Type, target.ID, viewerAccountID, false)
 }
 
-func (s *ReactionStore) incrementReactionCounter(ctx context.Context, countsCol *mongo.Collection, targetType, targetID, reactionKey string, now int64) error {
-	incDoc := bson.M{
-		"counts." + reactionKey: int64(1),
-		"totalReactions":        int64(1),
-	}
+func (s *ReactionStore) incrementReactionCounter(ctx context.Context, countsCol datastore.Collection, targetType, targetID, reactionKey string, now int64) error {
+	mut := datastore.NewMutation().
+		SetOnInsert("targetType", targetType).
+		SetOnInsert("targetId", targetID).
+		SetOnInsert("coinCount", int64(0)).
+		Inc("counts."+reactionKey, int64(1)).
+		Inc("totalReactions", int64(1)).
+		Set("updatedAt", now)
 	if reactionKey == api.ReactionLike {
-		incDoc["likeCount"] = int64(1)
+		mut = mut.Inc("likeCount", int64(1))
+	} else {
+		mut = mut.SetOnInsert("likeCount", int64(0))
 	}
-	setOnInsert := bson.M{
-		"targetType": targetType,
-		"targetId":   targetID,
-		"coinCount":  int64(0),
-	}
-	if reactionKey != api.ReactionLike {
-		setOnInsert["likeCount"] = int64(0)
-	}
-	_, err := countsCol.UpdateOne(
-		ctx,
-		bson.M{"_id": countDocID(targetType, targetID)},
-		bson.M{
-			"$setOnInsert": setOnInsert,
-			"$inc":         incDoc,
-			"$set":         bson.M{"updatedAt": now},
-		},
-		options.UpdateOne().SetUpsert(true),
-	)
+	_, err := countsCol.UpdateOne(ctx, datastore.Eq("_id", countDocID(targetType, targetID)), mut, true)
 	return err
 }
 
-func (s *ReactionStore) decrementReactionCounter(ctx context.Context, countsCol *mongo.Collection, targetType, targetID, reactionKey string, delta, now int64) error {
+func (s *ReactionStore) decrementReactionCounter(ctx context.Context, countsCol datastore.Collection, targetType, targetID, reactionKey string, delta, now int64) error {
 	if delta <= 0 {
 		return nil
 	}
-	fieldPath := "counts." + reactionKey
-	setDoc := bson.M{
-		fieldPath: bson.M{"$max": bson.A{
-			int64(0),
-			bson.M{"$add": bson.A{bson.M{"$ifNull": bson.A{"$" + fieldPath, int64(0)}}, -delta}},
-		}},
-		"totalReactions": bson.M{"$max": bson.A{
-			int64(0),
-			bson.M{"$add": bson.A{bson.M{"$ifNull": bson.A{"$totalReactions", int64(0)}}, -delta}},
-		}},
-		"updatedAt": now,
+	var doc reactionCountDoc
+	err := countsCol.FindOne(ctx, datastore.Eq("_id", countDocID(targetType, targetID)), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
+		return nil
 	}
+	if err != nil {
+		return err
+	}
+	var curKey int64
+	if doc.Counts != nil {
+		curKey = doc.Counts[reactionKey]
+	}
+	mut := datastore.NewMutation().
+		Set("counts."+reactionKey, max(int64(0), curKey-delta)).
+		Set("totalReactions", max(int64(0), doc.TotalReactions-delta)).
+		Set("updatedAt", now)
 	if reactionKey == api.ReactionLike {
-		setDoc["likeCount"] = bson.M{"$max": bson.A{
-			int64(0),
-			bson.M{"$add": bson.A{bson.M{"$ifNull": bson.A{"$likeCount", int64(0)}}, -delta}},
-		}}
+		mut = mut.Set("likeCount", max(int64(0), doc.LikeCount-delta))
 	}
-	_, err := countsCol.UpdateOne(
-		ctx,
-		bson.M{"_id": countDocID(targetType, targetID)},
-		bson.A{bson.M{"$set": setDoc}},
-	)
+	_, err = countsCol.UpdateOne(ctx, datastore.Eq("_id", countDocID(targetType, targetID)), mut, false)
 	return err
 }
 
@@ -250,38 +219,31 @@ func (s *ReactionStore) AddReaction(ctx context.Context, in api.ReactionMutation
 	var changed bool
 	err = s.withTxRetry(ctx, func(txCtx context.Context) error {
 		changed = false
-		reactionsCol, colErr := s.colPrimary(colReactions)
+		reactionsCol, colErr := s.col(colReactions)
 		if colErr != nil {
 			return colErr
 		}
-		countsCol, colErr := s.colPrimary(colReactionCounts)
+		countsCol, colErr := s.col(colReactionCounts)
 		if colErr != nil {
 			return colErr
 		}
 		res, upErr := reactionsCol.UpdateOne(
 			txCtx,
-			bson.M{
-				"targetType":  target.Type,
-				"targetId":    target.ID,
-				"accountId":   in.ActorAccountID,
-				"reactionKey": key,
-			},
-			bson.M{
-				"$setOnInsert": reactionDoc{
-					TargetType:  target.Type,
-					TargetID:    target.ID,
-					AccountID:   in.ActorAccountID,
-					UID:         in.ActorUID,
-					ReactionKey: key,
-					CreatedAt:   now,
-				},
-			},
-			options.UpdateOne().SetUpsert(true),
+			datastore.And(
+				datastore.Eq("targetType", target.Type),
+				datastore.Eq("targetId", target.ID),
+				datastore.Eq("accountId", in.ActorAccountID),
+				datastore.Eq("reactionKey", key),
+			),
+			datastore.NewMutation().
+				SetOnInsert("uid", in.ActorUID).
+				SetOnInsert("createdAt", now),
+			true,
 		)
 		if upErr != nil {
 			return upErr
 		}
-		if res.UpsertedCount > 0 {
+		if res.Upserted > 0 {
 			changed = true
 			if incErr := s.incrementReactionCounter(txCtx, countsCol, target.Type, target.ID, key, now); incErr != nil {
 				return incErr
@@ -317,26 +279,26 @@ func (s *ReactionStore) RemoveReaction(ctx context.Context, in api.ReactionMutat
 	var changed bool
 	err = s.withTx(ctx, func(txCtx context.Context) error {
 		changed = false
-		reactionsCol, colErr := s.colPrimary(colReactions)
+		reactionsCol, colErr := s.col(colReactions)
 		if colErr != nil {
 			return colErr
 		}
-		countsCol, colErr := s.colPrimary(colReactionCounts)
+		countsCol, colErr := s.col(colReactionCounts)
 		if colErr != nil {
 			return colErr
 		}
-		res, delErr := reactionsCol.DeleteOne(txCtx, bson.M{
-			"targetType":  target.Type,
-			"targetId":    target.ID,
-			"accountId":   in.ActorAccountID,
-			"reactionKey": key,
-		})
+		deleted, delErr := reactionsCol.DeleteOne(txCtx, datastore.And(
+			datastore.Eq("targetType", target.Type),
+			datastore.Eq("targetId", target.ID),
+			datastore.Eq("accountId", in.ActorAccountID),
+			datastore.Eq("reactionKey", key),
+		))
 		if delErr != nil {
 			return delErr
 		}
-		if res.DeletedCount > 0 {
+		if deleted > 0 {
 			changed = true
-			if decErr := s.decrementReactionCounter(txCtx, countsCol, target.Type, target.ID, key, res.DeletedCount, now); decErr != nil {
+			if decErr := s.decrementReactionCounter(txCtx, countsCol, target.Type, target.ID, key, deleted, now); decErr != nil {
 				return decErr
 			}
 		}

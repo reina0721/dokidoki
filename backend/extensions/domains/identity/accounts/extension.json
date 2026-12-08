@@ -23,9 +23,9 @@
       ],
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Connection"
+          "to": "in.Store"
         }
       ]
     },
@@ -63,8 +63,8 @@
       "register": "RegisterSetups",
       "contributes": [
         {
-          "to": "in.Setups",
-          "slot": "docstore.setup",
+          "to": "in.Schemas",
+          "slot": "datastore.schemas",
           "major": 1,
           "ids": [
             "accounts"
@@ -77,13 +77,8 @@
       "register": "BindStore",
       "requires": [
         {
-          "to": "in.Database",
-          "name": "docstore.connection",
-          "range": "1.0"
-        },
-        {
-          "to": "in.Transactions",
-          "name": "docstore.transactions",
+          "to": "in.Store",
+          "name": "datastore.store",
           "range": "1.0"
         },
         {
@@ -163,11 +158,6 @@
         {
           "to": "in.Credentials",
           "name": "accounts.credentials",
-          "range": "1.0"
-        },
-        {
-          "to": "in.Transactions",
-          "name": "docstore.transactions",
           "range": "1.0"
         },
         {
@@ -592,9 +582,9 @@
       ],
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Connection"
+          "to": "in.Store"
         }
       ]
     },
@@ -603,9 +593,9 @@
       "register": "RegisterRepair",
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Connection"
+          "to": "in.Store"
         }
       ],
       "contributes": [
@@ -645,6 +635,73 @@
             "direct-session-resolver"
           ],
           "to": "in.DirectResolvers"
+        }
+      ]
+    },
+    {
+      "id": "domains.accounts.session-issuer",
+      "register": "BindSessionIssuer",
+      "requires": [
+        {
+          "to": "in.Credentials",
+          "name": "accounts.credentials",
+          "range": "1.0"
+        },
+        {
+          "to": "in.SecurityAlert",
+          "name": "verification.security-alert",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.UsernameLookup",
+          "name": "profiles.username-lookup",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.ActiveRegion",
+          "name": "profiles.ip-region",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Enqueuer",
+          "name": "jobs.enqueuer",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Audit",
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Clock",
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local"
+        },
+        {
+          "to": "in.Random",
+          "name": "random.strings",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local"
+        }
+      ],
+      "provides": [
+        {
+          "from": "result",
+          "name": "accounts.session-issuer",
+          "version": "1.0.0"
         }
       ]
     }

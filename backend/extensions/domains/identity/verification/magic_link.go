@@ -8,6 +8,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
 	factorhttp "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/internal/http"
@@ -16,14 +17,14 @@ import (
 )
 
 type MagicLinkStorageInputs struct {
-	Database Connection
+	Store datastore.Store
 }
 
 func BindMagicLinkStorage(in MagicLinkStorageInputs) (storage api.MagicLinkStorage, err error) {
-	if in.Database == nil {
-		return nil, errors.New("domains.verification.magic-link-storage requires database connection")
+	if in.Store == nil {
+		return nil, errors.New("domains.verification.magic-link-storage requires datastore")
 	}
-	return store.NewMagicLinkStore(in.Database), nil
+	return store.NewMagicLinkStore(in.Store), nil
 }
 
 type MagicLinkSettings = magiclink.Settings

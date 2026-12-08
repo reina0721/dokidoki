@@ -1,16 +1,14 @@
 package comments
 
 import (
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/comments/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type StoreInputs struct {
-	Connection         docconn.Connection
-	Transactions       transaction.Transactor
+	Store              datastore.Store
 	Targets            api.TargetRegistry
 	Resolver           store.VideoResolver
 	Profiles           store.ProfileCards
@@ -29,8 +27,7 @@ type StoreInputs struct {
 
 func BindStore(in StoreInputs) (result api.Store, err error) {
 	return &store.CommentStore{
-		DB:                 in.Connection,
-		Tx:                 in.Transactions,
+		Store:              in.Store,
 		Targets:            in.Targets,
 		Resolver:           in.Resolver,
 		Profiles:           in.Profiles,

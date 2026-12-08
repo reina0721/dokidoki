@@ -10,14 +10,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/badges/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 const (
@@ -29,30 +25,30 @@ const (
 var errDatabaseUnavailable = errors.New("badges database unavailable")
 
 type verificationDoc struct {
-	AccountID string `bson:"accountId"`
-	UID       int64  `bson:"uid"`
-	Tier      string `bson:"tier"`
-	Title     string `bson:"title"`
-	Category  string `bson:"category"`
-	GrantedBy string `bson:"grantedBy"`
-	GrantedAt int64  `bson:"grantedAt"`
-	ExpiresAt int64  `bson:"expiresAt,omitempty"`
+	AccountID string `store:"accountId"`
+	UID       int64  `store:"uid"`
+	Tier      string `store:"tier"`
+	Title     string `store:"title"`
+	Category  string `store:"category"`
+	GrantedBy string `store:"grantedBy"`
+	GrantedAt int64  `store:"grantedAt"`
+	ExpiresAt int64  `store:"expiresAt,omitempty"`
 }
 
 type applicationDoc struct {
-	ApplicationID     string   `bson:"applicationId"`
-	AccountID         string   `bson:"accountId"`
-	UID               int64    `bson:"uid"`
-	Tier              string   `bson:"tier"`
-	Title             string   `bson:"title"`
-	Category          string   `bson:"category"`
-	EvidenceNote      string   `bson:"evidenceNote"`
-	EvidenceAssetKeys []string `bson:"evidenceAssetKeys"`
-	Status            string   `bson:"status"`
-	ReviewNote        string   `bson:"reviewNote,omitempty"`
-	ReviewerAccountID string   `bson:"reviewerAccountId,omitempty"`
-	CreatedAt         int64    `bson:"createdAt"`
-	ReviewedAt        int64    `bson:"reviewedAt,omitempty"`
+	ApplicationID     string   `store:"applicationId"`
+	AccountID         string   `store:"accountId"`
+	UID               int64    `store:"uid"`
+	Tier              string   `store:"tier"`
+	Title             string   `store:"title"`
+	Category          string   `store:"category"`
+	EvidenceNote      string   `store:"evidenceNote"`
+	EvidenceAssetKeys []string `store:"evidenceAssetKeys"`
+	Status            string   `store:"status"`
+	ReviewNote        string   `store:"reviewNote,omitempty"`
+	ReviewerAccountID string   `store:"reviewerAccountId,omitempty"`
+	CreatedAt         int64    `store:"createdAt"`
+	ReviewedAt        int64    `store:"reviewedAt,omitempty"`
 }
 
 type cachedBadge struct {
@@ -63,17 +59,15 @@ type cachedBadge struct {
 
 // Store implements api.Store and api.BadgeReader with optional L1 caching.
 type Store struct {
-	db    docconn.Connection
-	tx    transaction.Transactor
+	ds    datastore.Store
 	cache hotcache.Namespace
 	clock clock.Source
 }
 
-// New builds a badges store backed by MongoDB and an optional hotcache namespace.
-func New(db docconn.Connection, tx transaction.Transactor, cache hotcache.Factory, clk clock.Source) (*Store, error) {
+// New builds a badges store backed by datastore.Store and an optional hotcache namespace.
+func New(ds datastore.Store, cache hotcache.Factory, clk clock.Source) (*Store, error) {
 	s := &Store{
-		db:    db,
-		tx:    tx,
+		ds:    ds,
 		clock: clk,
 	}
 	if cache != nil {
@@ -94,12 +88,11 @@ func (s *Store) now() time.Time {
 	return clock.Now(s.clock)
 }
 
-func (s *Store) database() (*mongo.Database, error) {
-	db := docconn.Database(s.db)
-	if db == nil {
+func (s *Store) store() (datastore.Store, error) {
+	if s == nil || s.ds == nil {
 		return nil, errDatabaseUnavailable
 	}
-	return db, nil
+	return s.ds, nil
 }
 
 func (s *Store) invalidate(accountID string) {
@@ -110,8 +103,8 @@ func (s *Store) invalidate(accountID string) {
 }
 
 func (s *Store) withinTx(ctx context.Context, fn func(context.Context) error) error {
-	if s.tx != nil {
-		return s.tx.Within(ctx, fn)
+	if s.ds != nil {
+		return s.ds.WithinTx(ctx, fn)
 	}
 	return fn(ctx)
 }
@@ -210,16 +203,12 @@ func (s *Store) BatchByAccountIDs(ctx context.Context, accountIDs []string) (map
 	if len(misses) == 0 {
 		return out, nil
 	}
-	db, err := s.database()
-	if err != nil {
-		return nil, err
-	}
-	cur, err := db.Collection("official-verifications").Find(ctx, bson.M{"accountId": bson.M{"$in": misses}})
+	ds, err := s.store()
 	if err != nil {
 		return nil, err
 	}
 	var docs []verificationDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := ds.Collection("official-verifications").Find(ctx, datastore.In("accountId", misses), datastore.FindOptions{}, &docs); err != nil {
 		return nil, err
 	}
 
@@ -275,23 +264,22 @@ func (s *Store) SubmitApplication(ctx context.Context, in api.SubmitApplicationI
 		return api.Application{}, api.ErrInvalidInput
 	}
 
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Application{}, err
 	}
-	col := db.Collection("official-verification-applications")
+	col := ds.Collection("official-verification-applications")
 
-	// Pre-check pending ticket in addition to the partial unique index so tests without
-	// index preparation still enforce the single-pending-application invariant.
 	existingErr := col.FindOne(
 		ctx,
-		bson.M{"accountId": in.AccountID, "status": api.StatusPending},
-		options.FindOne().SetProjection(bson.M{"_id": 1}),
-	).Err()
+		datastore.And(datastore.Eq("accountId", in.AccountID), datastore.Eq("status", api.StatusPending)),
+		datastore.FindOneOptions{Projection: []string{"_id"}},
+		nil,
+	)
 	if existingErr == nil {
 		return api.Application{}, api.ErrPendingApplicationExists
 	}
-	if !errors.Is(existingErr, mongo.ErrNoDocuments) {
+	if !errors.Is(existingErr, datastore.ErrNotFound) {
 		return api.Application{}, existingErr
 	}
 
@@ -319,8 +307,8 @@ func (s *Store) SubmitApplication(ctx context.Context, in api.SubmitApplicationI
 		Status:            api.StatusPending,
 		CreatedAt:         now.UnixMilli(),
 	}
-	if _, err := col.InsertOne(ctx, doc); err != nil {
-		if mongo.IsDuplicateKeyError(err) {
+	if err := col.InsertOne(ctx, doc); err != nil {
+		if errors.Is(err, datastore.ErrDuplicateKey) {
 			return api.Application{}, api.ErrPendingApplicationExists
 		}
 		return api.Application{}, err
@@ -330,7 +318,7 @@ func (s *Store) SubmitApplication(ctx context.Context, in api.SubmitApplicationI
 
 // GetMe loads the caller's active (unexpired) official verification badge and application history.
 func (s *Store) GetMe(ctx context.Context, accountID string) (*api.Verification, []api.Application, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -338,8 +326,8 @@ func (s *Store) GetMe(ctx context.Context, accountID string) (*api.Verification,
 
 	var active *api.Verification
 	var vdoc verificationDoc
-	err = db.Collection("official-verifications").FindOne(ctx, bson.M{"accountId": accountID}).Decode(&vdoc)
-	if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection("official-verifications").FindOne(ctx, datastore.Eq("accountId", accountID), datastore.FindOneOptions{}, &vdoc)
+	if err != nil && !errors.Is(err, datastore.ErrNotFound) {
 		return nil, nil, err
 	}
 	if err == nil && !isExpired(vdoc.ExpiresAt, nowMillis) {
@@ -347,16 +335,13 @@ func (s *Store) GetMe(ctx context.Context, accountID string) (*api.Verification,
 		active = &v
 	}
 
-	cur, err := db.Collection("official-verification-applications").Find(
-		ctx,
-		bson.M{"accountId": accountID},
-		options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}),
-	)
-	if err != nil {
-		return nil, nil, err
-	}
 	var docs []applicationDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := ds.Collection("official-verification-applications").Find(
+		ctx,
+		datastore.Eq("accountId", accountID),
+		datastore.FindOptions{Sort: []datastore.SortField{datastore.Desc("createdAt")}},
+		&docs,
+	); err != nil {
 		return nil, nil, err
 	}
 	apps := make([]api.Application, 0, len(docs))
@@ -368,16 +353,16 @@ func (s *Store) GetMe(ctx context.Context, accountID string) (*api.Verification,
 
 // ListApplications paginates verification applications for admin moderation.
 func (s *Store) ListApplications(ctx context.Context, q api.ListApplicationsQuery) ([]api.Application, int64, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, 0, err
 	}
-	filter := bson.M{}
+	filter := datastore.All()
 	if q.Status != "" {
-		filter["status"] = q.Status
+		filter = datastore.Eq("status", q.Status)
 	}
-	col := db.Collection("official-verification-applications")
-	total, err := col.CountDocuments(ctx, filter)
+	col := ds.Collection("official-verification-applications")
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -390,19 +375,17 @@ func (s *Store) ListApplications(ctx context.Context, q api.ListApplicationsQuer
 		pageSize = 20
 	}
 	skip := int64(page-1) * int64(pageSize)
-	cur, err := col.Find(
+	var docs []applicationDoc
+	if err := col.Find(
 		ctx,
 		filter,
-		options.Find().
-			SetSort(bson.D{{Key: "createdAt", Value: 1}, {Key: "applicationId", Value: 1}}).
-			SetSkip(skip).
-			SetLimit(int64(pageSize)),
-	)
-	if err != nil {
-		return nil, 0, err
-	}
-	var docs []applicationDoc
-	if err := cur.All(ctx, &docs); err != nil {
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Asc("createdAt"), datastore.Asc("applicationId")},
+			Skip:  skip,
+			Limit: int64(pageSize),
+		},
+		&docs,
+	); err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.Application, 0, len(docs))
@@ -415,7 +398,7 @@ func (s *Store) ListApplications(ctx context.Context, q api.ListApplicationsQuer
 // ApproveApplication atomically marks a pending application approved, grants/updates
 // the user's official verification badge inside a transaction, and invalidates L1 cache.
 func (s *Store) ApproveApplication(ctx context.Context, applicationID string, in api.ReviewDecisionInput) (api.Application, api.Verification, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Application{}, api.Verification{}, err
 	}
@@ -426,25 +409,26 @@ func (s *Store) ApproveApplication(ctx context.Context, applicationID string, in
 	)
 
 	err = s.withinTx(ctx, func(txCtx context.Context) error {
-		appCol := db.Collection("official-verification-applications")
+		appCol := ds.Collection("official-verification-applications")
 		updateErr := appCol.FindOneAndUpdate(
 			txCtx,
-			bson.M{"applicationId": applicationID, "status": api.StatusPending},
-			bson.M{"$set": bson.M{
-				"status":            api.StatusApproved,
-				"reviewNote":        strings.TrimSpace(in.ReviewNote),
-				"reviewerAccountId": in.ReviewerAccountID,
-				"reviewedAt":        nowMillis,
-			}},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&savedApp)
-		if errors.Is(updateErr, mongo.ErrNoDocuments) {
+			datastore.And(datastore.Eq("applicationId", applicationID), datastore.Eq("status", api.StatusPending)),
+			datastore.NewMutation().
+				Set("status", api.StatusApproved).
+				Set("reviewNote", strings.TrimSpace(in.ReviewNote)).
+				Set("reviewerAccountId", in.ReviewerAccountID).
+				Set("reviewedAt", nowMillis),
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&savedApp,
+		)
+		if errors.Is(updateErr, datastore.ErrNotFound) {
 			existsErr := appCol.FindOne(
 				txCtx,
-				bson.M{"applicationId": applicationID},
-				options.FindOne().SetProjection(bson.M{"_id": 1}),
-			).Err()
-			if errors.Is(existsErr, mongo.ErrNoDocuments) {
+				datastore.Eq("applicationId", applicationID),
+				datastore.FindOneOptions{Projection: []string{"_id"}},
+				nil,
+			)
+			if errors.Is(existsErr, datastore.ErrNotFound) {
 				return api.ErrNotFound
 			}
 			if existsErr != nil {
@@ -456,27 +440,26 @@ func (s *Store) ApproveApplication(ctx context.Context, applicationID string, in
 			return updateErr
 		}
 
-		setDoc := bson.M{
-			"accountId": savedApp.AccountID,
-			"uid":       savedApp.UID,
-			"tier":      savedApp.Tier,
-			"title":     savedApp.Title,
-			"category":  savedApp.Category,
-			"grantedBy": in.ReviewerAccountID,
-			"grantedAt": nowMillis,
-		}
-		update := bson.M{"$set": setDoc}
+		mut := datastore.NewMutation().
+			Set("accountId", savedApp.AccountID).
+			Set("uid", savedApp.UID).
+			Set("tier", savedApp.Tier).
+			Set("title", savedApp.Title).
+			Set("category", savedApp.Category).
+			Set("grantedBy", in.ReviewerAccountID).
+			Set("grantedAt", nowMillis)
 		if in.ExpiresAt > 0 {
-			setDoc["expiresAt"] = in.ExpiresAt
+			mut = mut.Set("expiresAt", in.ExpiresAt)
 		} else {
-			update["$unset"] = bson.M{"expiresAt": ""}
+			mut = mut.Unset("expiresAt")
 		}
-		return db.Collection("official-verifications").FindOneAndUpdate(
+		return ds.Collection("official-verifications").FindOneAndUpdate(
 			txCtx,
-			bson.M{"accountId": savedApp.AccountID},
-			update,
-			options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After),
-		).Decode(&savedVerif)
+			datastore.Eq("accountId", savedApp.AccountID),
+			mut,
+			datastore.FindOneAndUpdateOptions{Upsert: true, ReturnAfter: true},
+			&savedVerif,
+		)
 	})
 	if err != nil {
 		return api.Application{}, api.Verification{}, err
@@ -487,31 +470,32 @@ func (s *Store) ApproveApplication(ctx context.Context, applicationID string, in
 
 // RejectApplication atomically marks a pending verification application as rejected.
 func (s *Store) RejectApplication(ctx context.Context, applicationID string, in api.ReviewDecisionInput) (api.Application, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Application{}, err
 	}
 	nowMillis := s.now().UnixMilli()
-	appCol := db.Collection("official-verification-applications")
+	appCol := ds.Collection("official-verification-applications")
 	var savedApp applicationDoc
 	err = appCol.FindOneAndUpdate(
 		ctx,
-		bson.M{"applicationId": applicationID, "status": api.StatusPending},
-		bson.M{"$set": bson.M{
-			"status":            api.StatusRejected,
-			"reviewNote":        strings.TrimSpace(in.ReviewNote),
-			"reviewerAccountId": in.ReviewerAccountID,
-			"reviewedAt":        nowMillis,
-		}},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&savedApp)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.And(datastore.Eq("applicationId", applicationID), datastore.Eq("status", api.StatusPending)),
+		datastore.NewMutation().
+			Set("status", api.StatusRejected).
+			Set("reviewNote", strings.TrimSpace(in.ReviewNote)).
+			Set("reviewerAccountId", in.ReviewerAccountID).
+			Set("reviewedAt", nowMillis),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&savedApp,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		existsErr := appCol.FindOne(
 			ctx,
-			bson.M{"applicationId": applicationID},
-			options.FindOne().SetProjection(bson.M{"_id": 1}),
-		).Err()
-		if errors.Is(existsErr, mongo.ErrNoDocuments) {
+			datastore.Eq("applicationId", applicationID),
+			datastore.FindOneOptions{Projection: []string{"_id"}},
+			nil,
+		)
+		if errors.Is(existsErr, datastore.ErrNotFound) {
 			return api.Application{}, api.ErrNotFound
 		}
 		if existsErr != nil {
@@ -535,33 +519,32 @@ func (s *Store) Grant(ctx context.Context, in api.GrantInput) (api.Verification,
 	if title == "" || utf8.RuneCountInString(title) > 100 || utf8.RuneCountInString(category) > 64 {
 		return api.Verification{}, api.ErrInvalidInput
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Verification{}, err
 	}
 	nowMillis := s.now().UnixMilli()
-	setDoc := bson.M{
-		"accountId": in.AccountID,
-		"uid":       in.UID,
-		"tier":      in.Tier,
-		"title":     title,
-		"category":  category,
-		"grantedBy": in.GrantedBy,
-		"grantedAt": nowMillis,
-	}
-	update := bson.M{"$set": setDoc}
+	mut := datastore.NewMutation().
+		Set("accountId", in.AccountID).
+		Set("uid", in.UID).
+		Set("tier", in.Tier).
+		Set("title", title).
+		Set("category", category).
+		Set("grantedBy", in.GrantedBy).
+		Set("grantedAt", nowMillis)
 	if in.ExpiresAt > 0 {
-		setDoc["expiresAt"] = in.ExpiresAt
+		mut = mut.Set("expiresAt", in.ExpiresAt)
 	} else {
-		update["$unset"] = bson.M{"expiresAt": ""}
+		mut = mut.Unset("expiresAt")
 	}
 	var saved verificationDoc
-	err = db.Collection("official-verifications").FindOneAndUpdate(
+	err = ds.Collection("official-verifications").FindOneAndUpdate(
 		ctx,
-		bson.M{"accountId": in.AccountID},
-		update,
-		options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After),
-	).Decode(&saved)
+		datastore.Eq("accountId", in.AccountID),
+		mut,
+		datastore.FindOneAndUpdateOptions{Upsert: true, ReturnAfter: true},
+		&saved,
+	)
 	if err != nil {
 		return api.Verification{}, err
 	}
@@ -571,16 +554,16 @@ func (s *Store) Grant(ctx context.Context, in api.GrantInput) (api.Verification,
 
 // Revoke removes a user's active official verification badge and invalidates L1 cache.
 func (s *Store) Revoke(ctx context.Context, accountID string) (bool, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return false, err
 	}
-	res, err := db.Collection("official-verifications").DeleteOne(ctx, bson.M{"accountId": accountID})
+	deleted, err := ds.Collection("official-verifications").DeleteOne(ctx, datastore.Eq("accountId", accountID))
 	if err != nil {
 		return false, err
 	}
 	s.invalidate(accountID)
-	return res.DeletedCount > 0, nil
+	return deleted > 0, nil
 }
 
 // AnonymizeAccount removes any active badge, cancels pending applications,
@@ -589,25 +572,25 @@ func (s *Store) AnonymizeAccount(ctx context.Context, accountID string) error {
 	if accountID == "" {
 		return nil
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return err
 	}
-	if _, err := db.Collection("official-verifications").DeleteOne(ctx, bson.M{"accountId": accountID}); err != nil {
+	if _, err := ds.Collection("official-verifications").DeleteOne(ctx, datastore.Eq("accountId", accountID)); err != nil {
 		return err
 	}
 	nowMillis := s.now().UnixMilli()
-	if _, err := db.Collection("official-verification-applications").UpdateMany(
+	if _, err := ds.Collection("official-verification-applications").UpdateMany(
 		ctx,
-		bson.M{"accountId": accountID, "status": api.StatusPending},
-		bson.M{"$set": bson.M{"status": api.StatusRejected, "reviewedAt": nowMillis}},
+		datastore.And(datastore.Eq("accountId", accountID), datastore.Eq("status", api.StatusPending)),
+		datastore.NewMutation().Set("status", api.StatusRejected).Set("reviewedAt", nowMillis),
 	); err != nil {
 		return err
 	}
-	if _, err := db.Collection("official-verification-applications").UpdateMany(
+	if _, err := ds.Collection("official-verification-applications").UpdateMany(
 		ctx,
-		bson.M{"accountId": accountID},
-		bson.M{"$set": bson.M{"evidenceNote": "", "evidenceAssetKeys": []string{}}},
+		datastore.Eq("accountId", accountID),
+		datastore.NewMutation().Set("evidenceNote", "").Set("evidenceAssetKeys", []string{}),
 	); err != nil {
 		return err
 	}

@@ -4,8 +4,10 @@ package httpapi
 import (
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/discovery/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/discovery/internal/ranking"
 )
@@ -81,11 +83,22 @@ type DiscoveryItemDTO struct {
 	PublishedAt     string         `json:"publishedAt"`
 }
 
+type SponsoredInfoDTO struct {
+	IsSponsored     bool   `json:"isSponsored"`
+	Badge           string `json:"badge"`
+	DisclosureText  string `json:"disclosureText"`
+	CampaignID      string `json:"campaignId"`
+	CreativeID      string `json:"creativeId"`
+	ImpressionToken string `json:"impressionToken"`
+	LandingURL      string `json:"landingUrl,omitempty"`
+}
+
 type ForYouEntryDTO struct {
 	DiscoveryItemDTO
-	Score         float64  `json:"score"`
-	RecallSources []string `json:"recallSources"`
-	ColdStart     bool     `json:"coldStart"`
+	Score         float64           `json:"score"`
+	RecallSources []string          `json:"recallSources"`
+	ColdStart     bool              `json:"coldStart"`
+	Sponsored     *SponsoredInfoDTO `json:"sponsored,omitempty"`
 }
 
 type RelatedEntryDTO struct {
@@ -451,4 +464,101 @@ func toGeoItemDTO(g api.GeoItem, distKM *float64, author *AuthorCardDTO) GeoItem
 		Topics:     topics,
 		CreatedAt:  formatTime(g.CreatedAt),
 	}
+}
+
+func promotedSlotToForYouDTO(slot PromotedSlot) ForYouEntryDTO {
+	kind := strings.ToLower(strings.TrimSpace(slot.TargetKind))
+	if kind == "" {
+		kind = "promoted"
+	}
+	targetID := strings.TrimSpace(slot.TargetID)
+	if targetID == "" {
+		targetID = strings.TrimSpace(slot.CreativeID)
+	}
+	if targetID == "" {
+		targetID = strings.TrimSpace(slot.CampaignID)
+	}
+	badge := strings.TrimSpace(slot.Badge)
+	if badge == "" {
+		badge = "sponsored"
+	}
+	itemKey := "promo:" + strings.TrimSpace(slot.CampaignID) + ":" + strings.TrimSpace(slot.CreativeID)
+	if strings.TrimSpace(slot.TargetKind) != "" && strings.TrimSpace(slot.TargetID) != "" {
+		itemKey = api.MakeItemKey(kind, targetID)
+	}
+	return ForYouEntryDTO{
+		DiscoveryItemDTO: DiscoveryItemDTO{
+			ItemKey:       itemKey,
+			Kind:          kind,
+			TargetID:      targetID,
+			Title:         slot.Title,
+			Summary:       slot.Summary,
+			CoverURL:      slot.CoverURL,
+			AuthorUID:     slot.AdvertiserUID,
+			Tags:          []string{},
+			Topics:        []string{},
+			AgeRating:     access.RatingAll,
+			YouthApproved: false,
+		},
+		Score:         0,
+		RecallSources: []string{"promoted"},
+		ColdStart:     false,
+		Sponsored: &SponsoredInfoDTO{
+			IsSponsored:     true,
+			Badge:           badge,
+			DisclosureText:  slot.DisclosureText,
+			CampaignID:      slot.CampaignID,
+			CreativeID:      slot.CreativeID,
+			ImpressionToken: slot.ImpressionToken,
+			LandingURL:      slot.LandingURL,
+		},
+	}
+}
+
+func splicePromotedForYou(organic []ForYouEntryDTO, slots []PromotedSlot) []ForYouEntryDTO {
+	if len(slots) == 0 {
+		return organic
+	}
+	type indexedSlot struct {
+		pos  int
+		ord  int
+		slot PromotedSlot
+	}
+	ordered := make([]indexedSlot, 0, len(slots))
+	for i, s := range slots {
+		pos := s.InsertIndex
+		if pos < 0 {
+			pos = 0
+		} else if pos > len(organic) {
+			pos = len(organic)
+		}
+		ordered = append(ordered, indexedSlot{pos: pos, ord: i, slot: s})
+	}
+	slices.SortStableFunc(ordered, func(a, b indexedSlot) int {
+		if a.pos != b.pos {
+			if a.pos < b.pos {
+				return -1
+			}
+			return 1
+		}
+		if a.ord < b.ord {
+			return -1
+		}
+		if a.ord > b.ord {
+			return 1
+		}
+		return 0
+	})
+	out := make([]ForYouEntryDTO, 0, len(organic)+len(ordered))
+	si := 0
+	for i := 0; i <= len(organic); i++ {
+		for si < len(ordered) && ordered[si].pos == i {
+			out = append(out, promotedSlotToForYouDTO(ordered[si].slot))
+			si++
+		}
+		if i < len(organic) {
+			out = append(out, organic[i])
+		}
+	}
+	return out
 }

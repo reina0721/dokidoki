@@ -1,0 +1,48 @@
+{
+  "format": 2,
+  "id": "integrations.datastore-mongo",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "integrations.datastore-mongo.driver",
+      "register": "Register",
+      "contributes": [
+        {
+          "slot": "datastore.drivers",
+          "major": 1,
+          "ids": [
+            "mongodb"
+          ],
+          "to": "in.Drivers"
+        },
+        {
+          "slot": "storage.probers",
+          "major": 1,
+          "ids": [
+            "mongodb"
+          ],
+          "to": "in.Probers"
+        }
+      ]
+    },
+    {
+      "id": "integrations.datastore-mongo.controlconfig-backend",
+      "register": "RegisterControlBackend",
+      "contributes": [
+        {
+          "slot": "controlconfig.backends",
+          "major": 1,
+          "ids": [
+            "mongodb"
+          ],
+          "to": "in.Backends"
+        }
+      ]
+    }
+  ]
+}

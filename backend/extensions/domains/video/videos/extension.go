@@ -4,6 +4,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/geoip"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
@@ -19,6 +20,9 @@ type RouteInputs struct {
 	Blocking      httpapi.ContentPolicy
 	Relations     httpapi.BlockRelations
 	Following     httpapi.Following
+	Entitlements  entitlement.Evaluator
+	Disclosures   httpapi.DisclosureReader
+	Tags          httpapi.TagResolver
 	History       httpapi.WatchRecorder
 	Views         httpapi.ViewCounter
 	Votes         httpapi.VoteSummary
@@ -43,6 +47,9 @@ func RegisterHTTP(in RouteInputs) error {
 		Blocking:      in.Blocking,
 		Relations:     in.Relations,
 		Following:     in.Following,
+		Entitlements:  in.Entitlements,
+		Disclosures:   in.Disclosures,
+		Tags:          in.Tags,
 		History:       in.History,
 		Views:         in.Views,
 		Votes:         in.Votes,
@@ -60,32 +67,36 @@ func RegisterHTTP(in RouteInputs) error {
 }
 
 type ExtendedRouteInputs struct {
-	Routes    transport.Routes
-	Store     api.Store
-	Profiles  httpapi.ProfileCards
-	Accounts  httpapi.AccountDirectory
-	Privacy   httpapi.InteractionPrivacyReader
-	Blocking  httpapi.ContentPolicy
-	Relations httpapi.BlockRelations
-	Following httpapi.Following
-	Guard     httpapi.Guard
-	Responder transport.Responder
-	Admission admission.Policy
-	Clock     clock.Source
+	Routes       transport.Routes
+	Store        api.Store
+	Profiles     httpapi.ProfileCards
+	Accounts     httpapi.AccountDirectory
+	Privacy      httpapi.InteractionPrivacyReader
+	Blocking     httpapi.ContentPolicy
+	Relations    httpapi.BlockRelations
+	Following    httpapi.Following
+	Entitlements entitlement.Evaluator
+	Disclosures  httpapi.DisclosureReader
+	Guard        httpapi.Guard
+	Responder    transport.Responder
+	Admission    admission.Policy
+	Clock        clock.Source
 }
 
 func RegisterExtendedHTTP(in ExtendedRouteInputs) error {
 	return httpapi.ExtendedHandlers{
-		Store:     in.Store,
-		Profiles:  in.Profiles,
-		Accounts:  in.Accounts,
-		Privacy:   in.Privacy,
-		Blocking:  in.Blocking,
-		Relations: in.Relations,
-		Following: in.Following,
-		Guard:     in.Guard,
-		Responder: in.Responder,
-		Admission: in.Admission,
-		Clock:     in.Clock,
+		Store:        in.Store,
+		Profiles:     in.Profiles,
+		Accounts:     in.Accounts,
+		Privacy:      in.Privacy,
+		Blocking:     in.Blocking,
+		Relations:    in.Relations,
+		Following:    in.Following,
+		Entitlements: in.Entitlements,
+		Disclosures:  in.Disclosures,
+		Guard:        in.Guard,
+		Responder:    in.Responder,
+		Admission:    in.Admission,
+		Clock:        in.Clock,
 	}.Register(in.Routes)
 }

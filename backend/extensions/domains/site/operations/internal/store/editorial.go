@@ -3,32 +3,29 @@ package store
 import (
 	"context"
 	"errors"
-	"regexp"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/operations/api"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 type editorialDocRecord struct {
-	ID           string `bson:"id"`
-	DocType      string `bson:"docType"`
-	Slug         string `bson:"slug"`
-	Category     string `bson:"category"`
-	VersionTag   string `bson:"versionTag"`
-	Title        string `bson:"title"`
-	Summary      string `bson:"summary"`
-	BodyMarkdown string `bson:"bodyMarkdown"`
-	Pinned       bool   `bson:"pinned"`
-	Published    bool   `bson:"published"`
-	PublishedAt  int64  `bson:"publishedAt"`
-	Locale       string `bson:"locale"`
-	CreatedAt    int64  `bson:"createdAt"`
-	UpdatedAt    int64  `bson:"updatedAt"`
-	UpdatedBy    string `bson:"updatedBy"`
+	ID           string `store:"id"`
+	DocType      string `store:"docType"`
+	Slug         string `store:"slug"`
+	Category     string `store:"category"`
+	VersionTag   string `store:"versionTag"`
+	Title        string `store:"title"`
+	Summary      string `store:"summary"`
+	BodyMarkdown string `store:"bodyMarkdown"`
+	Pinned       bool   `store:"pinned"`
+	Published    bool   `store:"published"`
+	PublishedAt  int64  `store:"publishedAt"`
+	Locale       string `store:"locale"`
+	CreatedAt    int64  `store:"createdAt"`
+	UpdatedAt    int64  `store:"updatedAt"`
+	UpdatedBy    string `store:"updatedBy"`
 }
 
 func toEditorialDocModel(d editorialDocRecord) api.EditorialDoc {
@@ -78,68 +75,56 @@ func validateEditorialDoc(d api.EditorialDoc) error {
 }
 
 func (s *OperationsStore) ListEditorialDocs(ctx context.Context, q api.ListEditorialDocsQuery) ([]api.EditorialDoc, int64, error) {
-	var col *mongo.Collection
-	var err error
-	if q.PublishedOnly {
-		col, err = s.colRead(colEditorialDocs)
-	} else {
-		col, err = s.colPrimary(colEditorialDocs)
-	}
+	col, err := s.col(colEditorialDocs)
 	if err != nil {
 		return nil, 0, err
 	}
 
-	filter := bson.M{}
+	var conds []datastore.Filter
 	if dt := strings.TrimSpace(q.DocType); dt != "" {
-		filter["docType"] = dt
+		conds = append(conds, datastore.Eq("docType", dt))
 	}
 	if cat := strings.TrimSpace(q.Category); cat != "" {
-		filter["category"] = cat
+		conds = append(conds, datastore.Eq("category", cat))
 	}
 	if q.PublishedOnly {
-		filter["published"] = true
+		conds = append(conds, datastore.Eq("published", true))
 	} else if q.Published != nil {
-		filter["published"] = *q.Published
+		conds = append(conds, datastore.Eq("published", *q.Published))
 	}
 	if loc := strings.TrimSpace(q.Locale); loc != "" {
 		if q.PublishedOnly {
-			filter["locale"] = bson.M{"$in": bson.A{loc, ""}}
+			conds = append(conds, datastore.In("locale", []string{loc, ""}))
 		} else {
-			filter["locale"] = loc
+			conds = append(conds, datastore.Eq("locale", loc))
 		}
 	}
 	if search := strings.TrimSpace(q.Query); search != "" {
-		pat := bson.Regex{Pattern: regexp.QuoteMeta(search), Options: "i"}
-		filter["$or"] = bson.A{
-			bson.M{"title": pat},
-			bson.M{"summary": pat},
-			bson.M{"bodyMarkdown": pat},
-		}
+		conds = append(conds, datastore.Or(
+			datastore.Contains("title", search, true),
+			datastore.Contains("summary", search, true),
+			datastore.Contains("bodyMarkdown", search, true),
+		))
 	}
+	filter := datastore.And(conds...)
 
-	total, err := col.CountDocuments(ctx, filter)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
 	page, pageSize := normalizePagination(q.Page, q.PageSize)
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(bson.D{
-			{Key: "pinned", Value: -1},
-			{Key: "publishedAt", Value: -1},
-			{Key: "updatedAt", Value: -1},
-			{Key: "id", Value: 1},
-		}).
-		SetSkip(int64((page-1)*pageSize)).
-		SetLimit(int64(pageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		_ = cur.Close(ctx) // Cursor decoding finished; releasing server cursor preserves editorial docs slice.
-	}()
-
 	var docs []editorialDocRecord
-	if err := cur.All(ctx, &docs); err != nil {
+	err = col.Find(ctx, filter, datastore.FindOptions{
+		Sort: []datastore.SortField{
+			datastore.Desc("pinned"),
+			datastore.Desc("publishedAt"),
+			datastore.Desc("updatedAt"),
+			datastore.Asc("id"),
+		},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &docs)
+	if err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.EditorialDoc, 0, len(docs))
@@ -154,20 +139,20 @@ func (s *OperationsStore) GetEditorialDocByID(ctx context.Context, docID string,
 	if docID == "" {
 		return api.EditorialDoc{}, api.ErrDocNotFound
 	}
-	col, err := s.colRead(colEditorialDocs)
+	col, err := s.col(colEditorialDocs)
 	if err != nil {
 		return api.EditorialDoc{}, err
 	}
-	filter := bson.M{"id": docID}
+	conds := []datastore.Filter{datastore.Eq("id", docID)}
 	if dt := strings.TrimSpace(docType); dt != "" {
-		filter["docType"] = dt
+		conds = append(conds, datastore.Eq("docType", dt))
 	}
 	if publishedOnly {
-		filter["published"] = true
+		conds = append(conds, datastore.Eq("published", true))
 	}
 	var doc editorialDocRecord
-	if err := col.FindOne(ctx, filter).Decode(&doc); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := col.FindOne(ctx, datastore.And(conds...), datastore.FindOneOptions{}, &doc); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.EditorialDoc{}, api.ErrDocNotFound
 		}
 		return api.EditorialDoc{}, err
@@ -180,24 +165,24 @@ func (s *OperationsStore) GetEditorialDocBySlug(ctx context.Context, docType, sl
 	if slug == "" {
 		return api.EditorialDoc{}, api.ErrDocNotFound
 	}
-	col, err := s.colRead(colEditorialDocs)
+	col, err := s.col(colEditorialDocs)
 	if err != nil {
 		return api.EditorialDoc{}, err
 	}
 	locale = strings.TrimSpace(locale)
 
 	lookup := func(loc string) (api.EditorialDoc, bool, error) {
-		filter := bson.M{
-			"docType": strings.TrimSpace(docType),
-			"slug":    slug,
-			"locale":  loc,
+		conds := []datastore.Filter{
+			datastore.Eq("docType", strings.TrimSpace(docType)),
+			datastore.Eq("slug", slug),
+			datastore.Eq("locale", loc),
 		}
 		if publishedOnly {
-			filter["published"] = true
+			conds = append(conds, datastore.Eq("published", true))
 		}
 		var doc editorialDocRecord
-		if err := col.FindOne(ctx, filter).Decode(&doc); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := col.FindOne(ctx, datastore.And(conds...), datastore.FindOneOptions{}, &doc); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.EditorialDoc{}, false, nil
 			}
 			return api.EditorialDoc{}, false, err
@@ -215,13 +200,16 @@ func (s *OperationsStore) GetEditorialDocBySlug(ctx context.Context, docType, sl
 	}
 	// If no locale was specified and none had empty locale, match any published doc with that slug.
 	if locale == "" {
-		filter := bson.M{"docType": strings.TrimSpace(docType), "slug": slug}
+		conds := []datastore.Filter{
+			datastore.Eq("docType", strings.TrimSpace(docType)),
+			datastore.Eq("slug", slug),
+		}
 		if publishedOnly {
-			filter["published"] = true
+			conds = append(conds, datastore.Eq("published", true))
 		}
 		var doc editorialDocRecord
-		if err := col.FindOne(ctx, filter).Decode(&doc); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := col.FindOne(ctx, datastore.And(conds...), datastore.FindOneOptions{}, &doc); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.EditorialDoc{}, api.ErrDocNotFound
 			}
 			return api.EditorialDoc{}, err
@@ -271,12 +259,12 @@ func (s *OperationsStore) CreateEditorialDoc(ctx context.Context, in api.Editori
 		UpdatedAt:    now,
 		UpdatedBy:    in.UpdatedBy,
 	}
-	col, err := s.colPrimary(colEditorialDocs)
+	col, err := s.col(colEditorialDocs)
 	if err != nil {
 		return api.EditorialDoc{}, err
 	}
-	if _, err := col.InsertOne(ctx, doc); err != nil {
-		if mongo.IsDuplicateKeyError(err) {
+	if err := col.InsertOne(ctx, doc); err != nil {
+		if errors.Is(err, datastore.ErrDuplicateKey) {
 			return api.EditorialDoc{}, api.ErrDocSlugTaken
 		}
 		return api.EditorialDoc{}, err
@@ -289,13 +277,13 @@ func (s *OperationsStore) UpdateEditorialDoc(ctx context.Context, docID string, 
 	if docID == "" {
 		return api.EditorialDoc{}, api.ErrDocNotFound
 	}
-	col, err := s.colPrimary(colEditorialDocs)
+	col, err := s.col(colEditorialDocs)
 	if err != nil {
 		return api.EditorialDoc{}, err
 	}
 	var existing editorialDocRecord
-	if err := col.FindOne(ctx, bson.M{"id": docID}).Decode(&existing); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := col.FindOne(ctx, datastore.Eq("id", docID), datastore.FindOneOptions{}, &existing); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.EditorialDoc{}, api.ErrDocNotFound
 		}
 		return api.EditorialDoc{}, err
@@ -345,25 +333,22 @@ func (s *OperationsStore) UpdateEditorialDoc(ctx context.Context, docID string, 
 		return api.EditorialDoc{}, err
 	}
 
-	_, err = col.UpdateOne(ctx, bson.M{"id": docID}, bson.M{
-		"$set": bson.M{
-			"docType":      merged.DocType,
-			"slug":         merged.Slug,
-			"category":     merged.Category,
-			"versionTag":   merged.VersionTag,
-			"title":        merged.Title,
-			"summary":      merged.Summary,
-			"bodyMarkdown": merged.BodyMarkdown,
-			"pinned":       merged.Pinned,
-			"published":    merged.Published,
-			"publishedAt":  merged.PublishedAt,
-			"locale":       merged.Locale,
-			"updatedAt":    merged.UpdatedAt,
-			"updatedBy":    merged.UpdatedBy,
-		},
-	})
-	if err != nil {
-		if mongo.IsDuplicateKeyError(err) {
+	mut := datastore.NewMutation().
+		Set("docType", merged.DocType).
+		Set("slug", merged.Slug).
+		Set("category", merged.Category).
+		Set("versionTag", merged.VersionTag).
+		Set("title", merged.Title).
+		Set("summary", merged.Summary).
+		Set("bodyMarkdown", merged.BodyMarkdown).
+		Set("pinned", merged.Pinned).
+		Set("published", merged.Published).
+		Set("publishedAt", merged.PublishedAt).
+		Set("locale", merged.Locale).
+		Set("updatedAt", merged.UpdatedAt).
+		Set("updatedBy", merged.UpdatedBy)
+	if _, err := col.UpdateOne(ctx, datastore.Eq("id", docID), mut, false); err != nil {
+		if errors.Is(err, datastore.ErrDuplicateKey) {
 			return api.EditorialDoc{}, api.ErrDocSlugTaken
 		}
 		return api.EditorialDoc{}, err
@@ -376,15 +361,15 @@ func (s *OperationsStore) DeleteEditorialDoc(ctx context.Context, docID string) 
 	if docID == "" {
 		return api.ErrDocNotFound
 	}
-	col, err := s.colPrimary(colEditorialDocs)
+	col, err := s.col(colEditorialDocs)
 	if err != nil {
 		return err
 	}
-	res, err := col.DeleteOne(ctx, bson.M{"id": docID})
+	deleted, err := col.DeleteOne(ctx, datastore.Eq("id", docID))
 	if err != nil {
 		return err
 	}
-	if res.DeletedCount == 0 {
+	if deleted == 0 {
 		return api.ErrDocNotFound
 	}
 	return nil

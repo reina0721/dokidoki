@@ -11,18 +11,25 @@ import (
 )
 
 const (
-	KindAll      = "all"
-	KindVideo    = "video"
-	KindMoment   = "moment"
-	KindArticle  = "article"
-	KindQA       = "qa"
-	KindPost     = "post"
-	KindUser     = "user"
-	KindFavorite = "favorite"
-	KindLive     = "live"
-	KindEntry    = "entry"
-	KindTopic    = "topic"
-	KindSubtitle = "subtitle"
+	KindAll          = "all"
+	KindVideo        = "video"
+	KindMoment       = "moment"
+	KindArticle      = "article"
+	KindQA           = "qa"
+	KindPost         = "post"
+	KindUser         = "user"
+	KindFavorite     = "favorite"
+	KindLive         = "live"
+	KindEntry        = "entry"
+	KindTopic        = "topic"
+	KindSubtitle     = "subtitle"
+	KindIllustration = "illustration"
+	KindManga        = "manga"
+	KindPhoto        = "photo"
+	KindPoll         = "poll"
+	KindDebate       = "debate"
+	KindForm         = "form"
+	KindTag          = "tag"
 
 	SortRelevance = "relevance"
 	SortViews     = "views"
@@ -51,7 +58,7 @@ var (
 	ErrInvalidImage        = errors.New("invalid or unsupported image payload")
 )
 
-// AllKinds returns all 11 supported cross-genre search kinds in canonical order.
+// AllKinds returns all 18 supported cross-genre search kinds in canonical order.
 func AllKinds() []string {
 	return []string{
 		KindVideo,
@@ -65,6 +72,13 @@ func AllKinds() []string {
 		KindEntry,
 		KindTopic,
 		KindSubtitle,
+		KindIllustration,
+		KindManga,
+		KindPhoto,
+		KindPoll,
+		KindDebate,
+		KindForm,
+		KindTag,
 	}
 }
 
@@ -95,6 +109,20 @@ func NormalizeKind(raw string) (string, bool) {
 		return KindTopic, true
 	case KindSubtitle, "subtitles":
 		return KindSubtitle, true
+	case KindIllustration, "illustrations":
+		return KindIllustration, true
+	case KindManga:
+		return KindManga, true
+	case KindPhoto, "photos":
+		return KindPhoto, true
+	case KindPoll, "polls":
+		return KindPoll, true
+	case KindDebate, "debates":
+		return KindDebate, true
+	case KindForm, "forms":
+		return KindForm, true
+	case KindTag, "tags":
+		return KindTag, true
 	default:
 		return "", false
 	}

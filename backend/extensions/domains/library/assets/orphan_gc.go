@@ -5,17 +5,17 @@ import (
 	"log/slog"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/internal/gc"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type OrphanGCInputs struct {
-	Database   docconn.Connection
+	Store      datastore.Store
 	Objects    objectstore.Store
 	RuntimeCfg runtimecfg.Reader
 	Clock      clock.Source
@@ -26,15 +26,15 @@ type OrphanGCInputs struct {
 }
 
 func RegisterOrphanGC(in OrphanGCInputs) error {
-	if in.Database == nil || in.Objects == nil || in.Handlers == nil || in.Schedules == nil {
-		return errors.New("domains.assets.orphan-gc requires database, objects, handlers, and schedules")
+	if in.Store == nil || in.Objects == nil || in.Handlers == nil || in.Schedules == nil {
+		return errors.New("domains.assets.orphan-gc requires datastore, objects, handlers, and schedules")
 	}
 	var sources []media.Source
 	if in.Sources != nil {
 		sources = in.Sources.sources
 	}
 	sweeper := gc.Sweeper{
-		Repo:       store.New(in.Database),
+		Repo:       store.New(in.Store),
 		Objects:    in.Objects,
 		Sources:    sources,
 		RuntimeCfg: in.RuntimeCfg,

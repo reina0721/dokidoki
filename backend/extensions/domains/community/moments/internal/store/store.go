@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -13,15 +13,10 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/moments/internal/visibility"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 // AssetReferences structurally matches assets.references@1.0.0.
@@ -59,10 +54,9 @@ type AssetMetadataReader interface {
 	BatchMetadata(ctx context.Context, assetKeys []string) (map[string]AssetMetadata, error)
 }
 
-// MomentStore owns MongoDB persistence for community-moments, removed-moments, and moment-votes.
+// MomentStore owns datastore persistence for community-moments, removed-moments, and moment-votes.
 type MomentStore struct {
-	DB         docconn.Connection
-	Tx         transaction.Transactor
+	Store      datastore.Store
 	Clock      clock.Source
 	Random     io.Reader
 	References AssetReferences
@@ -71,103 +65,100 @@ type MomentStore struct {
 }
 
 type mediaAnchorDoc struct {
-	AnchorID  string         `bson:"anchorId"`
-	X         float64        `bson:"x"`
-	Y         float64        `bson:"y"`
-	Kind      string         `bson:"kind"`
-	TargetUID int64          `bson:"targetUid,omitempty"`
-	Label     string         `bson:"label,omitempty"`
-	RefID     string         `bson:"refId,omitempty"`
-	Metadata  map[string]any `bson:"metadata,omitempty"`
+	AnchorID  string         `store:"anchorId"`
+	X         float64        `store:"x"`
+	Y         float64        `store:"y"`
+	Kind      string         `store:"kind"`
+	TargetUID int64          `store:"targetUid,omitempty"`
+	Label     string         `store:"label,omitempty"`
+	RefID     string         `store:"refId,omitempty"`
+	Metadata  map[string]any `store:"metadata,omitempty"`
 }
 
 type mediaItemDoc struct {
-	MediaID        string           `bson:"mediaId"`
-	Kind           string           `bson:"kind"`
-	ImageKey       string           `bson:"imageKey"`
-	MotionVideoKey string           `bson:"motionVideoKey,omitempty"`
-	Width          int              `bson:"width,omitempty"`
-	Height         int              `bson:"height,omitempty"`
-	AspectRatio    float64          `bson:"aspectRatio,omitempty"`
-	BlurHash       string           `bson:"blurhash,omitempty"`
-	Anchors        []mediaAnchorDoc `bson:"anchors,omitempty"`
+	MediaID        string           `store:"mediaId"`
+	Kind           string           `store:"kind"`
+	ImageKey       string           `store:"imageKey"`
+	MotionVideoKey string           `store:"motionVideoKey,omitempty"`
+	Width          int              `store:"width,omitempty"`
+	Height         int              `store:"height,omitempty"`
+	AspectRatio    float64          `store:"aspectRatio,omitempty"`
+	BlurHash       string           `store:"blurhash,omitempty"`
+	Anchors        []mediaAnchorDoc `store:"anchors,omitempty"`
 }
 
 type poiDoc struct {
-	Name    string  `bson:"name"`
-	Address string  `bson:"address,omitempty"`
-	Lat     float64 `bson:"lat"`
-	Lng     float64 `bson:"lng"`
+	Name    string  `store:"name"`
+	Address string  `store:"address,omitempty"`
+	Lat     float64 `store:"lat"`
+	Lng     float64 `store:"lng"`
 }
 
 type attachmentDoc struct {
-	Kind  string  `bson:"kind"`
-	RefID string  `bson:"refId,omitempty"`
-	POI   *poiDoc `bson:"poi,omitempty"`
+	Kind  string  `store:"kind"`
+	RefID string  `store:"refId,omitempty"`
+	POI   *poiDoc `store:"poi,omitempty"`
 }
 
 type repostDoc struct {
-	Mode           string `bson:"mode"`
-	ParentMomentID string `bson:"parentMomentId"`
-	RootMomentID   string `bson:"rootMomentId"`
+	Mode           string `store:"mode"`
+	ParentMomentID string `store:"parentMomentId"`
+	RootMomentID   string `store:"rootMomentId"`
 }
 
 type commentPolicyDoc struct {
-	Mode          string `bson:"mode"`
-	MinFollowDays int    `bson:"minFollowDays,omitempty"`
+	Mode          string `store:"mode"`
+	MinFollowDays int    `store:"minFollowDays,omitempty"`
 }
 
 type ipRegionDoc struct {
-	CountryCode string `bson:"countryCode,omitempty"`
-	RegionName  string `bson:"regionName,omitempty"`
+	CountryCode string `store:"countryCode,omitempty"`
+	RegionName  string `store:"regionName,omitempty"`
 }
 
 type momentDoc struct {
-	MomentID          string           `bson:"momentId"`
-	AuthorAccountID   string           `bson:"authorAccountId"`
-	AuthorUID         int64            `bson:"authorUid"`
-	Kind              string           `bson:"kind"`
-	Title             string           `bson:"title,omitempty"`
-	Body              string           `bson:"body,omitempty"`
-	Topics            []string         `bson:"topics,omitempty"`
-	Media             []mediaItemDoc   `bson:"media,omitempty"`
-	Attachments       []attachmentDoc  `bson:"attachments,omitempty"`
-	Repost            *repostDoc       `bson:"repost,omitempty"`
-	Visibility        string           `bson:"visibility"`
-	AllowedGroupIDs   []string         `bson:"allowedGroupIds,omitempty"`
-	Status            string           `bson:"status"`
-	RejectReason      string           `bson:"rejectReason,omitempty"`
-	AgeRating         string           `bson:"ageRating,omitempty"`
-	YouthPoolApproved bool             `bson:"youthPoolApproved"`
-	CommentPolicy     commentPolicyDoc `bson:"commentPolicy"`
-	IPRegion          *ipRegionDoc     `bson:"ipRegion,omitempty"`
-	RepostCount       int64            `bson:"repostCount"`
-	LikeCount         int64            `bson:"likeCount"`
-	CommentCount      int64            `bson:"commentCount"`
-	CreatedAt         int64            `bson:"createdAt"`
-	UpdatedAt         int64            `bson:"updatedAt"`
-	DeletedAt         *int64           `bson:"deletedAt,omitempty"`
+	MomentID                    string           `store:"momentId"`
+	AuthorAccountID             string           `store:"authorAccountId"`
+	AuthorUID                   int64            `store:"authorUid"`
+	Kind                        string           `store:"kind"`
+	Title                       string           `store:"title,omitempty"`
+	Body                        string           `store:"body,omitempty"`
+	Topics                      []string         `store:"topics,omitempty"`
+	TagIDs                      []int64          `store:"tagIds,omitempty"`
+	Media                       []mediaItemDoc   `store:"media,omitempty"`
+	Attachments                 []attachmentDoc  `store:"attachments,omitempty"`
+	Repost                      *repostDoc       `store:"repost,omitempty"`
+	Visibility                  string           `store:"visibility"`
+	AllowedGroupIDs             []string         `store:"allowedGroupIds,omitempty"`
+	RequiredTierID              string           `store:"requiredTierId,omitempty"`
+	IsTrialPreview              bool             `store:"isTrialPreview,omitempty"`
+	ContainsCommercialPromotion bool             `store:"containsCommercialPromotion,omitempty"`
+	DisclosureLabel             string           `store:"disclosureLabel,omitempty"`
+	Status                      string           `store:"status"`
+	RejectReason                string           `store:"rejectReason,omitempty"`
+	AgeRating                   string           `store:"ageRating,omitempty"`
+	YouthPoolApproved           bool             `store:"youthPoolApproved"`
+	CommentPolicy               commentPolicyDoc `store:"commentPolicy"`
+	IPRegion                    *ipRegionDoc     `store:"ipRegion,omitempty"`
+	RepostCount                 int64            `store:"repostCount"`
+	LikeCount                   int64            `store:"likeCount"`
+	CommentCount                int64            `store:"commentCount"`
+	CreatedAt                   int64            `store:"createdAt"`
+	UpdatedAt                   int64            `store:"updatedAt"`
+	DeletedAt                   *int64           `store:"deletedAt,omitempty"`
 }
 
 type voteDoc struct {
-	MomentID  string `bson:"momentId"`
-	AccountID string `bson:"accountId"`
-	CreatedAt int64  `bson:"createdAt"`
+	MomentID  string `store:"momentId"`
+	AccountID string `store:"accountId"`
+	CreatedAt int64  `store:"createdAt"`
 }
 
-func (s *MomentStore) database() (*mongo.Database, error) {
-	db := docconn.Database(s.DB)
-	if db == nil {
-		return nil, errors.New("moments database unavailable")
+func (s *MomentStore) store() (datastore.Store, error) {
+	if s.Store == nil {
+		return nil, errors.New("moments datastore unavailable")
 	}
-	return db, nil
-}
-
-func (s *MomentStore) withTx(ctx context.Context, fn func(context.Context) error) error {
-	if s.Tx != nil {
-		return s.Tx.Within(ctx, fn)
-	}
-	return fn(ctx)
+	return s.Store, nil
 }
 
 func (s *MomentStore) newID(nowMillis int64) (string, error) {
@@ -282,6 +273,10 @@ func toAPIMoment(d momentDoc) api.Moment {
 	if topics == nil {
 		topics = []string{}
 	}
+	tagIDs := slices.Clone(d.TagIDs)
+	if tagIDs == nil {
+		tagIDs = []int64{}
+	}
 	allowedGroups := d.AllowedGroupIDs
 	if allowedGroups == nil {
 		allowedGroups = []string{}
@@ -358,30 +353,35 @@ func toAPIMoment(d momentDoc) api.Moment {
 		cpMode = api.CommentPolicyOpen
 	}
 	return api.Moment{
-		MomentID:          d.MomentID,
-		AuthorAccountID:   d.AuthorAccountID,
-		AuthorUID:         d.AuthorUID,
-		Kind:              d.Kind,
-		Title:             d.Title,
-		Body:              d.Body,
-		Topics:            topics,
-		Media:             media,
-		Attachments:       attachments,
-		Repost:            repost,
-		Visibility:        vis,
-		AllowedGroupIDs:   allowedGroups,
-		Status:            status,
-		RejectReason:      d.RejectReason,
-		AgeRating:         ageRating,
-		YouthPoolApproved: d.YouthPoolApproved,
-		CommentPolicy:     api.CommentPolicy{Mode: cpMode, MinFollowDays: d.CommentPolicy.MinFollowDays},
-		IPRegion:          ipRegion,
-		RepostCount:       d.RepostCount,
-		LikeCount:         d.LikeCount,
-		CommentCount:      d.CommentCount,
-		CreatedAt:         d.CreatedAt,
-		UpdatedAt:         d.UpdatedAt,
-		DeletedAt:         d.DeletedAt,
+		MomentID:                    d.MomentID,
+		AuthorAccountID:             d.AuthorAccountID,
+		AuthorUID:                   d.AuthorUID,
+		Kind:                        d.Kind,
+		Title:                       d.Title,
+		Body:                        d.Body,
+		Topics:                      topics,
+		TagIDs:                      tagIDs,
+		Media:                       media,
+		Attachments:                 attachments,
+		Repost:                      repost,
+		Visibility:                  vis,
+		AllowedGroupIDs:             allowedGroups,
+		RequiredTierID:              d.RequiredTierID,
+		IsTrialPreview:              d.IsTrialPreview,
+		ContainsCommercialPromotion: d.ContainsCommercialPromotion,
+		DisclosureLabel:             d.DisclosureLabel,
+		Status:                      status,
+		RejectReason:                d.RejectReason,
+		AgeRating:                   ageRating,
+		YouthPoolApproved:           d.YouthPoolApproved,
+		CommentPolicy:               api.CommentPolicy{Mode: cpMode, MinFollowDays: d.CommentPolicy.MinFollowDays},
+		IPRegion:                    ipRegion,
+		RepostCount:                 d.RepostCount,
+		LikeCount:                   d.LikeCount,
+		CommentCount:                d.CommentCount,
+		CreatedAt:                   d.CreatedAt,
+		UpdatedAt:                   d.UpdatedAt,
+		DeletedAt:                   d.DeletedAt,
 	}
 }
 
@@ -411,7 +411,7 @@ func truncateRunes(s string, maxRunes int) string {
 	return b.String()
 }
 
-func (s *MomentStore) attachMediaRefs(tx context.Context, owner, momentID string, media []mediaItemDoc) error {
+func (s *MomentStore) attachMediaRefs(ctx context.Context, owner, momentID string, media []mediaItemDoc) error {
 	if s.References == nil {
 		return nil
 	}
@@ -419,12 +419,12 @@ func (s *MomentStore) attachMediaRefs(tx context.Context, owner, momentID string
 	for i, m := range media {
 		idx := strconv.Itoa(i)
 		if m.ImageKey != "" {
-			if err := s.References.Attach(tx, owner, "moment-image", entity, "media/"+idx+"/image", m.ImageKey); err != nil {
+			if err := s.References.Attach(ctx, owner, "moment-image", entity, "media/"+idx+"/image", m.ImageKey); err != nil {
 				return err
 			}
 		}
 		if m.Kind == api.MediaKindLivePhoto && m.MotionVideoKey != "" {
-			if err := s.References.Attach(tx, owner, "moment-live-video", entity, "media/"+idx+"/motion", m.MotionVideoKey); err != nil {
+			if err := s.References.Attach(ctx, owner, "moment-live-video", entity, "media/"+idx+"/motion", m.MotionVideoKey); err != nil {
 				return err
 			}
 		}
@@ -433,9 +433,9 @@ func (s *MomentStore) attachMediaRefs(tx context.Context, owner, momentID string
 }
 
 // Create persists a new moment (short, note, fast repost, or quote repost) atomically
-// with media asset references and parent/root repost counter increments.
+// with parent/root repost counter increments and compensating cross-domain asset attachment.
 func (s *MomentStore) Create(ctx context.Context, in api.CreateInput) (api.Moment, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Moment{}, err
 	}
@@ -477,32 +477,63 @@ func (s *MomentStore) Create(ctx context.Context, in api.CreateInput) (api.Momen
 	}
 
 	doc := momentDoc{
-		MomentID:          momentID,
-		AuthorAccountID:   in.AuthorAccountID,
-		AuthorUID:         in.AuthorUID,
-		Kind:              in.Kind,
-		Title:             in.Title,
-		Body:              in.Body,
-		Topics:            in.Topics,
-		Media:             mediaDocs,
-		Attachments:       toAttachmentDocs(in.Attachments),
-		Visibility:        vis,
-		AllowedGroupIDs:   in.AllowedGroupIDs,
-		Status:            status,
-		AgeRating:         ageRating,
-		YouthPoolApproved: false,
-		CommentPolicy:     commentPolicyDoc{Mode: cpMode, MinFollowDays: in.CommentPolicy.MinFollowDays},
-		IPRegion:          ipDoc,
-		CreatedAt:         now,
-		UpdatedAt:         now,
+		MomentID:                    momentID,
+		AuthorAccountID:             in.AuthorAccountID,
+		AuthorUID:                   in.AuthorUID,
+		Kind:                        in.Kind,
+		Title:                       in.Title,
+		Body:                        in.Body,
+		Topics:                      in.Topics,
+		TagIDs:                      slices.Clone(in.TagIDs),
+		Media:                       mediaDocs,
+		Attachments:                 toAttachmentDocs(in.Attachments),
+		Visibility:                  vis,
+		AllowedGroupIDs:             in.AllowedGroupIDs,
+		RequiredTierID:              in.RequiredTierID,
+		IsTrialPreview:              in.IsTrialPreview,
+		ContainsCommercialPromotion: in.ContainsCommercialPromotion,
+		DisclosureLabel:             in.DisclosureLabel,
+		Status:                      status,
+		AgeRating:                   ageRating,
+		YouthPoolApproved:           false,
+		CommentPolicy:               commentPolicyDoc{Mode: cpMode, MinFollowDays: in.CommentPolicy.MinFollowDays},
+		IPRegion:                    ipDoc,
+		CreatedAt:                   now,
+		UpdatedAt:                   now,
 	}
 
-	err = s.withTx(ctx, func(tx context.Context) error {
-		col := db.Collection(colMoments, options.Collection().SetReadPreference(readpref.Primary()))
+	// Perform cross-domain visibility check outside local datastore transaction.
+	if in.Repost != nil {
+		var parentDoc momentDoc
+		if err := ds.Collection(colMoments).FindOne(ctx, datastore.Eq("momentId", in.Repost.ParentMomentID), datastore.FindOneOptions{}, &parentDoc); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
+				return api.Moment{}, api.ErrRepostTargetUnavailable
+			}
+			return api.Moment{}, err
+		}
+		parent := toAPIMoment(parentDoc)
+		if parent.Status != api.StatusPublished {
+			return api.Moment{}, api.ErrRepostTargetUnavailable
+		}
+		if parent.Visibility == api.VisibilityPrivate {
+			return api.Moment{}, api.ErrRepostForbidden
+		}
+		allowed, _, visErr := s.Visibility.CanView(ctx, in.AuthorAccountID, parent, false)
+		if visErr != nil {
+			return api.Moment{}, visErr
+		}
+		if !allowed {
+			return api.Moment{}, api.ErrRepostTargetUnavailable
+		}
+	}
+
+	var repostedParentID, repostedRootID string
+	err = ds.WithinTx(ctx, func(txCtx context.Context) error {
+		col := ds.Collection(colMoments)
 		if in.Repost != nil {
 			var parentDoc momentDoc
-			if err := col.FindOne(tx, bson.M{"momentId": in.Repost.ParentMomentID}).Decode(&parentDoc); err != nil {
-				if errors.Is(err, mongo.ErrNoDocuments) {
+			if err := col.FindOne(txCtx, datastore.Eq("momentId", in.Repost.ParentMomentID), datastore.FindOneOptions{}, &parentDoc); err != nil {
+				if errors.Is(err, datastore.ErrNotFound) {
 					return api.ErrRepostTargetUnavailable
 				}
 				return err
@@ -514,13 +545,6 @@ func (s *MomentStore) Create(ctx context.Context, in api.CreateInput) (api.Momen
 			if parent.Visibility == api.VisibilityPrivate {
 				return api.ErrRepostForbidden
 			}
-			allowed, _, visErr := s.Visibility.CanView(tx, in.AuthorAccountID, parent, false)
-			if visErr != nil {
-				return visErr
-			}
-			if !allowed {
-				return api.ErrRepostTargetUnavailable
-			}
 			rootID := parent.MomentID
 			if parent.Repost != nil && parent.Repost.RootMomentID != "" {
 				rootID = parent.Repost.RootMomentID
@@ -530,39 +554,51 @@ func (s *MomentStore) Create(ctx context.Context, in api.CreateInput) (api.Momen
 				ParentMomentID: parent.MomentID,
 				RootMomentID:   rootID,
 			}
-			if _, err := col.UpdateOne(tx, bson.M{"momentId": parent.MomentID}, bson.M{"$inc": bson.M{"repostCount": int64(1)}}); err != nil {
+			repostedParentID = parent.MomentID
+			repostedRootID = rootID
+			if _, err := col.UpdateOne(txCtx, datastore.Eq("momentId", parent.MomentID), datastore.NewMutation().Inc("repostCount", int64(1)), false); err != nil {
 				return err
 			}
 			if rootID != parent.MomentID {
-				if _, err := col.UpdateOne(tx, bson.M{"momentId": rootID}, bson.M{"$inc": bson.M{"repostCount": int64(1)}}); err != nil {
+				if _, err := col.UpdateOne(txCtx, datastore.Eq("momentId", rootID), datastore.NewMutation().Inc("repostCount", int64(1)), false); err != nil {
 					return err
 				}
 			}
 		}
-
-		if _, err := col.InsertOne(tx, doc); err != nil {
-			return err
-		}
-		if err := s.attachMediaRefs(tx, in.AuthorAccountID, momentID, mediaDocs); err != nil {
-			return err
-		}
-		if status == api.StatusPublished && s.References != nil && len(mediaDocs) > 0 {
-			if err := s.References.Mark(tx, "moment/"+momentID, "approved"); err != nil {
-				return err
-			}
-		}
-		return nil
+		return col.InsertOne(txCtx, doc)
 	})
 	if err != nil {
 		return api.Moment{}, err
 	}
+
+	if s.References != nil && len(mediaDocs) > 0 {
+		detached := ds.DetachTx(ctx)
+		refErr := s.attachMediaRefs(detached, in.AuthorAccountID, momentID, mediaDocs)
+		if refErr == nil && status == api.StatusPublished {
+			refErr = s.References.Mark(detached, "moment/"+momentID, "approved")
+		}
+		if refErr != nil {
+			_ = ds.WithinTx(detached, func(txCtx context.Context) error {
+				col := ds.Collection(colMoments)
+				_, _ = col.DeleteOne(txCtx, datastore.Eq("momentId", momentID))
+				if repostedParentID != "" {
+					_, _ = col.UpdateOne(txCtx, datastore.And(datastore.Eq("momentId", repostedParentID), datastore.Gt("repostCount", int64(0))), datastore.NewMutation().Inc("repostCount", int64(-1)), false)
+				}
+				if repostedRootID != "" && repostedRootID != repostedParentID {
+					_, _ = col.UpdateOne(txCtx, datastore.And(datastore.Eq("momentId", repostedRootID), datastore.Gt("repostCount", int64(0))), datastore.NewMutation().Inc("repostCount", int64(-1)), false)
+				}
+				return nil
+			})
+			return api.Moment{}, refErr
+		}
+	}
 	return toAPIMoment(doc), nil
 }
 
-// Update modifies mutable fields on an author-owned moment inside a transaction,
-// detaching removed media slots and attaching new/updated media slots.
+// Update modifies mutable fields on an author-owned moment inside a local transaction,
+// then detaches removed media slots and attaches new/updated media slots outside the tx.
 func (s *MomentStore) Update(ctx context.Context, in api.UpdateInput) (api.Moment, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Moment{}, err
 	}
@@ -578,12 +614,12 @@ func (s *MomentStore) Update(ctx context.Context, in api.UpdateInput) (api.Momen
 		}
 	}
 
+	var cur momentDoc
 	var updated momentDoc
-	err = s.withTx(ctx, func(tx context.Context) error {
-		col := db.Collection(colMoments, options.Collection().SetReadPreference(readpref.Primary()))
-		var cur momentDoc
-		if err := col.FindOne(tx, bson.M{"momentId": in.MomentID}).Decode(&cur); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.WithinTx(ctx, func(txCtx context.Context) error {
+		col := ds.Collection(colMoments)
+		if err := col.FindOne(txCtx, datastore.Eq("momentId", in.MomentID), datastore.FindOneOptions{}, &cur); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotFound
 			}
 			return err
@@ -595,27 +631,33 @@ func (s *MomentStore) Update(ctx context.Context, in api.UpdateInput) (api.Momen
 			return api.ErrNotFound
 		}
 
-		set := bson.M{"updatedAt": now}
-		unset := bson.M{}
+		mut := datastore.NewMutation().Set("updatedAt", now)
 		if in.Title != nil {
-			set["title"] = *in.Title
+			mut = mut.Set("title", *in.Title)
 		}
 		if in.Body != nil {
-			set["body"] = *in.Body
+			mut = mut.Set("body", *in.Body)
 		}
 		if in.Topics != nil {
-			set["topics"] = *in.Topics
+			mut = mut.Set("topics", *in.Topics)
+		}
+		if in.TagIDs != nil {
+			if len(*in.TagIDs) == 0 {
+				mut = mut.Unset("tagIds")
+			} else {
+				mut = mut.Set("tagIds", slices.Clone(*in.TagIDs))
+			}
 		}
 		if in.Media != nil {
-			set["media"] = newMediaDocs
+			mut = mut.Set("media", newMediaDocs)
 		}
 		if in.Attachments != nil {
-			set["attachments"] = toAttachmentDocs(*in.Attachments)
+			mut = mut.Set("attachments", toAttachmentDocs(*in.Attachments))
 		}
 		if in.Visibility != nil {
-			set["visibility"] = *in.Visibility
+			mut = mut.Set("visibility", *in.Visibility)
 			if *in.Visibility != api.VisibilityGroupsOnly {
-				unset["allowedGroupIds"] = ""
+				mut = mut.Unset("allowedGroupIds")
 			}
 		}
 		if in.AllowedGroupIDs != nil {
@@ -624,93 +666,115 @@ func (s *MomentStore) Update(ctx context.Context, in api.UpdateInput) (api.Momen
 				effVis = *in.Visibility
 			}
 			if effVis == api.VisibilityGroupsOnly {
-				set["allowedGroupIds"] = *in.AllowedGroupIDs
+				mut = mut.Set("allowedGroupIds", *in.AllowedGroupIDs)
+			}
+		}
+		if in.RequiredTierID != nil {
+			if *in.RequiredTierID == "" {
+				mut = mut.Unset("requiredTierId")
+			} else {
+				mut = mut.Set("requiredTierId", *in.RequiredTierID)
+			}
+		}
+		if in.IsTrialPreview != nil {
+			mut = mut.Set("isTrialPreview", *in.IsTrialPreview)
+		}
+		if in.ContainsCommercialPromotion != nil {
+			mut = mut.Set("containsCommercialPromotion", *in.ContainsCommercialPromotion)
+		}
+		if in.DisclosureLabel != nil {
+			if *in.DisclosureLabel == "" {
+				mut = mut.Unset("disclosureLabel")
+			} else {
+				mut = mut.Set("disclosureLabel", *in.DisclosureLabel)
 			}
 		}
 		if in.AgeRating != nil {
-			set["ageRating"] = *in.AgeRating
+			mut = mut.Set("ageRating", *in.AgeRating)
 		}
 		if in.CommentPolicy != nil {
-			set["commentPolicy"] = commentPolicyDoc{
+			mut = mut.Set("commentPolicy", commentPolicyDoc{
 				Mode:          in.CommentPolicy.Mode,
 				MinFollowDays: in.CommentPolicy.MinFollowDays,
-			}
+			})
 		}
 		if cur.Status == api.StatusRejected {
-			set["status"] = api.StatusPending
-			unset["rejectReason"] = ""
+			mut = mut.Set("status", api.StatusPending).Unset("rejectReason")
 		}
 
-		update := bson.M{"$set": set}
-		if len(unset) > 0 {
-			update["$unset"] = unset
-		}
-		if err := col.FindOneAndUpdate(
-			tx,
-			bson.M{"momentId": in.MomentID},
-			update,
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&updated); err != nil {
-			return err
-		}
-
-		if in.Media != nil && s.References != nil {
-			entity := "moment/" + in.MomentID
-			owner := cur.AuthorAccountID
-			for i, oldItem := range cur.Media {
-				idx := strconv.Itoa(i)
-				if i >= len(newMediaDocs) {
-					if oldItem.ImageKey != "" {
-						if err := s.References.Detach(tx, owner, "moment-image", entity, "media/"+idx+"/image"); err != nil {
-							return err
-						}
-					}
-					if oldItem.MotionVideoKey != "" {
-						if err := s.References.Detach(tx, owner, "moment-live-video", entity, "media/"+idx+"/motion"); err != nil {
-							return err
-						}
-					}
-					continue
-				}
-				if oldItem.MotionVideoKey != "" && (newMediaDocs[i].Kind != api.MediaKindLivePhoto || newMediaDocs[i].MotionVideoKey == "") {
-					if err := s.References.Detach(tx, owner, "moment-live-video", entity, "media/"+idx+"/motion"); err != nil {
-						return err
-					}
-				}
-			}
-			if err := s.attachMediaRefs(tx, owner, in.MomentID, newMediaDocs); err != nil {
-				return err
-			}
-			if updated.Status == api.StatusPublished && len(newMediaDocs) > 0 {
-				if err := s.References.Mark(tx, entity, "approved"); err != nil {
-					return err
-				}
-			}
-		}
-		return nil
+		return col.FindOneAndUpdate(
+			txCtx,
+			datastore.Eq("momentId", in.MomentID),
+			mut,
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&updated,
+		)
 	})
 	if err != nil {
 		return api.Moment{}, err
+	}
+
+	if in.Media != nil && s.References != nil {
+		detached := ds.DetachTx(ctx)
+		entity := "moment/" + in.MomentID
+		owner := cur.AuthorAccountID
+		var refErr error
+		for i, oldItem := range cur.Media {
+			idx := strconv.Itoa(i)
+			if i >= len(newMediaDocs) {
+				if oldItem.ImageKey != "" {
+					if err := s.References.Detach(detached, owner, "moment-image", entity, "media/"+idx+"/image"); err != nil {
+						refErr = err
+						break
+					}
+				}
+				if oldItem.MotionVideoKey != "" {
+					if err := s.References.Detach(detached, owner, "moment-live-video", entity, "media/"+idx+"/motion"); err != nil {
+						refErr = err
+						break
+					}
+				}
+				continue
+			}
+			if oldItem.MotionVideoKey != "" && (newMediaDocs[i].Kind != api.MediaKindLivePhoto || newMediaDocs[i].MotionVideoKey == "") {
+				if err := s.References.Detach(detached, owner, "moment-live-video", entity, "media/"+idx+"/motion"); err != nil {
+					refErr = err
+					break
+				}
+			}
+		}
+		if refErr == nil {
+			refErr = s.attachMediaRefs(detached, owner, in.MomentID, newMediaDocs)
+		}
+		if refErr == nil && updated.Status == api.StatusPublished && len(newMediaDocs) > 0 {
+			refErr = s.References.Mark(detached, entity, "approved")
+		}
+		if refErr != nil {
+			_, _ = ds.Collection(colMoments).ReplaceOne(detached, datastore.Eq("momentId", in.MomentID), cur, false)
+			return api.Moment{}, refErr
+		}
 	}
 	return toAPIMoment(updated), nil
 }
 
 // Delete soft-deletes a moment by archiving it into removed-moments, removing it from
 // community-moments, decrementing parent/root repost counters with a non-negative floor,
-// and marking asset references archived inside a single MongoDB transaction.
+// and marking asset references archived outside the local transaction.
 func (s *MomentStore) Delete(ctx context.Context, momentID, actorAccountID string, isAdmin bool, now int64) error {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return err
 	}
 	if now <= 0 {
 		now = clock.Now(s.Clock).UnixMilli()
 	}
-	return s.withTx(ctx, func(tx context.Context) error {
-		col := db.Collection(colMoments, options.Collection().SetReadPreference(readpref.Primary()))
+	var prev momentDoc
+	var decParent, decRoot bool
+	err = ds.WithinTx(ctx, func(txCtx context.Context) error {
+		col := ds.Collection(colMoments)
 		var cur momentDoc
-		if err := col.FindOne(tx, bson.M{"momentId": momentID}).Decode(&cur); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := col.FindOne(txCtx, datastore.Eq("momentId", momentID), datastore.FindOneOptions{}, &cur); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotFound
 			}
 			return err
@@ -718,58 +782,82 @@ func (s *MomentStore) Delete(ctx context.Context, momentID, actorAccountID strin
 		if !isAdmin && cur.AuthorAccountID != actorAccountID {
 			return api.ErrForbidden
 		}
+		prev = cur
 		cur.Status = api.StatusArchived
 		cur.UpdatedAt = now
 		cur.DeletedAt = &now
 
-		removedCol := db.Collection(colRemovedMoments)
-		if _, err := removedCol.ReplaceOne(
-			tx,
-			bson.M{"momentId": momentID},
-			cur,
-			options.Replace().SetUpsert(true),
-		); err != nil {
+		removedCol := ds.Collection(colRemovedMoments)
+		if _, err := removedCol.ReplaceOne(txCtx, datastore.Eq("momentId", momentID), cur, true); err != nil {
 			return err
 		}
-		if _, err := col.DeleteOne(tx, bson.M{"momentId": momentID}); err != nil {
+		if _, err := col.DeleteOne(txCtx, datastore.Eq("momentId", momentID)); err != nil {
 			return err
 		}
 
 		if cur.Repost != nil {
-			decPipeline := bson.A{
-				bson.M{"$set": bson.M{
-					"repostCount": bson.M{"$max": bson.A{int64(0), bson.M{"$subtract": bson.A{bson.M{"$ifNull": bson.A{"$repostCount", int64(0)}}, int64(1)}}}},
-				}},
-			}
 			if cur.Repost.ParentMomentID != "" {
-				if _, err := col.UpdateOne(tx, bson.M{"momentId": cur.Repost.ParentMomentID}, decPipeline); err != nil {
+				res, err := col.UpdateOne(
+					txCtx,
+					datastore.And(datastore.Eq("momentId", cur.Repost.ParentMomentID), datastore.Gt("repostCount", int64(0))),
+					datastore.NewMutation().Inc("repostCount", int64(-1)),
+					false,
+				)
+				if err != nil {
 					return err
 				}
+				decParent = res.Modified > 0
 			}
 			if cur.Repost.RootMomentID != "" && cur.Repost.RootMomentID != cur.Repost.ParentMomentID {
-				if _, err := col.UpdateOne(tx, bson.M{"momentId": cur.Repost.RootMomentID}, decPipeline); err != nil {
+				res, err := col.UpdateOne(
+					txCtx,
+					datastore.And(datastore.Eq("momentId", cur.Repost.RootMomentID), datastore.Gt("repostCount", int64(0))),
+					datastore.NewMutation().Inc("repostCount", int64(-1)),
+					false,
+				)
+				if err != nil {
 					return err
 				}
-			}
-		}
-
-		if s.References != nil {
-			if err := s.References.Mark(tx, "moment/"+momentID, "archived"); err != nil {
-				return err
+				decRoot = res.Modified > 0
 			}
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+
+	if s.References != nil {
+		detached := ds.DetachTx(ctx)
+		if err := s.References.Mark(detached, "moment/"+momentID, "archived"); err != nil {
+			_ = ds.WithinTx(detached, func(txCtx context.Context) error {
+				col := ds.Collection(colMoments)
+				_, _ = col.ReplaceOne(txCtx, datastore.Eq("momentId", momentID), prev, true)
+				_, _ = ds.Collection(colRemovedMoments).DeleteOne(txCtx, datastore.Eq("momentId", momentID))
+				if prev.Repost != nil {
+					if decParent && prev.Repost.ParentMomentID != "" {
+						_, _ = col.UpdateOne(txCtx, datastore.Eq("momentId", prev.Repost.ParentMomentID), datastore.NewMutation().Inc("repostCount", int64(1)), false)
+					}
+					if decRoot && prev.Repost.RootMomentID != "" && prev.Repost.RootMomentID != prev.Repost.ParentMomentID {
+						_, _ = col.UpdateOne(txCtx, datastore.Eq("momentId", prev.Repost.RootMomentID), datastore.NewMutation().Inc("repostCount", int64(1)), false)
+					}
+				}
+				return nil
+			})
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *MomentStore) GetByID(ctx context.Context, momentID string) (api.Moment, bool, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Moment{}, false, err
 	}
 	var doc momentDoc
-	err = db.Collection(colMoments).FindOne(ctx, bson.M{"momentId": momentID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(colMoments).FindOne(ctx, datastore.Eq("momentId", momentID), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.Moment{}, false, nil
 	}
 	if err != nil {
@@ -783,32 +871,22 @@ func (s *MomentStore) BatchGetByIDs(ctx context.Context, momentIDs []string) (ma
 	if len(momentIDs) == 0 {
 		return out, nil
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, err
 	}
-	cur, err := db.Collection(colMoments).Find(ctx, bson.M{"momentId": bson.M{"$in": momentIDs}})
-	if err != nil {
+	var docs []momentDoc
+	if err := ds.Collection(colMoments).Find(ctx, datastore.In("momentId", momentIDs), datastore.FindOptions{}, &docs); err != nil {
 		return nil, err
 	}
-	defer func() {
-		_ = cur.Close(ctx) // Closing cursor after batch read frees server cursor resources.
-	}()
-	for cur.Next(ctx) {
-		var doc momentDoc
-		if err := cur.Decode(&doc); err != nil {
-			return nil, err
-		}
+	for _, doc := range docs {
 		out[doc.MomentID] = toAPIMoment(doc)
-	}
-	if err := cur.Err(); err != nil {
-		return nil, err
 	}
 	return out, nil
 }
 
 func (s *MomentStore) ListPublic(ctx context.Context, q api.PublicListQuery) ([]api.Moment, bool, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, false, err
 	}
@@ -819,48 +897,49 @@ func (s *MomentStore) ListPublic(ctx context.Context, q api.PublicListQuery) ([]
 	if limit > 100 {
 		limit = 100
 	}
-	clauses := bson.A{
-		bson.M{"status": api.StatusPublished},
-		bson.M{"visibility": api.VisibilityPublic},
+	clauses := []datastore.Filter{
+		datastore.Eq("status", api.StatusPublished),
+		datastore.Eq("visibility", api.VisibilityPublic),
 	}
 	if q.Topic != "" {
-		clauses = append(clauses, bson.M{"topics": q.Topic})
+		clauses = append(clauses, datastore.Eq("topics", q.Topic))
 	}
 	if q.Kind != "" {
-		clauses = append(clauses, bson.M{"kind": q.Kind})
+		clauses = append(clauses, datastore.Eq("kind", q.Kind))
 	}
 	if q.YouthOnly {
-		clauses = append(clauses, bson.M{"youthPoolApproved": true})
-		clauses = append(clauses, bson.M{"$or": bson.A{
-			bson.M{"ageRating": ""},
-			bson.M{"ageRating": "all"},
-			bson.M{"ageRating": bson.M{"$exists": false}},
-		}})
+		clauses = append(clauses, datastore.Eq("youthPoolApproved", true))
+		clauses = append(clauses, datastore.Or(
+			datastore.Eq("ageRating", ""),
+			datastore.Eq("ageRating", "all"),
+			datastore.Exists("ageRating", false),
+		))
 	}
 	if len(q.ExcludedAuthors) > 0 {
-		clauses = append(clauses, bson.M{"authorAccountId": bson.M{"$nin": q.ExcludedAuthors}})
+		clauses = append(clauses, datastore.Nin("authorAccountId", q.ExcludedAuthors))
+	}
+	if len(q.ExcludedTagIDs) > 0 {
+		clauses = append(clauses, datastore.Nin("tagIds", q.ExcludedTagIDs))
 	}
 	if q.HasCursor {
-		clauses = append(clauses, bson.M{"$or": bson.A{
-			bson.M{"createdAt": bson.M{"$lt": q.BeforeTime}},
-			bson.M{"createdAt": q.BeforeTime, "momentId": bson.M{"$lt": q.BeforeID}},
-		}})
+		clauses = append(clauses, datastore.Or(
+			datastore.Lt("createdAt", q.BeforeTime),
+			datastore.And(
+				datastore.Eq("createdAt", q.BeforeTime),
+				datastore.Lt("momentId", q.BeforeID),
+			),
+		))
 	}
-	cur, err := db.Collection(colMoments, options.Collection().SetReadPreference(readpref.SecondaryPreferred())).Find(
-		ctx,
-		bson.M{"$and": clauses},
-		options.Find().
-			SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "momentId", Value: -1}}).
-			SetLimit(int64(limit)+1),
-	)
-	if err != nil {
-		return nil, false, err
-	}
-	defer func() {
-		_ = cur.Close(ctx) // Closing cursor after public feed query frees server cursor resources.
-	}()
 	var docs []momentDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	if err := ds.Collection(colMoments).Find(
+		ctx,
+		datastore.And(clauses...),
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("momentId")},
+			Limit: int64(limit) + 1,
+		},
+		&docs,
+	); err != nil {
 		return nil, false, err
 	}
 	hasMore := len(docs) > limit
@@ -875,57 +954,69 @@ func (s *MomentStore) ListPublic(ctx context.Context, q api.PublicListQuery) ([]
 }
 
 func (s *MomentStore) SetLike(ctx context.Context, momentID, viewerAccountID string, now int64) (api.LikeResult, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.LikeResult{}, err
 	}
 	if now <= 0 {
 		now = clock.Now(s.Clock).UnixMilli()
 	}
+
+	// Cross-domain visibility check runs outside local datastore transaction.
+	var preDoc momentDoc
+	if err := ds.Collection(colMoments).FindOne(ctx, datastore.Eq("momentId", momentID), datastore.FindOneOptions{}, &preDoc); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
+			return api.LikeResult{}, api.ErrNotFound
+		}
+		return api.LikeResult{}, err
+	}
+	allowed, _, visErr := s.Visibility.CanView(ctx, viewerAccountID, toAPIMoment(preDoc), false)
+	if visErr != nil {
+		return api.LikeResult{}, visErr
+	}
+	if !allowed {
+		return api.LikeResult{}, api.ErrForbidden
+	}
+
 	var res api.LikeResult
-	err = s.withTx(ctx, func(tx context.Context) error {
-		col := db.Collection(colMoments, options.Collection().SetReadPreference(readpref.Primary()))
+	err = ds.WithinTx(ctx, func(txCtx context.Context) error {
+		col := ds.Collection(colMoments)
 		var cur momentDoc
-		if err := col.FindOne(tx, bson.M{"momentId": momentID}).Decode(&cur); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := col.FindOne(txCtx, datastore.Eq("momentId", momentID), datastore.FindOneOptions{}, &cur); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotFound
 			}
 			return err
 		}
-		m := toAPIMoment(cur)
-		allowed, _, visErr := s.Visibility.CanView(tx, viewerAccountID, m, false)
-		if visErr != nil {
-			return visErr
-		}
-		if !allowed {
-			return api.ErrForbidden
-		}
-		upRes, upErr := db.Collection(colMomentVotes).UpdateOne(
-			tx,
-			bson.M{"momentId": momentID, "accountId": viewerAccountID},
-			bson.M{"$setOnInsert": voteDoc{
-				MomentID:  momentID,
-				AccountID: viewerAccountID,
-				CreatedAt: now,
-			}},
-			options.UpdateOne().SetUpsert(true),
+		upRes, upErr := ds.Collection(colMomentVotes).UpdateOne(
+			txCtx,
+			datastore.And(
+				datastore.Eq("momentId", momentID),
+				datastore.Eq("accountId", viewerAccountID),
+			),
+			datastore.NewMutation().
+				SetOnInsert("momentId", momentID).
+				SetOnInsert("accountId", viewerAccountID).
+				SetOnInsert("createdAt", now),
+			true,
 		)
 		if upErr != nil {
 			return upErr
 		}
-		if upRes.UpsertedCount == 0 {
+		if upRes.Upserted == 0 {
 			res = api.LikeResult{Liked: true, LikeCount: cur.LikeCount}
 			return nil
 		}
 		var updated struct {
-			LikeCount int64 `bson:"likeCount"`
+			LikeCount int64 `store:"likeCount"`
 		}
 		if err := col.FindOneAndUpdate(
-			tx,
-			bson.M{"momentId": momentID},
-			bson.M{"$inc": bson.M{"likeCount": int64(1)}},
-			options.FindOneAndUpdate().SetReturnDocument(options.After).SetProjection(bson.M{"likeCount": 1}),
-		).Decode(&updated); err != nil {
+			txCtx,
+			datastore.Eq("momentId", momentID),
+			datastore.NewMutation().Inc("likeCount", int64(1)),
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true, Projection: []string{"likeCount"}},
+			&updated,
+		); err != nil {
 			return err
 		}
 		res = api.LikeResult{Liked: true, LikeCount: updated.LikeCount}
@@ -935,45 +1026,49 @@ func (s *MomentStore) SetLike(ctx context.Context, momentID, viewerAccountID str
 }
 
 func (s *MomentStore) RemoveLike(ctx context.Context, momentID, viewerAccountID string) (api.LikeResult, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.LikeResult{}, err
 	}
 	var res api.LikeResult
-	err = s.withTx(ctx, func(tx context.Context) error {
-		col := db.Collection(colMoments, options.Collection().SetReadPreference(readpref.Primary()))
+	err = ds.WithinTx(ctx, func(txCtx context.Context) error {
+		col := ds.Collection(colMoments)
 		var cur momentDoc
-		if err := col.FindOne(tx, bson.M{"momentId": momentID}).Decode(&cur); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+		if err := col.FindOne(txCtx, datastore.Eq("momentId", momentID), datastore.FindOneOptions{}, &cur); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotFound
 			}
 			return err
 		}
-		delRes, err := db.Collection(colMomentVotes).DeleteOne(tx, bson.M{
-			"momentId":  momentID,
-			"accountId": viewerAccountID,
-		})
+		deleted, err := ds.Collection(colMomentVotes).DeleteOne(txCtx, datastore.And(
+			datastore.Eq("momentId", momentID),
+			datastore.Eq("accountId", viewerAccountID),
+		))
 		if err != nil {
 			return err
 		}
-		if delRes.DeletedCount == 0 {
+		if deleted == 0 {
 			res = api.LikeResult{Liked: false, LikeCount: cur.LikeCount}
 			return nil
 		}
 		var updated struct {
-			LikeCount int64 `bson:"likeCount"`
+			LikeCount int64 `store:"likeCount"`
 		}
-		decPipeline := bson.A{
-			bson.M{"$set": bson.M{
-				"likeCount": bson.M{"$max": bson.A{int64(0), bson.M{"$subtract": bson.A{bson.M{"$ifNull": bson.A{"$likeCount", int64(0)}}, int64(1)}}}},
-			}},
+		err = col.FindOneAndUpdate(
+			txCtx,
+			datastore.And(datastore.Eq("momentId", momentID), datastore.Gt("likeCount", int64(0))),
+			datastore.NewMutation().Inc("likeCount", int64(-1)),
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true, Projection: []string{"likeCount"}},
+			&updated,
+		)
+		if errors.Is(err, datastore.ErrNotFound) {
+			if _, clampErr := col.UpdateOne(txCtx, datastore.Eq("momentId", momentID), datastore.NewMutation().Set("likeCount", int64(0)), false); clampErr != nil {
+				return clampErr
+			}
+			res = api.LikeResult{Liked: false, LikeCount: 0}
+			return nil
 		}
-		if err := col.FindOneAndUpdate(
-			tx,
-			bson.M{"momentId": momentID},
-			decPipeline,
-			options.FindOneAndUpdate().SetReturnDocument(options.After).SetProjection(bson.M{"likeCount": 1}),
-		).Decode(&updated); err != nil {
+		if err != nil {
 			return err
 		}
 		res = api.LikeResult{Liked: false, LikeCount: updated.LikeCount}
@@ -987,35 +1082,32 @@ func (s *MomentStore) BatchViewerLikes(ctx context.Context, viewerAccountID stri
 	if viewerAccountID == "" || len(momentIDs) == 0 {
 		return out, nil
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, err
 	}
-	cur, err := db.Collection(colMomentVotes).Find(
+	var rows []struct {
+		MomentID string `store:"momentId"`
+	}
+	if err := ds.Collection(colMomentVotes).Find(
 		ctx,
-		bson.M{"accountId": viewerAccountID, "momentId": bson.M{"$in": momentIDs}},
-		options.Find().SetProjection(bson.M{"momentId": 1}),
-	)
-	if err != nil {
+		datastore.And(
+			datastore.Eq("accountId", viewerAccountID),
+			datastore.In("momentId", momentIDs),
+		),
+		datastore.FindOptions{Projection: []string{"momentId"}},
+		&rows,
+	); err != nil {
 		return nil, err
 	}
-	defer func() {
-		_ = cur.Close(ctx) // Closing cursor after batch viewer likes read frees server cursor resources.
-	}()
-	for cur.Next(ctx) {
-		var row struct {
-			MomentID string `bson:"momentId"`
-		}
-		if err := cur.Decode(&row); err != nil {
-			return nil, err
-		}
+	for _, row := range rows {
 		out[row.MomentID] = true
 	}
-	return out, cur.Err()
+	return out, nil
 }
 
 func (s *MomentStore) ListPending(ctx context.Context, page, pageSize int) ([]api.Moment, int64, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, 0, err
 	}
@@ -1025,31 +1117,26 @@ func (s *MomentStore) ListPending(ctx context.Context, page, pageSize int) ([]ap
 	if pageSize <= 0 || pageSize > 100 {
 		pageSize = 20
 	}
-	col := db.Collection(colMoments, options.Collection().SetReadPreference(readpref.Primary()))
-	filter := bson.M{"status": api.StatusPending}
-	total, err := col.CountDocuments(ctx, filter)
+	col := ds.Collection(colMoments)
+	filter := datastore.Eq("status", api.StatusPending)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
 	if total == 0 {
 		return []api.Moment{}, 0, nil
 	}
-	cur, err := col.Find(
+	var docs []momentDoc
+	if err := col.Find(
 		ctx,
 		filter,
-		options.Find().
-			SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "momentId", Value: -1}}).
-			SetSkip(int64(page-1)*int64(pageSize)).
-			SetLimit(int64(pageSize)),
-	)
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		_ = cur.Close(ctx) // Closing cursor after admin pending query frees server cursor resources.
-	}()
-	var docs []momentDoc
-	if err := cur.All(ctx, &docs); err != nil {
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("momentId")},
+			Skip:  int64(page-1) * int64(pageSize),
+			Limit: int64(pageSize),
+		},
+		&docs,
+	); err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.Moment, 0, len(docs))
@@ -1060,7 +1147,7 @@ func (s *MomentStore) ListPending(ctx context.Context, page, pageSize int) ([]ap
 }
 
 func (s *MomentStore) Approve(ctx context.Context, in api.ApproveInput) (api.Moment, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Moment{}, err
 	}
@@ -1068,12 +1155,12 @@ func (s *MomentStore) Approve(ctx context.Context, in api.ApproveInput) (api.Mom
 	if now <= 0 {
 		now = clock.Now(s.Clock).UnixMilli()
 	}
+	var cur momentDoc
 	var updated momentDoc
-	err = s.withTx(ctx, func(tx context.Context) error {
-		col := db.Collection(colMoments, options.Collection().SetReadPreference(readpref.Primary()))
-		var cur momentDoc
-		if err := col.FindOne(tx, bson.M{"momentId": in.MomentID}).Decode(&cur); err != nil {
-			if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.WithinTx(ctx, func(txCtx context.Context) error {
+		col := ds.Collection(colMoments)
+		if err := col.FindOne(txCtx, datastore.Eq("momentId", in.MomentID), datastore.FindOneOptions{}, &cur); err != nil {
+			if errors.Is(err, datastore.ErrNotFound) {
 				return api.ErrNotFound
 			}
 			return err
@@ -1084,39 +1171,39 @@ func (s *MomentStore) Approve(ctx context.Context, in api.ApproveInput) (api.Mom
 		if cur.Status == api.StatusArchived {
 			return api.ErrNotFound
 		}
-		set := bson.M{
-			"status":    api.StatusPublished,
-			"updatedAt": now,
-		}
+		mut := datastore.NewMutation().
+			Set("status", api.StatusPublished).
+			Set("updatedAt", now).
+			Unset("rejectReason")
 		if in.AgeRating != nil {
-			set["ageRating"] = *in.AgeRating
+			mut = mut.Set("ageRating", *in.AgeRating)
 		}
 		if in.YouthPoolApproved != nil {
-			set["youthPoolApproved"] = *in.YouthPoolApproved
+			mut = mut.Set("youthPoolApproved", *in.YouthPoolApproved)
 		}
-		if err := col.FindOneAndUpdate(
-			tx,
-			bson.M{"momentId": in.MomentID},
-			bson.M{"$set": set, "$unset": bson.M{"rejectReason": ""}},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&updated); err != nil {
-			return err
-		}
-		if s.References != nil {
-			if err := s.References.Mark(tx, "moment/"+in.MomentID, "approved"); err != nil {
-				return err
-			}
-		}
-		return nil
+		return col.FindOneAndUpdate(
+			txCtx,
+			datastore.Eq("momentId", in.MomentID),
+			mut,
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&updated,
+		)
 	})
 	if err != nil {
 		return api.Moment{}, err
+	}
+	if s.References != nil {
+		detached := ds.DetachTx(ctx)
+		if err := s.References.Mark(detached, "moment/"+in.MomentID, "approved"); err != nil {
+			_, _ = ds.Collection(colMoments).ReplaceOne(detached, datastore.Eq("momentId", in.MomentID), cur, false)
+			return api.Moment{}, err
+		}
 	}
 	return toAPIMoment(updated), nil
 }
 
 func (s *MomentStore) Reject(ctx context.Context, in api.RejectInput) (api.Moment, error) {
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return api.Moment{}, err
 	}
@@ -1124,10 +1211,10 @@ func (s *MomentStore) Reject(ctx context.Context, in api.RejectInput) (api.Momen
 	if now <= 0 {
 		now = clock.Now(s.Clock).UnixMilli()
 	}
-	col := db.Collection(colMoments, options.Collection().SetReadPreference(readpref.Primary()))
+	col := ds.Collection(colMoments)
 	var cur momentDoc
-	if err := col.FindOne(ctx, bson.M{"momentId": in.MomentID}).Decode(&cur); err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+	if err := col.FindOne(ctx, datastore.Eq("momentId", in.MomentID), datastore.FindOneOptions{}, &cur); err != nil {
+		if errors.Is(err, datastore.ErrNotFound) {
 			return api.Moment{}, api.ErrNotFound
 		}
 		return api.Moment{}, err
@@ -1141,15 +1228,15 @@ func (s *MomentStore) Reject(ctx context.Context, in api.RejectInput) (api.Momen
 	var updated momentDoc
 	err = col.FindOneAndUpdate(
 		ctx,
-		bson.M{"momentId": in.MomentID, "status": api.StatusPending},
-		bson.M{"$set": bson.M{
-			"status":       api.StatusRejected,
-			"rejectReason": in.Reason,
-			"updatedAt":    now,
-		}},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&updated)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.And(datastore.Eq("momentId", in.MomentID), datastore.Eq("status", api.StatusPending)),
+		datastore.NewMutation().
+			Set("status", api.StatusRejected).
+			Set("rejectReason", in.Reason).
+			Set("updatedAt", now),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.Moment{}, api.ErrAlreadyPublished
 	}
 	if err != nil {
@@ -1168,11 +1255,11 @@ func (s *MomentStore) CursorByAuthors(ctx context.Context, viewerAccountID strin
 	if limit > 100 {
 		limit = 100
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, false, err
 	}
-	col := db.Collection(colMoments, options.Collection().SetReadPreference(readpref.SecondaryPreferred()))
+	col := ds.Collection(colMoments)
 
 	curTime := beforeTime
 	curID := strings.TrimSpace(beforeID)
@@ -1191,39 +1278,38 @@ func (s *MomentStore) CursorByAuthors(ctx context.Context, viewerAccountID strin
 	moreInDB := false
 
 	for round := 0; round < maxRounds && len(visible) <= limit; round++ {
-		clauses := bson.A{
-			bson.M{"authorAccountId": bson.M{"$in": authorAccountIDs}},
-			bson.M{"status": api.StatusPublished},
+		clauses := []datastore.Filter{
+			datastore.In("authorAccountId", authorAccountIDs),
+			datastore.Eq("status", api.StatusPublished),
 		}
 		if hasCursor {
 			switch {
 			case curTime > 0 && curID != "":
-				clauses = append(clauses, bson.M{"$or": bson.A{
-					bson.M{"createdAt": bson.M{"$lt": curTime}},
-					bson.M{"createdAt": curTime, "momentId": bson.M{"$lt": curID}},
-				}})
+				clauses = append(clauses, datastore.Or(
+					datastore.Lt("createdAt", curTime),
+					datastore.And(
+						datastore.Eq("createdAt", curTime),
+						datastore.Lt("momentId", curID),
+					),
+				))
 			case curTime > 0:
-				clauses = append(clauses, bson.M{"createdAt": bson.M{"$lt": curTime}})
+				clauses = append(clauses, datastore.Lt("createdAt", curTime))
 			default:
-				clauses = append(clauses, bson.M{"momentId": bson.M{"$lt": curID}})
+				clauses = append(clauses, datastore.Lt("momentId", curID))
 			}
 		}
 
-		cur, err := col.Find(
-			ctx,
-			bson.M{"$and": clauses},
-			options.Find().
-				SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "momentId", Value: -1}}).
-				SetLimit(int64(batchSize)+1),
-		)
-		if err != nil {
-			return nil, false, err
-		}
 		var docs []momentDoc
-		decodeErr := cur.All(ctx, &docs)
-		_ = cur.Close(ctx) // Closing cursor immediately after draining batch releases server cursor resources.
-		if decodeErr != nil {
-			return nil, false, decodeErr
+		if err := col.Find(
+			ctx,
+			datastore.And(clauses...),
+			datastore.FindOptions{
+				Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("momentId")},
+				Limit: int64(batchSize) + 1,
+			},
+			&docs,
+		); err != nil {
+			return nil, false, err
 		}
 		moreInDB = len(docs) > batchSize
 		if moreInDB {
@@ -1276,29 +1362,28 @@ func (s *MomentStore) CursorByAuthors(ctx context.Context, viewerAccountID strin
 	return visible, hasMore, nil
 }
 
-func spaceBaseClauses(q content.SpaceQuery) bson.A {
-	clauses := bson.A{
-		bson.M{"authorAccountId": q.AuthorAccountID},
-		bson.M{"status": api.StatusPublished},
+func spaceBaseClauses(q content.SpaceQuery) []datastore.Filter {
+	clauses := []datastore.Filter{
+		datastore.Eq("authorAccountId", q.AuthorAccountID),
+		datastore.Eq("status", api.StatusPublished),
 	}
 	if q.MinCreatedAt > 0 {
-		clauses = append(clauses, bson.M{"createdAt": bson.M{"$gte": q.MinCreatedAt}})
+		clauses = append(clauses, datastore.Gte("createdAt", q.MinCreatedAt))
 	}
 	if q.YouthOnly {
-		clauses = append(clauses, bson.M{"youthPoolApproved": true})
-		clauses = append(clauses, bson.M{"$or": bson.A{
-			bson.M{"ageRating": ""},
-			bson.M{"ageRating": "all"},
-			bson.M{"ageRating": bson.M{"$exists": false}},
-		}})
+		clauses = append(clauses, datastore.Eq("youthPoolApproved", true))
+		clauses = append(clauses, datastore.Or(
+			datastore.Eq("ageRating", ""),
+			datastore.Eq("ageRating", "all"),
+			datastore.Exists("ageRating", false),
+		))
 	}
 	if kw := strings.TrimSpace(q.Query); kw != "" {
-		pat := bson.Regex{Pattern: regexp.QuoteMeta(kw), Options: "i"}
-		clauses = append(clauses, bson.M{"$or": bson.A{
-			bson.M{"title": pat},
-			bson.M{"body": pat},
-			bson.M{"topics": pat},
-		}})
+		clauses = append(clauses, datastore.Or(
+			datastore.Contains("title", kw, true),
+			datastore.Contains("body", kw, true),
+			datastore.Contains("topics", kw, true),
+		))
 	}
 	return clauses
 }
@@ -1332,11 +1417,11 @@ func (s *MomentStore) ListSpaceWorks(ctx context.Context, q content.SpaceQuery) 
 	if limit > 100 {
 		limit = 100
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return nil, false, err
 	}
-	col := db.Collection(colMoments, options.Collection().SetReadPreference(readpref.SecondaryPreferred()))
+	col := ds.Collection(colMoments)
 	clauses := spaceBaseClauses(q)
 
 	isPopular := strings.EqualFold(strings.TrimSpace(q.Sort), "popular")
@@ -1348,55 +1433,91 @@ func (s *MomentStore) ListSpaceWorks(ctx context.Context, q content.SpaceQuery) 
 
 	var docs []momentDoc
 	if isPopular {
-		pipeline := bson.A{
-			bson.M{"$match": bson.M{"$and": clauses}},
-			bson.M{"$addFields": bson.M{
-				"_popularity": bson.M{"$add": bson.A{
-					bson.M{"$ifNull": bson.A{"$likeCount", int64(0)}},
-					bson.M{"$ifNull": bson.A{"$repostCount", int64(0)}},
-					bson.M{"$ifNull": bson.A{"$commentCount", int64(0)}},
-				}},
-			}},
+		var rolled []struct {
+			MomentID     string `store:"momentId"`
+			LikeCount    int64  `store:"likeCount"`
+			RepostCount  int64  `store:"repostCount"`
+			CommentCount int64  `store:"commentCount"`
 		}
-		if hasCursor {
-			pipeline = append(pipeline, bson.M{"$match": bson.M{"$or": bson.A{
-				bson.M{"_popularity": bson.M{"$lt": q.CursorTime}},
-				bson.M{"_popularity": q.CursorTime, "momentId": bson.M{"$lt": q.CursorID}},
-			}}})
-		}
-		pipeline = append(pipeline,
-			bson.M{"$sort": bson.D{{Key: "_popularity", Value: -1}, {Key: "momentId", Value: -1}}},
-			bson.M{"$limit": int64(batchLimit) + 1},
-		)
-		cur, err := col.Aggregate(ctx, pipeline)
-		if err != nil {
+		if err := col.AggregateGroup(ctx, datastore.GroupQuery{
+			Match:   datastore.And(clauses...),
+			GroupBy: []string{"momentId"},
+			Metrics: []datastore.GroupMetric{
+				{As: "likeCount", Func: datastore.AggSum, Field: "likeCount"},
+				{As: "repostCount", Func: datastore.AggSum, Field: "repostCount"},
+				{As: "commentCount", Func: datastore.AggSum, Field: "commentCount"},
+			},
+		}, &rolled); err != nil {
 			return nil, false, err
 		}
-		err = cur.All(ctx, &docs)
-		_ = cur.Close(ctx) // Closing aggregate cursor after reading popular space works releases server cursor resources.
-		if err != nil {
-			return nil, false, err
+		type scoredMoment struct {
+			id  string
+			pop int64
+		}
+		scored := make([]scoredMoment, 0, len(rolled))
+		for _, r := range rolled {
+			if r.MomentID == "" {
+				continue
+			}
+			pop := r.LikeCount + r.RepostCount + r.CommentCount
+			if hasCursor {
+				if pop > q.CursorTime || (pop == q.CursorTime && r.MomentID >= q.CursorID) {
+					continue
+				}
+			}
+			scored = append(scored, scoredMoment{id: r.MomentID, pop: pop})
+		}
+		slices.SortFunc(scored, func(a, b scoredMoment) int {
+			if a.pop != b.pop {
+				if a.pop > b.pop {
+					return -1
+				}
+				return 1
+			}
+			return strings.Compare(b.id, a.id)
+		})
+		if len(scored) > batchLimit+1 {
+			scored = scored[:batchLimit+1]
+		}
+		if len(scored) > 0 {
+			ids := make([]string, len(scored))
+			for i, sc := range scored {
+				ids[i] = sc.id
+			}
+			var fetched []momentDoc
+			if err := col.Find(ctx, datastore.In("momentId", ids), datastore.FindOptions{}, &fetched); err != nil {
+				return nil, false, err
+			}
+			byID := make(map[string]momentDoc, len(fetched))
+			for _, f := range fetched {
+				byID[f.MomentID] = f
+			}
+			docs = make([]momentDoc, 0, len(scored))
+			for _, sc := range scored {
+				if d, ok := byID[sc.id]; ok {
+					docs = append(docs, d)
+				}
+			}
 		}
 	} else {
 		if hasCursor {
-			clauses = append(clauses, bson.M{"$or": bson.A{
-				bson.M{"createdAt": bson.M{"$lt": q.CursorTime}},
-				bson.M{"createdAt": q.CursorTime, "momentId": bson.M{"$lt": q.CursorID}},
-			}})
+			clauses = append(clauses, datastore.Or(
+				datastore.Lt("createdAt", q.CursorTime),
+				datastore.And(
+					datastore.Eq("createdAt", q.CursorTime),
+					datastore.Lt("momentId", q.CursorID),
+				),
+			))
 		}
-		cur, err := col.Find(
+		if err := col.Find(
 			ctx,
-			bson.M{"$and": clauses},
-			options.Find().
-				SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "momentId", Value: -1}}).
-				SetLimit(int64(batchLimit)+1),
-		)
-		if err != nil {
-			return nil, false, err
-		}
-		err = cur.All(ctx, &docs)
-		_ = cur.Close(ctx) // Closing cursor after reading latest space works releases server cursor resources.
-		if err != nil {
+			datastore.And(clauses...),
+			datastore.FindOptions{
+				Sort:  []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("momentId")},
+				Limit: int64(batchLimit) + 1,
+			},
+			&docs,
+		); err != nil {
 			return nil, false, err
 		}
 	}
@@ -1431,46 +1552,44 @@ func (s *MomentStore) CountSpaceWorks(ctx context.Context, q content.SpaceQuery)
 	if q.AuthorAccountID == "" {
 		return 0, nil
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return 0, err
 	}
-	col := db.Collection(colMoments, options.Collection().SetReadPreference(readpref.SecondaryPreferred()))
+	col := ds.Collection(colMoments)
 	clauses := spaceBaseClauses(q)
 
 	if q.ViewerAccountID != "" && q.ViewerAccountID == q.AuthorAccountID {
-		return col.CountDocuments(ctx, bson.M{"$and": clauses})
+		return col.Count(ctx, datastore.And(clauses...))
 	}
 	if q.ViewerAccountID == "" {
-		clauses = append(clauses, bson.M{"visibility": api.VisibilityPublic})
-		return col.CountDocuments(ctx, bson.M{"$and": clauses})
+		clauses = append(clauses, datastore.Eq("visibility", api.VisibilityPublic))
+		return col.Count(ctx, datastore.And(clauses...))
 	}
 
 	// Authenticated non-owner: scan visibility metadata bounded by author's works.
-	cur, err := col.Find(
+	var docs []momentDoc
+	if err := col.Find(
 		ctx,
-		bson.M{"$and": clauses},
-		options.Find().SetProjection(bson.M{
-			"momentId":        1,
-			"authorAccountId": 1,
-			"authorUid":       1,
-			"visibility":      1,
-			"allowedGroupIds": 1,
-			"status":          1,
-		}),
-	)
-	if err != nil {
+		datastore.And(clauses...),
+		datastore.FindOptions{
+			Projection: []string{
+				"momentId",
+				"authorAccountId",
+				"authorUid",
+				"visibility",
+				"allowedGroupIds",
+				"requiredTierId",
+				"isTrialPreview",
+				"status",
+			},
+		},
+		&docs,
+	); err != nil {
 		return 0, err
 	}
-	defer func() {
-		_ = cur.Close(ctx) // Closing cursor after counting visible space works frees server cursor resources.
-	}()
 	var count int64
-	for cur.Next(ctx) {
-		var d momentDoc
-		if err := cur.Decode(&d); err != nil {
-			return 0, err
-		}
+	for _, d := range docs {
 		allowed, _, visErr := s.Visibility.CanView(ctx, q.ViewerAccountID, toAPIMoment(d), false)
 		if visErr != nil {
 			return 0, visErr
@@ -1479,7 +1598,7 @@ func (s *MomentStore) CountSpaceWorks(ctx context.Context, q content.SpaceQuery)
 			count++
 		}
 	}
-	return count, cur.Err()
+	return count, nil
 }
 
 func (s *MomentStore) ResolveSpaceWorks(ctx context.Context, viewerAccountID string, ids []string) (map[string]content.WorkSummary, error) {
@@ -1508,27 +1627,118 @@ func (s *MomentStore) ResolveSpaceWorks(ctx context.Context, viewerAccountID str
 	return out, nil
 }
 
+// ListMomentsByTagIDs lists public published moments tagged with any of q.TagIDs for tags.content-sources@1.
+func (s *MomentStore) ListMomentsByTagIDs(ctx context.Context, q content.TagContentQuery) ([]api.Moment, bool, error) {
+	if len(q.TagIDs) == 0 {
+		return []api.Moment{}, false, nil
+	}
+	ds, err := s.store()
+	if err != nil {
+		return nil, false, err
+	}
+	limit := q.Limit
+	if limit <= 0 {
+		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	clauses := []datastore.Filter{
+		datastore.Eq("status", api.StatusPublished),
+		datastore.Eq("visibility", api.VisibilityPublic),
+		datastore.In("tagIds", q.TagIDs),
+	}
+	if q.YouthOnly {
+		clauses = append(clauses, datastore.Eq("youthPoolApproved", true))
+		clauses = append(clauses, datastore.Or(
+			datastore.Eq("ageRating", ""),
+			datastore.Eq("ageRating", "all"),
+			datastore.Exists("ageRating", false),
+		))
+	}
+	if len(q.BlockedAuthors) > 0 {
+		clauses = append(clauses, datastore.Nin("authorAccountId", q.BlockedAuthors))
+	}
+	if len(q.BlockedTagIDs) > 0 {
+		clauses = append(clauses, datastore.Nin("tagIds", q.BlockedTagIDs))
+	}
+	if q.HasCursor && q.BeforeTime > 0 {
+		clauses = append(clauses, datastore.Or(
+			datastore.Lt("createdAt", q.BeforeTime),
+			datastore.And(
+				datastore.Eq("createdAt", q.BeforeTime),
+				datastore.Lt("momentId", q.BeforeID),
+			),
+		))
+	}
+	sortSpec := []datastore.SortField{datastore.Desc("createdAt"), datastore.Desc("momentId")}
+	if q.Sort == "hot" {
+		sortSpec = []datastore.SortField{
+			datastore.Desc("likeCount"),
+			datastore.Desc("repostCount"),
+			datastore.Desc("commentCount"),
+			datastore.Desc("createdAt"),
+			datastore.Desc("momentId"),
+		}
+	}
+	var docs []momentDoc
+	if err := ds.Collection(colMoments).Find(
+		ctx,
+		datastore.And(clauses...),
+		datastore.FindOptions{
+			Sort:  sortSpec,
+			Limit: int64(limit) + 1,
+		},
+		&docs,
+	); err != nil {
+		return nil, false, err
+	}
+	hasMore := len(docs) > limit
+	if hasMore {
+		docs = docs[:limit]
+	}
+	out := make([]api.Moment, 0, len(docs))
+	for _, d := range docs {
+		out = append(out, toAPIMoment(d))
+	}
+	return out, hasMore, nil
+}
+
+// CountMomentsByTagIDs counts public published moments tagged with any of tagIDs for tags.content-sources@1.
+func (s *MomentStore) CountMomentsByTagIDs(ctx context.Context, tagIDs []int64) (int64, error) {
+	if len(tagIDs) == 0 {
+		return 0, nil
+	}
+	ds, err := s.store()
+	if err != nil {
+		return 0, err
+	}
+	return ds.Collection(colMoments).Count(ctx, datastore.And(
+		datastore.Eq("status", api.StatusPublished),
+		datastore.Eq("visibility", api.VisibilityPublic),
+		datastore.In("tagIds", tagIDs),
+	))
+}
+
 // ExportAccountData serializes the user's authored moments and likes for dataexport.sources@1.
 func (s *MomentStore) ExportAccountData(ctx context.Context, accountID string) ([]byte, error) {
 	if accountID == "" {
 		return []byte("{}"), nil
 	}
-	db, err := s.database()
-	if err != nil {
-		return nil, err
-	}
-	cur, err := db.Collection(colMoments).Find(
-		ctx,
-		bson.M{"authorAccountId": accountID},
-		options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}).SetLimit(5000),
-	)
+	ds, err := s.store()
 	if err != nil {
 		return nil, err
 	}
 	var docs []momentDoc
-	err = cur.All(ctx, &docs)
-	_ = cur.Close(ctx) // Closing cursor after exporting moments releases server cursor resources.
-	if err != nil {
+	if err := ds.Collection(colMoments).Find(
+		ctx,
+		datastore.Eq("authorAccountId", accountID),
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("createdAt")},
+			Limit: 5000,
+		},
+		&docs,
+	); err != nil {
 		return nil, err
 	}
 	moments := make([]api.Moment, 0, len(docs))
@@ -1536,18 +1746,16 @@ func (s *MomentStore) ExportAccountData(ctx context.Context, accountID string) (
 		moments = append(moments, toAPIMoment(d))
 	}
 
-	vCur, err := db.Collection(colMomentVotes).Find(
-		ctx,
-		bson.M{"accountId": accountID},
-		options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}).SetLimit(5000),
-	)
-	if err != nil {
-		return nil, err
-	}
 	var votes []voteDoc
-	err = vCur.All(ctx, &votes)
-	_ = vCur.Close(ctx) // Closing cursor after exporting moment votes releases server cursor resources.
-	if err != nil {
+	if err := ds.Collection(colMomentVotes).Find(
+		ctx,
+		datastore.Eq("accountId", accountID),
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("createdAt")},
+			Limit: 5000,
+		},
+		&votes,
+	); err != nil {
 		return nil, err
 	}
 
@@ -1574,54 +1782,47 @@ func (s *MomentStore) AnonymizeAccount(ctx context.Context, accountID string) er
 	if accountID == "" {
 		return nil
 	}
-	db, err := s.database()
+	ds, err := s.store()
 	if err != nil {
 		return err
 	}
-	filter := bson.M{
-		"authorAccountId": accountID,
-		"$or": bson.A{
-			bson.M{"visibility": api.VisibilityPrivate},
-			bson.M{"status": bson.M{"$in": bson.A{api.StatusPending, api.StatusRejected, "draft"}}},
-		},
-	}
-	return s.withTx(ctx, func(tx context.Context) error {
-		col := db.Collection(colMoments, options.Collection().SetReadPreference(readpref.Primary()))
-		cur, err := col.Find(tx, filter, options.Find().SetProjection(bson.M{"momentId": 1}))
-		if err != nil {
+	filter := datastore.And(
+		datastore.Eq("authorAccountId", accountID),
+		datastore.Or(
+			datastore.Eq("visibility", api.VisibilityPrivate),
+			datastore.In("status", []string{api.StatusPending, api.StatusRejected, "draft"}),
+		),
+	)
+	var ids []string
+	err = ds.WithinTx(ctx, func(txCtx context.Context) error {
+		col := ds.Collection(colMoments)
+		var rows []struct {
+			MomentID string `store:"momentId"`
+		}
+		if err := col.Find(txCtx, filter, datastore.FindOptions{Projection: []string{"momentId"}}, &rows); err != nil {
 			return err
 		}
-		var ids []string
-		for cur.Next(tx) {
-			var row struct {
-				MomentID string `bson:"momentId"`
-			}
-			if err := cur.Decode(&row); err != nil {
-				_ = cur.Close(tx) // Closing cursor on decode error releases server cursor resources.
-				return err
-			}
+		for _, row := range rows {
 			if row.MomentID != "" {
 				ids = append(ids, row.MomentID)
 			}
 		}
-		curErr := cur.Err()
-		_ = cur.Close(tx) // Closing cursor after collecting cleanup target IDs frees server cursor resources.
-		if curErr != nil {
-			return curErr
-		}
 		if len(ids) == 0 {
 			return nil
 		}
-		if _, err := col.DeleteMany(tx, bson.M{"momentId": bson.M{"$in": ids}}); err != nil {
-			return err
-		}
-		if s.References != nil {
-			for _, id := range ids {
-				if err := s.References.Mark(tx, "moment/"+id, "archived"); err != nil {
-					return err
-				}
+		_, err := col.DeleteMany(txCtx, datastore.In("momentId", ids))
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if s.References != nil && len(ids) > 0 {
+		detached := ds.DetachTx(ctx)
+		for _, id := range ids {
+			if err := s.References.Mark(detached, "moment/"+id, "archived"); err != nil {
+				return err
 			}
 		}
-		return nil
-	})
+	}
+	return nil
 }

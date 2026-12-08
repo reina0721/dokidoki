@@ -7,14 +7,10 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/moderation/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 const (
@@ -31,8 +27,7 @@ type cachedCapability struct {
 // ModerationStore implements api.Store and api.DemotionChecker over the 15 private
 // moderation & community governance collections.
 type ModerationStore struct {
-	DB       docconn.Connection
-	Tx       transaction.Transactor
+	Store    datastore.Store
 	Clock    clock.Source
 	Random   io.Reader
 	capCache hotcache.Namespace
@@ -69,30 +64,19 @@ func (s *ModerationStore) IsDemoted(ctx context.Context, accountID string) (bool
 	return found && r.IsActiveAt(now), nil
 }
 
-func (s *ModerationStore) database() (*mongo.Database, error) {
-	if s == nil || s.DB == nil {
+func (s *ModerationStore) store() (datastore.Store, error) {
+	if s == nil || s.Store == nil {
 		return nil, api.ErrStorageUnavailable
 	}
-	db := docconn.Database(s.DB)
-	if db == nil {
-		return nil, api.ErrStorageUnavailable
-	}
-	return db, nil
-}
-
-func (s *ModerationStore) primaryCol(db *mongo.Database, name string) *mongo.Collection {
-	return db.Collection(name, options.Collection().SetReadPreference(readpref.Primary()))
-}
-
-func (s *ModerationStore) readCol(db *mongo.Database, name string) *mongo.Collection {
-	return db.Collection(name, options.Collection().SetReadPreference(readpref.SecondaryPreferred()))
+	return s.Store, nil
 }
 
 func (s *ModerationStore) withTx(ctx context.Context, fn func(context.Context) error) error {
-	if s.Tx != nil {
-		return s.Tx.Within(ctx, fn)
+	ds, err := s.store()
+	if err != nil {
+		return err
 	}
-	return fn(ctx)
+	return ds.WithinTx(ctx, fn)
 }
 
 func (s *ModerationStore) nowMillis(explicit int64) int64 {
@@ -122,12 +106,4 @@ func normalizePage(page, pageSize int) (int, int) {
 
 func capCacheKey(accountID, capability string) string {
 	return strings.TrimSpace(accountID) + ":" + strings.ToLower(strings.TrimSpace(capability))
-}
-
-func closeCursor(ctx context.Context, cur *mongo.Cursor) {
-	if cur == nil {
-		return
-	}
-	// Cursor rows are already exhausted or abandoned on error; close only releases server cursor state.
-	_ = cur.Close(ctx)
 }

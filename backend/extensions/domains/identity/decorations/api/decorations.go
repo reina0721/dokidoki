@@ -55,6 +55,44 @@ type StickerValidator interface {
 	StickerAllowed(ctx context.Context, accountID, stickerID string) (bool, error)
 }
 
+// DecorationCatalogSummary is the narrow catalog projection exposed via decorations.grants@1.0.0.
+// Declared as an unnamed struct alias so sibling consumers bind statically without
+// importing decorations/api.
+type DecorationCatalogSummary = struct {
+	ItemID     string
+	Slot       string
+	Name       string
+	AssetKey   string
+	ColorHex   string
+	FreeForAll bool
+	Active     bool
+}
+
+// GrantItemsInput carries batch grant parameters for decorations.grants@1.0.0.
+type GrantItemsInput = struct {
+	AccountID    string
+	ItemIDs      []string
+	DurationDays int // 0 means permanent
+	Source       string
+	Now          int64
+}
+
+// DecorationGrantResult summarizes a granted or monotonically extended decoration item.
+type DecorationGrantResult = struct {
+	ItemID    string
+	Slot      string
+	GrantedAt int64
+	ExpiresAt int64
+}
+
+// GrantService exposes catalog lookup, monotonic batch granting, and batch revocation
+// via decorations.grants@1.0.0.
+type GrantService interface {
+	BatchCatalogItems(ctx context.Context, itemIDs []string) (map[string]DecorationCatalogSummary, error)
+	GrantItems(ctx context.Context, in GrantItemsInput) ([]DecorationGrantResult, error)
+	RevokeItems(ctx context.Context, accountID string, itemIDs []string) (int, error)
+}
+
 // CatalogItem describes a decoration or sticker definition in decoration-catalog.
 type CatalogItem struct {
 	ItemID      string
@@ -127,6 +165,7 @@ type EquipInput struct {
 type Store interface {
 	DecorationReader
 	StickerValidator
+	GrantService
 	ListCatalog(ctx context.Context, slot string) ([]CatalogItem, error)
 	UpsertCatalog(ctx context.Context, in UpsertCatalogInput) (CatalogItem, error)
 	DeleteCatalog(ctx context.Context, itemID string) (bool, error)

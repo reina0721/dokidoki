@@ -3,12 +3,11 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/api"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 const (
@@ -17,49 +16,211 @@ const (
 )
 
 type variantDoc struct {
-	Preset string `bson:"preset"`
-	Format string `bson:"format"`
-	Width  int    `bson:"width"`
-	Height int    `bson:"height"`
-	Key    string `bson:"key"`
-	Bytes  int64  `bson:"bytes"`
+	Preset string `store:"preset"`
+	Format string `store:"format"`
+	Width  int    `store:"width"`
+	Height int    `store:"height"`
+	Key    string `store:"key"`
+	Bytes  int64  `store:"bytes"`
+}
+
+type exifDoc struct {
+	Make         string `store:"make,omitempty"`
+	Model        string `store:"model,omitempty"`
+	LensModel    string `store:"lensModel,omitempty"`
+	FocalLength  string `store:"focalLength,omitempty"`
+	Aperture     string `store:"aperture,omitempty"`
+	ExposureTime string `store:"exposureTime,omitempty"`
+	ISO          int    `store:"iso,omitempty"`
+	TakenAt      int64  `store:"takenAt,omitempty"`
+	Orientation  int    `store:"orientation,omitempty"`
+	ColorSpace   string `store:"colorSpace,omitempty"`
+	HasGPS       bool   `store:"hasGps,omitempty"`
+	GPSScrubbed  bool   `store:"gpsScrubbed,omitempty"`
 }
 
 type metadataDoc struct {
-	AssetKey  string       `bson:"assetKey"`
-	Owner     string       `bson:"owner"`
-	Purpose   string       `bson:"purpose"`
-	Width     int          `bson:"width"`
-	Height    int          `bson:"height"`
-	BlurHash  string       `bson:"blurhash"`
-	Status    string       `bson:"status"`
-	Variants  []variantDoc `bson:"variants,omitempty"`
-	UpdatedAt int64        `bson:"updatedAt"`
+	AssetKey       string       `store:"assetKey"`
+	Owner          string       `store:"owner"`
+	Purpose        string       `store:"purpose"`
+	Width          int          `store:"width"`
+	Height         int          `store:"height"`
+	BlurHash       string       `store:"blurhash"`
+	Status         string       `store:"status"`
+	Variants       []variantDoc `store:"variants,omitempty"`
+	EXIF           *exifDoc     `store:"exif,omitempty"`
+	DominantColors []string     `store:"dominantColors,omitempty"`
+	EXIFScrubbed   bool         `store:"exifScrubbed,omitempty"`
+	ScrubbedKey    string       `store:"scrubbedKey,omitempty"`
+	UpdatedAt      int64        `store:"updatedAt"`
 }
 
 type multipartSessionDoc struct {
-	UploadID         string    `bson:"uploadId"`
-	ProviderUploadID string    `bson:"providerUploadId"`
-	ObjectKey        string    `bson:"objectKey"`
-	Owner            string    `bson:"owner"`
-	Purpose          string    `bson:"purpose"`
-	ContentType      string    `bson:"contentType"`
-	DeclaredBytes    int64     `bson:"declaredBytes"`
-	Status           string    `bson:"status"`
-	CreatedAt        time.Time `bson:"createdAt"`
-	ExpiresAt        time.Time `bson:"expiresAt"`
+	UploadID         string    `store:"uploadId"`
+	ProviderUploadID string    `store:"providerUploadId"`
+	ObjectKey        string    `store:"objectKey"`
+	Owner            string    `store:"owner"`
+	Purpose          string    `store:"purpose"`
+	ContentType      string    `store:"contentType"`
+	DeclaredBytes    int64     `store:"declaredBytes"`
+	Status           string    `store:"status"`
+	CreatedAt        time.Time `store:"createdAt"`
+	ExpiresAt        time.Time `store:"expiresAt"`
 }
 
 func (s Store) UpsertMetadata(ctx context.Context, meta api.AssetMetadata) error {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return err
 	}
 	if meta.AssetKey == "" {
 		return errors.New("assetKey is required")
 	}
-	variants := make([]variantDoc, 0, len(meta.Variants))
-	for _, v := range meta.Variants {
+	mut := datastore.NewMutation().
+		Set("owner", meta.Owner).
+		Set("purpose", meta.Purpose).
+		Set("width", meta.Width).
+		Set("height", meta.Height).
+		Set("blurhash", meta.BlurHash).
+		Set("status", meta.Status).
+		Set("variants", toVariantDocs(meta.Variants)).
+		Set("updatedAt", meta.UpdatedAt).
+		SetOnInsert("assetKey", meta.AssetKey)
+	_, err = ds.Collection(assetMetadataCol).UpdateOne(
+		ctx,
+		datastore.Eq("assetKey", meta.AssetKey),
+		mut,
+		true,
+	)
+	return err
+}
+
+func (s Store) UpsertExtendedMetadata(ctx context.Context, meta api.AssetExtendedMetadata) error {
+	ds, err := s.ds()
+	if err != nil {
+		return err
+	}
+	if meta.AssetKey == "" {
+		return errors.New("assetKey is required")
+	}
+	_, err = ds.Collection(assetMetadataCol).UpdateOne(
+		ctx,
+		datastore.Eq("assetKey", meta.AssetKey),
+		buildExtendedMetadataUpdate(meta),
+		true,
+	)
+	return err
+}
+
+func buildExtendedMetadataUpdate(meta api.AssetExtendedMetadata) datastore.Mutation {
+	mut := datastore.NewMutation().
+		Set("owner", meta.Owner).
+		Set("purpose", meta.Purpose).
+		Set("width", meta.Width).
+		Set("height", meta.Height).
+		Set("blurhash", meta.BlurHash).
+		Set("status", meta.Status).
+		Set("variants", toVariantDocs(meta.Variants)).
+		Set("updatedAt", meta.UpdatedAt).
+		SetOnInsert("assetKey", meta.AssetKey)
+
+	if meta.EXIF != nil {
+		mut = mut.Set("exif", toEXIFDoc(*meta.EXIF))
+	} else {
+		mut = mut.Unset("exif")
+	}
+	if len(meta.DominantColors) > 0 {
+		mut = mut.Set("dominantColors", slices.Clone(meta.DominantColors))
+	} else {
+		mut = mut.Unset("dominantColors")
+	}
+	if meta.EXIFScrubbed {
+		mut = mut.Set("exifScrubbed", true)
+	} else {
+		mut = mut.Unset("exifScrubbed")
+	}
+	if meta.ScrubbedKey != "" {
+		mut = mut.Set("scrubbedKey", meta.ScrubbedKey)
+	} else {
+		mut = mut.Unset("scrubbedKey")
+	}
+	return mut
+}
+
+func (s Store) GetMetadata(ctx context.Context, assetKey string) (api.AssetMetadata, bool, error) {
+	doc, found, err := s.findMetadataDoc(ctx, assetKey)
+	if err != nil || !found {
+		return api.AssetMetadata{}, found, err
+	}
+	return toAPIMetadata(doc), true, nil
+}
+
+func (s Store) GetExtendedMetadata(ctx context.Context, assetKey string) (api.AssetExtendedMetadata, bool, error) {
+	doc, found, err := s.findMetadataDoc(ctx, assetKey)
+	if err != nil || !found {
+		return api.AssetExtendedMetadata{}, found, err
+	}
+	return toAPIExtendedMetadata(doc), true, nil
+}
+
+func (s Store) findMetadataDoc(ctx context.Context, assetKey string) (metadataDoc, bool, error) {
+	ds, err := s.ds()
+	if err != nil {
+		return metadataDoc{}, false, err
+	}
+	var doc metadataDoc
+	err = ds.Collection(assetMetadataCol).FindOne(ctx, datastore.Eq("assetKey", assetKey), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
+		return metadataDoc{}, false, nil
+	}
+	if err != nil {
+		return metadataDoc{}, false, err
+	}
+	return doc, true, nil
+}
+
+func (s Store) BatchMetadata(ctx context.Context, assetKeys []string) (map[string]api.AssetMetadata, error) {
+	docs, err := s.findMetadataDocs(ctx, assetKeys)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]api.AssetMetadata, len(docs))
+	for _, doc := range docs {
+		out[doc.AssetKey] = toAPIMetadata(doc)
+	}
+	return out, nil
+}
+
+func (s Store) BatchExtendedMetadata(ctx context.Context, assetKeys []string) (map[string]api.AssetExtendedMetadata, error) {
+	docs, err := s.findMetadataDocs(ctx, assetKeys)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]api.AssetExtendedMetadata, len(docs))
+	for _, doc := range docs {
+		out[doc.AssetKey] = toAPIExtendedMetadata(doc)
+	}
+	return out, nil
+}
+
+func (s Store) findMetadataDocs(ctx context.Context, assetKeys []string) ([]metadataDoc, error) {
+	if len(assetKeys) == 0 {
+		return nil, nil
+	}
+	ds, err := s.ds()
+	if err != nil {
+		return nil, err
+	}
+	var docs []metadataDoc
+	if err := ds.Collection(assetMetadataCol).Find(ctx, datastore.In("assetKey", assetKeys), datastore.FindOptions{}, &docs); err != nil {
+		return nil, err
+	}
+	return docs, nil
+}
+
+func toVariantDocs(items []api.ImageVariantRecord) []variantDoc {
+	variants := make([]variantDoc, 0, len(items))
+	for _, v := range items {
 		variants = append(variants, variantDoc{
 			Preset: v.Preset,
 			Format: v.Format,
@@ -69,71 +230,12 @@ func (s Store) UpsertMetadata(ctx context.Context, meta api.AssetMetadata) error
 			Bytes:  v.Bytes,
 		})
 	}
-	set := bson.M{
-		"owner":     meta.Owner,
-		"purpose":   meta.Purpose,
-		"width":     meta.Width,
-		"height":    meta.Height,
-		"blurhash":  meta.BlurHash,
-		"status":    meta.Status,
-		"variants":  variants,
-		"updatedAt": meta.UpdatedAt,
-	}
-	_, err = db.Collection(assetMetadataCol).UpdateOne(
-		ctx,
-		bson.M{"assetKey": meta.AssetKey},
-		bson.M{"$set": set, "$setOnInsert": bson.M{"assetKey": meta.AssetKey}},
-		options.UpdateOne().SetUpsert(true),
-	)
-	return err
+	return variants
 }
 
-func (s Store) GetMetadata(ctx context.Context, assetKey string) (api.AssetMetadata, bool, error) {
-	db, err := s.database()
-	if err != nil {
-		return api.AssetMetadata{}, false, err
-	}
-	var doc metadataDoc
-	err = db.Collection(assetMetadataCol).FindOne(ctx, bson.M{"assetKey": assetKey}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
-		return api.AssetMetadata{}, false, nil
-	}
-	if err != nil {
-		return api.AssetMetadata{}, false, err
-	}
-	return toAPIMetadata(doc), true, nil
-}
-
-func (s Store) BatchMetadata(ctx context.Context, assetKeys []string) (map[string]api.AssetMetadata, error) {
-	out := make(map[string]api.AssetMetadata, len(assetKeys))
-	if len(assetKeys) == 0 {
-		return out, nil
-	}
-	db, err := s.database()
-	if err != nil {
-		return nil, err
-	}
-	cur, err := db.Collection(assetMetadataCol).Find(ctx, bson.M{"assetKey": bson.M{"$in": assetKeys}})
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		// Cursor close errors do not affect already decoded metadata rows.
-		_ = cur.Close(ctx)
-	}()
-	for cur.Next(ctx) {
-		var doc metadataDoc
-		if err := cur.Decode(&doc); err != nil {
-			return nil, err
-		}
-		out[doc.AssetKey] = toAPIMetadata(doc)
-	}
-	return out, cur.Err()
-}
-
-func toAPIMetadata(doc metadataDoc) api.AssetMetadata {
-	variants := make([]api.ImageVariantRecord, 0, len(doc.Variants))
-	for _, v := range doc.Variants {
+func toAPIVariants(items []variantDoc) []api.ImageVariantRecord {
+	variants := make([]api.ImageVariantRecord, 0, len(items))
+	for _, v := range items {
 		variants = append(variants, api.ImageVariantRecord{
 			Preset: v.Preset,
 			Format: v.Format,
@@ -143,6 +245,47 @@ func toAPIMetadata(doc metadataDoc) api.AssetMetadata {
 			Bytes:  v.Bytes,
 		})
 	}
+	return variants
+}
+
+func toEXIFDoc(exif api.AssetEXIF) exifDoc {
+	return exifDoc{
+		Make:         exif.Make,
+		Model:        exif.Model,
+		LensModel:    exif.LensModel,
+		FocalLength:  exif.FocalLength,
+		Aperture:     exif.Aperture,
+		ExposureTime: exif.ExposureTime,
+		ISO:          exif.ISO,
+		TakenAt:      exif.TakenAt,
+		Orientation:  exif.Orientation,
+		ColorSpace:   exif.ColorSpace,
+		HasGPS:       exif.HasGPS,
+		GPSScrubbed:  exif.GPSScrubbed,
+	}
+}
+
+func toAPIEXIF(doc *exifDoc) *api.AssetEXIF {
+	if doc == nil {
+		return nil
+	}
+	return &api.AssetEXIF{
+		Make:         doc.Make,
+		Model:        doc.Model,
+		LensModel:    doc.LensModel,
+		FocalLength:  doc.FocalLength,
+		Aperture:     doc.Aperture,
+		ExposureTime: doc.ExposureTime,
+		ISO:          doc.ISO,
+		TakenAt:      doc.TakenAt,
+		Orientation:  doc.Orientation,
+		ColorSpace:   doc.ColorSpace,
+		HasGPS:       doc.HasGPS,
+		GPSScrubbed:  doc.GPSScrubbed,
+	}
+}
+
+func toAPIMetadata(doc metadataDoc) api.AssetMetadata {
 	return api.AssetMetadata{
 		AssetKey:  doc.AssetKey,
 		Owner:     doc.Owner,
@@ -151,13 +294,31 @@ func toAPIMetadata(doc metadataDoc) api.AssetMetadata {
 		Height:    doc.Height,
 		BlurHash:  doc.BlurHash,
 		Status:    doc.Status,
-		Variants:  variants,
+		Variants:  toAPIVariants(doc.Variants),
 		UpdatedAt: doc.UpdatedAt,
 	}
 }
 
+func toAPIExtendedMetadata(doc metadataDoc) api.AssetExtendedMetadata {
+	return api.AssetExtendedMetadata{
+		AssetKey:       doc.AssetKey,
+		Owner:          doc.Owner,
+		Purpose:        doc.Purpose,
+		Width:          doc.Width,
+		Height:         doc.Height,
+		BlurHash:       doc.BlurHash,
+		Status:         doc.Status,
+		Variants:       toAPIVariants(doc.Variants),
+		UpdatedAt:      doc.UpdatedAt,
+		EXIF:           toAPIEXIF(doc.EXIF),
+		DominantColors: slices.Clone(doc.DominantColors),
+		EXIFScrubbed:   doc.EXIFScrubbed,
+		ScrubbedKey:    doc.ScrubbedKey,
+	}
+}
+
 func (s Store) CreateMultipartSession(ctx context.Context, rec api.MultipartSessionRecord) error {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return err
 	}
@@ -170,21 +331,20 @@ func (s Store) CreateMultipartSession(ctx context.Context, rec api.MultipartSess
 		ContentType:      rec.ContentType,
 		DeclaredBytes:    rec.DeclaredBytes,
 		Status:           rec.Status,
-		CreatedAt:        rec.CreatedAt,
-		ExpiresAt:        rec.ExpiresAt,
+		CreatedAt:        rec.CreatedAt.UTC(),
+		ExpiresAt:        rec.ExpiresAt.UTC(),
 	}
-	_, err = db.Collection(multipartSessionsCol).InsertOne(ctx, doc)
-	return err
+	return ds.Collection(multipartSessionsCol).InsertOne(ctx, doc)
 }
 
 func (s Store) FindMultipartSession(ctx context.Context, uploadID string) (api.MultipartSessionRecord, bool, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return api.MultipartSessionRecord{}, false, err
 	}
 	var doc multipartSessionDoc
-	err = db.Collection(multipartSessionsCol).FindOne(ctx, bson.M{"uploadId": uploadID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(multipartSessionsCol).FindOne(ctx, datastore.Eq("uploadId", uploadID), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.MultipartSessionRecord{}, false, nil
 	}
 	if err != nil {
@@ -205,17 +365,18 @@ func (s Store) FindMultipartSession(ctx context.Context, uploadID string) (api.M
 }
 
 func (s Store) MarkMultipartStatus(ctx context.Context, uploadID, expectedStatus, newStatus string) (bool, error) {
-	db, err := s.database()
+	ds, err := s.ds()
 	if err != nil {
 		return false, err
 	}
-	res, err := db.Collection(multipartSessionsCol).UpdateOne(
+	res, err := ds.Collection(multipartSessionsCol).UpdateOne(
 		ctx,
-		bson.M{"uploadId": uploadID, "status": expectedStatus},
-		bson.M{"$set": bson.M{"status": newStatus}},
+		datastore.And(datastore.Eq("uploadId", uploadID), datastore.Eq("status", expectedStatus)),
+		datastore.NewMutation().Set("status", newStatus),
+		false,
 	)
 	if err != nil {
 		return false, err
 	}
-	return res.MatchedCount == 1, nil
+	return res.Matched == 1, nil
 }

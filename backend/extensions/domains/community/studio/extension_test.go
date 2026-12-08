@@ -12,18 +12,19 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/expression"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/studio"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 	"go.yaml.in/yaml/v3"
 )
 
-type captureSetups struct{ items []docconn.Preparation }
+type captureSetups struct{ items []datastore.SchemaSpec }
 
-func (c *captureSetups) AddSetup(p docconn.Preparation) error { c.items = append(c.items, p); return nil }
+func (c *captureSetups) AddSchema(s datastore.SchemaSpec) error { c.items = append(c.items, s); return nil }
 
 type captureSchemas struct{ items []runtimecfg.SchemaSpec }
 
@@ -79,16 +80,17 @@ func (noopGuard) RequirePermission(string, func(http.ResponseWriter, *http.Reque
 
 func TestStudioExtensionRegistrationAndManifestParity(t *testing.T) {
 	setups := &captureSetups{}
-	if err := studio.RegisterSetup(studio.SetupInputs{Setups: setups}); err != nil || len(setups.items) != 1 || setups.items[0].ID != "studio" {
+	if err := studio.RegisterSetup(studio.SetupInputs{Schemas: setups}); err != nil || len(setups.items) != 1 || setups.items[0].ID != "studio" {
 		t.Fatalf("RegisterSetup: %+v err=%v", setups.items, err)
 	}
+	ds := datastoretest.NewStore(t, "domains.studio", setups.items[0])
 
 	schemas := &captureSchemas{}
 	if err := studio.RegisterSchema(studio.SchemaInputs{Schemas: schemas}); err != nil || len(schemas.items) != 1 || schemas.items[0].Namespace != "studio" {
 		t.Fatalf("RegisterSchema: %+v err=%v", schemas.items, err)
 	}
 
-	out, err := studio.BindStore(studio.StoreInputs{})
+	out, err := studio.BindStore(studio.StoreInputs{Store: ds})
 	if err != nil || out.Store == nil || out.CreatorFilter == nil {
 		t.Fatalf("BindStore: %+v err=%v", out, err)
 	}
@@ -116,7 +118,7 @@ func TestStudioExtensionRegistrationAndManifestParity(t *testing.T) {
 	}
 
 	assets := &captureAssets{}
-	if err := studio.RegisterAssets(studio.AssetInputs{Out: assets}); err != nil || len(assets.items) != 1 || assets.items[0].ID != "studio" {
+	if err := studio.RegisterAssets(studio.AssetInputs{Store: ds, Out: assets}); err != nil || len(assets.items) != 1 || assets.items[0].ID != "studio" {
 		t.Fatalf("RegisterAssets: %+v err=%v", assets.items, err)
 	}
 

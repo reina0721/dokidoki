@@ -21,6 +21,9 @@ func Load(ctx context.Context, s config.Section) (Settings, error) {
 	if err := ctx.Err(); err != nil {
 		return Settings{}, err
 	}
+	if s == nil {
+		return Settings{Environment: "dev"}, nil
+	}
 	environment, _ := s.Lookup("SERVER_ENV")
 	if environment == "" {
 		environment = "dev"

@@ -1,10 +1,17 @@
 package votes
 
 import (
+	"errors"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/votes/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
-type SetupInputs struct{ Setups docconn.Preparations }
+type SetupInputs struct{ Schemas datastore.SchemaSink }
 
-func RegisterSetup(in SetupInputs) error { return in.Setups.AddSetup(store.Preparation()) }
+func RegisterSetup(in SetupInputs) error {
+	if in.Schemas == nil {
+		return errors.New("domains.votes.setup requires datastore schema sink")
+	}
+	return in.Schemas.AddSchema(store.Schema())
+}

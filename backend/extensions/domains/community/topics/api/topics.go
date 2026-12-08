@@ -18,12 +18,18 @@ const (
 	PurposeTopicCover = "topic-cover"
 
 	// Linkable work kinds across DokiDoki content domains.
-	WorkKindVideo      = "video"
-	WorkKindMoment     = "moment"
-	WorkKindArticle    = "article"
-	WorkKindCirclePost = "circle_post"
-	WorkKindQuestion   = "question"
-	WorkKindAudio      = "audio"
+	WorkKindVideo        = "video"
+	WorkKindMoment       = "moment"
+	WorkKindArticle      = "article"
+	WorkKindCirclePost   = "circle_post"
+	WorkKindQuestion     = "question"
+	WorkKindAudio        = "audio"
+	WorkKindIllustration = "illustration"
+	WorkKindManga        = "manga"
+	WorkKindPhoto        = "photo"
+	WorkKindEntry        = "entry"
+	WorkKindPoll         = "poll"
+	WorkKindDebate       = "debate"
 
 	// Listing and feed sort modes.
 	TopicSortHot    = "hot"

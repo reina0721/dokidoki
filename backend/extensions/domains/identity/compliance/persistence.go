@@ -3,11 +3,11 @@ package compliance
 import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/compliance/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/compliance/internal/service"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/compliance/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type ComplianceEvaluatorSink interface {
@@ -15,7 +15,7 @@ type ComplianceEvaluatorSink interface {
 }
 
 type StoreInputs struct {
-	Database   docconn.Connection
+	Store      datastore.Store
 	Cache      hotcache.Factory
 	Clock      clock.Source
 	Evaluators ComplianceEvaluatorSink
@@ -27,7 +27,7 @@ type StoreOutputs struct {
 }
 
 func BindStore(in StoreInputs) (out StoreOutputs, err error) {
-	st, err := store.New(in.Database, in.Cache)
+	st, err := store.New(in.Store, in.Cache)
 	if err != nil {
 		return StoreOutputs{}, err
 	}

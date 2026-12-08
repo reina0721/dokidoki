@@ -17,7 +17,6 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
 )
 
@@ -32,8 +31,9 @@ func (c *captureSamples) Record(_ context.Context, s telemetry.Sample) {
 	defer c.mu.Unlock()
 	c.seen[s.Signal+"/"+s.Operation+"/"+s.Outcome]++
 }
+
 func TestJournalCapacityConcurrentAndNoReceiptOnDoubleFailure(t *testing.T) {
-	cfg := Settings{Database: "audit", Journal: filepath.Join(mongotest.PrivateDir(t), "journal.db"), Capacity: 4, Days: 30}
+	cfg := Settings{Destination: "audit", Journal: filepath.Join(privateDir(t), "journal.db"), Capacity: 4, Days: 30}
 	var output bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&output, &slog.HandlerOptions{Level: slog.LevelError}))
 	s := local(t, cfg, unavailable{}, log)
@@ -92,13 +92,13 @@ func TestAbruptWriterExitPreservesDurableReceipt(t *testing.T) {
 		if err != nil || string(marker) != nonce {
 			t.Fatal("not the parent fixture")
 		}
-		s := local(t, Settings{Database: "isolated", Journal: filepath.Join(dir, "retry.db"), Capacity: 2, Days: 30}, unavailable{}, nil)
+		s := local(t, Settings{Destination: "isolated", Journal: filepath.Join(dir, "retry.db"), Capacity: 2, Days: 30}, unavailable{}, nil)
 		if err := s.Store(t.Context(), fact(7)); err != nil {
 			t.Fatal("receipt not acknowledged")
 		}
 		os.Exit(39)
 	}
-	dir := mongotest.PrivateDir(t)
+	dir := privateDir(t)
 	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestAbruptWriterExitPreservesDurableReceipt$")
 	cmd.Dir = dir
 	nonce := rand.Text()
@@ -111,7 +111,7 @@ func TestAbruptWriterExitPreservesDurableReceipt(t *testing.T) {
 	if !errors.As(err, &status) || status.ExitCode() != 39 {
 		t.Fatalf("receipt subprocess: %v: %s", err, output)
 	}
-	cfg := Settings{Database: "isolated", Journal: filepath.Join(dir, "retry.db"), Capacity: 2, Days: 30}
+	cfg := Settings{Destination: "isolated", Journal: filepath.Join(dir, "retry.db"), Capacity: 2, Days: 30}
 	s := local(t, cfg, unavailable{}, nil)
 	batch, err := s.journal.batch("", 2)
 	if err != nil || len(batch) != 1 || !batch[0].valid || batch[0].fact.ID != fact(7).ID {
@@ -125,7 +125,7 @@ func TestAbruptWriterExitPreservesDurableReceipt(t *testing.T) {
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	cfg.Database = "other"
+	cfg.Destination = "other"
 	if reopened, err := openJournal(cfg); err == nil {
 		reopened.db.Close()
 		t.Fatal("retry journal accepted an unrelated deployment")
@@ -133,7 +133,7 @@ func TestAbruptWriterExitPreservesDurableReceipt(t *testing.T) {
 }
 
 func TestReplayDoesNotCountIdleDrain(t *testing.T) {
-	cfg := Settings{Database: "empty", Journal: filepath.Join(mongotest.PrivateDir(t), "audit.db"), Capacity: 1, Days: 30}
+	cfg := Settings{Destination: "empty", Journal: filepath.Join(privateDir(t), "audit.db"), Capacity: 1, Days: 30}
 	s := local(t, cfg, unavailable{}, nil)
 	s.observer = &captureSamples{seen: map[string]int{}}
 	if _, err := s.replay(t.Context(), ""); err != nil || len(s.observer.(*captureSamples).seen) != 0 {
@@ -152,7 +152,7 @@ type accepted struct{}
 func (accepted) put(context.Context, audit.Fact) error { return nil }
 
 func TestObservationCannotRevokeDurableAcknowledgement(t *testing.T) {
-	cfg := Settings{Database: "private", Journal: filepath.Join(mongotest.PrivateDir(t), "journal.db"), Capacity: 2, Days: 30}
+	cfg := Settings{Destination: "private", Journal: filepath.Join(privateDir(t), "journal.db"), Capacity: 2, Days: 30}
 	s := local(t, cfg, unavailable{}, nil)
 	s.observer = brokenObserver{}
 	if err := s.Store(t.Context(), fact(1)); err != nil {
@@ -171,12 +171,13 @@ func TestObservationCannotRevokeDurableAcknowledgement(t *testing.T) {
 }
 
 func TestSlowJournalNeverExtendsRequestOrPersistsAbandonedWaiters(t *testing.T) {
-	cfg := Settings{Database: "private", Journal: filepath.Join(mongotest.PrivateDir(t), "journal.db"), Capacity: 100, Days: 30}
+	cfg := Settings{Destination: "private", Journal: filepath.Join(privateDir(t), "journal.db"), Capacity: 100, Days: 30}
 	j, err := openJournal(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := New(cfg, nil, nil)
+	s.Enable()
 	s.journal, s.primary = j, unavailable{}
 	t.Cleanup(func() { _ = s.Close() })
 	started, release := make(chan struct{}), make(chan struct{})

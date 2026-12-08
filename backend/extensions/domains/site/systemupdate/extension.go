@@ -7,6 +7,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/release"
 	secretport "github.com/reina0721/dokidoki/backend/contracts/infra/secrets"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
@@ -14,14 +15,19 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/systemupdate/internal/control"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/systemupdate/internal/httpapi"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/systemupdate/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type Guard = httpapi.Guard
-type Connection = docconn.Connection
 
-func BindStore(db Connection) (out api.Store, err error) {
-	return store.NewRepository(db), nil
+type StoreInputs struct {
+	Store datastore.Store
+}
+
+func BindStore(in StoreInputs) (out api.Store, err error) {
+	if in.Store == nil {
+		return nil, errors.New("domains.systemupdate.store requires datastore.store")
+	}
+	return store.NewRepository(in.Store), nil
 }
 
 type Inputs struct {

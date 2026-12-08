@@ -14,6 +14,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history"
@@ -21,10 +22,8 @@ import (
 	httpapi "github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/locales"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/internal/store"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 	"go.yaml.in/yaml/v3"
 )
@@ -82,9 +81,9 @@ func (m *routeMux) AddRoute(rt transport.Route) error {
 	return nil
 }
 
-type setupSink struct{ items []docconn.Preparation }
+type setupSink struct{ items []datastore.SchemaSpec }
 
-func (s *setupSink) AddSetup(p docconn.Preparation) error { s.items = append(s.items, p); return nil }
+func (s *setupSink) AddSchema(p datastore.SchemaSpec) error { s.items = append(s.items, p); return nil }
 
 type unitCollector struct{ units []host.Unit }
 
@@ -112,29 +111,24 @@ func (r stubVideoResolver) Resolve(_ context.Context, ref string) (httpapi.Resol
 }
 
 func TestPlaybackProgressSyncCoalescingNoViewHistoryAndExportMongo(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 45*time.Second)
-	conn := mongoadapters.ForDatabase(db).Connection()
+	ctx := t.Context()
 
 	var setups setupSink
-	if err := history.RegisterSetups(history.SetupInputs{Setups: &setups}); err != nil {
+	if err := history.RegisterSetups(history.SetupInputs{Schemas: &setups}); err != nil {
 		t.Fatalf("RegisterSetups: %v", err)
 	}
-	for _, prep := range setups.items {
-		if err := prep.Ensure(ctx, conn); err != nil {
-			t.Fatalf("setup %s: %v", prep.ID, err)
-		}
-	}
+	ds := datastoretest.NewStore(t, "domains.history", setups.items...)
 
 	units := &unitCollector{}
-	writers, err := history.BindWatch(history.WatchInputs{Database: conn, Units: units, Mode: "sync"})
+	writers, err := history.BindWatch(history.WatchInputs{Store: ds, Units: units, Mode: "sync"})
 	if err != nil {
 		t.Fatalf("BindWatch: %v", err)
 	}
-	reader, err := history.BindFilter(history.FilterSources{Database: conn})
+	reader, err := history.BindFilter(history.FilterSources{Store: ds})
 	if err != nil {
 		t.Fatalf("BindFilter: %v", err)
 	}
-	progStore, err := history.BindProgress(history.ProgressInputs{Database: conn, Units: units})
+	progStore, err := history.BindProgress(history.ProgressInputs{Store: ds, Units: units})
 	if err != nil {
 		t.Fatalf("BindProgress: %v", err)
 	}
@@ -270,8 +264,8 @@ func TestPlaybackProgressSyncCoalescingNoViewHistoryAndExportMongo(t *testing.T)
 		t.Fatalf("app.Stop drain failed: %v", err)
 	}
 
-	// 7. Verify durable MongoDB state directly via ProgressRepo AND monotonic guard in MongoDB!
-	repo := store.NewProgressRepo(conn)
+	// 7. Verify durable datastore state directly via ProgressRepo AND monotonic guard!
+	repo := store.NewProgressRepo(ds)
 	// Direct stale write against MongoDB MUST NOT overwrite 42.375!
 	if err := repo.UpsertProgressBatch(ctx, []api.ProgressSyncInput{{
 		AccountID:       userA.AccountID,
@@ -308,7 +302,7 @@ func TestPlaybackProgressSyncCoalescingNoViewHistoryAndExportMongo(t *testing.T)
 
 	// 9. Verify domains.history.export contributes "history" / "history-export.json" with both browsing & progress!
 	expSink := &exportSink{}
-	if err := history.RegisterExport(history.ExportInputs{Database: conn, Out: expSink}); err != nil {
+	if err := history.RegisterExport(history.ExportInputs{Store: ds, Out: expSink}); err != nil {
 		t.Fatalf("RegisterExport: %v", err)
 	}
 	if len(expSink.sources) != 1 || expSink.sources[0].ID != "history" || expSink.sources[0].Filename != "history-export.json" {

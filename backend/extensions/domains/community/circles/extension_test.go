@@ -17,19 +17,22 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/expression"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/circles"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 	"go.yaml.in/yaml/v3"
 )
 
-type captureSetup struct{ items []docconn.Preparation }
+type captureSetup struct{ items []datastore.SchemaSpec }
 
-func (c *captureSetup) AddSetup(p docconn.Preparation) error { c.items = append(c.items, p); return nil }
+func (c *captureSetup) AddSchema(s datastore.SchemaSpec) error {
+	c.items = append(c.items, s)
+	return nil
+}
 
 type captureSchemas struct{ items []runtimecfg.SchemaSpec }
 
@@ -49,6 +52,13 @@ type captureEmbeds struct{ resolvers []content.EmbedResolver }
 
 func (c *captureEmbeds) AddEmbedResolver(r content.EmbedResolver) error {
 	c.resolvers = append(c.resolvers, r)
+	return nil
+}
+
+type captureTagSources struct{ sources []content.TagContentSource }
+
+func (c *captureTagSources) AddTagContentSource(s content.TagContentSource) error {
+	c.sources = append(c.sources, s)
 	return nil
 }
 
@@ -182,7 +192,7 @@ func TestManifestRoutesOpenAPIAndContributionsParity(t *testing.T) {
 
 	// Verify every thin entrypoint registers its declared contribution IDs cleanly without I/O.
 	var setups captureSetup
-	if err := circles.RegisterSetup(circles.SetupInputs{Setups: &setups}); err != nil || len(setups.items) != 1 || setups.items[0].ID != "circles" {
+	if err := circles.RegisterSetup(circles.SetupInputs{Schemas: &setups}); err != nil || len(setups.items) != 1 || setups.items[0].ID != "circles" {
 		t.Fatalf("RegisterSetup: %+v err=%v", setups.items, err)
 	}
 	var schemas captureSchemas
@@ -191,8 +201,9 @@ func TestManifestRoutesOpenAPIAndContributionsParity(t *testing.T) {
 	}
 	var sp captureSpace
 	var emb captureEmbeds
-	if err := circles.RegisterSpace(circles.SpaceInputs{Space: &sp, Embeds: &emb}); err != nil || len(sp.providers) != 1 || len(emb.resolvers) != 2 {
-		t.Fatalf("RegisterSpace: sp=%+v emb=%+v err=%v", sp.providers, emb.resolvers, err)
+	var tagSrc captureTagSources
+	if err := circles.RegisterSpace(circles.SpaceInputs{Space: &sp, Embeds: &emb, TagSources: &tagSrc}); err != nil || len(sp.providers) != 1 || len(emb.resolvers) != 2 || len(tagSrc.sources) != 1 || tagSrc.sources[0].Kind != "post" {
+		t.Fatalf("RegisterSpace: sp=%+v emb=%+v tagSrc=%+v err=%v", sp.providers, emb.resolvers, tagSrc.sources, err)
 	}
 	var targets captureTargets
 	if err := circles.RegisterCommentTarget(circles.CommentTargetInputs{Targets: &targets}); err != nil || len(targets.resolvers) != 1 || targets.resolvers[0].TargetType != "circle_post" {

@@ -4,36 +4,27 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
 // ExportAccountHistory serializes one account's browsing history, playback progress,
 // watch-later queue, and cross-genre consumption progress for dataexport.sources@1.
-func ExportAccountHistory(ctx context.Context, conn docconn.Connection, accountID string) ([]byte, error) {
-	db, err := database(conn)
-	if err != nil {
-		return nil, err
+func ExportAccountHistory(ctx context.Context, ds datastore.Store, accountID string) ([]byte, error) {
+	if ds == nil {
+		return nil, errorsUnavailable()
 	}
 
-	histCur, err := db.Collection("browsing-histories").Find(
+	var histDocs []historyDoc
+	if err := ds.Collection("browsing-histories").Find(
 		ctx,
-		bson.M{"accountId": accountID},
-		options.Find().SetSort(bson.D{{Key: "updatedAt", Value: -1}}),
-	)
-	if err != nil {
+		datastore.Eq("accountId", accountID),
+		datastore.FindOptions{Sort: []datastore.SortField{datastore.Desc("updatedAt")}},
+		&histDocs,
+	); err != nil {
 		return nil, err
 	}
-	defer func() {
-		_ = histCur.Close(ctx) // Export history cursor drained or errored; close failure does not alter decoded records.
-	}()
-	browsing := make([]map[string]any, 0)
-	for histCur.Next(ctx) {
-		var row historyDoc
-		if err := histCur.Decode(&row); err != nil {
-			return nil, err
-		}
+	browsing := make([]map[string]any, 0, len(histDocs))
+	for _, row := range histDocs {
 		item := map[string]any{
 			"targetType": row.TargetType,
 			"targetId":   row.TargetID,
@@ -47,27 +38,18 @@ func ExportAccountHistory(ctx context.Context, conn docconn.Connection, accountI
 		}
 		browsing = append(browsing, item)
 	}
-	if err := histCur.Err(); err != nil {
-		return nil, err
-	}
 
-	progCur, err := db.Collection(collectionPlaybackProgress).Find(
+	var progDocs []playbackProgressDoc
+	if err := ds.Collection(collectionPlaybackProgress).Find(
 		ctx,
-		bson.M{"accountId": accountID},
-		options.Find().SetSort(bson.D{{Key: "updatedAt", Value: -1}}),
-	)
-	if err != nil {
+		datastore.Eq("accountId", accountID),
+		datastore.FindOptions{Sort: []datastore.SortField{datastore.Desc("updatedAt")}},
+		&progDocs,
+	); err != nil {
 		return nil, err
 	}
-	defer func() {
-		_ = progCur.Close(ctx) // Export progress cursor drained or errored; close failure does not alter decoded records.
-	}()
-	progress := make([]map[string]any, 0)
-	for progCur.Next(ctx) {
-		var row playbackProgressDoc
-		if err := progCur.Decode(&row); err != nil {
-			return nil, err
-		}
+	progress := make([]map[string]any, 0, len(progDocs))
+	for _, row := range progDocs {
 		parts := make(map[string]map[string]any, len(row.Parts))
 		for k, v := range row.Parts {
 			pm := map[string]any{
@@ -94,27 +76,18 @@ func ExportAccountHistory(ctx context.Context, conn docconn.Connection, accountI
 		}
 		progress = append(progress, entry)
 	}
-	if err := progCur.Err(); err != nil {
-		return nil, err
-	}
 
-	wlCur, err := db.Collection(collectionWatchLater).Find(
+	var wlDocs []watchLaterDoc
+	if err := ds.Collection(collectionWatchLater).Find(
 		ctx,
-		bson.M{"accountId": accountID},
-		options.Find().SetSort(bson.D{{Key: "position", Value: 1}, {Key: "addedAt", Value: 1}}),
-	)
-	if err != nil {
+		datastore.Eq("accountId", accountID),
+		datastore.FindOptions{Sort: []datastore.SortField{datastore.Asc("position"), datastore.Asc("addedAt")}},
+		&wlDocs,
+	); err != nil {
 		return nil, err
 	}
-	defer func() {
-		_ = wlCur.Close(ctx) // Export watch-later cursor drained or errored; close failure does not alter decoded records.
-	}()
-	watchLater := make([]map[string]any, 0)
-	for wlCur.Next(ctx) {
-		var row watchLaterDoc
-		if err := wlCur.Decode(&row); err != nil {
-			return nil, err
-		}
+	watchLater := make([]map[string]any, 0, len(wlDocs))
+	for _, row := range wlDocs {
 		item := map[string]any{
 			"targetType": row.TargetType,
 			"targetId":   row.TargetID,
@@ -133,27 +106,18 @@ func ExportAccountHistory(ctx context.Context, conn docconn.Connection, accountI
 		}
 		watchLater = append(watchLater, item)
 	}
-	if err := wlCur.Err(); err != nil {
-		return nil, err
-	}
 
-	consCur, err := db.Collection(collectionConsumptionProgress).Find(
+	var consDocs []consumptionDoc
+	if err := ds.Collection(collectionConsumptionProgress).Find(
 		ctx,
-		bson.M{"accountId": accountID},
-		options.Find().SetSort(bson.D{{Key: "updatedAt", Value: -1}}),
-	)
-	if err != nil {
+		datastore.Eq("accountId", accountID),
+		datastore.FindOptions{Sort: []datastore.SortField{datastore.Desc("updatedAt")}},
+		&consDocs,
+	); err != nil {
 		return nil, err
 	}
-	defer func() {
-		_ = consCur.Close(ctx) // Export consumption cursor drained or errored; close failure does not alter decoded records.
-	}()
-	consumption := make([]map[string]any, 0)
-	for consCur.Next(ctx) {
-		var row consumptionDoc
-		if err := consCur.Decode(&row); err != nil {
-			return nil, err
-		}
+	consumption := make([]map[string]any, 0, len(consDocs))
+	for _, row := range consDocs {
 		item := map[string]any{
 			"targetType":      row.TargetType,
 			"targetId":        row.TargetID,
@@ -184,9 +148,6 @@ func ExportAccountHistory(ctx context.Context, conn docconn.Connection, accountI
 		}
 		consumption = append(consumption, item)
 	}
-	if err := consCur.Err(); err != nil {
-		return nil, err
-	}
 
 	return json.MarshalIndent(map[string]any{
 		"browsingHistory":     browsing,
@@ -194,4 +155,9 @@ func ExportAccountHistory(ctx context.Context, conn docconn.Connection, accountI
 		"watchLater":          watchLater,
 		"consumptionProgress": consumption,
 	}, "", "  ")
+}
+
+func errorsUnavailable() error {
+	_, err := collection(nil, "")
+	return err
 }

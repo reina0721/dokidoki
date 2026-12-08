@@ -12,7 +12,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/assemble"
 	"github.com/reina0721/dokidoki/backend/extensions/catalog/serverfull"
 	"github.com/reina0721/dokidoki/backend/tests/compat/fixtures"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 )
 
 func TestMediaUploadSessionRoutesAndAssetCapabilitiesWiredInServerfull(t *testing.T) {
@@ -60,8 +59,7 @@ func TestMediaUploadSessionRoutesAndAssetCapabilitiesWiredInServerfull(t *testin
 }
 
 func TestServerfullUnauthenticatedUploadSessionsReturn401EnvelopeLive(t *testing.T) {
-	_, db := mongotest.MongoDatabase(t, 0)
-	site := fixtures.Start(t, "dev", db)
+	site := fixtures.StartZeroConfig(t, "dev", nil)
 
 	for _, path := range []string{
 		"/api/v1/avatars/upload-sessions",

@@ -1,11 +1,7 @@
 package store
 
 import (
-	"context"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
 const (
@@ -26,143 +22,144 @@ const (
 	colCommunityNoteRatings   = "community-note-ratings"
 )
 
-// EnsureIndexes installs unique and read-path indexes across all 15 moderation collections.
-func EnsureIndexes(ctx context.Context, db *mongo.Database) error {
-	if db == nil {
-		return nil
+func collections() []datastore.CollectionSpec {
+	return []datastore.CollectionSpec{
+		{
+			Name:       colSensitiveWords,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "wordId_unique", Keys: []datastore.IndexKey{datastore.AscKey("wordId")}, Unique: true},
+				{Name: "wordKey_unique", Keys: []datastore.IndexKey{datastore.AscKey("wordKey")}, Unique: true},
+				{Name: "enabled_tier_updated", Keys: []datastore.IndexKey{datastore.AscKey("enabled"), datastore.AscKey("tier"), datastore.DescKey("updatedAt")}},
+			},
+		},
+		{
+			Name:       colCases,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "caseId_unique", Keys: []datastore.IndexKey{datastore.AscKey("caseId")}, Unique: true},
+				{Name: "target_status", Keys: []datastore.IndexKey{datastore.AscKey("targetType"), datastore.AscKey("targetId"), datastore.AscKey("status")}},
+				{Name: "status_priority_updated", Keys: []datastore.IndexKey{datastore.AscKey("status"), datastore.DescKey("priorityScore"), datastore.DescKey("updatedAt")}},
+				{Name: "status_resolved", Keys: []datastore.IndexKey{datastore.AscKey("status"), datastore.DescKey("resolvedAt")}},
+			},
+		},
+		{
+			Name:       colReports,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "reportId_unique", Keys: []datastore.IndexKey{datastore.AscKey("reportId")}, Unique: true},
+				{Name: "case_reporter_unique", Keys: []datastore.IndexKey{datastore.AscKey("caseId"), datastore.AscKey("reporterAccountId")}, Unique: true},
+				{Name: "reporter_created", Keys: []datastore.IndexKey{datastore.AscKey("reporterAccountId"), datastore.DescKey("createdAt")}},
+				{Name: "createdAt_desc", Keys: []datastore.IndexKey{datastore.DescKey("createdAt")}},
+			},
+		},
+		{
+			Name:       colActions,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "actionId_unique", Keys: []datastore.IndexKey{datastore.AscKey("actionId")}, Unique: true},
+				{Name: "case_created", Keys: []datastore.IndexKey{datastore.AscKey("caseId"), datastore.AscKey("createdAt")}},
+				{Name: "subject_created", Keys: []datastore.IndexKey{datastore.AscKey("subjectAccountId"), datastore.DescKey("createdAt")}},
+			},
+		},
+		{
+			Name:       colQASamples,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "sampleId_unique", Keys: []datastore.IndexKey{datastore.AscKey("sampleId")}, Unique: true},
+				{Name: "caseId_unique", Keys: []datastore.IndexKey{datastore.AscKey("caseId")}, Unique: true},
+				{Name: "reviewer_status_drawn", Keys: []datastore.IndexKey{datastore.AscKey("originalReviewer"), datastore.AscKey("status"), datastore.DescKey("drawnAt")}},
+			},
+		},
+		{
+			Name:       colCapabilityRestrictions,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "restrictionId_unique", Keys: []datastore.IndexKey{datastore.AscKey("restrictionId")}, Unique: true},
+				{Name: "account_capability_unique", Keys: []datastore.IndexKey{datastore.AscKey("accountId"), datastore.AscKey("capability")}, Unique: true},
+				{Name: "issuedAt_desc", Keys: []datastore.IndexKey{datastore.DescKey("issuedAt")}},
+			},
+		},
+		{
+			Name:       colCreditScores,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "accountId_unique", Keys: []datastore.IndexKey{datastore.AscKey("accountId")}, Unique: true},
+			},
+		},
+		{
+			Name:       colCreditScoreLedger,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "ledgerId_unique", Keys: []datastore.IndexKey{datastore.AscKey("ledgerId")}, Unique: true},
+				{Name: "account_created", Keys: []datastore.IndexKey{datastore.AscKey("accountId"), datastore.DescKey("createdAt")}},
+			},
+		},
+		{
+			Name:       colPenaltyNotices,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "penaltyId_unique", Keys: []datastore.IndexKey{datastore.AscKey("penaltyId")}, Unique: true},
+				{Name: "account_created", Keys: []datastore.IndexKey{datastore.AscKey("accountId"), datastore.DescKey("createdAt")}},
+				{Name: "account_status", Keys: []datastore.IndexKey{datastore.AscKey("accountId"), datastore.AscKey("status")}},
+			},
+		},
+		{
+			Name:       colAppeals,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "appealId_unique", Keys: []datastore.IndexKey{datastore.AscKey("appealId")}, Unique: true},
+				{Name: "penaltyId_unique", Keys: []datastore.IndexKey{datastore.AscKey("penaltyId")}, Unique: true},
+				{Name: "account_created", Keys: []datastore.IndexKey{datastore.AscKey("accountId"), datastore.DescKey("createdAt")}},
+				{Name: "status_created", Keys: []datastore.IndexKey{datastore.AscKey("status"), datastore.AscKey("createdAt")}},
+				{Name: "reviewedAt_desc", Keys: []datastore.IndexKey{datastore.DescKey("reviewedAt")}},
+			},
+		},
+		{
+			Name:       colJuryMembers,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "accountId_unique", Keys: []datastore.IndexKey{datastore.AscKey("accountId")}, Unique: true},
+				{Name: "status_updated", Keys: []datastore.IndexKey{datastore.AscKey("status"), datastore.DescKey("updatedAt")}},
+			},
+		},
+		{
+			Name:       colJuryCases,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "juryCaseId_unique", Keys: []datastore.IndexKey{datastore.AscKey("juryCaseId")}, Unique: true},
+				{Name: "status_created", Keys: []datastore.IndexKey{datastore.AscKey("status"), datastore.AscKey("createdAt")}},
+				{Name: "settledAt_desc", Keys: []datastore.IndexKey{datastore.DescKey("settledAt")}},
+			},
+		},
+		{
+			Name:       colJuryVotes,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "voteId_unique", Keys: []datastore.IndexKey{datastore.AscKey("voteId")}, Unique: true},
+				{Name: "juryCase_juror_unique", Keys: []datastore.IndexKey{datastore.AscKey("juryCaseId"), datastore.AscKey("jurorAccountId")}, Unique: true},
+				{Name: "juror_created", Keys: []datastore.IndexKey{datastore.AscKey("jurorAccountId"), datastore.DescKey("createdAt")}},
+			},
+		},
+		{
+			Name:       colCommunityNotes,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "noteId_unique", Keys: []datastore.IndexKey{datastore.AscKey("noteId")}, Unique: true},
+				{Name: "target_status_updated", Keys: []datastore.IndexKey{datastore.AscKey("targetType"), datastore.AscKey("targetRef"), datastore.AscKey("status"), datastore.DescKey("updatedAt")}},
+				{Name: "author_created", Keys: []datastore.IndexKey{datastore.AscKey("authorAccountId"), datastore.DescKey("createdAt")}},
+				{Name: "publishedAt_desc", Keys: []datastore.IndexKey{datastore.DescKey("publishedAt")}},
+			},
+		},
+		{
+			Name:       colCommunityNoteRatings,
+			PrimaryKey: "_id",
+			Indexes: []datastore.IndexSpec{
+				{Name: "ratingId_unique", Keys: []datastore.IndexKey{datastore.AscKey("ratingId")}, Unique: true},
+				{Name: "note_rater_unique", Keys: []datastore.IndexKey{datastore.AscKey("noteId"), datastore.AscKey("raterAccountId")}, Unique: true},
+				{Name: "note_created", Keys: []datastore.IndexKey{datastore.AscKey("noteId"), datastore.AscKey("createdAt")}},
+				{Name: "createdAt_desc", Keys: []datastore.IndexKey{datastore.DescKey("createdAt")}},
+			},
+		},
 	}
-	specs := []struct {
-		col    string
-		models []mongo.IndexModel
-	}{
-		{
-			col: colSensitiveWords,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "wordId", Value: 1}}, Options: options.Index().SetName("wordId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "wordKey", Value: 1}}, Options: options.Index().SetName("wordKey_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "enabled", Value: 1}, {Key: "tier", Value: 1}, {Key: "updatedAt", Value: -1}}, Options: options.Index().SetName("enabled_tier_updated")},
-			},
-		},
-		{
-			col: colCases,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "caseId", Value: 1}}, Options: options.Index().SetName("caseId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "targetType", Value: 1}, {Key: "targetId", Value: 1}, {Key: "status", Value: 1}}, Options: options.Index().SetName("target_status")},
-				{Keys: bson.D{{Key: "status", Value: 1}, {Key: "priorityScore", Value: -1}, {Key: "updatedAt", Value: -1}}, Options: options.Index().SetName("status_priority_updated")},
-				{Keys: bson.D{{Key: "status", Value: 1}, {Key: "resolvedAt", Value: -1}}, Options: options.Index().SetName("status_resolved")},
-			},
-		},
-		{
-			col: colReports,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "reportId", Value: 1}}, Options: options.Index().SetName("reportId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "caseId", Value: 1}, {Key: "reporterAccountId", Value: 1}}, Options: options.Index().SetName("case_reporter_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "reporterAccountId", Value: 1}, {Key: "createdAt", Value: -1}}, Options: options.Index().SetName("reporter_created")},
-				{Keys: bson.D{{Key: "createdAt", Value: -1}}, Options: options.Index().SetName("createdAt_desc")},
-			},
-		},
-		{
-			col: colActions,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "actionId", Value: 1}}, Options: options.Index().SetName("actionId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "caseId", Value: 1}, {Key: "createdAt", Value: 1}}, Options: options.Index().SetName("case_created")},
-				{Keys: bson.D{{Key: "subjectAccountId", Value: 1}, {Key: "createdAt", Value: -1}}, Options: options.Index().SetName("subject_created")},
-			},
-		},
-		{
-			col: colQASamples,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "sampleId", Value: 1}}, Options: options.Index().SetName("sampleId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "caseId", Value: 1}}, Options: options.Index().SetName("caseId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "originalReviewer", Value: 1}, {Key: "status", Value: 1}, {Key: "drawnAt", Value: -1}}, Options: options.Index().SetName("reviewer_status_drawn")},
-			},
-		},
-		{
-			col: colCapabilityRestrictions,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "restrictionId", Value: 1}}, Options: options.Index().SetName("restrictionId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "accountId", Value: 1}, {Key: "capability", Value: 1}}, Options: options.Index().SetName("account_capability_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "issuedAt", Value: -1}}, Options: options.Index().SetName("issuedAt_desc")},
-			},
-		},
-		{
-			col: colCreditScores,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "accountId", Value: 1}}, Options: options.Index().SetName("accountId_unique").SetUnique(true)},
-			},
-		},
-		{
-			col: colCreditScoreLedger,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "ledgerId", Value: 1}}, Options: options.Index().SetName("ledgerId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "accountId", Value: 1}, {Key: "createdAt", Value: -1}}, Options: options.Index().SetName("account_created")},
-			},
-		},
-		{
-			col: colPenaltyNotices,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "penaltyId", Value: 1}}, Options: options.Index().SetName("penaltyId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "accountId", Value: 1}, {Key: "createdAt", Value: -1}}, Options: options.Index().SetName("account_created")},
-				{Keys: bson.D{{Key: "accountId", Value: 1}, {Key: "status", Value: 1}}, Options: options.Index().SetName("account_status")},
-			},
-		},
-		{
-			col: colAppeals,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "appealId", Value: 1}}, Options: options.Index().SetName("appealId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "penaltyId", Value: 1}}, Options: options.Index().SetName("penaltyId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "accountId", Value: 1}, {Key: "createdAt", Value: -1}}, Options: options.Index().SetName("account_created")},
-				{Keys: bson.D{{Key: "status", Value: 1}, {Key: "createdAt", Value: 1}}, Options: options.Index().SetName("status_created")},
-				{Keys: bson.D{{Key: "reviewedAt", Value: -1}}, Options: options.Index().SetName("reviewedAt_desc")},
-			},
-		},
-		{
-			col: colJuryMembers,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "accountId", Value: 1}}, Options: options.Index().SetName("accountId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "status", Value: 1}, {Key: "updatedAt", Value: -1}}, Options: options.Index().SetName("status_updated")},
-			},
-		},
-		{
-			col: colJuryCases,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "juryCaseId", Value: 1}}, Options: options.Index().SetName("juryCaseId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "status", Value: 1}, {Key: "createdAt", Value: 1}}, Options: options.Index().SetName("status_created")},
-				{Keys: bson.D{{Key: "settledAt", Value: -1}}, Options: options.Index().SetName("settledAt_desc")},
-			},
-		},
-		{
-			col: colJuryVotes,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "voteId", Value: 1}}, Options: options.Index().SetName("voteId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "juryCaseId", Value: 1}, {Key: "jurorAccountId", Value: 1}}, Options: options.Index().SetName("juryCase_juror_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "jurorAccountId", Value: 1}, {Key: "createdAt", Value: -1}}, Options: options.Index().SetName("juror_created")},
-			},
-		},
-		{
-			col: colCommunityNotes,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "noteId", Value: 1}}, Options: options.Index().SetName("noteId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "targetType", Value: 1}, {Key: "targetRef", Value: 1}, {Key: "status", Value: 1}, {Key: "updatedAt", Value: -1}}, Options: options.Index().SetName("target_status_updated")},
-				{Keys: bson.D{{Key: "authorAccountId", Value: 1}, {Key: "createdAt", Value: -1}}, Options: options.Index().SetName("author_created")},
-				{Keys: bson.D{{Key: "publishedAt", Value: -1}}, Options: options.Index().SetName("publishedAt_desc")},
-			},
-		},
-		{
-			col: colCommunityNoteRatings,
-			models: []mongo.IndexModel{
-				{Keys: bson.D{{Key: "ratingId", Value: 1}}, Options: options.Index().SetName("ratingId_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "noteId", Value: 1}, {Key: "raterAccountId", Value: 1}}, Options: options.Index().SetName("note_rater_unique").SetUnique(true)},
-				{Keys: bson.D{{Key: "noteId", Value: 1}, {Key: "createdAt", Value: 1}}, Options: options.Index().SetName("note_created")},
-				{Keys: bson.D{{Key: "createdAt", Value: -1}}, Options: options.Index().SetName("createdAt_desc")},
-			},
-		},
-	}
-
-	for _, sp := range specs {
-		if _, err := db.Collection(sp.col).Indexes().CreateMany(ctx, sp.models); err != nil {
-			return err
-		}
-	}
-	return nil
 }

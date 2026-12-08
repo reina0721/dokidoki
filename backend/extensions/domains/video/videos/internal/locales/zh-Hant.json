@@ -11,6 +11,7 @@
   "videos.password_required": "此影片設有存取密碼，請先驗證密碼取得存取權杖。",
   "videos.invalid_password": "影片存取密碼錯誤。",
   "videos.followers_only": "此影片僅對創作者的粉絲可見。",
+  "videos.entitlement_required": "需擁有有效的創作者贊助、大會員或付費權益後方可觀看此影片。",
   "videos.private_video": "此影片為私密狀態，無法檢視。",
   "videos.blocked": "無法邀請存在封鎖關係的使用者擔任協作者。",
   "videos.collaborator_limit": "此影片的協作者人數已達上限。",

@@ -2,14 +2,21 @@
 
 [← 业务域目录](../../../../docs/specs/domain-catalog.md) · [HTTP 协议与认证规范](../../../../docs/specs/http-and-auth.md) · [OpenAPI 契约](openapi.yaml)
 
-面向管理控制台（Console）的无直连数据库 HTTP 门面。消费第 0 象限配置控制面 [`system/controlconfig`](../../../system/controlconfig/extension.go) 提供的 `runtimecfg.admin@1` 与引擎中立拓扑路由 [`system/storage`](../../../system/storage/extension.go) 提供的 `storage.topology@1`，对外暴露强 Schema 约束的动态配置读写、乐观锁并发保护、`local-keys` 锁定校验、不可变历史修订回滚、确定性特性开关管理、脱敏多库拓扑巡检与全集群热重载触发，并基于无锁快照贡献 `webpolicy.security-headers@1`。
+面向管理控制台（Console）的无直连数据库 HTTP 门面。消费第 0 象限配置控制面 [`system/controlconfig`](../../../system/controlconfig/extension.go) 提供的 `runtimecfg.admin@1` 与引擎中立拓扑编排层 [`system/storage`](../../../system/storage/extension.go) 提供的 `storage.topology@1` / `storage.manager@1`，对外暴露动态配置命名空间读写、乐观锁并发保护、`local-keys` 锁定校验、不可变历史修订回滚、确定性特性开关管理、脱敏多库拓扑巡检与实时槽位观测、在线端点探活、动态存储端点与槽位绑定编排、受控跨引擎在线数据迁移以及全集群热重载触发，并基于无锁快照贡献 `webpolicy.security-headers@1`。
 
 ## 接口与鉴权
 
 | 方法与路径 | 鉴权与前置守卫 | 幂等与频控 | 说明 |
 |---|---|---|---|
 | `GET /api/v1/admin/runtime-config/schemas` | `RequirePermission` + `admin.runtimeconfig.read` | 只读 · `Cache-Control: no-store` | 列出所有已通过 `runtimecfg.schemas@1` 注册的动态配置命名空间 Schema（含 `group`、`reloadMode`、`lockedLocal` 及内置 `security.headers`） |
-| `GET /api/v1/admin/runtime-config/topology` | `RequirePermission` + `admin.runtimeconfig.read` | 只读 · `Cache-Control: no-store` | 巡检脱敏后的多库存储拓扑（`clusterMode`、`stores`、`bindings`）及控制面集群同步水位（`appliedSeq`、`restartRequired`、`storeId`、`driver`） |
+| `GET /api/v1/admin/runtime-config/topology` | `RequirePermission` + `admin.runtimeconfig.read` | 只读 · `Cache-Control: no-store` | 巡检脱敏后的多库存储拓扑（`version`、`clusterMode`、`stores`、`bindings`、实时 `slots` 代际与排空状态）及控制面集群同步水位（`appliedSeq`、`restartRequired`、`storeId`、`driver`）；当 `storage.manager@1` 未启用时自动回退至 `storage.topology@1` |
+| `POST /api/v1/admin/runtime-config/stores/probe` | `RequirePermission` + `admin.runtimeconfig.write`（Cookie 写校验 `Origin`） | 只读探活 · `admission.Guarded` 限流 | 在落库前对候选物理存储端点发起在线连通性与延迟探活，返回脱敏后的 `ProbeResult`（不落库且绝不回显凭据） |
+| `PUT /api/v1/admin/runtime-config/stores/{storeId}` | `RequirePermission` + `admin.runtimeconfig.write`（Cookie 写校验 `Origin`） | 支持 `expectedVersion` 乐观锁 · `admission.Guarded` 限流 | 新增或更新命名物理存储端点，写入高敏审计 `admin.infrastructure.store.upsert`（仅记录脱敏目标）并返回最新脱敏拓扑 |
+| `DELETE /api/v1/admin/runtime-config/stores/{storeId}` | `RequirePermission` + `admin.runtimeconfig.write`（Cookie 写校验 `Origin`） | 不读取请求体 · 可选查询参数 `expectedVersion` / `changeNote` · `admission.Guarded` 限流 | 删除未被任何绑定引用的非引导物理存储端点，写入高敏审计 `admin.infrastructure.store.delete` 并返回最新脱敏拓扑 |
+| `PUT /api/v1/admin/runtime-config/bindings` | `RequirePermission` + `admin.runtimeconfig.write`（Cookie 写校验 `Origin`） | 支持 `expectedVersion` 乐观锁 · `admission.Guarded` 限流 | 更新逻辑角色、业务域组及扩展叶的物理存储绑定并触发热切换，对非空源库默认要求先迁移（可通过 `forceNonEmpty: true` 显式覆写），写入高敏审计 `admin.infrastructure.bindings.update` |
+| `POST /api/v1/admin/runtime-config/migrations` | `RequirePermission` + `admin.runtimeconfig.write`（Cookie 写校验 `Origin`） | 作用域互斥 · `admission.Guarded` 限流 | 启动按扩展叶、域组或角色粒度的受控在线跨引擎/跨实例数据迁移（支持 `copyOnly` 仅预热不切流），写入高敏审计 `admin.infrastructure.migration.start` |
+| `GET /api/v1/admin/runtime-config/migrations` | `RequirePermission` + `admin.runtimeconfig.read` | 只读 · `?limit=50`（范围 `1..100`）· `Cache-Control: no-store` | 查询近期存储在线迁移任务列表与进度状态 |
+| `GET /api/v1/admin/runtime-config/migrations/{migrationId}` | `RequirePermission` + `admin.runtimeconfig.read` | 只读 · `Cache-Control: no-store` | 查询单个存储迁移任务的实时状态机阶段、已复制文档数与校验摘要 |
 | `POST /api/v1/admin/runtime-config/reload` | `RequirePermission` + `admin.runtimeconfig.write`（Cookie 写校验 `Origin`） | 幂等同步触发 · `admission.Guarded` 限流 | 强制本节点立即追平 `change_seq` 水位并向无状态集群广播唤醒信号 |
 | `GET /api/v1/admin/runtime-config/{namespace}` | `RequirePermission` + `admin.runtimeconfig.read` | 只读 · `Cache-Control: no-store` | 读取指定命名空间的当前生效值、默认值、版本号及 Schema（敏感字段掩码为 `"********"`） |
 | `PUT /api/v1/admin/runtime-config/{namespace}` | `RequirePermission` + `admin.runtimeconfig.write`（Cookie 写校验 `Origin`） | 支持 `expectedVersion` 乐观锁 · `admission.Guarded` 限流 | 按 Schema 与 `local-keys` 策略校验并更新命名空间配置，追加不可变历史修订并推送集群增量同步 |
@@ -135,6 +142,89 @@ Cookie: dokidoki_session=<opaque-session>
 }
 ```
 
+### 动态存储基础设施编排与在线跨引擎迁移
+
+当发行选集提供可选能力 `storage.manager@1` 时，控制台可执行多库端点的在线探活、热注册、槽位绑定切换与受控跨引擎迁移；未装配 `storage.manager@1` 时，写/探活/迁移端点统一返回 `503 Service Unavailable`（`runtimeconfig.infrastructure_manager_unavailable`），`GET /api/v1/admin/runtime-config/topology` 自动降级读取只读 `storage.topology@1`。
+
+- **标准编排时序**：
+  1. **拉取拓扑基线**：调用 `GET /api/v1/admin/runtime-config/topology` 读取当前 `topology.version`、`stores`（含 `hasSecret`、`usedBy` 与脱敏 `target`）、`bindings` 以及各动态槽位实时 `slots`（`activeGeneration`、`drainingGenerations`）；
+  2. **在线探活验证**：调用 `POST /api/v1/admin/runtime-config/stores/probe` 测试新存储端点的可达性与延迟；响应会对 `error` 与 `details` 执行二次凭据脱敏，不回显口令、私钥或 URI 认证段；
+  3. **登记或更新物理端点**：调用 `PUT /api/v1/admin/runtime-config/stores/{storeId}`（`storeId` 须匹配 `^[a-z][a-z0-9_-]{1,47}$`）并携带 `expectedVersion` 乐观锁；Tier-0 引导配置库不可经由控制台修改或删除（返回 `403 runtimeconfig.bootstrap_store_locked`）；
+  4. **受控迁移与绑定切换**：
+     - 对空槽位或无需保留历史数据的绑定变更，调用 `PUT /api/v1/admin/runtime-config/bindings` 直接生效；若源存储已存在持久化数据且未声明 `forceNonEmpty: true`，服务端返回 `409 Conflict`（`runtimeconfig.migration_required`）；
+     - 需要零丢失迁移数据时，调用 `POST /api/v1/admin/runtime-config/migrations` 按 `scopeKind`（`extension` / `group` / `role`）启动在线复制、校验与原子切流（传入 `copyOnly: true` 可仅预热数据而不切换绑定），随后轮询 `GET /api/v1/admin/runtime-config/migrations/{migrationId}` 或 `GET /api/v1/admin/runtime-config/migrations?limit=50` 观测进度；
+  5. **下线旧端点**：确认目标端点在 `topology.stores[].usedBy` 中不再被任何绑定引用后，调用 `DELETE /api/v1/admin/runtime-config/stores/{storeId}?expectedVersion=<v>&changeNote=<note>` 删除（`DELETE` 不读取请求体）。
+- **无状态集群安全护栏**：在 `clusterMode: "stateless_ha"` 下，任何尝试将 `embedded_local` 存储端点登记或绑定到共享槽位的操作均返回 `422 Unprocessable Entity`（`runtimeconfig.cluster_local_store_forbidden`）。
+- **高敏操作审计**：端点写入（`admin.infrastructure.store.upsert`，目标经脱敏摘要处理）、端点删除（`admin.infrastructure.store.delete`）、绑定更新（`admin.infrastructure.bindings.update`）与迁移启动（`admin.infrastructure.migration.start`）均在成功、拒绝与故障路径写入不可变审计事件。
+
+请求示例（在线探活并登记新的 PostgreSQL 物理端点）：
+
+```http
+POST /api/v1/admin/runtime-config/stores/probe HTTP/1.1
+Authorization: Bearer <admin-token>
+Content-Type: application/json
+
+{
+  "driver": "postgresql",
+  "uri": "postgres://dokidoki:<secret>@pg-primary.internal:5432/dokidoki?sslmode=require",
+  "timeout": "5s"
+}
+```
+
+响应示例（`200 OK`）：
+
+```json
+{
+  "data": {
+    "driver": "postgresql",
+    "kind": "relational",
+    "reachable": true,
+    "latencyMs": 6,
+    "details": {
+      "serverVersion": "16.4"
+    }
+  }
+}
+```
+
+请求示例（启动单业务域在线迁移）：
+
+```http
+POST /api/v1/admin/runtime-config/migrations HTTP/1.1
+Authorization: Bearer <admin-token>
+Content-Type: application/json
+
+{
+  "scopeKind": "extension",
+  "target": "domains.accounts",
+  "targetStoreId": "pg_primary",
+  "copyOnly": false
+}
+```
+
+响应示例（`200 OK`）：
+
+```json
+{
+  "data": {
+    "id": "mig_01940010a2b3",
+    "scopeKind": "extension",
+    "target": "domains.accounts",
+    "sourceStoreId": "default_doc",
+    "targetStoreId": "pg_primary",
+    "state": "completed",
+    "totalCollections": 4,
+    "completedCollections": 4,
+    "copiedDocuments": 1280,
+    "verifiedChecksum": "sha256:9a4f2c...",
+    "actorAccountId": "01940010-1a2b-7000-8000-000000000001",
+    "startedAt": 1765160400000,
+    "updatedAt": 1765160412000,
+    "completedAt": 1765160412000
+  }
+}
+```
+
 ## 错误示范与排障
 
 ### 在 `enabled: false` 状态下配置 `allowUids` 期望内部测试人员命中白名单
@@ -203,16 +293,52 @@ Cookie: dokidoki_session=<opaque-session>
   当触碰本地锁定字段时，错误码为 `runtimeconfig.field_locked_local`（`409 Conflict`）。
 - **原因与正确写法**：遇到 `runtimeconfig.version_conflict` 时重新拉取 `GET /api/v1/admin/runtime-config/{namespace}` 合并最新值后再提交；被 `local-keys` 锁定的字段应仅通过节点本地启动配置（TOML / 环境变量）变更，Console 端根据 `schema.fields[].lockedLocal` 渲染为只读态。
 
+### 修改或删除 Tier-0 引导配置库、删除仍在使用的端点或跳过非空库迁移
+
+- **错误写法 1（修改或删除引导配置库）**：调用 `PUT /api/v1/admin/runtime-config/stores/control_local` 或 `DELETE /api/v1/admin/runtime-config/stores/control_local`。
+- **错误响应（`403 Forbidden`）**：
+  ```json
+  {
+    "error": {
+      "code": "runtimeconfig.bootstrap_store_locked",
+      "message": "The Tier-0 bootstrap configuration store cannot be modified, replaced, or deleted from the runtime console.",
+      "requestId": "8b12a0f49c314e00b2114f920d1a6c44"
+    }
+  }
+  ```
+- **错误写法 2（直接切换非空源库的绑定）**：在未执行迁移的情况下提交 `PUT /api/v1/admin/runtime-config/bindings` 切换已存有业务数据的槽位，且未设置 `forceNonEmpty: true`。
+- **错误响应（`409 Conflict`）**：
+  ```json
+  {
+    "error": {
+      "code": "runtimeconfig.migration_required",
+      "message": "Target binding change requires a controlled live migration because the current source store contains persisted data.",
+      "requestId": "8b12a0f49c314e00b2114f920d1a6c44"
+    }
+  }
+  ```
+- **错误写法 3（在 `stateless_ha` 集群绑定本地文件库，或删除仍被引用的端点）**：在 `stateless_ha` 模式下提交 `locality: "embedded_local"` 端点返回 `422 runtimeconfig.cluster_local_store_forbidden`；对仍在 `usedBy` 中的端点调用 `DELETE` 返回 `409 runtimeconfig.store_in_use`。
+- **原因与正确写法**：Tier-0 `config` 存储库仅能通过本地启动配置调整；切换含存量数据的槽位应先经 `POST /api/v1/admin/runtime-config/migrations` 完成复制校验切流（或在明确允许清空指向时传 `forceNonEmpty: true`）；删除端点前先更新绑定解除全部引用。
+
 ### 业务错误码对照
 
 | 错误码 | HTTP 状态码 | 触发条件 | 客户端处理建议 |
 |---|---|---|---|
+| `runtimeconfig.bootstrap_store_locked` | `403` | 尝试修改、替换或删除 Tier-0 引导配置存储库 | 在控制台将引导配置库标记为受保护只读项 |
 | `runtimeconfig.namespace_not_found` | `404` | `{namespace}` 未被任何启用中的扩展叶注册 | 先调用 `GET .../schemas` 获取当前选集已注册的命名空间列表 |
 | `runtimeconfig.revision_not_found` | `404` | 回滚指定的 `targetVersion` 在该命名空间历史中不存在 | 刷新 `GET .../{namespace}/revisions` 列表后重新选择目标版本 |
 | `runtimeconfig.flag_not_found` | `404` | `PATCH`、`DELETE` 或 `kill-switch` 指定的特性开关 `{key}` 不存在 | 刷新开关列表，确认该开关未被其他管理员删除 |
+| `runtimeconfig.store_not_found` | `404` / `422` | `DELETE .../stores/{storeId}` 目标不存在（`404`），或 `PUT .../bindings` / `POST .../migrations` 引用未登记的存储端点（`422`） | 刷新 `GET .../topology` 核对已登记的 `storeId` |
+| `runtimeconfig.migration_not_found` | `404` | `GET .../migrations/{migrationId}` 指定的迁移任务不存在 | 刷新 `GET .../migrations` 任务列表 |
 | `runtimeconfig.field_locked_local` | `409` | `PUT /api/v1/admin/runtime-config/{namespace}` 试图修改被 Tier 0 `local-keys` 锁定的配置键 | 将 `lockedLocal: true` 字段展示为只读，提示运维修改本地启动配置 |
-| `runtimeconfig.version_conflict` | `409` | `PUT /api/v1/admin/runtime-config/{namespace}` 传入的 `expectedVersion` 与控制面当前版本不匹配 | 重新拉取最新配置与版本号，解决差异后重试 |
+| `runtimeconfig.version_conflict` | `409` | `PUT` 命名空间、端点/绑定更新或 `DELETE` 端点传入的 `expectedVersion` 与控制面当前版本不匹配 | 重新拉取最新配置或拓扑版本号，解决差异后重试 |
 | `runtimeconfig.flag_already_exists` | `409` | `POST /api/v1/admin/feature-flags` 提交的 `key` 已存在 | 改用 `PATCH /api/v1/admin/feature-flags/{key}` 更新既有开关 |
+| `runtimeconfig.store_in_use` | `409` | `DELETE .../stores/{storeId}` 目标端点仍被当前拓扑绑定引用 | 先经 `PUT .../bindings` 或在线迁移解绑全部槽位后再删除 |
+| `runtimeconfig.migration_required` | `409` | `PUT .../bindings` 试图在未迁移的情况下切换非空源库的绑定且未传 `forceNonEmpty: true` | 引导管理员先调用 `POST .../migrations` 执行在线迁移，或二次确认后显式传 `forceNonEmpty: true` |
+| `runtimeconfig.migration_conflict` | `409` | `POST .../migrations` 对同一目标范围存在尚未结束的活跃迁移任务 | 轮询既有任务状态直至终态后再发起新迁移 |
+| `runtimeconfig.cluster_local_store_forbidden` | `422` | `stateless_ha` 集群模式下尝试登记、绑定或迁移至嵌入式本地存储端点 | 改为配置网络共享型存储（如 PostgreSQL、MongoDB、S3、Redis） |
+| `runtimeconfig.invalid_topology` | `422` | `storeId` 格式非法、端点驱动/连接地址/超时参数不合法、拓扑不变量违例或引擎类型不兼容（见 `error.details`） | 按 `error.details` 逐字段修正端点或绑定输入 |
+| `runtimeconfig.invalid_migration` | `422` | 迁移 `scopeKind`、`target`、`targetStoreId`、`migrationId` 格式非法或 `limit` 超出 `[1, 100]` | 修正迁移目标参数与查询上限后重试 |
 | `runtimeconfig.invalid_namespace` | `422` | `{namespace}` 为空、超 64 字符、含大写字母或连续/首尾非法点号 | 使用合法的小写点分命名空间标识符 |
 | `runtimeconfig.invalid_values` | `422` | `values` 缺失、包含未知字段、违反字段类型/枚举/上下界，或 `changeNote` 超过 300 字符（见 `error.details`） | 按 `error.details` 逐字段高亮提示管理员修正输入 |
 | `runtimeconfig.invalid_rollback` | `422` | `targetVersion < 1` | 传入大于等于 `1` 的有效历史修订号 |
@@ -220,4 +346,5 @@ Cookie: dokidoki_session=<opaque-session>
 | `runtimeconfig.invalid_pagination` | `422` | `page < 1` 或 `pageSize` 超出 `[1, 100]` | 重置为默认分页 `page=1&pageSize=20` |
 | `runtimeconfig.too_many_keys` | `422` | `/api/v1/feature-flags/evaluate` 去重后的 `keys` 超过 `50` 个（`params.max` 回传上限） | 拆分为不超过 `50` 个 Key 的批次按需查询 |
 | `runtimeconfig.rate_limited` | `429` | 触发管理写 `Guarded` 或公开评估 `Lookup` 速率限制（附 `Retry-After` 头） | 按 `Retry-After` 秒数延迟重试 |
-| `runtimeconfig.service_unavailable` | `503` | 配置持久化存储暂不可用 | 保留本地表单编辑态并提示稍后重试 |
+| `runtimeconfig.infrastructure_manager_unavailable` | `503` | 当前部署未装配可选能力 `storage.manager@1` | 将控制台基础设施写操作切换为只读展示态 |
+| `runtimeconfig.service_unavailable` | `503` | 配置控制面或存储编排底层暂不可用 | 保留本地表单编辑态并提示稍后重试 |

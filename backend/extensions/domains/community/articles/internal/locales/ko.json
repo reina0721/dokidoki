@@ -4,6 +4,7 @@
   "articles.anthology_not_found": "문집을 찾을 수 없습니다.",
   "articles.asset_ownership_mismatch": "참조된 미디어 자산 중 하나 이상이 현재 계정에 속하지 않습니다.",
   "articles.duplicate_anthology_article": "문집 게시글 목록에 중복된 항목이 있습니다.",
+  "articles.entitlement_required": "이 게시글을 보려면 유효한 후원, 멤버십 또는 구매 권한이 필요합니다.",
   "articles.errata_already_reviewed": "이 정오 제안은 이미 검토가 완료되었습니다.",
   "articles.errata_excerpt_mismatch": "현재 게시글 버전에서 원본 발췌 내용을 찾을 수 없습니다.",
   "articles.errata_not_found": "정오 제안을 찾을 수 없습니다.",

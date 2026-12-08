@@ -7,21 +7,23 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reina0721/dokidoki/backend/tests/compat/testdata/mongoadapters"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
 
 func TestMissingVideoWorkerWaitsForTransactionOutcomeBeforeExternalEffect(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
-	src := mongoadapters.ForDatabase(db)
-	owner := New(src.Connection(), Defaults())
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	ds := datastoretest.NewStore(t, "domains.videos", datastore.SchemaSpec{
+		ID: "test-indexrepair-fence",
+		Collections: []datastore.CollectionSpec{
+			{Name: "videos"},
+			{Name: WorkCollection},
+			{Name: fenceCollection},
+		},
+	})
+	owner := New(ds, Defaults())
 	if err := owner.Prepare(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.CreateCollection(ctx, "videos"); err != nil {
 		t.Fatal(err)
 	}
 	const id = int64(32)
@@ -29,10 +31,84 @@ func TestMissingVideoWorkerWaitsForTransactionOutcomeBeforeExternalEffect(t *tes
 	release := make(chan struct{})
 	var proceed sync.Once
 	defer proceed.Do(func() { close(release) })
+
+	if ds.ActiveDriver() == "sqlite" {
+		if _, err := owner.Intent(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+		due(t, ds, id)
+		lease, ok, err := owner.Claim(ctx)
+		if err != nil || !ok {
+			t.Fatal("missing claim", err)
+		}
+		mainDone := make(chan error, 1)
+		go func() {
+			mainDone <- ds.WithinTx(ctx, func(tx context.Context) error {
+				if err := ds.Collection("videos").InsertOne(tx, datastore.Document{"_id": id, "pendingReview": false}); err != nil {
+					return err
+				}
+				if err := owner.Fence(tx, id); err != nil {
+					return err
+				}
+				close(marked)
+				select {
+				case <-release:
+					return nil
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			})
+		}()
+		select {
+		case <-marked:
+		case err := <-mainDone:
+			t.Fatal(err)
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+		var visible bool
+		finished := make(chan error, 1)
+		go func() {
+			finished <- ds.WithinTx(ctx, func(tx context.Context) error {
+				var row datastore.Document
+				err := ds.Collection("videos").FindOne(tx, datastore.Eq("_id", id), datastore.FindOneOptions{}, &row)
+				missing := errors.Is(err, datastore.ErrNotFound)
+				if err != nil && !missing {
+					return err
+				}
+				if err := owner.Fence(tx, id); err != nil {
+					return err
+				}
+				ok, err := owner.Owns(tx, lease)
+				if err != nil || !ok {
+					return errors.New("lost test lease")
+				}
+				visible = !missing
+				return nil
+			})
+		}()
+		select {
+		case err := <-finished:
+			t.Fatal("worker acted before main transaction committed", err)
+		case <-time.After(30 * time.Millisecond):
+		}
+		proceed.Do(func() { close(release) })
+		if err := <-mainDone; err != nil {
+			t.Fatal(err)
+		}
+		if err := <-finished; err != nil || !visible {
+			t.Fatal("stale absence escaped the fence", err)
+		}
+		if ok, err := owner.Finish(ctx, lease); err != nil || !ok {
+			t.Fatal("repair not confirmed", err)
+		}
+		return
+	}
+
 	mainDone := make(chan error, 1)
 	go func() {
-		mainDone <- src.Within(ctx, func(tx context.Context) error {
-			if _, err := db.Collection("videos").InsertOne(tx, bson.M{"_id": id, "pendingReview": false}); err != nil {
+		mainDone <- ds.WithinTx(ctx, func(tx context.Context) error {
+			if err := ds.Collection("videos").InsertOne(tx, datastore.Document{"_id": id, "pendingReview": false}); err != nil {
 				return err
 			}
 			if err := owner.Fence(tx, id); err != nil {
@@ -57,7 +133,7 @@ func TestMissingVideoWorkerWaitsForTransactionOutcomeBeforeExternalEffect(t *tes
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	due(t, db, id)
+	due(t, ds, id)
 	lease, ok, err := owner.Claim(ctx)
 	if err != nil || !ok {
 		t.Fatal("missing claim", err)
@@ -66,11 +142,12 @@ func TestMissingVideoWorkerWaitsForTransactionOutcomeBeforeExternalEffect(t *tes
 	var sawOld sync.Once
 	var visible bool
 	reconcile := func() error {
-		return src.Within(ctx, func(tx context.Context) error {
-			row := db.Collection("videos").FindOne(tx, bson.M{"_id": id})
-			missing := errors.Is(row.Err(), mongo.ErrNoDocuments)
-			if row.Err() != nil && !missing {
-				return row.Err()
+		return ds.WithinTx(ctx, func(tx context.Context) error {
+			var row datastore.Document
+			err := ds.Collection("videos").FindOne(tx, datastore.Eq("_id", id), datastore.FindOneOptions{}, &row)
+			missing := errors.Is(err, datastore.ErrNotFound)
+			if err != nil && !missing {
+				return err
 			}
 			if missing {
 				sawOld.Do(func() { close(firstRead) })
@@ -100,7 +177,7 @@ func TestMissingVideoWorkerWaitsForTransactionOutcomeBeforeExternalEffect(t *tes
 		t.Fatal(err)
 	}
 	err = <-finished
-	if mongo.IsDuplicateKeyError(err) {
+	if errors.Is(err, datastore.ErrDuplicateKey) {
 		// A concurrent initial upsert on a brand-new fence can lose the insert.
 		// It has not called the upstream: the same owned job can retry the read.
 		err = reconcile()
@@ -114,12 +191,14 @@ func TestMissingVideoWorkerWaitsForTransactionOutcomeBeforeExternalEffect(t *tes
 }
 
 func TestUnacknowledgedLeasesExhaustBudgetAndBackoffIsBounded(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	ds := datastoretest.NewStore(t, "domains.videos")
 	cfg := Defaults()
 	cfg.MaxAttempts = 2
 	cfg.Backoff = 4 * time.Millisecond
 	cfg.MaxBackoff = 9 * time.Millisecond
-	s := New(mongoadapters.ForDatabase(db).Connection(), cfg)
+	s := New(ds, cfg)
 	if err := s.Prepare(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -139,12 +218,12 @@ func TestUnacknowledgedLeasesExhaustBudgetAndBackoffIsBounded(t *testing.T) {
 	if owned, err := s.Owns(ctx, c); err != nil || owned {
 		t.Fatal("old success may still acknowledge")
 	}
-	due(t, db, 99)
+	due(t, ds, 99)
 	c, ok, err = s.Claim(ctx)
 	if err != nil || !ok || c.Attempts != 2 {
 		t.Fatal("late external completion reset attempt budget", err)
 	}
-	due(t, db, 99)
+	due(t, ds, 99)
 	if _, ok, err = s.Claim(ctx); err != nil || ok {
 		t.Fatal("unbounded redelivery after crash", err)
 	}

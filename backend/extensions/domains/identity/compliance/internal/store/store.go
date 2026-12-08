@@ -5,12 +5,9 @@ import (
 	"errors"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/compliance/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 const (
@@ -20,15 +17,15 @@ const (
 )
 
 type realnameDoc struct {
-	AccountID      string `bson:"accountId"`
-	DocumentHash   string `bson:"documentHash"`
-	MaskedName     string `bson:"maskedName"`
-	MaskedDocument string `bson:"maskedDocument"`
-	DocumentType   string `bson:"documentType"`
-	BirthYearMonth string `bson:"birthYearMonth,omitempty"`
-	IsAdult        bool   `bson:"isAdult"`
-	ProviderRef    string `bson:"providerRef,omitempty"`
-	VerifiedAt     int64  `bson:"verifiedAt"`
+	AccountID      string `store:"accountId"`
+	DocumentHash   string `store:"documentHash"`
+	MaskedName     string `store:"maskedName"`
+	MaskedDocument string `store:"maskedDocument"`
+	DocumentType   string `store:"documentType"`
+	BirthYearMonth string `store:"birthYearMonth,omitempty"`
+	IsAdult        bool   `store:"isAdult"`
+	ProviderRef    string `store:"providerRef,omitempty"`
+	VerifiedAt     int64  `store:"verifiedAt"`
 }
 
 func (d realnameDoc) toAPI() api.RealnameVerification {
@@ -46,17 +43,17 @@ func (d realnameDoc) toAPI() api.RealnameVerification {
 }
 
 type youthModeDoc struct {
-	AccountID         string `bson:"accountId"`
-	Enabled           bool   `bson:"enabled"`
-	PinHash           string `bson:"pinHash"`
-	CurfewStartHour   int    `bson:"curfewStartHour"`
-	CurfewEndHour     int    `bson:"curfewEndHour"`
-	DailyLimitMinutes int    `bson:"dailyLimitMinutes"`
-	UsedSecondsToday  int    `bson:"usedSecondsToday"`
-	UsageDay          string `bson:"usageDay"`
-	ExtendedUntil     *int64 `bson:"extendedUntil,omitempty"`
-	Timezone          string `bson:"timezone"`
-	UpdatedAt         int64  `bson:"updatedAt"`
+	AccountID         string `store:"accountId"`
+	Enabled           bool   `store:"enabled"`
+	PinHash           string `store:"pinHash"`
+	CurfewStartHour   int    `store:"curfewStartHour"`
+	CurfewEndHour     int    `store:"curfewEndHour"`
+	DailyLimitMinutes int    `store:"dailyLimitMinutes"`
+	UsedSecondsToday  int    `store:"usedSecondsToday"`
+	UsageDay          string `store:"usageDay"`
+	ExtendedUntil     *int64 `store:"extendedUntil,omitempty"`
+	Timezone          string `store:"timezone"`
+	UpdatedAt         int64  `store:"updatedAt"`
 }
 
 func (d youthModeDoc) toAPI() api.YouthModeRecord {
@@ -80,14 +77,14 @@ func (d youthModeDoc) toAPI() api.YouthModeRecord {
 	}
 }
 
-// Store implements api.Store over MongoDB collections with optional short-TTL hotcache.
+// Store implements api.Store over datastore.Store collections with optional short-TTL hotcache.
 type Store struct {
-	database docconn.Connection
-	cache    hotcache.Namespace
+	ds    datastore.Store
+	cache hotcache.Namespace
 }
 
 // New opens a compliance store with an optional bounded 15s L1 cache namespace.
-func New(conn docconn.Connection, cacheFactory hotcache.Factory) (*Store, error) {
+func New(ds datastore.Store, cacheFactory hotcache.Factory) (*Store, error) {
 	var ns hotcache.Namespace
 	if cacheFactory != nil {
 		var err error
@@ -100,15 +97,14 @@ func New(conn docconn.Connection, cacheFactory hotcache.Factory) (*Store, error)
 			return nil, err
 		}
 	}
-	return &Store{database: conn, cache: ns}, nil
+	return &Store{ds: ds, cache: ns}, nil
 }
 
-func (s *Store) db() (*mongo.Database, error) {
-	db := docconn.Database(s.database)
-	if db == nil {
+func (s *Store) store() (datastore.Store, error) {
+	if s == nil || s.ds == nil {
 		return nil, api.ErrStoreUnavailable
 	}
-	return db, nil
+	return s.ds, nil
 }
 
 func (s *Store) invalidate(accountID string) {
@@ -155,13 +151,13 @@ func (s *Store) GetPolicySnapshot(ctx context.Context, accountID string) (api.Po
 }
 
 func (s *Store) FindRealnameByAccount(ctx context.Context, accountID string) (api.RealnameVerification, bool, error) {
-	db, err := s.db()
+	ds, err := s.store()
 	if err != nil {
 		return api.RealnameVerification{}, false, err
 	}
 	var doc realnameDoc
-	err = db.Collection(realnameCollection).FindOne(ctx, bson.M{"accountId": accountID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(realnameCollection).FindOne(ctx, datastore.Eq("accountId", accountID), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.RealnameVerification{}, false, nil
 	}
 	if err != nil {
@@ -171,19 +167,20 @@ func (s *Store) FindRealnameByAccount(ctx context.Context, accountID string) (ap
 }
 
 func (s *Store) ExistsDocumentHash(ctx context.Context, documentHash string) (bool, error) {
-	db, err := s.db()
+	ds, err := s.store()
 	if err != nil {
 		return false, err
 	}
 	var doc struct {
-		AccountID string `bson:"accountId"`
+		AccountID string `store:"accountId"`
 	}
-	err = db.Collection(realnameCollection).FindOne(
+	err = ds.Collection(realnameCollection).FindOne(
 		ctx,
-		bson.M{"documentHash": documentHash},
-		options.FindOne().SetProjection(bson.M{"accountId": 1}),
-	).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.Eq("documentHash", documentHash),
+		datastore.FindOneOptions{Projection: []string{"accountId"}},
+		&doc,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return false, nil
 	}
 	if err != nil {
@@ -193,7 +190,7 @@ func (s *Store) ExistsDocumentHash(ctx context.Context, documentHash string) (bo
 }
 
 func (s *Store) SaveRealnameVerification(ctx context.Context, rec api.RealnameVerification) error {
-	db, err := s.db()
+	ds, err := s.store()
 	if err != nil {
 		return err
 	}
@@ -208,8 +205,8 @@ func (s *Store) SaveRealnameVerification(ctx context.Context, rec api.RealnameVe
 		ProviderRef:    rec.ProviderRef,
 		VerifiedAt:     rec.VerifiedAt,
 	}
-	if _, err := db.Collection(realnameCollection).InsertOne(ctx, doc); err != nil {
-		if mongo.IsDuplicateKeyError(err) {
+	if err := ds.Collection(realnameCollection).InsertOne(ctx, doc); err != nil {
+		if errors.Is(err, datastore.ErrDuplicateKey) {
 			if _, exists, lookupErr := s.FindRealnameByAccount(ctx, rec.AccountID); lookupErr == nil && exists {
 				return api.ErrAlreadyVerified
 			}
@@ -222,13 +219,13 @@ func (s *Store) SaveRealnameVerification(ctx context.Context, rec api.RealnameVe
 }
 
 func (s *Store) FindYouthMode(ctx context.Context, accountID string) (api.YouthModeRecord, bool, error) {
-	db, err := s.db()
+	ds, err := s.store()
 	if err != nil {
 		return api.YouthModeRecord{}, false, err
 	}
 	var doc youthModeDoc
-	err = db.Collection(youthModeCollection).FindOne(ctx, bson.M{"accountId": accountID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err = ds.Collection(youthModeCollection).FindOne(ctx, datastore.Eq("accountId", accountID), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.YouthModeRecord{}, false, nil
 	}
 	if err != nil {
@@ -238,35 +235,27 @@ func (s *Store) FindYouthMode(ctx context.Context, accountID string) (api.YouthM
 }
 
 func (s *Store) UpsertYouthMode(ctx context.Context, rec api.YouthModeRecord) error {
-	db, err := s.db()
+	ds, err := s.store()
 	if err != nil {
 		return err
 	}
-	setFields := bson.M{
-		"accountId":         rec.AccountID,
-		"enabled":           rec.Enabled,
-		"pinHash":           rec.PinHash,
-		"curfewStartHour":   rec.CurfewStartHour,
-		"curfewEndHour":     rec.CurfewEndHour,
-		"dailyLimitMinutes": rec.DailyLimitMinutes,
-		"usedSecondsToday":  rec.UsedSecondsToday,
-		"usageDay":          rec.UsageDay,
-		"timezone":          rec.Timezone,
-		"updatedAt":         rec.UpdatedAt,
-	}
-	update := bson.M{"$set": setFields}
+	mut := datastore.NewMutation().
+		Set("accountId", rec.AccountID).
+		Set("enabled", rec.Enabled).
+		Set("pinHash", rec.PinHash).
+		Set("curfewStartHour", rec.CurfewStartHour).
+		Set("curfewEndHour", rec.CurfewEndHour).
+		Set("dailyLimitMinutes", rec.DailyLimitMinutes).
+		Set("usedSecondsToday", rec.UsedSecondsToday).
+		Set("usageDay", rec.UsageDay).
+		Set("timezone", rec.Timezone).
+		Set("updatedAt", rec.UpdatedAt)
 	if rec.ExtendedUntil != nil {
-		setFields["extendedUntil"] = *rec.ExtendedUntil
+		mut = mut.Set("extendedUntil", *rec.ExtendedUntil)
 	} else {
-		update["$unset"] = bson.M{"extendedUntil": ""}
+		mut = mut.Unset("extendedUntil")
 	}
-	_, err = db.Collection(youthModeCollection).UpdateOne(
-		ctx,
-		bson.M{"accountId": rec.AccountID},
-		update,
-		options.UpdateOne().SetUpsert(true),
-	)
-	if err != nil {
+	if _, err := ds.Collection(youthModeCollection).UpdateOne(ctx, datastore.Eq("accountId", rec.AccountID), mut, true); err != nil {
 		return err
 	}
 	s.invalidate(rec.AccountID)
@@ -274,51 +263,70 @@ func (s *Store) UpsertYouthMode(ctx context.Context, rec api.YouthModeRecord) er
 }
 
 func (s *Store) RecordYouthUsage(ctx context.Context, accountID, usageDay string, deltaSeconds int, updatedAt int64) (api.YouthModeRecord, bool, error) {
-	db, err := s.db()
+	ds, err := s.store()
 	if err != nil {
 		return api.YouthModeRecord{}, false, err
 	}
-	pipeline := bson.A{
-		bson.D{{Key: "$set", Value: bson.D{
-			{Key: "usedSecondsToday", Value: bson.D{{Key: "$cond", Value: bson.A{
-				bson.D{{Key: "$eq", Value: bson.A{"$usageDay", usageDay}}},
-				bson.D{{Key: "$add", Value: bson.A{bson.D{{Key: "$ifNull", Value: bson.A{"$usedSecondsToday", 0}}}, deltaSeconds}}},
-				deltaSeconds,
-			}}}},
-			{Key: "usageDay", Value: usageDay},
-			{Key: "updatedAt", Value: updatedAt},
-		}}},
-	}
+	col := ds.Collection(youthModeCollection)
+	filter := datastore.And(datastore.Eq("accountId", accountID), datastore.Eq("enabled", true))
 	var doc youthModeDoc
-	err = db.Collection(youthModeCollection).FindOneAndUpdate(
-		ctx,
-		bson.M{"accountId": accountID, "enabled": true},
-		pipeline,
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
-		return api.YouthModeRecord{}, false, nil
-	}
+	found := false
+	err = ds.WithinTx(ctx, func(txCtx context.Context) error {
+		var current youthModeDoc
+		findErr := col.FindOne(txCtx, filter, datastore.FindOneOptions{}, &current)
+		if errors.Is(findErr, datastore.ErrNotFound) {
+			return nil
+		}
+		if findErr != nil {
+			return findErr
+		}
+		nextUsed := deltaSeconds
+		if current.UsageDay == usageDay {
+			nextUsed = current.UsedSecondsToday + deltaSeconds
+		}
+		updErr := col.FindOneAndUpdate(
+			txCtx,
+			filter,
+			datastore.NewMutation().
+				Set("usedSecondsToday", nextUsed).
+				Set("usageDay", usageDay).
+				Set("updatedAt", updatedAt),
+			datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+			&doc,
+		)
+		if errors.Is(updErr, datastore.ErrNotFound) {
+			return nil
+		}
+		if updErr != nil {
+			return updErr
+		}
+		found = true
+		return nil
+	})
 	if err != nil {
 		return api.YouthModeRecord{}, false, err
+	}
+	if !found {
+		return api.YouthModeRecord{}, false, nil
 	}
 	s.invalidate(accountID)
 	return doc.toAPI(), true, nil
 }
 
 func (s *Store) SetYouthExtension(ctx context.Context, accountID string, extendedUntil, updatedAt int64) (api.YouthModeRecord, bool, error) {
-	db, err := s.db()
+	ds, err := s.store()
 	if err != nil {
 		return api.YouthModeRecord{}, false, err
 	}
 	var doc youthModeDoc
-	err = db.Collection(youthModeCollection).FindOneAndUpdate(
+	err = ds.Collection(youthModeCollection).FindOneAndUpdate(
 		ctx,
-		bson.M{"accountId": accountID, "enabled": true},
-		bson.M{"$set": bson.M{"extendedUntil": extendedUntil, "updatedAt": updatedAt}},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.And(datastore.Eq("accountId", accountID), datastore.Eq("enabled", true)),
+		datastore.NewMutation().Set("extendedUntil", extendedUntil).Set("updatedAt", updatedAt),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&doc,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.YouthModeRecord{}, false, nil
 	}
 	if err != nil {
@@ -329,14 +337,14 @@ func (s *Store) SetYouthExtension(ctx context.Context, accountID string, extende
 }
 
 func (s *Store) DeleteAccountCompliance(ctx context.Context, accountID string) error {
-	db, err := s.db()
+	ds, err := s.store()
 	if err != nil {
 		return err
 	}
-	if _, err := db.Collection(realnameCollection).DeleteMany(ctx, bson.M{"accountId": accountID}); err != nil {
+	if _, err := ds.Collection(realnameCollection).DeleteMany(ctx, datastore.Eq("accountId", accountID)); err != nil {
 		return err
 	}
-	if _, err := db.Collection(youthModeCollection).DeleteMany(ctx, bson.M{"accountId": accountID}); err != nil {
+	if _, err := ds.Collection(youthModeCollection).DeleteMany(ctx, datastore.Eq("accountId", accountID)); err != nil {
 		return err
 	}
 	s.invalidate(accountID)

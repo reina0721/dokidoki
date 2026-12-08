@@ -1,0 +1,71 @@
+{
+  "format": 2,
+  "id": "system.eventbus",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "system.eventbus.relay",
+      "register": "Register",
+      "unitSink": "in.Units",
+      "requires": [
+        {
+          "name": "datastore.registry",
+          "range": "1.0",
+          "to": "in.Registry"
+        },
+        {
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local",
+          "to": "in.Clock"
+        },
+        {
+          "name": "telemetry.logger",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Logger"
+        }
+      ],
+      "accepts": [
+        {
+          "slot": "eventbus.subscribers",
+          "major": 1,
+          "factory": "NewSubscribers",
+          "method": "AddSubscription",
+          "scopedMethod": "AddScopedSubscription",
+          "identity": "SubscriptionID",
+          "to": "in.Subscribers"
+        },
+        {
+          "slot": "eventbus.wakeup-broker",
+          "major": 1,
+          "cardinality": "0..1",
+          "factory": "NewWakeupBrokers",
+          "method": "AddWakeupBroker",
+          "identity": "WakeupBrokerID",
+          "to": "in.WakeupBrokers"
+        }
+      ],
+      "provides": [
+        {
+          "name": "eventbus.publisher",
+          "version": "1.0.0",
+          "scoped": true,
+          "from": "result.BindPublisher"
+        },
+        {
+          "name": "eventbus.stats",
+          "version": "1.0.0",
+          "from": "result.Stats"
+        }
+      ]
+    }
+  ]
+}

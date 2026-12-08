@@ -47,6 +47,13 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.Gates"
+        },
+        {
+          "name": "storage.topology",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Topology"
         }
       ],
       "unitSink": "in.Units",

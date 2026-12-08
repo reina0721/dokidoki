@@ -6,11 +6,11 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	persistence "github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/store"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/viewcount"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
 )
 
 type ViewRecorder interface {
@@ -34,11 +34,11 @@ func LoadViewSettings(_ context.Context, s config.Section) (ViewSettings, error)
 }
 
 type ViewInputs struct {
-	Settings   ViewSettings
-	Connection docconn.Connection
-	Clock      clock.Source
-	HotCache   hotcache.Factory
-	Units      spi.UnitSink
+	Settings ViewSettings
+	Store    datastore.Store
+	Clock    clock.Source
+	HotCache hotcache.Factory
+	Units    spi.UnitSink
 }
 
 func BindViews(in ViewInputs) (result ViewRecorder, err error) {
@@ -53,7 +53,7 @@ func BindViews(in ViewInputs) (result ViewRecorder, err error) {
 			return nil, err
 		}
 	}
-	buf := viewcount.NewWithCache(persistence.ViewFlusher{DB: in.Connection}, in.Clock, dedupNS, viewcount.Settings{
+	buf := viewcount.NewWithCache(persistence.ViewFlusher{Store: in.Store}, in.Clock, dedupNS, viewcount.Settings{
 		DedupWindow: in.Settings.DedupWindow,
 	})
 	if in.Units != nil {

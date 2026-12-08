@@ -13,12 +13,12 @@
       "register": "RegisterSetups",
       "contributes": [
         {
-          "slot": "docstore.setup",
+          "slot": "datastore.schemas",
           "major": 1,
           "ids": [
             "assets"
           ],
-          "to": "in.Setups"
+          "to": "in.Schemas"
         }
       ]
     },
@@ -37,9 +37,9 @@
       ],
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Connection"
+          "to": "in.Store"
         }
       ]
     },
@@ -48,8 +48,8 @@
       "register": "BindStore",
       "requires": [
         {
-          "to": "db",
-          "name": "docstore.connection",
+          "to": "in.Store",
+          "name": "datastore.store",
           "range": "1.0"
         }
       ],
@@ -113,8 +113,8 @@
       "register": "RegisterReport",
       "requires": [
         {
-          "to": "in.Pool",
-          "name": "docstore.connection",
+          "to": "in.Store",
+          "name": "datastore.store",
           "range": "1.0"
         }
       ],
@@ -243,6 +243,13 @@
           "to": "in.ImageAdapter"
         },
         {
+          "name": "jobs.enqueuer",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Enqueuer"
+        },
+        {
           "name": "time.clock",
           "range": "1.0",
           "optional": true,
@@ -261,7 +268,12 @@
         {
           "name": "assets.purpose-upload",
           "version": "1.0.0",
-          "from": "purpose"
+          "from": "out.Purpose"
+        },
+        {
+          "name": "assets.processing",
+          "version": "1.0.0",
+          "from": "out.Processing"
         }
       ]
     },
@@ -270,9 +282,9 @@
       "register": "BindMultipart",
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Store"
         },
         {
           "name": "storage.objects",
@@ -314,9 +326,9 @@
       "register": "RegisterImageWorker",
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Store"
         },
         {
           "name": "storage.objects",
@@ -352,9 +364,9 @@
       "register": "RegisterOrphanGC",
       "requires": [
         {
-          "name": "docstore.connection",
+          "name": "datastore.store",
           "range": "1.0",
-          "to": "in.Database"
+          "to": "in.Store"
         },
         {
           "name": "storage.objects",

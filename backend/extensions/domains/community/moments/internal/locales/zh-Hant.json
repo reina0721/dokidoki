@@ -13,6 +13,7 @@
   "moments.not_found": "找不到該動態。",
   "moments.forbidden": "您沒有權限存取或修改此動態。",
   "moments.visibility_restricted": "依據可見範圍設定，目前帳號無權檢視此動態。",
+  "moments.entitlement_required": "檢視此動態需要有效的創作者贊助、大會員或付費購買權益。",
   "moments.user_blocked": "由於封鎖設定，無法檢視該使用者的動態。",
   "moments.youth_restricted": "受青少年模式或內容分級限制，目前無法存取此動態。",
   "moments.anchor_mention_forbidden": "受隱私設定或封鎖關係限制，無法在圖片中標註部分使用者。",

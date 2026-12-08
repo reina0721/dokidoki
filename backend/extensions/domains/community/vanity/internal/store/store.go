@@ -10,29 +10,23 @@ import (
 	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/vanity/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/vanity/internal/jumppolicy"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
-	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
 const voucherStatusRedeeming = "redeeming"
 
-// VanityStore implements api.Store on MongoDB collections owned by domains.vanity.
+// VanityStore implements api.Store on engine-agnostic datastore collections owned by domains.vanity.
 type VanityStore struct {
-	DB     docconn.Connection
-	Tx     transaction.Transactor
+	Store  datastore.Store
 	Clock  clock.Source
 	Random io.Reader
 }
 
-func (s *VanityStore) col(name string) *mongo.Collection {
-	return docconn.Database(s.DB).Collection(name, options.Collection().SetReadPreference(readpref.Primary()))
+func (s *VanityStore) col(name string) datastore.Collection {
+	return s.Store.Collection(name)
 }
 
 func (s *VanityStore) newID() (string, error) {
@@ -57,8 +51,8 @@ func (s *VanityStore) GetHandleByNormalized(ctx context.Context, normalized stri
 		return api.HandleRecord{}, false, nil
 	}
 	var doc handleDoc
-	err := s.col(colHandles).FindOne(ctx, bson.M{"normalizedHandle": normalized}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := s.col(colHandles).FindOne(ctx, datastore.Eq("normalizedHandle", normalized), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.HandleRecord{}, false, nil
 	}
 	if err != nil {
@@ -72,8 +66,8 @@ func (s *VanityStore) GetHandleByAccountID(ctx context.Context, accountID string
 		return api.HandleRecord{}, false, nil
 	}
 	var doc handleDoc
-	err := s.col(colHandles).FindOne(ctx, bson.M{"accountId": accountID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := s.col(colHandles).FindOne(ctx, datastore.Eq("accountId", accountID), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.HandleRecord{}, false, nil
 	}
 	if err != nil {
@@ -87,9 +81,9 @@ func (s *VanityStore) UpsertHandle(ctx context.Context, accountID string, uid in
 		return api.HandleRecord{}, "", api.ErrInvalidInput
 	}
 	var existing handleDoc
-	err := s.col(colHandles).FindOne(ctx, bson.M{"accountId": accountID}).Decode(&existing)
+	err := s.col(colHandles).FindOne(ctx, datastore.Eq("accountId", accountID), datastore.FindOneOptions{}, &existing)
 	hasExisting := err == nil
-	if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
+	if err != nil && !errors.Is(err, datastore.ErrNotFound) {
 		return api.HandleRecord{}, "", err
 	}
 	if hasExisting && existing.NormalizedHandle != normalized && cooldownMillis > 0 && now-existing.UpdatedAt < cooldownMillis {
@@ -98,16 +92,16 @@ func (s *VanityStore) UpsertHandle(ctx context.Context, accountID string, uid in
 
 	if hasExisting {
 		_, err = s.col(colHandles).UpdateOne(ctx,
-			bson.M{"accountId": accountID},
-			bson.M{"$set": bson.M{
-				"uid":              uid,
-				"handle":           handle,
-				"normalizedHandle": normalized,
-				"updatedAt":        now,
-			}},
+			datastore.Eq("accountId", accountID),
+			datastore.NewMutation().
+				Set("uid", uid).
+				Set("handle", handle).
+				Set("normalizedHandle", normalized).
+				Set("updatedAt", now),
+			false,
 		)
 		if err != nil {
-			if mongo.IsDuplicateKeyError(err) {
+			if errors.Is(err, datastore.ErrDuplicateKey) {
 				return api.HandleRecord{}, "", api.ErrHandleTaken
 			}
 			return api.HandleRecord{}, "", err
@@ -130,8 +124,8 @@ func (s *VanityStore) UpsertHandle(ctx context.Context, accountID string, uid in
 		CreatedAt:        now,
 		UpdatedAt:        now,
 	}
-	if _, err := s.col(colHandles).InsertOne(ctx, doc); err != nil {
-		if mongo.IsDuplicateKeyError(err) {
+	if err := s.col(colHandles).InsertOne(ctx, doc); err != nil {
+		if errors.Is(err, datastore.ErrDuplicateKey) {
 			return api.HandleRecord{}, "", api.ErrHandleTaken
 		}
 		return api.HandleRecord{}, "", err
@@ -144,8 +138,8 @@ func (s *VanityStore) DeleteHandle(ctx context.Context, accountID string) (strin
 		return "", false, nil
 	}
 	var prev handleDoc
-	err := s.col(colHandles).FindOneAndDelete(ctx, bson.M{"accountId": accountID}).Decode(&prev)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := s.col(colHandles).FindOneAndDelete(ctx, datastore.Eq("accountId", accountID), datastore.FindOneOptions{}, &prev)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return "", false, nil
 	}
 	if err != nil {
@@ -160,11 +154,12 @@ func (s *VanityStore) UpdateHandleUID(ctx context.Context, accountID string, new
 	}
 	var updated handleDoc
 	err := s.col(colHandles).FindOneAndUpdate(ctx,
-		bson.M{"accountId": accountID},
-		bson.M{"$set": bson.M{"uid": newUID, "updatedAt": now}},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&updated)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+		datastore.Eq("accountId", accountID),
+		datastore.NewMutation().Set("uid", newUID).Set("updatedAt", now),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return "", nil
 	}
 	if err != nil {
@@ -182,39 +177,34 @@ func (s *VanityStore) ListVault(ctx context.Context, filter api.VaultFilter) ([]
 	if pageSize < 1 || pageSize > 100 {
 		pageSize = 20
 	}
-	q := bson.M{}
+	var conds []datastore.Filter
 	if filter.Kind != "" {
-		q["kind"] = filter.Kind
+		conds = append(conds, datastore.Eq("kind", filter.Kind))
 	}
 	if filter.Status != "" {
-		q["status"] = filter.Status
+		conds = append(conds, datastore.Eq("status", filter.Status))
 	}
 	if filter.Tier != "" {
-		q["tier"] = filter.Tier
+		conds = append(conds, datastore.Eq("tier", filter.Tier))
 	}
-	total, err := s.col(colVault).CountDocuments(ctx, q)
+	q := datastore.And(conds...)
+	total, err := s.col(colVault).Count(ctx, q)
 	if err != nil {
 		return nil, 0, err
 	}
-	cur, err := s.col(colVault).Find(ctx, q,
-		options.Find().
-			SetSort(bson.D{{Key: "number", Value: 1}}).
-			SetSkip(int64((page-1)*pageSize)).
-			SetLimit(int64(pageSize)),
-	)
-	if err != nil {
+	var rows []vaultDoc
+	if err := s.col(colVault).Find(ctx, q, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Asc("number")},
+		Skip:  int64((page - 1) * pageSize),
+		Limit: int64(pageSize),
+	}, &rows); err != nil {
 		return nil, 0, err
 	}
-	defer cur.Close(ctx)
-	items := make([]api.VaultEntry, 0, pageSize)
-	for cur.Next(ctx) {
-		var row vaultDoc
-		if err := cur.Decode(&row); err != nil {
-			return nil, 0, err
-		}
+	items := make([]api.VaultEntry, 0, len(rows))
+	for _, row := range rows {
 		items = append(items, row.toAPI())
 	}
-	return items, total, cur.Err()
+	return items, total, nil
 }
 
 func (s *VanityStore) CreateVaultEntry(ctx context.Context, in api.CreateVaultEntryInput) (api.VaultEntry, error) {
@@ -250,8 +240,8 @@ func (s *VanityStore) CreateVaultEntry(ctx context.Context, in api.CreateVaultEn
 		CreatedAt: in.Now,
 		UpdatedAt: in.Now,
 	}
-	if _, err := s.col(colVault).InsertOne(ctx, doc); err != nil {
-		if mongo.IsDuplicateKeyError(err) {
+	if err := s.col(colVault).InsertOne(ctx, doc); err != nil {
+		if errors.Is(err, datastore.ErrDuplicateKey) {
 			return api.VaultEntry{}, api.ErrConflict
 		}
 		return api.VaultEntry{}, err
@@ -264,8 +254,8 @@ func (s *VanityStore) DeleteVaultEntry(ctx context.Context, entryID string) (api
 		return api.VaultEntry{}, api.ErrInvalidInput
 	}
 	var doc vaultDoc
-	err := s.col(colVault).FindOne(ctx, bson.M{"entryId": entryID}).Decode(&doc)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := s.col(colVault).FindOne(ctx, datastore.Eq("entryId", entryID), datastore.FindOneOptions{}, &doc)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.VaultEntry{}, api.ErrNotFound
 	}
 	if err != nil {
@@ -274,35 +264,35 @@ func (s *VanityStore) DeleteVaultEntry(ctx context.Context, entryID string) (api
 	if doc.Status == api.VaultStatusClaimed {
 		return api.VaultEntry{}, api.ErrConflict
 	}
-	res, err := s.col(colVault).DeleteOne(ctx, bson.M{"entryId": entryID, "status": bson.M{"$ne": api.VaultStatusClaimed}})
+	deleted, err := s.col(colVault).DeleteOne(ctx, datastore.And(
+		datastore.Eq("entryId", entryID),
+		datastore.Ne("status", api.VaultStatusClaimed),
+	))
 	if err != nil {
 		return api.VaultEntry{}, err
 	}
-	if res.DeletedCount == 0 {
+	if deleted == 0 {
 		return api.VaultEntry{}, api.ErrConflict
 	}
 	return doc.toAPI(), nil
 }
 
 func (s *VanityStore) ListSkipRules(ctx context.Context, kind string) ([]api.SkipRule, error) {
-	q := bson.M{}
+	q := datastore.All()
 	if kind != "" {
-		q["kind"] = kind
+		q = datastore.Eq("kind", kind)
 	}
-	cur, err := s.col(colSkipRules).Find(ctx, q, options.Find().SetSort(bson.D{{Key: "ruleId", Value: 1}}))
-	if err != nil {
+	var rows []skipRuleDoc
+	if err := s.col(colSkipRules).Find(ctx, q, datastore.FindOptions{
+		Sort: []datastore.SortField{datastore.Asc("ruleId")},
+	}, &rows); err != nil {
 		return nil, err
 	}
-	defer cur.Close(ctx)
-	out := []api.SkipRule{}
-	for cur.Next(ctx) {
-		var row skipRuleDoc
-		if err := cur.Decode(&row); err != nil {
-			return nil, err
-		}
+	out := make([]api.SkipRule, 0, len(rows))
+	for _, row := range rows {
 		out = append(out, row.toAPI())
 	}
-	return out, cur.Err()
+	return out, nil
 }
 
 func (s *VanityStore) ReplaceSkipRules(ctx context.Context, kind string, rules []api.SkipRule, actorID string, now int64) ([]api.SkipRule, error) {
@@ -346,22 +336,17 @@ func (s *VanityStore) ReplaceSkipRules(ctx context.Context, kind string, rules [
 		saved = append(saved, doc.toAPI())
 	}
 
-	run := func(opCtx context.Context) error {
-		if _, err := s.col(colSkipRules).DeleteMany(opCtx, bson.M{"kind": kind}); err != nil {
+	if err := s.Store.WithinTx(ctx, func(txCtx context.Context) error {
+		if _, err := s.col(colSkipRules).DeleteMany(txCtx, datastore.Eq("kind", kind)); err != nil {
 			return err
 		}
 		if len(docs) > 0 {
-			if _, err := s.col(colSkipRules).InsertMany(opCtx, docs); err != nil {
+			if err := s.col(colSkipRules).InsertMany(txCtx, docs, true); err != nil {
 				return err
 			}
 		}
 		return nil
-	}
-	if s.Tx != nil {
-		if err := s.Tx.Within(ctx, run); err != nil {
-			return nil, err
-		}
-	} else if err := run(ctx); err != nil {
+	}); err != nil {
 		return nil, err
 	}
 	return saved, nil
@@ -371,26 +356,25 @@ func (s *VanityStore) ListUserVouchers(ctx context.Context, accountID string) ([
 	if accountID == "" {
 		return []api.Voucher{}, nil
 	}
-	cur, err := s.col(colVouchers).Find(ctx,
-		bson.M{"$or": bson.A{
-			bson.M{"ownerAccountId": accountID},
-			bson.M{"redeemedByAccountId": accountID},
-		}},
-		options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}).SetLimit(200),
-	)
-	if err != nil {
+	var rows []voucherDoc
+	if err := s.col(colVouchers).Find(ctx,
+		datastore.Or(
+			datastore.Eq("ownerAccountId", accountID),
+			datastore.Eq("redeemedByAccountId", accountID),
+		),
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Desc("createdAt")},
+			Limit: 200,
+		},
+		&rows,
+	); err != nil {
 		return nil, err
 	}
-	defer cur.Close(ctx)
-	out := []api.Voucher{}
-	for cur.Next(ctx) {
-		var row voucherDoc
-		if err := cur.Decode(&row); err != nil {
-			return nil, err
-		}
+	out := make([]api.Voucher, 0, len(rows))
+	for _, row := range rows {
 		out = append(out, row.toAPI())
 	}
-	return out, cur.Err()
+	return out, nil
 }
 
 func (s *VanityStore) IssueVoucher(ctx context.Context, in api.IssueVoucherInput) (api.Voucher, error) {
@@ -425,8 +409,8 @@ func (s *VanityStore) IssueVoucher(ctx context.Context, in api.IssueVoucherInput
 		ExpiresAt:      in.ExpiresAt,
 		CreatedAt:      in.Now,
 	}
-	if _, err := s.col(colVouchers).InsertOne(ctx, doc); err != nil {
-		if mongo.IsDuplicateKeyError(err) {
+	if err := s.col(colVouchers).InsertOne(ctx, doc); err != nil {
+		if errors.Is(err, datastore.ErrDuplicateKey) {
 			return api.Voucher{}, api.ErrConflict
 		}
 		return api.Voucher{}, err
@@ -441,8 +425,8 @@ func (s *VanityStore) ReserveVoucherForRedeem(ctx context.Context, voucherCode, 
 	}
 
 	var cur voucherDoc
-	err := s.col(colVouchers).FindOne(ctx, bson.M{"voucherCode": code}).Decode(&cur)
-	if errors.Is(err, mongo.ErrNoDocuments) {
+	err := s.col(colVouchers).FindOne(ctx, datastore.Eq("voucherCode", code), datastore.FindOneOptions{}, &cur)
+	if errors.Is(err, datastore.ErrNotFound) {
 		return api.RedeemReservation{}, api.ErrVoucherNotFound
 	}
 	if err != nil {
@@ -476,27 +460,29 @@ func (s *VanityStore) ReserveVoucherForRedeem(ctx context.Context, voucherCode, 
 	}
 
 	// Atomically CAS voucher status active -> redeeming.
-	casFilter := bson.M{
-		"voucherId": cur.VoucherID,
-		"status":    api.VoucherStatusActive,
-		"$or": bson.A{
-			bson.M{"expiresAt": nil},
-			bson.M{"expiresAt": bson.M{"$gt": now}},
-		},
+	casConds := []datastore.Filter{
+		datastore.Eq("voucherId", cur.VoucherID),
+		datastore.Eq("status", api.VoucherStatusActive),
+		datastore.Or(
+			datastore.Eq("expiresAt", nil),
+			datastore.Exists("expiresAt", false),
+			datastore.Gt("expiresAt", now),
+		),
 	}
 	if cur.OwnerAccountID != "" {
-		casFilter["ownerAccountId"] = accountID
+		casConds = append(casConds, datastore.Eq("ownerAccountId", accountID))
 	}
-	res, err := s.col(colVouchers).UpdateOne(ctx, casFilter, bson.M{
-		"$set": bson.M{
-			"status":              voucherStatusRedeeming,
-			"redeemedByAccountId": accountID,
-		},
-	})
+	res, err := s.col(colVouchers).UpdateOne(ctx,
+		datastore.And(casConds...),
+		datastore.NewMutation().
+			Set("status", voucherStatusRedeeming).
+			Set("redeemedByAccountId", accountID),
+		false,
+	)
 	if err != nil {
 		return api.RedeemReservation{}, err
 	}
-	if res.MatchedCount != 1 {
+	if res.Matched != 1 {
 		return api.RedeemReservation{}, api.ErrVoucherAlreadyRedeemed
 	}
 
@@ -506,42 +492,43 @@ func (s *VanityStore) ReserveVoucherForRedeem(ctx context.Context, voucherCode, 
 	}
 
 	// Atomically claim the matching vault entry if present (required for open vouchers).
-	vaultFilter := bson.M{
-		"kind":   api.KindUID,
-		"number": targetUID,
+	vaultConds := []datastore.Filter{
+		datastore.Eq("kind", api.KindUID),
+		datastore.Eq("number", targetUID),
 	}
 	if isTargeted {
-		vaultFilter["status"] = bson.M{"$in": bson.A{api.VaultStatusReserved, api.VaultStatusAvailable}}
+		vaultConds = append(vaultConds, datastore.In("status", []string{api.VaultStatusReserved, api.VaultStatusAvailable}))
 	} else {
-		vaultFilter["status"] = api.VaultStatusAvailable
+		vaultConds = append(vaultConds, datastore.Eq("status", api.VaultStatusAvailable))
 		if len(cur.AllowedTiers) > 0 {
-			vaultFilter["tier"] = bson.M{"$in": cur.AllowedTiers}
+			vaultConds = append(vaultConds, datastore.In("tier", cur.AllowedTiers))
 		}
 	}
 	var prevVault vaultDoc
-	vaultErr := s.col(colVault).FindOneAndUpdate(ctx, vaultFilter,
-		bson.M{"$set": bson.M{
-			"status":            api.VaultStatusClaimed,
-			"assignedAccountId": accountID,
-			"claimedAt":         now,
-			"updatedAt":         now,
-		}},
-		options.FindOneAndUpdate().SetReturnDocument(options.Before),
-	).Decode(&prevVault)
+	vaultErr := s.col(colVault).FindOneAndUpdate(ctx,
+		datastore.And(vaultConds...),
+		datastore.NewMutation().
+			Set("status", api.VaultStatusClaimed).
+			Set("assignedAccountId", accountID).
+			Set("claimedAt", now).
+			Set("updatedAt", now),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: false},
+		&prevVault,
+	)
 	if vaultErr == nil {
 		reservation.HadVaultEntry = true
 		reservation.VaultEntryID = prevVault.EntryID
 		reservation.PrevVaultStatus = prevVault.Status
 		return reservation, nil
 	}
-	if errors.Is(vaultErr, mongo.ErrNoDocuments) {
+	if errors.Is(vaultErr, datastore.ErrNotFound) {
 		if !isTargeted {
 			_ = s.RollbackVoucherRedeem(ctx, reservation, now) // Revert voucher CAS because open voucher requires an available vault entry.
 			return api.RedeemReservation{}, api.ErrVaultUnavailable
 		}
 		// Targeted vouchers may reference a vault entry that was already claimed; verify not claimed by someone else.
 		var check vaultDoc
-		chkErr := s.col(colVault).FindOne(ctx, bson.M{"kind": api.KindUID, "number": targetUID}).Decode(&check)
+		chkErr := s.col(colVault).FindOne(ctx, datastore.And(datastore.Eq("kind", api.KindUID), datastore.Eq("number", targetUID)), datastore.FindOneOptions{}, &check)
 		if chkErr == nil && check.Status == api.VaultStatusClaimed && check.AssignedAccountID != accountID {
 			_ = s.RollbackVoucherRedeem(ctx, reservation, now) // Revert voucher CAS because target vault entry is already claimed.
 			return api.RedeemReservation{}, api.ErrVaultUnavailable
@@ -555,16 +542,19 @@ func (s *VanityStore) ReserveVoucherForRedeem(ctx context.Context, voucherCode, 
 func (s *VanityStore) FinalizeVoucherRedeem(ctx context.Context, res api.RedeemReservation, accountID string, oldUID, newUID, now int64) (api.Voucher, error) {
 	var updated voucherDoc
 	err := s.col(colVouchers).FindOneAndUpdate(ctx,
-		bson.M{"voucherId": res.Voucher.VoucherID, "status": voucherStatusRedeeming},
-		bson.M{"$set": bson.M{
-			"status":              api.VoucherStatusRedeemed,
-			"redeemedByAccountId": accountID,
-			"redeemedUid":         newUID,
-			"previousUid":         oldUID,
-			"redeemedAt":          now,
-		}},
-		options.FindOneAndUpdate().SetReturnDocument(options.After),
-	).Decode(&updated)
+		datastore.And(
+			datastore.Eq("voucherId", res.Voucher.VoucherID),
+			datastore.Eq("status", voucherStatusRedeeming),
+		),
+		datastore.NewMutation().
+			Set("status", api.VoucherStatusRedeemed).
+			Set("redeemedByAccountId", accountID).
+			Set("redeemedUid", newUID).
+			Set("previousUid", oldUID).
+			Set("redeemedAt", now),
+		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
+		&updated,
+	)
 	if err != nil {
 		return api.Voucher{}, err
 	}
@@ -573,23 +563,18 @@ func (s *VanityStore) FinalizeVoucherRedeem(ctx context.Context, res api.RedeemR
 		entryID, idErr := s.newID()
 		if idErr == nil {
 			_, _ = s.col(colVault).UpdateOne(ctx,
-				bson.M{"kind": api.KindUID, "number": newUID},
-				bson.M{
-					"$setOnInsert": bson.M{
-						"entryId":   entryID,
-						"kind":      api.KindUID,
-						"number":    newUID,
-						"tier":      api.TierRare,
-						"createdAt": now,
-					},
-					"$set": bson.M{
-						"status":            api.VaultStatusClaimed,
-						"assignedAccountId": accountID,
-						"claimedAt":         now,
-						"updatedAt":         now,
-					},
-				},
-				options.UpdateOne().SetUpsert(true),
+				datastore.And(datastore.Eq("kind", api.KindUID), datastore.Eq("number", newUID)),
+				datastore.NewMutation().
+					SetOnInsert("entryId", entryID).
+					SetOnInsert("kind", api.KindUID).
+					SetOnInsert("number", newUID).
+					SetOnInsert("tier", api.TierRare).
+					SetOnInsert("createdAt", now).
+					Set("status", api.VaultStatusClaimed).
+					Set("assignedAccountId", accountID).
+					Set("claimedAt", now).
+					Set("updatedAt", now),
+				true,
 			) // Best-effort vault audit mirror; UID swap and voucher finalization already succeeded.
 		}
 	}
@@ -598,11 +583,14 @@ func (s *VanityStore) FinalizeVoucherRedeem(ctx context.Context, res api.RedeemR
 
 func (s *VanityStore) RollbackVoucherRedeem(ctx context.Context, res api.RedeemReservation, now int64) error {
 	_, vErr := s.col(colVouchers).UpdateOne(ctx,
-		bson.M{"voucherId": res.Voucher.VoucherID, "status": voucherStatusRedeeming},
-		bson.M{
-			"$set":   bson.M{"status": api.VoucherStatusActive},
-			"$unset": bson.M{"redeemedByAccountId": ""},
-		},
+		datastore.And(
+			datastore.Eq("voucherId", res.Voucher.VoucherID),
+			datastore.Eq("status", voucherStatusRedeeming),
+		),
+		datastore.NewMutation().
+			Set("status", api.VoucherStatusActive).
+			Unset("redeemedByAccountId"),
+		false,
 	)
 	var vaultErr error
 	if res.HadVaultEntry && res.VaultEntryID != "" {
@@ -611,11 +599,12 @@ func (s *VanityStore) RollbackVoucherRedeem(ctx context.Context, res api.RedeemR
 			prevStatus = api.VaultStatusAvailable
 		}
 		_, vaultErr = s.col(colVault).UpdateOne(ctx,
-			bson.M{"entryId": res.VaultEntryID},
-			bson.M{
-				"$set":   bson.M{"status": prevStatus, "updatedAt": now},
-				"$unset": bson.M{"assignedAccountId": "", "claimedAt": ""},
-			},
+			datastore.Eq("entryId", res.VaultEntryID),
+			datastore.NewMutation().
+				Set("status", prevStatus).
+				Set("updatedAt", now).
+				Unset("assignedAccountId", "claimedAt"),
+			false,
 		)
 	}
 	if vErr != nil {
@@ -643,31 +632,29 @@ func (s *VanityStore) ExportAccountData(ctx context.Context, accountID string) (
 	}
 	bundle.Vouchers = vouchers
 
-	cur, err := s.col(colVault).Find(ctx, bson.M{"assignedAccountId": accountID})
-	if err != nil {
+	var rows []vaultDoc
+	if err := s.col(colVault).Find(ctx, datastore.Eq("assignedAccountId", accountID), datastore.FindOptions{}, &rows); err != nil {
 		return bundle, err
 	}
-	defer cur.Close(ctx)
-	for cur.Next(ctx) {
-		var row vaultDoc
-		if err := cur.Decode(&row); err != nil {
-			return bundle, err
-		}
+	for _, row := range rows {
 		bundle.Claimed = append(bundle.Claimed, row.toAPI())
 	}
-	return bundle, cur.Err()
+	return bundle, nil
 }
 
 func (s *VanityStore) CleanupAccountData(ctx context.Context, accountID string) error {
 	if accountID == "" {
 		return nil
 	}
-	if _, err := s.col(colHandles).DeleteMany(ctx, bson.M{"accountId": accountID}); err != nil {
+	if _, err := s.col(colHandles).DeleteMany(ctx, datastore.Eq("accountId", accountID)); err != nil {
 		return err
 	}
 	if _, err := s.col(colVouchers).UpdateMany(ctx,
-		bson.M{"ownerAccountId": accountID, "status": api.VoucherStatusActive},
-		bson.M{"$set": bson.M{"status": api.VoucherStatusRevoked}},
+		datastore.And(
+			datastore.Eq("ownerAccountId", accountID),
+			datastore.Eq("status", api.VoucherStatusActive),
+		),
+		datastore.NewMutation().Set("status", api.VoucherStatusRevoked),
 	); err != nil {
 		return err
 	}

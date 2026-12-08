@@ -2,6 +2,7 @@ package arch_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"go/ast"
 	"go/parser"
@@ -14,8 +15,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/extensions/assemble"
+	"github.com/reina0721/dokidoki/backend/extensions/catalog/serverfull"
+	"github.com/reina0721/dokidoki/backend/extensions/catalog/serverlite"
 	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 )
 
@@ -32,24 +36,28 @@ func storageOrchestratorDepsViolations(deps []string) []string {
 func storageNamespaceViolations(manifests []spi.Manifest) []string {
 	var issues []string
 	for _, m := range manifests {
-		if m.ID == "system.database" {
-			issues = append(issues, "manifest "+m.ID+" occupies retired universal database namespace; use engine-scoped system.docstore or system.sqlstore")
+		if m.ID == "system.database" || m.ID == "system.docstore" || m.ID == "system.sqlstore" {
+			issues = append(issues, "manifest "+m.ID+" occupies retired storage namespace; use engine-agnostic system.datastore + pluggable integrations.datastore-* drivers")
 		}
 		for _, u := range m.Units {
 			for _, p := range u.Provides {
-				if p.Name == "database.connection" || p.Name == "transaction.within" {
-					issues = append(issues, u.ID+" provides retired capability "+p.Name+"; use engine-scoped docstore.* or sqlstore.*")
+				if p.Name == "database.connection" || p.Name == "transaction.within" ||
+					strings.HasPrefix(p.Name, "docstore.") || strings.HasPrefix(p.Name, "sqlstore.") {
+					issues = append(issues, u.ID+" provides retired capability "+p.Name+"; use engine-agnostic datastore.*")
 				}
-				if (p.Name == "storage.topology" || p.Name == "storage.write-readiness") && m.ID != "system.storage" {
+				if (p.Name == "storage.topology" || p.Name == "storage.write-readiness" || p.Name == "storage.manager") && m.ID != "system.storage" {
 					issues = append(issues, u.ID+" in "+m.ID+" usurps universal capability "+p.Name+" owned exclusively by system.storage")
+				}
+				if p.Name == "datastore.store" && m.ID != "system.datastore" {
+					issues = append(issues, u.ID+" in "+m.ID+" usurps datastore.store owned exclusively by system.datastore")
 				}
 			}
 			for _, a := range u.Accepts {
-				if a.Slot == "database.setup" {
-					issues = append(issues, u.ID+" accepts retired slot database.setup; use docstore.setup or sqlstore.setup")
+				if a.Slot == "database.setup" || a.Slot == "docstore.setup" || a.Slot == "sqlstore.setup" {
+					issues = append(issues, u.ID+" accepts retired slot "+a.Slot+"; use datastore.schemas")
 				}
-				if a.Slot == "storage.probes" && m.ID != "system.storage" {
-					issues = append(issues, u.ID+" in "+m.ID+" usurps universal slot storage.probes owned exclusively by system.storage")
+				if (a.Slot == "storage.probes" || a.Slot == "storage.probers" || a.Slot == "storage.slot-reporters") && m.ID != "system.storage" {
+					issues = append(issues, u.ID+" in "+m.ID+" usurps universal slot "+a.Slot+" owned exclusively by system.storage")
 				}
 			}
 		}
@@ -81,8 +89,30 @@ func crossLeafSessionCheckViolation(relPath string, src []byte) string {
 	return found
 }
 
-// TestStorageOrchestratorIsEngineAgnostic enforces that contracts/infra/storage and
-// extensions/system/storage remain 100% engine-neutral with zero database vendor SDK links.
+func mongoDepsInClosure(deps []string) []string {
+	var bad []string
+	for _, dep := range deps {
+		if under(dep, "go.mongodb.org/mongo-driver") {
+			bad = append(bad, dep)
+		}
+	}
+	return bad
+}
+
+func lockedInfraKeyViolations(patterns []string) []string {
+	policy := config.LocalKeyPolicy{Patterns: patterns}
+	var bad []string
+	for _, probe := range []string{"store.main.uri", "storage.bindings.default", "integrations.maildelivery.host"} {
+		if policy.IsLocked("", probe) {
+			bad = append(bad, probe)
+		}
+	}
+	return bad
+}
+
+// TestStorageOrchestratorIsEngineAgnostic enforces that storage/datastore/eventbus
+// contracts and orchestrators, system jobs/auditstore, and all 64 business domains
+// + platform leaves remain 100% engine-agnostic with zero database/middleware SDKs.
 func TestStorageOrchestratorIsEngineAgnostic(t *testing.T) {
 	root := projectRoot(t)
 	// Negative control: verify the guard flags vendor SDK leakage.
@@ -97,59 +127,101 @@ func TestStorageOrchestratorIsEngineAgnostic(t *testing.T) {
 		t.Fatalf("negative control failed: expected 4 vendor leaks caught, got %v", neg)
 	}
 
-	data := goOutput(t, root, "list", "-mod=readonly", "-deps", "-json=ImportPath,Deps",
+	data := goOutput(t, root, "list", "-mod=readonly", "-deps", "-json=ImportPath,Imports,Deps",
 		product+"/contracts/infra/storage/...",
+		product+"/contracts/infra/datastore/...",
+		product+"/contracts/infra/eventbus/...",
 		"./extensions/system/storage/...",
-		"./extensions/system/sqlstore/...",
+		"./extensions/system/datastore/...",
+		"./extensions/system/eventbus/...",
+		"./extensions/system/jobs/...",
+		"./extensions/system/auditstore/...",
+		"./extensions/system/controlconfig/...",
 	)
+	type pkgInfo struct {
+		ImportPath string
+		Imports    []string
+		Deps       []string
+	}
 	dec := json.NewDecoder(bytes.NewReader(data))
+	var pkgs []pkgInfo
+	importsByPkg := map[string][]string{}
 	for dec.More() {
-		var pkg struct {
-			ImportPath string
-			Deps       []string
-		}
+		var pkg pkgInfo
 		if err := dec.Decode(&pkg); err != nil {
 			t.Fatal(err)
 		}
+		importsByPkg[pkg.ImportPath] = pkg.Imports
+		pkgs = append(pkgs, pkg)
+	}
+	for _, pkg := range pkgs {
 		switch {
-		case under(pkg.ImportPath, product+"/contracts/infra/storage"), under(pkg.ImportPath, product+"/extensions/system/storage"):
-			if leaks := storageOrchestratorDepsViolations(pkg.Deps); len(leaks) > 0 {
-				t.Errorf("%s must stay engine-agnostic but links vendor SDKs: %v", pkg.ImportPath, leaks)
+		case under(pkg.ImportPath, product+"/contracts/infra/storage"),
+			under(pkg.ImportPath, product+"/contracts/infra/datastore"),
+			under(pkg.ImportPath, product+"/contracts/infra/eventbus"),
+			under(pkg.ImportPath, product+"/extensions/system/storage"),
+			under(pkg.ImportPath, product+"/extensions/system/datastore"),
+			under(pkg.ImportPath, product+"/extensions/system/eventbus"),
+			under(pkg.ImportPath, product+"/extensions/system/jobs"),
+			under(pkg.ImportPath, product+"/extensions/system/auditstore"):
+			if leaked := closureVendorLeak(pkg.ImportPath, importsByPkg, pkg.Deps); leaked != "" {
+				t.Errorf("%s must stay engine-agnostic but links vendor SDK: %s", pkg.ImportPath, leaked)
 			}
-		case under(pkg.ImportPath, product+"/extensions/system/sqlstore"):
-			for _, dep := range pkg.Deps {
-				if under(dep, "go.mongodb.org/mongo-driver") {
-					t.Errorf("%s must not link MongoDB driver (%s)", pkg.ImportPath, dep)
-				}
+		case under(pkg.ImportPath, product+"/extensions/system/controlconfig"):
+			if mongoLeaks := mongoDepsInClosure(pkg.Deps); len(mongoLeaks) > 0 {
+				t.Errorf("%s must not link MongoDB driver directly (use controlconfig.backends@1 slot): %v", pkg.ImportPath, mongoLeaks)
 			}
 		}
 	}
 }
 
-// TestEngineHostsNeverClaimUniversalStorageNamespace ensures MongoDB (docstore) and
-// SQL (sqlstore) remain equal peers under engine-agnostic system.storage, and no legacy
-// system.database / extensions/internal/dbconn paths exist.
+// TestServerLiteZeroMongoBinaryClosure proves that the full-featured serverlite
+// release catalog (all 64 business domains + Console + SQLite + PostgreSQL) compiles
+// with literally zero bytes of go.mongodb.org/mongo-driver in its dependency closure.
+func TestServerLiteZeroMongoBinaryClosure(t *testing.T) {
+	root := projectRoot(t)
+	// Negative control: verify mongoDepsInClosure catches mongo-driver leakage.
+	if leaks := mongoDepsInClosure([]string{"context", "go.mongodb.org/mongo-driver/v2/bson"}); len(leaks) != 1 {
+		t.Fatalf("negative control failed: expected 1 mongo leak, got %v", leaks)
+	}
+
+	out := goOutput(t, root, "list", "-mod=readonly", "-deps", "./extensions/catalog/serverlite")
+	if leaks := mongoDepsInClosure(strings.Fields(string(out))); len(leaks) > 0 {
+		t.Fatalf("serverlite binary closure unexpectedly links MongoDB driver: %v", leaks)
+	}
+}
+
+// TestEngineHostsNeverClaimUniversalStorageNamespace ensures retired single-engine
+// hosts (system/database, system/docstore, system/sqlstore, internal/dbconn, docconn,
+// sqlconn) stay deleted and universal storage/datastore slots stay owned by their orchestrators.
 func TestEngineHostsNeverClaimUniversalStorageNamespace(t *testing.T) {
 	root := projectRoot(t)
 
-	// Negative control: verify usurping storage.topology or database.connection fails.
+	// Negative control: verify usurping storage.topology, datastore.store, or retired slots fails.
 	badManifests := []spi.Manifest{
 		{
 			Format: 2,
 			ID:     "system.docstore",
 			Units: []spi.Declaration{{
 				ID:       "system.docstore.pool",
-				Provides: []spi.Capability{{Name: "storage.topology"}, {Name: "database.connection"}},
+				Provides: []spi.Capability{{Name: "storage.topology"}, {Name: "database.connection"}, {Name: "datastore.store"}},
 				Accepts:  []spi.Contribution{{Slot: "database.setup"}, {Slot: "storage.probes"}},
 			}},
 		},
 		{Format: 2, ID: "system.database"},
 	}
-	if issues := storageNamespaceViolations(badManifests); len(issues) != 5 {
-		t.Fatalf("negative control failed: expected 5 namespace violations, got %d (%v)", len(issues), issues)
+	if issues := storageNamespaceViolations(badManifests); len(issues) != 7 {
+		t.Fatalf("negative control failed: expected 7 namespace violations, got %d (%v)", len(issues), issues)
 	}
 
-	for _, retired := range []string{"extensions/system/database", "extensions/internal/dbconn"} {
+	for _, retired := range []string{
+		"extensions/system/database",
+		"extensions/system/docstore",
+		"extensions/system/sqlstore",
+		"extensions/internal/dbconn",
+		"extensions/internal/docconn",
+		"extensions/internal/sqlconn",
+	} {
 		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(retired))); !os.IsNotExist(err) {
 			t.Errorf("retired path %s still exists on disk", retired)
 		}
@@ -206,19 +278,49 @@ func TestCrossLeafTransactionDecouplingGuard(t *testing.T) {
 }
 
 // TestPureSQLCoreControlPlaneResolvesWithoutDocstore proves that system.storage,
-// system.sqlstore, system.controlconfig, system.jobs, and system.auditstore assemble
-// cleanly as a complete zero-MongoDB profile.
+// system.datastore, system.controlconfig, system.jobs, system.auditstore,
+// system.eventbus, and integrations.datastore-sqlite assemble cleanly with zero MongoDB
+// driver, and that both serverlite & serverfull assemble with completely empty config
+// while DefaultLocalKeyPatterns keeps store.* and storage.* dynamically configurable.
 func TestPureSQLCoreControlPlaneResolvesWithoutDocstore(t *testing.T) {
 	root := projectRoot(t)
+
+	// Negative control: verify lockedInfraKeyViolations catches locking store.* or storage.*.
+	if bad := lockedInfraKeyViolations([]string{"store.*", "storage.*"}); len(bad) != 2 {
+		t.Fatalf("negative control failed: expected 2 locked infra keys caught, got %v", bad)
+	}
+	if bad := lockedInfraKeyViolations(config.DefaultLocalKeyPatterns()); len(bad) != 0 {
+		t.Fatalf("DefaultLocalKeyPatterns must NOT lock dynamic infrastructure keys, got locked: %v", bad)
+	}
+	defaultPolicy := config.NewLocalKeyPolicy(nil)
+	for _, tier0 := range []string{"bootstrap.config_store.driver", "bootstrap.master_key", "bootstrap.cluster_mode"} {
+		if !defaultPolicy.IsLocked("", tier0) {
+			t.Errorf("DefaultLocalKeyPatterns must lock Tier-0 bootstrap key %q", tier0)
+		}
+	}
+
+	// Empty-env assembly proof for both serverlite and serverfull.
+	emptyCfg := func(_ context.Context, _ []string) (map[string]string, error) {
+		return map[string]string{}, nil
+	}
+	if _, err := assemble.Build(t.Context(), serverlite.Catalog(), emptyCfg); err != nil {
+		t.Fatalf("serverlite failed empty-env assembly: %v", err)
+	}
+	if _, err := assemble.Build(t.Context(), serverfull.Catalog(), emptyCfg); err != nil {
+		t.Fatalf("serverfull failed empty-env assembly: %v", err)
+	}
+
 	dirs := []string{
 		"extensions/system/config",
 		"extensions/system/primitives",
 		"extensions/system/telemetry",
 		"extensions/system/storage",
-		"extensions/system/sqlstore",
+		"extensions/system/datastore",
 		"extensions/system/controlconfig",
 		"extensions/system/jobs",
 		"extensions/system/auditstore",
+		"extensions/system/eventbus",
+		"extensions/integrations/datastore_sqlite",
 	}
 	var manifests []spi.Manifest
 	for _, dir := range dirs {
@@ -231,34 +333,42 @@ func TestPureSQLCoreControlPlaneResolvesWithoutDocstore(t *testing.T) {
 	}
 	profile := spi.Profile{
 		Format: spi.Format,
-		ID:     "pure-sql-control-plane",
+		ID:     "pure-sqlite-control-plane",
 		Selected: []string{
 			"system.config.source",
 			"system.primitives.clock",
 			"system.telemetry.logger",
 			"system.storage.router",
 			"system.storage.readiness",
-			"system.sqlstore.pool",
 			"system.controlconfig.store",
-			"system.jobs.sql-setup",
+			"system.storage.sync",
+			"system.datastore.coordinator",
+			"system.storage.manager",
+			"integrations.datastore-sqlite.driver",
+			"system.jobs.schema",
 			"system.jobs.enqueuer",
 			"system.jobs.general-worker",
+			"system.auditstore.schema",
 			"system.auditstore.sink",
+			"system.eventbus.relay",
 		},
 	}
 	res, err := assemble.Resolve(profile, manifests)
 	if err != nil {
-		t.Fatalf("pure-SQL core control plane failed to resolve without docstore: %v", err)
+		t.Fatalf("pure-SQLite core control plane failed to resolve without Mongo driver: %v", err)
 	}
 	for _, id := range res.Order {
-		if strings.HasPrefix(id, "system.docstore.") || strings.HasPrefix(id, "system.database.") {
-			t.Fatalf("pure-SQL profile unexpectedly selected document store unit %q", id)
+		if strings.HasPrefix(id, "system.docstore.") || strings.HasPrefix(id, "system.database.") || strings.Contains(id, "mongo") {
+			t.Fatalf("pure-SQLite profile unexpectedly selected Mongo unit %q", id)
 		}
 	}
 	if got := res.Hosts["storage.probes@1"]; got != "system.storage.readiness" {
 		t.Fatalf("storage.probes@1 host = %q, want system.storage.readiness", got)
 	}
-	if !slices.Contains(res.Order, "system.controlconfig.store") || !slices.Contains(res.Order, "system.sqlstore.pool") {
+	if got := res.Hosts["datastore.drivers@1"]; got != "system.datastore.coordinator" {
+		t.Fatalf("datastore.drivers@1 host = %q, want system.datastore.coordinator", got)
+	}
+	if !slices.Contains(res.Order, "system.controlconfig.store") || !slices.Contains(res.Order, "system.datastore.coordinator") {
 		t.Fatalf("unexpected resolution order: %v", res.Order)
 	}
 }

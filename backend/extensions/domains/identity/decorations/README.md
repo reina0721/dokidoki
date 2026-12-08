@@ -2,7 +2,7 @@
 
 [← 业务域目录](../../../../docs/specs/domain-catalog.md) · [HTTP 协议与认证规范](../../../../docs/specs/http-and-auth.md) · [OpenAPI 契约](openapi.yaml)
 
-管理全站六类数字装扮与自定义表情目录、用户装扮背包、五槽位佩戴状态与时效自动摘除，同时向资料卡与互动流输出已佩戴装扮 L1 缓存投影（`decorations.equipped@1`）与表情使用权校验端口（`stickers.validate@1`）。
+管理全站六类数字装扮与自定义表情目录、用户装扮背包、五槽位佩戴状态与时效自动摘除，同时向资料卡、互动流与权益履约输出已佩戴装扮 L1 缓存投影（`decorations.equipped@1`）、表情使用权校验端口（`stickers.validate@1`）与跨叶单调发放端口（`decorations.grants@1`）。
 
 ## 接口与鉴权
 
@@ -72,7 +72,7 @@ Cookie: dokidoki_session=<opaque-session>
   - `POST /api/v1/admin/decorations/catalog` 中 `itemId` 可自定义（匹配 `^[A-Za-z0-9_-]{1,64}$`），已存在时原地更新目录属性，省略或传空时自动生成 `UUIDv7`；`active` 省略时默认为 `true`，设为 `false` 可在不删除历史记录的前提下立即全站下架隐藏该装扮；
   - `name` 长 `1–100` 字符，`description` 最多 `500` 字符，`assetKey` 最多 `512` 字节。
 - **时效到期与缓存收敛机制**：
-  - `POST /api/v1/admin/users/{uid}/decorations` 接收 `expiresAt`（支持未来的 `RFC3339` 字符串或正整数 Unix 毫秒时间戳；省略、`null`、`""` 或 `0` 表示永久有效），重复对同一用户发放同一 `itemId` 会刷新 `grantedAt`、`expiresAt` 与 `source`（默认 `"admin_grant"`）；
+  - `POST /api/v1/admin/users/{uid}/decorations` 接收 `expiresAt`（支持未来的 `RFC3339` 字符串或正整数 Unix 毫秒时间戳；省略、`null`、`""` 或 `0` 表示永久有效），重复对同一用户发放同一 `itemId` 会刷新 `grantedAt` 与 `source`（默认 `"admin_grant"`），并按单调延长语义更新 `expiresAt`（已有永久授权保持永久，传入永久可升级为永久，有限时长取较大值）；
   - 授权到期后，用户背包 `GET /api/v1/me/decorations` 仍保留该条目以便展示“已过期”（`"expired": true`），但在 `equipped` 有效佩戴视图与跨叶 `decorations.equipped` 投影（`decorations-equipped` L1 缓存最大 `8192` 条，默认 TTL `30s`，并按已佩戴限时物品的最早 `expiresAt` 动态截断 TTL）中**到期瞬间即自动隐藏不再生效**，且禁止重新佩戴（返回 `403 decorations.item_expired`）；
   - 管理员调用 `DELETE /api/v1/admin/users/{uid}/decorations/{itemId}` 撤销授权时，服务端在同一事务内删除背包记录、清空该物品占用的佩戴槽位并立即失效该账号缓存。
 

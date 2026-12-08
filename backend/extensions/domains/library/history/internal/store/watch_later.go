@@ -4,13 +4,9 @@ import (
 	"context"
 	"errors"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/history/api"
-	"github.com/reina0721/dokidoki/backend/extensions/internal/docconn"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 const (
@@ -20,16 +16,16 @@ const (
 )
 
 type watchLaterDoc struct {
-	AccountID  string `bson:"accountId"`
-	UID        int64  `bson:"uid"`
-	TargetType string `bson:"targetType"`
-	TargetID   string `bson:"targetId"`
-	Position   int64  `bson:"position"`
-	Title      string `bson:"title,omitempty"`
-	Cover      string `bson:"cover,omitempty"`
-	Note       string `bson:"note,omitempty"`
-	AddedAt    int64  `bson:"addedAt"`
-	UpdatedAt  int64  `bson:"updatedAt"`
+	AccountID  string `store:"accountId"`
+	UID        int64  `store:"uid"`
+	TargetType string `store:"targetType"`
+	TargetID   string `store:"targetId"`
+	Position   int64  `store:"position"`
+	Title      string `store:"title,omitempty"`
+	Cover      string `store:"cover,omitempty"`
+	Note       string `store:"note,omitempty"`
+	AddedAt    int64  `store:"addedAt"`
+	UpdatedAt  int64  `store:"updatedAt"`
 }
 
 type watchLaterConfig struct {
@@ -37,13 +33,12 @@ type watchLaterConfig struct {
 }
 
 type WatchLaterRepo struct {
-	conn       docconn.Connection
-	tx         transaction.Transactor
+	store      datastore.Store
 	runtimeCfg runtimecfg.Reader
 }
 
-func NewWatchLaterRepo(conn docconn.Connection, tx transaction.Transactor, runtimeCfg runtimecfg.Reader) WatchLaterRepo {
-	return WatchLaterRepo{conn: conn, tx: tx, runtimeCfg: runtimeCfg}
+func NewWatchLaterRepo(store datastore.Store, runtimeCfg runtimecfg.Reader) WatchLaterRepo {
+	return WatchLaterRepo{store: store, runtimeCfg: runtimeCfg}
 }
 
 func (r WatchLaterRepo) maxQueueSize(ctx context.Context) int {
@@ -57,8 +52,8 @@ func (r WatchLaterRepo) maxQueueSize(ctx context.Context) int {
 }
 
 func (r WatchLaterRepo) withTx(ctx context.Context, fn func(context.Context) error) error {
-	if r.tx != nil {
-		return r.tx.Within(ctx, fn)
+	if r.store != nil {
+		return r.store.WithinTx(ctx, fn)
 	}
 	return fn(ctx)
 }
@@ -81,50 +76,43 @@ func toWatchLaterAPI(d watchLaterDoc) api.WatchLaterItem {
 // Enqueue idempotently appends an item to the user's watch-later queue while enforcing
 // the dynamic watchLaterMaxItems capacity limit from runtimecfg "library".
 func (r WatchLaterRepo) Enqueue(ctx context.Context, in api.WatchLaterEnqueueInput) (api.WatchLaterItem, bool, error) {
-	db, err := database(r.conn)
+	col, err := collection(r.store, collectionWatchLater)
 	if err != nil {
 		return api.WatchLaterItem{}, false, err
 	}
-	col := db.Collection(collectionWatchLater)
-	match := bson.M{
-		"accountId":  in.AccountID,
-		"targetType": in.TargetType,
-		"targetId":   in.TargetID,
-	}
+	match := datastore.And(
+		datastore.Eq("accountId", in.AccountID),
+		datastore.Eq("targetType", in.TargetType),
+		datastore.Eq("targetId", in.TargetID),
+	)
 
 	var existing watchLaterDoc
-	findErr := col.FindOne(ctx, match).Decode(&existing)
+	findErr := col.FindOne(ctx, match, datastore.FindOneOptions{}, &existing)
 	if findErr == nil {
-		set := bson.M{
-			"uid":       in.UID,
-			"updatedAt": in.Now,
-		}
+		mut := datastore.NewMutation().
+			Set("uid", in.UID).
+			Set("updatedAt", in.Now)
 		if in.Title != nil {
-			set["title"] = *in.Title
+			mut = mut.Set("title", *in.Title)
 		}
 		if in.Cover != nil {
-			set["cover"] = *in.Cover
+			mut = mut.Set("cover", *in.Cover)
 		}
 		if in.Note != nil {
-			set["note"] = *in.Note
+			mut = mut.Set("note", *in.Note)
 		}
 		var updated watchLaterDoc
-		if err := col.FindOneAndUpdate(
-			ctx,
-			match,
-			bson.M{"$set": set},
-			options.FindOneAndUpdate().SetReturnDocument(options.After),
-		).Decode(&updated); err != nil {
+		if err := col.FindOneAndUpdate(ctx, match, mut, datastore.FindOneAndUpdateOptions{ReturnAfter: true}, &updated); err != nil {
 			return api.WatchLaterItem{}, false, err
 		}
 		return toWatchLaterAPI(updated), false, nil
 	}
-	if !errors.Is(findErr, mongo.ErrNoDocuments) {
+	if !errors.Is(findErr, datastore.ErrNotFound) {
 		return api.WatchLaterItem{}, false, findErr
 	}
 
 	maxItems := r.maxQueueSize(ctx)
-	count, err := col.CountDocuments(ctx, bson.M{"accountId": in.AccountID})
+	count, err := col.Count(ctx, datastore.Eq("accountId", in.AccountID))
 	if err != nil {
 		return api.WatchLaterItem{}, false, err
 	}
@@ -133,14 +121,18 @@ func (r WatchLaterRepo) Enqueue(ctx context.Context, in api.WatchLaterEnqueueInp
 	}
 
 	var tail struct {
-		Position int64 `bson:"position"`
+		Position int64 `store:"position"`
 	}
 	tailErr := col.FindOne(
 		ctx,
-		bson.M{"accountId": in.AccountID},
-		options.FindOne().SetSort(bson.D{{Key: "position", Value: -1}}).SetProjection(bson.M{"position": 1}),
-	).Decode(&tail)
-	if tailErr != nil && !errors.Is(tailErr, mongo.ErrNoDocuments) {
+		datastore.Eq("accountId", in.AccountID),
+		datastore.FindOneOptions{
+			Sort:       []datastore.SortField{datastore.Desc("position")},
+			Projection: []string{"position"},
+		},
+		&tail,
+	)
+	if tailErr != nil && !errors.Is(tailErr, datastore.ErrNotFound) {
 		return api.WatchLaterItem{}, false, tailErr
 	}
 
@@ -163,10 +155,10 @@ func (r WatchLaterRepo) Enqueue(ctx context.Context, in api.WatchLaterEnqueueInp
 		doc.Note = *in.Note
 	}
 
-	if _, err := col.InsertOne(ctx, doc); err != nil {
-		if mongo.IsDuplicateKeyError(err) {
+	if err := col.InsertOne(ctx, doc); err != nil {
+		if errors.Is(err, datastore.ErrDuplicateKey) {
 			var dup watchLaterDoc
-			if fErr := col.FindOne(ctx, match).Decode(&dup); fErr != nil {
+			if fErr := col.FindOne(ctx, match, datastore.FindOneOptions{}, &dup); fErr != nil {
 				return api.WatchLaterItem{}, false, fErr
 			}
 			return toWatchLaterAPI(dup), false, nil
@@ -177,64 +169,58 @@ func (r WatchLaterRepo) Enqueue(ctx context.Context, in api.WatchLaterEnqueueInp
 }
 
 func (r WatchLaterRepo) Remove(ctx context.Context, accountID, targetType, targetID string) (bool, error) {
-	db, err := database(r.conn)
+	col, err := collection(r.store, collectionWatchLater)
 	if err != nil {
 		return false, err
 	}
-	res, err := db.Collection(collectionWatchLater).DeleteOne(ctx, bson.M{
-		"accountId":  accountID,
-		"targetType": targetType,
-		"targetId":   targetID,
-	})
+	deleted, err := col.DeleteOne(ctx, datastore.And(
+		datastore.Eq("accountId", accountID),
+		datastore.Eq("targetType", targetType),
+		datastore.Eq("targetId", targetID),
+	))
 	if err != nil {
 		return false, err
 	}
-	return res != nil && res.DeletedCount > 0, nil
+	return deleted > 0, nil
 }
 
 func (r WatchLaterRepo) Clear(ctx context.Context, accountID string) error {
-	db, err := database(r.conn)
+	col, err := collection(r.store, collectionWatchLater)
 	if err != nil {
 		return err
 	}
-	_, err = db.Collection(collectionWatchLater).DeleteMany(ctx, bson.M{"accountId": accountID})
+	_, err = col.DeleteMany(ctx, datastore.Eq("accountId", accountID))
 	return err
 }
 
 func (r WatchLaterRepo) List(ctx context.Context, q api.WatchLaterListQuery) ([]api.WatchLaterItem, int64, error) {
-	db, err := database(r.conn)
+	col, err := collection(r.store, collectionWatchLater)
 	if err != nil {
 		return nil, 0, err
 	}
-	col := db.Collection(collectionWatchLater)
-	filter := bson.M{"accountId": q.AccountID}
+	filter := datastore.Eq("accountId", q.AccountID)
 	if q.TargetType != "" {
-		filter["targetType"] = q.TargetType
+		filter = datastore.And(filter, datastore.Eq("targetType", q.TargetType))
 	}
-	total, err := col.CountDocuments(ctx, filter)
+	total, err := col.Count(ctx, filter)
 	if err != nil {
 		return nil, 0, err
 	}
 	if total == 0 {
 		return []api.WatchLaterItem{}, 0, nil
 	}
-	sortSpec := bson.D{{Key: "position", Value: 1}, {Key: "addedAt", Value: 1}}
+	sortSpec := []datastore.SortField{datastore.Asc("position"), datastore.Asc("addedAt")}
 	if q.Sort == api.WatchLaterSortAddedAt {
-		sortSpec = bson.D{{Key: "addedAt", Value: -1}, {Key: "position", Value: 1}}
+		sortSpec = []datastore.SortField{datastore.Desc("addedAt"), datastore.Asc("position")}
 	}
 	skip := int64((q.Page - 1) * q.PageSize)
-	cur, err := col.Find(ctx, filter, options.Find().
-		SetSort(sortSpec).
-		SetSkip(skip).
-		SetLimit(int64(q.PageSize)))
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() {
-		_ = cur.Close(ctx) // Watch-later cursor drained or errored; close error cannot alter decoded items.
-	}()
 	var docs []watchLaterDoc
-	if err := cur.All(ctx, &docs); err != nil {
+	err = col.Find(ctx, filter, datastore.FindOptions{
+		Sort:  sortSpec,
+		Skip:  skip,
+		Limit: int64(q.PageSize),
+	}, &docs)
+	if err != nil {
 		return nil, 0, err
 	}
 	out := make([]api.WatchLaterItem, 0, len(docs))
@@ -248,31 +234,30 @@ func (r WatchLaterRepo) Reorder(ctx context.Context, accountID string, items []a
 	if len(items) == 0 {
 		return 0, nil
 	}
-	db, err := database(r.conn)
+	col, err := collection(r.store, collectionWatchLater)
 	if err != nil {
 		return 0, err
 	}
 	var updated int
-	err = r.withTx(ctx, func(tx context.Context) error {
-		col := db.Collection(collectionWatchLater)
+	err = r.withTx(ctx, func(txCtx context.Context) error {
 		count := 0
 		for _, item := range items {
 			res, uErr := col.UpdateOne(
-				tx,
-				bson.M{
-					"accountId":  accountID,
-					"targetType": item.TargetType,
-					"targetId":   item.TargetID,
-				},
-				bson.M{"$set": bson.M{
-					"position":  item.Position,
-					"updatedAt": now,
-				}},
+				txCtx,
+				datastore.And(
+					datastore.Eq("accountId", accountID),
+					datastore.Eq("targetType", item.TargetType),
+					datastore.Eq("targetId", item.TargetID),
+				),
+				datastore.NewMutation().
+					Set("position", item.Position).
+					Set("updatedAt", now),
+				false,
 			)
 			if uErr != nil {
 				return uErr
 			}
-			if res != nil && res.MatchedCount > 0 {
+			if res.Matched > 0 {
 				count++
 			}
 		}
