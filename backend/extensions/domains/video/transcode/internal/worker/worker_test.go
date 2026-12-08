@@ -232,8 +232,8 @@ func (p realFFmpegProcessor) TranscodeAdaptive(ctx context.Context, req mediapro
 			"-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
 			"-f", "hls", "-hls_time", "4", "-hls_playlist_type", "vod",
 			"-hls_segment_type", "fmp4", "-hls_fmp4_init_filename", "init.mp4",
-			"-hls_segment_filename", filepath.Join(vDir, "seg_%03d.m4s"),
-			vPlaylist,
+			"-hls_segment_filename", filepath.ToSlash(filepath.Join(vDir, "seg_%03d.m4s")),
+			filepath.ToSlash(vPlaylist),
 		)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			return mediaproc.TranscodeResult{}, fmt.Errorf("encode video %s: %v\n%s", r.Name, err, out)
@@ -261,8 +261,8 @@ func (p realFFmpegProcessor) TranscodeAdaptive(ctx context.Context, req mediapro
 			"-c:a", "aac", "-b:a", "96k", "-ar", "48000",
 			"-f", "hls", "-hls_time", "4", "-hls_playlist_type", "vod",
 			"-hls_segment_type", "fmp4", "-hls_fmp4_init_filename", "init.mp4",
-			"-hls_segment_filename", filepath.Join(aDir, "seg_%03d.m4s"),
-			aPlaylist,
+			"-hls_segment_filename", filepath.ToSlash(filepath.Join(aDir, "seg_%03d.m4s")),
+			filepath.ToSlash(aPlaylist),
 		)
 		if out, err := exec.CommandContext(ctx, p.ffmpegBin, args...).CombinedOutput(); err != nil {
 			return mediaproc.TranscodeResult{}, fmt.Errorf("encode audio %d: %v\n%s", i, err, out)

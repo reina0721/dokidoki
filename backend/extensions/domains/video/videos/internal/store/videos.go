@@ -1226,6 +1226,7 @@ func (s *VideoStore) ListPublished(ctx context.Context, q api.ListQuery) ([]api.
 		for _, id := range q.CandidateIDs {
 			if d, ok := byID[id]; ok {
 				ordered = append(ordered, toAPIVideo(d))
+				delete(byID, id) // Only the first occurrence contributes to rank and total.
 			}
 		}
 		total := int64(len(ordered))

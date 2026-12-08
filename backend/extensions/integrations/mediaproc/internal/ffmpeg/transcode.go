@@ -454,8 +454,8 @@ func BuildVideoEncodeArgs(inputPath string, spec mediaprocport.RenditionSpec, in
 		"-hls_segment_type", "fmp4",
 		"-hls_fmp4_init_filename", "init.mp4",
 		"-hls_flags", "independent_segments",
-		"-hls_segment_filename", segPattern,
-		playlistPath,
+		"-hls_segment_filename", filepath.ToSlash(segPattern),
+		filepath.ToSlash(playlistPath),
 	)
 	return args
 }
@@ -607,8 +607,8 @@ func (e *Engine) encodeAudioStream(ctx context.Context, inputPath, outputDir str
 		"-hls_segment_type", "fmp4",
 		"-hls_fmp4_init_filename", "init.mp4",
 		"-hls_flags", "independent_segments",
-		"-hls_segment_filename", segPattern,
-		playlistPath,
+		"-hls_segment_filename", filepath.ToSlash(segPattern),
+		filepath.ToSlash(playlistPath),
 	)
 
 	if _, err := runCommand(ctx, e.ffmpegBin, args); err != nil {
@@ -722,13 +722,13 @@ func RenderAudioOnlyHLS(audioTracks []encodedAudioTrack) string {
 }
 
 type dashMPD struct {
-	XMLName                   xml.Name     `xml:"MPD"`
-	Xmlns                     string       `xml:"xmlns,attr"`
-	Type                      string       `xml:"type,attr"`
-	MediaPresentationDuration string       `xml:"mediaPresentationDuration,attr"`
-	MinBufferTime             string       `xml:"minBufferTime,attr"`
-	Profiles                  string       `xml:"profiles,attr"`
-	Period                    dashPeriod   `xml:"Period"`
+	XMLName                   xml.Name   `xml:"MPD"`
+	Xmlns                     string     `xml:"xmlns,attr"`
+	Type                      string     `xml:"type,attr"`
+	MediaPresentationDuration string     `xml:"mediaPresentationDuration,attr"`
+	MinBufferTime             string     `xml:"minBufferTime,attr"`
+	Profiles                  string     `xml:"profiles,attr"`
+	Period                    dashPeriod `xml:"Period"`
 }
 
 type dashPeriod struct {
