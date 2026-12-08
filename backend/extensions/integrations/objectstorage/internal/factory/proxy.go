@@ -173,7 +173,7 @@ func (p *Proxy) LocalTokens() LocalTokenHandler {
 }
 
 // Open activates the initial blob adapter from storage.topology (or zero-config local default)
-// and subscribes to live topology updates.
+// and subscribes to live topology updates (preferring pre-publication SubscribePrepare).
 func (p *Proxy) Open(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -186,17 +186,33 @@ func (p *Proxy) Open(ctx context.Context) error {
 		ep           storage.Endpoint
 		hasTop       bool
 		verifyRemote bool
+		unsub        func()
 	)
 	if p.topology != nil {
-		ep, hasTop = p.topology.ResolveRole(storage.RoleBlob)
-		verifyRemote = hasTop
+		if pr, ok := p.topology.(storage.PreparingRouter); ok {
+			top, u, err := pr.SubscribePrepare(p.prepareTopology)
+			if err != nil {
+				return err
+			}
+			unsub = u
+			ep, hasTop = top.ResolveRole(storage.RoleBlob)
+			verifyRemote = hasTop
+		} else {
+			ep, hasTop = p.topology.ResolveRole(storage.RoleBlob)
+			verifyRemote = hasTop
+		}
 	}
 	if err := p.applyTarget(ctx, ep, hasTop, verifyRemote); err != nil {
+		if unsub != nil {
+			unsub()
+		}
 		return err
 	}
 
 	if p.topology != nil {
-		unsub := p.topology.Subscribe(p.onTopologyChanged)
+		if unsub == nil {
+			unsub = p.topology.Subscribe(p.onTopologyChanged)
+		}
 		p.unsubMu.Lock()
 		if p.closed.Load() || p.quiescing.Load() {
 			p.unsubMu.Unlock()
@@ -296,6 +312,63 @@ func (p *Proxy) SlotStatuses() []storage.SlotStatus {
 		st.Driver = p.fallbackDriver()
 	}
 	return []storage.SlotStatus{st}
+}
+
+func (p *Proxy) prepareTopology(ctx context.Context, top storage.Topology) (storage.PreparedTopology, error) {
+	if p.quiescing.Load() || p.closed.Load() {
+		return storage.PreparedTopology{}, objectstore.ErrUnavailable
+	}
+	ep, ok := top.ResolveRole(storage.RoleBlob)
+	targetCfg, storeID, driver, err := p.resolveTarget(ctx, ep, ok)
+	if err != nil {
+		p.recordSwapError(err)
+		return storage.PreparedTopology{}, err
+	}
+	fp := settingsFingerprint(storeID, driver, targetCfg)
+	if cur := p.active.Load(); cur != nil && cur.fingerprint == fp {
+		return storage.PreparedTopology{}, nil
+	}
+
+	bundle := Build(targetCfg, p.httpClient, p.gate, p.clock, p.random)
+	if err := bundle.Open(ctx); err != nil {
+		p.recordSwapError(err)
+		return storage.PreparedTopology{}, errors.Join(err, bundle.Close())
+	}
+	if ok {
+		if err := bundle.Verify(ctx); err != nil {
+			p.recordSwapError(err)
+			return storage.PreparedTopology{}, errors.Join(err, bundle.Close())
+		}
+	}
+
+	var committed atomic.Bool
+	return storage.PreparedTopology{
+		Commit: func() {
+			p.swapMu.Lock()
+			defer p.swapMu.Unlock()
+			if p.quiescing.Load() || p.closed.Load() {
+				return
+			}
+			p.statusMu.Lock()
+			p.nextGen++
+			genID := p.nextGen
+			p.lastSwapError = ""
+			p.lastSwapAt = clock.Now(p.clock).UnixMilli()
+			p.statusMu.Unlock()
+
+			next := newBlobGen(genID, storeID, driver, fp, bundle)
+			prev := p.active.Swap(next)
+			committed.Store(true)
+			if prev != nil {
+				p.scheduleDrain(prev)
+			}
+		},
+		Release: func() {
+			if !committed.Load() {
+				_ = bundle.Close() // Aborted candidate topology; release warmed bundle cleanly.
+			}
+		},
+	}, nil
 }
 
 func (p *Proxy) onTopologyChanged(top storage.Topology) {

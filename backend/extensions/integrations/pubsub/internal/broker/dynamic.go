@@ -163,7 +163,7 @@ func NewDynamic(cfg Settings, gate dependency.Gate, topology storage.Router) *Dy
 }
 
 // Open activates the initial broker generation from storage.topology (or zero-config memory default)
-// and subscribes to RolePubSub updates.
+// and subscribes to RolePubSub updates (preferring pre-publication SubscribePrepare).
 func (d *DynamicBroker) Open(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -175,16 +175,31 @@ func (d *DynamicBroker) Open(ctx context.Context) error {
 	var (
 		ep     storage.Endpoint
 		hasTop bool
+		unsub  func()
 	)
 	if d.topology != nil {
-		ep, hasTop = d.topology.ResolveRole(storage.RolePubSub)
+		if pr, ok := d.topology.(storage.PreparingRouter); ok {
+			top, u, err := pr.SubscribePrepare(d.prepareTopology)
+			if err != nil {
+				return err
+			}
+			unsub = u
+			ep, hasTop = top.ResolveRole(storage.RolePubSub)
+		} else {
+			ep, hasTop = d.topology.ResolveRole(storage.RolePubSub)
+		}
 	}
 	if err := d.applyTarget(ctx, ep, hasTop); err != nil {
+		if unsub != nil {
+			unsub()
+		}
 		return err
 	}
 
 	if d.topology != nil {
-		unsub := d.topology.Subscribe(d.onTopologyChanged)
+		if unsub == nil {
+			unsub = d.topology.Subscribe(d.onTopologyChanged)
+		}
 		d.unsubMu.Lock()
 		if d.closed.Load() || d.quiescing.Load() {
 			d.unsubMu.Unlock()
@@ -384,6 +399,111 @@ func (d *DynamicBroker) SlotStatuses() []storage.SlotStatus {
 		}
 	}
 	return []storage.SlotStatus{st}
+}
+
+func (d *DynamicBroker) prepareTopology(ctx context.Context, top storage.Topology) (storage.PreparedTopology, error) {
+	if d.quiescing.Load() || d.closed.Load() {
+		return storage.PreparedTopology{}, ErrClosed
+	}
+	ep, ok := top.ResolveRole(storage.RolePubSub)
+	targetCfg, storeID, reportedDriver, err := d.resolveTarget(ep, ok)
+	if err != nil {
+		d.recordSwapError(err)
+		return storage.PreparedTopology{}, err
+	}
+	fp := brokerFingerprint(storeID, reportedDriver, targetCfg)
+	if cur := d.active.Load(); cur != nil && cur.fingerprint == fp {
+		return storage.PreparedTopology{}, nil
+	}
+
+	nextBroker := New(targetCfg, d.gate)
+	if err := nextBroker.Open(ctx); err != nil {
+		d.recordSwapError(err)
+		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		return storage.PreparedTopology{}, errors.Join(err, nextBroker.Close(closeCtx))
+	}
+
+	var committed atomic.Bool
+	return storage.PreparedTopology{
+		Commit: func() {
+			d.swapMu.Lock()
+			defer d.swapMu.Unlock()
+			d.attachMu.Lock()
+			if d.quiescing.Load() || d.closed.Load() {
+				d.attachMu.Unlock()
+				return
+			}
+			d.subMu.Lock()
+			snapshot := make([]*trackedSub, 0, len(d.subs))
+			for _, ts := range d.subs {
+				if !ts.isClosed() {
+					snapshot = append(snapshot, ts)
+				}
+			}
+			d.subMu.Unlock()
+
+			attachCtx, cancel := context.WithTimeout(d.swapCtx, defaultSwapTimeout)
+			defer cancel()
+			type attachedPair struct {
+				ts       *trackedSub
+				newUnsub func()
+			}
+			attached := make([]attachedPair, 0, len(snapshot))
+			for _, ts := range snapshot {
+				newUnsub, subErr := nextBroker.Subscribe(attachCtx, ts.channel, ts.handler)
+				if subErr != nil {
+					for _, pair := range attached {
+						pair.newUnsub()
+					}
+					d.attachMu.Unlock()
+					d.recordSwapError(subErr)
+					return
+				}
+				attached = append(attached, attachedPair{ts: ts, newUnsub: newUnsub})
+			}
+
+			d.statusMu.Lock()
+			d.nextGen++
+			genID := d.nextGen
+			d.lastSwapError = ""
+			d.lastSwapAt = time.Now().UnixMilli()
+			d.statusMu.Unlock()
+
+			nextGen := newBrokerGen(genID, storeID, reportedDriver, fp, nextBroker)
+			prev := d.active.Swap(nextGen)
+			committed.Store(true)
+
+			var toCancel []func()
+			for _, pair := range attached {
+				pair.ts.mu.Lock()
+				if pair.ts.closed {
+					toCancel = append(toCancel, pair.newUnsub)
+				} else {
+					if pair.ts.unsub != nil {
+						toCancel = append(toCancel, pair.ts.unsub)
+					}
+					pair.ts.unsub = pair.newUnsub
+				}
+				pair.ts.mu.Unlock()
+			}
+			d.attachMu.Unlock()
+
+			for _, fn := range toCancel {
+				fn()
+			}
+			if prev != nil {
+				d.scheduleDrain(prev)
+			}
+		},
+		Release: func() {
+			if !committed.Load() {
+				closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				_ = nextBroker.Close(closeCtx) // Aborted candidate topology; release warmed broker cleanly.
+				cancel()
+			}
+		},
+	}, nil
 }
 
 func (d *DynamicBroker) onTopologyChanged(top storage.Topology) {

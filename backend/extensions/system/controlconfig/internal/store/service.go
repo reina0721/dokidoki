@@ -44,7 +44,8 @@ type cachedFlag struct {
 }
 
 type wakeupMessage struct {
-	Seq int64 `json:"seq"`
+	Seq    int64 `json:"seq"`
+	Reload bool  `json:"reload,omitempty"`
 }
 
 type rawState struct {
@@ -183,14 +184,15 @@ type Service struct {
 	syncInterval  time.Duration
 
 	appliedSeq      atomic.Int64
+	scannedSeq      atomic.Int64
 	restartRequired atomic.Bool
 
 	snapshots map[string]*liveRawSnapshot // guarded by syncMu
 
-	syncMu   sync.Mutex
-	retryAll bool
-	wakeCh   chan struct{}
-	readyOK  atomic.Bool
+	syncMu          sync.Mutex
+	dirtyNamespaces map[string]int64 // namespace -> earliest unapplied journal seq (0 for manual/reload)
+	wakeCh          chan struct{}
+	readyOK         atomic.Bool
 }
 
 // OpenBackend instantiates the matching ConfigStore driver from a storage.Endpoint,
@@ -268,9 +270,10 @@ func NewService(opts Options) (*Service, error) {
 		broker:       opts.Broker,
 		clock:        opts.Clock,
 		logger:       opts.Logger,
-		syncInterval: syncInterval,
-		snapshots:    map[string]*liveRawSnapshot{},
-		wakeCh:       make(chan struct{}, 1),
+		syncInterval:    syncInterval,
+		snapshots:       map[string]*liveRawSnapshot{},
+		dirtyNamespaces: map[string]int64{},
+		wakeCh:          make(chan struct{}, 1),
 	}
 	if opts.HotCache != nil {
 		nsCache, err := opts.HotCache.Namespace(hotcache.Spec{
@@ -360,13 +363,18 @@ func (s *Service) Unit(id string) host.Unit {
 			if err := s.hydrateAllSnapshots(ctx); err != nil {
 				return err
 			}
+			s.scannedSeq.Store(seq)
 			s.appliedSeq.Store(seq)
 			s.readyOK.Store(true)
 			return nil
 		},
 		Start: func(ctx context.Context, res host.ResourceScope, tasks host.TaskScope) error {
 			if s.broker != nil {
-				unsub, err := s.broker.Subscribe(ctx, WakeupChannel, func(_ context.Context, _ []byte) {
+				unsub, err := s.broker.Subscribe(ctx, WakeupChannel, func(_ context.Context, payload []byte) {
+					var msg wakeupMessage
+					if len(payload) > 0 && json.Unmarshal(payload, &msg) == nil && msg.Reload {
+						s.markAllNamespacesDirty()
+					}
 					s.signalWakeup()
 				})
 				if err != nil {
@@ -470,22 +478,50 @@ func (s *Service) SyncNow(ctx context.Context) (runtimecfg.ClusterStatus, error)
 	return s.syncLocked(ctx)
 }
 
+func (s *Service) markAllNamespacesDirtyLocked(seq int64) {
+	if s.settingsCache != nil {
+		s.settingsCache.Purge()
+	}
+	if s.flagsCache != nil {
+		s.flagsCache.Purge()
+	}
+	for ns := range s.snapshots {
+		s.recordDirtyLocked(ns, seq)
+	}
+}
+
+func (s *Service) markAllNamespacesDirty() {
+	s.syncMu.Lock()
+	defer s.syncMu.Unlock()
+	s.markAllNamespacesDirtyLocked(0)
+}
+
+func (s *Service) recordDirtyLocked(ns string, seq int64) {
+	prev, exists := s.dirtyNamespaces[ns]
+	if !exists {
+		s.dirtyNamespaces[ns] = seq
+		return
+	}
+	if seq > 0 && (prev == 0 || seq < prev) {
+		s.dirtyNamespaces[ns] = seq
+	}
+}
+
 func (s *Service) syncLocked(ctx context.Context) (runtimecfg.ClusterStatus, error) {
 	const pageSize = 256
 	for {
-		after := s.appliedSeq.Load()
+		after := s.scannedSeq.Load()
 		events, err := s.backend.ListChangeEventsSince(ctx, after, pageSize)
 		if err != nil {
 			return s.ClusterStatus(), err
 		}
-		seenNS := map[string]bool{}
 		maxSeq := after
 		for _, ev := range events {
 			if ev.Seq <= maxSeq {
 				return s.ClusterStatus(), fmt.Errorf("%w: non-monotonic configuration journal", runtimecfg.ErrUnavailable)
 			}
 			if ev.Seq != maxSeq+1 {
-				s.retryAll = true
+				s.markAllNamespacesDirtyLocked(ev.Seq)
 			}
 			maxSeq = ev.Seq
 			if ev.ReloadMode == runtimecfg.ReloadRestartRequired {
@@ -493,30 +529,61 @@ func (s *Service) syncLocked(ctx context.Context) (runtimecfg.ClusterStatus, err
 			}
 			switch ev.Kind {
 			case "namespace":
-				seenNS[ev.TargetKey] = true
+				if s.settingsCache != nil {
+					s.settingsCache.Delete(ev.TargetKey)
+				}
+				s.recordDirtyLocked(ev.TargetKey, ev.Seq)
 			case "flag":
 				if s.flagsCache != nil {
 					s.flagsCache.Delete(ev.TargetKey)
 				}
+			case "reload":
+				s.markAllNamespacesDirtyLocked(ev.Seq)
 			}
 		}
-		if s.retryAll {
-			if err := s.hydrateAllSnapshots(ctx); err != nil {
-				return s.ClusterStatus(), err
-			}
-			s.retryAll = false
-		} else {
-			for ns := range seenNS {
-				if err := s.refreshNamespaceSnapshot(ctx, ns); err != nil {
-					return s.ClusterStatus(), err
-				}
-			}
+		if maxSeq > after {
+			s.scannedSeq.Store(maxSeq)
 		}
-		s.appliedSeq.Store(maxSeq)
 		if len(events) < pageSize {
-			return s.ClusterStatus(), nil
+			break
 		}
 	}
+
+	dirty := make([]string, 0, len(s.dirtyNamespaces))
+	for ns := range s.dirtyNamespaces {
+		dirty = append(dirty, ns)
+	}
+	slices.Sort(dirty)
+
+	var errs []error
+	for _, ns := range dirty {
+		if err := s.refreshNamespaceSnapshot(ctx, ns); err != nil {
+			errs = append(errs, fmt.Errorf("refresh namespace %s: %w", ns, err))
+			continue
+		}
+		delete(s.dirtyNamespaces, ns)
+	}
+
+	// Update appliedSeq conservatively to the highest sequence up to which EVERY namespace
+	// has converged, while scannedSeq guarantees healthy namespaces and flag kill switches
+	// are never head-of-line blocked behind a failing namespace watcher.
+	scanned := s.scannedSeq.Load()
+	if len(s.dirtyNamespaces) == 0 {
+		if scanned > s.appliedSeq.Load() {
+			s.appliedSeq.Store(scanned)
+		}
+	} else {
+		var minPending int64
+		for _, seq := range s.dirtyNamespaces {
+			if seq > 0 && (minPending == 0 || seq < minPending) {
+				minPending = seq
+			}
+		}
+		if minPending > 1 && minPending-1 > s.appliedSeq.Load() {
+			s.appliedSeq.Store(minPending - 1)
+		}
+	}
+	return s.ClusterStatus(), errors.Join(errs...)
 }
 
 // A local commit triggers the same ordered replay as a remote wakeup.
@@ -534,10 +601,15 @@ func (s *Service) applyCommitted(ctx context.Context, seq int64) error {
 }
 
 func (s *Service) notifyCluster(ctx context.Context, seq int64) {
+	s.notifyClusterMessage(ctx, wakeupMessage{Seq: seq})
+}
+
+func (s *Service) notifyClusterMessage(ctx context.Context, msg wakeupMessage) {
 	if s.broker == nil {
 		return
 	}
-	if payload, err := json.Marshal(wakeupMessage{Seq: seq}); err == nil {
+	if payload, err := json.Marshal(msg); err == nil {
+		// Best-effort wakeup broadcast; anti-entropy sync loop catches up even if broker drops.
 		_ = s.broker.Publish(ctx, WakeupChannel, payload)
 	}
 }
@@ -565,14 +637,11 @@ func (s *Service) ClusterStatus() runtimecfg.ClusterStatus {
 
 func (s *Service) Reload(ctx context.Context) (runtimecfg.ClusterStatus, error) {
 	s.syncMu.Lock()
-	s.retryAll = true
+	s.markAllNamespacesDirtyLocked(0)
 	st, err := s.syncLocked(ctx)
 	s.syncMu.Unlock()
-	if err != nil {
-		return st, err
-	}
-	s.notifyCluster(ctx, st.AppliedSeq)
-	return st, nil
+	s.notifyClusterMessage(ctx, wakeupMessage{Seq: st.AppliedSeq, Reload: true})
+	return st, err
 }
 
 // SubscribeNamespace returns a live lock-free RawSnapshot synchronized with ConfigStore updates.
@@ -588,7 +657,7 @@ func (s *Service) SubscribeNamespace(namespace string) runtimecfg.RawSnapshot {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		if err := s.refreshNamespaceSnapshot(ctx, namespace); err != nil {
-			s.retryAll = true
+			s.recordDirtyLocked(namespace, 0)
 			s.signalWakeup()
 		}
 	}

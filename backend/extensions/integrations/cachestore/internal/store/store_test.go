@@ -16,6 +16,7 @@ import (
 	"time"
 
 	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 	"github.com/reina0721/dokidoki/backend/extensions/integrations/cachestore/internal/store"
 )
 
@@ -299,4 +300,54 @@ func readRESPArray(r *bufio.Reader) ([]string, error) {
 		out = append(out, string(buf[:size]))
 	}
 	return out, nil
+}
+
+type fakePreparingRouter struct {
+	storage.Router
+	top      storage.Topology
+	preparer func(context.Context, storage.Topology) (storage.PreparedTopology, error)
+}
+
+func (r *fakePreparingRouter) Snapshot() storage.Topology { return r.top.Clone() }
+func (r *fakePreparingRouter) ResolveRole(role string) (storage.Endpoint, bool) {
+	return r.top.ResolveRole(role)
+}
+func (r *fakePreparingRouter) Subscribe(func(storage.Topology)) func() { return func() {} }
+func (r *fakePreparingRouter) SubscribePrepare(fn func(context.Context, storage.Topology) (storage.PreparedTopology, error)) (storage.Topology, func(), error) {
+	r.preparer = fn
+	return r.top.Clone(), func() { r.preparer = nil }, nil
+}
+
+func TestCacheStoreUsesSubscribePrepareAndVetoesUnreachableCandidate(t *testing.T) {
+	base := storage.Topology{
+		Version:     1,
+		ClusterMode: storage.ClusterSingleNode,
+		Stores: map[string]storage.Endpoint{
+			"cache_mem": {ID: "cache_mem", Driver: "memory", Kind: storage.KindEphemeral, Locality: storage.LocalityEmbeddedLocal},
+		},
+		Bindings: storage.Bindings{Cache: "cache_mem"},
+	}
+	router := &fakePreparingRouter{Router: storage.NewRouter(base), top: base}
+	st := store.NewWithTopology(store.Settings{}, nil, router)
+	if err := st.Open(t.Context()); err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+
+	if router.preparer == nil {
+		t.Fatal("cachestore did not register SubscribePrepare hook on PreparingRouter")
+	}
+	// Candidate pointing to an invalid/unreachable endpoint must be vetoed BEFORE publication.
+	bad := base.Clone()
+	bad.Version = 2
+	bad.Stores["cache_bad"] = storage.Endpoint{ID: "cache_bad", Driver: "redis", Kind: storage.KindEphemeral, URI: "127.0.0.1:1"}
+	bad.Bindings.Cache = "cache_bad"
+	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	defer cancel()
+	if _, err := router.preparer(ctx, bad); err == nil {
+		t.Fatal("expected SubscribePrepare to reject unreachable Redis candidate before publication")
+	}
+	if statuses := st.SlotStatuses(); len(statuses) != 1 || statuses[0].StoreID != "cache_mem" {
+		t.Fatalf("expected active generation to stay on cache_mem after veto, got %+v", statuses)
+	}
 }

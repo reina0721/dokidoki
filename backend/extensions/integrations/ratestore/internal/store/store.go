@@ -283,7 +283,7 @@ func toInt64(v any) (int64, bool) {
 }
 
 // Open activates the initial rate-limit generation from storage.topology (or static env / zero-config
-// in-process sliding-window limiter) and subscribes to RoleCache updates.
+// in-process sliding-window limiter) and subscribes to RoleCache updates (preferring pre-publication SubscribePrepare).
 func (s *Store) Open(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -295,16 +295,31 @@ func (s *Store) Open(ctx context.Context) error {
 	var (
 		ep     storage.Endpoint
 		hasTop bool
+		unsub  func()
 	)
 	if s.topology != nil {
-		ep, hasTop = s.topology.ResolveRole(storage.RoleCache)
+		if pr, ok := s.topology.(storage.PreparingRouter); ok {
+			top, u, err := pr.SubscribePrepare(s.prepareTopology)
+			if err != nil {
+				return err
+			}
+			unsub = u
+			ep, hasTop = top.ResolveRole(storage.RoleCache)
+		} else {
+			ep, hasTop = s.topology.ResolveRole(storage.RoleCache)
+		}
 	}
 	if err := s.applyTarget(ctx, ep, hasTop); err != nil {
+		if unsub != nil {
+			unsub()
+		}
 		return err
 	}
 
 	if s.topology != nil {
-		unsub := s.topology.Subscribe(s.onTopologyChanged)
+		if unsub == nil {
+			unsub = s.topology.Subscribe(s.onTopologyChanged)
+		}
 		s.unsubMu.Lock()
 		if s.closed.Load() || s.quiescing.Load() {
 			s.unsubMu.Unlock()
@@ -411,6 +426,78 @@ type resolvedTarget struct {
 	isMemory  bool
 	redisOpts *redis.Options
 	keyPrefix string
+}
+
+func (s *Store) prepareTopology(ctx context.Context, top storage.Topology) (storage.PreparedTopology, error) {
+	if s.quiescing.Load() || s.closed.Load() {
+		return storage.PreparedTopology{}, ErrClosed
+	}
+	ep, ok := top.ResolveRole(storage.RoleCache)
+	target, err := s.resolveTarget(ep, ok)
+	if err != nil {
+		s.recordSwapError(err)
+		return storage.PreparedTopology{}, err
+	}
+	fp := targetFingerprint(target)
+	if cur := s.active.Load(); cur != nil && cur.fingerprint == fp {
+		return storage.PreparedTopology{}, nil
+	}
+
+	var (
+		mem    *memLimiter
+		client *redis.Client
+	)
+	if target.isMemory {
+		mem = newMemLimiter(defaultLimiterMaxKeys)
+	} else {
+		client = redis.NewClient(target.redisOpts)
+		callCtx, finish, gateErr := dependency.Begin(ctx, s.gate)
+		if gateErr != nil {
+			s.recordSwapError(gateErr)
+			return storage.PreparedTopology{}, errors.Join(gateErr, client.Close())
+		}
+		pingErr := client.Ping(callCtx).Err()
+		finish(pingErr != nil && !errors.Is(pingErr, context.Canceled))
+		if pingErr != nil {
+			wrapped := fmt.Errorf("ratestore ping: %w", pingErr)
+			s.recordSwapError(wrapped)
+			return storage.PreparedTopology{}, errors.Join(wrapped, client.Close())
+		}
+	}
+
+	var committed atomic.Bool
+	return storage.PreparedTopology{
+		Commit: func() {
+			s.swapMu.Lock()
+			defer s.swapMu.Unlock()
+			if s.quiescing.Load() || s.closed.Load() {
+				return
+			}
+			s.statusMu.Lock()
+			s.nextGen++
+			genID := s.nextGen
+			s.lastSwapError = ""
+			s.lastSwapAt = time.Now().UnixMilli()
+			s.statusMu.Unlock()
+
+			next := newRateGen(genID, target.storeID, target.driver, fp, target.keyPrefix, mem, client)
+			prev := s.active.Swap(next)
+			committed.Store(true)
+			if prev != nil {
+				s.scheduleDrain(prev)
+			}
+		},
+		Release: func() {
+			if !committed.Load() {
+				if client != nil {
+					_ = client.Close() // Aborted candidate topology; release warmed Redis client.
+				}
+				if mem != nil {
+					_ = mem.Close() // Aborted candidate topology; release warmed memory limiter.
+				}
+			}
+		},
+	}, nil
 }
 
 func (s *Store) onTopologyChanged(top storage.Topology) {

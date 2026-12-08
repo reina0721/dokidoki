@@ -2,6 +2,7 @@ package crypto
 
 import (
 	"crypto/rand"
+	"errors"
 	"os"
 	"path/filepath"
 	"unsafe"
@@ -10,8 +11,8 @@ import (
 )
 
 // Windows chmod cannot remove inherited readers. Apply the protected DACL
-// when creating the temporary file, before writing any key material.
-func createPrivateKeyFile(dir string) (*os.File, error) {
+// when creating the key file, before writing any key material.
+func createProtectedFile(path string) (*os.File, error) {
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
 		return nil, err
@@ -20,7 +21,6 @@ func createPrivateKeyFile(dir string) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	path := filepath.Join(dir, ".master.key."+rand.Text()+".tmp")
 	name, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return nil, err
@@ -28,7 +28,18 @@ func createPrivateKeyFile(dir string) (*os.File, error) {
 	sa := windows.SecurityAttributes{Length: uint32(unsafe.Sizeof(windows.SecurityAttributes{})), SecurityDescriptor: sd}
 	handle, err := windows.CreateFile(name, windows.GENERIC_READ|windows.GENERIC_WRITE, 0, &sa, windows.CREATE_NEW, windows.FILE_ATTRIBUTE_NORMAL, 0)
 	if err != nil {
+		if errors.Is(err, windows.ERROR_FILE_EXISTS) {
+			return nil, &os.PathError{Op: "open", Path: path, Err: os.ErrExist}
+		}
 		return nil, err
 	}
 	return os.NewFile(uintptr(handle), path), nil
+}
+
+func createPrivateKeyFile(dir string) (*os.File, error) {
+	return createProtectedFile(filepath.Join(dir, ".master.key."+rand.Text()+".tmp"))
+}
+
+func createExclusivePrivateKeyFile(path string) (*os.File, error) {
+	return createProtectedFile(path)
 }

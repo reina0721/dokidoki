@@ -171,13 +171,56 @@ func (r *Relay) BindPublisher(scope spi.ConsumerScope) (eventbusport.Publisher, 
 	}, nil
 }
 
-// Init freezes collected subscriptions.
+// Init freezes collected subscriptions and backfills missing "owner" fields on legacy
+// _inbox_processed rows so shared-collection OwnerField migration never strands them.
 func (r *Relay) Init(ctx context.Context, _ host.ResourceScope, _ host.TaskScope) error {
 	if r.registry == nil {
 		return errors.New("eventbus relay requires datastore.registry")
 	}
 	r.freezeSubscriptions()
+	r.backfillLegacyInboxOwners(ctx)
 	return nil
+}
+
+func (r *Relay) backfillLegacyInboxOwners(ctx context.Context) {
+	if r.registry == nil {
+		return
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	seen := map[string]bool{}
+	for _, sub := range r.subscriptionList() {
+		if !sub.Sub.Deduplicate || scopeOwner(sub.Scope) == "" {
+			continue
+		}
+		consumer := sub.Sub.Consumer
+		if consumer == "" {
+			consumer = sub.Sub.ID
+		}
+		st, err := r.registry.StoreForScope(sub.Scope)
+		if err != nil || st == nil || st.Owner() == "" {
+			continue
+		}
+		key := st.Owner() + "\x00" + consumer
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+
+		opCtx, cancel := context.WithTimeout(st.DetachTx(ctx), r.opTimeout)
+		filter := datastoreport.And(
+			datastoreport.Eq("consumer", consumer),
+			datastoreport.Or(
+				datastoreport.Exists("owner", false),
+				datastoreport.Eq("owner", ""),
+			),
+		)
+		if _, err := st.Collection(InboxCollection).UpdateMany(opCtx, filter, datastoreport.NewMutation().Set("owner", st.Owner())); err != nil {
+			r.logWarn("eventbus legacy inbox owner backfill failed", "owner", st.Owner(), "consumer", consumer, "error", err)
+		}
+		cancel()
+	}
 }
 
 // Start subscribes to optional cross-replica nudge broadcasts and launches the
@@ -549,16 +592,11 @@ func (r *Relay) dispatchAndSettle(deliverCtx context.Context, producerStore data
 	settleCtx, cancel := context.WithTimeout(context.Background(), r.opTimeout)
 	defer cancel()
 
-	claimFilter := datastoreport.And(
-		datastoreport.Eq("_id", rec.recordID()),
-		datastoreport.Eq("status", StatusProcessing),
-		datastoreport.Eq("leaseToken", rec.LeaseToken),
-	)
 	nowMs := r.nowMillis()
 
 	if len(subs) == 0 {
 		mut := datastoreport.NewMutation().Set("status", StatusUnrouted).Unset("leaseUntil", "leaseToken", "lastError", "deliveredAt")
-		if _, err := producerStore.Collection(OutboxCollection).UpdateOne(settleCtx, claimFilter, mut, false); err != nil {
+		if err := r.settleOutbox(settleCtx, producerStore, rec, mut); err != nil {
 			return fmt.Errorf("mark outbox event %q unrouted: %w", rec.recordID(), err)
 		}
 		return nil
@@ -568,7 +606,7 @@ func (r *Relay) dispatchAndSettle(deliverCtx context.Context, producerStore data
 			Set("status", StatusDelivered).
 			Set("deliveredAt", nowMs).
 			Unset("leaseUntil", "leaseToken", "lastError")
-		if _, err := producerStore.Collection(OutboxCollection).UpdateOne(settleCtx, claimFilter, mut, false); err != nil {
+		if err := r.settleOutbox(settleCtx, producerStore, rec, mut); err != nil {
 			return fmt.Errorf("mark outbox event %q delivered: %w", rec.recordID(), err)
 		}
 		return nil
@@ -585,7 +623,7 @@ func (r *Relay) dispatchAndSettle(deliverCtx context.Context, producerStore data
 			Set("status", StatusDeadLetter).
 			Set("lastError", errMsg).
 			Unset("leaseUntil", "leaseToken")
-		if _, err := producerStore.Collection(OutboxCollection).UpdateOne(settleCtx, claimFilter, mut, false); err != nil {
+		if err := r.settleOutbox(settleCtx, producerStore, rec, mut); err != nil {
 			return fmt.Errorf("mark outbox event %q dead_letter: %w", rec.recordID(), err)
 		}
 		r.logWarn("eventbus outbox event moved to dead_letter",
@@ -600,10 +638,57 @@ func (r *Relay) dispatchAndSettle(deliverCtx context.Context, producerStore data
 		Set("nextAttemptAt", nextAt).
 		Set("lastError", errMsg).
 		Unset("leaseUntil", "leaseToken")
-	if _, err := producerStore.Collection(OutboxCollection).UpdateOne(settleCtx, claimFilter, mut, false); err != nil {
+	if err := r.settleOutbox(settleCtx, producerStore, rec, mut); err != nil {
 		return fmt.Errorf("reschedule outbox event %q: %w", rec.recordID(), err)
 	}
 	return nil
+}
+
+// settleOutbox targets rec.Producer's authoritative current store first so live shared-store
+// migrations mid-delivery settle on the migrated destination rather than mutating a stale copy
+// on the source store, falling back to claimedStore when Matched == 0.
+func (r *Relay) settleOutbox(ctx context.Context, claimedStore datastoreport.Store, rec outboxRecord, mut datastoreport.Mutation) error {
+	claimFilter := datastoreport.And(
+		datastoreport.Eq("_id", rec.recordID()),
+		datastoreport.Eq("status", StatusProcessing),
+		datastoreport.Eq("leaseToken", rec.LeaseToken),
+	)
+	authStore := r.storeForOwner(rec.Producer)
+	if authStore != nil {
+		res, err := authStore.Collection(OutboxCollection).UpdateOne(ctx, claimFilter, mut, false)
+		if err == nil && res.Matched > 0 {
+			return nil
+		}
+		if err != nil && (claimedStore == nil || authStore == claimedStore) {
+			return err
+		}
+	}
+	if claimedStore != nil && claimedStore != authStore {
+		res, err := claimedStore.Collection(OutboxCollection).UpdateOne(ctx, claimFilter, mut, false)
+		if err != nil {
+			return err
+		}
+		if res.Matched > 0 {
+			return nil
+		}
+	}
+	return nil
+}
+
+func (r *Relay) storeForOwner(owner string) datastoreport.Store {
+	if r.registry == nil || owner == "" {
+		return nil
+	}
+	for _, st := range r.registry.ActiveStores() {
+		if st != nil && st.Owner() == owner {
+			return st
+		}
+	}
+	st, err := r.registry.StoreForScope(spi.ConsumerScope{ManifestID: owner})
+	if err != nil {
+		return nil
+	}
+	return st
 }
 
 func (r *Relay) deliverToSubscriber(ctx context.Context, producerStore datastoreport.Store, sub ScopedSubscription, ev eventbusport.Event) error {

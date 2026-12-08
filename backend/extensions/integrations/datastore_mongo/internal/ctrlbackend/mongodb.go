@@ -41,6 +41,28 @@ func NewMongoBackend(ep storageport.Endpoint) *MongoBackend {
 	return &MongoBackend{ep: ep.Clone()}
 }
 
+func (b *MongoBackend) clientOptions(opTimeout time.Duration) *options.ClientOptions {
+	connectTimeout := 8 * time.Second
+	if d, err := time.ParseDuration(b.ep.Timeout); err == nil && d > 0 {
+		connectTimeout = d
+	}
+	opts := options.Client().
+		ApplyURI(b.ep.URI).
+		SetTimeout(opTimeout).
+		SetReadPreference(readpref.Primary()).
+		SetReadConcern(readconcern.Majority()).
+		SetConnectTimeout(connectTimeout).
+		SetServerSelectionTimeout(connectTimeout).
+		SetAppName("DokiDoki-ControlConfig")
+	if b.ep.MaxPoolSize > 0 {
+		opts.SetMaxPoolSize(b.ep.MaxPoolSize)
+	}
+	if b.ep.Username != "" {
+		opts.SetAuth(options.Credential{AuthSource: "admin", Username: b.ep.Username, Password: b.ep.Password})
+	}
+	return opts
+}
+
 func (b *MongoBackend) Open(ctx context.Context) error {
 	if strings.TrimSpace(b.ep.URI) == "" || strings.TrimSpace(b.ep.Database) == "" {
 		return errors.New("dedicated control document store requires URI and database name")
@@ -49,21 +71,7 @@ func (b *MongoBackend) Open(ctx context.Context) error {
 	if d, err := time.ParseDuration(b.ep.Timeout); err == nil && d > 0 {
 		timeout = d
 	}
-	opts := options.Client().
-		ApplyURI(b.ep.URI).
-		SetTimeout(timeout).
-		SetReadPreference(readpref.Primary()).
-		SetReadConcern(readconcern.Majority()).
-		SetConnectTimeout(timeout).
-		SetServerSelectionTimeout(timeout).
-		SetAppName("DokiDoki-ControlConfig")
-	if b.ep.MaxPoolSize > 0 {
-		opts.SetMaxPoolSize(b.ep.MaxPoolSize)
-	}
-	if b.ep.Username != "" {
-		opts.SetAuth(options.Credential{AuthSource: "admin", Username: b.ep.Username, Password: b.ep.Password})
-	}
-	client, err := mongo.Connect(opts)
+	client, err := mongo.Connect(b.clientOptions(timeout))
 	if err != nil {
 		return fmt.Errorf("connect control document store: %w", err)
 	}
@@ -601,17 +609,32 @@ func (b *MongoBackend) ListChangeEventsSince(ctx context.Context, afterSeq int64
 	return out, cur.Err()
 }
 
-// WatchPush opens a fresh stream after disconnects or invalidation. The journal
-// sweep triggered at each subscription covers writes during the reconnect window.
+// WatchPush opens a dedicated change-stream client with SetTimeout(0) so idle
+// streams do not hit client-level CSOT disconnects every 8s while retaining bounded
+// connect/server-selection timeouts. The journal sweep at each subscription covers
+// any writes during reconnect windows.
 func (b *MongoBackend) WatchPush(ctx context.Context, onWakeup func(seq int64)) error {
-	db, err := b.database()
-	if err != nil {
+	if _, err := b.database(); err != nil {
 		return err
 	}
+	const healthyDwell = 10 * time.Second
+	streamClient, err := mongo.Connect(b.clientOptions(0))
+	if err != nil {
+		return fmt.Errorf("connect control document watch client: %w", err)
+	}
+	defer func() {
+		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		// Best-effort bounded cleanup of dedicated watch client on shutdown.
+		_ = streamClient.Disconnect(closeCtx)
+		cancel()
+	}()
+	col := streamClient.Database(b.ep.Database).Collection(mongoChangeEventsCol)
+
 	backoff := 250 * time.Millisecond
 	for ctx.Err() == nil {
-		cs, err := db.Collection(mongoChangeEventsCol).Watch(ctx, mongo.Pipeline{})
-		if err == nil {
+		cs, watchErr := col.Watch(ctx, mongo.Pipeline{})
+		if watchErr == nil {
+			openedAt := time.Now()
 			onWakeup(0)
 			for cs.Next(ctx) {
 				var event struct {
@@ -620,7 +643,7 @@ func (b *MongoBackend) WatchPush(ctx context.Context, onWakeup func(seq int64)) 
 						Seq int64 `bson:"seq"`
 					} `bson:"fullDocument"`
 				}
-				if err := cs.Decode(&event); err != nil {
+				if decErr := cs.Decode(&event); decErr != nil {
 					onWakeup(0)
 					continue
 				}
@@ -633,6 +656,12 @@ func (b *MongoBackend) WatchPush(ctx context.Context, onWakeup func(seq int64)) 
 			// The failed stream is discarded. Reopening and replay do not depend on cursor cleanup.
 			_ = cs.Close(closeCtx)
 			cancel()
+			if ctx.Err() != nil {
+				return nil
+			}
+			if time.Since(openedAt) >= healthyDwell {
+				backoff = 250 * time.Millisecond
+			}
 		}
 		select {
 		case <-ctx.Done():

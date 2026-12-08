@@ -155,7 +155,8 @@ func NewManager(cfg Settings, httpClient *http.Client, gate dependency.Gate, top
 	return m
 }
 
-// Open reconciles the initial RoleSearch binding from storage.topology and subscribes to live updates.
+// Open reconciles the initial RoleSearch binding from storage.topology and subscribes to live updates
+// (preferring pre-publication SubscribePrepare).
 func (m *Manager) Open(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -167,13 +168,33 @@ func (m *Manager) Open(ctx context.Context) error {
 		return nil
 	}
 
-	if ep, ok := m.topology.ResolveRole(storage.RoleSearch); ok {
+	var (
+		top   storage.Topology
+		unsub func()
+	)
+	if pr, ok := m.topology.(storage.PreparingRouter); ok {
+		t, u, err := pr.SubscribePrepare(m.prepareTopology)
+		if err != nil {
+			return err
+		}
+		top = t
+		unsub = u
+	} else {
+		top = m.topology.Snapshot()
+	}
+
+	if ep, ok := top.ResolveRole(storage.RoleSearch); ok {
 		if err := m.applyTarget(ctx, ep, true, true); err != nil {
+			if unsub != nil {
+				unsub()
+			}
 			return err
 		}
 	}
 
-	unsub := m.topology.Subscribe(m.onTopologyChanged)
+	if unsub == nil {
+		unsub = m.topology.Subscribe(m.onTopologyChanged)
+	}
 	m.unsubMu.Lock()
 	if m.closed.Load() || m.quiescing.Load() {
 		m.unsubMu.Unlock()
@@ -241,6 +262,43 @@ func (m *Manager) SlotStatuses() []storage.SlotStatus {
 		st.Driver = DriverEmbedded
 	}
 	return []storage.SlotStatus{st}
+}
+
+func (m *Manager) prepareTopology(ctx context.Context, top storage.Topology) (storage.PreparedTopology, error) {
+	if m.quiescing.Load() || m.closed.Load() {
+		return storage.PreparedTopology{}, ErrDisabled
+	}
+	ep, ok := top.ResolveRole(storage.RoleSearch)
+	nextClient, storeID, driver, fp, err := m.buildTarget(ctx, ep, ok, ok)
+	if err != nil {
+		m.recordSwapError(err)
+		return storage.PreparedTopology{}, err
+	}
+	if cur := m.active.Load(); cur != nil && cur.fingerprint == fp {
+		return storage.PreparedTopology{}, nil
+	}
+
+	return storage.PreparedTopology{
+		Commit: func() {
+			m.swapMu.Lock()
+			defer m.swapMu.Unlock()
+			if m.quiescing.Load() || m.closed.Load() {
+				return
+			}
+			m.statusMu.Lock()
+			m.nextGen++
+			genID := m.nextGen
+			m.lastSwapError = ""
+			m.lastSwapAt = time.Now().UnixMilli()
+			m.statusMu.Unlock()
+
+			next := newSearchGen(genID, storeID, driver, fp, nextClient)
+			prev := m.active.Swap(next)
+			if prev != nil {
+				m.scheduleDrain(prev)
+			}
+		},
+	}, nil
 }
 
 func (m *Manager) onTopologyChanged(top storage.Topology) {

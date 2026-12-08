@@ -363,3 +363,24 @@ func TestSchemaSpecContract(t *testing.T) {
 		t.Fatalf("unexpected cluster_mode spec: %+v", mode)
 	}
 }
+
+func TestSyncerBootstrapUnnormalizedBindingsDoesNotWedge(t *testing.T) {
+	top := baseSingleNodeTopology()
+	top.Bindings.Groups = map[string]string{"identity": "", " ": "data_local"}
+	router := topology.NewDynamicRouter(top)
+	adm := &checkedAdmin{newFakeControlAdmin(), &checkedSnapshot{memRawSnapshot: newMemRawSnapshot()}}
+	syncer := topology.NewSyncer(topology.SyncOptions{Router: router, Mutator: router, Reader: adm, Admin: adm})
+	if err := syncer.Init(t.Context(), nil, nil); err != nil {
+		t.Fatalf("syncer.Init failed: %v", err)
+	}
+	defer func() { _ = syncer.Quiesce(t.Context()) }()
+
+	raw, ver, found, err := adm.GetRaw(t.Context(), topology.Namespace)
+	if err != nil || !found || ver != 1 {
+		t.Fatalf("expected seeded v1, found=%v ver=%d err=%v", found, ver, err)
+	}
+	// Re-delivering persisted v1 (e.g. via SyncNow / Reload) must be a clean no-op, not ErrVersionConflict.
+	if err := adm.snap.checked(t.Context(), raw, ver); err != nil {
+		t.Fatalf("re-applying seeded topology wedged with error: %v", err)
+	}
+}

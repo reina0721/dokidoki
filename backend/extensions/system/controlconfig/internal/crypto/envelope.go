@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 const (
@@ -32,6 +33,10 @@ var (
 // atomically creates <dataDir>/master.key with owner-only access, and
 // returns the encoded key. Concurrent creators converge on the same key file.
 func LoadOrGenerateMasterKey(dataDir string) (string, error) {
+	return loadOrGenerateMasterKeyWith(dataDir, os.Link, 10*time.Millisecond)
+}
+
+func loadOrGenerateMasterKeyWith(dataDir string, linkFn func(oldname, newname string) error, retryDelay time.Duration) (string, error) {
 	dir := strings.TrimSpace(dataDir)
 	if dir == "" {
 		dir = "./data"
@@ -58,11 +63,8 @@ func LoadOrGenerateMasterKey(dataDir string) (string, error) {
 		return "", fmt.Errorf("create temporary master key file: %w", err)
 	}
 	tmpPath := tmpFile.Name()
-	cleanupTmp := true
 	defer func() {
-		if cleanupTmp {
-			_ = os.Remove(tmpPath) // best-effort cleanup of temp key file on error path or after link
-		}
+		_ = os.Remove(tmpPath) // best-effort cleanup of temp key file on error path or after link
 	}()
 
 	if err := tmpFile.Chmod(0o600); err != nil {
@@ -81,23 +83,63 @@ func LoadOrGenerateMasterKey(dataDir string) (string, error) {
 		return "", fmt.Errorf("close temporary master key file: %w", err)
 	}
 
-	if err := os.Link(tmpPath, keyPath); err != nil {
+	if err := linkFn(tmpPath, keyPath); err != nil {
 		if errors.Is(err, os.ErrExist) {
-			if existing, ok, readErr := readMasterKeyFile(keyPath); readErr == nil && ok {
-				return existing, nil
+			return readExistingMasterKeyWithRetry(keyPath, retryDelay)
+		}
+		// Filesystem does not support hard links: fall back ONLY to exclusive file creation
+		// (O_CREATE|O_EXCL / CREATE_NEW) so an existing master.key is never clobbered.
+		exclFile, exclErr := createExclusivePrivateKeyFile(keyPath)
+		if exclErr != nil {
+			if errors.Is(exclErr, os.ErrExist) {
+				return readExistingMasterKeyWithRetry(keyPath, retryDelay)
 			}
+			return "", fmt.Errorf("create master key file %q: %w", keyPath, errors.Join(err, exclErr))
 		}
-		// Fallback to atomic rename when the underlying filesystem does not support hard links.
-		if renameErr := os.Rename(tmpPath, keyPath); renameErr != nil {
-			return "", fmt.Errorf("commit master key file %q: %w", keyPath, errors.Join(err, renameErr))
+		if chmodErr := exclFile.Chmod(0o600); chmodErr != nil {
+			_ = exclFile.Close()   // best-effort close while returning primary Chmod error
+			_ = os.Remove(keyPath) // best-effort cleanup of newly created partial key file
+			return "", fmt.Errorf("chmod master key file %q: %w", keyPath, chmodErr)
 		}
-		cleanupTmp = false
+		if _, wErr := exclFile.WriteString(encoded + "\n"); wErr != nil {
+			_ = exclFile.Close()   // best-effort close while returning primary WriteString error
+			_ = os.Remove(keyPath) // best-effort cleanup of newly created partial key file
+			return "", fmt.Errorf("write master key file %q: %w", keyPath, wErr)
+		}
+		if syncErr := exclFile.Sync(); syncErr != nil {
+			_ = exclFile.Close()   // best-effort close while returning primary Sync error
+			_ = os.Remove(keyPath) // best-effort cleanup of newly created partial key file
+			return "", fmt.Errorf("sync master key file %q: %w", keyPath, syncErr)
+		}
+		if closeErr := exclFile.Close(); closeErr != nil {
+			return "", fmt.Errorf("close master key file %q: %w", keyPath, closeErr)
+		}
 	}
 
 	if err := os.Chmod(keyPath, 0o600); err != nil {
 		return "", fmt.Errorf("enforce master key file permissions %q: %w", keyPath, err)
 	}
 	return encoded, nil
+}
+
+func readExistingMasterKeyWithRetry(keyPath string, retryDelay time.Duration) (string, error) {
+	const maxAttempts = 5
+	var lastErr error
+	for attempt := range maxAttempts {
+		existing, ok, err := readMasterKeyFile(keyPath)
+		if err == nil && ok {
+			return existing, nil
+		}
+		if err != nil {
+			lastErr = err
+		} else {
+			lastErr = fmt.Errorf("master key file %q disappeared during concurrent initialization", keyPath)
+		}
+		if attempt+1 < maxAttempts && retryDelay > 0 {
+			time.Sleep(retryDelay * time.Duration(attempt+1))
+		}
+	}
+	return "", fmt.Errorf("existing master key file %q is unreadable (refusing to overwrite): %w", keyPath, lastErr)
 }
 
 func readMasterKeyFile(keyPath string) (string, bool, error) {

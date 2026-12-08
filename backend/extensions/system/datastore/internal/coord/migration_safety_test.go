@@ -8,6 +8,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"strings"
 	"testing"
+	"time"
 )
 
 func (b *memBackend) ScanSequences(ctx context.Context, owner string, fn func(string, int64) error) error {
@@ -115,5 +116,36 @@ func TestCopyIsolationAndSequenceRecovery(t *testing.T) {
 	req.TargetStoreID = "store_doc"
 	if _, err := c.Migrator().ExecuteMigration(ctx, req, "store_v2", "", nil); !errors.Is(err, storage.ErrMigrationClusterUnsafe) {
 		t.Errorf("HA migration not blocked: %v", err)
+	}
+}
+
+func TestMigrationDigestNormalizesSubMsTTLAndExcludesExpiredRows(t *testing.T) {
+	base := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	liveSubMs := base.Add(time.Hour).Add(123456 * time.Microsecond) // PG microsecond precision
+	liveMs := liveSubMs.Truncate(time.Millisecond)                  // SQLite/Mongo ms precision
+	expired := base.Add(-time.Second)                               // Already expired before verifyCutoff
+
+	spec := ds.CollectionSpec{
+		Name:        "sessions",
+		RetentionAt: "expiresAtDate",
+	}
+	mc := migrationCollection{owner: "domains.sessions", spec: spec}
+
+	srcDigest := new(migrationDigest)
+	if err := srcDigest.add(mc.spec, base, []ds.RawDoc{
+		{ID: "live-1", Doc: ds.Document{"_id": "live-1", "expiresAtDate": liveSubMs}, ExpiresAt: &liveSubMs},
+		{ID: "stale-1", Doc: ds.Document{"_id": "stale-1", "expiresAtDate": expired}, ExpiresAt: &expired},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	dstDigest := new(migrationDigest)
+	if err := dstDigest.add(mc.spec, base, []ds.RawDoc{
+		{ID: "live-1", Doc: ds.Document{"_id": "live-1", "expiresAtDate": liveMs}, ExpiresAt: &liveMs},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !srcDigest.equal(dstDigest) {
+		t.Fatalf("cross-engine TTL digest mismatch: src=(%d,%s) dst=(%d,%s)",
+			srcDigest.count, srcDigest.checksum(), dstDigest.count, dstDigest.checksum())
 	}
 }

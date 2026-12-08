@@ -59,12 +59,20 @@ func Prober() storage.EndpointProber {
 	}
 }
 
+type mongoTTLRule struct {
+	field       string
+	expireAfter time.Duration
+}
+
 // Backend wraps a live MongoDB client and database implementing datastore.Backend.
 type Backend struct {
 	endpointID string
 	database   string
 	client     *mongo.Client
 	db         *mongo.Database
+
+	ttlMu    sync.RWMutex
+	ttlRules map[string][]mongoTTLRule
 
 	closed    atomic.Bool
 	closeOnce sync.Once
@@ -291,6 +299,7 @@ func Open(ctx context.Context, ep storage.Endpoint) (datastore.Backend, error) {
 		database:   cfg.database,
 		client:     client,
 		db:         client.Database(cfg.database),
+		ttlRules:   map[string][]mongoTTLRule{},
 	}, nil
 }
 
@@ -567,6 +576,8 @@ func (b *Backend) EnsureCollection(ctx context.Context, spec datastore.Collectio
 
 	desired := make([]compiledIndex, 0, len(spec.Indexes)+1)
 	hasRetentionTTL := false
+	rules := extractMongoTTLRules(spec)
+	b.setTTLRules(name, rules)
 	for _, idxSpec := range spec.Indexes {
 		ci, err := compileIndex(idxSpec, false)
 		if err != nil {
@@ -857,6 +868,8 @@ func (b *Backend) ScanCollection(ctx context.Context, name string, batchSize int
 		return mapMongoErr(err)
 	}
 
+	rules := b.ttlRulesFor(name)
+	now := time.Now().UTC()
 	batch := make([]datastore.RawDoc, 0, batchSize)
 	var scanErr error
 	for cur.Next(ctx) {
@@ -867,10 +880,9 @@ func (b *Backend) ScanCollection(ctx context.Context, name string, batchSize int
 		}
 		doc := BSONToDoc(raw)
 		idStr := extractRawID(doc)
-		var expiresAt *time.Time
-		if ts, ok := doc["expiresAt"].(time.Time); ok && !ts.IsZero() {
-			t := ts.UTC()
-			expiresAt = &t
+		expiresAt := computeMongoExpiresAt(doc, rules)
+		if expiresAt != nil && !expiresAt.After(now) {
+			continue
 		}
 		batch = append(batch, datastore.RawDoc{
 			ID:        idStr,
@@ -924,6 +936,7 @@ func (b *Backend) UpsertRawBatch(ctx context.Context, name string, batch []datas
 		return nil
 	}
 
+	rules := b.ttlRulesFor(name)
 	models := make([]mongo.WriteModel, 0, len(batch))
 	for _, item := range batch {
 		doc := datastore.CloneDoc(item.Doc)
@@ -935,11 +948,9 @@ func (b *Backend) UpsertRawBatch(ctx context.Context, name string, batch []datas
 		} else {
 			datastore.EnsureDocID(doc, "_id")
 		}
-		if item.ExpiresAt != nil && !item.ExpiresAt.IsZero() {
-			if _, exists := doc["expiresAt"]; !exists {
-				doc["expiresAt"] = item.ExpiresAt.UTC()
-			}
-		}
+		// Coerce only schema-declared TTL fields from RFC3339 strings to native BSON DateTime
+		// without ever injecting synthetic keys that mutate the migrated document body.
+		coerceMongoTTLFields(doc, rules)
 		bsonDoc, err := DocToBSON(doc)
 		if err != nil {
 			return err
@@ -956,4 +967,143 @@ func (b *Backend) UpsertRawBatch(ctx context.Context, name string, batch []datas
 
 	_, err := b.db.Collection(name).BulkWrite(ctx, models, options.BulkWrite().SetOrdered(true))
 	return mapMongoErr(err)
+}
+
+func extractMongoTTLRules(spec datastore.CollectionSpec) []mongoTTLRule {
+	var rules []mongoTTLRule
+	seenRetention := false
+	for _, idx := range spec.Indexes {
+		if idx.ExpireAfter > 0 && len(idx.Keys) == 1 && strings.TrimSpace(idx.Keys[0].Field) != "" {
+			field := strings.TrimSpace(idx.Keys[0].Field)
+			rules = append(rules, mongoTTLRule{field: field, expireAfter: idx.ExpireAfter})
+			if field == spec.RetentionAt {
+				seenRetention = true
+			}
+		}
+	}
+	if field := strings.TrimSpace(spec.RetentionAt); field != "" && !seenRetention {
+		rules = append(rules, mongoTTLRule{field: field})
+	}
+	return rules
+}
+
+func (b *Backend) setTTLRules(name string, rules []mongoTTLRule) {
+	b.ttlMu.Lock()
+	if b.ttlRules == nil {
+		b.ttlRules = map[string][]mongoTTLRule{}
+	}
+	b.ttlRules[name] = slices.Clone(rules)
+	b.ttlMu.Unlock()
+}
+
+func (b *Backend) ttlRulesFor(name string) []mongoTTLRule {
+	b.ttlMu.RLock()
+	rules := b.ttlRules[name]
+	b.ttlMu.RUnlock()
+	return rules
+}
+
+func coerceMongoTTLFields(doc datastore.Document, rules []mongoTTLRule) {
+	for _, rule := range rules {
+		if rule.field == "" {
+			continue
+		}
+		raw, ok := lookupPath(doc, rule.field)
+		if !ok {
+			continue
+		}
+		if s, isStr := raw.(string); isStr {
+			if parsed, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(s)); err == nil && !parsed.IsZero() {
+				setPath(doc, rule.field, parsed.UTC())
+			}
+		}
+	}
+}
+
+func computeMongoExpiresAt(doc datastore.Document, rules []mongoTTLRule) *time.Time {
+	if len(rules) == 0 {
+		if ts, ok := parseMongoTimestamp(doc["expiresAt"]); ok {
+			t := ts.UTC()
+			return &t
+		}
+		return nil
+	}
+	var earliest *time.Time
+	for _, rule := range rules {
+		raw, ok := lookupPath(doc, rule.field)
+		if !ok {
+			continue
+		}
+		ts, ok := parseMongoTimestamp(raw)
+		if !ok {
+			continue
+		}
+		exp := ts.UTC().Add(rule.expireAfter)
+		if earliest == nil || exp.Before(*earliest) {
+			t := exp
+			earliest = &t
+		}
+	}
+	return earliest
+}
+
+func parseMongoTimestamp(v any) (time.Time, bool) {
+	switch x := v.(type) {
+	case time.Time:
+		if x.IsZero() {
+			return time.Time{}, false
+		}
+		return x.UTC(), true
+	case *time.Time:
+		if x == nil || x.IsZero() {
+			return time.Time{}, false
+		}
+		return x.UTC(), true
+	case string:
+		if parsed, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(x)); err == nil && !parsed.IsZero() {
+			return parsed.UTC(), true
+		}
+	}
+	return time.Time{}, false
+}
+
+func lookupPath(doc map[string]any, path string) (any, bool) {
+	parts := strings.Split(path, ".")
+	var cur any = doc
+	for _, part := range parts {
+		m, ok := cur.(map[string]any)
+		if !ok {
+			if dm, ok2 := cur.(datastore.Document); ok2 {
+				m = map[string]any(dm)
+			} else {
+				return nil, false
+			}
+		}
+		val, exists := m[part]
+		if !exists {
+			return nil, false
+		}
+		cur = val
+	}
+	return cur, true
+}
+
+func setPath(doc map[string]any, path string, val any) {
+	parts := strings.Split(path, ".")
+	cur := doc
+	for i := 0; i < len(parts)-1; i++ {
+		next, ok := cur[parts[i]]
+		if !ok {
+			return
+		}
+		switch m := next.(type) {
+		case map[string]any:
+			cur = m
+		case datastore.Document:
+			cur = map[string]any(m)
+		default:
+			return
+		}
+	}
+	cur[parts[len(parts)-1]] = val
 }

@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -422,5 +423,108 @@ func TestStatelessClusterModeFailsClosedWithoutMasterKey(t *testing.T) {
 	}
 	if _, statErr := os.Stat(filepath.Join(dataDir, "master.key")); !os.IsNotExist(statErr) {
 		t.Fatalf("stateless_ha mode must never auto-generate local master.key, statErr=%v", statErr)
+	}
+}
+
+func TestFailingNamespaceWatcherDoesNotBlockFlagsOrOtherNamespaces(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "hol.db")
+	ep := storageport.Endpoint{
+		ID: "control_local", Driver: "sqlite", Kind: storageport.KindRelational,
+		Locality: storageport.LocalityEmbeddedLocal, Path: dbPath,
+	}
+	makeSchemas := func() *schemas.Collection {
+		col := newTestSchemas(t)
+		if err := col.AddSchema(runtimecfg.SchemaSpec{
+			Namespace: "system.topology",
+			Owner:     "system.storage",
+			Fields: []runtimecfg.FieldSpec{
+				{Key: "stores_json", Type: runtimecfg.TypeString, Default: "{}", HotReload: true, ReloadMode: runtimecfg.ReloadHot},
+				{Key: "bindings_json", Type: runtimecfg.TypeString, Default: "{}", HotReload: true, ReloadMode: runtimecfg.ReloadHot},
+			},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return col
+	}
+	settings := store.Settings{MasterKey: "test-hol-key", MasterKeyID: "v1"}
+	bA := store.NewSQLiteBackend(dbPath)
+	bB := store.NewSQLiteBackend(dbPath)
+	if err := bA.Open(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = bA.Close(t.Context()) }()
+	if err := bB.Open(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = bB.Close(t.Context()) }()
+
+	podA, err := store.NewService(store.Options{Endpoint: ep, Backend: bA, Schemas: makeSchemas(), Settings: settings})
+	if err != nil {
+		t.Fatal(err)
+	}
+	podB, err := store.NewService(store.Options{Endpoint: ep, Backend: bB, Schemas: makeSchemas(), Settings: settings})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Create flag and warm Pod B's evaluation before any failure.
+	if _, err := podA.CreateFlag(t.Context(), runtimecfg.CreateFlagInput{
+		Key: "emergency.kill", Enabled: true, RolloutPercent: 100, ActorAccountID: "admin",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := podB.SyncNow(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if !runtimecfg.IsEnabled(t.Context(), podB, "emergency.kill", runtimecfg.FlagSubject{UID: 1}, false) {
+		t.Fatal("expected flag initially enabled on Pod B")
+	}
+
+	// Register a failing checked watcher on system.topology and a healthy snapshot on integrations.sample.
+	var failTop atomic.Bool
+	failTop.Store(true)
+	topSnap := podB.SubscribeNamespace("system.topology").(runtimecfg.CheckedRawSnapshot)
+	var topApplied atomic.Int64
+	unsubTop := topSnap.WatchRawChecked(func(_ context.Context, _ []byte, ver int64) error {
+		if failTop.Load() {
+			return errors.New("topology endpoint unreachable")
+		}
+		topApplied.Store(ver)
+		return nil
+	})
+	defer unsubTop()
+
+	sampleSnap := runtimecfg.NewSnapshot(podB, "integrations.sample", sampleCfg{Enabled: true})
+
+	// Pod A commits failing topology update, then healthy namespace update, then emergency kill switch.
+	if _, err := podA.PutNamespace(t.Context(), "system.topology", map[string]any{"stores_json": `{"a":1}`, "bindings_json": `{}`}, runtimecfg.PutNamespaceOptions{ActorAccountID: "admin"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := podA.PutNamespace(t.Context(), "integrations.sample", map[string]any{"enabled": false}, runtimecfg.PutNamespaceOptions{ActorAccountID: "admin"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := podA.SetKillSwitch(t.Context(), "emergency.kill", true, "admin", "sev1"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Pod B SyncNow reports the topology failure, yet STILL applies integrations.sample and emergency.kill!
+	if _, err := podB.SyncNow(t.Context()); err == nil {
+		t.Fatal("expected SyncNow error while system.topology checked watcher fails")
+	}
+	if sampleSnap.Get().Enabled {
+		t.Fatal("head-of-line blocking: healthy integrations.sample update was blocked by system.topology failure")
+	}
+	flagRes, err := podB.Evaluate(t.Context(), "emergency.kill", runtimecfg.FlagSubject{UID: 1})
+	if err != nil || !flagRes.KillSwitched || flagRes.Enabled {
+		t.Fatalf("head-of-line blocking: emergency kill switch was blocked by system.topology failure: %+v err=%v", flagRes, err)
+	}
+
+	// Once system.topology recovers, the next SyncNow converges it cleanly without needing a new journal event.
+	failTop.Store(false)
+	if _, err := podB.SyncNow(t.Context()); err != nil {
+		t.Fatalf("expected recovery SyncNow to succeed, got %v", err)
+	}
+	if topApplied.Load() != 1 {
+		t.Fatalf("expected system.topology v1 applied after recovery, got %d", topApplied.Load())
 	}
 }

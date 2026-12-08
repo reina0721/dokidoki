@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 )
@@ -179,6 +180,11 @@ func (b *PostgresBackend) SaveNamespace(ctx context.Context, rec runtimecfg.Name
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	// Serialize per-namespace writers (including first-insert seeds where FOR UPDATE locks zero rows).
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, rec.Namespace); err != nil {
+		return 0, err
+	}
+
 	var curVer int64
 	err = tx.QueryRow(ctx, `SELECT version FROM control_config_namespaces WHERE namespace = $1 FOR UPDATE`, rec.Namespace).Scan(&curVer)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -198,6 +204,9 @@ func (b *PostgresBackend) SaveNamespace(ctx context.Context, rec runtimecfg.Name
 			updated_at = EXCLUDED.updated_at`,
 		rec.Namespace, rec.Version, string(rec.RawJSON), rec.UpdatedBy, rec.ChangeNote, rec.UpdatedAtMilli,
 	); err != nil {
+		if isPGUniqueViolation(err) {
+			return 0, runtimecfg.ErrVersionConflict
+		}
 		return 0, err
 	}
 	if _, err := tx.Exec(ctx, `
@@ -205,9 +214,17 @@ func (b *PostgresBackend) SaveNamespace(ctx context.Context, rec runtimecfg.Name
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
 		rev.Namespace, rev.Version, string(rev.RawJSON), rev.ActorAccountID, rev.ChangeNote, rev.Action, rev.RestoredFrom, rev.CreatedAtMilli,
 	); err != nil {
+		if isPGUniqueViolation(err) {
+			return 0, runtimecfg.ErrVersionConflict
+		}
 		return 0, err
 	}
 	return commitChange(ctx, tx, "namespace", rec.Namespace, rec.Version, string(reloadMode), rec.UpdatedAtMilli)
+}
+
+func isPGUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
 func (b *PostgresBackend) GetNamespaceRevision(ctx context.Context, namespace string, version int64) (runtimecfg.NamespaceRevision, bool, error) {
@@ -507,7 +524,14 @@ func (b *PostgresBackend) ListChangeEventsSince(ctx context.Context, afterSeq in
 
 // WatchPush runs a dedicated PostgreSQL LISTEN loop with bounded backoff reconnect.
 func (b *PostgresBackend) WatchPush(ctx context.Context, onWakeup func(seq int64)) error {
+	const healthyDwell = 10 * time.Second
 	backoff := 250 * time.Millisecond
+	closeListener := func(conn *pgx.Conn) {
+		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		// Best-effort bounded listener close on drop/shutdown so shutdown never blocks indefinitely.
+		_ = conn.Close(closeCtx)
+		cancel()
+	}
 	for {
 		if ctx.Err() != nil {
 			return nil
@@ -523,8 +547,7 @@ func (b *PostgresBackend) WatchPush(ctx context.Context, onWakeup func(seq int64
 			}
 		}
 		if _, err := conn.Exec(ctx, "LISTEN "+pgNotifyChannel); err != nil {
-			// Best-effort listener cleanup before retrying LISTEN after backoff.
-			_ = conn.Close(context.Background())
+			closeListener(conn)
 			select {
 			case <-ctx.Done():
 				return nil
@@ -533,18 +556,30 @@ func (b *PostgresBackend) WatchPush(ctx context.Context, onWakeup func(seq int64
 				continue
 			}
 		}
-		backoff = 250 * time.Millisecond
+		connectedAt := time.Now()
 		// Trigger an immediate catch-up sweep right after (re)subscribing so no gap occurs during reconnect.
 		onWakeup(0)
 		for {
 			n, waitErr := conn.WaitForNotification(ctx)
 			if waitErr != nil {
-				// Listener connection dropped or canceled; close and reconnect on next loop iteration.
-				_ = conn.Close(context.Background())
+				closeListener(conn)
+				if ctx.Err() != nil {
+					return nil
+				}
+				if time.Since(connectedAt) >= healthyDwell {
+					backoff = 250 * time.Millisecond
+				}
 				break
 			}
+			backoff = 250 * time.Millisecond
 			seq, _ := strconv.ParseInt(strings.TrimSpace(n.Payload), 10, 64)
 			onWakeup(seq)
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(backoff):
+			backoff = min(backoff*2, 5*time.Second)
 		}
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestEnvelopeEncryptDecryptRoundTripAndAADBinding(t *testing.T) {
@@ -115,5 +116,61 @@ func TestLoadOrGenerateMasterKeyRejectsEmptyFile(t *testing.T) {
 	}
 	if _, err := LoadOrGenerateMasterKey(dataDir); err == nil {
 		t.Fatal("expected error for empty master.key file")
+	}
+}
+
+func TestLoadOrGenerateMasterKeyNeverOverwritesExistingOnLinkExist(t *testing.T) {
+	// 1. Peer wins race and writes unreadable/empty file -> must return error and NEVER overwrite!
+	dir1 := t.TempDir()
+	keyPath1 := filepath.Join(dir1, "master.key")
+	_, err := loadOrGenerateMasterKeyWith(dir1, func(_, newname string) error {
+		if wErr := os.WriteFile(newname, []byte("   \n"), 0o600); wErr != nil {
+			t.Fatal(wErr)
+		}
+		return os.ErrExist
+	}, time.Millisecond)
+	if err == nil {
+		t.Fatal("expected error when existing master.key is unreadable after os.ErrExist")
+	}
+	raw, rErr := os.ReadFile(keyPath1)
+	if rErr != nil || string(raw) != "   \n" {
+		t.Fatalf("existing master.key was clobbered: content=%q err=%v", string(raw), rErr)
+	}
+
+	// 2. Peer wins race with valid key -> converges on peer's key without overwriting.
+	dir2 := t.TempDir()
+	peerKey := base64.StdEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef"))
+	got, err := loadOrGenerateMasterKeyWith(dir2, func(_, newname string) error {
+		if wErr := os.WriteFile(newname, []byte(peerKey+"\n"), 0o600); wErr != nil {
+			t.Fatal(wErr)
+		}
+		return os.ErrExist
+	}, time.Millisecond)
+	if err != nil || got != peerKey {
+		t.Fatalf("expected peer key %q, got %q err=%v", peerKey, got, err)
+	}
+
+	// 3. Hardlinks unsupported -> exclusive create succeeds when absent, refuses overwrite when present.
+	dir3 := t.TempDir()
+	k3, err := loadOrGenerateMasterKeyWith(dir3, func(_, _ string) error {
+		return errors.ErrUnsupported
+	}, time.Millisecond)
+	if err != nil || k3 == "" {
+		t.Fatalf("hardlink-unsupported exclusive create failed: key=%q err=%v", k3, err)
+	}
+	k3Reload, err := LoadOrGenerateMasterKey(dir3)
+	if err != nil || k3Reload != k3 {
+		t.Fatalf("reload mismatch: %q vs %q err=%v", k3Reload, k3, err)
+	}
+
+	dir4 := t.TempDir()
+	got4, err := loadOrGenerateMasterKeyWith(dir4, func(_, newname string) error {
+		if wErr := os.WriteFile(newname, []byte(peerKey+"\n"), 0o600); wErr != nil {
+			t.Fatal(wErr)
+		}
+		return errors.ErrUnsupported
+	}, time.Millisecond)
+	if err != nil || got4 != peerKey {
+		t.Fatalf("exclusive fallback must converge on peer key %q, got %q err=%v", peerKey, got4, err)
 	}
 }

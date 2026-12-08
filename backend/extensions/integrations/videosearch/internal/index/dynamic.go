@@ -162,7 +162,8 @@ func (d *Dynamic) ProjectionWriter() api.ProjectionWriter {
 	return dynamicProjectionView{d: d}
 }
 
-// Open reconciles the current RoleSearch topology binding and subscribes to live updates.
+// Open reconciles the current RoleSearch topology binding and subscribes to live updates
+// (preferring pre-publication SubscribePrepare).
 func (d *Dynamic) Open(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -173,12 +174,33 @@ func (d *Dynamic) Open(ctx context.Context) error {
 	if d.topology == nil {
 		return nil
 	}
-	if ep, ok := d.topology.ResolveRole(storage.RoleSearch); ok {
+
+	var (
+		top   storage.Topology
+		unsub func()
+	)
+	if pr, ok := d.topology.(storage.PreparingRouter); ok {
+		t, u, err := pr.SubscribePrepare(d.prepareTopology)
+		if err != nil {
+			return err
+		}
+		top = t
+		unsub = u
+	} else {
+		top = d.topology.Snapshot()
+	}
+
+	if ep, ok := top.ResolveRole(storage.RoleSearch); ok {
 		if err := d.applyTarget(ctx, ep, true); err != nil {
+			if unsub != nil {
+				unsub()
+			}
 			return err
 		}
 	}
-	unsub := d.topology.Subscribe(d.onTopologyChanged)
+	if unsub == nil {
+		unsub = d.topology.Subscribe(d.onTopologyChanged)
+	}
 	d.unsubMu.Lock()
 	if d.closed.Load() || d.quiescing.Load() {
 		d.unsubMu.Unlock()
@@ -227,6 +249,55 @@ func (d *Dynamic) Close(ctx context.Context) error {
 	d.stopOnce.Do(func() { close(d.stopCh) })
 	_ = d.waitDrainWorkers(ctx) // Drain workers exit on stopCh during shutdown.
 	return err
+}
+
+func (d *Dynamic) prepareTopology(ctx context.Context, top storage.Topology) (storage.PreparedTopology, error) {
+	if d.quiescing.Load() || d.closed.Load() {
+		return storage.PreparedTopology{}, errors.New("video search is closed")
+	}
+	ep, ok := top.ResolveRole(storage.RoleSearch)
+	var (
+		nextGen *videoGen
+		err     error
+	)
+	if !ok {
+		nextGen, err = d.buildFallbackGen(0)
+	} else {
+		nextGen, err = d.buildEndpointGen(ctx, 0, ep)
+	}
+	if err != nil {
+		return storage.PreparedTopology{}, err
+	}
+	if cur := d.active.Load(); cur != nil && cur.fingerprint == nextGen.fingerprint {
+		_ = nextGen.stop(context.Background()) // Candidate matches active generation; stop unused discovery loop.
+		return storage.PreparedTopology{}, nil
+	}
+
+	var committed atomic.Bool
+	return storage.PreparedTopology{
+		Commit: func() {
+			d.swapMu.Lock()
+			defer d.swapMu.Unlock()
+			if d.quiescing.Load() || d.closed.Load() {
+				return
+			}
+			d.statusMu.Lock()
+			d.nextGen++
+			nextGen.gen = d.nextGen
+			d.statusMu.Unlock()
+
+			prev := d.active.Swap(nextGen)
+			committed.Store(true)
+			if prev != nil {
+				d.scheduleDrain(prev)
+			}
+		},
+		Release: func() {
+			if !committed.Load() {
+				_ = nextGen.stop(context.Background()) // Aborted candidate topology; stop unused discovery loop.
+			}
+		},
+	}, nil
 }
 
 func (d *Dynamic) onTopologyChanged(top storage.Topology) {

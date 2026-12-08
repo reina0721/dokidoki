@@ -49,6 +49,7 @@ var (
 // cluster mode and ConfigStore endpoint.
 func NewDynamicRouter(initial storageport.Topology) *DynamicRouter {
 	cp := initial.Clone()
+	cp.Bindings = normalizeBindings(cp.Bindings)
 	if cp.ClusterMode == "" {
 		cp.ClusterMode = storageport.ClusterSingleNode
 	}
@@ -214,6 +215,7 @@ func (r *DynamicRouter) PersistAndApply(ctx context.Context, next storageport.To
 	r.applyMu.Lock()
 	defer r.applyMu.Unlock()
 	candidate := next.Clone()
+	candidate.Bindings = normalizeBindings(candidate.Bindings)
 	if candidate.ClusterMode == "" {
 		candidate.ClusterMode = r.bootstrapClusterMode
 	}

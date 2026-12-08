@@ -156,6 +156,7 @@ func Parse(ctx context.Context, section configport.Section) (Settings, error) {
 		if doc.Bindings.DomainSearch != nil {
 			maps.Copy(top.Bindings.DomainSearch, doc.Bindings.DomainSearch)
 		}
+		top.Bindings = normalizeBindings(top.Bindings)
 	}
 
 	if mode := lookup("CLUSTER_MODE"); mode != "" {

@@ -598,13 +598,14 @@ func (m *DataMigrator) finishCutover(ctx context.Context, plan migrationPlan, so
 		}
 	}
 	stage("verifying")
+	verifyCutoff := m.coord.now().UTC()
 	var verified migrationDigest
 	for _, mc := range plan.collections {
-		want, err := mc.digest(ctx, source, m.batchSize)
+		want, err := mc.digest(ctx, source, m.batchSize, verifyCutoff)
 		if err != nil {
 			return fmt.Errorf("verify source %q: %w", mc.spec.Name, err)
 		}
-		got, err := mc.digest(ctx, target, m.batchSize)
+		got, err := mc.digest(ctx, target, m.batchSize, verifyCutoff)
 		if err != nil {
 			return fmt.Errorf("verify target %q: %w", mc.spec.Name, err)
 		}
@@ -616,7 +617,7 @@ func (m *DataMigrator) finishCutover(ctx context.Context, plan migrationPlan, so
 			if err := mc.prune(ctx, source, target, m.batchSize); err != nil {
 				return fmt.Errorf("prune %q: %w", mc.spec.Name, err)
 			}
-			got, err = mc.digest(ctx, target, m.batchSize)
+			got, err = mc.digest(ctx, target, m.batchSize, verifyCutoff)
 			if err != nil {
 				return fmt.Errorf("verify after delta %q: %w", mc.spec.Name, err)
 			}
@@ -727,9 +728,9 @@ type migrationDigest struct {
 	count int64
 }
 
-func (mc migrationCollection) digest(ctx context.Context, b datastoreport.Backend, size int) (*migrationDigest, error) {
+func (mc migrationCollection) digest(ctx context.Context, b datastoreport.Backend, size int, cutoff time.Time) (*migrationDigest, error) {
 	d := new(migrationDigest)
-	err := mc.scan(ctx, b, size, func(batch []datastoreport.RawDoc) error { return d.add(mc.spec.Name, batch) })
+	err := mc.scan(ctx, b, size, func(batch []datastoreport.RawDoc) error { return d.add(mc.spec, cutoff, batch) })
 	return d, err
 }
 
@@ -737,18 +738,26 @@ func (d *migrationDigest) equal(other *migrationDigest) bool {
 	return d.count == other.count && d.sum.Cmp(&other.sum) == 0
 }
 
-func (d *migrationDigest) add(name string, batch []datastoreport.RawDoc) error {
+func (d *migrationDigest) add(spec datastoreport.CollectionSpec, cutoff time.Time, batch []datastoreport.RawDoc) error {
+	ttlFields := collectionTTLFields(spec)
 	for _, item := range batch {
-		body, err := datastoreport.MarshalCanonicalJSON(item.Doc)
+		if !cutoff.IsZero() && item.ExpiresAt != nil && !item.ExpiresAt.After(cutoff) {
+			continue
+		}
+		docForHash := item.Doc
+		if len(ttlFields) > 0 && item.Doc != nil {
+			docForHash = normalizeDocTTLFieldsToMillis(item.Doc, ttlFields)
+		}
+		body, err := datastoreport.MarshalCanonicalJSON(docForHash)
 		if err != nil {
 			return err
 		}
 		expiry := ""
 		if item.ExpiresAt != nil {
-			expiry = item.ExpiresAt.UTC().Format(time.RFC3339Nano)
+			expiry = item.ExpiresAt.UTC().Truncate(time.Millisecond).Format(time.RFC3339Nano)
 		}
 		h := sha512.New()
-		if _, err := fmt.Fprintf(h, "%q %q %q ", name, item.ID, expiry); err != nil {
+		if _, err := fmt.Fprintf(h, "%q %q %q ", spec.Name, item.ID, expiry); err != nil {
 			return err
 		}
 		if _, err := h.Write(body); err != nil {
@@ -758,6 +767,69 @@ func (d *migrationDigest) add(name string, batch []datastoreport.RawDoc) error {
 		d.count++
 	}
 	return nil
+}
+
+func collectionTTLFields(spec datastoreport.CollectionSpec) []string {
+	var fields []string
+	if f := strings.TrimSpace(spec.RetentionAt); f != "" {
+		fields = append(fields, f)
+	}
+	for _, idx := range spec.Indexes {
+		if idx.ExpireAfter > 0 && len(idx.Keys) == 1 {
+			if f := strings.TrimSpace(idx.Keys[0].Field); f != "" && !slices.Contains(fields, f) {
+				fields = append(fields, f)
+			}
+		}
+	}
+	return fields
+}
+
+func normalizeDocTTLFieldsToMillis(doc datastoreport.Document, fields []string) datastoreport.Document {
+	cp := datastoreport.CloneDoc(doc)
+	for _, path := range fields {
+		parts := strings.Split(path, ".")
+		cur := map[string]any(cp)
+		for i := 0; i < len(parts)-1; i++ {
+			next, ok := cur[parts[i]]
+			if !ok {
+				cur = nil
+				break
+			}
+			switch m := next.(type) {
+			case map[string]any:
+				cur = m
+			case datastoreport.Document:
+				cur = map[string]any(m)
+			default:
+				cur = nil
+			}
+			if cur == nil {
+				break
+			}
+		}
+		if cur == nil {
+			continue
+		}
+		leaf := parts[len(parts)-1]
+		val, exists := cur[leaf]
+		if !exists {
+			continue
+		}
+		switch t := val.(type) {
+		case time.Time:
+			cur[leaf] = t.UTC().Truncate(time.Millisecond)
+		case *time.Time:
+			if t != nil {
+				tr := t.UTC().Truncate(time.Millisecond)
+				cur[leaf] = tr
+			}
+		case string:
+			if parsed, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(t)); err == nil && !parsed.IsZero() {
+				cur[leaf] = parsed.UTC().Truncate(time.Millisecond).Format(time.RFC3339Nano)
+			}
+		}
+	}
+	return cp
 }
 
 func (d *migrationDigest) checksum() string {

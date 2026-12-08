@@ -23,6 +23,7 @@
     {
       "id": "system.eventbus.relay",
       "register": "Register",
+      "after": ["system.eventbus.schema"],
       "unitSink": "in.Units",
       "requires": [
         {
