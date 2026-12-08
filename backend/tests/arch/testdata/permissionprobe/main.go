@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/extensions/assemble"
@@ -23,7 +24,7 @@ func run() error {
 		if err := os.WriteFile(os.Getenv("DOKI_RBAC_COUNTER_DIR")+"/config", []byte{1}, 0600); err != nil {
 			return nil, err
 		}
-		return map[string]string{"SERVER_ENV": "stg", "SERVER_HOST": "127.0.0.1", "SERVER_PORT": os.Getenv("DOKI_RBAC_HTTP_PORT"), "SERVER_TLS_MODE": "proxy", "DATABASE_URI": os.Getenv("DOKIDOKI_TEST_MONGODB_URI"), "DATABASE_NAME": os.Getenv("DOKI_RBAC_DB_NAME")}, nil
+		return map[string]string{"DATA_DIR": filepath.Join(os.Getenv("DOKI_RBAC_COUNTER_DIR"), "data"), "SERVER_ENV": "stg", "SERVER_HOST": "127.0.0.1", "SERVER_PORT": os.Getenv("DOKI_RBAC_HTTP_PORT"), "SERVER_TLS_MODE": "proxy", "DATABASE_URI": os.Getenv("DOKIDOKI_TEST_MONGODB_URI"), "DATABASE_NAME": os.Getenv("DOKI_RBAC_DB_NAME")}, nil
 	}
 	plan, err := assemble.Build(ctx, c, load)
 	if err != nil {

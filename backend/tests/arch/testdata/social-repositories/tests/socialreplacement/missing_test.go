@@ -2,10 +2,11 @@ package socialreplacement_test
 
 import (
 	"context"
-	"github.com/reina0721/dokidoki/backend/extensions/assemble"
-	"github.com/reina0721/dokidoki/backend/extensions/catalog/socialreplacement"
 	"strings"
 	"testing"
+
+	"github.com/reina0721/dokidoki/backend/extensions/assemble"
+	"github.com/reina0721/dokidoki/backend/extensions/catalog/socialreplacement"
 )
 
 func TestMissingStoresRunNoFactories(t *testing.T) {
@@ -25,7 +26,7 @@ func TestMissingStoresRunNoFactories(t *testing.T) {
 	if err == nil || called {
 		t.Fatalf("missing stores invoked a factory: err %v called %t", err, called)
 	}
-	for _, capability := range []string{"comments.list", "danmaku.list", "votes.write-store", "tags.repository", "favorites.repository", "feedgroups.repository"} {
+	for _, capability := range []string{"comments.store", "danmaku.store", "votes.store", "tags.repository", "favorites.repository", "feedgroups.repository"} {
 		if !strings.Contains(err.Error(), capability) {
 			t.Fatalf("missing %s diagnostic: %v", capability, err)
 		}

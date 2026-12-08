@@ -183,7 +183,8 @@ func Discover(root, extensions, profile string, platforms Platforms, reverse boo
 				return fmt.Errorf("%s: missing register symbol", u.ID)
 			}
 		}
-		if spec.Manifest.Group == "" {
+		// Inferring a group changes the frozen v1 input fingerprint and generated source.
+		if spec.Format == spi.NamedFormat && spec.Manifest.Group == "" {
 			parts := strings.Split(filepath.ToSlash(rel), "/")
 			if category == "domains" && len(parts) >= 3 {
 				spec.Manifest.Group = parts[len(parts)-2]

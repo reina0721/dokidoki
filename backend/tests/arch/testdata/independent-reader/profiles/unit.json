@@ -1,0 +1,27 @@
+{
+  "id": "domains.profiles.snapshot",
+  "register": "BindSnapshot",
+  "load": "LoadSnapshot",
+  "loadMode": "section",
+  "settings": "in.Path",
+  "config": [
+    "READER_SNAPSHOT_FILE"
+  ],
+  "provides": [
+    {
+      "name": "profiles.operations",
+      "version": "1.0.0",
+      "from": "result.Operations"
+    },
+    {
+      "name": "profiles.names",
+      "version": "1.0.0",
+      "from": "result.Names"
+    },
+    {
+      "name": "accounts.directory",
+      "version": "1.0.0",
+      "from": "result.Accounts"
+    }
+  ]
+}

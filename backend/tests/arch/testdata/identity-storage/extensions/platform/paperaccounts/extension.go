@@ -2,83 +2,106 @@ package paperaccounts
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts"
 	account "github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations"
 	invite "github.com/reina0721/dokidoki/backend/extensions/domains/identity/invitations/api"
 	verify "github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
 )
 
 type state struct {
-	UID                      int64
-	Email, Name, UUID, Token string
-	Claimed                  bool
+	UID                                     int64
+	Email, Name, UUID, TokenHash, SessionID string
+	Claimed                                 bool
 }
 type store struct {
 	account.CredentialStore
 	invite.Repository
-	active *state
-	data   state
+	mu sync.Mutex
 }
 type factorStore struct {
 	verify.FactorStorage
+	mu       sync.Mutex
 	consumed map[string]bool
 }
-type grants struct {
-	invitations.Guard
-	account.Subjects
-}
+type Guard struct{}
 
-func (grants) RequireSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+func (Guard) Optional(fn func(http.ResponseWriter, *http.Request, *access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { fn(w, r, nil) }
+}
+func (Guard) RequireActiveSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return http.NotFound
 }
-func (grants) RequirePermission(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+
+func (Guard) RequireSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return http.NotFound
+}
+func (Guard) RequirePermission(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return http.NotFound
 }
 
 type Outputs struct {
 	Accounts account.CredentialStore
-	Tx       transaction.Transactor
 	Claims   invite.Claims
 	Profiles accounts.Profiles
 	Factors  verify.FactorStorage
 	Invites  invite.Repository
-	Sessions account.Subjects
-	Guard    invitations.Guard
+	Guard    Guard
 }
 
 func Bind() (out Outputs, err error) {
 	s := new(store)
-	payload, err := os.ReadFile("independent-store.json")
-	if err == nil {
-		if err = json.Unmarshal(payload, &s.data); err != nil {
-			return out, err
-		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return out, err
-	}
-	g := grants{}
-	return Outputs{s, s, s, s, &factorStore{consumed: map[string]bool{}}, s, g, g}, nil
+	return Outputs{Accounts: s, Claims: s, Profiles: s, Factors: &factorStore{consumed: map[string]bool{}}, Invites: s, Guard: Guard{}}, nil
 }
 
-type txKey struct{}
+type ownerTx struct {
+	context.Context
+	owner *store
+	next  *state
+}
+
+func readState() (state, error) {
+	raw, err := os.ReadFile("independent-store.json")
+	if errors.Is(err, os.ErrNotExist) {
+		return state{}, nil
+	}
+	if err != nil {
+		return state{}, err
+	}
+	var item state
+	err = json.Unmarshal(raw, &item)
+	return item, err
+}
 
 func (s *store) Within(ctx context.Context, work func(context.Context) error) error {
-	next := s.data
-	s.active = &next
-	defer func() { s.active = nil }()
-	if err := work(context.WithValue(ctx, txKey{}, s.active)); err != nil {
+	return s.update(ctx, func(next *state) error {
+		return work(&ownerTx{Context: ctx, owner: s, next: next})
+	})
+}
+
+func (s *store) update(ctx context.Context, change func(*state) error) error {
+	if _, ok := ctx.(*ownerTx); ok {
+		return errors.New("cross-owner transaction")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next, err := readState()
+	if err != nil {
 		return err
 	}
-	if err := ctx.Err(); err != nil {
+	if err = change(&next); err != nil {
+		return err
+	}
+	if err = ctx.Err(); err != nil {
 		return err
 	}
 	raw, err := json.Marshal(next)
@@ -88,17 +111,15 @@ func (s *store) Within(ctx context.Context, work func(context.Context) error) er
 	if err = os.WriteFile("independent-store.pending", raw, 0600); err != nil {
 		return err
 	}
-	if err = os.Rename("independent-store.pending", "independent-store.json"); err != nil {
-		return err
-	}
-	s.data = next
-	return nil
+	return os.Rename("independent-store.pending", "independent-store.json")
 }
+
 func (s *store) tx(ctx context.Context) *state {
-	if s.active == nil || ctx.Value(txKey{}) != s.active {
-		panic("detached owner write")
+	tx, ok := ctx.(*ownerTx)
+	if !ok || tx.owner != s {
+		panic("detached account write")
 	}
-	return s.active
+	return tx.next
 }
 func (s *store) NextUID(ctx context.Context) (int64, error) {
 	p := s.tx(ctx)
@@ -112,56 +133,100 @@ func (s *store) InsertAccount(ctx context.Context, record account.Credentials) e
 	}
 	p.Email = record.Email
 	p.UUID = record.UUID
-	p.Token = record.Token
+	p.TokenHash = tokenHash(record.Token)
 	return nil
 }
-func (s *store) CreateSession(ctx context.Context, _ string, _ int64, _, _ string, _, _ int64) (string, error) {
-	_ = s.tx(ctx)
-	return "paper-session", nil
-}
-func (s *store) EmailExists(ctx context.Context, email string) (bool, error) {
-	return s.data.Email == email, ctx.Err()
+func (s *store) CreateSession(ctx context.Context, id string, uid int64, token, _ string, now, expires int64) (string, error) {
+	p := s.tx(ctx)
+	if id == "" || p.UUID != id || p.UID != uid || token == "" || tokenHash(token) != p.TokenHash || expires <= now {
+		return "", errors.New("session/account mismatch")
+	}
+	p.SessionID = "paper-session"
+	return p.SessionID, nil
 }
 
-const code = "KIRA-ABCD-EF01"
+func (s *store) EmailExists(ctx context.Context, email string) (bool, error) {
+	item, err := readState()
+	return item.Email == email, err
+}
+
+const code = "ABCD-EF01-2345"
 
 func (s *store) Available(ctx context.Context, v string) (bool, error) {
-	return v == code && !s.data.Claimed, ctx.Err()
+	item, err := readState()
+	return v == code && !item.Claimed, err
 }
+
 func (s *store) Claim(ctx context.Context, v string, uid int64, uuid string, now int64) (bool, error) {
-	p := s.tx(ctx)
-	if v != code || p.Claimed || uuid == "" || p.UID != uid || now == 0 {
-		return false, nil
-	}
-	p.Claimed = true
-	return true, nil
+	claimed := false
+	err := s.update(ctx, func(p *state) error {
+		if v != code || p.Claimed || uuid == "" || p.UUID != uuid || p.UID != uid || p.SessionID == "" || now == 0 {
+			return nil
+		}
+		p.Claimed = true
+		claimed = true
+		return nil
+	})
+	return claimed, err
 }
+
+func (s *store) ReleaseClaim(ctx context.Context, v, id string) error {
+	return s.update(ctx, func(p *state) error {
+		if v != code || p.UUID != id || !p.Claimed {
+			return errors.New("claim ownership mismatch")
+		}
+		p.Claimed = false
+		return nil
+	})
+}
+
+func (s *store) RollbackRegistration(ctx context.Context, id string) error {
+	return s.update(ctx, func(p *state) error {
+		if p.UUID != id || p.Claimed || p.Name != "" {
+			return errors.New("account rollback out of order")
+		}
+		*p = state{UID: p.UID}
+		return nil
+	})
+}
+
 func (s *store) Invitation(ctx context.Context, v string) (invite.Invitation, error) {
 	if v != code {
 		return invite.Invitation{}, invite.ErrNotFound
 	}
+	item, err := readState()
 	row := invite.Invitation{Code: code}
-	if s.data.Claimed {
-		row.Assignee = &s.data.UID
+	if item.Claimed {
+		row.Assignee = &item.UID
+		row.AssigneeUUID = item.UUID
 	}
-	return row, ctx.Err()
+	return row, err
 }
+
 func (s *store) NormalizeUsername(n string) string { return n }
-func (s *store) Seed(ctx context.Context, _ string, _ int64, name string, _ *string, _ int64) error {
-	p := s.tx(ctx)
-	p.Name = name
-	if name == "rollback" {
-		return errors.New("profile rejected the write")
-	}
-	return nil
+func (s *store) Seed(ctx context.Context, id string, uid int64, name string, _ *string, _ int64) error {
+	return s.update(ctx, func(p *state) error {
+		if id != p.UUID || uid != p.UID || !p.Claimed {
+			return errors.New("incomplete preceding owner writes")
+		}
+		p.Name = name
+		if name == "rollback" {
+			return errors.New("profile rejected the write")
+		}
+		return nil
+	})
 }
 func (s *factorStore) ClaimEmail(ctx context.Context, bound bool, owner, purpose string, _ time.Time, max int, _ time.Duration) (verify.EmailChallenge, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if bound || purpose != "registration" || max == 0 || s.consumed[owner] {
 		return verify.EmailChallenge{}, errors.New("old generation")
 	}
 	return verify.EmailChallenge{ID: "receipt/" + owner, Code: "123456"}, ctx.Err()
 }
 func (s *factorStore) ConsumeEmail(ctx context.Context, _ bool, row verify.EmailChallenge) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if len(row.ID) < 9 {
 		return errors.New("changed independent receipt identity")
 	}
@@ -170,4 +235,9 @@ func (s *factorStore) ConsumeEmail(ctx context.Context, _ bool, row verify.Email
 }
 func (s *factorStore) AccountByEmail(ctx context.Context, email string) (verify.FactorAccount, error) {
 	return verify.FactorAccount{UUID: "local", Email: email, Type: "email"}, ctx.Err()
+}
+
+func tokenHash(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
 }

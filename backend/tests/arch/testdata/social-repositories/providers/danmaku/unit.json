@@ -1,0 +1,18 @@
+{
+  "id": "domains.danmaku.snapshot",
+  "register": "BindSnapshot",
+  "requires": [
+    {
+      "name": "socialfixture.files",
+      "range": "1.0",
+      "to": "in.Files"
+    }
+  ],
+  "provides": [
+    {
+      "name": "danmaku.store",
+      "version": "1.0.0",
+      "from": "result"
+    }
+  ]
+}

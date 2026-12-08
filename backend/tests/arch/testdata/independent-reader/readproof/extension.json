@@ -1,0 +1,56 @@
+{
+  "format": 2,
+  "id": "platform.readproof",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "platform.readproof",
+      "register": "Register",
+      "contributes": [
+        {
+          "slot": "sessionguard.session-resolver",
+          "major": 1,
+          "ids": [
+            "session-resolver"
+          ],
+          "to": "in.Sessions"
+        },
+        {
+          "slot": "sessionguard.permission-check",
+          "major": 1,
+          "ids": [
+            "permission-check"
+          ],
+          "to": "in.Permissions"
+        }
+      ]
+    },
+    {
+      "id": "platform.readproof.search",
+      "register": "BindSearch",
+      "provides": [
+        {
+          "name": "video-search.candidates",
+          "from": "result",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "platform.readproof.index",
+      "register": "BindIndex",
+      "provides": [
+        {
+          "name": "video-search.projection",
+          "version": "1.0.0",
+          "from": "result"
+        }
+      ]
+    }
+  ]
+}

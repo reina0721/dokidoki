@@ -32,15 +32,20 @@
         {
           "name": "secrets.read",
           "version": "1.0.0",
-          "from": "reader"
+          "from": "out.Reader"
+        },
+        {
+          "name": "audit.recorder",
+          "version": "1.0.0",
+          "from": "out.Recorder"
         }
       ],
       "contributes": [
         {
-          "slot": "sessionguard.sessions",
+          "slot": "sessionguard.session-resolver",
           "major": 1,
           "ids": [
-            "session"
+            "session-resolver"
           ],
           "to": "in.Sessions"
         }

@@ -2,6 +2,7 @@ package arch_test
 
 import (
 	"bytes"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,6 +17,11 @@ func TestSocialRepositoriesAfterNativeRemoval(t *testing.T) {
 	const profile = "socialreplacement"
 	owners := []string{"video/comments", "video/danmaku", "video/votes", "video/tags", "library/favorites", "community/feedgroups"}
 	paths := []string{"./extensions/domains/video/comments", "./extensions/domains/video/danmaku", "./extensions/domains/video/votes", "./extensions/domains/video/tags", "./extensions/domains/library/favorites", "./extensions/domains/community/feedgroups", "./extensions/system/datastore", "./extensions/integrations/datastore_mongo"}
+	sources := map[string]map[string]string{}
+	for _, owner := range owners {
+		reader := readerShape{unit: filepath.Base(owner)}
+		sources[owner] = reader.httpSources(t, f)
+	}
 	native := string(f.command("default native closure", "go", append([]string{"list", "-mod=readonly", "-deps"}, paths...), 0))
 	forbidden := []string{"go.mongodb.org/mongo-driver/", product + "/extensions/system/datastore"}
 	for _, owner := range owners {
@@ -34,11 +40,11 @@ func TestSocialRepositoriesAfterNativeRemoval(t *testing.T) {
 		path  string
 		files []string
 	}{
-		{"video/comments", []string{"store.go", "index_maintenance.go", "repair_maintenance.go", "retention.go", "setup.go", "internal/maintenance"}},
+		{"video/comments", []string{"store.go", "assets.go", "export.go", "index_maintenance.go", "repair_maintenance.go", "retention.go", "setup.go", "internal/maintenance"}},
 		{"video/danmaku", []string{"store.go"}},
 		{"video/votes", []string{"store.go", "index_maintenance.go", "setup.go", "internal/maintenance"}},
 		{"video/tags", []string{"persistence.go", "index_maintenance.go", "setup.go", "internal/maintenance"}},
-		{"library/favorites", []string{"persistence.go", "setup.go", "index_maintenance.go", "internal/maintenance"}},
+		{"library/favorites", []string{"persistence.go", "assets.go", "export.go", "setup.go", "index_maintenance.go", "internal/maintenance"}},
 		{"community/feedgroups", []string{"persistence.go", "asset_uses.go"}},
 	} {
 		for _, file := range owner.files {
@@ -47,14 +53,27 @@ func TestSocialRepositoriesAfterNativeRemoval(t *testing.T) {
 	}
 	f.remove("extensions/system/datastore")
 	f.remove("extensions/integrations/datastore_mongo")
-	if err := testcheckout.Copy(f.dir, filepath.Join(f.root, "tests/arch/testdata/social-repositories")); err != nil {
+	data := filepath.Join(f.root, "tests/arch/testdata/social-repositories")
+	for _, sub := range []string{"extensions", "tests"} {
+		if err := testcheckout.Copy(filepath.Join(f.dir, sub), filepath.Join(data, sub)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := testcheckout.Copy(filepath.Join(f.dir, "extensions/platform/readproof"), filepath.Join(f.root, "tests/arch/testdata/independent-reader/readproof")); err != nil {
 		t.Fatal(err)
 	}
-	selected := []string{"system.config.source", "system.telemetry.logger", "system.http.accept", "platform.webpolicy.json", "platform.sessionguard.cookies", "platform.patterncheck.classify", "platform.validation.dto", "platform.socialfixture.providers"}
+	missing := []string{"system.config.source", "system.telemetry.logger", "system.http.accept", "platform.webpolicy.json", "platform.sessionguard", "platform.readproof", "platform.socialfixture.providers"}
 	for _, owner := range owners {
-		selected = append(selected, "domains."+filepath.Base(owner)+".http")
+		missing = append(missing, "domains."+filepath.Base(owner)+".http")
 	}
-	missing := slices.DeleteFunc(slices.Clone(selected), func(unit string) bool { return unit == "platform.socialfixture.providers" })
+	selected := slices.Clone(missing)
+	for _, owner := range owners {
+		reader := readerShape{unit: filepath.Base(owner), leaf: owner}
+		selected = append(selected, reader.installSnapshot(t, f, filepath.Join(data, "providers")))
+		if !maps.Equal(sources[owner], reader.httpSources(t, f)) {
+			t.Fatalf("%s HTTP sources changed", owner)
+		}
+	}
 	writeRemovalProfile(f, profile, missing)
 	f.command("generate rejected target", f.tool, []string{"generate", "-root", f.dir, "-profile", profile}, 0)
 	f.command("check missing replacement", f.tool, []string{"check", "-root", f.dir, "-profile", profile}, 1)

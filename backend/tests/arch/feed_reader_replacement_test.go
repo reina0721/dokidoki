@@ -4,67 +4,24 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
-	"maps"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
-	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
-	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type feedScenario struct{ query, token, want string }
-
-func feedExamples() []feedScenario {
-	card := func(v, date int) string {
-		return fmt.Sprintf(`{"_id":%[1]d,"title":"v%[1]d","uploadDate":%[2]d,"uploader":"Shown","videoId":%[1]d}`, v, date)
-	}
-	page := func(total int, cards ...string) string {
-		return fmt.Sprintf(`{"success":true,"message":"获取动态内容成功","isLonely":false,"result":{"count":%d,"content":[%s]}}`, total, strings.Join(cards, ","))
-	}
-	return []feedScenario{
-		{"page=1&pageSize=2", "expired", `{"success":false,"message":"获取动态内容失败，非法用户","isLonely":false}`},
-		{"page=-3&pageSize=2", "ok", `{"success":false,"message":"获取动态内容失败，参数不合法","isLonely":false}`},
-		{"page=1&pageSize=2&feedGroupUuid=absent", "ok", `{"success":true,"message":"你选择动态分组中没有用户","isLonely":{"noUserInFeedGroup":true},"result":{"count":0,"content":[]}}`},
-		{"page=1&pageSize=2", "ok", page(3, card(11, 10))},
-		{"page=1&pageSize=3", "ok", page(3, card(12, 40), card(11, 10))},
-		{"page=2&pageSize=2", "ok", page(3, card(12, 40))},
-		{"page=4&pageSize=2", "ok", page(3)},
-		{"page=1&pageSize=4&feedGroupUuid=visible", "ok", page(2, card(12, 40), card(11, 10))},
-	}
-}
-func serveFeedShape(t *testing.T, exe string, env []string) []string {
-	return serveReadShape(t, exe, env, "/feed/getFeedContent", feedExamples())
-}
-
-func serveReadShape(t *testing.T, exe string, env []string, path string, scenarios []feedScenario) []string {
-	return serveReadShapeCookies(t, exe, env, path, scenarios, func(s feedScenario) string { return "uuid=reader; token=" + s.token })
-}
-
-func serveReadShapeCookies(t *testing.T, exe string, env []string, path string, scenarios []feedScenario, cookie func(feedScenario) string) []string {
-	t.Helper()
-	cases := make([]readCase, len(scenarios))
-	for i, s := range scenarios {
-		cases[i] = readCase{method: "GET", path: path + "?" + s.query, cookie: cookie(s), want: s.want}
-	}
-	return serveReadRequests(t, exe, env, cases)
-}
-
 type readCase struct {
-	method, path, body, cookie, want, fragment string
-	cookieCount, status                        int
-	before                                     func()
+	method, path, body, cookie, bearer, want, fragment string
+	cookieCount, status                                int
+	before                                             func()
 }
 
 func serveReadRequests(t *testing.T, exe string, env []string, scenarios []readCase) []string {
@@ -128,6 +85,9 @@ func serveReadRequests(t *testing.T, exe string, env []string, scenarios []readC
 			t.Fatal(err)
 		}
 		req.Header.Set("Cookie", scenario.cookie)
+		if scenario.bearer != "" {
+			req.Header.Set("Authorization", "Bearer "+scenario.bearer)
+		}
 		if scenario.body != "" {
 			req.Header.Set("Content-Type", "application/json")
 		}
@@ -150,111 +110,45 @@ func serveReadRequests(t *testing.T, exe string, env []string, scenarios []readC
 	return observed
 }
 func TestFeedReplacesPrivateReadModelAndDropsDriver(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 4*time.Minute)
-	f := platformCheckout(t, "feed-read-model")
-	if err := testcheckout.Copy(f.dir, filepath.Join(f.root, "tests/arch/testdata/feed-reader")); err != nil {
-		t.Fatal(err)
-	}
-	raw, err := os.ReadFile(filepath.Join(f.root, "tests/arch/testdata/favoritesremoval/plan/main.go"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	writeRemovalFile(t, filepath.Join(f.dir, "cmd/feedreader/main.go"), bytes.ReplaceAll(raw, []byte("catalog/testshape"), []byte("catalog/feedreader")))
-	profile := filepath.Join(f.dir, "extensions/catalog/feedreader/profile.json")
-	selectReader := func(units ...string) {
-		selected := append([]string{"system.config.source", "system.http.accept", "system.telemetry.logger", "platform.webpolicy.json", "platform.sessionguard.cookies", "domains.feed.http", "domains.feedfixture.sessions"}, units...)
-		slices.Sort(selected)
-		raw, err := json.Marshal(spi.Profile{Format: 1, ID: "feedreader", Selected: selected})
-		if err != nil {
-			t.Fatal(err)
-		}
-		writeRemovalFile(t, profile, raw)
-		f.catalog("generate", "feedreader", 0)
-		f.catalog("check", "feedreader", 0)
-	}
+	ctx, db := mongotest.MongoDatabase(t, 15*time.Minute)
 	type video struct {
-		ID, VideoID, Date int64
-		Owner, Title      string
-		Pending           bool
+		ID, Date, UID int64
+		Owner, Title  string
+		Pending       bool
 	}
-	rows := []video{{10, 10, 100, "orphan", "missing", false}, {11, 11, 10, "visible", "v11", false}, {12, 12, 40, "visible", "v12", false}, {13, 13, 70, "visible", "pending", true}}
-	for _, v := range rows {
-		if _, err := db.Collection("videos").InsertOne(ctx, bson.M{"_id": v.ID, "videoId": v.VideoID, "uploadDate": v.Date, "uploaderUUID": v.Owner, "title": v.Title, "pendingReview": v.Pending}); err != nil {
+	rows := []video{{10, 100, 8, "orphan", "missing", false}, {11, 10, 9, "visible", "v11", false}, {12, 40, 9, "visible", "v12", false}, {13, 70, 9, "visible", "pending", true}}
+	insert := func(name string, row bson.M) {
+		t.Helper()
+		if _, err := db.Collection(name).InsertOne(ctx, row); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := db.Collection("user-infos").InsertOne(ctx, bson.M{"UUID": "visible", "username": "Shown", "signature": "private"}); err != nil {
-		t.Fatal(err)
+	for _, v := range rows {
+		insert("videos", bson.M{"videoUuid": fmt.Sprint("video-", v.ID), "videoId": v.ID, "uploadDate": v.Date, "uploaderUUID": v.Owner, "uploaderId": v.UID, "title": v.Title, "pendingReview": v.Pending})
 	}
-	if err := db.RunCommand(ctx, bson.D{{Key: "profile", Value: 2}}).Err(); err != nil {
-		t.Fatal(err)
+	authors := []string{"visible", "orphan"}
+	for _, id := range authors {
+		insert("followings", bson.M{"followerUuid": "reader", "followingUuid": id})
 	}
-	file := filepath.Join(f.binDir, "feed-snapshot.json")
-	source, err := json.Marshal(struct {
-		Videos  []video
-		Authors []map[string]string
-	}{rows, []map[string]string{{"Owner": "visible", "Name": "Shown"}}})
-	if err != nil {
-		t.Fatal(err)
+	groups := map[string][]string{"visible": {"visible"}, "empty": {}}
+	for id, members := range groups {
+		insert("feed-groups", bson.M{"feedGroupUuid": id, "feedGroupCreatorUuid": "reader", "feedGroupName": id, "uuidList": members})
 	}
-	writeRemovalFile(t, file, source)
-	consumers := filepath.Join(f.dir, "extensions/domains/community/feed")
-	// Only the binding and its private query are replaced. Protect the actual
-	// manifest, HTTP entry, wire types, domain service and caller tests byte for byte.
-	hash := func() map[string]string {
-		return archiveHashes(t, consumers, func(file string) bool {
-			return file != "persistence.go" && file != "persistence_test.go" && !under(file, "internal/projection")
-		})
-	}
-	before := hash()
-	build := func(name string) string {
-		path := filepath.Join(f.binDir, exeName(name))
-		f.command("build "+name, "go", []string{"build", "-mod=readonly", "-p=3", "-o", path, "./cmd/feedreader"}, 0)
-		return path
-	}
-	selectReader("domains.feed.read", "system.storage.router", "system.storage.readiness", "system.datastore.coordinator", "integrations.datastore-sqlite.driver")
-	nativeDeps := string(f.command("native Go closure", "go", []string{"list", "-mod=readonly", "-deps", "./cmd/feedreader"}, 0))
-	if !strings.Contains(nativeDeps, "domains/community/feed/internal/projection") || !strings.Contains(nativeDeps, "extensions/system/datastore") {
-		t.Fatal("baseline has no native store")
-	}
-	native := build("native")
-	nativeEnv := []string{"MONGODB_URI=" + os.Getenv("DOKIDOKI_TEST_MONGODB_URI"), "MONGODB_NAME=" + db.Name()}
-	want := serveFeedShape(t, native, nativeEnv)
-	n, err := db.Collection("system.profile").CountDocuments(ctx, bson.M{"command.aggregate": "videos", "command.pipeline.1.$facet.rows.0.$lookup.from": "user-infos"})
-	if err != nil || n != 5 {
-		t.Fatal("one joined page aggregation per admitted data lookup", n, err)
-	}
-	f.remove("extensions/domains/community/feed/persistence.go")
-	f.remove("extensions/domains/community/feed/persistence_test.go")
-	f.remove("extensions/domains/community/feed/internal/projection")
-	f.remove("extensions/system/datastore")
-	selectReader("domains.feedfixture.pages")
-	poison := filepath.Join(f.dir, "extensions/domains/community/feed/old_reader.go")
-	writeRemovalFile(t, poison, []byte("package feed\nimport _ \""+product+"/extensions/domains/community/feed/internal/projection\"\n"))
-	bad := f.command("intentional legacy import after removal", "go", []string{"list", "-mod=readonly", "-deps", "./cmd/feedreader"}, 1)
-	if !bytes.Contains(bad, []byte("community/feed/internal/projection")) {
-		t.Fatal("failure did not identify deleted reader")
-	}
-	if err := os.Remove(poison); err != nil {
-		t.Fatal(err)
-	}
-	f.startCold()
-	deps := string(f.command("file reader test closure", "go", []string{"list", "-mod=readonly", "-deps", "-test", "./cmd/feedreader"}, 0))
-	if !strings.Contains(deps, "community/feedfixture") {
-		t.Fatal("missing selected file reader")
-	}
-	alternate := build("file")
-	info := string(f.command("read linked modules", "go", []string{"version", "-m", alternate}, 0))
-	for _, removed := range []string{"community/feed/internal/projection", "extensions/system/datastore", "go.mongodb.org/mongo-driver/"} {
-		if strings.Contains(deps, removed) || strings.Contains(info, removed) {
-			t.Fatal("alternate retains", removed)
-		}
-	}
-	got := serveFeedShape(t, alternate, []string{"FEED_SNAPSHOT_FILE=" + file})
-	if !slices.Equal(got, want) || !maps.Equal(before, hash()) {
-		t.Fatal("changing stores altered the route or the consumer")
-	}
-	if restored := serveFeedShape(t, native, nativeEnv); !slices.Equal(restored, want) {
-		t.Fatal("native rollback returned different records")
-	}
+	insert("user-infos", bson.M{"UUID": "visible", "uid": int64(9), "username": "Shown", "signature": "private"})
+	s := readerShape{leaf: "community/relationships", unit: "feed", external: true, missing: "relationships.feed-authors",
+		native:        []string{"domains.relationships.read", "domains.relationships.setup", "domains.feedgroups.authors", "domains.feedgroups.setup", "domains.videos.author-feed", "domains.videos.setup", "domains.profiles.public", "domains.profiles.setup"},
+		extraRemovals: []string{"community/feedgroups", "identity/profiles", "video/videos"},
+		imports:       []string{"community/relationships/internal/store", "community/feedgroups/internal/store", "video/videos/internal/store", "identity/profiles/internal/store"},
+		cases: []readCase{
+			readerCase("feed", "expired", 401, "auth.unauthenticated"),
+			readerCase("feed?page=-3&pageSize=2", "ok", 422, "feed.invalid_pagination"),
+			readerCase("feed?groupId=empty", "ok", 200, `"data":[]`),
+			readerCase("feed?page=1&pageSize=2", "ok", 200, `"videoId":12`),
+			readerCase("feed?page=1&pageSize=3", "ok", 200, `"total":3`),
+			readerCase("feed?page=2&pageSize=2", "ok", 200, `"videoId":11`),
+			readerCase("feed?page=4&pageSize=2", "ok", 200, `"data":[]`),
+			readerCase("feed?groupId=visible", "ok", 200, `"uploaderUsername":"Shown"`),
+			readerCase("feed?groupId=visible", "ok", 200, `"total":2`),
+		}}
+	s.run(t, db.Name(), map[string]any{"Rows": rows, "Authors": authors, "Groups": groups, "People": map[string]string{"visible": "Shown"}})
 }

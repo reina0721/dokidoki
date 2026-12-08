@@ -5,7 +5,7 @@ import (
 	"errors"
 )
 
-type Message = struct{ Recipient, Subject, HTML string }
+type Message = struct{ Recipient, Subject, Text, HTML string }
 type Receipt = struct{ Stage string }
 type Mailer struct{}
 

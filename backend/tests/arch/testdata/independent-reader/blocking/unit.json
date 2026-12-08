@@ -1,0 +1,17 @@
+{
+  "id": "domains.blocking.snapshot",
+  "register": "BindSnapshot",
+  "load": "LoadSnapshot",
+  "loadMode": "section",
+  "settings": "in.Path",
+  "config": [
+    "READER_SNAPSHOT_FILE"
+  ],
+  "provides": [
+    {
+      "name": "blocking.store",
+      "version": "1.0.0",
+      "from": "result"
+    }
+  ]
+}

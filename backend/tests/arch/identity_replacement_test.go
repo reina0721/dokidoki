@@ -46,7 +46,7 @@ func TestProductAcceptsExternalIdentityAndVerification(t *testing.T) {
 	if profile.Providers == nil {
 		profile.Providers = map[string]string{}
 	}
-	for _, capability := range []string{"accounts.subject@1", "profiles.names@1", "verification.proof@2"} {
+	for _, capability := range []string{"accounts.directory@1", "profiles.names@1", "verification.proof@2"} {
 		profile.Providers[capability] = external
 	}
 	data, err = json.MarshalIndent(profile, "", "  ")
@@ -69,22 +69,33 @@ func TestProductAcceptsExternalIdentityAndVerification(t *testing.T) {
 	}
 	verify("three external providers over real HTTP")
 
-	// This external v1 embedder calls the same public constructor as an older
-	// application. It does not publish the optional observation capability.
+	// An external embedder supplies the same responder and bounded-list capabilities
+	// through the default constructor without a configuration loader.
 	const legacy = "platform.legacyjson"
 	legacyDir := filepath.Join(f.dir, "extensions/platform/legacyjson")
 	writeRemovalFile(t, filepath.Join(legacyDir, "extension.go"), []byte(`package legacyjson
 
 import (
+	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy"
-	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/api"
 )
 
-func RegisterJSON() (api.JSON, error) { return webpolicy.RegisterJSON() }
+type Outputs struct {
+	Responder transport.Responder
+	Lists webpolicy.ListWriter
+}
+
+func BindJSON() (result Outputs, err error) {
+	json, err := webpolicy.BindJSON()
+	return Outputs{Responder: json.Responder, Lists: json.Lists}, err
+}
 `))
 	writeRemovalFile(t, filepath.Join(legacyDir, "extension.json"), []byte(`{
-  "format":1,"id":"platform.legacyjson","version":"1.0.0","spi":{"major":1,"minMinor":0,"maxMinor":0},
-  "units":[{"id":"platform.legacyjson","register":"RegisterJSON","provides":[{"name":"webpolicy.json","version":"1.0.0"}]}]
+  "format":2,"id":"platform.legacyjson","version":"1.0.0","spi":{"major":1,"minMinor":0,"maxMinor":0},
+  "units":[{"id":"platform.legacyjson","register":"BindJSON","provides":[
+    {"from":"result.Responder","name":"webpolicy.responder","version":"1.0.0"},
+    {"from":"result.Lists","name":"webpolicy.complete-list","version":"1.0.0"}
+  ]}]
 }`))
 	if !slices.Contains(profile.Selected, "platform.webpolicy.json") {
 		t.Fatal("profile does not select the native JSON unit")
@@ -96,5 +107,5 @@ func RegisterJSON() (api.JSON, error) { return webpolicy.RegisterJSON() }
 		t.Fatal(err)
 	}
 	writeRemovalFile(t, name, append(data, '\n'))
-	verify("original v1 JSON provider without the optional observer")
+	verify("external default JSON provider over real HTTP")
 }

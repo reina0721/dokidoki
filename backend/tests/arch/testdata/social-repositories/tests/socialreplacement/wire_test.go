@@ -20,8 +20,13 @@ import (
 
 func TestSixRegisteredRoutes(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("DOKIDOKI_SOCIAL_FIXTURE_DIRECTORY", dir)
-	const facts = `{"Comments":{"71/2/3":{"Total":8,"Rows":[{"Index":9007199254740993,"Text":"alternate comment","User":null}]}},"Danmaku":{"72/17/hint":[{"Color":null,"Text":"alternate danmaku"}]},"Tags":{"alternate":[{"TagID":74,"TagNameList":[]}]},"Favorites":{"17":[{"Number":75,"Bio":null,"Title":"alternate folder"}]},"Groups":{"reader":[{"Name":"alternate group","Members":[]}]}}`
+	const facts = `{
+		"comments":[{"commentId":"c-71","floor":9007199254740993,"text":"alternate comment"}],
+		"danmaku":[{"danmakuId":"m-72","partId":1,"timeSeconds":3.5,"text":"alternate danmaku","color":null,"mode":"scroll","fontSize":"small","pool":"standard"}],
+		"tags":[{"tagId":74,"displayName":"alternate","names":[]}],
+		"favorites":[{"favoriteId":75,"ownerUid":7,"description":null,"title":"alternate folder","visibility":"private"}],
+		"feedgroups":[{"groupId":"g-76","name":"alternate group","memberIds":[]}]
+	}`
 	if err := os.WriteFile(filepath.Join(dir, "facts.json"), []byte(facts), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +54,7 @@ func TestSixRegisteredRoutes(t *testing.T) {
 	if err := listener.Close(); err != nil {
 		t.Fatal(err)
 	}
-	config := map[string]string{"SERVER_ENV": "dev", "SERVER_TLS_MODE": "proxy", "SERVER_HOST": "127.0.0.1", "SERVER_PORT": port}
+	config := map[string]string{"SOCIAL_FIXTURE_DIRECTORY": dir, "SERVER_ENV": "dev", "SERVER_TLS_MODE": "proxy", "SERVER_HOST": "127.0.0.1", "SERVER_PORT": port}
 	plan, err := assemble.Build(t.Context(), socialreplacement.Catalog(), func(context.Context, []string) (map[string]string, error) { return config, nil })
 	if err != nil {
 		t.Fatal(err)
@@ -72,14 +77,15 @@ func TestSixRegisteredRoutes(t *testing.T) {
 	}()
 	client := http.Client{Timeout: 5 * time.Second}
 	defer client.CloseIdleConnections()
-	const credentials = "uid=17; uuid=reader; token=session; user-data-bootstrap-hint=hint"
-	for _, r := range []struct{ owner, method, path, body, cookies, want string }{
-		{"comments", "GET", "/video/comment?videoId=71&page=2&pageSize=3", "", "", `{"success":true,"message":"获取视频评论列表成功","videoCommentList":[{"commentIndex":9007199254740993,"text":"alternate comment","userInfo":null}],"videoCommentCount":8}`},
-		{"danmaku", "GET", "/video/danmaku?videoId=72", "", "uid=17; user-data-bootstrap-hint=hint", `{"success":true,"message":"获取弹幕列表成功","danmaku":[{"color":null,"text":"alternate danmaku"}]}`},
-		{"votes", "POST", "/video/upvote", `{"videoId":73}`, credentials, `{"success":true,"message":"视频点赞成功","videoUpvoteCount":19}`},
-		{"tags", "GET", "/video/tag/search?tagName=alternate", "", "", `{"success":true,"message":"搜索视频 TAG 成功","result":[{"tagId":74,"tagNameList":[]}]}`},
-		{"favorites", "GET", "/favorites", "", credentials, `{"success":true,"message":"获取收藏夹列表成功","result":[{"favoritesBio":null,"favoritesId":75,"favoritesTitle":"alternate folder"}]}`},
-		{"feedgroups", "GET", "/feed/getFeedGroupList", "", credentials, `{"success":true,"message":"获取动态分组成功","result":[{"feedGroupName":"alternate group","uuidList":[]}]}`},
+	const credentials = "Bearer ok"
+	const page = `,"meta":{"page":{"page":1,"pageSize":20,"total":1,"hasMore":false}}}`
+	for _, r := range []struct{ owner, method, path, body, auth, want string }{
+		{"comments", "GET", "/api/v1/videos/71/comments?page=2&pageSize=3", "", "", `{"data":[{"commentId":"c-71","floor":9007199254740993,"author":{"uid":0},"text":"alternate comment","upvotes":0,"downvotes":0}],"meta":{"page":{"page":2,"pageSize":3,"total":8,"hasMore":true}}}`},
+		{"danmaku", "GET", "/api/v1/videos/72/danmaku", "", credentials, `{"data":[{"danmakuId":"m-72","partId":1,"timeSeconds":3.5,"text":"alternate danmaku","color":"","mode":"scroll","fontSize":"small","pool":"standard","upvoteCount":0}]}`},
+		{"votes", "PUT", "/api/v1/videos/73/vote", `{"direction":"up"}`, credentials, `{"data":{"videoUuid":"video-73","videoId":73,"upvotes":19,"downvotes":0,"viewerVote":"up"}}`},
+		{"tags", "GET", "/api/v1/tags?query=alternate", "", "", `{"data":[{"tagId":74,"defaultLocale":"","displayName":"alternate","displayLocale":"","names":[]}]` + page},
+		{"favorites", "GET", "/api/v1/me/favorites", "", credentials, `{"data":[{"favoriteId":75,"ownerUid":7,"title":"alternate folder","visibility":"private"}]` + page},
+		{"feedgroups", "GET", "/api/v1/me/feed-groups", "", credentials, `{"data":[{"groupId":"g-76","name":"alternate group","memberIds":[]}]` + page},
 	} {
 		t.Run(r.owner, func(t *testing.T) {
 			req, err := http.NewRequestWithContext(t.Context(), r.method, "http://"+addr+r.path, strings.NewReader(r.body))
@@ -89,8 +95,8 @@ func TestSixRegisteredRoutes(t *testing.T) {
 			if r.body != "" {
 				req.Header.Set("Content-Type", "application/json")
 			}
-			if r.cookies != "" {
-				req.Header.Set("Cookie", r.cookies)
+			if r.auth != "" {
+				req.Header.Set("Authorization", r.auth)
 			}
 			resp, err := client.Do(req)
 			if err != nil {

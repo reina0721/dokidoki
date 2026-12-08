@@ -33,7 +33,7 @@ func TestIdentityStorageReplacedAcrossProofRegistrationAndInvitation(t *testing.
 	// route and use-case packages continue to compile without build constraints.
 	for _, p := range []string{"accounts/persistence.go", "accounts/setup.go", "accounts/index_maintenance.go", "accounts/repair_maintenance.go", "accounts/retention.go",
 		"invitations/persistence.go", "invitations/setup.go", "invitations/index_maintenance.go",
-		"verification/persistence.go", "verification/setup.go", "verification/delivery_statements.go", "verification/index_maintenance.go", "verification/retention.go"} {
+		"verification/magic_link.go", "verification/persistence.go", "verification/setup.go", "verification/delivery_statements.go", "verification/index_maintenance.go", "verification/retention.go"} {
 		f.remove(base + p)
 	}
 	f.remove("extensions/system/datastore")
@@ -103,7 +103,7 @@ func TestIdentityStorageReplacedAcrossProofRegistrationAndInvitation(t *testing.
 	if err = json.Unmarshal(content, &result); err != nil {
 		t.Fatal(err)
 	}
-	if result.UID != 1 || result.Name != "accepted" || result.Email != "accepted@example.test" || !result.Claimed {
-		t.Fatal("persisted transaction mismatch", result)
+	if result.UID != 2 || result.Name != "accepted" || result.Email != "accepted@example.test" || !result.Claimed {
+		t.Fatal("persisted registration mismatch", result)
 	}
 }

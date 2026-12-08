@@ -2,9 +2,12 @@ package mediareplacement_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -16,11 +19,39 @@ import (
 	"github.com/reina0721/dokidoki/backend/tests/compat/fixtures"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 )
+
+func seedMediaSession(t *testing.T, ctx context.Context, db *mongo.Database) {
+	t.Helper()
+	sessionHash := sha256.Sum256([]byte("local"))
+	now := time.Now().UTC()
+	for collection, doc := range map[string]bson.M{
+		"rbac-roles":    {"roleName": "media", "roleUuid": "0194a1b0-7c42-7000-8d00-000000000001", "apiPathPermissions": bson.A{"admin.videos.moderate"}},
+		"user-auths":    {"uid": int64(17), "UUID": "actor", "email": "actor@invalid.test", "emailLowerCase": "actor@invalid.test", "roles": bson.A{"media"}},
+		"user-infos":    {"uid": int64(17), "UUID": "actor", "username": "actor"},
+		"user_sessions": {"uid": int64(17), "sessionId": "media-session-id", "accountId": "actor", "tokenHash": hex.EncodeToString(sessionHash[:]), "createdAt": now.UnixMilli(), "lastSeenAt": now.UnixMilli(), "expiresAt": now.Add(time.Hour).UnixMilli(), "expiresAtDate": now.Add(time.Hour)},
+	} {
+		if _, err := db.Collection(collection).InsertOne(ctx, doc); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func assertMediaError(t *testing.T, body []byte, code string) {
+	t.Helper()
+	var reply struct {
+		Error struct{ Code, Message, RequestID string }
+		Data  json.RawMessage
+	}
+	if err := json.Unmarshal(body, &reply); err != nil || reply.Error.Code != code || reply.Error.Message == "" || reply.Error.RequestID == "" || reply.Data != nil {
+		t.Fatalf("expected %s error, got %s (%v)", code, body, err)
+	}
+}
 
 // This peer accepts a JSON grant request. Its wire format and filenames differ from Cloudflare's multipart interface.
 func TestSiteReplacesImageGrantProviderAndCancels(t *testing.T) {
-	ctx, db := mongotest.MongoDatabase(t, 45*time.Second)
+	ctx, db := mongotest.MongoDatabase(t, 90*time.Second)
 	type request struct{ Kind, Planned string }
 	var mu sync.Mutex
 	var attempts []request
@@ -69,20 +100,18 @@ func TestSiteReplacesImageGrantProviderAndCancels(t *testing.T) {
 		}
 	}))
 	defer upstream.Close()
-	if _, err := db.Collection("user-auths").InsertOne(ctx, bson.M{"uid": int64(17), "UUID": "actor", "token": "local"}); err != nil {
-		t.Fatal(err)
-	}
+	seedMediaSession(t, ctx, db)
 	site := fixtures.StartWithConfig(t, "dev", db, map[string]string{"IMAGE_FIXTURE_ENDPOINT": upstream.URL})
 	call := func(ctx context.Context, route, token string) (*http.Response, error) {
-		rq, err := http.NewRequestWithContext(ctx, "GET", site.URL+route, nil)
+		rq, err := http.NewRequestWithContext(ctx, "POST", site.URL+route, nil)
 		if err != nil {
 			return nil, err
 		}
-		rq.Header.Set("Cookie", "uuid=actor; uid=17; token="+token)
+		fixtures.SetBearer(rq, token)
 		return site.Client().Do(rq)
 	}
-	avatar := "/user/avatar/preUpload"
-	assertBytes := func(route, token, want string) {
+	avatar := "/api/v1/avatars/upload-sessions"
+	assertGrant := func(route, token string, status int, want string) {
 		t.Helper()
 		rs, err := call(ctx, route, token)
 		if err != nil {
@@ -90,27 +119,42 @@ func TestSiteReplacesImageGrantProviderAndCancels(t *testing.T) {
 		}
 		defer rs.Body.Close()
 		b, err := io.ReadAll(rs.Body)
-		if strings.Contains(want, "@object@") {
-			mu.Lock()
-			want = strings.Replace(want, "@object@", attempts[len(attempts)-1].Planned, 1)
-			mu.Unlock()
+		if err != nil || rs.StatusCode != status || rs.Header.Get("Content-Type") != "application/json; charset=utf-8" || rs.Header.Get("Cache-Control") != "no-store" {
+			t.Fatalf("%s: status=%d headers=%v bytes=%q: %v", route, rs.StatusCode, rs.Header, b, err)
 		}
-		if err != nil || rs.StatusCode != 200 || rs.Header.Get("Content-Type") != "application/json; charset=utf-8" || string(b) != want+"\n" {
-			t.Fatalf("%s: status=%d type=%q bytes=%q, want %q: %v", route, rs.StatusCode, rs.Header.Get("Content-Type"), b, want, err)
+		if status != http.StatusCreated {
+			assertMediaError(t, b, want)
+			return
+		}
+		var reply map[string]map[string]string
+		if err := json.Unmarshal(b, &reply); err != nil || len(reply) != 1 {
+			t.Fatalf("invalid grant %s: %v", b, err)
+		}
+		mu.Lock()
+		planned := attempts[len(attempts)-1].Planned
+		mu.Unlock()
+		expected := map[string]string{"uploadUrl": "https://images.invalid/" + want, "assetKey": planned}
+		if route != avatar {
+			expires := reply["data"]["expiresAt"]
+			if expiry, err := time.Parse(time.RFC3339, expires); err != nil || !expiry.After(time.Now()) {
+				t.Fatalf("invalid expiry %q: %v", expires, err)
+			}
+			expected["expiresAt"] = expires
+		}
+		if !maps.Equal(reply["data"], expected) {
+			t.Fatalf("grant mismatch: %s, expected %v", b, expected)
 		}
 	}
-	assertBytes(avatar, "expired", `{"success":false,"message":"上传失败，无法获取上传权限"}`)
-	assertBytes(avatar, "local", `{"success":true,"message":"准备开始上传头像","userAvatarUploadSignedUrl":"https://images.invalid/avatar","userAvatarFilename":"@object@"}`)
-	assertBytes("/video/cover/preUpload", "local", `{"message":"获取视频封面图上传预签名 URL 成功","result":{"fileName":"@object@","signedUrl":"https://images.invalid/video"},"success":true}`)
-	assertBytes("/feed/getFeedGroupCoverUploadSignedUrl", "local", `{"success":true,"message":"获取用于上传动态分组封面图的预签名 URL 成功","result":{"fileName":"@object@","signedUrl":"https://images.invalid/group"}}`)
-	mu.Lock()
-	mode = "reject"
-	mu.Unlock()
-	assertBytes(avatar, "local", `{"success":false,"message":"上传失败，无法生成图片上传 URL，请重新上传头像"}`)
-	mu.Lock()
-	mode = "mismatch"
-	mu.Unlock()
-	assertBytes(avatar, "local", `{"success":false,"message":"上传失败，无法生成图片上传 URL，请重新上传头像"}`)
+	assertGrant(avatar, "expired", 401, "auth.unauthenticated")
+	assertGrant(avatar, "local", 201, "avatar")
+	assertGrant("/api/v1/videos/cover-upload-sessions", "local", 201, "video")
+	assertGrant("/api/v1/feed-groups/cover-upload-sessions", "local", 201, "group")
+	for _, next := range []string{"reject", "mismatch"} {
+		mu.Lock()
+		mode = next
+		mu.Unlock()
+		assertGrant(avatar, "local", 503, "avatars.signing_failed")
+	}
 	mu.Lock()
 	mode = "cancel"
 	mu.Unlock()

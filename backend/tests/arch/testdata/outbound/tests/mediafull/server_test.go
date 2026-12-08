@@ -1,6 +1,8 @@
 package mediafull_test
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -36,10 +38,10 @@ func TestServerfullMediaRoutes(t *testing.T) {
 		{"domains.assets.streams", "media.resumable-upload@2", "integrations.videoupload.create"},
 		{"domains.avatars.http", "assets.avatar@1", "domains.assets.avatars"},
 		{"domains.feedgroups.http", "assets.group-cover@1", "domains.assets.covers"},
-		{"domains.videos.transfers", "assets.video-cover@1", "domains.assets.covers"},
-		{"domains.videos.transfers", "assets.video-stream@2", "domains.assets.streams"},
-		{"domains.videos.read-http", "video-search.candidates@1", "integrations.videosearch.index"},
-		{"domains.videos.management-http", "video-search.projection@1", "integrations.videosearch.index"},
+		{"domains.videos.http", "assets.video-cover@1", "domains.assets.covers"},
+		{"domains.videos.http", "assets.video-stream@2", "domains.assets.streams"},
+		{"domains.videos.http", "video-search.candidates@1", "integrations.videosearch.index"},
+		{"domains.videos.store", "video-search.projection@1", "integrations.videosearch.index"},
 	}
 	observed := map[string]map[string]string{}
 	for _, edge := range required {
@@ -60,11 +62,13 @@ func TestServerfullMediaRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	fmt.Println("media-bindings", string(b))
-	ctx, db := mongotest.MongoDatabase(t, 45*time.Second)
-	if _, err = db.Collection("rbac-roles").InsertOne(ctx, bson.M{"roleUuid": "media-role", "roleName": "media", "apiPathPermissions": bson.A{"/video/tus"}}); err != nil {
+	ctx, db := mongotest.MongoDatabase(t, 90*time.Second)
+	if _, err = db.Collection("user-auths").InsertOne(ctx, bson.M{"uid": int64(17), "UUID": "actor", "email": "actor@invalid.test", "emailLowerCase": "actor@invalid.test", "roles": bson.A{"user"}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.Collection("user-auths").InsertOne(ctx, bson.M{"uid": int64(17), "UUID": "actor", "token": "synthetic", "email": "actor@invalid.test", "emailLowerCase": "actor@invalid.test", "roles": bson.A{"media"}}); err != nil {
+	sessionHash := sha256.Sum256([]byte("media-session"))
+	now := time.Now().UTC()
+	if _, err = db.Collection("user_sessions").InsertOne(ctx, bson.M{"uid": int64(17), "sessionId": "media-session-id", "accountId": "actor", "tokenHash": hex.EncodeToString(sessionHash[:]), "createdAt": now.UnixMilli(), "lastSeenAt": now.UnixMilli(), "expiresAt": now.Add(time.Hour).UnixMilli(), "expiresAtDate": now.Add(time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
 	var mu sync.Mutex
@@ -102,7 +106,7 @@ func TestServerfullMediaRoutes(t *testing.T) {
 			received = append(received, name[:len(name)-47])
 			fmt.Fprint(w, `{"success":true,"result":{"uploadURL":"https://upload.example/signed"}}`)
 		case "/stream":
-			if r.Method != "POST" || r.ContentLength != 0 || r.Header.Get("Upload-Length") != "17" || r.Header.Get("Upload-Metadata") != "name ZmlsZQ==" {
+			if r.Method != "POST" || r.Header.Get("Authorization") != "Bearer synthetic" || r.Header.Get("Tus-Resumable") != "1.0.0" || r.ContentLength != 0 || r.Header.Get("Upload-Length") != "17" || r.Header.Get("Upload-Metadata") != "name ZmlsZQ==" {
 				t.Error("invalid TUS request")
 			}
 			received = append(received, "stream")
@@ -120,97 +124,102 @@ func TestServerfullMediaRoutes(t *testing.T) {
 		}
 	}))
 	defer peer.Close()
-	server := fixtures.StartWithConfig(t, "dev", db, map[string]string{"IMAGE_UPLOAD_ENDPOINT": peer.URL + "/images", "IMAGE_UPLOAD_BEARER_TOKEN": "synthetic", "VIDEO_UPLOAD_ENDPOINT": peer.URL + "/stream", "VIDEO_UPLOAD_BEARER_TOKEN": "synthetic", "VIDEO_SEARCH_ENDPOINTS": peer.URL, "VIDEO_SEARCH_SHARED_USER": "index", "VIDEO_SEARCH_SHARED_PASSWORD": "synthetic", "VIDEO_SEARCH_TARGET": "catalog"})
-	for _, action := range []struct{ method, path, prefix string }{
-		{"GET", "/user/avatar/preUpload", "avatar-17"},
-		{"GET", "/feed/getFeedGroupCoverUploadSignedUrl", "feed-group-cover-actor"},
-		{"GET", "/video/cover/preUpload", "video-cover-17"},
-		{"POST", "/video/tus", "stream"},
-		{"GET", "/video/search?keyword=matrix", "search"},
-	} {
-		req, err := http.NewRequestWithContext(ctx, action.method, server.URL+action.path, nil)
+	// Explicit topology leaves search unbound so the video adapter uses
+	// its configured remote index instead of the zero-config embedded index.
+	server := fixtures.StartWithConfig(t, "dev", db, map[string]string{
+		"STORAGE_TOPOLOGY_JSON":        "{}",
+		"OBJECT_STORAGE_LOCAL_ROOT":    t.TempDir(),
+		"IMAGE_UPLOAD_ENDPOINT":        peer.URL + "/images",
+		"IMAGE_UPLOAD_BEARER_TOKEN":    "synthetic",
+		"VIDEO_UPLOAD_ENDPOINT":        peer.URL + "/stream",
+		"VIDEO_UPLOAD_BEARER_TOKEN":    "synthetic",
+		"VIDEO_SEARCH_ENDPOINTS":       peer.URL,
+		"VIDEO_SEARCH_SHARED_USER":     "index",
+		"VIDEO_SEARCH_SHARED_PASSWORD": "synthetic",
+		"VIDEO_SEARCH_TARGET":          "catalog",
+	})
+	type route struct{ path, prefix string }
+	routes := []route{
+		{"/api/v1/avatars/upload-sessions", "avatar-17"},
+		{"/api/v1/feed-groups/cover-upload-sessions", "feed-group-cover-actor"},
+		{"/api/v1/videos/cover-upload-sessions", "video-cover-17"},
+		{"/api/v1/videos/upload-sessions", "stream"},
+		{"/api/v1/videos?query=matrix", "search"},
+	}
+	call := func(action route) (*http.Response, []byte) {
+		t.Helper()
+		method := http.MethodPost
+		var body io.Reader
+		if action.prefix == "search" {
+			method = http.MethodGet
+		}
+		if action.prefix == "stream" {
+			body = strings.NewReader(`{"fileSizeBytes":17,"metadata":"name ZmlsZQ=="}`)
+		}
+		req, err := http.NewRequestWithContext(ctx, method, server.URL+action.path, body)
 		if err != nil {
 			t.Fatal(err)
 		}
-		req.Header.Set("Cookie", "uuid=actor; uid=17; token=synthetic")
-		if action.prefix == "stream" {
-			req.Header.Set("Upload-Length", "17bytes")
-			req.Header.Set("Upload-Metadata", "name ZmlsZQ==")
+		if body != nil {
+			req.Header.Set("Content-Type", "application/json")
 		}
-		resp, err := server.Client().Do(req)
+		fixtures.SetBearer(req, "media-session")
+		res, err := server.Client().Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
-		data, err := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		if err != nil || resp.StatusCode != 200 {
-			t.Fatalf("%s status %d, %v", action.path, resp.StatusCode, err)
+		defer res.Body.Close()
+		data, err := io.ReadAll(res.Body)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if action.prefix == "stream" {
-			if string(data) != "true" || resp.Header.Get("Location") != "https://upload.example/tus" || resp.Header.Get("Access-Control-Expose-Headers") != "Location" {
-				t.Fatal("TUS response changed")
+		return res, data
+	}
+	for _, action := range routes {
+		res, body := call(action)
+		if action.prefix == "search" {
+			var reply struct {
+				Data []json.RawMessage
+				Meta struct{ Page struct{ Total int64 } }
+			}
+			if res.StatusCode != http.StatusOK || json.Unmarshal(body, &reply) != nil || reply.Data == nil || len(reply.Data) != 0 || reply.Meta.Page.Total != 0 {
+				t.Fatalf("empty keyword result: status=%d %s", res.StatusCode, body)
 			}
 			continue
 		}
 		var reply struct {
-			Success                                                bool
-			Message, UserAvatarFilename, UserAvatarUploadSignedUrl string
-			Result                                                 json.RawMessage
+			Data struct{ AssetKey, UploadURL, ExpiresAt string }
 		}
-		if err = json.Unmarshal(data, &reply); err != nil || !reply.Success {
-			t.Fatalf("%s %v: %s", action.path, err, data)
+		if res.StatusCode != http.StatusCreated || json.Unmarshal(body, &reply) != nil || res.Header.Get("Cache-Control") != "no-store" {
+			t.Fatalf("%s status=%d body=%s", action.path, res.StatusCode, body)
 		}
-		if action.prefix == "search" {
-			if reply.Message != "使用关键字搜索视频成功，但搜索结果为空" {
-				t.Fatalf("empty keyword result: %s", data)
+		if action.prefix != "avatar-17" {
+			expires, err := time.Parse(time.RFC3339, reply.Data.ExpiresAt)
+			if err != nil || !expires.After(now) {
+				t.Fatalf("%s expiry=%q", action.path, reply.Data.ExpiresAt)
+			}
+		}
+		if action.prefix == "stream" {
+			if reply.Data.UploadURL != "https://upload.example/tus" || res.Header.Get("Location") != reply.Data.UploadURL {
+				t.Fatalf("TUS grant %s", body)
 			}
 			continue
 		}
-		name, url := reply.UserAvatarFilename, reply.UserAvatarUploadSignedUrl
-		if action.prefix != "avatar-17" {
-			var obj struct{ FileName, SignedURL string }
-			if err := json.Unmarshal(reply.Result, &obj); err != nil {
-				t.Fatal(err)
-			}
-			name, url = obj.FileName, obj.SignedURL
-		}
-		if !strings.HasPrefix(name, action.prefix+"-") || url != "https://upload.example/signed" {
-			t.Fatal("signed response changed for", action.path)
+		if !strings.HasPrefix(reply.Data.AssetKey, action.prefix+"-") || reply.Data.UploadURL != "https://upload.example/signed" {
+			t.Fatalf("%s grant=%s", action.path, body)
 		}
 	}
-	// A provider redirect is handled at the server. A successful upload URL
-	// for the browser, checked above, can still name a different origin.
+	// The browser may receive a cross-origin grant. Upstream redirects
+	// must never carry the provider token to a second origin.
 	redirect.Store(true)
-	for _, action := range []struct{ method, path string }{{"GET", "/user/avatar/preUpload"}, {"POST", "/video/tus"}} {
-		req, err := http.NewRequestWithContext(ctx, action.method, server.URL+action.path, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		req.Header.Set("Cookie", "uuid=actor; uid=17; token=synthetic")
-		req.Header.Set("Upload-Length", "17")
-		req.Header.Set("Upload-Metadata", "name ZmlsZQ==")
-		response, err := server.Client().Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		body, err := io.ReadAll(response.Body)
-		response.Body.Close()
-		if err != nil || response.Header.Get("Location") != "" {
-			t.Fatal("invalid failure response", err)
-		}
-		if action.method == "POST" {
-			if response.StatusCode != 500 || string(body) != "Internal Server Error" {
-				t.Fatal("rejected Stream redirect changed its public failure")
-			}
-		} else {
-			var reply struct {
-				Success *bool
-				Message string
-			}
-			if response.StatusCode != 200 || json.Unmarshal(body, &reply) != nil || reply.Success == nil || *reply.Success ||
-				reply.Message != "上传失败，无法生成图片上传 URL，请重新上传头像" {
-				t.Fatal("rejected Images redirect changed its public failure")
-			}
+	for _, tc := range []struct {
+		action route
+		code   string
+	}{{routes[0], "avatars.signing_failed"}, {routes[3], "videos.upload_unavailable"}} {
+		response, body := call(tc.action)
+		var reply struct{ Error struct{ Code string } }
+		if response.StatusCode != http.StatusServiceUnavailable || response.Header.Get("Location") != "" || json.Unmarshal(body, &reply) != nil || reply.Error.Code != tc.code {
+			t.Fatalf("rejected redirect %s status=%d body=%s", tc.action.path, response.StatusCode, body)
 		}
 	}
 	if redirected.Load() != 2 || rejectedRequests.Load() != 0 {

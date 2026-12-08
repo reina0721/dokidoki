@@ -9,6 +9,8 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"time"
 )
 
@@ -34,4 +36,18 @@ func (sources) Read([]byte) (int, error) { return 0, errors.New("fixture entropy
 func Register(cfg Settings) (clock.Source, clock.Waiter, entropy.Generator, io.Reader, error) {
 	s := sources{cfg.At}
 	return s, s, s, s, nil
+}
+
+type CookiePolicy interface {
+	SetSession(http.ResponseWriter, string, time.Duration)
+}
+
+func Check(source clock.Source, cookies CookiePolicy) error {
+	rec := httptest.NewRecorder()
+	cookies.SetSession(rec, "fixture", time.Hour)
+	cs := rec.Result().Cookies()
+	if len(cs) != 1 || cs[0].Name != "dokidoki_session" || !cs[0].Expires.Equal(source.Now().Add(time.Hour)) {
+		return errors.New("cookie did not use selected clock")
+	}
+	return nil
 }

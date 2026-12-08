@@ -512,7 +512,20 @@ func TestExternalArchiveConsumption(t *testing.T) {
 			t.Fatalf("source changed while pinning %s", rel)
 		}
 	}
-	writeLocalConsumerModule(t, snapshot, snapshot, product, "kernel", "contracts")
+	// Pin the generator's YAML dependency with the product module. The external
+	// consumers below still use only the exported SDK modules.
+	for _, name := range []string{"go.mod", "go.sum"} {
+		data, err := os.ReadFile(filepath.Join(root, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if name == "go.mod" {
+			data = append(data, []byte("\nreplace "+product+"/kernel => ./kernel\nreplace "+product+"/contracts => ./contracts\n")...)
+		}
+		if err := os.WriteFile(filepath.Join(snapshot, name), data, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	tool := filepath.Join(t.TempDir(), exeName("extcatalog"))
 	if b, err := isolatedCommand(t, snapshot, "go", "build", "-mod=readonly", "-o", tool, "./tools/extcatalog").CombinedOutput(); err != nil {
 		t.Fatalf("build tool from pinned source: %v\n%s", err, b)

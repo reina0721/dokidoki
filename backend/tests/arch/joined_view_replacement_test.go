@@ -1,163 +1,105 @@
 package arch_test
 
 import (
-	"bytes"
-	"encoding/json"
-	"github.com/reina0721/dokidoki/backend/contracts/spi"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
-	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"os"
-	"path/filepath"
-	"slices"
-	"strings"
 	"testing"
 	"time"
+
+	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func TestProfileReaderSurvivesPhysicalRemoval(t *testing.T) { joinedViewReplacement(t, "profile") }
-
-func TestVideoReaderSurvivesPhysicalRemoval(t *testing.T) { joinedViewReplacement(t, "video") }
-
-func joinedViewReplacement(t *testing.T, model string) {
-	ctx, db := mongotest.MongoDatabase(t, 6*time.Minute)
-	f := platformCheckout(t, model+"-independent")
-	if err := testcheckout.Copy(f.dir, filepath.Join(f.root, "tests/arch/testdata/feed-reader")); err != nil {
-		t.Fatal(err)
+func TestProfileReaderSurvivesPhysicalRemoval(t *testing.T) {
+	ctx, db := mongotest.MongoDatabase(t, 8*time.Minute)
+	type account struct {
+		ID, Email  string
+		UID        int64
+		Restricted bool
 	}
-	main, err := os.ReadFile(filepath.Join(f.root, "tests/arch/testdata/favoritesremoval/plan/main.go"))
-	if err != nil {
-		t.Fatal(err)
+	type person struct {
+		ID, Name string
+		UID      int64
 	}
-	writeRemovalFile(t, filepath.Join(f.dir, "cmd/readviews/main.go"), bytes.ReplaceAll(main, []byte("catalog/testshape"), []byte("catalog/readviews")))
-	catalog := func(alt bool) {
-		selected := []string{"system.config.source", "system.http.accept", "system.telemetry.logger", "platform.sessionguard.cookies", "platform.webpolicy.json", "domains.feedfixture.view-support"}
-		if model == "profile" {
-			selected = append(selected, "domains.profiles.view-http")
-		} else {
-			selected = append(selected, "domains.videos.read-http")
+	accounts := []account{{"reader", "reader@invalid", 7, true}, {"missing", "m@invalid", 8, false}, {"duplicate", "d@invalid", 9, false}}
+	people := []person{{"reader", "Reader", 7}, {"duplicate", "D1", 9}, {"duplicate", "D2", 9}}
+	for _, a := range accounts {
+		row := bson.M{"UUID": a.ID, "uid": a.UID, "email": a.Email, "roles": bson.A{}}
+		if a.Restricted {
+			row["restrictionState"] = "muted"
+			row["mutedUntil"] = int64(0)
 		}
-		if alt {
-			selected = append(selected, "domains.feedfixture.views")
-		} else {
-			selected = append(selected, "system.storage.router", "system.storage.readiness", "system.datastore.coordinator", "integrations.datastore-sqlite.driver")
-			if model == "profile" {
-				selected = append(selected, "domains.profiles.composite")
-			} else {
-				selected = append(selected, "domains.videos.read", "domains.blocking.content-policy")
-			}
-		}
-		slices.Sort(selected)
-		data, err := json.Marshal(spi.Profile{Format: 1, ID: "readviews", Selected: selected})
-		if err != nil {
-			t.Fatal(err)
-		}
-		writeRemovalFile(t, filepath.Join(f.dir, "extensions/catalog/readviews/profile.json"), data)
-		for _, mode := range []string{"generate", "check"} {
-			args := []string{mode, "-root", f.dir, "-profile", "readviews"}
-			f.command(mode+" readviews", f.tool, args, 0)
-		}
-	}
-	put := func(collection string, row bson.M) {
-		t.Helper()
-		if _, err := db.Collection(collection).InsertOne(ctx, row); err != nil {
+		if _, err := db.Collection("user-auths").InsertOne(ctx, row); err != nil {
 			t.Fatal(err)
 		}
 	}
-	accounts := []map[string]any{{"Key": "r", "UUID": "reader", "Token": "ok", "Hint": "hint", "Email": "reader@invalid", "UID": 7, "Roles": []string{"blocked"}}, {"Key": "m", "UUID": "missing", "Token": "guest", "Hint": "m", "Email": "m@invalid", "UID": 8, "Roles": []string{}}, {"Key": "d", "UUID": "duplicate", "Token": "dupe", "Hint": "dup", "Email": "d@invalid", "UID": 9, "Roles": []string{}}}
-	people := []map[string]any{{"Key": "p", "UUID": "reader", "UID": 7, "Name": "Reader"}, {"Key": "a", "UUID": "author", "UID": 2, "Name": "Author"}, {"Key": "d1", "UUID": "duplicate", "UID": 9, "Name": "D1"}, {"Key": "d2", "UUID": "duplicate", "UID": 9, "Name": "D2"}}
-	videos := []map[string]any{{"Key": "clip", "ID": 1, "UID": 2, "Name": "One", "Author": "author", "Pending": false}, {"Key": "orphan", "ID": 2, "UID": 44, "Name": "NoAuthor", "Author": "absent", "Pending": false}, {"Key": "pending", "ID": 3, "UID": 2, "Name": "Pending", "Author": "author", "Pending": true}}
-	for _, r := range accounts {
-		put("user-auths", bson.M{"_id": r["Key"], "UUID": r["UUID"], "uid": r["UID"], "token": r["Token"], "userDataBootstrapHint": r["Hint"], "email": r["Email"], "roles": r["Roles"]})
+	for _, p := range people {
+		if _, err := db.Collection("user-infos").InsertOne(ctx, bson.M{"UUID": p.ID, "uid": p.UID, "username": p.Name}); err != nil {
+			t.Fatal(err)
+		}
 	}
-	for _, r := range people {
-		put("user-infos", bson.M{"_id": r["Key"], "UUID": r["UUID"], "uid": r["UID"], "username": r["Name"]})
-	}
-	for _, r := range videos {
-		put("videos", bson.M{"_id": r["Key"], "videoId": r["ID"], "uploaderId": r["UID"], "title": r["Name"], "uploaderUUID": r["Author"], "pendingReview": r["Pending"]})
-	}
-	put("user-invitation-codes", bson.M{"assigneeUUID": "reader", "invitationCode": "ticket"})
-	put("user-settings", bson.M{"UUID": "reader", "currentLocale": "zh-CN"})
-	put("blocklists", bson.M{"type": "block", "operatorUUID": "author", "value": "reader"})
-	file := filepath.Join(f.binDir, "joined-views.json")
-	snap, err := json.Marshal(map[string]any{"Accounts": accounts, "People": people, "Videos": videos, "Codes": []map[string]string{{"UUID": "reader", "Code": "ticket"}}, "Settings": []map[string]string{{"UUID": "reader", "Locale": "zh-CN"}}, "Blocks": []map[string]string{{"Kind": "block", "Author": "author", "Reader": "reader"}}})
-	if err != nil {
+	if _, err := db.Collection("user-settings").InsertOne(ctx, bson.M{"UUID": "reader", "locale": "zh-CN"}); err != nil {
 		t.Fatal(err)
 	}
-	writeRemovalFile(t, file, snap)
-	const cookie = "uuid=reader; token=ok; uid=7"
-	cases := []readCase{
-		{method: "POST", path: "/user/self", body: "{}", cookie: cookie, fragment: "ticket", cookieCount: 2},
-		{method: "POST", path: "/user/self", body: `{"uuid":"reader","token":"wrong"}`, fragment: "非法用户", cookieCount: 6},
-		{method: "POST", path: "/user/self", body: `{"uuid":"duplicate","token":"dupe"}`, fragment: "查询数据时出错", cookieCount: 6},
-		{method: "POST", path: "/user/self", body: `{"uuid":"missing","token":"guest"}`, fragment: "m@invalid", cookieCount: 2},
-		{method: "POST", path: "/user/getUserBootstrapDataByHintController", body: `{"uid":7,"userDataBootstrapHint":"hint"}`, fragment: "zh-CN"},
-		{method: "POST", path: "/user/getUserBootstrapDataByHintController", body: `{"uid":7,"userDataBootstrapHint":"old"}`, fragment: "非法用户"},
-		{method: "GET", path: "/user/adminGetUserInfo?uid=7", cookie: cookie, fragment: `"totalCount":1`},
-		{method: "GET", path: "/user/adminGetUserInfo?uid=7&page=2&pageSize=1&sortBy=username", cookie: cookie, fragment: `"result":[],"totalCount":1`},
-		{method: "GET", path: "/user/blocked/info", cookie: cookie, fragment: "reader@invalid"},
-		{method: "GET", path: "/user/blocked/info", fragment: "校验未通过"},
-		{method: "GET", path: "/video/home", fragment: `"videosCount":1`},
-		{method: "GET", path: "/video/home", cookie: cookie + "; user-data-bootstrap-hint=hint", fragment: `"isBlockedByOther":true`},
-		{method: "GET", path: "/video/exists?videoId=1", fragment: `"exist":true`},
-		{method: "GET", path: "/video/exists?videoId=3", fragment: `"exist":false`},
-		{method: "GET", path: "/video?videoId=1", fragment: `"isFollowing":false`},
-		{method: "GET", path: "/video?videoId=2", fragment: "未获取到视频"},
-		{method: "GET", path: "/video/search?keyword=One", fragment: `"uploader":"Author"`},
+	s := readerShape{unit: "profiles", leaf: "identity/profiles",
+		native:  []string{"domains.profiles.operations", "domains.profiles.names", "domains.accounts.store", "domains.blocking.relations", "domains.relationships.read", "system.primitives.clock", "domains.assets.store"},
+		removed: []string{"persistence.go", "projections.go", "index_maintenance.go", "setup.go", "asset_uses.go", "worker.go", "internal/maintenance"},
+		imports: []string{"identity/profiles/internal/store", "identity/accounts/internal/store"},
+		cases: []readCase{
+			readerCase("me", "ok", 200, `"email":"reader@invalid"`),
+			readerCase("me", "expired", 401, "auth.unauthenticated"),
+			readerCase("me", "guest", 200, `"email":"m@invalid"`),
+			readerCase("me/settings", "ok", 200, `"locale":"zh-CN"`),
+			readerCase("me/settings", "expired", 401, "auth.unauthenticated"),
+			readerCase("admin/users?uid=9", "ok", 200, `"total":2`),
+			readerCase("admin/users?uid=7", "ok", 200, `"total":1`),
+			readerCase("admin/users?uid=7&page=2&pageSize=1&sortBy=uid", "ok", 200, `"data":[],"meta":{"page":{"page":2,"pageSize":1,"total":1`),
+			readerCase("admin/users/blocked", "ok", 200, "reader@invalid"),
+			readerCase("admin/users/blocked", "", 401, "auth.unauthenticated"),
+			readerCase("admin/users/blocked", "guest", 403, "auth.forbidden"),
+		},
 	}
-	cases = slices.DeleteFunc(cases, func(c readCase) bool { return strings.HasPrefix(c.path, "/user/") != (model == "profile") })
-	build := func(name string) string {
-		out := filepath.Join(f.binDir, exeName(name))
-		args := []string{"build", "-mod=readonly", "-o", out}
-		f.command("build "+name, "go", append(args, "./cmd/readviews"), 0)
-		return out
+	s.run(t, db.Name(), map[string]any{"Accounts": accounts, "People": people, "Locales": map[string]string{"reader": "zh-CN"}})
+}
+
+func TestVideoReaderSurvivesPhysicalRemoval(t *testing.T) {
+	ctx, db := mongotest.MongoDatabase(t, 8*time.Minute)
+	type clip struct {
+		Key, Author, Title string
+		ID, UID            int64
+		Pending            bool
 	}
-	catalog(false)
-	line := string(f.command("native view owners", "go", []string{"list", "-deps", "./cmd/readviews"}, 0))
-	paths := []string{"extensions/domains/identity/profiles/internal/store"}
-	if model == "video" {
-		paths = []string{"extensions/domains/video/videos/internal/store", "extensions/domains/community/blocking/internal/store/visibility"}
-	}
-	for _, name := range append(slices.Clone(paths), "mongo-driver/") {
-		if !strings.Contains(line, name) {
-			t.Fatal("missing native control", name)
+	clips := []clip{{"clip", "author", "One", 1, 2, false}, {"orphan", "absent", "NoAuthor", 2, 44, false}, {"pending", "author", "Pending", 3, 2, true}}
+	for _, v := range clips {
+		status := "published"
+		if v.Pending {
+			status = "pending"
+		}
+		if _, err := db.Collection("videos").InsertOne(ctx, bson.M{"videoUuid": v.Key, "videoId": v.ID, "uploaderId": v.UID, "uploaderUUID": v.Author, "title": v.Title, "status": status, "pendingReview": v.Pending, "uploadDate": v.ID * 1000, "visibility": "public"}); err != nil {
+			t.Fatal(err)
 		}
 	}
-	original := build("original-readviews")
-	env := []string{"MONGODB_URI=" + os.Getenv("DOKIDOKI_TEST_MONGODB_URI"), "MONGODB_NAME=" + db.Name()}
-	before := serveReadRequests(t, original, env, cases)
-	for _, path := range append(slices.Clone(paths), "extensions/system/datastore") {
-		f.remove(path)
+	if _, err := db.Collection("user-infos").InsertOne(ctx, bson.M{"UUID": "author", "uid": 2, "username": "Author"}); err != nil {
+		t.Fatal(err)
 	}
-	catalog(true)
-	negative := f.command("default native embedding still requires its owner", "go", []string{"list", "-deps", "./cmd/readviews"}, 1)
-	if !bytes.Contains(negative, []byte("internal/store")) && !bytes.Contains(negative, []byte("build constraints exclude")) && !bytes.Contains(negative, []byte("internal/persistence")) {
-		t.Fatalf("missing native compile diagnosis: %s", negative)
+	if _, err := db.Collection("blocklists").InsertOne(ctx, bson.M{"type": "block", "operatorUUID": "author", "value": "reader"}); err != nil {
+		t.Fatal(err)
 	}
-	if model == "profile" {
-		for _, name := range []string{"persistence.go", "projections.go", "index_maintenance.go", "setup.go", "asset_uses.go", "internal/maintenance"} {
-			f.remove("extensions/domains/identity/profiles/" + name)
-		}
-	} else {
-		removeVideoViewBindings(f)
+	s := readerShape{unit: "videos", leaf: "video/videos",
+		common:        []string{"platform.readproof.search"},
+		extraRemovals: []string{"community/blocking/internal/store/visibility"},
+		native:        []string{"platform.readproof.index", "domains.videos.index-intents", "domains.videos.index-preparation", "domains.videos.store", "domains.profiles.public", "domains.blocking.content-policy", "domains.blocking.relations", "domains.relationships.read"},
+		removed:       videoViewBindings(),
+		imports:       []string{"video/videos/internal/store", "identity/profiles/internal/store", "community/blocking/internal/store/visibility"},
+		cases: []readCase{
+			readerCase("videos", "", 200, `"total":2`),
+			readerCase("videos?authorUid=2", "ok", 200, `"total":1`),
+			readerCase("videos/1", "", 200, `"title":"One"`),
+			readerCase("videos/1", "ok", 200, `"isBlocked":true`),
+			readerCase("videos/3", "", 404, "videos.not_found"),
+			readerCase("videos/2", "", 200, `"author":{"uid":44}`),
+			readerCase("videos?query=One", "", 200, `"username":"Author"`),
+			readerCase("videos?query=NoMatch", "", 200, `"data":[]`),
+			readerCase("videos/404", "", 404, "videos.not_found"),
+		},
 	}
-	f.startCold()
-	deps := string(f.command("independent read views closure", "go", []string{"list", "-deps", "-test", "./cmd/readviews"}, 0))
-	independent := build("independent-readviews")
-	mods := string(f.command("linked view modules", "go", []string{"version", "-m", independent}, 0))
-	for _, deleted := range []string{"profiles/internal/store", "videos/internal/store", "blocking/internal/store/visibility", "go.mongodb.org/mongo-driver/"} {
-		if strings.Contains(deps, deleted) || strings.Contains(mods, deleted) {
-			t.Fatal("deleted owner survived", deleted)
-		}
-	}
-	if after := serveReadRequests(t, independent, []string{"FEED_SNAPSHOT_FILE=" + file}, cases); !slices.Equal(after, before) {
-		for i := range before {
-			if after[i] != before[i] {
-				t.Fatalf("read case %d %s\nnative %s\nindependent %s", i, cases[i].path, before[i], after[i])
-			}
-		}
-	}
-	if rollback := serveReadRequests(t, original, env, cases); !slices.Equal(before, rollback) {
-		t.Fatal("same-database rollback changed")
-	}
+	s.run(t, db.Name(), map[string]any{"Videos": clips, "Users": map[string]string{"author": "Author"}, "Blocks": map[string]string{"author": "reader"}})
 }

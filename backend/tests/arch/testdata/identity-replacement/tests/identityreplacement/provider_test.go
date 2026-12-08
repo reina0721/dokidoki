@@ -39,28 +39,32 @@ func TestLiveIdentityReplacements(t *testing.T) {
 	}
 	for range 2 {
 		for _, endpoint := range []struct {
-			path    string
-			success bool
+			path   string
+			status int
+			field  string
+			want   any
 		}{
-			{"/user/avatar/preUpload", false},
-			{"/user/checkUsername?username=sample", true},
-			{"/user/checkUserHave2FAByEmail?email=user@example.test", true},
+			{"/api/v1/users/7", http.StatusNotFound, "code", "profiles.not_found"},
+			{"/api/v1/users/availability?username=sample", http.StatusOK, "available", true},
+			{"/api/v1/auth/2fa/status?email=user@example.test", http.StatusOK, "method", "none"},
 		} {
 			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+endpoint.path, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			req.AddCookie(&http.Cookie{Name: "uid", Value: "7"})
-			req.AddCookie(&http.Cookie{Name: "token", Value: "session"})
 			res, err := server.Client().Do(req)
 			if err != nil {
 				t.Fatal(err)
 			}
-			var body struct{ Success bool }
+			var body struct{ Data, Error map[string]any }
 			err = json.NewDecoder(res.Body).Decode(&body)
 			res.Body.Close()
-			if err != nil || res.StatusCode != http.StatusOK || body.Success != endpoint.success {
-				t.Fatalf("%s HTTP %d success %v error %v", endpoint.path, res.StatusCode, body.Success, err)
+			data := body.Data
+			if endpoint.status >= 400 {
+				data = body.Error
+			}
+			if err != nil || res.StatusCode != endpoint.status || data[endpoint.field] != endpoint.want {
+				t.Fatalf("%s HTTP %d field %s got %v error %v", endpoint.path, res.StatusCode, endpoint.field, data[endpoint.field], err)
 			}
 		}
 		after := observed()

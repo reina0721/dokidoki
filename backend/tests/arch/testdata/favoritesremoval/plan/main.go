@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/extensions/assemble"
 	shape "github.com/reina0721/dokidoki/backend/extensions/catalog/testshape"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
@@ -48,13 +49,31 @@ func run() error {
 	var invoked []string
 	catalog.NewBindings = func(c *assemble.Catalog) {
 		install(c)
-		for id, factory := range c.Bindings {
-			c.Bindings[id] = func(s *assemble.Scope) error {
+		observe := func(id string, factory assemble.Register) assemble.Register {
+			if factory == nil {
+				return nil
+			}
+			return func(s *assemble.Scope) error {
 				if err := factory(s); err != nil {
 					return err
 				}
 				invoked = append(invoked, id)
 				return nil
+			}
+		}
+		for id, factory := range c.Bindings {
+			c.Bindings[id] = observe(id, factory)
+		}
+		for id, load := range c.SectionLoaders {
+			c.SectionLoaders[id] = func(ctx context.Context, section config.Section) (assemble.Register, error) {
+				reg, err := load(ctx, section)
+				return observe(id, reg), err
+			}
+		}
+		for id, load := range c.Loaders {
+			c.Loaders[id] = func(ctx context.Context) (assemble.Register, error) {
+				reg, err := load(ctx)
+				return observe(id, reg), err
 			}
 		}
 	}

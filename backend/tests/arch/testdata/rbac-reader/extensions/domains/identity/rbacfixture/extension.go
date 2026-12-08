@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/secrets"
 )
@@ -33,7 +34,7 @@ func Load(ctx context.Context, s config.Section) (string, error) {
 	return n, ctx.Err()
 }
 func Open(file string) (paths Reader, err error) { return Reader{file}, nil }
-func (r Reader) LookupPath(ctx context.Context, subject access.Subject, path string) (bool, error) {
+func (r Reader) LookupPermissionDirect(ctx context.Context, subject access.Principal, path string) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
@@ -46,10 +47,7 @@ func (r Reader) LookupPath(ctx context.Context, subject access.Subject, path str
 		return false, err
 	}
 	for _, a := range rules.Accounts {
-		if subject.UID != nil && (subject.UUID != "" || *subject.UID < 0 || *subject.UID > 1<<53-1 || a.UID != *subject.UID) {
-			continue
-		}
-		if subject.UID == nil && (subject.UUID == "" || a.UUID != subject.UUID) {
+		if subject.AccountID == "" || a.UUID != subject.AccountID {
 			continue
 		}
 		for _, r := range rules.Roles {
@@ -68,17 +66,37 @@ func (Secret) ReadResource(ctx context.Context, r secrets.Resource) (secrets.Tex
 	if r != "console.staging-backend" {
 		return secrets.Text{}, errors.New("unexpected purpose")
 	}
-	return secrets.Text{State: secrets.Present, Value: `{"fixture":true}`}, ctx.Err()
+	return secrets.Text{State: secrets.Present, Value: `{"fixture":"granted"}`}, ctx.Err()
 }
+
+func (r Reader) LookupPermission(ctx context.Context, p access.Principal, perm string) (bool, error) {
+	return r.LookupPermissionDirect(ctx, p, perm)
+}
+func (Reader) InvalidateAccount(string) {}
+func (Reader) InvalidateAll()           {}
+
+type Recorder struct{}
+
+func (Recorder) Record(ctx context.Context, e audit.Event) error { return ctx.Err() }
 
 type AccessInputs struct {
 	Sessions interface {
-		AddSession(access.SessionProof) error
+		AddResolver(access.SessionResolver) error
 	}
 }
 
-func Access(in AccessInputs) (reader Secret, err error) {
-	return Secret{}, in.Sessions.AddSession(func(ctx context.Context, s access.Subject, token string) (bool, error) {
-		return token == "ok" && s.UUID == "reader", ctx.Err()
+type Outputs struct {
+	Reader   Secret
+	Recorder Recorder
+}
+
+func Access(in AccessInputs) (out Outputs, err error) {
+	return Outputs{}, in.Sessions.AddResolver(func(ctx context.Context, token string) (access.Principal, bool, error) {
+		switch token {
+		case "reader", "partial", "absent":
+			return access.Principal{AccountID: token, UID: 17}, true, ctx.Err()
+		default:
+			return access.Principal{}, false, ctx.Err()
+		}
 	})
 }

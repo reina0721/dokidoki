@@ -47,7 +47,7 @@ func TestOfflineCommandAcceptsIndependentReadActionsWithoutDomains(t *testing.T)
 	copyFile("tests/arch/testdata/maintenanceactions/extension.go.txt", "extensions/platform/papertrail/extension.go")
 	selected := []string{"platform.papertrail.reads"}
 	for _, id := range release.Selected {
-		if strings.HasPrefix(id, "system.") {
+		if !strings.HasPrefix(id, "domains.") {
 			selected = append(selected, id)
 		}
 	}
@@ -66,13 +66,19 @@ func TestOfflineCommandAcceptsIndependentReadActionsWithoutDomains(t *testing.T)
 		t.Fatal("deleted owners still linked into the replacement")
 	}
 	_, db := mongotest.MongoDatabase(t, 0)
+	dataDir := t.TempDir()
 	for _, mode := range []string{"inspect", "retention"} {
 		cmd := isolatedCommand(t, f.dir, exe)
-		cmd.Env = append(testcheckout.RuntimeEnv(), "MONGODB_URI="+os.Getenv("DOKIDOKI_TEST_MONGODB_URI"), "MONGODB_NAME="+db.Name(), "MONGO_MAINTENANCE_MODE="+mode)
-		var out bytes.Buffer
-		cmd.Stdout = &out
+		cmd.Env = append(testcheckout.RuntimeEnv(),
+			"DATABASE_URI="+os.Getenv("DOKIDOKI_TEST_MONGODB_URI"),
+			"DATABASE_NAME="+db.Name(),
+			"DATA_DIR="+dataDir,
+			"MAINTENANCE_MODE="+mode,
+		)
+		var out, diagnostic bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &out, &diagnostic
 		if err := cmd.Run(); err != nil {
-			t.Fatal(mode, err)
+			t.Fatalf("%s failed: %v, %s", mode, err, diagnostic.String())
 		}
 		want := `{"mode":"inspect","inspections":[{"id":"papertrail.gap","class":"missing","count":2}]}` + "\n"
 		if mode == "retention" {

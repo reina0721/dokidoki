@@ -1,17 +1,18 @@
 package identityreplacement_test
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"io"
-	"maps"
 	"net"
+	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/reina0721/dokidoki/backend/tests/compat/fixtures"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"go.mongodb.org/mongo-driver/v2/bson"
-	"golang.org/x/crypto/bcrypt"
+	"golang.org/x/crypto/argon2"
 )
 
 func TestUnknownProofFailuresOverHTTP(t *testing.T) {
@@ -25,41 +26,50 @@ func TestUnknownProofFailuresOverHTTP(t *testing.T) {
 		t.Fatal(err)
 	}
 	site := fixtures.StartWithConfig(t, "dev", db, map[string]string{"TELEMETRY_METRICS_LISTEN": address})
-	hash, err := bcrypt.GenerateFromPassword([]byte("digest"), bcrypt.MinCost)
-	if err != nil {
-		t.Fatal(err)
-	}
+	salt := []byte("external-fixture")
+	key := argon2.IDKey([]byte("digest"), salt, 1, 8192, 1, 32)
+	hash := "$argon2id$v=19$m=8192,t=1,p=1$" + base64.RawStdEncoding.EncodeToString(salt) + "$" + base64.RawStdEncoding.EncodeToString(key)
 	const email = "proof@example.test"
 	accounts := db.Collection("user-auths")
-	if _, err = accounts.InsertOne(ctx, bson.M{"UUID": "reader", "uid": int64(24), "email": email, "emailLowerCase": email, "passwordHashHash": string(hash), "token": "original", "userDataBootstrapHint": "hint", "authenticatorType": "email"}); err != nil {
+	if _, err = accounts.InsertOne(ctx, bson.M{"UUID": "reader", "uid": int64(24), "email": email, "emailLowerCase": email, "passwordHashHash": hash, "token": "original", "userDataBootstrapHint": "hint", "authenticatorType": "email"}); err != nil {
 		t.Fatal(err)
 	}
 
-	const safe = "验证码错误、已过期或已达到尝试上限"
-	for _, tc := range []struct{ path, input, prefix, factor string }{
-		{"/user/login", `{"email":"proof@example.test","passwordHash":"digest","verificationCode":"123456"}`, "登录失败，邮箱验证码验证失败：", "email"},
-		{"/user/login", `{"email":"proof@example.test","passwordHash":"digest","clientOtp":"123456"}`, "登录失败，TOTP 验证失败：", "totp"},
-		{"/user/forgot/password", `{"email":"proof@example.test","newPasswordHash":"changed","verificationCode":"123456"}`, "找回密码时出错，验证失败：", ""},
+	for _, tc := range []struct {
+		path, input, factor, code, message string
+		status                             int
+	}{
+		{"/api/v1/auth/login", `{"email":"proof@example.test","password":"digest","verificationCode":"123456"}`, "email", "accounts.email_code_invalid", "The email verification code is invalid or malformed.", 401},
+		{"/api/v1/auth/login", `{"email":"proof@example.test","password":"digest","totpCode":"123456"}`, "totp", "accounts.totp_invalid", "The TOTP verification code is invalid.", 401},
+		{"/api/v1/auth/password-reset", `{"email":"proof@example.test","newPassword":"changed","verificationCode":"123456"}`, "", "accounts.verification_failed", "The verification code is invalid or has expired.", 422},
 	} {
-		want := map[string]any{"success": false, "message": tc.prefix + safe}
 		if tc.factor != "" {
 			if _, err := accounts.UpdateOne(ctx, bson.M{"UUID": "reader"}, bson.M{"$set": bson.M{"authenticatorType": tc.factor}}); err != nil {
 				t.Fatal(err)
 			}
-			want["authenticatorType"] = tc.factor
 		}
-		res, err := site.Client().Post(site.URL+tc.path, "application/json", strings.NewReader(tc.input))
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, site.URL+tc.path, strings.NewReader(tc.input))
 		if err != nil {
 			t.Fatal(err)
 		}
-		var got map[string]any
-		err = json.NewDecoder(res.Body).Decode(&got)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept-Language", "en")
+		res, err := site.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var envelope struct {
+			Error struct{ Code, Message, RequestID string }
+		}
+		dec := json.NewDecoder(res.Body)
+		dec.DisallowUnknownFields()
+		err = dec.Decode(&envelope)
 		res.Body.Close()
-		if err != nil || res.StatusCode != 200 || len(res.Cookies()) != 0 || !maps.Equal(got, want) {
-			t.Fatal("replacement proof changed public reply or cookies", tc.path, tc.factor)
+		if err != nil || res.StatusCode != tc.status || len(res.Cookies()) != 0 || envelope.Error.Code != tc.code || envelope.Error.Message != tc.message {
+			t.Fatalf("replacement proof response %s %s HTTP %d code %q cookies %d decode=%v", tc.path, tc.factor, res.StatusCode, envelope.Error.Code, len(res.Cookies()), err)
 		}
 	}
-	if n, err := accounts.CountDocuments(ctx, bson.M{"UUID": "reader", "token": "original", "userDataBootstrapHint": "hint", "passwordHashHash": string(hash)}); err != nil || n != 1 {
+	if n, err := accounts.CountDocuments(ctx, bson.M{"UUID": "reader", "token": "original", "userDataBootstrapHint": "hint", "passwordHashHash": hash}); err != nil || n != 1 {
 		t.Fatal("failed proof changed credentials", err)
 	}
 	res, err := site.Client().Get("http://" + address + "/metrics")
@@ -68,7 +78,7 @@ func TestUnknownProofFailuresOverHTTP(t *testing.T) {
 	}
 	defer res.Body.Close()
 	content, err := io.ReadAll(res.Body)
-	if err != nil || res.StatusCode != 200 || !strings.Contains(string(content), `dokidoki_observations_total{operation="POST",outcome="server_error",signal="http.server"} 3`+"\n") || strings.Contains(string(content), "private-proof-provider-fixture") {
+	if err != nil || res.StatusCode != 200 || !strings.Contains(string(content), `dokidoki_observations_total{operation="POST",outcome="client_error",signal="http.server"} 3`+"\n") || strings.Contains(string(content), "private-proof-provider-fixture") {
 		t.Fatal("replacement failures were not recorded once each with a safe category")
 	}
 }

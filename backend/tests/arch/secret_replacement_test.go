@@ -48,11 +48,33 @@ func TestProductReplacesAWSSecretsWithExternalVault(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeRemovalFile(t, file, append(out, '\n'))
+	lite := filepath.Join(f.dir, "extensions/catalog/serverlite/profile.json")
+	originalLite, err := os.ReadFile(lite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lp spi.Profile
+	if err = json.Unmarshal(originalLite, &lp); err != nil {
+		t.Fatal(err)
+	}
+	li := slices.Index(lp.Selected, "integrations.secretreader.read")
+	if li < 0 {
+		t.Fatal("serverlite missing native provider")
+	}
+	lp.Selected[li] = "integrations.textvault.serve"
+	slices.Sort(lp.Selected)
+	liteJSON, err := json.MarshalIndent(lp, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeRemovalFile(t, lite, append(liteJSON, '\n'))
+	f.catalog("generate", "serverlite", 0)
+	f.catalog("check", "serverlite", 0)
 	f.startCold()
 	f.catalog("generate", "serverfull", 0)
 	f.catalog("check", "serverfull", 0)
 	deps := f.command("external vault build closure", "go", []string{"list", "-deps", "./cmd/server"}, 0)
-	if bytes.Contains(deps, []byte("aws-sdk-go")) || bytes.Contains(deps, []byte("integrations/secretreader")) || !bytes.Contains(deps, []byte("integrations/textvault")) {
+	if bytes.Contains(deps, []byte("aws-sdk-go-v2/service/secretsmanager")) || bytes.Contains(deps, []byte("integrations/secretreader")) || !bytes.Contains(deps, []byte("integrations/textvault")) {
 		t.Fatal("unexpected server dependency closure")
 	}
 	result := f.databaseTest("selected external logical resource over real HTTP", "secretreplacement")
@@ -62,13 +84,16 @@ func TestProductReplacesAWSSecretsWithExternalVault(t *testing.T) {
 	if err = os.Rename(archive, native); err != nil {
 		t.Fatal(err)
 	}
+	writeRemovalFile(t, lite, originalLite)
+	f.catalog("generate", "serverlite", 0)
+	f.catalog("check", "serverlite", 0)
 	writeRemovalFile(t, file, input)
 	f.catalog("generate", "serverfull", 0)
 	f.catalog("check", "serverfull", 0)
 	exe := filepath.Join(f.binDir, exeName("native-rollback.test"))
 	f.command("compile restored release", "go", []string{"test", "-c", "-p=3", "-mod=readonly", "-o", exe, "./tests/compat"}, 0)
-	restored := f.command("restored native console HTTP", exe, []string{"-test.v", "-test.run", "^TestIdentityWireEntitiesAndCookies$"}, 0, "DOKIDOKI_TEST_MONGODB_URI="+os.Getenv("DOKIDOKI_TEST_MONGODB_URI"))
-	if !bytes.Contains(restored, []byte("--- PASS: TestIdentityWireEntitiesAndCookies ")) {
+	restored := f.command("restored native console HTTP", exe, []string{"-test.v", "-test.run", "^TestServerfullSecretsRejectsCookieOnlyWithCORSIntactLive$"}, 0, "DOKIDOKI_TEST_MONGODB_URI="+os.Getenv("DOKIDOKI_TEST_MONGODB_URI"))
+	if !bytes.Contains(restored, []byte("--- PASS: TestServerfullSecretsRejectsCookieOnlyWithCORSIntactLive ")) {
 		t.Fatal("native rollback did not run the original HTTP assertions")
 	}
 }

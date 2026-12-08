@@ -5,11 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"slices"
 	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
@@ -39,31 +37,44 @@ func Exercise(in ExerciseInputs) error {
 		srv := httptest.NewServer(mux)
 		defer srv.Close()
 		available := func(want bool) error {
-			resp, err := http.Post(srv.URL+"/user/checkInvitationCode", "application/json", strings.NewReader(`{"invitationCode":"KIRA-ABCD-EF01"}`))
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/api/v1/invitations/"+code+"/availability", nil)
+			if err != nil {
+				return err
+			}
+			resp, err := srv.Client().Do(req)
 			if err != nil {
 				return err
 			}
 			defer resp.Body.Close()
-			body, err := io.ReadAll(resp.Body)
-			if err != nil {
+			var body struct {
+				Data struct {
+					Code      string
+					Available *bool
+				}
+			}
+			if err = json.NewDecoder(resp.Body).Decode(&body); err != nil {
 				return err
 			}
-			text := "邀请码检查未通过"
-			if want {
-				text = "邀请码检查通过"
-			}
-			expected := fmt.Sprintf(`{"success":true,"message":%q,"isAvailableInvitationCode":%t}`, text, want)
-			if resp.StatusCode != 200 || string(body) != expected+"\n" {
-				return fmt.Errorf("unexpected invitation response %d %q", resp.StatusCode, body)
+			if resp.StatusCode != http.StatusOK || body.Data.Code != code || body.Data.Available == nil || *body.Data.Available != want {
+				return fmt.Errorf("unexpected invitation availability response %d", resp.StatusCode)
 			}
 			return nil
 		}
 		if _, err := os.Stat("independent-store.json"); err == nil {
+			saved, err := readState()
+			if err != nil {
+				return err
+			}
+			if !saved.Claimed || saved.UID != 2 || saved.Email != "accepted@example.test" || saved.SessionID != "paper-session" || saved.TokenHash == "" || saved.Name != "accepted" {
+				return errors.New("restart lost committed registration")
+			}
 			if err = available(false); err != nil {
 				return err
 			}
 			fmt.Println("restored")
 			return nil
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
 		}
 		if err := available(true); err != nil {
 			return err
@@ -71,56 +82,74 @@ func Exercise(in ExerciseInputs) error {
 		if state := in.Proofs.StateByEmail(ctx, "owner@example.test"); state.Condition != verify.FactorEmailEnabled {
 			return errors.New("independent factor lookup failed")
 		}
-		register := func(name string) ([]byte, []*http.Cookie, error) {
-			body := fmt.Sprintf(`{"email":"%s@example.test","username":"%s","verificationCode":"123456","passwordHash":"historical-digest","invitationCode":"KIRA-ABCD-EF01"}`, name, name)
-			resp, err := http.Post(srv.URL+"/user/registering", "application/json", strings.NewReader(body))
+		type registration struct {
+			Data struct {
+				AccountID            string
+				UID                  int64
+				SessionID, ExpiresAt string
+			}
+			Error struct{ Code, Message, RequestID string }
+		}
+		register := func(name string, wantStatus int) (registration, []*http.Cookie, error) {
+			var body registration
+			payload := fmt.Sprintf(`{"email":"%s@example.test","username":"%s","verificationCode":"123456","password":"fixture-secret","invitationCode":%q}`, name, name, code)
+			req, err := http.NewRequestWithContext(ctx, http.MethodPost, srv.URL+"/api/v1/auth/register", strings.NewReader(payload))
 			if err != nil {
-				return nil, nil, err
+				return body, nil, err
+			}
+			req.Header.Set("Content-Type", "application/json")
+			resp, err := srv.Client().Do(req)
+			if err != nil {
+				return body, nil, err
 			}
 			defer resp.Body.Close()
-			if resp.StatusCode != 200 {
-				return nil, nil, errors.New("unexpected registration status")
+			dec := json.NewDecoder(resp.Body)
+			dec.DisallowUnknownFields()
+			if err = dec.Decode(&body); err != nil {
+				return body, nil, err
 			}
-			raw, err := io.ReadAll(resp.Body)
-			return raw, resp.Cookies(), err
+			if resp.StatusCode != wantStatus {
+				return body, nil, fmt.Errorf("registration HTTP %d code %s", resp.StatusCode, body.Error.Code)
+			}
+			return body, resp.Cookies(), nil
 		}
-		raw, cookies, err := register("rollback")
+		failed, cookies, err := register("rollback", http.StatusServiceUnavailable)
 		if err != nil {
 			return err
 		}
-		if len(cookies) != 0 || string(raw) != `{"success":false,"message":"用户注册失败：无法保存用户资料"}`+"\n" {
-			return fmt.Errorf("failed registration changed its HTTP result: %q (%d cookies)", raw, len(cookies))
+		if len(cookies) != 0 || failed.Error.Code != "accounts.service_unavailable" || failed.Data.AccountID != "" {
+			return errors.New("failed registration issued a session or exposed a non-public failure")
 		}
-		if err := available(true); err != nil {
+		if err = available(true); err != nil {
 			return err
 		}
-		if _, err := os.Stat("independent-store.json"); !errors.Is(err, os.ErrNotExist) {
-			return errors.New("uncommitted provider wrote a file")
-		}
-		raw, cookies, err = register("accepted")
+		afterFailure, err := readState()
 		if err != nil {
 			return err
 		}
-		contents, err := os.ReadFile("independent-store.json")
+		if afterFailure != (state{UID: 1}) {
+			return errors.New("compensation must retain only the allocated UID")
+		}
+		if err = in.Proofs.VerifyEmail(ctx, "rollback@example.test", "123456", "registration"); err == nil {
+			return errors.New("failed registration left a reusable proof")
+		}
+		registered, cookies, err := register("accepted", http.StatusCreated)
 		if err != nil {
 			return err
 		}
-		var oracle state
-		if err = json.Unmarshal(contents, &oracle); err != nil {
+		saved, err := readState()
+		if err != nil {
 			return err
 		}
-		expected := fmt.Sprintf(`{"success":true,"message":"用户注册成功","UUID":%q,"uid":1,"token":%q}`, oracle.UUID, oracle.Token)
-		if oracle.UUID == "" || oracle.Token == "" || string(raw) != expected+"\n" {
-			return fmt.Errorf("successful registration differed from persisted account: %q", raw)
+		if saved.UUID == "" || saved.UUID != registered.Data.AccountID || registered.Data.UID != 2 || saved.UID != registered.Data.UID ||
+			saved.SessionID == "" || saved.SessionID != registered.Data.SessionID || registered.Data.ExpiresAt == "" || !saved.Claimed || saved.Name != "accepted" {
+			return errors.New("public registration disagrees with committed identity")
 		}
-		names := make([]string, 0, len(cookies))
-		for _, c := range cookies {
-			names = append(names, c.Name)
+		if len(cookies) != 1 || cookies[0].Name != "dokidoki_session" || !cookies[0].HttpOnly || !cookies[0].Secure || cookies[0].SameSite != http.SameSiteLaxMode ||
+			cookies[0].Value == "" || tokenHash(cookies[0].Value) != saved.TokenHash {
+			return errors.New("unexpected registration cookie")
 		}
-		if !slices.Equal(names, []string{"token", "email", "uid", "uuid", "user-data-bootstrap-hint"}) {
-			return fmt.Errorf("registration cookie order changed: %v", names)
-		}
-		if err := available(false); err != nil {
+		if err = available(false); err != nil {
 			return err
 		}
 		fmt.Println("committed")

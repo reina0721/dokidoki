@@ -22,34 +22,33 @@ func TestGeneratedMailLocalePolicy(t *testing.T) {
 	if err := testcheckout.Copy(consumer, filepath.Join(fixtures, "maillocale")); err != nil {
 		t.Fatal(err)
 	}
-	golden, err := testcheckout.ReadFile(filepath.Join(f.root, "extensions/domains/identity/verification/internal/mailcopy/testdata/verification-mail.golden.json"))
-	if err != nil {
-		t.Fatal(err)
+	for _, profile := range []string{"serverfull", "serverlite"} {
+		path := filepath.Join(f.dir, "extensions/catalog", profile, "profile.json")
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var site spi.Profile
+		if err := json.Unmarshal(raw, &site); err != nil {
+			t.Fatal(err)
+		}
+		index := slices.Index(site.Selected, "integrations.maildelivery.delivery")
+		if index < 0 {
+			t.Fatal(profile, "has no SMTP adapter to substitute")
+		}
+		site.Selected[index] = "integrations.mailreceipt.delivery"
+		raw, err = json.MarshalIndent(site, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeRemovalFile(t, path, append(raw, '\n'))
 	}
-	writeRemovalFile(t, filepath.Join(consumer, "verification-mail.golden.json"), golden)
-	path := filepath.Join(f.dir, "extensions/catalog/serverfull/profile.json")
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var site spi.Profile
-	if err := json.Unmarshal(raw, &site); err != nil {
-		t.Fatal(err)
-	}
-	index := slices.Index(site.Selected, "integrations.maildelivery.delivery")
-	if index < 0 {
-		t.Fatal("full profile has no SMTP adapter to substitute")
-	}
-	site.Selected[index] = "integrations.mailreceipt.delivery"
-	raw, err = json.MarshalIndent(site, "", "  ")
-	if err != nil {
-		t.Fatal(err)
-	}
-	writeRemovalFile(t, path, append(raw, '\n'))
 	f.remove("extensions/integrations/maildelivery")
 	f.startCold()
-	regenerateRemovalProfile(f, "serverfull")
-	f.catalog("check", "serverfull", 0)
+	for _, profile := range []string{"serverfull", "serverlite"} {
+		regenerateRemovalProfile(f, profile)
+		f.catalog("check", profile, 0)
+	}
 	f.platformDependencies("server", "extensions/integrations/maildelivery")
 	out := f.databaseTest("mail language isolation and expiry version rollback", "maillocale")
 	if !bytes.Contains(out, []byte("--- PASS: TestMailLocaleAcrossInstancesAndVersionRollback ")) {

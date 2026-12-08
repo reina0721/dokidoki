@@ -13,7 +13,7 @@
       "id": "platform.identityfixture.providers",
       "provides": [
         {
-          "name": "accounts.subject",
+          "name": "accounts.directory",
           "version": "1.0.0"
         },
         {
@@ -33,7 +33,7 @@
     {
       "requires": [
         {
-          "name": "accounts.subject",
+          "name": "accounts.directory",
           "range": {
             "maxMinor": 0,
             "major": 1,

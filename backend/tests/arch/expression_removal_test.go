@@ -37,11 +37,6 @@ func TestVerificationTemplatesRemainUsableAndRemovable(t *testing.T) {
 	}
 	site.Selected[slices.Index(site.Selected, "integrations.maildelivery.delivery")] = "integrations.mailreceipt.delivery"
 	const verificationLeaf = "extensions/domains/identity/verification"
-	golden, err := testcheckout.ReadFile(filepath.Join(f.root, verificationLeaf, "internal/mailcopy/testdata/verification-mail.golden.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	writeRemovalFile(t, filepath.Join(f.dir, "tests/expressionlegacy/verification-mail.golden.json"), golden)
 	verifyMail := func(step string) {
 		t.Helper()
 		data, err := json.MarshalIndent(site, "", "  ")
@@ -61,10 +56,29 @@ func TestVerificationTemplatesRemainUsableAndRemovable(t *testing.T) {
 	// Simulate a pre-resource-slot release, including physical absence of the
 	// optional renderer leaf. Keep the existing template and sender slots.
 	f.remove(platformLeaf)
-	site.Selected = slices.DeleteFunc(site.Selected, func(id string) bool {
+	withoutRenderer := func(id string) bool {
 		return id == "platform.expression.renderer" || id == "domains.verification.resources"
-	})
-	verifyMail("deliver frozen mail through legacy capability")
+	}
+	site.Selected = slices.DeleteFunc(site.Selected, withoutRenderer)
+	// The HTTP fixture links both release catalogs, even when starting serverfull.
+	litePath := filepath.Join(f.dir, "extensions/catalog/serverlite/profile.json")
+	liteData, err := os.ReadFile(litePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lite spi.Profile
+	if err = json.Unmarshal(liteData, &lite); err != nil {
+		t.Fatal(err)
+	}
+	lite.Selected = slices.DeleteFunc(lite.Selected, withoutRenderer)
+	liteData, err = json.MarshalIndent(lite, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeRemovalFile(t, litePath, append(liteData, '\n'))
+	regenerateRemovalProfile(f, "serverlite")
+	f.catalog("check", "serverlite", 0)
+	verifyMail("deliver frozen mail through local renderer")
 
 	// Switch to a separately generated product with its own embedded resources,
 	// removing both the mail owner and the independent expected-output file.

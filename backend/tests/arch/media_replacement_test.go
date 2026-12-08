@@ -35,13 +35,13 @@ func TestVideoAcceptsIndependentUploadAndSearchProviders(t *testing.T) {
 		f.remove("extensions/integrations/" + leaf)
 	}
 	const selected = "integrations.mediafixture.ports"
-	for _, name := range []string{"serverfull", "videoindexworker"} {
+	for _, name := range []string{"serverfull", "serverlite", "videoindexworker"} {
 		editPermissionJSON(t, filepath.Join(f.dir, "extensions/catalog", name, "profile.json"), func(p *spi.Profile) {
 			p.Selected = slices.DeleteFunc(p.Selected, func(id string) bool {
 				return id == "integrations.imageupload.sign" || id == "integrations.videoupload.create" || id == "integrations.videosearch.index"
 			})
 			p.Selected = append(p.Selected, selected)
-			if name == "serverfull" {
+			if name != "videoindexworker" {
 				p.Selected = append(p.Selected, "integrations.imagefixture.sign")
 			}
 			slices.Sort(p.Selected)
@@ -79,7 +79,7 @@ func TestVideoAcceptsIndependentUploadAndSearchProviders(t *testing.T) {
 	if !maps.Equal(original, hashConsumers()) {
 		t.Fatal("consumer changed during replacement")
 	}
-	// A different projection major cannot satisfy the installed management and worker contracts.
+	// A different projection major cannot satisfy the installed server and worker contracts.
 	path := filepath.Join(f.dir, "extensions/integrations/mediafixture/extension.json")
 	editPermissionJSON(t, path, func(m *spi.Manifest) {
 		for i, p := range m.Units[0].Provides {
@@ -89,7 +89,8 @@ func TestVideoAcceptsIndependentUploadAndSearchProviders(t *testing.T) {
 		}
 	})
 	for _, shape := range []struct{ profile, owner string }{
-		{"serverfull", "domains.videos.management-http"},
+		{"serverfull", "domains.videos.index-preparation"},
+		{"serverlite", "domains.videos.index-preparation"},
 		{"videoindexworker", "domains.videos.index-worker"},
 	} {
 		f.catalog("generate", shape.profile, 0)

@@ -18,11 +18,6 @@
           "from": "out.Accounts"
         },
         {
-          "name": "datastore.transactions",
-          "version": "1.0.0",
-          "from": "out.Tx"
-        },
-        {
           "name": "invitations.claim",
           "version": "1.0.0",
           "from": "out.Claims"
@@ -41,11 +36,6 @@
           "name": "invitations.repository",
           "version": "1.0.0",
           "from": "out.Invites"
-        },
-        {
-          "name": "accounts.subject",
-          "version": "1.0.0",
-          "from": "out.Sessions"
         },
         {
           "name": "sessionguard.decisions",

@@ -5,47 +5,45 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
 	"net/http"
 	"sync"
 	"sync/atomic"
 
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/verification/api"
 )
 
-type Subject = struct {
-	UUID string
-	UID  *int64
+type Summary = struct {
+	AccountID string
+	UID       int64
+	Email     string
+	Roles     []string
+	CreatedAt int64
 }
+
 type observed struct {
 	constructed atomic.Int32
 	checked     atomic.Bool
 }
 
-type sessionProvider struct{ observed *observed }
+type directoryProvider struct{ observed *observed }
 type nameProvider struct{ observed *observed }
 type proofProvider struct{ observed *observed }
-type Subjects struct{ get func() *sessionProvider }
+type Subjects struct{ get func() *directoryProvider }
 type Names struct{ get func() *nameProvider }
 type Proofs struct{ get func() *proofProvider }
 
-func (s *Subjects) ValidSession(_ context.Context, p Subject, token string) (bool, error) {
-	s.get().observed.checked.Store(p.UID != nil && *p.UID == 7 && token == "session")
-	return false, nil
+func (s *Subjects) ByUID(_ context.Context, uid int64) (Summary, bool, error) {
+	s.get().observed.checked.Store(uid == 7)
+	return Summary{}, false, nil
 }
-func (*Subjects) ProfileAccount(context.Context, Subject, string) (string, int64, error) {
-	return "", 0, errors.New("unexpected profile lookup")
+func (*Subjects) ByAccountID(context.Context, string) (Summary, bool, error) {
+	return Summary{}, false, errors.New("unexpected account lookup")
 }
-func (*Subjects) HintUUID(context.Context, int64, string) (string, error) {
-	return "", errors.New("unexpected hint")
+func (*Subjects) BatchByAccountIDs(context.Context, []string) (map[string]Summary, error) {
+	return nil, errors.New("unexpected batch lookup")
 }
-func (*Subjects) TargetUUID(context.Context, float64) (string, error) {
-	return "", errors.New("unexpected target")
-}
-func (*Subjects) UIDs(context.Context, []float64) ([]struct {
-	UID  int64
-	UUID string
-}, error) {
+func (*Subjects) BatchByUIDs(context.Context, []int64) (map[int64]Summary, error) {
 	return nil, errors.New("unexpected batch lookup")
 }
 
@@ -85,9 +83,9 @@ type Instances struct {
 
 func Register() (*Subjects, *Names, *Proofs, *Instances, error) {
 	x := &Instances{}
-	x.subjects = &Subjects{sync.OnceValue(func() *sessionProvider {
+	x.subjects = &Subjects{sync.OnceValue(func() *directoryProvider {
 		x.traces[0].constructed.Add(1)
-		return &sessionProvider{&x.traces[0]}
+		return &directoryProvider{&x.traces[0]}
 	})}
 	x.names = &Names{sync.OnceValue(func() *nameProvider {
 		x.traces[1].constructed.Add(1)
@@ -100,8 +98,8 @@ func Register() (*Subjects, *Names, *Proofs, *Instances, error) {
 	return x.subjects, x.names, x.proofs, x, nil
 }
 
-type SessionConsumer interface {
-	ValidSession(context.Context, Subject, string) (bool, error)
+type DirectoryConsumer interface {
+	ByUID(context.Context, int64) (Summary, bool, error)
 }
 type NameConsumer interface {
 	NameAvailable(context.Context, string, string) (bool, error)
@@ -110,10 +108,10 @@ type ProofConsumer interface {
 	VerifyEmail(context.Context, string, string, string) error
 }
 type Consumer struct {
-	Session SessionConsumer
-	Names   NameConsumer
-	Proofs  ProofConsumer
-	Created *Instances
+	Directory DirectoryConsumer
+	Names     NameConsumer
+	Proofs    ProofConsumer
+	Created   *Instances
 }
 
 func RegisterObserver(out transport.Routes, c Consumer) error {
@@ -127,7 +125,7 @@ func RegisterObserver(out transport.Routes, c Consumer) error {
 		}{
 			Counts:  [3]int32{x.traces[0].constructed.Load(), x.traces[1].constructed.Load(), x.traces[2].constructed.Load()},
 			Checked: [3]bool{x.traces[0].checked.Load(), x.traces[1].checked.Load(), x.traces[2].checked.Load()},
-			Same:    [3]bool{c.Session == x.subjects, c.Names == x.names, c.Proofs == x.proofs},
+			Same:    [3]bool{c.Directory == x.subjects, c.Names == x.names, c.Proofs == x.proofs},
 		}
 		_ = json.NewEncoder(w).Encode(values)
 	})})

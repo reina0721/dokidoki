@@ -80,9 +80,9 @@ func checkRemovalProfile(f *archiveFixture, id string, selected []string, favori
 	for unit, expected := range map[string]bool{
 		"domains.favorites.http": favorites, "domains.favorites.setup": favorites, "domains.matrixextra.http": extra,
 		"domains.probes.http": true, "domains.profiles.http": true, "domains.accounts.http": true,
-		"domains.history.http": true, "domains.history.setup": true, "domains.history.filter": true, "domains.history.filter-http": true,
+		"domains.history.http": true, "domains.history.setup": true, "domains.history.filter": true, "domains.history.watch": true,
 		"domains.favorites.repository": favorites, "domains.tags.projections": false,
-		"domains.videos.read-http": false, "domains.videos.management-http": false, "domains.videos.transfers": false,
+		"domains.videos.http": false, "domains.videos.store": false,
 		"domains.videos.setup": false, "domains.tags.setup": false, "domains.comments.setup": false, "domains.votes.setup": false,
 	} {
 		if slices.Contains(plan.Invoked, unit) != expected {
@@ -137,7 +137,7 @@ func serveRemovalProfile(t *testing.T, exe string, db *mongo.Database, favorites
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, exe, "serve")
-	cmd.Env = []string{"SystemRoot=" + os.Getenv("SystemRoot"), "SERVER_ENV=dev", "SERVER_TLS_MODE=proxy", "SERVER_HOST=127.0.0.1", "SERVER_PORT=" + port, "LOG_LEVEL=error", "MONGODB_URI=" + os.Getenv("DOKIDOKI_TEST_MONGODB_URI"), "MONGODB_NAME=" + db.Name()}
+	cmd.Env = []string{"SystemRoot=" + os.Getenv("SystemRoot"), "SERVER_ENV=dev", "SERVER_TLS_MODE=proxy", "SERVER_HOST=127.0.0.1", "SERVER_PORT=" + port, "LOG_LEVEL=error", "DATA_DIR=" + t.TempDir(), "DATABASE_URI=" + os.Getenv("DOKIDOKI_TEST_MONGODB_URI"), "DATABASE_NAME=" + db.Name()}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -210,20 +210,63 @@ func TestFavoritesPhysicalRemoval(t *testing.T) {
 	if err = json.Unmarshal(data, &full); err != nil {
 		t.Fatal(err)
 	}
-	// The history and block-list repositories own their complete queries.
-	// All video and tag factories can be omitted on both sides of this cut.
-	thin := slices.DeleteFunc(slices.Clone(full.Selected), func(id string) bool {
-		switch id {
-		case "domains.assets.avatars", "domains.assets.covers", "domains.assets.streams", "domains.avatars.http", "domains.feed.http", "domains.feed.read", "domains.feedgroups.http", "domains.secrets.http":
-			return true
+	// Keep both shapes independent of video and tag providers.
+	thin := []string{
+		"domains.accounts.http",
+		"domains.accounts.registration",
+		"domains.accounts.session-proof",
+		"domains.accounts.setup",
+		"domains.accounts.store",
+		"domains.assets.setup",
+		"domains.assets.store",
+		"domains.blocking.relations",
+		"domains.blocking.setup",
+		"domains.favorites.http",
+		"domains.favorites.repository",
+		"domains.favorites.setup",
+		"domains.history.filter",
+		"domains.history.http",
+		"domains.history.setup",
+		"domains.history.watch",
+		"domains.invitations.claim",
+		"domains.invitations.setup",
+		"domains.probes.http",
+		"domains.profiles.http",
+		"domains.profiles.names",
+		"domains.profiles.operations",
+		"domains.profiles.seed",
+		"domains.profiles.setup",
+		"domains.rbac.effective-paths",
+		"domains.rbac.path",
+		"domains.rbac.path-proof",
+		"domains.rbac.setup",
+		"domains.relationships.read",
+		"domains.relationships.setup",
+		"domains.verification.factor-storage",
+		"domains.verification.proof",
+		"domains.verification.runtime",
+		"domains.verification.setup",
+		"integrations.datastore-mongo.driver",
+		"integrations.datastore-sqlite.driver",
+		"platform.sessionguard",
+		"platform.sessionguard.cookies",
+		"platform.webpolicy.json",
+		"system.config.source",
+		"system.controlconfig.store",
+		"system.datastore.coordinator",
+		"system.http.accept",
+		"system.primitives.clock",
+		"system.primitives.random",
+		"system.storage.readiness",
+		"system.storage.router",
+		"system.storage.sync",
+		"system.telemetry.logger",
+	}
+	for _, unit := range thin {
+		if !slices.Contains(full.Selected, unit) {
+			t.Fatalf("missing serverfull unit %s", unit)
 		}
-		for _, owner := range []string{"domains.videos.", "domains.tags.", "domains.comments.", "domains.danmaku.", "domains.votes.", "integrations.imageupload.", "integrations.videoupload.", "integrations.videosearch."} {
-			if strings.HasPrefix(id, owner) {
-				return true
-			}
-		}
-		return false
-	})
+	}
 	without := slices.DeleteFunc(slices.Clone(thin), func(id string) bool { return strings.HasPrefix(id, "domains.favorites.") })
 	if len(thin)-len(without) != 3 || len(thin) == len(full.Selected) {
 		t.Fatal("missing positive control with favorites routes, repository and setup")

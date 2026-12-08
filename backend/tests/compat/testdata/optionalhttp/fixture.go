@@ -4,12 +4,15 @@ package optionalhttp
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -19,16 +22,18 @@ import (
 // Seed sets up the same historical records before each profile starts.
 func Seed(t *testing.T, db *mongo.Database) {
 	t.Helper()
+	now := time.Now()
 	for _, item := range []struct {
 		collection string
 		document   bson.M
 	}{
-		{"user-auths", bson.M{"UUID": "reader", "uid": 7, "token": "reader-session", "email": "reader@example.test", "emailLowerCase": "reader@example.test"}},
-		{"user-auths", bson.M{"UUID": "author", "uid": 8, "token": "author-session", "email": "author@example.test", "emailLowerCase": "author@example.test"}},
+		{"user_sessions", bson.M{"sessionId": "0194a1b0-7c42-7000-8b20-000000000007", "accountId": "reader", "uid": int64(7), "tokenHash": fmt.Sprintf("%x", sha256.Sum256([]byte("reader-session"))), "createdAt": now.UnixMilli(), "lastSeenAt": now.UnixMilli(), "expiresAt": now.Add(time.Hour).UnixMilli(), "expiresAtDate": now.Add(time.Hour)}},
+		{"user-auths", bson.M{"UUID": "reader", "uid": 7, "email": "reader@example.test", "emailLowerCase": "reader@example.test"}},
+		{"user-auths", bson.M{"UUID": "author", "uid": 8, "email": "author@example.test", "emailLowerCase": "author@example.test"}},
 		{"user-infos", bson.M{"UUID": "reader", "uid": 7, "username": "Reader"}},
 		{"user-infos", bson.M{"UUID": "author", "uid": 8, "username": "Artist"}},
 		{"videos", bson.M{"videoId": 12, "title": "Starlight", "uploaderUUID": "author", "uploaderId": 8, "pendingReview": false, "watchedCount": 76}},
-		{"favorites", bson.M{"favoritesId": 41, "creator": 7, "favoritesTitle": "old folder", "archivedField": "keep"}},
+		{"favorites", bson.M{"favoritesId": 41, "creator": 7, "ownerAccountId": "reader", "title": "old folder", "archivedField": "keep"}},
 	} {
 		if _, err := db.Collection(item.collection).InsertOne(t.Context(), item.document); err != nil {
 			t.Fatal(err)
@@ -52,7 +57,7 @@ func (s site) call(t *testing.T, method, path, body string, status int) []byte {
 		t.Fatal(err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Cookie", "uid=7; uuid=reader; token=reader-session")
+	req.Header.Set("Authorization", "Bearer reader-session")
 	resp, err := s.client.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -68,13 +73,12 @@ func (s site) call(t *testing.T, method, path, body string, status int) []byte {
 func success[T any](t *testing.T, raw []byte) T {
 	t.Helper()
 	var reply struct {
-		Success bool
-		Result  T
+		Data T
 	}
-	if err := json.Unmarshal(raw, &reply); err != nil || !reply.Success {
+	if err := json.Unmarshal(raw, &reply); err != nil || !bytes.Contains(raw, []byte(`"data"`)) {
 		t.Fatalf("business reply failed: %s (%v)", raw, err)
 	}
-	return reply.Result
+	return reply.Data
 }
 
 func indexes(t *testing.T, db *mongo.Database) map[string]bson.Raw {
@@ -102,7 +106,7 @@ type FolderState struct {
 // Snapshot preserves BSON field types and index definitions across site restarts.
 func Snapshot(t *testing.T, db *mongo.Database) FolderState {
 	t.Helper()
-	load := func(collection string, filter bson.D) []bson.Raw {
+	load := func(collection string, filter any) []bson.Raw {
 		t.Helper()
 		cur, err := db.Collection(collection).Find(t.Context(), filter, options.Find().SetSort(bson.D{{Key: "_id", Value: 1}}))
 		if err != nil {
@@ -116,7 +120,7 @@ func Snapshot(t *testing.T, db *mongo.Database) FolderState {
 	}
 	return FolderState{
 		Documents: load("favorites", bson.D{}),
-		Sequence:  load("sequence-values", bson.D{{Key: "_id", Value: "favorites"}}),
+		Sequence:  load("_dokidoki_sequences", bson.M{"$or": bson.A{bson.M{"_id": "favorites"}, bson.M{"_id.owner": "domains.favorites", "_id.key": "favorites"}}}),
 		Indexes:   indexes(t, db),
 	}
 }
@@ -125,26 +129,27 @@ func Snapshot(t *testing.T, db *mongo.Database) FolderState {
 func Assert(t *testing.T, client *http.Client, baseURL string, db *mongo.Database, favoritesSelected bool) {
 	t.Helper()
 	s := site{client, baseURL}
-	if body := string(s.call(t, "GET", "/", "", 200)); body != "Hello World" {
+	if body := string(s.call(t, "GET", "/healthz", "", 200)); body != `{"status":"ok"}` {
 		t.Fatal(body)
 	}
-	var account struct{ Success, UserTokenOk bool }
-	if err := json.Unmarshal(s.call(t, "GET", "/user/check", "", 200), &account); err != nil || !account.Success || !account.UserTokenOk {
-		t.Fatal(account, err)
+	account := success[struct {
+		Authenticated bool
+		UID           int64
+	}](t, s.call(t, "GET", "/api/v1/auth/session", "", 200))
+	if !account.Authenticated || account.UID != 7 {
+		t.Fatal(account)
 	}
-	profile := success[struct{ Username string }](t, s.call(t, "GET", "/user/info?uid=8", "", 200))
+	profile := success[struct{ Username string }](t, s.call(t, "GET", "/api/v1/users/8", "", 200))
 	if profile.Username != "Artist" {
 		t.Fatal(profile)
 	}
-	merge := success[struct{ ID, Anchor string }](t, s.call(t, "POST", "/history/merge", `{"uuid":"reader","category":"video","id":"12","anchor":"0:15"}`, 200))
-	if merge.ID != "12" || merge.Anchor != "0:15" {
+	type entry struct{ TargetID, Anchor, Title string }
+	merge := success[entry](t, s.call(t, "PUT", "/api/v1/me/history/video/12", `{"anchor":"0:15","title":"Starlight"}`, 200))
+	if merge.TargetID != "12" || merge.Anchor != "0:15" {
 		t.Fatal(merge)
 	}
-	history := success[[]struct {
-		ID, WatchedCount int
-		Uploader         string
-	}](t, s.call(t, "GET", "/history/filter?videoTitle=StAr", "", 200))
-	if len(history) != 1 || history[0].ID != 12 || history[0].WatchedCount != 76 || history[0].Uploader != "Artist" {
+	history := success[[]entry](t, s.call(t, "GET", "/api/v1/me/history?query=StAr", "", 200))
+	if len(history) != 1 || history[0] != merge {
 		t.Fatal(history)
 	}
 
@@ -156,15 +161,15 @@ func Assert(t *testing.T, client *http.Client, baseURL string, db *mongo.Databas
 		t.Fatal("historical folder or index missing", err)
 	}
 	if favoritesSelected {
-		list := success[[]struct{ FavoritesID int }](t, s.call(t, "GET", "/favorites", "", 200))
-		created := success[struct{ FavoritesID int }](t, s.call(t, "POST", "/favorites/create", `{"favoritesTitle":"new folder"}`, 200))
-		if len(list) != 1 || list[0].FavoritesID != 41 || created.FavoritesID != 42 {
+		list := success[[]struct{ FavoriteID int }](t, s.call(t, "GET", "/api/v1/me/favorites", "", 200))
+		created := success[struct{ FavoriteID int }](t, s.call(t, "POST", "/api/v1/me/favorites", `{"title":"new folder"}`, 201))
+		if len(list) != 1 || list[0].FavoriteID != 41 || created.FavoriteID != 42 {
 			t.Fatal(list, created)
 		}
 	} else {
 		before := Snapshot(t, db)
-		s.call(t, "GET", "/favorites", "", 404)
-		s.call(t, "POST", "/favorites/create", `{"favoritesTitle":"new folder"}`, 404)
+		s.call(t, "GET", "/api/v1/me/favorites", "", 404)
+		s.call(t, "POST", "/api/v1/me/favorites", `{"title":"new folder"}`, 404)
 		if !reflect.DeepEqual(before, Snapshot(t, db)) {
 			t.Fatal("unselected favorites changed its documents, sequence or indexes")
 		}

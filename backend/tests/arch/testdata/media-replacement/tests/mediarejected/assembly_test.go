@@ -6,11 +6,12 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/extensions/assemble"
 	"github.com/reina0721/dokidoki/backend/extensions/catalog/serverfull"
+	"github.com/reina0721/dokidoki/backend/extensions/catalog/serverlite"
 	"github.com/reina0721/dokidoki/backend/extensions/catalog/videoindexworker"
 )
 
 func TestMissingProjectionStopsBeforeConfiguration(t *testing.T) {
-	for _, catalog := range []assemble.Catalog{serverfull.Catalog(), videoindexworker.Catalog()} {
+	for _, catalog := range []assemble.Catalog{serverfull.Catalog(), serverlite.Catalog(), videoindexworker.Catalog()} {
 		calls := 0
 		_, err := assemble.Build(t.Context(), catalog, func(context.Context, []string) (map[string]string, error) { calls++; return nil, nil })
 		if err == nil || calls != 0 {

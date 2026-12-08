@@ -109,23 +109,29 @@ func runProtocol(t *testing.T, f *archiveFixture, owner string) outboundSide {
 				}
 				io.WriteString(w, `{"aliases":[{"name":"matrix-video"}]}`)
 			case "/es/matrix-video/_search":
-				want := map[string]any{"query": map[string]any{"query_string": map[string]any{"query": "matrix"}}, "_source": []any{"kvid"}}
+				want := map[string]any{
+					"_source": []any{"videoId"}, "size": float64(200),
+					"query": map[string]any{"simple_query_string": map[string]any{
+						"query": "matrix", "default_operator": "and",
+						"fields": []any{"title^3", "videoTagList^2", "description"},
+					}},
+				}
 				if r.Method != "POST" || !reflect.DeepEqual(want, body) {
 					t.Error("incorrect ES query", body)
 				}
 				if indexed {
-					io.WriteString(w, `{"hits":{"hits":[{"_source":{"kvid":17}},{"_source":{"kvid":17}}]}}`)
+					io.WriteString(w, `{"hits":{"hits":[{"_source":{"videoId":17}},{"_source":{"videoId":17}}]}}`)
 				} else {
 					io.WriteString(w, `{"hits":{"hits":[]}}`)
 				}
 			case "/es/matrix-video/_doc/17":
-				if r.Method != "PUT" || r.URL.Query().Get("refresh") != "true" || body["kvid"] != float64(17) || body["title"] != "matrix" {
+				if r.Method != "PUT" || r.URL.Query().Get("refresh") != "true" || body["videoId"] != float64(17) || body["title"] != "matrix" {
 					t.Error("incorrect synchronous put")
 				}
 				indexed = true
 				io.WriteString(w, `{"result":"created"}`)
 			case "/es/matrix-video/_delete_by_query":
-				if r.Method != "POST" || r.URL.Query().Get("refresh") != "true" || !reflect.DeepEqual(body, map[string]any{"query": map[string]any{"term": map[string]any{"kvid": float64(17)}}}) {
+				if r.Method != "POST" || r.URL.Query().Get("refresh") != "true" || !reflect.DeepEqual(body, map[string]any{"query": map[string]any{"term": map[string]any{"videoId": float64(17)}}}) {
 					t.Error("incorrect synchronous delete")
 				}
 				indexed = false
@@ -332,7 +338,7 @@ func TestPlatformSubstituteOutbound(t *testing.T) {
 		t.Fatal(err)
 	}
 	profile := func(providers ...string) {
-		p := spi.Profile{Format: 1, ID: "probe", Selected: append(slices.Clone(providers), "integrations.imageupload.sign", "integrations.videoupload.create", "integrations.videosearch.index", "integrations.protocolprobe.run")}
+		p := spi.Profile{Format: 1, ID: "probe", Selected: append(slices.Clone(providers), "integrations.imageupload.sign", "integrations.videoupload.create", "integrations.videosearch.index", "integrations.protocolprobe.run", "system.probeschemas.collect")}
 		b, err := json.MarshalIndent(p, "", "  ")
 		if err != nil {
 			t.Fatal(err)
@@ -343,7 +349,7 @@ func TestPlatformSubstituteOutbound(t *testing.T) {
 	}
 	consumers := func() map[string]string {
 		result := map[string]string{}
-		for _, rel := range []string{"extensions/integrations/imageupload", "extensions/integrations/videoupload", "extensions/integrations/videosearch", "extensions/domains/identity/avatars", "extensions/domains/library/assets", "extensions/domains/community/feedgroups", "extensions/domains/video/videos", "contracts", "extensions/integrations/protocolprobe", "cmd/protocolprobe", "tests/mediafull"} {
+		for _, rel := range []string{"extensions/integrations/imageupload", "extensions/integrations/videoupload", "extensions/integrations/videosearch", "extensions/domains/identity/avatars", "extensions/domains/library/assets", "extensions/domains/community/feedgroups", "extensions/domains/video/videos", "contracts", "extensions/integrations/protocolprobe", "extensions/system/probeschemas", "cmd/protocolprobe", "tests/mediafull"} {
 			for path, sum := range archiveHashes(t, filepath.Join(f.dir, rel), func(string) bool { return true }) {
 				result[rel+"/"+path] = sum
 			}
@@ -359,8 +365,8 @@ func TestPlatformSubstituteOutbound(t *testing.T) {
 	var sides []outboundSide
 	for _, owner := range []string{"system.outboundhttp.client", "system.recorder.client"} {
 		profile(owner)
-		// This independent client profile selects only the adapters and its
-		// transport. Their optional circuit breaker must leave its closure.
+		// The probe collects adapter schemas without a control store.
+		// Optional dependency gates must remain outside this profile.
 		f.catalog("generate", "probe", 0)
 		f.catalog("check", "probe", 0)
 		deps := f.command("compiled protocol probe dependencies", "go", []string{"list", "-deps", "./cmd/protocolprobe"}, 0)
