@@ -15,6 +15,7 @@
   "monetization.cfg_max_sponsorship_tiers": "1 人のクリエイターが作成できる月額支援プランの最大数。",
   "monetization.cfg_min_charge_cents": "1 回のチップ／チャージで許可される下限金額（整数最小通貨単位）。",
   "monetization.cfg_platform_commission_bps": "既定のプラットフォーム手数料率（整数ベーシスポイント、0〜10000）。",
+  "monetization.cfg_refund_insufficient_earnings_policy": "精算済み注文の返金時にクリエイター収益残高が不足している場合の方針（allow_negative または manual_review）。",
   "monetization.cfg_sponsorship_grace_days": "自動更新失敗後に支援者アクセス権を保持する猶予日数。",
   "monetization.charge_amount_out_of_range": "チャージ金額が設定された最小・最大範囲外です。",
   "monetization.escrow_not_found": "指定されたエスクロー保留が見つかりません。",

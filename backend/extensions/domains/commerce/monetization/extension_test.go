@@ -224,7 +224,7 @@ func TestAllTenUnitRegistrationsAndStructuralPorts(t *testing.T) {
 	if err := monetization.RegisterSchema(monetization.SchemaInputs{Schemas: schemas}); err != nil {
 		t.Fatal(err)
 	}
-	if len(schemas.items) != 1 || schemas.items[0].Namespace != "monetization" || len(schemas.items[0].Fields) != 13 {
+	if len(schemas.items) != 1 || schemas.items[0].Namespace != "monetization" || len(schemas.items[0].Fields) != 14 {
 		t.Fatalf("unexpected schema: %+v", schemas.items)
 	}
 
@@ -271,8 +271,8 @@ func TestAllTenUnitRegistrationsAndStructuralPorts(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if len(routes.ids) != 26 {
-		t.Fatalf("expected 26 HTTP routes, got %d", len(routes.ids))
+	if len(routes.ids) != 28 {
+		t.Fatalf("expected 28 HTTP routes, got %d", len(routes.ids))
 	}
 
 	// 6. Worker
@@ -381,8 +381,8 @@ func TestManifestOpenAPIAndAllFiveLocalesParity(t *testing.T) {
 			}
 		}
 	}
-	if len(declared) != 26 {
-		t.Fatalf("expected 26 declared HTTP routes, got %d", len(declared))
+	if len(declared) != 28 {
+		t.Fatalf("expected 28 declared HTTP routes, got %d", len(declared))
 	}
 
 	rawSpec, err := os.ReadFile("openapi.yaml")
@@ -418,7 +418,7 @@ func TestManifestOpenAPIAndAllFiveLocalesParity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ValidateCatalog failed: %v", err)
 	}
-	if len(keys) != 48 {
-		t.Fatalf("expected 48 validated locale keys, got %d", len(keys))
+	if len(keys) != 49 {
+		t.Fatalf("expected 49 validated locale keys, got %d", len(keys))
 	}
 }

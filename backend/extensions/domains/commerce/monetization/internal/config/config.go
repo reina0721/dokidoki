@@ -24,8 +24,11 @@ const (
 	DefaultIncentiveWatchWeight        = 1.0
 	DefaultIncentiveInteractionWeight  = 25.0
 	DefaultIncentiveMinQualityScore    = 10.0
-	DefaultCallbackSignatureRequired   = true
-	DefaultCallbackSecretKey           = ""
+	DefaultCallbackSignatureRequired        = true
+	DefaultCallbackSecretKey                = ""
+	RefundPolicyAllowNegative               = "allow_negative"
+	RefundPolicyManualReview                = "manual_review"
+	DefaultRefundInsufficientEarningsPolicy = RefundPolicyAllowNegative
 
 	MaxCommissionBpsCap       = billing.BasisPointsFull
 	MaxChargeCentsCap         = int64(100000000)
@@ -50,26 +53,28 @@ type Settings struct {
 	IncentiveWatchWeight        float64
 	IncentiveInteractionWeight  float64
 	IncentiveMinQualityScore    float64
-	CallbackSignatureRequired   bool
-	CallbackSecretKey           string
+	CallbackSignatureRequired        bool
+	CallbackSecretKey                string
+	RefundInsufficientEarningsPolicy string
 }
 
 // Defaults returns the baseline monetization configuration used when no runtimecfg override exists.
 func Defaults() Settings {
 	return Settings{
-		Enabled:                     DefaultEnabled,
-		DefaultCurrency:             DefaultCurrency,
-		PlatformCommissionBps:       DefaultPlatformCommissionBps,
-		MinChargeCents:              DefaultMinChargeCents,
-		MaxChargeCents:              DefaultMaxChargeCents,
-		MaxSponsorshipTiers:         DefaultMaxSponsorshipTiers,
-		SponsorshipGraceDays:        DefaultSponsorshipGraceDays,
-		IncentivePoolCentsPerPeriod: DefaultIncentivePoolCentsPerPeriod,
-		IncentiveWatchWeight:        DefaultIncentiveWatchWeight,
-		IncentiveInteractionWeight:  DefaultIncentiveInteractionWeight,
-		IncentiveMinQualityScore:    DefaultIncentiveMinQualityScore,
-		CallbackSignatureRequired:   DefaultCallbackSignatureRequired,
-		CallbackSecretKey:           DefaultCallbackSecretKey,
+		Enabled:                          DefaultEnabled,
+		DefaultCurrency:                  DefaultCurrency,
+		PlatformCommissionBps:            DefaultPlatformCommissionBps,
+		MinChargeCents:                   DefaultMinChargeCents,
+		MaxChargeCents:                   DefaultMaxChargeCents,
+		MaxSponsorshipTiers:              DefaultMaxSponsorshipTiers,
+		SponsorshipGraceDays:             DefaultSponsorshipGraceDays,
+		IncentivePoolCentsPerPeriod:      DefaultIncentivePoolCentsPerPeriod,
+		IncentiveWatchWeight:             DefaultIncentiveWatchWeight,
+		IncentiveInteractionWeight:       DefaultIncentiveInteractionWeight,
+		IncentiveMinQualityScore:         DefaultIncentiveMinQualityScore,
+		CallbackSignatureRequired:        DefaultCallbackSignatureRequired,
+		CallbackSecretKey:                DefaultCallbackSecretKey,
+		RefundInsufficientEarningsPolicy: DefaultRefundInsufficientEarningsPolicy,
 	}
 }
 
@@ -133,6 +138,12 @@ func normalize(s Settings) Settings {
 		s.IncentiveMinQualityScore = def.IncentiveMinQualityScore
 	}
 	s.CallbackSecretKey = strings.TrimSpace(s.CallbackSecretKey)
+	switch strings.ToLower(strings.TrimSpace(s.RefundInsufficientEarningsPolicy)) {
+	case RefundPolicyManualReview:
+		s.RefundInsufficientEarningsPolicy = RefundPolicyManualReview
+	default:
+		s.RefundInsufficientEarningsPolicy = RefundPolicyAllowNegative
+	}
 	return s
 }
 
@@ -261,6 +272,14 @@ func SchemaSpec() runtimecfg.SchemaSpec {
 				Sensitive:      true,
 				HotReload:      true,
 				DescriptionKey: "monetization.cfg_callback_secret_key",
+			},
+			{
+				Key:            "refundInsufficientEarningsPolicy",
+				Type:           runtimecfg.TypeString,
+				Default:        DefaultRefundInsufficientEarningsPolicy,
+				Enum:           []string{RefundPolicyAllowNegative, RefundPolicyManualReview},
+				HotReload:      true,
+				DescriptionKey: "monetization.cfg_refund_insufficient_earnings_policy",
 			},
 		},
 	}

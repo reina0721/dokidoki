@@ -308,6 +308,7 @@ type EscrowRecord = struct {
 // CoinEscrow is the narrow cross-leaf port provided as growth.escrow@1.0.0.
 type CoinEscrow interface {
 	ListEscrows(ctx context.Context, reason, refKind, afterID string, createdBefore int64, limit int) ([]EscrowRecord, error)
+	ListHeldEscrows(ctx context.Context, reason, refKind, afterID string, createdBefore int64, limit int) ([]EscrowRecord, error)
 	Hold(ctx context.Context, in EscrowHoldInput) (EscrowRecord, error)
 	Settle(ctx context.Context, in EscrowSettleInput) (EscrowRecord, error)
 	Refund(ctx context.Context, in EscrowRefundInput) (EscrowRecord, error)

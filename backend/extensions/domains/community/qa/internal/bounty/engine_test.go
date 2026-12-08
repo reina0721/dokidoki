@@ -711,3 +711,88 @@ func TestBountyDelayedExpiryAndSweepShareDecision(t *testing.T) {
 		t.Fatalf("delayed and sweep diverged: q=%+v balances=%v err=%v", got, esc.balances, err)
 	}
 }
+
+func TestBountyAuditSurvivesAccountAnonymizationAndLegacyEscrow(t *testing.T) {
+	ctx := t.Context()
+	clk := &fixedClock{t: time.UnixMilli(1820000000000)}
+	st := &store.QAStore{Store: datastoretest.NewStore(t, "domains.qa", store.Schema()), Clock: clk}
+	esc := newMemEscrow(map[string]int64{"payer": 100})
+	eng := Engine{Store: st, Escrow: esc, Clock: clk}
+
+	// 1. Active held bounty whose author deletes their account must still reconcile cleanly.
+	qHeld, err := eng.CreateQuestion(ctx, api.CreateQuestionInput{
+		QuestionID: "q-anon-held", AuthorAccountID: "payer", BountyCoins: 30, Title: "held", BodyMarkdown: "b",
+	}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CleanupAccountData(ctx, "payer"); err != nil {
+		t.Fatal(err)
+	}
+	clk.t = clk.t.Add(2 * time.Hour)
+	if _, err := eng.SweepExpiredBounties(ctx); err != nil {
+		t.Fatalf("SweepExpiredBounties failed after author anonymization: %v", err)
+	}
+	gotHeld, err := st.GetQuestion(ctx, qHeld.QuestionID)
+	if err != nil || gotHeld.BountyStatus != api.BountyStatusRefunded {
+		t.Fatalf("expected anonymized held bounty refunded, got %+v err=%v", gotHeld, err)
+	}
+
+	// 2. Legacy pre-upgrade settled escrow with empty Payouts on an already settled question must not fail sweep.
+	qLegacy, err := eng.CreateQuestion(ctx, api.CreateQuestionInput{
+		QuestionID: "q-legacy-settled", AuthorAccountID: "payer", BountyCoins: 20, Title: "legacy", BodyMarkdown: "b",
+	}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ans, err := st.CreateAnswer(ctx, api.CreateAnswerInput{QuestionID: qLegacy.QuestionID, AuthorAccountID: "winner", BodyMarkdown: "ans"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := eng.AcceptAnswer(ctx, qLegacy, ans, clk.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	eid := api.BountyEscrowID(qLegacy.QuestionID)
+	rec := esc.escrows[eid]
+	rec.Payouts = nil
+	esc.escrows[eid] = rec
+	if err := st.CleanupAccountData(ctx, "winner"); err != nil {
+		t.Fatal(err)
+	}
+	clk.t = clk.t.Add(time.Hour)
+	if _, err := eng.SweepExpiredBounties(ctx); err != nil {
+		t.Fatalf("SweepExpiredBounties failed on legacy settled escrow: %v", err)
+	}
+}
+
+func TestModerationRestoreClearsStaleRefundDecision(t *testing.T) {
+	ctx := t.Context()
+	clk := &fixedClock{t: time.UnixMilli(1820000000000)}
+	st := &store.QAStore{Store: datastoretest.NewStore(t, "domains.qa", store.Schema()), Clock: clk}
+	esc := newMemEscrow(map[string]int64{"payer": 100})
+	eng := Engine{Store: st, Escrow: esc, Clock: clk}
+
+	q, err := eng.CreateQuestion(ctx, api.CreateQuestionInput{
+		QuestionID: "q-mod-restore", AuthorAccountID: "payer", BountyCoins: 25, Title: "restored", BodyMarkdown: "b",
+	}, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ModerationRemoveQuestion(ctx, q.QuestionID, "mod-1", "oops", clk.Now().UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ModerationRestoreQuestion(ctx, q.QuestionID, "mod-1", "restored", clk.Now().UnixMilli()+1000); err != nil {
+		t.Fatal(err)
+	}
+	clk.t = clk.t.Add(30 * time.Minute)
+	if _, err := eng.SweepExpiredBounties(ctx); err != nil {
+		t.Fatalf("SweepExpiredBounties after restore: %v", err)
+	}
+	got, err := st.GetQuestion(ctx, q.QuestionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.BountyStatus != api.BountyStatusHeld || got.BountyDecision.Key != "" {
+		t.Fatalf("restored question lost held bounty due to stale refund key: status=%q key=%q", got.BountyStatus, got.BountyDecision.Key)
+	}
+}

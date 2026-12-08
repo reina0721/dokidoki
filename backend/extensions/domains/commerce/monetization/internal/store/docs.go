@@ -13,6 +13,8 @@ type walletDoc struct {
 	BalanceCents           int64  `store:"balanceCents"`
 	FrozenCents            int64  `store:"frozenCents"`
 	EarningsAvailableCents int64  `store:"earningsAvailableCents"`
+	DisputedRefundCount    int64  `store:"disputedRefundCount,omitempty"`
+	DisputedEarningsCents  int64  `store:"disputedEarningsCents,omitempty"`
 	TotalCreditedCents     int64  `store:"totalCreditedCents"`
 	TotalDebitedCents      int64  `store:"totalDebitedCents"`
 	Version                int64  `store:"version"`
@@ -22,16 +24,19 @@ type walletDoc struct {
 
 func toWallet(d walletDoc) api.Wallet {
 	return api.Wallet{
-		AccountID:              d.AccountID,
-		Currency:               d.Currency,
-		BalanceCents:           d.BalanceCents,
-		FrozenCents:            d.FrozenCents,
-		EarningsAvailableCents: d.EarningsAvailableCents,
-		TotalCreditedCents:     d.TotalCreditedCents,
-		TotalDebitedCents:      d.TotalDebitedCents,
-		Version:                d.Version,
-		CreatedAt:              d.CreatedAt,
-		UpdatedAt:              d.UpdatedAt,
+		AccountID:                d.AccountID,
+		Currency:                 d.Currency,
+		BalanceCents:             d.BalanceCents,
+		FrozenCents:              d.FrozenCents,
+		EarningsAvailableCents:   d.EarningsAvailableCents,
+		DisputedRefundCount:      d.DisputedRefundCount,
+		DisputedEarningsCents:    d.DisputedEarningsCents,
+		EarningsWithdrawalFrozen: d.DisputedRefundCount > 0,
+		TotalCreditedCents:       d.TotalCreditedCents,
+		TotalDebitedCents:        d.TotalDebitedCents,
+		Version:                  d.Version,
+		CreatedAt:                d.CreatedAt,
+		UpdatedAt:                d.UpdatedAt,
 	}
 }
 
@@ -57,6 +62,12 @@ type paymentOrderDoc struct {
 	Provider           string `store:"provider,omitempty"`
 	ProviderTxID       string `store:"providerTxId,omitempty"`
 	CallbackEventID    string `store:"callbackEventId,omitempty"`
+	RefundEventID      string `store:"refundEventId,omitempty"`
+	RefundTxID         string `store:"refundTxId,omitempty"`
+	RefundProvider     string `store:"refundProvider,omitempty"`
+	RefundProviderTxID string `store:"refundProviderTxId,omitempty"`
+	RefundedAt         int64  `store:"refundedAt,omitempty"`
+	DisputeReason      string `store:"disputeReason,omitempty"`
 	BuyerBalanceAfter  int64  `store:"buyerBalanceAfter"`
 	CreatedAt          int64  `store:"createdAt"`
 	SettledAt          int64  `store:"settledAt,omitempty"`

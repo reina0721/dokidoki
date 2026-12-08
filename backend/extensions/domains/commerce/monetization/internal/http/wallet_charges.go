@@ -59,15 +59,18 @@ func (h Handlers) getMyWallet(w http.ResponseWriter, r *http.Request, p access.P
 	}
 	h.Responder.OK(w, r, WalletPageData{
 		Wallet: WalletData{
-			AccountID:              wallet.AccountID,
-			Currency:               wallet.Currency,
-			BalanceCents:           wallet.BalanceCents,
-			FrozenCents:            wallet.FrozenCents,
-			EarningsAvailableCents: wallet.EarningsAvailableCents,
-			TotalCreditedCents:     wallet.TotalCreditedCents,
-			TotalDebitedCents:      wallet.TotalDebitedCents,
-			Version:                wallet.Version,
-			UpdatedAt:              wallet.UpdatedAt,
+			AccountID:                wallet.AccountID,
+			Currency:                 wallet.Currency,
+			BalanceCents:             wallet.BalanceCents,
+			FrozenCents:              wallet.FrozenCents,
+			EarningsAvailableCents:   wallet.EarningsAvailableCents,
+			DisputedRefundCount:      wallet.DisputedRefundCount,
+			DisputedEarningsCents:    wallet.DisputedEarningsCents,
+			EarningsWithdrawalFrozen: wallet.EarningsWithdrawalFrozen,
+			TotalCreditedCents:       wallet.TotalCreditedCents,
+			TotalDebitedCents:        wallet.TotalDebitedCents,
+			Version:                  wallet.Version,
+			UpdatedAt:                wallet.UpdatedAt,
 		},
 		Entries: rows,
 	}, &transport.Meta{Page: &transport.PageMeta{
@@ -138,6 +141,113 @@ func (h Handlers) adminCreditWallet(w http.ResponseWriter, r *http.Request, p ac
 		BalanceAfter: res.BalanceAfter,
 		Idempotent:   res.Idempotent,
 		CreatedAt:    res.CreatedAt,
+	})
+}
+
+func (h Handlers) adminListRefundDisputes(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	pg, errs := transport.ParseOffsetPage(r.URL.Query(), 20, 100, []string{"updatedAt"}, "updatedAt", "desc")
+	if len(errs) > 0 {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "monetization.invalid_pagination", errs...)
+		return
+	}
+	if h.Store == nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "monetization.service_unavailable")
+		return
+	}
+	items, total, err := h.Store.ListRefundDisputes(r.Context(), pg.Page, pg.PageSize)
+	if err != nil {
+		h.writeStoreErr(w, r, err)
+		return
+	}
+	rows := make([]RefundDisputeOrderData, 0, len(items))
+	for _, it := range items {
+		rows = append(rows, RefundDisputeOrderData{
+			OrderID:            it.OrderID,
+			TxID:               it.TxID,
+			BuyerAccountID:     it.BuyerAccountID,
+			RecipientAccountID: it.RecipientAccountID,
+			Category:           it.Category,
+			WorkKind:           it.WorkKind,
+			WorkID:             it.WorkID,
+			Status:             it.Status,
+			GrossCents:         it.GrossCents,
+			PlatformFeeCents:   it.PlatformFeeCents,
+			NetCents:           it.NetCents,
+			Currency:           it.Currency,
+			SplitApplied:       it.SplitApplied,
+			RefundEventID:      it.RefundEventID,
+			RefundProvider:     it.RefundProvider,
+			RefundProviderTxID: it.RefundProviderTxID,
+			DisputeReason:      it.DisputeReason,
+			SettledAt:          it.SettledAt,
+			UpdatedAt:          it.UpdatedAt,
+		})
+	}
+	h.Responder.OK(w, r, RefundDisputeListData{Items: rows}, &transport.Meta{Page: &transport.PageMeta{
+		Page:     pg.Page,
+		PageSize: pg.PageSize,
+		Total:    total,
+		HasMore:  int64(pg.Page*pg.PageSize) < total,
+	}})
+}
+
+func (h Handlers) adminResolveRefundDispute(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	orderID := strings.TrimSpace(r.PathValue("orderId"))
+	if orderID == "" {
+		h.writeErr(w, r, http.StatusUnprocessableEntity, "monetization.invalid_input")
+		return
+	}
+	var in ResolveRefundDisputeRequest
+	if !h.Responder.Decode(w, r, &in) {
+		return
+	}
+	release, allowed, retryAfter := admission.BeginWithRetry(r.Context(), h.Admission, admission.Guarded, admission.VerifiedUUID(p.AccountID))
+	if !allowed {
+		h.writeRateLimited(w, r, retryAfter)
+		return
+	}
+	defer release()
+	if h.Store == nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "monetization.service_unavailable")
+		return
+	}
+	res, err := h.Store.ResolveRefundDispute(r.Context(), api.ResolveRefundDisputeInput{
+		OrderID:        orderID,
+		Action:         in.Action,
+		Reason:         in.Reason,
+		AdminAccountID: p.AccountID,
+		Now:            clock.Now(h.Clock).UnixMilli(),
+	})
+	if err != nil {
+		_ = audit.Emit(r.Context(), h.Audit, audit.Event{
+			Action:  auditRefundDisputeResolve,
+			Actor:   audit.UUID(p.AccountID),
+			Object:  audit.Ref("payment_order", orderID),
+			Outcome: audit.WriteFailure(err),
+		})
+		h.writeStoreErr(w, r, err)
+		return
+	}
+	_ = audit.Emit(r.Context(), h.Audit, audit.Event{
+		Action:  auditRefundDisputeResolve,
+		Actor:   audit.UUID(p.AccountID),
+		Object:  audit.Ref("payment_order", orderID),
+		Outcome: audit.Succeeded,
+	})
+	h.Responder.OK(w, r, PaymentCallbackData{
+		OrderID:          res.OrderID,
+		TxID:             res.TxID,
+		EventID:          res.EventID,
+		Status:           res.Status,
+		GrossCents:       res.GrossCents,
+		PlatformFeeCents: res.PlatformFeeCents,
+		NetCents:         res.NetCents,
+		Currency:         res.Currency,
+		SplitApplied:     res.SplitApplied,
+		Idempotent:       res.Idempotent,
+		SettledAt:        res.SettledAt,
 	})
 }
 

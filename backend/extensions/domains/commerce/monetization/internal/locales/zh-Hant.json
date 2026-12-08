@@ -15,6 +15,7 @@
   "monetization.cfg_max_sponsorship_tiers": "單一創作者最多可設定的月度贊助方案數量。",
   "monetization.cfg_min_charge_cents": "單筆充電／打賞允許的最低金額（整數最小貨幣單位）。",
   "monetization.cfg_platform_commission_bps": "預設平台技術服務抽成費率（整數基點，0 至 10000）。",
+  "monetization.cfg_refund_insufficient_earnings_policy": "創作者已提領導致可用收益不足時，已結算訂單退款回調的處理策略（allow_negative：允許收益暫為負並由後續收益抵扣；manual_review：轉入人工核查並凍結提領）。",
   "monetization.cfg_sponsorship_grace_days": "月度贊助自動續訂失敗後保留專屬存取權益的寬限天數。",
   "monetization.charge_amount_out_of_range": "充電金額超出目前設定的上下限範圍。",
   "monetization.escrow_not_found": "找不到對應的資金託管紀錄。",

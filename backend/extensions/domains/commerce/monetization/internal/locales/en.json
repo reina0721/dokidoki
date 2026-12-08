@@ -15,6 +15,7 @@
   "monetization.cfg_max_sponsorship_tiers": "Maximum number of monthly sponsorship tiers a single creator may configure.",
   "monetization.cfg_min_charge_cents": "Minimum allowed single tip/charging amount in integer minor currency units.",
   "monetization.cfg_platform_commission_bps": "Default platform commission rate in integer basis points (0..10000).",
+  "monetization.cfg_refund_insufficient_earnings_policy": "Policy when a settled-order refund arrives after creator earnings were withdrawn (allow_negative or manual_review).",
   "monetization.cfg_sponsorship_grace_days": "Grace period in days retaining sponsor access after an auto-renewal failure.",
   "monetization.charge_amount_out_of_range": "Charge amount is outside the configured minimum and maximum bounds.",
   "monetization.escrow_not_found": "The requested escrow hold was not found.",

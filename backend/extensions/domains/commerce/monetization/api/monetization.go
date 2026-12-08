@@ -10,10 +10,15 @@ import (
 
 const (
 	// Payment order and charge statuses.
-	OrderStatusPending  = "pending"
-	OrderStatusSettled  = "settled"
-	OrderStatusFailed   = "failed"
-	OrderStatusRefunded = "refunded"
+	OrderStatusPending        = "pending"
+	OrderStatusSettled        = "settled"
+	OrderStatusFailed         = "failed"
+	OrderStatusRefunded       = "refunded"
+	OrderStatusRefundDisputed = "refund_disputed"
+
+	// Admin resolution actions for disputed settled-order refunds.
+	RefundDisputeActionComplete = "complete_refund"
+	RefundDisputeActionDismiss  = "dismiss"
 
 	// Payment settlement modes.
 	PayModeWallet      = "wallet"
@@ -56,6 +61,7 @@ const (
 	CategoryTipCharge        = "tip_charge"
 	CategorySponsorship      = "sponsorship"
 	CategoryCreatorIncentive = "creator_incentive"
+	CategoryRefundReversal   = "refund_reversal"
 
 	// System double-entry counterparties.
 	SystemAccountTopup           = "system:topup"
@@ -127,16 +133,19 @@ func ValidWorkKind(kind string) bool {
 
 // Wallet summarizes an account's prepaid buyer funds, escrowed funds, and settled creator earnings.
 type Wallet struct {
-	AccountID              string
-	Currency               string
-	BalanceCents           int64
-	FrozenCents            int64
-	EarningsAvailableCents int64
-	TotalCreditedCents     int64
-	TotalDebitedCents      int64
-	Version                int64
-	CreatedAt              int64
-	UpdatedAt              int64
+	AccountID                string
+	Currency                 string
+	BalanceCents             int64
+	FrozenCents              int64
+	EarningsAvailableCents   int64
+	DisputedRefundCount      int64
+	DisputedEarningsCents    int64
+	EarningsWithdrawalFrozen bool
+	TotalCreditedCents       int64
+	TotalDebitedCents        int64
+	Version                  int64
+	CreatedAt                int64
+	UpdatedAt                int64
 }
 
 // LedgerEntry is one append-only double-entry commerce journal row.
@@ -214,6 +223,38 @@ type CallbackOutcome struct {
 	SplitApplied     bool
 	Idempotent       bool
 	SettledAt        int64
+}
+
+// RefundDisputeOrder represents a settled payment order held in manual_review pending admin action.
+type RefundDisputeOrder struct {
+	OrderID            string
+	TxID               string
+	BuyerAccountID     string
+	RecipientAccountID string
+	Category           string
+	WorkKind           string
+	WorkID             string
+	Status             string
+	GrossCents         int64
+	PlatformFeeCents   int64
+	NetCents           int64
+	Currency           string
+	SplitApplied       bool
+	RefundEventID      string
+	RefundProvider     string
+	RefundProviderTxID string
+	DisputeReason      string
+	SettledAt          int64
+	UpdatedAt          int64
+}
+
+// ResolveRefundDisputeInput carries admin resolution parameters for a disputed refund order.
+type ResolveRefundDisputeInput struct {
+	OrderID        string
+	Action         string // "complete_refund" | "dismiss"
+	Reason         string
+	AdminAccountID string
+	Now            int64
 }
 
 // Charge represents one single tip / charging order.
@@ -563,6 +604,8 @@ type Store interface {
 	AdminCreditWallet(ctx context.Context, in AdminCreditInput) (AdminCreditOutcome, error)
 	GetEscrow(ctx context.Context, escrowID string) (EscrowRecord, bool, error)
 	ProcessPaymentCallback(ctx context.Context, ver billing.CallbackVerification, now int64) (CallbackOutcome, error)
+	ListRefundDisputes(ctx context.Context, page, pageSize int) ([]RefundDisputeOrder, int64, error)
+	ResolveRefundDispute(ctx context.Context, in ResolveRefundDisputeInput) (CallbackOutcome, error)
 
 	// §14.1 Item 1: Single tips / charging & thank-you leaderboards.
 	CreateCharge(ctx context.Context, in CreateChargeInput, checkout billing.CheckoutProvider) (CreateChargeOutcome, error)

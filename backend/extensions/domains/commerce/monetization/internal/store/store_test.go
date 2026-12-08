@@ -821,3 +821,229 @@ func TestChargeReplayBindsSplitAndRecipient(t *testing.T) {
 		t.Errorf("changed split accepted: %v", err)
 	}
 }
+
+func TestPaymentCallbackRefundStatusAndReplayHardening(t *testing.T) {
+	ctx, _, st := newTestStore(t, Dependencies{})
+	now := int64(1820000000000)
+
+	// 1. Unknown callback status must be rejected, NEVER fall through to "paid".
+	ch1, err := st.CreateCharge(ctx, api.CreateChargeInput{
+		BuyerAccountID: "buyer-1", BuyerUID: 1, RecipientAccountID: "creator-1", RecipientUID: 2,
+		AmountCents: 1000, Currency: "CNY", PayMode: api.PayModeCallback, IdempotencyKey: "cb-unknown-1", Now: now,
+	}, &checkout.Adapter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ProcessPaymentCallback(ctx, billing.CallbackVerification{
+		OrderID: ch1.Charge.OrderID, EventID: "evt-unknown-1", Status: "chargeback_unknown",
+		AmountCents: 1000, Currency: "CNY", Provider: "internal_prepaid", ProviderTxID: "ptx-1",
+	}, now+100); !errors.Is(err, api.ErrInvalidInput) {
+		t.Fatalf("unknown callback status must return ErrInvalidInput, got %v", err)
+	}
+
+	// 2. Settling order with "paid", then replaying same eventId with mismatched amount/status must return ErrIdempotencyConflict.
+	paidRes, err := st.ProcessPaymentCallback(ctx, billing.CallbackVerification{
+		OrderID: ch1.Charge.OrderID, EventID: "evt-paid-1", Status: "paid",
+		AmountCents: 1000, Currency: "CNY", Provider: "internal_prepaid", ProviderTxID: "ptx-paid-1",
+	}, now+200)
+	if err != nil || paidRes.Status != api.OrderStatusSettled {
+		t.Fatalf("paid callback: %+v err=%v", paidRes, err)
+	}
+	if _, err := st.ProcessPaymentCallback(ctx, billing.CallbackVerification{
+		OrderID: ch1.Charge.OrderID, EventID: "evt-paid-1", Status: "failed",
+		AmountCents: 9999, Currency: "CNY", Provider: "other", ProviderTxID: "ptx-other",
+	}, now+250); !errors.Is(err, api.ErrIdempotencyConflict) {
+		t.Fatalf("mismatched callbackEventId replay must return ErrIdempotencyConflict, got %v", err)
+	}
+
+	// 3. Refund callback on already-settled order must reverse earnings & mark order refunded.
+	refRes, err := st.ProcessPaymentCallback(ctx, billing.CallbackVerification{
+		OrderID: ch1.Charge.OrderID, EventID: "evt-refund-1", Status: "refunded",
+		AmountCents: 1000, Currency: "CNY", Provider: "internal_prepaid", ProviderTxID: "ptx-paid-1",
+	}, now+300)
+	if err != nil || refRes.Status != api.OrderStatusRefunded || refRes.Idempotent {
+		t.Fatalf("settled order refund callback failed: %+v err=%v", refRes, err)
+	}
+	wallet, _, _, err := st.GetWalletAndLedger(ctx, api.WalletLedgerQuery{AccountID: "creator-1", Currency: "CNY"})
+	if err != nil || wallet.EarningsAvailableCents != 0 {
+		t.Fatalf("expected creator earnings reversed to 0, got %+v err=%v", wallet, err)
+	}
+	// Replay of refundEventId returns idempotent success without double-debiting creator earnings.
+	refReplay, err := st.ProcessPaymentCallback(ctx, billing.CallbackVerification{
+		OrderID: ch1.Charge.OrderID, EventID: "evt-refund-1", Status: "refunded",
+		AmountCents: 1000, Currency: "CNY", Provider: "internal_prepaid", ProviderTxID: "ptx-paid-1",
+	}, now+350)
+	if err != nil || !refReplay.Idempotent || refReplay.Status != api.OrderStatusRefunded {
+		t.Fatalf("refund replay failed: %+v err=%v", refReplay, err)
+	}
+	wallet, _, _, err = st.GetWalletAndLedger(ctx, api.WalletLedgerQuery{AccountID: "creator-1", Currency: "CNY"})
+	if err != nil || wallet.EarningsAvailableCents != 0 {
+		t.Fatalf("expected creator earnings still 0 after replay, got %+v err=%v", wallet, err)
+	}
+}
+
+func TestRefundInsufficientEarningsPolicyAndLegacyReplayCompat(t *testing.T) {
+	// 1. Default allow_negative policy debits creator earnings negative when withdrawn.
+	ctx, ds, stAllow := newTestStore(t, Dependencies{
+		RuntimeCfg: stubRuntimeCfg{raw: []byte(`{"refundInsufficientEarningsPolicy":"allow_negative"}`)},
+	})
+	now := int64(1821000000000)
+	chA, err := stAllow.CreateCharge(ctx, api.CreateChargeInput{
+		BuyerAccountID: "b-neg", BuyerUID: 11, RecipientAccountID: "c-neg", RecipientUID: 12,
+		AmountCents: 1000, Currency: "CNY", PayMode: api.PayModeCallback, IdempotencyKey: "neg-1", Now: now,
+	}, &checkout.Adapter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := stAllow.ProcessPaymentCallback(ctx, billing.CallbackVerification{
+		OrderID: chA.Charge.OrderID, EventID: "ev-neg-paid", Status: "paid",
+		AmountCents: 1000, Currency: "CNY", Provider: "internal_prepaid", ProviderTxID: "ptx-neg",
+	}, now+10); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate creator withdrawing all earnings.
+	walletCol := ds.Collection(colWallets)
+	if _, err := walletCol.UpdateOne(ctx, datastore.Eq("_id", walletKey("c-neg", "CNY")), datastore.NewMutation().Set("earningsAvailableCents", int64(0)), false); err != nil {
+		t.Fatal(err)
+	}
+	resNeg, err := stAllow.ProcessPaymentCallback(ctx, billing.CallbackVerification{
+		OrderID: chA.Charge.OrderID, EventID: "ev-neg-ref", Status: "refunded",
+		AmountCents: 1000, Currency: "CNY", Provider: "internal_prepaid", ProviderTxID: "ptx-neg",
+	}, now+20)
+	if err != nil || resNeg.Status != api.OrderStatusRefunded {
+		t.Fatalf("allow_negative refund failed: %+v err=%v", resNeg, err)
+	}
+	wNeg, _, _, err := stAllow.GetWalletAndLedger(ctx, api.WalletLedgerQuery{AccountID: "c-neg", Currency: "CNY"})
+	if err != nil || wNeg.EarningsAvailableCents >= 0 || wNeg.EarningsWithdrawalFrozen {
+		t.Fatalf("expected negative unfrozen creator earnings under allow_negative, got %+v err=%v", wNeg, err)
+	}
+
+	// 2. manual_review policy opens refund_disputed, freezes creator withdrawal, and resolves via complete_refund / dismiss.
+	ctxM, dsM, stMan := newTestStore(t, Dependencies{
+		RuntimeCfg: stubRuntimeCfg{raw: []byte(`{"refundInsufficientEarningsPolicy":"manual_review"}`)},
+	})
+	makeDisputed := func(suffix string) string {
+		ch, err := stMan.CreateCharge(ctxM, api.CreateChargeInput{
+			BuyerAccountID: "b-man", BuyerUID: 21, RecipientAccountID: "c-man", RecipientUID: 22,
+			AmountCents: 1000, Currency: "CNY", PayMode: api.PayModeCallback, IdempotencyKey: "man-" + suffix, Now: now,
+		}, &checkout.Adapter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := stMan.ProcessPaymentCallback(ctxM, billing.CallbackVerification{
+			OrderID: ch.Charge.OrderID, EventID: "ev-man-paid-" + suffix, Status: "paid",
+			AmountCents: 1000, Currency: "CNY", Provider: "internal_prepaid", ProviderTxID: "ptx-man-" + suffix,
+		}, now+10); err != nil {
+			t.Fatal(err)
+		}
+		wCol := dsM.Collection(colWallets)
+		if _, err := wCol.UpdateOne(ctxM, datastore.Eq("_id", walletKey("c-man", "CNY")), datastore.NewMutation().Set("earningsAvailableCents", int64(0)), false); err != nil {
+			t.Fatal(err)
+		}
+		out, err := stMan.ProcessPaymentCallback(ctxM, billing.CallbackVerification{
+			OrderID: ch.Charge.OrderID, EventID: "ev-man-ref-" + suffix, Status: "refunded",
+			AmountCents: 1000, Currency: "CNY", Provider: "internal_prepaid", ProviderTxID: "ptx-man-" + suffix,
+		}, now+20)
+		if err != nil || out.Status != api.OrderStatusRefundDisputed {
+			t.Fatalf("manual_review dispute open failed (%s): %+v err=%v", suffix, out, err)
+		}
+		return ch.Charge.OrderID
+	}
+	ordComplete := makeDisputed("1")
+	ordDismiss := makeDisputed("2")
+
+	disputes, total, err := stMan.ListRefundDisputes(ctxM, 1, 20)
+	if err != nil || total != 2 || len(disputes) != 2 {
+		t.Fatalf("expected 2 refund disputes, got len=%d total=%d err=%v", len(disputes), total, err)
+	}
+	wMan, _, _, err := stMan.GetWalletAndLedger(ctxM, api.WalletLedgerQuery{AccountID: "c-man", Currency: "CNY"})
+	if err != nil || !wMan.EarningsWithdrawalFrozen || wMan.DisputedRefundCount != 2 || wMan.DisputedEarningsCents != 1700 {
+		t.Fatalf("expected creator wallet frozen with 2 disputes (1700 cents net), got %+v err=%v", wMan, err)
+	}
+
+	// Resolve first dispute via complete_refund: still 1 dispute left so wallet remains frozen.
+	resComp, err := stMan.ResolveRefundDispute(ctxM, api.ResolveRefundDisputeInput{
+		OrderID: ordComplete, Action: api.RefundDisputeActionComplete, Now: now + 30,
+	})
+	if err != nil || resComp.Status != api.OrderStatusRefunded {
+		t.Fatalf("complete_refund failed: %+v err=%v", resComp, err)
+	}
+	wMan, _, _, err = stMan.GetWalletAndLedger(ctxM, api.WalletLedgerQuery{AccountID: "c-man", Currency: "CNY"})
+	if err != nil || !wMan.EarningsWithdrawalFrozen || wMan.DisputedRefundCount != 1 || wMan.EarningsAvailableCents != -850 {
+		t.Fatalf("expected wallet still frozen (1 dispute left, -850 earnings), got %+v err=%v", wMan, err)
+	}
+
+	// Resolve second dispute via dismiss: restores settled and unfreezes wallet.
+	resDis, err := stMan.ResolveRefundDispute(ctxM, api.ResolveRefundDisputeInput{
+		OrderID: ordDismiss, Action: api.RefundDisputeActionDismiss, Now: now + 40,
+	})
+	if err != nil || resDis.Status != api.OrderStatusSettled {
+		t.Fatalf("dismiss failed: %+v err=%v", resDis, err)
+	}
+	wMan, _, _, err = stMan.GetWalletAndLedger(ctxM, api.WalletLedgerQuery{AccountID: "c-man", Currency: "CNY"})
+	if err != nil || wMan.EarningsWithdrawalFrozen || wMan.DisputedRefundCount != 0 || wMan.DisputedEarningsCents != 0 {
+		t.Fatalf("expected wallet unfrozen after resolving all disputes, got %+v err=%v", wMan, err)
+	}
+
+	// 3. Backward-compatible legacy split order (extraSplitHash == "") and legacy escrowOpDoc (requestedAmount omitted).
+	if _, err := stAllow.AdminCreditWallet(ctx, api.AdminCreditInput{
+		TargetAccountID: "b-leg", AmountCents: 5000, Currency: "CNY", IdempotencyKey: "leg-topup", Now: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	splitIn := api.ChargeBuyerInput{
+		BuyerAccountID: "b-leg", RecipientAccountID: "c-leg", Category: api.CategoryTipCharge,
+		AmountCents: 1000, Currency: "CNY", CommissionBps: 0,
+		ExtraSplit:     []api.SettlementLeg{{RecipientAccountID: "c-leg", AmountCents: 600}, {RecipientAccountID: "co-leg", AmountCents: 400}},
+		IdempotencyKey: "leg-split-1", Now: now + 50,
+	}
+	firstSplit, err := stAllow.ChargeBuyer(ctx, splitIn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ordCol := ds.Collection(colPaymentOrders)
+	if _, err := ordCol.UpdateOne(ctx, datastore.Eq("_id", firstSplit.OrderID), datastore.NewMutation().Unset("extraSplitHash"), false); err != nil {
+		t.Fatal(err)
+	}
+	replaySplit, err := stAllow.ChargeBuyer(ctx, splitIn)
+	if err != nil || !replaySplit.Idempotent {
+		t.Fatalf("legacy split order without extraSplitHash must replay idempotently, got %+v err=%v", replaySplit, err)
+	}
+
+	if _, err := stAllow.FreezeEscrow(ctx, api.EscrowFreezeInput{
+		EscrowID: "esc-leg", PayerAccountID: "b-leg", Category: "deal", RefID: "r1",
+		AmountCents: 400, Currency: "CNY", IdempotencyKey: "esc-leg-frz", Now: now + 60,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Mismatched refID on FreezeEscrow replay must fail with ErrIdempotencyConflict.
+	if _, err := stAllow.FreezeEscrow(ctx, api.EscrowFreezeInput{
+		EscrowID: "esc-leg", PayerAccountID: "b-leg", Category: "deal", RefID: "r2",
+		AmountCents: 400, Currency: "CNY", IdempotencyKey: "esc-leg-frz", Now: now + 61,
+	}); !errors.Is(err, api.ErrIdempotencyConflict) {
+		t.Fatalf("FreezeEscrow replay with mismatched refId must return ErrIdempotencyConflict, got %v", err)
+	}
+	relIn := api.EscrowReleaseInput{
+		EscrowID: "esc-leg", RecipientAccountID: "c-leg", AmountCents: 400, CommissionBps: 0,
+		IdempotencyKey: "esc-leg-rel", Now: now + 70,
+	}
+	if _, err := stAllow.ReleaseEscrow(ctx, relIn); err != nil {
+		t.Fatal(err)
+	}
+	escCol := ds.Collection(colEscrows)
+	var escLegacy escrowDoc
+	if err := escCol.FindOne(ctx, datastore.Eq("_id", "esc-leg"), datastore.FindOneOptions{}, &escLegacy); err != nil {
+		t.Fatal(err)
+	}
+	for i := range escLegacy.Operations {
+		escLegacy.Operations[i].RequestedAmount = nil
+		escLegacy.Operations[i].Recipient = ""
+	}
+	if _, err := escCol.UpdateOne(ctx, datastore.Eq("_id", "esc-leg"), datastore.NewMutation().Set("operations", escLegacy.Operations), false); err != nil {
+		t.Fatal(err)
+	}
+	replayRel, err := stAllow.ReleaseEscrow(ctx, relIn)
+	if err != nil || !replayRel.Idempotent {
+		t.Fatalf("legacy escrowOpDoc without requestedAmount must replay idempotently, got %+v err=%v", replayRel, err)
+	}
+}

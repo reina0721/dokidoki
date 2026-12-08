@@ -31,8 +31,9 @@ func TestSchemaSpecContainsAllRequiredFieldsAndSensitiveFlag(t *testing.T) {
 		"incentiveWatchWeight":        false,
 		"incentiveInteractionWeight":  false,
 		"incentiveMinQualityScore":    false,
-		"callbackSignatureRequired":   false,
-		"callbackSecretKey":           false,
+		"callbackSignatureRequired":        false,
+		"callbackSecretKey":                false,
+		"refundInsufficientEarningsPolicy": false,
 	}
 	secretSensitive := false
 	for _, f := range spec.Fields {
@@ -56,7 +57,7 @@ func TestSchemaSpecContainsAllRequiredFieldsAndSensitiveFlag(t *testing.T) {
 
 func TestLoadNormalizesOverridesAndClampsOutOfRangeValues(t *testing.T) {
 	def := Load(t.Context(), nil)
-	if !def.Enabled || def.DefaultCurrency != "CNY" || def.PlatformCommissionBps != 1500 || !def.CallbackSignatureRequired {
+	if !def.Enabled || def.DefaultCurrency != "CNY" || def.PlatformCommissionBps != 1500 || !def.CallbackSignatureRequired || def.RefundInsufficientEarningsPolicy != RefundPolicyAllowNegative {
 		t.Fatalf("unexpected defaults: %+v", def)
 	}
 
@@ -73,7 +74,8 @@ func TestLoadNormalizesOverridesAndClampsOutOfRangeValues(t *testing.T) {
 		"incentiveInteractionWeight": 30.0,
 		"incentiveMinQualityScore": 15.0,
 		"callbackSignatureRequired": false,
-		"callbackSecretKey": "  top-secret  "
+		"callbackSecretKey": "  top-secret  ",
+		"refundInsufficientEarningsPolicy": "manual_review"
 	}`)
 	got := Load(t.Context(), stubReader{raw: raw})
 	if got.Enabled {
@@ -94,7 +96,7 @@ func TestLoadNormalizesOverridesAndClampsOutOfRangeValues(t *testing.T) {
 	if got.SponsorshipGraceDays != DefaultSponsorshipGraceDays {
 		t.Fatalf("expected negative grace days reset to default, got %d", got.SponsorshipGraceDays)
 	}
-	if got.IncentivePoolCentsPerPeriod != 500000 || got.CallbackSignatureRequired || got.CallbackSecretKey != "top-secret" {
+	if got.IncentivePoolCentsPerPeriod != 500000 || got.CallbackSignatureRequired || got.CallbackSecretKey != "top-secret" || got.RefundInsufficientEarningsPolicy != RefundPolicyManualReview {
 		t.Fatalf("unexpected parsed overrides: %+v", got)
 	}
 }

@@ -38,6 +38,7 @@ type questionDoc struct {
 	Status                string            `store:"status"`
 	PriorStatus           string            `store:"priorStatus,omitempty"`
 	BountyCoins           int64             `store:"bountyCoins"`
+	BountyPayerAccountID  string            `store:"bountyPayerAccountId,omitempty"`
 	BountyEscrowID        string            `store:"bountyEscrowId,omitempty"`
 	BountyStatus          string            `store:"bountyStatus"`
 	BountyExpiresAt       int64             `store:"bountyExpiresAt,omitempty"`
@@ -143,9 +144,10 @@ func toQuestion(d questionDoc) api.Question {
 		Topics:           topics,
 		TagIDs:           tagIDs,
 		ImageKeys:        imageKeys,
-		Status:           d.Status,
-		BountyCoins:      d.BountyCoins,
-		BountyEscrowID:   d.BountyEscrowID,
+		Status:               d.Status,
+		BountyCoins:          d.BountyCoins,
+		BountyPayerAccountID: d.BountyPayerAccountID,
+		BountyEscrowID:       d.BountyEscrowID,
 		BountyStatus:     bountyStatus,
 		BountyExpiresAt:  d.BountyExpiresAt,
 		BountyPayouts:    fromBountyPayoutDocs(d.BountyPayouts),

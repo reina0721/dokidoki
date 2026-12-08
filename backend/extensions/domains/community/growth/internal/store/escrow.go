@@ -256,6 +256,24 @@ func (s *GrowthStore) Hold(ctx context.Context, in api.EscrowHoldInput) (api.Esc
 			&updatedAcct,
 		)
 		if errors.Is(upErr, datastore.ErrNotFound) {
+			// Under PostgreSQL READ COMMITTED, a concurrent duplicate Hold may have just
+			// committed and consumed the payer's balance. Re-check idempotency before failing.
+			if v.idemKey != "" {
+				var existing coinEscrowDoc
+				if fErr := escrowCol.FindOne(txCtx, datastore.Eq("holdIdempotencyKey", v.idemKey), datastore.FindOneOptions{}, &existing); fErr == nil {
+					return replay(existing)
+				} else if !errors.Is(fErr, datastore.ErrNotFound) {
+					return fErr
+				}
+			}
+			if v.escrowID != "" {
+				var existing coinEscrowDoc
+				if fErr := escrowCol.FindOne(txCtx, datastore.Eq("_id", v.escrowID), datastore.FindOneOptions{}, &existing); fErr == nil {
+					return replay(existing)
+				} else if !errors.Is(fErr, datastore.ErrNotFound) {
+					return fErr
+				}
+			}
 			return api.ErrInsufficientCoins
 		}
 		if upErr != nil {
@@ -655,6 +673,34 @@ func (s *GrowthStore) ListEscrows(ctx context.Context, reason, refKind, afterID 
 	err = col.Find(ctx, datastore.And(datastore.Eq("reason", reason), datastore.Eq("refKind", refKind),
 		datastore.Gt("escrowId", afterID), datastore.Lte("createdAt", createdBefore)),
 		datastore.FindOptions{Sort: []datastore.SortField{datastore.Asc("escrowId")}, Limit: int64(limit)}, &rows)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]api.EscrowRecord, 0, len(rows))
+	for _, d := range rows {
+		out = append(out, toEscrowRecord(d, false))
+	}
+	return out, nil
+}
+
+// ListHeldEscrows reads a bounded page of active ("held") escrows for one origin so
+// orphan/stuck-hold reconciliation is never starved behind historical settled rows.
+func (s *GrowthStore) ListHeldEscrows(ctx context.Context, reason, refKind, afterID string, createdBefore int64, limit int) ([]api.EscrowRecord, error) {
+	if !api.ValidCoinReason(reason) || strings.TrimSpace(refKind) == "" || limit < 1 || limit > 500 {
+		return nil, api.ErrInvalidInput
+	}
+	col, err := s.colPrimary(colCoinEscrows)
+	if err != nil {
+		return nil, err
+	}
+	var rows []coinEscrowDoc
+	err = col.Find(ctx, datastore.And(
+		datastore.Eq("reason", reason),
+		datastore.Eq("refKind", refKind),
+		datastore.Eq("status", api.EscrowStatusHeld),
+		datastore.Gt("escrowId", afterID),
+		datastore.Lte("createdAt", createdBefore),
+	), datastore.FindOptions{Sort: []datastore.SortField{datastore.Asc("escrowId")}, Limit: int64(limit)}, &rows)
 	if err != nil {
 		return nil, err
 	}

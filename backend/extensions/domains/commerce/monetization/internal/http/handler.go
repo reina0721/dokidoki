@@ -24,9 +24,10 @@ const (
 )
 
 var (
-	auditWalletAdminCredit  = audit.Define("monetization.wallet.admin_credit")
-	auditIncentiveTelemetry = audit.Define("monetization.incentives.telemetry")
-	auditIncentiveRun       = audit.Define("monetization.incentives.run")
+	auditWalletAdminCredit      = audit.Define("monetization.wallet.admin_credit")
+	auditRefundDisputeResolve   = audit.Define("monetization.refund_dispute.resolve")
+	auditIncentiveTelemetry     = audit.Define("monetization.incentives.telemetry")
+	auditIncentiveRun           = audit.Define("monetization.incentives.run")
 )
 
 // Guard structurally matches sessionguard.decisions@1.0.0.
@@ -88,9 +89,11 @@ type Handlers struct {
 // Register contributes all domains.monetization HTTP routes to transport.http.routes@1.
 func (h Handlers) Register(routes transport.Routes) error {
 	for _, rt := range []transport.Route{
-		// Core Wallet, Admin Top-Up & Signed Payment Callback
+		// Core Wallet, Admin Top-Up, Refund Dispute Resolution & Signed Payment Callback
 		{Method: http.MethodGet, Path: "/api/v1/me/commerce/wallet", Handle: h.Guard.RequireSession(h.getMyWallet)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/commerce/wallets/{uid}/credit", Permission: PermWalletWrite, Handle: h.Guard.RequireBearerOnly(PermWalletWrite, h.adminCreditWallet)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/commerce/refund-disputes", Permission: PermWalletWrite, Handle: h.Guard.RequireBearerOnly(PermWalletWrite, h.adminListRefundDisputes)},
+		{Method: http.MethodPost, Path: "/api/v1/admin/commerce/orders/{orderId}/resolve-refund-dispute", Permission: PermWalletWrite, Handle: h.Guard.RequireBearerOnly(PermWalletWrite, h.adminResolveRefundDispute)},
 		{Method: http.MethodPost, Path: "/api/v1/commerce/payments/callback", Handle: http.HandlerFunc(h.paymentCallback)},
 
 		// §14.1 Item 1: Single Tip / Charging & Thank-You Leaderboards

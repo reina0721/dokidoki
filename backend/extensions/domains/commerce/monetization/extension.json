@@ -216,6 +216,8 @@
           "ids": [
             "GET /api/v1/me/commerce/wallet",
             "POST /api/v1/admin/commerce/wallets/{uid}/credit",
+            "GET /api/v1/admin/commerce/refund-disputes",
+            "POST /api/v1/admin/commerce/orders/{orderId}/resolve-refund-dispute",
             "POST /api/v1/commerce/payments/callback",
             "POST /api/v1/monetization/charges",
             "GET /api/v1/monetization/charges/{orderId}",

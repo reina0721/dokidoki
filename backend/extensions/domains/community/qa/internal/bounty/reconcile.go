@@ -3,6 +3,7 @@ package bounty
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/qa/api"
@@ -13,12 +14,24 @@ const (
 	createTimeout = 2 * time.Minute
 	orphanGrace   = 15 * time.Minute
 	refundTimeout = 10 * time.Second
+	anonAccountID = "deleted-account"
 )
 
 func ledgerMatches(q api.Question, r ports.EscrowRecord) bool {
-	return r.Reason == api.CoinReasonBounty && r.RefKind == api.TargetKindQuestion && r.RefID == q.QuestionID &&
-		r.EscrowID == api.BountyEscrowID(q.QuestionID) && (q.BountyEscrowID == "" || q.BountyEscrowID == r.EscrowID) &&
-		r.PayerAccountID == q.AuthorAccountID && r.Amount > 0 && q.BountyCoins == r.Amount
+	if r.Reason != api.CoinReasonBounty || r.RefKind != api.TargetKindQuestion || r.RefID != q.QuestionID ||
+		r.EscrowID != api.BountyEscrowID(q.QuestionID) || (q.BountyEscrowID != "" && q.BountyEscrowID != r.EscrowID) ||
+		r.Amount <= 0 || q.BountyCoins != r.Amount || r.PayerAccountID == "" {
+		return false
+	}
+	if q.BountyPayerAccountID != "" {
+		return r.PayerAccountID == q.BountyPayerAccountID
+	}
+	// Legacy anonymized questions created before bountyPayerAccountId existed have
+	// AuthorAccountID == "deleted-account"; canonical EscrowID+RefID+Amount uniquely bind them.
+	if q.AuthorAccountID == anonAccountID {
+		return true
+	}
+	return r.PayerAccountID == q.AuthorAccountID
 }
 
 func (e Engine) compensate(ctx context.Context, id string, now int64) error {
@@ -90,6 +103,11 @@ func (e Engine) project(ctx context.Context, q api.Question, r ports.EscrowRecor
 		}
 		in.Status = api.BountyStatusRefunded
 	case "settled":
+		// Legacy pre-upgrade escrows lack persisted Payouts; if QA already converged to a
+		// terminal settled status, treat as clean no-op without opening a write transaction.
+		if len(r.Payouts) == 0 && (q.BountyStatus == api.BountyStatusSettledAccepted || q.BountyStatus == api.BountyStatusSettledAutoSplit) {
+			return q, false, nil
+		}
 		switch r.SettleIdempotencyKey {
 		case api.BountyAcceptIdempotencyKey(id):
 			in.Status = api.BountyStatusSettledAccepted
@@ -138,6 +156,14 @@ func (e Engine) project(ctx context.Context, q api.Question, r ports.EscrowRecor
 	default:
 		return api.Question{}, false, api.ErrEscrowUnavailable
 	}
+	winner := q.AcceptedAnswerID
+	if in.Status == api.BountyStatusSettledAccepted && len(in.Payouts) == 1 {
+		winner = in.Payouts[0].AnswerID
+	}
+	// Avoid opening a QA write transaction on historical rows that already match the ledger.
+	if q.BountyStatus == in.Status && q.BountyDecision.Key == "" && q.AcceptedAnswerID == winner && slices.Equal(q.BountyPayouts, in.Payouts) {
+		return q, false, nil
+	}
 	return e.Store.ProjectBounty(ctx, in)
 }
 
@@ -170,19 +196,57 @@ func (e Engine) auditRecord(ctx context.Context, r ports.EscrowRecord, now int64
 	return ExpireResult{QuestionID: q.QuestionID, Skipped: !changed, Outcome: projected.BountyStatus}, err
 }
 
-// auditLedger advances even on individual errors. A failed row is retried on the next pass.
+type heldEscrowLister interface {
+	ListHeldEscrows(ctx context.Context, reason, refKind, afterID string, createdBefore int64, limit int) ([]ports.EscrowRecord, error)
+}
+
+// auditLedger sweeps active held orphan escrows immediately (never starved behind historical
+// settled rows) and advances the bounded historical cursor without opening write transactions
+// on already-converged rows.
 func (e Engine) auditLedger(ctx context.Context, now int64, stats *SweepStats) error {
 	if e.Escrow == nil {
 		return nil
 	}
+	var first error
+	cutoff := now - orphanGrace.Milliseconds()
+	if heldLister, ok := e.Escrow.(heldEscrowLister); ok {
+		heldAfter := ""
+		for range sweepMaxBatches {
+			rows, err := heldLister.ListHeldEscrows(ctx, api.CoinReasonBounty, api.TargetKindQuestion, heldAfter, cutoff, sweepBatchSize)
+			if err != nil {
+				first = errors.Join(first, err)
+				break
+			}
+			for _, r := range rows {
+				if err := ctx.Err(); err != nil {
+					return errors.Join(first, err)
+				}
+				res, err := e.auditRecord(ctx, r, now)
+				switch {
+				case err != nil:
+					stats.Failed++
+					if first == nil {
+						first = err
+					}
+				case !res.Skipped && res.Outcome == api.BountyStatusRefunded:
+					stats.Refunded++
+				case !res.Skipped:
+					stats.Settled++
+				}
+				heldAfter = r.EscrowID
+			}
+			if len(rows) < sweepBatchSize {
+				break
+			}
+		}
+	}
 	after, err := e.Store.BountyAuditCursor(ctx)
 	if err != nil {
-		return err
+		return errors.Join(first, err)
 	}
-	var first error
 	for range sweepMaxBatches {
 		previous := after
-		rows, err := e.Escrow.ListEscrows(ctx, api.CoinReasonBounty, api.TargetKindQuestion, after, now-orphanGrace.Milliseconds(), sweepBatchSize)
+		rows, err := e.Escrow.ListEscrows(ctx, api.CoinReasonBounty, api.TargetKindQuestion, after, cutoff, sweepBatchSize)
 		if err != nil {
 			return errors.Join(first, err)
 		}

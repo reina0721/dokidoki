@@ -162,9 +162,10 @@ type Question struct {
 	Topics           []string
 	TagIDs           []int64
 	ImageKeys        []string
-	Status           string
-	BountyCoins      int64
-	BountyEscrowID   string
+	Status               string
+	BountyCoins          int64
+	BountyPayerAccountID string
+	BountyEscrowID       string
 	BountyStatus     string
 	BountyExpiresAt  int64
 	BountyPayouts    []BountyPayoutRecord
@@ -248,8 +249,9 @@ type CreateQuestionInput struct {
 	Topics          []string
 	TagIDs          []int64
 	ImageKeys       []string
-	BountyCoins     int64
-	BountyEscrowID  string
+	BountyCoins          int64
+	BountyPayerAccountID string
+	BountyEscrowID       string
 	BountyStatus    string
 	BountyExpiresAt int64
 	Now             int64

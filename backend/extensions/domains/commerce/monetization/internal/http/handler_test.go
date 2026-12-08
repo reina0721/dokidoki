@@ -13,6 +13,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/commerce/monetization/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/commerce/monetization/internal/checkout"
@@ -284,8 +285,8 @@ func TestHTTPEndToEndAllTwentySixRoutes(t *testing.T) {
 	}).Register(routes); err != nil {
 		t.Fatal(err)
 	}
-	if len(routes.routes) != 26 {
-		t.Fatalf("expected 26 HTTP routes registered, got %d", len(routes.routes))
+	if len(routes.routes) != 28 {
+		t.Fatalf("expected 28 HTTP routes registered, got %d", len(routes.routes))
 	}
 
 	admin := &access.Principal{AccountID: "acct-admin", UID: 1}
@@ -542,5 +543,112 @@ func TestHTTPEndToEndAllTwentySixRoutes(t *testing.T) {
 	}
 	if len(aud.events) != 3 {
 		t.Fatalf("expected 3 admin audit events (credit, telemetry, incentive run), got %d", len(aud.events))
+	}
+}
+
+func TestHTTPRefundDisputeAdminRoutes(t *testing.T) {
+	ds := datastoretest.NewStore(t, "domains.monetization", store.Schema())
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	rtCfg := stubCfg{raw: []byte(`{"callbackSignatureRequired":false,"refundInsufficientEarningsPolicy":"manual_review"}`)}
+
+	st := store.New(ds, store.Dependencies{RuntimeCfg: rtCfg, Clock: fakeClock{t: now}})
+	adapter := &checkout.Adapter{RuntimeCfg: rtCfg, Clock: fakeClock{t: now}}
+	accts := stubAccounts{
+		byUID:  map[int64]AccountSummary{1001: {AccountID: "acct-buyer", UID: 1001}, 2001: {AccountID: "acct-creator", UID: 2001}},
+		byAcct: map[string]AccountSummary{"acct-buyer": {AccountID: "acct-buyer", UID: 1001}, "acct-creator": {AccountID: "acct-creator", UID: 2001}},
+	}
+	guard := &fakeGuard{}
+	aud := &captureAudit{}
+	routes := newMuxRoutes()
+	if err := (Handlers{
+		Store: st, Checkout: adapter, Accounts: accts, RuntimeCfg: rtCfg,
+		Guard: guard, Responder: stubResponder{}, Audit: aud, Clock: fakeClock{t: now},
+	}).Register(routes); err != nil {
+		t.Fatal(err)
+	}
+
+	buyer := &access.Principal{AccountID: "acct-buyer", UID: 1001}
+	creator := &access.Principal{AccountID: "acct-creator", UID: 2001}
+	admin := &access.Principal{AccountID: "acct-admin", UID: 1}
+
+	guard.setUser(buyer, false)
+	rec := doJSON(t, routes.mux, http.MethodPost, "/api/v1/monetization/charges", map[string]any{
+		"recipientUid": 2001, "amountCents": 1000, "currency": "CNY", "payMode": "callback", "idempotencyKey": "disp-http-1",
+	}, nil)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create charge failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var chEnv struct {
+		Data struct {
+			Charge struct {
+				OrderID string `json:"orderId"`
+			} `json:"charge"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &chEnv); err != nil {
+		t.Fatal(err)
+	}
+	orderID := chEnv.Data.Charge.OrderID
+
+	// Settle via callback, zero out earnings to simulate withdrawal, then send refund callback.
+	rec = doJSON(t, routes.mux, http.MethodPost, "/api/v1/commerce/payments/callback", map[string]any{
+		"orderId": orderID, "eventId": "cb-paid-1", "status": "paid", "amountCents": 1000, "currency": "CNY", "provider": "internal_prepaid", "providerTxId": "ptx-1",
+	}, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("paid callback failed: %d %s", rec.Code, rec.Body.String())
+	}
+	wCol := ds.Collection("commerce-wallets")
+	if _, err := wCol.UpdateOne(t.Context(), datastore.Eq("_id", "acct-creator:CNY"), datastore.NewMutation().Set("earningsAvailableCents", int64(0)), false); err != nil {
+		t.Fatal(err)
+	}
+	rec = doJSON(t, routes.mux, http.MethodPost, "/api/v1/commerce/payments/callback", map[string]any{
+		"orderId": orderID, "eventId": "cb-ref-1", "status": "refunded", "amountCents": 1000, "currency": "CNY", "provider": "internal_prepaid", "providerTxId": "ptx-1",
+	}, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("refund callback failed: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Creator wallet endpoint exposes earningsWithdrawalFrozen == true.
+	guard.setUser(creator, false)
+	rec = doJSON(t, routes.mux, http.MethodGet, "/api/v1/me/commerce/wallet?currency=CNY", nil, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get wallet failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var wEnv struct {
+		Data struct {
+			Wallet WalletData `json:"wallet"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &wEnv); err != nil {
+		t.Fatal(err)
+	}
+	if !wEnv.Data.Wallet.EarningsWithdrawalFrozen || wEnv.Data.Wallet.DisputedRefundCount != 1 {
+		t.Fatalf("expected frozen wallet in DTO, got %+v", wEnv.Data.Wallet)
+	}
+
+	// Admin lists and resolves dispute with BearerOnly PermWalletWrite.
+	guard.setUser(admin, true, PermWalletWrite)
+	rec = doJSON(t, routes.mux, http.MethodGet, "/api/v1/admin/commerce/refund-disputes", nil, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list refund disputes failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var listEnv struct {
+		Data RefundDisputeListData `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &listEnv); err != nil {
+		t.Fatal(err)
+	}
+	if len(listEnv.Data.Items) != 1 || listEnv.Data.Items[0].OrderID != orderID {
+		t.Fatalf("unexpected disputes list: %+v", listEnv.Data)
+	}
+
+	rec = doJSON(t, routes.mux, http.MethodPost, "/api/v1/admin/commerce/orders/"+orderID+"/resolve-refund-dispute", map[string]any{
+		"action": "complete_refund",
+	}, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("resolve refund dispute failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if len(aud.events) != 1 || aud.events[0].Action != auditRefundDisputeResolve {
+		t.Fatalf("expected audit event for dispute resolution, got %+v", aud.events)
 	}
 }

@@ -151,13 +151,18 @@ func (s *MonetizationStore) withTx(ctx context.Context, fn func(context.Context)
 	return s.Store.WithinTx(ctx, fn)
 }
 
+var errEscrowCASConflict = errors.New("monetization: escrow cas conflict")
+
 func (s *MonetizationStore) withTxRetry(ctx context.Context, fn func(context.Context) error) error {
 	var err error
 	for range maxTxDupRetries {
 		err = s.withTx(ctx, fn)
-		if err == nil || !errors.Is(err, datastore.ErrDuplicateKey) {
+		if err == nil || (!errors.Is(err, datastore.ErrDuplicateKey) && !errors.Is(err, errEscrowCASConflict)) {
 			return err
 		}
+	}
+	if errors.Is(err, errEscrowCASConflict) {
+		return api.ErrInvalidEscrowState
 	}
 	return err
 }

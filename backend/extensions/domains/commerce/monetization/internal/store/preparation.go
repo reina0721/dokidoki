@@ -60,6 +60,12 @@ func Schema() datastore.SchemaSpec {
 						PartialFilter: datastore.Gt("callbackEventId", ""),
 					},
 					{
+						Name:          "refundEventId_unique",
+						Keys:          []datastore.IndexKey{datastore.AscKey("refundEventId")},
+						Unique:        true,
+						PartialFilter: datastore.Gt("refundEventId", ""),
+					},
+					{
 						Name: "buyer_createdAt_desc",
 						Keys: []datastore.IndexKey{datastore.AscKey("buyerAccountId"), datastore.DescKey("createdAt")},
 					},

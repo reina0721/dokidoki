@@ -374,32 +374,46 @@ func (s *QAStore) ModerationRestoreQuestion(ctx context.Context, questionID, _ s
 		return err
 	}
 	col := ds.Collection(questionsCollection)
-	var cur questionDoc
-	err = col.FindOne(ctx, datastore.Eq("questionId", strings.TrimSpace(questionID)), datastore.FindOneOptions{}, &cur)
-	if errors.Is(err, datastore.ErrNotFound) {
-		return api.ErrQuestionNotFound
-	}
-	if err != nil {
-		return err
-	}
-	nextStatus := cur.PriorStatus
-	if nextStatus == "" || nextStatus == api.QuestionStatusDeleted {
-		if cur.AcceptedAnswerID != "" {
-			nextStatus = api.QuestionStatusResolved
-		} else {
-			nextStatus = api.QuestionStatusOpen
+	id := strings.TrimSpace(questionID)
+	refundKey := api.BountyRefundIdempotencyKey(id)
+	for {
+		var cur questionDoc
+		err = col.FindOne(ctx, datastore.Eq("questionId", id), datastore.FindOneOptions{}, &cur)
+		if errors.Is(err, datastore.ErrNotFound) {
+			return api.ErrQuestionNotFound
 		}
-	}
-	_, err = col.UpdateOne(
-		ctx,
-		datastore.Eq("questionId", cur.QuestionID),
-		datastore.NewMutation().
+		if err != nil {
+			return err
+		}
+		nextStatus := cur.PriorStatus
+		if nextStatus == "" || nextStatus == api.QuestionStatusDeleted {
+			if cur.AcceptedAnswerID != "" {
+				nextStatus = api.QuestionStatusResolved
+			} else {
+				nextStatus = api.QuestionStatusOpen
+			}
+		}
+		filter := datastore.And(
+			datastore.Eq("questionId", cur.QuestionID),
+			datastore.Eq("status", cur.Status),
+			datastore.Eq("bountyStatus", cur.BountyStatus),
+		)
+		mut := datastore.NewMutation().
 			Set("status", nextStatus).
 			Set("updatedAt", s.nowMillis(now)).
-			Unset("priorStatus"),
-		false,
-	)
-	return err
+			Unset("priorStatus")
+		if cur.BountyStatus == api.BountyStatusHeld && cur.BountyDecisionKey == refundKey {
+			filter = datastore.And(filter, datastore.Eq("bountyDecisionKey", refundKey))
+			mut = mut.Unset("bountyDecisionKey").Unset("bountyDecisionPayouts")
+		}
+		res, err := col.UpdateOne(ctx, filter, mut, false)
+		if err != nil || res.Matched > 0 {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+	}
 }
 
 // ModerationSnapshotAnswer captures an immutable preview of an answer for moderation.targets@1.

@@ -2,15 +2,18 @@ package httpapi
 
 // WalletData is the wire representation of an account's prepaid and creator earnings wallet.
 type WalletData struct {
-	AccountID              string `json:"accountId"`
-	Currency               string `json:"currency"`
-	BalanceCents           int64  `json:"balanceCents"`
-	FrozenCents            int64  `json:"frozenCents"`
-	EarningsAvailableCents int64  `json:"earningsAvailableCents"`
-	TotalCreditedCents     int64  `json:"totalCreditedCents"`
-	TotalDebitedCents      int64  `json:"totalDebitedCents"`
-	Version                int64  `json:"version"`
-	UpdatedAt              int64  `json:"updatedAt"`
+	AccountID                string `json:"accountId"`
+	Currency                 string `json:"currency"`
+	BalanceCents             int64  `json:"balanceCents"`
+	FrozenCents              int64  `json:"frozenCents"`
+	EarningsAvailableCents   int64  `json:"earningsAvailableCents"`
+	DisputedRefundCount      int64  `json:"disputedRefundCount,omitempty"`
+	DisputedEarningsCents    int64  `json:"disputedEarningsCents,omitempty"`
+	EarningsWithdrawalFrozen bool   `json:"earningsWithdrawalFrozen"`
+	TotalCreditedCents       int64  `json:"totalCreditedCents"`
+	TotalDebitedCents        int64  `json:"totalDebitedCents"`
+	Version                  int64  `json:"version"`
+	UpdatedAt                int64  `json:"updatedAt"`
 }
 
 // LedgerEntryData is one immutable double-entry commerce journal row.
@@ -68,6 +71,40 @@ type PaymentCallbackData struct {
 	SplitApplied     bool   `json:"splitApplied"`
 	Idempotent       bool   `json:"idempotent"`
 	SettledAt        int64  `json:"settledAt,omitempty"`
+}
+
+// RefundDisputeOrderData describes one settled order awaiting manual refund dispute review.
+type RefundDisputeOrderData struct {
+	OrderID            string `json:"orderId"`
+	TxID               string `json:"txId,omitempty"`
+	BuyerAccountID     string `json:"buyerAccountId"`
+	RecipientAccountID string `json:"recipientAccountId"`
+	Category           string `json:"category"`
+	WorkKind           string `json:"workKind,omitempty"`
+	WorkID             string `json:"workId,omitempty"`
+	Status             string `json:"status"`
+	GrossCents         int64  `json:"grossCents"`
+	PlatformFeeCents   int64  `json:"platformFeeCents"`
+	NetCents           int64  `json:"netCents"`
+	Currency           string `json:"currency"`
+	SplitApplied       bool   `json:"splitApplied"`
+	RefundEventID      string `json:"refundEventId,omitempty"`
+	RefundProvider     string `json:"refundProvider,omitempty"`
+	RefundProviderTxID string `json:"refundProviderTxId,omitempty"`
+	DisputeReason      string `json:"disputeReason,omitempty"`
+	SettledAt          int64  `json:"settledAt,omitempty"`
+	UpdatedAt          int64  `json:"updatedAt"`
+}
+
+// RefundDisputeListData wraps paginated refund-disputed orders for admin review.
+type RefundDisputeListData struct {
+	Items []RefundDisputeOrderData `json:"items"`
+}
+
+// ResolveRefundDisputeRequest specifies the admin resolution action for a disputed refund.
+type ResolveRefundDisputeRequest struct {
+	Action string `json:"action"` // "complete_refund" | "dismiss"
+	Reason string `json:"reason"`
 }
 
 // CreateChargeRequest is the request body for creating a single tip / charging order.

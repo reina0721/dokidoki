@@ -14,6 +14,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/billing"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/commerce/monetization/api"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/commerce/monetization/internal/config"
 )
 
 type resolvedLeg struct {
@@ -378,12 +379,49 @@ func (p chargeBuyerParams) splitHash() (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-func (p chargeBuyerParams) matches(order paymentOrderDoc, splitHash string) bool {
-	sameSplit := order.ExtraSplitHash == splitHash || (order.ExtraSplitHash == "" && !order.SplitApplied && splitHash == "none")
-	return sameSplit && order.BuyerAccountID == p.buyerAccountID && order.RecipientAccountID == p.recipientAccountID &&
-		order.GrossCents == p.amountCents && order.Currency == p.currency && order.CommissionBps == p.commissionBps &&
-		order.WorkID == p.workID && order.WorkKind == p.workKind && order.Category == p.category && order.PayMode == api.PayModeWallet &&
-		(p.orderID == "" || order.OrderID == p.orderID) && order.IdempotencyKey == p.idempotencyKey
+func (p chargeBuyerParams) matchesTx(txCtx context.Context, splitLedgerCol datastore.Collection, order paymentOrderDoc, splitHash string) (bool, error) {
+	if order.BuyerAccountID != p.buyerAccountID || order.RecipientAccountID != p.recipientAccountID ||
+		order.GrossCents != p.amountCents || order.Currency != p.currency || order.CommissionBps != p.commissionBps ||
+		order.WorkID != p.workID || order.WorkKind != p.workKind || order.Category != p.category || order.PayMode != api.PayModeWallet ||
+		(p.orderID != "" && order.OrderID != p.orderID) || order.IdempotencyKey != p.idempotencyKey {
+		return false, nil
+	}
+	if order.ExtraSplitHash == splitHash {
+		return true, nil
+	}
+	if order.ExtraSplitHash != "" {
+		return false, nil
+	}
+	// Pre-upgrade orders lacked ExtraSplitHash: allow "none" replays, and verify legacy ExtraSplit replays
+	// against recorded split_ledger rows so both legitimate retries succeed and tampered splits conflict.
+	if splitHash == "none" {
+		return true, nil
+	}
+	if !order.SplitApplied {
+		return false, nil
+	}
+	wantLegs, err := validateExtraSplit(p.extraSplit, p.netCents)
+	if err != nil {
+		return false, nil
+	}
+	var rows []splitLedgerDoc
+	if err := splitLedgerCol.Find(txCtx, datastore.Eq("orderId", order.OrderID), datastore.FindOptions{}, &rows); err != nil {
+		return false, err
+	}
+	if len(rows) != len(wantLegs) {
+		return false, nil
+	}
+	gotLegs := make([]resolvedLeg, 0, len(rows))
+	for _, r := range rows {
+		gotLegs = append(gotLegs, resolvedLeg{recipientAccountID: r.RecipientAccountID, role: r.Role, amountCents: r.AmountCents})
+	}
+	slices.SortFunc(gotLegs, func(a, b resolvedLeg) int { return strings.Compare(a.recipientAccountID, b.recipientAccountID) })
+	for i := range wantLegs {
+		if gotLegs[i].recipientAccountID != wantLegs[i].recipientAccountID || gotLegs[i].amountCents != wantLegs[i].amountCents || gotLegs[i].role != wantLegs[i].role {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 func (s *MonetizationStore) chargeBuyerTx(txCtx context.Context, p chargeBuyerParams) (api.SettlementResult, error) {
@@ -417,7 +455,11 @@ func (s *MonetizationStore) chargeBuyerTx(txCtx context.Context, p chargeBuyerPa
 		var existing paymentOrderDoc
 		findErr := orderCol.FindOne(txCtx, datastore.Eq("idempotencyKey", p.idempotencyKey), datastore.FindOneOptions{}, &existing)
 		if findErr == nil {
-			if !p.matches(existing, splitHash) {
+			ok, mErr := p.matchesTx(txCtx, splitLedgerCol, existing, splitHash)
+			if mErr != nil {
+				return api.SettlementResult{}, mErr
+			}
+			if !ok {
 				return api.SettlementResult{}, api.ErrIdempotencyConflict
 			}
 			return paymentOrderToSettlementResult(existing, true), nil
@@ -430,7 +472,11 @@ func (s *MonetizationStore) chargeBuyerTx(txCtx context.Context, p chargeBuyerPa
 		var existing paymentOrderDoc
 		findErr := orderCol.FindOne(txCtx, datastore.Eq("_id", p.orderID), datastore.FindOneOptions{}, &existing)
 		if findErr == nil {
-			if !p.matches(existing, splitHash) {
+			ok, mErr := p.matchesTx(txCtx, splitLedgerCol, existing, splitHash)
+			if mErr != nil {
+				return api.SettlementResult{}, mErr
+			}
+			if !ok {
 				return api.SettlementResult{}, api.ErrIdempotencyConflict
 			}
 			return paymentOrderToSettlementResult(existing, true), nil
@@ -472,6 +518,38 @@ func (s *MonetizationStore) chargeBuyerTx(txCtx context.Context, p chargeBuyerPa
 		&buyerWallet,
 	)
 	if errors.Is(debErr, datastore.ErrNotFound) {
+		// Under PostgreSQL READ COMMITTED, a concurrent duplicate ChargeBuyer may have just
+		// committed and exhausted the buyer's wallet. Re-check idempotency before failing.
+		if p.idempotencyKey != "" {
+			var existing paymentOrderDoc
+			if fErr := orderCol.FindOne(txCtx, datastore.Eq("idempotencyKey", p.idempotencyKey), datastore.FindOneOptions{}, &existing); fErr == nil {
+				ok, mErr := p.matchesTx(txCtx, splitLedgerCol, existing, splitHash)
+				if mErr != nil {
+					return api.SettlementResult{}, mErr
+				}
+				if !ok {
+					return api.SettlementResult{}, api.ErrIdempotencyConflict
+				}
+				return paymentOrderToSettlementResult(existing, true), nil
+			} else if !errors.Is(fErr, datastore.ErrNotFound) {
+				return api.SettlementResult{}, fErr
+			}
+		}
+		if p.orderID != "" {
+			var existing paymentOrderDoc
+			if fErr := orderCol.FindOne(txCtx, datastore.Eq("_id", p.orderID), datastore.FindOneOptions{}, &existing); fErr == nil {
+				ok, mErr := p.matchesTx(txCtx, splitLedgerCol, existing, splitHash)
+				if mErr != nil {
+					return api.SettlementResult{}, mErr
+				}
+				if !ok {
+					return api.SettlementResult{}, api.ErrIdempotencyConflict
+				}
+				return paymentOrderToSettlementResult(existing, true), nil
+			} else if !errors.Is(fErr, datastore.ErrNotFound) {
+				return api.SettlementResult{}, fErr
+			}
+		}
 		return api.SettlementResult{}, api.ErrInsufficientFunds
 	}
 	if debErr != nil {
@@ -560,6 +638,7 @@ func (s *MonetizationStore) chargeBuyerTx(txCtx context.Context, p chargeBuyerPa
 func (s *MonetizationStore) FreezeEscrow(ctx context.Context, in api.EscrowFreezeInput) (api.SettlementResult, error) {
 	payer := strings.TrimSpace(in.PayerAccountID)
 	category := strings.TrimSpace(in.Category)
+	refID := strings.TrimSpace(in.RefID)
 	escrowID := strings.TrimSpace(in.EscrowID)
 	idemKey := strings.TrimSpace(in.IdempotencyKey)
 	if payer == "" || category == "" {
@@ -592,25 +671,33 @@ func (s *MonetizationStore) FreezeEscrow(ctx context.Context, in api.EscrowFreez
 			return colErr
 		}
 
+		freezeMatches := func(existing escrowDoc) bool {
+			return existing.PayerAccountID == payer && existing.HeldCents == in.AmountCents && existing.Currency == cur &&
+				existing.Category == category && existing.RefID == refID
+		}
+		freezeReplay := func(existing escrowDoc) error {
+			if !freezeMatches(existing) {
+				return api.ErrIdempotencyConflict
+			}
+			out = api.SettlementResult{
+				TxID:              existing.FreezeTxID,
+				OrderID:           existing.EscrowID,
+				Status:            existing.Status,
+				GrossCents:        existing.HeldCents,
+				PlatformFeeCents:  0,
+				NetCents:          existing.HeldCents,
+				Currency:          existing.Currency,
+				BuyerBalanceAfter: existing.PayerBalanceAfter,
+				Idempotent:        true,
+			}
+			return nil
+		}
+
 		if idemKey != "" {
 			var existing escrowDoc
 			findErr := escrowCol.FindOne(txCtx, datastore.Eq("freezeIdempotencyKey", idemKey), datastore.FindOneOptions{}, &existing)
 			if findErr == nil {
-				if existing.PayerAccountID != payer || existing.HeldCents != in.AmountCents || existing.Currency != cur {
-					return api.ErrIdempotencyConflict
-				}
-				out = api.SettlementResult{
-					TxID:              existing.FreezeTxID,
-					OrderID:           existing.EscrowID,
-					Status:            existing.Status,
-					GrossCents:        existing.HeldCents,
-					PlatformFeeCents:  0,
-					NetCents:          existing.HeldCents,
-					Currency:          existing.Currency,
-					BuyerBalanceAfter: existing.PayerBalanceAfter,
-					Idempotent:        true,
-				}
-				return nil
+				return freezeReplay(existing)
 			}
 			if !errors.Is(findErr, datastore.ErrNotFound) {
 				return findErr
@@ -620,21 +707,7 @@ func (s *MonetizationStore) FreezeEscrow(ctx context.Context, in api.EscrowFreez
 			var existing escrowDoc
 			findErr := escrowCol.FindOne(txCtx, datastore.Eq("_id", escrowID), datastore.FindOneOptions{}, &existing)
 			if findErr == nil {
-				if existing.PayerAccountID != payer || existing.HeldCents != in.AmountCents || existing.Currency != cur {
-					return api.ErrIdempotencyConflict
-				}
-				out = api.SettlementResult{
-					TxID:              existing.FreezeTxID,
-					OrderID:           existing.EscrowID,
-					Status:            existing.Status,
-					GrossCents:        existing.HeldCents,
-					PlatformFeeCents:  0,
-					NetCents:          existing.HeldCents,
-					Currency:          existing.Currency,
-					BuyerBalanceAfter: existing.PayerBalanceAfter,
-					Idempotent:        true,
-				}
-				return nil
+				return freezeReplay(existing)
 			}
 			if !errors.Is(findErr, datastore.ErrNotFound) {
 				return findErr
@@ -674,6 +747,22 @@ func (s *MonetizationStore) FreezeEscrow(ctx context.Context, in api.EscrowFreez
 			&updatedWallet,
 		)
 		if errors.Is(debErr, datastore.ErrNotFound) {
+			if idemKey != "" {
+				var existing escrowDoc
+				if fErr := escrowCol.FindOne(txCtx, datastore.Eq("freezeIdempotencyKey", idemKey), datastore.FindOneOptions{}, &existing); fErr == nil {
+					return freezeReplay(existing)
+				} else if !errors.Is(fErr, datastore.ErrNotFound) {
+					return fErr
+				}
+			}
+			if escrowID != "" {
+				var existing escrowDoc
+				if fErr := escrowCol.FindOne(txCtx, datastore.Eq("_id", escrowID), datastore.FindOneOptions{}, &existing); fErr == nil {
+					return freezeReplay(existing)
+				} else if !errors.Is(fErr, datastore.ErrNotFound) {
+					return fErr
+				}
+			}
 			return api.ErrInsufficientFunds
 		}
 		if debErr != nil {
@@ -685,7 +774,7 @@ func (s *MonetizationStore) FreezeEscrow(ctx context.Context, in api.EscrowFreez
 			EscrowID:             eid,
 			PayerAccountID:       payer,
 			Category:             category,
-			RefID:                strings.TrimSpace(in.RefID),
+			RefID:                refID,
 			Currency:             cur,
 			Status:               api.EscrowStatusHeld,
 			HeldCents:            in.AmountCents,
@@ -773,27 +862,41 @@ func (s *MonetizationStore) ReleaseEscrow(ctx context.Context, in api.EscrowRele
 			return findErr
 		}
 
-		if idemKey != "" {
-			for _, op := range esc.Operations {
-				if op.IdempotencyKey == idemKey {
-					if op.Op != "release" || op.RequestedAmount == nil || *op.RequestedAmount != in.AmountCents || op.Recipient != recipient || op.CommissionBps != in.CommissionBps || op.WorkKind != workKind || op.WorkID != workID {
-						return api.ErrIdempotencyConflict
-					}
-					out = api.SettlementResult{
-						TxID:              op.TxID,
-						OrderID:           esc.EscrowID,
-						Status:            op.StatusAfter,
-						GrossCents:        op.GrossCents,
-						PlatformFeeCents:  op.PlatformFeeCents,
-						NetCents:          op.NetCents,
-						Currency:          esc.Currency,
-						BuyerBalanceAfter: op.BuyerBalanceAfter,
-						SplitApplied:      op.SplitApplied,
-						Idempotent:        true,
-					}
-					return nil
-				}
+		replayRelease := func(doc escrowDoc) (bool, error) {
+			if idemKey == "" {
+				return false, nil
 			}
+			for _, op := range doc.Operations {
+				if op.IdempotencyKey != idemKey {
+					continue
+				}
+				// Backward compat for pre-upgrade escrowOpDoc missing RequestedAmount/Recipient metadata.
+				amountMatches := (op.RequestedAmount != nil && *op.RequestedAmount == in.AmountCents) ||
+					(op.RequestedAmount == nil && (in.AmountCents == 0 || in.AmountCents == op.GrossCents))
+				metaMatches := op.RequestedAmount == nil || (op.Recipient == recipient && op.CommissionBps == in.CommissionBps && op.WorkKind == workKind && op.WorkID == workID)
+				if op.Op != "release" || !amountMatches || !metaMatches {
+					return false, api.ErrIdempotencyConflict
+				}
+				out = api.SettlementResult{
+					TxID:              op.TxID,
+					OrderID:           doc.EscrowID,
+					Status:            op.StatusAfter,
+					GrossCents:        op.GrossCents,
+					PlatformFeeCents:  op.PlatformFeeCents,
+					NetCents:          op.NetCents,
+					Currency:          doc.Currency,
+					BuyerBalanceAfter: op.BuyerBalanceAfter,
+					SplitApplied:      op.SplitApplied,
+					Idempotent:        true,
+				}
+				return true, nil
+			}
+			return false, nil
+		}
+		if replayed, rErr := replayRelease(esc); rErr != nil {
+			return rErr
+		} else if replayed {
+			return nil
 		}
 
 		remaining := esc.HeldCents - esc.ReleasedCents - esc.RefundedCents
@@ -835,6 +938,15 @@ func (s *MonetizationStore) ReleaseEscrow(ctx context.Context, in api.EscrowRele
 			&payerWallet,
 		)
 		if errors.Is(frzErr, datastore.ErrNotFound) {
+			// Concurrent duplicate release on PG READ COMMITTED may have decremented frozenCents.
+			var latest escrowDoc
+			if rErr := escrowCol.FindOne(txCtx, datastore.Eq("_id", escrowID), datastore.FindOneOptions{}, &latest); rErr == nil {
+				if replayed, repErr := replayRelease(latest); repErr != nil {
+					return repErr
+				} else if replayed {
+					return nil
+				}
+			}
 			return api.ErrInvalidEscrowState
 		}
 		if frzErr != nil {
@@ -904,7 +1016,7 @@ func (s *MonetizationStore) ReleaseEscrow(ctx context.Context, in api.EscrowRele
 			return upErr
 		}
 		if res.Matched != 1 {
-			return api.ErrInvalidEscrowState
+			return errEscrowCASConflict
 		}
 
 		if err := s.publishEvent(txCtx, topicOrderSettled, esc.EscrowID, now, orderSettledEventPayload{
@@ -982,26 +1094,38 @@ func (s *MonetizationStore) RefundEscrow(ctx context.Context, in api.EscrowRefun
 			return findErr
 		}
 
-		if idemKey != "" {
-			for _, op := range esc.Operations {
-				if op.IdempotencyKey == idemKey {
-					if op.Op != "refund" || op.RequestedAmount == nil || *op.RequestedAmount != in.AmountCents {
-						return api.ErrIdempotencyConflict
-					}
-					out = api.SettlementResult{
-						TxID:              op.TxID,
-						OrderID:           esc.EscrowID,
-						Status:            op.StatusAfter,
-						GrossCents:        op.GrossCents,
-						PlatformFeeCents:  0,
-						NetCents:          op.NetCents,
-						Currency:          esc.Currency,
-						BuyerBalanceAfter: op.BuyerBalanceAfter,
-						Idempotent:        true,
-					}
-					return nil
-				}
+		replayRefund := func(doc escrowDoc) (bool, error) {
+			if idemKey == "" {
+				return false, nil
 			}
+			for _, op := range doc.Operations {
+				if op.IdempotencyKey != idemKey {
+					continue
+				}
+				amountMatches := (op.RequestedAmount != nil && *op.RequestedAmount == in.AmountCents) ||
+					(op.RequestedAmount == nil && (in.AmountCents == 0 || in.AmountCents == op.GrossCents))
+				if op.Op != "refund" || !amountMatches {
+					return false, api.ErrIdempotencyConflict
+				}
+				out = api.SettlementResult{
+					TxID:              op.TxID,
+					OrderID:           doc.EscrowID,
+					Status:            op.StatusAfter,
+					GrossCents:        op.GrossCents,
+					PlatformFeeCents:  0,
+					NetCents:          op.NetCents,
+					Currency:          doc.Currency,
+					BuyerBalanceAfter: op.BuyerBalanceAfter,
+					Idempotent:        true,
+				}
+				return true, nil
+			}
+			return false, nil
+		}
+		if replayed, rErr := replayRefund(esc); rErr != nil {
+			return rErr
+		} else if replayed {
+			return nil
 		}
 
 		remaining := esc.HeldCents - esc.ReleasedCents - esc.RefundedCents
@@ -1039,6 +1163,14 @@ func (s *MonetizationStore) RefundEscrow(ctx context.Context, in api.EscrowRefun
 			&payerWallet,
 		)
 		if errors.Is(refErr, datastore.ErrNotFound) {
+			var latest escrowDoc
+			if rErr := escrowCol.FindOne(txCtx, datastore.Eq("_id", escrowID), datastore.FindOneOptions{}, &latest); rErr == nil {
+				if replayed, repErr := replayRefund(latest); repErr != nil {
+					return repErr
+				} else if replayed {
+					return nil
+				}
+			}
 			return api.ErrInvalidEscrowState
 		}
 		if refErr != nil {
@@ -1085,7 +1217,7 @@ func (s *MonetizationStore) RefundEscrow(ctx context.Context, in api.EscrowRefun
 			return upErr
 		}
 		if res.Matched != 1 {
-			return api.ErrInvalidEscrowState
+			return errEscrowCASConflict
 		}
 
 		out = api.SettlementResult{
@@ -1128,18 +1260,27 @@ func (s *MonetizationStore) GetEscrow(ctx context.Context, escrowID string) (api
 	return toEscrowRecord(doc), true, nil
 }
 
-// ProcessPaymentCallback atomically settles or fails a pending payment order verified by HMAC callback.
+// ProcessPaymentCallback atomically settles, fails, or refunds a payment order verified by HMAC callback.
+// Supports post-settlement refund callbacks governed by hot-reloaded monetization.refundInsufficientEarningsPolicy.
 func (s *MonetizationStore) ProcessPaymentCallback(ctx context.Context, ver billing.CallbackVerification, now int64) (api.CallbackOutcome, error) {
 	orderID := strings.TrimSpace(ver.OrderID)
 	eventID := strings.TrimSpace(ver.EventID)
 	status := strings.ToLower(strings.TrimSpace(ver.Status))
+	provider := strings.TrimSpace(ver.Provider)
+	providerTxID := strings.TrimSpace(ver.ProviderTxID)
 	if orderID == "" || eventID == "" || ver.AmountCents <= 0 {
+		return api.CallbackOutcome{}, api.ErrInvalidInput
+	}
+	switch status {
+	case "paid", "failed", "refunded":
+	default:
 		return api.CallbackOutcome{}, api.ErrInvalidInput
 	}
 	cur, err := billing.NormalizeCurrency(ver.Currency)
 	if err != nil {
 		return api.CallbackOutcome{}, api.ErrInvalidCurrency
 	}
+	cfg := config.Load(ctx, s.RuntimeCfg)
 
 	var out api.CallbackOutcome
 	var notifyCharge *chargeDoc
@@ -1176,11 +1317,24 @@ func (s *MonetizationStore) ProcessPaymentCallback(ctx context.Context, ver bill
 			return colErr
 		}
 
-		// Check eventId idempotency first.
+		// 1. Check callbackEventId replay with full payload fingerprint verification.
 		var byEvent paymentOrderDoc
 		evErr := orderCol.FindOne(txCtx, datastore.Eq("callbackEventId", eventID), datastore.FindOneOptions{}, &byEvent)
 		if evErr == nil {
-			if byEvent.OrderID != orderID {
+			statusCompatible := false
+			switch status {
+			case "paid":
+				// A settled order may later transition to refunded or refund_disputed via a distinct refundEventId.
+				statusCompatible = byEvent.Status == api.OrderStatusSettled || byEvent.Status == api.OrderStatusRefunded || byEvent.Status == api.OrderStatusRefundDisputed
+			case "failed":
+				statusCompatible = byEvent.Status == api.OrderStatusFailed
+			case "refunded":
+				statusCompatible = byEvent.Status == api.OrderStatusRefunded || byEvent.Status == api.OrderStatusRefundDisputed
+			}
+			providerConflict := provider != "" && byEvent.Provider != "" && byEvent.Provider != provider
+			providerTxConflict := providerTxID != "" && byEvent.ProviderTxID != "" && byEvent.ProviderTxID != providerTxID
+			if byEvent.OrderID != orderID || byEvent.GrossCents != ver.AmountCents || byEvent.Currency != cur ||
+				providerConflict || providerTxConflict || !statusCompatible {
 				return api.ErrIdempotencyConflict
 			}
 			out = api.CallbackOutcome{
@@ -1202,6 +1356,39 @@ func (s *MonetizationStore) ProcessPaymentCallback(ctx context.Context, ver bill
 			return evErr
 		}
 
+		// 2. Check refundEventId replay with full payload fingerprint verification.
+		var byRefund paymentOrderDoc
+		refEvErr := orderCol.FindOne(txCtx, datastore.Eq("refundEventId", eventID), datastore.FindOneOptions{}, &byRefund)
+		if refEvErr == nil {
+			providerConflict := provider != "" && byRefund.RefundProvider != "" && byRefund.RefundProvider != provider
+			providerTxConflict := providerTxID != "" && byRefund.RefundProviderTxID != "" && byRefund.RefundProviderTxID != providerTxID
+			if status != "refunded" || byRefund.OrderID != orderID || byRefund.GrossCents != ver.AmountCents || byRefund.Currency != cur ||
+				providerConflict || providerTxConflict {
+				return api.ErrIdempotencyConflict
+			}
+			txID := byRefund.RefundTxID
+			if txID == "" {
+				txID = byRefund.TxID
+			}
+			out = api.CallbackOutcome{
+				OrderID:          byRefund.OrderID,
+				TxID:             txID,
+				EventID:          eventID,
+				Status:           byRefund.Status,
+				GrossCents:       byRefund.GrossCents,
+				PlatformFeeCents: byRefund.PlatformFeeCents,
+				NetCents:         byRefund.NetCents,
+				Currency:         byRefund.Currency,
+				SplitApplied:     byRefund.SplitApplied,
+				Idempotent:       true,
+				SettledAt:        byRefund.SettledAt,
+			}
+			return nil
+		}
+		if !errors.Is(refEvErr, datastore.ErrNotFound) {
+			return refEvErr
+		}
+
 		var order paymentOrderDoc
 		ordErr := orderCol.FindOne(txCtx, datastore.Eq("_id", orderID), datastore.FindOneOptions{}, &order)
 		if errors.Is(ordErr, datastore.ErrNotFound) {
@@ -1213,6 +1400,11 @@ func (s *MonetizationStore) ProcessPaymentCallback(ctx context.Context, ver bill
 
 		if order.GrossCents != ver.AmountCents || order.Currency != cur {
 			return api.ErrAmountMismatch
+		}
+
+		ts := s.nowMilli(now)
+		if ver.SettledAtMillis > 0 {
+			ts = ver.SettledAtMillis
 		}
 
 		// Idempotent replay by orderId when order already reached target terminal state.
@@ -1232,29 +1424,71 @@ func (s *MonetizationStore) ProcessPaymentCallback(ctx context.Context, ver bill
 			}
 			return nil
 		}
+		if (order.Status == api.OrderStatusRefunded || order.Status == api.OrderStatusRefundDisputed) && status == "refunded" {
+			txID := order.RefundTxID
+			if txID == "" {
+				txID = order.TxID
+			}
+			evID := order.RefundEventID
+			if evID == "" {
+				evID = order.CallbackEventID
+			}
+			out = api.CallbackOutcome{
+				OrderID:          order.OrderID,
+				TxID:             txID,
+				EventID:          evID,
+				Status:           order.Status,
+				GrossCents:       order.GrossCents,
+				PlatformFeeCents: order.PlatformFeeCents,
+				NetCents:         order.NetCents,
+				Currency:         order.Currency,
+				SplitApplied:     order.SplitApplied,
+				Idempotent:       true,
+				SettledAt:        order.SettledAt,
+			}
+			return nil
+		}
+
+		// Post-settlement refund callback: reverse ledger/earnings or open manual_review dispute per runtimecfg policy.
+		if order.Status == api.OrderStatusSettled && status == "refunded" {
+			resOut, rErr := s.handleSettledOrderRefundTx(
+				txCtx,
+				orderCol, walletCol, ledgerCol, splitLedgerCol, chargeCol, thankYouCol,
+				order, eventID, provider, providerTxID, cfg.RefundInsufficientEarningsPolicy, ts,
+			)
+			if rErr != nil {
+				return rErr
+			}
+			out = resOut
+			return nil
+		}
+
 		if order.Status != api.OrderStatusPending {
 			return api.ErrInvalidOrderState
 		}
 
-		ts := s.nowMilli(now)
-		if ver.SettledAtMillis > 0 {
-			ts = ver.SettledAtMillis
-		}
-
 		if status == "failed" || status == "refunded" {
 			targetStatus := api.OrderStatusFailed
+			mut := datastore.NewMutation().
+				Set("status", targetStatus).
+				Set("provider", provider).
+				Set("providerTxId", providerTxID).
+				Set("callbackEventId", eventID).
+				Set("updatedAt", ts)
 			if status == "refunded" {
 				targetStatus = api.OrderStatusRefunded
+				mut = datastore.NewMutation().
+					Set("status", targetStatus).
+					Set("refundProvider", provider).
+					Set("refundProviderTxId", providerTxID).
+					Set("refundEventId", eventID).
+					Set("refundedAt", ts).
+					Set("updatedAt", ts)
 			}
 			res, upErr := orderCol.UpdateOne(
 				txCtx,
 				datastore.And(datastore.Eq("_id", order.OrderID), datastore.Eq("status", api.OrderStatusPending)),
-				datastore.NewMutation().
-					Set("status", targetStatus).
-					Set("provider", ver.Provider).
-					Set("providerTxId", ver.ProviderTxID).
-					Set("callbackEventId", eventID).
-					Set("updatedAt", ts),
+				mut,
 				false,
 			)
 			if upErr != nil {
@@ -1263,12 +1497,14 @@ func (s *MonetizationStore) ProcessPaymentCallback(ctx context.Context, ver bill
 			if res.Matched != 1 {
 				return api.ErrInvalidOrderState
 			}
-			_, _ = chargeCol.UpdateOne(
+			if _, chUpErr := chargeCol.UpdateOne(
 				txCtx,
 				datastore.Eq("_id", order.OrderID),
 				datastore.NewMutation().Set("status", targetStatus).Set("updatedAt", ts),
 				false,
-			)
+			); chUpErr != nil {
+				return chUpErr
+			}
 			out = api.CallbackOutcome{
 				OrderID:    order.OrderID,
 				EventID:    eventID,
@@ -1278,6 +1514,10 @@ func (s *MonetizationStore) ProcessPaymentCallback(ctx context.Context, ver bill
 				Idempotent: false,
 			}
 			return nil
+		}
+
+		if status != "paid" {
+			return api.ErrInvalidInput
 		}
 
 		// status == "paid": atomically settle order, credit creator/splits, and update charge + thank-you boards.
@@ -1326,8 +1566,8 @@ func (s *MonetizationStore) ProcessPaymentCallback(ctx context.Context, ver bill
 				Set("platformFeeCents", feeCents).
 				Set("netCents", netCents).
 				Set("splitApplied", splitApplied).
-				Set("provider", ver.Provider).
-				Set("providerTxId", ver.ProviderTxID).
+				Set("provider", provider).
+				Set("providerTxId", providerTxID).
 				Set("callbackEventId", eventID).
 				Set("settledAt", ts).
 				Set("updatedAt", ts),

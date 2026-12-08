@@ -15,6 +15,7 @@
   "monetization.cfg_max_sponsorship_tiers": "单个创作者最多可配置的包月赞助档位数量。",
   "monetization.cfg_min_charge_cents": "单笔充电/打赏允许的最低金额（整数最小货币单位）。",
   "monetization.cfg_platform_commission_bps": "默认平台技术服务抽成费率（整数基点，0 至 10000）。",
+  "monetization.cfg_refund_insufficient_earnings_policy": "创作者已提现导致可用收益不足时，已结算订单退款回调的处理策略（allow_negative：允许收益暂为负并由后续收益抵扣；manual_review：转入人工核查并冻结提现）。",
   "monetization.cfg_sponsorship_grace_days": "包月赞助自动续费失败后保留专属访问权益的宽限天数。",
   "monetization.charge_amount_out_of_range": "充电金额超出当前配置的上下限范围。",
   "monetization.escrow_not_found": "未找到对应的资金托管记录。",

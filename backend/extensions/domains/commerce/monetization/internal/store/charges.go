@@ -97,7 +97,9 @@ func (s *MonetizationStore) CreateCharge(ctx context.Context, in api.CreateCharg
 		var existing chargeDoc
 		findErr := chargeCol.FindOne(txCtx, datastore.Eq("idempotencyKey", idemKey), datastore.FindOneOptions{}, &existing)
 		if findErr == nil {
-			if existing.BuyerAccountID != buyer || existing.RecipientAccountID != recipient || existing.AmountCents != in.AmountCents || existing.Currency != cur || existing.PayMode != payMode {
+			if existing.BuyerAccountID != buyer || existing.RecipientAccountID != recipient || existing.AmountCents != in.AmountCents ||
+				existing.Currency != cur || existing.PayMode != payMode || existing.WorkKind != workKind || existing.WorkID != workID ||
+				existing.Anonymous != in.Anonymous || existing.Message != msg {
 				return api.ErrIdempotencyConflict
 			}
 			balAfter, _ := s.getWalletBalanceTx(txCtx, buyer, cur)
@@ -430,6 +432,59 @@ func incrementThankYouAggTx(txCtx context.Context, col datastore.Collection, ch 
 			mut = mut.Set("lastMessage", ch.Message)
 		}
 		if _, err := col.UpdateOne(txCtx, datastore.Eq("_id", docID), mut, true); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// decrementThankYouAggTx reverses a previously settled charge's contribution on creator
+// and work thank-you leaderboards when a settled order is refunded.
+func decrementThankYouAggTx(txCtx context.Context, col datastore.Collection, ch chargeDoc, now int64) error {
+	supporterKey := ch.BuyerAccountID
+	if ch.Anonymous {
+		supporterKey = anonymousSupporterKey(ch.BuyerAccountID)
+	}
+	type aggTarget struct {
+		scope     string
+		targetKey string
+		periodKey string
+	}
+	targets := []aggTarget{
+		{scope: api.ThankYouScopeCreator, targetKey: ch.RecipientAccountID, periodKey: ch.MonthKey},
+		{scope: api.ThankYouScopeCreator, targetKey: ch.RecipientAccountID, periodKey: api.ThankYouPeriodAllTime},
+	}
+	if ch.WorkKind != "" && ch.WorkID != "" {
+		workKey := ch.WorkKind + ":" + ch.WorkID
+		targets = append(targets,
+			aggTarget{scope: api.ThankYouScopeWork, targetKey: workKey, periodKey: ch.MonthKey},
+			aggTarget{scope: api.ThankYouScopeWork, targetKey: workKey, periodKey: api.ThankYouPeriodAllTime},
+		)
+	}
+	for _, t := range targets {
+		docID := t.scope + "|" + t.targetKey + "|" + t.periodKey + "|" + supporterKey
+		var cur thankYouAggDoc
+		err := col.FindOne(txCtx, datastore.Eq("_id", docID), datastore.FindOneOptions{}, &cur)
+		if errors.Is(err, datastore.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		newTotal := max(int64(0), cur.TotalCents-ch.AmountCents)
+		newCount := max(int64(0), cur.ChargeCount-1)
+		if newTotal == 0 && newCount == 0 {
+			if _, err := col.DeleteOne(txCtx, datastore.Eq("_id", docID)); err != nil {
+				return err
+			}
+			continue
+		}
+		if _, err := col.UpdateOne(
+			txCtx,
+			datastore.Eq("_id", docID),
+			datastore.NewMutation().Set("totalCents", newTotal).Set("chargeCount", newCount).Set("updatedAt", now),
+			false,
+		); err != nil {
 			return err
 		}
 	}

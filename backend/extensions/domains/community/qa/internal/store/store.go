@@ -137,20 +137,26 @@ func (s *QAStore) CreateQuestion(ctx context.Context, in api.CreateQuestionInput
 		return api.Question{}, err
 	}
 
+	bountyPayer := ""
+	if in.BountyCoins > 0 {
+		bountyPayer = in.AuthorAccountID
+	}
+
 	doc := questionDoc{
-		QuestionID:      qid,
-		AuthorAccountID: in.AuthorAccountID,
-		AuthorUID:       in.AuthorUID,
-		Title:           strings.TrimSpace(in.Title),
-		BodyMarkdown:    in.BodyMarkdown,
-		BodyHTML:        in.BodyHTML,
-		Supplements:     []supplementDoc{},
-		Topics:          topics,
-		TagIDs:          tagIDs,
-		ImageKeys:       imageKeys,
-		Status:          api.QuestionStatusOpen,
-		BountyCoins:     in.BountyCoins,
-		BountyEscrowID:  strings.TrimSpace(in.BountyEscrowID),
+		QuestionID:           qid,
+		AuthorAccountID:      in.AuthorAccountID,
+		AuthorUID:            in.AuthorUID,
+		Title:                strings.TrimSpace(in.Title),
+		BodyMarkdown:         in.BodyMarkdown,
+		BodyHTML:             in.BodyHTML,
+		Supplements:          []supplementDoc{},
+		Topics:               topics,
+		TagIDs:               tagIDs,
+		ImageKeys:            imageKeys,
+		Status:               api.QuestionStatusOpen,
+		BountyCoins:          in.BountyCoins,
+		BountyPayerAccountID: bountyPayer,
+		BountyEscrowID:       strings.TrimSpace(in.BountyEscrowID),
 		BountyStatus:    bountyStatus,
 		BountyExpiresAt: in.BountyExpiresAt,
 		BountyPayouts:   []bountyPayoutDoc{},

@@ -328,7 +328,8 @@ func (s *MonetizationStore) SubscribeSponsorship(ctx context.Context, in api.Sub
 		var existingOrder paymentOrderDoc
 		ordErr := orderCol.FindOne(txCtx, datastore.Eq("idempotencyKey", idemKey), datastore.FindOneOptions{}, &existingOrder)
 		if ordErr == nil {
-			if existingOrder.BuyerAccountID != subscriber || existingOrder.RecipientAccountID != creator || existingOrder.Category != api.CategorySponsorship {
+			if existingOrder.BuyerAccountID != subscriber || existingOrder.RecipientAccountID != creator || existingOrder.Category != api.CategorySponsorship ||
+				(existingOrder.WorkID != "" && existingOrder.WorkID != tierID) {
 				return api.ErrIdempotencyConflict
 			}
 			var existingSub sponsorshipDoc
@@ -339,6 +340,9 @@ func (s *MonetizationStore) SubscribeSponsorship(ctx context.Context, in api.Sub
 				&existingSub,
 			); err != nil {
 				return err
+			}
+			if existingSub.TierID != tierID || existingSub.AutoRenew != in.AutoRenew {
+				return api.ErrIdempotencyConflict
 			}
 			out = api.SponsorshipOutcome{
 				Sponsorship:       toSponsorship(existingSub),
@@ -379,6 +383,8 @@ func (s *MonetizationStore) SubscribeSponsorship(ctx context.Context, in api.Sub
 		settleRes, sErr := s.chargeBuyerTx(txCtx, chargeBuyerParams{
 			buyerAccountID:     subscriber,
 			recipientAccountID: creator,
+			workKind:           "sponsorship_tier",
+			workID:             tierID,
 			category:           api.CategorySponsorship,
 			amountCents:        tier.PriceCents,
 			feeCents:           feeCents,
@@ -607,7 +613,8 @@ func (s *MonetizationStore) RenewSponsorship(ctx context.Context, subscriberAcco
 		var existingOrder paymentOrderDoc
 		ordErr := orderCol.FindOne(txCtx, datastore.Eq("idempotencyKey", idemKey), datastore.FindOneOptions{}, &existingOrder)
 		if ordErr == nil {
-			if existingOrder.BuyerAccountID != subscriber || existingOrder.RecipientAccountID != existing.CreatorAccountID {
+			if existingOrder.BuyerAccountID != subscriber || existingOrder.RecipientAccountID != existing.CreatorAccountID ||
+				existingOrder.Category != api.CategorySponsorship || (existingOrder.WorkID != "" && existingOrder.WorkID != id) {
 				return api.ErrIdempotencyConflict
 			}
 			out = api.SponsorshipOutcome{
@@ -646,6 +653,8 @@ func (s *MonetizationStore) RenewSponsorship(ctx context.Context, subscriberAcco
 		settleRes, sErr := s.chargeBuyerTx(txCtx, chargeBuyerParams{
 			buyerAccountID:     subscriber,
 			recipientAccountID: existing.CreatorAccountID,
+			workKind:           "sponsorship_renew",
+			workID:             id,
 			category:           api.CategorySponsorship,
 			amountCents:        tier.PriceCents,
 			feeCents:           feeCents,

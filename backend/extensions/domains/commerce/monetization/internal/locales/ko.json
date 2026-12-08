@@ -15,6 +15,7 @@
   "monetization.cfg_max_sponsorship_tiers": "단일 크리에이터가 생성할 수 있는 월간 후원 등급의 최대 개수입니다.",
   "monetization.cfg_min_charge_cents": "단일 후원/충전 시 허용되는 최소 금액(정수 최소 통화 단위)입니다.",
   "monetization.cfg_platform_commission_bps": "기본 플랫폼 수수료율(정수 베이시스포인트, 0~10000)입니다.",
+  "monetization.cfg_refund_insufficient_earnings_policy": "정산 완료 주문 환불 시 크리에이터 정산 가능 수익이 부족할 때의 처리 정책(allow_negative 또는 manual_review)입니다.",
   "monetization.cfg_sponsorship_grace_days": "자동 갱신 실패 후 후원자 접근 권한을 유지하는 유예 일수입니다.",
   "monetization.charge_amount_out_of_range": "충전 금액이 설정된 최소 및 최대 범위를 벗어났습니다.",
   "monetization.escrow_not_found": "요청한 에스크로 예치 내역을 찾을 수 없습니다.",
