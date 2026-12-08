@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"syscall"
 	"testing"
@@ -23,20 +24,27 @@ import (
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 )
 
-const helperChildEnv = "DOKIDOKI_TEST_RELEASEHOST_CHILD_VER"
 const helperAddrEnv = "DOKIDOKI_TEST_RELEASEHOST_ADDR"
 
-// TestHelperChildServer acts as a fake DokiDoki generation binary when invoked as a child process.
-func TestHelperChildServer(t *testing.T) {
-	ver := os.Getenv(helperChildEnv)
-	if ver == "" {
-		return
+func TestMain(m *testing.M) {
+	if addr := os.Getenv(helperAddrEnv); addr != "" {
+		exe, err := os.Executable()
+		if err != nil {
+			panic(err)
+		}
+		dir := filepath.Dir(exe)
+		if filepath.Base(filepath.Dir(dir)) == "releases" {
+			os.Exit(serveGeneration(addr, filepath.Base(dir)))
+		}
 	}
+	os.Exit(m.Run())
+}
+
+// The installed generation is the test binary itself, including on Windows.
+func serveGeneration(addr, ver string) int {
 	if ver == "1.2.0" {
-		// Simulate startup crash (e.g. broken migration or panic before readiness).
-		os.Exit(1)
+		return 1
 	}
-	addr := os.Getenv(helperAddrEnv)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/readyz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -54,33 +62,35 @@ func TestHelperChildServer(t *testing.T) {
 		defer cancel()
 		_ = srv.Shutdown(shutCtx)
 	}()
-	_ = srv.ListenAndServe()
-	os.Exit(0)
+	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		return 2
+	}
+	return 0
 }
 
-func buildWrapperTarGz(t *testing.T, ver string, priv ed25519.PrivateKey) release.StageCommit {
+func makeTestBundle(t *testing.T) (release.ReleaseManifest, []byte) {
 	t.Helper()
-	testExe, err := os.Executable()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	binContent, err := os.ReadFile(exe)
 	if err != nil {
 		t.Fatal(err)
 	}
 	tg := hostTarget()
-	var binName string
-	var binContent []byte
+	binName := "dokidoki-" + tg.Name()
 	if tg.OS == "windows" {
-		t.Skip("POSIX wrapper script used in fast helper test")
+		binName += ".exe"
 	}
-	binName = "dokidoki-" + tg.Name()
-	script := "#!/bin/sh\nexec \"" + testExe + "\" -test.run=^TestHelperChildServer$ -ver=\"" + ver + "\"\n"
-	// Pass child version via wrapper env export so no custom CLI flag is needed by testing package.
-	script = "#!/bin/sh\nexport " + helperChildEnv + "=\"" + ver + "\"\nexec \"" + testExe + "\" -test.run=^TestHelperChildServer$\n"
-	binContent = []byte(script)
-
 	binSum := sha256.Sum256(binContent)
 	binHash := hex.EncodeToString(binSum[:])
 
 	var archiveBuf bytes.Buffer
-	gz := gzip.NewWriter(&archiveBuf)
+	gz, err := gzip.NewWriterLevel(&archiveBuf, gzip.BestSpeed)
+	if err != nil {
+		t.Fatal(err)
+	}
 	tw := tar.NewWriter(gz)
 	if err := tw.WriteHeader(&tar.Header{
 		Name:   binName,
@@ -93,8 +103,12 @@ func buildWrapperTarGz(t *testing.T, ver string, priv ed25519.PrivateKey) releas
 	if _, err := tw.Write(binContent); err != nil {
 		t.Fatal(err)
 	}
-	_ = tw.Close()
-	_ = gz.Close()
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
 
 	archiveBytes := archiveBuf.Bytes()
 	arcSum := sha256.Sum256(archiveBytes)
@@ -103,7 +117,6 @@ func buildWrapperTarGz(t *testing.T, ver string, priv ed25519.PrivateKey) releas
 	rm := release.ReleaseManifest{
 		Format:             1,
 		Product:            "dokidoki",
-		Version:            ver,
 		Channel:            "stable",
 		PublishedAt:        time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC),
 		MinRollbackVersion: "1.0.0",
@@ -118,24 +131,8 @@ func buildWrapperTarGz(t *testing.T, ver string, priv ed25519.PrivateKey) releas
 			{Command: "server", Profile: "serverfull", File: binName, Role: "daemon", SHA256: binHash, Bytes: int64(len(binContent)), GoVersion: "go1.27.4"},
 		},
 	}
-	rawRM, err := json.Marshal(rm)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rawSig, err := release.SignPayloadSet([]ed25519.PrivateKey{priv}, rawRM)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Attach archiveBytes in closure via test map or return alongside commit.
-	stagedTestArchives[ver] = archiveBytes
-	return release.StageCommit{
-		Manifest:    rm,
-		RawManifest: rawRM,
-		RawSig:      rawSig,
-	}
+	return rm, archiveBytes
 }
-
-var stagedTestArchives = map[string][]byte{}
 
 func TestAgentAdvisoryModeAndSupervisorUpgradeAutoRollbackCycle(t *testing.T) {
 	// 1. Verify container/unmanaged auto mode defaults safely to ModeAdvisory.
@@ -172,14 +169,28 @@ func TestAgentAdvisoryModeAndSupervisorUpgradeAutoRollbackCycle(t *testing.T) {
 		RetainGenerations: 3,
 	}, nil)
 
-	// Stage initial generation 1.0.0 before starting supervisor.
-	c100 := buildWrapperTarGz(t, "1.0.0", priv)
-	if err := agent.StageBundle(t.Context(), c100, func(dst io.Writer) error {
-		_, err := dst.Write(stagedTestArchives["1.0.0"])
-		return err
-	}); err != nil {
-		t.Fatalf("stage 1.0.0: %v", err)
+	manifest, bundle := makeTestBundle(t)
+	stage := func(version string) {
+		t.Helper()
+		rm := manifest
+		rm.Version = version
+		raw, err := json.Marshal(rm)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sig, err := release.SignPayloadSet([]ed25519.PrivateKey{priv}, raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		commit := release.StageCommit{Manifest: rm, RawManifest: raw, RawSig: sig}
+		if err := agent.StageBundle(t.Context(), commit, func(dst io.Writer) error {
+			_, err := dst.Write(bundle)
+			return err
+		}); err != nil {
+			t.Fatalf("stage %s: %v", version, err)
+		}
 	}
+	stage("1.0.0")
 
 	supUnit, err := NewSupervisorUnit(SupervisorSettings{
 		RootDir:           rootDir,
@@ -206,19 +217,15 @@ func TestAgentAdvisoryModeAndSupervisorUpgradeAutoRollbackCycle(t *testing.T) {
 	defer func() {
 		stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		_ = app.Stop(stopCtx)
+		if err := app.Stop(stopCtx); err != nil {
+			t.Errorf("supervisor stop: %v", err)
+		}
 	}()
 
 	waitForVersion(t, addr, "1.0.0")
 
 	// 3. Stage & upgrade to healthy 1.1.0.
-	c110 := buildWrapperTarGz(t, "1.1.0", priv)
-	if err := agent.StageBundle(t.Context(), c110, func(dst io.Writer) error {
-		_, err := dst.Write(stagedTestArchives["1.1.0"])
-		return err
-	}); err != nil {
-		t.Fatalf("stage 1.1.0: %v", err)
-	}
+	stage("1.1.0")
 	if err := agent.RequestSwitch(t.Context(), release.SwitchIntent{
 		OperationID:   "op-upgrade-110",
 		Action:        release.ActionUpgrade,
@@ -230,13 +237,7 @@ func TestAgentAdvisoryModeAndSupervisorUpgradeAutoRollbackCycle(t *testing.T) {
 	waitForVersion(t, addr, "1.1.0")
 
 	// 4. Negative Control: Stage & switch to crashing 1.2.0 -> Supervisor MUST auto-rollback to 1.1.0!
-	c120 := buildWrapperTarGz(t, "1.2.0", priv)
-	if err := agent.StageBundle(t.Context(), c120, func(dst io.Writer) error {
-		_, err := dst.Write(stagedTestArchives["1.2.0"])
-		return err
-	}); err != nil {
-		t.Fatalf("stage 1.2.0: %v", err)
-	}
+	stage("1.2.0")
 	if err := agent.RequestSwitch(t.Context(), release.SwitchIntent{
 		OperationID:   "op-broken-120",
 		Action:        release.ActionUpgrade,

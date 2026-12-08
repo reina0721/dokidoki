@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -39,10 +40,14 @@ func verify(input io.Reader, output io.Writer) error {
 func verifyMode(input io.Reader, output io.Writer, allowShortSkips bool) error {
 	decoder, encoder := json.NewDecoder(input), json.NewEncoder(output)
 	active := map[testID]int{}
+	sourceOnly := map[string]bool{}
 	packages, tests, passed := 0, 0, 0
 	var failures []error
 	for {
-		var ev event
+		var ev struct {
+			event
+			Output string
+		}
 		if err := decoder.Decode(&ev); err != nil {
 			if errors.Is(err, io.EOF) {
 				break
@@ -51,6 +56,12 @@ func verifyMode(input io.Reader, output io.Writer, allowShortSkips bool) error {
 		}
 		key := testID{ev.Package, ev.Test}
 		switch ev.Action {
+		case "output":
+			// go test -json reports packages with no test files as a package
+			// skip. A skipped test or an unexplained package skip still fails L3.
+			if ev.Test == "" && ev.Output == "?   \t"+ev.Package+"\t[no test files]\n" {
+				sourceOnly[ev.Package] = true
+			}
 		case "start", "run":
 			active[key]++
 		case "pass", "fail", "skip":
@@ -66,10 +77,14 @@ func verifyMode(input io.Reader, output io.Writer, allowShortSkips bool) error {
 					passed++
 				}
 			}
-			if err := encoder.Encode(ev); err != nil {
+			if err := encoder.Encode(ev.event); err != nil {
 				return err
 			}
-			if ev.Action == "fail" || (ev.Action == "skip" && !allowShortSkips) {
+			emptyPackage := ev.Test == "" && sourceOnly[ev.Package]
+			if ev.Test == "" {
+				delete(sourceOnly, ev.Package)
+			}
+			if ev.Action == "fail" || (ev.Action == "skip" && !allowShortSkips && !emptyPackage) {
 				failures = append(failures, fmt.Errorf("%s %s %s", ev.Action, ev.Package, ev.Test))
 			}
 		}
@@ -124,7 +139,14 @@ func runModule(ctx context.Context, root, evidence, module, name string, opts ru
 		args = append(args, "./extensions/...", "./tests/compat/...")
 	} else {
 		if module == "." && !short {
-			args = append(args, "-timeout=30m")
+			// The Windows architecture suite creates a fresh Go build cache for
+			// each physical removal and replacement. The domain matrix alone
+			// can consume most of the normal half-hour package deadline.
+			timeout := "30m"
+			if runtime.GOOS == "windows" {
+				timeout = "2h"
+			}
+			args = append(args, "-timeout="+timeout)
 		}
 		args = append(args, "./...")
 	}

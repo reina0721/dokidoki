@@ -2,13 +2,14 @@ package client_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -182,54 +183,55 @@ func TestHTTPDriverMultipartAuthGateAndSameOrigin(t *testing.T) {
 	})
 }
 
-func TestCLIDriverInvokesExplicitArgvAndReadsGeneratedVTT(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("shell script fixture requires POSIX /bin/sh")
-	}
-	tmp := t.TempDir()
-	audioPath := filepath.Join(tmp, "speech.wav")
-	if err := os.WriteFile(audioPath, []byte("fake-audio"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+const cliFixtureEnv = "DOKIDOKI_TEST_ASR_CLIENT"
 
-	argsRecord := filepath.Join(tmp, "args.txt")
-	scriptPath := filepath.Join(tmp, "fake-whisper.sh")
-	script := `#!/bin/sh
-set -eu
-printf '%s\n' "$@" > "` + argsRecord + `"
-AUDIO="$1"
-shift
-OUTDIR=""
-while [ "$#" -gt 0 ]; do
-  case "$1" in
-    --output_dir)
-      OUTDIR="$2"
-      shift 2
-      ;;
-    *)
-      shift
-      ;;
-  esac
-done
-BASE="$(basename "$AUDIO" .wav)"
-cat <<'EOF' > "$OUTDIR/$BASE.vtt"
-WEBVTT
+func TestMain(m *testing.M) {
+	if os.Getenv(cliFixtureEnv) == "1" {
+		os.Exit(runCLI(os.Args[1:]))
+	}
+	os.Exit(m.Run())
+}
+
+func runCLI(args []string) int {
+	if len(args) < 5 || args[3] != "--output_dir" || !strings.HasPrefix(filepath.Base(args[4]), "dokidoki-asr-") {
+		return 2
+	}
+	record, err := json.Marshal(args)
+	if err != nil || os.WriteFile(filepath.Join(filepath.Dir(args[0]), "args.json"), record, 0600) != nil {
+		return 3
+	}
+	out := strings.TrimSuffix(filepath.Base(args[0]), filepath.Ext(args[0])) + ".vtt"
+	const vtt = `WEBVTT
 
 00:00:00.000 --> 00:00:01.200
 CLI fixture cue one
 
 00:00:01.200 --> 00:00:03.400
 CLI fixture cue two
-EOF
 `
-	if err := os.WriteFile(scriptPath, []byte(script), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(args[4], out), []byte(vtt), 0600); err != nil {
+		return 4
+	}
+	return 0
+}
+
+func TestCLIDriverInvokesExplicitArgvAndReadsGeneratedVTT(t *testing.T) {
+	tmp := t.TempDir()
+	audioPath := filepath.Join(tmp, "speech & voice.wav")
+	if err := os.WriteFile(audioPath, []byte("fake-audio"), 0600); err != nil {
 		t.Fatal(err)
 	}
-
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	modelPath := filepath.Join(tmp, "small model.pt")
+	argsRecord := filepath.Join(tmp, "args.json")
+	t.Setenv(cliFixtureEnv, "1")
 	c := client.New(client.Settings{
 		Driver:       client.DriverCLI,
-		CLIBin:       scriptPath,
-		CLIModelPath: "/models/small.pt",
+		CLIBin:       exe,
+		CLIModelPath: modelPath,
 	}, nil, nil)
 
 	res, err := c.Transcribe(t.Context(), asr.Request{
@@ -250,11 +252,20 @@ EOF
 	if err != nil {
 		t.Fatalf("read recorded argv: %v", err)
 	}
-	argText := string(recorded)
-	for _, want := range []string{audioPath, "--output_format", "vtt", "--output_dir", "--model", "/models/small.pt", "--language", "zh"} {
-		if !strings.Contains(argText, want) {
-			t.Errorf("CLI argv missing %q:\n%s", want, argText)
-		}
+	var args []string
+	if err := json.Unmarshal(recorded, &args); err != nil {
+		t.Fatal(err)
+	}
+	if len(args) != 9 {
+		t.Fatalf("unexpected CLI argv: %q", args)
+	}
+	outDir := args[4]
+	want := []string{audioPath, "--output_format", "vtt", "--output_dir", outDir, "--model", modelPath, "--language", "zh"}
+	if !slices.Equal(args, want) {
+		t.Fatalf("CLI argv %q, want %q", args, want)
+	}
+	if _, err := os.Stat(outDir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("temporary CLI output still present: %v", err)
 	}
 
 	t.Run("missing binary returns ErrUnavailable", func(t *testing.T) {

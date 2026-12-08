@@ -20,6 +20,13 @@ func TestEventAccounting(t *testing.T) {
 	}{
 		{"complete", start + end, true}, {"test-skip", start + strings.Replace(end, "pass", "skip", 1), false},
 		{"test-fail", start + strings.Replace(end, "pass", "fail", 1), false}, {"truncated", start, false},
+		{"source-only package alongside tests", start + end + `
+{"Action":"start","Package":"q"}
+{"Action":"output","Package":"q","Output":"?   \tq\t[no test files]\n"}
+{"Action":"skip","Package":"q"}`, true},
+		{"unexplained package skip", start + end + `
+{"Action":"start","Package":"q"}
+{"Action":"skip","Package":"q"}`, false},
 		{"empty-package", `{"Action":"start","Package":"p"} {"Action":"skip","Package":"p"}`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

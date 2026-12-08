@@ -25,6 +25,7 @@ func TestRunServesProbesAndStopsOnCancel(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	t.Setenv("DATA_DIR", t.TempDir())
 	t.Setenv("SERVER_HOST", "127.0.0.1")
 	t.Setenv("SERVER_PORT", strconv.Itoa(address.Port))
 	t.Setenv("SERVER_ENV", "dev")
