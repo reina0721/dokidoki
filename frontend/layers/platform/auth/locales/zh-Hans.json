@@ -1,0 +1,29 @@
+{
+  "auth": {
+    "consoleTitle": "DokiDoki 管理控制台",
+    "consoleSubtitle": "社区与视频平台综合治理控制面",
+    "identifier": "邮箱或用户名",
+    "identifierPlaceholder": "admin@example.com",
+    "password": "登录密码",
+    "totpOptional": "动态口令 TOTP（可选）",
+    "emailCodeOptional": "邮箱验证码（可选）",
+    "have2faCode": "输入二步验证码？",
+    "signIn": "登录控制台",
+    "signOut": "退出登录",
+    "cancel": "取消",
+    "loginSuccess": "已登录 DokiDoki 控制台",
+    "loginFailed": "登录失败",
+    "reauthTitle": "会话已过期",
+    "reauthDesc": "原地重新认证即可继续当前表单，不会丢失未提交内容。",
+    "reauthSubmit": "恢复会话",
+    "reauthSuccess": "会话已恢复",
+    "highSecTitle": "解锁高危运维态（High-Sec）",
+    "highSecDesc": "二次验证密码以签发 15 分钟服务端托管 Bearer 高危凭证。",
+    "highSecServerSealed": "令牌仅在 Nitro 服务端托管封装，绝不暴露给浏览器 JS",
+    "highSecConfirm": "解锁（15 分钟）",
+    "highSecUnlocked": "高危运维态已解锁",
+    "highSecFailed": "高危提权验证失败",
+    "highSecActive": "高危态 {minutes}分",
+    "highSecLocked": "解锁高危态"
+  }
+}

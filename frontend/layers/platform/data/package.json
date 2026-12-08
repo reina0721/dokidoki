@@ -1,0 +1,18 @@
+{
+  "name": "@dokidoki/platform-data",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "dependencies": {
+    "@dokidoki/api-sdk": "workspace:*",
+    "@dokidoki/contracts": "workspace:*",
+    "@dokidoki/ui": "workspace:*",
+    "@tanstack/vue-query": "^5.108.7",
+    "pinia": "^4.1.0",
+    "vue": "^3.5.47",
+    "vue-router": "^5.0.0"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "name": "@dokidoki/domain-commerce",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@dokidoki/api-sdk": "workspace:*",
+    "@dokidoki/contracts": "workspace:*",
+    "@dokidoki/platform-auth": "workspace:*",
+    "@dokidoki/platform-data": "workspace:*",
+    "@dokidoki/platform-i18n": "workspace:*",
+    "@dokidoki/platform-shell": "workspace:*",
+    "@dokidoki/ui": "workspace:*",
+    "@tanstack/vue-query": "^5.108.7",
+    "vue": "^3.5.47",
+    "vue-router": "^5.0.0"
+  }
+}

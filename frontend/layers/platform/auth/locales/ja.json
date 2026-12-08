@@ -1,0 +1,29 @@
+{
+  "auth": {
+    "consoleTitle": "DokiDoki 管理コンソール",
+    "consoleSubtitle": "コミュニティ・動画プラットフォーム統合管理面",
+    "identifier": "メールアドレスまたはユーザー名",
+    "identifierPlaceholder": "admin@example.com",
+    "password": "パスワード",
+    "totpOptional": "認証コード TOTP（任意）",
+    "emailCodeOptional": "メール確認コード（任意）",
+    "have2faCode": "2段階認証コードを入力しますか？",
+    "signIn": "サインイン",
+    "signOut": "サインアウト",
+    "cancel": "キャンセル",
+    "loginSuccess": "DokiDoki コンソールにサインインしました",
+    "loginFailed": "サインインに失敗しました",
+    "reauthTitle": "セッション期限切れ",
+    "reauthDesc": "編集中のフォームを失わずにその場で再認証できます。",
+    "reauthSubmit": "セッションを再開",
+    "reauthSuccess": "セッションを再開しました",
+    "highSecTitle": "高セキュリティモードを解除",
+    "highSecDesc": "パスワードを再確認し、15分間有効なサーバー保護 Bearer 権限を発行します。",
+    "highSecServerSealed": "トークンは Nitro BFF 内で保護され、ブラウザ JS には露出しません",
+    "highSecConfirm": "解除（15分）",
+    "highSecUnlocked": "高セキュリティモードを解除しました",
+    "highSecFailed": "高セキュリティ認証に失敗しました",
+    "highSecActive": "高権限 {minutes}分",
+    "highSecLocked": "高権限を解除"
+  }
+}

@@ -1,0 +1,12 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+  - "layers/platform/*"
+  - "layers/domains/*"
+allowBuilds:
+  esbuild: true
+  vue-demi: true
+minimumReleaseAgeExclude:
+  - dependency-cruiser@18.9.1
+  - "@tanstack/query-core@5.108.7"
+  - "@tanstack/vue-query@5.108.7"

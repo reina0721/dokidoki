@@ -1,0 +1,57 @@
+{
+  "overview": {
+    "nav": {
+      "dashboard": "概要ダッシュボード",
+      "analytics": "BI アナリティクス"
+    },
+    "cmd": {
+      "openDashboard": "概要ダッシュボードを開く",
+      "openAnalytics": "BI アナリティクスと集計を開く"
+    },
+    "common": {
+      "refresh": "更新",
+      "cancel": "キャンセル"
+    },
+    "dashboard": {
+      "title": "概要ダッシュボード",
+      "subtitle": "DokiDoki サービス稼働状態とコミュニティガバナンスのリアルタイム概要"
+    },
+    "kpi": {
+      "dau": "日間アクティブ (DAU)",
+      "mau": "月間アクティブ (MAU)",
+      "newUsers": "新規アカウント",
+      "stickiness": "DAU / MAU 比率"
+    },
+    "probes": {
+      "title": "サービスプローブ状態",
+      "liveness": "生存プローブ (/healthz)",
+      "readiness": "準備完了プローブ (/readyz)",
+      "bff": "コンソール BFF プロキシ",
+      "healthy": "正常稼働",
+      "degraded": "劣化",
+      "unavailable": "利用不可"
+    },
+    "quickActions": {
+      "title": "クイックガバナンス操作"
+    },
+    "bi": {
+      "title": "サイト分析・BI",
+      "subtitle": "コホート継続率、コンテンツ流通、審査 SLA、収益指標および手動再集計",
+      "tabOverview": "概要",
+      "tabRetention": "継続率",
+      "tabContentFlow": "コンテンツ流通",
+      "tabModerationSla": "審査 SLA",
+      "tabRevenue": "収益とコイン",
+      "triggerRollup": "BI 再集計を実行",
+      "rollupReason": "監査理由",
+      "runRollup": "今すぐ再集計",
+      "rollupSuccess": "BI 再集計が完了しました",
+      "rollupFailed": "BI 再集計に失敗しました",
+      "ingestEvents": "BI イベント投入",
+      "eventsJsonLabel": "イベント JSON 配列",
+      "submitEvents": "一括送信",
+      "ingestSuccess": "BI イベントが受理されました",
+      "ingestFailed": "BI イベントの投入に失敗しました"
+    }
+  }
+}

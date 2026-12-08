@@ -1,0 +1,57 @@
+{
+  "overview": {
+    "nav": {
+      "dashboard": "개요 대시보드",
+      "analytics": "BI 분석"
+    },
+    "cmd": {
+      "openDashboard": "개요 대시보드로 이동",
+      "openAnalytics": "BI 분석 및 집계로 이동"
+    },
+    "common": {
+      "refresh": "새로고침",
+      "cancel": "취소"
+    },
+    "dashboard": {
+      "title": "개요 대시보드",
+      "subtitle": "실시간 DokiDoki 서비스 상태 및 커뮤니티 거버넌스 현황"
+    },
+    "kpi": {
+      "dau": "일간 활성 사용자 (DAU)",
+      "mau": "월간 활성 사용자 (MAU)",
+      "newUsers": "신규 계정",
+      "stickiness": "DAU / MAU 비율"
+    },
+    "probes": {
+      "title": "서비스 프로브 상태",
+      "liveness": "생존 프로브 (/healthz)",
+      "readiness": "준비 프로브 (/readyz)",
+      "bff": "콘솔 BFF 프록시",
+      "healthy": "정상 작동",
+      "degraded": "성능 저하",
+      "unavailable": "사용 불가"
+    },
+    "quickActions": {
+      "title": "빠른 거버넌스 바로가기"
+    },
+    "bi": {
+      "title": "사이트 BI 분석",
+      "subtitle": "코호트 리텐션, 콘텐츠 흐름, 검토 SLA, 수익 지표 및 수동 롤업 재계산",
+      "tabOverview": "개요",
+      "tabRetention": "코호트 리텐션",
+      "tabContentFlow": "콘텐츠 흐름",
+      "tabModerationSla": "검토 SLA",
+      "tabRevenue": "수익 및 코인",
+      "triggerRollup": "BI 롤업 실행",
+      "rollupReason": "감사 사유",
+      "runRollup": "지금 재계산",
+      "rollupSuccess": "BI 롤업이 완료되었습니다",
+      "rollupFailed": "BI 롤업 실패",
+      "ingestEvents": "BI 이벤트 수집",
+      "eventsJsonLabel": "이벤트 JSON 배열",
+      "submitEvents": "일괄 전송",
+      "ingestSuccess": "BI 이벤트가 수집되었습니다",
+      "ingestFailed": "BI 이벤트 수집 실패"
+    }
+  }
+}

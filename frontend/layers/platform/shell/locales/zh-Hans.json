@@ -1,0 +1,29 @@
+{
+  "shell": {
+    "brandSubtitle": "社区与视频治理控制中心",
+    "openCommunity": "前往社区主站",
+    "toggleSidebar": "折叠或展开侧边栏",
+    "searchPlaceholder": "搜索命令、uid:、DK...",
+    "palettePlaceholder": "搜索命令、uid:1001、DK12345、case:...",
+    "paletteEmpty": "未找到匹配的命令或页面",
+    "themePalette": "切换主题主色种子",
+    "toggleTheme": "切换浅色/深色外观",
+    "clickToLockHighSec": "点击立即锁定高危运维态",
+    "close": "关闭",
+    "diagTitle": "前端微内核诊断面板",
+    "diagDesc": "实时查看扩展注册拓扑、槽位注入与近期 API 错误环形日志。",
+    "diagExtensions": "已装配扩展",
+    "diagSlots": "扩展槽位点",
+    "diagErrors": "近期 API 错误",
+    "diagNoErrors": "当前会话未记录到 API 错误。",
+    "diagClearErrors": "清空错误日志",
+    "group": {
+      "workspace": "总览与洞察",
+      "content": "内容与审核",
+      "identity": "身份与权限",
+      "community": "社区与文化",
+      "operations": "商业与运营",
+      "system": "安全与系统运维"
+    }
+  }
+}

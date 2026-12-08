@@ -1,0 +1,36 @@
+<script setup lang="ts">
+import { useConsoleI18n } from '@dokidoki/platform-i18n'
+import { DkStatCard } from '@dokidoki/ui'
+import { computed } from 'vue'
+import { useRouter } from 'vue-router'
+import { useModerationCasesQuery } from '../composables/useModerationApi.ts'
+
+const { t, formatNumber } = useConsoleI18n()
+const router = useRouter()
+
+const openCasesQ = useModerationCasesQuery({
+  status: 'open',
+  page: 1,
+  pageSize: 1,
+})
+
+const pendingCount = computed(() => openCasesQ.data.value?.total ?? 0)
+const displayValue = computed(() => formatNumber(pendingCount.value))
+const cardTone = computed<'default' | 'warning' | 'danger'>(() => {
+  if (pendingCount.value >= 50) return 'danger'
+  if (pendingCount.value > 0) return 'warning'
+  return 'default'
+})
+</script>
+
+<template>
+  <DkStatCard
+    :label="t('moderation.widget.pendingCasesLabel')"
+    :value="displayValue"
+    :hint="t('moderation.widget.pendingCasesHint')"
+    :tone="cardTone"
+    icon="shield-check"
+    interactive
+    @click="router.push('/moderation/workbench?status=open')"
+  />
+</template>

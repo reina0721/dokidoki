@@ -1,0 +1,18 @@
+{
+  "name": "@dokidoki/platform-auth",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "dependencies": {
+    "@dokidoki/config": "workspace:*",
+    "@dokidoki/contracts": "workspace:*",
+    "@dokidoki/platform-data": "workspace:*",
+    "@dokidoki/platform-i18n": "workspace:*",
+    "@dokidoki/ui": "workspace:*",
+    "vue": "^3.5.47",
+    "vue-router": "^5.0.0"
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "overview": {
+    "nav": {
+      "dashboard": "Overview Dashboard",
+      "analytics": "BI Analytics"
+    },
+    "cmd": {
+      "openDashboard": "Go to Overview Dashboard",
+      "openAnalytics": "Go to BI Analytics & Rollup"
+    },
+    "common": {
+      "refresh": "Refresh",
+      "cancel": "Cancel"
+    },
+    "dashboard": {
+      "title": "Overview Dashboard",
+      "subtitle": "Real-time DokiDoki service health and community governance pulse"
+    },
+    "kpi": {
+      "dau": "Daily Active Users",
+      "mau": "Monthly Active Users",
+      "newUsers": "New Accounts",
+      "stickiness": "DAU / MAU Stickiness"
+    },
+    "probes": {
+      "title": "Service Probe Status",
+      "liveness": "Liveness Probe (/healthz)",
+      "readiness": "Readiness Probe (/readyz)",
+      "bff": "Console BFF Proxy",
+      "healthy": "Healthy",
+      "degraded": "Degraded",
+      "unavailable": "Unavailable"
+    },
+    "quickActions": {
+      "title": "Quick Governance Actions"
+    },
+    "bi": {
+      "title": "Site Analytics & BI",
+      "subtitle": "Cohort retention, content flow, moderation SLA, revenue velocity, and rollup recomputation",
+      "tabOverview": "Overview",
+      "tabRetention": "Cohort Retention",
+      "tabContentFlow": "Content Flow",
+      "tabModerationSla": "Moderation SLA",
+      "tabRevenue": "Revenue & Coins",
+      "triggerRollup": "Run BI Rollup",
+      "rollupReason": "Audit Reason",
+      "runRollup": "Recompute Now",
+      "rollupSuccess": "BI rollup recomputed",
+      "rollupFailed": "BI rollup failed",
+      "ingestEvents": "Ingest BI Events",
+      "eventsJsonLabel": "Events JSON Array",
+      "submitEvents": "Ingest Batch",
+      "ingestSuccess": "BI events accepted",
+      "ingestFailed": "Failed to ingest BI events"
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "shell": {
+    "brandSubtitle": "ガバナンスコントロールセンター",
+    "openCommunity": "コミュニティサイトへ",
+    "toggleSidebar": "サイドバーを切り替え",
+    "searchPlaceholder": "コマンド、uid:、DK を検索...",
+    "palettePlaceholder": "コマンド、uid:1001、DK12345、case: を検索...",
+    "paletteEmpty": "一致するコマンドがありません",
+    "themePalette": "テーマカラーを切り替え",
+    "toggleTheme": "ライト/ダーク外観を切り替え",
+    "clickToLockHighSec": "クリックして高セキュリティモードを直ちにロック",
+    "close": "閉じる",
+    "diagTitle": "コンソールカーネル診断",
+    "diagDesc": "拡張登録グラフ、スロット寄与、直近の API エラー履歴を表示します。",
+    "diagExtensions": "拡張機能",
+    "diagSlots": "拡張ポイント",
+    "diagErrors": "直近の API エラー",
+    "diagNoErrors": "このセッションでは API エラーは記録されていません。",
+    "diagClearErrors": "エラーを消去",
+    "group": {
+      "workspace": "概要と分析",
+      "content": "コンテンツと審査",
+      "identity": "ID と権限",
+      "community": "コミュニティと文化",
+      "operations": "コマースと運営",
+      "system": "セキュリティとシステム"
+    }
+  }
+}

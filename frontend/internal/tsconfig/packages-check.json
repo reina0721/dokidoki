@@ -1,0 +1,15 @@
+{
+  "extends": "./base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "noEmit": true,
+    "allowImportingTsExtensions": true
+  },
+  "include": [
+    "../../packages/kernel/src/**/*.ts",
+    "../../packages/contracts/src/**/*.ts",
+    "../../packages/config/src/**/*.ts",
+    "../../packages/api-sdk/src/**/*.ts",
+    "../../packages/nuxt-kit/src/**/*.ts"
+  ]
+}

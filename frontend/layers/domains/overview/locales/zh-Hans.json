@@ -1,0 +1,57 @@
+{
+  "overview": {
+    "nav": {
+      "dashboard": "总览仪表盘",
+      "analytics": "BI 数据洞察"
+    },
+    "cmd": {
+      "openDashboard": "打开总览仪表盘",
+      "openAnalytics": "打开 BI 数据洞察与重算"
+    },
+    "common": {
+      "refresh": "刷新",
+      "cancel": "取消"
+    },
+    "dashboard": {
+      "title": "总览仪表盘",
+      "subtitle": "实时查看 DokiDoki 服务健康状态与社区平台治理概览"
+    },
+    "kpi": {
+      "dau": "日活跃用户 (DAU)",
+      "mau": "月活跃用户 (MAU)",
+      "newUsers": "新增注册账号",
+      "stickiness": "DAU / MAU 粘性"
+    },
+    "probes": {
+      "title": "服务探针状态",
+      "liveness": "存活探针 (/healthz)",
+      "readiness": "就绪探针 (/readyz)",
+      "bff": "控制台 BFF 代理",
+      "healthy": "运行正常",
+      "degraded": "降级",
+      "unavailable": "未就绪"
+    },
+    "quickActions": {
+      "title": "快捷治理入口"
+    },
+    "bi": {
+      "title": "站点 BI 数据与洞察",
+      "subtitle": "队列留存、内容生产消费流、审核 SLA、商业营收与手动重算汇总",
+      "tabOverview": "核心总览",
+      "tabRetention": "留存矩阵",
+      "tabContentFlow": "内容供需流",
+      "tabModerationSla": "审核 SLA",
+      "tabRevenue": "营收与硬币",
+      "triggerRollup": "手动汇总重算",
+      "rollupReason": "审计原因",
+      "runRollup": "立即重算",
+      "rollupSuccess": "BI 汇总重算已完成",
+      "rollupFailed": "BI 汇总重算失败",
+      "ingestEvents": "写入埋点事件",
+      "eventsJsonLabel": "事件 JSON 数组",
+      "submitEvents": "批量上报",
+      "ingestSuccess": "BI 埋点事件已入库",
+      "ingestFailed": "写入 BI 埋点事件失败"
+    }
+  }
+}

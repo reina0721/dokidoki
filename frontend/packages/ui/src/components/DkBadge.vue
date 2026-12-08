@@ -1,0 +1,76 @@
+<script setup lang="ts">
+import DkIcon from './DkIcon.vue'
+
+withDefaults(
+  defineProps<{
+    tone?: 'neutral' | 'primary' | 'success' | 'warning' | 'danger' | 'info'
+    icon?: string
+    size?: 'sm' | 'md'
+  }>(),
+  {
+    tone: 'neutral',
+    size: 'md',
+  },
+)
+</script>
+
+<template>
+  <span class="dk-badge" :class="[`dk-badge--${tone}`, `dk-badge--${size}`]">
+    <DkIcon v-if="icon" :name="icon" :size="size === 'sm' ? 12 : 13" />
+    <slot />
+  </span>
+</template>
+
+<style scoped>
+.dk-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: var(--dk-radius-pill);
+  font-weight: 500;
+  white-space: nowrap;
+  border: none;
+}
+
+.dk-badge--sm {
+  padding: 2px 8px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.dk-badge--md {
+  padding: 4px 10px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.dk-badge--neutral {
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.dk-badge--primary {
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+}
+
+.dk-badge--success {
+  background: var(--dk-color-success-container);
+  color: var(--dk-color-success);
+}
+
+.dk-badge--warning {
+  background: var(--dk-color-warning-container);
+  color: var(--dk-color-warning);
+}
+
+.dk-badge--danger {
+  background: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+}
+
+.dk-badge--info {
+  background: var(--dk-color-info-container);
+  color: var(--dk-color-info);
+}
+</style>

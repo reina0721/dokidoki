@@ -1,0 +1,78 @@
+import type { CommandContribution } from '@dokidoki/contracts'
+
+export const commerceCommandContributions: readonly CommandContribution[] = [
+  {
+    id: 'cmd.commerce.storefront',
+    titleKey: 'commerce.cmd.openStorefront',
+    subtitleKey: 'commerce.nav.storefront',
+    keywords: [
+      'commerce',
+      'storefront',
+      'vip',
+      'plans',
+      'mall',
+      'decorations',
+      'sku',
+      '商城',
+      '大会员',
+      '装扮',
+    ],
+    icon: 'shopping-bag',
+    to: '/commerce/storefront',
+    permissions: {
+      anyOf: ['admin.commerce.vip.write', 'admin.commerce.mall.write'],
+    },
+  },
+  {
+    id: 'cmd.commerce.promotions',
+    titleKey: 'commerce.cmd.openPromotions',
+    subtitleKey: 'commerce.nav.promotions',
+    keywords: [
+      'commerce',
+      'promotions',
+      'ads',
+      'campaigns',
+      'brand',
+      'deals',
+      'escrow',
+      '推广',
+      '广告',
+      '商单',
+    ],
+    icon: 'zap',
+    to: '/commerce/promotions',
+    permissions: {
+      allOf: ['admin.commerce.promotions.write'],
+    },
+  },
+  {
+    id: 'cmd.commerce.settlement',
+    titleKey: 'commerce.cmd.openSettlement',
+    subtitleKey: 'commerce.nav.settlement',
+    keywords: [
+      'commerce',
+      'settlement',
+      'refund',
+      'dispute',
+      'wallet',
+      'credit',
+      'incentives',
+      'telemetry',
+      'payout',
+      '清结算',
+      '退款',
+      '钱包',
+      '激励',
+    ],
+    icon: 'wallet',
+    to: '/commerce/settlement',
+    permissions: {
+      anyOf: [
+        'admin.commerce.wallet.write',
+        'admin.commerce.incentives.read',
+        'admin.commerce.incentives.write',
+      ],
+      requiresHighSec: true,
+    },
+  },
+]

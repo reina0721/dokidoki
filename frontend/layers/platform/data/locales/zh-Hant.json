@@ -1,0 +1,7 @@
+{
+  "data": {
+    "batchPaused": "批次任務已暫停",
+    "batchCompleted": "批次任務已完成",
+    "offsetLimitReached": "已達深分頁上限（10,000），請縮小篩選範圍或改用游標分頁。"
+  }
+}

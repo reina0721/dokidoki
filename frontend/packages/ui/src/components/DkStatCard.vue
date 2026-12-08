@@ -1,0 +1,100 @@
+<script setup lang="ts">
+import DkElevatedCard from './DkElevatedCard.vue'
+import DkIcon from './DkIcon.vue'
+
+defineProps<{
+  label: string
+  value: string | number
+  icon?: string
+  hint?: string
+  interactive?: boolean
+  tone?: 'default' | 'primary' | 'warning' | 'danger' | 'success'
+}>()
+
+defineEmits<{
+  click: []
+}>()
+</script>
+
+<template>
+  <DkElevatedCard
+    :interactive="interactive"
+    padding="md"
+    class="dk-stat-card"
+    :class="tone ? `dk-stat-card--${tone}` : ''"
+    @click="$emit('click')"
+  >
+    <div class="dk-stat-card__top">
+      <span class="dk-stat-card__label">{{ label }}</span>
+      <span v-if="icon" class="dk-stat-card__icon">
+        <DkIcon :name="icon" :size="17" />
+      </span>
+    </div>
+    <div class="dk-stat-card__value dk-tabular">
+      {{ value }}
+    </div>
+    <div v-if="hint" class="dk-stat-card__hint">
+      {{ hint }}
+    </div>
+  </DkElevatedCard>
+</template>
+
+<style scoped>
+.dk-stat-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 108px;
+  gap: 10px;
+}
+
+.dk-stat-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dk-stat-card__label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.dk-stat-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--md-sys-color-on-surface-variant);
+  opacity: 0.78;
+}
+
+.dk-stat-card__value {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--md-sys-color-on-surface);
+}
+
+.dk-stat-card--danger .dk-stat-card__value {
+  color: var(--md-sys-color-error);
+}
+
+.dk-stat-card--warning .dk-stat-card__value {
+  color: var(--dk-color-warning);
+}
+
+.dk-stat-card--success .dk-stat-card__value {
+  color: var(--dk-color-success);
+}
+
+.dk-stat-card--primary .dk-stat-card__value {
+  color: var(--md-sys-color-primary);
+}
+
+.dk-stat-card__hint {
+  font-size: 12px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+</style>

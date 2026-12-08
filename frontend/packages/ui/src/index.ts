@@ -1,0 +1,56 @@
+export { default as DkBadge } from './components/DkBadge.vue'
+export { default as DkBatchTaskBar, type DkBatchTaskSummary } from './components/DkBatchTaskBar.vue'
+export { default as DkButton } from './components/DkButton.vue'
+export { default as DkCheckbox } from './components/DkCheckbox.vue'
+export { default as DkCommandPalette, type DkPaletteCommand } from './components/DkCommandPalette.vue'
+export { default as DkConfirmDangerDialog } from './components/DkConfirmDangerDialog.vue'
+export { default as DkDataTable, type DkTableColumn } from './components/DkDataTable.vue'
+export { default as DkDialog } from './components/DkDialog.vue'
+export { default as DkDrawer } from './components/DkDrawer.vue'
+export { default as DkElevatedCard } from './components/DkElevatedCard.vue'
+export { default as DkEmptyState } from './components/DkEmptyState.vue'
+export { default as DkField } from './components/DkField.vue'
+export { default as DkFilterBar } from './components/DkFilterBar.vue'
+export { default as DkIcon } from './components/DkIcon.vue'
+export { default as DkIconButton } from './components/DkIconButton.vue'
+export { default as DkInsetCanvas } from './components/DkInsetCanvas.vue'
+export { default as DkMediaThumb } from './components/DkMediaThumb.vue'
+export { default as DkSelect, type SelectOption as DkSelectOption } from './components/DkSelect.vue'
+export { default as DkSplitReviewPane } from './components/DkSplitReviewPane.vue'
+export { default as DkStatCard } from './components/DkStatCard.vue'
+export { default as DkSwitch } from './components/DkSwitch.vue'
+export { default as DkTabs, type DkTabItem } from './components/DkTabs.vue'
+export { default as DkToastHost } from './components/DkToastHost.vue'
+export { default as DkTonalRow } from './components/DkTonalRow.vue'
+
+export { dismissToast, pushToast, useToast, type DkToastItem, type ToastTone } from './components/toast.ts'
+export { vRipple, type RippleDirectiveBindingValue } from './motion-ripple/directive.ts'
+export { DK_EASINGS, attachRippleEngine, isReducedMotionActive, type RippleOptions } from './motion-ripple/ripple-engine.ts'
+export { sanitizePreviewHtml } from './overlays-adapter/index.ts'
+export {
+  PRESET_THEME_SEEDS,
+  THEME_STORAGE_KEY,
+  applyVisualSettingsToDocument,
+  generateMd3Tokens,
+  getThemeHydrationInlineScript,
+  normalizeHexColor,
+  resolveEffectiveDarkMode,
+} from './tokens/palette.ts'
+
+/**
+ * Explicitly tear down an HTMLMediaElement decoder buffer when switching or unmounting review items
+ * to prevent Chromium hardware decoder OOM across long moderation queues.
+ */
+export function disposeMediaElement(el: HTMLMediaElement | null | undefined): void {
+  if (!el) return
+  try {
+    el.pause()
+    el.removeAttribute('src')
+    while (el.firstChild) {
+      el.removeChild(el.firstChild)
+    }
+    el.load()
+  } catch {
+    // Ignore detached DOM errors
+  }
+}

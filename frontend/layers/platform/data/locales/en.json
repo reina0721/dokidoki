@@ -1,0 +1,7 @@
+{
+  "data": {
+    "batchPaused": "Batch operation paused",
+    "batchCompleted": "Batch operation completed",
+    "offsetLimitReached": "Offset window (>10,000) reached; refine filters or switch to cursor navigation."
+  }
+}

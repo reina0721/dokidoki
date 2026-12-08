@@ -1,0 +1,215 @@
+/* DokiDoki MD3 + KIRAKIRA Borderless Surface & High-Density Token Baseline */
+:root {
+  /* MD3 Light Baseline Tokens (Sakura Pink seed fallback prior to JS hydration) */
+  --md-sys-color-primary: #b8335d;
+  --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-primary-container: #ffd9e2;
+  --md-sys-color-on-primary-container: #3e001b;
+  --md-sys-color-secondary: #74565f;
+  --md-sys-color-on-secondary: #ffffff;
+  --md-sys-color-secondary-container: #f0f2f7;
+  --md-sys-color-on-secondary-container: #1f2430;
+  --md-sys-color-tertiary: #7c5635;
+  --md-sys-color-on-tertiary: #ffffff;
+  --md-sys-color-error: #ba1a1a;
+  --md-sys-color-on-error: #ffffff;
+  --md-sys-color-error-container: #ffdad6;
+  --md-sys-color-on-error-container: #410002;
+  --md-sys-color-background: #f5f6fa;
+  --md-sys-color-on-background: #1a1c22;
+  --md-sys-color-surface: #f5f6fa;
+  --md-sys-color-on-surface: #1a1c22;
+  --md-sys-color-surface-variant: #ebeef5;
+  --md-sys-color-on-surface-variant: #5a6170;
+  --md-sys-color-outline: #858d9d;
+  --md-sys-color-outline-variant: rgba(26, 28, 34, 0.08);
+
+  /* MD3 Tonal Surface Ladder (Borderless elevation hierarchy) */
+  --md-sys-color-surface-container-lowest: #ffffff;
+  --md-sys-color-surface-container-low: #f7f8fb;
+  --md-sys-color-surface-container: #f2f4f8;
+  --md-sys-color-surface-container-high: #ebeef4;
+  --md-sys-color-surface-container-highest: #e2e6ef;
+
+  /* Semantic status accents */
+  --dk-color-success: #0f8a5f;
+  --dk-color-success-container: #e3f7ee;
+  --dk-color-warning: #b45309;
+  --dk-color-warning-container: #fef3c7;
+  --dk-color-info: #2563eb;
+  --dk-color-info-container: #e8f1ff;
+
+  /* KIRAKIRA & MD3 Motion Easing Curves */
+  --dk-ease-out-max: cubic-bezier(0, 1, 0, 1);
+  --dk-ease-out-smooth: cubic-bezier(0.16, 1, 0.3, 1);
+  --dk-ease-in-out-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+  --dk-ease-exit: cubic-bezier(0.3, 0, 1, 1);
+
+  /* Ripple physics tuning synchronized with @material/web <md-ripple> */
+  --dk-ripple-enter-duration: 420ms;
+  --dk-ripple-exit-duration: 220ms;
+  --dk-ripple-opacity: 0.14;
+  --md-ripple-hover-opacity: 0.07;
+  --md-ripple-pressed-opacity: 0.14;
+
+  /* Compact High-Density Admin Geometry */
+  --dk-radius-scale: 1;
+  --dk-radius-sm: calc(8px * var(--dk-radius-scale));
+  --dk-radius-md: calc(12px * var(--dk-radius-scale));
+  --dk-radius-lg: calc(16px * var(--dk-radius-scale));
+  --dk-radius-xl: calc(20px * var(--dk-radius-scale));
+  --dk-radius-pill: calc(999px * var(--dk-radius-scale));
+  --dk-control-height: 34px;
+  --dk-row-height: 40px;
+
+  /* Soft Ambient Elevation Shadows (No hard 1px borders!) */
+  --dk-shadow-canvas: 0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 24px rgba(15, 23, 42, 0.045);
+  --dk-shadow-card: 0 1px 3px rgba(15, 23, 42, 0.04), 0 4px 14px rgba(15, 23, 42, 0.05);
+  --dk-shadow-card-hover: 0 4px 10px rgba(15, 23, 42, 0.06), 0 10px 26px rgba(15, 23, 42, 0.08);
+  --dk-shadow-overlay: 0 8px 28px rgba(15, 23, 42, 0.12), 0 2px 8px rgba(15, 23, 42, 0.06);
+
+  /* Map @material/web typography & compact density */
+  --md-ref-typeface-brand: 'Inter', 'Noto Sans SC', 'Noto Sans JP', system-ui, -apple-system, sans-serif;
+  --md-ref-typeface-plain: 'Inter', 'Noto Sans SC', 'Noto Sans JP', system-ui, -apple-system, sans-serif;
+  --md-filled-button-container-height: 34px;
+  --md-filled-tonal-button-container-height: 34px;
+  --md-elevated-button-container-height: 34px;
+  --md-outlined-button-container-height: 34px;
+  --md-text-button-container-height: 34px;
+  --md-filled-button-container-shape: var(--dk-radius-pill);
+  --md-filled-tonal-button-container-shape: var(--dk-radius-md);
+  --md-elevated-button-container-shape: var(--dk-radius-md);
+  --md-outlined-button-container-shape: var(--dk-radius-md);
+  --md-filled-text-field-container-shape: var(--dk-radius-md);
+  --md-outlined-text-field-container-shape: var(--dk-radius-md);
+  --md-filled-text-field-active-indicator-height: 0px;
+  --md-filled-text-field-hover-active-indicator-height: 0px;
+  --md-filled-text-field-focus-active-indicator-height: 2px;
+}
+
+:root[data-theme='dark'] {
+  --md-sys-color-primary: #ffb0c7;
+  --md-sys-color-on-primary: #66002b;
+  --md-sys-color-primary-container: #911a46;
+  --md-sys-color-on-primary-container: #ffd9e2;
+  --md-sys-color-secondary-container: #2a2e3a;
+  --md-sys-color-on-secondary-container: #eef0f6;
+  --md-sys-color-error: #ffb4ab;
+  --md-sys-color-error-container: #93000a;
+  --md-sys-color-background: #111318;
+  --md-sys-color-on-background: #e8eaf0;
+  --md-sys-color-surface: #111318;
+  --md-sys-color-on-surface: #e8eaf0;
+  --md-sys-color-on-surface-variant: #a2a9b8;
+  --md-sys-color-outline-variant: rgba(255, 255, 255, 0.08);
+  --md-sys-color-surface-container-lowest: #181b22;
+  --md-sys-color-surface-container-low: #1d2029;
+  --md-sys-color-surface-container: #222631;
+  --md-sys-color-surface-container-high: #292e3b;
+  --md-sys-color-surface-container-highest: #313746;
+
+  --dk-color-success: #4ade80;
+  --dk-color-success-container: rgba(22, 163, 74, 0.18);
+  --dk-color-warning: #fbbf24;
+  --dk-color-warning-container: rgba(217, 119, 6, 0.2);
+  --dk-color-info: #60a5fa;
+  --dk-color-info-container: rgba(37, 99, 235, 0.2);
+
+  --dk-ripple-opacity: 0.16;
+  --md-ripple-pressed-opacity: 0.16;
+  --dk-shadow-canvas: 0 2px 8px rgba(0, 0, 0, 0.32), 0 8px 28px rgba(0, 0, 0, 0.28);
+  --dk-shadow-card: 0 2px 6px rgba(0, 0, 0, 0.28), 0 6px 18px rgba(0, 0, 0, 0.22);
+  --dk-shadow-card-hover: 0 6px 14px rgba(0, 0, 0, 0.35), 0 12px 30px rgba(0, 0, 0, 0.3);
+  --dk-shadow-overlay: 0 12px 36px rgba(0, 0, 0, 0.45);
+}
+
+:root[data-sharp='true'] {
+  --dk-radius-scale: 0;
+}
+
+:root[data-flat='true'] {
+  --dk-shadow-canvas: none;
+  --dk-shadow-card: none;
+  --dk-shadow-card-hover: none;
+}
+
+/* Global typography & zero-border hygiene */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--md-ref-typeface-plain);
+  font-size: 13.5px;
+  line-height: 1.48;
+  background-color: var(--md-sys-color-surface-container-low);
+  color: var(--md-sys-color-on-surface);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.dk-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Reserve sizing for @material/web custom elements prior to lazy upgrade (zero CLS) */
+md-filled-button:not(:defined),
+md-filled-tonal-button:not(:defined),
+md-elevated-button:not(:defined),
+md-outlined-button:not(:defined),
+md-text-button:not(:defined) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: var(--dk-radius-md);
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+md-switch:not(:defined) {
+  display: inline-block;
+  width: 52px;
+  height: 32px;
+}
+
+md-checkbox:not(:defined) {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+}
+
+/* KIRAKIRA v-ripple surface host & wave */
+.dk-ripple-host {
+  position: relative;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dk-ripple-host--unbounded {
+  overflow: visible;
+}
+
+.dk-ripple-wave {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  background: currentColor;
+  will-change: transform, opacity;
+  transform-origin: center center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dk-ripple-enter-duration: 120ms;
+    --dk-ripple-exit-duration: 120ms;
+  }
+}

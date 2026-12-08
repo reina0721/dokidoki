@@ -1,0 +1,1073 @@
+<script setup lang="ts">
+import { useAuth, usePermission } from '@dokidoki/platform-auth'
+import { reportApiErrorToast } from '@dokidoki/platform-data'
+import { useConsoleI18n } from '@dokidoki/platform-i18n'
+import { DkExtensionSlot } from '@dokidoki/platform-shell'
+import {
+  DkBadge,
+  DkButton,
+  DkCheckbox,
+  DkConfirmDangerDialog,
+  DkDrawer,
+  DkElevatedCard,
+  DkEmptyState,
+  DkField,
+  DkIcon,
+  DkSelect,
+  DkTabs,
+  DkTonalRow,
+  useToast,
+  type DkSelectOption,
+  type DkTabItem,
+} from '@dokidoki/ui'
+import { computed, reactive, ref, watch } from 'vue'
+import type {
+  AccountMemorialData,
+  AccountRestrictionData,
+  AdminPatchProfileRequest,
+  AdminUserProfile,
+  MemorialCommentPolicy,
+} from '../api/identityApi.ts'
+import {
+  useAdminUserByUidQuery,
+  useIdentityApi,
+  useRbacRolesPagedQuery,
+  useUserRolesQuery,
+} from '../composables/useIdentityQueries.ts'
+
+const props = defineProps<{
+  open: boolean
+  uid: number | null
+  initialUser?: AdminUserProfile | null
+}>()
+
+const emit = defineEmits<{
+  'update:open': [value: boolean]
+  mutated: []
+}>()
+
+const { t, formatDateTime } = useConsoleI18n()
+const { can } = usePermission()
+const auth = useAuth()
+const toast = useToast()
+const api = useIdentityApi()
+
+const activeTab = ref('profile')
+
+const userQuery = useAdminUserByUidQuery(() => (props.open ? props.uid : null))
+const patchedUser = ref<AdminUserProfile | null>(null)
+const latestRestriction = ref<AccountRestrictionData | null>(null)
+const latestMemorial = ref<AccountMemorialData | null>(null)
+
+const selectedUser = computed<AdminUserProfile | null>(() => {
+  if (patchedUser.value && patchedUser.value.uid === props.uid) {
+    return patchedUser.value
+  }
+  if (userQuery.data.value && userQuery.data.value.uid === props.uid) {
+    return userQuery.data.value
+  }
+  if (props.initialUser && props.initialUser.uid === props.uid) {
+    return props.initialUser
+  }
+  return null
+})
+
+const canEditProfile = computed(() => can({ allOf: ['admin.users.write'] }))
+const canModerateAccount = computed(() => can({ allOf: ['admin.accounts.moderate'] }))
+const canReadUserRoles = computed(() => can({ allOf: ['admin.rbac.users.read'] }))
+const canWriteUserRoles = computed(() => can({ allOf: ['admin.rbac.users.write'] }))
+
+const drawerTabs = computed<DkTabItem[]>(() => [
+  { id: 'profile', label: t('identity.drawer.tabProfile'), icon: 'user' },
+  { id: 'account', label: t('identity.drawer.tabAccount'), icon: 'shield-alert' },
+  { id: 'roles', label: t('identity.drawer.tabRoles'), icon: 'shield' },
+])
+
+// --- Profile Edit State ---
+const profileForm = reactive({
+  username: '',
+  nickname: '',
+  signature: '',
+  gender: '',
+  birthday: '',
+  avatar: '',
+  bannerImage: '',
+})
+const profileSaving = ref(false)
+const profileApproving = ref(false)
+const clearDialogOpen = ref(false)
+const clearSubmitting = ref(false)
+
+function hydrateProfileForm(u: AdminUserProfile | null) {
+  profileForm.username = u?.username ?? ''
+  profileForm.nickname = u?.nickname ?? ''
+  profileForm.signature = u?.signature ?? ''
+  profileForm.gender = u?.gender ?? ''
+  profileForm.birthday = u?.birthday ?? ''
+  profileForm.avatar = u?.avatar ?? ''
+  profileForm.bannerImage = u?.bannerImage ?? ''
+}
+
+watch(
+  () => [props.open, props.uid] as const,
+  ([opened]) => {
+    if (opened) {
+      activeTab.value = 'profile'
+      patchedUser.value = null
+      latestRestriction.value = null
+      latestMemorial.value = null
+      hydrateProfileForm(selectedUser.value)
+    }
+  },
+  { immediate: true },
+)
+
+watch(
+  selectedUser,
+  (u) => {
+    if (u) {
+      hydrateProfileForm(u)
+    }
+  },
+)
+
+async function saveProfile() {
+  const user = selectedUser.value
+  if (!user) return
+
+  const payload: AdminPatchProfileRequest = {}
+  const nextUsername = profileForm.username.trim()
+  if (nextUsername && nextUsername !== user.username) {
+    payload.username = nextUsername
+  }
+  const nextNickname = profileForm.nickname.trim()
+  if (nextNickname !== (user.nickname ?? '')) {
+    payload.nickname = nextNickname || null
+  }
+  const nextSignature = profileForm.signature.trim()
+  if (nextSignature !== (user.signature ?? '')) {
+    payload.signature = nextSignature || null
+  }
+  const nextGender = profileForm.gender.trim()
+  if (nextGender !== (user.gender ?? '')) {
+    payload.gender = nextGender || null
+  }
+  const nextBirthday = profileForm.birthday.trim()
+  if (nextBirthday !== (user.birthday ?? '')) {
+    payload.birthday = nextBirthday || null
+  }
+  const nextAvatar = profileForm.avatar.trim()
+  if (nextAvatar !== (user.avatar ?? '')) {
+    payload.avatar = nextAvatar || null
+  }
+  const nextBanner = profileForm.bannerImage.trim()
+  if (nextBanner !== (user.bannerImage ?? '')) {
+    payload.bannerImage = nextBanner || null
+  }
+
+  if (Object.keys(payload).length === 0) {
+    toast.info(t('identity.drawer.noProfileChanges'))
+    return
+  }
+
+  profileSaving.value = true
+  try {
+    const updated = await api.patchAdminUserProfile(user.uid, payload)
+    patchedUser.value = updated
+    toast.success(t('identity.drawer.profileSaved'))
+    emit('mutated')
+  } catch (err) {
+    reportApiErrorToast(err, t('identity.drawer.profileSaveFailed'))
+  } finally {
+    profileSaving.value = false
+  }
+}
+
+async function approveProfile() {
+  const user = selectedUser.value
+  if (!user) return
+  profileApproving.value = true
+  try {
+    await api.approveAdminUserProfile(user.uid)
+    patchedUser.value = { ...user, pendingReview: false }
+    toast.success(t('identity.drawer.profileApproved'))
+    void userQuery.refetch()
+    emit('mutated')
+  } catch (err) {
+    reportApiErrorToast(err, t('identity.drawer.profileApproveFailed'))
+  } finally {
+    profileApproving.value = false
+  }
+}
+
+async function confirmClearProfile(_payload: { reason: string }) {
+  const user = selectedUser.value
+  if (!user) return
+  clearSubmitting.value = true
+  try {
+    await api.clearAdminUserProfile(user.uid)
+    patchedUser.value = {
+      ...user,
+      nickname: '',
+      signature: '',
+      avatar: '',
+      bannerImage: '',
+      pendingReview: false,
+    }
+    toast.success(t('identity.drawer.profileCleared'))
+    clearDialogOpen.value = false
+    void userQuery.refetch()
+    emit('mutated')
+  } catch (err) {
+    reportApiErrorToast(err, t('identity.drawer.profileClearFailed'))
+  } finally {
+    clearSubmitting.value = false
+  }
+}
+
+// --- Restriction State ---
+const restrictionForm = reactive({
+  state: 'muted' as 'muted' | 'banned',
+  durationPreset: '86400',
+  untilLocal: '',
+  reason: '',
+})
+const restrictionSubmitting = ref(false)
+const liftRestrictionOpen = ref(false)
+const liftRestrictionSubmitting = ref(false)
+
+const restrictionStateOptions = computed<DkSelectOption[]>(() => [
+  { value: 'muted', label: t('identity.restriction.stateMuted') },
+  { value: 'banned', label: t('identity.restriction.stateBanned') },
+])
+
+const restrictionDurationOptions = computed<DkSelectOption[]>(() => [
+  { value: '3600', label: t('identity.restriction.dur1h') },
+  { value: '86400', label: t('identity.restriction.dur24h') },
+  { value: '604800', label: t('identity.restriction.dur7d') },
+  { value: '2592000', label: t('identity.restriction.dur30d') },
+  { value: 'permanent', label: t('identity.restriction.durPermanent') },
+  { value: 'custom', label: t('identity.restriction.durCustom') },
+])
+
+async function submitRestriction() {
+  const user = selectedUser.value
+  if (!user) return
+  restrictionSubmitting.value = true
+  try {
+    let until: string | undefined
+    let durationSeconds: number | undefined
+
+    if (restrictionForm.durationPreset === 'custom') {
+      if (restrictionForm.untilLocal) {
+        const parsed = new Date(restrictionForm.untilLocal)
+        if (!Number.isNaN(parsed.getTime())) {
+          until = parsed.toISOString()
+        }
+      }
+    } else if (restrictionForm.durationPreset !== 'permanent') {
+      const secs = Number.parseInt(restrictionForm.durationPreset, 10)
+      if (Number.isFinite(secs) && secs > 0) {
+        durationSeconds = secs
+      }
+    }
+
+    const res = await api.setUserRestriction(user.uid, {
+      state: restrictionForm.state,
+      until,
+      durationSeconds,
+      reason: restrictionForm.reason.trim() || undefined,
+    })
+    latestRestriction.value = res
+    restrictionForm.reason = ''
+    toast.success(t('identity.restriction.applied'))
+    emit('mutated')
+  } catch (err) {
+    reportApiErrorToast(err, t('identity.restriction.applyFailed'))
+  } finally {
+    restrictionSubmitting.value = false
+  }
+}
+
+async function confirmLiftRestriction() {
+  const user = selectedUser.value
+  if (!user) return
+  liftRestrictionSubmitting.value = true
+  try {
+    const res = await api.clearUserRestriction(user.uid)
+    latestRestriction.value = res
+    liftRestrictionOpen.value = false
+    toast.success(t('identity.restriction.cleared'))
+    emit('mutated')
+  } catch (err) {
+    reportApiErrorToast(err, t('identity.restriction.clearFailed'))
+  } finally {
+    liftRestrictionSubmitting.value = false
+  }
+}
+
+// --- Memorialization State ---
+const memorialDialogOpen = ref(false)
+const memorialCommentPolicy = ref<MemorialCommentPolicy>('closed')
+const memorialSubmitting = ref(false)
+const unmemorialDialogOpen = ref(false)
+const unmemorialSubmitting = ref(false)
+
+const memorialPolicyOptions = computed<DkSelectOption[]>(() => [
+  { value: 'closed', label: t('identity.memorial.policyClosed') },
+  { value: 'followers_only', label: t('identity.memorial.policyFollowersOnly') },
+  { value: 'open', label: t('identity.memorial.policyOpen') },
+])
+
+const effectiveLifecycleState = computed(() => {
+  if (latestMemorial.value) return latestMemorial.value.lifecycleState
+  return selectedUser.value?.lifecycle?.state ?? 'active'
+})
+
+const effectiveMemorialPolicy = computed(() => {
+  if (latestMemorial.value?.memorialCommentPolicy) return latestMemorial.value.memorialCommentPolicy
+  return selectedUser.value?.lifecycle?.memorialCommentPolicy ?? ''
+})
+
+async function confirmMemorialize(payload: { reason: string }) {
+  const user = selectedUser.value
+  if (!user) return
+  memorialSubmitting.value = true
+  try {
+    const res = await api.memorializeUser(user.uid, {
+      reason: payload.reason,
+      commentPolicy: memorialCommentPolicy.value,
+    })
+    latestMemorial.value = res
+    patchedUser.value = {
+      ...user,
+      lifecycle: {
+        state: res.lifecycleState,
+        memorializedAt: res.memorializedAt,
+        memorialCommentPolicy: res.memorialCommentPolicy,
+      },
+    }
+    memorialDialogOpen.value = false
+    toast.success(t('identity.memorial.memorialized'))
+    void userQuery.refetch()
+    emit('mutated')
+  } catch (err) {
+    reportApiErrorToast(err, t('identity.memorial.memorializeFailed'))
+  } finally {
+    memorialSubmitting.value = false
+  }
+}
+
+async function confirmUnmemorialize() {
+  const user = selectedUser.value
+  if (!user) return
+  unmemorialSubmitting.value = true
+  try {
+    const res = await api.unmemorializeUser(user.uid)
+    latestMemorial.value = res
+    patchedUser.value = {
+      ...user,
+      lifecycle: {
+        state: res.lifecycleState,
+      },
+    }
+    unmemorialDialogOpen.value = false
+    toast.success(t('identity.memorial.restored'))
+    void userQuery.refetch()
+    emit('mutated')
+  } catch (err) {
+    reportApiErrorToast(err, t('identity.memorial.restoreFailed'))
+  } finally {
+    unmemorialSubmitting.value = false
+  }
+}
+
+// --- User Roles Tab ---
+const userRolesQuery = useUserRolesQuery(
+  () => props.uid,
+  () => props.open && activeTab.value === 'roles' && canReadUserRoles.value,
+)
+const allRolesQuery = useRbacRolesPagedQuery({
+  query: '',
+  category: '',
+  page: 1,
+  pageSize: 100,
+  enabled: () => props.open && activeTab.value === 'roles' && canReadUserRoles.value,
+})
+
+const draftRoles = ref<string[]>([])
+const rolesSaving = ref(false)
+const selfDemoteDialogOpen = ref(false)
+
+watch(
+  () => userRolesQuery.data.value,
+  (data) => {
+    if (data) {
+      draftRoles.value = [...data.roleNames]
+    }
+  },
+  { immediate: true },
+)
+
+const isEditingSelf = computed(() => {
+  const selfUid = auth.profile.value?.uid
+  return Boolean(selfUid && selectedUser.value && selfUid === selectedUser.value.uid)
+})
+
+const wouldSelfDemote = computed(() => {
+  if (!isEditingSelf.value) return false
+  const original = userRolesQuery.data.value?.roleNames ?? []
+  const nextSet = new Set(draftRoles.value)
+  return original.some(role => !nextSet.has(role))
+})
+
+function toggleDraftRole(roleName: string, checked: boolean) {
+  const next = new Set(draftRoles.value)
+  if (checked) next.add(roleName)
+  else next.delete(roleName)
+  draftRoles.value = Array.from(next)
+}
+
+async function executeSaveUserRoles() {
+  const user = selectedUser.value
+  if (!user) return
+  rolesSaving.value = true
+  try {
+    const res = await api.setUserRoles(user.uid, draftRoles.value)
+    draftRoles.value = [...res.roles]
+    selfDemoteDialogOpen.value = false
+    toast.success(t('identity.rbac.userRolesSaved'))
+    void userRolesQuery.refetch()
+    emit('mutated')
+  } catch (err) {
+    reportApiErrorToast(err, t('identity.rbac.userRolesSaveFailed'))
+  } finally {
+    rolesSaving.value = false
+  }
+}
+
+function requestSaveUserRoles() {
+  if (wouldSelfDemote.value) {
+    selfDemoteDialogOpen.value = true
+    return
+  }
+  void executeSaveUserRoles()
+}
+
+async function copyAccountId() {
+  const id = selectedUser.value?.accountId
+  if (!id || typeof navigator === 'undefined' || !navigator.clipboard) return
+  try {
+    await navigator.clipboard.writeText(id)
+    toast.info(t('identity.common.copied'))
+  } catch {
+    // Ignore clipboard restrictions
+  }
+}
+</script>
+
+<template>
+  <DkDrawer
+    :open="open"
+    :title="selectedUser ? `${selectedUser.nickname || selectedUser.username} (UID ${selectedUser.uid})` : t('identity.drawer.titleFallback')"
+    :subtitle="selectedUser?.accountId ? `${t('identity.users.accountId')}: ${selectedUser.accountId}` : undefined"
+    width="xl"
+    @update:open="v => emit('update:open', v)"
+  >
+    <template #header-actions>
+      <DkButton
+        v-if="selectedUser?.accountId"
+        variant="text"
+        size="sm"
+        icon="copy"
+        @click="copyAccountId"
+      >
+        {{ t('identity.drawer.copyAccountId') }}
+      </DkButton>
+    </template>
+
+    <div v-if="userQuery.isLoading.value && !selectedUser" class="dk-drawer-loading">
+      <div class="dk-skeleton-block" />
+      <div class="dk-skeleton-block" />
+    </div>
+
+    <DkEmptyState
+      v-else-if="!selectedUser"
+      icon="user-x"
+      :title="t('identity.drawer.userNotFound')"
+      :description="t('identity.drawer.userNotFoundDesc')"
+    />
+
+    <div v-else class="dk-user-drawer">
+      <!-- Summary strip -->
+      <DkElevatedCard padding="md" tone="low">
+        <div class="dk-user-summary">
+          <div class="dk-user-summary__meta">
+            <div class="dk-user-summary__name-row">
+              <span class="dk-user-summary__username">@{{ selectedUser.username }}</span>
+              <DkBadge v-if="selectedUser.pendingReview" tone="warning" icon="clock" size="sm">
+                {{ t('identity.users.pendingReview') }}
+              </DkBadge>
+              <DkBadge
+                v-if="effectiveLifecycleState === 'memorialized'"
+                tone="info"
+                icon="heart"
+                size="sm"
+              >
+                {{ t('identity.memorial.badgeMemorialized') }}
+              </DkBadge>
+              <DkBadge
+                v-if="selectedUser.badge?.title"
+                tone="primary"
+                icon="award"
+                size="sm"
+              >
+                {{ selectedUser.badge.title }}
+              </DkBadge>
+            </div>
+            <p class="dk-user-summary__sub">
+              UID {{ selectedUser.uid }}
+              <template v-if="selectedUser.email"> · {{ selectedUser.email }}</template>
+              <template v-if="selectedUser.ipRegion?.display"> · {{ selectedUser.ipRegion.display }}</template>
+            </p>
+          </div>
+          <div class="dk-user-summary__dates">
+            <span v-if="selectedUser.createdAt">
+              {{ t('identity.users.colCreated') }}: {{ formatDateTime(selectedUser.createdAt) }}
+            </span>
+            <span v-if="selectedUser.updatedAt">
+              {{ t('identity.users.colUpdated') }}: {{ formatDateTime(selectedUser.updatedAt) }}
+            </span>
+          </div>
+        </div>
+      </DkElevatedCard>
+
+      <DkTabs v-model="activeTab" :items="drawerTabs" />
+
+      <!-- TAB 1: Profile & Moderation -->
+      <div v-if="activeTab === 'profile'" class="dk-drawer-section">
+        <DkElevatedCard padding="md">
+          <div class="dk-section-head">
+            <h3 class="dk-section-title">{{ t('identity.drawer.profileFieldsTitle') }}</h3>
+            <div class="dk-section-actions">
+              <DkButton
+                v-if="canEditProfile"
+                variant="tonal"
+                size="sm"
+                icon="check-circle"
+                :loading="profileApproving"
+                @click="approveProfile"
+              >
+                {{ t('identity.drawer.approveProfile') }}
+              </DkButton>
+              <DkButton
+                v-if="canEditProfile"
+                variant="danger"
+                size="sm"
+                icon="trash"
+                @click="clearDialogOpen = true"
+              >
+                {{ t('identity.drawer.clearProfile') }}
+              </DkButton>
+            </div>
+          </div>
+
+          <div class="dk-form-grid">
+            <DkField
+              v-model="profileForm.username"
+              :label="t('identity.users.fieldUsername')"
+              :disabled="!canEditProfile"
+              :maxlength="20"
+            />
+            <DkField
+              v-model="profileForm.nickname"
+              :label="t('identity.users.fieldNickname')"
+              :disabled="!canEditProfile"
+              :maxlength="40"
+            />
+            <DkField
+              v-model="profileForm.gender"
+              :label="t('identity.users.fieldGender')"
+              :disabled="!canEditProfile"
+              :maxlength="32"
+            />
+            <DkField
+              v-model="profileForm.birthday"
+              :label="t('identity.users.fieldBirthday')"
+              placeholder="YYYY-MM-DD"
+              :disabled="!canEditProfile"
+            />
+            <DkField
+              v-model="profileForm.avatar"
+              :label="t('identity.users.fieldAvatar')"
+              :disabled="!canEditProfile"
+              :maxlength="256"
+            />
+            <DkField
+              v-model="profileForm.bannerImage"
+              :label="t('identity.users.fieldBanner')"
+              :disabled="!canEditProfile"
+              :maxlength="256"
+            />
+          </div>
+
+          <div class="dk-form-stack">
+            <DkField
+              v-model="profileForm.signature"
+              type="textarea"
+              :rows="3"
+              :label="t('identity.users.fieldSignature')"
+              :disabled="!canEditProfile"
+              :maxlength="300"
+            />
+          </div>
+
+          <div v-if="canEditProfile" class="dk-form-footer">
+            <DkButton
+              variant="filled"
+              size="sm"
+              icon="check"
+              :loading="profileSaving"
+              @click="saveProfile"
+            >
+              {{ t('identity.drawer.saveProfile') }}
+            </DkButton>
+          </div>
+        </DkElevatedCard>
+      </div>
+
+      <!-- TAB 2: Account Controls (Restriction + Memorialization) -->
+      <div v-if="activeTab === 'account'" class="dk-drawer-section">
+        <DkElevatedCard padding="md">
+          <div class="dk-section-head">
+            <div class="dk-section-head__title-group">
+              <DkIcon name="shield-alert" :size="17" />
+              <h3 class="dk-section-title">{{ t('identity.restriction.title') }}</h3>
+            </div>
+            <DkBadge
+              v-if="latestRestriction"
+              :tone="latestRestriction.restrictionState === 'active' ? 'success' : 'danger'"
+              size="sm"
+            >
+              {{ latestRestriction.restrictionState }}
+            </DkBadge>
+          </div>
+
+          <div v-if="latestRestriction && latestRestriction.restrictionState !== 'active'" class="dk-info-rows">
+            <DkTonalRow>
+              <span>{{ t('identity.restriction.activeState') }}</span>
+              <DkBadge tone="danger" size="sm">{{ latestRestriction.restrictionState }}</DkBadge>
+            </DkTonalRow>
+            <DkTonalRow v-if="latestRestriction.mutedUntil || latestRestriction.bannedUntil">
+              <span>{{ t('identity.restriction.expiresAt') }}</span>
+              <span>{{ formatDateTime(latestRestriction.mutedUntil || latestRestriction.bannedUntil) }}</span>
+            </DkTonalRow>
+            <DkTonalRow v-if="latestRestriction.restrictionReason">
+              <span>{{ t('identity.restriction.reason') }}</span>
+              <span>{{ latestRestriction.restrictionReason }}</span>
+            </DkTonalRow>
+          </div>
+
+          <div class="dk-form-grid">
+            <DkSelect
+              v-model="restrictionForm.state"
+              :label="t('identity.restriction.actionType')"
+              :options="restrictionStateOptions"
+              :disabled="!canModerateAccount"
+            />
+            <DkSelect
+              v-model="restrictionForm.durationPreset"
+              :label="t('identity.restriction.duration')"
+              :options="restrictionDurationOptions"
+              :disabled="!canModerateAccount"
+            />
+          </div>
+
+          <div v-if="restrictionForm.durationPreset === 'custom'" class="dk-form-stack">
+            <DkField
+              v-model="restrictionForm.untilLocal"
+              type="datetime-local"
+              :label="t('identity.restriction.customUntil')"
+              :disabled="!canModerateAccount"
+            />
+          </div>
+
+          <div class="dk-form-stack">
+            <DkField
+              v-model="restrictionForm.reason"
+              type="textarea"
+              :rows="2"
+              :label="t('identity.restriction.reason')"
+              :placeholder="t('identity.restriction.reasonPlaceholder')"
+              :disabled="!canModerateAccount"
+              :maxlength="300"
+            />
+          </div>
+
+          <div v-if="canModerateAccount" class="dk-form-footer">
+            <DkButton
+              variant="tonal"
+              size="sm"
+              icon="unlock"
+              @click="liftRestrictionOpen = true"
+            >
+              {{ t('identity.restriction.liftAction') }}
+            </DkButton>
+            <DkButton
+              variant="danger"
+              size="sm"
+              icon="lock"
+              :loading="restrictionSubmitting"
+              @click="submitRestriction"
+            >
+              {{ t('identity.restriction.applyAction') }}
+            </DkButton>
+          </div>
+        </DkElevatedCard>
+
+        <DkElevatedCard padding="md">
+          <div class="dk-section-head">
+            <div class="dk-section-head__title-group">
+              <DkIcon name="heart" :size="17" />
+              <h3 class="dk-section-title">{{ t('identity.memorial.title') }}</h3>
+            </div>
+            <DkBadge
+              :tone="effectiveLifecycleState === 'memorialized' ? 'info' : 'success'"
+              size="sm"
+            >
+              {{ effectiveLifecycleState === 'memorialized' ? t('identity.memorial.badgeMemorialized') : t('identity.memorial.badgeActive') }}
+            </DkBadge>
+          </div>
+
+          <p class="dk-muted-copy">{{ t('identity.memorial.description') }}</p>
+
+          <div v-if="effectiveLifecycleState === 'memorialized'" class="dk-info-rows">
+            <DkTonalRow v-if="selectedUser.lifecycle?.memorializedAt || latestMemorial?.memorializedAt">
+              <span>{{ t('identity.memorial.memorializedAt') }}</span>
+              <span>{{ formatDateTime(latestMemorial?.memorializedAt || selectedUser.lifecycle?.memorializedAt) }}</span>
+            </DkTonalRow>
+            <DkTonalRow v-if="effectiveMemorialPolicy">
+              <span>{{ t('identity.memorial.commentPolicy') }}</span>
+              <DkBadge tone="neutral" size="sm">{{ effectiveMemorialPolicy }}</DkBadge>
+            </DkTonalRow>
+          </div>
+
+          <div v-if="canModerateAccount" class="dk-form-footer">
+            <DkButton
+              v-if="effectiveLifecycleState === 'memorialized'"
+              variant="tonal"
+              size="sm"
+              icon="rotate-ccw"
+              @click="unmemorialDialogOpen = true"
+            >
+              {{ t('identity.memorial.restoreAction') }}
+            </DkButton>
+            <DkButton
+              v-else
+              variant="danger"
+              size="sm"
+              icon="heart"
+              @click="memorialDialogOpen = true"
+            >
+              {{ t('identity.memorial.memorializeAction') }}
+            </DkButton>
+          </div>
+        </DkElevatedCard>
+      </div>
+
+      <!-- TAB 3: User RBAC Roles -->
+      <div v-if="activeTab === 'roles'" class="dk-drawer-section">
+        <DkElevatedCard padding="md">
+          <div class="dk-section-head">
+            <div class="dk-section-head__title-group">
+              <DkIcon name="shield" :size="17" />
+              <h3 class="dk-section-title">{{ t('identity.rbac.userRolesTitle') }}</h3>
+            </div>
+            <DkBadge v-if="isEditingSelf" tone="warning" icon="alert-triangle" size="sm">
+              {{ t('identity.rbac.selfAccountTag') }}
+            </DkBadge>
+          </div>
+
+          <div v-if="!canReadUserRoles" class="dk-muted-copy">
+            {{ t('identity.common.noPermission') }}
+          </div>
+          <div v-else-if="userRolesQuery.isLoading.value || allRolesQuery.isLoading.value" class="dk-skeleton-block" />
+          <div v-else class="dk-role-checklist">
+            <DkTonalRow
+              v-for="role in (allRolesQuery.data.value?.items ?? [])"
+              :key="role.roleId"
+            >
+              <div class="dk-role-row__info">
+                <DkCheckbox
+                  :model-value="draftRoles.includes(role.name)"
+                  :label="role.name"
+                  :disabled="!canWriteUserRoles"
+                  @update:model-value="checked => toggleDraftRole(role.name, checked)"
+                />
+                <span v-if="role.description" class="dk-role-row__desc">{{ role.description }}</span>
+              </div>
+              <DkBadge tone="neutral" size="sm">
+                {{ t('identity.rbac.permCount', { count: role.permissions.length }) }}
+              </DkBadge>
+            </DkTonalRow>
+
+            <DkEmptyState
+              v-if="(allRolesQuery.data.value?.items ?? []).length === 0"
+              icon="shield"
+              :title="t('identity.rbac.emptyRoles')"
+            />
+          </div>
+
+          <div v-if="canWriteUserRoles && canReadUserRoles" class="dk-form-footer">
+            <DkButton
+              variant="filled"
+              size="sm"
+              icon="check"
+              :loading="rolesSaving"
+              @click="requestSaveUserRoles"
+            >
+              {{ t('identity.rbac.saveUserRoles') }}
+            </DkButton>
+          </div>
+        </DkElevatedCard>
+      </div>
+
+      <!-- Cross-domain user detail extension slot (video, moderation, etc.) -->
+      <DkExtensionSlot
+        point-id="identity.user-detail.tabs@1"
+        :context="{ accountId: selectedUser.accountId ?? '', uid: selectedUser.uid, username: selectedUser.username }"
+        layout="stack"
+      />
+    </div>
+
+    <!-- Clear Profile Danger Dialog -->
+    <DkConfirmDangerDialog
+      v-model:open="clearDialogOpen"
+      :title="t('identity.drawer.clearConfirmTitle')"
+      :impact-summary="t('identity.drawer.clearConfirmImpact', { uid: selectedUser?.uid ?? 0 })"
+      confirm-keyword="CLEAR"
+      :require-reason="true"
+      :reason-label="t('identity.common.auditReason')"
+      :reason-placeholder="t('identity.drawer.clearReasonPlaceholder')"
+      :keyword-label="t('identity.common.confirmKeywordLabel')"
+      :confirm-label="t('identity.drawer.clearProfile')"
+      :cancel-label="t('identity.common.cancel')"
+      :loading="clearSubmitting"
+      @confirm="confirmClearProfile"
+    />
+
+    <!-- Lift Restriction Confirmation Dialog -->
+    <DkConfirmDangerDialog
+      v-model:open="liftRestrictionOpen"
+      :title="t('identity.restriction.liftConfirmTitle')"
+      :impact-summary="t('identity.restriction.liftConfirmImpact', { uid: selectedUser?.uid ?? 0 })"
+      :require-reason="false"
+      :confirm-label="t('identity.restriction.liftAction')"
+      :cancel-label="t('identity.common.cancel')"
+      :loading="liftRestrictionSubmitting"
+      @confirm="confirmLiftRestriction"
+    />
+
+    <!-- Memorialize Danger Dialog with commentPolicy selector -->
+    <DkConfirmDangerDialog
+      v-model:open="memorialDialogOpen"
+      :title="t('identity.memorial.confirmTitle')"
+      :impact-summary="t('identity.memorial.confirmImpact', { uid: selectedUser?.uid ?? 0 })"
+      confirm-keyword="MEMORIALIZE"
+      :require-reason="true"
+      :max-reason-runes="300"
+      :reason-label="t('identity.common.auditReason')"
+      :reason-placeholder="t('identity.memorial.reasonPlaceholder')"
+      :keyword-label="t('identity.common.confirmKeywordLabel')"
+      :confirm-label="t('identity.memorial.memorializeAction')"
+      :cancel-label="t('identity.common.cancel')"
+      :loading="memorialSubmitting"
+      @confirm="confirmMemorialize"
+    >
+      <DkSelect
+        v-model="memorialCommentPolicy"
+        :label="t('identity.memorial.commentPolicy')"
+        :options="memorialPolicyOptions"
+      />
+    </DkConfirmDangerDialog>
+
+    <!-- Unmemorialize Danger Dialog -->
+    <DkConfirmDangerDialog
+      v-model:open="unmemorialDialogOpen"
+      :title="t('identity.memorial.restoreConfirmTitle')"
+      :impact-summary="t('identity.memorial.restoreConfirmImpact', { uid: selectedUser?.uid ?? 0 })"
+      :require-reason="false"
+      :confirm-label="t('identity.memorial.restoreAction')"
+      :cancel-label="t('identity.common.cancel')"
+      :loading="unmemorialSubmitting"
+      @confirm="confirmUnmemorialize"
+    />
+
+    <!-- Self-demotion Confirmation Dialog -->
+    <DkConfirmDangerDialog
+      v-model:open="selfDemoteDialogOpen"
+      :title="t('identity.rbac.selfDemoteTitle')"
+      :impact-summary="t('identity.rbac.selfDemoteWarning')"
+      confirm-keyword="DEMOTE"
+      :require-reason="false"
+      :keyword-label="t('identity.common.confirmKeywordLabel')"
+      :confirm-label="t('identity.rbac.selfDemoteConfirm')"
+      :cancel-label="t('identity.common.cancel')"
+      :loading="rolesSaving"
+      @confirm="executeSaveUserRoles"
+    />
+  </DkDrawer>
+</template>
+
+<style scoped>
+.dk-user-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dk-drawer-loading {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dk-skeleton-block {
+  height: 92px;
+  border-radius: var(--dk-radius-lg);
+  background: var(--md-sys-color-surface-container-low);
+}
+
+.dk-user-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dk-user-summary__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dk-user-summary__name-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.dk-user-summary__username {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.dk-user-summary__sub {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.dk-user-summary__dates {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-size: 11.5px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.dk-drawer-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dk-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.dk-section-head__title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dk-section-title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.dk-section-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dk-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.dk-form-stack {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dk-form-footer {
+  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.dk-info-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.dk-muted-copy {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.dk-role-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dk-role-row__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dk-role-row__desc {
+  font-size: 12px;
+  color: var(--md-sys-color-on-surface-variant);
+  padding-left: 28px;
+}
+
+@media (max-width: 720px) {
+  .dk-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+</style>

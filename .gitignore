@@ -6,6 +6,13 @@
 /.cache/
 /dist/
 node_modules/
+.nuxt/
+.output/
+.nitro/
+.turbo/
+.data/
+playwright-report/
+test-results/
 .zed/
 
 # Local configuration and credentials

@@ -1,0 +1,160 @@
+<script setup lang="ts">
+import {
+  DialogContent,
+  DialogDescription,
+  DialogOverlay,
+  DialogPortal,
+  DialogRoot,
+  DialogTitle,
+} from '../overlays-adapter/index.ts'
+import DkIconButton from './DkIconButton.vue'
+
+withDefaults(
+  defineProps<{
+    open: boolean
+    title: string
+    subtitle?: string
+    width?: 'md' | 'lg' | 'xl'
+  }>(),
+  {
+    width: 'lg',
+  },
+)
+
+const emit = defineEmits<{
+  'update:open': [value: boolean]
+  close: []
+}>()
+
+function onUpdateOpen(next: boolean) {
+  emit('update:open', next)
+  if (!next) emit('close')
+}
+</script>
+
+<template>
+  <DialogRoot :open="open" @update:open="onUpdateOpen">
+    <DialogPortal>
+      <DialogOverlay class="dk-drawer__overlay" />
+      <DialogContent class="dk-drawer__panel" :class="`dk-drawer__panel--${width}`">
+        <header class="dk-drawer__header">
+          <div class="dk-drawer__heading">
+            <DialogTitle class="dk-drawer__title">{{ title }}</DialogTitle>
+            <DialogDescription v-if="subtitle" class="dk-drawer__subtitle">
+              {{ subtitle }}
+            </DialogDescription>
+          </div>
+          <div class="dk-drawer__header-actions">
+            <slot name="header-actions" />
+            <DkIconButton icon="x" label="Close drawer" @click="onUpdateOpen(false)" />
+          </div>
+        </header>
+
+        <div class="dk-drawer__body">
+          <slot />
+        </div>
+
+        <footer v-if="$slots.footer" class="dk-drawer__footer">
+          <slot name="footer" />
+        </footer>
+      </DialogContent>
+    </DialogPortal>
+  </DialogRoot>
+</template>
+
+<style scoped>
+.dk-drawer__overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 860;
+  background: rgba(15, 23, 42, 0.28);
+  backdrop-filter: blur(2px);
+  animation: dk-drawer-fade 180ms var(--dk-ease-out-smooth);
+}
+
+.dk-drawer__panel {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 870;
+  display: flex;
+  flex-direction: column;
+  width: calc(100vw - 24px);
+  border-radius: var(--dk-radius-xl);
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface);
+  box-shadow: var(--dk-shadow-overlay);
+  overflow: hidden;
+  animation: dk-drawer-slide 240ms var(--dk-ease-out-smooth);
+}
+
+.dk-drawer__panel--md { max-width: 520px; }
+.dk-drawer__panel--lg { max-width: 720px; }
+.dk-drawer__panel--xl { max-width: 960px; }
+
+.dk-drawer__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 22px 14px;
+  background: var(--md-sys-color-surface-container-low);
+}
+
+.dk-drawer__heading {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dk-drawer__title {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 600;
+}
+
+.dk-drawer__subtitle {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.dk-drawer__header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dk-drawer__body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 18px 22px;
+}
+
+.dk-drawer__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 22px;
+  background: var(--md-sys-color-surface-container-low);
+}
+
+@keyframes dk-drawer-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes dk-drawer-slide {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+</style>

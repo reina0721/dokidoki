@@ -1,0 +1,205 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import DkBadge from './DkBadge.vue'
+import DkButton from './DkButton.vue'
+import DkIcon from './DkIcon.vue'
+
+export interface DkBatchTaskSummary {
+  id: string
+  label: string
+  total: number
+  succeeded: number
+  failed: number
+  status: 'running' | 'paused' | 'completed' | 'cancelled'
+  retryAfterSeconds?: number
+}
+
+const props = defineProps<{
+  task: DkBatchTaskSummary | null
+}>()
+
+const emit = defineEmits<{
+  pause: [taskId: string]
+  resume: [taskId: string]
+  cancel: [taskId: string]
+  'retry-failed': [taskId: string]
+  dismiss: [taskId: string]
+}>()
+
+const doneCount = computed(() =>
+  props.task ? props.task.succeeded + props.task.failed : 0,
+)
+
+const percent = computed(() => {
+  if (!props.task || props.task.total <= 0) return 0
+  return Math.min(100, Math.round((doneCount.value / props.task.total) * 100))
+})
+</script>
+
+<template>
+  <Transition name="dk-batch-bar">
+    <aside v-if="task" class="dk-batch-bar" role="region" aria-live="polite">
+      <div class="dk-batch-bar__left">
+        <DkIcon
+          :name="task.status === 'running' ? 'refresh' : task.status === 'paused' ? 'pause' : 'check-circle'"
+          :size="17"
+          :class="{ 'dk-batch-bar__spin': task.status === 'running' }"
+        />
+        <div class="dk-batch-bar__meta">
+          <div class="dk-batch-bar__title">
+            <span>{{ task.label }}</span>
+            <span class="dk-tabular dk-batch-bar__count">
+              {{ doneCount }} / {{ task.total }} ({{ percent }}%)
+            </span>
+          </div>
+          <div class="dk-batch-bar__track">
+            <div class="dk-batch-bar__fill" :style="{ width: `${percent}%` }" />
+          </div>
+        </div>
+      </div>
+
+      <div class="dk-batch-bar__actions">
+        <DkBadge v-if="task.failed > 0" tone="danger">
+          {{ task.failed }} failed
+        </DkBadge>
+        <DkBadge v-if="task.retryAfterSeconds && task.retryAfterSeconds > 0" tone="warning">
+          429 backoff {{ task.retryAfterSeconds }}s
+        </DkBadge>
+
+        <DkButton
+          v-if="task.status === 'running'"
+          variant="tonal"
+          size="sm"
+          icon="pause"
+          @click="emit('pause', task.id)"
+        >
+          Pause
+        </DkButton>
+        <DkButton
+          v-if="task.status === 'paused'"
+          variant="filled"
+          size="sm"
+          icon="play"
+          @click="emit('resume', task.id)"
+        >
+          Resume
+        </DkButton>
+        <DkButton
+          v-if="task.status === 'running' || task.status === 'paused'"
+          variant="text"
+          size="sm"
+          @click="emit('cancel', task.id)"
+        >
+          Cancel
+        </DkButton>
+        <DkButton
+          v-if="(task.status === 'completed' || task.status === 'cancelled') && task.failed > 0"
+          variant="tonal"
+          size="sm"
+          icon="rotate-ccw"
+          @click="emit('retry-failed', task.id)"
+        >
+          Retry Failed
+        </DkButton>
+        <DkButton
+          v-if="task.status === 'completed' || task.status === 'cancelled'"
+          variant="text"
+          size="sm"
+          icon="x"
+          @click="emit('dismiss', task.id)"
+        />
+      </div>
+    </aside>
+  </Transition>
+</template>
+
+<style scoped>
+.dk-batch-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  z-index: 840;
+  transform: translateX(-50%);
+  width: min(760px, calc(100vw - 32px));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 16px;
+  border-radius: var(--dk-radius-xl);
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface);
+  box-shadow: var(--dk-shadow-overlay);
+}
+
+.dk-batch-bar__left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.dk-batch-bar__meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dk-batch-bar__title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dk-batch-bar__count {
+  font-size: 12px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.dk-batch-bar__track {
+  height: 6px;
+  border-radius: var(--dk-radius-pill);
+  background: var(--md-sys-color-surface-container-high);
+  overflow: hidden;
+}
+
+.dk-batch-bar__fill {
+  height: 100%;
+  border-radius: var(--dk-radius-pill);
+  background: var(--md-sys-color-primary);
+  transition: width 220ms var(--dk-ease-out-smooth);
+}
+
+.dk-batch-bar__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dk-batch-bar__spin {
+  color: var(--md-sys-color-primary);
+  animation: dk-batch-spin 1s linear infinite;
+}
+
+@keyframes dk-batch-spin {
+  to { transform: rotate(360deg); }
+}
+
+.dk-batch-bar-enter-active,
+.dk-batch-bar-leave-active {
+  transition: all 220ms var(--dk-ease-out-smooth);
+}
+
+.dk-batch-bar-enter-from,
+.dk-batch-bar-leave-to {
+  opacity: 0;
+  transform: translate(-50%, 16px);
+}
+</style>

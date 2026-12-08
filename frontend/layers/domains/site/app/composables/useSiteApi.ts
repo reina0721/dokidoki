@@ -1,0 +1,664 @@
+import type { NormalizedPage } from '@dokidoki/contracts'
+import { useHighSec } from '@dokidoki/platform-auth'
+import { useApiClient } from '@dokidoki/platform-data'
+import type {
+  AdminSecretResource,
+  AuditQueryExportRequest,
+  AuditQueryFactRecord,
+  RuntimeConfigClusterStatus,
+  RuntimeConfigCreateFeatureFlagInput,
+  RuntimeConfigFeatureFlag,
+  RuntimeConfigFeatureFlagKillSwitchInput,
+  RuntimeConfigNamespaceView,
+  RuntimeConfigPatchFeatureFlagInput,
+  RuntimeConfigPutNamespaceInput,
+  RuntimeConfigRevision,
+  RuntimeConfigRollbackNamespaceInput,
+  RuntimeConfigSchema,
+  RuntimeConfigTopologyResponse,
+  SiteOperationsAddIncidentUpdateInput,
+  SiteOperationsAdminTicketReplyInput,
+  SiteOperationsAdminUpdateTicketInput,
+  SiteOperationsContest,
+  SiteOperationsContestDetail,
+  SiteOperationsContestEntry,
+  SiteOperationsContestReward,
+  SiteOperationsCreateContestInput,
+  SiteOperationsCreateEditorialDocInput,
+  SiteOperationsCreateIncidentInput,
+  SiteOperationsCreatePlacementInput,
+  SiteOperationsEditorialDoc,
+  SiteOperationsHealthSample,
+  SiteOperationsPlacement,
+  SiteOperationsScoreContestEntryInput,
+  SiteOperationsSettleContestResult,
+  SiteOperationsStatusIncident,
+  SiteOperationsStatusSummary,
+  SiteOperationsSupportTicket,
+  SiteOperationsSupportTicketDetail,
+  SiteOperationsSyncContestEntriesInput,
+  SiteOperationsSyncContestEntriesResult,
+  SiteOperationsUpdateContestInput,
+  SiteOperationsUpdateEditorialDocInput,
+  SiteOperationsUpdateIncidentInput,
+  SiteOperationsUpdatePlacementInput,
+  StorageEndpointInput,
+  StorageMigrationStatus,
+  StorageProbeResult,
+  StorageStartMigrationInput,
+  StorageTopologyView,
+  StorageUpdateBindingsInput,
+  StorageUpsertStoreInput,
+  SystemUpdateApplyInput,
+  SystemUpdateCheckResult,
+  SystemUpdateOperation,
+  SystemUpdateSource,
+  SystemUpdateSourceInput,
+  SystemUpdateSourceVerification,
+  SystemUpdateStageInput,
+  SystemUpdateStagedRelease,
+  SystemUpdateStatus,
+} from '../types/site.ts'
+
+export class HighSecCancelledError extends Error {
+  constructor() {
+    super('High-security elevation cancelled by operator')
+    this.name = 'HighSecCancelledError'
+  }
+}
+
+function enc(segment: string): string {
+  return encodeURIComponent(segment)
+}
+
+/**
+ * Strongly typed API facade wiring all 52 backend admin routes for domain.site
+ * plus read-only public listing helpers for Contests and Status/Incidents.
+ *
+ * Every one of the 7 RequireBearerOnly routes enforces `await highSec.ensureElevated()`
+ * before invoking `client` with `{ highSec: true }`.
+ */
+export function useSiteApi() {
+  const client = useApiClient()
+  const highSec = useHighSec()
+
+  async function requireHighSec(): Promise<void> {
+    const ok = await highSec.ensureElevated()
+    if (!ok) {
+      throw new HighSecCancelledError()
+    }
+  }
+
+  return {
+    // =========================================================================
+    // 1. Runtime Config (6 admin routes)
+    // =========================================================================
+    listRuntimeConfigSchemas(signal?: AbortSignal): Promise<RuntimeConfigSchema[]> {
+      return client.requestData<RuntimeConfigSchema[]>('/api/v1/admin/runtime-config/schemas', {
+        signal,
+      })
+    },
+
+    getRuntimeConfigNamespace(
+      namespace: string,
+      signal?: AbortSignal,
+    ): Promise<RuntimeConfigNamespaceView> {
+      return client.requestData<RuntimeConfigNamespaceView>(
+        `/api/v1/admin/runtime-config/${enc(namespace)}`,
+        { signal },
+      )
+    },
+
+    putRuntimeConfigNamespace(
+      namespace: string,
+      body: RuntimeConfigPutNamespaceInput,
+    ): Promise<RuntimeConfigNamespaceView> {
+      return client.requestData<RuntimeConfigNamespaceView>(
+        `/api/v1/admin/runtime-config/${enc(namespace)}`,
+        { method: 'PUT', body },
+      )
+    },
+
+    listRuntimeConfigRevisions(
+      namespace: string,
+      query?: { page?: number; pageSize?: number },
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<RuntimeConfigRevision>> {
+      return client.requestList<RuntimeConfigRevision>(
+        `/api/v1/admin/runtime-config/${enc(namespace)}/revisions`,
+        { query, signal },
+      )
+    },
+
+    rollbackRuntimeConfigNamespace(
+      namespace: string,
+      body: RuntimeConfigRollbackNamespaceInput,
+    ): Promise<RuntimeConfigNamespaceView> {
+      return client.requestData<RuntimeConfigNamespaceView>(
+        `/api/v1/admin/runtime-config/${enc(namespace)}/rollback`,
+        { method: 'POST', body },
+      )
+    },
+
+    reloadRuntimeConfig(): Promise<RuntimeConfigClusterStatus> {
+      return client.requestData<RuntimeConfigClusterStatus>('/api/v1/admin/runtime-config/reload', {
+        method: 'POST',
+      })
+    },
+
+    // =========================================================================
+    // 2. Dynamic Storage Topology & Migrations (8 admin routes)
+    // =========================================================================
+    getStorageTopology(signal?: AbortSignal): Promise<RuntimeConfigTopologyResponse> {
+      return client.requestData<RuntimeConfigTopologyResponse>(
+        '/api/v1/admin/runtime-config/topology',
+        { signal },
+      )
+    },
+
+    probeStorageEndpoint(body: StorageEndpointInput): Promise<StorageProbeResult> {
+      return client.requestData<StorageProbeResult>('/api/v1/admin/runtime-config/stores/probe', {
+        method: 'POST',
+        body,
+      })
+    },
+
+    upsertStorageEndpoint(
+      storeId: string,
+      body: StorageUpsertStoreInput,
+    ): Promise<StorageTopologyView> {
+      return client.requestData<StorageTopologyView>(
+        `/api/v1/admin/runtime-config/stores/${enc(storeId)}`,
+        { method: 'PUT', body },
+      )
+    },
+
+    deleteStorageEndpoint(
+      storeId: string,
+      query?: { expectedVersion?: number; changeNote?: string },
+    ): Promise<StorageTopologyView> {
+      return client.requestData<StorageTopologyView>(
+        `/api/v1/admin/runtime-config/stores/${enc(storeId)}`,
+        { method: 'DELETE', query },
+      )
+    },
+
+    updateStorageBindings(body: StorageUpdateBindingsInput): Promise<StorageTopologyView> {
+      return client.requestData<StorageTopologyView>('/api/v1/admin/runtime-config/bindings', {
+        method: 'PUT',
+        body,
+      })
+    },
+
+    listStorageMigrations(
+      query?: { limit?: number },
+      signal?: AbortSignal,
+    ): Promise<StorageMigrationStatus[]> {
+      return client.requestData<StorageMigrationStatus[]>(
+        '/api/v1/admin/runtime-config/migrations',
+        { query, signal },
+      )
+    },
+
+    getStorageMigration(
+      migrationId: string,
+      signal?: AbortSignal,
+    ): Promise<StorageMigrationStatus> {
+      return client.requestData<StorageMigrationStatus>(
+        `/api/v1/admin/runtime-config/migrations/${enc(migrationId)}`,
+        { signal, noDedup: true },
+      )
+    },
+
+    startStorageMigration(body: StorageStartMigrationInput): Promise<StorageMigrationStatus> {
+      return client.requestData<StorageMigrationStatus>('/api/v1/admin/runtime-config/migrations', {
+        method: 'POST',
+        body,
+      })
+    },
+
+    // =========================================================================
+    // 3. Feature Flags (5 admin routes)
+    // =========================================================================
+    listFeatureFlags(
+      query?: { page?: number; pageSize?: number },
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<RuntimeConfigFeatureFlag>> {
+      return client.requestList<RuntimeConfigFeatureFlag>('/api/v1/admin/feature-flags', {
+        query,
+        signal,
+      })
+    },
+
+    createFeatureFlag(
+      body: RuntimeConfigCreateFeatureFlagInput,
+    ): Promise<RuntimeConfigFeatureFlag> {
+      return client.requestData<RuntimeConfigFeatureFlag>('/api/v1/admin/feature-flags', {
+        method: 'POST',
+        body,
+      })
+    },
+
+    patchFeatureFlag(
+      key: string,
+      body: RuntimeConfigPatchFeatureFlagInput,
+    ): Promise<RuntimeConfigFeatureFlag> {
+      return client.requestData<RuntimeConfigFeatureFlag>(
+        `/api/v1/admin/feature-flags/${enc(key)}`,
+        { method: 'PATCH', body },
+      )
+    },
+
+    async deleteFeatureFlag(key: string): Promise<void> {
+      await client.request<void>(`/api/v1/admin/feature-flags/${enc(key)}`, {
+        method: 'DELETE',
+      })
+    },
+
+    setFeatureFlagKillSwitch(
+      key: string,
+      body: RuntimeConfigFeatureFlagKillSwitchInput,
+    ): Promise<RuntimeConfigFeatureFlag> {
+      return client.requestData<RuntimeConfigFeatureFlag>(
+        `/api/v1/admin/feature-flags/${enc(key)}/kill-switch`,
+        { method: 'POST', body },
+      )
+    },
+
+    // =========================================================================
+    // 4. Audit Logs (2 admin routes — ALL High-Sec RequireBearerOnly)
+    // =========================================================================
+    async listAuditLogs(
+      query?: {
+        action?: string
+        actor?: string
+        object?: string
+        outcome?: string
+        from?: string
+        to?: string
+        page?: number
+        pageSize?: number
+      },
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<AuditQueryFactRecord>> {
+      await requireHighSec()
+      return client.requestList<AuditQueryFactRecord>('/api/v1/admin/audit-logs', {
+        query,
+        signal,
+        highSec: true,
+      })
+    },
+
+    async exportAuditLogs(body: AuditQueryExportRequest) {
+      await requireHighSec()
+      return client.downloadVerifiedStream('/api/v1/admin/audit-logs/export', {
+        method: 'POST',
+        highSec: true,
+        body,
+      })
+    },
+
+    // =========================================================================
+    // 5. System Update (8 admin routes — 4 write routes High-Sec)
+    // =========================================================================
+    getSystemUpdateStatus(signal?: AbortSignal): Promise<SystemUpdateStatus> {
+      return client.requestData<SystemUpdateStatus>('/api/v1/admin/system-update/status', {
+        signal,
+      })
+    },
+
+    getSystemUpdateSource(signal?: AbortSignal): Promise<SystemUpdateSource> {
+      return client.requestData<SystemUpdateSource>('/api/v1/admin/system-update/source', {
+        signal,
+      })
+    },
+
+    listSystemUpdateOperations(
+      query?: { page?: number; pageSize?: number },
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<SystemUpdateOperation>> {
+      return client.requestList<SystemUpdateOperation>('/api/v1/admin/system-update/operations', {
+        query,
+        signal,
+      })
+    },
+
+    checkSystemUpdateReleases(): Promise<SystemUpdateCheckResult> {
+      return client.requestData<SystemUpdateCheckResult>('/api/v1/admin/system-update/check', {
+        method: 'POST',
+      })
+    },
+
+    async saveSystemUpdateSource(body: SystemUpdateSourceInput): Promise<SystemUpdateSource> {
+      await requireHighSec()
+      return client.requestData<SystemUpdateSource>('/api/v1/admin/system-update/source', {
+        method: 'PUT',
+        highSec: true,
+        body,
+      })
+    },
+
+    async verifySystemUpdateSource(
+      body: SystemUpdateSourceInput,
+    ): Promise<SystemUpdateSourceVerification> {
+      await requireHighSec()
+      return client.requestData<SystemUpdateSourceVerification>(
+        '/api/v1/admin/system-update/source/verify',
+        {
+          method: 'POST',
+          highSec: true,
+          body,
+        },
+      )
+    },
+
+    async stageSystemUpdateRelease(
+      body: SystemUpdateStageInput,
+    ): Promise<SystemUpdateStagedRelease> {
+      await requireHighSec()
+      return client.requestData<SystemUpdateStagedRelease>('/api/v1/admin/system-update/stage', {
+        method: 'POST',
+        highSec: true,
+        body,
+      })
+    },
+
+    async applySystemUpdateRelease(body: SystemUpdateApplyInput): Promise<SystemUpdateOperation> {
+      await requireHighSec()
+      return client.requestData<SystemUpdateOperation>('/api/v1/admin/system-update/apply', {
+        method: 'POST',
+        highSec: true,
+        body,
+      })
+    },
+
+    // =========================================================================
+    // 6. Secrets Viewer (1 admin route — High-Sec RequireBearerOnly)
+    // =========================================================================
+    async readSecretResource(
+      resource: string,
+      signal?: AbortSignal,
+    ): Promise<AdminSecretResource> {
+      await requireHighSec()
+      return client.requestData<AdminSecretResource>(
+        `/api/v1/admin/secrets/${enc(resource)}`,
+        {
+          signal,
+          highSec: true,
+          noDedup: true,
+        },
+      )
+    },
+
+    // =========================================================================
+    // 7. Site Operations: Placements (4 admin routes)
+    // =========================================================================
+    listPlacements(
+      query?: {
+        kind?: string
+        partitionId?: string
+        locale?: string
+        enabled?: boolean
+        page?: number
+        pageSize?: number
+      },
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<SiteOperationsPlacement>> {
+      return client.requestList<SiteOperationsPlacement>('/api/v1/admin/site/placements', {
+        query,
+        signal,
+      })
+    },
+
+    createPlacement(body: SiteOperationsCreatePlacementInput): Promise<SiteOperationsPlacement> {
+      return client.requestData<SiteOperationsPlacement>('/api/v1/admin/site/placements', {
+        method: 'POST',
+        body,
+      })
+    },
+
+    updatePlacement(
+      placementId: string,
+      body: SiteOperationsUpdatePlacementInput,
+    ): Promise<SiteOperationsPlacement> {
+      return client.requestData<SiteOperationsPlacement>(
+        `/api/v1/admin/site/placements/${enc(placementId)}`,
+        { method: 'PATCH', body },
+      )
+    },
+
+    async deletePlacement(placementId: string): Promise<void> {
+      await client.request<void>(`/api/v1/admin/site/placements/${enc(placementId)}`, {
+        method: 'DELETE',
+      })
+    },
+
+    // =========================================================================
+    // 8. Site Operations: Editorial Docs (4 admin routes)
+    // =========================================================================
+    listSiteDocs(
+      query?: {
+        docType?: string
+        published?: boolean
+        category?: string
+        locale?: string
+        q?: string
+        page?: number
+        pageSize?: number
+      },
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<SiteOperationsEditorialDoc>> {
+      return client.requestList<SiteOperationsEditorialDoc>('/api/v1/admin/site/docs', {
+        query,
+        signal,
+      })
+    },
+
+    createSiteDoc(body: SiteOperationsCreateEditorialDocInput): Promise<SiteOperationsEditorialDoc> {
+      return client.requestData<SiteOperationsEditorialDoc>('/api/v1/admin/site/docs', {
+        method: 'POST',
+        body,
+      })
+    },
+
+    updateSiteDoc(
+      docId: string,
+      body: SiteOperationsUpdateEditorialDocInput,
+    ): Promise<SiteOperationsEditorialDoc> {
+      return client.requestData<SiteOperationsEditorialDoc>(
+        `/api/v1/admin/site/docs/${enc(docId)}`,
+        { method: 'PATCH', body },
+      )
+    },
+
+    async deleteSiteDoc(docId: string): Promise<void> {
+      await client.request<void>(`/api/v1/admin/site/docs/${enc(docId)}`, {
+        method: 'DELETE',
+      })
+    },
+
+    // =========================================================================
+    // 9. Site Operations: Contests (6 admin routes + public read helpers)
+    // =========================================================================
+    listContests(
+      query?: { status?: string; page?: number; pageSize?: number },
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<SiteOperationsContest>> {
+      return client.requestList<SiteOperationsContest>('/api/v1/contests', { query, signal })
+    },
+
+    getContestDetail(contestId: string, signal?: AbortSignal): Promise<SiteOperationsContestDetail> {
+      return client.requestData<SiteOperationsContestDetail>(`/api/v1/contests/${enc(contestId)}`, {
+        signal,
+      })
+    },
+
+    listContestEntries(
+      contestId: string,
+      query?: { page?: number; pageSize?: number },
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<SiteOperationsContestEntry>> {
+      return client.requestList<SiteOperationsContestEntry>(
+        `/api/v1/contests/${enc(contestId)}/entries`,
+        { query, signal },
+      )
+    },
+
+    createContest(body: SiteOperationsCreateContestInput): Promise<SiteOperationsContest> {
+      return client.requestData<SiteOperationsContest>('/api/v1/admin/contests', {
+        method: 'POST',
+        body,
+      })
+    },
+
+    updateContest(
+      contestId: string,
+      body: SiteOperationsUpdateContestInput,
+    ): Promise<SiteOperationsContest> {
+      return client.requestData<SiteOperationsContest>(`/api/v1/admin/contests/${enc(contestId)}`, {
+        method: 'PATCH',
+        body,
+      })
+    },
+
+    syncContestEntries(
+      contestId: string,
+      body: SiteOperationsSyncContestEntriesInput,
+    ): Promise<SiteOperationsSyncContestEntriesResult> {
+      return client.requestData<SiteOperationsSyncContestEntriesResult>(
+        `/api/v1/admin/contests/${enc(contestId)}/sync-entries`,
+        { method: 'POST', body },
+      )
+    },
+
+    scoreContestEntry(
+      contestId: string,
+      entryId: string,
+      body: SiteOperationsScoreContestEntryInput,
+    ): Promise<SiteOperationsContestEntry> {
+      return client.requestData<SiteOperationsContestEntry>(
+        `/api/v1/admin/contests/${enc(contestId)}/entries/${enc(entryId)}/score`,
+        { method: 'POST', body },
+      )
+    },
+
+    settleContest(contestId: string): Promise<SiteOperationsSettleContestResult> {
+      return client.requestData<SiteOperationsSettleContestResult>(
+        `/api/v1/admin/contests/${enc(contestId)}/settle`,
+        { method: 'POST' },
+      )
+    },
+
+    listContestRewards(
+      contestId: string,
+      signal?: AbortSignal,
+    ): Promise<SiteOperationsContestReward[]> {
+      return client.requestData<SiteOperationsContestReward[]>(
+        `/api/v1/admin/contests/${enc(contestId)}/rewards`,
+        { signal },
+      )
+    },
+
+    // =========================================================================
+    // 10. Site Operations: Support Tickets (4 admin routes)
+    // =========================================================================
+    listSupportTickets(
+      query?: {
+        status?: string
+        category?: string
+        priority?: string
+        assignee?: string
+        page?: number
+        pageSize?: number
+      },
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<SiteOperationsSupportTicket>> {
+      return client.requestList<SiteOperationsSupportTicket>('/api/v1/admin/support-tickets', {
+        query,
+        signal,
+      })
+    },
+
+    getSupportTicket(
+      ticketId: string,
+      signal?: AbortSignal,
+    ): Promise<SiteOperationsSupportTicketDetail> {
+      return client.requestData<SiteOperationsSupportTicketDetail>(
+        `/api/v1/admin/support-tickets/${enc(ticketId)}`,
+        { signal },
+      )
+    },
+
+    updateSupportTicket(
+      ticketId: string,
+      body: SiteOperationsAdminUpdateTicketInput,
+    ): Promise<SiteOperationsSupportTicket> {
+      return client.requestData<SiteOperationsSupportTicket>(
+        `/api/v1/admin/support-tickets/${enc(ticketId)}`,
+        { method: 'PATCH', body },
+      )
+    },
+
+    replySupportTicket(
+      ticketId: string,
+      body: SiteOperationsAdminTicketReplyInput,
+    ): Promise<SiteOperationsSupportTicketDetail> {
+      return client.requestData<SiteOperationsSupportTicketDetail>(
+        `/api/v1/admin/support-tickets/${enc(ticketId)}/messages`,
+        { method: 'POST', body },
+      )
+    },
+
+    // =========================================================================
+    // 11. Site Operations: Status & Incidents (4 admin routes + public reads)
+    // =========================================================================
+    getStatusSummary(signal?: AbortSignal): Promise<SiteOperationsStatusSummary> {
+      return client.requestData<SiteOperationsStatusSummary>('/api/v1/status', { signal })
+    },
+
+    listStatusIncidents(
+      query?: { status?: string; page?: number; pageSize?: number },
+      signal?: AbortSignal,
+    ): Promise<NormalizedPage<SiteOperationsStatusIncident>> {
+      return client.requestList<SiteOperationsStatusIncident>('/api/v1/status/incidents', {
+        query,
+        signal,
+      })
+    },
+
+    triggerHealthSample(): Promise<SiteOperationsHealthSample[]> {
+      return client.requestData<SiteOperationsHealthSample[]>('/api/v1/admin/status/sample', {
+        method: 'POST',
+      })
+    },
+
+    createStatusIncident(
+      body: SiteOperationsCreateIncidentInput,
+    ): Promise<SiteOperationsStatusIncident> {
+      return client.requestData<SiteOperationsStatusIncident>('/api/v1/admin/status/incidents', {
+        method: 'POST',
+        body,
+      })
+    },
+
+    updateStatusIncident(
+      incidentId: string,
+      body: SiteOperationsUpdateIncidentInput,
+    ): Promise<SiteOperationsStatusIncident> {
+      return client.requestData<SiteOperationsStatusIncident>(
+        `/api/v1/admin/status/incidents/${enc(incidentId)}`,
+        { method: 'PATCH', body },
+      )
+    },
+
+    addStatusIncidentUpdate(
+      incidentId: string,
+      body: SiteOperationsAddIncidentUpdateInput,
+    ): Promise<SiteOperationsStatusIncident> {
+      return client.requestData<SiteOperationsStatusIncident>(
+        `/api/v1/admin/status/incidents/${enc(incidentId)}/updates`,
+        { method: 'POST', body },
+      )
+    },
+  }
+}

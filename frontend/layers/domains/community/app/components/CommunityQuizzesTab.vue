@@ -1,0 +1,313 @@
+<script setup lang="ts">
+import { usePermission } from '@dokidoki/platform-auth'
+import { reportApiErrorToast } from '@dokidoki/platform-data'
+import { useConsoleI18n } from '@dokidoki/platform-i18n'
+import {
+  DkBadge,
+  DkButton,
+  DkConfirmDangerDialog,
+  DkDataTable,
+  DkDialog,
+  DkField,
+  DkFilterBar,
+  DkSelect,
+  DkSwitch,
+  useToast,
+  type DkSelectOption,
+  type DkTableColumn,
+} from '@dokidoki/ui'
+import { useQuery } from '@tanstack/vue-query'
+import { computed, reactive, ref } from 'vue'
+import type { GrowthAdminQuizQuestionData, GrowthQuizDifficulty } from '../api/communityApi.ts'
+import { useCommunityApi } from '../composables/useCommunityApi.ts'
+
+const { t, formatDateTime } = useConsoleI18n()
+const { can } = usePermission()
+const toast = useToast()
+const api = useCommunityApi()
+
+const canManage = computed(() => can({ allOf: ['admin.growth.manage'] }))
+
+const page = ref(1)
+const pageSize = ref(20)
+const filterCategory = ref('')
+const filterActive = ref('')
+
+const questionsQ = useQuery({
+  queryKey: ['community', 'growth', 'quizzes', filterCategory, filterActive, page, pageSize],
+  queryFn: ({ signal }) =>
+    api.listQuizQuestions(
+      {
+        category: filterCategory.value.trim() || undefined,
+        active: filterActive.value === '' ? undefined : filterActive.value === 'true',
+        page: page.value,
+        pageSize: pageSize.value,
+      },
+      signal,
+    ),
+})
+
+const activeFilterOptions = computed<DkSelectOption[]>(() => [
+  { value: '', label: t('community.common.all') },
+  { value: 'true', label: t('community.common.enabled') },
+  { value: 'false', label: t('community.common.disabled') },
+])
+
+const difficultyOptions = computed<DkSelectOption[]>(() => [
+  { value: 'easy', label: t('community.quizzes.diffEasy') },
+  { value: 'medium', label: t('community.quizzes.diffMedium') },
+  { value: 'hard', label: t('community.quizzes.diffHard') },
+])
+
+const columns = computed<DkTableColumn<GrowthAdminQuizQuestionData>[]>(() => [
+  { key: 'category', label: t('community.common.category'), width: '130px' },
+  { key: 'prompt', label: t('community.quizzes.colPrompt'), minWidth: '250px' },
+  { key: 'difficulty', label: t('community.quizzes.colDifficulty'), width: '100px' },
+  { key: 'active', label: t('community.common.status'), width: '100px' },
+  { key: 'updatedAt', label: t('community.common.updatedAt'), width: '155px' },
+  { key: 'actions', label: t('community.common.actions'), width: '140px', align: 'right' },
+])
+
+const dialogOpen = ref(false)
+const editingId = ref<string | null>(null)
+const saving = ref(false)
+const form = reactive({
+  category: 'formal_member',
+  prompt: '',
+  optionsLines: '',
+  correctIndex: '0',
+  difficulty: 'easy' as GrowthQuizDifficulty,
+  active: true,
+})
+
+function openCreate() {
+  editingId.value = null
+  form.category = 'formal_member'
+  form.prompt = ''
+  form.optionsLines = ''
+  form.correctIndex = '0'
+  form.difficulty = 'easy'
+  form.active = true
+  dialogOpen.value = true
+}
+
+function openEdit(item: GrowthAdminQuizQuestionData) {
+  editingId.value = item.questionId
+  form.category = item.category
+  form.prompt = item.prompt
+  form.optionsLines = item.options.join('\n')
+  form.correctIndex = String(item.correctIndex)
+  form.difficulty = item.difficulty
+  form.active = item.active
+  dialogOpen.value = true
+}
+
+async function saveQuestion() {
+  const options = form.optionsLines
+    .split('\n')
+    .map(s => s.trim())
+    .filter(Boolean)
+  const correctIndex = Number.parseInt(form.correctIndex, 10)
+  if (options.length < 2 || options.length > 6 || !Number.isSafeInteger(correctIndex) || correctIndex < 0 || correctIndex >= options.length) {
+    toast.warning(t('community.quizzes.invalidOptions'))
+    return
+  }
+  if (!form.category.trim() || !form.prompt.trim()) return
+
+  saving.value = true
+  try {
+    const body = {
+      category: form.category.trim(),
+      prompt: form.prompt.trim(),
+      options,
+      correctIndex,
+      difficulty: form.difficulty,
+      active: form.active,
+    }
+    if (editingId.value) {
+      await api.updateQuizQuestion(editingId.value, body)
+      toast.success(t('community.quizzes.updateSuccess'))
+    } else {
+      await api.createQuizQuestion(body)
+      toast.success(t('community.quizzes.createSuccess'))
+    }
+    dialogOpen.value = false
+    await questionsQ.refetch()
+  } catch (err) {
+    reportApiErrorToast(err, t('community.quizzes.saveFailed'))
+  } finally {
+    saving.value = false
+  }
+}
+
+const deleteOpen = ref(false)
+const deleteTarget = ref<GrowthAdminQuizQuestionData | null>(null)
+const deleting = ref(false)
+
+async function confirmDelete() {
+  if (!deleteTarget.value) return
+  deleting.value = true
+  try {
+    await api.deleteQuizQuestion(deleteTarget.value.questionId)
+    toast.success(t('community.quizzes.deleteSuccess'))
+    deleteOpen.value = false
+    deleteTarget.value = null
+    await questionsQ.refetch()
+  } catch (err) {
+    reportApiErrorToast(err, t('community.quizzes.deleteFailed'))
+  } finally {
+    deleting.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="dk-tab-pane">
+    <DkFilterBar
+      :show-search="false"
+      :show-reset="Boolean(filterCategory || filterActive)"
+      :loading="questionsQ.isFetching.value"
+      :reset-label="t('community.common.reset')"
+      :refresh-label="t('community.common.refresh')"
+      @reset="() => { filterCategory = ''; filterActive = ''; page = 1 }"
+      @refresh="questionsQ.refetch()"
+    >
+      <DkField v-model="filterCategory" :label="t('community.common.category')" placeholder="formal_member" />
+      <DkSelect v-model="filterActive" :label="t('community.common.status')" :options="activeFilterOptions" @update:model-value="page = 1" />
+      <template #actions>
+        <DkButton v-if="canManage" variant="filled" size="sm" icon="plus" @click="openCreate">
+          {{ t('community.quizzes.createBtn') }}
+        </DkButton>
+      </template>
+    </DkFilterBar>
+
+    <DkDataTable
+      :rows="[...(questionsQ.data.value?.items ?? [])]"
+      :columns="columns"
+      row-key="questionId"
+      :loading="questionsQ.isLoading.value"
+      :page="page"
+      :page-size="pageSize"
+      :page-meta="
+        questionsQ.data.value
+          ? {
+            page: questionsQ.data.value.page,
+            pageSize: questionsQ.data.value.pageSize,
+            total: questionsQ.data.value.total,
+            hasMore: questionsQ.data.value.hasMore,
+          }
+          : null
+      "
+      :empty-title="t('community.quizzes.emptyTitle')"
+      @row-click="openEdit"
+      @update:page="p => { page = p }"
+      @update:page-size="s => { pageSize = s; page = 1 }"
+    >
+      <template #cell-category="{ row }">
+        <DkBadge tone="info" size="sm">{{ row.category }}</DkBadge>
+      </template>
+      <template #cell-prompt="{ row }">
+        <span class="dk-truncate">{{ row.prompt }}</span>
+      </template>
+      <template #cell-difficulty="{ row }">
+        <DkBadge :tone="row.difficulty === 'hard' ? 'danger' : row.difficulty === 'medium' ? 'warning' : 'success'" size="sm">
+          {{ row.difficulty }}
+        </DkBadge>
+      </template>
+      <template #cell-active="{ row }">
+        <DkBadge :tone="row.active ? 'success' : 'neutral'" size="sm">
+          {{ row.active ? t('community.common.enabled') : t('community.common.disabled') }}
+        </DkBadge>
+      </template>
+      <template #cell-updatedAt="{ row }">
+        <span class="dk-muted-copy dk-tabular">{{ formatDateTime(row.updatedAt) }}</span>
+      </template>
+      <template #cell-actions="{ row }">
+        <div v-if="canManage" class="dk-row-actions" @click.stop>
+          <DkButton variant="tonal" size="sm" icon="sliders" @click="openEdit(row)">
+            {{ t('community.common.edit') }}
+          </DkButton>
+          <DkButton variant="text" size="sm" icon="trash" @click="() => { deleteTarget = row; deleteOpen = true }" />
+        </div>
+      </template>
+    </DkDataTable>
+
+    <DkDialog
+      v-model:open="dialogOpen"
+      :title="editingId ? t('community.quizzes.editTitle') : t('community.quizzes.createBtn')"
+      size="lg"
+    >
+      <div class="dk-form-stack">
+        <div class="dk-form-row">
+          <DkField v-model="form.category" :label="t('community.common.category')" :required="true" placeholder="formal_member" />
+          <DkSelect v-model="form.difficulty" :label="t('community.quizzes.colDifficulty')" :options="difficultyOptions" />
+          <DkField v-model="form.correctIndex" type="number" :label="t('community.quizzes.correctIndexLabel')" />
+        </div>
+        <DkField v-model="form.prompt" type="textarea" :rows="2" :label="t('community.quizzes.colPrompt')" :required="true" :maxlength="500" />
+        <DkField
+          v-model="form.optionsLines"
+          type="textarea"
+          :rows="4"
+          :label="t('community.quizzes.optionsLabel')"
+          :supporting-text="t('community.quizzes.optionsHint')"
+          :required="true"
+        />
+        <DkSwitch v-model="form.active" :label="t('community.common.enabled')" />
+      </div>
+      <template #footer>
+        <DkButton variant="text" @click="dialogOpen = false">{{ t('community.common.cancel') }}</DkButton>
+        <DkButton variant="filled" icon="check" :loading="saving" @click="saveQuestion">
+          {{ t('community.common.save') }}
+        </DkButton>
+      </template>
+    </DkDialog>
+
+    <DkConfirmDangerDialog
+      v-model:open="deleteOpen"
+      :title="t('community.quizzes.deleteTitle')"
+      :impact-summary="deleteTarget ? t('community.quizzes.deleteImpact', { id: deleteTarget.questionId }) : undefined"
+      :require-reason="false"
+      :confirm-label="t('community.common.delete')"
+      :cancel-label="t('community.common.cancel')"
+      :loading="deleting"
+      @confirm="confirmDelete"
+    />
+  </div>
+</template>
+
+<style scoped>
+.dk-tab-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dk-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dk-muted-copy {
+  font-size: 12px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.dk-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dk-form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dk-form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+}
+</style>

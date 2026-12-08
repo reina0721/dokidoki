@@ -1,0 +1,29 @@
+{
+  "shell": {
+    "brandSubtitle": "社群與影片治理控制中心",
+    "openCommunity": "前往社群主站",
+    "toggleSidebar": "收合或展開側邊欄",
+    "searchPlaceholder": "搜尋指令、uid:、DK...",
+    "palettePlaceholder": "搜尋指令、uid:1001、DK12345、case:...",
+    "paletteEmpty": "找不到符合的指令或頁面",
+    "themePalette": "切換主題主色種子",
+    "toggleTheme": "切換淺色/深色外觀",
+    "clickToLockHighSec": "點擊立即鎖定高危維運態",
+    "close": "關閉",
+    "diagTitle": "前端微核心診斷面板",
+    "diagDesc": "即時檢視擴充套件註冊拓撲、插槽注入與近期 API 錯誤紀錄。",
+    "diagExtensions": "已裝配擴充",
+    "diagSlots": "擴充插槽點",
+    "diagErrors": "近期 API 錯誤",
+    "diagNoErrors": "目前工作階段未記錄到 API 錯誤。",
+    "diagClearErrors": "清除錯誤紀錄",
+    "group": {
+      "workspace": "總覽與洞察",
+      "content": "內容與審核",
+      "identity": "身分與權限",
+      "community": "社群與文化",
+      "operations": "商業與營運",
+      "system": "安全與系統維運"
+    }
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "name": "@dokidoki/frontend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.26.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev:console": "pnpm --filter @dokidoki/console dev",
+    "build:console": "pnpm --filter @dokidoki/console build",
+    "preview:console": "node apps/console/.output/server/index.mjs",
+    "sync:openapi": "node internal/scripts/sync-openapi.mjs",
+    "sync:openapi:check": "node internal/scripts/sync-openapi.mjs --check",
+    "lint:oxlint": "oxlint -c internal/lint-config/oxlintrc.json apps packages layers internal tests",
+    "lint:eslint": "eslint -c internal/lint-config/eslint.config.mjs apps packages layers tests",
+    "arch:depcruise": "depcruise --config internal/lint-config/depcruise.cjs apps packages layers",
+    "arch:check": "pnpm run arch:depcruise && pnpm run lint:oxlint && pnpm run lint:eslint && vitest run --config vitest.config.ts tests/arch",
+    "test:unit": "vitest run --config vitest.config.ts packages layers",
+    "test:arch": "vitest run --config vitest.config.ts tests/arch",
+    "test:arch:removal": "node internal/scripts/verify-domain-removal.mjs",
+    "test:e2e": "playwright test --config playwright.config.ts",
+    "typecheck": "pnpm --filter @dokidoki/console typecheck && tsc --noEmit -p internal/tsconfig/packages-check.json",
+    "verify": "pnpm run sync:openapi:check && pnpm run arch:check && pnpm run test:unit && pnpm run build:console && pnpm run test:arch:removal"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^22.15.0",
+    "@vitejs/plugin-vue": "^6.0.0",
+    "@vue/test-utils": "^2.6.0",
+    "dependency-cruiser": "^18.9.1",
+    "eslint": "^10.16.0",
+    "eslint-plugin-vue": "^10.0.0",
+    "happy-dom": "^21.0.4",
+    "openapi-typescript": "^7.13.0",
+    "oxlint": "^1.97.0",
+    "turbo": "^2.11.14",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^4.0.0",
+    "vue-tsc": "^3.4.1"
+  }
+}

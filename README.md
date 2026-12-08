@@ -87,10 +87,9 @@ make run
 | 路径 | 说明 |
 |---|---|
 | [`backend/`](backend/README.md) | Go 微内核、共享契约、四象限扩展模块、10 个可交付进程与统一构建工具 |
-| `web/` | 社区主站前端（规划中，对接后端生成的 OpenAPI 3.1 契约，待建清单见 [`web-features-unimplemented.md`](backend/docs/plans/web-features-unimplemented.md)） |
-| `console/` | 运营与治理控制台（规划中，待建清单见 [`console-features-unimplemented.md`](backend/docs/plans/console-features-unimplemented.md)） |
+| [`frontend/`](frontend/README.md) | Nuxt 4 + Vue 3 前端 Monorepo（`apps/console` 管理控制台、共享微内核/契约/MD3 UI 底座与纵向自治业务域，未来承载 `apps/web` 社区前台） |
 | [`.devcontainer/`](.devcontainer/devcontainer.json) | 容器化 Linux 开发环境配置 |
-| [`.github/workflows/`](.github/workflows/backend.yml) | 持续集成验证、竞态检测、文档检查与多架构供应链审计 |
+| [`.github/workflows/`](.github/workflows/backend.yml) | 前后端独立路径持续集成验证、竞态检测、架构守卫与文档检查 |
 
 ---
 
@@ -98,5 +97,5 @@ make run
 
 - **日常开发与运维**：[开发与测试](backend/docs/guides/development-and-testing.md) · [运行维护与发布](backend/docs/guides/operations-and-release.md)
 - **接口、存储与配置**：[HTTP 协议与认证权限](backend/docs/specs/http-and-auth.md) · [多语言与表达](backend/docs/specs/i18n-and-expression.md) · [存储拓扑与持久契约](backend/docs/specs/storage-and-datastore.md) · [业务域目录](backend/docs/specs/domain-catalog.md) · [运行配置字典](backend/docs/specs/configuration.md)
-- **底层架构**：[模块与发行架构](backend/docs/architecture/overview.md) · [微内核与生命周期](backend/docs/architecture/kernel-and-lifecycle.md) · [单叶自治与绑定协议](backend/docs/architecture/extension-autonomy.md) · [数据存储与外部集成](backend/docs/architecture/data-and-integrations.md)
+- **底层架构**：[模块与发行架构](backend/docs/architecture/overview.md) · [微内核与生命周期](backend/docs/architecture/kernel-and-lifecycle.md) · [单叶自治与绑定协议](backend/docs/architecture/extension-autonomy.md) · [数据存储与外部集成](backend/docs/architecture/data-and-integrations.md) · [前端架构文档](frontend/docs/README.md)
 - **功能进度与演进记录**：[后端已实现清单](backend/docs/plans/backend-features-implemented.md) · [后端待建清单](backend/docs/plans/backend-features-unimplemented.md) · [架构演进与决策记录](backend/docs/changelog/architecture-evolution.md) · [文档总索引](backend/docs/README.md)

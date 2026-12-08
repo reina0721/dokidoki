@@ -1,0 +1,29 @@
+{
+  "auth": {
+    "consoleTitle": "DokiDoki 管理控制台",
+    "consoleSubtitle": "社群與影片平台綜合治理控制面",
+    "identifier": "電子郵件或使用者名稱",
+    "identifierPlaceholder": "admin@example.com",
+    "password": "登入密碼",
+    "totpOptional": "動態驗證碼 TOTP（選填）",
+    "emailCodeOptional": "電子郵件驗證碼（選填）",
+    "have2faCode": "輸入兩步驟驗證碼？",
+    "signIn": "登入控制台",
+    "signOut": "登出",
+    "cancel": "取消",
+    "loginSuccess": "已登入 DokiDoki 控制台",
+    "loginFailed": "登入失敗",
+    "reauthTitle": "工作階段已過期",
+    "reauthDesc": "原地重新驗證即可繼續編輯，不會遺失未提交的內容。",
+    "reauthSubmit": "恢復工作階段",
+    "reauthSuccess": "工作階段已恢復",
+    "highSecTitle": "解鎖高危維運態（High-Sec）",
+    "highSecDesc": "二次驗證密碼以簽發 15 分鐘伺服器託管 Bearer 高危憑證。",
+    "highSecServerSealed": "權杖僅於 Nitro 伺服器端封裝保管，絕不暴露給瀏覽器 JS",
+    "highSecConfirm": "解鎖（15 分鐘）",
+    "highSecUnlocked": "高危維運態已解鎖",
+    "highSecFailed": "高危提權驗證失敗",
+    "highSecActive": "高危態 {minutes}分",
+    "highSecLocked": "解鎖高危態"
+  }
+}

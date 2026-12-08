@@ -1,0 +1,29 @@
+{
+  "auth": {
+    "consoleTitle": "DokiDoki Console",
+    "consoleSubtitle": "Community and Video Governance Control Plane",
+    "identifier": "Email or Username",
+    "identifierPlaceholder": "admin@example.com",
+    "password": "Password",
+    "totpOptional": "Authenticator Code (Optional)",
+    "emailCodeOptional": "Email Verification Code (Optional)",
+    "have2faCode": "Have a 2FA code?",
+    "signIn": "Sign In",
+    "signOut": "Sign Out",
+    "cancel": "Cancel",
+    "loginSuccess": "Signed in to DokiDoki Console",
+    "loginFailed": "Sign-in failed",
+    "reauthTitle": "Session Expired",
+    "reauthDesc": "Re-authenticate in place without losing your current form work.",
+    "reauthSubmit": "Resume Session",
+    "reauthSuccess": "Session resumed",
+    "highSecTitle": "Unlock High-Security Mode",
+    "highSecDesc": "Re-verify credentials to mint a 15-minute server-sealed Bearer privilege.",
+    "highSecServerSealed": "Token stays sealed in Nitro BFF — never exposed to browser JS",
+    "highSecConfirm": "Unlock (15 min)",
+    "highSecUnlocked": "High-Security mode unlocked",
+    "highSecFailed": "High-Security verification failed",
+    "highSecActive": "High-Sec {minutes}m",
+    "highSecLocked": "Unlock High-Sec"
+  }
+}

@@ -1,0 +1,60 @@
+name: Frontend verification
+on:
+  pull_request:
+    paths:
+      - 'frontend/**'
+      - 'backend/contracts/transport/openapi-base.yaml'
+      - 'backend/extensions/**/openapi.yaml'
+      - '.github/workflows/frontend.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/frontend.yml'
+permissions:
+  contents: read
+
+jobs:
+  frontend-verify:
+    name: Linux / frontend-verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.26.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Export backend OpenAPI 3.1 contract
+        working-directory: backend
+        run: ./tools/go --fast run ./tools/extcatalog openapi -profile serverfull -out .cache/final-openapi.yaml
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+      - name: Check OpenAPI type drift
+        working-directory: frontend
+        run: pnpm run sync:openapi:check
+      - name: Run frontend architecture guards and static lint
+        working-directory: frontend
+        run: pnpm run arch:check
+      - name: Run frontend unit tests
+        working-directory: frontend
+        run: pnpm run test:unit
+      - name: Build console production bundle
+        working-directory: frontend
+        run: pnpm run build:console
+      - name: Verify physical domain removability
+        working-directory: frontend
+        run: pnpm run test:arch:removal
+      - name: Check cross-repo documentation governance
+        run: node backend/tools/doccheck/check.mjs

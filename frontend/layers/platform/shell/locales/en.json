@@ -1,0 +1,29 @@
+{
+  "shell": {
+    "brandSubtitle": "Governance Control Plane",
+    "openCommunity": "Open Community Site",
+    "toggleSidebar": "Toggle navigation sidebar",
+    "searchPlaceholder": "Search commands, uid:, DK...",
+    "palettePlaceholder": "Search commands, uid:1001, DK12345, case:...",
+    "paletteEmpty": "No matching commands or routes",
+    "themePalette": "Switch theme accent seed",
+    "toggleTheme": "Toggle light / dark theme",
+    "clickToLockHighSec": "Click to lock High-Security mode immediately",
+    "close": "Close",
+    "diagTitle": "Console Kernel Diagnostics",
+    "diagDesc": "Live extension graph, slot contributions, and recent API error ring buffer.",
+    "diagExtensions": "Extensions",
+    "diagSlots": "Extension Points",
+    "diagErrors": "Recent API Errors",
+    "diagNoErrors": "No API errors recorded in this session.",
+    "diagClearErrors": "Clear Errors",
+    "group": {
+      "workspace": "Overview & Insights",
+      "content": "Content & Moderation",
+      "identity": "Identity & Access",
+      "community": "Community & Culture",
+      "operations": "Commerce & Operations",
+      "system": "Security & System"
+    }
+  }
+}

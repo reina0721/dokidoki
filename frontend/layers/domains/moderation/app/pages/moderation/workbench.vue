@@ -1,0 +1,1401 @@
+<script setup lang="ts">
+import { useAuth } from '@dokidoki/platform-auth'
+import { reportApiErrorToast, useUrlTableState } from '@dokidoki/platform-data'
+import { useConsoleI18n } from '@dokidoki/platform-i18n'
+import { useEntityNavigator } from '@dokidoki/platform-shell'
+import {
+  DkBadge,
+  DkButton,
+  DkCheckbox,
+  DkDialog,
+  DkElevatedCard,
+  DkEmptyState,
+  DkField,
+  DkFilterBar,
+  DkIcon,
+  DkSelect,
+  DkSplitReviewPane,
+  DkTabs,
+  DkTonalRow,
+  sanitizePreviewHtml,
+  useToast,
+  vRipple,
+  type DkSelectOption,
+  type DkTabItem,
+} from '@dokidoki/ui'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import WorkbenchQaPanel from '../../components/WorkbenchQaPanel.vue'
+import {
+  buildSafeSnapshotHtml,
+  CASE_DECISIONS,
+  formatLeaseCountdown,
+  isEditableKeyboardTarget,
+  MODERATION_CAPABILITIES,
+  MODERATION_REASON_CATEGORIES,
+  type ModerationBatchResolveResult,
+  type ModerationCapability,
+  type ModerationCase,
+  type ModerationCaseDecision,
+  type ModerationCaseSort,
+  type ModerationCaseStatus,
+  type ModerationReasonCategory,
+} from '../../composables/moderationTypes.ts'
+import {
+  useBatchResolveModerationCasesMutation,
+  useClaimModerationCaseMutation,
+  useCreateJuryCaseMutation,
+  useModerationCaseDetailQuery,
+  useModerationCasesQuery,
+  useReleaseModerationCaseMutation,
+  useResolveModerationCaseMutation,
+} from '../../composables/useModerationApi.ts'
+
+const { t, formatDateTime } = useConsoleI18n()
+const toast = useToast()
+const route = useRoute()
+const auth = useAuth()
+const { navigateToEntity } = useEntityNavigator()
+
+const activeTab = ref('queue')
+
+const { state: tableState, hasActiveFilters, reset: resetTable } = useUrlTableState({
+  pageSize: 20,
+  sort: 'priority',
+  filters: {
+    status: 'open',
+    targetType: '',
+    minPriority: '',
+    caseId: '',
+  },
+})
+
+const casesQ = useModerationCasesQuery(() => ({
+  status: tableState.filters.status as 'all' | ModerationCaseStatus | '',
+  targetType: tableState.filters.targetType,
+  minPriority: tableState.filters.minPriority,
+  sort: (tableState.sort || 'priority') as ModerationCaseSort,
+  page: tableState.page,
+  pageSize: tableState.pageSize,
+}))
+
+const casesList = computed<ModerationCase[]>(() => [...(casesQ.data.value?.items ?? [])])
+
+// Keep selected case synced with URL query (?caseId=...)
+watch(
+  () => route.query.caseId,
+  (val) => {
+    const next = Array.isArray(val) ? String(val[0] ?? '') : val ? String(val) : ''
+    if (next && next !== tableState.filters.caseId) {
+      tableState.filters.caseId = next
+      activeTab.value = 'queue'
+    }
+  },
+)
+
+watch(
+  casesList,
+  (items) => {
+    if (!tableState.filters.caseId && items.length > 0 && items[0]) {
+      tableState.filters.caseId = items[0].caseId
+    }
+  },
+  { immediate: true },
+)
+
+const activeCaseId = computed(() => tableState.filters.caseId)
+const caseDetailQ = useModerationCaseDetailQuery(activeCaseId)
+const activeCase = computed(() => caseDetailQ.data.value?.case ?? null)
+const sanitizedSnapshotBody = computed(() =>
+  buildSafeSnapshotHtml(activeCase.value?.snapshot?.body, sanitizePreviewHtml),
+)
+
+// Live 1-second clock for lease lock countdown
+const nowMs = ref(Date.now())
+let clockTimer: ReturnType<typeof setInterval> | null = null
+
+const leaseInfo = computed(() =>
+  formatLeaseCountdown(activeCase.value?.leaseExpiresAt, nowMs.value),
+)
+
+const isLeasedByMe = computed(() => {
+  const c = activeCase.value
+  const myId = auth.profile.value?.accountId
+  return Boolean(c?.leasedBy && myId && c.leasedBy === myId && leaseInfo.value.active)
+})
+
+const canAdjudicateActive = computed(() => {
+  const st = activeCase.value?.status
+  return st === 'open' || st === 'in_review'
+})
+
+// Mutations
+const claimMut = useClaimModerationCaseMutation()
+const releaseMut = useReleaseModerationCaseMutation()
+const resolveMut = useResolveModerationCaseMutation()
+const batchResolveMut = useBatchResolveModerationCasesMutation()
+const createJuryMut = useCreateJuryCaseMutation()
+
+// Multi-select for batch resolve
+const selectedCaseIds = ref<string[]>([])
+const selectedSet = computed(() => new Set(selectedCaseIds.value))
+const allPageSelected = computed(
+  () => casesList.value.length > 0 && casesList.value.every(c => selectedSet.value.has(c.caseId)),
+)
+
+function toggleSelectAll(checked: boolean) {
+  selectedCaseIds.value = checked ? casesList.value.map(c => c.caseId) : []
+}
+
+function toggleSelectCase(caseId: string, checked: boolean) {
+  const next = new Set(selectedCaseIds.value)
+  if (checked) next.add(caseId)
+  else next.delete(caseId)
+  selectedCaseIds.value = Array.from(next)
+}
+
+function selectCase(caseId: string) {
+  tableState.filters.caseId = caseId
+}
+
+// Inline single-case resolution form
+const resolveForm = reactive({
+  decision: 'dismiss',
+  reason: '',
+  violationClause: '',
+  capability: 'comment',
+  durationSeconds: '86400',
+  creditDelta: '-5',
+})
+
+watch(activeCaseId, () => {
+  resolveForm.decision = 'dismiss'
+  resolveForm.reason = ''
+  resolveForm.violationClause = ''
+})
+
+// Quick resolve dialog (triggered by keyboard A / R)
+const quickResolveOpen = ref(false)
+const quickResolveDecision = ref<ModerationCaseDecision>('dismiss')
+const quickResolveReason = ref('')
+
+// Batch resolve dialog
+const batchOpen = ref(false)
+const batchResult = ref<ModerationBatchResolveResult | null>(null)
+const batchForm = reactive({
+  decision: 'dismiss',
+  reason: '',
+  violationClause: '',
+  capability: 'comment',
+  durationSeconds: '86400',
+  creditDelta: '-5',
+})
+
+// Send to Jury quick dialog
+const juryDialogOpen = ref(false)
+const juryReasonCategory = ref('other')
+const juryContextText = ref('')
+
+const tabs = computed<DkTabItem[]>(() => [
+  {
+    id: 'queue',
+    label: t('moderation.workbench.tabQueue'),
+    icon: 'shield-check',
+    badge: casesQ.data.value?.total,
+  },
+  {
+    id: 'qa',
+    label: t('moderation.workbench.tabQa'),
+    icon: 'list-checks',
+  },
+])
+
+const statusOptions = computed<DkSelectOption[]>(() => [
+  { value: 'all', label: t('moderation.common.allStatuses') },
+  { value: 'open', label: t('moderation.status.open') },
+  { value: 'in_review', label: t('moderation.status.in_review') },
+  { value: 'resolved', label: t('moderation.status.resolved') },
+  { value: 'dismissed', label: t('moderation.status.dismissed') },
+])
+
+const sortOptions = computed<DkSelectOption[]>(() => [
+  { value: 'priority', label: t('moderation.workbench.sortPriority') },
+  { value: 'latest', label: t('moderation.workbench.sortLatest') },
+])
+
+const decisionOptions = computed<DkSelectOption[]>(() =>
+  CASE_DECISIONS.map(d => ({
+    value: d,
+    label: t(`moderation.decision.${d}`),
+  })),
+)
+
+const capabilityOptions = computed<DkSelectOption[]>(() =>
+  MODERATION_CAPABILITIES.map(c => ({
+    value: c,
+    label: t(`moderation.capabilities.${c}`),
+  })),
+)
+
+const durationOptions = computed<DkSelectOption[]>(() => [
+  { value: '3600', label: t('moderation.duration.1h') },
+  { value: '86400', label: t('moderation.duration.24h') },
+  { value: '604800', label: t('moderation.duration.7d') },
+  { value: '2592000', label: t('moderation.duration.30d') },
+  { value: '0', label: t('moderation.duration.permanent') },
+])
+
+const reasonCategoryOptions = computed<DkSelectOption[]>(() =>
+  MODERATION_REASON_CATEGORIES.map(r => ({
+    value: r,
+    label: t(`moderation.reasonCategory.${r}`),
+  })),
+)
+
+function statusTone(status: ModerationCaseStatus): 'warning' | 'info' | 'success' | 'neutral' {
+  switch (status) {
+    case 'open':
+      return 'warning'
+    case 'in_review':
+      return 'info'
+    case 'resolved':
+      return 'success'
+    default:
+      return 'neutral'
+  }
+}
+
+async function handleClaim(caseId = activeCaseId.value) {
+  if (!caseId) return
+  try {
+    await claimMut.mutateAsync(caseId)
+    toast.success(t('moderation.workbench.claimSuccess'))
+  } catch (err) {
+    reportApiErrorToast(err, t('moderation.workbench.claimFailed'))
+  }
+}
+
+async function handleRelease(caseId = activeCaseId.value) {
+  if (!caseId) return
+  try {
+    await releaseMut.mutateAsync(caseId)
+    toast.info(t('moderation.workbench.releaseSuccess'))
+  } catch (err) {
+    reportApiErrorToast(err, t('moderation.workbench.releaseFailed'))
+  }
+}
+
+function buildResolveBody(form: {
+  decision: string
+  reason: string
+  violationClause: string
+  capability: string
+  durationSeconds: string
+  creditDelta: string
+}) {
+  const duration = Number.parseInt(form.durationSeconds, 10)
+  const delta = Number.parseInt(form.creditDelta, 10)
+  const decision = form.decision as ModerationCaseDecision
+  return {
+    decision,
+    reason: form.reason.trim() || undefined,
+    violationClause: form.violationClause.trim() || undefined,
+    capability: decision === 'restrict_capability' ? (form.capability as ModerationCapability) : undefined,
+    durationSeconds:
+      decision === 'restrict_capability' && Number.isFinite(duration) && duration >= 0
+        ? duration
+        : undefined,
+    creditDelta:
+      (decision === 'deduct_credit' || decision === 'restrict_capability') &&
+      Number.isFinite(delta) &&
+      delta !== 0
+        ? delta
+        : undefined,
+  }
+}
+
+async function submitSingleResolve() {
+  if (!activeCaseId.value) return
+  try {
+    await resolveMut.mutateAsync({
+      caseId: activeCaseId.value,
+      payload: buildResolveBody(resolveForm),
+    })
+    toast.success(t('moderation.workbench.resolveSuccess'))
+    resolveForm.reason = ''
+    resolveForm.violationClause = ''
+  } catch (err) {
+    reportApiErrorToast(err, t('moderation.workbench.resolveFailed'))
+  }
+}
+
+async function submitQuickResolve() {
+  if (!activeCaseId.value) return
+  try {
+    await resolveMut.mutateAsync({
+      caseId: activeCaseId.value,
+      payload: {
+        decision: quickResolveDecision.value,
+        reason: quickResolveReason.value.trim() || undefined,
+      },
+    })
+    toast.success(t('moderation.workbench.resolveSuccess'))
+    quickResolveOpen.value = false
+    quickResolveReason.value = ''
+  } catch (err) {
+    reportApiErrorToast(err, t('moderation.workbench.resolveFailed'))
+  }
+}
+
+function openBatchDialog() {
+  batchResult.value = null
+  batchForm.decision = 'dismiss'
+  batchForm.reason = ''
+  batchForm.violationClause = ''
+  batchOpen.value = true
+}
+
+async function submitBatchResolve() {
+  if (selectedCaseIds.value.length === 0) return
+  try {
+    const res = await batchResolveMut.mutateAsync({
+      caseIds: [...selectedCaseIds.value],
+      ...buildResolveBody(batchForm),
+    })
+    batchResult.value = res
+    toast.success(
+      t('moderation.workbench.batchResolveSummary', {
+        succeeded: res.succeeded.length,
+        failed: res.failed.length,
+      }),
+    )
+    if (res.failed.length === 0) {
+      selectedCaseIds.value = []
+      batchOpen.value = false
+    } else {
+      selectedCaseIds.value = res.failed.map(f => f.caseId)
+    }
+  } catch (err) {
+    reportApiErrorToast(err, t('moderation.workbench.batchResolveFailed'))
+  }
+}
+
+async function submitEscalateToJury() {
+  if (!activeCase.value) return
+  try {
+    const res = await createJuryMut.mutateAsync({
+      caseId: activeCase.value.caseId,
+      targetType: activeCase.value.targetType,
+      targetId: activeCase.value.targetId,
+      title: activeCase.value.snapshot?.title || undefined,
+      body: activeCase.value.snapshot?.body || undefined,
+      contextText: juryContextText.value.trim() || undefined,
+      reasonCategory: juryReasonCategory.value as ModerationReasonCategory,
+    })
+    toast.success(t('moderation.jury.dispatchSuccess', { id: res.juryCaseId }))
+    juryDialogOpen.value = false
+    juryContextText.value = ''
+  } catch (err) {
+    reportApiErrorToast(err, t('moderation.jury.dispatchFailed'))
+  }
+}
+
+function inspectCaseFromQa(caseId: string) {
+  tableState.filters.caseId = caseId
+  activeTab.value = 'queue'
+}
+
+// Keyboard shortcuts: J / K / Enter / A / R
+function onKeydown(ev: KeyboardEvent) {
+  if (activeTab.value !== 'queue') return
+  if (batchOpen.value || quickResolveOpen.value || juryDialogOpen.value) return
+  if (ev.metaKey || ev.ctrlKey || ev.altKey) return
+  if (isEditableKeyboardTarget(ev.target)) return
+
+  const key = ev.key.toLowerCase()
+  const items = casesList.value
+  const currentIdx = items.findIndex(c => c.caseId === activeCaseId.value)
+
+  if (key === 'j') {
+    if (items.length === 0) return
+    ev.preventDefault()
+    const nextIdx = currentIdx < 0 ? 0 : Math.min(items.length - 1, currentIdx + 1)
+    if (items[nextIdx]) selectCase(items[nextIdx].caseId)
+  } else if (key === 'k') {
+    if (items.length === 0) return
+    ev.preventDefault()
+    const prevIdx = currentIdx <= 0 ? 0 : currentIdx - 1
+    if (items[prevIdx]) selectCase(items[prevIdx].caseId)
+  } else if (key === 'enter' && activeCaseId.value && canAdjudicateActive.value && !isLeasedByMe.value) {
+    ev.preventDefault()
+    void handleClaim(activeCaseId.value)
+  } else if (key === 'a' && activeCaseId.value && canAdjudicateActive.value) {
+    ev.preventDefault()
+    quickResolveDecision.value = 'dismiss'
+    quickResolveReason.value = ''
+    quickResolveOpen.value = true
+  } else if (key === 'r' && activeCaseId.value && canAdjudicateActive.value) {
+    ev.preventDefault()
+    quickResolveDecision.value = 'remove_content'
+    quickResolveReason.value = ''
+    quickResolveOpen.value = true
+  }
+}
+
+onMounted(() => {
+  clockTimer = setInterval(() => {
+    nowMs.value = Date.now()
+  }, 1000)
+  window.addEventListener('keydown', onKeydown)
+})
+
+onBeforeUnmount(() => {
+  if (clockTimer) clearInterval(clockTimer)
+  window.removeEventListener('keydown', onKeydown)
+})
+</script>
+
+<template>
+  <div class="dk-mod-page">
+    <header class="dk-mod-header">
+      <div>
+        <h1 class="dk-mod-title">{{ t('moderation.workbench.title') }}</h1>
+        <p class="dk-mod-subtitle">{{ t('moderation.workbench.subtitle') }}</p>
+      </div>
+      <div class="dk-mod-header-right">
+        <div v-if="activeTab === 'queue'" class="dk-kbd-hints">
+          <span class="dk-kbd-chip"><kbd>J</kbd>/<kbd>K</kbd> {{ t('moderation.workbench.kbdNav') }}</span>
+          <span class="dk-kbd-chip"><kbd>Enter</kbd> {{ t('moderation.workbench.kbdClaim') }}</span>
+          <span class="dk-kbd-chip"><kbd>A</kbd> {{ t('moderation.workbench.kbdApprove') }}</span>
+          <span class="dk-kbd-chip"><kbd>R</kbd> {{ t('moderation.workbench.kbdRemove') }}</span>
+        </div>
+        <DkTabs v-model="activeTab" :items="tabs" />
+      </div>
+    </header>
+
+    <!-- Review Queue Tab -->
+    <template v-if="activeTab === 'queue'">
+      <DkFilterBar
+        :show-search="false"
+        :show-reset="hasActiveFilters"
+        :loading="casesQ.isFetching.value"
+        :reset-label="t('moderation.common.reset')"
+        :refresh-label="t('moderation.common.refresh')"
+        @reset="resetTable"
+        @refresh="casesQ.refetch()"
+      >
+        <DkSelect
+          v-model="tableState.filters.status"
+          :options="statusOptions"
+          @update:model-value="tableState.page = 1"
+        />
+        <DkSelect
+          v-model="tableState.sort"
+          :options="sortOptions"
+          @update:model-value="tableState.page = 1"
+        />
+        <div class="dk-inline-input">
+          <DkField
+            v-model="tableState.filters.targetType"
+            :placeholder="t('moderation.workbench.targetTypePlaceholder')"
+            @enter="tableState.page = 1"
+          />
+        </div>
+        <div class="dk-inline-input dk-inline-input--sm">
+          <DkField
+            v-model="tableState.filters.minPriority"
+            type="number"
+            :placeholder="t('moderation.workbench.minPriorityPlaceholder')"
+            @enter="tableState.page = 1"
+          />
+        </div>
+        <template #actions>
+          <DkButton
+            v-if="selectedCaseIds.length > 0"
+            variant="filled"
+            size="sm"
+            icon="list-checks"
+            @click="openBatchDialog"
+          >
+            {{ t('moderation.workbench.batchResolveBtn', { count: selectedCaseIds.length }) }}
+          </DkButton>
+        </template>
+      </DkFilterBar>
+
+      <DkSplitReviewPane list-width="420px" min-height="600px">
+        <template #list>
+          <DkElevatedCard padding="sm" class="dk-queue-card">
+            <div class="dk-queue-toolbar">
+              <DkCheckbox
+                :model-value="allPageSelected"
+                :indeterminate="selectedCaseIds.length > 0 && !allPageSelected"
+                :label="t('moderation.workbench.selectPage')"
+                @update:model-value="toggleSelectAll"
+              />
+              <span class="dk-queue-total dk-tabular">
+                {{ t('moderation.common.totalCount', { count: casesQ.data.value?.total ?? 0 }) }}
+              </span>
+            </div>
+
+            <div v-if="casesQ.isFetching.value && casesList.length === 0" class="dk-queue-skeletons">
+              <div v-for="n in 5" :key="n" class="dk-queue-skeleton" />
+            </div>
+
+            <DkEmptyState
+              v-else-if="casesList.length === 0"
+              icon="shield-check"
+              :title="t('moderation.workbench.emptyQueueTitle')"
+              :description="t('moderation.workbench.emptyQueueDesc')"
+            />
+
+            <div v-else class="dk-queue-list">
+              <div
+                v-for="item in casesList"
+                :key="item.caseId"
+                v-ripple
+                class="dk-queue-item"
+                :class="{ 'dk-queue-item--active': item.caseId === activeCaseId }"
+                @click="selectCase(item.caseId)"
+              >
+                <div class="dk-queue-item__check" @click.stop>
+                  <DkCheckbox
+                    :model-value="selectedSet.has(item.caseId)"
+                    @update:model-value="checked => toggleSelectCase(item.caseId, checked)"
+                  />
+                </div>
+                <div class="dk-queue-item__body">
+                  <div class="dk-queue-item__top">
+                    <DkBadge :tone="statusTone(item.status)" size="sm">
+                      {{ t(`moderation.status.${item.status}`) }}
+                    </DkBadge>
+                    <DkBadge :tone="item.escalated ? 'danger' : 'primary'" size="sm">
+                      P{{ item.priorityScore }}
+                    </DkBadge>
+                    <DkBadge v-if="item.escalated" tone="danger" size="sm" icon="alert-triangle">
+                      {{ t('moderation.workbench.escalated') }}
+                    </DkBadge>
+                    <span class="dk-queue-item__reports dk-tabular">
+                      {{ t('moderation.workbench.reportsBadge', { count: item.reportCount }) }}
+                    </span>
+                  </div>
+                  <div class="dk-queue-item__title">
+                    {{ item.snapshot?.title || `${item.targetType}:${item.targetId}` }}
+                  </div>
+                  <div class="dk-queue-item__meta dk-tabular">
+                    <span>{{ item.targetType }}:{{ item.targetId }}</span>
+                    <span v-if="item.leasedBy" class="dk-queue-item__lease">
+                      <DkIcon name="lock" :size="11" /> {{ item.leasedBy }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <footer class="dk-queue-pager">
+              <DkButton
+                variant="tonal"
+                size="sm"
+                icon="chevron-left"
+                :disabled="tableState.page <= 1 || casesQ.isFetching.value"
+                @click="tableState.page = Math.max(1, tableState.page - 1)"
+              />
+              <span class="dk-tabular dk-queue-pager__num">#{{ tableState.page }}</span>
+              <DkButton
+                variant="tonal"
+                size="sm"
+                icon="chevron-right"
+                :disabled="!casesQ.data.value?.hasMore || casesQ.isFetching.value"
+                @click="tableState.page += 1"
+              />
+            </footer>
+          </DkElevatedCard>
+        </template>
+
+        <template #detail>
+          <DkElevatedCard v-if="!activeCaseId" padding="lg">
+            <DkEmptyState
+              icon="shield"
+              :title="t('moderation.workbench.selectCaseTitle')"
+              :description="t('moderation.workbench.selectCaseDesc')"
+            />
+          </DkElevatedCard>
+
+          <div v-else-if="activeCase" class="dk-detail-stack">
+            <!-- Case Header & Lease Lock Card -->
+            <DkElevatedCard padding="md">
+              <div class="dk-detail-top">
+                <div class="dk-detail-id-wrap">
+                  <div class="dk-detail-badges">
+                    <DkBadge :tone="statusTone(activeCase.status)">
+                      {{ t(`moderation.status.${activeCase.status}`) }}
+                    </DkBadge>
+                    <DkBadge :tone="activeCase.escalated ? 'danger' : 'primary'">
+                      {{ t('moderation.workbench.priorityLabel', { score: activeCase.priorityScore }) }}
+                    </DkBadge>
+                    <DkBadge v-if="activeCase.decision" tone="info">
+                      {{ t(`moderation.decision.${activeCase.decision}`) }}
+                    </DkBadge>
+                  </div>
+                  <h2 class="dk-detail-title">
+                    {{ activeCase.snapshot?.title || `${activeCase.targetType} / ${activeCase.targetId}` }}
+                  </h2>
+                  <div class="dk-detail-meta dk-tabular">
+                    <span>{{ t('moderation.workbench.caseIdLabel') }}: {{ activeCase.caseId }}</span>
+                    <span>{{ activeCase.targetType }}:{{ activeCase.targetId }}</span>
+                    <button
+                      v-if="activeCase.subjectUid"
+                      type="button"
+                      class="dk-entity-link"
+                      @click="navigateToEntity({ kind: 'account', uid: activeCase.subjectUid })"
+                    >
+                      <DkIcon name="user" :size="13" />
+                      uid:{{ activeCase.subjectUid }}
+                    </button>
+                  </div>
+                </div>
+
+                <div class="dk-detail-actions">
+                  <DkButton
+                    v-if="canAdjudicateActive && !isLeasedByMe"
+                    variant="filled"
+                    size="sm"
+                    icon="lock"
+                    :loading="claimMut.isPending.value"
+                    @click="handleClaim()"
+                  >
+                    {{ t('moderation.workbench.claimLease') }}
+                  </DkButton>
+                  <DkButton
+                    v-if="canAdjudicateActive && activeCase.leasedBy && leaseInfo.active"
+                    variant="tonal"
+                    size="sm"
+                    icon="unlock"
+                    :loading="releaseMut.isPending.value"
+                    @click="handleRelease()"
+                  >
+                    {{ t('moderation.workbench.releaseLease') }}
+                  </DkButton>
+                  <DkButton
+                    v-if="canAdjudicateActive"
+                    variant="tonal"
+                    size="sm"
+                    icon="scale"
+                    @click="juryDialogOpen = true"
+                  >
+                    {{ t('moderation.workbench.escalateJury') }}
+                  </DkButton>
+                </div>
+              </div>
+
+              <!-- Lease Lock Countdown Strip -->
+              <div
+                class="dk-lease-strip"
+                :class="{ 'dk-lease-strip--active': leaseInfo.active }"
+              >
+                <DkIcon :name="leaseInfo.active ? 'clock' : 'unlock'" :size="15" />
+                <span v-if="activeCase.leasedBy && leaseInfo.active" class="dk-tabular">
+                  {{
+                    t('moderation.workbench.leaseOwnerCountdown', {
+                      owner: activeCase.leasedBy,
+                      remaining: leaseInfo.label,
+                    })
+                  }}
+                </span>
+                <span v-else-if="activeCase.leasedBy">
+                  {{ t('moderation.workbench.leaseExpired', { owner: activeCase.leasedBy }) }}
+                </span>
+                <span v-else>
+                  {{ t('moderation.workbench.leaseUnclaimed') }}
+                </span>
+              </div>
+            </DkElevatedCard>
+
+            <!-- Frozen Evidence Snapshot (XSS-safe via sanitizePreviewHtml) -->
+            <DkElevatedCard padding="md">
+              <div class="dk-section-heading">
+                <DkIcon name="eye" :size="16" />
+                <h3>{{ t('moderation.workbench.snapshotTitle') }}</h3>
+                <span class="dk-section-sub dk-tabular">
+                  {{ formatDateTime(activeCase.snapshot?.createdAt || activeCase.createdAt) }}
+                </span>
+              </div>
+
+              <!-- eslint-disable-next-line vue/no-v-html -->
+              <div v-if="sanitizedSnapshotBody" class="dk-snapshot-html" v-html="sanitizedSnapshotBody" />
+              <p v-else class="dk-muted">{{ t('moderation.workbench.emptySnapshotBody') }}</p>
+
+              <div v-if="(activeCase.snapshot?.mediaKeys ?? []).length > 0" class="dk-chip-row">
+                <DkBadge
+                  v-for="key in activeCase.snapshot.mediaKeys"
+                  :key="key"
+                  tone="neutral"
+                  size="sm"
+                  icon="image"
+                >
+                  {{ key }}
+                </DkBadge>
+              </div>
+
+              <div v-if="Object.keys(activeCase.reasonCounts ?? {}).length > 0" class="dk-chip-row">
+                <DkBadge
+                  v-for="(cnt, reason) in activeCase.reasonCounts"
+                  :key="reason"
+                  tone="warning"
+                  size="sm"
+                  icon="flag"
+                >
+                  {{ reason }}: {{ cnt }}
+                </DkBadge>
+              </div>
+            </DkElevatedCard>
+
+            <!-- Adjudication Form -->
+            <DkElevatedCard v-if="canAdjudicateActive" padding="md">
+              <div class="dk-section-heading">
+                <DkIcon name="shield-check" :size="16" />
+                <h3>{{ t('moderation.workbench.adjudicateTitle') }}</h3>
+              </div>
+
+              <div class="dk-adjudicate-grid">
+                <DkSelect
+                  v-model="resolveForm.decision"
+                  :label="t('moderation.workbench.decisionLabel')"
+                  :options="decisionOptions"
+                />
+                <DkField
+                  v-model="resolveForm.violationClause"
+                  :label="t('moderation.userGov.clauseLabel')"
+                  :placeholder="t('moderation.userGov.clausePlaceholder')"
+                />
+                <DkSelect
+                  v-if="resolveForm.decision === 'restrict_capability'"
+                  v-model="resolveForm.capability"
+                  :label="t('moderation.userGov.capabilityLabel')"
+                  :options="capabilityOptions"
+                />
+                <DkSelect
+                  v-if="resolveForm.decision === 'restrict_capability'"
+                  v-model="resolveForm.durationSeconds"
+                  :label="t('moderation.userGov.durationLabel')"
+                  :options="durationOptions"
+                />
+                <DkField
+                  v-if="resolveForm.decision === 'deduct_credit' || resolveForm.decision === 'restrict_capability'"
+                  v-model="resolveForm.creditDelta"
+                  type="number"
+                  :label="t('moderation.userGov.creditDeltaLabel')"
+                />
+              </div>
+
+              <div class="dk-adjudicate-reason">
+                <DkField
+                  v-model="resolveForm.reason"
+                  type="textarea"
+                  :rows="2"
+                  :label="t('moderation.workbench.resolutionReasonLabel')"
+                  :placeholder="t('moderation.workbench.resolutionReasonPlaceholder')"
+                />
+              </div>
+
+              <div class="dk-adjudicate-footer">
+                <DkButton
+                  :variant="resolveForm.decision === 'dismiss' ? 'filled' : 'danger'"
+                  icon="check"
+                  :loading="resolveMut.isPending.value"
+                  @click="submitSingleResolve"
+                >
+                  {{ t('moderation.workbench.submitResolve') }}
+                </DkButton>
+              </div>
+            </DkElevatedCard>
+
+            <!-- Merged User Reports -->
+            <DkElevatedCard padding="md">
+              <div class="dk-section-heading">
+                <DkIcon name="flag" :size="16" />
+                <h3>
+                  {{ t('moderation.workbench.reportsTitle', { count: caseDetailQ.data.value?.reports.length ?? 0 }) }}
+                </h3>
+              </div>
+
+              <div v-if="(caseDetailQ.data.value?.reports ?? []).length === 0" class="dk-muted">
+                {{ t('moderation.workbench.noReports') }}
+              </div>
+              <div v-else class="dk-sublist">
+                <DkTonalRow v-for="rep in caseDetailQ.data.value?.reports ?? []" :key="rep.reportId">
+                  <div class="dk-sublist-item">
+                    <div class="dk-sublist-top">
+                      <DkBadge tone="warning" size="sm">{{ rep.reasonCategory }}</DkBadge>
+                      <span v-if="rep.reporterUid" class="dk-tabular dk-muted">uid:{{ rep.reporterUid }}</span>
+                      <span class="dk-tabular dk-muted">{{ formatDateTime(rep.createdAt) }}</span>
+                    </div>
+                    <p v-if="rep.description" class="dk-sublist-text">{{ rep.description }}</p>
+                  </div>
+                </DkTonalRow>
+              </div>
+            </DkElevatedCard>
+
+            <!-- Immutable Action History -->
+            <DkElevatedCard padding="md">
+              <div class="dk-section-heading">
+                <DkIcon name="activity" :size="16" />
+                <h3>
+                  {{ t('moderation.workbench.actionsTitle', { count: caseDetailQ.data.value?.actions.length ?? 0 }) }}
+                </h3>
+              </div>
+
+              <div v-if="(caseDetailQ.data.value?.actions ?? []).length === 0" class="dk-muted">
+                {{ t('moderation.workbench.noActions') }}
+              </div>
+              <div v-else class="dk-sublist">
+                <DkTonalRow v-for="act in caseDetailQ.data.value?.actions ?? []" :key="act.actionId">
+                  <div class="dk-sublist-item">
+                    <div class="dk-sublist-top">
+                      <DkBadge tone="info" size="sm">{{ act.decision }}</DkBadge>
+                      <span class="dk-muted">{{ act.actorAccountId }}</span>
+                      <span v-if="act.capability" class="dk-muted">{{ act.capability }}</span>
+                      <span v-if="act.creditDelta" class="dk-tabular dk-muted">{{ act.creditDelta }}</span>
+                      <span class="dk-tabular dk-muted">{{ formatDateTime(act.createdAt) }}</span>
+                    </div>
+                    <p v-if="act.reason" class="dk-sublist-text">{{ act.reason }}</p>
+                  </div>
+                </DkTonalRow>
+              </div>
+            </DkElevatedCard>
+          </div>
+
+          <DkElevatedCard v-else padding="lg">
+            <DkEmptyState
+              icon="refresh"
+              :title="t('moderation.common.loading')"
+            />
+          </DkElevatedCard>
+        </template>
+      </DkSplitReviewPane>
+    </template>
+
+    <!-- QA Sampling Tab -->
+    <WorkbenchQaPanel
+      v-else
+      :active="activeTab === 'qa'"
+      @inspect-case="inspectCaseFromQa"
+    />
+
+    <!-- Quick Keyboard Resolve Dialog (A / R) -->
+    <DkDialog
+      v-model:open="quickResolveOpen"
+      :title="
+        quickResolveDecision === 'dismiss'
+          ? t('moderation.workbench.quickDismissTitle')
+          : t('moderation.workbench.quickRemoveTitle')
+      "
+      :description="activeCaseId"
+      size="sm"
+    >
+      <DkField
+        v-model="quickResolveReason"
+        :label="t('moderation.workbench.resolutionReasonLabel')"
+        :placeholder="t('moderation.workbench.resolutionReasonPlaceholder')"
+        @enter="submitQuickResolve"
+      />
+      <template #footer>
+        <DkButton variant="text" @click="quickResolveOpen = false">{{ t('moderation.common.cancel') }}</DkButton>
+        <DkButton
+          :variant="quickResolveDecision === 'dismiss' ? 'filled' : 'danger'"
+          :loading="resolveMut.isPending.value"
+          @click="submitQuickResolve"
+        >
+          {{ t('moderation.workbench.submitResolve') }}
+        </DkButton>
+      </template>
+    </DkDialog>
+
+    <!-- Batch Resolve Dialog -->
+    <DkDialog
+      v-model:open="batchOpen"
+      :title="t('moderation.workbench.batchDialogTitle', { count: selectedCaseIds.length })"
+      :description="t('moderation.workbench.batchDialogDesc')"
+      size="md"
+    >
+      <div class="dk-dialog-form">
+        <DkSelect
+          v-model="batchForm.decision"
+          :label="t('moderation.workbench.decisionLabel')"
+          :options="decisionOptions"
+        />
+        <DkSelect
+          v-if="batchForm.decision === 'restrict_capability'"
+          v-model="batchForm.capability"
+          :label="t('moderation.userGov.capabilityLabel')"
+          :options="capabilityOptions"
+        />
+        <DkSelect
+          v-if="batchForm.decision === 'restrict_capability'"
+          v-model="batchForm.durationSeconds"
+          :label="t('moderation.userGov.durationLabel')"
+          :options="durationOptions"
+        />
+        <DkField
+          v-if="batchForm.decision === 'deduct_credit' || batchForm.decision === 'restrict_capability'"
+          v-model="batchForm.creditDelta"
+          type="number"
+          :label="t('moderation.userGov.creditDeltaLabel')"
+        />
+        <DkField
+          v-model="batchForm.violationClause"
+          :label="t('moderation.userGov.clauseLabel')"
+          :placeholder="t('moderation.userGov.clausePlaceholder')"
+        />
+        <DkField
+          v-model="batchForm.reason"
+          type="textarea"
+          :rows="3"
+          :label="t('moderation.workbench.resolutionReasonLabel')"
+          :placeholder="t('moderation.workbench.resolutionReasonPlaceholder')"
+        />
+
+        <div v-if="batchResult && batchResult.failed.length > 0" class="dk-batch-failures">
+          <DkBadge tone="danger" size="sm">
+            {{ t('moderation.workbench.batchFailedCount', { count: batchResult.failed.length }) }}
+          </DkBadge>
+          <div v-for="fail in batchResult.failed" :key="fail.caseId" class="dk-batch-failure-row dk-tabular">
+            <span>{{ fail.caseId }}</span>
+            <span>{{ fail.code }}</span>
+          </div>
+        </div>
+      </div>
+
+      <template #footer>
+        <DkButton variant="text" @click="batchOpen = false">{{ t('moderation.common.cancel') }}</DkButton>
+        <DkButton
+          :variant="batchForm.decision === 'dismiss' ? 'filled' : 'danger'"
+          :loading="batchResolveMut.isPending.value"
+          @click="submitBatchResolve"
+        >
+          {{ t('moderation.workbench.confirmBatchResolve') }}
+        </DkButton>
+      </template>
+    </DkDialog>
+
+    <!-- Escalate Case to Community Jury Dialog -->
+    <DkDialog
+      v-model:open="juryDialogOpen"
+      :title="t('moderation.workbench.escalateJury')"
+      :description="activeCaseId"
+      size="sm"
+    >
+      <div class="dk-dialog-form">
+        <DkSelect
+          v-model="juryReasonCategory"
+          :label="t('moderation.jury.reasonCategoryLabel')"
+          :options="reasonCategoryOptions"
+        />
+        <DkField
+          v-model="juryContextText"
+          type="textarea"
+          :rows="3"
+          :label="t('moderation.jury.contextLabel')"
+          :placeholder="t('moderation.jury.contextPlaceholder')"
+        />
+      </div>
+      <template #footer>
+        <DkButton variant="text" @click="juryDialogOpen = false">{{ t('moderation.common.cancel') }}</DkButton>
+        <DkButton variant="filled" :loading="createJuryMut.isPending.value" @click="submitEscalateToJury">
+          {{ t('moderation.jury.dispatchSubmit') }}
+        </DkButton>
+      </template>
+    </DkDialog>
+  </div>
+</template>
+
+<style scoped>
+.dk-mod-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dk-mod-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dk-mod-title {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.dk-mod-subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.dk-mod-header-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.dk-kbd-hints {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: var(--dk-radius-md);
+  background: var(--md-sys-color-surface-container-low);
+  font-size: 11.5px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.dk-kbd-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.dk-kbd-chip kbd {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--md-sys-color-surface-container-lowest);
+  color: var(--md-sys-color-on-surface);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+}
+
+.dk-inline-input {
+  width: 165px;
+}
+
+.dk-inline-input--sm {
+  width: 125px;
+}
+
+.dk-queue-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dk-queue-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 6px;
+}
+
+.dk-queue-total {
+  font-size: 12px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.dk-queue-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 540px;
+  overflow-y: auto;
+}
+
+.dk-queue-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 10px;
+  border-radius: var(--dk-radius-md);
+  background: var(--md-sys-color-surface-container-low);
+  cursor: pointer;
+  transition: background-color 150ms var(--dk-ease-out-smooth);
+}
+
+.dk-queue-item:hover {
+  background: var(--md-sys-color-surface-container);
+}
+
+.dk-queue-item--active {
+  background: color-mix(in srgb, var(--md-sys-color-primary-container) 54%, var(--md-sys-color-surface-container-low));
+}
+
+.dk-queue-item__check {
+  padding-top: 2px;
+}
+
+.dk-queue-item__body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+
+.dk-queue-item__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.dk-queue-item__reports {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.dk-queue-item__title {
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dk-queue-item__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.dk-queue-item__lease {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--md-sys-color-primary);
+}
+
+.dk-queue-skeletons {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dk-queue-skeleton {
+  height: 68px;
+  border-radius: var(--dk-radius-md);
+  background: var(--md-sys-color-surface-container-low);
+}
+
+.dk-queue-pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+.dk-queue-pager__num {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.dk-detail-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dk-detail-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dk-detail-id-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dk-detail-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dk-detail-title {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 650;
+}
+
+.dk-detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.dk-entity-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: none;
+  border-radius: var(--dk-radius-pill);
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dk-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dk-lease-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 9px 12px;
+  border-radius: var(--dk-radius-md);
+  background: var(--md-sys-color-surface-container-low);
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 12.5px;
+}
+
+.dk-lease-strip--active {
+  background: var(--dk-color-info-container);
+  color: var(--dk-color-info);
+  font-weight: 500;
+}
+
+.dk-section-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  color: var(--md-sys-color-on-surface);
+}
+
+.dk-section-heading h3 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.dk-section-sub {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.dk-snapshot-html {
+  padding: 14px 16px;
+  border-radius: var(--dk-radius-md);
+  background: var(--md-sys-color-surface-container-low);
+  font-size: 13.5px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.dk-snapshot-html :deep(p) {
+  margin: 0 0 8px;
+}
+
+.dk-snapshot-html :deep(p:last-child) {
+  margin-bottom: 0;
+}
+
+.dk-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.dk-adjudicate-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.dk-adjudicate-reason {
+  margin-top: 10px;
+}
+
+.dk-adjudicate-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+.dk-sublist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dk-sublist-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+
+.dk-sublist-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.dk-sublist-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.dk-muted {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.dk-dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dk-batch-failures {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--dk-radius-md);
+  background: var(--md-sys-color-error-container);
+  color: var(--md-sys-color-on-error-container);
+}
+
+.dk-batch-failure-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+}
+
+@media (max-width: 820px) {
+  .dk-adjudicate-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+</style>

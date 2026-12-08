@@ -1,0 +1,7 @@
+{
+  "data": {
+    "batchPaused": "批量任务已暂停",
+    "batchCompleted": "批量任务已完成",
+    "offsetLimitReached": "已触达深翻页上限（10,000），请收窄筛选条件或改用游标翻页。"
+  }
+}
