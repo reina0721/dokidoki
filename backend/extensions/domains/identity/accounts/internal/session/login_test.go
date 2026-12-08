@@ -13,15 +13,20 @@ import (
 
 type recordedAccount struct {
 	api.CredentialStore
-	credential api.Credentials
-	sessions   int
+	credential    api.Credentials
+	sessions      int
+	lastExpiresAt int64
 }
 
 func (s *recordedAccount) ByEmail(context.Context, string) (api.Credentials, error) {
 	return s.credential, nil
 }
-func (s *recordedAccount) CreateSession(context.Context, string, int64, string, string, int64, int64) (string, error) {
+func (s *recordedAccount) ByAccountID(context.Context, string) (api.Credentials, error) {
+	return s.credential, nil
+}
+func (s *recordedAccount) CreateSession(_ context.Context, _ string, _ int64, _ string, _ string, _, expiresAt int64) (string, error) {
 	s.sessions++
+	s.lastExpiresAt = expiresAt
 	return "0194a1b2-0000-7000-8000-000000000001", nil
 }
 
@@ -107,5 +112,34 @@ func TestLoginPropagatesCanceledProofWithoutSession(t *testing.T) {
 				t.Fatal("canceled proof issued credentials or lost the provider cause")
 			}
 		})
+	}
+}
+
+func TestElevateSessionIssuesShortLivedBearerAndEnforcesCredentials(t *testing.T) {
+	pw, err := credentials.NewPasswords(credentials.PasswordSettings{MemoryKiB: 1024, Time: 1, Threads: 1}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash, err := pw.Hash(t.Context(), "admin-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	uid := int64(9)
+	st := &recordedAccount{credential: api.Credentials{UUID: "0194a1b2-0000-7000-8000-000000000009", UID: &uid, Email: "admin@example.test", Password: hash, Factor: "none"}}
+	s := Accounts{Passwords: pw, Store: st}
+
+	// Wrong password rejected without minting session
+	bad := s.ElevateSession(t.Context(), signin.ElevateInput{AccountID: st.credential.UUID, Password: "wrong"})
+	if bad.Decision != signin.PasswordMismatch || bad.Token != "" || st.sessions != 0 {
+		t.Fatalf("expected PasswordMismatch, got %+v sessions=%d", bad, st.sessions)
+	}
+
+	// Valid password mints dedicated short-lived session (15 minutes TTL)
+	ok := s.ElevateSession(t.Context(), signin.ElevateInput{AccountID: st.credential.UUID, Password: "admin-secret"})
+	if ok.Decision != signin.Authenticated || ok.Token == "" || ok.SessionID == "" || st.sessions != 1 {
+		t.Fatalf("expected Authenticated elevated session, got %+v sessions=%d", ok, st.sessions)
+	}
+	if ok.ExpiresAt != st.lastExpiresAt || ok.ExpiresAt <= 0 {
+		t.Fatalf("expected matching short-lived ExpiresAt, got %d vs %d", ok.ExpiresAt, st.lastExpiresAt)
 	}
 }

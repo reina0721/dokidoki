@@ -60,9 +60,20 @@ components:
       properties:
         error:
           $ref: '#/components/schemas/ErrorBody'
+    Notice:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        params:
+          type: object
+          additionalProperties: true
+        message:
+          type: string
     PageMeta:
       type: object
-      required: [page, pageSize, total, totalPages, hasNext]
+      required: [hasMore]
       properties:
         page:
           type: integer
@@ -70,10 +81,11 @@ components:
           type: integer
         total:
           type: integer
-        totalPages:
-          type: integer
-        hasNext:
+          format: int64
+        hasMore:
           type: boolean
+        nextCursor:
+          type: string
     UploadGrant:
       type: object
       required: [uploadUrl, expiresAt]

@@ -63,6 +63,13 @@ type UserRolesData struct {
 	Roles     []RoleData `json:"roles"`
 }
 
+type MyPermissionsData struct {
+	AccountID   string   `json:"accountId"`
+	UID         int64    `json:"uid"`
+	Roles       []string `json:"roles"`
+	Permissions []string `json:"permissions"`
+}
+
 func formatMillis(ms int64) string {
 	return time.UnixMilli(ms).UTC().Format(time.RFC3339)
 }

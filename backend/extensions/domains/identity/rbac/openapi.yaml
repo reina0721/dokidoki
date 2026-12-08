@@ -1,4 +1,37 @@
 paths:
+  /api/v1/me/permissions:
+    get:
+      operationId: rbacGetMyPermissions
+      summary: Get effective RBAC roles and flattened logical permission codes for the authenticated interactive session
+      tags: [identity, rbac]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Effective roles and sorted deduplicated logical permission codes
+          headers:
+            Cache-Control:
+              description: Always set to no-store
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RbacMyPermissionsData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/rbac/permissions:
     get:
       operationId: rbacListPermissions
@@ -515,6 +548,24 @@ components:
           type: integer
           format: int64
         roles:
+          type: array
+          items:
+            type: string
+    RbacMyPermissionsData:
+      type: object
+      required: [accountId, uid, roles, permissions]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        uid:
+          type: integer
+          format: int64
+        roles:
+          type: array
+          items:
+            type: string
+        permissions:
           type: array
           items:
             type: string

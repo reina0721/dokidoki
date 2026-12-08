@@ -61,6 +61,45 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/auth/elevate:
+    post:
+      operationId: accountsElevateSession
+      tags: [identity, auth]
+      summary: Re-verify current password and optional second factor to mint a short-lived Bearer session for RequireBearerOnly endpoints without altering session cookies
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountsElevateSessionRequest'
+      responses:
+        "201":
+          description: Short-lived elevated Bearer session issued
+          headers:
+            Cache-Control:
+              description: Always set to no-store
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountsElevatedSessionEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/auth/logout:
     post:
       operationId: accountsLogout
@@ -848,6 +887,24 @@ components:
         deviceFingerprint:
           type: string
 
+    AccountsElevateSessionRequest:
+      type: object
+      required: [password]
+      additionalProperties: false
+      properties:
+        password:
+          type: string
+          minLength: 1
+          maxLength: 1024
+        totpCode:
+          type: string
+          description: Six-digit TOTP code or single-use recovery code when account 2FA factor is totp.
+        verificationCode:
+          type: string
+          description: Six-digit email verification code (action=login) when account 2FA factor is email.
+        deviceFingerprint:
+          type: string
+
     AccountsMagicLinkVerifyRequest:
       type: object
       required: [token]
@@ -1071,6 +1128,39 @@ components:
       properties:
         data:
           $ref: '#/components/schemas/AccountsAuthSessionData'
+        meta:
+          $ref: '#/components/schemas/AccountsResponseMeta'
+
+    AccountsElevatedSessionData:
+      type: object
+      required: [accountId, uid, sessionId, bearerToken, expiresAt, ttlSeconds]
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        uid:
+          type: integer
+          format: int64
+        sessionId:
+          type: string
+        bearerToken:
+          type: string
+        factor:
+          type: string
+          enum: [none, totp, email]
+        expiresAt:
+          type: string
+          format: date-time
+        ttlSeconds:
+          type: integer
+          format: int64
+
+    AccountsElevatedSessionEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/AccountsElevatedSessionData'
         meta:
           $ref: '#/components/schemas/AccountsResponseMeta'
 

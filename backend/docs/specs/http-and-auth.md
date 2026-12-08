@@ -70,9 +70,7 @@
     }
   ],
   "meta": {
-    "requestId": "9f82c1a0b4d24e7f9102c88e1d4a7b03",
-    "pagination": {
-      "mode": "offset",
+    "page": {
       "page": 1,
       "pageSize": 20,
       "total": 1,
@@ -110,7 +108,7 @@
 
 1. **有界分页铁律（禁止无上限全表返回与深翻页拖垮主库）**：
    - **页码模式**：`?page=1&pageSize=20`（`page >= 1` 默认 `1`，`pageSize` 闭区间 `[1, 100]` 默认 `20`，偏移窗口 `page * pageSize` 受全局上限 `DefaultMaxOffsetWindow = 10000` 约束，越界或非正整数直接返回 `422`）。
-   - **游标模式**：`?cursor=<opaque-base64url>&limit=20`（`limit` 闭区间 `[1, 100]`），响应 `meta.pagination` 返回 `nextCursor` 与 `hasMore`（适用于动态流等时间线列表，免除深翻页 `skip` 扫描）。
+   - **游标模式**：`?cursor=<opaque-base64url>&limit=20`（`limit` 闭区间 `[1, 100]`），响应 `meta.page` 返回 `nextCursor` 与 `hasMore`（适用于动态流等时间线列表，免除深翻页 `skip` 扫描）。
    - **查询执行顺序**：数据库层强制遵循 `过滤 -> 带唯一决胜键的确定性排序（如 createdAt DESC, id DESC） -> 分页裁剪`，严禁先跨表联查再分页或先截断再排序。
 2. **字符计数与安全检索**：字符串长度统一按 UTF-8 Unicode 码点（`utf8.RuneCountInString`）计量；用户输入关键词一律经转义或受控安全分类器（`platform/patterncheck`）校验，严禁将未转义输入直接注入数据库正则引发 ReDoS。
 3. **时间戳与物理字段隔离**：JSON 时间统一采用 **RFC 3339 UTC**（`"2026-12-04T16:30:00Z"`），时长字段显式标注单位后缀（如 `durationSeconds`、`retryAfterSeconds`）；任何响应严禁出现数据库物理 `_id`、`__v` 或浮点型业务 ID。

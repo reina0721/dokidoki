@@ -35,6 +35,16 @@ type CancelDeactivationInput struct {
 	SessionMeta       api.SessionMeta `json:"-"`
 }
 
+type ElevateInput struct {
+	AccountID         string          `json:"-"`
+	Password          string          `json:"-"`
+	OTP               string          `json:"-"`
+	Code              string          `json:"-"`
+	UserAgent         string          `json:"-"`
+	DeviceFingerprint string          `json:"-"`
+	SessionMeta       api.SessionMeta `json:"-"`
+}
+
 type Decision uint8
 
 const (

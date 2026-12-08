@@ -3,6 +3,7 @@ package http
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -16,6 +17,7 @@ import (
 )
 
 type Guard interface {
+	RequireSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 	RequirePermission(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 }
 
@@ -33,6 +35,7 @@ func New(repo api.Repository, guard Guard, responder transport.Responder, record
 
 func (h *Handler) Register(routes transport.Routes) error {
 	for _, rt := range []transport.Route{
+		{Method: http.MethodGet, Path: "/api/v1/me/permissions", Handle: h.Guard.RequireSession(h.getMyPermissions)},
 		{Method: http.MethodGet, Path: "/api/v1/admin/rbac/permissions", Permission: "admin.rbac.permissions.read", Handle: h.Guard.RequirePermission("admin.rbac.permissions.read", h.listPermissions)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/rbac/permissions", Permission: "admin.rbac.permissions.write", Handle: h.Guard.RequirePermission("admin.rbac.permissions.write", h.createPermission)},
 		{Method: http.MethodDelete, Path: "/api/v1/admin/rbac/permissions/{permissionId}", Permission: "admin.rbac.permissions.write", Handle: h.Guard.RequirePermission("admin.rbac.permissions.write", h.deletePermission)},
@@ -288,6 +291,41 @@ func (h *Handler) setRolePermissions(w http.ResponseWriter, r *http.Request, p a
 	default:
 		event.Outcome = audit.WriteFailure(err)
 		audit.Emit(r.Context(), h.Audit, event)
+		h.writeErr(w, r, http.StatusServiceUnavailable, "rbac.service_unavailable")
+	}
+}
+
+func (h *Handler) getMyPermissions(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	rec, err := h.Repo.GetUserRoles(r.Context(), p.UID)
+	switch {
+	case err == nil:
+		roleNames := rec.RoleNames
+		if roleNames == nil {
+			roleNames = []string{}
+		}
+		permSet := make(map[string]struct{})
+		for _, role := range rec.Roles {
+			for _, code := range role.Permissions {
+				if trimmed := strings.TrimSpace(code); trimmed != "" {
+					permSet[trimmed] = struct{}{}
+				}
+			}
+		}
+		perms := make([]string, 0, len(permSet))
+		for code := range permSet {
+			perms = append(perms, code)
+		}
+		slices.Sort(perms)
+		h.Responder.OK(w, r, MyPermissionsData{
+			AccountID:   rec.AccountID,
+			UID:         rec.UID,
+			Roles:       roleNames,
+			Permissions: perms,
+		})
+	case errors.Is(err, api.ErrAbsent):
+		h.writeErr(w, r, http.StatusNotFound, "rbac.user_not_found")
+	default:
 		h.writeErr(w, r, http.StatusServiceUnavailable, "rbac.service_unavailable")
 	}
 }

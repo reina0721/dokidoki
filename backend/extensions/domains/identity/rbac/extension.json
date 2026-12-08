@@ -152,6 +152,7 @@
           "slot": "transport.http.routes",
           "major": 1,
           "ids": [
+            "GET /api/v1/me/permissions",
             "GET /api/v1/admin/rbac/permissions",
             "POST /api/v1/admin/rbac/permissions",
             "DELETE /api/v1/admin/rbac/permissions/{permissionId}",

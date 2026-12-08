@@ -1642,6 +1642,11 @@
       "unit": "domains.moderation.http"
     },
     {
+      "route": "GET /api/v1/me/permissions",
+      "leaf": "extensions/domains/identity/rbac",
+      "unit": "domains.rbac.http"
+    },
+    {
       "route": "GET /api/v1/me/playback-progress",
       "leaf": "extensions/domains/library/history",
       "unit": "domains.history.http"
@@ -3190,6 +3195,11 @@
       "route": "POST /api/v1/auth/deactivation/cancel",
       "leaf": "extensions/domains/identity/accounts",
       "unit": "domains.accounts.security-http"
+    },
+    {
+      "route": "POST /api/v1/auth/elevate",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.http"
     },
     {
       "route": "POST /api/v1/auth/entrance-quiz/submit",
@@ -4756,7 +4766,7 @@
     },
     {
       "leaf": "extensions/domains/identity/accounts",
-      "sha256": "7dca4498553bfd8de7b46ca2bfe410ffa92df35bac4f039721a890f116f67b1a"
+      "sha256": "eaae89e668f80bcd8010e8003e1f748a0636234903a61e37a72fa00af0353513"
     },
     {
       "leaf": "extensions/domains/identity/avatars",
@@ -4796,7 +4806,7 @@
     },
     {
       "leaf": "extensions/domains/identity/rbac",
-      "sha256": "4acf1e651c8dc8ab21272ae27be43f68dd0a9361b21b6694174ad7e4a22dfe8c"
+      "sha256": "795c19017fcf0e967ec48b1908092af683db7e255155dafaecb7614bc6ecfe9b"
     },
     {
       "leaf": "extensions/domains/identity/verification",

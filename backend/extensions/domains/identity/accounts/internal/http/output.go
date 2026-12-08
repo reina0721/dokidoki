@@ -28,6 +28,16 @@ type AuthSessionData struct {
 	ExpiresAt string `json:"expiresAt"`
 }
 
+type ElevatedSessionData struct {
+	AccountID   string `json:"accountId"`
+	UID         int64  `json:"uid"`
+	SessionID   string `json:"sessionId"`
+	BearerToken string `json:"bearerToken"`
+	Factor      string `json:"factor,omitempty"`
+	ExpiresAt   string `json:"expiresAt"`
+	TTLSeconds  int64  `json:"ttlSeconds"`
+}
+
 type SessionStatusData struct {
 	Authenticated bool   `json:"authenticated"`
 	AccountID     string `json:"accountId,omitempty"`

@@ -8,6 +8,7 @@
 
 | 方法与路径 | 鉴权与前置守卫 | 幂等与频控 | 说明 |
 |---|---|---|---|
+| `GET /api/v1/me/permissions` | `RequireSession`（交互式会话 Cookie 或会话 Bearer，拒收 `dk_pat_` PAT） | 只读 · `Cache-Control: no-store` | 查询当前登录账号生效角色名及展开、去重并排序后的逻辑权限码全集，供控制台按权限渲染导航与操作按钮 |
 | `GET /api/v1/admin/rbac/permissions` | `RequirePermission` + `admin.rbac.permissions.read` | 只读 · `Cache-Control: no-store` | 按关键字与分类筛选并分页查询逻辑权限码字典，实时聚合计算 `assigned` 是否已被角色引用 |
 | `POST /api/v1/admin/rbac/permissions` | `RequirePermission` + `admin.rbac.permissions.write`（Cookie 写校验同源 `Origin`） | 非幂等 · 写审计 `rbac.permission.create` | 注册新的点分逻辑权限码 |
 | `DELETE /api/v1/admin/rbac/permissions/{permissionId}` | `RequirePermission` + `admin.rbac.permissions.write`（Cookie 写校验同源 `Origin`） | 非幂等（重复删除返回 `404`）· 写审计 `rbac.permission.delete` | 按 `UUIDv7` 删除未被任何角色绑定的逻辑权限码 |
@@ -19,6 +20,11 @@
 | `PUT /api/v1/admin/users/{uid}/roles` | `RequirePermission` + `admin.rbac.users.write`（Cookie 写校验同源 `Origin`） | 幂等全量替换 · 写审计 `rbac.user.roles.set` | 校验目标角色存在性后调用 `accounts.roles` 原子替换用户角色，发生角色撤权时即时吊销该账号全部活跃会话 |
 
 ## 能力详解与调用示例
+
+### 控制台自查生效权限（`GET /api/v1/me/permissions`）
+
+- 普通审核员或受限运营账号不具备 `admin.rbac.users.read` 权限，无法调用 `/api/v1/admin/users/{uid}/roles`；登录后直接调用 `GET /api/v1/me/permissions` 即可获取自身全部生效角色名与去重排序后的 `permissions` 数组。
+- 响应强制携带 `Cache-Control: no-store`；携带 `dk_pat_` 个人访问令牌调用会被 `sessionguard` 拦截并返回 `403 auth.scope_forbidden`。
 
 ### 权限码、角色与绑定生命周期
 

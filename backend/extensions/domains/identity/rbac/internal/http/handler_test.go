@@ -19,6 +19,10 @@ func (f fakeRoutes) AddRoute(r transport.Route) error { f[r.ID] = r.Handle; retu
 
 type fakeGuard struct{ principal access.Principal }
 
+func (g fakeGuard) RequireSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.principal) }
+}
+
 func (g fakeGuard) RequirePermission(_ string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.principal) }
 }
@@ -84,7 +88,16 @@ func (f fakeRepo) GetUserRoles(_ context.Context, uid int64) (api.UserRolesRecor
 	if f.userErr != nil {
 		return api.UserRolesRecord{}, f.userErr
 	}
-	return api.UserRolesRecord{AccountID: "0194a1b2-0000-7000-8000-000000000007", UID: uid, Email: "a@example.test", RoleNames: []string{"admin"}}, nil
+	return api.UserRolesRecord{
+		AccountID: "0194a1b2-0000-7000-8000-000000000007",
+		UID:       uid,
+		Email:     "a@example.test",
+		RoleNames: []string{"moderator", "reviewer"},
+		Roles: []api.RoleRecord{
+			{RoleID: "r1", Name: "moderator", Permissions: []string{"admin.videos.moderate", "admin.users.read"}},
+			{RoleID: "r2", Name: "reviewer", Permissions: []string{"admin.users.read", "admin.moderation.cases.review"}},
+		},
+	}, nil
 }
 func (f fakeRepo) SetUserRoles(context.Context, int64, []string, int64) error { return f.userErr }
 
@@ -94,8 +107,19 @@ func TestRBACModernHTTPContractsAndI18n(t *testing.T) {
 	if err := h.Register(routes); err != nil {
 		t.Fatal(err)
 	}
-	if len(routes) != 9 {
-		t.Fatalf("expected 9 modern RBAC routes, got %d", len(routes))
+	if len(routes) != 10 {
+		t.Fatalf("expected 10 modern RBAC routes, got %d", len(routes))
+	}
+
+	// 0. Self effective permissions -> 200 OK with sorted deduplicated permissions and no-store
+	recSelf := httptest.NewRecorder()
+	routes["GET /api/v1/me/permissions"].ServeHTTP(recSelf, httptest.NewRequest(http.MethodGet, "/api/v1/me/permissions", nil))
+	if recSelf.Code != http.StatusOK || recSelf.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("unexpected my permissions: %d cc=%q body=%s", recSelf.Code, recSelf.Header().Get("Cache-Control"), recSelf.Body.String())
+	}
+	wantPerms := `["admin.moderation.cases.review","admin.users.read","admin.videos.moderate"]`
+	if !strings.Contains(recSelf.Body.String(), wantPerms) {
+		t.Fatalf("expected sorted deduplicated permissions %s, got %s", wantPerms, recSelf.Body.String())
 	}
 
 	// 1. Empty permission list returns 200 OK with empty array (no legacy error!)

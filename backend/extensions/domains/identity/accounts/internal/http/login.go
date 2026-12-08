@@ -22,6 +22,7 @@ type RegistrationAction = api.Registration
 
 type Sessions interface {
 	Login(context.Context, signin.Input) signin.Result
+	ElevateSession(context.Context, signin.ElevateInput) signin.Result
 	EmailExists(context.Context, string) security.SessionResult
 	Logout(context.Context, access.Principal) security.SessionResult
 	ListSessions(context.Context, string) ([]api.SessionInfo, error)
@@ -60,6 +61,7 @@ func Register(routes transport.Routes, s Actions, guard Guard, cookies CookiePol
 	}{
 		{"POST", "/api/v1/auth/register", "", e.register()},
 		{"POST", "/api/v1/auth/login", "", e.login()},
+		{"POST", "/api/v1/auth/elevate", "", guard.RequireSession(e.elevateSession)},
 		{"POST", "/api/v1/auth/logout", "", guard.RequireSession(e.logout)},
 		{"POST", "/api/v1/auth/logout-all", "", guard.RequireSession(e.logoutAll)},
 		{"GET", "/api/v1/auth/session", "", guard.Optional(e.sessionStatus)},
@@ -109,6 +111,41 @@ func (e endpoints) login() stdhttp.HandlerFunc {
 		})
 		e.writeSignInResult(w, r, res)
 	}
+}
+
+func (e endpoints) elevateSession(w stdhttp.ResponseWriter, r *stdhttp.Request, principal access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	var in ElevateSessionRequest
+	if !e.responder.Decode(w, r, &in) {
+		return
+	}
+	meta := extractSessionMeta(r, e.actions.PeerExtractor, e.actions.GeoIP, in.DeviceFingerprint)
+	res := e.actions.ElevateSession(r.Context(), signin.ElevateInput{
+		AccountID:         principal.AccountID,
+		Password:          in.Password,
+		OTP:               in.TOTPCode,
+		Code:              in.VerificationCode,
+		UserAgent:         r.UserAgent(),
+		DeviceFingerprint: in.DeviceFingerprint,
+		SessionMeta:       meta,
+	})
+	if res.Decision == signin.Authenticated {
+		var uid int64
+		if res.UID != nil {
+			uid = *res.UID
+		}
+		e.responder.Created(w, r, ElevatedSessionData{
+			AccountID:   res.AccountID,
+			UID:         uid,
+			SessionID:   res.SessionID,
+			BearerToken: res.Token,
+			Factor:      res.Factor,
+			ExpiresAt:   formatRFC3339Millis(res.ExpiresAt),
+			TTLSeconds:  int64(session.ElevatedSessionTTL / time.Second),
+		})
+		return
+	}
+	e.writeSignInResult(w, r, res)
 }
 
 func (e endpoints) writeSignInResult(w stdhttp.ResponseWriter, r *stdhttp.Request, res signin.Result) {

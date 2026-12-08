@@ -400,8 +400,8 @@ func TestWave1AccountsFullFlowMongo(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if len(routes) != 25 {
-		t.Fatalf("expected 13 + 12 = 25 accounts routes, got %d", len(routes))
+	if len(routes) != 26 {
+		t.Fatalf("expected 14 + 12 = 26 accounts routes, got %d", len(routes))
 	}
 
 	doReq := func(routeKey, method, path, body string, cookie *http.Cookie, headers map[string]string) (*httptest.ResponseRecorder, map[string]any) {

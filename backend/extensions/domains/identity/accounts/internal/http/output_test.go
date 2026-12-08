@@ -92,17 +92,21 @@ func (stubResponder) Decode(w stdhttp.ResponseWriter, r *stdhttp.Request, dst an
 }
 
 type fakeActions struct {
-	regResult    api.RegistrationResult
-	loginResult  signin.Result
-	existsResult security.SessionResult
-	logoutResult security.SessionResult
-	changeResult security.Change
+	regResult     api.RegistrationResult
+	loginResult   signin.Result
+	elevateResult signin.Result
+	existsResult  security.SessionResult
+	logoutResult  security.SessionResult
+	changeResult  security.Change
 }
 
 func (f fakeActions) Register(context.Context, api.RegistrationInput) api.RegistrationResult {
 	return f.regResult
 }
 func (f fakeActions) Login(context.Context, signin.Input) signin.Result { return f.loginResult }
+func (f fakeActions) ElevateSession(context.Context, signin.ElevateInput) signin.Result {
+	return f.elevateResult
+}
 func (f fakeActions) EmailExists(context.Context, string) security.SessionResult {
 	return f.existsResult
 }
@@ -147,6 +151,15 @@ func TestAccountsModernHTTPEnvelopesAndI18n(t *testing.T) {
 		loginResult: signin.Result{
 			Decision: signin.PasswordTooLong,
 		},
+		elevateResult: signin.Result{
+			Decision:  signin.Authenticated,
+			AccountID: "0194a1b2-0000-7000-8000-000000000010",
+			UID:       &uid,
+			SessionID: "0194a1b2-0000-7000-8000-000000000099",
+			Token:     "elevated-bearer-token",
+			Factor:    "totp",
+			ExpiresAt: time.Date(2026, 12, 31, 0, 15, 0, 0, time.UTC).UnixMilli(),
+		},
 		existsResult: security.SessionResult{State: security.EmailAbsent},
 		logoutResult: security.SessionResult{State: security.LoggedOut},
 		changeResult: security.Change{Code: security.EmailChanged},
@@ -156,8 +169,8 @@ func TestAccountsModernHTTPEnvelopesAndI18n(t *testing.T) {
 	if err := Register(routes, Actions{RegistrationAction: acts, Sessions: acts, Changes: acts}, fakeGuard{principal: &p}, cookies, stubResponder{}); err != nil {
 		t.Fatal(err)
 	}
-	if len(routes) != 13 {
-		t.Fatalf("expected 13 modern accounts routes, got %d", len(routes))
+	if len(routes) != 14 {
+		t.Fatalf("expected 14 modern accounts routes, got %d", len(routes))
 	}
 
 	// 1. Register -> 201 Created, single cookie set, minimal data envelope (no raw token leak)
@@ -205,5 +218,15 @@ func TestAccountsModernHTTPEnvelopesAndI18n(t *testing.T) {
 	routes["GET /api/v1/accounts/availability"].ServeHTTP(rec, req)
 	if rec.Code != stdhttp.StatusOK || !strings.Contains(rec.Body.String(), `"available":true`) {
 		t.Fatalf("unexpected availability: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// 6. Elevate session -> 201 Created with bearerToken, Cache-Control: no-store, and NO cookie mutation
+	cookies.setToken = ""
+	req = httptest.NewRequest(stdhttp.MethodPost, "/api/v1/auth/elevate", strings.NewReader(`{"password":"secret","totpCode":"123456"}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec = httptest.NewRecorder()
+	routes["POST /api/v1/auth/elevate"].ServeHTTP(rec, req)
+	if rec.Code != stdhttp.StatusCreated || rec.Header().Get("Cache-Control") != "no-store" || cookies.setToken != "" || !strings.Contains(rec.Body.String(), `"bearerToken":"elevated-bearer-token"`) || !strings.Contains(rec.Body.String(), `"ttlSeconds":900`) {
+		t.Fatalf("unexpected elevate response: status=%d cc=%q cookie=%q body=%s", rec.Code, rec.Header().Get("Cache-Control"), cookies.setToken, rec.Body.String())
 	}
 }

@@ -20,6 +20,9 @@ import (
 // DefaultSessionTTL is the sliding/absolute lifetime for a newly issued session (30 days).
 const DefaultSessionTTL = 30 * 24 * time.Hour
 
+// ElevatedSessionTTL is the short lifetime for a step-up Bearer session (15 minutes).
+const ElevatedSessionTTL = 15 * time.Minute
+
 func isPositiveDigits(s string) bool {
 	if len(s) == 0 || s[0] < '1' || s[0] > '9' {
 		return false
@@ -496,5 +499,133 @@ func (s *Accounts) CancelDeactivation(ctx context.Context, in signin.CancelDeact
 		Token:     rawToken,
 		ExpiresAt: expiresAt,
 		Factor:    "none",
+	}
+}
+
+// ElevateSession re-verifies credentials and optional 2FA for an authenticated account
+// and mints a dedicated short-lived Bearer session without altering browser cookies.
+func (s *Accounts) ElevateSession(ctx context.Context, in signin.ElevateInput) signin.Result {
+	accountID := strings.TrimSpace(in.AccountID)
+	if accountID == "" || in.Password == "" {
+		return signin.Result{Decision: signin.InvalidInput}
+	}
+	if len(in.Password) > credentials.MaxPasswordBytes {
+		return signin.Result{Decision: signin.PasswordTooLong}
+	}
+	release, allowed, retryAfter := admission.BeginWithRetry(ctx, s.Admission, admission.Credentials, admission.VerifiedUUID(accountID))
+	if !allowed {
+		return signin.Result{Decision: signin.CapacityDenied, RetryAfterSeconds: retryAfter}
+	}
+	defer release()
+
+	record, err := s.Store.ByAccountID(ctx, accountID)
+	if api.IsMissing(err) || record.IsAnonymized() || record.Password == "" {
+		s.Passwords.DummyCompare(ctx, in.Password)
+		return signin.Result{Decision: signin.AccountMissing}
+	}
+	if err != nil {
+		return signin.Result{Decision: signin.AccountReadFailed, Cause: err}
+	}
+	if record.UUID == "" || record.UID == nil {
+		return signin.Result{Decision: signin.CredentialsIncomplete}
+	}
+	if err := s.Passwords.Compare(ctx, record.Password, in.Password); err != nil {
+		if fault.Is(err, credentials.ErrPasswordMismatch) {
+			audit.Emit(ctx, s.Audit, audit.Event{
+				Action:  audit.Define("accounts.session.elevate"),
+				Actor:   audit.UUID(record.UUID),
+				Object:  audit.Ref("account", record.UUID),
+				Outcome: audit.Denied,
+			})
+			return signin.Result{Decision: signin.PasswordMismatch, Email: record.Email}
+		}
+		return signin.Result{Decision: signin.PasswordCheckFailed, Cause: err}
+	}
+	now := clock.Now(s.Clock).UnixMilli()
+	if record.IsMemorialized() {
+		return signin.Result{Decision: signin.AccountMemorialized, Email: record.Email}
+	}
+	if record.IsBanned(now) {
+		return signin.Result{Decision: signin.AccountBanned, BannedUntil: record.BannedUntil, Email: record.Email}
+	}
+	if record.IsDeactivating() {
+		return signin.Result{
+			Decision:            signin.AccountDeactivating,
+			ScheduledDeletionAt: record.ScheduledDeletionAt,
+			Email:               record.Email,
+		}
+	}
+
+	factor := "none"
+	switch record.Factor {
+	case "totp":
+		factor = "totp"
+		if in.OTP == "" {
+			return signin.Result{Decision: signin.TOTPRequired, Factor: factor}
+		}
+		if err = s.Proofs.VerifyLoginTOTP(ctx, record.UUID, record.Token, in.OTP); err != nil {
+			audit.Emit(ctx, s.Audit, audit.Event{
+				Action:  audit.Define("accounts.session.elevate"),
+				Actor:   audit.UUID(record.UUID),
+				Object:  audit.Ref("account", record.UUID),
+				Outcome: audit.Denied,
+			})
+			return signin.Result{Decision: signin.TOTPFailed, Factor: factor, Cause: err}
+		}
+	case "email":
+		factor = "email"
+		if in.Code == "" {
+			return signin.Result{Decision: signin.EmailCodeRequired, Factor: factor}
+		}
+		if len(in.Code) != 6 {
+			return signin.Result{Decision: signin.EmailCodeMalformed, Factor: factor}
+		}
+		if err = s.Proofs.VerifyEmail(ctx, record.EmailLower, in.Code, "login"); err != nil {
+			audit.Emit(ctx, s.Audit, audit.Event{
+				Action:  audit.Define("accounts.session.elevate"),
+				Actor:   audit.UUID(record.UUID),
+				Object:  audit.Ref("account", record.UUID),
+				Outcome: audit.Denied,
+			})
+			return signin.Result{Decision: signin.EmailProofFailed, Factor: factor, Cause: err}
+		}
+	}
+
+	rawToken, err := credentials.NewOpaqueToken()
+	if err != nil {
+		return signin.Result{Decision: signin.SessionCreateFailed, Cause: err}
+	}
+	expiresAt := now + ElevatedSessionTTL.Milliseconds()
+	meta := normalizeSessionMeta(in.SessionMeta, in.UserAgent, in.DeviceFingerprint)
+	var sessionID string
+	if secStore, hasSec := s.Store.(api.SessionSecurityStore); hasSec {
+		sessionID, err = secStore.CreateSessionWithMeta(ctx, record.UUID, *record.UID, rawToken, meta, now, expiresAt)
+	} else {
+		sessionID, err = s.Store.CreateSession(ctx, record.UUID, *record.UID, rawToken, meta.UserAgent, now, expiresAt)
+	}
+	if err != nil {
+		audit.Emit(ctx, s.Audit, audit.Event{
+			Action:  audit.Define("accounts.session.elevate"),
+			Actor:   audit.UUID(record.UUID),
+			Object:  audit.Ref("account", record.UUID),
+			Outcome: audit.WriteFailure(err),
+		})
+		return signin.Result{Decision: signin.SessionCreateFailed, Cause: err}
+	}
+	audit.Emit(ctx, s.Audit, audit.Event{
+		Action:  audit.Define("accounts.session.elevate"),
+		Actor:   audit.UUID(record.UUID),
+		Object:  audit.Ref("session", sessionID),
+		Outcome: audit.Succeeded,
+	})
+	return signin.Result{
+		Decision:  signin.Authenticated,
+		Email:     record.Email,
+		UID:       record.UID,
+		AccountID: record.UUID,
+		SessionID: sessionID,
+		Token:     rawToken,
+		ExpiresAt: expiresAt,
+		Factor:    factor,
 	}
 }

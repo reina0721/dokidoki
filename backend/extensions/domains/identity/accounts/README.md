@@ -16,6 +16,7 @@
 | `GET /api/v1/accounts/availability` | 匿名公开 | 只读 · `admission.Lookup` 限流 | 检查邮箱地址是否尚未被注册 |
 | `POST /api/v1/auth/register` | 匿名公开（校验同源 `Origin`） | 非幂等 · `admission.Register` + Argon2id 并发槽保护 | 通过三步补偿 Saga 完成账号创建、准入凭证核销与资料初始化，并下发 `dokidoki_session` Cookie |
 | `POST /api/v1/auth/login` | 匿名公开（校验同源 `Origin`） | 非幂等 · `admission.Login` 限流 | 支持邮箱、公开 `uid` 或 `username` 加密码与可选二步验证登录 |
+| `POST /api/v1/auth/elevate` | `RequireSession`（交互式会话 + Cookie 写校验 `Origin`，拒收 PAT） | 非幂等 · `admission.Credentials` 限流 · `Cache-Control: no-store` | 二次复核当前密码及已启用的 2FA，签发 15 分钟短寿命高敏 `Bearer` 会话令牌（不覆写主 `dokidoki_session` Cookie）供 `RequireBearerOnly` 路由使用并写入 `accounts.session.elevate` 审计 |
 | `POST /api/v1/auth/magic-link/verify` | 匿名公开（校验同源 `Origin`） | 非幂等（单次核销）· `admission.Login` 限流 | 核销邮箱免密登录魔法链接令牌并签发登录会话 |
 | `GET /api/v1/auth/session` | `Optional`（匿名与已登录均可调用） | 只读 · `Cache-Control: no-store` | 探测当前请求凭据对应的认证态、主体标识与认证方式 |
 | `POST /api/v1/auth/logout` | `RequireSession`（Cookie 写校验 `Origin`） | 幂等 · `Cache-Control: no-store` | 吊销当前会话并清除 `dokidoki_session` Cookie |
@@ -124,6 +125,8 @@ Origin: https://dokidoki.example
   }
 }
 ```
+
+- **高敏二次提权（`POST /api/v1/auth/elevate`）**：访问全站 `RequireBearerOnly` 路由（受控密钥检视、审计检索导出、宿主升级写操作与商业化结算）前，交互式会话提交当前 `password`（及账号已开启的 `totpCode` 或 `verificationCode`）获取有效期 `15` 分钟（`900` 秒）的独立短期 `bearerToken`；该接口不覆盖浏览器 `dokidoki_session` Cookie，且在全端登出、改密、封禁或 RBAC 降权时自动连带吊销。
 
 ### 设备会话管理、邮箱换绑与密码轮换
 
