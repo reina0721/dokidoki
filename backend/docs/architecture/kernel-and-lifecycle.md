@@ -12,7 +12,7 @@
 
 1. **边推导规则**：
    - **能力依赖边**：消费者声明 `requires: cap@major` 时，建立 `provider → consumer` 有向边；`optional: true` 仅在提供者同时入选当前选集时建边。
-   - **集合贡献顺序边**：若接收槽声明 `afterContributors: true`（例如 HTTP 路由接收器或 `platform.expression.renderer`），则建立 `contributor → receiver` 边，确保所有贡献提交完毕后接收器才初始化；反之，被动准备槽（如 `docstore.setup`、`sqlstore.setup`）不设 `afterContributors`，由对应存储宿主池在自身 `Init` 内按消费者作用域主动调度各叶准备回调，避免循环依赖。
+   - **集合贡献顺序边**：若接收槽声明 `afterContributors: true`（例如 HTTP 路由接收器或 `platform.expression.renderer`），则建立 `contributor → receiver` 边，确保所有贡献提交完毕后接收器才初始化；反之，被动准备槽（如 `datastore.schemas`）不设 `afterContributors`，由对应存储协调器在自身 `Init` 内按消费者作用域主动调度各叶建表与索引准备，避免循环依赖。
    - **显式时序边**：`after` 在目标未入选时直接报错；`afterIfSelected` 仅在双方均入选当前发行时建立前驱约束。
 2. **确定性拓扑排序与环证据还原**：
    - 内核对节点 ID 与边集合规范化排序后，使用带最小堆（Min-Heap）的 **Kahn 算法**（[`sort.go`](../../kernel/graph/sort.go)）产出唯一确定的执行序列——即便把文件系统遍历顺序完全反转，产出的计划与诊断也逐字节一致。

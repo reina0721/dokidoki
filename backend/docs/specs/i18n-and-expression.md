@@ -1,6 +1,6 @@
 # 去中心化全量 i18n 与表达规范
 
-[← 上一篇：现代 HTTP 协议与认证权限规范](http-and-auth.md) · [文档中心](../README.md) · [下一篇：六大业务域 56 叶全景目录 →](domain-catalog.md)
+[← 上一篇：现代 HTTP 协议与认证权限规范](http-and-auth.md) · [文档中心](../README.md) · [下一篇：存储拓扑与持久契约 →](storage-and-datastore.md)
 
 后端多语言与文本表达遵循四条基本公理：**① 源码注释、内部日志与内部 `error` 绝不直泄给用户；② 业务用例核心 100% 语言无关；③ 一切面向人的出口均经过规范化多语言投影；④ 严禁建立集中式全局大词典，所有词条与模板均随所属扩展叶自治内聚。**
 
@@ -83,4 +83,4 @@ flowchart TB
 
 ---
 
-[← 上一篇：现代 HTTP 协议与认证权限规范](http-and-auth.md) · [文档中心](../README.md) · [下一篇：六大业务域 56 叶全景目录 →](domain-catalog.md)
+[← 上一篇：现代 HTTP 协议与认证权限规范](http-and-auth.md) · [文档中心](../README.md) · [下一篇：存储拓扑与持久契约 →](storage-and-datastore.md)

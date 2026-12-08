@@ -48,7 +48,7 @@ flowchart TB
 
     subgraph Core["微内核与自治扩展底座"]
         Kernel["kernel（纯标准库拓扑与生命周期） + contracts（共享窄契约）"]
-        Leaves["四象限 97 个独立扩展模块（system · platform · domains · integrations）"]
+        Leaves["四象限 111 个独立扩展模块（system · platform · domains · integrations）"]
     end
 
     Clients --> Server
@@ -61,25 +61,24 @@ flowchart TB
     Leaves --> Kernel
 ```
 
-- **模块物理隔离**：各业务扩展独立持有路由、词条、数据仓储与 `openapi.yaml` 片段，互不直接导入；移除任意业务目录并重新生成选集后，其余系统可直接编译运行。
+- **模块物理隔离**：各业务扩展独立持有路由、词条、引擎无关数据仓储与 `openapi.yaml` 片段，互不直接导入；移除任意业务目录并重新生成选集后，其余系统可直接编译运行。
 - **在线与重算力分离**：媒体转码、搜索索引对账与离线聚合计算均拆分为独立进程，不占用在线 API 请求延迟与内存预算。
-- **单机起步与多副本扩展**：默认单机内存态直接运行，无需额外部署缓存或消息中间件；多实例部署时可按配置接入 Redis 与 NATS 同步缓存失效、限流与实时广播。
+- **零配置单机起步与动态多引擎扩展**：空环境变量启动默认在 `./data/` 下自动建立四份物理隔离的嵌入式 SQLite 数据库（配置、业务、队列、审计）、本地文件存储与内存通道，跑通全部 64 个业务域与控制台；生产与多副本环境可在控制台动态探测、热切换并在线迁移至 PostgreSQL、MongoDB、Redis、NATS、S3 与外部检索引擎。
 - **纯静态构建与自愈发布**：全量 9 个服务与运维进程均以 `CGO_ENABLED=0` 静态编译，支持 Ed25519 签名更新源与就绪探针失败自动回退。
 
 ---
 
 ## 快速开始
 
-环境要求：Linux（或 macOS / WSL2）、Go 1.27.4+、Docker（用于启动本地 MongoDB 8.0 副本集）。
+环境要求：Linux（或 macOS / WSL2）、Go 1.27.4+（单机直接运行无需预先安装 Docker 或外部数据库）。
 
 ```sh
 cd backend
-cp .env.example .env
-make dev-db-up
+make prepare
 make run
 ```
 
-服务启动后默认监听 `https://127.0.0.1:30000`（开发环境自动签发本机临时 TLS 证书）。也可直接使用支持 Dev Container 的编辑器打开仓库根目录（[`.devcontainer/`](.devcontainer/devcontainer.json)），自动配齐工具链与测试副本集。
+服务启动后默认在 `./data/` 初始化隔离 SQLite 存储并监听 `https://127.0.0.1:30000`（开发环境自动签发本机临时 TLS 证书）。如需验证本地 MongoDB 8.0 副本集跨引擎用例，可执行 `make dev-db-up`；也可直接使用支持 Dev Container 的编辑器打开仓库根目录（[`.devcontainer/`](.devcontainer/devcontainer.json)）。
 
 ---
 
@@ -98,6 +97,6 @@ make run
 ## 文档
 
 - **日常开发与运维**：[开发与测试](backend/docs/guides/development-and-testing.md) · [运行维护与发布](backend/docs/guides/operations-and-release.md)
-- **接口、多语言与配置**：[HTTP 协议与认证权限](backend/docs/specs/http-and-auth.md) · [多语言与表达](backend/docs/specs/i18n-and-expression.md) · [业务域目录](backend/docs/specs/domain-catalog.md) · [运行配置字典](backend/docs/specs/configuration.md)
+- **接口、存储与配置**：[HTTP 协议与认证权限](backend/docs/specs/http-and-auth.md) · [多语言与表达](backend/docs/specs/i18n-and-expression.md) · [存储拓扑与持久契约](backend/docs/specs/storage-and-datastore.md) · [业务域目录](backend/docs/specs/domain-catalog.md) · [运行配置字典](backend/docs/specs/configuration.md)
 - **底层架构**：[模块与发行架构](backend/docs/architecture/overview.md) · [微内核与生命周期](backend/docs/architecture/kernel-and-lifecycle.md) · [单叶自治与绑定协议](backend/docs/architecture/extension-autonomy.md) · [数据存储与外部集成](backend/docs/architecture/data-and-integrations.md)
 - **功能进度与演进记录**：[后端已实现清单](backend/docs/plans/backend-features-implemented.md) · [后端待建清单](backend/docs/plans/backend-features-unimplemented.md) · [架构演进与决策记录](backend/docs/changelog/architecture-evolution.md) · [文档总索引](backend/docs/README.md)

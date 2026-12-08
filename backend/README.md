@@ -1,21 +1,20 @@
 # DokiDoki Backend
 
-DokiDoki 后端由三个本地 Go 模块（`kernel`、`contracts`、`backend`）、四象限 97 个独立扩展模块、10 份静态发行选集与 9 个可交付进程组成。各扩展通过编译期生成的静态具名绑定组装，提供统一的 `/api/v1` JSON 协议、5 语种无状态协商与控制台动态配置。
+DokiDoki 后端由三个本地 Go 模块（`kernel`、`contracts`、`backend`）、四象限 111 个独立扩展模块、11 份静态发行选集（含零 MongoDB 依赖的 `serverlite`）与 9 个可交付进程组成。各扩展通过编译期生成的静态具名绑定组装，提供统一的 `/api/v1` JSON 协议、5 语种无状态协商、引擎无关结构化存储（SQLite / PostgreSQL / MongoDB）与控制台动态基础设施编排。
 
 ---
 
 ## 快速开始
 
-环境要求：**Go 1.27.4+**、**MongoDB 8.0+ 副本集**、**Node.js 20+**（用于 `doccheck` 文档检查）。
+环境要求：**Go 1.27.4+**、**Node.js 20+**（用于 `doccheck` 文档检查）。单机运行无需预先部署外部数据库、缓存或对象存储。
 
 ```sh
 cd backend
-cp .env.example .env
-make dev-db-up
+make prepare
 make run
 ```
 
-默认监听 `https://127.0.0.1:30000`（`SERVER_ENV=dev` 未指定证书时自动生成本机临时证书；置于反向代理后可设 `SERVER_TLS_MODE=proxy` 切换纯 HTTP）。环境变量高于 `.env` 文件，完整配置项见[运行配置字典](docs/specs/configuration.md)。
+空环境变量启动默认在 `./data/` 自动初始化四份物理隔离的嵌入式 SQLite 数据库（`control.db`、`data.db`、`jobs.db`、`audit.db`）、`0600` 主密钥与本地对象目录，并监听 `https://127.0.0.1:30000`（`SERVER_ENV=dev` 未指定证书时自动生成本机临时证书；置于反向代理后可设 `SERVER_TLS_MODE=proxy` 切换纯 HTTP）。环境变量高于 `.env` 文件，完整配置项见[运行配置字典](docs/specs/configuration.md)。
 
 ---
 
@@ -26,13 +25,13 @@ make run
 | 场景 | 命令 | 说明 |
 |---|---|---|
 | **准备环境** | `make prepare` | 生成工作区私有的 `.cache/go.work` |
-| **本地数据库** | `make dev-db-up` / `make dev-db-down` | 通过 Docker 或 Podman 启停本地 MongoDB 8.0 测试副本集 |
-| **单包快测** | `./tools/go --fast test -count=1 ./extensions/domains/<group>/<leaf>/...` | 跳过全选集重检，秒级运行单个模块测试（无需数据库） |
+| **本地数据库** | `make dev-db-up` / `make dev-db-down` | 按需通过 Docker 或 Podman 启停本地 MongoDB 8.0 测试副本集（默认单测使用纯 Go SQLite） |
+| **单包快测** | `./tools/go --fast test -count=1 ./extensions/domains/<group>/<leaf>/...` | 跳过全选集重检，基于内嵌 SQLite 秒级运行单个模块全套单测与仓储测试 |
 | **L1 静态检查** | `make test-l1` | 运行 `kernel`、`contracts` 单测及 `tests/arch` 静态边界检查 |
 | **增量门禁** | `make gate-auto` | 按依赖图计算变更波及闭包并运行对应校验与单测 |
-| **L2 静态校验** | `make vet` | 校验全部 10 份发行选集绑定并执行三模块 `go vet` |
-| **契约与文档** | `make surface-check` / `make doccheck` | 校验对外路由/配置/BSON 表面锁与全仓文档链接及格式 |
-| **L3 完整验收** | `make verify` / `make race` | 运行含物理删叶冷构建在内的全量测试与竞态检测（需副本集） |
+| **L2 静态校验** | `make vet` | 校验全部 11 份发行选集绑定并执行三模块 `go vet` |
+| **契约与文档** | `make surface-check` / `make doccheck` | 校验对外路由/动态配置/持久化模型表面锁与全仓文档链接及格式 |
+| **L3 完整验收** | `make verify` / `make race` | 运行含物理删叶冷构建与多引擎迁移在内的全量测试与竞态检测 |
 | **构建与审计** | `make release` / `make release-audit` | 编译本机及 `linux/amd64`、`linux/arm64` 九进程静态产物并执行漏洞与许可证审计 |
 
 ---
@@ -61,6 +60,6 @@ backend/
 | 主题 | 文档 |
 |---|---|
 | **开发与运维** | [开发与测试](docs/guides/development-and-testing.md) · [运行维护与发布](docs/guides/operations-and-release.md) |
-| **对外协议与配置** | [HTTP 协议与认证权限](docs/specs/http-and-auth.md) · [多语言与表达](docs/specs/i18n-and-expression.md) · [业务域目录](docs/specs/domain-catalog.md) · [运行配置字典](docs/specs/configuration.md) |
+| **对外协议与配置** | [HTTP 协议与认证权限](docs/specs/http-and-auth.md) · [多语言与表达](docs/specs/i18n-and-expression.md) · [存储拓扑与持久契约](docs/specs/storage-and-datastore.md) · [业务域目录](docs/specs/domain-catalog.md) · [运行配置字典](docs/specs/configuration.md) |
 | **系统架构** | [模块与发行架构](docs/architecture/overview.md) · [微内核与生命周期](docs/architecture/kernel-and-lifecycle.md) · [单叶自治与绑定协议](docs/architecture/extension-autonomy.md) · [数据存储与外部集成](docs/architecture/data-and-integrations.md) |
 | **进度与历史记录** | [后端已实现清单](docs/plans/backend-features-implemented.md) · [后端待建清单](docs/plans/backend-features-unimplemented.md) · [接口收官与联调看板](docs/plans/active-modernization.md) · [架构演进与决策记录](docs/changelog/architecture-evolution.md) · [历史清退对照台账](docs/changelog/legacy-retirement-ledger.md) |

@@ -89,6 +89,7 @@
 - [ ] **运行时特性开关（Feature Flags）灰度放量与秒级服务降级控制台**
 - [ ] **搜索索引积压异常与验证邮件投递未决收据运维视图**（可视化对应 `video-index-ops` 与 `mail-delivery-ops` 的待人工介入队列与重放确认）
 - [ ] **宿主机多代际平滑自更新控制中心与受控密钥只读检视面板**（对接已有 `/api/v1/admin/system-update/*` 与 `/api/v1/admin/secrets/{resource}` 接口：配置并验签 `Update Feed v1` 更新源、检查新版本及数据库回退兼容门禁、触发后台预下载 Stage、执行平滑升级或一键多代际回退、查看升级操作历史）
+- [ ] **动态多存储拓扑、连通性探测、按域热切换与跨引擎在线数据迁移控制台**（对接已有 `/api/v1/admin/runtime-config/{topology,stores/probe,stores/{storeId},bindings,migrations*}` 接口：可视化 `config`/`default`/`jobs`/`audit`/`cache`/`blob`/`pubsub`/`search` 与业务域槽位绑定及代际排空状态、探测并加密登记 SQLite/PostgreSQL/MongoDB/Redis/NATS/S3/检索实例、一键发起跨引擎在线迁移并实时展示拷贝进度与 SHA-256 校验结果）
 
 ---
 

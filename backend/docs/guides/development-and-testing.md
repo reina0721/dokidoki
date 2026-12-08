@@ -28,11 +28,14 @@ make prepare
 3. **HTTP 路由与 DTO（`internal/http/` 或 `internal/httpapi/`）**：
    - 使用 `platform/webpolicy` 的 `Responder` 解码请求并写出 `Envelope[T]` 或 `ErrorEnvelope`；
    - 对写操作按需附加 `transport.CookieMutation` 与逻辑权限码 `Route.Permission`（详见[HTTP 协议与认证权限](../specs/http-and-auth.md)）。
-4. **契约、调用说明与清单（`openapi.yaml` + `README.md` + `extension.json` + `extension.go`）**：
+4. **引擎无关仓储与准备项（`internal/store/`）**：
+   - 消费作用域路由的 `datastore.store@1` 并向 `datastore.schemas@1` 贡献幂等表/索引定义，持久化结构体统一使用 `store:"..."` 标签（零数据库驱动导入，详见[存储拓扑与持久契约](../specs/storage-and-datastore.md)）；
+   - 单测使用 `tests/support/datastoretest.NewStore` 默认在纯 Go SQLite 上运行，并支持通过 `DOKIDOKI_TEST_DATASTORE_DRIVER=mongodb|postgresql` 无缝切换目标引擎复验。
+5. **契约、调用说明与清单（`openapi.yaml` + `README.md` + `extension.json` + `extension.go`）**：
    - 在本叶 `openapi.yaml` 完整声明请求/响应 DTO Schema、操作标识与 `security` 方案（[`tools/extcatalog/openapi.go`](../../tools/extcatalog/openapi.go) 基于 YAML 1.2 AST 拼装并静态校验组件冲突、安全方案与本地 `$ref` 引用）；
    - 在本叶 `README.md` 同步维护 `接口与鉴权`、`能力详解与调用示例` 与 `错误示范与排障` 三节调用说明，由 [`context_sync_facets_test.go`](../../tests/arch/context_sync_facets_test.go) 对路由、权限码、传输 DTO 字段与业务错误码执行静态双向对账；
    - 若新增跨叶依赖或新单元，在 `extension.json`（manifest format 2）补齐具名 `to` / `from` 映射，并在 `extension.go` 中完成构造委派。
-5. **生成静态绑定（仅在改动 `extension.json` 或 `profile.json` 时执行）**：
+6. **生成静态绑定（仅在改动 `extension.json` 或 `profile.json` 时执行）**：
    ```sh
    ./tools/go run ./tools/extcatalog generate -profile serverfull
    ./tools/go run ./tools/extcatalog check -profile serverfull
@@ -59,9 +62,9 @@ make prepare
 | **L3 · 完整验收** | 触碰共享底座或合入主干前全量验证 | **10–25 分钟** | **是** | 依次执行：`make verify`、`make race`、`make release-audit`、`make doccheck` |
 
 ### 本地存储与副本集环境
-第 0 象限动态配置控制面（`system/controlconfig`）以及关系型后端（`system/sqlstore` 与 `system/jobs`、`system/auditstore` 的 SQLite 路径）默认内嵌纯 Go SQLite（`./data/control.db` / `:memory:`），无需任何外部数据库即可直接运行单测与控制面启动。
+全站 64 个业务域、控制面（`system/controlconfig`）、队列（`system/jobs`）、审计（`system/auditstore`）、事件总线（`system/eventbus`）以及 `tests/compat` 协议与端到端套件默认使用内嵌纯 Go SQLite（`t.TempDir()` 隔离文件），无需启动 Docker 或任何外部数据库即可直接运行全量扩展单测与端到端启动测试。
 
-涉及文档库（`system/docstore`）真实读写、BSON 索引与完整 L3 / `-race` 套件时，可通过 [`compose.dev.yaml`](../../compose.dev.yaml) 一键启动与 CI（[`.github/workflows/backend.yml`](../../../.github/workflows/backend.yml)）一致的 MongoDB 8.0 副本集；运行隔离权限与审计补投用例时还需指定 `mongod` 二进制路径：
+涉及 `integrations/datastore_mongo` 原生驱动、SQLite ↔ MongoDB 在线跨引擎迁移及最小权限副本集隔离演练（`tools/retentionviews`、`tools/recoverydrill`）时，可通过 [`compose.dev.yaml`](../../compose.dev.yaml) 一键启动与 CI（[`.github/workflows/backend.yml`](../../../.github/workflows/backend.yml)）一致的 MongoDB 8.0 副本集；运行隔离权限用例时还需指定 `mongod` 二进制路径：
 
 ```sh
 make dev-db-up

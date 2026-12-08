@@ -27,7 +27,7 @@ description: Use when refactoring dokidoki architecture (kernel, contracts, asse
 
 ## 3. 搬运与改语义严格分刀（Migrations Preserve Behavior）
 
-- 目录迁移、文件拆分或符号重命名必须保持对外可观测行为全等：HTTP 状态码、双轨错误码、Cookie 副作用、BSON 字段、日志与事务边界逐项一致。
+- 目录迁移、文件拆分或符号重命名必须保持对外可观测行为全等：HTTP 状态码、双轨错误码、Cookie 副作用、`store:` 持久化字段、日志与事务边界逐项一致。
 - **禁止顺手夹带**：重构搬运途中发现的存量业务 bug，**严禁**混在搬运提交里静默改掉；先原样完成等价搬运并过检，再另开独立提交（附独立回归测试）修复该 bug，确保 `git bisect` 与评审清晰可追溯。
 
 ## 4. 多任务同时重构时的三条硬约束

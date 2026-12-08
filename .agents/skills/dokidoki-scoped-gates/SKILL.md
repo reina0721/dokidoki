@@ -28,8 +28,8 @@ git status --short --branch
 |---|---|
 | **仅 `.md` 文档、Skill 或注释**（`none`） | `make doccheck` + `git diff --check` |
 | **单叶内部改动**（`class-1`） | `make gate-auto`（自动跑受影响选集 `check`、OpenAPI 1:1 校验、`arch-static`、本叶单测与免库宿主装配契约） |
-| **跨插槽 / 提供者叶改动**（`class-2` / `class-3`） | `make gate-auto`；若改动涉及 MongoDB 查询、索引或事务且已配副本集，运行 `./tools/go --fast run ./tools/testgate -tier=auto -with-mongo` |
-| **改动契约 / 配置键 / BSON 字段** | 在上述基础上必跑 `make surface-check` |
+| **跨插槽 / 提供者叶改动**（`class-2` / `class-3`） | `make gate-auto`（默认纯 Go SQLite 直测）；若改动涉及跨引擎或 `datastore_mongo` 驱动且已配副本集，运行 `./tools/go --fast run ./tools/testgate -tier=auto -with-mongo` |
+| **改动契约 / 配置键 / `store:` 持久化字段** | 在上述基础上必跑 `make surface-check` |
 | **触碰共享底座或收官合流**（`base-l3`） | 三模块 `make vet` + `make test-l1`；合入主干前在专用可写副本集下执行完整 `make verify` 与 `make doccheck` |
 
 ## 3. 执行纪律与历史改写后的复验（Post-Sync Validation）

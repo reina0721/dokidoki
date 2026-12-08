@@ -405,23 +405,40 @@ func (StorageAndControlPlaneFacet) Name() string { return "storage-control-plane
 
 var retiredStorageTokens = []string{
 	"extensions/system/database",
+	"system/database",
 	"internal/dbconn",
 	"system.database",
 	"database.connection",
 	"database.setup",
 	"transaction.within",
+	"extensions/system/docstore",
+	"extensions/system/sqlstore",
+	"system/docstore",
+	"system/sqlstore",
+	"internal/docconn",
+	"internal/sqlconn",
+	"system.docstore",
+	"system.sqlstore",
+	"docstore.connection",
+	"docstore.setup",
+	"docstore.transactions",
+	"sqlstore.connection",
+	"sqlstore.setup",
+	"sqlstore.transactions",
 }
 
 func (StorageAndControlPlaneFacet) Verify(ctx *SyncContext) []string {
 	var issues []string
 
-	// 1. Verify every config key declared by system/storage and system/controlconfig
+	// 1. Verify every config key declared by system/{storage,controlconfig,datastore,eventbus}
 	// is documented in docs/specs/configuration.md when those manifests are present.
 	cfgDocPath := filepath.Join(ctx.BackendRoot, "docs", "specs", "configuration.md")
 	cfgDocRaw, cfgDocErr := os.ReadFile(cfgDocPath)
 	for _, relManifest := range []string{
 		"extensions/system/storage/extension.json",
 		"extensions/system/controlconfig/extension.json",
+		"extensions/system/datastore/extension.json",
+		"extensions/system/eventbus/extension.json",
 	} {
 		absManifest := filepath.Join(ctx.BackendRoot, filepath.FromSlash(relManifest))
 		if _, statErr := os.Stat(absManifest); statErr != nil {
@@ -446,12 +463,28 @@ func (StorageAndControlPlaneFacet) Verify(ctx *SyncContext) []string {
 		}
 	}
 
-	// 2. Verify active documentation and spigraph tooling contain zero retired
-	// single-database namespace symbols.
+	// 2. When system/datastore exists, require the canonical persistence & dynamic topology
+	// specification docs/specs/storage-and-datastore.md and its registration in docs/README.md.
+	if _, err := os.Stat(filepath.Join(ctx.BackendRoot, "extensions", "system", "datastore", "extension.json")); err == nil {
+		specPath := filepath.Join(ctx.BackendRoot, "docs", "specs", "storage-and-datastore.md")
+		if _, sErr := os.Stat(specPath); sErr != nil {
+			issues = append(issues, "docs/specs/storage-and-datastore.md: missing storage topology, engine-agnostic datastore, and dynamic control-plane specification")
+		}
+		if idxRaw, iErr := os.ReadFile(filepath.Join(ctx.BackendRoot, "docs", "README.md")); iErr == nil {
+			if !strings.Contains(string(idxRaw), "specs/storage-and-datastore.md") {
+				issues = append(issues, "docs/README.md: missing index link to specs/storage-and-datastore.md")
+			}
+		}
+	}
+
+	// 3. Verify active documentation and spigraph tooling contain zero retired
+	// single-database or docstore/sqlstore namespace symbols.
 	var scanTargets []string
 	for _, pattern := range []string{
+		"docs/README.md",
 		"docs/architecture/*.md",
 		"docs/specs/*.md",
+		"docs/guides/*.md",
 		"extensions/README.md",
 		"extensions/domains/*/*/README.md",
 		"tools/internal/spigraph/*.go",
@@ -1178,7 +1211,7 @@ func (h Handlers) create(w http.ResponseWriter, r *http.Request) {
   "units": [{"id": "system.storage.router", "register": "Register", "config": ["CLUSTER_MODE", "STORAGE_TOPOLOGY_JSON"]}]
 }`)
 			write("docs/specs/configuration.md", "# 配置\n仅记录 `CLUSTER_MODE`。\n")
-			write("docs/architecture/data-and-integrations.md", "# 数据\n旧链接 extensions/system/database 残留。\n")
+			write("docs/architecture/data-and-integrations.md", "# 数据\n旧链接 extensions/system/database 与 docstore.setup 残留。\n")
 		})
 		if !slices.ContainsFunc(issues, func(s string) bool {
 			return strings.Contains(s, `[storage-control-plane]`) && strings.Contains(s, `STORAGE_TOPOLOGY_JSON`)
@@ -1189,6 +1222,11 @@ func (h Handlers) create(w http.ResponseWriter, r *http.Request) {
 			return strings.Contains(s, `[storage-control-plane]`) && strings.Contains(s, `extensions/system/database`)
 		}) {
 			t.Fatalf("expected retired extensions/system/database error, got: %v", issues)
+		}
+		if !slices.ContainsFunc(issues, func(s string) bool {
+			return strings.Contains(s, `[storage-control-plane]`) && strings.Contains(s, `docstore.setup`)
+		}) {
+			t.Fatalf("expected retired docstore.setup error, got: %v", issues)
 		}
 	})
 }

@@ -49,7 +49,7 @@ description: Use when syncing, rebasing, resolving generated-file conflicts, res
 
 1. `## Motivation`：一句话陈述解决的问题及关联任务/议题。
 2. `## Changes`：
-   - **Interface & Surface changes**：列出路由、OpenAPI、配置键、能力版本或 BSON 字段变化（无则写 `None`）。
+   - **Interface & Surface changes**：列出路由、OpenAPI、配置键、动态 `runtimecfg` Schema、能力版本或 `store:` 持久化字段变化（无则写 `None`）。
    - **Behavior changes**：列出用户、调用方或运维可观测的行为变化（无则写 `None`）。
    - **Module responsibilities and dependencies**：直接依据真实 `git diff` 列出新增/修改扩展叶或模块的单句职责表、新增/移除的能力依赖边 `Consumer -> Provider (capability@major)`，并显式声明**无反向循环边**。
 3. `## Testing`：

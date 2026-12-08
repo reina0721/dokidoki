@@ -1,6 +1,6 @@
 # 标准运行配置字典
 
-[← 上一篇：七大业务域 64 叶全景目录](domain-catalog.md) · [文档中心](../README.md)
+[← 上一篇：业务域目录](domain-catalog.md) · [存储拓扑与持久契约](storage-and-datastore.md) · [文档中心](../README.md)
 
 所有运行配置均由消费该配置的扩展叶在自身 `extension.json` 中显式声明，由 [`system/config`](../../extensions/system/config/extension.go) 在图预检通过后按选集切片提供只读视图。进程环境变量优先于工作目录中的 `.env`，本地开发模板见 [`backend/.env.example`](../../.env.example)。
 
@@ -43,12 +43,12 @@
 | `DATA_DIR` | `./data` | 单机零配置默认数据根目录：自动创建物理隔离的 `control.db`（控制面）、`data.db`（业务数据）、`jobs.db`（异步队列）、`audit.db`（安全审计）、`master.key`（`0600` 静态加密主密钥）与 `blobs/`（本地对象存储）。 |
 | `CONFIG_FILE` | 空 | 可选结构化 Tier 0 引导文件路径（支持 `.toml` / `.yaml` / `.json`），声明 `[cluster]`、`[config]`、`[store.<id>]` 与 `[storage]` 角色/域组/扩展级绑定；环境变量始终覆盖引导文件。 |
 | `STORAGE_TOPOLOGY_JSON` | 空 | 内联 JSON 形式的存储拓扑覆盖，用于容器化单环境变量注入多库配置。 |
-| `CLUSTER_MODE` | `single_node` | 运行拓扑模式（`single_node` / `stateless_ha`）；设为 `stateless_ha` 时启动期强制拒绝将 `storage.config` 或 `storage.jobs` 绑定至单机嵌入式文件库。 |
-| `CONTROL_STORE_DRIVER`、`CONTROL_STORE_PATH` | `sqlite`、`./data/control.db` | 独立控制面配置库驱动（`sqlite` / `postgresql` / `mongodb`）及 SQLite 文件路径。 |
-| `CONTROL_STORE_URI`、`CONTROL_STORE_DATABASE`、`CONTROL_STORE_USERNAME`、`CONTROL_STORE_PASSWORD`、`CONTROL_STORE_TIMEOUT` | 空 | 集群模式下控制面使用 PostgreSQL 或独立 MongoDB 时的连接参数。 |
-| `CONFIG_MASTER_KEY`、`CONFIG_MASTER_KEY_ID`、`CONFIG_SYNC_INTERVAL` | 空、`v1`、`30s` | 敏感动态配置字段的 AES-256-GCM 静态加密主密钥（32 字节 Base64/Hex）、密钥标识及无状态集群反熵周期。 |
-| `CONFIG_LOCAL_KEYS` | 默认锁定引导前缀 | 逗号分隔的 `local-keys` 模式列表（如 `storage.*,cluster.*`），命中字段禁止通过 Console API 修改（返回 `409 runtimeconfig.field_locked_local`）。 |
-| `DATABASE_NAME`、`DATABASE_URI` | 兼容单库默认 | 传统单业务 MongoDB 数据库名与连接 URI；未指定 `STORAGE_TOPOLOGY_JSON` / `CONFIG_FILE` 时自动合成为 `main_mongo` 默认文档存储槽。 |
+| `CLUSTER_MODE` | `single_node` | 运行拓扑模式（`single_node` / `stateless_ha`）；设为 `stateless_ha` 时启动期与运行期强制拒绝任意角色、域组或扩展槽位绑定 `embedded_local` 本地存储，且必须显式提供 `CONFIG_MASTER_KEY`。 |
+| `CONTROL_STORE_DRIVER`、`CONTROL_STORE_PATH` | `sqlite`、`<DATA_DIR>/control.db` | 独立控制面配置库驱动（`sqlite` / `postgresql` / `mongodb`）及 SQLite 文件路径。 |
+| `CONTROL_STORE_URI`、`CONTROL_STORE_DATABASE`、`CONTROL_STORE_USERNAME`、`CONTROL_STORE_PASSWORD`、`CONTROL_STORE_TIMEOUT` | 空 | 集群模式下控制面使用 PostgreSQL 或独立 MongoDB（需选入 `integrations/datastore_mongo`）时的连接参数。 |
+| `CONFIG_MASTER_KEY`、`CONFIG_MASTER_KEY_ID`、`CONFIG_SYNC_INTERVAL` | 单机自动生成、`v1`、`30s` | 敏感动态配置与存储拓扑凭据的 AES-256-GCM 静态加密主密钥（32 字节 Base64/Hex，`single_node` 留空时自动在 `<DATA_DIR>/master.key` 生成 `0600` 密钥文件）、密钥标识及无状态集群反熵周期。 |
+| `CONFIG_LOCAL_KEYS` | `bootstrap.config_store.*,bootstrap.master_key,bootstrap.cluster_mode` | 逗号分隔的 `local-keys` 模式列表（默认仅锁定 Tier-0 自举键，保持 `store.*`、`storage.*` 与外部集成可动态配置），命中字段禁止通过 Console API 修改（返回 `409 runtimeconfig.field_locked_local`）。 |
+| `DATABASE_NAME`、`DATABASE_URI` | 空（单机默认隔离 SQLite） | 可选兼容单库覆盖：未指定 `STORAGE_TOPOLOGY_JSON` / `CONFIG_FILE` 且提供 `DATABASE_URI` 时，自动合成为 `main_mongo` 默认数据存储槽；留空时默认使用 `<DATA_DIR>/data.db`。 |
 | `DATABASE_USERNAME`、`DATABASE_PASSWORD` | 空 | 独立业务文档库认证用户名与密码（未内嵌于 URI 时使用）。 |
 | `DATABASE_TLS_CA_BASE64`、`DATABASE_TLS_CERT_BASE64`、`DATABASE_TLS_KEY_BASE64` | 空 | 双向 TLS 的 Base64 编码 CA、客户端证书与私钥（启用时须三项同时配置）。 |
 | `DATABASE_MAX_POOL_SIZE`、`DATABASE_TIMEOUT` | `100`、`8s` | 默认文档连接池最大连接数，以及连接、选主与单次操作超时。 |
@@ -71,8 +71,7 @@
 
 | 配置键 | 默认值 | 用途与边界说明 |
 |---|---|---|
-| `AUDIT_DATABASE`、`AUDIT_RETENTION_DAYS` | 空 | 独立于业务库的专用审计数据库名及已确认审计记录保留天数。 |
-| `AUDIT_READER_ROLE`、`AUDIT_READER_USER` | 空 | 部署绑定的仅具备审计库只读检索权限的角色与账号。 |
+| `AUDIT_DATABASE`、`AUDIT_RETENTION_DAYS` | 空（默认 `<DATA_DIR>/audit.db`） | `system/storage` 兼容审计库名桥接（优先推荐通过存储拓扑 `bindings.audit` 绑定独立物理实例）及 `system/auditstore` 已确认审计记录保留天数。 |
 | `AUDIT_JOURNAL_PATH`、`AUDIT_JOURNAL_CAPACITY` | 空 | 本实例独占持久卷上的未确认审计补投文件路径与字节上限。 |
 | `LOG_CONTROL_LISTEN`、`LOG_CONTROL_SERVER_CERT`、`LOG_CONTROL_SERVER_KEY`、`LOG_CONTROL_CLIENT_CA` | 空 | 可选环回地址 mTLS 动态日志调级监听端及服务端证书、私钥与运维客户端 CA（PEM）。 |
 | `TELEMETRY_METRICS_LISTEN` | 空 | 私有环回地址 Prometheus 指标抓取监听（如 `127.0.0.1:9090`，仅暴露 `GET /metrics`）。 |
@@ -114,7 +113,7 @@
 | `JOBS_GENERAL_WORKER_ENABLED`、`JOBS_GENERAL_CONCURRENCY`、`JOBS_GENERAL_POLL_INTERVAL` | `true`、`4`、`2s`（`server`） | 在线服务内置轻量异步队列工作器开关、并发数与轮询间隔。 |
 | `JOBS_MEDIA_CONCURRENCY`、`JOBS_MEDIA_POLL_INTERVAL` | `2`、`2s`（`media-worker`） | 独立媒体转码工作器的并发槽位与队列轮询间隔。 |
 | `JOBS_HEAVY_ENABLED`、`JOBS_HEAVY_CONCURRENCY`、`JOBS_HEAVY_POLL_INTERVAL` | `true`、`2`、`5s`（`async-worker` / `server`） | 重型定时聚合队列（孤儿回收、榜单、热搜、邮件摘要、报表、年度报告、反刷、BI）并发槽位与轮询间隔。 |
-| **动态控制台配置面（`system/controlconfig` + `site/runtimeconfig`）** | 默认 SQLite WAL / 集群 PG 或独立 Mongo + 无锁热快照 | 通过 `/api/v1/admin/runtime-config*`（含 `/topology`、`/reload` 与乐观锁 `expectedVersion`）及 `/api/v1/admin/feature-flags*` 热调优全站 35+ 业务与安全命名空间（`security.headers`、`assets.gc`、`passkeys`、`visualworks`、`qa`、`wiki`、`cocreate`、`tags`、`monetization`、`storefront`、`promotions`、`circles`、`danmaku`、`oembed`、`library`、`relationships`、`notifications`、`feed`、`discovery`、`search`、`topics`、`studio`、`growth`、`vanity`、`playgrounds`、`moderation`、`riskcontrol`、`translation`、`operations`、`pats`、`openplatform`、`federation`、`auditquery`、`analytics`），支持跨节点实时唤醒与无缺口水位追赶。 |
+| **动态控制台配置与基础设施编排面（`system/controlconfig` + `system/storage` + `site/runtimeconfig`）** | 默认 SQLite WAL / 集群 PG 或独立 Mongo + 无锁热快照 | 通过 `/api/v1/admin/runtime-config*`（含 `/topology`、`/stores/probe`、`/stores/{storeId}`、`/bindings`、`/migrations*`、`/reload` 与乐观锁 `expectedVersion`）及 `/api/v1/admin/feature-flags*` 热调优全站 **49 个动态 Schema 命名空间**：基础设施与平台层（`system.topology`、`platform.webpolicy`、`security.headers`）、13 路外部集成（`integrations.{captcha,embedding,geoip,imageupload,maildelivery,mediaproc,realname,releasefeed,secretreader,speechasr,translate,videoupload,webpush}`）与 33 个业务域命名空间（`assets.gc`、`passkeys`、`pats`、`visualworks`、`qa`、`wiki`、`cocreate`、`tags`、`danmaku`、`monetization`、`storefront`、`promotions`、`circles`、`oembed`、`library`、`relationships`、`notifications`、`feed`、`discovery`、`search`、`topics`、`studio`、`growth`、`vanity`、`playgrounds`、`moderation`、`riskcontrol`、`translation`、`operations`、`openplatform`、`federation`、`auditquery`、`analytics`），支持跨节点实时唤醒与无缺口水位追赶。 |
 | `COMPLIANCE_HASH_PEPPER` | 空（`server`） | 实名证件号加盐摘要密钥（HMAC-SHA256），未配置时仅允许非生产默认测试盐值。 |
 | `VIDEOS_VIEW_DEDUP_WINDOW` | `6h`（`server`） | `domains.videos.views` 登录与匿名视频播放量内存去重窗口（Go `time.Duration` 格式）；设 `0` 仅依赖默认有界窗口策略。 |
 | `RELATIONSHIPS_MAX_FOLLOWING` | `2000`（`server`） | 单账号最大关注数上限，保护关注动态流纯读扩散查询预算。 |
@@ -128,4 +127,4 @@
 
 ---
 
-[← 上一篇：七大业务域 64 叶全景目录](domain-catalog.md) · [文档中心](../README.md)
+[← 上一篇：业务域目录](domain-catalog.md) · [存储拓扑与持久契约](storage-and-datastore.md) · [文档中心](../README.md)

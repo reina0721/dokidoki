@@ -16,7 +16,7 @@
 - **象限 0 独立动态配置控制面（`system/controlconfig`）**：[`extensions/system/controlconfig`](../../extensions/system/controlconfig/extension.json) 独立于业务数据库运行，默认单文件 SQLite（`<DATA_DIR>/control.db`）并自动生成 `0600` 权限静态加密主密钥（`<DATA_DIR>/master.key`），集群模式支持 PostgreSQL（事务内 `pg_notify` + 独立 `LISTEN`）或经 `controlconfig.backends@1` 注入的专用 MongoDB（`ChangeStream`），结合单调 `change_seq` 变更日志、可选 `integrations.pubsub.controlconfig-wakeup` 推送唤醒、断线水位追赶、AES-256-GCM 凭据加密与无锁 `runtimecfg.Snapshot[T]` 为全站与 Console 动态基础设施编排提供热配置底座。
 
 ### 2. 跨叶零直读他叶集合原则
-- **核心红线**：每个 MongoDB 业务集合有且仅有一个所有者扩展叶（由 [`tests/arch/ownership_test.go`](../../tests/arch/ownership_test.go) 静态核验），**严禁业务叶跨过边界直接查询或 `$lookup` 其他叶的集合**（尤其是严禁任何外部叶直读 `accounts` 的安全凭据集合）。
+- **核心红线**：每个 `datastore` 业务集合有且仅有一个所有者扩展叶（由 [`tests/arch/ownership_test.go`](../../tests/arch/ownership_test.go) 静态核验），**严禁业务叶跨过边界直接查询或关联其他叶的集合**（尤其是严禁任何外部叶直读 `accounts` 的安全凭据集合）。
 - **标准协作模式（先本叶裁剪，再窄端口批量水合）**：
   1. 列表查询先在本叶自有集合内完成过滤、确定性排序与分页裁剪（单页上限 `<= 100` 条逻辑主键 `accountId` / `videoUuid`）；
   2. 再通过目标域公开的窄只读批量端口（如 `accounts.directory@1`、`profiles.cards@1`、`videos.author-feed@1`、`blocking.content-policy@1`）做单次有界批量补全；
@@ -28,7 +28,7 @@
 
 1. **高风险裁决点审计（`platform/audit` + `system/auditstore`）**：
    - 登录/凭证变更、RBAC 角色与权限指派、管理审核/清空、受控密钥读取（`site/secrets`）及动态日志调级等高敏操作，在最终业务裁决点显式调用可选 `audit.recorder@1`（声明守卫见 [`tests/arch/audit_declarations_test.go`](../../tests/arch/audit_declarations_test.go)）。
-   - [`system/auditstore`](../../extensions/system/auditstore/extension.go) 使用**独立于业务库的专用审计数据库**（`AUDIT_DATABASE`），按部署配置的保留天数建立过期策略，并仅授权专用审计只读角色（`AUDIT_READER_ROLE`）检索，常规业务管理权限无法越权读取或篡改审计账本。
+   - [`system/auditstore`](../../extensions/system/auditstore/extension.go) 通过存储拓扑 `audit` 角色槽绑定**独立于业务库的专用审计数据库**（单机默认 `<DATA_DIR>/audit.db`，生产可绑定独立 PostgreSQL 或 MongoDB），按部署配置的保留天数（`AUDIT_RETENTION_DAYS`）建立自动过期策略，并通过只读端口 `audit.reader@1` 隔离审计检索，常规业务管理权限无法越权读取或篡改审计账本。
    - **本机持久卷故障补投**：当审计主库瞬时不可达或写确认未知时，未确认事实立即落盘至本实例独占私有权限的持久卷日志文件（[`journal.go`](../../extensions/system/auditstore/internal/store/journal.go)，Windows/Unix 均强制校验目录与文件私有 ACL），后台重放协程在主库恢复后按唯一事实 ID 幂等补投。
 2. **环回 mTLS 动态日志调级**：
    - 仅当显式配置 `LOG_CONTROL_LISTEN` 及服务端证书与专用运维客户端 CA 时，[`system/http`](../../extensions/system/http/extension.go) 在环回地址开启独立双向 TLS 控制端口，支持带租约有效期的运行时日志级别临时上调，到期自动恢复默认级别并全程写入安全审计。
@@ -77,12 +77,12 @@
    - 当前承载 6 个热读模型命名空间（`accounts-session`、`rbac-permissions`、`profiles-card`、`blocking-policy`、`videos-detail` 30s TTL、`votes-summary` 5s TTL）及播放量去重命名空间 `videos-view-dedup`。
    - 缓存绝不保存跨用户混合的个人态；命中后按每次请求实时叠加调用者双向屏蔽、关注状态与个人赞踩视图。写入路径（如视频审核/编辑/驳回/删除、角色变更、禁言/封禁、改密/登出、资料更新、屏蔽规则增删）均立即触发对应键失效；极高敏 `RequireBearerOnly` 接口显式走绕缓存的直读主库端口。
 3. **异步攒批播放量计数（`domains/video/videos`）**：
-   - 独立单元 `domains.videos.views`（[`videos/views.go`](../../extensions/domains/video/videos/views.go)、[`videos/internal/viewcount/buffer.go`](../../extensions/domains/video/videos/internal/viewcount/buffer.go) 与 [`videos/internal/store/views.go`](../../extensions/domains/video/videos/internal/store/views.go)）仅响应 `POST /api/v1/videos/{videoRef}/views`：优先消费可选 `hotcache.factory@1` 创建独立的 `videos-view-dedup` 有界 TTL 命名空间（`VIDEOS_VIEW_DEDUP_WINDOW`，默认 `6h`；未装配 `hotcache` 时回退至内部轻量有界集）在锁外完成观看判重，随后将差量入队并由后台定时攒批执行 MongoDB `BulkWrite` 递增播放量，停机 `Quiesce` 阶段完整排空。
+   - 独立单元 `domains.videos.views`（[`videos/views.go`](../../extensions/domains/video/videos/views.go)、[`videos/internal/viewcount/buffer.go`](../../extensions/domains/video/videos/internal/viewcount/buffer.go) 与 [`videos/internal/store/views.go`](../../extensions/domains/video/videos/internal/store/views.go)）仅响应 `POST /api/v1/videos/{videoRef}/views`：优先消费可选 `hotcache.factory@1` 创建独立的 `videos-view-dedup` 有界 TTL 命名空间（`VIDEOS_VIEW_DEDUP_WINDOW`，默认 `6h`；未装配 `hotcache` 时回退至内部轻量有界集）在锁外完成观看判重，随后将差量入队并由后台定时攒批执行 `datastore` `BulkWrite` 递增播放量，停机 `Quiesce` 阶段完整排空。
 4. **预聚合非负计数与无锁评论抢楼（`relationships` · `votes` · `comments`）**：
-   - 关注/粉丝数（`relationship-counters`）、视频赞踩数（`video-vote-counters`）与评论赞踩数（`video-comments.{upvotes,downvotes}`）全部采用写时原子差量维护（并发 upsert `E11000` 重试与 `$max(0, field + delta)` 聚合管道防负值），读路径零全表 `CountDocuments`，并由 `datamaintain` 的 `relationships.counters`、`votes.counters`、`comments.votecounters` 提供全量核对回填。
-   - 视频评论楼层号通过单文档 `sequence-values` 原子 `$inc` 在事务外预分配后再写评论，避免热门视频并发抢楼下的多文档事务写锁冲突（允许极小概率写失败产生空楼层号，由 `comments.uuidfloor` 对账修复）。
+   - 关注/粉丝数（`relationship-counters`）、视频赞踩数（`video-vote-counters`）与评论赞踩数（`video-comments.{upvotes,downvotes}`）全部采用写时原子差量维护（并发唯一冲突重试与非负下界保护），读路径零全表计数，并由 `datamaintain` 的 `relationships.counters`、`votes.counters`、`comments.votecounters` 提供全量核对回填。
+   - 视频评论楼层号通过 `datastore.Store.NextSequence` 原子递增在事务外预分配后再写评论，避免热门视频并发抢楼下的多文档事务写锁冲突（允许极小概率写失败产生空楼层号，由 `comments.uuidfloor` 对账修复）。
 5. **跨重启持久搜索索引恢复（`videos.index-intents@1`）**：
-   - 视频过审发布、编辑或下架删除在同一 MongoDB 事务内写入带代际（Generation）的持久索引意图账本（[`indexrepair/ledger.go`](../../extensions/domains/video/videos/internal/store/indexrepair/ledger.go)）；在线同步写 ES 若遇超时或进程重启，由独立守护进程 `video-index-worker`（装载 `domains.tags.repository` 水合标签多语词条）按租约领取未决意图对账重放，旧代际迟到写入会被代际锁安全拒收，超限异常转入 `manual` 由 `video-index-ops` 人工核验重放。
+   - 视频过审发布、编辑或下架删除在同一 `datastore` 本地事务内写入带代际（Generation）的持久索引意图账本（[`indexrepair/ledger.go`](../../extensions/domains/video/videos/internal/store/indexrepair/ledger.go)）；在线同步写检索引擎若遇超时或进程重启，由独立守护进程 `video-index-worker`（装载 `domains.tags.repository` 水合标签多语词条）按租约领取未决意图对账重放，旧代际迟到写入会被代际锁安全拒收，超限异常转入 `manual` 由 `video-index-ops` 人工核验重放。
 6. **观看历史分片合并缓冲（`domains/library/history`）**：
    - 默认 `HISTORY_WATCH_MODE=coalesce` 将同一主体、同一目标在自然日内的并发高频观看进度上报合并并在持久化确认（`storage.confirm`）后返回，大幅削减热点视频下的重复写放大；关停时完整排空缓冲，亦可一键切回 `sync` 逐次直写。
 7. **编译期无环屏蔽过滤（`domains/community/blocking` + `domains.relationships.unfollow`）**：
