@@ -16,7 +16,7 @@
 ## P0-3：停机排空期底层资源过早释放
 
 - **违规交错模型**：
-  1. 请求或后台 worker 已在 `Stop` 前获准进入执行，正准备在 `defer` 或收尾步向 `database` / `auditstore` 写入最终状态；
+  1. 请求或后台 worker 已在 `Stop` 前获准进入执行，正准备在 `defer` 或收尾步向 `datastore` / `auditstore` 写入最终状态；
   2. 宿主触发停机，若未在 `Unit.Quiesce` 中等待已准入请求排空，或未通过显式拓扑边声明消费依赖，底层连接池先执行 `Close`；
   3. 在途消费方的收尾写入因连接已关而静默丢失数据或报错。
 - **标准验证夹具**：参照 [defensive_lifecycle_test.go](../../../../backend/tests/arch/defensive_lifecycle_test.go) 中的 `TestCleanupDependencySurvivesConsumerFinalDrain`，用双 channel 屏障把消费方精准卡在最后一次依赖写入前，触发 `Stop`，断言底层资源保持可用且 `Stop` 阻塞至消费方放行后才完成释放。

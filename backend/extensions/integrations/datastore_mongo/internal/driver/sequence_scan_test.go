@@ -1,3 +1,5 @@
+//go:build mongodb
+
 package driver
 
 import (
@@ -13,9 +15,6 @@ import (
 
 func TestSequenceScanner(t *testing.T) {
 	b, _ := openTestBackend(t)
-	if b == nil {
-		t.Skip("requires DOKIDOKI_TEST_MONGODB_URI")
-	}
 	ctx := t.Context()
 	owner := "owner-" + datastore.NewID()
 	other := owner + "-other"
@@ -69,9 +68,6 @@ func TestSequenceScanner(t *testing.T) {
 
 func TestMongoLegacySequence(t *testing.T) {
 	b, _ := openTestBackend(t)
-	if b == nil {
-		t.Skip("requires DOKIDOKI_TEST_MONGODB_URI")
-	}
 	ctx := t.Context()
 	if _, err := b.db.Collection(sequencesCollection).InsertOne(ctx, bson.M{"_id": "legacy", "value": int64(120)}); err != nil {
 		t.Fatal(err)
@@ -101,9 +97,6 @@ func TestMongoLegacySequence(t *testing.T) {
 
 func TestMongoLegacySequenceConcurrentInitialization(t *testing.T) {
 	b, _ := openTestBackend(t)
-	if b == nil {
-		t.Skip("requires DOKIDOKI_TEST_MONGODB_URI")
-	}
 	ctx := t.Context()
 	if _, err := b.sequences().InsertMany(ctx, []any{
 		bson.M{"_id": "z", "value": int64(500)}, bson.M{"_id": "a", "value": int64(12)},

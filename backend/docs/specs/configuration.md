@@ -48,10 +48,10 @@
 | `CONTROL_STORE_URI`、`CONTROL_STORE_DATABASE`、`CONTROL_STORE_USERNAME`、`CONTROL_STORE_PASSWORD`、`CONTROL_STORE_TIMEOUT` | 空 | 集群模式下控制面使用 PostgreSQL 或独立 MongoDB（需选入 `integrations/datastore_mongo`）时的连接参数。 |
 | `CONFIG_MASTER_KEY`、`CONFIG_MASTER_KEY_ID`、`CONFIG_SYNC_INTERVAL` | 单机自动生成、`v1`、`30s` | 敏感动态配置与存储拓扑凭据的 AES-256-GCM 静态加密主密钥（32 字节 Base64/Hex，`single_node` 留空时自动在 `<DATA_DIR>/master.key` 生成 `0600` 密钥文件）、密钥标识及无状态集群反熵周期。 |
 | `CONFIG_LOCAL_KEYS` | `bootstrap.config_store.*,bootstrap.master_key,bootstrap.cluster_mode` | 逗号分隔的 `local-keys` 模式列表（默认仅锁定 Tier-0 自举键，保持 `store.*`、`storage.*` 与外部集成可动态配置），命中字段禁止通过 Console API 修改（返回 `409 runtimeconfig.field_locked_local`）。 |
-| `DATABASE_NAME`、`DATABASE_URI` | 空（单机默认隔离 SQLite） | 可选兼容单库覆盖：未指定 `STORAGE_TOPOLOGY_JSON` / `CONFIG_FILE` 且提供 `DATABASE_URI` 时，自动合成为 `main_mongo` 默认数据存储槽；留空时默认使用 `<DATA_DIR>/data.db`。 |
-| `DATABASE_USERNAME`、`DATABASE_PASSWORD` | 空 | 独立业务文档库认证用户名与密码（未内嵌于 URI 时使用）。 |
+| `DATABASE_NAME`、`DATABASE_URI` | 空（单机默认隔离 SQLite） | 可选单库覆盖：未指定 `STORAGE_TOPOLOGY_JSON` / `CONFIG_FILE` 且提供 `DATABASE_URI` 时，须携带显式 URI 协议头（`postgres://`、`postgresql://`、`sqlite://`、`mongodb://` 或 `mongodb+srv://`）自动识别驱动；未识别协议头启动期拒绝，留空时默认使用 `<DATA_DIR>/data.db`。 |
+| `DATABASE_USERNAME`、`DATABASE_PASSWORD` | 空 | 外置业务数据库认证用户名与密码（未内嵌于 URI 时使用）。 |
 | `DATABASE_TLS_CA_BASE64`、`DATABASE_TLS_CERT_BASE64`、`DATABASE_TLS_KEY_BASE64` | 空 | 双向 TLS 的 Base64 编码 CA、客户端证书与私钥（启用时须三项同时配置）。 |
-| `DATABASE_MAX_POOL_SIZE`、`DATABASE_TIMEOUT` | `100`、`8s` | 默认文档连接池最大连接数，以及连接、选主与单次操作超时。 |
+| `DATABASE_MAX_POOL_SIZE`、`DATABASE_TIMEOUT` | `100`、`8s` | 默认业务数据库连接池最大连接数，以及连接、握手与单次操作超时。 |
 
 ### 3. 入口准入、防刷与密码计算预算（`platform/webpolicy` · `platform/validation` · `identity/accounts`）
 

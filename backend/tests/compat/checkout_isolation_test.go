@@ -29,7 +29,7 @@ func TestCheckoutIsolation(t *testing.T) {
 	}
 	write("go.mod", "module example.test/isolated\n\ngo 1.27.4\n")
 	write("go.sum", "")
-	for _, folder := range []string{"kernel", "contracts", "extensions", "tools/workspace", "tools/extcatalog", "tests/compat", "tests/support"} {
+	for _, folder := range []string{"kernel", "contracts", "extensions", "tools/devgo", "tools/extcatalog", "tests/compat", "tests/support"} {
 		write(folder+"/.env", marker)
 	}
 	for _, private := range []string{".env", ".cache/private.go", "scratch/main.go", "tests/compat/testdata/nested/.env.local",
@@ -40,7 +40,7 @@ func TestCheckoutIsolation(t *testing.T) {
 	if err := os.Symlink(filepath.Join(root, ".env"), link); err != nil && runtime.GOOS != "windows" {
 		t.Fatal(err)
 	}
-	write("tools/workspace/main.go", `package main
+	write("tools/devgo/main.go", `package main
 import ("fmt"; "os"; _ "embed")
 //go:embed assets/label.txt
 var label string
@@ -51,7 +51,7 @@ func main() {
 	if v := os.Getenv("GOPROXY"); v != "" && v != "off" { os.Exit(1) }
 	fmt.Print(label)
 }`)
-	write("tools/workspace/assets/label.txt", "public fixture")
+	write("tools/devgo/assets/label.txt", "public fixture")
 	targetOS := "linux"
 	if runtime.GOOS == targetOS {
 		targetOS = "windows"
@@ -62,7 +62,7 @@ func main() {
 	if err := stageCheckout(root, dir); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]bool{"go.mod": true, "go.sum": true, "tools/workspace/main.go": true, "tools/workspace/assets/label.txt": true,
+	want := map[string]bool{"go.mod": true, "go.sum": true, "tools/devgo/main.go": true, "tools/devgo/assets/label.txt": true,
 		crossSource: true, "tests/support/assets/target.txt": true}
 	if err := fs.WalkDir(os.DirFS(dir), ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -90,7 +90,7 @@ func main() {
 	if runtime.GOOS == "windows" {
 		exe += ".exe"
 	}
-	build := exec.CommandContext(t.Context(), "go", "build", "-o", exe, "./tools/workspace")
+	build := exec.CommandContext(t.Context(), "go", "build", "-o", exe, "./tools/devgo")
 	build.Dir, build.Env = dir, append(buildEnv, "GOWORK=off")
 	out, err := build.CombinedOutput()
 	if err != nil || bytes.Contains(out, []byte(marker)) {
@@ -120,7 +120,7 @@ func stageCheckout(root, dir string) error {
 			return err
 		}
 	}
-	for _, name := range []string{"kernel", "contracts", "extensions", "tools/workspace", "tools/extcatalog", "tests/compat", "tests/support"} {
+	for _, name := range []string{"kernel", "contracts", "extensions", "tools/devgo", "tools/extcatalog", "tests/compat", "tests/support"} {
 		if err := testcheckout.Copy(filepath.Join(dir, name), filepath.Join(root, name)); err != nil {
 			return err
 		}

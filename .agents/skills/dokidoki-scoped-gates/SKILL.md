@@ -1,6 +1,6 @@
 ---
 name: dokidoki-scoped-gates
-description: Use before committing, pushing, rebasing, or claiming verification passes on a dokidoki branch, and immediately after cascading stack syncs, to select the smallest sufficient tests and static checks for the actual diff without reflexively running the full 25-minute L3 suite.
+description: Use before committing, pushing, rebasing, or claiming verification passes on a dokidoki branch, and immediately after cascading stack syncs, to select the smallest sufficient tests and static checks for the actual diff without reflexively running the full core and cold-build suite.
 ---
 
 # DokiDoki 增量精准门禁工作流
@@ -28,12 +28,12 @@ git status --short --branch
 |---|---|
 | **仅 `.md` 文档、Skill 或注释**（`none`） | `make doccheck` + `git diff --check` |
 | **单叶内部改动**（`class-1`） | `make gate-auto`（自动跑受影响选集 `check`、OpenAPI 1:1 校验、`arch-static`、本叶单测与免库宿主装配契约） |
-| **跨插槽 / 提供者叶改动**（`class-2` / `class-3`） | `make gate-auto`（默认纯 Go SQLite 直测）；若改动涉及跨引擎或 `datastore_mongo` 驱动且已配副本集，运行 `./tools/go --fast run ./tools/testgate -tier=auto -with-mongo` |
+| **跨插槽 / 提供者叶改动**（`class-2` / `class-3`） | `make gate-auto`（零外部数据库、纯 Go SQLite 直测）；若改动涉及 PostgreSQL 或 MongoDB 驱动，按需运行 `make verify-postgres` 或 `make verify-mongo` |
 | **改动契约 / 配置键 / `store:` 持久化字段** | 在上述基础上必跑 `make surface-check` |
-| **触碰共享底座或收官合流**（`base-l3`） | 三模块 `make vet` + `make test-l1`；合入主干前在专用可写副本集下执行完整 `make verify` 与 `make doccheck` |
+| **触碰共享底座或收官合流**（`base-l3`） | 三模块 `make vet` + `make test-l1`；合入主干前在零外库环境下执行完整 `make verify`、`make race` 与 `make doccheck`（改动特定存储驱动时补跑对应适配器套） |
 
 ## 3. 执行纪律与历史改写后的复验（Post-Sync Validation）
 
 - **不重复空转**：同一代码状态下已通过的检查，不要因为紧接着要 `git commit` 或 `git push` 再手动重复跑第二遍。
 - **级联变基后必复验**：在堆叠分支执行级联 `rebase`（或上游基线前移并合入）后，旧 commit OID 上的通过记录立即失效；必须对每一个被改写的分支重新运行 `testgate -tier=auto -git-base <new-parent-ref>`，全部变绿前严禁合入或声称就绪。
-- **诚实汇报**：仅报告本次实际执行过的命令与真实输出计数；环境缺失（如本机无测试 MongoDB 副本集而未跑 L3）必须显式注明待 CI 或副本集环境补验，严禁将未执行项表述为“已通过”。
+- **诚实汇报**：仅报告本次实际执行过的命令与真实输出计数；可选外部适配器环境缺失（如本机未启动 PostgreSQL、MongoDB 或无 C 编译器跑 `-race`）必须显式注明待对应环境或 CI 补验，严禁将未执行项表述为“已通过”。

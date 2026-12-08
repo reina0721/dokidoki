@@ -12,7 +12,6 @@ import (
 	"math/big"
 	"net"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strconv"
 	"testing"
@@ -21,11 +20,9 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 	"github.com/reina0721/dokidoki/backend/extensions/assemble"
-	"github.com/reina0721/dokidoki/backend/extensions/catalog/serverfull"
 	"github.com/reina0721/dokidoki/backend/extensions/catalog/serverlite"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
 type Server struct {
@@ -85,9 +82,8 @@ func certificate(t testing.TB) (string, string, *x509.CertPool) {
 	return string(pub), string(priv), roots
 }
 
-// StartZeroConfig boots serverfull with zero external database dependencies on
-// isolated embedded SQLite files inside t.TempDir() (unless DATA_DIR or a
-// storage topology override is provided in integration).
+// StartZeroConfig boots the zero-Mongo serverlite catalog with zero external
+// database dependencies on isolated embedded SQLite files inside t.TempDir().
 func StartZeroConfig(t testing.TB, environment string, integration map[string]string) *Server {
 	t.Helper()
 	server, stop := OpenZeroConfig(t, environment, integration)
@@ -95,11 +91,11 @@ func StartZeroConfig(t testing.TB, environment string, integration map[string]st
 	return server
 }
 
-// OpenZeroConfig boots serverfull on isolated embedded SQLite files and returns
+// OpenZeroConfig boots serverlite on isolated embedded SQLite files and returns
 // an explicit stop hook.
 func OpenZeroConfig(t testing.TB, environment string, integration map[string]string) (*Server, func()) {
 	t.Helper()
-	return openCatalog(t, serverfull.Catalog(), environment, "", "", integration)
+	return openCatalog(t, serverlite.Catalog(), environment, "", "", integration)
 }
 
 // StartLite boots the zero-Mongo serverlite catalog on isolated embedded SQLite.
@@ -114,37 +110,6 @@ func StartLite(t testing.TB, environment string, integration map[string]string) 
 func OpenLite(t testing.TB, environment string, integration map[string]string) (*Server, func()) {
 	t.Helper()
 	return openCatalog(t, serverlite.Catalog(), environment, "", "", integration)
-}
-
-// Start uses the caller's disposable MongoDB database. Cleanup drains the listener
-// before the caller's database cleanup runs.
-func Start(t *testing.T, environment string, db *mongo.Database) *Server {
-	t.Helper()
-	return StartWithConfig(t, environment, db, nil)
-}
-
-// StartWithConfig binds integration settings for caller-owned test providers.
-func StartWithConfig(t testing.TB, environment string, db *mongo.Database, integration map[string]string) *Server {
-	t.Helper()
-	server, stop := Open(t, environment, db, integration)
-	t.Cleanup(stop)
-	return server
-}
-
-// Open starts a full release against MongoDB. The caller must stop it before releasing its database.
-func Open(t testing.TB, environment string, db *mongo.Database, integration map[string]string) (*Server, func()) {
-	t.Helper()
-	return OpenWithURI(t, environment, db, os.Getenv("DOKIDOKI_TEST_MONGODB_URI"), integration)
-}
-
-// OpenWithURI binds the same generated profile to a caller-owned, privately
-// authenticated replica without placing its credentials in the process environment.
-func OpenWithURI(t testing.TB, environment string, db *mongo.Database, uri string, integration map[string]string) (*Server, func()) {
-	t.Helper()
-	if uri == "" {
-		t.Fatal("missing replica fixture")
-	}
-	return openCatalog(t, serverfull.Catalog(), environment, uri, db.Name(), integration)
 }
 
 func openCatalog(t testing.TB, catalog assemble.Catalog, environment, dbURI, dbName string, integration map[string]string) (*Server, func()) {

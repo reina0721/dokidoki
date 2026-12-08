@@ -11,7 +11,7 @@ cd backend
 make prepare
 ```
 
-也可使用支持 Dev Container 的编辑器打开仓库根目录（[`.devcontainer/devcontainer.json`](../../../.devcontainer/devcontainer.json)），容器启动后会自动拉起 MongoDB 8.0 副本集并完成工作区初始化。
+也可使用支持 Dev Container 的编辑器打开仓库根目录（[`.devcontainer/devcontainer.json`](../../../.devcontainer/devcontainer.json)），容器启动后会自动完成 Go 工作区初始化，不强依赖外部数据库容器。
 
 ---
 
@@ -53,24 +53,31 @@ make prepare
 
 ## 分层测试
 
-日常验证按变更影响面分为三级（实现见 [`tools/devgo/main.go`](../../tools/devgo/main.go) 与 [`tools/testgate/main.go`](../../tools/testgate/main.go)）：
+验证按隔离边界与执行成本分为四层（实现见 [`tools/devgo/main.go`](../../tools/devgo/main.go) 与 [`tools/testgate/main.go`](../../tools/testgate/main.go)）：
 
-| 层级 | 适用场景 | 耗时量级 | 依赖副本集 | 命令（`backend/` 下） |
-|---|---|---|---|---|
-| **L1 · 单叶与静态检查** | 修改单叶内部逻辑、DTO、词条或局部工具 | **5–15 秒** | **否** | ① 单包测试：`./tools/go --fast test -count=1 ./extensions/domains/<group>/<leaf>/...`<br>② 静态边界检查：`make arch-static`（或 `make test-l1`） |
-| **L2 · 批次影响面** | 修改 `extension.json`、跨叶 `api/`、存储查询或提交前验证 | **1–3 分钟** | 按需 | ① 自动依赖图增量检查：`make gate-auto`<br>② 全选集与类型检查：`make vet`<br>③ 定向协议测试：`./tools/go --fast test -count=1 ./tests/compat -run <Pattern>`<br>④ 表面锁与文档检查：`make surface-check`、`make doccheck` |
-| **L3 · 完整验收** | 触碰共享底座或合入主干前全量验证 | **10–25 分钟** | **是** | 依次执行：`make verify`、`make race`、`make release-audit`、`make doccheck` |
+| 层级 | 适用场景 | 外部依赖 | 命令（`backend/` 下） |
+|---|---|---|---|
+| **Tier 1 · 单叶与静态守卫** | 修改单叶逻辑、DTO、词条、导入边界或测试卫生 | 无 | ① 单包测试：`./tools/go --fast test -count=1 ./extensions/domains/<group>/<leaf>/...`<br>② 静态边界检查：`make arch-static`（或 `make test-l1`） |
+| **Tier 2 · O(1) 冷构建与删叶** | 验证独立内核消费、外部模块装配、整片物理删叶与叶替换 | 无 | `make verify-cold`（`tests/archcold`） |
+| **Tier 3 · 全量核心与竞态** | 按依赖图增量检验，或三模块全量单测与竞态检测 | 无 | ① 自动增量：`make gate-auto`<br>② 选集与类型校验：`make vet`<br>③ 契约与文档：`make surface-check`、`make doccheck`<br>④ 全量核心验收：`make verify`、`make race`、`make release-audit` |
+| **Tier 4 · 外置存储适配器** | 修改 PostgreSQL 或 MongoDB 驱动、跨引擎迁移及最小权限隔离用例 | 对应外置引擎容器 | PostgreSQL：`make verify-postgres`（需 `DOKIDOKI_TEST_POSTGRES_URI`）<br>MongoDB：`make verify-mongo`（需 `DOKIDOKI_TEST_MONGODB_URI` 与 `DOKIDOKI_TEST_MONGOD_EXE`） |
 
-### 本地存储与副本集环境
-全站 64 个业务域、控制面（`system/controlconfig`）、队列（`system/jobs`）、审计（`system/auditstore`）、事件总线（`system/eventbus`）以及 `tests/compat` 协议与端到端套件默认使用内嵌纯 Go SQLite（`t.TempDir()` 隔离文件），无需启动 Docker 或任何外部数据库即可直接运行全量扩展单测与端到端启动测试。
+### 本地零外库默认测试与可选外置适配器
+全站 64 个业务域、控制面（`system/controlconfig`）、队列（`system/jobs`）、审计（`system/auditstore`）、事件总线（`system/eventbus`）、`cmd/server`、`cmd/server-lite` 以及 `tests/compat` 默认使用内嵌纯 Go SQLite（`t.TempDir()` 隔离文件），无需启动 Docker 或任何外部数据库即可直接通过 `make verify`、`make race` 与 `make verify-cold`。
 
-涉及 `integrations/datastore_mongo` 原生驱动、SQLite ↔ MongoDB 在线跨引擎迁移及最小权限副本集隔离演练（`tools/retentionviews`、`tools/recoverydrill`）时，可通过 [`compose.dev.yaml`](../../compose.dev.yaml) 一键启动与 CI（[`.github/workflows/backend.yml`](../../../.github/workflows/backend.yml)）一致的 MongoDB 8.0 副本集；运行隔离权限用例时还需指定 `mongod` 二进制路径：
+修改特定外置数据库驱动或跨引擎迁移逻辑时，可通过 [`compose.dev.yaml`](../../compose.dev.yaml) 按需拉起与 CI（[`.github/workflows/backend.yml`](../../../.github/workflows/backend.yml)）一致的 PostgreSQL 17 或 MongoDB 8.0 实例，并运行对应构建标签套件（`-tags postgres` 或 `-tags mongodb`）：
 
 ```sh
-make dev-db-up
+# 按需验证 PostgreSQL 适配器与跨引擎迁移
+make dev-postgres-up
+export DOKIDOKI_TEST_POSTGRES_URI="postgres://dokidoki:dokidoki_test_password@127.0.0.1:5432/dokidoki_test?sslmode=disable"
+make verify-postgres
+
+# 按需验证 MongoDB 适配器与跨引擎迁移
+make dev-mongo-up
 export DOKIDOKI_TEST_MONGODB_URI="mongodb://127.0.0.1:27017/?replicaSet=dokidoki-test"
 export DOKIDOKI_TEST_MONGOD_EXE="/path/to/mongod"
-make verify
+make verify-mongo
 ```
 
 测试框架会为每个用例创建独立命名的临时数据库并在结束后自动清理。

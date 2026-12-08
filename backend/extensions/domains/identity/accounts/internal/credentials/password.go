@@ -28,7 +28,7 @@ var (
 )
 
 // HashSessionToken returns the SHA-256 hex digest of an opaque raw session token.
-// Raw tokens are never stored in MongoDB.
+// Raw tokens are never stored in persistent storage.
 func HashSessionToken(raw string) string {
 	sum := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(sum[:])

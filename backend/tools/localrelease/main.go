@@ -134,7 +134,7 @@ func run(cmd *exec.Cmd) error { cmd.Stdout = os.Stdout; return cmd.Run() }
 
 func build(t target, version, channel string) error {
 	env := t.env()
-	if err := run(goTool([]string{"GOOS=" + runtime.GOOS, "GOARCH=" + runtime.GOARCH, "GOWORK=off", "GOFLAGS=", "GOEXPERIMENT=", "GOAMD64=v1", "GOARM64=v8.0"}, "run", "./tools/workspace/main.go", "check", "-goos", t.OS, "-goarch", t.Arch)); err != nil {
+	if err := run(goTool([]string{"GOOS=" + runtime.GOOS, "GOARCH=" + runtime.GOARCH, "GOWORK=off", "GOFLAGS=", "GOEXPERIMENT=", "GOAMD64=v1", "GOARM64=v8.0"}, "run", "./tools/devgo", "--workspace", "check", "-goos", t.OS, "-goarch", t.Arch)); err != nil {
 		return err
 	}
 	if err := os.MkdirAll("dist", 0755); err != nil {

@@ -1,16 +1,11 @@
 {
   "name": "DokiDoki Linux Development Environment",
   "dockerComposeFile": [
-    "../backend/compose.dev.yaml",
     "compose.devcontainer.yaml"
   ],
   "service": "devcontainer",
   "workspaceFolder": "/workspace",
   "postCreateCommand": "cd backend && make prepare",
-  "containerEnv": {
-    "DOKIDOKI_TEST_MONGODB_URI": "mongodb://127.0.0.1:27017/?replicaSet=dokidoki-test",
-    "MONGODB_URI": "mongodb://127.0.0.1:27017/?replicaSet=dokidoki-test"
-  },
   "customizations": {
     "vscode": {
       "extensions": [

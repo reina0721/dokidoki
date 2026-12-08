@@ -11,19 +11,11 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 	"github.com/reina0721/dokidoki/backend/tests/compat/fixtures"
 	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 )
 
 func TestQAEscrowLiveSettlementRecovery(t *testing.T) {
 	srv := fixtures.StartZeroConfig(t, "dev", nil)
 	checkEscrowRecovery(t, srv, srv)
-}
-
-func TestQAEscrowLiveTwoMongoServers(t *testing.T) {
-	_, db := mongotest.MongoDatabase(t, 0)
-	first := fixtures.Start(t, "dev", db)
-	second := fixtures.Start(t, "dev", db)
-	checkEscrowRecovery(t, first, second)
 }
 
 func checkEscrowRecovery(t *testing.T, srv, other *fixtures.Server) {

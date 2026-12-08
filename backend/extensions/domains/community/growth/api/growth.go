@@ -331,7 +331,7 @@ type FanMedalHydrator interface {
 	BatchEquippedMedals(ctx context.Context, accountIDs []string) (map[string]EquippedFanMedal, error)
 }
 
-// --- Domain Models (ZERO json/bson tags) ---
+// --- Domain Models (ZERO json/store tags) ---
 
 // GrowthAccount captures a user's EXP, LV0-LV6 level, membership promotion,
 // unlocked partitions, retroactive check-in cards, and streak summary.

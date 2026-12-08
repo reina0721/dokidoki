@@ -47,12 +47,13 @@
 | 层级 | 适用变更面 | Linux 命令 |
 |---|---|---|
 | **工作区预热** | 新检出或切换工作树首次运行 | `make prepare` |
-| **本地数据库** | 默认零 Docker 纯 SQLite 直测；按需启停 MongoDB 8.0 副本集 | `make dev-db-up` / `make dev-db-down` |
+| **本地外置库** | 默认零 Docker 纯 SQLite 直测；按需启停 PostgreSQL 或 MongoDB 适配器容器 | `make dev-postgres-up` / `make dev-mongo-up`（停止对应 `-down`） |
 | **L1 单叶秒级** | 单叶内部逻辑、DTO、词条或局部工具（零外部数据库） | `./tools/go --fast test -count=1 ./extensions/domains/<group>/<leaf>/...` |
-| **L1 静态守卫** | 检查导入边界、薄入口、引擎无关性、i18n、工具存活与错误丢弃 | `make arch-static`（或 `make test-l1`） |
+| **L1 静态守卫** | 检查导入边界、薄入口、引擎无关性、测试卫生、i18n 与工具存活 | `make arch-static`（或 `make test-l1`） |
 | **Auto 图增量** | 按 SPI 依赖图自动计算受影响闭包与契约测试 | `make gate-auto`（仅预览计划：`./tools/go --fast run ./tools/testgate -tier=auto -plan-only`） |
 | **表面锁与文档** | 涉及路由、OpenAPI、配置键、`store:` 持久化字段或 `.md` 文档 | `make surface-check` 与 `make doccheck` |
-| **L3 收官终验** | 触碰 `BaseL3` 共享底座或合入主干前完整验收（需副本集） | `make verify` |
+| **核心终验与竞态** | 三模块零外库全量验收与竞态检测（纯 Go SQLite，零 Docker） | `make verify`、`make race`、`make verify-cold` |
+| **外置适配器实测** | 修改 PostgreSQL 或 MongoDB 驱动及跨引擎迁移时按需运行 | `make verify-postgres` / `make verify-mongo` |
 
 ## 六、场景化 Skill 按需加载路由表
 
@@ -74,7 +75,7 @@
 | 提交/推送前按 diff 选择最小充分验证命令 | `.agents/skills/dokidoki-scoped-gates/SKILL.md` |
 | 堆叠分支级联变基、解生成冲突、回复评审与写 PR 描述 | `.agents/skills/dokidoki-stacked-integration/SKILL.md` |
 | 审查生命周期排空序、并发安全、结构化错误与负向对照 | `.agents/skills/dokidoki-arch-lifecycle-review/SKILL.md` |
-| 编写高可靠并发测试、排查 CI/Mongo/端口/文件锁抖动 | `.agents/skills/dokidoki-test-reliability/SKILL.md` |
-| 变更 BSON/OpenAPI/配置表面、写升级指南、提案转正与 ADR | `.agents/skills/dokidoki-contract-and-adr/SKILL.md` |
+| 编写高可靠并发测试、排查 CI/存储/端口/文件锁抖动 | `.agents/skills/dokidoki-test-reliability/SKILL.md` |
+| 变更 `store:` 持久化模型/OpenAPI/配置表面、写升级指南、提案转正与 ADR | `.agents/skills/dokidoki-contract-and-adr/SKILL.md` |
 | 清理源码注释 AI 会话思维链残留、实跑核验参数与控制字数预算 | `.agents/skills/dokidoki-prose-and-cot-hygiene/SKILL.md` |
 | 基于测量卡做性能优化，或为漏检系统性缺陷写复盘转守卫 | `.agents/skills/dokidoki-perf-and-postmortem/SKILL.md` |

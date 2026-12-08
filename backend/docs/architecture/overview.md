@@ -8,7 +8,7 @@ DokiDoki 后端采用 **“微内核三模块 + 四象限自治扩展 + 静态�
 
 ## 一、三个本地 Go 模块与严格单向依赖
 
-本地开发通过 [`tools/workspace`](../../tools/workspace/main.go) 自动生成 `backend/.cache/go.work` 串联三个独立 Go 模块；在独立消费与架构门禁验收中，模块边界由 [`tests/arch/imports_test.go`](../../tests/arch/imports_test.go) 与 [`tests/arch/consumer_test.go`](../../tests/arch/consumer_test.go) 在 `GOWORK=off` 条件下强制核验。
+本地开发通过 [`tools/devgo`](../../tools/devgo/main.go) 自动生成 `backend/.cache/go.work` 串联三个独立 Go 模块；在独立消费与架构门禁验收中，模块边界由 [`tests/arch/imports_test.go`](../../tests/arch/imports_test.go) 与 [`tests/archcold/standalone_kernel_test.go`](../../tests/archcold/standalone_kernel_test.go) 在 `GOWORK=off` 条件下强制核验。
 
 ```mermaid
 flowchart LR
@@ -21,7 +21,7 @@ flowchart LR
 |---|---|---|---|
 | `.../backend/kernel` | [`backend/kernel/`](../../kernel/go.mod) | 有向无环图（DAG）拓扑排序与环诊断、按所有者隔离的短寿命绑定槽、单元与宿主状态机、资源逆序回收账本、受监督任务、不可变操作标识、实例级有界事件总线。 | **仅 Go 标准库**（且静态守卫显式禁止微内核引入 `net/http` 等传输类型）。 |
 | `.../backend/contracts` | [`backend/contracts/`](../../contracts/go.mod) | 扩展清单与版本协议（`spi`）、HTTP 路由/层/信封/语言槽协议（`transport`）、轻量纯标准库词条目录与富模板编译器（`expression`）、配置/时钟/熵/UUIDv7/事务/审计/维护/故障等窄协议（`infra`）。 | **仅 Go 标准库 + `kernel` 公开包**。共享协议包含内容摘要（`WorkSummary`）、播放权益（`PlaybackPolicy`）及计费意图（`PaymentIntent`）等跨域数据类型。 |
-| `.../backend` | [`backend/`](../../go.mod) | 九个可执行入口（`cmd/`）、装配引擎（`extensions/assemble/`）、十份发行选集（`extensions/catalog/`）、四象限扩展实现、自动化守卫与工程工具。 | 按需引入 `contracts`、`kernel` 及封装于叶内 `internal/` 或 `tools/` 的纯 Go 成熟开源库与驱动 SDK（生产二进制由 [`localrelease`](../../tools/localrelease/licenses.go) 锁死纯宽松 SPDX 许可证白名单）；**每个可执行文件仅链接自身选集闭包的依赖**。 |
+| `.../backend` | [`backend/`](../../go.mod) | 十个可执行入口（`cmd/`）、装配引擎（`extensions/assemble/`）、十一份发行选集（`extensions/catalog/`）、四象限扩展实现、自动化守卫与工程工具。 | 按需引入 `contracts`、`kernel` 及封装于叶内 `internal/` 或 `tools/` 的纯 Go 成熟开源库与驱动 SDK（生产二进制由 [`localrelease`](../../tools/localrelease/licenses.go) 锁死纯宽松 SPDX 许可证白名单）；**每个可执行文件仅链接自身选集闭包的依赖**。 |
 
 ---
 
@@ -97,14 +97,14 @@ backend/extensions/
 
 ---
 
-## 三、十一份静态发行选集与九个进程入口
+## 三、十一份静态发行选集与十个进程入口
 
-111 份扩展清单共声明 519 个单元。`serverfull` 选入 446 个，`serverlite` 选入 444 个。扩展树按依赖闭包组装出 **11 份静态发行选集（Profile）**，对应 `cmd/` 下的 **9 个独立可执行命令** 与 2 个专用架构验证选集（`serverlite` 与 `minimal`）：
+111 份扩展清单共声明 519 个单元。`serverfull` 选入 446 个，`serverlite` 选入 444 个。扩展树按依赖闭包组装出 **11 份静态发行选集（Profile）**，对应 `cmd/` 下的 **10 个独立可执行命令** 与 1 个空选集基准（`minimal`）：
 
 | 发行选集（`extensions/catalog/`） | 对应进程入口（`cmd/`） | 部署角色与最小闭包特征 |
 |---|---|---|
 | [`serverfull`](../../extensions/catalog/serverfull/profile.json) | [`cmd/server`](../../cmd/server/main.go) | 完整在线 API 服务：零外部依赖启动（默认 4 份隔离 SQLite + 本地文件 + 内存缓存/背板 + 内置检索），同时内置 SQLite / PostgreSQL / MongoDB 三路可插拔驱动、`system/eventbus`、Console 动态基础设施编排、全量 64 业务域与全部在线集成（零离线维护扫描器）。 |
-| [`serverlite`](../../extensions/catalog/serverlite/profile.json) | *（纯 SQL/无 Mongo 发行基准）* | 零 MongoDB 全功能在线选集：装配全部 64 个业务域、Console 控制面与 SQLite + PostgreSQL 驱动，完全不选入 `datastore_mongo`，证明二进制依赖闭包内零字节 `mongo-driver` 即可运行全站全部业务。 |
+| [`serverlite`](../../extensions/catalog/serverlite/profile.json) | [`cmd/server-lite`](../../cmd/server-lite/main.go) | 零 MongoDB 全功能在线选集：装配全部 64 个业务域、Console 控制面与 SQLite + PostgreSQL 驱动，完全不选入 `datastore_mongo`，二进制依赖闭包内零字节 `mongo-driver` 即可运行全站全部业务。 |
 | [`realtimegateway`](../../extensions/catalog/realtimegateway/profile.json) | [`cmd/realtime-gateway`](../../cmd/realtime-gateway/main.go) | 独立实时长连接网关：仅装载 `system.http.stream`、`platform/realtimehub`、`domains/realtime/gateway`、独立 `controlconfig`、轻量会话校验与 `integrations/pubsub`，可按在线人数独立水平扩缩容。 |
 | [`asyncworker`](../../extensions/catalog/asyncworker/profile.json) | [`cmd/async-worker`](../../cmd/async-worker/main.go) | 独立异步重任务守护进程：仅装载 `system.jobs.heavy-worker`、`controlconfig`、`system/datastore` 及三路驱动与全站后台聚合工作单元，**零 HTTP 监听代码进入二进制**。 |
 | [`mediaworker`](../../extensions/catalog/mediaworker/profile.json) | [`cmd/media-worker`](../../cmd/media-worker/main.go) | 独立重型媒体处理守护进程：仅装载 `system.jobs.media-worker`、`system/datastore`、`objectstorage`、`mediaproc`、`speechasr` 及媒体转码/派生/ASR 工作单元，**零 HTTP 监听代码进入二进制**。 |
@@ -119,7 +119,7 @@ backend/extensions/
 
 ## 四、六条核心架构不变量
 
-1. **微内核零产品耦合**：拿走所有业务叶、MongoDB 和 HTTP 后，外部独立 Go 模块仅导入 `kernel` 即可驱动内存任务完成拓扑启动、故障监督与优雅停机（由 [`tests/arch/consumer_test.go`](../../tests/arch/consumer_test.go) 持续验证）。
+1. **微内核零产品耦合**：拿走所有业务叶、数据库驱动和 HTTP 后，外部独立 Go 模块仅导入 `kernel` 即可驱动内存任务完成拓扑启动、故障监督与优雅停机（由 [`tests/archcold/standalone_kernel_test.go`](../../tests/archcold/standalone_kernel_test.go) 持续验证）。
 2. **契约按所有者最小化分布**：`contracts/` 只放跨象限通用协议；领域能力、载荷与版本归属提供该能力的叶内 `api/`；数据库原生准备仅存在于存储适配边界与各叶私有 `internal/store/`。
 3. **运行顺序 100% 由显式边推导**：严禁依赖包级 `init()`、目录扫描顺序或隐式层级假定；所有初始化与启动次序均由 `requires`、`afterContributors`、`after`、`afterIfSelected` 经确定性拓扑排序得出。
 4. **资源归属与排空**。宿主逆序关闭准入，取消并等待受监督任务，随后按逆拓扑和节点内 LIFO 顺序释放已登记资源。仍有在途任务或排空超时时，受阻的前置依赖保留资源并上报错误。保障范围限于宿主记录的任务、依赖和资源句柄。

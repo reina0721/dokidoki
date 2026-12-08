@@ -111,17 +111,13 @@
 
 `FindOneAndUpdate` 在写事务内选择并修改同一行。整数尝试次数采用字段间比较。UTC 时间的截止条件使用去除末尾 `Z` 的 RFC3339Nano 键，保留整秒与小数秒的先后关系和纳秒精度。带时区偏移的字符串与毫秒数仍由文档比较器复核。
 
-#### 迁移建表
-
-[批量准备](../../extensions/integrations/datastore_mongo/internal/driver/migration_schema.go)仅处理迁移计划中按名称去重的集合。MongoDB 最多同时准备四个集合，每个集合合并创建缺失索引。任一操作出错后取消其余操作并等待退出。未提供批量准备能力的引擎按计划顺序逐个建表。
-
 #### 序列归属
 
 `_dokidoki_sequences` 以 `(owner, seq_key)` 为主键。[迁移扫描](../../extensions/integrations/datastore_sqlite/internal/driver/sequence_scan.go) 按归属和序列键每页读取至多 128 条，关闭游标后执行迁移回调。业务记录删除后，已分配的序列高水位仍随归属迁移。
 
 ### PostgreSQL 文档存储
 
-[过滤条件](../../extensions/integrations/datastore_postgres/internal/driver/predicates.go) · [分页](../../extensions/integrations/datastore_postgres/internal/driver/window.go) · [实库测试与基准](../../extensions/integrations/datastore_postgres/internal/driver/window_test.go)
+[过滤条件](../../extensions/integrations/datastore_postgres/internal/driver/predicates.go) · [分页](../../extensions/integrations/datastore_postgres/internal/driver/window.go) · [离线编译测试](../../extensions/integrations/datastore_postgres/internal/driver/window_test.go) · [实库测试与基准](../../extensions/integrations/datastore_postgres/internal/driver/window_postgres_test.go)
 
 #### 分页与计数
 

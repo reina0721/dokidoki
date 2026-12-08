@@ -15,7 +15,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
-	"github.com/reina0721/dokidoki/backend/extensions/integrations/datastore_mongo"
 	"github.com/reina0721/dokidoki/backend/extensions/integrations/datastore_postgres"
 	"github.com/reina0721/dokidoki/backend/extensions/integrations/datastore_sqlite"
 	sysds "github.com/reina0721/dokidoki/backend/extensions/system/datastore"
@@ -122,9 +121,7 @@ func NewStoresAtEndpoint(t testing.TB, ep storage.Endpoint, scopes []spi.Consume
 	if err := datastorepostgres.Register(datastorepostgres.Inputs{Drivers: drivers, Probers: noopProberSink{}}); err != nil {
 		t.Fatalf("register postgres driver: %v", err)
 	}
-	if err := datastoremongo.Register(datastoremongo.Inputs{Drivers: drivers, Probers: noopProberSink{}}); err != nil {
-		t.Fatalf("register mongo driver: %v", err)
-	}
+	registerOptionalDrivers(t, drivers)
 
 	schemaSink := sysds.NewSchemas()
 	for _, sc := range schemas {

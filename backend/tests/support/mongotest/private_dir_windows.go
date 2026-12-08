@@ -1,3 +1,5 @@
+//go:build mongodb && windows
+
 package mongotest
 
 import (

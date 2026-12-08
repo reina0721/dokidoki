@@ -79,7 +79,6 @@ func TestFinalProductBuildClosures(t *testing.T) {
 				if err != nil {
 					t.Fatalf("go list -deps -test %s %s: %v", module, target, err)
 				}
-				var closure []string
 				d := json.NewDecoder(bytes.NewReader(out))
 				hasTest := false
 				for d.More() {
@@ -97,16 +96,15 @@ func TestFinalProductBuildClosures(t *testing.T) {
 					if strings.HasSuffix(pkg, ".test") {
 						hasTest = true
 					}
-					closure = append(closure, p.ImportPath)
 				}
 				if !hasTest {
 					t.Fatalf("%s %s test binary absent from dependency graph", module, target)
 				}
-				writeMatrixEvidence(t, "closure-"+osName+"-"+arch+"-"+module, closure)
 			}
 			for _, release := range []struct{ profile, entry string }{
 				{"minimal", "./extensions/catalog/minimal"},
 				{"serverfull", "./cmd/server"},
+				{"serverlite", "./cmd/server-lite"},
 				{"datamaintain", "./cmd/data-maintenance"},
 				{"videoindexworker", "./cmd/video-index-worker"},
 				{"videoindexops", "./cmd/video-index-ops"},
@@ -142,7 +140,13 @@ func TestFinalProductBuildClosures(t *testing.T) {
 						t.Errorf("selected %s missing from %s %s compiled closure", owner, profile, target)
 					}
 				}
-				writeMatrixEvidence(t, "closure-"+osName+"-"+arch+"-"+profile, deps)
+				if !want["extensions/system/observability"] {
+					for _, dep := range deps {
+						if under(dep, "github.com/openzipkin/zipkin-go") || under(dep, "github.com/prometheus/client_golang") {
+							t.Errorf("%s %s does not select system/observability but links %s", profile, target, dep)
+						}
+					}
+				}
 			}
 		})
 	}

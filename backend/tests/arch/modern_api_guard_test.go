@@ -6,7 +6,6 @@ import (
 	"go/token"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -14,7 +13,6 @@ import (
 	"unicode"
 
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
-	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
 	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 )
 
@@ -143,11 +141,5 @@ func TestModernAPILeafLocalesAndOpenAPICoverage(t *testing.T) {
 		}
 	}
 
-	tool := filepath.Join(t.TempDir(), exeName("extcatalog"))
-	goOutput(t, root, "build", "-o", tool, "./tools/extcatalog")
-	cmd := exec.CommandContext(t.Context(), tool, "openapi", "-root", root, "-profile", "serverfull")
-	cmd.Dir, cmd.Env = root, testcheckout.BuildEnv()
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("extcatalog openapi -profile serverfull failed: %v\n%s", err, out)
-	}
+	goOutput(t, root, "run", "./tools/extcatalog", "openapi", "-root", root, "-profile", "serverfull")
 }

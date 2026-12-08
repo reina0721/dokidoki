@@ -64,7 +64,7 @@ flowchart TB
 - **模块物理隔离**：各业务扩展独立持有路由、词条、引擎无关数据仓储与 `openapi.yaml` 片段，互不直接导入；移除任意业务目录并重新生成选集后，其余系统可直接编译运行。
 - **在线与重算力分离**：媒体转码、搜索索引对账与离线聚合计算均拆分为独立进程，不占用在线 API 请求延迟与内存预算。
 - **零配置单机起步与动态多引擎扩展**：空环境变量启动默认在 `./data/` 下自动建立四份物理隔离的嵌入式 SQLite 数据库（配置、业务、队列、审计）、本地文件存储与内存通道，跑通全部 64 个业务域与控制台；生产与多副本环境可在控制台动态探测、热切换并在线迁移至 PostgreSQL、MongoDB、Redis、NATS、S3 与外部检索引擎。
-- **纯静态构建与自愈发布**：全量 9 个服务与运维进程均以 `CGO_ENABLED=0` 静态编译，支持 Ed25519 签名更新源与就绪探针失败自动回退。
+- **纯静态构建与自愈发布**：全量 10 个服务与运维进程（含零 MongoDB 依赖的 `server-lite`）均以 `CGO_ENABLED=0` 静态编译，支持 Ed25519 签名更新源与就绪探针失败自动回退。
 
 ---
 
@@ -78,7 +78,7 @@ make prepare
 make run
 ```
 
-服务启动后默认在 `./data/` 初始化隔离 SQLite 存储并监听 `https://127.0.0.1:30000`（开发环境自动签发本机临时 TLS 证书）。如需验证本地 MongoDB 8.0 副本集跨引擎用例，可执行 `make dev-db-up`；也可直接使用支持 Dev Container 的编辑器打开仓库根目录（[`.devcontainer/`](.devcontainer/devcontainer.json)）。
+服务启动后默认在 `./data/` 初始化隔离 SQLite 存储并监听 `https://127.0.0.1:30000`（开发环境自动签发本机临时 TLS 证书）。全量核心测试与竞态检测均不依赖 Docker 或外部数据库；如需按需验证外置适配器，可执行 `make dev-postgres-up` 或 `make dev-mongo-up`，也可直接使用支持 Dev Container 的编辑器打开仓库根目录（[`.devcontainer/`](.devcontainer/devcontainer.json)）。
 
 ---
 
@@ -86,7 +86,7 @@ make run
 
 | 路径 | 说明 |
 |---|---|
-| [`backend/`](backend/README.md) | Go 微内核、共享契约、四象限扩展模块、9 个可交付进程与统一构建工具 |
+| [`backend/`](backend/README.md) | Go 微内核、共享契约、四象限扩展模块、10 个可交付进程与统一构建工具 |
 | `web/` | 社区主站前端（规划中，对接后端生成的 OpenAPI 3.1 契约，待建清单见 [`web-features-unimplemented.md`](backend/docs/plans/web-features-unimplemented.md)） |
 | `console/` | 运营与治理控制台（规划中，待建清单见 [`console-features-unimplemented.md`](backend/docs/plans/console-features-unimplemented.md)） |
 | [`.devcontainer/`](.devcontainer/devcontainer.json) | 容器化 Linux 开发环境配置 |

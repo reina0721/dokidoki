@@ -1,0 +1,26 @@
+{
+  "format": 2,
+  "id": "domains.leafswap",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.leafswap.probe",
+      "register": "Bind",
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "GET /swap-probe"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    }
+  ]
+}

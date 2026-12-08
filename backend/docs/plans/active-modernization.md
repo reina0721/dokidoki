@@ -17,16 +17,16 @@
 
 ---
 
-## 二、一次性 L3 全量终验清单
+## 二、全量核心与适配器终验清单
 
-合入主干前，在挂载专用可写 MongoDB 副本集与本机 `mongod` 的环境下依次执行：
+合入主干前，在零外部数据库环境下依次执行核心验证（改动外置存储驱动时补跑对应适配器套）：
 
-1. **全量静态检查、选集校验与删叶冷构建矩阵**：
+1. **三模块全量核心验证、选集校验与 O(1) 物理删叶构建**：
    ```sh
    make verify
    ```
-   核验三模块 `vet`、全部 `profile.json` 绑定一致性、[`tests/arch/`](../../tests/arch) 静态与冷构建删叶检查，以及 [`tests/compat/`](../../tests/compat) 全套协议测试。
-2. **并发竞态检测**：
+   核验三模块 `vet`、全部 `profile.json` 绑定一致性、[`tests/arch/`](../../tests/arch) 静态守卫、[`tests/archcold/`](../../tests/archcold) 物理删叶构建验证，以及 [`tests/compat/`](../../tests/compat) 全套零外库协议测试。
+2. **零外库并发竞态检测**：
    ```sh
    make race
    ```
@@ -39,6 +39,7 @@
    ./tools/go run ./tools/extcatalog openapi -profile serverfull -out dist/openapi-serverfull.json
    make doccheck
    ```
+5. **外置适配器验证（按需或由 CI 独立作业执行）**：`make verify-postgres`（PostgreSQL）与 `make verify-mongo`（MongoDB）。
 
 > 当 L3 终验提交归档后，将本节核销，仅保留下方客户端联调项（索引见[文档首页](../README.md)）。
 

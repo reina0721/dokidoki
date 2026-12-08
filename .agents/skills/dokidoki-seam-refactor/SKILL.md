@@ -38,4 +38,4 @@ description: Use when refactoring dokidoki architecture (kernel, contracts, asse
 
 ## 5. 上下文涟漪收敛与最小验证闭环
 
-实施期结合 [context-ripple-and-sync](../context-ripple-and-sync/SKILL.md) 与 [dokidoki-scoped-gates](../dokidoki-scoped-gates/SKILL.md) 运行增量检查与 `contextRipples` 涟漪核对，同步刷新受波及的公共规范、扩展叶就近契约/说明书或可插拔 `SyncFacet` 探针；若触碰了 `BaseL3` 共享底座（`kernel/`、`contracts/`、`assemble/`、`system/`、`platform/`），合流前必须补齐三模块 `vet`、独立消费实验与 L3 `verify`。
+实施期结合 [context-ripple-and-sync](../context-ripple-and-sync/SKILL.md) 与 [dokidoki-scoped-gates](../dokidoki-scoped-gates/SKILL.md) 运行增量检查与 `contextRipples` 涟漪核对，同步刷新受波及的公共规范、扩展叶就近契约/说明书或可插拔 `SyncFacet` 探针；若触碰了 `BaseL3` 共享底座（`kernel/`、`contracts/`、`assemble/`、`system/`、`platform/`），合流前必须补齐三模块 `vet`、零外库核心 `make verify` 与 `make verify-cold`。

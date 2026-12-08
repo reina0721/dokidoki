@@ -1,5 +1,6 @@
-// Command testgate runs layered, SPI-graph-driven auto, or full uncached tests,
-// enforces orthogonal timeout/signal/exit accounting, and rejects unexpected skips.
+// Command testgate runs layered, SPI-graph-driven auto, engine-neutral full,
+// cold-build, or build-tagged external-adapter tests with orthogonal
+// timeout/signal/exit accounting and zero-skip enforcement.
 package main
 
 import (
@@ -58,7 +59,7 @@ func verifyMode(input io.Reader, output io.Writer, allowShortSkips bool) error {
 		switch ev.Action {
 		case "output":
 			// go test -json reports packages with no test files as a package
-			// skip. A skipped test or an unexplained package skip still fails L3.
+			// skip. A skipped test or an unexplained package skip still fails.
 			if ev.Test == "" && ev.Output == "?   \t"+ev.Package+"\t[no test files]\n" {
 				sourceOnly[ev.Package] = true
 			}
@@ -97,15 +98,17 @@ func verifyMode(input io.Reader, output io.Writer, allowShortSkips bool) error {
 
 type runOptions struct {
 	tier          string
+	adapter       string
 	race          bool
+	skipCold      bool
 	pkgs          []string
 	runRegex      string
+	tags          string
+	extraEnv      []string
 	leaves        []string
 	changed       []string
 	gitBase       string
 	planOnly      bool
-	withRemoval   bool
-	withMongo     bool
 	moduleTimeout time.Duration
 }
 
@@ -124,6 +127,9 @@ func runModule(ctx context.Context, root, evidence, module, name string, opts ru
 	defer events.Close()
 	goCmd := goExecutable()
 	args := []string{"test", "-count=1", "-json"}
+	if opts.tags != "" {
+		args = append(args, "-tags", opts.tags)
+	}
 	if opts.race {
 		args = append(args, "-race")
 	}
@@ -136,15 +142,14 @@ func runModule(ctx context.Context, root, evidence, module, name string, opts ru
 	if len(pkgs) > 0 {
 		args = append(args, pkgs...)
 	} else if opts.race && module == "." {
-		args = append(args, "./extensions/...", "./tests/compat/...")
+		args = append(args, "./cmd/...", "./extensions/...", "./tests/compat/...")
+	} else if opts.skipCold && module == "." {
+		args = append(args, "./cmd/...", "./extensions/...", "./tools/...", "./tests/arch", "./tests/compat/...", "./tests/support/...")
 	} else {
-		if module == "." && !short {
-			// The Windows architecture suite creates a fresh Go build cache for
-			// each physical removal and replacement. The domain matrix alone
-			// can consume most of the normal half-hour package deadline.
-			timeout := "30m"
+		if module == "." {
+			timeout := "20m"
 			if runtime.GOOS == "windows" {
-				timeout = "2h"
+				timeout = "30m"
 			}
 			args = append(args, "-timeout="+timeout)
 		}
@@ -161,6 +166,9 @@ func runModule(ctx context.Context, root, evidence, module, name string, opts ru
 
 	cmd := exec.Command(goCmd, args...)
 	cmd.Dir = filepath.Join(root, module)
+	if len(opts.extraEnv) > 0 {
+		cmd.Env = append(os.Environ(), opts.extraEnv...)
+	}
 	cmd.Stderr = os.Stderr
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -225,10 +233,9 @@ func runExtcatalog(root string, args ...string) error {
 	return nil
 }
 
-func runL3(ctx context.Context, root, evidence string, opts runOptions) error {
-	if os.Getenv("DOKIDOKI_TEST_MONGODB_URI") == "" {
-		return errors.New("set DOKIDOKI_TEST_MONGODB_URI to a dedicated writable replica set before verifying the product")
-	}
+// runVerify runs the zero-external-database core verification gate across all
+// three Go modules (kernel, contracts, product).
+func runVerify(ctx context.Context, root, evidence string, opts runOptions) error {
 	var failures []error
 	for _, m := range []struct{ dir, name string }{{"kernel", "kernel"}, {"contracts", "contracts"}, {".", "product"}} {
 		if err := runModule(ctx, root, evidence, m.dir, m.name, opts, false, nil); err != nil {
@@ -236,6 +243,78 @@ func runL3(ctx context.Context, root, evidence string, opts runOptions) error {
 		}
 	}
 	return errors.Join(failures...)
+}
+
+func runCold(ctx context.Context, root, evidence string, opts runOptions) error {
+	coldOpts := opts
+	coldOpts.race = false
+	coldOpts.skipCold = false
+	return runModule(ctx, root, evidence, ".", "arch-cold", coldOpts, false, []string{"./tests/archcold"})
+}
+
+func runAdapter(ctx context.Context, root, evidence string, opts runOptions) error {
+	var failures []error
+	switch strings.ToLower(strings.TrimSpace(opts.adapter)) {
+	case "postgres", "postgresql":
+		if strings.TrimSpace(os.Getenv("DOKIDOKI_TEST_POSTGRES_URI")) == "" {
+			return errors.New("adapter=postgres requires DOKIDOKI_TEST_POSTGRES_URI to point at a writable PostgreSQL instance")
+		}
+		pgOpts := opts
+		pgOpts.tags = "postgres"
+		pgOpts.runRegex = ""
+		if err := runModule(ctx, root, evidence, ".", "adapter-postgres-drivers", pgOpts, false, []string{
+			"./extensions/integrations/datastore_postgres/...",
+			"./extensions/system/controlconfig/...",
+		}); err != nil {
+			failures = append(failures, fmt.Errorf("adapter-postgres-drivers: %w", err))
+		}
+		compatOpts := pgOpts
+		compatOpts.runRegex = "^(TestDynamicMigrationSQLitePostgresRoundtrip|TestStatelessHAPostgresRejectsEmbeddedLocalViaConsole)$"
+		if err := runModule(ctx, root, evidence, ".", "adapter-postgres-compat", compatOpts, false, []string{"./tests/compat"}); err != nil {
+			failures = append(failures, fmt.Errorf("adapter-postgres-compat: %w", err))
+		}
+		confOpts := pgOpts
+		confOpts.extraEnv = append(slices.Clone(opts.extraEnv), "DOKIDOKI_TEST_DATASTORE_DRIVER=postgresql")
+		if err := runModule(ctx, root, evidence, ".", "adapter-postgres-conformance", confOpts, false, []string{
+			"./extensions/domains/identity/rbac/internal/store",
+			"./extensions/domains/community/blocking/internal/store",
+		}); err != nil {
+			failures = append(failures, fmt.Errorf("adapter-postgres-conformance: %w", err))
+		}
+		return errors.Join(failures...)
+
+	case "mongo", "mongodb":
+		if strings.TrimSpace(os.Getenv("DOKIDOKI_TEST_MONGODB_URI")) == "" {
+			return errors.New("adapter=mongodb requires DOKIDOKI_TEST_MONGODB_URI to point at a dedicated writable MongoDB replica set")
+		}
+		mongoOpts := opts
+		mongoOpts.tags = "mongodb"
+		mongoOpts.runRegex = ""
+		if err := runModule(ctx, root, evidence, ".", "adapter-mongodb-drivers", mongoOpts, false, []string{
+			"./extensions/integrations/datastore_mongo/...",
+			"./tests/support/mongotest",
+			"./tools/retentionviews",
+		}); err != nil {
+			failures = append(failures, fmt.Errorf("adapter-mongodb-drivers: %w", err))
+		}
+		compatOpts := mongoOpts
+		compatOpts.runRegex = "^(TestQAEscrowLiveTwoMongoServers|TestDataMaintenanceCommandUsesOnlySelectedDatabaseWork|TestMailDeliveryReviewCommandHasOnlyReceiptAccess|TestVideoIndexOperatorAndWorkerRecoverLegacyInventory|TestDynamicMigrationSQLiteMongoRoundtrip|TestStatelessHAMongoRejectsEmbeddedLocalViaConsole)$"
+		if err := runModule(ctx, root, evidence, ".", "adapter-mongodb-compat", compatOpts, false, []string{"./tests/compat"}); err != nil {
+			failures = append(failures, fmt.Errorf("adapter-mongodb-compat: %w", err))
+		}
+		confOpts := mongoOpts
+		confOpts.extraEnv = append(slices.Clone(opts.extraEnv), "DOKIDOKI_TEST_DATASTORE_DRIVER=mongodb")
+		if err := runModule(ctx, root, evidence, ".", "adapter-mongodb-conformance", confOpts, false, []string{
+			"./extensions/domains/identity/rbac/internal/store",
+			"./extensions/domains/community/blocking/internal/store",
+		}); err != nil {
+			failures = append(failures, fmt.Errorf("adapter-mongodb-conformance: %w", err))
+		}
+		return errors.Join(failures...)
+
+	default:
+		return fmt.Errorf("unknown adapter %q (want postgres or mongodb)", opts.adapter)
+	}
 }
 
 func collectAutoInputs(root string, opts runOptions) ([]string, error) {
@@ -298,11 +377,8 @@ func runAuto(ctx context.Context, root string, opts runOptions) error {
 	fmt.Println("Test result files:", evidence)
 
 	if plan.Class == spigraph.ImpactBaseL3 {
-		fmt.Printf("Escalating to full L3 release gate: %s\n", strings.Join(plan.Reasons, "; "))
-		return runL3(ctx, root, evidence, opts)
-	}
-	if opts.withMongo && os.Getenv("DOKIDOKI_TEST_MONGODB_URI") == "" {
-		return errors.New("auto tier with -with-mongo requires DOKIDOKI_TEST_MONGODB_URI to be set (silent skips are forbidden)")
+		fmt.Printf("Escalating to full zero-DB core verify gate: %s\n", strings.Join(plan.Reasons, "; "))
+		return runVerify(ctx, root, evidence, opts)
 	}
 
 	var failures []error
@@ -320,14 +396,14 @@ func runAuto(ctx context.Context, root string, opts runOptions) error {
 	archOpts := opts
 	archOpts.runRegex = ""
 	archOpts.race = false
-	if err := runModule(ctx, root, evidence, ".", "auto-arch-l1", archOpts, true, []string{"./tests/arch"}); err != nil {
+	if err := runModule(ctx, root, evidence, ".", "auto-arch-l1", archOpts, false, []string{"./tests/arch"}); err != nil {
 		failures = append(failures, fmt.Errorf("auto-arch-l1: %w", err))
 	}
 
 	if len(plan.UnitTestPkgs) > 0 {
 		unitOpts := opts
 		unitOpts.runRegex = ""
-		if err := runModule(ctx, root, evidence, ".", "auto-units", unitOpts, !opts.withMongo, plan.UnitTestPkgs); err != nil {
+		if err := runModule(ctx, root, evidence, ".", "auto-units", unitOpts, false, plan.UnitTestPkgs); err != nil {
 			failures = append(failures, fmt.Errorf("auto-units: %w", err))
 		}
 	}
@@ -340,20 +416,11 @@ func runAuto(ctx context.Context, root string, opts runOptions) error {
 		}
 	}
 
-	if opts.withMongo && plan.CompatMongoRun != "" {
-		mongoOpts := opts
-		mongoOpts.runRegex = plan.CompatMongoRun
-		if err := runModule(ctx, root, evidence, ".", "auto-compat-mongo", mongoOpts, false, []string{"./tests/compat"}); err != nil {
-			failures = append(failures, fmt.Errorf("auto-compat-mongo: %w", err))
-		}
-	}
-
-	if opts.withRemoval && len(plan.RemovalLeafNames) > 0 {
-		removalOpts := opts
-		removalOpts.race = false
-		removalOpts.runRegex = "^TestDomainExpressionPhysicalRemoval/(" + strings.Join(plan.RemovalLeafNames, "|") + ")$"
-		if err := runModule(ctx, root, evidence, ".", "auto-removal", removalOpts, false, []string{"./tests/arch"}); err != nil {
-			failures = append(failures, fmt.Errorf("auto-removal: %w", err))
+	if plan.CompatLiveRun != "" {
+		liveOpts := opts
+		liveOpts.runRegex = plan.CompatLiveRun
+		if err := runModule(ctx, root, evidence, ".", "auto-compat-live", liveOpts, false, []string{"./tests/compat"}); err != nil {
+			failures = append(failures, fmt.Errorf("auto-compat-live: %w", err))
 		}
 	}
 
@@ -362,9 +429,9 @@ func runAuto(ctx context.Context, root string, opts runOptions) error {
 
 func run(ctx context.Context, opts runOptions) error {
 	switch opts.tier {
-	case "l1", "l2", "l3", "auto":
+	case "l1", "l2", "l3", "verify", "cold", "adapter", "auto":
 	default:
-		return fmt.Errorf("unknown testgate tier %q (want l1, l2, l3, or auto)", opts.tier)
+		return fmt.Errorf("unknown testgate tier %q (want l1, l2, verify, cold, adapter, or auto)", opts.tier)
 	}
 	root, err := os.Getwd()
 	if err != nil {
@@ -373,35 +440,31 @@ func run(ctx context.Context, opts runOptions) error {
 	if opts.tier == "auto" {
 		return runAuto(ctx, root, opts)
 	}
-	if opts.tier == "l3" && os.Getenv("DOKIDOKI_TEST_MONGODB_URI") == "" {
-		return errors.New("set DOKIDOKI_TEST_MONGODB_URI to a dedicated writable replica set before verifying the product")
-	}
 	evidence, err := newEvidenceDir(root, opts.tier)
 	if err != nil {
 		return err
 	}
 	fmt.Println("Test result files:", evidence)
-	var failures []error
 	switch opts.tier {
 	case "l1":
 		targets := opts.pkgs
 		if len(targets) == 0 {
 			targets = []string{"./tests/arch"}
 		}
-		if err = runModule(ctx, root, evidence, ".", "product-l1", opts, true, targets); err != nil {
-			failures = append(failures, fmt.Errorf("product-l1: %w", err))
-		}
+		return runModule(ctx, root, evidence, ".", "product-l1", opts, false, targets)
 	case "l2":
 		if len(opts.pkgs) == 0 {
 			return errors.New("l2 tier requires -pkgs")
 		}
-		if err = runModule(ctx, root, evidence, ".", "product-l2", opts, false, opts.pkgs); err != nil {
-			failures = append(failures, fmt.Errorf("product-l2: %w", err))
-		}
-	case "l3":
-		return runL3(ctx, root, evidence, opts)
+		return runModule(ctx, root, evidence, ".", "product-l2", opts, false, opts.pkgs)
+	case "cold":
+		return runCold(ctx, root, evidence, opts)
+	case "adapter":
+		return runAdapter(ctx, root, evidence, opts)
+	case "verify", "l3":
+		return runVerify(ctx, root, evidence, opts)
 	}
-	return errors.Join(failures...)
+	return nil
 }
 
 func splitPackages(raw string) []string {
@@ -419,15 +482,15 @@ func splitPackages(raw string) []string {
 
 func main() {
 	race := flag.Bool("race", false, "run tests with the race detector")
-	tier := flag.String("tier", "l3", "verification tier: l1 (fast Mongo-free static/leaf), l2 (targeted batch), l3 (full release gate), auto (SPI/DAG graph-driven incremental gate)")
+	tier := flag.String("tier", "verify", "verification tier: l1 (pure static arch), l2 (targeted batch), verify (zero-DB full core), cold (O(1) archcold proofs), adapter (external engine suite), auto (SPI/DAG incremental gate)")
+	adapter := flag.String("adapter", "", "external storage adapter for -tier=adapter (postgres or mongodb)")
+	skipCold := flag.Bool("skip-cold", false, "exclude ./tests/archcold from -tier=verify when CI runs arch-cold in parallel")
 	pkgs := flag.String("pkgs", "", "comma-separated package patterns for l1 or l2 tiers")
 	runRegex := flag.String("run", "", "optional Go test -run filter for l1 or l2 tiers")
 	leaves := flag.String("leaf", "", "comma-separated extension leaf dirs for auto tier")
 	changed := flag.String("changed", "", "comma-separated changed file paths for auto tier")
 	gitBase := flag.String("git-base", "HEAD", "git base ref used by auto tier when neither -leaf nor -changed is provided")
 	planOnly := flag.Bool("plan-only", false, "print computed auto-tier impact plan as JSON without running tests")
-	withRemoval := flag.Bool("with-removal", false, "include O(|S|) single-leaf physical removal cold build checks in auto tier")
-	withMongo := flag.Bool("with-mongo", false, "include MongoDB-backed unit and targeted host compat tests in auto tier")
 	moduleTimeout := flag.Duration("module-timeout", 0, "optional hard wall-clock deadline per go test invocation")
 	flag.Parse()
 	if flag.NArg() != 0 {
@@ -439,15 +502,15 @@ func main() {
 
 	opts := runOptions{
 		tier:          strings.ToLower(strings.TrimSpace(*tier)),
+		adapter:       strings.ToLower(strings.TrimSpace(*adapter)),
 		race:          *race,
+		skipCold:      *skipCold,
 		pkgs:          splitPackages(*pkgs),
 		runRegex:      strings.TrimSpace(*runRegex),
 		leaves:        splitPackages(*leaves),
 		changed:       splitPackages(*changed),
 		gitBase:       strings.TrimSpace(*gitBase),
 		planOnly:      *planOnly,
-		withRemoval:   *withRemoval,
-		withMongo:     *withMongo,
 		moduleTimeout: *moduleTimeout,
 	}
 	if err := run(ctx, opts); err != nil {

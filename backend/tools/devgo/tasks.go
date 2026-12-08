@@ -21,8 +21,10 @@ func CanonicalTasks() []string {
 		"arch-static",
 		"check",
 		"coord-check",
-		"dev-db-down",
-		"dev-db-up",
+		"dev-mongo-down",
+		"dev-mongo-up",
+		"dev-postgres-down",
+		"dev-postgres-up",
 		"doccheck",
 		"gate-auto",
 		"prepare",
@@ -37,6 +39,9 @@ func CanonicalTasks() []string {
 		"test",
 		"test-l1",
 		"verify",
+		"verify-cold",
+		"verify-mongo",
+		"verify-postgres",
 		"vet",
 	}
 	slices.Sort(tasks)
@@ -48,8 +53,15 @@ func runTask(roots checkoutRoots, envMap map[string]string, envSlice []string, t
 		target = "release"
 	}
 
-	if target == "dev-db-up" || target == "dev-db-down" {
-		return runComposeDevDB(roots.backendRoot, envSlice, target == "dev-db-up")
+	switch target {
+	case "dev-postgres-up":
+		return runComposeAdapter(roots.backendRoot, envSlice, "postgres", true)
+	case "dev-postgres-down":
+		return runComposeAdapter(roots.backendRoot, envSlice, "postgres", false)
+	case "dev-mongo-up":
+		return runComposeAdapter(roots.backendRoot, envSlice, "mongodb", true)
+	case "dev-mongo-down":
+		return runComposeAdapter(roots.backendRoot, envSlice, "mongodb", false)
 	}
 
 	goBin, err := resolveGoBinary(roots, envMap["GO"])
@@ -126,23 +138,37 @@ func runTask(roots checkoutRoots, envMap map[string]string, envSlice []string, t
 		return runVet()
 
 	case "race":
-		if strings.TrimSpace(envMap["DOKIDOKI_TEST_MONGODB_URI"]) == "" {
-			fmt.Fprintln(os.Stderr, "Set DOKIDOKI_TEST_MONGODB_URI to a dedicated writable replica set for the race suite.")
-			return 1
-		}
 		if code := runCheck(); code != 0 {
 			return code
 		}
 		raceEnv := withEnvOverrides(envMap, map[string]*string{
 			"CGO_ENABLED": strPtr("1"),
 		})
-		return execPassthrough(roots.backendRoot, goBin, []string{"run", "./tools/testgate", "-race"}, raceEnv)
+		return execPassthrough(roots.backendRoot, goBin, []string{"run", "./tools/testgate", "-tier=verify", "-race"}, raceEnv)
 
 	case "verify":
 		if code := runVet(); code != 0 {
 			return code
 		}
-		return runGo("run", "./tools/testgate")
+		return runGo("run", "./tools/testgate", "-tier=verify")
+
+	case "verify-cold":
+		if code := runCheck(); code != 0 {
+			return code
+		}
+		return runGo("run", "./tools/testgate", "-tier=cold")
+
+	case "verify-postgres":
+		if code := runCheck(); code != 0 {
+			return code
+		}
+		return runGo("run", "./tools/testgate", "-tier=adapter", "-adapter=postgres")
+
+	case "verify-mongo":
+		if code := runCheck(); code != 0 {
+			return code
+		}
+		return runGo("run", "./tools/testgate", "-tier=adapter", "-adapter=mongodb")
 
 	case "arch-static":
 		if code := runPrepare(); code != 0 {
@@ -198,9 +224,6 @@ func runTask(roots checkoutRoots, envMap map[string]string, envSlice []string, t
 		}
 		if code := execPassthrough(roots.backendRoot, nodeBin, []string{"tools/doccheck/check.mjs"}, envSlice); code != 0 {
 			return code
-		}
-		if _, err := os.Stat(filepath.Join(roots.backendRoot, "tools", "capradar", "main.go")); err == nil {
-			return runGo("run", "./tools/capradar", "check")
 		}
 		return 0
 
@@ -335,7 +358,7 @@ func resolveComposeCommand() (string, []string, error) {
 	return "", nil, errors.New("container compose runtime not found: install Docker Compose ('docker compose') or Podman Compose ('podman compose')")
 }
 
-func runComposeDevDB(backendRoot string, envSlice []string, up bool) int {
+func runComposeAdapter(backendRoot string, envSlice []string, profile string, up bool) int {
 	composeFile := filepath.Join(backendRoot, "compose.dev.yaml")
 	if _, err := os.Stat(composeFile); err != nil {
 		fmt.Fprintf(os.Stderr, "missing %s: %v\n", composeFile, err)
@@ -347,9 +370,10 @@ func runComposeDevDB(backendRoot string, envSlice []string, up bool) int {
 		return 1
 	}
 	args := slices.Clone(prefix)
-	args = append(args, "-f", "compose.dev.yaml")
+	args = append(args, "-f", "compose.dev.yaml", "--profile", profile)
 	if up {
-		if err := os.MkdirAll(filepath.Join(backendRoot, ".cache", "dev-mongo"), 0755); err != nil {
+		cacheSub := "dev-" + profile
+		if err := os.MkdirAll(filepath.Join(backendRoot, ".cache", cacheSub), 0755); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 1
 		}
@@ -359,7 +383,12 @@ func runComposeDevDB(backendRoot string, envSlice []string, up bool) int {
 	}
 	code := execPassthrough(backendRoot, bin, args, envSlice)
 	if code == 0 && up {
-		fmt.Println("MongoDB 8.0 replica set ready: DOKIDOKI_TEST_MONGODB_URI=mongodb://127.0.0.1:27017/?replicaSet=dokidoki-test")
+		switch profile {
+		case "postgres":
+			fmt.Println("PostgreSQL 17 ready: DOKIDOKI_TEST_POSTGRES_URI=postgres://dokidoki:dokidoki@127.0.0.1:5432/dokidoki_test?sslmode=disable")
+		case "mongodb":
+			fmt.Println("MongoDB 8.0 replica set ready: DOKIDOKI_TEST_MONGODB_URI=mongodb://127.0.0.1:27017/?replicaSet=dokidoki-test")
+		}
 	}
 	return code
 }
@@ -480,7 +509,7 @@ func runRecoveryDrill(roots checkoutRoots, envMap map[string]string, rawArgs []s
 		return 1
 	}
 
-	testArgs := []string{"-C", "tools/recoverydrill", "test", "-tags", "recoverydrill", "-count=1", "-v"}
+	testArgs := []string{"-C", "tools/recoverydrill", "test", "-tags", "recoverydrill,mongodb", "-count=1", "-v"}
 	if strings.TrimSpace(runnerTimeout) != "" {
 		testArgs = append(testArgs, "-timeout="+strings.TrimSpace(runnerTimeout))
 	}

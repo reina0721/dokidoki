@@ -861,7 +861,7 @@ func (s *PlaygroundsStore) DeleteAirdrop(ctx context.Context, airdropID string) 
 }
 
 // ClaimAirdropAtomic enforces zero-oversell and zero-double-claim across replicas via
-// unique (airdropId, accountId) insert + conditional {remainingQuota: {$gt: 0}} $inc -1.
+// unique (airdropId, accountId) insert plus a conditional remainingQuota > 0 atomic decrement.
 func (s *PlaygroundsStore) ClaimAirdropAtomic(ctx context.Context, airdrop api.PassphraseAirdrop, accountID string, uid int64, now int64) (api.AirdropClaim, int64, error) {
 	if airdrop.AirdropID == "" || accountID == "" || uid <= 0 {
 		return api.AirdropClaim{}, 0, api.ErrInvalidInput

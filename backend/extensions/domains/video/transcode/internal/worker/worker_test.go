@@ -1,3 +1,5 @@
+//go:build ffmpeg
+
 package worker_test
 
 import (
@@ -456,11 +458,11 @@ func synthesizeTestMP4(t *testing.T, ffmpegBin string) []byte {
 func TestWorkerRealFFmpegEndToEnd(t *testing.T) {
 	ffmpegBin, err := exec.LookPath("ffmpeg")
 	if err != nil {
-		t.Skip("ffmpeg not found in PATH")
+		t.Fatal("ffmpeg not found in PATH")
 	}
 	ffprobeBin, err := exec.LookPath("ffprobe")
 	if err != nil {
-		t.Skip("ffprobe not found in PATH")
+		t.Fatal("ffprobe not found in PATH")
 	}
 
 	ctx := context.Background()

@@ -6,13 +6,105 @@ permissions:
   contents: read
 
 jobs:
-  backend:
-    name: Linux / ${{ matrix.target }}
+  core-verify:
+    name: Linux / core-verify (zero-DB)
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [verify, race]
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+      - name: Vet all modules and check catalog bindings
+        run: make vet
+      - name: Run zero-DB core verification across kernel, contracts, and product
+        run: ./tools/go --fast run ./tools/testgate -tier=verify -skip-cold
+      - name: Check contract surface lock
+        run: make surface-check
+      - name: Check documentation links, anchors, and budgets
+        run: make doccheck
+      - name: Build local binaries (including server-lite) and inspect dependencies
+        run: make release-audit
+
+  core-race:
+    name: Linux / core-race (zero-DB)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+      - name: Run zero-DB race detector across kernel, contracts, and product
+        run: make race
+
+  arch-cold:
+    name: Linux / arch-cold (zero-DB)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+      - name: Run O(1) real-build and physical-removal proofs
+        run: make verify-cold
+
+  adapter-postgres:
+    name: Linux / adapter-postgres
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: dokidoki
+          POSTGRES_PASSWORD: dokidoki_test_password
+          POSTGRES_DB: dokidoki_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U dokidoki -d dokidoki_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=15
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DOKIDOKI_TEST_POSTGRES_URI: postgres://dokidoki:dokidoki_test_password@127.0.0.1:5432/dokidoki_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+      - name: Verify PostgreSQL storage adapter and conformance suite
+        run: make verify-postgres
+
+  adapter-mongodb:
+    name: Linux / adapter-mongodb
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: backend
@@ -22,12 +114,12 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-          fetch-depth: ${{ matrix.target == 'verify' && '0' || '1' }}
+          fetch-depth: 1
       - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
         with:
           go-version-file: backend/go.mod
           cache: false
-      - name: Start dedicated replica set
+      - name: Start dedicated MongoDB replica set
         run: |
           mkdir -p .cache/ci-mongo
           docker run -d --name dokidoki-ci --network host -v "$PWD/.cache/ci-mongo:/data/db" mongo:8.0.38@sha256:9441accde1ef1963cd2c03f8b375d0e68fd0eec1ee087fb5735a4a688023e4f4 --bind_ip 127.0.0.1 --replSet dokidoki-test
@@ -40,14 +132,8 @@ jobs:
           docker cp dokidoki-ci:/usr/bin/mongod .cache/ci-tools/mongod
           .cache/ci-tools/mongod --version
           echo "DOKIDOKI_TEST_MONGOD_EXE=$PWD/.cache/ci-tools/mongod" >> "$GITHUB_ENV"
-      - name: Verify backend
-        run: make "${{ matrix.target }}"
-      - name: Check documentation links and anchors
-        if: matrix.target == 'verify'
-        run: make doccheck
-      - name: Build local binaries and inspect dependencies
-        if: matrix.target == 'verify'
-        run: make release-audit
-      - name: Stop dedicated replica set
+      - name: Verify MongoDB storage adapter and conformance suite
+        run: make verify-mongo
+      - name: Stop dedicated MongoDB replica set
         if: always()
         run: docker rm -f dokidoki-ci

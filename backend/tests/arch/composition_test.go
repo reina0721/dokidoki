@@ -21,10 +21,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
 )
 
-// This committed P2 profile is a separately recomputed validation/UID fixture.
-// It is intentionally imported by positive tests and is not a site catalog.
-const validationCatalog = "tests/compat/testdata/validationfixture/extensions/catalog/ports"
-
 var emittedFixtureFile = regexp.MustCompile(`^catalog(_[0-9a-f]{16})?_gen\.go$`)
 
 func fixtureDir(dir string) bool { return strings.Contains("/"+dir+"/", "/testdata/") }
@@ -51,9 +47,6 @@ func (s *fixtureScanner) imports(dir string) ([]fixtureReference, error) {
 	var refs []fixtureReference
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") || (!fixtureDir(dir) && strings.HasSuffix(entry.Name(), "_test.go")) {
-			continue
-		}
-		if dir == validationCatalog && emittedFixtureFile.MatchString(entry.Name()) {
 			continue
 		}
 		file := path.Join(dir, entry.Name())
@@ -123,9 +116,6 @@ func (s *fixtureScanner) violations(start string) ([]string, error) {
 				if crossesPrivate || crossesOwner || (origin != target && (origin != "" || !publicAdapter)) {
 					violations = append(violations, route+": foreign implementation belongs to "+target)
 				}
-				if start == validationCatalog {
-					violations = append(violations, route+": only recomputed files may perform profile binding")
-				}
 				if _, ok := owners[target]; !ok {
 					owners[target] = route
 				}
@@ -188,9 +178,6 @@ func TestPositiveFixtureBoundaries(t *testing.T) {
 	positive = slices.Compact(positive)
 	if len(positive) == 0 {
 		t.Fatal("Go reported no imported positive test fixtures")
-	}
-	if slices.Contains(positive, validationCatalog) {
-		goOutput(t, root, "run", "./tools/extcatalog", "check", "-root", ".", "-extensions", "tests/compat/testdata/validationfixture/extensions", "-profile", "ports", "-reverse")
 	}
 	scanner := fixtureScanner{tree: os.DirFS(root), cache: map[string][]fixtureReference{}}
 	for _, dir := range positive {

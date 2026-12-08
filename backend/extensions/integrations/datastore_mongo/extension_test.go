@@ -1,7 +1,6 @@
 package datastoremongo_test
 
 import (
-	"context"
 	"encoding/json"
 	"os"
 	"slices"
@@ -95,23 +94,5 @@ func TestRegisterContributesDriverAndProber(t *testing.T) {
 	pr := probers.probers[0]
 	if pr.ID != "mongodb" || !slices.Equal(pr.Drivers, []string{"mongodb", "mongo"}) || pr.Probe == nil {
 		t.Fatalf("unexpected prober: %+v", pr)
-	}
-
-	uri := os.Getenv("DOKIDOKI_TEST_MONGODB_URI")
-	if uri == "" {
-		t.Log("DOKIDOKI_TEST_MONGODB_URI unset; skipping live probe check")
-		return
-	}
-
-	res := pr.Probe(context.Background(), storage.Endpoint{
-		ID:       "ext-probe-test",
-		Driver:   "mongodb",
-		Kind:     storage.KindDocument,
-		Locality: storage.LocalityNetworkShared,
-		URI:      uri,
-		Timeout:  "5s",
-	})
-	if !res.Reachable || res.Error != "" {
-		t.Fatalf("live probe failed: %+v", res)
 	}
 }

@@ -15,7 +15,7 @@
 | `domains/<group>/<leaf>/` | 七大业务大类（`identity`、`community`、`library`、`video`、`site`、`realtime`、`commerce`）共 64 个引擎无关自治叶：自持用例、`internal/locales/*.json`、实心 `openapi.yaml`、调用说明书 `README.md` 与 `datastore` 仓储 | 轻量探针 [`site/probes`](domains/site/probes/extension.go) · 受控密钥 [`site/secrets`](domains/site/secrets/extension.go) · 完整 CRUD [`community/blocking`](domains/community/blocking/extension.go) · 富邮件资源 [`verification/mailcopy`](domains/identity/verification/internal/mailcopy/embed.go) |
 | `integrations/<name>/` | 二十二路外部上游适配器与可插拔存储驱动（SQLite / PostgreSQL / MongoDB 存储驱动、对象/图片直传、视频 TUS、搜索、邮件投递、密钥只读、PubSub 集群唤醒等），隔离第三方 SDK 与凭据 | [`integrations/datastore_sqlite`](integrations/datastore_sqlite/extension.go) · [`integrations/imageupload`](integrations/imageupload/extension.go) · [`integrations/pubsub`](integrations/pubsub/extension.go) |
 
-> 外部独立产品模块消费具名扩展清单的写法参照[外部发行具名扩展模板](../tests/arch/testdata/archive-bindings/README.md)。
+> 外部独立产品模块消费具名扩展清单的写法参照[外部发行具名扩展模板](../tests/archcold/testdata/archive-bindings/README.md)。
 
 ## 清单声明与校验
 

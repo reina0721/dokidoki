@@ -53,6 +53,10 @@ func run(args []string) int {
 		return 1
 	}
 
+	if len(args) >= 1 && args[0] == "--workspace" {
+		return runWorkspaceMode(roots.backendRoot, args[1:])
+	}
+
 	if code, reexeced := maybeRebuildSelf(roots); reexeced {
 		return code
 	}
@@ -601,6 +605,57 @@ func adaptExtcatalogInvocation(goArgs []string, envMap map[string]string, defaul
 		"GOARCH": nil,
 	})
 	return catalogArgs, env
+}
+
+func runWorkspaceMode(backendRoot string, args []string) int {
+	if err := prepareWorkspace(backendRoot); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	if len(args) == 0 {
+		return 0
+	}
+	if args[0] != "check" {
+		fmt.Fprintln(os.Stderr, "usage: devgo --workspace [check [-goos OS] [-goarch ARCH] [-tags TAGS]]")
+		return 2
+	}
+	var targetOS, targetArch, buildTags string
+	for i := 1; i < len(args); i++ {
+		switch args[i] {
+		case "-goos":
+			if i+1 < len(args) {
+				i++
+				targetOS = args[i]
+			}
+		case "-goarch":
+			if i+1 < len(args) {
+				i++
+				targetArch = args[i]
+			}
+		case "-tags":
+			if i+1 < len(args) {
+				i++
+				buildTags = args[i]
+			}
+		default:
+			if v, ok := strings.CutPrefix(args[i], "-goos="); ok {
+				targetOS = v
+			} else if v, ok := strings.CutPrefix(args[i], "-goarch="); ok {
+				targetArch = v
+			} else if v, ok := strings.CutPrefix(args[i], "-tags="); ok {
+				buildTags = v
+			}
+		}
+	}
+	goCmd := os.Getenv("GO")
+	if goCmd == "" {
+		goCmd = "go"
+	}
+	if err := checkAllProfiles(backendRoot, goCmd, os.Environ(), targetOS, targetArch, buildTags); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	return 0
 }
 
 func prepareWorkspace(backendRoot string) error {

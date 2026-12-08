@@ -1,6 +1,6 @@
 # DokiDoki Backend
 
-DokiDoki 后端由三个本地 Go 模块（`kernel`、`contracts`、`backend`）、四象限 111 个独立扩展模块、11 份静态发行选集（含零 MongoDB 依赖的 `serverlite`）与 9 个可交付进程组成。各扩展通过编译期生成的静态具名绑定组装，提供统一的 `/api/v1` JSON 协议、5 语种无状态协商、引擎无关结构化存储（SQLite / PostgreSQL / MongoDB）与控制台动态基础设施编排。
+DokiDoki 后端由三个本地 Go 模块（`kernel`、`contracts`、`backend`）、四象限 111 个独立扩展模块、11 份静态发行选集（含零 MongoDB 依赖的 `serverlite`）与 10 个可交付进程组成。各扩展通过编译期生成的静态具名绑定组装，提供统一的 `/api/v1` JSON 协议、5 语种无状态协商、引擎无关结构化存储（SQLite / PostgreSQL / MongoDB）与控制台动态基础设施编排。
 
 ---
 
@@ -25,14 +25,15 @@ make run
 | 场景 | 命令 | 说明 |
 |---|---|---|
 | **准备环境** | `make prepare` | 生成工作区私有的 `.cache/go.work` |
-| **本地数据库** | `make dev-db-up` / `make dev-db-down` | 按需通过 Docker 或 Podman 启停本地 MongoDB 8.0 测试副本集（默认单测使用纯 Go SQLite） |
+| **外置适配器容器** | `make dev-postgres-up` / `make dev-mongo-up` | 按需通过 Docker Compose profile 启停本地 PostgreSQL 17 或 MongoDB 8.0 实例（停止对应 `-down`；核心测试无需外部数据库） |
 | **单包快测** | `./tools/go --fast test -count=1 ./extensions/domains/<group>/<leaf>/...` | 跳过全选集重检，基于内嵌 SQLite 秒级运行单个模块全套单测与仓储测试 |
-| **L1 静态检查** | `make test-l1` | 运行 `kernel`、`contracts` 单测及 `tests/arch` 静态边界检查 |
+| **L1 静态检查** | `make test-l1` | 运行 `kernel`、`contracts` 单测及 `tests/arch` 静态边界与测试卫生守卫 |
 | **增量门禁** | `make gate-auto` | 按依赖图计算变更波及闭包并运行对应校验与单测 |
 | **L2 静态校验** | `make vet` | 校验全部 11 份发行选集绑定并执行三模块 `go vet` |
 | **契约与文档** | `make surface-check` / `make doccheck` | 校验对外路由/动态配置/持久化模型表面锁与全仓文档链接及格式 |
-| **L3 完整验收** | `make verify` / `make race` | 运行含物理删叶冷构建与多引擎迁移在内的全量测试与竞态检测 |
-| **构建与审计** | `make release` / `make release-audit` | 编译本机及 `linux/amd64`、`linux/arm64` 九进程静态产物并执行漏洞与许可证审计 |
+| **核心验收与竞态** | `make verify` / `make race` / `make verify-cold` | 零 Docker 运行三模块全量单测、竞态检测与 `tests/archcold` O(1) 物理删叶构建验证 |
+| **适配器实测** | `make verify-postgres` / `make verify-mongo` | 运行带构建标签（`postgres` / `mongodb`）的外置存储驱动与跨引擎迁移套件 |
+| **构建与审计** | `make release` / `make release-audit` | 编译本机及 `linux/amd64`、`linux/arm64` 十进程静态产物（含 `server-lite`）并执行漏洞与许可证审计 |
 
 ---
 
@@ -40,14 +41,14 @@ make run
 
 ```text
 backend/
-├── cmd/              # 9 个独立进程入口（server / realtime-gateway / async-worker / media-worker 等，见 cmd/README.md）
+├── cmd/              # 10 个独立进程入口（server / server-lite / realtime-gateway / async-worker / media-worker 等，见 cmd/README.md）
 ├── kernel/           # 独立 Go 模块：仅依赖标准库的拓扑图、绑定槽、生命周期宿主、操作标识与有界总线
 ├── contracts/        # 独立 Go 模块：共享扩展协议、HTTP 信封、轻量词条目录与基础设施窄接口
 ├── extensions/       # 扩展实现树：catalog/ 静态选集 + assemble/ 装配器 + {system,platform,domains,integrations} 四象限
-├── tests/            # 测试套件：tests/arch（静态边界与删叶构建检查）+ tests/compat（全站协议与恢复测试）
+├── tests/            # 测试套件：tests/arch（纯静态守卫）+ tests/archcold（O(1) 删叶冷构建）+ tests/compat（全站协议与迁移测试）
 ├── tools/            # 工程工具：devgo（统一入口）、extcatalog（选集生成）、testgate、surfacecheck、taskcoord、localrelease、doccheck
 ├── docs/             # 工程文档（architecture / specs / guides / plans / changelog）
-├── compose.dev.yaml  # 本地开发 MongoDB 8.0 单节点副本集编排
+├── compose.dev.yaml  # 可选本地外置适配器编排（profiles: postgres / mongodb）
 └── Dockerfile        # 多阶段非 root 静态容器镜像构建定义
 ```
 

@@ -120,7 +120,7 @@ func newWebAuthn(cfg RPConfig) (*webauthn.WebAuthn, error) {
 			ResidentKey:      protocol.ResidentKeyRequirementPreferred,
 			UserVerification: uv,
 		},
-		// Expiration is enforced atomically in MongoDB against the injected clock.Source.
+		// Expiration is enforced atomically in the datastore against the injected clock.Source.
 		Timeouts: webauthn.TimeoutsConfig{
 			Login: webauthn.TimeoutConfig{
 				Enforce:    false,

@@ -1,3 +1,5 @@
+//go:build mongodb
+
 package mongotest
 
 import (
@@ -29,7 +31,7 @@ func StartAuthReplica(t testing.TB) AuthReplica {
 	if binary == "" {
 		found, err := exec.LookPath("mongod")
 		if err != nil {
-			t.Skip("isolated authorization test requires mongod or DOKIDOKI_TEST_MONGOD_EXE")
+			t.Fatal("isolated authorization test requires mongod or DOKIDOKI_TEST_MONGOD_EXE")
 		}
 		binary = found
 	}

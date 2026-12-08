@@ -1,3 +1,5 @@
+//go:build mongodb
+
 package ctrlbackend
 
 import (
@@ -19,7 +21,7 @@ func mongoReplica(t *testing.T) *MongoBackend {
 	t.Helper()
 	uri := os.Getenv("DOKIDOKI_TEST_MONGODB_URI")
 	if uri == "" {
-		t.Skip("DOKIDOKI_TEST_MONGODB_URI not configured")
+		t.Fatal("DOKIDOKI_TEST_MONGODB_URI must be set when running -tags mongodb")
 	}
 	b := NewMongoBackend(storage.Endpoint{URI: uri, Database: "ctrl_test_" + strings.ToLower(rand.Text())})
 	if err := b.Open(t.Context()); err != nil {

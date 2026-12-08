@@ -52,7 +52,7 @@ type ImpactPlan struct {
 	NeedOpenAPICheck bool               `json:"needOpenAPICheck"`
 	UnitTestPkgs     []string           `json:"unitTestPkgs,omitempty"`
 	CompatStaticRun  string             `json:"compatStaticRun,omitempty"`
-	CompatMongoRun   string             `json:"compatMongoRun,omitempty"`
+	CompatLiveRun    string             `json:"compatLiveRun,omitempty"`
 	RemovalLeafNames []string           `json:"removalLeafNames,omitempty"`
 	ContextRipples   []ContextRipple    `json:"contextRipples,omitempty"`
 }
@@ -580,8 +580,8 @@ func (t *Topology) Analyze(rawPaths []string) ImpactPlan {
 		}
 	}
 
-	var staticCompat, mongoCompat []string
-	if profileSet["serverfull"] {
+	var staticCompat, liveCompat []string
+	if profileSet["serverfull"] || profileSet["serverlite"] {
 		staticCompat = append(staticCompat,
 			"TestModernProductInventoryBeforeStartup",
 			"TestServerfullDatabaseSetupContributionsAreCompleteAndUnique",
@@ -591,32 +591,32 @@ func (t *Topology) Analyze(rawPaths []string) ImpactPlan {
 		if hasAssetContract {
 			staticCompat = append(staticCompat, "TestMediaUploadSessionRoutesAndAssetCapabilitiesWiredInServerfull")
 		}
-		mongoCompat = append(mongoCompat,
+		liveCompat = append(liveCompat,
 			"TestModernRouterCoverage",
 			"TestServerfullModernErrorEnvelopeLive",
 		)
 		if changedLeafSet["extensions/domains/site/secrets"] {
-			mongoCompat = append(mongoCompat, "TestServerfullSecretsRejectsCookieOnlyWithCORSIntactLive")
+			liveCompat = append(liveCompat, "TestServerfullSecretsRejectsCookieOnlyWithCORSIntactLive")
 		}
 		if hasAssetContract {
-			mongoCompat = append(mongoCompat, "TestServerfullUnauthenticatedUploadSessionsReturn401EnvelopeLive")
+			liveCompat = append(liveCompat, "TestServerfullUnauthenticatedUploadSessionsReturn401EnvelopeLive")
 		}
 	}
 	if profileSet["datamaintain"] {
-		mongoCompat = append(mongoCompat, "TestDataMaintenanceCommandUsesOnlySelectedDatabaseWork")
+		liveCompat = append(liveCompat, "TestDataMaintenanceCommandUsesPersistedAccountBinding")
 	}
 	if profileSet["maildeliveryops"] {
-		mongoCompat = append(mongoCompat, "TestMailDeliveryReviewCommandHasOnlyReceiptAccess")
+		liveCompat = append(liveCompat, "TestMailDeliveryReviewCommandOnSQLite")
 	}
 	if profileSet["videoindexworker"] || profileSet["videoindexops"] {
-		mongoCompat = append(mongoCompat, "TestVideoIndexOperatorAndWorkerRecoverLegacyInventory")
+		liveCompat = append(liveCompat, "TestVideoIndexOperatorAndWorkerOnSQLite")
 	}
 
 	if len(staticCompat) > 0 {
 		plan.CompatStaticRun = "^(" + strings.Join(staticCompat, "|") + ")$"
 	}
-	if len(mongoCompat) > 0 {
-		plan.CompatMongoRun = "^(" + strings.Join(mongoCompat, "|") + ")$"
+	if len(liveCompat) > 0 {
+		plan.CompatLiveRun = "^(" + strings.Join(liveCompat, "|") + ")$"
 	}
 
 	plan.UnitTestPkgs = slices.Sorted(maps.Keys(pkgSet))

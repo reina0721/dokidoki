@@ -26,8 +26,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 	"github.com/reina0721/dokidoki/backend/tests/compat/fixtures"
 	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	_ "modernc.org/sqlite"
 )
 
@@ -414,11 +412,11 @@ func TestDynamicHotSwapAndProbeViaConsoleAPI(t *testing.T) {
 	}
 }
 
-// TestLiveCrossEngineMigrationSQLiteAndMongo exercises controlled live domain-group
+// TestLiveCrossEngineMigrationSQLite exercises controlled live domain-group
 // migrations via Console POST /migrations and GET /migrations/{id} across isolated
-// SQLite files (and live SQLite -> MongoDB 8.0 -> SQLite roundtrip when
-// DOKIDOKI_TEST_MONGODB_URI is configured).
-func TestLiveCrossEngineMigrationSQLiteAndMongo(t *testing.T) {
+// SQLite files. Cross-engine PostgreSQL and MongoDB roundtrips run under their
+// respective build-tagged adapter suites.
+func TestLiveCrossEngineMigrationSQLite(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
 
@@ -581,106 +579,12 @@ func TestLiveCrossEngineMigrationSQLiteAndMongo(t *testing.T) {
 		t.Fatalf("post-migration write failed: status=%d body=%s", st, raw)
 	}
 	assertBlockKeywords(t, srv, admin.token, "mig-alpha", "mig-beta", "mig-gamma-sqlite")
-
-	// Stage 2 (when local MongoDB 8.0 replica set is configured): SQLite -> MongoDB 8.0 -> SQLite roundtrip.
-	mongoURI := strings.TrimSpace(os.Getenv("DOKIDOKI_TEST_MONGODB_URI"))
-	if mongoURI == "" {
-		return
-	}
-	mongoDBName := "dk_compat_mig_" + datastore.NewID()[:12]
-	t.Cleanup(func() {
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer dropCancel()
-		if cli, err := mongo.Connect(options.Client().ApplyURI(mongoURI).SetServerSelectionTimeout(5 * time.Second)); err == nil {
-			_ = cli.Database(mongoDBName).Drop(dropCtx)
-			_ = cli.Disconnect(dropCtx)
-		}
-	})
-
-	// Probe MongoDB candidate via Console API.
-	st, raw, probeBody := doRawJSON(t, srv, http.MethodPost, "/api/v1/admin/runtime-config/stores/probe", admin.token, map[string]any{
-		"driver":   "mongodb",
-		"uri":      mongoURI,
-		"database": mongoDBName,
-	})
-	if st != http.StatusOK || probeBody["data"].(map[string]any)["reachable"] != true {
-		t.Fatalf("POST /stores/probe mongodb failed: status=%d body=%s", st, raw)
-	}
-
-	// Register MongoDB target store and migrate SQLite -> MongoDB 8.0.
-	st, raw, _ = doRawJSON(t, srv, http.MethodPut, "/api/v1/admin/runtime-config/stores/mongo_community", admin.token, map[string]any{
-		"endpoint": map[string]any{
-			"driver":   "mongodb",
-			"uri":      mongoURI,
-			"database": mongoDBName,
-		},
-		"changeNote": "register mongodb community target",
-	})
-	if st != http.StatusOK {
-		t.Fatalf("PUT mongo_community status=%d body=%s", st, raw)
-	}
-	mig2 := runGroupMigration("mongo_community", false)
-	t.Logf("SQLite->MongoDB migration completed: id=%s docs=%d sha256=%s", mig2.ID, mig2.CopiedDocuments, mig2.VerifiedChecksum)
-
-	assertBlockKeywords(t, srv, admin.token, "mig-alpha", "mig-beta", "mig-gamma-sqlite")
-	if st, raw, _ := doRawJSON(t, srv, http.MethodPost, "/api/v1/me/blocks", admin.token, map[string]any{
-		"kind":  "keyword",
-		"value": "mig-delta-mongo",
-	}); st != http.StatusCreated {
-		t.Fatalf("live write on MongoDB target failed: status=%d body=%s", st, raw)
-	}
-	assertBlockKeywords(t, srv, admin.token, "mig-alpha", "mig-beta", "mig-gamma-sqlite", "mig-delta-mongo")
-
-	mongoInspector := datastoretest.OpenEndpoint(t, "domains.playgrounds", storage.Endpoint{
-		ID:       "mongo_community",
-		Driver:   "mongodb",
-		Kind:     storage.KindDocument,
-		Locality: storage.LocalityNetworkShared,
-		URI:      mongoURI,
-		Database: mongoDBName,
-	})
-	checkSequence(mongoInspector, 194)
-	mongoCnt, err := mongoInspector.Collection("blocklists").Count(ctx, datastore.Eq("value", "mig-delta-mongo"))
-	if err != nil || mongoCnt != 1 {
-		t.Fatalf("expected mig-delta-mongo persisted in MongoDB, got count=%d err=%v", mongoCnt, err)
-	}
-
-	// Migrate back MongoDB 8.0 -> fresh SQLite file.
-	roundtripPath := filepath.Join(t.TempDir(), "community_roundtrip.db")
-	st, raw, _ = doRawJSON(t, srv, http.MethodPut, "/api/v1/admin/runtime-config/stores/sqlite_roundtrip", admin.token, map[string]any{
-		"endpoint": map[string]any{
-			"driver": "sqlite",
-			"path":   roundtripPath,
-		},
-		"changeNote": "register sqlite roundtrip target",
-	})
-	if st != http.StatusOK {
-		t.Fatalf("PUT sqlite_roundtrip status=%d body=%s", st, raw)
-	}
-	mig3 := runGroupMigration("sqlite_roundtrip", false)
-	t.Logf("MongoDB->SQLite roundtrip completed: id=%s docs=%d sha256=%s", mig3.ID, mig3.CopiedDocuments, mig3.VerifiedChecksum)
-
-	assertBlockKeywords(t, srv, admin.token, "mig-alpha", "mig-beta", "mig-gamma-sqlite", "mig-delta-mongo")
-	roundtripStore := datastoretest.OpenEndpoint(t, "domains.playgrounds", storage.Endpoint{
-		ID:       "sqlite_roundtrip",
-		Driver:   "sqlite",
-		Kind:     storage.KindRelational,
-		Locality: storage.LocalityEmbeddedLocal,
-		Path:     roundtripPath,
-	})
-	checkSequence(roundtripStore, 195)
-	rtCnt, err := roundtripStore.Collection("blocklists").Count(ctx, datastore.Eq("operatorUUID", admin.accountID))
-	if err != nil || rtCnt != 4 {
-		t.Fatalf("expected all 4 blocklist docs after MongoDB->SQLite roundtrip, got count=%d err=%v", rtCnt, err)
-	}
 }
 
 // TestStatelessClusterSyncAndSplitBrainGuard verifies:
 //  1. CLUSTER_MODE=stateless_ha rejects embedded_local endpoints fail-closed at startup/topology
 //     validation and rejects missing CONFIG_MASTER_KEY;
-//  2. When MongoDB is available, a live stateless_ha node rejects embedded_local stores/bindings
-//     via Console API with 422 runtimeconfig.cluster_local_store_forbidden;
-//  3. Two live serverfull instances sharing one ConfigStore automatically synchronize topology
+//  2. Two live serverfull instances sharing one ConfigStore automatically synchronize topology
 //     mutations and Revision updates across nodes within a bounded wait.
 func TestStatelessClusterSyncAndSplitBrainGuard(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
@@ -775,69 +679,7 @@ func TestStatelessClusterSyncAndSplitBrainGuard(t *testing.T) {
 		}
 	})
 
-	// 2. Live Console API split-brain guard in CLUSTER_MODE=stateless_ha (when MongoDB is available).
-	if mongoURI := strings.TrimSpace(os.Getenv("DOKIDOKI_TEST_MONGODB_URI")); mongoURI != "" {
-		t.Run("console_api_rejects_embedded_local_in_stateless_ha", func(t *testing.T) {
-			ctrlDB := "dk_ha_ctrl_" + datastore.NewID()[:12]
-			appDB := "dk_ha_app_" + datastore.NewID()[:12]
-			t.Cleanup(func() {
-				dropCtx, dropCancel := context.WithTimeout(context.Background(), 10*time.Second)
-				defer dropCancel()
-				if cli, err := mongo.Connect(options.Client().ApplyURI(mongoURI).SetServerSelectionTimeout(5 * time.Second)); err == nil {
-					_ = cli.Database(ctrlDB).Drop(dropCtx)
-					_ = cli.Database(appDB).Drop(dropCtx)
-					_ = cli.Disconnect(dropCtx)
-				}
-			})
-
-			haTopRaw, _ := json.Marshal(map[string]any{
-				"clusterMode": "stateless_ha",
-				"stores": map[string]any{
-					"ctrl_mongo": map[string]any{"driver": "mongodb", "uri": mongoURI, "database": ctrlDB},
-					"app_mongo":  map[string]any{"driver": "mongodb", "uri": mongoURI, "database": appDB},
-				},
-				"bindings": map[string]any{
-					"config":  "ctrl_mongo",
-					"default": "app_mongo",
-					"jobs":    "app_mongo",
-					"audit":   "app_mongo",
-				},
-			})
-			haSrv := fixtures.StartZeroConfig(t, "dev", map[string]string{
-				"CLUSTER_MODE":              "stateless_ha",
-				"CONFIG_MASTER_KEY":         randomMasterKey(t),
-				"STORAGE_TOPOLOGY_JSON":     string(haTopRaw),
-				"OBJECT_STORAGE_LOCAL_ROOT": filepath.Join(t.TempDir(), "blobs"),
-			})
-			haStore := datastoretest.OpenEndpoint(t, "test.ha.seed", storage.Endpoint{
-				ID:       "app_mongo",
-				Driver:   "mongodb",
-				Kind:     storage.KindDocument,
-				Locality: storage.LocalityNetworkShared,
-				URI:      mongoURI,
-				Database: appDB,
-			})
-			haAdmin := seedRuntimeConfigAdmin(t, ctx, haStore, 9301)
-
-			// Attempting to register an embedded_local SQLite store via PUT /stores/{id} in stateless_ha MUST fail with 422.
-			badSQLitePath := filepath.Join(t.TempDir(), "forbidden_ha.db")
-			st, raw, errBody := doRawJSON(t, haSrv, http.MethodPut, "/api/v1/admin/runtime-config/stores/local_forbidden", haAdmin.token, map[string]any{
-				"endpoint": map[string]any{
-					"driver": "sqlite",
-					"path":   badSQLitePath,
-				},
-				"changeNote": "attempt forbidden embedded_local store in stateless_ha",
-			})
-			if st != http.StatusUnprocessableEntity {
-				t.Fatalf("PUT /stores/local_forbidden in stateless_ha: status=%d want 422, body=%s", st, raw)
-			}
-			if errObj, _ := errBody["error"].(map[string]any); errObj == nil || errObj["code"] != "runtimeconfig.cluster_local_store_forbidden" {
-				t.Fatalf("expected runtimeconfig.cluster_local_store_forbidden, got %s", raw)
-			}
-		})
-	}
-
-	// 3. Two live serverfull instances sharing one ConfigStore auto-sync topology Revision & stores.
+	// 2. Two live serverfull instances sharing one ConfigStore auto-sync topology Revision & stores.
 	t.Run("two_node_shared_config_store_live_sync", func(t *testing.T) {
 		sharedDir := t.TempDir()
 		controlPath := filepath.Join(sharedDir, "control.db")

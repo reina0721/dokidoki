@@ -201,8 +201,8 @@ func TestImpactAnalyzerCouplingClasses(t *testing.T) {
 		if !slices.Equal(plan.AffectedProfiles, []string{"datamaintain", "serverfull", "serverlite"}) {
 			t.Fatalf("affected profiles = %v, want [datamaintain serverfull serverlite]", plan.AffectedProfiles)
 		}
-		if !strings.Contains(plan.CompatMongoRun, "TestDataMaintenanceCommandUsesOnlySelectedDatabaseWork") {
-			t.Fatalf("expected datamaintain compat test in CompatMongoRun, got %q", plan.CompatMongoRun)
+		if !strings.Contains(plan.CompatLiveRun, "TestDataMaintenanceCommandUsesPersistedAccountBinding") {
+			t.Fatalf("expected datamaintain SQLite compat test in CompatLiveRun, got %q", plan.CompatLiveRun)
 		}
 	})
 

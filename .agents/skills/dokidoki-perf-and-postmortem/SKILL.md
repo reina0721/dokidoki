@@ -1,6 +1,6 @@
 ---
 name: dokidoki-perf-and-postmortem
-description: Use when profiling or optimizing Go latency, throughput, allocations, or MongoDB query costs in dokidoki, or when writing a postmortem and permanent guard after a subtle systemic bug escapes existing tests.
+description: Use when profiling or optimizing Go latency, throughput, allocations, or datastore query costs in dokidoki, or when writing a postmortem and permanent guard after a subtle systemic bug escapes existing tests.
 ---
 
 # DokiDoki 证据驱动性能优化与逃逸缺陷复盘工作流
@@ -16,7 +16,7 @@ description: Use when profiling or optimizing Go latency, throughput, allocation
    - **严禁将真实用户数据、线上凭据或本机私有路径拷入基准测试夹具**；
    - 在改动任何生产代码前先跑未优化基线，保存命令、硬件环境、`ns/op`、`B/op` 与 `allocs/op`。
 2. **单因变量假设与改造**：
-   - 每次只改变一个因果因子（如消除热路径重复反射/JSON 编解码、收窄 Mongo 投影字段、用有界对象复用替代逐请求切片扩容）；
+   - 每次只改变一个因果因子（如消除热路径重复反射/JSON 编解码、收窄 datastore 投影字段、用有界对象复用替代逐请求切片扩容）；
    - 若引入缓存或 `singleflight`，必须同时具备**显式失效条件、容量硬上限、调用方独立 `ctx` 取消隔离与宿主停机释放归属**。
 3. **端到端验证与一票否决权**：
    - 同时重跑局部 `go test -bench` 与端到端接口/装配路径，并补跑 `-race` 及完整功能单测；

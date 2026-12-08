@@ -229,6 +229,4 @@ func TestSelectedResourceOwnership(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	writeMatrixEvidence(t, "collection-owners", collections)
-	writeMatrixEvidence(t, "collection-readers", readers)
 }

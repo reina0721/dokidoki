@@ -93,13 +93,25 @@ func TestParseEnvFile(t *testing.T) {
 	}
 }
 
-func TestWorkspaceTemplateMatchesWorkspaceTool(t *testing.T) {
-	wsMain, err := os.ReadFile(filepath.Join("..", "workspace", "main.go"))
+func TestWorkspaceTemplateCoversAllThreeModules(t *testing.T) {
+	goMod, err := os.ReadFile(filepath.Join("..", "..", "go.mod"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(wsMain), "`"+workspaceTemplate+"`") {
-		t.Fatal("devgo workspaceTemplate drifted from tools/workspace/main.go")
+	var goLine string
+	for line := range strings.SplitSeq(string(goMod), "\n") {
+		if strings.HasPrefix(line, "go ") {
+			goLine = strings.TrimSpace(line)
+			break
+		}
+	}
+	if goLine == "" || !strings.Contains(workspaceTemplate, goLine+"\n") {
+		t.Fatalf("workspaceTemplate missing matching %q directive", goLine)
+	}
+	for _, want := range []string{"../kernel", "../contracts"} {
+		if !strings.Contains(workspaceTemplate, want) {
+			t.Fatalf("workspaceTemplate missing module %q", want)
+		}
 	}
 }
 

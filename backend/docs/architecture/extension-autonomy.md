@@ -51,7 +51,7 @@ backend/extensions/domains/<group>/<leaf>/
 ├── extension.go            # 极薄装配入口（仅做构造委派与贡献提交，严禁在注册期执行 I/O）
 ├── openapi.yaml            # 本叶独有的 OpenAPI 3.1 路径、Schema 与错误码片段（HTTP 叶必备）
 ├── api/                    # 【按需建立】仅当确有其他扩展消费本叶能力时暴露的极窄语义契约
-│                           #   100% 语言无关、传输无关，严禁暴露 BSON ObjectID 或 HTTP 类型
+│                           #   100% 语言无关、传输无关，不暴露厂商数据库类型或 HTTP 类型
 └── internal/               # 完全私有的自治实现（受 Go 编译器与 imports_test 双重保护）
     ├── <domain>/           #   纯领域用例、状态枚举与业务规则（零 net/http、零数据库驱动、零文案硬编码）
     ├── locales/            #   本叶专属多语言词条（embed.go + en.json + zh-Hans.json + ...，仅含 <leaf>.* 键）
@@ -82,7 +82,7 @@ backend/extensions/domains/<group>/<leaf>/
 | **多语言完备与命名空间** | [`i18n_guard_test.go`](../../tests/arch/i18n_guard_test.go) | 缺译/多译（各语种键集与 `en.json` 不一致）、`{param}` 占位符不匹配、越权使用他叶错误码前缀、代码引用缺失键或孤儿词条。 |
 | **语义流与零内部错误外泄** | [`semantic_guard_test.go`](../../tests/arch/semantic_guard_test.go)、[`semantic_flow_test.go`](../../tests/arch/semantic_flow_test.go) | 业务用例混入面向人的自然语言文案，或任意 `err.Error()` 技术错误经数据流流入公开 HTTP 响应结构。 |
 | **四象限有向无环图** | [`quadrant_graph_test.go`](../../tests/arch/quadrant_graph_test.go)、[`named_production_test.go`](../../tests/arch/named_production_test.go) | 象限依赖倒挂（如 `system` 依赖 `domains`）、未采用具名 manifest v2、残留指向已删除单元的悬空 `afterIfSelected`。 |
-| **最小闭包与物理删叶净退** | [`closure_test.go`](../../tests/arch/closure_test.go)、[`domain_copy_removal_test.go`](../../tests/arch/domain_copy_removal_test.go) | 生成绑定过期；在隔离副本中物理删除业务叶目录后重生成并冷构建，校验可执行产物中 **0 依赖残留、0 路由残留、0 词条字节残留**。 |
+| **最小闭包、物理删叶与测试卫生** | [`closure_test.go`](../../tests/arch/closure_test.go)、[`test_hygiene_test.go`](../../tests/arch/test_hygiene_test.go)、[`wholesale_removal_test.go`](../../tests/archcold/wholesale_removal_test.go) | 生成绑定过期、孤立测试支撑包与冷构建腐化；在隔离副本中物理删除整组叶目录后重生成并编译，校验可执行产物中 **0 依赖残留、0 路由残留、0 词条字节残留**。 |
 
 ---
 

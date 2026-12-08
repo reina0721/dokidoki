@@ -59,7 +59,7 @@ type CreateCredentialInput struct {
 	MaxPerUser int
 }
 
-// ChallengeRecord represents one single-use WebAuthn ceremony challenge persisted in MongoDB.
+// ChallengeRecord represents one single-use WebAuthn ceremony challenge persisted in the datastore.
 type ChallengeRecord struct {
 	ChallengeID     string
 	Kind            string

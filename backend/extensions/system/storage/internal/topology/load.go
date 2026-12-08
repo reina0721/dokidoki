@@ -221,9 +221,6 @@ func Parse(ctx context.Context, section configport.Section) (Settings, error) {
 				maxPool = parsed
 			}
 			driver := inferDriverFromURI(dbURI)
-			if driver == "" {
-				driver = "mongodb"
-			}
 			kind, locality, canonicalDriver, ok := ClassifyDriver(driver)
 			if !ok {
 				return Settings{}, &configport.FieldError{Field: "DATABASE_URI"}

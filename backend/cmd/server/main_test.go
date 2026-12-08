@@ -5,17 +5,14 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"os"
 	"strconv"
 	"testing"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/extensions/catalog/serverfull"
-	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 )
 
 func TestRunServesProbesAndStopsOnCancel(t *testing.T) {
-	_, db := mongotest.MongoDatabase(t, 0)
 	socket, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -30,9 +27,6 @@ func TestRunServesProbesAndStopsOnCancel(t *testing.T) {
 	t.Setenv("SERVER_PORT", strconv.Itoa(address.Port))
 	t.Setenv("SERVER_ENV", "dev")
 	t.Setenv("SERVER_TLS_MODE", "proxy")
-	t.Setenv("DATABASE_URI", os.Getenv("DOKIDOKI_TEST_MONGODB_URI"))
-	t.Setenv("DATABASE_NAME", db.Name())
-	t.Setenv("DATABASE_TIMEOUT", "8s")
 
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})

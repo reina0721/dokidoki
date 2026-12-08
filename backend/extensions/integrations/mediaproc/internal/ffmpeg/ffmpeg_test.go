@@ -1,3 +1,5 @@
+//go:build ffmpeg
+
 package ffmpeg_test
 
 import (
@@ -20,11 +22,11 @@ func requireFFmpeg(t *testing.T) (string, string) {
 	t.Helper()
 	ffmpegBin, err := exec.LookPath("ffmpeg")
 	if err != nil {
-		t.Skip("ffmpeg not found in PATH")
+		t.Fatal("ffmpeg not found in PATH")
 	}
 	ffprobeBin, err := exec.LookPath("ffprobe")
 	if err != nil {
-		t.Skip("ffprobe not found in PATH")
+		t.Fatal("ffprobe not found in PATH")
 	}
 	return ffmpegBin, ffprobeBin
 }

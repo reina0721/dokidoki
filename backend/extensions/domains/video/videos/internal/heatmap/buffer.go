@@ -221,7 +221,7 @@ func (b *Buffer) Get(ctx context.Context, videoUUID string, partID int) (Snapsho
 			return Snapshot{}, err
 		}
 	}
-	// Overlay any locally buffered deltas not yet flushed to MongoDB.
+	// Overlay any locally buffered deltas not yet flushed to persistent storage.
 	b.mu.Lock()
 	if pendingArr, ok := b.pending[Key{VideoUUID: lowerUUID, PartID: partID}]; ok && pendingArr != nil {
 		for i := 0; i < BucketCount; i++ {

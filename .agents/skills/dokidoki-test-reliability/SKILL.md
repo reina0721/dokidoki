@@ -1,6 +1,6 @@
 ---
 name: dokidoki-test-reliability
-description: Use when writing, reviewing, or debugging concurrent, network, MongoDB replica-set, subprocess, filesystem, or timing-sensitive tests in dokidoki, or when diagnosing flaky CI failures.
+description: Use when writing, reviewing, or debugging concurrent, network, datastore, subprocess, filesystem, or timing-sensitive tests in dokidoki, or when diagnosing flaky CI failures.
 ---
 
 # DokiDoki 测试抗抖动（Anti-Flake）与并发可靠性工作流
@@ -13,13 +13,13 @@ description: Use when writing, reviewing, or debugging concurrent, network, Mong
 1. 同一测试包内的并行 `t.Parallel()` 用例；
 2. `go test` 同时启动的多个包测试二进制；
 3. 同一台机器上其他 Agent Worktree 正在运行的测试或本地服务；
-4. 共享 MongoDB 副本集实例上的并发测试会话。
+4. 共享外部测试实例（PostgreSQL / MongoDB 适配器测试）上的并发测试会话。
 
 ## 2. 原子资源分配与跨平台文件约束
 
 - **网络监听端口**：一律使用 `net.Listen("tcp", "127.0.0.1:0")` 原子获取内核分配端口，并在监听成功后读取 `ln.Addr()`；**严禁“先探测空闲端口关闭后再二次绑定”**。
 - **临时目录与数据库命名空间**：一律使用 `t.TempDir()`（自动清理）与每用例唯一随机数据库名，禁止写入可预测固定路径。
-- **Windows 句柄异步释放**：Windows 下子进程退出或文件关闭后句柄释放存在短暂内核延迟；重命名或清理锁/工作区文件遇到共享冲突（errno `5`/`32`/`33`）时采用有界短重试（参考 [workspace/main.go](../../../backend/tools/workspace/main.go)），严禁吞掉其他真实 I/O 错误。
+- **Windows 句柄异步释放**：Windows 下子进程退出或文件关闭后句柄释放存在短暂内核延迟；重命名或清理锁/工作区文件遇到共享冲突（errno `5`/`32`/`33`）时采用有界短重试（参考 [devgo/main.go](../../../backend/tools/devgo/main.go)），严禁吞掉其他真实 I/O 错误。
 - **环境变量与全局状态隔离**：优先构造显式配置注入；确需使用 `t.Setenv` 时不得与 `t.Parallel()` 混用。
 
 ## 3. 同步在显式状态上，严禁掩盖式修法

@@ -2,17 +2,18 @@
 
 [← 上一篇：开发与测试](development-and-testing.md) · [文档首页](../README.md)
 
-九个可交付进程的完整环境变量说明见[运行配置字典](../specs/configuration.md)。
+十个可交付进程的完整环境变量说明见[运行配置字典](../specs/configuration.md)。
 
 ---
 
-## 一、九个可交付进程的职责与运维操作
+## 一、可交付进程的职责与运维操作
 
 所有进程入口位于 [`backend/cmd/`](../../cmd/README.md)，收到 `SIGTERM` 或 `SIGINT` 时均会先停止接收新工作、排空在途请求或已领取租约，随后逆序释放底层连接并按实际结果返回退出码。
 
 | 可执行命令（构建产物前缀） | 发行选集 | 最小数据库/上游身份建议 | 典型运行方式与动作控制 |
 |---|---|---|---|
-| `server`（`dokidoki-*`） | `serverfull` | 站点业务读写身份（副本集）+ 各已启用集成的最小作用域凭据 | 常驻在线服务；负载均衡器探测 `GET /healthz`（存活）与 `GET /readyz`（就绪，失主返回 `503`）；单机阶段可通过 `REALTIME_LISTEN_PORT` 可选同机开启流式端口。 |
+| `server`（`dokidoki-*`） | `serverfull` | 默认单机隔离 SQLite；外置模式使用站点业务读写身份（PostgreSQL / MongoDB）+ 各已启用集成的最小作用域凭据 | 常驻在线服务；负载均衡器探测 `GET /healthz`（存活）与 `GET /readyz`（就绪，主库不可写返回 `503`）；单机阶段可通过 `REALTIME_LISTEN_PORT` 可选同机开启流式端口。 |
+| `server-lite` | `serverlite` | 默认单机隔离 SQLite 或外置 PostgreSQL 读写身份（二进制零 `mongo-driver` 依赖） | 与 `server` 提供同等 64 业务域与 Console 能力，面向无需 MongoDB 适配器的纯 SQL 部署。 |
 | `realtime-gateway` | `realtimegateway` | 轻量会话核验只读身份 + 可选 `PUBSUB_*` 背板凭据 | 常驻实时长连接网关；监听 WebSocket/SSE（0 读写超时），停机先发 `Close 1001` 与随机重连抖动再等待连接归零；支持按在线连接数独立水平扩缩容。 |
 | `async-worker` | `asyncworker` | 业务聚合读写身份 + 可选 `OBJECT_STORAGE_*` / `MAIL_DELIVERY_*` / `PUSH_*` 凭据 | 常驻后台重任务守护进程（零 HTTP 监听）；消费 `QueueHeavy` 执行两轮零误判孤儿媒体销毁、榜单衰减、邮件摘要、热搜防刷、报表导出、年度报告、反刷清洗与 BI 留存聚合。 |
 | `media-worker` | `mediaworker` | 媒体作业读写身份 + `OBJECT_STORAGE_*` + 本地 `ffmpeg`/`ffprobe` | 常驻重型媒体处理守护进程（零 HTTP 监听）；独占消费 `media` 队列执行多码率 CMAF 转码、雪碧图、衍生图与 ASR 字幕转写。 |
@@ -61,7 +62,7 @@
 | 中立信号（`signal`） | 关键操作与结果（`operation` / `outcome`） | 异常信号排查方向 |
 |---|---|---|
 | `http.server` / `http.drain` | HTTP 方法及 `probe`；关注 `server_error`、`timeout`、`panic` 及 `http.drain/shutdown/timeout` | 结合结构化安全日志与 `readiness.compare`（`host_only` / `neither_ready`）排查慢下游或排空阻塞。 |
-| `database.pool` / `database.command` | `checkout`（`timeout` / `error`）、`read` / `write` / `transaction.*` / `commit` / `abort` | `checkout` 等待升高时优先检查副本集主节点状态、慢查询索引（可用 `data-maintenance` 运行只读 `inspect`）与 `DATABASE_MAX_POOL_SIZE`。 |
+| `database.pool` / `database.command` | `checkout`（`timeout` / `error`）、`read` / `write` / `transaction.*` / `commit` / `abort` | `checkout` 等待升高时优先检查目标主库可写状态、慢查询索引（可用 `data-maintenance` 运行只读 `inspect`）与 `DATABASE_MAX_POOL_SIZE`。 |
 | `dependency.gate` / `http.client` | 五路集成通道的 `limited`（并发满）、`open`（熔断打开）、`timeout`、`failed` | 核查对应上游端点连通性、TLS 证书、凭据有效期及对应 `*_DEPENDENCY_POLICY` 阈值，避免盲目放大全局超时。 |
 | `admission.rate` / `admission.origin` | `login` / `register` / `mail` / `signing` / `credentials` / `guarded` / `interaction` / `lookup`；区分 `would_*` 与实际拦截 | 开启 `enforce` 前先核对 `would_rate` / `would_cross` 是否符合预期代理 CIDR、IP/账号配额与前端 Origin 配置。 |
 | `password.work` / `input.work` | Argon2id `hash` / `compare`（`busy` / `timeout`）；输入 `regexp` / `dto` / `page` / `query_pattern`（`over`） | `password.work` 出现 `busy` 说明突发认证触达 `ACCOUNTS_PASSWORD_MAX_IN_FLIGHT` 保护上限；`input.work` `over` 指示慢分页或复杂查询。 |
@@ -69,13 +70,13 @@
 | `mail.delivery` / `audit.delivery` / `audit.replay` | 邮件 `send`；审计 `confirmed` / `queued` / `capacity` / `unconfirmed` | 邮件异常配合 `mail-delivery-ops` 核对未决收据；审计出现 `queued` / `capacity` 立即检查审计主库连通性与持久卷空间。 |
 
 ### 隔离灾备与恢复演练
-在对索引、序列或恢复流程做生产变更前，可在隔离副本集环境参考 [`tools/recoverydrill/isolated.example.json`](../../tools/recoverydrill/isolated.example.json)，通过 `./tools/go drill -policy-file ... -mongod ... -database-tools-dir ... -maintenance-exe ...` 驱动 [`tools/recoverydrill/`](../../tools/recoverydrill) 演练套件完成诊断、修复与回切复核。
+针对 MongoDB 适配器部署对索引、序列或恢复流程做生产变更前，可在隔离副本集环境参考 [`tools/recoverydrill/isolated.example.json`](../../tools/recoverydrill/isolated.example.json)，通过 `./tools/go drill -policy-file ... -mongod ... -database-tools-dir ... -maintenance-exe ...` 驱动 [`tools/recoverydrill/`](../../tools/recoverydrill) 演练套件完成诊断、修复与回切复核。
 
 ---
 
 ## 五、双架构构建、容器镜像与供应链审计
 
-1. **构建九个进程的跨平台静态二进制与静态更新源**：
+1. **构建跨平台静态二进制与静态更新源**：
    - 在 `backend/` 下运行 `make release`（或 `./tools/go release`），在 `backend/dist/` 生成本机、`linux/amd64` 与 `linux/arm64`（均以 `CGO_ENABLED=0` 静态编译，内嵌邮件与多语言资源）及 `release-<os>-<arch>.json` 清单；传入 `-version <semver> -channel <name>` 可注入运行期版本戳，配合 `-publish-feed` 与 `DOKIDOKI_RELEASE_SIGNING_KEY` 一键产出对齐 `Update Feed v1` 契约的 `dist/feed/` 静态目录。
    - 目标机部署前使用 `sha256sum` 对照清单中的 `Binaries[].SHA256` 校验产物完整性；宿主机托管模式下由 `system-updater` 保留历史 `releases/<ver>/` 代际目录实现秒级排空回退与 `/readyz` 门禁自愈。
 2. **执行供应链漏洞、SBOM 与许可证核查**：

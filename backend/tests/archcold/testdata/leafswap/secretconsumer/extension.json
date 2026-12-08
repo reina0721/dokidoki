@@ -1,0 +1,33 @@
+{
+  "format": 2,
+  "id": "domains.secretconsumer",
+  "version": "1.0.0",
+  "spi": {
+    "major": 1,
+    "minMinor": 0,
+    "maxMinor": 0
+  },
+  "units": [
+    {
+      "id": "domains.secretconsumer.http",
+      "register": "Bind",
+      "requires": [
+        {
+          "name": "secrets.read",
+          "range": "1.0",
+          "to": "in.Secrets"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "transport.http.routes",
+          "major": 1,
+          "ids": [
+            "GET /secret-check"
+          ],
+          "to": "in.Routes"
+        }
+      ]
+    }
+  ]
+}

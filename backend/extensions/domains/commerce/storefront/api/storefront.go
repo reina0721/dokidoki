@@ -433,7 +433,7 @@ type NotificationInbox interface {
 	EnqueueFanout(ctx context.Context, ev FanoutEvent) error
 }
 
-// --- Pure Domain Models (ZERO json/bson tags) ---
+// --- Pure Domain Models (ZERO json/store tags) ---
 
 // VIPPlan defines a platform VIP / Big Member subscription tier.
 type VIPPlan struct {

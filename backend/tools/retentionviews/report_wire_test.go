@@ -1,3 +1,5 @@
+//go:build mongodb
+
 package retentionviews_test
 
 import (

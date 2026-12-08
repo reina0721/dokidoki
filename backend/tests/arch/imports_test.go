@@ -117,6 +117,10 @@ func importViolation(file, dep string, standard map[string]bool) string {
 		if !standard[dep] && local != "extensions/catalog/serverfull" {
 			return "select backend/extensions/catalog/serverfull in backend/cmd/server; put resource setup in the owning extension"
 		}
+	case under(file, "cmd/server-lite") && !strings.HasSuffix(file, "_test.go"):
+		if !standard[dep] && local != "extensions/catalog/serverlite" {
+			return "select backend/extensions/catalog/serverlite in backend/cmd/server-lite; put resource setup in the owning extension"
+		}
 	case under(file, "cmd/data-maintenance") && !strings.HasSuffix(file, "_test.go"):
 		if !standard[dep] && local != "extensions/catalog/datamaintain" {
 			return "select backend/extensions/catalog/datamaintain in backend/cmd/data-maintenance; keep database operations in the owning extension"

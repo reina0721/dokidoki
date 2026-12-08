@@ -3,7 +3,6 @@ package arch_test
 import (
 	"encoding/json"
 	"fmt"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -13,7 +12,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/extensions/assemble"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
-	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
 	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 )
 
@@ -252,21 +250,14 @@ func selectedDirections(profile spi.Profile, units map[string]gateUnit, plan ass
 func TestQuadrantRequirementsAndContributions(t *testing.T) {
 	root := projectRoot(t)
 	g := readGateInventory(t, root)
-	tool := filepath.Join(t.TempDir(), exeName("extcatalog"))
-	goOutput(t, root, "build", "-o", tool, "./tools/extcatalog")
 	for _, issue := range declaredDirections(g) {
 		t.Error(issue)
 	}
 	for _, p := range g.profiles {
 		t.Run(p.ID, func(t *testing.T) {
-			cmd := exec.CommandContext(t.Context(), tool, "describe", "-root", root, "-profile", p.ID)
-			cmd.Dir, cmd.Env = root, testcheckout.BuildEnv()
-			output, err := cmd.CombinedOutput()
-			if err != nil {
-				t.Fatalf("describe: %v: %s", err, output)
-			}
+			output := goOutput(t, root, "run", "./tools/extcatalog", "describe", "-root", root, "-profile", p.ID)
 			var manifests []spi.Manifest
-			if err = json.Unmarshal(output, &manifests); err != nil {
+			if err := json.Unmarshal(output, &manifests); err != nil {
 				t.Fatal(err)
 			}
 			selected := g.selectedOwners(t, manifests)

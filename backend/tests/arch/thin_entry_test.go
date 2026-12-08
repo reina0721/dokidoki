@@ -423,9 +423,18 @@ func TestViolationFixturesReportOwnerAndSymbol(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			writeRemovalFile(t, filepath.Join(dir, tc.input), data)
+			writeFixture := func(dst string, body []byte) {
+				t.Helper()
+				if err := os.MkdirAll(filepath.Dir(dst), 0755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(dst, body, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			writeFixture(filepath.Join(dir, tc.input), data)
 			if tc.input == "registration.go" {
-				writeRemovalFile(t, filepath.Join(dir, "extension.json"), []byte(`{"units":[{"register":"Register"},{"register":"RegisterDeferred"}]}`))
+				writeFixture(filepath.Join(dir, "extension.json"), []byte(`{"units":[{"register":"Register"},{"register":"RegisterDeferred"}]}`))
 			}
 			graph := map[string]callNode{}
 			var registrars []string

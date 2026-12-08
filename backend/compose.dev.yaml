@@ -1,15 +1,37 @@
-# Local single-node MongoDB 8.0 replica set for DokiDoki development and L3 verification.
-# Start: make dev-db-up
-# Stop:  make dev-db-down
+# Optional external storage adapters for local adapter verification.
+# Default development and `make verify` / `make race` require ZERO containers (pure-Go SQLite).
+#
+# PostgreSQL adapter: make dev-postgres-up / make dev-postgres-down
+# MongoDB adapter:    make dev-mongo-up    / make dev-mongo-down
 services:
+  postgres:
+    profiles: ["postgres"]
+    image: postgres:17-alpine
+    container_name: dokidoki-dev-postgres
+    environment:
+      POSTGRES_USER: dokidoki
+      POSTGRES_PASSWORD: dokidoki
+      POSTGRES_DB: dokidoki_test
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - ./.cache/dev-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dokidoki -d dokidoki_test"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 3s
+
   mongodb:
+    profiles: ["mongodb"]
     image: mongo:8.0.38@sha256:9441accde1ef1963cd2c03f8b375d0e68fd0eec1ee087fb5735a4a688023e4f4
     container_name: dokidoki-dev-mongo
     command: ["--bind_ip_all", "--replSet", "dokidoki-test"]
     ports:
       - "127.0.0.1:27017:27017"
     volumes:
-      - ./.cache/dev-mongo:/data/db
+      - ./.cache/dev-mongodb:/data/db
     healthcheck:
       test:
         - CMD

@@ -3,7 +3,6 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    network_mode: service:mongodb
     volumes:
       - ..:/workspace:cached
     command: ["sleep", "infinity"]
