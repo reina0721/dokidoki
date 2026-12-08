@@ -644,6 +644,15 @@ func (b *sqliteBackend) ensureCollectionTx(ctx context.Context, tx *sql.Tx, stx 
 		if _, err := tx.ExecContext(ctx, ddl); err != nil {
 			return nil, mapSQLiteErr(err)
 		}
+		guardDDLs, err := compileGuardIndexDDLs(meta.TableName, idx)
+		if err != nil {
+			return nil, err
+		}
+		for _, gDDL := range guardDDLs {
+			if _, err := tx.ExecContext(ctx, gDDL); err != nil {
+				return nil, mapSQLiteErr(err)
+			}
+		}
 		existingIdx[physName] = persistedIndexMeta{
 			LogicalName:  logicalName,
 			PhysicalName: physName,
@@ -857,6 +866,9 @@ func (b *sqliteBackend) Inspect(ctx context.Context, name string) (datastore.Col
 			}
 			if physName == ttlPhys {
 				hasTTLPhysical = true
+				continue
+			}
+			if strings.HasPrefix(physName, guardIndexPrefix(meta.TableName)) {
 				continue
 			}
 			if origin == "pk" || strings.HasPrefix(physName, "sqlite_autoindex_") {

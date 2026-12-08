@@ -141,8 +141,10 @@ func TestCompileCollectionDDL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CompileCollectionDDL: %v", err)
 	}
-	if len(ddls) != 6 {
-		t.Fatalf("expected 6 DDL statements (1 table + 5 indexes), got %d:\n%s", len(ddls), strings.Join(ddls, "\n"))
+	// 1 table + 5 primary indexes + 4 zero-row partial array guard indexes
+	// (profile, profile.email, tenantId, createdAt).
+	if len(ddls) != 10 {
+		t.Fatalf("expected 10 DDL statements (1 table + 5 indexes + 4 array guard indexes), got %d:\n%s", len(ddls), strings.Join(ddls, "\n"))
 	}
 
 	// 1. Base table DDL
@@ -151,34 +153,46 @@ func TestCompileCollectionDDL(t *testing.T) {
 		t.Fatalf("table DDL mismatch:\ngot:  %s\nwant: %s", ddls[0], wantTable)
 	}
 
-	// 2. Partial unique B-Tree index on nested JSONB path
+	// 2. Partial unique B-Tree index on nested JSONB path (+ guard indexes for profile & profile.email)
 	wantPartialUnique := `CREATE UNIQUE INDEX IF NOT EXISTS "idx_accounts_email_unique_active" ON "col_accounts" ((_doc#>>'{profile,email}') ASC) WHERE ((_doc#>'{profile,email}') IS NOT NULL) AND (((_doc#>>'{profile,email}') IS NULL OR (_doc#>>'{profile,email}') <> '')) AND ((_doc->'deleted') = 'false'::jsonb)`
 	if ddls[1] != wantPartialUnique {
 		t.Fatalf("partial unique DDL mismatch:\ngot:  %s\nwant: %s", ddls[1], wantPartialUnique)
 	}
+	if !strings.Contains(ddls[2], `WHERE jsonb_typeof((_doc->'profile')) = 'array'`) {
+		t.Fatalf("expected prefix guard DDL for profile, got: %s", ddls[2])
+	}
+	if !strings.Contains(ddls[3], `WHERE jsonb_typeof((_doc#>'{profile,email}')) = 'array'`) {
+		t.Fatalf("expected guard DDL for profile.email, got: %s", ddls[3])
+	}
 
-	// 3. Compound B-Tree index with ASC/DESC
+	// 3. Compound B-Tree index with ASC/DESC (+ guard indexes for tenantId & createdAt)
 	wantCompound := `CREATE INDEX IF NOT EXISTS "idx_accounts_tenant_created" ON "col_accounts" ((_doc#>>'{tenantId}') ASC, (_doc#>>'{createdAt}') DESC)`
-	if ddls[2] != wantCompound {
-		t.Fatalf("compound DDL mismatch:\ngot:  %s\nwant: %s", ddls[2], wantCompound)
+	if ddls[4] != wantCompound {
+		t.Fatalf("compound DDL mismatch:\ngot:  %s\nwant: %s", ddls[4], wantCompound)
+	}
+	if !strings.Contains(ddls[5], `WHERE jsonb_typeof((_doc->'tenantId')) = 'array'`) {
+		t.Fatalf("expected guard DDL for tenantId, got: %s", ddls[5])
+	}
+	if !strings.Contains(ddls[6], `WHERE jsonb_typeof((_doc->'createdAt')) = 'array'`) {
+		t.Fatalf("expected guard DDL for createdAt, got: %s", ddls[6])
 	}
 
 	// 4. Single-segment GIN multikey index
 	wantGIN := `CREATE INDEX IF NOT EXISTS "idx_accounts_roles_multikey" ON "col_accounts" USING GIN ((_doc->'roles') jsonb_path_ops)`
-	if ddls[3] != wantGIN {
-		t.Fatalf("GIN DDL mismatch:\ngot:  %s\nwant: %s", ddls[3], wantGIN)
+	if ddls[7] != wantGIN {
+		t.Fatalf("GIN DDL mismatch:\ngot:  %s\nwant: %s", ddls[7], wantGIN)
 	}
 
 	// 5. Multi-segment GIN multikey index
 	wantNestedGIN := `CREATE INDEX IF NOT EXISTS "idx_accounts_nested_tags_multikey" ON "col_accounts" USING GIN ((_doc#>'{meta,tags}') jsonb_path_ops)`
-	if ddls[4] != wantNestedGIN {
-		t.Fatalf("nested GIN DDL mismatch:\ngot:  %s\nwant: %s", ddls[4], wantNestedGIN)
+	if ddls[8] != wantNestedGIN {
+		t.Fatalf("nested GIN DDL mismatch:\ngot:  %s\nwant: %s", ddls[8], wantNestedGIN)
 	}
 
 	// 6. TTL index on _expires_at
 	wantTTL := `CREATE INDEX IF NOT EXISTS "idx_accounts_session_ttl" ON "col_accounts" ("_expires_at" ASC) WHERE "_expires_at" IS NOT NULL`
-	if ddls[5] != wantTTL {
-		t.Fatalf("TTL DDL mismatch:\ngot:  %s\nwant: %s", ddls[5], wantTTL)
+	if ddls[9] != wantTTL {
+		t.Fatalf("TTL DDL mismatch:\ngot:  %s\nwant: %s", ddls[9], wantTTL)
 	}
 }
 
@@ -200,9 +214,9 @@ func TestCompileCollectionDDLRetentionAutoTTLAndMixedIndex(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CompileCollectionDDL: %v", err)
 	}
-	// Expect: CREATE TABLE + GIN index + B-Tree index + auto _expires_at TTL index
-	if len(ddls) != 4 {
-		t.Fatalf("expected 4 DDL statements, got %d:\n%s", len(ddls), strings.Join(ddls, "\n"))
+	// Expect: CREATE TABLE + GIN index + B-Tree index + array guard index + auto _expires_at TTL index
+	if len(ddls) != 5 {
+		t.Fatalf("expected 5 DDL statements, got %d:\n%s", len(ddls), strings.Join(ddls, "\n"))
 	}
 	if !strings.Contains(ddls[1], `USING GIN ((_doc->'tags') jsonb_path_ops)`) {
 		t.Fatalf("expected GIN index for multikey part, got %s", ddls[1])
@@ -210,8 +224,11 @@ func TestCompileCollectionDDLRetentionAutoTTLAndMixedIndex(t *testing.T) {
 	if !strings.Contains(ddls[2], `((_doc#>>'{createdAt}') DESC)`) {
 		t.Fatalf("expected B-Tree index for scalar part, got %s", ddls[2])
 	}
-	if !strings.Contains(ddls[3], `("_expires_at" ASC) WHERE "_expires_at" IS NOT NULL`) {
-		t.Fatalf("expected auto retention TTL index, got %s", ddls[3])
+	if !strings.Contains(ddls[3], `WHERE jsonb_typeof((_doc->'createdAt')) = 'array'`) {
+		t.Fatalf("expected array guard index for scalar part, got %s", ddls[3])
+	}
+	if !strings.Contains(ddls[4], `("_expires_at" ASC) WHERE "_expires_at" IS NOT NULL`) {
+		t.Fatalf("expected auto retention TTL index, got %s", ddls[4])
 	}
 }
 
@@ -575,5 +592,89 @@ func TestCollectionMetaComputeExpiresAt(t *testing.T) {
 
 	if exp3 := meta.computeExpiresAt(datastore.Document{"_id": "tok3"}); exp3 != nil {
 		t.Fatalf("expected nil expiry when TTL fields absent, got %v", exp3)
+	}
+}
+
+func TestPostgresIndexPreservationAndEdgeCaseSQL(t *testing.T) {
+	// 1. Positive scalar Eq / In must NOT wrap in COALESCE((...), FALSE) which defeats expression indexes.
+	eqC, err := CompileFilter(datastore.Eq("accountId", "acc-1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(eqC.SQL, "COALESCE(") {
+		t.Fatalf("positive Eq wrapped in COALESCE defeats B-tree expression index: %s", eqC.SQL)
+	}
+	inC, err := CompileFilter(datastore.In("accountId", []string{"acc-1", "acc-2"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(inC.SQL, "COALESCE(") {
+		t.Fatalf("positive In wrapped in COALESCE defeats B-tree expression index: %s", inC.SQL)
+	}
+
+	// 2. CompileIndexDDL must emit a zero-row partial array guard index alongside scalar B-tree indexes.
+	ddls, _, err := CompileIndexDDL("col_users", datastore.IndexSpec{
+		Name: "idx_account",
+		Keys: []datastore.IndexKey{datastore.AscKey("accountId")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hasGuard := false
+	for _, stmt := range ddls {
+		if strings.Contains(stmt, "WHERE jsonb_typeof((_doc->'accountId')) = 'array'") {
+			hasGuard = true
+		}
+	}
+	if !hasGuard {
+		t.Fatalf("CompileIndexDDL missing zero-row partial array guard index: %v", ddls)
+	}
+
+	// 3. FieldCmp with dotted/numeric path segments ("items.0") must NOT claim Exact=true.
+	fc, err := CompileFilter(datastore.FieldCmp("items.0", datastore.OpEq, "target"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fc.Exact {
+		t.Fatalf("FieldCmp on numeric path segment items.0 must not claim Exact=true: %+v", fc)
+	}
+
+	// 4. compareTime out-of-range years (<0 or >9999) must fall back to Exact=false.
+	for _, badTime := range []time.Time{
+		time.Date(-1, 1, 1, 0, 0, 0, 0, time.UTC),
+		time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC),
+	} {
+		tc, err := CompileFilter(datastore.Gt("createdAt", badTime))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tc.Exact {
+			t.Fatalf("out-of-range year %v must not claim Exact=true: %+v", badTime, tc)
+		}
+	}
+
+	// 5. epochNanos regex must enforce strict RFC3339 hours, 1..9 fractional digits, and valid tz offsets.
+	en := epochNanos("(_doc->'ts')")
+	if strings.Contains(en, "[01]?[0-9]") || strings.Contains(en, "[.,]([0-9]+)") || strings.Contains(en, "2[0-4]") || strings.Contains(en, "|60") {
+		t.Fatalf("epochNanos regex still permits invalid timestamps/offsets: %s", en)
+	}
+
+	// 6. pageSQL for ORDER BY ... LIMIT must NOT use full-table bit_or(...) OVER () WindowAgg.
+	compiled, err := CompileFilterWithTTL(datastore.Eq("accountId", "acc-1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pq, err := pageSQL("col_users", compiled, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("createdAt")},
+		Limit: 10,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(pq, "bit_or(") || strings.Contains(pq, "OVER (") {
+		t.Fatalf("pageSQL still triggers WindowAgg: %s", pq)
+	}
+	if !isPGGuardIndexName(guardArrayIndexIdent("col_"+strings.Repeat("a", 58), "veryLongFieldName")) {
+		t.Fatalf("isPGGuardIndexName failed on 63-char truncated guard index identifier")
 	}
 }

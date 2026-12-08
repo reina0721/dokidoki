@@ -2,6 +2,7 @@ package driver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -231,5 +232,123 @@ func TestSQLiteBoundedSelection(t *testing.T) {
 				t.Fatalf("bounded page returned %v, want %v, retry=%v err=%v", ids, tc.ids, retry, err)
 			}
 		})
+	}
+}
+
+func explainSQLitePlan(t *testing.T, b *sqliteBackend, query string, args ...any) string {
+	t.Helper()
+	rows, err := b.db.QueryContext(t.Context(), "EXPLAIN QUERY PLAN "+query, args...)
+	if err != nil {
+		t.Fatalf("EXPLAIN QUERY PLAN %q: %v", query, err)
+	}
+	defer rows.Close()
+	var lines []string
+	for rows.Next() {
+		var id, parent, notused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &notused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		lines = append(lines, detail)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func TestSQLiteCorrectnessAndIndexPreservation(t *testing.T) {
+	b, c := openQueue(t)
+	ctx := t.Context()
+	if err := b.EnsureCollection(ctx, datastore.CollectionSpec{
+		Name: "queue",
+		Indexes: []datastore.IndexSpec{
+			{Name: "idx_account", Keys: []datastore.IndexKey{datastore.AscKey("accountId")}},
+			{Name: "idx_score", Keys: []datastore.IndexKey{datastore.AscKey("score")}},
+		},
+		RetentionAt: "expiresAt",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. RFC3339 "Z" must sort strictly before ".5Z".
+	if err := c.InsertMany(ctx, []any{
+		datastore.Document{"_id": "frac", "accountId": "acc-1", "status": "active", "ts": "2026-01-01T00:00:00.5Z"},
+		datastore.Document{"_id": "whole", "accountId": "acc-2", "status": "active", "ts": "2026-01-01T00:00:00Z"},
+	}, true); err != nil {
+		t.Fatal(err)
+	}
+	var ordered []datastore.Document
+	if err := c.Find(ctx, datastore.All(), datastore.FindOptions{Sort: []datastore.SortField{datastore.Asc("ts")}}, &ordered); err != nil {
+		t.Fatal(err)
+	}
+	if len(ordered) != 2 || ordered[0]["_id"] != "whole" || ordered[1]["_id"] != "frac" {
+		t.Fatalf("RFC3339 Z vs .5Z sort broken: got %v, want [whole frac]", ordered)
+	}
+
+	// 2. OpExists with time.Time value must not generate broken SQL "() OR (...)".
+	if _, err := c.Count(ctx, datastore.Filter{Op: datastore.OpExists, Field: "ts", Value: time.Now().UTC()}); err != nil {
+		t.Fatalf("OpExists with time.Time value failed: %v", err)
+	}
+
+	// 3. Negative Skip or Limit must fail with ErrInvalidQuery.
+	var tmp []datastore.Document
+	if err := c.Find(ctx, datastore.All(), datastore.FindOptions{Skip: -1}, &tmp); !errors.Is(err, datastore.ErrInvalidQuery) {
+		t.Fatalf("negative Skip expected ErrInvalidQuery, got %v", err)
+	}
+	if err := c.Find(ctx, datastore.All(), datastore.FindOptions{Limit: -2}, &tmp); !errors.Is(err, datastore.ErrInvalidQuery) {
+		t.Fatalf("negative Limit expected ErrInvalidQuery, got %v", err)
+	}
+
+	// 4. Compound And(Eq("_id", ...), ...) must use primary key index (SEARCH, not SCAN).
+	meta := b.lookupMeta("queue", nil)
+	nowMs := time.Now().UTC().UnixMilli()
+	pkSel := selectCandidates(meta, datastore.And(datastore.Eq("_id", "whole"), datastore.Eq("status", "active")), nowMs)
+	pkPlan := explainSQLitePlan(t, b, "SELECT _id, _doc"+pkSel.source, pkSel.args...)
+	if strings.Contains(pkPlan, "SCAN col_queue") || !strings.Contains(pkPlan, "SEARCH col_queue USING INDEX") {
+		t.Fatalf("compound _id query lost PK index:\nSQL: %s\nPLAN:\n%s", pkSel.source, pkPlan)
+	}
+
+	// 5. Indexed scalar Eq / In must use expression index (SEARCH ... USING INDEX, zero SCAN).
+	eqSel := selectCandidates(meta, datastore.Eq("accountId", "acc-1"), nowMs)
+	eqPlan := explainSQLitePlan(t, b, "SELECT _id, _doc"+eqSel.source, eqSel.args...)
+	if strings.Contains(eqPlan, "SCAN col_queue") || !strings.Contains(eqPlan, "USING INDEX") {
+		t.Fatalf("indexed scalar Eq lost B-tree index:\nSQL: %s\nPLAN:\n%s", eqSel.source, eqPlan)
+	}
+	inSel := selectCandidates(meta, datastore.In("accountId", []string{"acc-1", "acc-2"}), nowMs)
+	inPlan := explainSQLitePlan(t, b, "SELECT _id, _doc"+inSel.source, inSel.args...)
+	if strings.Contains(inPlan, "SCAN col_queue") || !strings.Contains(inPlan, "USING INDEX") {
+		t.Fatalf("indexed scalar In lost B-tree index:\nSQL: %s\nPLAN:\n%s", inSel.source, inPlan)
+	}
+	intSel := selectCandidates(meta, datastore.Eq("score", int64(5)), nowMs)
+	intPlan := explainSQLitePlan(t, b, "SELECT _id, _doc"+intSel.source, intSel.args...)
+	if strings.Contains(intPlan, "SCAN col_queue") || !strings.Contains(intPlan, "USING INDEX") {
+		t.Fatalf("indexed integer Eq lost B-tree index:\nSQL: %s\nPLAN:\n%s", intSel.source, intPlan)
+	}
+
+	// 6. pageSQL with UNION ALL places ORDER BY on the outer query (never only inside a branch).
+	pageStmt, _, err := eqSel.pageSQL(datastore.FindOptions{Sort: []datastore.SortField{datastore.Asc("ts")}, Limit: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(pageStmt, "UNION ALL") || !strings.HasSuffix(pageStmt, "ORDER BY _ord ASC") {
+		t.Fatalf("UNION ALL query must carry outer ORDER BY _ord ASC, got: %s", pageStmt)
+	}
+
+	// 7. Non-upsert FindOneAndUpdate does NOT run purgeExpiredTx DELETE on every claim.
+	expiredAt := time.Now().UTC().Add(-time.Hour).UnixMilli()
+	if _, err := b.db.ExecContext(ctx, `INSERT INTO col_queue (_id, _doc, _expires_at) VALUES ('exp-1', '{"_id":"exp-1","status":"expired"}', ?)`, expiredAt); err != nil {
+		t.Fatal(err)
+	}
+	var claimed datastore.Document
+	if err := c.FindOneAndUpdate(ctx, datastore.Eq("_id", "whole"), datastore.NewMutation().Set("status", "claimed"), datastore.FindOneAndUpdateOptions{ReturnAfter: true}, &claimed); err != nil {
+		t.Fatal(err)
+	}
+	var rawExpCount int
+	if err := b.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM col_queue WHERE _id = 'exp-1'`).Scan(&rawExpCount); err != nil {
+		t.Fatal(err)
+	}
+	if rawExpCount != 1 {
+		t.Fatalf("non-upsert FindOneAndUpdate unexpectedly ran purgeExpiredTx DELETE under writeMu (remaining expired rows=%d)", rawExpCount)
 	}
 }

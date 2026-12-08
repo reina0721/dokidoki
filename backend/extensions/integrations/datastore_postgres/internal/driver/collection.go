@@ -306,7 +306,7 @@ func (c *collection) selectForUpdate(ctx context.Context, tx pgx.Tx, tableName s
 			return nil, fmt.Errorf("%w: claim requires an exact filter", datastore.ErrNotSupported)
 		}
 		var err error
-		order, _, err = orderSQL(claim.Sort, true)
+		order, _, _, err = orderSQL(claim.Sort, true)
 		if err != nil {
 			return nil, err
 		}
@@ -486,6 +486,31 @@ func (c *collection) upsertRow(ctx context.Context, tx pgx.Tx, tableName, id str
 	return MapPgError(err)
 }
 
+func (c *collection) upsertRowWithTTLPurgeRetry(ctx context.Context, tx pgx.Tx, tableName, id string, doc datastore.Document, meta *collectionMeta, retryOnExpiredCollision bool) error {
+	if !retryOnExpiredCollision || !meta.hasTTL() {
+		return c.upsertRow(ctx, tx, tableName, id, doc, meta)
+	}
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return MapPgError(err)
+	}
+	err = c.upsertRow(ctx, sp, tableName, id, doc, meta)
+	if err == nil {
+		return MapPgError(sp.Commit(ctx))
+	}
+	if !errors.Is(err, datastore.ErrDuplicateKey) {
+		_ = sp.Rollback(ctx) // best-effort savepoint rollback before returning update error
+		return err
+	}
+	if rbErr := sp.Rollback(ctx); rbErr != nil {
+		return MapPgError(rbErr)
+	}
+	if err := c.backend.purgeExpired(ctx, tx, tableName); err != nil {
+		return err
+	}
+	return c.upsertRow(ctx, tx, tableName, id, doc, meta)
+}
+
 func (c *collection) insertRow(ctx context.Context, tx pgx.Tx, tableName, id string, doc datastore.Document, meta *collectionMeta) error {
 	raw, err := datastore.MarshalCanonicalJSON(doc)
 	if err != nil {
@@ -524,7 +549,7 @@ func (c *collection) UpdateOne(ctx context.Context, filter datastore.Filter, mut
 		var res datastore.UpdateResult
 		upsertedAttempt := false
 		inOuter, txErr := c.backend.runInTx(ctx, c.owner, func(tx pgx.Tx) error {
-			if meta.hasTTL() {
+			if upsert && meta.hasTTL() {
 				if err := c.backend.purgeExpired(ctx, tx, meta.tableName); err != nil {
 					return err
 				}
@@ -542,7 +567,7 @@ func (c *collection) UpdateOne(ctx context.Context, filter datastore.Filter, mut
 				target.doc["_id"] = target.id
 				res.Matched = 1
 				if changed {
-					if err := c.upsertRow(ctx, tx, meta.tableName, target.id, target.doc, meta); err != nil {
+					if err := c.upsertRowWithTTLPurgeRetry(ctx, tx, meta.tableName, target.id, target.doc, meta, !upsert); err != nil {
 						return err
 					}
 					res.Modified = 1
@@ -607,7 +632,7 @@ func (c *collection) UpdateMany(ctx context.Context, filter datastore.Filter, mu
 			target.doc["_id"] = target.id
 			res.Matched++
 			if changed {
-				if err := c.upsertRow(ctx, tx, meta.tableName, target.id, target.doc, meta); err != nil {
+				if err := c.upsertRowWithTTLPurgeRetry(ctx, tx, meta.tableName, target.id, target.doc, meta, true); err != nil {
 					return err
 				}
 				res.Modified++
@@ -646,7 +671,7 @@ func (c *collection) ReplaceOne(ctx context.Context, filter datastore.Filter, do
 		var res datastore.UpdateResult
 		upsertedAttempt := false
 		inOuter, txErr := c.backend.runInTx(ctx, c.owner, func(tx pgx.Tx) error {
-			if meta.hasTTL() {
+			if upsert && meta.hasTTL() {
 				if err := c.backend.purgeExpired(ctx, tx, meta.tableName); err != nil {
 					return err
 				}
@@ -671,7 +696,7 @@ func (c *collection) ReplaceOne(ctx context.Context, filter datastore.Filter, do
 				}
 				res.Matched = 1
 				if string(oldRaw) != string(newRaw) {
-					if err := c.upsertRow(ctx, tx, meta.tableName, target.id, next, meta); err != nil {
+					if err := c.upsertRowWithTTLPurgeRetry(ctx, tx, meta.tableName, target.id, next, meta, !upsert); err != nil {
 						return err
 					}
 					res.Modified = 1
@@ -745,7 +770,7 @@ func (c *collection) FindOneAndUpdate(ctx context.Context, filter datastore.Filt
 		upsertedAttempt := false
 
 		inOuter, txErr := c.backend.runInTx(ctx, c.owner, func(tx pgx.Tx) error {
-			if meta.hasTTL() && claim == nil {
+			if opts.Upsert && meta.hasTTL() && claim == nil {
 				if err := c.backend.purgeExpired(ctx, tx, meta.tableName); err != nil {
 					return err
 				}
@@ -781,7 +806,7 @@ func (c *collection) FindOneAndUpdate(ctx context.Context, filter datastore.Filt
 				}
 				target.doc["_id"] = target.id
 				if changed {
-					if err := c.upsertRow(ctx, tx, meta.tableName, target.id, target.doc, meta); err != nil {
+					if err := c.upsertRowWithTTLPurgeRetry(ctx, tx, meta.tableName, target.id, target.doc, meta, !opts.Upsert); err != nil {
 						return err
 					}
 				}
@@ -863,7 +888,7 @@ func (c *collection) FindOneAndReplace(ctx context.Context, filter datastore.Fil
 		upsertedAttempt := false
 
 		inOuter, txErr := c.backend.runInTx(ctx, c.owner, func(tx pgx.Tx) error {
-			if meta.hasTTL() {
+			if opts.Upsert && meta.hasTTL() {
 				if err := c.backend.purgeExpired(ctx, tx, meta.tableName); err != nil {
 					return err
 				}
@@ -900,7 +925,7 @@ func (c *collection) FindOneAndReplace(ctx context.Context, filter datastore.Fil
 					}
 				}
 				next["_id"] = target.id
-				if err := c.upsertRow(ctx, tx, meta.tableName, target.id, next, meta); err != nil {
+				if err := c.upsertRowWithTTLPurgeRetry(ctx, tx, meta.tableName, target.id, next, meta, !opts.Upsert); err != nil {
 					return err
 				}
 				if opts.ReturnAfter {

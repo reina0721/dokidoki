@@ -19,6 +19,10 @@ type predicate struct {
 func residual() predicate { return predicate{where: "1", recheck: "1"} }
 
 func compilePushdownWhere(f datastore.Filter) predicate {
+	return compilePushdownWhereWithPK(f, "_id")
+}
+
+func compilePushdownWhereWithPK(f datastore.Filter, pk string) predicate {
 	if f.IsEmpty() {
 		return predicate{where: "1"}
 	}
@@ -35,7 +39,7 @@ func compilePushdownWhere(f datastore.Filter) predicate {
 			join = " OR "
 		}
 		for _, child := range f.Children {
-			p := compilePushdownWhere(child)
+			p := compilePushdownWhereWithPK(child, pk)
 			clauses = append(clauses, "("+p.where+")")
 			args = append(args, p.args...)
 			if p.recheck == "1" {
@@ -50,6 +54,37 @@ func compilePushdownWhere(f datastore.Filter) predicate {
 		return predicate{where: strings.Join(clauses, join), args: args, recheck: strings.Join(checks, " OR ")}
 	case datastore.OpFieldCmp:
 		return fieldComparison(f)
+	}
+	// Primary-key fast path for _id equality/membership inside arbitrary compound filters.
+	if f.Field == "_id" && pk == "_id" {
+		switch f.Op {
+		case datastore.OpEq:
+			if id, ok := f.Value.(string); ok {
+				return predicate{where: "_id = ? AND json_type(_doc, '$._id') = 'text'", args: []any{id}}
+			}
+		case datastore.OpIn:
+			if len(f.Values) == 0 {
+				return predicate{where: "0"}
+			}
+			if len(f.Values) <= 500 {
+				allStrings := true
+				args := make([]any, 0, len(f.Values))
+				for _, v := range f.Values {
+					s, ok := v.(string)
+					if !ok {
+						allStrings = false
+						break
+					}
+					args = append(args, s)
+				}
+				if allStrings {
+					return predicate{
+						where: "_id IN (" + strings.Repeat("?,", len(args)-1) + "?) AND json_type(_doc, '$._id') = 'text'",
+						args:  args,
+					}
+				}
+			}
+		}
 	}
 	e, err := jsonExtractExpr(f.Field)
 	if err != nil {
@@ -87,12 +122,20 @@ func compilePushdownWhere(f datastore.Filter) predicate {
 		p.recheck = strings.Join(guards, " OR ")
 		p.where = "((" + p.where + ") OR " + p.recheck + ")"
 	}
-	if _, timestamp := f.Value.(time.Time); timestamp {
-		// Check only matching candidates. Invalid but timestamp-shaped text
-		// cannot satisfy the canonical Go timestamp comparator.
-		base := "substr(" + e + ",1,19)"
-		bad := "strftime('%Y-%m-%dT%H:%M:%S'," + base + ",'+0 seconds') IS NOT " + base + " OR substr(" + e + ",21,max(0,length(" + e + ")-21)) GLOB '*[^0-9]*'"
-		p.recheck = "(" + p.recheck + ") OR (" + typ + "='text' AND (" + bad + "))"
+	switch f.Op {
+	case datastore.OpEq, datastore.OpNe, datastore.OpLt, datastore.OpLte, datastore.OpGt, datastore.OpGte:
+		if _, timestamp := f.Value.(time.Time); timestamp {
+			// Check only matching candidates. Invalid but timestamp-shaped text
+			// cannot satisfy the canonical Go timestamp comparator.
+			base := "substr(" + e + ",1,19)"
+			bad := "strftime('%Y-%m-%dT%H:%M:%S'," + base + ",'+0 seconds') IS NOT " + base + " OR substr(" + e + ",21,max(0,length(" + e + ")-21)) GLOB '*[^0-9]*'"
+			extra := typ + "='text' AND (" + bad + ")"
+			if p.recheck != "" {
+				p.recheck = "(" + p.recheck + ") OR (" + extra + ")"
+			} else {
+				p.recheck = extra
+			}
+		}
 	}
 	return p
 }

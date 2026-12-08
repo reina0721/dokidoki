@@ -8,10 +8,34 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 )
 
-// A dot path may cross arrays of subdocuments. Keep those candidates for MatchFilter.
+func hasNumericPathSegment(field string) bool {
+	for seg := range strings.SplitSeq(field, ".") {
+		if seg == "" {
+			continue
+		}
+		allDigits := true
+		for i := 0; i < len(seg); i++ {
+			if seg[i] < '0' || seg[i] > '9' {
+				allDigits = false
+				break
+			}
+		}
+		if allDigits {
+			return true
+		}
+	}
+	return false
+}
+
+// A dot path may cross arrays of subdocuments or index arrays via numeric segments.
+// Keep those candidates for MatchFilter without wrapping positive predicates in COALESCE,
+// so PostgreSQL can match B-tree expression indexes and partial array guard indexes via BitmapOr.
 func checkedPredicate(field, expr string) (string, bool, error) {
 	parts := strings.Split(field, ".")
-	return wrapPrefixArrayGuard("COALESCE(("+expr+"), FALSE)", parts), len(parts) == 1, nil
+	if hasNumericPathSegment(field) {
+		return "TRUE", false, nil
+	}
+	return wrapPrefixArrayGuard(expr, parts), len(parts) == 1, nil
 }
 
 // Scalar filters also match direct array elements, without recursively flattening nested arrays.
@@ -157,15 +181,19 @@ func epochNanos(v string) string {
  d[4]::int*3600+d[5]::int*60+d[6]::int-
  CASE WHEN d[8] IS NULL THEN 0 ELSE (d[9]::int*3600+d[10]::int*60)*CASE WHEN d[8]='-' THEN -1 ELSE 1 END END
  )*1000000000+COALESCE(rpad(d[7],9,'0')::int,0) END
- FROM regexp_match(%[1]s #>> '{}','^([0-9]{4})-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01]?[0-9]|2[0-3]):([0-5][0-9]):([0-5][0-9])(?:[.,]([0-9]+))?(?:Z|([+-])([01][0-9]|2[0-4]):([0-5][0-9]|60))$') AS stamp(d)
+ FROM regexp_match(%[1]s #>> '{}','^([0-9]{4})-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):([0-5][0-9]):([0-5][0-9])(?:[.]([0-9]{1,9}))?(?:Z|([+-])([01][0-9]|2[0-3]):([0-5][0-9]))$') AS stamp(d)
  ) END END)`, v)
 }
 
 const utcPattern = `'^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,9})?Z$'`
 
 func (w *whereCompiler) compareTime(field, value, op string, t time.Time) (string, bool, error) {
-	seconds, nanos := w.addArg(t.Unix()), w.addArg(t.Nanosecond())
-	instant := w.addArg(strings.TrimSuffix(t.UTC().Format(time.RFC3339Nano), "Z"))
+	utc := t.UTC()
+	if utc.Year() < 0 || utc.Year() > 9999 {
+		return "TRUE", false, nil
+	}
+	seconds, nanos := w.addArg(utc.Unix()), w.addArg(utc.Nanosecond())
+	instant := w.addArg(strings.TrimSuffix(utc.Format(time.RFC3339Nano), "Z"))
 	return checkedPredicate(field, anyValue(value, func(v string) string {
 		slow := epochNanos(v) + " " + op + " (" + seconds + "::bigint::numeric*1000000000+" + nanos + "::int)"
 		// Canonical UTC values need no calendar conversion. A missing fraction sorts
@@ -180,6 +208,9 @@ func (w *whereCompiler) compareTime(field, value, op string, t time.Time) (strin
 }
 
 func compareFields(f datastore.Filter) (string, bool, error) {
+	if hasNumericPathSegment(f.Field) || hasNumericPathSegment(f.RightField) {
+		return "TRUE", false, nil
+	}
 	left, err := jsonbValueExpr(f.Field)
 	if err != nil {
 		return "", false, err
@@ -200,5 +231,12 @@ func compareFields(f datastore.Filter) (string, bool, error) {
 	if f.SubOp == datastore.OpNe {
 		expr = "NOT " + expr
 	}
-	return "(" + left + " IS NOT NULL AND " + right + " IS NOT NULL AND " + expr + ")", true, nil
+	base := "(" + left + " IS NOT NULL AND " + right + " IS NOT NULL AND " + expr + ")"
+	leftParts := strings.Split(f.Field, ".")
+	rightParts := strings.Split(f.RightField, ".")
+	if len(leftParts) == 1 && len(rightParts) == 1 {
+		return base, true, nil
+	}
+	guarded := wrapPrefixArrayGuard(wrapPrefixArrayGuard(base, leftParts), rightParts)
+	return guarded, false, nil
 }

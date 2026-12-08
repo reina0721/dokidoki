@@ -97,6 +97,57 @@ func ttlIndexName(tableName string) string {
 	return "idx_" + tableName + "___expires_at"
 }
 
+func guardIndexPrefix(tableName string) string {
+	return "idx_" + tableName + "___guard_"
+}
+
+func compileGuardIndexDDLs(tableName string, idx datastore.IndexSpec) ([]string, error) {
+	if len(idx.Keys) == 0 {
+		return nil, nil
+	}
+	seen := map[string]bool{}
+	var ddls []string
+	for _, k := range idx.Keys {
+		if k.Field == "" || k.Field == "_id" {
+			continue
+		}
+		if err := datastore.ValidateFieldPath(k.Field); err != nil {
+			return nil, err
+		}
+		parts := strings.Split(k.Field, ".")
+		for i := 1; i <= len(parts); i++ {
+			prefix := strings.Join(parts[:i], ".")
+			arrKey := "arr:" + prefix
+			if !seen[arrKey] {
+				seen[arrKey] = true
+				tExpr, err := jsonTypeExpr(prefix)
+				if err != nil {
+					return nil, err
+				}
+				phys := guardIndexPrefix(tableName) + "arr_" + sanitizeIdentifierPart(prefix)
+				ddls = append(ddls, fmt.Sprintf(
+					"CREATE INDEX IF NOT EXISTS %s ON %s (%s) WHERE %s = 'array'",
+					quoteIdent(phys), quoteIdent(tableName), tExpr, tExpr,
+				))
+			}
+		}
+		realKey := "real:" + k.Field
+		if !seen[realKey] {
+			seen[realKey] = true
+			eExpr, err := jsonExtractExpr(k.Field)
+			if err != nil {
+				return nil, err
+			}
+			phys := guardIndexPrefix(tableName) + "real_" + sanitizeIdentifierPart(k.Field)
+			ddls = append(ddls, fmt.Sprintf(
+				"CREATE INDEX IF NOT EXISTS %s ON %s (typeof(%s)) WHERE typeof(%s) = 'real'",
+				quoteIdent(phys), quoteIdent(tableName), eExpr, eExpr,
+			))
+		}
+	}
+	return ddls, nil
+}
+
 // compileJSONPath turns a validated dot-separated field path into a SQLite JSON1 path.
 func compileJSONPath(field string) (string, error) {
 	if err := datastore.ValidateFieldPath(field); err != nil {

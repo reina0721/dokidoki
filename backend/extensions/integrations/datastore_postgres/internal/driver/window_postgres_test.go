@@ -215,3 +215,90 @@ func TestPostgresPageAndPredicateParity(t *testing.T) {
 		}
 	}
 }
+
+func TestPostgresExplainUsesIndexAndAvoidsWindowAgg(t *testing.T) {
+	b, col, table := windowStore(t)
+	ctx := t.Context()
+
+	if err := b.EnsureCollection(ctx, datastore.CollectionSpec{
+		Name: col.Name(),
+		Indexes: []datastore.IndexSpec{
+			{Name: "idx_account", Keys: []datastore.IndexKey{datastore.AscKey("accountId")}},
+			{Name: "idx_priority", Keys: []datastore.IndexKey{datastore.DescKey("priority")}},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Populate enough rows so the PostgreSQL planner strongly prefers index plans over Seq Scan.
+	if _, err := b.pool.Exec(ctx, `INSERT INTO `+table+` (_id,_doc) SELECT 'r'||i::text, jsonb_build_object('_id','r'||i::text,'accountId','acc-'||(i%500)::text,'priority',i,'createdAt','2026-12-08T12:00:00Z','items',jsonb_build_array('elem0','elem1')) FROM generate_series(1,5000) i`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.pool.Exec(ctx, `ANALYZE `+table); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Indexed scalar Eq lookup must use Index Scan / Bitmap Index Scan and never Seq Scan.
+	compiledEq, err := CompileFilterWithTTL(datastore.Eq("accountId", "acc-42"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var planJSON string
+	if err := b.pool.QueryRow(ctx, `EXPLAIN (FORMAT JSON) SELECT "_doc" FROM `+table+` WHERE `+compiledEq.SQL, compiledEq.Args...).Scan(&planJSON); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(planJSON, `"Seq Scan"`) {
+		t.Fatalf("indexed scalar Eq regressed to Seq Scan:\n%s", planJSON)
+	}
+	if !strings.Contains(planJSON, `"Index Scan"`) && !strings.Contains(planJSON, `"Bitmap Index Scan"`) {
+		t.Fatalf("indexed scalar Eq did not use an index scan:\n%s", planJSON)
+	}
+
+	// 2. Indexed ORDER BY ... LIMIT pageSQL must not introduce WindowAgg or Seq Scan.
+	pq, err := pageSQL(strings.Trim(table, `"`), compiledEq, datastore.FindOptions{
+		Sort:  []datastore.SortField{datastore.Desc("priority")},
+		Limit: 5,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pagePlanJSON string
+	if err := b.pool.QueryRow(ctx, `EXPLAIN (FORMAT JSON) `+pq, compiledEq.Args...).Scan(&pagePlanJSON); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(pagePlanJSON, `"WindowAgg"`) {
+		t.Fatalf("pageSQL regressed to WindowAgg:\n%s", pagePlanJSON)
+	}
+	if strings.Contains(pagePlanJSON, `"Seq Scan"`) {
+		t.Fatalf("indexed pageSQL regressed to Seq Scan:\n%s", pagePlanJSON)
+	}
+
+	// 3. Dotted numeric path ("items.0") must match Go ExtractPath semantics (does not index JSON arrays).
+	var numericMatches []datastore.Document
+	if err := col.Find(ctx, datastore.Eq("items.0", "elem0"), datastore.FindOptions{Limit: 10}, &numericMatches); err != nil {
+		t.Fatal(err)
+	}
+	if len(numericMatches) != 0 {
+		t.Fatalf("items.0 erroneously matched JSON array element on PostgreSQL: got %d", len(numericMatches))
+	}
+
+	// 4. Invalid timezone offsets (>23:59) and >9 fractional digits must not parse as valid RFC3339 timestamps.
+	badDocs := []datastore.Document{
+		{"_id": "bad_tz", "accountId": "bad-ts", "ts": "2026-12-08T12:00:00+24:60"},
+		{"_id": "bad_frac", "accountId": "bad-ts", "ts": "2026-12-08T12:00:00.1234567890Z"},
+		{"_id": "good_ts", "accountId": "bad-ts", "ts": "2026-12-08T12:00:00Z"},
+	}
+	for _, d := range badDocs {
+		if err := col.InsertOne(ctx, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cutoff := time.Date(2026, 12, 8, 11, 0, 0, 0, time.UTC)
+	var validTS []datastore.Document
+	if err := col.Find(ctx, datastore.And(datastore.Eq("accountId", "bad-ts"), datastore.Gt("ts", cutoff)), datastore.FindOptions{}, &validTS); err != nil {
+		t.Fatal(err)
+	}
+	if len(validTS) != 1 || validTS[0]["_id"] != "good_ts" {
+		t.Fatalf("invalid timestamp matched Gt(cutoff): got %+v", validTS)
+	}
+}

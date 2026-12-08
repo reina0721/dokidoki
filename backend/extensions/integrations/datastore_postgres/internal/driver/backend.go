@@ -658,6 +658,9 @@ func (b *Backend) Inspect(ctx context.Context, name string) (datastore.Collectio
 		if err := rows.Scan(&idxName, &unique, &idxDef); err != nil {
 			return datastore.CollectionStats{}, MapPgError(err)
 		}
+		if isPGGuardIndexName(idxName) {
+			continue
+		}
 		keys := parseIndexDefKeys(idxDef)
 		if info, ok := meta.indexes[idxName]; ok {
 			idxName = info.Name

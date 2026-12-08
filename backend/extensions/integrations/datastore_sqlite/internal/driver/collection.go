@@ -133,6 +133,9 @@ func (c *sqliteCollection) Find(ctx context.Context, filter datastore.Filter, op
 	if err := validateCollectionName(c.name); err != nil {
 		return err
 	}
+	if opts.Skip < 0 || opts.Limit < 0 {
+		return fmt.Errorf("%w: skip and limit must be non-negative", datastore.ErrInvalidQuery)
+	}
 	if err := validateFilter(filter); err != nil {
 		return err
 	}
@@ -219,7 +222,7 @@ func (c *sqliteCollection) updateOneTx(ctx context.Context, tx *sql.Tx, stx *sql
 	}
 
 	nowMs := time.Now().UTC().UnixMilli()
-	if meta.hasTTL() {
+	if upsert && meta.hasTTL() {
 		if err := purgeExpiredTx(ctx, tx, meta.TableName, nowMs); err != nil {
 			return datastore.UpdateResult{}, err
 		}
@@ -280,11 +283,6 @@ func (c *sqliteCollection) updateManyTx(ctx context.Context, tx *sql.Tx, stx *sq
 		return datastore.UpdateResult{}, nil
 	}
 	nowMs := time.Now().UTC().UnixMilli()
-	if meta.hasTTL() {
-		if err := purgeExpiredTx(ctx, tx, meta.TableName, nowMs); err != nil {
-			return datastore.UpdateResult{}, err
-		}
-	}
 	rows, err := queryMatchingRows(ctx, tx, meta, filter, nowMs)
 	if err != nil {
 		return datastore.UpdateResult{}, err
@@ -343,7 +341,7 @@ func (c *sqliteCollection) replaceOneTx(ctx context.Context, tx *sql.Tx, stx *sq
 	}
 
 	nowMs := time.Now().UTC().UnixMilli()
-	if meta.hasTTL() {
+	if upsert && meta.hasTTL() {
 		if err := purgeExpiredTx(ctx, tx, meta.TableName, nowMs); err != nil {
 			return datastore.UpdateResult{}, err
 		}
@@ -406,7 +404,7 @@ func (c *sqliteCollection) FindOneAndUpdate(ctx context.Context, filter datastor
 		}
 
 		nowMs := time.Now().UTC().UnixMilli()
-		if meta.hasTTL() {
+		if opts.Upsert && meta.hasTTL() {
 			if err := purgeExpiredTx(ctx, tx, meta.TableName, nowMs); err != nil {
 				return err
 			}
@@ -499,7 +497,7 @@ func (c *sqliteCollection) FindOneAndReplace(ctx context.Context, filter datasto
 		}
 
 		nowMs := time.Now().UTC().UnixMilli()
-		if meta.hasTTL() {
+		if opts.Upsert && meta.hasTTL() {
 			if err := purgeExpiredTx(ctx, tx, meta.TableName, nowMs); err != nil {
 				return err
 			}
@@ -565,11 +563,6 @@ func (c *sqliteCollection) FindOneAndDelete(ctx context.Context, filter datastor
 			return datastore.ErrNotFound
 		}
 		nowMs := time.Now().UTC().UnixMilli()
-		if meta.hasTTL() {
-			if err := purgeExpiredTx(ctx, tx, meta.TableName, nowMs); err != nil {
-				return err
-			}
-		}
 		rows, err := queryPage(ctx, tx, meta, filter, nowMs, datastore.FindOptions{Sort: opts.Sort, Limit: 1})
 		if err != nil {
 			return err
@@ -619,11 +612,6 @@ func (c *sqliteCollection) deleteOneTx(ctx context.Context, tx *sql.Tx, stx *sql
 		return 0, nil
 	}
 	nowMs := time.Now().UTC().UnixMilli()
-	if meta.hasTTL() {
-		if err := purgeExpiredTx(ctx, tx, meta.TableName, nowMs); err != nil {
-			return 0, err
-		}
-	}
 	rows, err := queryPage(ctx, tx, meta, filter, nowMs, datastore.FindOptions{Limit: 1})
 	if err != nil {
 		return 0, err
@@ -868,7 +856,17 @@ func updateDocTx(ctx context.Context, tx *sql.Tx, meta *collectionMeta, oldID st
 	exp := computeExpiresAt(doc, meta)
 	stmt := fmt.Sprintf(`UPDATE %s SET _id = ?, _doc = ?, _expires_at = ? WHERE _id = ?`, quoteIdent(meta.TableName))
 	if _, err := tx.ExecContext(ctx, stmt, newID, string(raw), exp, oldID); err != nil {
-		return mapSQLiteErr(err)
+		mapped := mapSQLiteErr(err)
+		if errors.Is(mapped, datastore.ErrDuplicateKey) && meta.hasTTL() {
+			if pErr := purgeExpiredTx(ctx, tx, meta.TableName, time.Now().UTC().UnixMilli()); pErr != nil {
+				return pErr
+			}
+			if _, retryErr := tx.ExecContext(ctx, stmt, newID, string(raw), exp, oldID); retryErr != nil {
+				return mapSQLiteErr(retryErr)
+			}
+			return nil
+		}
+		return mapped
 	}
 	return nil
 }

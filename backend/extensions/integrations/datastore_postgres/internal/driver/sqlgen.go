@@ -181,6 +181,54 @@ func deriveIndexName(spec datastore.IndexSpec) string {
 	return strings.Join(parts, "_")
 }
 
+const pgGuardArrPrefix = "_ga_idx_"
+
+func isPGGuardIndexName(idxName string) bool {
+	return strings.HasPrefix(idxName, pgGuardArrPrefix)
+}
+
+func guardArrayIndexIdent(tableName, field string) string {
+	prefix := strings.TrimPrefix(tableName, "col_")
+	sanitized := sanitizeIdentFragment(field)
+	base := pgGuardArrPrefix + prefix + "_" + sanitized
+	sum := sha256.Sum256([]byte(tableName + ":guard_arr:" + field))
+	suffix := hex.EncodeToString(sum[:4])
+	keep := maxPGIdentLen - 1 - len(suffix)
+	if len(base) > keep {
+		base = base[:keep]
+	}
+	return base + "_" + suffix
+}
+
+func compileGuardArrayIndexDDLs(tableName string, scalars []datastore.IndexKey) ([]string, error) {
+	seen := map[string]bool{}
+	var out []string
+	quotedTable := QuoteIdent(tableName)
+	for _, k := range scalars {
+		if k.Field == "" || k.Field == "_id" {
+			continue
+		}
+		parts := strings.Split(k.Field, ".")
+		for i := 1; i <= len(parts); i++ {
+			prefix := strings.Join(parts[:i], ".")
+			if seen[prefix] {
+				continue
+			}
+			seen[prefix] = true
+			valExpr, err := jsonbValueExpr(prefix)
+			if err != nil {
+				return nil, err
+			}
+			idxName := guardArrayIndexIdent(tableName, prefix)
+			out = append(out, fmt.Sprintf(
+				`CREATE INDEX IF NOT EXISTS %s ON %s ("_id") WHERE jsonb_typeof(%s) = 'array'`,
+				QuoteIdent(idxName), quotedTable, valExpr,
+			))
+		}
+	}
+	return out, nil
+}
+
 // CompileCollectionDDL compiles a CollectionSpec into idempotent PostgreSQL table and index DDL statements.
 func CompileCollectionDDL(spec datastore.CollectionSpec) ([]string, error) {
 	tableName, err := TableName(spec.Name)
@@ -206,6 +254,7 @@ func CompileCollectionDDL(spec datastore.CollectionSpec) ([]string, error) {
 		),
 	}
 
+	seenStmt := map[string]bool{}
 	hasTTLIndex := false
 	for _, idx := range spec.Indexes {
 		idxDDLs, isTTL, err := CompileIndexDDL(tableName, idx)
@@ -215,7 +264,13 @@ func CompileCollectionDDL(spec datastore.CollectionSpec) ([]string, error) {
 		if isTTL {
 			hasTTLIndex = true
 		}
-		stmts = append(stmts, idxDDLs...)
+		for _, stmt := range idxDDLs {
+			if seenStmt[stmt] {
+				continue
+			}
+			seenStmt[stmt] = true
+			stmts = append(stmts, stmt)
+		}
 	}
 
 	if spec.RetentionAt != "" && !hasTTLIndex {
@@ -348,6 +403,12 @@ func CompileIndexDDL(tableName string, spec datastore.IndexSpec) ([]string, bool
 			stmt += " WHERE " + partialSQL
 		}
 		out = append(out, stmt)
+
+		guardDDLs, err := compileGuardArrayIndexDDLs(tableName, scalars)
+		if err != nil {
+			return nil, false, err
+		}
+		out = append(out, guardDDLs...)
 	}
 
 	return out, false, nil
@@ -719,7 +780,10 @@ func (w *whereCompiler) compile(f datastore.Filter) (string, bool, error) {
 		if sql == "FALSE" {
 			return "TRUE", true, nil
 		}
-		return "NOT (" + sql + ")", true, nil
+		if f.Sub.Op == datastore.OpExists {
+			return "NOT (" + sql + ")", true, nil
+		}
+		return "NOT COALESCE((" + sql + "), FALSE)", true, nil
 
 	case datastore.OpExists:
 		want, _ := f.Value.(bool)
