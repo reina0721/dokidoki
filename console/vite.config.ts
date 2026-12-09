@@ -1,10 +1,11 @@
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react-swc'
 import tailwindcss from '@tailwindcss/vite'
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import path from 'node:path'
 import surface from './tools/api-surface.json'
 import { examplesEntry } from './tools/examples-entry'
+import { readConsoleConfig } from './tools/local-config'
 
 const allowed = new Set(
   Object.values(surface).flatMap((group) =>
@@ -15,18 +16,16 @@ const allowed = new Set(
 )
 
 export default defineConfig(({ mode }) => {
-  const { DOKIDOKI_BACKEND_ORIGIN } = loadEnv(
+  const { host, port, previewPort, backend } = readConsoleConfig(
     mode,
-    import.meta.dirname,
-    'DOKIDOKI_'
+    import.meta.dirname
   )
-  const backend = new URL(DOKIDOKI_BACKEND_ORIGIN || 'https://127.0.0.1:30000')
   const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(
     backend.hostname
   )
   const server = {
-    host: '127.0.0.1',
-    port: 3101,
+    host,
+    port,
     strictPort: true,
     cors: false,
     proxy: {
@@ -50,6 +49,6 @@ export default defineConfig(({ mode }) => {
     ],
     resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } },
     server,
-    preview: server,
+    preview: { ...server, port: previewPort },
   }
 })

@@ -12,12 +12,41 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-- [用户目录](http://127.0.0.1:3101/users)支持 UID 精确查询、待审筛选、排序和分页。会话过期后会返回登录页。
-- [设计示例](http://127.0.0.1:3101/design)可直接浏览，工作台使用本地示例数据。从这里可以进入[完整原版面板](http://127.0.0.1:3101/examples/)，体验任务表、用户编辑弹窗、设置与登录等上游交互。正式前端的开发地址是 [3100](http://127.0.0.1:3100)。
+打开终端输出的控制台地址。`/users` 提供真实用户查询，`/design` 和 `/examples/` 提供本地设计示例。默认开发入口为 [用户目录](http://127.0.0.1:3101/users) 和 [完整原版面板](http://127.0.0.1:3101/examples/)。
+
+## 本地开发配置
+
+团队共享默认值在 [.env.example](.env.example)。首次使用默认配置可直接启动；需要个性化时，在 `console/.env.local` 中只写要覆盖的项。已有 `console/.env` 的成员可以直接追加配置，保留自己的后端地址。两个个人文件均由 Git 忽略。
+
+| 配置项 | 用途 |
+| --- | --- |
+| `DOKIDOKI_CONSOLE_HOST` | 开发、预览和浏览器测试的监听 IP 或主机名 |
+| `DOKIDOKI_CONSOLE_PORT` | `pnpm dev` 的端口 |
+| `DOKIDOKI_CONSOLE_PREVIEW_PORT` | `pnpm build` 后运行 `pnpm preview` 的端口，可与开发服务器并行使用 |
+| `DOKIDOKI_CONSOLE_TEST_PORT` | `pnpm test:browser` 启动独立预览进程的端口 |
+| `DOKIDOKI_BACKEND_ORIGIN` | 代理连接的后端源地址，包含协议、主机和可选端口 |
+
+例如，开发端口已被占用时，`console/.env.local` 只需一行：
+
+```dotenv
+DOKIDOKI_CONSOLE_PORT=4101
+```
+
+下面是团队共用开发后端的本地配置示例。将后端域名替换为团队实际地址：
+
+```dotenv
+DOKIDOKI_CONSOLE_HOST=0.0.0.0
+DOKIDOKI_CONSOLE_PORT=4101
+DOKIDOKI_BACKEND_ORIGIN=https://api.dev.example.com
+```
+
+`0.0.0.0` 表示监听本机所有 IPv4 网卡。其他设备用开发机的局域网 IP 和所配端口打开页面。真实登录依赖 Secure Cookie，跨设备登录需经 HTTPS 访问控制台。
+
+覆盖顺序从高到低为进程环境变量、`.env.<mode>.local`、`.env.<mode>`、`.env.local`、`.env`、`.env.example`。开发、预览和浏览器测试分别使用 `development`、`production` 和 `test` 模式。配置更改后重新运行对应命令；端口冲突时可修改该命令的端口项。
 
 ## 接口
 
-开发服务器仅监听回环地址。默认代理目标为 `https://127.0.0.1:30000`。其他后端地址可在 `.env.local` 中设置 `DOKIDOKI_BACKEND_ORIGIN`，重启后生效。开发代理接受本机后端的自签名证书。
+浏览器请求当前控制台地址下的 `/api/`，Vite 将请求转发到配置的后端。开发代理接受回环地址后端的自签名证书，远程后端使用受信任的证书。
 
 浏览器使用后端签发的 HttpOnly 会话 Cookie。启用来源校验时，后端允许列表应包含控制台的准确来源。部署 `dist/` 时使用 HTTPS，在同一站点按[接口清单](tools/api-surface.json)转发请求到后端。原版示例的页面路由回退到 `/examples/index.html`，其余前端页面回退到 `/index.html`。
 

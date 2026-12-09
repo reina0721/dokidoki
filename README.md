@@ -87,7 +87,7 @@ make run
 | 路径 | 说明 |
 |---|---|
 | [`backend/`](backend/README.md) | Go 微内核、共享契约、四象限扩展模块、10 个可交付进程与统一构建工具 |
-| [`console/`](console/README.md) | 基于 Shadcn Admin 的独立参考控制台，连接后端查询用户，提供工作台、表格与响应式导航的交互示例 |
+| [`console/`](console/README.md) | 基于 Shadcn Admin 的独立参考控制台，连接后端查询用户，提供工作台、表格与响应式导航的交互示例。[本地监听与后端配置](console/README.md#本地开发配置) |
 | [`frontend/`](frontend/README.md) | Nuxt 4 + Vue 3 前端 Monorepo（`apps/console` 管理控制台、共享微内核/契约/MD3 UI 底座与纵向自治业务域，未来承载 `apps/web` 社区前台） |
 | [`.devcontainer/`](.devcontainer/devcontainer.json) | 容器化 Linux 开发环境配置 |
 | [`.github/workflows/`](.github/workflows/backend.yml) | 前后端独立路径持续集成验证、竞态检测、架构守卫与文档检查 |
