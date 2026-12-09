@@ -1,0 +1,14 @@
+{
+  "extends": "../tsconfig.app.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "../node_modules/.tmp/examples.tsbuildinfo",
+    "baseUrl": ".",
+    "paths": {
+      "@/components/ui/*": ["../src/components/ui/*"],
+      "@/components/data-table": ["../src/components/data-table/index.ts"],
+      "@/components/data-table/*": ["../src/components/data-table/*"],
+      "@/*": ["src/*"]
+    }
+  },
+  "include": ["src"]
+}

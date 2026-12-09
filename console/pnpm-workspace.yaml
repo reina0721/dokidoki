@@ -1,0 +1,5 @@
+allowBuilds:
+  '@clerk/shared': false
+  '@swc/core': true
+  '@tailwindcss/oxide': true
+  esbuild: true
