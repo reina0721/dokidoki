@@ -47,21 +47,12 @@ async function lookupAnswer() {
   }
 }
 
-async function runDirectCollapse() {
+function requestDirectCollapse() {
   const id = directAnswerId.value.trim()
-  if (!id) return
-  directLoading.value = true
-  try {
-    directAnswer.value = await api.collapseAnswer(id, {
-      reason: directCollapseReason.value.trim() || undefined,
-    })
-    toast.success(t('community.qa.collapseSuccess'))
-    if (selectedQuestion.value) void answersQ.refetch()
-  } catch (err) {
-    reportApiErrorToast(err, t('community.qa.collapseFailed'))
-  } finally {
-    directLoading.value = false
-  }
+  if (!id || !canModerate.value) return
+  collapseTargetId.value = id
+  collapseReasonInput.value = directCollapseReason.value
+  collapseDialogOpen.value = true
 }
 
 async function runDirectUncollapse() {
@@ -120,26 +111,27 @@ const answerColumns = computed<DkTableColumn<QAAnswer>[]>(() => [
 
 // Collapse Dialog
 const collapseDialogOpen = ref(false)
-const collapseTarget = ref<QAAnswer | null>(null)
+const collapseTargetId = ref('')
 const collapseReasonInput = ref('')
 const actionPending = ref(false)
 
 function openCollapseDialog(ans: QAAnswer) {
-  collapseTarget.value = ans
+  collapseTargetId.value = ans.answerId
   collapseReasonInput.value = ans.collapseReason ?? ''
   collapseDialogOpen.value = true
 }
 
 async function submitCollapse() {
-  if (!collapseTarget.value) return
+  if (!collapseTargetId.value || !canModerate.value || actionPending.value) return
   actionPending.value = true
   try {
-    await api.collapseAnswer(collapseTarget.value.answerId, {
+    const answer = await api.collapseAnswer(collapseTargetId.value, {
       reason: collapseReasonInput.value.trim() || undefined,
     })
     toast.success(t('community.qa.collapseSuccess'))
     collapseDialogOpen.value = false
-    await answersQ.refetch()
+    if (directAnswerId.value.trim() === answer.answerId) directAnswer.value = answer
+    if (selectedQuestion.value) await answersQ.refetch()
   } catch (err) {
     reportApiErrorToast(err, t('community.qa.collapseFailed'))
   } finally {
@@ -191,7 +183,7 @@ async function uncollapseRow(ans: QAAnswer) {
           icon="eye-off"
           :loading="directLoading"
           :disabled="!directAnswerId.trim()"
-          @click="runDirectCollapse"
+          @click="requestDirectCollapse"
         >
           {{ t('community.qa.collapseAction') }}
         </DkButton>
@@ -219,15 +211,6 @@ async function uncollapseRow(ans: QAAnswer) {
       </div>
     </DkElevatedCard>
 
-    <DkFilterBar
-      :show-search="false"
-      :loading="questionsQ.isFetching.value"
-      :refresh-label="t('community.common.refresh')"
-      @refresh="questionsQ.refetch()"
-    >
-      <span class="dk-section-label">{{ t('community.qa.browseQuestionsHint') }}</span>
-    </DkFilterBar>
-
     <DkDataTable
       :rows="[...(questionsQ.data.value?.items ?? [])]"
       :columns="questionColumns"
@@ -253,6 +236,16 @@ async function uncollapseRow(ans: QAAnswer) {
       @update:page="p => { qPage = p }"
       @update:page-size="s => { qPageSize = s; qPage = 1 }"
     >
+      <template #toolbar>
+        <DkFilterBar
+          :show-search="false"
+          :loading="questionsQ.isFetching.value"
+          :refresh-label="t('community.common.refresh')"
+          @refresh="questionsQ.refetch()"
+        >
+          <span class="dk-section-label">{{ t('community.qa.browseQuestionsHint') }}</span>
+        </DkFilterBar>
+      </template>
       <template #cell-status="{ row }">
         <DkBadge :tone="row.status === 'resolved' ? 'success' : 'info'" size="sm">{{ row.status }}</DkBadge>
       </template>
@@ -341,7 +334,7 @@ async function uncollapseRow(ans: QAAnswer) {
       </DkDataTable>
     </template>
 
-    <DkDialog v-model:open="collapseDialogOpen" :title="t('community.qa.collapseDialogTitle')" size="sm">
+    <DkDialog v-model:open="collapseDialogOpen" :title="t('community.qa.collapseDialogTitle')" :description="collapseTargetId" size="sm">
       <DkField
         v-model="collapseReasonInput"
         type="textarea"

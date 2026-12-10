@@ -2,6 +2,7 @@
 import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
+  DkWorkPage,
   DkBadge,
   DkButton,
   DkConfirmDangerDialog,
@@ -449,36 +450,30 @@ const scopeKindOptions: readonly DkSelectOption[] = [
 </script>
 
 <template>
-  <div class="dk-site-page">
-    <header class="dk-page-header">
-      <div>
-        <h1 class="dk-page-title">{{ t('site.topology.title') }}</h1>
-        <p class="dk-page-subtitle">{{ t('site.topology.subtitle') }}</p>
-      </div>
-      <div class="dk-page-actions">
-        <DkButton
-          variant="tonal"
-          size="sm"
-          icon="refresh"
-          :loading="topologyQ.isFetching.value || migrationsQ.isFetching.value"
-          @click="() => { void topologyQ.refetch(); void migrationsQ.refetch() }"
-        >
-          {{ t('site.common.refresh') }}
-        </DkButton>
-        <DkButton variant="tonal" size="sm" icon="plus" @click="openCreateStore">
-          {{ t('site.topology.addStore') }}
-        </DkButton>
-        <DkButton
-          variant="filled"
-          size="sm"
-          icon="zap"
-          :disabled="clusterMode === 'stateless_ha'"
-          @click="startMigrationOpen = true"
-        >
-          {{ t('site.topology.startMigration') }}
-        </DkButton>
-      </div>
-    </header>
+  <DkWorkPage class="dk-site-page" :title="t('site.topology.title')" :description="t('site.topology.subtitle')">
+    <template #actions>
+      <DkButton
+        variant="tonal"
+        size="sm"
+        icon="refresh"
+        :loading="topologyQ.isFetching.value || migrationsQ.isFetching.value"
+        @click="() => { void topologyQ.refetch(); void migrationsQ.refetch() }"
+      >
+        {{ t('site.common.refresh') }}
+      </DkButton>
+      <DkButton variant="tonal" size="sm" icon="plus" @click="openCreateStore">
+        {{ t('site.topology.addStore') }}
+      </DkButton>
+      <DkButton
+        variant="filled"
+        size="sm"
+        icon="zap"
+        :disabled="clusterMode === 'stateless_ha'"
+        @click="startMigrationOpen = true"
+      >
+        {{ t('site.topology.startMigration') }}
+      </DkButton>
+    </template>
 
     <div class="dk-kpi-grid">
       <DkStatCard
@@ -896,43 +891,10 @@ const scopeKindOptions: readonly DkSelectOption[] = [
         </DkButton>
       </template>
     </DkDialog>
-  </div>
+  </DkWorkPage>
 </template>
 
 <style scoped>
-.dk-site-page {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.dk-page-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.dk-page-title {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.dk-page-subtitle {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-page-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
 
 .dk-kpi-grid {
   display: grid;

@@ -2,6 +2,7 @@
 import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
+  DkWorkPage,
   DkRadio,
   DkBadge,
   DkButton,
@@ -286,32 +287,26 @@ async function triggerClusterReload() {
 </script>
 
 <template>
-  <div class="dk-site-page">
-    <header class="dk-page-header">
-      <div>
-        <h1 class="dk-page-title">{{ t('site.runtimeConfig.title') }}</h1>
-        <p class="dk-page-subtitle">{{ t('site.runtimeConfig.subtitle') }}</p>
-      </div>
-      <div class="dk-page-actions">
-        <DkButton
-          variant="tonal"
-          size="sm"
-          icon="database"
-          @click="router.push('/site/storage-topology')"
-        >
-          {{ t('site.nav.storageTopology') }}
-        </DkButton>
-        <DkButton
-          variant="filled"
-          size="sm"
-          icon="zap"
-          :loading="reloading"
-          @click="triggerClusterReload"
-        >
-          {{ t('site.runtimeConfig.reloadCluster') }}
-        </DkButton>
-      </div>
-    </header>
+  <DkWorkPage class="dk-site-page" :title="t('site.runtimeConfig.title')" :description="t('site.runtimeConfig.subtitle')">
+    <template #actions>
+      <DkButton
+        variant="tonal"
+        size="sm"
+        icon="database"
+        @click="router.push('/site/storage-topology')"
+      >
+        {{ t('site.nav.storageTopology') }}
+      </DkButton>
+      <DkButton
+        variant="filled"
+        size="sm"
+        icon="zap"
+        :loading="reloading"
+        @click="triggerClusterReload"
+      >
+        {{ t('site.runtimeConfig.reloadCluster') }}
+      </DkButton>
+    </template>
 
     <DkTonalRow v-if="lastClusterStatus">
       <div class="dk-cluster-meta">
@@ -648,43 +643,10 @@ async function triggerClusterReload() {
       :loading="rollingBack"
       @confirm="confirmRollback"
     />
-  </div>
+  </DkWorkPage>
 </template>
 
 <style scoped>
-.dk-site-page {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.dk-page-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.dk-page-title {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.dk-page-subtitle {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-page-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
 
 .dk-cluster-meta {
   display: inline-flex;

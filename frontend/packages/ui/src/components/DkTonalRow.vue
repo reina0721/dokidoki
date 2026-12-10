@@ -1,8 +1,12 @@
 <script setup lang="ts">
+import DkIcon from './DkIcon.vue'
 import { useId } from 'vue'
 import { vRipple } from '../motion-ripple/directive.ts'
 
 withDefaults(defineProps<{
+  label?: string
+  description?: string
+  icon?: string
   interactive?: boolean
   actionLabel?: string
   href?: string
@@ -27,6 +31,11 @@ const rowId = useId()
       :aria-pressed="pressed"
       @click="emit('click', $event)"
     />
+    <DkIcon v-if="icon" :name="icon" :size="16" />
+    <div v-if="label || description" class="dk-tonal-row__copy">
+      <strong v-if="label">{{ label }}</strong>
+      <small v-if="description">{{ description }}</small>
+    </div>
     <slot />
     <div v-if="$slots.actions" class="dk-tonal-row__actions">
       <slot name="actions" />
@@ -46,6 +55,15 @@ const rowId = useId()
   background: var(--md-sys-color-surface-container-low);
 }
 
+.dk-tonal-row__copy {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.dk-tonal-row__copy strong { font-weight: 600; }
+.dk-tonal-row__copy small { color: var(--md-sys-color-on-surface-variant); }
 .dk-tonal-row__action {
   position: absolute;
   z-index: 1;

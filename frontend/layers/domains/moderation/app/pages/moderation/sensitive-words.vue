@@ -2,6 +2,7 @@
 import { reportApiErrorToast, useUrlTableState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
+  DkWorkPage,
   DkBadge,
   DkButton,
   DkConfirmDangerDialog,
@@ -275,12 +276,8 @@ function tierTone(tier: EffectiveSensitiveTier): 'success' | 'danger' | 'warning
 </script>
 
 <template>
-  <div class="dk-sw-page">
-    <header class="dk-sw-header">
-      <div>
-        <h1 class="dk-sw-title">{{ t('moderation.sensitiveWords.title') }}</h1>
-        <p class="dk-sw-subtitle">{{ t('moderation.sensitiveWords.subtitle') }}</p>
-      </div>
+  <DkWorkPage class="dk-sw-page" :title="t('moderation.sensitiveWords.title')" :description="t('moderation.sensitiveWords.subtitle')">
+    <template #actions>
       <div class="dk-sw-header-actions">
         <DkButton variant="tonal" size="sm" icon="upload" @click="importOpen = true">
           {{ t('moderation.sensitiveWords.bulkImport') }}
@@ -289,7 +286,7 @@ function tierTone(tier: EffectiveSensitiveTier): 'success' | 'danger' | 'warning
           {{ t('moderation.sensitiveWords.addRule') }}
         </DkButton>
       </div>
-    </header>
+    </template>
 
     <!-- Live Hit-Testing Sandbox -->
     <DkElevatedCard padding="md">
@@ -361,35 +358,6 @@ function tierTone(tier: EffectiveSensitiveTier): 'success' | 'danger' | 'warning
     </DkElevatedCard>
 
     <!-- Filter Bar & Sensitive Words Table -->
-    <DkFilterBar
-      v-model:search="tableState.q"
-      :search-placeholder="t('moderation.sensitiveWords.searchPlaceholder')"
-      :show-reset="hasActiveFilters"
-      :loading="wordsQ.isFetching.value"
-      :reset-label="t('moderation.common.reset')"
-      :refresh-label="t('moderation.common.refresh')"
-      @reset="resetTable"
-      @refresh="wordsQ.refetch()"
-    >
-      <DkSelect
-        v-model="tableState.filters.tier"
-        :options="tierFilterOptions"
-        @update:model-value="tableState.page = 1"
-      />
-      <DkSelect
-        v-model="tableState.filters.enabled"
-        :options="enabledFilterOptions"
-        @update:model-value="tableState.page = 1"
-      />
-      <div class="dk-sw-cat-input">
-        <DkField
-          v-model="tableState.filters.category"
-          :placeholder="t('moderation.sensitiveWords.categoryPlaceholder')"
-          @enter="tableState.page = 1"
-        />
-      </div>
-    </DkFilterBar>
-
     <DkDataTable
       :rows="[...(wordsQ.data.value?.items ?? [])]"
       :columns="columns"
@@ -408,6 +376,36 @@ function tierTone(tier: EffectiveSensitiveTier): 'success' | 'danger' | 'warning
       @update:page="p => { tableState.page = p }"
       @update:page-size="s => { tableState.pageSize = s; tableState.page = 1 }"
     >
+      <template #toolbar>
+        <DkFilterBar
+          v-model:search="tableState.q"
+          :search-placeholder="t('moderation.sensitiveWords.searchPlaceholder')"
+          :show-reset="hasActiveFilters"
+          :loading="wordsQ.isFetching.value"
+          :reset-label="t('moderation.common.reset')"
+          :refresh-label="t('moderation.common.refresh')"
+          @reset="resetTable"
+          @refresh="wordsQ.refetch()"
+        >
+          <DkSelect
+            v-model="tableState.filters.tier"
+            :options="tierFilterOptions"
+            @update:model-value="tableState.page = 1"
+          />
+          <DkSelect
+            v-model="tableState.filters.enabled"
+            :options="enabledFilterOptions"
+            @update:model-value="tableState.page = 1"
+          />
+          <div class="dk-sw-cat-input">
+            <DkField
+              v-model="tableState.filters.category"
+              :placeholder="t('moderation.sensitiveWords.categoryPlaceholder')"
+              @enter="tableState.page = 1"
+            />
+          </div>
+        </DkFilterBar>
+      </template>
       <template #cell-word="{ row }">
         <span class="dk-sw-word">{{ row.word }}</span>
       </template>
@@ -549,36 +547,10 @@ function tierTone(tier: EffectiveSensitiveTier): 'success' | 'danger' | 'warning
       :loading="deleteMut.isPending.value"
       @confirm="confirmDelete"
     />
-  </div>
+  </DkWorkPage>
 </template>
 
 <style scoped>
-.dk-sw-page {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.dk-sw-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.dk-sw-title {
-  margin: 0;
-  font-size: 21px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.dk-sw-subtitle {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--md-sys-color-on-surface-variant);
-}
 
 .dk-sw-header-actions {
   display: flex;

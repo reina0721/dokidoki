@@ -2,6 +2,7 @@
 import { reportApiErrorToast, useApiClient } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
+  DkWorkPage,
   DkButton,
   DkDialog,
   DkElevatedCard,
@@ -149,12 +150,8 @@ const activePayload = computed(() => {
 </script>
 
 <template>
-  <div class="dk-bi-page">
-    <header class="dk-bi-header">
-      <div>
-        <h1 class="dk-bi-title">{{ t('overview.bi.title') }}</h1>
-        <p class="dk-bi-sub">{{ t('overview.bi.subtitle') }}</p>
-      </div>
+  <DkWorkPage class="dk-bi-page" :title="t('overview.bi.title')" :description="t('overview.bi.subtitle')">
+    <template #actions>
       <div class="dk-bi-controls">
         <DkField v-model="fromDate" type="date" :label="t('overview.bi.startDate')" class="dk-date-input" />
         <DkField v-model="toDate" type="date" :label="t('overview.bi.endDate')" class="dk-date-input" />
@@ -168,7 +165,7 @@ const activePayload = computed(() => {
           {{ t('overview.common.refresh') }}
         </DkButton>
       </div>
-    </header>
+    </template>
 
     <div class="dk-bi-kpis">
       <DkStatCard :label="t('overview.kpi.dau')" :value="formatNumber(overviewQ.data.value?.dau ?? 0)" icon="users" />
@@ -206,35 +203,10 @@ const activePayload = computed(() => {
         </DkButton>
       </template>
     </DkDialog>
-  </div>
+  </DkWorkPage>
 </template>
 
 <style scoped>
-.dk-bi-page {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.dk-bi-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.dk-bi-title {
-  margin: 0;
-  font-size: 21px;
-  font-weight: 700;
-}
-
-.dk-bi-sub {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--md-sys-color-on-surface-variant);
-}
 
 .dk-bi-controls {
   display: flex;

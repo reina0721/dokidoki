@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
-import { DkTabs, type DkTabItem } from '@dokidoki/ui'
+import { DkWorkPage, DkTabs, type DkTabItem } from '@dokidoki/ui'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import CommunityAchievementsTab from '../../components/CommunityAchievementsTab.vue'
@@ -49,14 +49,7 @@ const tabs = computed<DkTabItem[]>(() => [
 </script>
 
 <template>
-  <div class="dk-community-page">
-    <header class="dk-page-header">
-      <div>
-        <h1 class="dk-page-title">{{ t('community.culture.title') }}</h1>
-        <p class="dk-page-subtitle">{{ t('community.culture.subtitle') }}</p>
-      </div>
-    </header>
-
+  <DkWorkPage class="dk-community-page" :title="t('community.culture.title')" :description="t('community.culture.subtitle')">
     <DkTabs v-model="activeTab" :items="tabs" />
 
     <CommunityQuizzesTab v-if="activeTab === 'quizzes'" />
@@ -65,34 +58,5 @@ const tabs = computed<DkTabItem[]>(() => [
     <CommunityVanityTab v-else-if="activeTab === 'vanity'" />
     <CommunityAchievementsTab v-else-if="activeTab === 'achievements'" />
     <CommunityCampaignsTab v-else />
-  </div>
+  </DkWorkPage>
 </template>
-
-<style scoped>
-.dk-community-page {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.dk-page-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.dk-page-title {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.dk-page-subtitle {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-</style>

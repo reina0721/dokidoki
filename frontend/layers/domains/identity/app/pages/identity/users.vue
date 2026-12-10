@@ -2,6 +2,7 @@
 import { useUrlTableState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
+  DkWorkPage,
   DkBadge,
   DkButton,
   DkDataTable,
@@ -175,36 +176,14 @@ function handleMutated() {
 </script>
 
 <template>
-  <div class="dk-identity-page">
-    <header class="dk-page-header">
-      <div>
-        <h1 class="dk-page-title">{{ t('identity.users.title') }}</h1>
-        <p class="dk-page-subtitle">{{ t('identity.users.subtitle') }}</p>
-      </div>
-      <div class="dk-page-actions">
-        <DkTabs
-          :model-value="table.state.filters.view"
-          :items="viewTabs"
-          @update:model-value="onViewTabChange"
-        />
-      </div>
-    </header>
-
-    <DkFilterBar
-      v-model:search="table.state.q"
-      :search-placeholder="t('identity.users.searchPlaceholder')"
-      :show-reset="hasTableFilters"
-      :loading="usersQuery.isFetching.value"
-      :reset-label="t('identity.common.reset')"
-      :refresh-label="t('identity.common.refresh')"
-      @reset="resetTableFilters"
-      @refresh="usersQuery.refetch()"
-    >
-      <DkSwitch
-        v-model="pendingOnlyBool"
-        :label="t('identity.users.pendingOnlyFilter')"
+  <DkWorkPage class="dk-identity-page" :title="t('identity.users.title')" :description="t('identity.users.subtitle')">
+    <template #actions>
+      <DkTabs
+        :model-value="table.state.filters.view"
+        :items="viewTabs"
+        @update:model-value="onViewTabChange"
       />
-    </DkFilterBar>
+    </template>
 
     <DkDataTable
       :rows="displayedRows"
@@ -225,6 +204,23 @@ function handleMutated() {
       @update:page="p => { table.state.page = p }"
       @update:page-size="ps => { table.state.pageSize = ps; table.state.page = 1 }"
     >
+      <template #toolbar>
+        <DkFilterBar
+          v-model:search="table.state.q"
+          :search-placeholder="t('identity.users.searchPlaceholder')"
+          :show-reset="hasTableFilters"
+          :loading="usersQuery.isFetching.value"
+          :reset-label="t('identity.common.reset')"
+          :refresh-label="t('identity.common.refresh')"
+          @reset="resetTableFilters"
+          @refresh="usersQuery.refetch()"
+        >
+          <DkSwitch
+            v-model="pendingOnlyBool"
+            :label="t('identity.users.pendingOnlyFilter')"
+          />
+        </DkFilterBar>
+      </template>
       <template #cell-uid="{ row }">
         <span class="dk-tabular dk-uid-cell">#{{ row.uid }}</span>
       </template>
@@ -301,42 +297,10 @@ function handleMutated() {
       @update:open="onDrawerOpenChange"
       @mutated="handleMutated"
     />
-  </div>
+  </DkWorkPage>
 </template>
 
 <style scoped>
-.dk-identity-page {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.dk-page-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.dk-page-title {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.dk-page-subtitle {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-page-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 
 .dk-uid-cell {
   font-weight: 600;

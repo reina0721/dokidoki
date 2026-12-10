@@ -199,21 +199,6 @@ function statusTone(s: TicketStatus): 'success' | 'warning' | 'info' | 'neutral'
 
 <template>
   <div class="dk-tab-pane">
-    <DkFilterBar
-      :show-search="false"
-      :show-reset="Boolean(filterStatus || filterCategory || filterPriority || filterAssignee)"
-      :loading="ticketsQ.isFetching.value"
-      :reset-label="t('site.common.reset')"
-      :refresh-label="t('site.common.refresh')"
-      @reset="() => { filterStatus = ''; filterCategory = ''; filterPriority = ''; filterAssignee = ''; page = 1 }"
-      @refresh="ticketsQ.refetch()"
-    >
-      <DkSelect v-model="filterStatus" :label="t('site.ops.tickets.colStatus')" :options="statusFilterOptions" />
-      <DkSelect v-model="filterCategory" :label="t('site.ops.tickets.colCategory')" :options="categoryFilterOptions" />
-      <DkSelect v-model="filterPriority" :label="t('site.ops.tickets.colPriority')" :options="priorityFilterOptions" />
-      <DkField v-model="filterAssignee" :label="t('site.ops.tickets.colAssignee')" placeholder="staff_id" />
-    </DkFilterBar>
-
     <DkDataTable
       :rows="[...(ticketsQ.data.value?.items ?? [])]"
       :columns="columns"
@@ -238,6 +223,22 @@ function statusTone(s: TicketStatus): 'success' | 'warning' | 'info' | 'neutral'
       :row-action-label="t('site.common.inspect')"
       @row-click="openTicket"
     >
+      <template #toolbar>
+        <DkFilterBar
+          :show-search="false"
+          :show-reset="Boolean(filterStatus || filterCategory || filterPriority || filterAssignee)"
+          :loading="ticketsQ.isFetching.value"
+          :reset-label="t('site.common.reset')"
+          :refresh-label="t('site.common.refresh')"
+          @reset="() => { filterStatus = ''; filterCategory = ''; filterPriority = ''; filterAssignee = ''; page = 1 }"
+          @refresh="ticketsQ.refetch()"
+        >
+          <DkSelect v-model="filterStatus" :label="t('site.ops.tickets.colStatus')" :options="statusFilterOptions" />
+          <DkSelect v-model="filterCategory" :label="t('site.ops.tickets.colCategory')" :options="categoryFilterOptions" />
+          <DkSelect v-model="filterPriority" :label="t('site.ops.tickets.colPriority')" :options="priorityFilterOptions" />
+          <DkField v-model="filterAssignee" :label="t('site.ops.tickets.colAssignee')" placeholder="staff_id" />
+        </DkFilterBar>
+      </template>
       <template #cell-priority="{ row }">
         <DkBadge :tone="priorityTone(row.priority)" size="sm">{{ row.priority }}</DkBadge>
       </template>

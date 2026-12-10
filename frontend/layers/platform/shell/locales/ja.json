@@ -1,5 +1,6 @@
 {
   "shell": {
+    "navigation": "管理画面のナビゲーション",
     "brandSubtitle": "ガバナンスコントロールセンター",
     "openCommunity": "コミュニティサイトへ",
     "toggleSidebar": "サイドバーを切り替え",

@@ -39,10 +39,11 @@ const emit = defineEmits<{
       :model-value="search"
       :placeholder="searchPlaceholder"
       :aria-label="searchPlaceholder"
+      @enter="!loading && emit('refresh')"
       @update:model-value="value => emit('update:search', value)"
     />
 
-    <div class="dk-filter-bar__controls">
+    <div v-if="$slots.default" class="dk-filter-bar__controls">
       <slot />
     </div>
 
@@ -64,14 +65,17 @@ const emit = defineEmits<{
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+  min-width: 0;
+  --dk-button-height: var(--dk-control-height);
   padding: 12px 14px;
   border-radius: var(--dk-radius-lg);
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-card);
 }
 
 .dk-filter-bar__search {
   flex: 1 1 220px;
-  max-width: 340px;
+  min-width: min(100%, 12rem);
+  max-width: 380px;
 }
 
 .dk-filter-bar__controls {
@@ -79,6 +83,7 @@ const emit = defineEmits<{
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  min-width: 0;
   flex: 1 1 auto;
 }
 
@@ -86,6 +91,8 @@ const emit = defineEmits<{
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-left: auto;
+  flex-wrap: wrap;
+  margin-inline-start: auto;
 }
+.dk-filter-bar__controls :slotted(*) { max-inline-size: 100%; }
 </style>

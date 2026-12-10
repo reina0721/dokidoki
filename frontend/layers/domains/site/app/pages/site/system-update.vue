@@ -2,6 +2,7 @@
 import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
+  DkWorkPage,
   DkBadge,
   DkButton,
   DkConfirmDangerDialog,
@@ -247,33 +248,27 @@ function opTone(status: string): 'success' | 'danger' | 'warning' | 'info' {
 </script>
 
 <template>
-  <div class="dk-site-page">
-    <header class="dk-page-header">
-      <div>
-        <h1 class="dk-page-title">{{ t('site.systemUpdate.title') }}</h1>
-        <p class="dk-page-subtitle">{{ t('site.systemUpdate.subtitle') }}</p>
-      </div>
-      <div class="dk-page-actions">
-        <DkButton
-          variant="tonal"
-          size="sm"
-          icon="refresh"
-          :loading="statusQ.isFetching.value || sourceQ.isFetching.value"
-          @click="() => { void statusQ.refetch(); void sourceQ.refetch(); void operationsQ.refetch() }"
-        >
-          {{ t('site.common.refresh') }}
-        </DkButton>
-        <DkButton
-          variant="filled"
-          size="sm"
-          icon="search"
-          :loading="checking"
-          @click="runCheckReleases"
-        >
-          {{ t('site.systemUpdate.checkReleases') }}
-        </DkButton>
-      </div>
-    </header>
+  <DkWorkPage class="dk-site-page" :title="t('site.systemUpdate.title')" :description="t('site.systemUpdate.subtitle')">
+    <template #actions>
+      <DkButton
+        variant="tonal"
+        size="sm"
+        icon="refresh"
+        :loading="statusQ.isFetching.value || sourceQ.isFetching.value"
+        @click="() => { void statusQ.refetch(); void sourceQ.refetch(); void operationsQ.refetch() }"
+      >
+        {{ t('site.common.refresh') }}
+      </DkButton>
+      <DkButton
+        variant="filled"
+        size="sm"
+        icon="search"
+        :loading="checking"
+        @click="runCheckReleases"
+      >
+        {{ t('site.systemUpdate.checkReleases') }}
+      </DkButton>
+    </template>
 
     <SiteHighSecBanner :description="t('site.systemUpdate.highSecDesc')" />
 
@@ -587,43 +582,10 @@ function opTone(status: string): 'success' | 'danger' | 'warning' | 'info' {
       :loading="applying"
       @confirm="confirmApply"
     />
-  </div>
+  </DkWorkPage>
 </template>
 
 <style scoped>
-.dk-site-page {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.dk-page-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.dk-page-title {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.dk-page-subtitle {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-page-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
 
 .dk-kpi-grid {
   display: grid;

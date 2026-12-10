@@ -31,6 +31,7 @@ watchEffect(() => { void ensureMdIconButton(props.variant) })
   <component
     :is="variant === 'tonal' ? 'md-filled-tonal-icon-button' : 'md-icon-button'"
     v-material-motion:button
+    type="button"
     :aria-label="props.label"
     :title="props.label"
     :disabled.attr="props.disabled || loading ? '' : undefined"

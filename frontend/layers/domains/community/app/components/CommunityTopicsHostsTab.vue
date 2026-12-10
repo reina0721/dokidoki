@@ -179,17 +179,6 @@ async function revokeDrawerHost(uid: number) {
       </div>
     </DkElevatedCard>
 
-    <DkFilterBar
-      v-model:search="search"
-      :search-placeholder="t('community.topics.searchPlaceholder')"
-      :show-reset="Boolean(search)"
-      :loading="topicsQ.isFetching.value"
-      :reset-label="t('community.common.reset')"
-      :refresh-label="t('community.common.refresh')"
-      @reset="() => { search = ''; page = 1 }"
-      @refresh="topicsQ.refetch()"
-    />
-
     <DkDataTable
       :rows="[...(topicsQ.data.value?.items ?? [])]"
       :columns="columns"
@@ -214,6 +203,18 @@ async function revokeDrawerHost(uid: number) {
       @update:page="p => { page = p }"
       @update:page-size="s => { pageSize = s; page = 1 }"
     >
+      <template #toolbar>
+        <DkFilterBar
+          v-model:search="search"
+          :search-placeholder="t('community.topics.searchPlaceholder')"
+          :show-reset="Boolean(search)"
+          :loading="topicsQ.isFetching.value"
+          :reset-label="t('community.common.reset')"
+          :refresh-label="t('community.common.refresh')"
+          @reset="() => { search = ''; page = 1 }"
+          @refresh="topicsQ.refetch()"
+        />
+      </template>
       <template #cell-name="{ row }">
         <div class="dk-cell-stack">
           <strong>#{{ row.name }}</strong>

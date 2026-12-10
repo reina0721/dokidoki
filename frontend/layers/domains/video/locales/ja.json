@@ -129,6 +129,12 @@
       "inspectAction": "確認"
     },
     "patrol": {
+      "loading": "読み込み中…",
+      "loadFailed": "データを読み込めませんでした",
+      "threadPrompt": "スレッドが選択されていません",
+      "threadHint": "一覧からスレッドを選ぶか、上の欄にコメント ID を入力してください。",
+      "reviewFirst": "削除には確認が必要です",
+      "reviewFirstHint": "削除前に対象を確認し、理由を入力できます。",
       "title": "コメント・弾幕パトロール",
       "subtitle": "動画のコメント・弾幕を巡回し、違反投稿の削除および旧マルチパート弾幕のバックフィル移行を行います",
       "tabComments": "コメント巡回",

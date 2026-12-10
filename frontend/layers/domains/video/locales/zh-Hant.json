@@ -129,6 +129,12 @@
       "inspectAction": "檢視詳情"
     },
     "patrol": {
+      "loading": "正在載入記錄…",
+      "loadFailed": "記錄載入失敗",
+      "threadPrompt": "尚未選擇留言串",
+      "threadHint": "在清單中選擇留言串，或在上方輸入留言 ID。",
+      "reviewFirst": "刪除前需要確認",
+      "reviewFirstHint": "可在確認視窗核對目標並填寫原因，確認後才會刪除。",
       "title": "留言與彈幕巡查",
       "subtitle": "依影片或唯一識別碼快速定位違規留言與彈幕，執行刪評留碑、刪彈幕及歷史分 P 彈幕遷移",
       "tabComments": "留言巡查",

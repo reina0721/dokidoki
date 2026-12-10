@@ -4,6 +4,7 @@ import { reportApiErrorToast, useUrlTableState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { useEntityNavigator } from '@dokidoki/platform-shell'
 import {
+  DkWorkPage,
   DkBadge,
   DkButton,
   DkConfirmDangerDialog,
@@ -260,12 +261,8 @@ async function confirmDirectRevoke() {
 </script>
 
 <template>
-  <div class="dk-badges-page">
-    <header class="dk-page-header">
-      <div>
-        <h1 class="dk-page-title">{{ t('identity.badges.title') }}</h1>
-        <p class="dk-page-subtitle">{{ t('identity.badges.subtitle') }}</p>
-      </div>
+  <DkWorkPage class="dk-badges-page" :title="t('identity.badges.title')" :description="t('identity.badges.subtitle')">
+    <template #actions>
       <div v-if="canWrite" class="dk-page-actions">
         <DkButton variant="tonal" size="sm" icon="user-x" @click="revokeOpen = true">
           {{ t('identity.badges.revokeDirect') }}
@@ -274,23 +271,12 @@ async function confirmDirectRevoke() {
           {{ t('identity.badges.grantDirect') }}
         </DkButton>
       </div>
-    </header>
+    </template>
 
     <DkTabs
       :model-value="table.state.filters.status || 'all'"
       :items="statusTabs"
       @update:model-value="s => { table.state.filters.status = s; table.state.page = 1 }"
-    />
-
-    <DkFilterBar
-      v-model:search="table.state.q"
-      :search-placeholder="t('identity.badges.searchPlaceholder')"
-      :show-reset="Boolean(table.state.q)"
-      :loading="appsQ.isFetching.value"
-      :reset-label="t('identity.common.reset')"
-      :refresh-label="t('identity.common.refresh')"
-      @reset="table.state.q = ''"
-      @refresh="appsQ.refetch()"
     />
 
     <DkDataTable
@@ -309,6 +295,18 @@ async function confirmDirectRevoke() {
       @update:page="p => { table.state.page = p }"
       @update:page-size="ps => { table.state.pageSize = ps; table.state.page = 1 }"
     >
+      <template #toolbar>
+        <DkFilterBar
+          v-model:search="table.state.q"
+          :search-placeholder="t('identity.badges.searchPlaceholder')"
+          :show-reset="Boolean(table.state.q)"
+          :loading="appsQ.isFetching.value"
+          :reset-label="t('identity.common.reset')"
+          :refresh-label="t('identity.common.refresh')"
+          @reset="table.state.q = ''"
+          @refresh="appsQ.refetch()"
+        />
+      </template>
       <template #cell-uid="{ row }">
         <span class="dk-tabular dk-uid-link">#{{ row.uid }}</span>
       </template>
@@ -489,36 +487,10 @@ async function confirmDirectRevoke() {
         :required="true"
       />
     </DkConfirmDangerDialog>
-  </div>
+  </DkWorkPage>
 </template>
 
 <style scoped>
-.dk-badges-page {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.dk-page-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.dk-page-title {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.dk-page-subtitle {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--md-sys-color-on-surface-variant);
-}
 
 .dk-page-actions {
   display: flex;

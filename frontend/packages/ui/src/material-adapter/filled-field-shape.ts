@@ -37,7 +37,7 @@ const searchStyles = `
   :host(.dk-field__md--search) .icon.trailing ::slotted(.dk-field__trailing) {
     position: static;
   }
-  :host(.dk-field__md--search) [has-end] input::-webkit-search-cancel-button {
+  :host([data-dk-search]) input::-webkit-search-cancel-button {
     display: none;
     appearance: none;
   }

@@ -1,17 +1,17 @@
 <script setup lang="ts">
+import DkCompactSelect from './DkCompactSelect.vue'
 import { computed, ref, watch } from 'vue'
 import { vMaterialMotion } from '../motion-ripple/material-motion.ts'
 import { vFilledFieldShape } from '../material-adapter/filled-field-shape.ts'
 import { ensureMdSelect } from '../material-adapter/registry.ts'
 
-export interface SelectOption {
-  label: string
-  value: string
-  disabled?: boolean
-}
+import type { SelectOption } from './select-option.ts'
+export type { SelectOption } from './select-option.ts'
 
 const props = withDefaults(
   defineProps<{
+    appearance?: 'compact'
+    icon?: string
     modelValue?: string
     label?: string
     options: readonly SelectOption[]
@@ -56,13 +56,20 @@ function onChange(ev: Event) {
 </script>
 
 <template>
+  <DkCompactSelect
+    v-if="appearance === 'compact'" :model-value="modelValue" :options="options"
+    :label="label" :icon="icon" :selected-label="selectedLabel" :disabled="disabled"
+    @update:model-value="emit('update:modelValue', $event)"
+  />
   <md-filled-select
+    v-else
     v-filled-field-shape
     v-material-motion
     ref="select"
     class="dk-select"
     :class="{ 'dk-select--labeled': label }"
     :label="label"
+    :aria-label="label || placeholder || selectedLabel || undefined"
     :disabled.attr="disabled ? '' : undefined"
     :display-text="selectedLabel"
     @change="onChange"
@@ -86,31 +93,42 @@ function onChange(ev: Event) {
   display: inline-flex;
   min-width: 132px;
   max-width: 100%;
-  --md-filled-select-text-field-container-color: var(--md-sys-color-surface-container-low);
+  --md-filled-select-text-field-container-color: var(--dk-surface-field);
   --md-filled-select-text-field-container-shape: var(--dk-radius-md);
   --md-filled-select-text-field-input-text-size: 13px;
   --md-filled-select-text-field-input-text-line-height: 18px;
   --md-filled-select-text-field-label-text-size: 13px;
   --md-filled-select-text-field-label-text-line-height: 18px;
-  --md-filled-select-text-field-label-text-populated-size: 11px;
-  --md-filled-select-text-field-label-text-populated-line-height: 14px;
+  --md-filled-select-text-field-label-text-populated-size: 10px;
+  --md-filled-select-text-field-label-text-populated-line-height: 12px;
   --md-filled-select-text-field-trailing-icon-size: 18px;
+  --md-menu-container-color: var(--dk-surface-overlay);
+  --md-menu-container-shape: var(--dk-radius-lg);
+  --md-menu-top-space: 6px;
+  --md-menu-bottom-space: 6px;
+  --md-menu-item-one-line-container-height: 36px;
+  --md-menu-item-label-text-size: 13px;
 }
 
 .dk-select::part(field) {
-  --md-filled-field-top-space: 8px;
-  --md-filled-field-bottom-space: 8px;
-  --md-filled-field-with-label-top-space: 5px;
-  --md-filled-field-with-label-bottom-space: 5px;
+  --md-filled-field-top-space: calc((var(--dk-control-height) - 18px) / 2);
+  --md-filled-field-bottom-space: var(--md-filled-field-top-space);
+  --md-filled-field-with-label-top-space: calc((var(--dk-control-height) - 30px) / 2);
+  --md-filled-field-with-label-bottom-space: var(--md-filled-field-with-label-top-space);
 }
 
+.dk-select md-select-option {
+  margin-inline: 5px;
+  border-radius: var(--dk-radius-sm);
+  --md-menu-item-container-color: transparent;
+}
+.dk-select md-select-option[selected] {
+  --md-menu-item-container-color: var(--md-sys-color-secondary-container);
+  --md-menu-item-label-text-color: var(--md-sys-color-on-secondary-container);
+}
 .dk-select:not(:defined) {
-  height: 34px;
+  height: var(--dk-control-height);
   visibility: hidden;
-}
-
-.dk-select--labeled:not(:defined) {
-  height: 42px;
 }
 
 .dk-select:not(:defined) > md-select-option {

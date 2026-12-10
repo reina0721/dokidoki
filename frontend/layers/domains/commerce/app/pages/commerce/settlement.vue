@@ -4,6 +4,7 @@ import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { useEntityNavigator } from '@dokidoki/platform-shell'
 import {
+  DkWorkPage,
   DkBadge,
   DkButton,
   DkIconButton,
@@ -503,12 +504,8 @@ const tabs = computed<DkTabItem[]>(() => [
 </script>
 
 <template>
-  <div class="dk-commerce-page">
-    <header class="dk-page-header">
-      <div>
-        <h1 class="dk-page-title">{{ t('commerce.settlement.title') }}</h1>
-        <p class="dk-page-subtitle">{{ t('commerce.settlement.subtitle') }}</p>
-      </div>
+  <DkWorkPage class="dk-commerce-page" :title="t('commerce.settlement.title')" :description="t('commerce.settlement.subtitle')">
+    <template #actions>
       <DkBadge
         :tone="highSec.elevated.value ? 'success' : 'warning'"
         :icon="highSec.elevated.value ? 'shield-check' : 'lock'"
@@ -519,7 +516,7 @@ const tabs = computed<DkTabItem[]>(() => [
             : t('commerce.highSec.lockedShort')
         }}
       </DkBadge>
-    </header>
+    </template>
 
     <CommerceHighSecBanner
       :description="t('commerce.settlement.highSecDesc')"
@@ -1338,36 +1335,10 @@ const tabs = computed<DkTabItem[]>(() => [
       :loading="triggeringRun"
       @confirm="confirmTriggerRun"
     />
-  </div>
+  </DkWorkPage>
 </template>
 
 <style scoped>
-.dk-commerce-page {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.dk-page-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.dk-page-title {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.dk-page-subtitle {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--md-sys-color-on-surface-variant);
-}
 
 .dk-kpi-grid {
   display: grid;

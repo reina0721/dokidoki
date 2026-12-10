@@ -187,6 +187,7 @@ const resolved = computed(() => ICON_MAP[props.name] ?? CircleDot)
 
 <style scoped>
 .dk-icon {
+  fill: none;
   display: inline-block;
   flex-shrink: 0;
   vertical-align: middle;

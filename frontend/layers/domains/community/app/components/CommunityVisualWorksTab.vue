@@ -188,36 +188,6 @@ function resetFilters() {
 
 <template>
   <div class="dk-tab-pane">
-    <DkFilterBar
-      v-model:search="search"
-      :search-placeholder="t('community.visualWorks.searchPlaceholder')"
-      :show-reset="Boolean(search || filterKind || filterSensitivity || filterStatus !== 'pending')"
-      :loading="worksQ.isFetching.value"
-      :reset-label="t('community.common.reset')"
-      :refresh-label="t('community.common.refresh')"
-      @reset="resetFilters"
-      @refresh="worksQ.refetch()"
-    >
-      <DkSelect
-        v-model="filterStatus"
-        :label="t('community.common.status')"
-        :options="statusOptions"
-        @update:model-value="page = 1"
-      />
-      <DkSelect
-        v-model="filterKind"
-        :label="t('community.visualWorks.colKind')"
-        :options="kindOptions"
-        @update:model-value="page = 1"
-      />
-      <DkSelect
-        v-model="filterSensitivity"
-        :label="t('community.visualWorks.colSensitivity')"
-        :options="sensitivityOptions"
-        @update:model-value="page = 1"
-      />
-    </DkFilterBar>
-
     <DkDataTable
       :rows="filteredRows"
       :columns="columns"
@@ -234,6 +204,37 @@ function resetFilters() {
       @update:page="p => { page = p }"
       @update:page-size="s => { pageSize = s; page = 1 }"
     >
+      <template #toolbar>
+        <DkFilterBar
+          v-model:search="search"
+          :search-placeholder="t('community.visualWorks.searchPlaceholder')"
+          :show-reset="Boolean(search || filterKind || filterSensitivity || filterStatus !== 'pending')"
+          :loading="worksQ.isFetching.value"
+          :reset-label="t('community.common.reset')"
+          :refresh-label="t('community.common.refresh')"
+          @reset="resetFilters"
+          @refresh="worksQ.refetch()"
+        >
+          <DkSelect
+            v-model="filterStatus"
+            :label="t('community.common.status')"
+            :options="statusOptions"
+            @update:model-value="page = 1"
+          />
+          <DkSelect
+            v-model="filterKind"
+            :label="t('community.visualWorks.colKind')"
+            :options="kindOptions"
+            @update:model-value="page = 1"
+          />
+          <DkSelect
+            v-model="filterSensitivity"
+            :label="t('community.visualWorks.colSensitivity')"
+            :options="sensitivityOptions"
+            @update:model-value="page = 1"
+          />
+        </DkFilterBar>
+      </template>
       <template #cell-title="{ row }">
         <div class="dk-cell-stack">
           <strong class="dk-truncate">{{ row.title }}</strong>

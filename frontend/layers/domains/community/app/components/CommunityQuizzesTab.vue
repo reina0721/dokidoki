@@ -164,24 +164,6 @@ async function confirmDelete() {
 
 <template>
   <div class="dk-tab-pane">
-    <DkFilterBar
-      :show-search="false"
-      :show-reset="Boolean(filterCategory || filterActive)"
-      :loading="questionsQ.isFetching.value"
-      :reset-label="t('community.common.reset')"
-      :refresh-label="t('community.common.refresh')"
-      @reset="() => { filterCategory = ''; filterActive = ''; page = 1 }"
-      @refresh="questionsQ.refetch()"
-    >
-      <DkField v-model="filterCategory" :label="t('community.common.category')" placeholder="formal_member" />
-      <DkSelect v-model="filterActive" :label="t('community.common.status')" :options="activeFilterOptions" @update:model-value="page = 1" />
-      <template #actions>
-        <DkButton v-if="canManage" variant="filled" size="sm" icon="plus" @click="openCreate">
-          {{ t('community.quizzes.createBtn') }}
-        </DkButton>
-      </template>
-    </DkFilterBar>
-
     <DkDataTable
       :rows="[...(questionsQ.data.value?.items ?? [])]"
       :columns="columns"
@@ -205,6 +187,25 @@ async function confirmDelete() {
       @update:page="p => { page = p }"
       @update:page-size="s => { pageSize = s; page = 1 }"
     >
+      <template #toolbar>
+        <DkFilterBar
+          :show-search="false"
+          :show-reset="Boolean(filterCategory || filterActive)"
+          :loading="questionsQ.isFetching.value"
+          :reset-label="t('community.common.reset')"
+          :refresh-label="t('community.common.refresh')"
+          @reset="() => { filterCategory = ''; filterActive = ''; page = 1 }"
+          @refresh="questionsQ.refetch()"
+        >
+          <DkField v-model="filterCategory" :label="t('community.common.category')" placeholder="formal_member" />
+          <DkSelect v-model="filterActive" :label="t('community.common.status')" :options="activeFilterOptions" @update:model-value="page = 1" />
+          <template #actions>
+            <DkButton v-if="canManage" variant="filled" size="sm" icon="plus" @click="openCreate">
+              {{ t('community.quizzes.createBtn') }}
+            </DkButton>
+          </template>
+        </DkFilterBar>
+      </template>
       <template #cell-category="{ row }">
         <DkBadge tone="info" size="sm">{{ row.category }}</DkBadge>
       </template>

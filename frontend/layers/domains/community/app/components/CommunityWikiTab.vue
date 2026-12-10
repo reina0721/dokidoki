@@ -192,17 +192,6 @@ async function rejectProposal() {
 
 <template>
   <div class="dk-tab-pane">
-    <DkFilterBar
-      v-model:search="search"
-      :search-placeholder="t('community.wiki.searchPlaceholder')"
-      :show-reset="Boolean(search)"
-      :loading="entriesQ.isFetching.value"
-      :reset-label="t('community.common.reset')"
-      :refresh-label="t('community.common.refresh')"
-      @reset="() => { search = ''; page = 1 }"
-      @refresh="entriesQ.refetch()"
-    />
-
     <DkDataTable
       :rows="[...(entriesQ.data.value?.items ?? [])]"
       :columns="entryColumns"
@@ -228,6 +217,18 @@ async function rejectProposal() {
       @update:page="p => { page = p }"
       @update:page-size="s => { pageSize = s; page = 1 }"
     >
+      <template #toolbar>
+        <DkFilterBar
+          v-model:search="search"
+          :search-placeholder="t('community.wiki.searchPlaceholder')"
+          :show-reset="Boolean(search)"
+          :loading="entriesQ.isFetching.value"
+          :reset-label="t('community.common.reset')"
+          :refresh-label="t('community.common.refresh')"
+          @reset="() => { search = ''; page = 1 }"
+          @refresh="entriesQ.refetch()"
+        />
+      </template>
       <template #cell-title="{ row }">
         <div class="dk-cell-stack">
           <strong class="dk-truncate">{{ row.title }}</strong>

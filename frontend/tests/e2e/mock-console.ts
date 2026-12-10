@@ -24,3 +24,9 @@ export async function mockConsole(
     return route.fulfill({ json: { data: responses[path] ?? [] } })
   })
 }
+
+export async function selectConsoleLocale(page: Page, locale: 'en' | 'zh-Hans' | 'zh-Hant' | 'ja' | 'ko') {
+  const names = { en: 'English', 'zh-Hans': '简体中文', 'zh-Hant': '繁體中文', ja: '日本語', ko: '한국어' }
+  await page.locator('.dk-select-tool').first().click()
+  await page.getByRole('menuitemradio', { name: names[locale], exact: true }).click()
+}

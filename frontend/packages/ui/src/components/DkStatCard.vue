@@ -43,11 +43,13 @@ defineEmits<{
 
 <style scoped>
 .dk-stat-card {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
+  display: grid;
+  grid-row: var(--dk-stat-grid-row, auto);
+  grid-template-rows: var(--dk-stat-grid-tracks, auto auto auto);
+  align-content: start;
   min-height: 108px;
-  gap: 10px;
+  min-width: 0;
+  row-gap: 7px;
 }
 
 .dk-stat-card__top {
@@ -68,7 +70,10 @@ defineEmits<{
   align-items: center;
   justify-content: center;
   color: var(--md-sys-color-on-surface-variant);
-  opacity: 0.78;
+  width: 30px;
+  height: 30px;
+  background: var(--dk-surface-inset);
+  border-radius: var(--dk-radius-md);
 }
 
 .dk-stat-card__value {

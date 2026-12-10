@@ -197,33 +197,6 @@ async function submitReview() {
       />
     </div>
 
-    <DkFilterBar
-      v-model:search="queryState.reviewerAccountId"
-      :search-placeholder="t('moderation.qa.searchReviewerPlaceholder')"
-      :show-reset="hasFilters"
-      :loading="qaQ.isFetching.value"
-      :reset-label="t('moderation.common.reset')"
-      :refresh-label="t('moderation.common.refresh')"
-      @reset="resetFilters"
-      @refresh="qaQ.refetch()"
-    >
-      <DkSelect
-        v-model="queryState.status"
-        :options="statusOptions"
-        @update:model-value="queryState.page = 1"
-      />
-      <DkSelect
-        v-model="queryState.verdict"
-        :options="verdictOptions"
-        @update:model-value="queryState.page = 1"
-      />
-      <template #actions>
-        <DkButton variant="filled" size="sm" icon="sparkles" @click="drawOpen = true">
-          {{ t('moderation.qa.drawButton') }}
-        </DkButton>
-      </template>
-    </DkFilterBar>
-
     <DkDataTable
       :rows="qaQ.data.value?.items ?? []"
       :columns="columns"
@@ -237,6 +210,34 @@ async function submitReview() {
       @update:page="p => { queryState.page = p }"
       @update:page-size="s => { queryState.pageSize = s; queryState.page = 1 }"
     >
+      <template #toolbar>
+        <DkFilterBar
+          v-model:search="queryState.reviewerAccountId"
+          :search-placeholder="t('moderation.qa.searchReviewerPlaceholder')"
+          :show-reset="hasFilters"
+          :loading="qaQ.isFetching.value"
+          :reset-label="t('moderation.common.reset')"
+          :refresh-label="t('moderation.common.refresh')"
+          @reset="resetFilters"
+          @refresh="qaQ.refetch()"
+        >
+          <DkSelect
+            v-model="queryState.status"
+            :options="statusOptions"
+            @update:model-value="queryState.page = 1"
+          />
+          <DkSelect
+            v-model="queryState.verdict"
+            :options="verdictOptions"
+            @update:model-value="queryState.page = 1"
+          />
+          <template #actions>
+            <DkButton variant="filled" size="sm" icon="sparkles" @click="drawOpen = true">
+              {{ t('moderation.qa.drawButton') }}
+            </DkButton>
+          </template>
+        </DkFilterBar>
+      </template>
       <template #cell-target="{ row }">
         <span class="dk-qa-mono">{{ row.targetType }}:{{ row.targetId }}</span>
       </template>

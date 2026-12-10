@@ -3,6 +3,7 @@ import { usePermission } from '@dokidoki/platform-auth'
 import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
+  DkWorkPage,
   DkBadge,
   DkButton,
   DkIconButton,
@@ -253,35 +254,14 @@ async function confirmRevokeUserDecoration() {
 </script>
 
 <template>
-  <div class="dk-decorations-page">
-    <header class="dk-page-header">
-      <div>
-        <h1 class="dk-page-title">{{ t('identity.decorations.title') }}</h1>
-        <p class="dk-page-subtitle">{{ t('identity.decorations.subtitle') }}</p>
-      </div>
+  <DkWorkPage class="dk-decorations-page" :title="t('identity.decorations.title')" :description="t('identity.decorations.subtitle')">
+    <template #actions>
       <div v-if="canWrite" class="dk-page-actions">
         <DkButton variant="filled" size="sm" icon="plus" @click="openCreateDialog">
           {{ t('identity.decorations.newCatalogItem') }}
         </DkButton>
       </div>
-    </header>
-
-    <DkFilterBar
-      v-model:search="searchText"
-      :search-placeholder="t('identity.decorations.searchPlaceholder')"
-      :show-reset="Boolean(searchText || slotFilter)"
-      :loading="catalogQ.isFetching.value"
-      :reset-label="t('identity.common.reset')"
-      :refresh-label="t('identity.common.refresh')"
-      @reset="() => { searchText = ''; slotFilter = '' }"
-      @refresh="catalogQ.refetch()"
-    >
-      <DkSelect
-        :model-value="slotFilter"
-        :options="slotFilterOptions"
-        @update:model-value="v => { slotFilter = v as DecorationSlot | '' }"
-      />
-    </DkFilterBar>
+    </template>
 
     <DkDataTable
       :rows="filteredItems"
@@ -293,6 +273,24 @@ async function confirmRevokeUserDecoration() {
       :row-action-label="canWrite ? t('identity.common.edit') : undefined"
       @row-click="row => { if (canWrite) openEditDialog(row) }"
     >
+      <template #toolbar>
+        <DkFilterBar
+          v-model:search="searchText"
+          :search-placeholder="t('identity.decorations.searchPlaceholder')"
+          :show-reset="Boolean(searchText || slotFilter)"
+          :loading="catalogQ.isFetching.value"
+          :reset-label="t('identity.common.reset')"
+          :refresh-label="t('identity.common.refresh')"
+          @reset="() => { searchText = ''; slotFilter = '' }"
+          @refresh="catalogQ.refetch()"
+        >
+          <DkSelect
+            :model-value="slotFilter"
+            :options="slotFilterOptions"
+            @update:model-value="v => { slotFilter = v as DecorationSlot | '' }"
+          />
+        </DkFilterBar>
+      </template>
       <template #cell-itemId="{ row }">
         <code class="dk-code-pill">{{ row.itemId }}</code>
       </template>
@@ -529,36 +527,10 @@ async function confirmRevokeUserDecoration() {
       :loading="revokeSubmitting"
       @confirm="confirmRevokeUserDecoration"
     />
-  </div>
+  </DkWorkPage>
 </template>
 
 <style scoped>
-.dk-decorations-page {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.dk-page-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.dk-page-title {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.dk-page-subtitle {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--md-sys-color-on-surface-variant);
-}
 
 .dk-page-actions {
   display: flex;

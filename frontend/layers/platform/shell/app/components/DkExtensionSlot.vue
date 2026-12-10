@@ -27,6 +27,13 @@ const contributions = computed(() =>
   }),
 )
 
+const gridStyle = computed(() => {
+  if (props.layout !== 'grid') return undefined
+  const count = Math.max(1, contributions.value.length)
+  const columns = (limit: number) => Math.ceil(count / Math.ceil(count / limit))
+  return { '--dk-cols-wide': columns(6), '--dk-cols-medium': columns(4), '--dk-cols-small': columns(2) }
+})
+
 const asyncComponentCache = new Map<string, Component>()
 
 function resolveAsyncComponent(item: RegisteredSlotContribution): Component {
@@ -89,6 +96,7 @@ defineExpose({
     class="dk-extension-slot"
     :class="`dk-extension-slot--${layout}`"
     :data-slot-point="pointId"
+    :style="gridStyle"
   >
     <template v-for="item in contributions" :key="item.id">
       <Suspense>
@@ -105,8 +113,10 @@ defineExpose({
 <style scoped>
 .dk-extension-slot--grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--dk-cols-wide), minmax(0, 1fr));
   gap: 16px;
+  --dk-stat-grid-row: span 3;
+  --dk-stat-grid-tracks: subgrid;
 }
 
 .dk-extension-slot--row {
@@ -134,15 +144,13 @@ defineExpose({
   background: var(--dk-color-warning-container);
 }
 
-@media (max-width: 1180px) {
-  .dk-extension-slot--grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+@container workspace (max-width: 1050px) {
+  .dk-extension-slot--grid { grid-template-columns: repeat(var(--dk-cols-medium), minmax(0, 1fr)); }
 }
-
-@media (max-width: 640px) {
-  .dk-extension-slot--grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
+@container workspace (max-width: 700px) {
+  .dk-extension-slot--grid { grid-template-columns: repeat(var(--dk-cols-small), minmax(0, 1fr)); }
+}
+@container workspace (max-width: 360px) {
+  .dk-extension-slot--grid { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

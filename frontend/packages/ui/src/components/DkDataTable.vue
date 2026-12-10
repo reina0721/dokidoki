@@ -231,7 +231,8 @@ function formatCellValue(val: unknown): string {
 </script>
 
 <template>
-  <div class="dk-table">
+  <div class="dk-table" :aria-busy="loading || undefined">
+    <div v-if="$slots.toolbar" class="dk-table__tools"><slot name="toolbar" /></div>
     <div
       ref="scrollContainerRef"
       class="dk-table__viewport"
@@ -413,14 +414,18 @@ function formatCellValue(val: unknown): string {
   display: flex;
   flex-direction: column;
   border-radius: var(--dk-radius-lg);
-  background: var(--md-sys-color-surface-container-lowest);
+  background: var(--dk-surface-card);
   box-shadow: var(--dk-shadow-card);
   overflow: hidden;
 }
 
+.dk-table__tools { padding: 4px; }
+.dk-table__tools :deep(.dk-filter-bar) { background: transparent; }
 .dk-table__viewport {
   overflow: auto;
   position: relative;
+  min-height: 11rem;
+  scrollbar-width: thin;
 }
 
 .dk-table__header {
@@ -433,7 +438,7 @@ function formatCellValue(val: unknown): string {
   width: 100%;
   height: 38px;
   padding: 0 12px;
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-inset);
   color: var(--md-sys-color-on-surface-variant);
   font-size: 12px;
   font-weight: 600;
@@ -517,7 +522,7 @@ function formatCellValue(val: unknown): string {
 .dk-table__skeleton-row {
   height: 36px;
   border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-inset);
   animation: dk-pulse 1.2s ease-in-out infinite;
 }
 
@@ -528,7 +533,7 @@ function formatCellValue(val: unknown): string {
   justify-content: space-between;
   gap: 10px;
   padding: 10px 16px;
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-inset);
 }
 
 .dk-table__footer-meta {

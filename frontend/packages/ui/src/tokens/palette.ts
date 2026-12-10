@@ -34,20 +34,12 @@ function schemeTokens(theme: ReturnType<typeof themeFromSourceColor>, isDark: bo
     tokens[`--md-sys-color-${kebab}`] = hexFromArgb(argb as number)
   }
 
-  // MD3 2024+ surface container tonal ladder (critical for borderless elevated hierarchy)
-  if (isDark) {
-    tokens['--md-sys-color-surface-container-lowest'] = hexFromArgb(neutral.tone(8))
-    tokens['--md-sys-color-surface-container-low'] = hexFromArgb(neutral.tone(12))
-    tokens['--md-sys-color-surface-container'] = hexFromArgb(neutral.tone(15))
-    tokens['--md-sys-color-surface-container-high'] = hexFromArgb(neutral.tone(20))
-    tokens['--md-sys-color-surface-container-highest'] = hexFromArgb(neutral.tone(24))
-  } else {
-    tokens['--md-sys-color-surface-container-lowest'] = '#ffffff'
-    tokens['--md-sys-color-surface-container-low'] = hexFromArgb(neutral.tone(97))
-    tokens['--md-sys-color-surface-container'] = hexFromArgb(neutral.tone(95))
-    tokens['--md-sys-color-surface-container-high'] = hexFromArgb(neutral.tone(92))
-    tokens['--md-sys-color-surface-container-highest'] = hexFromArgb(neutral.tone(89))
-  }
+  // Ordered from the lowest to the highest Material container role.
+  const roles = ['-lowest', '-low', '', '-high', '-highest']
+  const tones = isDark ? [4, 10, 12, 17, 22] : [100, 96, 94, 92, 90]
+  roles.forEach((role, index) => {
+    tokens[`--md-sys-color-surface-container${role}`] = hexFromArgb(neutral.tone(tones[index]!))
+  })
 
   return tokens
 }

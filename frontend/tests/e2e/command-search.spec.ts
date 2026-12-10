@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { mockConsole } from './mock-console.ts'
+import { mockConsole, selectConsoleLocale } from './mock-console.ts'
 
 test('command search keeps syntax optional and the magnifier executes the keyboard selection', async ({ page }) => {
   await mockConsole(page, 'authenticated')
@@ -75,7 +75,6 @@ test('Enter and the search button both run the result highlighted with the arrow
 test('the search label, action and optional syntax follow the current language', async ({ page }) => {
   await mockConsole(page, 'authenticated')
   await page.goto('/')
-  const language = page.locator('.dk-topbar md-filled-select')
   const trigger = page.locator('.dk-search-trigger')
   for (const [locale, shortLabel, label, action, syntax] of [
     ['zh-Hans', '搜索', '搜索命令', '执行选中结果', '搜索语法'],
@@ -84,8 +83,7 @@ test('the search label, action and optional syntax follow the current language',
     ['ko', '검색', '명령 검색', '선택한 결과 실행', '검색 구문'],
     ['en', 'Search', 'Search commands', 'Run selected result', 'Search syntax'],
   ] as const) {
-    await language.click()
-    await language.locator('md-select-option[value="' + locale + '"]').click()
+    await selectConsoleLocale(page, locale)
     await expect(trigger.locator('.dk-search-trigger__placeholder')).toHaveText(shortLabel)
     await trigger.click()
     const palette = page.getByRole('dialog', { name: label, exact: true })
@@ -104,7 +102,14 @@ test('the search field fits the viewport and preserves the topbar actions when c
     await page.setViewportSize({ width: viewportWidth, height: 844 })
     await page.goto('/')
     const right = page.locator('.dk-topbar__right')
-    await right.locator('md-filled-select:defined').waitFor()
+    await right.locator('.dk-select-tool').waitFor()
+    await right.evaluate(async bar => {
+      const controls = [...bar.children] as (HTMLElement & { updateComplete?: Promise<boolean> })[]
+      await Promise.all(controls.filter(el => el.localName.startsWith('md-')).map(async el => {
+        await customElements.whenDefined(el.localName)
+        await el.updateComplete
+      }))
+    })
     const positions = () => right.locator(':scope > *').evaluateAll(controls =>
       controls.map(control => {
         const { x, y, width, height } = control.getBoundingClientRect()

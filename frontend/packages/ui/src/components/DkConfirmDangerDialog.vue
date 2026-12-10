@@ -74,6 +74,8 @@ function submit() {
     :title="title"
     :description="description"
     size="md"
+    alert
+    :dismissible="!loading"
     @update:open="v => emit('update:open', v)"
   >
     <div class="dk-danger-body">

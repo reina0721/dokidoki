@@ -4,6 +4,7 @@ import { reportApiErrorToast, useUrlTableState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { useEntityNavigator } from '@dokidoki/platform-shell'
 import {
+  DkWorkPage,
   DkRadio,
   DkBadge,
   DkButton,
@@ -461,12 +462,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="dk-mod-page">
-    <header class="dk-mod-header">
-      <div>
-        <h1 class="dk-mod-title">{{ t('moderation.workbench.title') }}</h1>
-        <p class="dk-mod-subtitle">{{ t('moderation.workbench.subtitle') }}</p>
-      </div>
+  <DkWorkPage class="dk-mod-page" :title="t('moderation.workbench.title')" :description="t('moderation.workbench.subtitle')">
+    <template #actions>
       <div class="dk-mod-header-right">
         <div v-if="activeTab === 'queue'" class="dk-kbd-hints">
           <span class="dk-kbd-chip"><kbd>J</kbd>/<kbd>K</kbd> {{ t('moderation.workbench.kbdNav') }}</span>
@@ -476,7 +473,7 @@ onBeforeUnmount(() => {
         </div>
         <DkTabs v-model="activeTab" :items="tabs" />
       </div>
-    </header>
+    </template>
 
     <!-- Review Queue Tab -->
     <template v-if="activeTab === 'queue'">
@@ -1015,36 +1012,10 @@ onBeforeUnmount(() => {
         </DkButton>
       </template>
     </DkDialog>
-  </div>
+  </DkWorkPage>
 </template>
 
 <style scoped>
-.dk-mod-page {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.dk-mod-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.dk-mod-title {
-  margin: 0;
-  font-size: 21px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.dk-mod-subtitle {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--md-sys-color-on-surface-variant);
-}
 
 .dk-mod-header-right {
   display: flex;

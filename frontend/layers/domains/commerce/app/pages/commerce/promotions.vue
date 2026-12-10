@@ -4,6 +4,7 @@ import { reportApiErrorToast, useUrlTableState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { useEntityNavigator } from '@dokidoki/platform-shell'
 import {
+  DkWorkPage,
   DkBadge,
   DkButton,
   DkConfirmDangerDialog,
@@ -305,14 +306,7 @@ function jumpToUser(uid: number) {
 </script>
 
 <template>
-  <div class="dk-commerce-page">
-    <header class="dk-page-header">
-      <div>
-        <h1 class="dk-page-title">{{ t('commerce.promotions.title') }}</h1>
-        <p class="dk-page-subtitle">{{ t('commerce.promotions.subtitle') }}</p>
-      </div>
-    </header>
-
+  <DkWorkPage class="dk-commerce-page" :title="t('commerce.promotions.title')" :description="t('commerce.promotions.subtitle')">
     <DkTabs
       :model-value="activeTab"
       :items="tabs"
@@ -380,30 +374,6 @@ function jumpToUser(uid: number) {
         </div>
       </DkElevatedCard>
 
-      <DkFilterBar
-        :show-search="false"
-        :show-reset="hasActiveFilters"
-        :loading="campaignsQ.isFetching.value"
-        :reset-label="t('commerce.common.reset')"
-        :refresh-label="t('commerce.common.refresh')"
-        @reset="resetFilters"
-        @refresh="campaignsQ.refetch()"
-      >
-        <div class="dk-filter-inline">
-          <DkSelect
-            v-model="tableState.filters.status"
-            :label="t('commerce.common.status')"
-            :options="statusOptions"
-          />
-          <DkField
-            v-model="tableState.filters.advertiserUid"
-            type="number"
-            :label="t('commerce.promotions.campaigns.filterAdvertiserUid')"
-            placeholder="1001"
-          />
-        </div>
-      </DkFilterBar>
-
       <DkDataTable
         :rows="campaigns"
         :columns="campaignColumns"
@@ -429,6 +399,31 @@ function jumpToUser(uid: number) {
         :row-action-label="t('commerce.common.inspect')"
         @row-click="openCampaignDrawer"
       >
+        <template #toolbar>
+          <DkFilterBar
+            :show-search="false"
+            :show-reset="hasActiveFilters"
+            :loading="campaignsQ.isFetching.value"
+            :reset-label="t('commerce.common.reset')"
+            :refresh-label="t('commerce.common.refresh')"
+            @reset="resetFilters"
+            @refresh="campaignsQ.refetch()"
+          >
+            <div class="dk-filter-inline">
+              <DkSelect
+                v-model="tableState.filters.status"
+                :label="t('commerce.common.status')"
+                :options="statusOptions"
+              />
+              <DkField
+                v-model="tableState.filters.advertiserUid"
+                type="number"
+                :label="t('commerce.promotions.campaigns.filterAdvertiserUid')"
+                placeholder="1001"
+              />
+            </div>
+          </DkFilterBar>
+        </template>
         <template #cell-title="{ row }">
           <div class="dk-cell-col">
             <strong class="dk-cell-strong">{{ row.title }}</strong>
@@ -864,36 +859,10 @@ function jumpToUser(uid: number) {
       :loading="resolvingDeal"
       @confirm="confirmResolveBrandDeal"
     />
-  </div>
+  </DkWorkPage>
 </template>
 
 <style scoped>
-.dk-commerce-page {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.dk-page-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.dk-page-title {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.dk-page-subtitle {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--md-sys-color-on-surface-variant);
-}
 
 .dk-kpi-grid {
   display: grid;

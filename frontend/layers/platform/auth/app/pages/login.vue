@@ -80,8 +80,9 @@ async function submit() {
     <header class="dk-login-topbar">
       <div class="dk-login-topbar__tools">
         <div class="dk-login-locale-wrap">
-          <DkIcon name="globe" :size="15" />
           <DkSelect
+            icon="globe"
+            appearance="compact"
             :model-value="locale"
             :options="localeOptions"
             :label="t('i18n.switchLanguage')"
@@ -190,7 +191,7 @@ async function submit() {
 }
 
 .dk-login-locale-select {
-  min-width: 108px;
+  max-inline-size: 11rem;
 }
 
 .dk-login-center {

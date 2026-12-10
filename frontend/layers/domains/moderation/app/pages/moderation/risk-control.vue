@@ -2,6 +2,7 @@
 import { reportApiErrorToast, useUrlTableState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
+  DkWorkPage,
   DkBadge,
   DkButton,
   DkConfirmDangerDialog,
@@ -236,14 +237,10 @@ const totalFakeDeltaOnPage = computed(() =>
 </script>
 
 <template>
-  <div class="dk-risk-page">
-    <header class="dk-risk-header">
-      <div>
-        <h1 class="dk-risk-title">{{ t('moderation.risk.title') }}</h1>
-        <p class="dk-risk-subtitle">{{ t('moderation.risk.subtitle') }}</p>
-      </div>
+  <DkWorkPage class="dk-risk-page" :title="t('moderation.risk.title')" :description="t('moderation.risk.subtitle')">
+    <template #actions>
       <DkTabs v-model="activeTab" :items="tabs" />
-    </header>
+    </template>
 
     <div class="dk-risk-kpis">
       <DkStatCard
@@ -268,27 +265,6 @@ const totalFakeDeltaOnPage = computed(() =>
 
     <!-- Tab 1: Anti-Fraud Incidents -->
     <template v-if="activeTab === 'incidents'">
-      <DkFilterBar
-        :show-search="false"
-        :show-reset="hasActiveFilters"
-        :loading="incidentsQ.isFetching.value"
-        :reset-label="t('moderation.common.reset')"
-        :refresh-label="t('moderation.common.refresh')"
-        @reset="resetIncidents"
-        @refresh="incidentsQ.refetch()"
-      >
-        <DkSelect
-          v-model="incidentTable.filters.status"
-          :options="incidentStatusOptions"
-          @update:model-value="incidentTable.page = 1"
-        />
-        <DkSelect
-          v-model="incidentTable.filters.kind"
-          :options="incidentKindOptions"
-          @update:model-value="incidentTable.page = 1"
-        />
-      </DkFilterBar>
-
       <DkDataTable
         :rows="[...(incidentsQ.data.value?.items ?? [])]"
         :columns="incidentColumns"
@@ -309,6 +285,28 @@ const totalFakeDeltaOnPage = computed(() =>
         @update:page="p => { incidentTable.page = p }"
         @update:page-size="s => { incidentTable.pageSize = s; incidentTable.page = 1 }"
       >
+        <template #toolbar>
+          <DkFilterBar
+            :show-search="false"
+            :show-reset="hasActiveFilters"
+            :loading="incidentsQ.isFetching.value"
+            :reset-label="t('moderation.common.reset')"
+            :refresh-label="t('moderation.common.refresh')"
+            @reset="resetIncidents"
+            @refresh="incidentsQ.refetch()"
+          >
+            <DkSelect
+              v-model="incidentTable.filters.status"
+              :options="incidentStatusOptions"
+              @update:model-value="incidentTable.page = 1"
+            />
+            <DkSelect
+              v-model="incidentTable.filters.kind"
+              :options="incidentKindOptions"
+              @update:model-value="incidentTable.page = 1"
+            />
+          </DkFilterBar>
+        </template>
         <template #cell-kind="{ row }">
           <DkBadge tone="warning" size="sm">
             {{ t(`moderation.risk.kind_${row.kind}`) }}
@@ -366,22 +364,6 @@ const totalFakeDeltaOnPage = computed(() =>
 
     <!-- Tab 2: Quarantined Actors -->
     <template v-else>
-      <DkFilterBar
-        :show-search="false"
-        :show-reset="Boolean(quarantinedState.actorKind)"
-        :loading="quarantinedQ.isFetching.value"
-        :reset-label="t('moderation.common.reset')"
-        :refresh-label="t('moderation.common.refresh')"
-        @reset="() => { quarantinedState.actorKind = ''; quarantinedState.page = 1 }"
-        @refresh="quarantinedQ.refetch()"
-      >
-        <DkSelect
-          v-model="quarantinedState.actorKind"
-          :options="actorKindOptions"
-          @update:model-value="quarantinedState.page = 1"
-        />
-      </DkFilterBar>
-
       <DkDataTable
         :rows="[...(quarantinedQ.data.value?.items ?? [])]"
         :columns="quarantinedColumns"
@@ -400,6 +382,23 @@ const totalFakeDeltaOnPage = computed(() =>
         @update:page="p => { quarantinedState.page = p }"
         @update:page-size="s => { quarantinedState.pageSize = s; quarantinedState.page = 1 }"
       >
+        <template #toolbar>
+          <DkFilterBar
+            :show-search="false"
+            :show-reset="Boolean(quarantinedState.actorKind)"
+            :loading="quarantinedQ.isFetching.value"
+            :reset-label="t('moderation.common.reset')"
+            :refresh-label="t('moderation.common.refresh')"
+            @reset="() => { quarantinedState.actorKind = ''; quarantinedState.page = 1 }"
+            @refresh="quarantinedQ.refetch()"
+          >
+            <DkSelect
+              v-model="quarantinedState.actorKind"
+              :options="actorKindOptions"
+              @update:model-value="quarantinedState.page = 1"
+            />
+          </DkFilterBar>
+        </template>
         <template #cell-actorKey="{ row }">
           <span class="dk-risk-mono">{{ row.actorKey }}</span>
         </template>
@@ -574,36 +573,10 @@ const totalFakeDeltaOnPage = computed(() =>
       :loading="releaseActorMut.isPending.value"
       @confirm="confirmReleaseActor"
     />
-  </div>
+  </DkWorkPage>
 </template>
 
 <style scoped>
-.dk-risk-page {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.dk-risk-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.dk-risk-title {
-  margin: 0;
-  font-size: 21px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.dk-risk-subtitle {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--md-sys-color-on-surface-variant);
-}
 
 .dk-risk-kpis {
   display: grid;

@@ -4,6 +4,7 @@ import { reportApiErrorToast, useUrlTableState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { useEntityNavigator } from '@dokidoki/platform-shell'
 import {
+  DkWorkPage,
   DkBadge,
   DkButton,
   DkIconButton,
@@ -417,16 +418,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="dk-video-page">
-    <header class="dk-page-header">
-      <div>
-        <h1 class="dk-page-title">{{ t('video.pending.title') }}</h1>
-        <p class="dk-page-subtitle">{{ t('video.pending.subtitle') }}</p>
-      </div>
-      <div class="dk-page-actions">
-        <DkTabs v-model="activeTab" :items="headerTabs" />
-      </div>
-    </header>
+  <DkWorkPage class="dk-video-page" :title="t('video.pending.title')" :description="t('video.pending.subtitle')">
+    <template #actions>
+      <DkTabs v-model="activeTab" :items="headerTabs" />
+    </template>
 
     <DkElevatedCard v-if="!canModerateVideos" padding="lg">
       <DkEmptyState
@@ -1013,42 +1008,10 @@ onBeforeUnmount(() => {
       :loading="deleting"
       @confirm="confirmDeleteVideo"
     />
-  </div>
+  </DkWorkPage>
 </template>
 
 <style scoped>
-.dk-video-page {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.dk-page-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.dk-page-title {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.dk-page-subtitle {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-page-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 
 .dk-queue-panel {
   display: flex;

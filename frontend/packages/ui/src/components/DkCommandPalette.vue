@@ -76,11 +76,6 @@ function focusSearch() {
   void inputRef.value?.focus()
 }
 
-function clearSearch() {
-  query.value = ''
-  focusSearch()
-}
-
 const isEntityQuickJump = computed(() => Boolean(parseEntityQuickJump(query.value)))
 
 const filtered = computed(() => {
@@ -174,6 +169,7 @@ function choose(cmd: DkPaletteCommand) {
             class="dk-palette__input"
             :label="label"
             :placeholder="placeholder"
+            :clear-label="clearLabel"
             @keydown.down="moveSelection($event, 1)"
             @keydown.up="moveSelection($event, -1)"
             @compositionstart="composing = true"
@@ -181,10 +177,6 @@ function choose(cmd: DkPaletteCommand) {
             @keydown.enter="onEnter"
           >
             <template #trailing>
-              <DkIconButton
-                v-if="query" class="dk-palette__clear" icon="x" :label="clearLabel"
-                @click="clearSearch"
-              />
               <DkIconButton
                 class="dk-palette__execute" icon="search" :label="executeLabel"
                 :disabled="optionCount === 0" @click="chooseActive"
@@ -273,11 +265,15 @@ function choose(cmd: DkPaletteCommand) {
   width: min(600px, calc(100vw - 24px));
   max-height: calc(100dvh - clamp(14px, 11dvh, 104px) - 12px);
   border-radius: var(--dk-radius-xl);
-  background: var(--md-sys-color-surface-container-lowest);
+  background: var(--dk-surface-overlay);
   color: var(--md-sys-color-on-surface);
   box-shadow: var(--dk-shadow-overlay);
   overflow: hidden;
 }
+
+.dk-palette__content[data-state='open'] { animation: dk-palette-appear 180ms var(--dk-ease-out-smooth); }
+.dk-palette__content[data-state='closed'] { animation: dk-palette-appear 100ms var(--dk-ease-exit) reverse; }
+@keyframes dk-palette-appear { from { opacity: 0; } }
 
 .dk-palette__input-wrap {
   display: flex;
@@ -286,7 +282,7 @@ function choose(cmd: DkPaletteCommand) {
 }
 
 .dk-palette__input { width: 100%; max-width: 560px; min-width: 0; }
-.dk-palette__clear, .dk-palette__execute { --md-icon-button-state-layer-width: 44px; --md-icon-button-state-layer-height: 44px; }
+.dk-palette__execute { --md-icon-button-state-layer-width: 44px; --md-icon-button-state-layer-height: 44px; }
 
 .dk-palette__kbd {
   padding: 2px 7px;

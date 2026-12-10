@@ -2,6 +2,7 @@
 import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
+  DkWorkPage,
   DkBadge,
   DkButton,
   DkIconButton,
@@ -215,29 +216,12 @@ async function confirmDelete() {
 </script>
 
 <template>
-  <div class="dk-site-page">
-    <header class="dk-page-header">
-      <div>
-        <h1 class="dk-page-title">{{ t('site.featureFlags.title') }}</h1>
-        <p class="dk-page-subtitle">{{ t('site.featureFlags.subtitle') }}</p>
-      </div>
-      <div class="dk-page-actions">
-        <DkButton variant="filled" size="sm" icon="plus" @click="openCreate">
-          {{ t('site.featureFlags.createFlag') }}
-        </DkButton>
-      </div>
-    </header>
-
-    <DkFilterBar
-      v-model:search="searchQuery"
-      :search-placeholder="t('site.featureFlags.searchPlaceholder')"
-      :show-reset="Boolean(searchQuery)"
-      :loading="flagsQ.isFetching.value"
-      :reset-label="t('site.common.reset')"
-      :refresh-label="t('site.common.refresh')"
-      @reset="searchQuery = ''"
-      @refresh="flagsQ.refetch()"
-    />
+  <DkWorkPage class="dk-site-page" :title="t('site.featureFlags.title')" :description="t('site.featureFlags.subtitle')">
+    <template #actions>
+      <DkButton variant="filled" size="sm" icon="plus" @click="openCreate">
+        {{ t('site.featureFlags.createFlag') }}
+      </DkButton>
+    </template>
 
     <DkDataTable
       :rows="filteredRows"
@@ -262,6 +246,18 @@ async function confirmDelete() {
       :row-action-label="t('site.common.edit')"
       @row-click="openEdit"
     >
+      <template #toolbar>
+        <DkFilterBar
+          v-model:search="searchQuery"
+          :search-placeholder="t('site.featureFlags.searchPlaceholder')"
+          :show-reset="Boolean(searchQuery)"
+          :loading="flagsQ.isFetching.value"
+          :reset-label="t('site.common.reset')"
+          :refresh-label="t('site.common.refresh')"
+          @reset="searchQuery = ''"
+          @refresh="flagsQ.refetch()"
+        />
+      </template>
       <template #cell-key="{ row }">
         <div class="dk-flag-key-cell">
           <code class="dk-code">{{ row.key }}</code>
@@ -415,42 +411,10 @@ async function confirmDelete() {
       :loading="deleting"
       @confirm="confirmDelete"
     />
-  </div>
+  </DkWorkPage>
 </template>
 
 <style scoped>
-.dk-site-page {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.dk-page-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.dk-page-title {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.dk-page-subtitle {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-page-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 
 .dk-flag-key-cell {
   display: flex;

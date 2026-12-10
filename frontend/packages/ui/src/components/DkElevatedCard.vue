@@ -72,13 +72,15 @@ onMounted(() => {
 <style scoped>
 .dk-elevated-card {
   position: relative;
+  min-inline-size: 0;
   border-radius: var(--dk-radius-lg);
-  background: var(--md-sys-color-surface-container-lowest);
+  background: var(--dk-surface-card);
   color: var(--md-sys-color-on-surface);
   text-decoration: none;
   text-align: inherit;
   font: inherit;
   border: none;
+  --md-elevation-shadow-color: color-mix(in srgb, var(--md-sys-color-on-surface) 32%, transparent);
   --md-elevation-level: var(--dk-card-elevation, 1);
 }
 

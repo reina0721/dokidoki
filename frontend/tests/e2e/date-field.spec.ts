@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { mockConsole } from './mock-console.ts'
+import { mockConsole, selectConsoleLocale } from './mock-console.ts'
 
 test.use({ timezoneId: 'America/Los_Angeles' })
 
@@ -68,13 +68,11 @@ test('a datetime calendar inside a dialog preserves typed minutes and Escape ret
 test('the calendar and keyboard segments follow all five console languages', async ({ page }) => {
   await mockConsole(page, 'authenticated')
   await page.goto('/overview/analytics')
-  const language = page.locator('.dk-topbar md-filled-select').first()
   const field = page.locator('.dk-date-field').first()
   for (const [locale, action] of [
     ['zh-Hans', '今天'], ['zh-Hant', '今天'], ['ja', '今日'], ['ko', '오늘'], ['en', 'Today'],
   ] as const) {
-    await language.click()
-    await language.locator('md-select-option[value="' + locale + '"]').click()
+    await selectConsoleLocale(page, locale)
     await expect(page.locator('html')).toHaveAttribute('lang', locale)
     const year = await page.evaluate(lang => new Intl.DisplayNames(lang, { type: 'dateTimeField' }).of('year'), locale)
     await expect(field.getByRole('spinbutton', { name: year, exact: true })).toBeVisible()

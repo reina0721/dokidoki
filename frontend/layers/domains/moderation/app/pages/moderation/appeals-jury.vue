@@ -3,6 +3,7 @@ import { reportApiErrorToast, useUrlTableState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { useEntityNavigator } from '@dokidoki/platform-shell'
 import {
+  DkWorkPage,
   DkBadge,
   DkButton,
   DkDataTable,
@@ -226,33 +227,13 @@ const tabs = computed<DkTabItem[]>(() => [
 </script>
 
 <template>
-  <div class="dk-aj-page">
-    <header class="dk-aj-header">
-      <div>
-        <h1 class="dk-aj-title">{{ t('moderation.appeals.title') }}</h1>
-        <p class="dk-aj-subtitle">{{ t('moderation.appeals.subtitle') }}</p>
-      </div>
+  <DkWorkPage class="dk-aj-page" :title="t('moderation.appeals.title')" :description="t('moderation.appeals.subtitle')">
+    <template #actions>
       <DkTabs v-model="activeTab" :items="tabs" />
-    </header>
+    </template>
 
     <!-- Tab 1: Appeals Queue -->
     <template v-if="activeTab === 'appeals'">
-      <DkFilterBar
-        :show-search="false"
-        :show-reset="hasActiveFilters"
-        :loading="appealsQ.isFetching.value"
-        :reset-label="t('moderation.common.reset')"
-        :refresh-label="t('moderation.common.refresh')"
-        @reset="resetAppeals"
-        @refresh="appealsQ.refetch()"
-      >
-        <DkSelect
-          v-model="appealTable.filters.status"
-          :options="appealStatusOptions"
-          @update:model-value="appealTable.page = 1"
-        />
-      </DkFilterBar>
-
       <DkDataTable
         :rows="[...(appealsQ.data.value?.items ?? [])]"
         :columns="appealColumns"
@@ -273,6 +254,23 @@ const tabs = computed<DkTabItem[]>(() => [
         @update:page="p => { appealTable.page = p }"
         @update:page-size="s => { appealTable.pageSize = s; appealTable.page = 1 }"
       >
+        <template #toolbar>
+          <DkFilterBar
+            :show-search="false"
+            :show-reset="hasActiveFilters"
+            :loading="appealsQ.isFetching.value"
+            :reset-label="t('moderation.common.reset')"
+            :refresh-label="t('moderation.common.refresh')"
+            @reset="resetAppeals"
+            @refresh="appealsQ.refetch()"
+          >
+            <DkSelect
+              v-model="appealTable.filters.status"
+              :options="appealStatusOptions"
+              @update:model-value="appealTable.page = 1"
+            />
+          </DkFilterBar>
+        </template>
         <template #cell-uid="{ row }">
           <span class="dk-tabular">{{ row.uid ? `uid:${row.uid}` : '—' }}</span>
         </template>
@@ -526,42 +524,16 @@ const tabs = computed<DkTabItem[]>(() => [
         </DkElevatedCard>
       </div>
     </DkDrawer>
-  </div>
+  </DkWorkPage>
 </template>
 
 <style scoped>
-.dk-aj-page {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.dk-aj-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.dk-aj-title {
-  margin: 0;
-  font-size: 21px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.dk-aj-subtitle {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--md-sys-color-on-surface-variant);
-}
 
 .dk-jury-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
-  align-items: start;
+  align-items: stretch;
 }
 
 .dk-card-heading {

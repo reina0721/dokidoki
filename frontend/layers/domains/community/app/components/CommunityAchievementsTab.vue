@@ -219,23 +219,6 @@ async function confirmDelete() {
 
 <template>
   <div class="dk-tab-pane">
-    <DkFilterBar
-      v-model:search="search"
-      :search-placeholder="t('community.achievements.searchPlaceholder')"
-      :show-reset="Boolean(search)"
-      :loading="achievementsQ.isFetching.value"
-      :reset-label="t('community.common.reset')"
-      :refresh-label="t('community.common.refresh')"
-      @reset="search = ''"
-      @refresh="achievementsQ.refetch()"
-    >
-      <template #actions>
-        <DkButton v-if="canManage" variant="filled" size="sm" icon="plus" @click="openCreate">
-          {{ t('community.achievements.createBtn') }}
-        </DkButton>
-      </template>
-    </DkFilterBar>
-
     <DkDataTable
       :rows="filteredRows"
       :columns="columns"
@@ -245,6 +228,24 @@ async function confirmDelete() {
       :row-action-label="t('community.common.edit')"
       @row-click="openEdit"
     >
+      <template #toolbar>
+        <DkFilterBar
+          v-model:search="search"
+          :search-placeholder="t('community.achievements.searchPlaceholder')"
+          :show-reset="Boolean(search)"
+          :loading="achievementsQ.isFetching.value"
+          :reset-label="t('community.common.reset')"
+          :refresh-label="t('community.common.refresh')"
+          @reset="search = ''"
+          @refresh="achievementsQ.refetch()"
+        >
+          <template #actions>
+            <DkButton v-if="canManage" variant="filled" size="sm" icon="plus" @click="openCreate">
+              {{ t('community.achievements.createBtn') }}
+            </DkButton>
+          </template>
+        </DkFilterBar>
+      </template>
       <template #cell-title="{ row }">
         <div class="dk-cell-stack">
           <strong>{{ row.title }}</strong>

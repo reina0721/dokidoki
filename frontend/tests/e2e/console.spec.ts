@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { mockConsole } from './mock-console.ts'
+import { mockConsole, selectConsoleLocale } from './mock-console.ts'
 
 test.describe('DokiDoki Console E2E & Nitro BFF Security Contracts', () => {
   test('initialized login supports Material locale, theme and a single form submission', async ({ page }) => {
@@ -16,11 +16,10 @@ test.describe('DokiDoki Console E2E & Nitro BFF Security Contracts', () => {
     await page.waitForURL(/\/login/)
 
     await expect(page.locator('.dk-login-card')).toBeVisible()
-    const language = page.locator('md-filled-select:defined')
-    await language.click()
-    await language.locator('md-select-option[value="en"]').click()
+    const language = page.locator('.dk-login-locale-select')
+    await selectConsoleLocale(page, 'en')
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
-    await expect(language).toHaveJSProperty('value', 'en')
+    await expect(language).toHaveAccessibleName(/English/)
     await page.getByRole('button', { name: 'Toggle light/dark theme' }).click()
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
 

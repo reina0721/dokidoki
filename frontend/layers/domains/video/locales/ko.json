@@ -129,6 +129,12 @@
       "inspectAction": "조회"
     },
     "patrol": {
+      "loading": "기록 불러오는 중…",
+      "loadFailed": "기록을 불러올 수 없습니다",
+      "threadPrompt": "선택한 댓글 스레드가 없습니다",
+      "threadHint": "목록에서 스레드를 선택하거나 위에 댓글 ID를 입력하세요.",
+      "reviewFirst": "삭제하려면 확인이 필요합니다",
+      "reviewFirstHint": "확인 창에서 대상을 검토하고 사유를 입력한 뒤 삭제할 수 있습니다.",
       "title": "댓글·탄막 순찰",
       "subtitle": "공개 동영상 댓글 및 탄막을 점검하고 위반 항목을 삭제하며 레거시 멀티파트 탄막을 마이그레이션합니다",
       "tabComments": "댓글 순찰",

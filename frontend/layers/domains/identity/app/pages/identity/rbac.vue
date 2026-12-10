@@ -4,6 +4,7 @@ import { reportApiErrorToast, useUrlTableState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { useEntityNavigator } from '@dokidoki/platform-shell'
 import {
+  DkWorkPage,
   DkBadge,
   DkButton,
   DkIconButton,
@@ -417,33 +418,27 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
 </script>
 
 <template>
-  <div class="dk-rbac-page">
-    <header class="dk-page-header">
-      <div>
-        <h1 class="dk-page-title">{{ t('identity.rbac.title') }}</h1>
-        <p class="dk-page-subtitle">{{ t('identity.rbac.subtitle') }}</p>
-      </div>
-      <div class="dk-page-actions">
-        <DkButton
-          v-if="canWriteRoles"
-          variant="tonal"
-          size="sm"
-          icon="plus"
-          @click="createRoleOpen = true"
-        >
-          {{ t('identity.rbac.newRole') }}
-        </DkButton>
-        <DkButton
-          v-if="canWritePerms"
-          variant="filled"
-          size="sm"
-          icon="plus"
-          @click="createPermOpen = true"
-        >
-          {{ t('identity.rbac.newPermission') }}
-        </DkButton>
-      </div>
-    </header>
+  <DkWorkPage class="dk-rbac-page" :title="t('identity.rbac.title')" :description="t('identity.rbac.subtitle')">
+    <template #actions>
+      <DkButton
+        v-if="canWriteRoles"
+        variant="tonal"
+        size="sm"
+        icon="plus"
+        @click="createRoleOpen = true"
+      >
+        {{ t('identity.rbac.newRole') }}
+      </DkButton>
+      <DkButton
+        v-if="canWritePerms"
+        variant="filled"
+        size="sm"
+        icon="plus"
+        @click="createPermOpen = true"
+      >
+        {{ t('identity.rbac.newPermission') }}
+      </DkButton>
+    </template>
 
     <DkTabs v-model="activeTab" :items="tabs" />
 
@@ -556,23 +551,6 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
 
     <!-- TAB 2: Roles Table -->
     <template v-else-if="activeTab === 'roles'">
-      <DkFilterBar
-        v-model:search="table.state.q"
-        :search-placeholder="t('identity.rbac.rolesSearchPlaceholder')"
-        :show-reset="Boolean(table.state.q || table.state.filters.category)"
-        :loading="rolesTableQ.isFetching.value"
-        :reset-label="t('identity.common.reset')"
-        :refresh-label="t('identity.common.refresh')"
-        @reset="() => { table.state.q = ''; table.state.filters.category = ''; table.state.page = 1 }"
-        @refresh="rolesTableQ.refetch()"
-      >
-        <DkField
-          v-model="table.state.filters.category"
-          :placeholder="t('identity.rbac.categoryFilterPlaceholder')"
-          class="dk-inline-filter"
-        />
-      </DkFilterBar>
-
       <DkDataTable
         :rows="[...(rolesTableQ.data.value?.items ?? [])]"
         :columns="roleColumns"
@@ -585,6 +563,24 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
         @update:page="p => { table.state.page = p }"
         @update:page-size="ps => { table.state.pageSize = ps; table.state.page = 1 }"
       >
+        <template #toolbar>
+          <DkFilterBar
+            v-model:search="table.state.q"
+            :search-placeholder="t('identity.rbac.rolesSearchPlaceholder')"
+            :show-reset="Boolean(table.state.q || table.state.filters.category)"
+            :loading="rolesTableQ.isFetching.value"
+            :reset-label="t('identity.common.reset')"
+            :refresh-label="t('identity.common.refresh')"
+            @reset="() => { table.state.q = ''; table.state.filters.category = ''; table.state.page = 1 }"
+            @refresh="rolesTableQ.refetch()"
+          >
+            <DkField
+              v-model="table.state.filters.category"
+              :placeholder="t('identity.rbac.categoryFilterPlaceholder')"
+              class="dk-inline-filter"
+            />
+          </DkFilterBar>
+        </template>
         <template #cell-name="{ row }">
           <div class="dk-name-dot">
             <span v-if="row.color" class="dk-color-dot" :style="{ backgroundColor: row.color }" />
@@ -615,23 +611,6 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
 
     <!-- TAB 3: Permissions Table -->
     <template v-else-if="activeTab === 'permissions'">
-      <DkFilterBar
-        v-model:search="table.state.q"
-        :search-placeholder="t('identity.rbac.permsSearchPlaceholder')"
-        :show-reset="Boolean(table.state.q || table.state.filters.category)"
-        :loading="permsTableQ.isFetching.value"
-        :reset-label="t('identity.common.reset')"
-        :refresh-label="t('identity.common.refresh')"
-        @reset="() => { table.state.q = ''; table.state.filters.category = ''; table.state.page = 1 }"
-        @refresh="permsTableQ.refetch()"
-      >
-        <DkField
-          v-model="table.state.filters.category"
-          :placeholder="t('identity.rbac.categoryFilterPlaceholder')"
-          class="dk-inline-filter"
-        />
-      </DkFilterBar>
-
       <DkDataTable
         :rows="[...(permsTableQ.data.value?.items ?? [])]"
         :columns="permColumns"
@@ -644,6 +623,24 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
         @update:page="p => { table.state.page = p }"
         @update:page-size="ps => { table.state.pageSize = ps; table.state.page = 1 }"
       >
+        <template #toolbar>
+          <DkFilterBar
+            v-model:search="table.state.q"
+            :search-placeholder="t('identity.rbac.permsSearchPlaceholder')"
+            :show-reset="Boolean(table.state.q || table.state.filters.category)"
+            :loading="permsTableQ.isFetching.value"
+            :reset-label="t('identity.common.reset')"
+            :refresh-label="t('identity.common.refresh')"
+            @reset="() => { table.state.q = ''; table.state.filters.category = ''; table.state.page = 1 }"
+            @refresh="permsTableQ.refetch()"
+          >
+            <DkField
+              v-model="table.state.filters.category"
+              :placeholder="t('identity.rbac.categoryFilterPlaceholder')"
+              class="dk-inline-filter"
+            />
+          </DkFilterBar>
+        </template>
         <template #cell-code="{ row }">
           <div class="dk-name-dot">
             <span v-if="row.color" class="dk-color-dot" :style="{ backgroundColor: row.color }" />
@@ -839,42 +836,10 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
       :loading="userRolesSaving"
       @confirm="commitUserRoles"
     />
-  </div>
+  </DkWorkPage>
 </template>
 
 <style scoped>
-.dk-rbac-page {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.dk-page-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.dk-page-title {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.dk-page-subtitle {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-page-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 
 .dk-inline-filter {
   max-width: 210px;

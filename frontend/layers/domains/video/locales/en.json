@@ -129,6 +129,12 @@
       "inspectAction": "Inspect"
     },
     "patrol": {
+      "loading": "Loading records…",
+      "loadFailed": "Could not load records",
+      "threadPrompt": "No thread selected",
+      "threadHint": "Choose a thread in the results, or enter a comment ID above.",
+      "reviewFirst": "Deletion requires confirmation",
+      "reviewFirstHint": "You can review the target and enter a reason before anything is deleted.",
       "title": "Comment & Danmaku Patrol",
       "subtitle": "Inspect public video discussions, remove abusive comments or danmaku, and backfill legacy multi-part danmaku pools",
       "tabComments": "Comments Patrol",

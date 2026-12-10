@@ -27,14 +27,15 @@ test('sharp and flat preferences reach the painted Material controls', async ({ 
 for (const source of ['preference', 'system'] as const) {
   test(`${source} reduced motion keeps one static Material press layer`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: source === 'system' ? 'reduce' : 'no-preference' })
-    await openConsole(page)
+    await mockConsole(page, 'authenticated')
+    await page.goto('/video/pending')
     const host = page.locator('md-icon-button:defined').first()
     const surface = host.locator('md-ripple .surface')
     await expect(surface).toBeAttached()
     if (source === 'preference') {
       await page.evaluate(() => { document.documentElement.dataset.reducedMotion = 'true' })
     }
-    const select = page.locator('md-filled-select:defined')
+    const select = page.locator('.dk-filter-bar md-filled-select:defined').first()
     await expect(select).toHaveJSProperty('quick', true)
     await select.click()
     await expect(select.locator('md-menu')).toHaveJSProperty('quick', true)

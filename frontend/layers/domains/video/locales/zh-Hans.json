@@ -129,6 +129,12 @@
       "inspectAction": "查看详情"
     },
     "patrol": {
+      "loading": "正在加载记录…",
+      "loadFailed": "记录加载失败",
+      "threadPrompt": "尚未选择评论串",
+      "threadHint": "在列表中选择评论串，或在上方输入评论 ID。",
+      "reviewFirst": "删除前需要确认",
+      "reviewFirstHint": "可在确认框核对目标并填写原因，确认后才会删除。",
       "title": "评论与弹幕巡查",
       "subtitle": "按视频或唯一标识快速定位违规评论与弹幕，执行删评留碑、删弹幕及历史分 P 弹幕迁移",
       "tabComments": "评论巡查",

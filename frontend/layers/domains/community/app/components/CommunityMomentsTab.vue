@@ -165,17 +165,6 @@ async function confirmDelete() {
 
 <template>
   <div class="dk-tab-pane">
-    <DkFilterBar
-      v-model:search="search"
-      :search-placeholder="t('community.moments.searchPlaceholder')"
-      :show-reset="Boolean(search)"
-      :loading="pendingQ.isFetching.value"
-      :reset-label="t('community.common.reset')"
-      :refresh-label="t('community.common.refresh')"
-      @reset="search = ''"
-      @refresh="pendingQ.refetch()"
-    />
-
     <DkDataTable
       :rows="filteredRows"
       :columns="columns"
@@ -192,6 +181,18 @@ async function confirmDelete() {
       @update:page="p => { page = p }"
       @update:page-size="s => { pageSize = s; page = 1 }"
     >
+      <template #toolbar>
+        <DkFilterBar
+          v-model:search="search"
+          :search-placeholder="t('community.moments.searchPlaceholder')"
+          :show-reset="Boolean(search)"
+          :loading="pendingQ.isFetching.value"
+          :reset-label="t('community.common.reset')"
+          :refresh-label="t('community.common.refresh')"
+          @reset="search = ''"
+          @refresh="pendingQ.refetch()"
+        />
+      </template>
       <template #cell-authorUid="{ row }">
         <span class="dk-tabular dk-uid-accent">#{{ row.authorUid }}</span>
       </template>

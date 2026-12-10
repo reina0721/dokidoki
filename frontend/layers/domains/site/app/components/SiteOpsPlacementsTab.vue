@@ -206,25 +206,6 @@ async function confirmDelete() {
 
 <template>
   <div class="dk-tab-pane">
-    <DkFilterBar
-      :show-search="false"
-      :show-reset="Boolean(filterKind || filterLocale || filterEnabled)"
-      :loading="placementsQ.isFetching.value"
-      :reset-label="t('site.common.reset')"
-      :refresh-label="t('site.common.refresh')"
-      @reset="() => { filterKind = ''; filterLocale = ''; filterEnabled = ''; page = 1 }"
-      @refresh="placementsQ.refetch()"
-    >
-      <DkSelect v-model="filterKind" :label="t('site.ops.placements.colKind')" :options="kindFilterOptions" />
-      <DkSelect v-model="filterEnabled" :label="t('site.ops.placements.colStatus')" :options="enabledFilterOptions" />
-      <DkField v-model="filterLocale" :label="t('site.ops.placements.colLocale')" placeholder="zh-Hans" />
-      <template #actions>
-        <DkButton variant="filled" size="sm" icon="plus" @click="openCreate">
-          {{ t('site.ops.placements.createButton') }}
-        </DkButton>
-      </template>
-    </DkFilterBar>
-
     <DkDataTable
       :rows="[...(placementsQ.data.value?.items ?? [])]"
       :columns="columns"
@@ -248,6 +229,26 @@ async function confirmDelete() {
       :row-action-label="t('site.common.edit')"
       @row-click="openEdit"
     >
+      <template #toolbar>
+        <DkFilterBar
+          :show-search="false"
+          :show-reset="Boolean(filterKind || filterLocale || filterEnabled)"
+          :loading="placementsQ.isFetching.value"
+          :reset-label="t('site.common.reset')"
+          :refresh-label="t('site.common.refresh')"
+          @reset="() => { filterKind = ''; filterLocale = ''; filterEnabled = ''; page = 1 }"
+          @refresh="placementsQ.refetch()"
+        >
+          <DkSelect v-model="filterKind" :label="t('site.ops.placements.colKind')" :options="kindFilterOptions" />
+          <DkSelect v-model="filterEnabled" :label="t('site.ops.placements.colStatus')" :options="enabledFilterOptions" />
+          <DkField v-model="filterLocale" :label="t('site.ops.placements.colLocale')" placeholder="zh-Hans" />
+          <template #actions>
+            <DkButton variant="filled" size="sm" icon="plus" @click="openCreate">
+              {{ t('site.ops.placements.createButton') }}
+            </DkButton>
+          </template>
+        </DkFilterBar>
+      </template>
       <template #cell-kind="{ row }">
         <DkBadge tone="info" size="sm">{{ row.kind }}</DkBadge>
       </template>

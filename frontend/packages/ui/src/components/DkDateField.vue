@@ -166,9 +166,9 @@ defineExpose({ focus })
 .dk-date-label { font-weight: 500; }
 .dk-date-hint { margin: 0; }
 .dk-date-control {
-  display: flex; align-items: center; gap: 4px; min-height: 40px; padding-inline: 10px 4px;
+  display: flex; align-items: center; gap: 4px; min-height: var(--dk-control-height); padding-inline: 10px 4px;
   border: 1px solid transparent; border-radius: var(--dk-radius-md);
-  color: var(--md-sys-color-on-surface); background: var(--md-sys-color-surface-container-low);
+  color: var(--md-sys-color-on-surface); background: var(--dk-surface-field);
 }
 .dk-date-field--outlined .dk-date-control { background: transparent; border-color: var(--md-sys-color-outline); }
 .dk-date-control:focus-within { outline: 2px solid var(--md-sys-color-primary); outline-offset: -2px; }
@@ -186,9 +186,13 @@ defineExpose({ focus })
 .dk-date-calendar {
   z-index: 140; width: min(306px, calc(100vw - 16px)); max-height: var(--reka-popover-content-available-height); overflow: auto;
   box-sizing: border-box; padding: 10px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--dk-radius-lg);
-  background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface);
+  background: var(--dk-surface-overlay); color: var(--md-sys-color-on-surface);
   box-shadow: var(--dk-shadow-overlay); font: inherit;
 }
+.dk-date-calendar { transform-origin: var(--reka-popover-content-transform-origin); }
+.dk-date-calendar[data-state='open'] { animation: dk-calendar-appear 160ms var(--dk-ease-out-smooth); }
+.dk-date-calendar[data-state='closed'] { animation: dk-calendar-appear 100ms var(--dk-ease-exit) reverse; }
+@keyframes dk-calendar-appear { from { opacity: 0; scale: .97; } }
 .dk-date-header, .dk-date-footer { display: flex; align-items: center; gap: 4px; }
 .dk-date-heading { flex: 1; padding-inline: 6px; font-size: 14px; font-weight: 600; }
 .dk-date-grid { width: 100%; border-spacing: 0; text-align: center; table-layout: fixed; }

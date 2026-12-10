@@ -182,26 +182,6 @@ async function confirmDelete() {
 
 <template>
   <div class="dk-tab-pane">
-    <DkFilterBar
-      v-model:search="searchQuery"
-      :search-placeholder="t('site.ops.docs.searchPlaceholder')"
-      :show-reset="Boolean(searchQuery || filterDocType || filterPublished || filterLocale)"
-      :loading="docsQ.isFetching.value"
-      :reset-label="t('site.common.reset')"
-      :refresh-label="t('site.common.refresh')"
-      @reset="() => { searchQuery = ''; filterDocType = ''; filterPublished = ''; filterLocale = ''; page = 1 }"
-      @refresh="docsQ.refetch()"
-    >
-      <DkSelect v-model="filterDocType" :label="t('site.ops.docs.colType')" :options="docTypeFilterOptions" />
-      <DkSelect v-model="filterPublished" :label="t('site.ops.docs.colState')" :options="publishedFilterOptions" />
-      <DkField v-model="filterLocale" :label="t('site.ops.docs.colLocale')" placeholder="zh-Hans" />
-      <template #actions>
-        <DkButton variant="filled" size="sm" icon="plus" @click="openCreate">
-          {{ t('site.ops.docs.createButton') }}
-        </DkButton>
-      </template>
-    </DkFilterBar>
-
     <DkDataTable
       :rows="[...(docsQ.data.value?.items ?? [])]"
       :columns="columns"
@@ -225,6 +205,27 @@ async function confirmDelete() {
       :row-action-label="t('site.common.edit')"
       @row-click="openEdit"
     >
+      <template #toolbar>
+        <DkFilterBar
+          v-model:search="searchQuery"
+          :search-placeholder="t('site.ops.docs.searchPlaceholder')"
+          :show-reset="Boolean(searchQuery || filterDocType || filterPublished || filterLocale)"
+          :loading="docsQ.isFetching.value"
+          :reset-label="t('site.common.reset')"
+          :refresh-label="t('site.common.refresh')"
+          @reset="() => { searchQuery = ''; filterDocType = ''; filterPublished = ''; filterLocale = ''; page = 1 }"
+          @refresh="docsQ.refetch()"
+        >
+          <DkSelect v-model="filterDocType" :label="t('site.ops.docs.colType')" :options="docTypeFilterOptions" />
+          <DkSelect v-model="filterPublished" :label="t('site.ops.docs.colState')" :options="publishedFilterOptions" />
+          <DkField v-model="filterLocale" :label="t('site.ops.docs.colLocale')" placeholder="zh-Hans" />
+          <template #actions>
+            <DkButton variant="filled" size="sm" icon="plus" @click="openCreate">
+              {{ t('site.ops.docs.createButton') }}
+            </DkButton>
+          </template>
+        </DkFilterBar>
+      </template>
       <template #cell-docType="{ row }">
         <DkBadge tone="primary" size="sm">{{ row.docType }}</DkBadge>
       </template>

@@ -301,23 +301,6 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
 
 <template>
   <div class="dk-tab-pane">
-    <DkFilterBar
-      :show-search="false"
-      :show-reset="Boolean(filterStatus)"
-      :loading="contestsQ.isFetching.value"
-      :reset-label="t('site.common.reset')"
-      :refresh-label="t('site.common.refresh')"
-      @reset="() => { filterStatus = ''; page = 1 }"
-      @refresh="contestsQ.refetch()"
-    >
-      <DkSelect v-model="filterStatus" :label="t('site.ops.contests.colStatus')" :options="statusFilterOptions" />
-      <template #actions>
-        <DkButton variant="filled" size="sm" icon="plus" @click="openCreateContest">
-          {{ t('site.ops.contests.createButton') }}
-        </DkButton>
-      </template>
-    </DkFilterBar>
-
     <DkDataTable
       :rows="[...(contestsQ.data.value?.items ?? [])]"
       :columns="contestColumns"
@@ -341,6 +324,24 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
       :row-action-label="t('site.ops.contests.manageButton')"
       @row-click="openWorkspace"
     >
+      <template #toolbar>
+        <DkFilterBar
+          :show-search="false"
+          :show-reset="Boolean(filterStatus)"
+          :loading="contestsQ.isFetching.value"
+          :reset-label="t('site.common.reset')"
+          :refresh-label="t('site.common.refresh')"
+          @reset="() => { filterStatus = ''; page = 1 }"
+          @refresh="contestsQ.refetch()"
+        >
+          <DkSelect v-model="filterStatus" :label="t('site.ops.contests.colStatus')" :options="statusFilterOptions" />
+          <template #actions>
+            <DkButton variant="filled" size="sm" icon="plus" @click="openCreateContest">
+              {{ t('site.ops.contests.createButton') }}
+            </DkButton>
+          </template>
+        </DkFilterBar>
+      </template>
       <template #cell-slug="{ row }">
         <code class="dk-code-sm">{{ row.slug }}</code>
       </template>

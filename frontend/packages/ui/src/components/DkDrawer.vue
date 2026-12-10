@@ -7,6 +7,7 @@ import {
   DialogRoot,
   DialogTitle,
 } from '../overlays-adapter/index.ts'
+import { useControlLabels } from '../overlays-adapter/control-labels.ts'
 import DkIconButton from './DkIconButton.vue'
 
 withDefaults(
@@ -21,6 +22,7 @@ withDefaults(
   },
 )
 
+const labels = useControlLabels()
 const emit = defineEmits<{
   'update:open': [value: boolean]
   close: []
@@ -46,7 +48,7 @@ function onUpdateOpen(next: boolean) {
           </div>
           <div class="dk-drawer__header-actions">
             <slot name="header-actions" />
-            <DkIconButton icon="x" label="Close drawer" @click="onUpdateOpen(false)" />
+            <DkIconButton icon="x" :label="labels.close" @click="onUpdateOpen(false)" />
           </div>
         </header>
 
@@ -67,7 +69,7 @@ function onUpdateOpen(next: boolean) {
   position: fixed;
   inset: 0;
   z-index: 860;
-  background: rgba(15, 23, 42, 0.28);
+  background: color-mix(in srgb, var(--md-sys-color-scrim, black) 28%, transparent);
   backdrop-filter: blur(2px);
   animation: dk-drawer-fade 180ms var(--dk-ease-out-smooth);
 }
@@ -82,12 +84,15 @@ function onUpdateOpen(next: boolean) {
   flex-direction: column;
   width: calc(100vw - 24px);
   border-radius: var(--dk-radius-xl);
-  background: var(--md-sys-color-surface-container-lowest);
+  background: var(--dk-surface-overlay);
   color: var(--md-sys-color-on-surface);
   box-shadow: var(--dk-shadow-overlay);
   overflow: hidden;
   animation: dk-drawer-slide 240ms var(--dk-ease-out-smooth);
 }
+
+.dk-drawer__panel[data-state='closed'] { animation: dk-drawer-slide 140ms var(--dk-ease-exit) reverse; }
+.dk-drawer__overlay[data-state='closed'] { animation: dk-drawer-fade 140ms var(--dk-ease-exit) reverse; }
 
 .dk-drawer__panel--md { max-width: 520px; }
 .dk-drawer__panel--lg { max-width: 720px; }

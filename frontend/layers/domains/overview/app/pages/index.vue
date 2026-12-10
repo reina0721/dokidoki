@@ -3,11 +3,13 @@ import { usePermission } from '@dokidoki/platform-auth'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { DkExtensionSlot, useConsoleKernel } from '@dokidoki/platform-shell'
 import {
+  DkWorkPage,
   DkBadge,
   DkButton,
   DkElevatedCard,
   DkIcon,
   DkTonalRow,
+  vRipple,
 } from '@dokidoki/ui'
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
@@ -34,37 +36,29 @@ function refreshAll() {
 </script>
 
 <template>
-  <div class="dk-overview-page">
-    <header class="dk-page-header">
-      <div>
-        <h1 class="dk-page-title">{{ t('overview.dashboard.title') }}</h1>
-        <p class="dk-page-subtitle">{{ t('overview.dashboard.subtitle') }}</p>
-      </div>
-      <div class="dk-page-actions">
-        <DkButton
-          variant="tonal"
-          size="sm"
-          icon="refresh"
-          :loading="probes.isFetching.value || biOverview.isFetching.value"
-          @click="refreshAll"
-        >
-          {{ t('overview.common.refresh') }}
-        </DkButton>
-        <DkButton
-          variant="filled"
-          size="sm"
-          icon="trending-up"
-          @click="router.push('/overview/analytics')"
-        >
-          {{ t('overview.nav.analytics') }}
-        </DkButton>
-      </div>
-    </header>
+  <DkWorkPage class="dk-overview-page" :title="t('overview.dashboard.title')" :description="t('overview.dashboard.subtitle')">
+    <template #actions>
+      <DkButton
+        variant="tonal"
+        size="sm"
+        icon="refresh"
+        :loading="probes.isFetching.value || biOverview.isFetching.value"
+        @click="refreshAll"
+      >
+        {{ t('overview.common.refresh') }}
+      </DkButton>
+      <DkButton
+        variant="filled"
+        size="sm"
+        icon="trending-up"
+        @click="router.push('/overview/analytics')"
+      >
+        {{ t('overview.nav.analytics') }}
+      </DkButton>
+    </template>
 
-    <!-- 4-column floating elevated KPI cards (extensible via overview.kpi.cards@1) -->
     <DkExtensionSlot point-id="overview.kpi.cards@1" layout="grid" />
 
-    <!-- Side-by-side borderless floating elevated cards matching MD3 Kanri layout -->
     <div class="dk-overview-panels">
       <DkElevatedCard padding="lg" :level="1">
         <div class="dk-card-heading">
@@ -72,12 +66,14 @@ function refreshAll() {
           <h2 class="dk-card-heading__title">{{ t('overview.probes.title') }}</h2>
         </div>
 
-        <div class="dk-probe-rows">
+        <div class="dk-probe-rows" :aria-busy="probes.isFetching.value">
           <DkTonalRow
             :label="t('overview.probes.liveness')"
             :description="probes.data.value ? `${probes.data.value.healthzMs} ms` : undefined"
           >
+            <span v-if="!probes.data.value" class="dk-probe-pending" aria-hidden="true" />
             <DkBadge
+              v-else
               :tone="probes.data.value?.healthzOk ? 'success' : 'danger'"
               :icon="probes.data.value?.healthzOk ? 'check-circle' : 'alert-triangle'"
             >
@@ -89,7 +85,9 @@ function refreshAll() {
             :label="t('overview.probes.readiness')"
             :description="probes.data.value ? `${probes.data.value.readyzMs} ms` : undefined"
           >
+            <span v-if="!probes.data.value" class="dk-probe-pending" aria-hidden="true" />
             <DkBadge
+              v-else
               :tone="probes.data.value?.readyzOk ? 'success' : 'warning'"
               :icon="probes.data.value?.readyzOk ? 'check-circle' : 'alert-triangle'"
             >
@@ -101,7 +99,9 @@ function refreshAll() {
             :label="t('overview.probes.bff')"
             description="/_console/healthz"
           >
+            <span v-if="!probes.data.value" class="dk-probe-pending" aria-hidden="true" />
             <DkBadge
+              v-else
               :tone="probes.data.value?.bffOk ? 'success' : 'warning'"
               :icon="probes.data.value?.bffOk ? 'shield-check' : 'alert-triangle'"
             >
@@ -119,56 +119,26 @@ function refreshAll() {
           <h2 class="dk-card-heading__title">{{ t('overview.quickActions.title') }}</h2>
         </div>
 
-        <div class="dk-quick-pills">
-          <DkButton
+        <nav class="dk-quick-links" :aria-label="t('overview.quickActions.title')">
+          <NuxtLink
             v-for="item in quickLinks"
             :key="item.id"
-            variant="tonal" size="sm" :icon="item.icon"
-            @click="router.push(item.to)"
+            v-ripple
+            :to="item.to"
+            class="dk-quick-link dk-action-surface"
           >
+            <DkIcon :name="item.icon" :size="17" />
             <span>{{ t(item.labelKey) }}</span>
-            <DkIcon v-if="item.permissions?.requiresHighSec" name="lock" :size="12" class="dk-quick-pill__lock" />
-          </DkButton>
-          <DkExtensionSlot point-id="overview.quick-actions@1" layout="row" />
-        </div>
+            <DkIcon :name="item.permissions?.requiresHighSec ? 'lock' : 'chevron-right'" :size="14" />
+          </NuxtLink>
+        </nav>
+        <DkExtensionSlot point-id="overview.quick-actions@1" layout="row" />
       </DkElevatedCard>
     </div>
-  </div>
+  </DkWorkPage>
 </template>
 
 <style scoped>
-.dk-overview-page {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.dk-page-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.dk-page-title {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.dk-page-subtitle {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-page-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 
 .dk-overview-panels {
   display: grid;
@@ -199,14 +169,35 @@ function refreshAll() {
   gap: 10px;
 }
 
-.dk-quick-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+.dk-probe-pending {
+  block-size: 1.4rem;
+  inline-size: 5rem;
+  border-radius: var(--dk-radius-pill);
+  background: var(--md-sys-color-surface-container-high);
 }
-
-.dk-quick-pill__lock {
-  color: var(--dk-color-warning);
+.dk-quick-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 6px;
+}
+.dk-quick-link {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 42px;
+  gap: 8px;
+  padding: 8px 10px;
+  text-decoration: none;
+  font-weight: 550;
+  font-size: 13px;
+  color: var(--md-sys-color-on-surface);
+  background: var(--dk-surface-inset);
+  border-radius: var(--dk-radius-md);
+}
+.dk-quick-link .dk-icon:first-child { color: var(--md-sys-color-primary); }
+.dk-quick-link .dk-icon:last-child { color: var(--md-sys-color-on-surface-variant); }
+@media (hover: hover) {
+  .dk-quick-link:hover { background: var(--md-sys-color-secondary-container); }
 }
 
 @media (max-width: 980px) {

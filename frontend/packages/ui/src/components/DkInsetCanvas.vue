@@ -1,23 +1,17 @@
-<script setup lang="ts">
-</script>
-
 <template>
-  <div class="dk-inset-canvas">
+  <main class="dk-inset-canvas">
     <slot />
-  </div>
+  </main>
 </template>
 
 <style scoped>
 .dk-inset-canvas {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  flex: 1;
   min-width: 0;
-  min-height: 0;
-  background: var(--md-sys-color-surface-container-lowest);
-  border-radius: var(--dk-radius-xl);
-  box-shadow: var(--dk-shadow-canvas);
-  overflow: hidden;
-  border: none;
+  padding: 14px var(--dk-workspace-gutter, 20px) 32px;
+  background: var(--dk-surface-canvas);
+  container: workspace / inline-size;
 }
 </style>

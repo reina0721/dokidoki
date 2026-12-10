@@ -65,8 +65,8 @@ test('filled input indicator follows the painted lower corners and stays above h
 })
 
 test('filled select indicator respects logical corner radii and the expanded menu', async ({ page }) => {
-  await mockConsole(page, 'login')
-  await page.goto('/login')
+  await mockConsole(page, 'authenticated')
+  await page.goto('/video/pending')
   const select = page.locator('md-filled-select:defined').first()
   await select.getByRole('combobox').focus()
   await expectClippedIndicator(select, 12, 12)
@@ -77,10 +77,10 @@ test('filled select indicator respects logical corner radii and the expanded men
   })
   await expectClippedIndicator(select, 16, 8)
   await select.click()
-  const option = select.locator('md-select-option[value="en"]')
+  const option = select.locator('md-select-option[value="standard"]')
   await expect(option).toBeVisible()
   await option.click()
-  await expect(select).toHaveJSProperty('value', 'en')
+  await expect(select).toHaveJSProperty('value', 'standard')
 })
 
 test('number fields hide the browser spinner and keep keyboard stepping', async ({ page }) => {

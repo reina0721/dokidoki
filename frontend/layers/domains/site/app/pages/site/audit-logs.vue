@@ -3,6 +3,7 @@ import { useHighSec } from '@dokidoki/platform-auth'
 import { reportApiErrorToast, useUrlTableState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
+  DkWorkPage,
   DkBadge,
   DkButton,
   DkDataTable,
@@ -210,23 +211,17 @@ async function copyText(text: string) {
 </script>
 
 <template>
-  <div class="dk-site-page">
-    <header class="dk-page-header">
-      <div>
-        <h1 class="dk-page-title">{{ t('site.audit.title') }}</h1>
-        <p class="dk-page-subtitle">{{ t('site.audit.subtitle') }}</p>
-      </div>
-      <div class="dk-page-actions">
-        <DkButton
-          variant="filled"
-          size="sm"
-          icon="download"
-          @click="exportDialogOpen = true"
-        >
-          {{ t('site.audit.exportButton') }}
-        </DkButton>
-      </div>
-    </header>
+  <DkWorkPage class="dk-site-page" :title="t('site.audit.title')" :description="t('site.audit.subtitle')">
+    <template #actions>
+      <DkButton
+        variant="filled"
+        size="sm"
+        icon="download"
+        @click="exportDialogOpen = true"
+      >
+        {{ t('site.audit.exportButton') }}
+      </DkButton>
+    </template>
 
     <SiteHighSecBanner
       :description="t('site.audit.highSecDesc')"
@@ -461,42 +456,10 @@ async function copyText(text: string) {
         </DkButton>
       </template>
     </DkDialog>
-  </div>
+  </DkWorkPage>
 </template>
 
 <style scoped>
-.dk-site-page {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.dk-page-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.dk-page-title {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.dk-page-subtitle {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-page-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 
 .dk-audit-filters {
   display: grid;

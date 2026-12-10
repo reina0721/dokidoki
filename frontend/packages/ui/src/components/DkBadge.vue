@@ -27,7 +27,9 @@ withDefaults(
   align-items: center;
   gap: 5px;
   border-radius: var(--dk-radius-pill);
-  font-weight: 500;
+  font-weight: 610;
+  font-variant-numeric: tabular-nums;
+  vertical-align: middle;
   white-space: nowrap;
   border: none;
 }
@@ -39,7 +41,7 @@ withDefaults(
 }
 
 .dk-badge--md {
-  padding: 4px 10px;
+  padding: 3px 9px;
   font-size: 12px;
   line-height: 1.35;
 }

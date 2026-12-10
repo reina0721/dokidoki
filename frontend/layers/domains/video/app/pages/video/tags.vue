@@ -3,6 +3,7 @@ import { usePermission } from '@dokidoki/platform-auth'
 import { reportApiErrorToast, useUrlTableState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
+  DkWorkPage,
   DkBadge,
   DkButton,
   DkIconButton,
@@ -360,14 +361,24 @@ async function handleSaveFeaturedWorks() {
   }
 }
 
-async function handleRemoveSingleFeatured(kind: string, workId: string) {
-  const id = selectedTagId.value
-  if (!id || !canModerateTags.value) return
+const removeFeaturedOpen = ref(false)
+const removeFeaturedTarget = ref<{ id: number; kind: string; workId: string } | null>(null)
+
+function requestRemoveFeatured(kind: string, workId: string) {
+  if (!selectedTagId.value || !canModerateTags.value) return
+  removeFeaturedTarget.value = { id: selectedTagId.value, kind, workId }
+  removeFeaturedOpen.value = true
+}
+
+async function confirmRemoveFeatured() {
+  if (!removeFeaturedTarget.value || !canModerateTags.value || removingWorkKey.value) return
+  const { id, kind, workId } = removeFeaturedTarget.value
   const key = `${kind}:${workId}`
   removingWorkKey.value = key
   try {
     await api.removeTagFeaturedWork(id, kind, workId)
-    draftFeaturedWorks.value = draftFeaturedWorks.value.filter(w => !(w.kind === kind && w.id === workId))
+    removeFeaturedOpen.value = false
+    if (id === selectedTagId.value) draftFeaturedWorks.value = draftFeaturedWorks.value.filter(w => !(w.kind === kind && w.id === workId))
     toast.success(t('video.tags.featuredRemoved', { kind, id: workId }))
     await refreshSelectedTag()
   } catch (err) {
@@ -403,26 +414,20 @@ async function confirmDeleteTag() {
 </script>
 
 <template>
-  <div class="dk-tags-page">
-    <header class="dk-page-header">
-      <div>
-        <h1 class="dk-page-title">{{ t('video.tags.title') }}</h1>
-        <p class="dk-page-subtitle">{{ t('video.tags.subtitle') }}</p>
+  <DkWorkPage class="dk-tags-page" :title="t('video.tags.title')" :description="t('video.tags.subtitle')">
+    <template #actions>
+      <div class="dk-jump-box">
+        <DkField
+          v-model="directTagIdJumpInput"
+          type="number"
+          :placeholder="t('video.tags.jumpIdPlaceholder')"
+          @enter="jumpToTagById"
+        />
+        <DkButton variant="tonal" size="sm" icon="search" @click="jumpToTagById">
+          {{ t('video.tags.jumpAction') }}
+        </DkButton>
       </div>
-      <div class="dk-page-actions">
-        <div class="dk-jump-box">
-          <DkField
-            v-model="directTagIdJumpInput"
-            type="number"
-            :placeholder="t('video.tags.jumpIdPlaceholder')"
-            @enter="jumpToTagById"
-          />
-          <DkButton variant="tonal" size="sm" icon="search" @click="jumpToTagById">
-            {{ t('video.tags.jumpAction') }}
-          </DkButton>
-        </div>
-      </div>
-    </header>
+    </template>
 
     <DkFilterBar
       v-model:search="urlState.state.q"
@@ -930,7 +935,7 @@ async function confirmDeleteTag() {
                     size="sm"
                     icon="trash"
                     :loading="removingWorkKey === `${work.kind}:${work.id}`"
-                    @click="handleRemoveSingleFeatured(work.kind, work.id)"
+                    @click="requestRemoveFeatured(work.kind, work.id)"
                   >
                     {{ t('video.common.delete') }}
                   </DkButton>
@@ -942,7 +947,16 @@ async function confirmDeleteTag() {
       </template>
     </DkSplitReviewPane>
 
-    <!-- Delete Tag Confirmation Dialog -->
+    <DkConfirmDangerDialog
+      v-model:open="removeFeaturedOpen"
+      :title="t('video.tags.featuredTitle')"
+      :description="removeFeaturedTarget ? '#' + removeFeaturedTarget.id + ' · ' + removeFeaturedTarget.kind + '/' + removeFeaturedTarget.workId : ''"
+      :require-reason="false"
+      :cancel-label="t('video.common.cancel')"
+      :confirm-label="t('video.common.delete')"
+      :loading="Boolean(removingWorkKey)"
+      @confirm="confirmRemoveFeatured"
+    />
     <DkConfirmDangerDialog
       v-model:open="deleteTagDialogOpen"
       :title="t('video.tags.deleteConfirmTitle')"
@@ -957,42 +971,10 @@ async function confirmDeleteTag() {
       :loading="deletingTag"
       @confirm="confirmDeleteTag"
     />
-  </div>
+  </DkWorkPage>
 </template>
 
 <style scoped>
-.dk-tags-page {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.dk-page-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.dk-page-title {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.dk-page-subtitle {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-page-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 
 .dk-jump-box {
   display: flex;

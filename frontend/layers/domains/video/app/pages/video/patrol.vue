@@ -4,6 +4,8 @@ import { reportApiErrorToast, useUrlTableState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { useEntityNavigator } from '@dokidoki/platform-shell'
 import {
+  DkReviewPanel,
+  DkWorkPage,
   DkRadio,
   DkBadge,
   DkButton,
@@ -21,7 +23,7 @@ import {
   type DkSelectOption,
   type DkTabItem,
 } from '@dokidoki/ui'
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   formatDanmakuTime,
@@ -139,6 +141,8 @@ function loadVideoComments() {
 const directCommentIdInput = ref('')
 const inspectedThread = ref<CommentThread | null>(null)
 const loadingThread = ref(false)
+let threadRequest: AbortController | undefined
+onBeforeUnmount(() => threadRequest?.abort())
 
 async function inspectCommentThread(commentId?: string) {
   const id = (commentId ?? directCommentIdInput.value).trim()
@@ -146,15 +150,20 @@ async function inspectCommentThread(commentId?: string) {
     toast.warning(t('video.patrol.invalidCommentId'))
     return
   }
+  threadRequest?.abort()
+  const request = new AbortController()
+  threadRequest = request
   directCommentIdInput.value = id
   loadingThread.value = true
   try {
-    inspectedThread.value = await api.getCommentThread(id)
+    const thread = await api.getCommentThread(id, request.signal)
+    if (!request.signal.aborted) inspectedThread.value = thread
   } catch (err) {
+    if (request.signal.aborted) return
     inspectedThread.value = null
     reportApiErrorToast(err, t('video.patrol.threadLoadFailed'))
   } finally {
-    loadingThread.value = false
+    if (threadRequest === request) loadingThread.value = false
   }
 }
 
@@ -368,16 +377,10 @@ function danmakuColorStyle(item: DanmakuItem): string {
 </script>
 
 <template>
-  <div class="dk-patrol-page">
-    <header class="dk-page-header">
-      <div>
-        <h1 class="dk-page-title">{{ t('video.patrol.title') }}</h1>
-        <p class="dk-page-subtitle">{{ t('video.patrol.subtitle') }}</p>
-      </div>
-      <div class="dk-page-actions">
-        <DkTabs v-model="activeTab" :items="patrolTabs" />
-      </div>
-    </header>
+  <DkWorkPage class="dk-patrol-page" :title="t('video.patrol.title')" :description="t('video.patrol.subtitle')">
+    <template #actions>
+      <DkTabs v-model="activeTab" :items="patrolTabs" />
+    </template>
 
     <DkElevatedCard v-if="!canAccessPatrol" padding="lg">
       <DkEmptyState
@@ -390,128 +393,48 @@ function danmakuColorStyle(item: DanmakuItem): string {
     <!-- TAB 1: Comments Patrol -->
     <template v-else-if="activeTab === 'comments'">
       <div class="dk-patrol-grid">
-        <!-- Direct Comment Delete & Thread Inspector -->
-        <DkElevatedCard padding="md" class="dk-card-stack">
-          <div class="dk-section-head">
-            <div class="dk-section-head__title">
-              <DkIcon name="trash" :size="17" />
-              <h2 class="dk-section-title">{{ t('video.patrol.directCommentTitle') }}</h2>
-            </div>
-            <DkBadge tone="danger" size="sm">DELETE</DkBadge>
-          </div>
-          <p class="dk-muted-copy">{{ t('video.patrol.directCommentDesc') }}</p>
-
-          <DkField
-            v-model="directCommentIdInput"
-            :label="t('video.patrol.commentIdLabel')"
-            :placeholder="t('video.patrol.commentIdPlaceholder')"
-            @enter="inspectCommentThread()"
-          />
-
-          <div class="dk-btn-row">
-            <DkButton
-              variant="tonal"
-              size="sm"
-              icon="eye"
-              :loading="loadingThread"
-              :disabled="!directCommentIdInput.trim()"
-              @click="inspectCommentThread()"
-            >
-              {{ t('video.patrol.inspectThreadAction') }}
-            </DkButton>
-            <DkButton
-              variant="danger"
-              size="sm"
-              icon="trash"
-              :disabled="!canModerateComments || !directCommentIdInput.trim()"
-              @click="openDeleteCommentDialog(directCommentIdInput)"
-            >
-              {{ t('video.patrol.deleteCommentAction') }}
-            </DkButton>
-          </div>
-
-          <div v-if="inspectedThread" class="dk-thread-box">
-            <div class="dk-thread-box__head">
-              <span class="dk-meta-label">
-                {{ t('video.patrol.threadChainTitle', { count: inspectedThread.comments.length }) }}
-              </span>
-              <DkButton variant="text" size="sm" icon="x" @click="inspectedThread = null">
-                {{ t('video.common.close') }}
-              </DkButton>
-            </div>
-            <DkTonalRow
-              v-for="node in inspectedThread.comments"
-              :key="node.commentId"
-              :class="{ 'dk-row--focus': node.commentId === inspectedThread.focusCommentId }"
-            >
-              <div class="dk-comment-row__body">
-                <div class="dk-comment-row__meta">
-                  <DkButton variant="text" size="sm" @click="openAuthor(node.author.uid)">
-                    {{ commentAuthorLabel(node) }}
-                  </DkButton>
-                  <DkBadge v-if="node.commentId === inspectedThread.focusCommentId" tone="primary" size="sm">
-                    {{ t('video.patrol.focusBadge') }}
-                  </DkBadge>
-                  <DkBadge v-if="node.tombstoned" tone="warning" size="sm">
-                    {{ t('video.patrol.tombstonedBadge') }}
-                  </DkBadge>
-                  <span v-if="node.createdAt" class="dk-muted-line">{{ formatDateTime(node.createdAt) }}</span>
-                </div>
-                <p class="dk-comment-row__text">{{ node.text || '—' }}</p>
+        <DkReviewPanel :busy="commentsQuery.isFetching.value">
+          <template #heading>
+            <div class="dk-section-head">
+              <div class="dk-section-head__title">
+                <DkIcon name="search" :size="17" />
+                <h2 class="dk-section-title">{{ t('video.patrol.videoCommentsTitle') }}</h2>
               </div>
-              <DkButton
-                v-if="canModerateComments && !node.tombstoned"
-                variant="danger"
-                size="sm"
-                icon="trash"
-                @click="openDeleteCommentDialog(node.commentId, node.text)"
-              >
-                {{ t('video.common.delete') }}
-              </DkButton>
-            </DkTonalRow>
-          </div>
-        </DkElevatedCard>
-
-        <!-- Video Comments Browser -->
-        <DkElevatedCard padding="md" class="dk-card-stack">
-          <div class="dk-section-head">
-            <div class="dk-section-head__title">
-              <DkIcon name="search" :size="17" />
-              <h2 class="dk-section-title">{{ t('video.patrol.videoCommentsTitle') }}</h2>
+              <DkBadge v-if="commentsQuery.data.value" tone="neutral" size="sm" class="dk-tabular">
+                {{ formatNumber(commentsQuery.data.value.total ?? commentsQuery.data.value.items.length) }}
+              </DkBadge>
             </div>
-            <DkBadge v-if="commentsQuery.data.value" tone="neutral" size="sm" class="dk-tabular">
-              {{ formatNumber(commentsQuery.data.value.total ?? commentsQuery.data.value.items.length) }}
-            </DkBadge>
-          </div>
-
-          <div class="dk-lookup-controls">
-            <DkField
-              v-model="commentVideoRefInput"
-              :label="t('video.patrol.videoRefLabel')"
-              :placeholder="t('video.patrol.videoRefPlaceholder')"
-              @enter="loadVideoComments"
-            />
-            <DkSelect
-              v-model="commentSortBy"
-              :label="t('video.patrol.sortByLabel')"
-              :options="commentSortByOptions"
-            />
-            <DkSelect
-              v-model="commentSortOrder"
-              :label="t('video.patrol.sortOrderLabel')"
-              :options="sortOrderOptions"
-            />
-            <DkButton
-              variant="filled"
-              icon="search"
-              :loading="commentsQuery.isFetching.value"
-              class="dk-lookup-btn"
-              @click="loadVideoComments"
-            >
-              {{ t('video.patrol.loadAction') }}
-            </DkButton>
-          </div>
-
+          </template>
+          <template #tools>
+            <div class="dk-lookup-controls">
+              <DkField
+                v-model="commentVideoRefInput"
+                type="search"
+                :label="t('video.patrol.videoRefLabel')"
+                :placeholder="t('video.patrol.videoRefPlaceholder')"
+                @enter="loadVideoComments"
+              />
+              <DkSelect
+                v-model="commentSortBy"
+                :label="t('video.patrol.sortByLabel')"
+                :options="commentSortByOptions"
+              />
+              <DkSelect
+                v-model="commentSortOrder"
+                :label="t('video.patrol.sortOrderLabel')"
+                :options="sortOrderOptions"
+              />
+              <DkButton
+                variant="filled"
+                icon="search"
+                :loading="commentsQuery.isFetching.value"
+                :disabled="!commentVideoRefInput.trim()"
+                @click="loadVideoComments"
+              >
+                {{ t('video.patrol.loadAction') }}
+              </DkButton>
+            </div>
+          </template>
           <DkEmptyState
             v-if="!activeCommentVideoRef.trim()"
             icon="message-square"
@@ -519,6 +442,14 @@ function danmakuColorStyle(item: DanmakuItem): string {
             :description="t('video.patrol.enterVideoRefCommentsDesc')"
           />
 
+          <DkEmptyState
+            v-else-if="commentsQuery.isError.value" icon="alert-triangle"
+            :title="t('video.patrol.loadFailed')" :action-label="t('video.common.refresh')" @action="commentsQuery.refetch()"
+          />
+          <DkEmptyState
+            v-else-if="commentsQuery.isFetching.value && (!commentsQuery.data.value || commentsQuery.isPlaceholderData.value)" icon="refresh"
+            :title="t('video.patrol.loading')"
+          />
           <DkEmptyState
             v-else-if="(commentsQuery.data.value?.items ?? []).length === 0 && !commentsQuery.isLoading.value"
             icon="message-square"
@@ -587,97 +518,156 @@ function danmakuColorStyle(item: DanmakuItem): string {
               @click="commentPage = commentPage + 1"
             />
           </div>
-        </DkElevatedCard>
+        </DkReviewPanel>
+
+        <DkReviewPanel :busy="loadingThread">
+          <template #heading>
+            <div class="dk-section-head">
+              <div class="dk-section-head__title">
+                <DkIcon name="trash" :size="17" />
+                <h2 class="dk-section-title">{{ t('video.patrol.directCommentTitle') }}</h2>
+              </div>
+            </div>
+            <p class="dk-muted-copy">{{ t('video.patrol.directCommentDesc') }}</p>
+          </template>
+          <template #tools>
+            <DkField
+              v-model="directCommentIdInput"
+              type="search"
+              :label="t('video.patrol.commentIdLabel')"
+              :placeholder="t('video.patrol.commentIdPlaceholder')"
+              @enter="inspectCommentThread()"
+            />
+
+            <div class="dk-btn-row">
+              <DkButton
+                variant="tonal"
+                size="sm"
+                icon="eye"
+                :loading="loadingThread"
+                :disabled="!directCommentIdInput.trim()"
+                @click="inspectCommentThread()"
+              >
+                {{ t('video.patrol.inspectThreadAction') }}
+              </DkButton>
+              <DkButton
+                variant="danger"
+                size="sm"
+                icon="trash"
+                :disabled="!canModerateComments || !directCommentIdInput.trim()"
+                @click="openDeleteCommentDialog(directCommentIdInput)"
+              >
+                {{ t('video.patrol.deleteCommentAction') }}
+              </DkButton>
+            </div>
+          </template>
+          <div v-if="inspectedThread" class="dk-thread-box">
+            <div class="dk-thread-box__head">
+              <span class="dk-meta-label">
+                {{ t('video.patrol.threadChainTitle', { count: inspectedThread.comments.length }) }}
+              </span>
+              <DkButton variant="text" size="sm" icon="x" @click="inspectedThread = null">
+                {{ t('video.common.close') }}
+              </DkButton>
+            </div>
+            <DkTonalRow
+              v-for="node in inspectedThread.comments"
+              :key="node.commentId"
+              :class="{ 'dk-row--focus': node.commentId === inspectedThread.focusCommentId }"
+            >
+              <div class="dk-comment-row__body">
+                <div class="dk-comment-row__meta">
+                  <DkButton variant="text" size="sm" @click="openAuthor(node.author.uid)">
+                    {{ commentAuthorLabel(node) }}
+                  </DkButton>
+                  <DkBadge v-if="node.commentId === inspectedThread.focusCommentId" tone="primary" size="sm">
+                    {{ t('video.patrol.focusBadge') }}
+                  </DkBadge>
+                  <DkBadge v-if="node.tombstoned" tone="warning" size="sm">
+                    {{ t('video.patrol.tombstonedBadge') }}
+                  </DkBadge>
+                  <span v-if="node.createdAt" class="dk-muted-line">{{ formatDateTime(node.createdAt) }}</span>
+                </div>
+                <p class="dk-comment-row__text">{{ node.text || '—' }}</p>
+              </div>
+              <DkButton
+                v-if="canModerateComments && !node.tombstoned"
+                variant="danger"
+                size="sm"
+                icon="trash"
+                @click="openDeleteCommentDialog(node.commentId, node.text)"
+              >
+                {{ t('video.common.delete') }}
+              </DkButton>
+            </DkTonalRow>
+          </div>
+          <DkEmptyState
+            v-else icon="message-square"
+            :title="loadingThread ? t('video.patrol.loading') : t('video.patrol.threadPrompt')"
+            :description="loadingThread ? undefined : t('video.patrol.threadHint')"
+          />
+        </DkReviewPanel>
       </div>
     </template>
 
     <!-- TAB 2: Danmaku Patrol -->
     <template v-else-if="activeTab === 'danmaku'">
       <div class="dk-patrol-grid">
-        <!-- Direct Danmaku Delete -->
-        <DkElevatedCard padding="md" class="dk-card-stack">
-          <div class="dk-section-head">
-            <div class="dk-section-head__title">
-              <DkIcon name="trash" :size="17" />
-              <h2 class="dk-section-title">{{ t('video.patrol.directDanmakuTitle') }}</h2>
+        <DkReviewPanel :busy="danmakuQuery.isFetching.value">
+          <template #heading>
+            <div class="dk-section-head">
+              <div class="dk-section-head__title">
+                <DkIcon name="zap" :size="17" />
+                <h2 class="dk-section-title">{{ t('video.patrol.videoDanmakuTitle') }}</h2>
+              </div>
+              <DkBadge v-if="danmakuQuery.data.value" tone="neutral" size="sm" class="dk-tabular">
+                {{ formatNumber(danmakuQuery.data.value.length) }}
+              </DkBadge>
             </div>
-            <DkBadge tone="danger" size="sm">DELETE</DkBadge>
-          </div>
-          <p class="dk-muted-copy">{{ t('video.patrol.directDanmakuDesc') }}</p>
-
-          <DkField
-            v-model="directDanmakuIdInput"
-            :label="t('video.patrol.danmakuIdLabel')"
-            :placeholder="t('video.patrol.danmakuIdPlaceholder')"
-            @enter="openDeleteDanmakuDialog(directDanmakuIdInput)"
-          />
-
-          <div class="dk-btn-row">
-            <DkButton
-              variant="danger"
-              size="sm"
-              icon="trash"
-              :disabled="!canModerateDanmaku || !directDanmakuIdInput.trim()"
-              @click="openDeleteDanmakuDialog(directDanmakuIdInput)"
-            >
-              {{ t('video.patrol.deleteDanmakuAction') }}
-            </DkButton>
-          </div>
-        </DkElevatedCard>
-
-        <!-- Video Danmaku Inspector -->
-        <DkElevatedCard padding="md" class="dk-card-stack">
-          <div class="dk-section-head">
-            <div class="dk-section-head__title">
-              <DkIcon name="zap" :size="17" />
-              <h2 class="dk-section-title">{{ t('video.patrol.videoDanmakuTitle') }}</h2>
+          </template>
+          <template #tools>
+            <div class="dk-danmaku-filters">
+              <DkField
+                v-model="danmakuForm.videoRef"
+                type="search"
+                :label="t('video.patrol.videoRefLabel')"
+                :placeholder="t('video.patrol.videoRefPlaceholder')"
+                @enter="loadVideoDanmaku"
+              />
+              <DkField
+                v-model="danmakuForm.partId"
+                type="number"
+                :label="t('video.patrol.partIdLabel')"
+                placeholder="1"
+              />
+              <DkSelect
+                v-model="danmakuForm.pool"
+                :label="t('video.patrol.poolLabel')"
+                :options="danmakuPoolOptions"
+              />
+              <DkField
+                v-model="danmakuForm.fromSeconds"
+                type="number"
+                :label="t('video.patrol.fromSecLabel')"
+                placeholder="0"
+              />
+              <DkField
+                v-model="danmakuForm.toSeconds"
+                type="number"
+                :label="t('video.patrol.toSecLabel')"
+                placeholder="300"
+              />
+              <DkButton
+                variant="filled"
+                icon="search"
+                :loading="danmakuQuery.isFetching.value"
+                :disabled="!danmakuForm.videoRef.trim()"
+                @click="loadVideoDanmaku"
+              >
+                {{ t('video.patrol.loadAction') }}
+              </DkButton>
             </div>
-            <DkBadge v-if="danmakuQuery.data.value" tone="neutral" size="sm" class="dk-tabular">
-              {{ formatNumber(danmakuQuery.data.value.length) }}
-            </DkBadge>
-          </div>
-
-          <div class="dk-danmaku-filters">
-            <DkField
-              v-model="danmakuForm.videoRef"
-              :label="t('video.patrol.videoRefLabel')"
-              :placeholder="t('video.patrol.videoRefPlaceholder')"
-              @enter="loadVideoDanmaku"
-            />
-            <DkField
-              v-model="danmakuForm.partId"
-              type="number"
-              :label="t('video.patrol.partIdLabel')"
-              placeholder="1"
-            />
-            <DkSelect
-              v-model="danmakuForm.pool"
-              :label="t('video.patrol.poolLabel')"
-              :options="danmakuPoolOptions"
-            />
-            <DkField
-              v-model="danmakuForm.fromSeconds"
-              type="number"
-              :label="t('video.patrol.fromSecLabel')"
-              placeholder="0"
-            />
-            <DkField
-              v-model="danmakuForm.toSeconds"
-              type="number"
-              :label="t('video.patrol.toSecLabel')"
-              placeholder="300"
-            />
-            <DkButton
-              variant="filled"
-              icon="search"
-              :loading="danmakuQuery.isFetching.value"
-              class="dk-lookup-btn"
-              @click="loadVideoDanmaku"
-            >
-              {{ t('video.patrol.loadAction') }}
-            </DkButton>
-          </div>
-
+          </template>
           <DkEmptyState
             v-if="!activeDanmakuVideoRef.trim()"
             icon="zap"
@@ -685,6 +675,14 @@ function danmakuColorStyle(item: DanmakuItem): string {
             :description="t('video.patrol.enterVideoRefDanmakuDesc')"
           />
 
+          <DkEmptyState
+            v-else-if="danmakuQuery.isError.value" icon="alert-triangle"
+            :title="t('video.patrol.loadFailed')" :action-label="t('video.common.refresh')" @action="danmakuQuery.refetch()"
+          />
+          <DkEmptyState
+            v-else-if="danmakuQuery.isFetching.value && !danmakuQuery.data.value" icon="refresh"
+            :title="t('video.patrol.loading')"
+          />
           <DkEmptyState
             v-else-if="(danmakuQuery.data.value ?? []).length === 0 && !danmakuQuery.isLoading.value"
             icon="zap"
@@ -731,7 +729,41 @@ function danmakuColorStyle(item: DanmakuItem): string {
               </div>
             </DkTonalRow>
           </div>
-        </DkElevatedCard>
+        </DkReviewPanel>
+
+        <DkReviewPanel>
+          <template #heading>
+            <div class="dk-section-head">
+              <div class="dk-section-head__title">
+                <DkIcon name="trash" :size="17" />
+                <h2 class="dk-section-title">{{ t('video.patrol.directDanmakuTitle') }}</h2>
+              </div>
+            </div>
+            <p class="dk-muted-copy">{{ t('video.patrol.directDanmakuDesc') }}</p>
+          </template>
+          <template #tools>
+            <DkField
+              v-model="directDanmakuIdInput"
+              type="search"
+              :label="t('video.patrol.danmakuIdLabel')"
+              :placeholder="t('video.patrol.danmakuIdPlaceholder')"
+              @enter="openDeleteDanmakuDialog(directDanmakuIdInput)"
+            />
+
+            <div class="dk-btn-row">
+              <DkButton
+                variant="danger"
+                size="sm"
+                icon="trash"
+                :disabled="!canModerateDanmaku || !directDanmakuIdInput.trim()"
+                @click="openDeleteDanmakuDialog(directDanmakuIdInput)"
+              >
+                {{ t('video.patrol.deleteDanmakuAction') }}
+              </DkButton>
+            </div>
+          </template>
+          <DkEmptyState icon="shield-check" :title="t('video.patrol.reviewFirst')" :description="t('video.patrol.reviewFirstHint')" />
+        </DkReviewPanel>
       </div>
     </template>
 
@@ -878,48 +910,17 @@ function danmakuColorStyle(item: DanmakuItem): string {
       :loading="deletingDanmaku"
       @confirm="confirmDeleteDanmaku"
     />
-  </div>
+  </DkWorkPage>
 </template>
 
 <style scoped>
-.dk-patrol-page {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.dk-page-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.dk-page-title {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.dk-page-subtitle {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-page-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 
 .dk-patrol-grid {
   display: grid;
-  grid-template-columns: minmax(300px, 390px) minmax(0, 1fr);
+  flex: 1 0 auto;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
   gap: 16px;
-  align-items: start;
+  align-items: stretch;
 }
 
 .dk-card-stack {
@@ -963,23 +964,20 @@ function danmakuColorStyle(item: DanmakuItem): string {
   gap: 8px;
 }
 
-.dk-lookup-controls {
-  display: grid;
-  grid-template-columns: minmax(180px, 1fr) auto auto auto;
-  gap: 10px;
-  align-items: end;
-}
-
+.dk-lookup-controls,
 .dk-danmaku-filters {
-  display: grid;
-  grid-template-columns: minmax(180px, 2fr) 90px 140px 100px 100px auto;
-  gap: 10px;
-  align-items: end;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
+.dk-lookup-controls > *, .dk-danmaku-filters > * { min-width: 0; flex: 1 1 8.5rem; }
+.dk-lookup-controls > :first-child, .dk-danmaku-filters > :first-child { flex: 2 1 12rem; }
+.dk-lookup-controls > :last-child, .dk-danmaku-filters > :last-child { flex: 0 0 auto; }
+.dk-section-head + .dk-muted-copy { margin-block-start: 6px; }
 
-.dk-lookup-btn {
-  margin-bottom: 2px;
-}
 
 .dk-item-list {
   display: flex;
@@ -989,6 +987,7 @@ function danmakuColorStyle(item: DanmakuItem): string {
 
 .dk-comment-row {
   align-items: flex-start;
+  flex-wrap: wrap;
 }
 
 .dk-comment-row__body {
@@ -996,7 +995,7 @@ function danmakuColorStyle(item: DanmakuItem): string {
   flex-direction: column;
   gap: 5px;
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 1 1 12rem;
 }
 
 .dk-comment-row__meta {
@@ -1045,7 +1044,6 @@ function danmakuColorStyle(item: DanmakuItem): string {
   gap: 8px;
   padding: 12px;
   border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container);
 }
 
 .dk-thread-box__head {
@@ -1126,11 +1124,10 @@ function danmakuColorStyle(item: DanmakuItem): string {
 
 @media (max-width: 1080px) {
   .dk-patrol-grid {
+    flex: none;
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .dk-lookup-controls,
-  .dk-danmaku-filters,
   .dk-migrate-stats {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -21,7 +21,7 @@ defineEmits<{
 
 <template>
   <div class="dk-empty">
-    <div class="dk-empty__icon">
+    <div class="dk-empty__icon" aria-hidden="true">
       <DkIcon :name="icon" :size="24" />
     </div>
     <p class="dk-empty__title">{{ title }}</p>
@@ -38,7 +38,9 @@ defineEmits<{
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 36px 20px;
+  padding: clamp(22px, 4vh, 46px) 18px;
+  min-width: 0;
+  overflow-wrap: anywhere;
   gap: 8px;
   text-align: center;
 }
@@ -49,9 +51,9 @@ defineEmits<{
   justify-content: center;
   width: 48px;
   height: 48px;
-  border-radius: var(--dk-radius-lg);
-  background: var(--md-sys-color-surface-container-low);
-  color: var(--md-sys-color-on-surface-variant);
+  border-radius: var(--dk-radius-xl);
+  background: color-mix(in srgb, var(--md-sys-color-secondary-container) 72%, transparent);
+  color: var(--md-sys-color-on-secondary-container);
 }
 
 .dk-empty__title {
@@ -65,6 +67,7 @@ defineEmits<{
   margin: 0 0 6px;
   font-size: 12.5px;
   color: var(--md-sys-color-on-surface-variant);
-  max-width: 380px;
+  max-width: 48ch;
+  text-wrap: pretty;
 }
 </style>

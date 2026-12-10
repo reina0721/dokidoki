@@ -1,5 +1,6 @@
 {
   "shell": {
+    "navigation": "Console navigation",
     "brandSubtitle": "Governance Control Plane",
     "openCommunity": "Open Community Site",
     "toggleSidebar": "Toggle navigation sidebar",

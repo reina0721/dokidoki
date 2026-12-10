@@ -481,8 +481,9 @@ const registrationPolicyLabel = computed(() =>
     <header class="dk-setup-topbar">
       <div class="dk-setup-topbar__tools">
         <div class="dk-setup-locale-wrap">
-          <DkIcon name="globe" :size="15" />
           <DkSelect
+            icon="globe"
+            appearance="compact"
             :model-value="locale"
             :options="localeOptions"
             :label="t('i18n.switchLanguage')"
@@ -977,7 +978,7 @@ const registrationPolicyLabel = computed(() =>
 }
 
 .dk-setup-locale-select {
-  min-width: 108px;
+  max-inline-size: 11rem;
 }
 
 .dk-setup-shell {

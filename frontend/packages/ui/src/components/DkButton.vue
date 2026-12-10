@@ -81,22 +81,30 @@ function onClick(ev: MouseEvent) {
   --md-elevated-button-pressed-state-layer-opacity: var(--dk-ripple-opacity);
   --md-outlined-button-pressed-state-layer-opacity: var(--dk-ripple-opacity);
   --md-text-button-pressed-state-layer-opacity: var(--dk-ripple-opacity);
-  --md-filled-tonal-button-container-color: var(--md-sys-color-surface-container);
-  --md-filled-tonal-button-label-text-color: var(--md-sys-color-on-surface);
-  --md-filled-tonal-button-hover-label-text-color: var(--md-sys-color-on-surface);
-  --md-filled-tonal-button-focus-label-text-color: var(--md-sys-color-on-surface);
-  --md-filled-tonal-button-pressed-label-text-color: var(--md-sys-color-on-surface);
-  --md-filled-tonal-button-icon-color: var(--md-sys-color-on-surface-variant);
+  --md-filled-tonal-button-container-color: var(--md-sys-color-secondary-container);
+  --md-filled-tonal-button-label-text-color: var(--md-sys-color-on-secondary-container);
+  --md-filled-tonal-button-hover-label-text-color: var(--md-sys-color-on-secondary-container);
+  --md-filled-tonal-button-focus-label-text-color: var(--md-sys-color-on-secondary-container);
+  --md-filled-tonal-button-pressed-label-text-color: var(--md-sys-color-on-secondary-container);
+  --md-filled-tonal-button-icon-color: var(--md-sys-color-on-secondary-container);
+  --md-filled-button-disabled-container-color: var(--md-sys-color-secondary-container);
+  --md-filled-button-disabled-container-opacity: .65;
+  --md-filled-tonal-button-disabled-container-color: var(--md-sys-color-secondary-container);
+  --md-filled-tonal-button-disabled-container-opacity: .65;
+  --md-filled-button-disabled-label-text-opacity: .62;
+  --md-filled-tonal-button-disabled-label-text-opacity: .62;
+  --md-filled-button-label-text-weight: 620;
+  --md-filled-tonal-button-label-text-weight: 600;
   font-size: 13px;
   font-weight: 500;
 }
 
 .dk-btn--sm {
-  --md-filled-button-container-height: 30px;
-  --md-filled-tonal-button-container-height: 30px;
-  --md-elevated-button-container-height: 30px;
-  --md-outlined-button-container-height: 30px;
-  --md-text-button-container-height: 30px;
+  --md-filled-button-container-height: var(--dk-button-height, 30px);
+  --md-filled-tonal-button-container-height: var(--dk-button-height, 30px);
+  --md-elevated-button-container-height: var(--dk-button-height, 30px);
+  --md-outlined-button-container-height: var(--dk-button-height, 30px);
+  --md-text-button-container-height: var(--dk-button-height, 30px);
   font-size: 12.5px;
 }
 

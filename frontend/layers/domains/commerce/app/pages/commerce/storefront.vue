@@ -3,6 +3,7 @@ import { usePermission } from '@dokidoki/platform-auth'
 import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
+  DkWorkPage,
   DkBadge,
   DkButton,
   DkIconButton,
@@ -512,33 +513,27 @@ const tabs = computed<DkTabItem[]>(() => [
 </script>
 
 <template>
-  <div class="dk-commerce-page">
-    <header class="dk-page-header">
-      <div>
-        <h1 class="dk-page-title">{{ t('commerce.storefront.title') }}</h1>
-        <p class="dk-page-subtitle">{{ t('commerce.storefront.subtitle') }}</p>
-      </div>
-      <div class="dk-page-actions">
-        <DkButton
-          v-if="activeTab === 'vip' && canManageVip"
-          variant="filled"
-          size="sm"
-          icon="plus"
-          @click="openCreateVipDialog"
-        >
-          {{ t('commerce.storefront.vip.createAction') }}
-        </DkButton>
-        <DkButton
-          v-if="activeTab === 'mall' && canManageMall"
-          variant="filled"
-          size="sm"
-          icon="plus"
-          @click="openCreateMallDialog"
-        >
-          {{ t('commerce.storefront.mall.createAction') }}
-        </DkButton>
-      </div>
-    </header>
+  <DkWorkPage class="dk-commerce-page" :title="t('commerce.storefront.title')" :description="t('commerce.storefront.subtitle')">
+    <template #actions>
+      <DkButton
+        v-if="activeTab === 'vip' && canManageVip"
+        variant="filled"
+        size="sm"
+        icon="plus"
+        @click="openCreateVipDialog"
+      >
+        {{ t('commerce.storefront.vip.createAction') }}
+      </DkButton>
+      <DkButton
+        v-if="activeTab === 'mall' && canManageMall"
+        variant="filled"
+        size="sm"
+        icon="plus"
+        @click="openCreateMallDialog"
+      >
+        {{ t('commerce.storefront.mall.createAction') }}
+      </DkButton>
+    </template>
 
     <div class="dk-kpi-grid">
       <DkStatCard
@@ -575,23 +570,6 @@ const tabs = computed<DkTabItem[]>(() => [
 
     <!-- TAB 1: VIP Subscription Plans -->
     <template v-if="activeTab === 'vip'">
-      <DkFilterBar
-        v-model:search="vipSearch"
-        :search-placeholder="t('commerce.storefront.vip.searchPlaceholder')"
-        :show-reset="Boolean(vipSearch || vipStatusFilter !== 'all')"
-        :loading="vipPlansQ.isFetching.value"
-        :reset-label="t('commerce.common.reset')"
-        :refresh-label="t('commerce.common.refresh')"
-        @reset="() => { vipSearch = ''; vipStatusFilter = 'all' }"
-        @refresh="vipPlansQ.refetch()"
-      >
-        <DkSelect
-          :model-value="vipStatusFilter"
-          :options="vipStatusOptions"
-          @update:model-value="v => { vipStatusFilter = v as 'all' | 'active' | 'inactive' }"
-        />
-      </DkFilterBar>
-
       <DkDataTable
         :rows="filteredVipPlans"
         :columns="vipColumns"
@@ -602,6 +580,24 @@ const tabs = computed<DkTabItem[]>(() => [
         :row-action-label="canManageVip ? t('commerce.common.edit') : undefined"
         @row-click="row => { if (canManageVip) openEditVipDialog(row) }"
       >
+        <template #toolbar>
+          <DkFilterBar
+            v-model:search="vipSearch"
+            :search-placeholder="t('commerce.storefront.vip.searchPlaceholder')"
+            :show-reset="Boolean(vipSearch || vipStatusFilter !== 'all')"
+            :loading="vipPlansQ.isFetching.value"
+            :reset-label="t('commerce.common.reset')"
+            :refresh-label="t('commerce.common.refresh')"
+            @reset="() => { vipSearch = ''; vipStatusFilter = 'all' }"
+            @refresh="vipPlansQ.refetch()"
+          >
+            <DkSelect
+              :model-value="vipStatusFilter"
+              :options="vipStatusOptions"
+              @update:model-value="v => { vipStatusFilter = v as 'all' | 'active' | 'inactive' }"
+            />
+          </DkFilterBar>
+        </template>
         <template #cell-planId="{ row }">
           <code class="dk-code-pill">{{ row.planId }}</code>
         </template>
@@ -665,23 +661,6 @@ const tabs = computed<DkTabItem[]>(() => [
 
     <!-- TAB 2: Mall Decorations SKUs -->
     <template v-else>
-      <DkFilterBar
-        v-model:search="mallSearch"
-        :search-placeholder="t('commerce.storefront.mall.searchPlaceholder')"
-        :show-reset="Boolean(mallSearch || mallBundleFilter)"
-        :loading="mallSkusQ.isFetching.value"
-        :reset-label="t('commerce.common.reset')"
-        :refresh-label="t('commerce.common.refresh')"
-        @reset="() => { mallSearch = ''; mallBundleFilter = ''; mallPage = 1 }"
-        @refresh="mallSkusQ.refetch()"
-      >
-        <DkSelect
-          :model-value="mallBundleFilter"
-          :options="bundleFilterOptions"
-          @update:model-value="v => { mallBundleFilter = v as MallBundleType | ''; mallPage = 1 }"
-        />
-      </DkFilterBar>
-
       <DkDataTable
         :rows="filteredMallItems"
         :columns="mallColumns"
@@ -706,6 +685,24 @@ const tabs = computed<DkTabItem[]>(() => [
         :row-action-label="canManageMall ? t('commerce.common.edit') : undefined"
         @row-click="row => { if (canManageMall) openEditMallDialog(row) }"
       >
+        <template #toolbar>
+          <DkFilterBar
+            v-model:search="mallSearch"
+            :search-placeholder="t('commerce.storefront.mall.searchPlaceholder')"
+            :show-reset="Boolean(mallSearch || mallBundleFilter)"
+            :loading="mallSkusQ.isFetching.value"
+            :reset-label="t('commerce.common.reset')"
+            :refresh-label="t('commerce.common.refresh')"
+            @reset="() => { mallSearch = ''; mallBundleFilter = ''; mallPage = 1 }"
+            @refresh="mallSkusQ.refetch()"
+          >
+            <DkSelect
+              :model-value="mallBundleFilter"
+              :options="bundleFilterOptions"
+              @update:model-value="v => { mallBundleFilter = v as MallBundleType | ''; mallPage = 1 }"
+            />
+          </DkFilterBar>
+        </template>
         <template #cell-skuId="{ row }">
           <code class="dk-code-pill">{{ row.skuId }}</code>
         </template>
@@ -1028,42 +1025,10 @@ const tabs = computed<DkTabItem[]>(() => [
       :loading="deletingMall"
       @confirm="confirmDeleteMall"
     />
-  </div>
+  </DkWorkPage>
 </template>
 
 <style scoped>
-.dk-commerce-page {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.dk-page-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.dk-page-title {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.dk-page-subtitle {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-page-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 
 .dk-kpi-grid {
   display: grid;

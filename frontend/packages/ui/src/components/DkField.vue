@@ -3,11 +3,14 @@ import { computed, ref, useId, watchEffect } from 'vue'
 import { vFilledFieldShape } from '../material-adapter/filled-field-shape.ts'
 import { vMaterialMotion } from '../motion-ripple/material-motion.ts'
 import { ensureMdTextField } from '../material-adapter/registry.ts'
+import { useControlLabels } from '../overlays-adapter/control-labels.ts'
+import DkIconButton from './DkIconButton.vue'
 import DkDateField from './DkDateField.vue'
 
 const props = withDefaults(
   defineProps<{
     modelValue?: string | number | null
+    clearLabel?: string
     label?: string
     ariaLabel?: string
     id?: string
@@ -51,6 +54,8 @@ const mdTag = computed(() =>
 const dateType = computed(() => props.type === 'date' || props.type === 'datetime-local' ? props.type : undefined)
 const dateField = ref<InstanceType<typeof DkDateField> | null>(null)
 const control = ref<(HTMLElement & { updateComplete?: Promise<boolean> }) | null>(null)
+const labels = useControlLabels()
+const canClear = computed(() => props.type === 'search' && String(props.modelValue ?? '') !== '' && !props.disabled && !props.readonly)
 const generatedId = useId()
 const controlId = computed(() => props.id ?? generatedId)
 
@@ -77,8 +82,15 @@ function onMdInput(ev: Event) {
   emit('update:modelValue', target.value ?? '')
 }
 
+function clearSearch() {
+  if (!canClear.value) return
+  emit('update:modelValue', '')
+  void focus()
+}
+
 function onKeyDown(ev: KeyboardEvent) {
-  if (ev.key === 'Enter' && props.type !== 'textarea') {
+  if (ev.key === 'Enter' && props.type !== 'textarea' && !ev.isComposing && ev.keyCode !== 229
+    && ev.composedPath().some(node => node instanceof HTMLInputElement)) {
     emit('enter')
   }
 }
@@ -104,6 +116,7 @@ function onKeyDown(ev: KeyboardEvent) {
       :aria-label="ariaLabel || (!label ? placeholder : undefined)"
       class="dk-field__md"
       :class="{ 'dk-field__md--search': appearance === 'search' && variant === 'filled' }"
+      :data-dk-search="type === 'search' ? '' : undefined"
       :data-populated="appearance === 'search' && String(modelValue ?? '') ? '' : undefined"
       :label="label"
       :placeholder="placeholder"
@@ -125,7 +138,13 @@ function onKeyDown(ev: KeyboardEvent) {
       @input="onMdInput"
       @keydown="onKeyDown"
     >
-      <span v-if="$slots.trailing" slot="trailing-icon" class="dk-field__trailing"><slot name="trailing" /></span>
+      <span v-if="canClear || $slots.trailing" slot="trailing-icon" class="dk-field__trailing">
+        <DkIconButton
+          v-if="canClear" class="dk-field__clear" icon="x" :size="16"
+          :label="clearLabel || [labels.clear, ariaLabel || label || placeholder].filter(Boolean).join(' · ')" @click="clearSearch"
+        />
+        <slot name="trailing" />
+      </span>
     </component>
   </div>
 </template>
@@ -135,21 +154,36 @@ function onKeyDown(ev: KeyboardEvent) {
   display: flex;
   flex-direction: column;
   width: 100%;
+  min-width: 0;
   gap: 4px;
 }
 
 .dk-field__md {
   width: 100%;
-  --md-filled-text-field-container-color: var(--md-sys-color-surface-container-low);
+  --md-filled-text-field-container-color: var(--dk-surface-field);
   --md-filled-text-field-hover-state-layer-color: var(--md-sys-color-on-surface);
   --md-filled-text-field-input-text-size: 13.5px;
   --md-filled-text-field-label-text-size: 12.5px;
-  --md-filled-text-field-top-space: 10px;
-  --md-filled-text-field-bottom-space: 10px;
+  --md-filled-text-field-input-text-line-height: 20px;
+  --md-filled-text-field-label-text-line-height: 20px;
+  --md-filled-text-field-label-text-populated-size: 10px;
+  --md-filled-text-field-label-text-populated-line-height: 12px;
+  --md-filled-text-field-top-space: calc((var(--dk-control-height) - 20px) / 2);
+  --md-filled-text-field-bottom-space: var(--md-filled-text-field-top-space);
+  --md-filled-text-field-with-label-top-space: calc((var(--dk-control-height) - 32px) / 2);
+  --md-filled-text-field-with-label-bottom-space: var(--md-filled-text-field-with-label-top-space);
+  --md-filled-text-field-disabled-container-color: var(--md-sys-color-secondary-container);
+  --md-filled-text-field-disabled-container-opacity: .58;
+  --md-filled-text-field-trailing-icon-size: var(--dk-control-height);
+  --md-filled-text-field-with-trailing-icon-trailing-space: 0px;
   --md-outlined-text-field-input-text-size: 13.5px;
-  --md-outlined-text-field-outline-color: transparent;
+  --md-outlined-text-field-outline-color: var(--md-sys-color-outline);
 }
 
+.dk-field__clear {
+  --md-icon-button-state-layer-width: var(--dk-control-height);
+  --md-icon-button-state-layer-height: var(--dk-control-height);
+}
 .dk-field__md--search {
   --md-filled-text-field-container-shape: calc(6px * var(--dk-radius-scale));
   --md-filled-text-field-container-color: light-dark(rgb(0 0 0 / 2%), rgb(255 255 255 / 5%));

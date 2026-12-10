@@ -3,6 +3,7 @@ import { reportApiErrorToast, useUrlTableState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { useEntityNavigator } from '@dokidoki/platform-shell'
 import {
+  DkWorkPage,
   DkBadge,
   DkButton,
   DkDataTable,
@@ -229,33 +230,13 @@ function replacementTone(status: SourceReplacementStatus): 'warning' | 'success'
 </script>
 
 <template>
-  <div class="dk-cr-page">
-    <header class="dk-cr-header">
-      <div>
-        <h1 class="dk-cr-title">{{ t('moderation.copyright.title') }}</h1>
-        <p class="dk-cr-subtitle">{{ t('moderation.copyright.subtitle') }}</p>
-      </div>
+  <DkWorkPage class="dk-cr-page" :title="t('moderation.copyright.title')" :description="t('moderation.copyright.subtitle')">
+    <template #actions>
       <DkTabs v-model="activeTab" :items="tabs" />
-    </header>
+    </template>
 
     <!-- Tab 1: DMCA Claims -->
     <template v-if="activeTab === 'dmca'">
-      <DkFilterBar
-        :show-search="false"
-        :show-reset="hasActiveFilters"
-        :loading="claimsQ.isFetching.value"
-        :reset-label="t('moderation.common.reset')"
-        :refresh-label="t('moderation.common.refresh')"
-        @reset="resetDmca"
-        @refresh="claimsQ.refetch()"
-      >
-        <DkSelect
-          v-model="dmcaTable.filters.status"
-          :options="dmcaStatusOptions"
-          @update:model-value="dmcaTable.page = 1"
-        />
-      </DkFilterBar>
-
       <DkDataTable
         :rows="[...(claimsQ.data.value?.items ?? [])]"
         :columns="dmcaColumns"
@@ -276,6 +257,23 @@ function replacementTone(status: SourceReplacementStatus): 'warning' | 'success'
         @update:page="p => { dmcaTable.page = p }"
         @update:page-size="s => { dmcaTable.pageSize = s; dmcaTable.page = 1 }"
       >
+        <template #toolbar>
+          <DkFilterBar
+            :show-search="false"
+            :show-reset="hasActiveFilters"
+            :loading="claimsQ.isFetching.value"
+            :reset-label="t('moderation.common.reset')"
+            :refresh-label="t('moderation.common.refresh')"
+            @reset="resetDmca"
+            @refresh="claimsQ.refetch()"
+          >
+            <DkSelect
+              v-model="dmcaTable.filters.status"
+              :options="dmcaStatusOptions"
+              @update:model-value="dmcaTable.page = 1"
+            />
+          </DkFilterBar>
+        </template>
         <template #cell-target="{ row }">
           <span class="dk-cr-mono">{{ row.targetWorkKind }}:{{ row.targetWorkRef }}</span>
         </template>
@@ -297,22 +295,6 @@ function replacementTone(status: SourceReplacementStatus): 'warning' | 'success'
 
     <!-- Tab 2: Studio Source Replacements -->
     <template v-else>
-      <DkFilterBar
-        :show-search="false"
-        :show-reset="replacementState.status !== 'pending'"
-        :loading="replacementsQ.isFetching.value"
-        :reset-label="t('moderation.common.reset')"
-        :refresh-label="t('moderation.common.refresh')"
-        @reset="() => { replacementState.status = 'pending'; replacementState.page = 1 }"
-        @refresh="replacementsQ.refetch()"
-      >
-        <DkSelect
-          v-model="replacementState.status"
-          :options="replacementStatusOptions"
-          @update:model-value="replacementState.page = 1"
-        />
-      </DkFilterBar>
-
       <DkDataTable
         :rows="[...(replacementsQ.data.value?.items ?? [])]"
         :columns="replacementColumns"
@@ -333,6 +315,23 @@ function replacementTone(status: SourceReplacementStatus): 'warning' | 'success'
         @update:page="p => { replacementState.page = p }"
         @update:page-size="s => { replacementState.pageSize = s; replacementState.page = 1 }"
       >
+        <template #toolbar>
+          <DkFilterBar
+            :show-search="false"
+            :show-reset="replacementState.status !== 'pending'"
+            :loading="replacementsQ.isFetching.value"
+            :reset-label="t('moderation.common.reset')"
+            :refresh-label="t('moderation.common.refresh')"
+            @reset="() => { replacementState.status = 'pending'; replacementState.page = 1 }"
+            @refresh="replacementsQ.refetch()"
+          >
+            <DkSelect
+              v-model="replacementState.status"
+              :options="replacementStatusOptions"
+              @update:model-value="replacementState.page = 1"
+            />
+          </DkFilterBar>
+        </template>
         <template #cell-video="{ row }">
           <span class="dk-cr-mono">
             {{ row.shortCode || (row.videoId ? `av${row.videoId}` : row.videoUuid) }}
@@ -556,36 +555,10 @@ function replacementTone(status: SourceReplacementStatus): 'warning' | 'success'
         </DkElevatedCard>
       </div>
     </DkDrawer>
-  </div>
+  </DkWorkPage>
 </template>
 
 <style scoped>
-.dk-cr-page {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.dk-cr-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.dk-cr-title {
-  margin: 0;
-  font-size: 21px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.dk-cr-subtitle {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--md-sys-color-on-surface-variant);
-}
 
 .dk-cr-mono {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;

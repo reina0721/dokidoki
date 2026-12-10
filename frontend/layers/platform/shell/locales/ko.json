@@ -1,5 +1,6 @@
 {
   "shell": {
+    "navigation": "콘솔 탐색",
     "brandSubtitle": "거버넌스 제어 센터",
     "openCommunity": "커뮤니티 사이트 열기",
     "toggleSidebar": "사이드바 토글",
