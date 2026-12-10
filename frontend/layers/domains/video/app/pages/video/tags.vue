@@ -5,6 +5,7 @@ import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkBadge,
   DkButton,
+  DkIconButton,
   DkConfirmDangerDialog,
   DkElevatedCard,
   DkEmptyState,
@@ -15,7 +16,6 @@ import {
   DkSplitReviewPane,
   DkTonalRow,
   useToast,
-  vRipple,
   type DkSelectOption,
 } from '@dokidoki/ui'
 import { computed, reactive, ref, watch } from 'vue'
@@ -460,6 +460,8 @@ async function confirmDeleteTag() {
               v-for="tag in tagList"
               :key="tag.tagId"
               interactive
+              :action-label="tag.displayName"
+              :pressed="selectedTagId === tag.tagId"
               class="dk-tag-list-row"
               :class="{ 'dk-tag-list-row--active': selectedTagId === tag.tagId }"
               @click="selectTag(tag.tagId)"
@@ -491,18 +493,18 @@ async function confirmDeleteTag() {
           </div>
 
           <footer class="dk-pager">
-            <DkButton
+            <DkIconButton
               variant="tonal"
-              size="sm"
               icon="chevron-left"
+              :label="t('video.common.previousPage')"
               :disabled="urlState.state.page <= 1 || tagsSearchQuery.isFetching.value"
               @click="urlState.state.page = Math.max(1, urlState.state.page - 1)"
             />
             <span class="dk-pager-num dk-tabular">#{{ urlState.state.page }}</span>
-            <DkButton
+            <DkIconButton
               variant="tonal"
-              size="sm"
               icon="chevron-right"
+              :label="t('video.common.nextPage')"
               :disabled="!hasMoreTags || tagsSearchQuery.isFetching.value"
               @click="urlState.state.page = urlState.state.page + 1"
             />
@@ -738,9 +740,9 @@ async function confirmDeleteTag() {
                 <span class="dk-meta-label">{{ t('video.tags.synonymsLabel') }}</span>
                 <div class="dk-item-list">
                   <DkTonalRow v-for="syn in activeTagWiki!.synonyms" :key="syn.tagId">
-                    <button type="button" class="dk-inline-link" @click="selectTag(syn.tagId)">
+                    <DkButton variant="text" size="sm" @click="selectTag(syn.tagId)">
                       #{{ syn.tagId }} · {{ syn.displayName }}
-                    </button>
+                    </DkButton>
                     <DkButton
                       v-if="canModerateTags"
                       variant="text"
@@ -799,9 +801,9 @@ async function confirmDeleteTag() {
                 </p>
                 <div v-else class="dk-item-list">
                   <DkTonalRow v-for="parent in activeTagWiki!.parents" :key="parent.tagId">
-                    <button type="button" class="dk-inline-link" @click="selectTag(parent.tagId)">
+                    <DkButton variant="text" size="sm" @click="selectTag(parent.tagId)">
                       #{{ parent.tagId }} · {{ parent.displayName }}
-                    </button>
+                    </DkButton>
                     <DkButton
                       v-if="canModerateTags"
                       variant="text"
@@ -822,17 +824,15 @@ async function confirmDeleteTag() {
                   {{ t('video.tags.noChildren') }}
                 </p>
                 <div v-else class="dk-chip-list">
-                  <button
+                  <DkButton
                     v-for="child in activeTagWiki!.children"
                     :key="child.tagId"
-                    v-ripple
-                    type="button"
-                    class="dk-child-pill"
+                    variant="tonal" size="sm"
                     @click="selectTag(child.tagId)"
                   >
                     <span class="dk-tabular">#{{ child.tagId }}</span>
                     <span>{{ child.displayName }}</span>
-                  </button>
+                  </DkButton>
                 </div>
               </div>
             </div>
@@ -913,17 +913,15 @@ async function confirmDeleteTag() {
                   </div>
                 </div>
                 <div v-if="canModerateTags" class="dk-featured-row__actions">
-                  <DkButton
-                    variant="text"
-                    size="sm"
+                  <DkIconButton
                     icon="chevron-left"
+                    :label="t('video.tags.moveEarlier')"
                     :disabled="idx === 0"
                     @click="moveFeaturedItem(idx, -1)"
                   />
-                  <DkButton
-                    variant="text"
-                    size="sm"
+                  <DkIconButton
                     icon="chevron-right"
+                    :label="t('video.tags.moveLater')"
                     :disabled="idx === draftFeaturedWorks.length - 1"
                     @click="moveFeaturedItem(idx, 1)"
                   />
@@ -1226,42 +1224,6 @@ async function confirmDeleteTag() {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-}
-
-.dk-child-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  border: none;
-  border-radius: var(--dk-radius-pill);
-  background: var(--md-sys-color-surface-container-low);
-  color: var(--md-sys-color-on-surface);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 160ms var(--dk-ease-out-smooth);
-}
-
-.dk-child-pill:hover {
-  background: var(--md-sys-color-primary-container);
-  color: var(--md-sys-color-on-primary-container);
-}
-
-.dk-inline-link {
-  border: none;
-  background: transparent;
-  padding: 0;
-  color: var(--md-sys-color-primary);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.dk-inline-link:hover {
-  text-decoration: underline;
 }
 
 .dk-featured-add-row {

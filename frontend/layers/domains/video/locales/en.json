@@ -11,6 +11,8 @@
       "openTags": "Open Multilingual Tag Taxonomy"
     },
     "common": {
+      "previousPage": "Previous page",
+      "nextPage": "Next page",
       "auditReason": "Audit Reason",
       "cancel": "Cancel",
       "clear": "Clear",
@@ -205,6 +207,8 @@
       "sessionLogTitle": "Session Patrol Activity"
     },
     "tags": {
+      "moveEarlier": "Move earlier",
+      "moveLater": "Move later",
       "title": "Multilingual Tag Taxonomy",
       "subtitle": "Govern localized tags, synonym alias merges, parent-child DAG hierarchy, edit locks, and curated featured works",
       "jumpIdPlaceholder": "Jump to tagId...",

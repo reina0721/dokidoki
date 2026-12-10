@@ -5,6 +5,7 @@ import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkBadge,
   DkButton,
+  DkIconButton,
   DkConfirmDangerDialog,
   DkDataTable,
   DkDialog,
@@ -289,6 +290,7 @@ async function confirmRevokeUserDecoration() {
       :loading="catalogQ.isLoading.value"
       :empty-title="t('identity.decorations.emptyCatalog')"
       :empty-description="t('identity.decorations.emptyCatalogDesc')"
+      :row-action-label="canWrite ? t('identity.common.edit') : undefined"
       @row-click="row => { if (canWrite) openEditDialog(row) }"
     >
       <template #cell-itemId="{ row }">
@@ -335,7 +337,7 @@ async function confirmRevokeUserDecoration() {
           <DkButton variant="text" size="sm" @click.stop="openEditDialog(row)">
             {{ t('identity.common.edit') }}
           </DkButton>
-          <DkButton variant="text" size="sm" icon="trash" @click.stop="promptDeleteCatalog(row)" />
+          <DkIconButton icon="trash" :label="t('identity.common.delete')" @click.stop="promptDeleteCatalog(row)" />
         </div>
       </template>
     </DkDataTable>

@@ -1,8 +1,16 @@
 <script setup lang="ts">
 import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
-import { DkButton, DkElevatedCard, DkField, DkIcon, useToast } from '@dokidoki/ui'
-import { ref } from 'vue'
+import {
+  DkButton,
+  DkElevatedCard,
+  DkField,
+  DkIcon,
+  DkIconButton,
+  DkSelect,
+  useToast,
+} from '@dokidoki/ui'
+import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuth } from '../composables/useAuth.ts'
 
@@ -11,10 +19,35 @@ definePageMeta({
 })
 
 const auth = useAuth()
-const { t } = useConsoleI18n()
+const { t, locale, supportedLocales, localeLabels, setLocale } = useConsoleI18n()
 const toast = useToast()
 const route = useRoute()
 const router = useRouter()
+
+const isDark = auth.isDark
+const localeOptions = computed(() =>
+  supportedLocales.map(code => ({
+    value: code,
+    label: localeLabels[code] ?? code,
+  })),
+)
+
+async function toggleTheme() {
+  try {
+    await auth.updateVisualSettings({ themeType: isDark.value ? 'light' : 'dark' })
+  } catch (err) {
+    reportApiErrorToast(err)
+  }
+}
+
+async function onLocaleChange(next: string) {
+  await setLocale(next)
+  try {
+    await auth.updateVisualSettings({ locale: next })
+  } catch (err) {
+    reportApiErrorToast(err)
+  }
+}
 
 const identifier = ref('')
 const password = ref('')
@@ -23,7 +56,7 @@ const show2fa = ref(false)
 const submitting = ref(false)
 
 async function submit() {
-  if (!identifier.value.trim() || !password.value) return
+  if (submitting.value || !identifier.value.trim() || !password.value) return
   submitting.value = true
   try {
     await auth.login({
@@ -44,71 +77,127 @@ async function submit() {
 
 <template>
   <main class="dk-login-page">
-    <DkElevatedCard padding="lg" :level="2" class="dk-login-card">
-      <div class="dk-login-brand">
-        <div class="dk-login-brand__mark">
-          <DkIcon name="shield-check" :size="22" />
+    <header class="dk-login-topbar">
+      <div class="dk-login-topbar__tools">
+        <div class="dk-login-locale-wrap">
+          <DkIcon name="globe" :size="15" />
+          <DkSelect
+            :model-value="locale"
+            :options="localeOptions"
+            :label="t('i18n.switchLanguage')"
+            class="dk-login-locale-select"
+            @update:model-value="onLocaleChange"
+          />
         </div>
-        <div>
-          <h1 class="dk-login-brand__title">{{ t('auth.consoleTitle') }}</h1>
-          <p class="dk-login-brand__sub">{{ t('auth.consoleSubtitle') }}</p>
-        </div>
+        <DkIconButton
+          :icon="isDark ? 'sun' : 'moon'"
+          :label="t('auth.setup.toggleTheme')"
+          @click="toggleTheme"
+        />
       </div>
+    </header>
+    <div class="dk-login-center">
+      <DkElevatedCard padding="lg" :level="2" class="dk-login-card">
+        <div class="dk-login-brand">
+          <div class="dk-login-brand__mark">
+            <DkIcon name="shield-check" :size="22" />
+          </div>
+          <div>
+            <h1 class="dk-login-brand__title">{{ t('auth.consoleTitle') }}</h1>
+            <p class="dk-login-brand__sub">{{ t('auth.consoleSubtitle') }}</p>
+          </div>
+        </div>
 
-      <form class="dk-login-form" @submit.prevent="submit">
-        <DkField
-          v-model="identifier"
-          :label="t('auth.identifier')"
-          :placeholder="t('auth.identifierPlaceholder')"
-          autocomplete="username"
-          required
-        />
-        <DkField
-          v-model="password"
-          type="password"
-          :label="t('auth.password')"
-          autocomplete="current-password"
-          required
-          @enter="submit"
-        />
+        <form class="dk-login-form" @submit.prevent="submit">
+          <DkField
+            v-model="identifier"
+            :label="t('auth.identifier')"
+            :placeholder="t('auth.identifierPlaceholder')"
+            autocomplete="username"
+            required
+          />
+          <DkField
+            v-model="password"
+            type="password"
+            :label="t('auth.password')"
+            autocomplete="current-password"
+            required
+            @enter="submit"
+          />
 
-        <button
-          v-if="!show2fa"
-          type="button"
-          class="dk-login-toggle"
-          @click="show2fa = true"
-        >
-          {{ t('auth.have2faCode') }}
-        </button>
-        <DkField
-          v-else
-          v-model="totpCode"
-          :label="t('auth.totpOptional')"
-          autocomplete="one-time-code"
-          @enter="submit"
-        />
+          <DkButton
+            v-if="!show2fa"
+            variant="text" size="sm" class="dk-login-toggle"
+            @click="show2fa = true"
+          >
+            {{ t('auth.have2faCode') }}
+          </DkButton>
+          <DkField
+            v-else
+            v-model="totpCode"
+            :label="t('auth.totpOptional')"
+            autocomplete="one-time-code"
+            @enter="submit"
+          />
 
-        <DkButton
-          type="submit"
-          variant="filled"
-          icon="shield-check"
-          :loading="submitting"
-          class="dk-login-submit"
-        >
-          {{ t('auth.signIn') }}
-        </DkButton>
-      </form>
-    </DkElevatedCard>
+          <DkButton
+            type="submit"
+            variant="filled"
+            icon="shield-check"
+            :loading="submitting"
+            class="dk-login-submit"
+          >
+            {{ t('auth.signIn') }}
+          </DkButton>
+        </form>
+      </DkElevatedCard>
+    </div>
   </main>
 </template>
 
 <style scoped>
 .dk-login-page {
   min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 24px 32px;
+  background: var(--md-sys-color-surface-container-low);
+}
+
+.dk-login-topbar {
+  display: flex;
+  justify-content: flex-end;
+  max-width: 1120px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.dk-login-topbar__tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px 4px 12px;
+  border-radius: var(--dk-radius-pill);
+  background: var(--md-sys-color-surface-container-lowest);
+  box-shadow: var(--dk-shadow-card);
+}
+
+.dk-login-locale-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.dk-login-locale-select {
+  min-width: 108px;
+}
+
+.dk-login-center {
+  flex: 1;
   display: grid;
   place-items: center;
-  padding: 24px;
-  background: var(--md-sys-color-surface-container-low);
+  padding: 20px 0;
 }
 
 .dk-login-card {
@@ -154,13 +243,6 @@ async function submit() {
 
 .dk-login-toggle {
   align-self: flex-start;
-  border: none;
-  background: transparent;
-  color: var(--md-sys-color-primary);
-  font-size: 12.5px;
-  font-weight: 500;
-  cursor: pointer;
-  padding: 0;
 }
 
 .dk-login-submit {

@@ -32,7 +32,8 @@
   --md-sys-color-surface-container-highest: #e2e6ef;
 
   /* Semantic status accents */
-  --dk-color-success: #0f8a5f;
+  --dk-color-success: #08724d;
+  --dk-color-on-success: #ffffff;
   --dk-color-success-container: #e3f7ee;
   --dk-color-warning: #b45309;
   --dk-color-warning-container: #fef3c7;
@@ -59,6 +60,18 @@
   --dk-radius-lg: calc(16px * var(--dk-radius-scale));
   --dk-radius-xl: calc(20px * var(--dk-radius-scale));
   --dk-radius-pill: calc(999px * var(--dk-radius-scale));
+  --dk-card-elevation: 1;
+  --dk-card-hover-elevation: 2;
+  --dk-action-hover-offset: -1px;
+  --dk-action-pressed-scale: 0.98;
+  --dk-nav-icon-hover-scale: 1.06;
+  --dk-nav-icon-pressed-scale: 0.9;
+  --dk-sidebar-surface: var(--md-sys-color-surface-container-lowest);
+  --dk-sidebar-on-surface: var(--md-sys-color-on-surface);
+  --dk-sidebar-muted: var(--md-sys-color-on-surface-variant);
+  --dk-sidebar-hover: var(--md-sys-color-surface-container);
+  --dk-sidebar-selected: var(--md-sys-color-secondary-container);
+  --dk-sidebar-on-selected: var(--md-sys-color-on-secondary-container);
   --dk-control-height: 34px;
   --dk-row-height: 40px;
 
@@ -80,11 +93,23 @@
   --md-filled-tonal-button-container-shape: var(--dk-radius-md);
   --md-elevated-button-container-shape: var(--dk-radius-md);
   --md-outlined-button-container-shape: var(--dk-radius-md);
+  --md-text-button-container-shape: var(--dk-radius-pill);
+  --md-icon-button-state-layer-shape: var(--dk-radius-pill);
+  --md-filter-chip-container-shape: var(--dk-radius-sm);
+  --md-dialog-container-shape: var(--dk-radius-xl);
+  --md-menu-container-shape: var(--dk-radius-md);
+  --md-checkbox-container-shape: calc(3px * var(--dk-radius-scale));
+  --md-switch-track-shape: var(--dk-radius-pill);
+  --md-secondary-tab-active-indicator-shape: var(--dk-radius-pill);
+  --md-linear-progress-track-shape: var(--dk-radius-pill);
   --md-filled-text-field-container-shape: var(--dk-radius-md);
   --md-outlined-text-field-container-shape: var(--dk-radius-md);
   --md-filled-text-field-active-indicator-height: 0px;
   --md-filled-text-field-hover-active-indicator-height: 0px;
   --md-filled-text-field-focus-active-indicator-height: 2px;
+  --md-filled-select-text-field-active-indicator-height: 0px;
+  --md-filled-select-text-field-hover-active-indicator-height: 0px;
+  --md-filled-select-text-field-focus-active-indicator-height: 2px;
 }
 
 :root[data-theme='dark'] {
@@ -109,6 +134,7 @@
   --md-sys-color-surface-container-highest: #313746;
 
   --dk-color-success: #4ade80;
+  --dk-color-on-success: #062515;
   --dk-color-success-container: rgba(22, 163, 74, 0.18);
   --dk-color-warning: #fbbf24;
   --dk-color-warning-container: rgba(217, 119, 6, 0.2);
@@ -127,7 +153,35 @@
   --dk-radius-scale: 0;
 }
 
+:root[data-colored-sidebar='true'] {
+  --dk-sidebar-surface: color-mix(in srgb, var(--md-sys-color-primary-container) 30%, var(--md-sys-color-surface-container-low));
+  --dk-sidebar-hover: color-mix(in srgb, var(--md-sys-color-primary-container) 55%, var(--md-sys-color-surface-container));
+  --dk-sidebar-selected: var(--md-sys-color-primary-container);
+  --dk-sidebar-on-selected: var(--md-sys-color-on-primary-container);
+}
+
 :root[data-flat='true'] {
+  --dk-card-elevation: 0;
+  --dk-card-hover-elevation: 0;
+  --dk-action-hover-offset: 0px;
+  --dk-shadow-overlay: none;
+  --md-menu-container-elevation: 0;
+  --md-secondary-tab-container-elevation: 0;
+  --md-filled-button-container-elevation: 0;
+  --md-filled-button-hover-container-elevation: 0;
+  --md-filled-button-focus-container-elevation: 0;
+  --md-filled-button-pressed-container-elevation: 0;
+  --md-filled-button-disabled-container-elevation: 0;
+  --md-filled-tonal-button-container-elevation: 0;
+  --md-filled-tonal-button-hover-container-elevation: 0;
+  --md-filled-tonal-button-focus-container-elevation: 0;
+  --md-filled-tonal-button-pressed-container-elevation: 0;
+  --md-filled-tonal-button-disabled-container-elevation: 0;
+  --md-elevated-button-container-elevation: 0;
+  --md-elevated-button-hover-container-elevation: 0;
+  --md-elevated-button-focus-container-elevation: 0;
+  --md-elevated-button-pressed-container-elevation: 0;
+  --md-elevated-button-disabled-container-elevation: 0;
   --dk-shadow-canvas: none;
   --dk-shadow-card: none;
   --dk-shadow-card-hover: none;
@@ -187,14 +241,52 @@ md-checkbox:not(:defined) {
   height: 18px;
 }
 
+.dk-action-surface {
+  transition: background-color 150ms var(--dk-ease-out-smooth), color 150ms var(--dk-ease-out-smooth),
+    translate 150ms var(--dk-ease-out-smooth), scale 100ms var(--dk-ease-out-max);
+}
+.dk-action-surface:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: -2px;
+}
+:where(.dk-action-surface, .dk-btn, .dk-icon-btn)[data-dk-pressed]:not([disabled], [aria-disabled="true"]) {
+  scale: var(--dk-action-pressed-scale);
+}
+.dk-btn, .dk-icon-btn { transition: scale 120ms var(--dk-ease-out-smooth); }
+.dk-nav-surface { color: var(--dk-sidebar-muted); }
+.dk-nav-surface > .dk-icon:first-child {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: scale 120ms var(--dk-ease-out-smooth);
+}
+@media (hover: hover) {
+  .dk-nav-surface:hover { background: var(--dk-sidebar-hover); color: var(--dk-sidebar-on-surface); }
+  .dk-nav-surface:hover > .dk-icon:first-child { scale: var(--dk-nav-icon-hover-scale); }
+}
+.dk-nav-surface[data-dk-pressed] { scale: none; }
+.dk-nav-surface[data-dk-pressed] > .dk-icon:first-child { scale: var(--dk-nav-icon-pressed-scale); }
+.dk-nav-surface[aria-current="page"] {
+  background: var(--dk-sidebar-selected);
+  color: var(--dk-sidebar-on-selected);
+  font-weight: 600;
+}
+
 /* KIRAKIRA v-ripple surface host & wave */
 .dk-ripple-host {
-  position: relative;
-  overflow: hidden;
   -webkit-tap-highlight-color: transparent;
 }
 
-.dk-ripple-host--unbounded {
+:where(.dk-ripple-host) { position: relative; }
+
+.dk-ripple-clip {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.dk-ripple-host--unbounded > .dk-ripple-clip {
   overflow: visible;
 }
 
@@ -207,9 +299,33 @@ md-checkbox:not(:defined) {
   transform-origin: center center;
 }
 
+/* The OS preference and the account preference are independently effective. */
+:root[data-reduced-motion='true'] {
+  --dk-action-hover-offset: 0px;
+  --dk-action-pressed-scale: 1;
+  --dk-nav-icon-hover-scale: 1;
+  --dk-nav-icon-pressed-scale: 1;
+  scroll-behavior: auto;
+}
+:root[data-reduced-motion='true'] *,
+:root[data-reduced-motion='true'] *::before,
+:root[data-reduced-motion='true'] *::after {
+  animation-duration: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0s !important;
+  scroll-behavior: auto !important;
+}
 @media (prefers-reduced-motion: reduce) {
   :root {
-    --dk-ripple-enter-duration: 120ms;
-    --dk-ripple-exit-duration: 120ms;
+    --dk-action-hover-offset: 0px;
+    --dk-action-pressed-scale: 1;
+    --dk-nav-icon-hover-scale: 1;
+    --dk-nav-icon-pressed-scale: 1;
+  }
+  *, *::before, *::after {
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+    scroll-behavior: auto !important;
   }
 }

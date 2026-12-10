@@ -304,6 +304,7 @@ async function confirmDirectRevoke() {
       :page-size="table.state.pageSize"
       :empty-title="t('identity.badges.emptyTitle')"
       :empty-description="t('identity.badges.emptyDesc')"
+      :row-action-label="t('identity.badges.reviewAction')"
       @row-click="openReviewDrawer"
       @update:page="p => { table.state.page = p }"
       @update:page-size="ps => { table.state.pageSize = ps; table.state.page = 1 }"

@@ -37,6 +37,8 @@
     "bi": {
       "title": "사이트 BI 분석",
       "subtitle": "코호트 리텐션, 콘텐츠 흐름, 검토 SLA, 수익 지표 및 수동 롤업 재계산",
+      "startDate": "시작일",
+      "endDate": "종료일",
       "tabOverview": "개요",
       "tabRetention": "코호트 리텐션",
       "tabContentFlow": "콘텐츠 흐름",

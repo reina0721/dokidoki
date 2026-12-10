@@ -37,6 +37,8 @@
     "bi": {
       "title": "Site Analytics & BI",
       "subtitle": "Cohort retention, content flow, moderation SLA, revenue velocity, and rollup recomputation",
+      "startDate": "Start date",
+      "endDate": "End date",
       "tabOverview": "Overview",
       "tabRetention": "Cohort Retention",
       "tabContentFlow": "Content Flow",

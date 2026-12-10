@@ -248,6 +248,7 @@ async function uncollapseRow(ans: QAAnswer) {
           : null
       "
       :empty-title="t('community.qa.emptyQuestionsTitle')"
+      :row-action-label="t('community.common.review')"
       @row-click="q => { selectedQuestion = q; aPage = 1 }"
       @update:page="p => { qPage = p }"
       @update:page-size="s => { qPageSize = s; qPage = 1 }"

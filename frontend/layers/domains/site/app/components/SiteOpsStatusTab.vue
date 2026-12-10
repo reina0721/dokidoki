@@ -8,6 +8,7 @@ import {
   DkDialog,
   DkElevatedCard,
   DkField,
+  DkFilterChips,
   DkSelect,
   DkTonalRow,
   useToast,
@@ -141,15 +142,6 @@ function openEditIncident(inc: SiteOperationsStatusIncident) {
   incidentForm.affectedComponents = [...inc.affectedComponents]
   incidentForm.message = ''
   incidentDialogOpen.value = true
-}
-
-function toggleComponent(comp: StatusComponentName) {
-  const idx = incidentForm.affectedComponents.indexOf(comp)
-  if (idx >= 0) {
-    incidentForm.affectedComponents.splice(idx, 1)
-  } else {
-    incidentForm.affectedComponents.push(comp)
-  }
 }
 
 async function saveIncident() {
@@ -310,21 +302,11 @@ async function submitIncidentUpdate() {
           <DkSelect v-model="incidentForm.severity" :label="t('site.ops.status.colSeverity')" :options="severityOptions" />
           <DkSelect v-model="incidentForm.status" :label="t('site.ops.status.colStatus')" :options="incidentStatusOptions" />
         </div>
-        <div class="dk-comp-picker">
-          <span class="dk-muted">{{ t('site.ops.status.colComponents') }}</span>
-          <div class="dk-comp-chips">
-            <button
-              v-for="comp in ALL_COMPONENTS"
-              :key="comp"
-              type="button"
-              class="dk-chip"
-              :class="{ 'dk-chip--active': incidentForm.affectedComponents.includes(comp) }"
-              @click="toggleComponent(comp)"
-            >
-              {{ comp }}
-            </button>
-          </div>
-        </div>
+        <DkFilterChips
+          v-model="incidentForm.affectedComponents"
+          :label="t('site.ops.status.colComponents')"
+          :options="ALL_COMPONENTS"
+        />
         <DkField
           v-if="!editingIncidentId"
           v-model="incidentForm.message"
@@ -438,36 +420,6 @@ async function submitIncidentUpdate() {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 10px;
-}
-
-.dk-comp-picker {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.dk-comp-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.dk-chip {
-  height: 30px;
-  padding: 0 11px;
-  border: none;
-  border-radius: var(--dk-radius-pill);
-  background: var(--md-sys-color-surface-container-low);
-  color: var(--md-sys-color-on-surface-variant);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.dk-chip--active {
-  background: var(--md-sys-color-primary-container);
-  color: var(--md-sys-color-on-primary-container);
-  font-weight: 600;
 }
 
 .dk-code {

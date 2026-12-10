@@ -19,6 +19,7 @@
       "openOperations": "前往站点运营中心"
     },
     "common": {
+      "inspect": "查看详情",
       "actions": "操作",
       "all": "全部",
       "auditReason": "审计原因",
@@ -53,6 +54,9 @@
       "topologyError": "不可用"
     },
     "runtimeConfig": {
+      "hotReload": "热更新",
+      "reconnect": "重新连接",
+      "bootstrapOnly": "启动时生效",
       "title": "运行时配置",
       "subtitle": "基于 Schema 的命名空间配置管理、不可变修订版本、一键回滚与集群热重载",
       "reloadCluster": "触发集群重载",
@@ -73,6 +77,7 @@
       "invalidJson": "JSON 格式无效",
       "sensitive": "敏感字段",
       "defaultValue": "默认值：{value}",
+      "allowedRange": "允许范围：{min} 至 {max}",
       "onePerLineHint": "每行填写一项",
       "jsonFieldHint": "请输入合法的 JSON 对象或数组",
       "changeNoteLabel": "变更说明（审计原因）",

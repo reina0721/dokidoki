@@ -11,6 +11,8 @@
       "openTags": "前往多语言标签分类治理"
     },
     "common": {
+      "previousPage": "上一页",
+      "nextPage": "下一页",
       "auditReason": "审计原因",
       "cancel": "取消",
       "clear": "清空",
@@ -205,6 +207,8 @@
       "sessionLogTitle": "本会话巡查操作记录"
     },
     "tags": {
+      "moveEarlier": "向前移动",
+      "moveLater": "向后移动",
       "title": "多语言标签治理",
       "subtitle": "管理跨语种标签体系、同义词别名合并、父子 DAG 层级关系、编辑锁定与标签页精选作品",
       "jumpIdPlaceholder": "输入 tagId 跳转...",

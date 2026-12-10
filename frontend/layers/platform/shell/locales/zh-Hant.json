@@ -3,10 +3,19 @@
     "brandSubtitle": "社群與影片治理控制中心",
     "openCommunity": "前往社群主站",
     "toggleSidebar": "收合或展開側邊欄",
-    "searchPlaceholder": "搜尋指令、uid:、DK...",
-    "palettePlaceholder": "搜尋指令、uid:1001、DK12345、case:...",
+    "searchPlaceholder": "搜尋",
+    "paletteLabel": "搜尋指令",
+    "paletteExecute": "執行選取結果",
+    "paletteClear": "清除搜尋",
+    "paletteSyntax": "搜尋語法",
+    "paletteJump": "前往 {query}",
+    "paletteHighSec": "高敏",
+    "syntaxKeyword": "依關鍵字尋找指令",
+    "syntaxAccount": "開啟使用者資料",
+    "syntaxVideo": "依短編號尋找影片",
+    "syntaxCase": "開啟審核案件",
     "paletteEmpty": "找不到符合的指令或頁面",
-    "themePalette": "切換主題主色種子",
+    "themePalette": "主題色",
     "toggleTheme": "切換淺色/深色外觀",
     "clickToLockHighSec": "點擊立即鎖定高危維運態",
     "close": "關閉",
@@ -24,6 +33,28 @@
       "community": "社群與文化",
       "operations": "商業與營運",
       "system": "安全與系統維運"
+    },
+    "appearance": {
+      "title": "外觀",
+      "mode": "佈景模式",
+      "system": "跟隨系統",
+      "light": "淺色",
+      "dark": "深色",
+      "customColor": "自訂顏色",
+      "invalidColor": "請輸入六位十六進位色碼，例如 #197650。",
+      "applyColor": "套用顏色",
+      "coloredSidebar": "彩色側欄",
+      "sharpAppearanceMode": "直角邊緣",
+      "flatAppearanceMode": "平面外觀",
+      "reducedMotion": "減少動態效果",
+      "saveFailed": "外觀變更未儲存，請再試一次。",
+      "palette": {
+        "sakura": "櫻花粉",
+        "sky": "天空藍",
+        "mint": "薄荷綠",
+        "iris": "鳶尾紫",
+        "amber": "琥珀色"
+      }
     }
   }
 }

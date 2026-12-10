@@ -106,7 +106,7 @@ export type RuntimeConfigFieldType =
   | 'string_list'
   | 'json'
 
-export type RuntimeConfigReloadMode = 'hot' | 'reconnect' | 'restart_required'
+export type RuntimeConfigReloadMode = 'hot' | 'hot_reload' | 'reconnect' | 'restart_required' | 'bootstrap_only'
 
 export type RuntimeConfigFieldSpec = {
   key: string

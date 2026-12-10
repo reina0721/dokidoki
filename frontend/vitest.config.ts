@@ -25,6 +25,7 @@ export default defineConfig({
     },
   },
   test: {
+    server: { deps: { inline: ['@material/material-color-utilities'] } },
     environment: 'happy-dom',
     globals: false,
     include: [

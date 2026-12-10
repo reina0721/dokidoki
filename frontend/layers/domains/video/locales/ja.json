@@ -11,6 +11,8 @@
       "openTags": "多言語タグ分類管理を開く"
     },
     "common": {
+      "previousPage": "前のページ",
+      "nextPage": "次のページ",
       "auditReason": "監査理由",
       "cancel": "キャンセル",
       "clear": "クリア",
@@ -205,6 +207,8 @@
       "sessionLogTitle": "セッションパトロール履歴"
     },
     "tags": {
+      "moveEarlier": "前へ移動",
+      "moveLater": "後ろへ移動",
       "title": "多言語タグ統治",
       "subtitle": "多言語タグの同義語マージ、親子 DAG 階層、編集ロック、注目作品キュレーションを管理します",
       "jumpIdPlaceholder": "tagId で開く...",

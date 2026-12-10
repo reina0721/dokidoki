@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DkButton from './DkButton.vue'
 import DkIcon from './DkIcon.vue'
 import DkIconButton from './DkIconButton.vue'
 import { dismissToast, useToast } from './toast.ts'
@@ -41,15 +42,16 @@ async function copyRequestId(requestId: string) {
         <div class="dk-toast__content">
           <div class="dk-toast__title">{{ item.title }}</div>
           <div v-if="item.detail" class="dk-toast__detail">{{ item.detail }}</div>
-          <button
+          <DkButton
             v-if="item.requestId"
-            type="button"
+            variant="text"
+            size="sm"
+            icon="copy"
             class="dk-toast__req"
             @click="copyRequestId(item.requestId)"
           >
-            <DkIcon name="copy" :size="12" />
             <span class="dk-tabular">requestId: {{ item.requestId }}</span>
-          </button>
+          </DkButton>
         </div>
         <DkIconButton icon="x" label="Dismiss notification" @click="dismissToast(item.id)" />
       </div>
@@ -113,18 +115,6 @@ async function copyRequestId(requestId: string) {
 
 .dk-toast__req {
   align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 4px;
-  padding: 2px 8px;
-  border: none;
-  border-radius: var(--dk-radius-pill);
-  background: var(--md-sys-color-surface-container);
-  color: var(--md-sys-color-on-surface-variant);
-  font-size: 11px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  cursor: pointer;
 }
 
 .dk-toast-enter-active,

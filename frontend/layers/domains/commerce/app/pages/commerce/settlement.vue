@@ -6,6 +6,7 @@ import { useEntityNavigator } from '@dokidoki/platform-shell'
 import {
   DkBadge,
   DkButton,
+  DkIconButton,
   DkConfirmDangerDialog,
   DkDataTable,
   DkDrawer,
@@ -646,6 +647,7 @@ const tabs = computed<DkTabItem[]>(() => [
           :empty-description="t('commerce.settlement.refunds.emptyDesc')"
           @update:page="p => { refundPage = p }"
           @update:page-size="s => { refundPageSize = s; refundPage = 1 }"
+          :row-action-label="t('commerce.common.inspect')"
           @row-click="openRefundDrawer"
         >
           <template #cell-orderId="{ row }">
@@ -785,13 +787,12 @@ const tabs = computed<DkTabItem[]>(() => [
           <div v-if="lastCreditReceipt" class="dk-stack-sm">
             <DkTonalRow>
               <span class="dk-muted-copy">{{ t('commerce.settlement.wallet.fieldUid') }}</span>
-              <button
-                type="button"
-                class="dk-entity-link dk-tabular"
+              <DkButton
+                variant="text" size="sm" class="dk-tabular"
                 @click="jumpToUser(lastCreditReceipt.uid)"
               >
                 uid:{{ lastCreditReceipt.uid }}
-              </button>
+              </DkButton>
             </DkTonalRow>
             <DkTonalRow>
               <span class="dk-muted-copy">{{ t('commerce.settlement.wallet.creditedAmount') }}</span>
@@ -814,10 +815,9 @@ const tabs = computed<DkTabItem[]>(() => [
               <span class="dk-muted-copy">{{ t('commerce.common.txId') }}</span>
               <div class="dk-chip-group">
                 <code class="dk-code-pill">{{ lastCreditReceipt.txId }}</code>
-                <DkButton
-                  variant="text"
-                  size="sm"
+                <DkIconButton
                   icon="copy"
+                  :label="t('commerce.settlement.copyTransactionId')"
                   @click="copyText(lastCreditReceipt.txId)"
                 />
               </div>
@@ -1088,6 +1088,7 @@ const tabs = computed<DkTabItem[]>(() => [
           :empty-description="t('commerce.settlement.incentives.emptyRunsDesc')"
           @update:page="p => { runsPage = p }"
           @update:page-size="s => { runsPageSize = s; runsPage = 1 }"
+          :row-action-label="t('commerce.common.inspect')"
           @row-click="openRunDrawer"
         >
           <template #cell-runId="{ row }">
@@ -1512,21 +1513,6 @@ const tabs = computed<DkTabItem[]>(() => [
 
 .dk-break {
   word-break: break-all;
-}
-
-.dk-entity-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 8px;
-  border: none;
-  border-radius: var(--dk-radius-pill);
-  background: var(--md-sys-color-primary-container);
-  color: var(--md-sys-color-on-primary-container);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
 }
 
 @media (max-width: 1100px) {

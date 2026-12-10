@@ -58,7 +58,9 @@ export default defineNuxtConfig({
   },
   runtimeConfig: {
     backendOrigin: process.env.DOKIDOKI_BACKEND_ORIGIN || 'https://127.0.0.1:30000',
-    allowInsecureBackendTls: process.env.DOKIDOKI_BACKEND_INSECURE_TLS === '1',
+    allowInsecureBackendTls:
+      process.env.NODE_ENV !== 'production' && process.env.DOKIDOKI_BACKEND_INSECURE_TLS !== '0',
+    allowInsecureNonLoopbackTls: process.env.DOKIDOKI_BACKEND_INSECURE_TLS === '1',
     highSecSessionSecret:
       process.env.DOKIDOKI_HIGHSEC_SECRET || 'dev-only-console-high-sec-ephemeral-secret',
     highSecTtlSeconds: Number.parseInt(process.env.DOKIDOKI_HIGHSEC_TTL_SECONDS || '900', 10) || 900,

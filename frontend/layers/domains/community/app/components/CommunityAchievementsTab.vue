@@ -5,6 +5,7 @@ import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkBadge,
   DkButton,
+  DkIconButton,
   DkConfirmDangerDialog,
   DkDataTable,
   DkDialog,
@@ -241,6 +242,7 @@ async function confirmDelete() {
       row-key="achievementId"
       :loading="achievementsQ.isLoading.value"
       :empty-title="t('community.achievements.emptyTitle')"
+      :row-action-label="t('community.common.edit')"
       @row-click="openEdit"
     >
       <template #cell-title="{ row }">
@@ -265,8 +267,8 @@ async function confirmDelete() {
           <DkButton variant="tonal" size="sm" icon="award" @click="openGrant(row)">
             {{ t('community.achievements.grantBtn') }}
           </DkButton>
-          <DkButton variant="text" size="sm" icon="sliders" @click="openEdit(row)" />
-          <DkButton variant="text" size="sm" icon="trash" @click="() => { deleteTarget = row; deleteOpen = true }" />
+          <DkIconButton icon="sliders" :label="t('community.common.edit')" @click="openEdit(row)" />
+          <DkIconButton icon="trash" :label="t('community.common.delete')" @click="() => { deleteTarget = row; deleteOpen = true }" />
         </div>
       </template>
     </DkDataTable>

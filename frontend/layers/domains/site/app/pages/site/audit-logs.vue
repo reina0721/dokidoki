@@ -355,6 +355,7 @@ async function copyText(text: string) {
       :empty-title="t('site.audit.empty')"
       @update:page="p => { tableState.page = p }"
       @update:page-size="s => { tableState.pageSize = s; tableState.page = 1 }"
+      :row-action-label="t('site.common.inspect')"
       @row-click="openDetail"
     >
       <template #cell-occurredAt="{ row }">

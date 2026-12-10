@@ -118,9 +118,16 @@ export async function callBackendRaw(
 ): Promise<UpstreamResponse> {
   const config = useRuntimeConfig(event)
   const origin = String(config.backendOrigin || 'https://127.0.0.1:30000')
-  const allowInsecure = Boolean(config.allowInsecureBackendTls) && process.env.NODE_ENV !== 'production'
-
   const targetUrl = new URL(opts.targetPath, origin)
+  const isLoopback =
+    targetUrl.hostname === '127.0.0.1' ||
+    targetUrl.hostname === 'localhost' ||
+    targetUrl.hostname === '::1' ||
+    targetUrl.hostname === '[::1]'
+  const allowInsecure =
+    process.env.NODE_ENV !== 'production' &&
+    ((Boolean(config.allowInsecureBackendTls) && isLoopback) ||
+      Boolean(config.allowInsecureNonLoopbackTls))
   if (opts.includeQuery !== false) {
     const query = getQuery(event)
     for (const [k, v] of Object.entries(query)) {
@@ -189,7 +196,7 @@ export async function callBackendRaw(
   const isHttps = targetUrl.protocol === 'https:'
   const transport = isHttps ? https : http
 
-  return await new Promise<UpstreamResponse>((resolve, reject) => {
+  return await new Promise<UpstreamResponse>((resolve) => {
     const req = transport.request(
       targetUrl,
       {
@@ -211,7 +218,19 @@ export async function callBackendRaw(
       },
     )
 
-    req.on('error', reject)
+    req.on('error', (err: Error) => {
+      const payload = JSON.stringify({
+        error: {
+          code: 'proxy.upstream_unreachable',
+          message: `Cannot reach backend at ${origin}: ${err.message}`,
+        },
+      })
+      resolve({
+        status: 502,
+        headers: { 'content-type': 'application/json; charset=utf-8' },
+        body: Buffer.from(payload, 'utf8'),
+      })
+    })
     req.on('timeout', () => {
       req.destroy(new Error('Upstream backend request timed out'))
     })

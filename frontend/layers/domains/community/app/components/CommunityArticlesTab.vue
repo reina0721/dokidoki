@@ -6,6 +6,7 @@ import { useEntityNavigator } from '@dokidoki/platform-shell'
 import {
   DkBadge,
   DkButton,
+  DkIconButton,
   DkConfirmDangerDialog,
   DkDataTable,
   DkDrawer,
@@ -178,6 +179,7 @@ async function confirmDelete() {
       :page-meta="pageMeta"
       :empty-title="t('community.articles.emptyTitle')"
       :empty-description="t('community.articles.emptyDesc')"
+      :row-action-label="t('community.common.review')"
       @row-click="openReview"
       @update:page="p => { page = p }"
       @update:page-size="s => { pageSize = s; page = 1 }"
@@ -212,7 +214,7 @@ async function confirmDelete() {
           <DkButton variant="tonal" size="sm" icon="eye" @click="openReview(row)">
             {{ t('community.common.review') }}
           </DkButton>
-          <DkButton v-if="canModerate" variant="text" size="sm" icon="trash" @click="openDelete(row)" />
+          <DkIconButton v-if="canModerate" icon="trash" :label="t('community.common.delete')" @click="openDelete(row)" />
         </div>
       </template>
     </DkDataTable>

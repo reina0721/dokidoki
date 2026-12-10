@@ -304,6 +304,7 @@ const totalFakeDeltaOnPage = computed(() =>
         :page-size="incidentTable.pageSize"
         :empty-title="t('moderation.risk.incidentsEmptyTitle')"
         :empty-description="t('moderation.risk.incidentsEmptyDesc')"
+        :row-action-label="t('moderation.common.inspect')"
         @row-click="openIncidentDrawer"
         @update:page="p => { incidentTable.page = p }"
         @update:page-size="s => { incidentTable.pageSize = s; incidentTable.page = 1 }"

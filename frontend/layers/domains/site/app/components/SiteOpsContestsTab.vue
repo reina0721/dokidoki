@@ -338,6 +338,7 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
       :empty-title="t('site.ops.contests.empty')"
       @update:page="p => { page = p }"
       @update:page-size="s => { pageSize = s; page = 1 }"
+      :row-action-label="t('site.ops.contests.manageButton')"
       @row-click="openWorkspace"
     >
       <template #cell-slug="{ row }">

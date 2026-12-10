@@ -741,6 +741,7 @@ const scopeKindOptions: readonly DkSelectOption[] = [
         :active-key="inspectedMigrationId"
         :loading="migrationsQ.isFetching.value"
         :empty-title="t('site.topology.noMigrations')"
+        :row-action-label="t('site.common.inspect')"
         @row-click="inspectMigration"
       >
         <template #cell-scopeKind="{ row }">

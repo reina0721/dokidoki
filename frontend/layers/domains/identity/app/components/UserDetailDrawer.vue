@@ -594,7 +594,7 @@ async function copyAccountId() {
             <DkField
               v-model="profileForm.birthday"
               :label="t('identity.users.fieldBirthday')"
-              placeholder="YYYY-MM-DD"
+              type="date"
               :disabled="!canEditProfile"
             />
             <DkField

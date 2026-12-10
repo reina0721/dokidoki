@@ -2,11 +2,10 @@
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { DkStatCard } from '@dokidoki/ui'
 import { computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { RouterLink } from 'vue-router'
 import { usePendingVideosCountQuery } from '../composables/useVideoQueries.ts'
 
 const { t, formatNumber } = useConsoleI18n()
-const router = useRouter()
 
 const pendingCountQuery = usePendingVideosCountQuery()
 
@@ -41,13 +40,15 @@ const hintText = computed(() => {
 </script>
 
 <template>
-  <DkStatCard
-    :label="t('video.widget.pendingKpiLabel')"
-    :value="displayValue"
-    :hint="hintText"
-    :tone="cardTone"
-    icon="video"
-    interactive
-    @click="router.push('/video/pending')"
-  />
+  <RouterLink to="/video/pending" custom v-slot="{ href, navigate }">
+    <DkStatCard
+      :label="t('video.widget.pendingKpiLabel')"
+      :value="displayValue"
+      :hint="hintText"
+      :tone="cardTone"
+      icon="video"
+      :href="href"
+      @click="navigate"
+    />
+  </RouterLink>
 </template>

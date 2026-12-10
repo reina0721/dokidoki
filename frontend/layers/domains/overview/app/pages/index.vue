@@ -8,7 +8,6 @@ import {
   DkElevatedCard,
   DkIcon,
   DkTonalRow,
-  vRipple,
 } from '@dokidoki/ui'
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
@@ -121,18 +120,15 @@ function refreshAll() {
         </div>
 
         <div class="dk-quick-pills">
-          <button
+          <DkButton
             v-for="item in quickLinks"
             :key="item.id"
-            v-ripple
-            type="button"
-            class="dk-quick-pill"
+            variant="tonal" size="sm" :icon="item.icon"
             @click="router.push(item.to)"
           >
-            <DkIcon :name="item.icon" :size="15" />
             <span>{{ t(item.labelKey) }}</span>
             <DkIcon v-if="item.permissions?.requiresHighSec" name="lock" :size="12" class="dk-quick-pill__lock" />
-          </button>
+          </DkButton>
           <DkExtensionSlot point-id="overview.quick-actions@1" layout="row" />
         </div>
       </DkElevatedCard>
@@ -207,30 +203,6 @@ function refreshAll() {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-}
-
-.dk-quick-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 36px;
-  padding: 0 14px;
-  border: none;
-  border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
-  color: var(--md-sys-color-on-surface);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition:
-    background-color 160ms var(--dk-ease-out-smooth),
-    transform 160ms var(--dk-ease-out-smooth);
-}
-
-.dk-quick-pill:hover {
-  background: var(--md-sys-color-surface-container);
-  transform: translateY(-1px);
 }
 
 .dk-quick-pill__lock {

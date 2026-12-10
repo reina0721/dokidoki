@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  DkRadio,
   DkBadge,
   DkButton,
   DkIcon,
@@ -7,7 +8,7 @@ import {
   disposeMediaElement,
   vRipple,
 } from '@dokidoki/ui'
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import {
   formatVideoDuration,
   isPlayableMediaUrl,
@@ -36,6 +37,7 @@ const props = withDefaults(
 )
 
 const videoElRef = ref<HTMLVideoElement | null>(null)
+const partGroupName = useId()
 const activePartIndex = ref(0)
 const playbackError = ref(false)
 const posterOnly = ref(false)
@@ -183,7 +185,8 @@ defineExpose({
           :href="currentPartUrl"
           target="_blank"
           rel="noopener noreferrer"
-          class="dk-video-player__ext-link"
+          v-ripple
+          class="dk-video-player__ext-link dk-action-surface"
         >
           <DkIcon name="external-link" :size="13" />
           <span>{{ labels.openExternal || 'Open Stream' }}</span>
@@ -192,21 +195,20 @@ defineExpose({
     </div>
 
     <div v-if="parts.length > 1" class="dk-video-player__parts">
-      <button
+      <DkRadio
         v-for="(part, idx) in parts"
         :key="part.partId ?? idx"
-        v-ripple
-        type="button"
-        class="dk-video-player__part-pill"
-        :class="{ 'dk-video-player__part-pill--active': idx === activePartIndex }"
-        @click="selectPart(idx)"
+        :name="partGroupName"
+        :value="String(idx)"
+        :model-value="String(activePartIndex)"
+        @update:model-value="selectPart(idx)"
       >
         <span class="dk-tabular">{{ labels.partPrefix || 'P' }}{{ part.partId ?? idx + 1 }}</span>
         <span class="dk-video-player__part-title">{{ part.title }}</span>
         <span v-if="part.duration" class="dk-video-player__part-dur dk-tabular">
           {{ formatVideoDuration(part.duration) }}
         </span>
-      </button>
+      </DkRadio>
     </div>
   </div>
 </template>
@@ -306,35 +308,6 @@ defineExpose({
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-}
-
-.dk-video-player__part-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 240px;
-  padding: 6px 11px;
-  border: none;
-  border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
-  color: var(--md-sys-color-on-surface-variant);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition:
-    background-color 160ms var(--dk-ease-out-smooth),
-    color 160ms var(--dk-ease-out-smooth);
-}
-
-.dk-video-player__part-pill:hover {
-  background: var(--md-sys-color-surface-container);
-  color: var(--md-sys-color-on-surface);
-}
-
-.dk-video-player__part-pill--active {
-  background: var(--md-sys-color-primary-container);
-  color: var(--md-sys-color-on-primary-container);
 }
 
 .dk-video-player__part-title {

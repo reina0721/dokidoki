@@ -422,6 +422,7 @@ function tierTone(tier: EffectiveSensitiveTier): 'success' | 'danger' | 'warning
       <template #cell-enabled="{ row }">
         <div @click.stop>
           <DkSwitch
+            :aria-label="t('moderation.sensitiveWords.colEnabled') + ' · ' + row.word"
             :model-value="row.enabled"
             @update:model-value="val => toggleEnabled(row, val)"
           />

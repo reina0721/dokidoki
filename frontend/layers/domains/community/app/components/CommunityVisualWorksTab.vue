@@ -229,6 +229,7 @@ function resetFilters() {
       :page-meta="pageMeta"
       :empty-title="t('community.visualWorks.emptyTitle')"
       :empty-description="t('community.visualWorks.emptyDesc')"
+      :row-action-label="t('community.common.review')"
       @row-click="openReview"
       @update:page="p => { page = p }"
       @update:page-size="s => { pageSize = s; page = 1 }"

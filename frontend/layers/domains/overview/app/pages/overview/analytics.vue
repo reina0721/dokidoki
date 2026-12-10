@@ -156,8 +156,8 @@ const activePayload = computed(() => {
         <p class="dk-bi-sub">{{ t('overview.bi.subtitle') }}</p>
       </div>
       <div class="dk-bi-controls">
-        <input v-model="fromDate" type="date" class="dk-date-input" />
-        <input v-model="toDate" type="date" class="dk-date-input" />
+        <DkField v-model="fromDate" type="date" :label="t('overview.bi.startDate')" class="dk-date-input" />
+        <DkField v-model="toDate" type="date" :label="t('overview.bi.endDate')" class="dk-date-input" />
         <DkButton variant="tonal" size="sm" icon="upload" @click="ingestOpen = true">
           {{ t('overview.bi.ingestEvents') }}
         </DkButton>
@@ -244,14 +244,7 @@ const activePayload = computed(() => {
 }
 
 .dk-date-input {
-  height: 32px;
-  padding: 0 10px;
-  border: none;
-  border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
-  color: var(--md-sys-color-on-surface);
-  font-family: inherit;
-  font-size: 12.5px;
+  width: auto;
 }
 
 .dk-bi-kpis {

@@ -5,6 +5,7 @@ import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkBadge,
   DkButton,
+  DkIconButton,
   DkConfirmDangerDialog,
   DkDataTable,
   DkDialog,
@@ -215,6 +216,7 @@ async function submitFeedItem() {
         :loading="botsQ.isLoading.value"
         :max-height="320"
         :empty-title="t('community.bots.emptyTitle')"
+        :row-action-label="t('community.common.edit')"
         @row-click="openEditBot"
       >
         <template #cell-name="{ row }">
@@ -239,7 +241,7 @@ async function submitFeedItem() {
             <DkButton variant="tonal" size="sm" icon="sliders" @click="openEditBot(row)">
               {{ t('community.common.edit') }}
             </DkButton>
-            <DkButton variant="text" size="sm" icon="trash" @click="() => { deleteBotTarget = row; deleteBotOpen = true }" />
+            <DkIconButton icon="trash" :label="t('community.common.delete')" @click="() => { deleteBotTarget = row; deleteBotOpen = true }" />
           </div>
         </template>
       </DkDataTable>

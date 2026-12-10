@@ -37,6 +37,8 @@
     "bi": {
       "title": "サイト分析・BI",
       "subtitle": "コホート継続率、コンテンツ流通、審査 SLA、収益指標および手動再集計",
+      "startDate": "開始日",
+      "endDate": "終了日",
       "tabOverview": "概要",
       "tabRetention": "継続率",
       "tabContentFlow": "コンテンツ流通",

@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { nextTick, ref, watch } from 'vue'
+import { vMaterialMotion } from '../motion-ripple/material-motion.ts'
 import { ensureMdSwitch } from '../material-adapter/registry.ts'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     modelValue: boolean
     label?: string
+    ariaLabel?: string
     disabled?: boolean
   }>(),
   {
@@ -17,21 +19,38 @@ const emit = defineEmits<{
   'update:modelValue': [value: boolean]
 }>()
 
-onMounted(() => {
-  void ensureMdSwitch()
-})
+type SwitchElement = HTMLElement & { selected: boolean; updateComplete: Promise<boolean> }
+const control = ref<SwitchElement | null>(null)
 
-function onChange(ev: Event) {
-  const target = ev.target as HTMLElement & { selected?: boolean }
-  emit('update:modelValue', Boolean(target.selected))
+async function syncSelection() {
+  const host = control.value
+  if (!host) return
+  await ensureMdSwitch()
+  if (control.value !== host) return
+  host.selected = props.modelValue
+  await host.updateComplete
+  // Material 2.5 binds the input's checked attribute. After a user click,
+  // browsers require the checked property to apply a reset or rejected save.
+  const input = host.shadowRoot?.querySelector<HTMLInputElement>('input[type="checkbox"]')
+  if (input && input.checked !== props.modelValue) input.checked = props.modelValue
+}
+
+watch([control, () => props.modelValue], syncSelection, { flush: 'post' })
+
+function onChange(event: Event) {
+  emit('update:modelValue', (event.currentTarget as SwitchElement).selected)
+  void nextTick(syncSelection)
 }
 </script>
 
 <template>
   <label class="dk-switch">
     <md-switch
-      :selected="modelValue"
-      :disabled="disabled"
+      ref="control"
+      v-material-motion
+      :aria-label="ariaLabel ?? label"
+      :selected.attr="modelValue ? '' : undefined"
+      :disabled.attr="disabled ? '' : undefined"
       @change="onChange"
     />
     <span v-if="label" class="dk-switch__label">{{ label }}</span>

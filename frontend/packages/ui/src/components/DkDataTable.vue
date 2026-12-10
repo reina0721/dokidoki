@@ -1,8 +1,11 @@
 <script setup lang="ts" generic="T extends Record<string, unknown>">
 import { DEFAULT_MAX_OFFSET_WINDOW, type PageMeta } from '@dokidoki/contracts'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import { vRipple } from '../motion-ripple/directive.ts'
+import { isNestedAction } from '../motion-ripple/press.ts'
 import {
   FlexRender,
+  defaultRangeExtractor,
   getCoreRowModel,
   useVirtualizer,
   useVueTable,
@@ -12,6 +15,8 @@ import DkButton from './DkButton.vue'
 import DkCheckbox from './DkCheckbox.vue'
 import DkEmptyState from './DkEmptyState.vue'
 import DkIcon from './DkIcon.vue'
+import DkIconButton from './DkIconButton.vue'
+import DkSelect from './DkSelect.vue'
 
 export interface DkTableColumn<TRow = Record<string, unknown>> {
   key: string
@@ -29,7 +34,10 @@ const props = withDefaults(
     columns: DkTableColumn<T>[]
     rowKey?: string | ((row: T) => string)
     loading?: boolean
+    rowActionLabel?: string
     selectable?: boolean
+    selectAllLabel?: string
+    selectRowLabel?: string
     selectedKeys?: string[]
     activeKey?: string | null
     sortKey?: string
@@ -48,6 +56,8 @@ const props = withDefaults(
     rowKey: 'id',
     loading: false,
     selectable: false,
+    selectAllLabel: 'Select all rows on this page',
+    selectRowLabel: 'Select row',
     selectedKeys: () => [],
     activeKey: null,
     sortDir: 'desc',
@@ -122,20 +132,55 @@ const table = useVueTable({
   get columns() {
     return tanstackColumns.value
   },
+  getRowId: resolveRowId,
   getCoreRowModel: getCoreRowModel(),
   manualPagination: true,
   manualSorting: true,
 })
 
 const scrollContainerRef = ref<HTMLElement | null>(null)
+const focusedRowId = ref<string | null>(null)
+const focusedIndex = computed(() => focusedRowId.value === null
+  ? undefined
+  : table.getRowModel().rowsById[focusedRowId.value]?.index)
 const virtualizer = useVirtualizer(
-  computed(() => ({
-    count: table.getRowModel().rows.length,
-    getScrollElement: () => scrollContainerRef.value,
-    estimateSize: () => props.rowHeight,
-    overscan: 8,
-  })),
+  computed(() => {
+    const retained = focusedIndex.value
+    return {
+      count: table.getRowModel().rows.length,
+      getScrollElement: () => scrollContainerRef.value,
+      estimateSize: () => props.rowHeight,
+      getItemKey: index => table.getRowModel().rows[index]!.id,
+      overscan: 8,
+      // Preserve the actual focused DOM node when it would leave the rendered range.
+      rangeExtractor(range) {
+        const visible = defaultRangeExtractor(range)
+        if (retained === undefined) return visible
+        if (visible.length === 0 || retained < visible[0]!) return [retained, ...visible]
+        if (retained > visible[visible.length - 1]!) return [...visible, retained]
+        return visible
+      },
+    }
+  }),
 )
+
+watch(focusedIndex, async (index) => {
+  if (index !== undefined || focusedRowId.value === null) return
+  const viewport = scrollContainerRef.value
+  const hadFocus = viewport?.contains(document.activeElement)
+  focusedRowId.value = null
+  if (hadFocus) {
+    await nextTick()
+    viewport?.focus({ preventScroll: true })
+  }
+})
+
+function clickRow(event: MouseEvent, row: T) {
+  if (!props.rowActionLabel || isNestedAction(event, event.currentTarget as HTMLElement)) return
+  const action = (event.currentTarget as HTMLElement).querySelector<HTMLElement>('.dk-table__primary-action')
+  action?.focus({ preventScroll: true })
+  emit('row-click', row)
+}
 
 watch(
   () => props.rows.length,
@@ -152,6 +197,10 @@ const nextOffsetExceedsLimit = computed(() => {
   if (props.pageMeta?.nextCursor) return false
   return (props.page + 1) * props.pageSize > DEFAULT_MAX_OFFSET_WINDOW
 })
+
+const pageSizes = computed(() =>
+  props.pageSizeOptions.map(size => ({ value: String(size), label: size + ' / page' })),
+)
 
 const canGoPrev = computed(() => props.page > 1)
 const canGoNext = computed(() => {
@@ -186,11 +235,16 @@ function formatCellValue(val: unknown): string {
     <div
       ref="scrollContainerRef"
       class="dk-table__viewport"
+      role="table"
+      tabindex="-1"
+      :aria-rowcount="rows.length + 1"
       :style="{ maxHeight: `${maxHeight}px` }"
     >
-      <div class="dk-table__header" role="row">
-        <div v-if="selectable" class="dk-table__th dk-table__th--check">
+      <div class="dk-table__header" role="row" aria-rowindex="1">
+        <div v-if="rowActionLabel" class="dk-table__th dk-table__action-cell" role="columnheader" :aria-label="rowActionLabel" />
+        <div v-if="selectable" class="dk-table__th dk-table__th--check" role="columnheader">
           <DkCheckbox
+            :aria-label="selectAllLabel"
             :model-value="allSelected"
             :indeterminate="someSelected"
             @update:model-value="toggleAll"
@@ -200,25 +254,30 @@ function formatCellValue(val: unknown): string {
           v-for="col in columns"
           :key="col.key"
           class="dk-table__th"
-          :class="[
-            `dk-table__align-${col.align ?? 'left'}`,
-            { 'dk-table__th--sortable': col.sortable },
-          ]"
+          :class="`dk-table__align-${col.align ?? 'left'}`"
           :style="{
             width: col.width,
             minWidth: col.minWidth ?? '110px',
             flex: col.width ? '0 0 auto' : '1 1 0',
           }"
-          @click="toggleSort(col)"
+          role="columnheader"
+          :aria-sort="col.sortable && sortKey === col.key ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined"
         >
-          <span>{{ col.label }}</span>
-          <DkIcon
-            v-if="col.sortable && sortKey === col.key"
-            :name="sortDir === 'asc' ? 'chevron-down' : 'chevron-down'"
-            :size="13"
-            class="dk-table__sort-icon"
-            :class="{ 'dk-table__sort-icon--asc': sortDir === 'asc' }"
-          />
+          <DkButton
+            v-if="col.sortable"
+            variant="text"
+            size="sm"
+            @click="toggleSort(col)"
+          >
+            {{ col.label }}
+            <DkIcon
+              v-if="sortKey === col.key"
+              name="chevron-down"
+              :size="13"
+              :style="{ transform: sortDir === 'asc' ? 'rotate(180deg)' : undefined }"
+            />
+          </DkButton>
+          <span v-else>{{ col.label }}</span>
         </div>
       </div>
 
@@ -240,33 +299,41 @@ function formatCellValue(val: unknown): string {
       >
         <div
           v-for="vRow in virtualRows"
-          :key="resolveRowId(modelRows[vRow.index]!.original, vRow.index)"
+          :key="modelRows[vRow.index]!.id"
+          v-ripple="Boolean(rowActionLabel)"
           class="dk-table__row"
           :class="{
-            'dk-table__row--selected': selectedSet.has(
-              resolveRowId(modelRows[vRow.index]!.original, vRow.index),
-            ),
-            'dk-table__row--active':
-              activeKey !== null &&
-              activeKey === resolveRowId(modelRows[vRow.index]!.original, vRow.index),
+            'dk-action-surface': rowActionLabel,
+            'dk-table__row--selected': selectedSet.has(modelRows[vRow.index]!.id),
+            'dk-table__row--active': activeKey === modelRows[vRow.index]!.id,
           }"
           :style="{
             height: `${vRow.size}px`,
             transform: `translateY(${vRow.start}px)`,
           }"
           role="row"
-          @click="emit('row-click', modelRows[vRow.index]!.original)"
+          :aria-rowindex="vRow.index + 2"
+          @focusin="focusedRowId = modelRows[vRow.index]!.id"
+          @click="clickRow($event, modelRows[vRow.index]!.original)"
         >
+          <div v-if="rowActionLabel" class="dk-table__td dk-table__action-cell" role="cell">
+            <DkIconButton
+              class="dk-table__primary-action"
+              icon="chevron-right"
+              :label="rowActionLabel + ' ' + modelRows[vRow.index]!.id"
+              @click.stop="emit('row-click', modelRows[vRow.index]!.original)"
+            />
+          </div>
           <div
             v-if="selectable"
             class="dk-table__td dk-table__td--check"
+            role="cell"
             @click.stop
           >
             <DkCheckbox
-              :model-value="selectedSet.has(resolveRowId(modelRows[vRow.index]!.original, vRow.index))"
-              @update:model-value="
-                checked => toggleRow(resolveRowId(modelRows[vRow.index]!.original, vRow.index), checked)
-              "
+              :aria-label="selectRowLabel + ' ' + modelRows[vRow.index]!.id"
+              :model-value="selectedSet.has(modelRows[vRow.index]!.id)"
+              @update:model-value="checked => toggleRow(modelRows[vRow.index]!.id, checked)"
             />
           </div>
 
@@ -274,6 +341,7 @@ function formatCellValue(val: unknown): string {
             v-for="(col, colIdx) in columns"
             :key="col.key"
             class="dk-table__td"
+            role="cell"
             :class="`dk-table__align-${col.align ?? 'left'}`"
             :style="{
               width: col.width,
@@ -315,27 +383,22 @@ function formatCellValue(val: unknown): string {
       </div>
 
       <div class="dk-table__footer-controls">
-        <select
-          class="dk-table__page-size"
-          :value="pageSize"
-          @change="e => emit('update:pageSize', Number((e.target as HTMLSelectElement).value))"
-        >
-          <option v-for="opt in pageSizeOptions" :key="opt" :value="opt">
-            {{ opt }} / page
-          </option>
-        </select>
+        <DkSelect
+          aria-label="Rows per page"
+          :model-value="String(pageSize)"
+          :options="pageSizes"
+          @update:model-value="value => emit('update:pageSize', Number(value))"
+        />
 
-        <DkButton
-          variant="tonal"
-          size="sm"
+        <DkIconButton
+          label="Previous page"
           icon="chevron-left"
           :disabled="!canGoPrev || loading"
           @click="emit('update:page', Math.max(1, page - 1))"
         />
         <span class="dk-table__page-num dk-tabular">#{{ page }}</span>
-        <DkButton
-          variant="tonal"
-          size="sm"
+        <DkIconButton
+          label="Next page"
           icon="chevron-right"
           :disabled="!canGoNext || loading"
           @click="onNextPage"
@@ -385,23 +448,12 @@ function formatCellValue(val: unknown): string {
   white-space: nowrap;
 }
 
+.dk-table__action-cell,
 .dk-table__th--check,
 .dk-table__td--check {
   flex: 0 0 38px !important;
   min-width: 38px !important;
   justify-content: center;
-}
-
-.dk-table__th--sortable {
-  cursor: pointer;
-}
-
-.dk-table__sort-icon {
-  transition: transform 160ms var(--dk-ease-out-smooth);
-}
-
-.dk-table__sort-icon--asc {
-  transform: rotate(180deg);
 }
 
 .dk-table__body {
@@ -418,13 +470,8 @@ function formatCellValue(val: unknown): string {
   display: flex;
   align-items: center;
   padding: 0 12px;
-  cursor: pointer;
   border-radius: var(--dk-radius-sm);
   transition: background-color 140ms var(--dk-ease-out-smooth);
-}
-
-.dk-table__row:hover {
-  background: var(--md-sys-color-surface-container-low);
 }
 
 .dk-table__row--selected {
@@ -501,17 +548,6 @@ function formatCellValue(val: unknown): string {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.dk-table__page-size {
-  height: 30px;
-  padding: 0 10px;
-  border: none;
-  border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-lowest);
-  color: var(--md-sys-color-on-surface);
-  font-size: 12px;
-  font-family: inherit;
 }
 
 .dk-table__page-num {

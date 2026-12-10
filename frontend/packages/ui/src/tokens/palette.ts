@@ -2,6 +2,7 @@ import type { UserVisualSettings } from '@dokidoki/contracts'
 import { argbFromHex, hexFromArgb, themeFromSourceColor } from '@material/material-color-utilities'
 
 export const THEME_STORAGE_KEY = 'dokidoki:console:theme'
+const GUEST_THEME_STORAGE_KEY = THEME_STORAGE_KEY + ':guest'
 
 export const PRESET_THEME_SEEDS = [
   { id: 'sakura', label: 'Sakura Pink', hex: '#f06e8e' },
@@ -20,8 +21,10 @@ export function normalizeHexColor(raw?: string | null, fallback = '#f06e8e'): st
 }
 
 export function generateMd3Tokens(seedHex: string, isDark: boolean): Record<string, string> {
-  const safeHex = normalizeHexColor(seedHex)
-  const theme = themeFromSourceColor(argbFromHex(safeHex))
+  return schemeTokens(themeFromSourceColor(argbFromHex(normalizeHexColor(seedHex))), isDark)
+}
+
+function schemeTokens(theme: ReturnType<typeof themeFromSourceColor>, isDark: boolean): Record<string, string> {
   const scheme = isDark ? theme.schemes.dark : theme.schemes.light
   const neutral = theme.palettes.neutral
 
@@ -58,13 +61,44 @@ export function resolveEffectiveDarkMode(themeType: 'system' | 'light' | 'dark')
   return false
 }
 
-export function applyVisualSettingsToDocument(settings: Partial<UserVisualSettings>): void {
+function readMirror(key: string): Record<string, unknown> {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(key) ?? '{}')
+    if (value && typeof value === 'object' && !Array.isArray(value)) return value as Record<string, unknown>
+  } catch { /* Storage can be unavailable before startup. */ }
+  return {}
+}
+
+export function readVisualSettingsMirror(accountId?: string | null): Partial<UserVisualSettings> {
+  let mirror = readMirror(THEME_STORAGE_KEY)
+  if (accountId === null && mirror.accountId) mirror = readMirror(GUEST_THEME_STORAGE_KEY)
+  if (accountId !== undefined && (mirror.accountId ?? null) !== accountId) return {}
+  const { themeType, themeColor, themeColorCustom, seed, locale, unitSystem, timezone } = mirror
+  return {
+    ...(themeType === 'system' || themeType === 'light' || themeType === 'dark' ? { themeType } : {}),
+    ...(typeof themeColor === 'string' ? { themeColor } : typeof seed === 'string' ? { themeColor: normalizeHexColor(seed) } : {}),
+    ...(typeof themeColorCustom === 'string' && /^#[0-9a-f]{6}$/i.test(themeColorCustom) ? { themeColorCustom } : {}),
+    ...(typeof locale === 'string' ? { locale } : {}),
+    ...(typeof timezone === 'string' ? { timezone } : {}),
+    ...(unitSystem === 'metric' || unitSystem === 'imperial' ? { unitSystem } : {}),
+    sharpAppearanceMode: mirror.sharpAppearanceMode === true,
+    flatAppearanceMode: mirror.flatAppearanceMode === true,
+    coloredSidebar: mirror.coloredSidebar === true,
+    reducedMotion: mirror.reducedMotion === true,
+  }
+}
+
+export function applyVisualSettingsToDocument(
+  settings: Partial<UserVisualSettings>,
+  { accountId = null, persist = true }: { accountId?: string | null; persist?: boolean } = {},
+): void {
   if (typeof document === 'undefined') return
   const root = document.documentElement
   const themeType = settings.themeType ?? 'system'
   const isDark = resolveEffectiveDarkMode(themeType)
   const seed = normalizeHexColor(settings.themeColorCustom || settings.themeColor, '#f06e8e')
-  const tokens = generateMd3Tokens(seed, isDark)
+  const theme = themeFromSourceColor(argbFromHex(seed))
+  const tokens = schemeTokens(theme, isDark)
 
   for (const [k, v] of Object.entries(tokens)) {
     root.style.setProperty(k, v)
@@ -77,12 +111,27 @@ export function applyVisualSettingsToDocument(settings: Partial<UserVisualSettin
   root.dataset.reducedMotion = settings.reducedMotion ? 'true' : 'false'
   root.style.colorScheme = isDark ? 'dark' : 'light'
 
+  if (!persist) return
   try {
+    if (accountId) {
+      const previous = readMirror(THEME_STORAGE_KEY)
+      if (!previous.accountId && previous.themeType) {
+        localStorage.setItem(GUEST_THEME_STORAGE_KEY, JSON.stringify(previous))
+      }
+    }
     localStorage.setItem(
       THEME_STORAGE_KEY,
       JSON.stringify({
         themeType,
+        accountId,
         seed,
+        themeColor: settings.themeColor,
+        themeColorCustom: settings.themeColorCustom,
+        locale: settings.locale,
+        timezone: settings.timezone,
+        unitSystem: settings.unitSystem,
+        light: isDark ? schemeTokens(theme, false) : tokens,
+        dark: isDark ? tokens : schemeTokens(theme, true),
         sharpAppearanceMode: Boolean(settings.sharpAppearanceMode),
         flatAppearanceMode: Boolean(settings.flatAppearanceMode),
         coloredSidebar: Boolean(settings.coloredSidebar),
@@ -94,9 +143,21 @@ export function applyVisualSettingsToDocument(settings: Partial<UserVisualSettin
   }
 }
 
-/**
- * Tiny synchronous inline script injected into <head> to prevent light/dark FOUC before Vue hydration.
- */
+/** Applies the saved scheme before the console renders its first frame. */
 export function getThemeHydrationInlineScript(): string {
-  return `(function(){try{var raw=localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)});var cfg=raw?JSON.parse(raw):{};var mode=cfg.themeType||'system';var dark=mode==='dark'||(mode==='system'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.dataset.theme=dark?'dark':'light';r.dataset.sharp=cfg.sharpAppearanceMode?'true':'false';r.dataset.flat=cfg.flatAppearanceMode?'true':'false';r.dataset.coloredSidebar=cfg.coloredSidebar?'true':'false';r.dataset.reducedMotion=cfg.reducedMotion?'true':'false';r.style.colorScheme=dark?'dark':'light';}catch(e){}})();`
+  return `(function () {
+  var cfg = {}, root = document.documentElement;
+  try { cfg = JSON.parse(localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)})) || {}; } catch (_) {}
+  var dark = cfg.themeType === 'dark' || (cfg.themeType !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  var mode = dark ? 'dark' : 'light';
+  root.style.colorScheme = root.dataset.theme = mode;
+  root.dataset.sharp = cfg.sharpAppearanceMode === true;
+  root.dataset.flat = cfg.flatAppearanceMode === true;
+  root.dataset.coloredSidebar = cfg.coloredSidebar === true;
+  root.dataset.reducedMotion = cfg.reducedMotion === true;
+  var colors = cfg[mode] || {};
+  Object.keys(colors).forEach(function (key) {
+    if (/^--md-sys-color-[a-z-]+$/.test(key) && /^#[0-9a-f]{6}$/i.test(colors[key])) root.style.setProperty(key, colors[key]);
+  });
+})();`
 }

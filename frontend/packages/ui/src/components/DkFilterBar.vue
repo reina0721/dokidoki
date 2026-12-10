@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import DkButton from './DkButton.vue'
-import DkIcon from './DkIcon.vue'
+import DkField from './DkField.vue'
 
 withDefaults(
   defineProps<{
@@ -32,16 +32,15 @@ const emit = defineEmits<{
 
 <template>
   <div class="dk-filter-bar">
-    <div v-if="showSearch" class="dk-filter-bar__search">
-      <DkIcon name="search" :size="15" class="dk-filter-bar__search-icon" />
-      <input
-        type="search"
-        class="dk-filter-bar__input"
-        :value="search"
-        :placeholder="searchPlaceholder"
-        @input="e => emit('update:search', (e.target as HTMLInputElement).value)"
-      />
-    </div>
+    <DkField
+      v-if="showSearch"
+      type="search"
+      class="dk-filter-bar__search"
+      :model-value="search"
+      :placeholder="searchPlaceholder"
+      :aria-label="searchPlaceholder"
+      @update:model-value="value => emit('update:search', value)"
+    />
 
     <div class="dk-filter-bar__controls">
       <slot />
@@ -71,35 +70,8 @@ const emit = defineEmits<{
 }
 
 .dk-filter-bar__search {
-  position: relative;
   flex: 1 1 220px;
   max-width: 340px;
-  display: flex;
-  align-items: center;
-}
-
-.dk-filter-bar__search-icon {
-  position: absolute;
-  left: 11px;
-  color: var(--md-sys-color-on-surface-variant);
-  pointer-events: none;
-}
-
-.dk-filter-bar__input {
-  width: 100%;
-  height: 34px;
-  padding: 0 12px 0 34px;
-  border: none;
-  border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-lowest);
-  color: var(--md-sys-color-on-surface);
-  font-size: 13px;
-  font-family: inherit;
-}
-
-.dk-filter-bar__input:focus-visible {
-  outline: 2px solid var(--md-sys-color-primary);
-  outline-offset: 1px;
 }
 
 .dk-filter-bar__controls {

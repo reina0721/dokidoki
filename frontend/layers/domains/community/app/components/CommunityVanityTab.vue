@@ -5,6 +5,7 @@ import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkBadge,
   DkButton,
+  DkIconButton,
   DkConfirmDangerDialog,
   DkDataTable,
   DkDialog,
@@ -308,7 +309,7 @@ async function submitVoucher() {
             <DkField v-model="rule.note" :label="t('community.vanity.colNote')" />
             <DkSwitch v-model="rule.enabled" :label="t('community.common.enabled')" />
           </div>
-          <DkButton v-if="canManage" variant="text" size="sm" icon="trash" @click="removeSkipRow(idx)" />
+          <DkIconButton v-if="canManage" icon="trash" :label="t('community.common.delete')" @click="removeSkipRow(idx)" />
         </DkTonalRow>
       </div>
     </DkElevatedCard>
@@ -365,11 +366,10 @@ async function submitVoucher() {
           <span class="dk-muted-copy dk-tabular">{{ formatDateTime(row.createdAt) }}</span>
         </template>
         <template #cell-actions="{ row }">
-          <DkButton
+          <DkIconButton
             v-if="canManage && row.status !== 'claimed'"
-            variant="text"
-            size="sm"
             icon="trash"
+            :label="t('community.common.delete')"
             @click.stop="() => { deleteVaultTarget = row; deleteVaultOpen = true }"
           />
         </template>

@@ -4,8 +4,10 @@ import { reportApiErrorToast, useUrlTableState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { useEntityNavigator } from '@dokidoki/platform-shell'
 import {
+  DkRadio,
   DkBadge,
   DkButton,
+  DkIconButton,
   DkConfirmDangerDialog,
   DkElevatedCard,
   DkEmptyState,
@@ -16,7 +18,6 @@ import {
   DkTabs,
   DkTonalRow,
   useToast,
-  vRipple,
   type DkSelectOption,
   type DkTabItem,
 } from '@dokidoki/ui'
@@ -445,9 +446,9 @@ function danmakuColorStyle(item: DanmakuItem): string {
             >
               <div class="dk-comment-row__body">
                 <div class="dk-comment-row__meta">
-                  <button type="button" class="dk-inline-link" @click="openAuthor(node.author.uid)">
+                  <DkButton variant="text" size="sm" @click="openAuthor(node.author.uid)">
                     {{ commentAuthorLabel(node) }}
-                  </button>
+                  </DkButton>
                   <DkBadge v-if="node.commentId === inspectedThread.focusCommentId" tone="primary" size="sm">
                     {{ t('video.patrol.focusBadge') }}
                   </DkBadge>
@@ -533,9 +534,9 @@ function danmakuColorStyle(item: DanmakuItem): string {
               <div class="dk-comment-row__body">
                 <div class="dk-comment-row__meta">
                   <span v-if="item.floor" class="dk-tabular dk-floor-tag">#{{ item.floor }}</span>
-                  <button type="button" class="dk-inline-link" @click="openAuthor(item.author.uid)">
+                  <DkButton variant="text" size="sm" @click="openAuthor(item.author.uid)">
                     {{ commentAuthorLabel(item) }} (UID {{ item.author.uid }})
-                  </button>
+                  </DkButton>
                   <DkBadge v-if="item.pinned" tone="primary" size="sm">{{ t('video.patrol.pinnedBadge') }}</DkBadge>
                   <DkBadge v-if="item.tombstoned" tone="warning" size="sm">{{ t('video.patrol.tombstonedBadge') }}</DkBadge>
                   <DkBadge v-if="item.replyCount" tone="neutral" size="sm" class="dk-tabular">
@@ -570,18 +571,18 @@ function danmakuColorStyle(item: DanmakuItem): string {
           </div>
 
           <div v-if="commentPage > 1 || commentsQuery.data.value?.hasMore" class="dk-pager">
-            <DkButton
+            <DkIconButton
               variant="tonal"
-              size="sm"
               icon="chevron-left"
+              :label="t('video.common.previousPage')"
               :disabled="commentPage <= 1 || commentsQuery.isFetching.value"
               @click="commentPage = Math.max(1, commentPage - 1)"
             />
             <span class="dk-pager-num dk-tabular">#{{ commentPage }}</span>
-            <DkButton
+            <DkIconButton
               variant="tonal"
-              size="sm"
               icon="chevron-right"
+              :label="t('video.common.nextPage')"
               :disabled="!commentsQuery.data.value?.hasMore || commentsQuery.isFetching.value"
               @click="commentPage = commentPage + 1"
             />
@@ -750,17 +751,14 @@ function danmakuColorStyle(item: DanmakuItem): string {
         <div class="dk-migrate-presets">
           <span class="dk-meta-label">{{ t('video.patrol.migratePresetsLabel') }}</span>
           <div class="dk-chip-list">
-            <button
+            <DkRadio
               v-for="preset in migrateBatchPresets"
               :key="preset"
-              v-ripple
-              type="button"
-              class="dk-preset-pill dk-tabular"
-              :class="{ 'dk-preset-pill--active': migrateLimitInput === String(preset) }"
-              @click="migrateLimitInput = String(preset)"
-            >
-              {{ formatNumber(preset) }}
-            </button>
+              name="migration-batch-size"
+              :value="String(preset)"
+              v-model="migrateLimitInput"
+              :label="formatNumber(preset)"
+            />
           </div>
         </div>
 
@@ -1029,21 +1027,6 @@ function danmakuColorStyle(item: DanmakuItem): string {
   color: var(--md-sys-color-primary);
 }
 
-.dk-inline-link {
-  border: none;
-  background: transparent;
-  padding: 0;
-  color: var(--md-sys-color-primary);
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.dk-inline-link:hover {
-  text-decoration: underline;
-}
-
 .dk-mono-code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 11px;
@@ -1113,29 +1096,6 @@ function danmakuColorStyle(item: DanmakuItem): string {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-.dk-preset-pill {
-  height: 30px;
-  padding: 0 12px;
-  border: none;
-  border-radius: var(--dk-radius-pill);
-  background: var(--md-sys-color-surface-container-low);
-  color: var(--md-sys-color-on-surface);
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 160ms var(--dk-ease-out-smooth);
-}
-
-.dk-preset-pill:hover {
-  background: var(--md-sys-color-surface-container);
-}
-
-.dk-preset-pill--active {
-  background: var(--md-sys-color-primary-container);
-  color: var(--md-sys-color-on-primary-container);
 }
 
 .dk-migrate-form {

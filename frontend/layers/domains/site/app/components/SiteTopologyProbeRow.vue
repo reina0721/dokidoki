@@ -3,11 +3,10 @@ import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { DkBadge, DkIcon, DkTonalRow } from '@dokidoki/ui'
 import { useQuery } from '@tanstack/vue-query'
 import { computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { RouterLink } from 'vue-router'
 import { useSiteApi } from '../composables/useSiteApi.ts'
 
 const { t } = useConsoleI18n()
-const router = useRouter()
 const api = useSiteApi()
 
 const topologyQ = useQuery({
@@ -29,30 +28,32 @@ const badgeTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(() => {
 </script>
 
 <template>
-  <DkTonalRow interactive @click="router.push('/site/storage-topology')">
-    <div class="dk-probe-row__meta">
-      <span class="dk-probe-row__label">
-        <DkIcon name="database" :size="14" />
-        <span>{{ t('site.widget.topologyTitle') }}</span>
-      </span>
-      <span class="dk-probe-row__desc">
-        <template v-if="topologyQ.data.value">
-          {{ t('site.widget.topologySummary', { mode: clusterMode, count: storeCount }) }}
-        </template>
-        <template v-else-if="topologyQ.isError.value">
-          {{ t('site.widget.topologyUnavailable') }}
-        </template>
-        <template v-else>
-          {{ t('site.common.loading') }}
-        </template>
-      </span>
-    </div>
-    <DkBadge :tone="badgeTone" :icon="restartRequired ? 'alert-triangle' : 'database'" size="sm">
-      <template v-if="topologyQ.isError.value">{{ t('site.widget.topologyError') }}</template>
-      <template v-else-if="restartRequired">{{ t('site.runtimeConfig.restartRequired') }}</template>
-      <template v-else>{{ clusterMode }}</template>
-    </DkBadge>
-  </DkTonalRow>
+  <RouterLink to="/site/storage-topology" custom v-slot="{ href, navigate }">
+    <DkTonalRow :href="href" :action-label="t('site.widget.topologyTitle')" @click="navigate">
+      <div class="dk-probe-row__meta">
+        <span class="dk-probe-row__label">
+          <DkIcon name="database" :size="14" />
+          <span>{{ t('site.widget.topologyTitle') }}</span>
+        </span>
+        <span class="dk-probe-row__desc">
+          <template v-if="topologyQ.data.value">
+            {{ t('site.widget.topologySummary', { mode: clusterMode, count: storeCount }) }}
+          </template>
+          <template v-else-if="topologyQ.isError.value">
+            {{ t('site.widget.topologyUnavailable') }}
+          </template>
+          <template v-else>
+            {{ t('site.common.loading') }}
+          </template>
+        </span>
+      </div>
+      <DkBadge :tone="badgeTone" :icon="restartRequired ? 'alert-triangle' : 'database'" size="sm">
+        <template v-if="topologyQ.isError.value">{{ t('site.widget.topologyError') }}</template>
+        <template v-else-if="restartRequired">{{ t('site.runtimeConfig.restartRequired') }}</template>
+        <template v-else>{{ clusterMode }}</template>
+      </DkBadge>
+    </DkTonalRow>
+  </RouterLink>
 </template>
 
 <style scoped>

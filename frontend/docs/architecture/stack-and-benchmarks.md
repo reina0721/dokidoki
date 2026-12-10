@@ -15,7 +15,7 @@
 | **装配与扩展工具** | Nuxt Bridge + Nuxt Kit | **修正：移除 Nuxt Bridge，仅用 `@nuxt/kit` + Layers/Modules** | **Nuxt Bridge 仅用于 Nuxt 2 / Vue 2 老项目向 Nuxt 3 渐进迁移**，在 Nuxt 4 新项目中完全不适用且会产生版本冲突。自研装配层 `@dokidoki/nuxt-kit` 直接基于 `@nuxt/kit`（`defineNuxtModule`、`getLayerDirectories`、`addTemplate`、`addVitePlugin`）与 Nuxt 4 显式 `extends` 实现。 |
 | **构建与服务端引擎** | Nuxt + Vite + Rolldown + Nitro | **采纳（原生接入 Vite 8）** | Vite 8 与 Rolldown 1.0 已稳定发布，Nuxt 4.5+ 原生内置 Vite 8（以 Rolldown + Oxc 统一开发态转译与生产态打包，消除过去 esbuild/Rollup 差异并显著提速）。无需再手动通过包覆写引入实验性 `rolldown-vite`。注意满足 Node 20.19+ / 22.12+ 要求，且不在自定义插件中依赖已弃用的 Rollup 私有钩子。 |
 | **运行时与工作区编排** | Bun / Node.js LTS | **明确分工：Node 22 LTS + pnpm + Turborepo 为基线，Bun 作为可选加速层** | **包管理与依赖边界**：优先采用 **pnpm Workspace + Turborepo**。pnpm 的严格非扁平 `node_modules` 符号链接可在解析期拦截未声明的跨包幽灵依赖（`phantom dependencies`），与 Go 模块隔离精神一致。<br>**服务端运行时**：Nitro 生产进程默认跑在 **Node.js 22 LTS**（生态、长稳运行、内存剖析与 TLS 兼容性最稳妥）；代码不绑定 Bun 私有 API，CI 与本地脚本可兼容 Bun，部署亦可通过 `NITRO_PRESET=bun` 切换。 |
-| **组件底座** | `@material/web`（Material Web + MD3） | **采纳为核心原子底座 + 后台复合缺口桥接（全收口于 `@dokidoki/ui`）** | 核查 `material-components/material-web` 最新提交与 npm 产物，`@material/web` 仍在持续同步更新并已发布 `v2.5.0`（含 Lit 3 SSR 修复、`field-sizing`、`labs/card` 与 M3 Expressive 样式）。所有基础 MD3 原子原语统一在 `packages/ui/material-adapter/` 按需懒注册封装；`@material/web` 未覆盖的复杂后台控件（虚拟滚动表格、命令面板、抽屉、气泡提示）在 `packages/ui/` 内以 TanStack Vue Table/Virtual + Reka UI 补齐，共享同一套 MD3 令牌、`<md-elevation>` 凸浮层次与 KIRAKIRA 涟漪手感。 |
+| **组件底座** | `@material/web`（Material Web + MD3） | `@dokidoki/ui` 封装官方原子组件 | 按需注册稳定组件。虚拟表格使用 TanStack，抽屉和命令面板使用 Reka UI。 |
 | **服务端缓存与局部状态** | 待细化 | **推荐：`@tanstack/vue-query` + `Pinia`（严格分治）** | 服务端权威数据（列表、详情、审核队列、探针）统一由 `@tanstack/vue-query`（v5）管理，原生支持游标无限滚动、结构共享、`AbortSignal` 取消、过期失效与 Nuxt SSR 脱水/注水；`Pinia` 仅承载客户端临时交互态（侧栏折叠、批量勾选集合、抽屉草稿、未提交筛选态）。*备选*：Pinia Colada 更轻量且贴近 Vue 生态，但在十万级后台复杂分页/并发队列与生态成熟度上，TanStack Vue Query 仍具优势。 |
 | **数据表格与虚拟滚动** | 待细化 | **推荐：`@tanstack/vue-table` + `@tanstack/vue-virtual`** | 无头设计（Headless），零样式绑架，与 `@dokidoki/ui` MD3 紧凑密度体系无缝融合；支持 10 万行级虚拟滚动、列宽拖拽、固定列、服务端排序筛选与键盘行焦点。 |
 | **OpenAPI 契约消费** | 对接 Go `extcatalog openapi` | **推荐：`openapi-typescript` + 自研薄 `ofetch` 传输层** | 对比 `@hey-api/openapi-ts`：`openapi-typescript` 仅生成纯静态 `.d.ts` 类型（零运行期膨胀、生成产物单一干净），配合基于 `ofetch`（Nuxt/Nitro 原生同构引擎）封装的 `@dokidoki/api-sdk`，可精确统一处理 DokiDoki 的 `Envelope`/`ErrorEnvelope`、`429 Retry-After`、GET 单飞去重、`RequireBearerOnly` 通道路由与 `X-Export-SHA256` 二进制流，不被生成器私有运行时绑死。 |
@@ -23,15 +23,13 @@
 
 ---
 
-## `@material/web` 现状核实与 Vue 3 / Nuxt 4 接入策略
+## Material Web 与 Vue
 
-核查 `github.com/material-components/material-web` 实时提交历史与 npm `v2.5.0` 发布内容，明确其真实边界与在 Nuxt 4 中的工程落地做法：
+控制台使用锁定的 `@material/web` 2.5.0。上游将项目标记为维护模式，实验组件的 API 可独立于主版本变化。[上游说明](https://github.com/material-components/material-web/blob/v2.5.0/README.md) · [Labs](https://github.com/material-components/material-web/blob/v2.5.0/labs/README.md)
 
-1. **生态与发布现状**：`@material/web` 仍通过 Google 内部 Copybara 持续同步修复与演进，已发布 `v2.5.0`，包含 Lit 3 SSR 构建修复、无障碍 `aria-description` 转发、文本框 `field-sizing` 支持，以及 `labs/` 下的 `card`、`badge`、`divider` 与 M3 Expressive 变体。
-2. **原生覆盖范围与后台缺口界定**：
-   - **原生覆盖（由 `packages/ui/material-adapter/` 封装）**：按钮（`md-filled-button`、`md-filled-tonal-button`、`md-elevated-button`、`md-text-button`、`md-icon-button`、`md-fab`）、输入框（`md-filled-text-field`、`md-outlined-text-field`）、选择控件（`md-checkbox`、`md-radio`、`md-switch`、`md-slider`、`md-select`）、标签与导航（`md-chips`、`md-tabs`、`md-list`、`md-menu`）、反馈与层次（`md-dialog`、`md-linear-progress`、`md-circular-progress`、`md-elevation`、`md-focus-ring`、`md-ripple`）以及按需评估启用的 `labs/card`、`labs/badge`。
-   - **客观缺口（由 `packages/ui/overlays-adapter/` 与 `components/` 补齐）**：`@material/web` 定位为通用原子组件库，不提供十万级虚拟滚动 DataTable、组合框/命令面板（`⌘K`）、侧滑抽屉、气泡 Tooltip/Popover、批量任务悬浮条与多媒体分栏审单器。这类中后台复合控件在 `packages/ui/` 内部基于 **TanStack Vue Table + TanStack Vue Virtual** 与 **Reka UI** 无障碍原语构建，并复用同一套 `--md-sys-color-*` 令牌、`<md-elevation>` 凸浮层次与涟漪动效，使两类控件在视觉与交互手感上零割裂。
-3. **Vue 3 + Nuxt 4 集成、按需加载与水合开销控制**：
+表单、选择控件、标签页、标准对话框及进度条由官方组件提供。抽屉、命令面板和虚拟表格组合 Reka UI、TanStack 与共享表单控件。[控件与交互](design-system-and-motion.md#控件与交互)
+
+**Vue 与 Nuxt 集成**
    - **编译期识别 Custom Elements**：`@dokidoki/nuxt-kit` 自动向 Vue 编译器注入 `compilerOptions.isCustomElement = (tag) => tag.startsWith('md-')`，消除未知标签警告。
    - **单组件颗粒度按需注册（严禁全量导入）**：禁止引入 `@material/web/all.js`。每个 `Dk*` 封装组件只按需导入自身对应的单个入口文件（如 `@material/web/button/filled-tonal-button.js`），并经 Vite 8 / Rolldown 自动树摇与按域拆包，避免首屏加载未使用的表单或滑块组件。
    - **属性/事件薄桥接与无闪烁升级**：在 `packages/ui/material-adapter/` 中统一处理 Vue `v-model`、对象 `.prop` 绑定与自定义事件转发；通过全局 `:not(:defined)` 尺寸占位与首屏 MD3 色彩令牌消除未注册瞬间的布局抖动。

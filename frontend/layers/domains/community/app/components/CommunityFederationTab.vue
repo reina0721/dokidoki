@@ -5,6 +5,7 @@ import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkBadge,
   DkButton,
+  DkIconButton,
   DkConfirmDangerDialog,
   DkDataTable,
   DkDialog,
@@ -155,6 +156,7 @@ async function confirmDelete() {
       :loading="domainsQ.isLoading.value"
       :empty-title="t('community.federation.emptyTitle')"
       :empty-description="t('community.federation.emptyDesc')"
+      :row-action-label="t('community.common.edit')"
       @row-click="openEdit"
     >
       <template #cell-domain="{ row }">
@@ -171,7 +173,7 @@ async function confirmDelete() {
           <DkButton variant="tonal" size="sm" icon="sliders" @click="openEdit(row)">
             {{ t('community.common.edit') }}
           </DkButton>
-          <DkButton variant="text" size="sm" icon="trash" @click="() => { deleteTarget = row; deleteOpen = true }" />
+          <DkIconButton icon="trash" :label="t('community.common.delete')" @click="() => { deleteTarget = row; deleteOpen = true }" />
         </div>
       </template>
     </DkDataTable>

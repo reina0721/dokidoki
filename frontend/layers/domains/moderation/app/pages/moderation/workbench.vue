@@ -4,8 +4,10 @@ import { reportApiErrorToast, useUrlTableState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { useEntityNavigator } from '@dokidoki/platform-shell'
 import {
+  DkRadio,
   DkBadge,
   DkButton,
+  DkIconButton,
   DkCheckbox,
   DkDialog,
   DkElevatedCard,
@@ -19,7 +21,6 @@ import {
   DkTonalRow,
   sanitizePreviewHtml,
   useToast,
-  vRipple,
   type DkSelectOption,
   type DkTabItem,
 } from '@dokidoki/ui'
@@ -156,6 +157,10 @@ function toggleSelectCase(caseId: string, checked: boolean) {
 
 function selectCase(caseId: string) {
   tableState.filters.caseId = caseId
+}
+
+function queueItemTitle(item: ModerationCase): string {
+  return item.snapshot?.title || `${item.targetType}:${item.targetId}`
 }
 
 // Inline single-case resolution form
@@ -552,58 +557,64 @@ onBeforeUnmount(() => {
               <div
                 v-for="item in casesList"
                 :key="item.caseId"
-                v-ripple
                 class="dk-queue-item"
                 :class="{ 'dk-queue-item--active': item.caseId === activeCaseId }"
-                @click="selectCase(item.caseId)"
               >
-                <div class="dk-queue-item__check" @click.stop>
+                <div class="dk-queue-item__check">
                   <DkCheckbox
+                    :aria-label="`${t('moderation.workbench.caseIdLabel')} ${item.caseId} · ${queueItemTitle(item)}`"
                     :model-value="selectedSet.has(item.caseId)"
                     @update:model-value="checked => toggleSelectCase(item.caseId, checked)"
                   />
                 </div>
-                <div class="dk-queue-item__body">
-                  <div class="dk-queue-item__top">
-                    <DkBadge :tone="statusTone(item.status)" size="sm">
-                      {{ t(`moderation.status.${item.status}`) }}
-                    </DkBadge>
-                    <DkBadge :tone="item.escalated ? 'danger' : 'primary'" size="sm">
-                      P{{ item.priorityScore }}
-                    </DkBadge>
-                    <DkBadge v-if="item.escalated" tone="danger" size="sm" icon="alert-triangle">
-                      {{ t('moderation.workbench.escalated') }}
-                    </DkBadge>
-                    <span class="dk-queue-item__reports dk-tabular">
-                      {{ t('moderation.workbench.reportsBadge', { count: item.reportCount }) }}
+                <DkRadio
+                  name="moderation-queue"
+                  :value="item.caseId"
+                  :model-value="activeCaseId"
+                  @update:model-value="selectCase"
+                >
+                  <span class="dk-queue-item__body">
+                    <span class="dk-queue-item__top">
+                      <DkBadge :tone="statusTone(item.status)" size="sm">
+                        {{ t(`moderation.status.${item.status}`) }}
+                      </DkBadge>
+                      <DkBadge :tone="item.escalated ? 'danger' : 'primary'" size="sm">
+                        P{{ item.priorityScore }}
+                      </DkBadge>
+                      <DkBadge v-if="item.escalated" tone="danger" size="sm" icon="alert-triangle">
+                        {{ t('moderation.workbench.escalated') }}
+                      </DkBadge>
+                      <span class="dk-queue-item__reports dk-tabular">
+                        {{ t('moderation.workbench.reportsBadge', { count: item.reportCount }) }}
+                      </span>
                     </span>
-                  </div>
-                  <div class="dk-queue-item__title">
-                    {{ item.snapshot?.title || `${item.targetType}:${item.targetId}` }}
-                  </div>
-                  <div class="dk-queue-item__meta dk-tabular">
-                    <span>{{ item.targetType }}:{{ item.targetId }}</span>
-                    <span v-if="item.leasedBy" class="dk-queue-item__lease">
-                      <DkIcon name="lock" :size="11" /> {{ item.leasedBy }}
+                    <span class="dk-queue-item__title">
+                      {{ queueItemTitle(item) }}
                     </span>
-                  </div>
-                </div>
+                    <span class="dk-queue-item__meta dk-tabular">
+                      <span>{{ item.targetType }}:{{ item.targetId }}</span>
+                      <span v-if="item.leasedBy" class="dk-queue-item__lease">
+                        <DkIcon name="lock" :size="11" /> {{ item.leasedBy }}
+                      </span>
+                    </span>
+                  </span>
+                </DkRadio>
               </div>
             </div>
 
             <footer class="dk-queue-pager">
-              <DkButton
+              <DkIconButton
                 variant="tonal"
-                size="sm"
                 icon="chevron-left"
+                :label="t('moderation.common.previousPage')"
                 :disabled="tableState.page <= 1 || casesQ.isFetching.value"
                 @click="tableState.page = Math.max(1, tableState.page - 1)"
               />
               <span class="dk-tabular dk-queue-pager__num">#{{ tableState.page }}</span>
-              <DkButton
+              <DkIconButton
                 variant="tonal"
-                size="sm"
                 icon="chevron-right"
+                :label="t('moderation.common.nextPage')"
                 :disabled="!casesQ.data.value?.hasMore || casesQ.isFetching.value"
                 @click="tableState.page += 1"
               />
@@ -642,15 +653,14 @@ onBeforeUnmount(() => {
                   <div class="dk-detail-meta dk-tabular">
                     <span>{{ t('moderation.workbench.caseIdLabel') }}: {{ activeCase.caseId }}</span>
                     <span>{{ activeCase.targetType }}:{{ activeCase.targetId }}</span>
-                    <button
+                    <DkButton
                       v-if="activeCase.subjectUid"
-                      type="button"
-                      class="dk-entity-link"
+                      variant="text" size="sm"
                       @click="navigateToEntity({ kind: 'account', uid: activeCase.subjectUid })"
                     >
                       <DkIcon name="user" :size="13" />
                       uid:{{ activeCase.subjectUid }}
-                    </button>
+                    </DkButton>
                   </div>
                 </div>
 
@@ -1111,12 +1121,6 @@ onBeforeUnmount(() => {
   padding: 10px 10px;
   border-radius: var(--dk-radius-md);
   background: var(--md-sys-color-surface-container-low);
-  cursor: pointer;
-  transition: background-color 150ms var(--dk-ease-out-smooth);
-}
-
-.dk-queue-item:hover {
-  background: var(--md-sys-color-surface-container);
 }
 
 .dk-queue-item--active {
@@ -1237,21 +1241,6 @@ onBeforeUnmount(() => {
   gap: 10px;
   font-size: 12px;
   color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-entity-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border: none;
-  border-radius: var(--dk-radius-pill);
-  background: var(--md-sys-color-primary-container);
-  color: var(--md-sys-color-on-primary-container);
-  font-family: inherit;
-  font-size: 11.5px;
-  font-weight: 600;
-  cursor: pointer;
 }
 
 .dk-detail-actions {

@@ -2,11 +2,75 @@ import js from '@eslint/js'
 import pluginVue from 'eslint-plugin-vue'
 import tseslint from 'typescript-eslint'
 
+function isBinding(attr) {
+  return attr.directive && attr.key.name.name === 'bind'
+}
+
 /**
  * Custom architectural ESLint plugin enforcing UI encapsulation and state boundaries.
  */
 const dokidokiArchPlugin = {
   rules: {
+    'no-native-controls': {
+      meta: {
+        type: 'problem',
+        schema: [],
+        messages: { useUi: 'Use a semantic control from @dokidoki/ui for this interaction.' },
+      },
+      create(context) {
+        return context.sourceCode.parserServices.defineTemplateBodyVisitor({
+          VElement(node) {
+            const attribute = name => node.startTag.attributes.find(
+              a => !a.directive && a.key.name === name,
+            )?.value?.value
+            const nativeControl = ['button', 'select', 'textarea', 'dialog', 'progress'].includes(node.rawName)
+            const input = node.rawName === 'input' && !['file', 'hidden', 'color'].includes(attribute('type'))
+            if (nativeControl || input || attribute('role') === 'button') {
+              context.report({ node: node.startTag, messageId: 'useUi' })
+            }
+          },
+        })
+      },
+    },
+    'interactive-surface': {
+      meta: {
+        type: 'problem',
+        schema: [],
+        messages: {
+          row: 'Provide row-action-label so the table exposes a named primary action.',
+          card: 'Use href for navigation or interactive for an action on this surface.',
+          iconName: 'Use DkIconButton with a localized label for an icon-only action.',
+        },
+      },
+      create(context) {
+        return context.sourceCode.parserServices.defineTemplateBodyVisitor({
+          VElement(node) {
+            const name = node.name.replaceAll('-', '').toLowerCase()
+            if (!['dkbutton', 'dkdatatable', 'dkstatcard', 'dktonalrow', 'dkelevatedcard'].includes(name)) return
+            const attrs = node.startTag.attributes
+            if (attrs.some(attr => isBinding(attr) && !attr.key.argument)) return
+            const hasProp = prop => attrs.some(attr => {
+              const key = isBinding(attr) ? attr.key.argument?.name : !attr.directive && attr.key.name
+              return typeof key === 'string' && key.replaceAll('-', '').toLowerCase() === prop
+            })
+            const listens = event => attrs.some(attr => attr.directive && attr.key.name.name === 'on'
+              && attr.key.argument?.name?.replaceAll('-', '').toLowerCase() === event)
+            if (name === 'dkbutton') {
+              const empty = node.children.every(child => child.type === 'VText' && !child.value.trim())
+              if (empty && hasProp('icon') && !['arialabel', 'arialabelledby', 'title'].some(hasProp)) {
+                context.report({ node: node.startTag, messageId: 'iconName' })
+              }
+            } else if (name === 'dkdatatable') {
+              if (listens('rowclick') && !hasProp('rowactionlabel')) {
+                context.report({ node: node.startTag, messageId: 'row' })
+              }
+            } else if (listens('click') && !hasProp('interactive') && !hasProp('href')) {
+              context.report({ node: node.startTag, messageId: 'card' })
+            }
+          },
+        })
+      },
+    },
     'no-raw-md-elements': {
       meta: {
         type: 'problem',
@@ -114,6 +178,13 @@ export default tseslint.config(
       '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       'no-undef': 'off',
+    },
+  },
+  {
+    files: ['apps/**/*.vue', 'layers/**/*.vue'],
+    rules: {
+      'dokidoki-arch/no-native-controls': 'error',
+      'dokidoki-arch/interactive-surface': 'error',
     },
   },
   {

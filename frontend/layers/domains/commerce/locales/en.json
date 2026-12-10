@@ -216,6 +216,7 @@
       }
     },
     "settlement": {
+      "copyTransactionId": "Copy transaction ID",
       "title": "Settlement, Refunds & Creator Incentives",
       "subtitle": "High-Security financial control plane for refund dispute arbitration, manual prepaid wallet credits, and creator incentive settlement.",
       "highSecDesc": "All 6 monetization admin endpoints enforce RequireBearerOnly on the backend. Elevate High-Security mode to inspect disputes, credit wallets, ingest telemetry, or execute payout runs.",

@@ -7,22 +7,24 @@ defineProps<{
   value: string | number
   icon?: string
   hint?: string
+  href?: string
   interactive?: boolean
   tone?: 'default' | 'primary' | 'warning' | 'danger' | 'success'
 }>()
 
 defineEmits<{
-  click: []
+  click: [event: MouseEvent]
 }>()
 </script>
 
 <template>
   <DkElevatedCard
     :interactive="interactive"
+    :href="href"
     padding="md"
     class="dk-stat-card"
     :class="tone ? `dk-stat-card--${tone}` : ''"
-    @click="$emit('click')"
+    @click="$emit('click', $event)"
   >
     <div class="dk-stat-card__top">
       <span class="dk-stat-card__label">{{ label }}</span>

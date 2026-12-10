@@ -24,6 +24,8 @@
       "missingUidDesc": "Provide a valid numeric UID to inspect restrictions and credit score."
     },
     "common": {
+      "previousPage": "Previous page",
+      "nextPage": "Next page",
       "actions": "Actions",
       "allStatuses": "All Statuses",
       "cancel": "Cancel",

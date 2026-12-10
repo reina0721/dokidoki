@@ -11,6 +11,8 @@
       "openTags": "다국어 태그 분류 체계 관리 열기"
     },
     "common": {
+      "previousPage": "이전 페이지",
+      "nextPage": "다음 페이지",
       "auditReason": "감사 사유",
       "cancel": "취소",
       "clear": "지우기",
@@ -205,6 +207,8 @@
       "sessionLogTitle": "세션 순찰 활동 기록"
     },
     "tags": {
+      "moveEarlier": "앞으로 이동",
+      "moveLater": "뒤로 이동",
       "title": "다국어 태그 거버넌스",
       "subtitle": "다국어 태그의 동의어 병합, 부모-자식 DAG 계층, 편집 잠금 및 추천 작품 큐레이션을 관리합니다",
       "jumpIdPlaceholder": "tagId로 이동...",

@@ -3,10 +3,19 @@
     "brandSubtitle": "Governance Control Plane",
     "openCommunity": "Open Community Site",
     "toggleSidebar": "Toggle navigation sidebar",
-    "searchPlaceholder": "Search commands, uid:, DK...",
-    "palettePlaceholder": "Search commands, uid:1001, DK12345, case:...",
+    "searchPlaceholder": "Search",
+    "paletteLabel": "Search commands",
+    "paletteExecute": "Run selected result",
+    "paletteClear": "Clear search",
+    "paletteSyntax": "Search syntax",
+    "paletteJump": "Go to {query}",
+    "paletteHighSec": "High security",
+    "syntaxKeyword": "Find a command by keyword",
+    "syntaxAccount": "Open a user profile",
+    "syntaxVideo": "Find a video by short code",
+    "syntaxCase": "Open a moderation case",
     "paletteEmpty": "No matching commands or routes",
-    "themePalette": "Switch theme accent seed",
+    "themePalette": "Accent color",
     "toggleTheme": "Toggle light / dark theme",
     "clickToLockHighSec": "Click to lock High-Security mode immediately",
     "close": "Close",
@@ -24,6 +33,28 @@
       "community": "Community & Culture",
       "operations": "Commerce & Operations",
       "system": "Security & System"
+    },
+    "appearance": {
+      "title": "Appearance",
+      "mode": "Theme",
+      "system": "Follow system",
+      "light": "Light",
+      "dark": "Dark",
+      "customColor": "Custom color",
+      "invalidColor": "Enter a six-digit hex color, such as #197650.",
+      "applyColor": "Apply color",
+      "coloredSidebar": "Colorful sidebar",
+      "sharpAppearanceMode": "Square corners",
+      "flatAppearanceMode": "Flat surfaces",
+      "reducedMotion": "Reduce motion",
+      "saveFailed": "Couldn’t save this appearance change. Try again.",
+      "palette": {
+        "sakura": "Sakura pink",
+        "sky": "Sky blue",
+        "mint": "Mint green",
+        "iris": "Iris violet",
+        "amber": "Amber"
+      }
     }
   }
 }

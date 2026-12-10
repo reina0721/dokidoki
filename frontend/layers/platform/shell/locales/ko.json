@@ -3,10 +3,19 @@
     "brandSubtitle": "거버넌스 제어 센터",
     "openCommunity": "커뮤니티 사이트 열기",
     "toggleSidebar": "사이드바 토글",
-    "searchPlaceholder": "명령, uid:, DK 검색...",
-    "palettePlaceholder": "명령, uid:1001, DK12345, case: 검색...",
+    "searchPlaceholder": "검색",
+    "paletteLabel": "명령 검색",
+    "paletteExecute": "선택한 결과 실행",
+    "paletteClear": "검색어 지우기",
+    "paletteSyntax": "검색 구문",
+    "paletteJump": "{query} 열기",
+    "paletteHighSec": "높은 보안",
+    "syntaxKeyword": "키워드로 명령 찾기",
+    "syntaxAccount": "사용자 프로필 열기",
+    "syntaxVideo": "짧은 코드로 동영상 찾기",
+    "syntaxCase": "검토 사례 열기",
     "paletteEmpty": "일치하는 명령이 없습니다",
-    "themePalette": "테마 시드 색상 변경",
+    "themePalette": "강조 색상",
     "toggleTheme": "라이트/다크 테마 전환",
     "clickToLockHighSec": "클릭하여 고보안 모드를 즉시 잠금",
     "close": "닫기",
@@ -24,6 +33,28 @@
       "community": "커뮤니티 및 문화",
       "operations": "커머스 및 운영",
       "system": "보안 및 시스템"
+    },
+    "appearance": {
+      "title": "화면 설정",
+      "mode": "테마",
+      "system": "시스템 설정 따르기",
+      "light": "라이트",
+      "dark": "다크",
+      "customColor": "사용자 지정 색상",
+      "invalidColor": "#197650처럼 6자리 16진수 색상을 입력하세요.",
+      "applyColor": "색상 적용",
+      "coloredSidebar": "사이드바에 색상 적용",
+      "sharpAppearanceMode": "직각 모서리",
+      "flatAppearanceMode": "평면 스타일",
+      "reducedMotion": "동작 줄이기",
+      "saveFailed": "화면 설정을 저장하지 못했습니다. 다시 시도하세요.",
+      "palette": {
+        "sakura": "벚꽃 분홍",
+        "sky": "하늘색",
+        "mint": "민트색",
+        "iris": "붓꽃 보라",
+        "amber": "호박색"
+      }
     }
   }
 }

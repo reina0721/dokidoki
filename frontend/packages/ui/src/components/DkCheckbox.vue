@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { nextTick, onMounted } from 'vue'
+import { vMaterialMotion } from '../motion-ripple/material-motion.ts'
 import { ensureMdCheckbox } from '../material-adapter/registry.ts'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     modelValue: boolean
     indeterminate?: boolean
     label?: string
+    ariaLabel?: string
     disabled?: boolean
   }>(),
   {
@@ -23,18 +25,23 @@ onMounted(() => {
   void ensureMdCheckbox()
 })
 
-function onChange(ev: Event) {
-  const target = ev.target as HTMLElement & { checked?: boolean }
-  emit('update:modelValue', Boolean(target.checked))
+async function onChange(event: Event) {
+  const target = event.currentTarget as HTMLElement & { checked: boolean; indeterminate: boolean }
+  emit('update:modelValue', target.checked)
+  await nextTick()
+  target.checked = props.modelValue
+  target.indeterminate = props.indeterminate
 }
 </script>
 
 <template>
   <label class="dk-checkbox" @click.stop>
     <md-checkbox
-      :checked="modelValue"
-      :indeterminate="indeterminate"
-      :disabled="disabled"
+      v-material-motion
+      :aria-label="ariaLabel ?? label"
+      :checked.attr="modelValue ? '' : undefined"
+      :indeterminate.attr="indeterminate ? '' : undefined"
+      :disabled.attr="disabled ? '' : undefined"
       @change="onChange"
     />
     <span v-if="label" class="dk-checkbox__label">{{ label }}</span>

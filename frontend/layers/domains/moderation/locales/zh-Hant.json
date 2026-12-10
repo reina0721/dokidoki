@@ -24,6 +24,8 @@
       "missingUidDesc": "請提供有效的數字 UID 以檢視功能限制與社群信用分。"
     },
     "common": {
+      "previousPage": "上一頁",
+      "nextPage": "下一頁",
       "actions": "操作",
       "allStatuses": "全部狀態",
       "cancel": "取消",

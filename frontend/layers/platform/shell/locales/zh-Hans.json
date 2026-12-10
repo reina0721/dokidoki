@@ -3,10 +3,19 @@
     "brandSubtitle": "社区与视频治理控制中心",
     "openCommunity": "前往社区主站",
     "toggleSidebar": "折叠或展开侧边栏",
-    "searchPlaceholder": "搜索命令、uid:、DK...",
-    "palettePlaceholder": "搜索命令、uid:1001、DK12345、case:...",
+    "searchPlaceholder": "搜索",
+    "paletteLabel": "搜索命令",
+    "paletteExecute": "执行选中结果",
+    "paletteClear": "清空搜索",
+    "paletteSyntax": "搜索语法",
+    "paletteJump": "前往 {query}",
+    "paletteHighSec": "高敏",
+    "syntaxKeyword": "按关键词查找命令",
+    "syntaxAccount": "打开用户资料",
+    "syntaxVideo": "按短编号查找视频",
+    "syntaxCase": "打开审核案件",
     "paletteEmpty": "未找到匹配的命令或页面",
-    "themePalette": "切换主题主色种子",
+    "themePalette": "主题色",
     "toggleTheme": "切换浅色/深色外观",
     "clickToLockHighSec": "点击立即锁定高危运维态",
     "close": "关闭",
@@ -24,6 +33,28 @@
       "community": "社区与文化",
       "operations": "商业与运营",
       "system": "安全与系统运维"
+    },
+    "appearance": {
+      "title": "外观",
+      "mode": "主题模式",
+      "system": "跟随系统",
+      "light": "浅色",
+      "dark": "深色",
+      "customColor": "自定义颜色",
+      "invalidColor": "请输入六位十六进制颜色，例如 #197650。",
+      "applyColor": "应用颜色",
+      "coloredSidebar": "彩色侧栏",
+      "sharpAppearanceMode": "直角边缘",
+      "flatAppearanceMode": "扁平表面",
+      "reducedMotion": "减弱动效",
+      "saveFailed": "外观更改未保存，请重试。",
+      "palette": {
+        "sakura": "樱花粉",
+        "sky": "天空蓝",
+        "mint": "薄荷绿",
+        "iris": "鸢尾紫",
+        "amber": "琥珀色"
+      }
     }
   }
 }

@@ -31,9 +31,9 @@ export default defineEventHandler(async (event) => {
   }
 
   const parsed = JSON.parse(upstream.body.toString('utf8')) as {
-    data?: { token?: string; expiresAt?: string }
+    data?: { bearerToken?: string; token?: string; expiresAt?: string }
   }
-  const token = parsed.data?.token
+  const token = parsed.data?.bearerToken || parsed.data?.token
   if (!token) {
     setResponseStatus(event, 502)
     return { error: { code: 'console.highsec_missing_token', message: 'Backend did not return elevated token' } }

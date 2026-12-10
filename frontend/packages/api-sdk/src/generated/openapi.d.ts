@@ -3898,6 +3898,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Atomically initialize the first super_admin account on an empty instance and issue a session */
+        post: operations["accountsInitializeSetup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/setup/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Check whether this instance has already initialized its first administrator account */
+        get: operations["accountsSetupStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/avatars/upload-sessions": {
         parameters: {
             query?: never;
@@ -10259,6 +10293,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/setup/probe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Probe live connectivity of a candidate storage endpoint during first-run setup */
+        post: operations["runtimeConfigSetupProbeStorageEndpoint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/setup/topology": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read initial storage topology before the first administrator account is created */
+        get: operations["runtimeConfigSetupGetTopology"];
+        put?: never;
+        /** Register custom storage endpoints and hot-switch bindings during first-run setup before creating the initial administrator */
+        post: operations["runtimeConfigSetupApplyTopology"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/shorts": {
         parameters: {
             query?: never;
@@ -12874,6 +12943,20 @@ export interface components {
              */
             durationSeconds?: number;
             reason?: string;
+        };
+        AccountsSetupInitializeRequest: {
+            /** Format: email */
+            email: string;
+            username: string;
+            password: string;
+            nickname?: string;
+            deviceFingerprint?: string;
+        };
+        AccountsSetupStatusData: {
+            initialized: boolean;
+        };
+        AccountsSetupStatusEnvelope: {
+            data: components["schemas"]["AccountsSetupStatusData"];
         };
         AccountsSubmitEntranceQuizRequest: {
             /** @description Map of questionId to zero-based selected option index. */
@@ -20463,6 +20546,12 @@ export interface components {
             docKey: string;
             kind: string;
             id: string;
+        };
+        SetupApplyTopologyInput: {
+            stores?: components["schemas"]["StorageEndpointInput"][];
+            bindings?: components["schemas"]["StorageBindings"];
+            forceNonEmpty?: boolean;
+            changeNote?: string;
         };
         SiteAnalyticsCohortRow: {
             /** Format: date */
@@ -33336,6 +33425,57 @@ export interface operations {
                     };
                 };
             };
+        };
+    };
+    accountsInitializeSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountsSetupInitializeRequest"];
+            };
+        };
+        responses: {
+            /** @description Initial administrator account created and session cookie issued */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountsAuthSessionEnvelope"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    accountsSetupStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Instance initialization state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountsSetupStatusEnvelope"];
+                };
+            };
+            503: components["responses"]["Error"];
         };
     };
     avatarsCreateUploadSession: {
@@ -47558,6 +47698,95 @@ export interface operations {
                 };
             };
             422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    runtimeConfigSetupProbeStorageEndpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageEndpointInput"];
+            };
+        };
+        responses: {
+            /** @description Credential-redacted endpoint connectivity probe result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StorageProbeResult"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    runtimeConfigSetupGetTopology: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redacted zero-config storage topology during first-run setup */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["RuntimeConfigTopologyResponse"];
+                    };
+                };
+            };
+            409: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    runtimeConfigSetupApplyTopology: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupApplyTopologyInput"];
+            };
+        };
+        responses: {
+            /** @description Updated storage topology after hot-switch */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StorageTopologyView"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };

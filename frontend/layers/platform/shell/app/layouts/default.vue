@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { NavContribution, NavGroup, SupportedLocale } from '@dokidoki/contracts'
+import type { NavContribution, NavGroup } from '@dokidoki/contracts'
 import {
   HighSecElevateModal,
   ReauthModal,
@@ -7,21 +7,23 @@ import {
   useHighSec,
   usePermission,
 } from '@dokidoki/platform-auth'
-import { getBatchController, useBatchTasksStore } from '@dokidoki/platform-data'
+import { getBatchController, reportApiErrorToast, useBatchTasksStore } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
+  DkButton,
+  DkSelect,
   DkBatchTaskBar,
   DkCommandPalette,
   DkIcon,
   DkIconButton,
   DkInsetCanvas,
   DkToastHost,
-  PRESET_THEME_SEEDS,
   vRipple,
   type DkPaletteCommand,
 } from '@dokidoki/ui'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import AppearanceSettings from '../components/AppearanceSettings.vue'
 import DiagnosticsModal from '../components/DiagnosticsModal.vue'
 import { useConsoleKernel } from '../composables/useConsoleKernel.ts'
 import { useEntityNavigator } from '../composables/useEntityNavigator.ts'
@@ -42,11 +44,24 @@ const { t, locale, supportedLocales, localeLabels, setLocale } = useConsoleI18n(
 const { navItems, commands } = useConsoleKernel()
 const { navigateQuickJump } = useEntityNavigator()
 
-const paletteMenuOpen = ref(false)
+const localeOptions = supportedLocales.map(value => ({ value, label: localeLabels[value] }))
+const appearanceOpen = ref(false)
+const narrowViewport = import.meta.client ? window.matchMedia('(max-width: 960px)') : undefined
+const narrow = ref(narrowViewport?.matches ?? false)
+const sidebarCollapsed = computed(() => narrow.value ? !shellUi.mobileSidebarOpen : shellUi.sidebarCollapsed)
+const searchShortcut = ref('Ctrl K')
+
+function onViewportChange(event: MediaQueryListEvent) {
+  narrow.value = event.matches
+  shellUi.mobileSidebarOpen = false
+}
 
 onMounted(() => {
+  if (/Mac|iPhone|iPad/i.test(navigator.platform)) searchShortcut.value = '⌘ K'
+  narrowViewport?.addEventListener('change', onViewportChange)
   void highSec.refresh()
 })
+onBeforeUnmount(() => narrowViewport?.removeEventListener('change', onViewportChange))
 
 const NAV_GROUP_ORDER: readonly NavGroup[] = [
   'workspace',
@@ -82,16 +97,16 @@ const paletteCommands = computed<DkPaletteCommand[]>(() =>
       highSec: c.permissions?.requiresHighSec,
     })),
 )
+const searchExamples = computed(() => [
+  { query: 'retention', label: t('shell.syntaxKeyword') },
+  { query: 'uid:1001', label: t('shell.syntaxAccount') },
+  { query: 'DK12345', label: t('shell.syntaxVideo') },
+  { query: 'case:case-17', label: t('shell.syntaxCase') },
+])
 
-const isDark = computed(() => {
-  const mode = auth.visualSettings.value.themeType
-  if (mode === 'dark') return true
-  if (mode === 'light') return false
-  if (typeof document !== 'undefined') {
-    return document.documentElement.dataset.theme === 'dark'
-  }
-  return false
-})
+function paletteJumpLabel(query: string) {
+  return t('shell.paletteJump', { query })
+}
 
 const operatorInitial = computed(() => {
   const name = auth.profile.value?.nickname || auth.profile.value?.username || 'A'
@@ -107,18 +122,12 @@ function isActiveRoute(to: string): boolean {
   return route.path === to || route.path.startsWith(`${to}/`)
 }
 
-function toggleThemeMode() {
-  auth.updateVisualSettings({
-    themeType: isDark.value ? 'light' : 'dark',
-  })
-}
-
-function selectThemeSeed(hex: string) {
-  auth.updateVisualSettings({
-    themeColor: hex,
-    themeColorCustom: '',
-  })
-  paletteMenuOpen.value = false
+async function toggleThemeMode() {
+  try {
+    await auth.updateVisualSettings({ themeType: auth.isDark.value ? 'light' : 'dark' })
+  } catch (err) {
+    reportApiErrorToast(err, t('shell.appearance.saveFailed'))
+  }
 }
 
 async function onSelectPaletteCommand(cmd: DkPaletteCommand) {
@@ -136,11 +145,6 @@ async function onSignOut() {
   await router.push('/login')
 }
 
-function onLocaleChange(ev: Event) {
-  const next = (ev.target as HTMLSelectElement).value as SupportedLocale
-  void setLocale(next)
-}
-
 function onBatchPause(taskId: string) {
   getBatchController(taskId)?.pause()
 }
@@ -156,14 +160,20 @@ function onBatchRetryFailed(taskId: string) {
 </script>
 
 <template>
-  <div class="dk-shell" :class="{ 'dk-shell--collapsed': shellUi.sidebarCollapsed }">
+  <div class="dk-shell" :class="{ 'dk-shell--collapsed': sidebarCollapsed }">
     <!-- Borderless MD3 Navigation Rail / Sidebar -->
-    <aside class="dk-sidebar" aria-label="Console Navigation">
-      <NuxtLink to="/" class="dk-sidebar__brand">
+    <aside id="dk-console-sidebar" class="dk-sidebar" aria-label="Console Navigation">
+      <NuxtLink
+        to="/"
+        v-ripple
+        class="dk-sidebar__brand dk-action-surface"
+        aria-label="DokiDoki Console"
+        :title="sidebarCollapsed ? 'DokiDoki Console' : undefined"
+      >
         <span class="dk-sidebar__logo">
           <DkIcon name="shield-check" :size="19" />
         </span>
-        <div v-if="!shellUi.sidebarCollapsed" class="dk-sidebar__brand-text">
+        <div v-if="!sidebarCollapsed" class="dk-sidebar__brand-text">
           <span class="dk-sidebar__brand-title">DokiDoki Console</span>
           <span class="dk-sidebar__brand-sub">{{ t('shell.brandSubtitle') }}</span>
         </div>
@@ -171,7 +181,7 @@ function onBatchRetryFailed(taskId: string) {
 
       <nav class="dk-sidebar__nav">
         <div v-for="section in groupedNav" :key="section.group" class="dk-nav-group">
-          <div v-if="!shellUi.sidebarCollapsed" class="dk-nav-group__label">
+          <div v-if="!sidebarCollapsed" class="dk-nav-group__label">
             {{ section.label }}
           </div>
           <NuxtLink
@@ -179,16 +189,17 @@ function onBatchRetryFailed(taskId: string) {
             :key="item.id"
             v-ripple
             :to="item.to"
-            class="dk-nav-item"
-            :class="{ 'dk-nav-item--active': isActiveRoute(item.to) }"
-            :title="shellUi.sidebarCollapsed ? t(item.labelKey) : undefined"
+            class="dk-nav-item dk-action-surface dk-nav-surface"
+            :aria-current="isActiveRoute(item.to) ? 'page' : undefined"
+            :aria-label="t(item.labelKey)"
+            :title="sidebarCollapsed ? t(item.labelKey) : undefined"
           >
             <DkIcon :name="item.icon" :size="17" class="dk-nav-item__icon" />
-            <span v-if="!shellUi.sidebarCollapsed" class="dk-nav-item__label">
+            <span v-if="!sidebarCollapsed" class="dk-nav-item__label">
               {{ t(item.labelKey) }}
             </span>
             <DkIcon
-              v-if="!shellUi.sidebarCollapsed && item.permissions?.requiresHighSec"
+              v-if="!sidebarCollapsed && item.permissions?.requiresHighSec"
               name="lock"
               :size="13"
               class="dk-nav-item__lock"
@@ -199,19 +210,24 @@ function onBatchRetryFailed(taskId: string) {
 
       <div class="dk-sidebar__footer">
         <a
-          v-if="communitySiteUrl && !shellUi.sidebarCollapsed"
+          v-if="communitySiteUrl"
           :href="communitySiteUrl"
+          :aria-label="t('shell.openCommunity')"
+          :title="sidebarCollapsed ? t('shell.openCommunity') : undefined"
           target="_blank"
           rel="noopener noreferrer"
-          class="dk-sidebar__ext-link"
+          v-ripple
+          class="dk-sidebar__ext-link dk-action-surface dk-nav-surface"
         >
           <DkIcon name="external-link" :size="14" />
-          <span>{{ t('shell.openCommunity') }}</span>
+          <span v-if="!sidebarCollapsed">{{ t('shell.openCommunity') }}</span>
         </a>
 
         <div class="dk-sidebar__operator">
-          <div class="dk-sidebar__avatar">{{ operatorInitial }}</div>
-          <div v-if="!shellUi.sidebarCollapsed" class="dk-sidebar__op-meta">
+          <div class="dk-sidebar__avatar" :title="auth.profile.value?.nickname || auth.profile.value?.username">
+            {{ operatorInitial }}
+          </div>
+          <div v-if="!sidebarCollapsed" class="dk-sidebar__op-meta">
             <div class="dk-sidebar__op-name">
               {{ auth.profile.value?.nickname || auth.profile.value?.username || 'Operator' }}
             </div>
@@ -220,7 +236,6 @@ function onBatchRetryFailed(taskId: string) {
             </div>
           </div>
           <DkIconButton
-            v-if="!shellUi.sidebarCollapsed"
             icon="log-out"
             :label="t('auth.signOut')"
             @click="onSignOut"
@@ -237,78 +252,62 @@ function onBatchRetryFailed(taskId: string) {
             <DkIconButton
               icon="panel-left"
               :label="t('shell.toggleSidebar')"
-              @click="shellUi.toggleSidebar()"
+              :aria-expanded="!sidebarCollapsed"
+              aria-controls="dk-console-sidebar"
+              @click="shellUi.toggleSidebar(narrow)"
             />
-            <button
-              v-ripple
-              type="button"
+            <DkButton
+              variant="tonal"
+              size="sm"
+              icon="search"
               class="dk-search-trigger"
+              aria-haspopup="dialog"
+              aria-keyshortcuts="Control+k Meta+k"
+              :aria-label="t('shell.paletteLabel')"
               @click="shellUi.setPaletteOpen(true)"
             >
-              <DkIcon name="search" :size="15" />
               <span class="dk-search-trigger__placeholder">{{ t('shell.searchPlaceholder') }}</span>
-              <kbd class="dk-search-trigger__kbd">⌘K</kbd>
-            </button>
+              <kbd aria-hidden="true" class="dk-search-trigger__kbd">{{ searchShortcut }}</kbd>
+            </DkButton>
           </div>
 
           <div class="dk-topbar__right">
-            <button
+            <DkButton
               v-if="highSec.elevated.value"
-              v-ripple
-              type="button"
-              class="dk-highsec-pill dk-highsec-pill--active"
+              variant="success"
+              size="sm"
+              icon="unlock"
+              class="dk-tabular"
               :title="t('shell.clickToLockHighSec')"
               @click="highSec.lock()"
             >
-              <DkIcon name="unlock" :size="14" />
-              <span class="dk-tabular">{{ t('auth.highSecActive', { minutes: highSecMinutes }) }}</span>
-            </button>
-            <button
+              {{ t('auth.highSecActive', { minutes: highSecMinutes }) }}
+            </DkButton>
+            <DkButton
               v-else
-              v-ripple
-              type="button"
-              class="dk-highsec-pill"
+              variant="tonal"
+              size="sm"
+              icon="lock"
               @click="highSec.ensureElevated()"
             >
-              <DkIcon name="lock" :size="14" />
-              <span>{{ t('auth.highSecLocked') }}</span>
-            </button>
+              {{ t('auth.highSecLocked') }}
+            </DkButton>
 
-            <label class="dk-locale-picker">
-              <DkIcon name="globe" :size="15" />
-              <select
-                class="dk-locale-picker__select"
-                :value="locale"
-                :aria-label="t('i18n.switchLanguage')"
-                @change="onLocaleChange"
-              >
-                <option v-for="loc in supportedLocales" :key="loc" :value="loc">
-                  {{ localeLabels[loc] }}
-                </option>
-              </select>
-            </label>
-
-            <div class="dk-palette-wrap">
-              <DkIconButton
-                icon="sparkles"
-                :label="t('shell.themePalette')"
-                @click="paletteMenuOpen = !paletteMenuOpen"
-              />
-              <div v-if="paletteMenuOpen" class="dk-palette-popover">
-                <button
-                  v-for="seed in PRESET_THEME_SEEDS"
-                  :key="seed.id"
-                  type="button"
-                  class="dk-swatch"
-                  :style="{ backgroundColor: seed.hex }"
-                  :title="seed.label"
-                  @click="selectThemeSeed(seed.hex)"
-                />
-              </div>
-            </div>
+            <DkSelect
+              :model-value="locale"
+              :options="localeOptions"
+              :label="t('i18n.switchLanguage')"
+              @update:model-value="setLocale"
+            />
 
             <DkIconButton
-              :icon="isDark ? 'sun' : 'moon'"
+              icon="sliders"
+              :label="t('shell.appearance.title')"
+              @click="appearanceOpen = true"
+            />
+
+            <DkIconButton
+              :icon="auth.isDark.value ? 'sun' : 'moon'"
               :label="t('shell.toggleTheme')"
               @click="toggleThemeMode"
             />
@@ -334,6 +333,7 @@ function onBatchRetryFailed(taskId: string) {
     <!-- Global Overlays & Floating Chrome -->
     <DkBatchTaskBar
       :task="batchStore.activeTask"
+      :dismiss-label="t('shell.close')"
       @pause="onBatchPause"
       @resume="onBatchResume"
       @cancel="onBatchCancel"
@@ -344,13 +344,20 @@ function onBatchRetryFailed(taskId: string) {
     <DkCommandPalette
       v-model:open="shellUi.paletteOpen"
       :commands="paletteCommands"
-      :placeholder="t('shell.palettePlaceholder')"
+      :label="t('shell.paletteLabel')"
+      :execute-label="t('shell.paletteExecute')"
+      :clear-label="t('shell.paletteClear')"
+      :syntax-label="t('shell.paletteSyntax')"
+      :syntax-examples="searchExamples"
+      :jump-label="paletteJumpLabel"
+      :high-sec-label="t('shell.paletteHighSec')"
       :empty-text="t('shell.paletteEmpty')"
       @select="onSelectPaletteCommand"
       @quick-jump="navigateQuickJump"
     />
     <ReauthModal />
     <HighSecElevateModal />
+    <AppearanceSettings v-model:open="appearanceOpen" />
     <DiagnosticsModal />
   </div>
 </template>
@@ -358,7 +365,7 @@ function onBatchRetryFailed(taskId: string) {
 <style scoped>
 .dk-shell {
   display: grid;
-  grid-template-columns: 248px minmax(0, 1fr);
+  grid-template-columns: min(248px, 52vw) minmax(0, 1fr);
   min-height: 100vh;
   background: var(--md-sys-color-surface-container-low);
   color: var(--md-sys-color-on-surface);
@@ -370,6 +377,8 @@ function onBatchRetryFailed(taskId: string) {
 }
 
 .dk-sidebar {
+  background: var(--dk-sidebar-surface);
+  color: var(--dk-sidebar-on-surface);
   display: flex;
   flex-direction: column;
   padding: 16px 12px 14px;
@@ -385,6 +394,7 @@ function onBatchRetryFailed(taskId: string) {
   align-items: center;
   gap: 11px;
   padding: 6px 8px;
+  border-radius: var(--dk-radius-md);
   text-decoration: none;
   color: inherit;
 }
@@ -414,7 +424,7 @@ function onBatchRetryFailed(taskId: string) {
 
 .dk-sidebar__brand-sub {
   font-size: 11px;
-  color: var(--md-sys-color-on-surface-variant);
+  color: var(--dk-sidebar-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -437,7 +447,7 @@ function onBatchRetryFailed(taskId: string) {
   padding: 4px 12px 3px;
   font-size: 11px;
   font-weight: 600;
-  color: var(--md-sys-color-on-surface-variant);
+  color: var(--dk-sidebar-muted);
   letter-spacing: 0.02em;
 }
 
@@ -449,23 +459,8 @@ function onBatchRetryFailed(taskId: string) {
   padding: 0 12px;
   border-radius: var(--dk-radius-md);
   text-decoration: none;
-  color: var(--md-sys-color-on-surface-variant);
   font-size: 13.5px;
   font-weight: 500;
-  transition:
-    background-color 160ms var(--dk-ease-out-smooth),
-    color 160ms var(--dk-ease-out-smooth);
-}
-
-.dk-nav-item:hover {
-  background: var(--md-sys-color-surface-container);
-  color: var(--md-sys-color-on-surface);
-}
-
-.dk-nav-item--active {
-  background: var(--md-sys-color-surface-container-highest);
-  color: var(--md-sys-color-on-surface);
-  font-weight: 600;
 }
 
 .dk-nav-item__label {
@@ -495,13 +490,6 @@ function onBatchRetryFailed(taskId: string) {
   border-radius: var(--dk-radius-md);
   text-decoration: none;
   font-size: 12.5px;
-  color: var(--md-sys-color-on-surface-variant);
-  transition: background-color 150ms var(--dk-ease-out-smooth);
-}
-
-.dk-sidebar__ext-link:hover {
-  background: var(--md-sys-color-surface-container);
-  color: var(--md-sys-color-on-surface);
 }
 
 .dk-sidebar__operator {
@@ -511,6 +499,17 @@ function onBatchRetryFailed(taskId: string) {
   padding: 8px 10px;
   border-radius: var(--dk-radius-md);
   background: var(--md-sys-color-surface-container);
+}
+
+.dk-shell--collapsed :is(.dk-sidebar__brand, .dk-nav-item, .dk-sidebar__ext-link) {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.dk-shell--collapsed .dk-sidebar__operator {
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 0;
 }
 
 .dk-sidebar__avatar,
@@ -552,6 +551,7 @@ function onBatchRetryFailed(taskId: string) {
 
 .dk-topbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -561,29 +561,19 @@ function onBatchRetryFailed(taskId: string) {
 .dk-topbar__left,
 .dk-topbar__right {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+}
+.dk-topbar__right {
+  min-width: 0;
+  max-width: 100%;
+  margin-inline-start: auto;
+  justify-content: flex-end;
 }
 
 .dk-search-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 240px;
-  height: 34px;
-  padding: 0 12px;
-  border: none;
-  border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
-  color: var(--md-sys-color-on-surface-variant);
-  font-family: inherit;
-  font-size: 13px;
-  cursor: pointer;
-  transition: background-color 150ms var(--dk-ease-out-smooth);
-}
-
-.dk-search-trigger:hover {
-  background: var(--md-sys-color-surface-container);
+  flex: none;
 }
 
 .dk-search-trigger__placeholder {
@@ -592,6 +582,8 @@ function onBatchRetryFailed(taskId: string) {
 }
 
 .dk-search-trigger__kbd {
+  margin-inline-start: 10px;
+  white-space: nowrap;
   padding: 1px 6px;
   border-radius: 6px;
   background: var(--md-sys-color-surface-container-lowest);
@@ -599,84 +591,14 @@ function onBatchRetryFailed(taskId: string) {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-.dk-highsec-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 12px;
-  border: none;
-  border-radius: var(--dk-radius-pill);
-  background: var(--md-sys-color-surface-container-low);
-  color: var(--md-sys-color-on-surface-variant);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.dk-highsec-pill--active {
-  background: var(--dk-color-success-container);
-  color: var(--dk-color-success);
-}
-
-.dk-locale-picker {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: var(--dk-radius-pill);
-  background: var(--md-sys-color-surface-container-low);
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-locale-picker__select {
-  border: none;
-  outline: none;
-  background: transparent;
-  color: var(--md-sys-color-on-surface);
-  font-family: inherit;
-  font-size: 12.5px;
-  cursor: pointer;
-}
-
-.dk-palette-wrap {
-  position: relative;
-}
-
-.dk-palette-popover {
-  position: absolute;
-  top: 40px;
-  right: 0;
-  z-index: 50;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: var(--dk-radius-pill);
-  background: var(--md-sys-color-surface-container-lowest);
-  box-shadow: var(--dk-shadow-overlay);
-}
-
-.dk-swatch {
-  width: 22px;
-  height: 22px;
-  border: none;
-  border-radius: 50%;
-  cursor: pointer;
-}
-
 .dk-canvas-content {
   padding: 8px 26px 32px;
 }
 
 @media (max-width: 960px) {
-  .dk-shell {
-    grid-template-columns: 74px minmax(0, 1fr);
-  }
-  .dk-search-trigger {
-    min-width: 140px;
+  .dk-topbar {
+    padding-inline: 12px;
+    gap: 8px;
   }
 }
 </style>

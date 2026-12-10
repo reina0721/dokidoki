@@ -11,7 +11,6 @@ import {
   DkIcon,
   DkTonalRow,
   useToast,
-  vRipple,
 } from '@dokidoki/ui'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import SiteHighSecBanner from '../../components/SiteHighSecBanner.vue'
@@ -153,17 +152,14 @@ async function copySecretValue(val: string) {
 
       <div class="dk-preset-pills">
         <span class="dk-muted">{{ t('site.secrets.quickResources') }}</span>
-        <button
+        <DkButton
           v-for="res in PRESET_RESOURCES"
           :key="res"
-          v-ripple
-          type="button"
-          class="dk-preset-pill"
+          variant="tonal" size="sm" icon="key"
           @click="inspectResource(res)"
         >
-          <DkIcon name="key" :size="13" />
           <span>{{ res }}</span>
-        </button>
+        </DkButton>
       </div>
     </DkElevatedCard>
 
@@ -274,26 +270,6 @@ async function copySecretValue(val: string) {
   align-items: center;
   gap: 8px;
   margin-top: 14px;
-}
-
-.dk-preset-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 11px;
-  border: none;
-  border-radius: var(--dk-radius-pill);
-  background: var(--md-sys-color-surface-container-low);
-  color: var(--md-sys-color-on-surface);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-  cursor: pointer;
-  transition: background-color 150ms var(--dk-ease-out-smooth);
-}
-
-.dk-preset-pill:hover {
-  background: var(--md-sys-color-surface-container);
 }
 
 .dk-section-head {

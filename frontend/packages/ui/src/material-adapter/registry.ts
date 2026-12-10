@@ -11,7 +11,10 @@ function registerOnce(key: string, loader: () => Promise<unknown>): Promise<void
   }
   const existing = registered.get(key)
   if (existing) return existing
-  const p = loader().then(() => undefined)
+  const p = loader().then(() => undefined).catch((error: unknown) => {
+    registered.delete(key)
+    throw error
+  })
   registered.set(key, p)
   return p
 }
@@ -43,7 +46,10 @@ export function ensureMdButton(variant: 'filled' | 'tonal' | 'elevated' | 'outli
   }
 }
 
-export function ensureMdIconButton(): Promise<void> {
+export function ensureMdIconButton(variant: 'standard' | 'tonal' = 'standard'): Promise<void> {
+  if (variant === 'tonal') {
+    return registerOnce('filled-tonal-icon-button', () => import('@material/web/iconbutton/filled-tonal-icon-button.js'))
+  }
   return registerOnce('icon-button', () => import('@material/web/iconbutton/icon-button.js'))
 }
 
@@ -57,6 +63,28 @@ export function ensureMdSwitch(): Promise<void> {
   return registerOnce('switch', () => import('@material/web/switch/switch.js'))
 }
 
+export function ensureMdSelect(): Promise<void> {
+  return registerOnce('filled-select', () => Promise.all([
+    import('@material/web/select/select-option.js'),
+    import('@material/web/select/filled-select.js'),
+  ]))
+}
+
+export function ensureMdTabs(): Promise<void> {
+  return registerOnce('tabs', () => Promise.all([
+    import('@material/web/tabs/secondary-tab.js'),
+    import('@material/web/tabs/tabs.js'),
+  ]))
+}
+
+export function ensureMdDialog(): Promise<void> {
+  return registerOnce('dialog', () => import('@material/web/dialog/dialog.js'))
+}
+
+export function ensureMdRadio(): Promise<void> {
+  return registerOnce('radio', () => import('@material/web/radio/radio.js'))
+}
+
 export function ensureMdCheckbox(): Promise<void> {
   return registerOnce('checkbox', () => import('@material/web/checkbox/checkbox.js'))
 }
@@ -66,5 +94,8 @@ export function ensureMdProgress(): Promise<void> {
 }
 
 export function ensureMdChip(): Promise<void> {
-  return registerOnce('filter-chip', () => import('@material/web/chips/filter-chip.js'))
+  return registerOnce('filter-chip', () => Promise.all([
+    import('@material/web/chips/filter-chip.js'),
+    import('@material/web/chips/chip-set.js'),
+  ]))
 }

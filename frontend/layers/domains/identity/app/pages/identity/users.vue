@@ -219,6 +219,7 @@ function handleMutated() {
       :page-size="table.state.pageSize"
       :empty-title="isBlockedView ? t('identity.users.emptyBlocked') : t('identity.users.emptyAll')"
       :empty-description="t('identity.users.emptyDesc')"
+      :row-action-label="t('identity.users.inspect')"
       @row-click="openUserDrawer"
       @sort-change="onSortChange"
       @update:page="p => { table.state.page = p }"

@@ -5,6 +5,7 @@ import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkBadge,
   DkButton,
+  DkIconButton,
   DkConfirmDangerDialog,
   DkDataTable,
   DkDialog,
@@ -330,6 +331,7 @@ async function confirmDeleteTheme() {
         :loading="airdropsQ.isLoading.value"
         :max-height="280"
         :empty-title="t('community.campaigns.emptyAirdrops')"
+        :row-action-label="t('community.common.edit')"
         @row-click="openEditAirdrop"
       >
         <template #cell-rewardType="{ row }">
@@ -351,7 +353,7 @@ async function confirmDeleteTheme() {
             <DkButton variant="tonal" size="sm" icon="sliders" @click="openEditAirdrop(row)">
               {{ t('community.common.edit') }}
             </DkButton>
-            <DkButton variant="text" size="sm" icon="trash" @click="() => { deleteAirdropTarget = row; deleteAirdropOpen = true }" />
+            <DkIconButton icon="trash" :label="t('community.common.delete')" @click="() => { deleteAirdropTarget = row; deleteAirdropOpen = true }" />
           </div>
         </template>
       </DkDataTable>
@@ -381,6 +383,7 @@ async function confirmDeleteTheme() {
         :loading="themesQ.isLoading.value"
         :max-height="280"
         :empty-title="t('community.campaigns.emptyThemes')"
+        :row-action-label="t('community.common.edit')"
         @row-click="openEditTheme"
       >
         <template #cell-name="{ row }">
@@ -410,7 +413,7 @@ async function confirmDeleteTheme() {
             <DkButton variant="tonal" size="sm" icon="sliders" @click="openEditTheme(row)">
               {{ t('community.common.edit') }}
             </DkButton>
-            <DkButton variant="text" size="sm" icon="trash" @click="() => { deleteThemeTarget = row; deleteThemeOpen = true }" />
+            <DkIconButton icon="trash" :label="t('community.common.delete')" @click="() => { deleteThemeTarget = row; deleteThemeOpen = true }" />
           </div>
         </template>
       </DkDataTable>

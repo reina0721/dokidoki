@@ -6,6 +6,7 @@ import { useEntityNavigator } from '@dokidoki/platform-shell'
 import {
   DkBadge,
   DkButton,
+  DkIconButton,
   DkConfirmDangerDialog,
   DkElevatedCard,
   DkEmptyState,
@@ -19,7 +20,6 @@ import {
   DkTonalRow,
   disposeMediaElement,
   useToast,
-  vRipple,
   type DkSelectOption,
   type DkTabItem,
 } from '@dokidoki/ui'
@@ -91,7 +91,7 @@ const ageRatingOptions = computed<DkSelectOption[]>(() => [
   { value: 'adult', label: t('video.pending.ageAdult') },
 ])
 
-const pageSizeOptions = [20, 50, 100]
+const pageSizeOptions = [20, 50, 100].map(size => ({ value: String(size), label: String(size) }))
 
 const filteredItems = computed<VideoItem[]>(() => {
   const items = pendingQuery.data.value?.items ?? []
@@ -519,6 +519,8 @@ onBeforeUnmount(() => {
                 v-for="item in filteredItems"
                 :key="item.videoUuid"
                 interactive
+                :action-label="item.title"
+                :pressed="activeVideo?.videoUuid === item.videoUuid"
                 class="dk-queue-row"
                 :class="{ 'dk-queue-row--active': activeVideo?.videoUuid === item.videoUuid }"
                 @click="selectVideo(item)"
@@ -554,28 +556,25 @@ onBeforeUnmount(() => {
             </div>
 
             <footer class="dk-queue-pager">
-              <select
-                class="dk-pager-select"
-                :value="table.state.pageSize"
-                @change="e => { table.state.pageSize = Number((e.target as HTMLSelectElement).value); table.state.page = 1 }"
-              >
-                <option v-for="opt in pageSizeOptions" :key="opt" :value="opt">
-                  {{ opt }} / {{ t('video.common.perPage') }}
-                </option>
-              </select>
+              <DkSelect
+                :model-value="String(table.state.pageSize)"
+                :label="t('video.common.perPage')"
+                :options="pageSizeOptions"
+                @update:model-value="value => { table.state.pageSize = Number(value); table.state.page = 1 }"
+              />
               <div class="dk-queue-pager__btns">
-                <DkButton
+                <DkIconButton
                   variant="tonal"
-                  size="sm"
                   icon="chevron-left"
+                  :label="t('video.common.previousPage')"
                   :disabled="table.state.page <= 1 || pendingQuery.isFetching.value"
                   @click="table.state.page = Math.max(1, table.state.page - 1)"
                 />
                 <span class="dk-pager-num dk-tabular">#{{ table.state.page }}</span>
-                <DkButton
+                <DkIconButton
                   variant="tonal"
-                  size="sm"
                   icon="chevron-right"
+                  :label="t('video.common.nextPage')"
                   :disabled="!hasMorePending || pendingQuery.isFetching.value"
                   @click="table.state.page = table.state.page + 1"
                 />
@@ -659,14 +658,13 @@ onBeforeUnmount(() => {
                 </DkTonalRow>
                 <DkTonalRow>
                   <span class="dk-meta-label">{{ t('video.pending.authorLabel') }}</span>
-                  <button
-                    type="button"
-                    class="dk-inline-link"
+                  <DkButton
+                    variant="text" size="sm"
                     @click="openAuthorProfile(activeVideo.author.uid)"
                   >
                     {{ activeVideo.author.nickname || activeVideo.author.username || `UID ${activeVideo.author.uid}` }}
                     (UID {{ activeVideo.author.uid }})
-                  </button>
+                  </DkButton>
                 </DkTonalRow>
                 <DkTonalRow>
                   <span class="dk-meta-label">{{ t('video.pending.categoryLabel') }}</span>
@@ -694,17 +692,14 @@ onBeforeUnmount(() => {
               <div v-if="activeVideo.tagIds.length > 0" class="dk-tag-strip">
                 <span class="dk-meta-label">{{ t('video.pending.tagsLabel') }}</span>
                 <div class="dk-chip-list">
-                  <button
+                  <DkButton
                     v-for="tagId in activeVideo.tagIds"
                     :key="tagId"
-                    v-ripple
-                    type="button"
-                    class="dk-tag-pill"
+                    variant="tonal" size="sm" icon="tag"
                     @click="openTagDetail(tagId)"
                   >
-                    <DkIcon name="tag" :size="12" />
                     <span class="dk-tabular">#{{ tagId }}</span>
-                  </button>
+                  </DkButton>
                 </div>
               </div>
             </DkElevatedCard>
@@ -752,17 +747,14 @@ onBeforeUnmount(() => {
               <div class="dk-decision-block">
                 <span class="dk-meta-label">{{ t('video.pending.rejectTemplatesLabel') }}</span>
                 <div class="dk-chip-list">
-                  <button
+                  <DkButton
                     v-for="tpl in rejectTemplates"
                     :key="tpl"
-                    v-ripple
-                    type="button"
-                    class="dk-template-chip"
+                    variant="tonal" size="sm" icon="plus"
                     @click="applyRejectTemplate(tpl)"
                   >
-                    <DkIcon name="plus" :size="12" />
                     <span>{{ tpl }}</span>
-                  </button>
+                  </DkButton>
                 </div>
 
                 <DkField
@@ -986,18 +978,18 @@ onBeforeUnmount(() => {
 
         <div v-if="archiveCatalogPage > 1 || archiveCatalogQuery.data.value?.hasMore" class="dk-queue-pager">
           <div class="dk-queue-pager__btns">
-            <DkButton
+            <DkIconButton
               variant="tonal"
-              size="sm"
               icon="chevron-left"
+              :label="t('video.common.previousPage')"
               :disabled="archiveCatalogPage <= 1 || archiveCatalogQuery.isFetching.value"
               @click="archiveCatalogPage = Math.max(1, archiveCatalogPage - 1)"
             />
             <span class="dk-pager-num dk-tabular">#{{ archiveCatalogPage }}</span>
-            <DkButton
+            <DkIconButton
               variant="tonal"
-              size="sm"
               icon="chevron-right"
+              :label="t('video.common.nextPage')"
               :disabled="!archiveCatalogQuery.data.value?.hasMore || archiveCatalogQuery.isFetching.value"
               @click="archiveCatalogPage = archiveCatalogPage + 1"
             />
@@ -1177,17 +1169,6 @@ onBeforeUnmount(() => {
   margin-left: auto;
 }
 
-.dk-pager-select {
-  height: 30px;
-  padding: 0 10px;
-  border: none;
-  border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
-  color: var(--md-sys-color-on-surface);
-  font-family: inherit;
-  font-size: 12px;
-}
-
 .dk-pager-num {
   min-width: 28px;
   text-align: center;
@@ -1277,21 +1258,6 @@ onBeforeUnmount(() => {
   word-break: break-all;
 }
 
-.dk-inline-link {
-  border: none;
-  background: transparent;
-  padding: 0;
-  color: var(--md-sys-color-primary);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.dk-inline-link:hover {
-  text-decoration: underline;
-}
-
 .dk-tag-strip {
   display: flex;
   flex-direction: column;
@@ -1303,29 +1269,6 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-}
-
-.dk-tag-pill,
-.dk-template-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  border: none;
-  border-radius: var(--dk-radius-pill);
-  background: var(--md-sys-color-surface-container);
-  color: var(--md-sys-color-on-surface);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 160ms var(--dk-ease-out-smooth);
-}
-
-.dk-tag-pill:hover,
-.dk-template-chip:hover {
-  background: var(--md-sys-color-primary-container);
-  color: var(--md-sys-color-on-primary-container);
 }
 
 .dk-section-head {

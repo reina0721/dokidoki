@@ -268,6 +268,7 @@ const tabs = computed<DkTabItem[]>(() => [
         :page-size="appealTable.pageSize"
         :empty-title="t('moderation.appeals.emptyTitle')"
         :empty-description="t('moderation.appeals.emptyDesc')"
+        :row-action-label="t('moderation.common.inspect')"
         @row-click="openAppealDrawer"
         @update:page="p => { appealTable.page = p }"
         @update:page-size="s => { appealTable.pageSize = s; appealTable.page = 1 }"

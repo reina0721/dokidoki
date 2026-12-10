@@ -5,6 +5,7 @@ import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkBadge,
   DkButton,
+  DkIconButton,
   DkConfirmDangerDialog,
   DkDataTable,
   DkDialog,
@@ -425,7 +426,7 @@ async function submitDiscoveryItemUpsert() {
             <DkButton variant="tonal" size="sm" icon="sliders" @click="openEditPartition(row)">
               {{ t('community.common.edit') }}
             </DkButton>
-            <DkButton variant="text" size="sm" icon="trash" @click="() => { deletePartTarget = row; deletePartOpen = true }" />
+            <DkIconButton icon="trash" :label="t('community.common.delete')" @click="() => { deletePartTarget = row; deletePartOpen = true }" />
           </div>
         </template>
       </DkDataTable>
@@ -485,7 +486,7 @@ async function submitDiscoveryItemUpsert() {
             <DkButton variant="tonal" size="sm" icon="sliders" @click="openEditPick(row)">
               {{ t('community.common.edit') }}
             </DkButton>
-            <DkButton variant="text" size="sm" icon="trash" @click="() => { deletePickTarget = row; deletePickOpen = true }" />
+            <DkIconButton icon="trash" :label="t('community.common.delete')" @click="() => { deletePickTarget = row; deletePickOpen = true }" />
           </div>
         </template>
       </DkDataTable>

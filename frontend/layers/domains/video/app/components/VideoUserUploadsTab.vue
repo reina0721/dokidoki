@@ -5,6 +5,7 @@ import { useEntityNavigator } from '@dokidoki/platform-shell'
 import {
   DkBadge,
   DkButton,
+  DkIconButton,
   DkElevatedCard,
   DkEmptyState,
   DkIcon,
@@ -118,6 +119,7 @@ async function copyVideoUuid(videoUuid: string) {
         v-for="item in videos"
         :key="item.videoUuid"
         interactive
+        :action-label="item.title"
         @click="openVideoInConsole(item)"
       >
         <div class="dk-user-uploads__row-left">
@@ -142,47 +144,49 @@ async function copyVideoUuid(videoUuid: string) {
           </div>
         </div>
 
-        <div class="dk-user-uploads__row-right" @click.stop>
-          <DkBadge
-            v-if="item.format && item.format !== 'standard'"
-            tone="info"
-            size="sm"
-          >
-            {{ item.format }}
-          </DkBadge>
-          <DkButton
-            variant="text"
-            size="sm"
-            icon="copy"
-            @click="copyVideoUuid(item.videoUuid)"
-          >
-            UUID
-          </DkButton>
-          <DkButton
-            variant="tonal"
-            size="sm"
-            icon="external-link"
-            @click="openVideoInConsole(item)"
-          >
-            {{ t('video.slot.inspectVideo') }}
-          </DkButton>
-        </div>
+        <template #actions>
+          <div class="dk-user-uploads__row-right">
+            <DkBadge
+              v-if="item.format && item.format !== 'standard'"
+              tone="info"
+              size="sm"
+            >
+              {{ item.format }}
+            </DkBadge>
+            <DkButton
+              variant="text"
+              size="sm"
+              icon="copy"
+              @click="copyVideoUuid(item.videoUuid)"
+            >
+              UUID
+            </DkButton>
+            <DkButton
+              variant="tonal"
+              size="sm"
+              icon="external-link"
+              @click="openVideoInConsole(item)"
+            >
+              {{ t('video.slot.inspectVideo') }}
+            </DkButton>
+          </div>
+        </template>
       </DkTonalRow>
     </div>
 
     <div v-if="page > 1 || hasMore" class="dk-user-uploads__pager">
-      <DkButton
+      <DkIconButton
         variant="tonal"
-        size="sm"
         icon="chevron-left"
+        :label="t('video.common.previousPage')"
         :disabled="page <= 1 || uploadsQuery.isFetching.value"
         @click="page = Math.max(1, page - 1)"
       />
       <span class="dk-user-uploads__page-num dk-tabular">#{{ page }}</span>
-      <DkButton
+      <DkIconButton
         variant="tonal"
-        size="sm"
         icon="chevron-right"
+        :label="t('video.common.nextPage')"
         :disabled="!hasMore || uploadsQuery.isFetching.value"
         @click="page = page + 1"
       />

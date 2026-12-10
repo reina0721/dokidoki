@@ -19,6 +19,7 @@
       "openOperations": "前往站點營運中心"
     },
     "common": {
+      "inspect": "查看詳情",
       "actions": "操作",
       "all": "全部",
       "auditReason": "稽核原因",
@@ -53,6 +54,9 @@
       "topologyError": "不可用"
     },
     "runtimeConfig": {
+      "hotReload": "熱更新",
+      "reconnect": "重新連線",
+      "bootstrapOnly": "啟動時生效",
       "title": "執行期設定",
       "subtitle": "基於 Schema 的命名空間設定管理、不可變修訂版本、一鍵回滾與叢集熱重載",
       "reloadCluster": "觸發叢集重載",
@@ -73,6 +77,7 @@
       "invalidJson": "JSON 語法無效",
       "sensitive": "敏感欄位",
       "defaultValue": "預設值：{value}",
+      "allowedRange": "允許範圍：{min} 至 {max}",
       "onePerLineHint": "每行填寫一項",
       "jsonFieldHint": "請輸入有效的 JSON 物件或陣列",
       "changeNoteLabel": "變更說明（稽核原因）",

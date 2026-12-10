@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, watch } from 'vue'
+import { vMaterialMotion } from '../motion-ripple/material-motion.ts'
 import { ensureMdButton } from '../material-adapter/registry.ts'
 import DkIcon from './DkIcon.vue'
 
 const props = withDefaults(
   defineProps<{
-    variant?: 'filled' | 'tonal' | 'elevated' | 'outlined' | 'text' | 'danger'
+    variant?: 'filled' | 'tonal' | 'elevated' | 'outlined' | 'text' | 'danger' | 'success'
     type?: 'button' | 'submit' | 'reset'
     disabled?: boolean
     loading?: boolean
@@ -26,7 +27,7 @@ const emit = defineEmits<{
 }>()
 
 const mdVariant = computed<'filled' | 'tonal' | 'elevated' | 'outlined' | 'text'>(() =>
-  props.variant === 'danger' ? 'filled' : props.variant,
+  props.variant === 'danger' || props.variant === 'success' ? 'filled' : props.variant,
 )
 
 const mdTag = computed(() => {
@@ -44,9 +45,7 @@ const mdTag = computed(() => {
   }
 })
 
-onMounted(() => {
-  void ensureMdButton(mdVariant.value)
-})
+watch(mdVariant, variant => { void ensureMdButton(variant) }, { immediate: true })
 
 function onClick(ev: MouseEvent) {
   if (props.disabled || props.loading) {
@@ -60,9 +59,11 @@ function onClick(ev: MouseEvent) {
 
 <template>
   <component
+    v-material-motion:button
     :is="mdTag"
     :type="type"
-    :disabled="disabled || loading"
+    :aria-busy="loading || undefined"
+    :disabled.attr="disabled || loading ? '' : undefined"
     class="dk-btn"
     :class="[`dk-btn--${variant}`, `dk-btn--${size}`]"
     @click="onClick"
@@ -75,6 +76,11 @@ function onClick(ev: MouseEvent) {
 
 <style scoped>
 .dk-btn {
+  --md-filled-button-pressed-state-layer-opacity: var(--dk-ripple-opacity);
+  --md-filled-tonal-button-pressed-state-layer-opacity: var(--dk-ripple-opacity);
+  --md-elevated-button-pressed-state-layer-opacity: var(--dk-ripple-opacity);
+  --md-outlined-button-pressed-state-layer-opacity: var(--dk-ripple-opacity);
+  --md-text-button-pressed-state-layer-opacity: var(--dk-ripple-opacity);
   --md-filled-tonal-button-container-color: var(--md-sys-color-surface-container);
   --md-filled-tonal-button-label-text-color: var(--md-sys-color-on-surface);
   --md-filled-tonal-button-hover-label-text-color: var(--md-sys-color-on-surface);
@@ -96,7 +102,25 @@ function onClick(ev: MouseEvent) {
 
 .dk-btn--danger {
   --md-filled-button-container-color: var(--md-sys-color-error);
-  --md-filled-button-label-text-color: var(--md-sys-color-on-error);
+  --dk-btn-on-container: var(--md-sys-color-on-error);
+}
+
+.dk-btn--success {
+  --md-filled-button-container-color: var(--dk-color-success);
+  --dk-btn-on-container: var(--dk-color-on-success);
+}
+
+.dk-btn--danger, .dk-btn--success {
+  --md-filled-button-label-text-color: var(--dk-btn-on-container);
+  --md-filled-button-focus-label-text-color: var(--dk-btn-on-container);
+  --md-filled-button-hover-label-text-color: var(--dk-btn-on-container);
+  --md-filled-button-pressed-label-text-color: var(--dk-btn-on-container);
+  --md-filled-button-icon-color: var(--dk-btn-on-container);
+  --md-filled-button-focus-icon-color: var(--dk-btn-on-container);
+  --md-filled-button-hover-icon-color: var(--dk-btn-on-container);
+  --md-filled-button-pressed-icon-color: var(--dk-btn-on-container);
+  --md-filled-button-hover-state-layer-color: var(--dk-btn-on-container);
+  --md-filled-button-pressed-state-layer-color: var(--dk-btn-on-container);
 }
 
 .dk-btn__spin {

@@ -2,11 +2,10 @@
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { DkStatCard } from '@dokidoki/ui'
 import { computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { RouterLink } from 'vue-router'
 import { useModerationCasesQuery } from '../composables/useModerationApi.ts'
 
 const { t, formatNumber } = useConsoleI18n()
-const router = useRouter()
 
 const openCasesQ = useModerationCasesQuery({
   status: 'open',
@@ -24,13 +23,15 @@ const cardTone = computed<'default' | 'warning' | 'danger'>(() => {
 </script>
 
 <template>
-  <DkStatCard
-    :label="t('moderation.widget.pendingCasesLabel')"
-    :value="displayValue"
-    :hint="t('moderation.widget.pendingCasesHint')"
-    :tone="cardTone"
-    icon="shield-check"
-    interactive
-    @click="router.push('/moderation/workbench?status=open')"
-  />
+  <RouterLink to="/moderation/workbench?status=open" custom v-slot="{ href, navigate }">
+    <DkStatCard
+      :label="t('moderation.widget.pendingCasesLabel')"
+      :value="displayValue"
+      :hint="t('moderation.widget.pendingCasesHint')"
+      :tone="cardTone"
+      icon="shield-check"
+      :href="href"
+      @click="navigate"
+    />
+  </RouterLink>
 </template>

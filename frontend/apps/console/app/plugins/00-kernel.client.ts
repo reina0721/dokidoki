@@ -2,6 +2,7 @@ import { enabledExtensions } from '#dokidoki/extensions'
 import {
   getActiveHighSecNonce,
   initAuthBroadcastListener,
+  initSystemAppearance,
   promptHighSecElevation,
   triggerInPlaceReauth,
 } from '@dokidoki/platform-auth'
@@ -12,6 +13,7 @@ import { vRipple } from '@dokidoki/ui'
 
 export default defineNuxtPlugin(async (nuxtApp) => {
   nuxtApp.vueApp.directive('ripple', vRipple)
+  nuxtApp.vueApp.onUnmount(initSystemAppearance())
 
   const runtimeConfig = useRuntimeConfig()
   await initConsoleI18n(String(runtimeConfig.public?.defaultLocale || 'zh-Hans'))
@@ -29,9 +31,9 @@ export default defineNuxtPlugin(async (nuxtApp) => {
     },
   })
 
-  initAuthBroadcastListener(() => {
+  nuxtApp.vueApp.onUnmount(initAuthBroadcastListener(() => {
     void navigateTo('/login')
-  })
+  }))
 
   await bootConsoleKernel(enabledExtensions)
 })

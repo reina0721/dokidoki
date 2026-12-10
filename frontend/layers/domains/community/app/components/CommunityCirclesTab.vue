@@ -172,6 +172,7 @@ async function rejectActive() {
       "
       :empty-title="t('community.circles.emptyTitle')"
       :empty-description="t('community.circles.emptyDesc')"
+      :row-action-label="t('community.common.review')"
       @row-click="openCircle"
       @update:page="p => { page = p }"
       @update:page-size="s => { pageSize = s; page = 1 }"

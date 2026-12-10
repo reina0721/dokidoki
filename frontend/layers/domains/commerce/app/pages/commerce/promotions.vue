@@ -426,6 +426,7 @@ function jumpToUser(uid: number) {
         :empty-description="t('commerce.promotions.campaigns.emptyDesc')"
         @update:page="p => { tableState.page = p }"
         @update:page-size="s => { tableState.pageSize = s; tableState.page = 1 }"
+        :row-action-label="t('commerce.common.inspect')"
         @row-click="openCampaignDrawer"
       >
         <template #cell-title="{ row }">
@@ -436,16 +437,15 @@ function jumpToUser(uid: number) {
         </template>
 
         <template #cell-advertiser="{ row }">
-          <button
-            type="button"
-            class="dk-entity-link dk-tabular"
+          <DkButton
+            variant="text" size="sm" class="dk-tabular"
             @click.stop="jumpToUser(row.advertiserUid)"
           >
             <DkIcon name="user" :size="13" />
             <span>
               {{ row.advertiserProfile?.nickname || row.advertiserProfile?.username || `uid:${row.advertiserUid}` }}
             </span>
-          </button>
+          </DkButton>
         </template>
 
         <template #cell-billing="{ row }">
@@ -588,13 +588,12 @@ function jumpToUser(uid: number) {
               <span class="dk-muted-copy">{{ t('commerce.promotions.brandDeals.brandAndCreator') }}</span>
               <div class="dk-chip-group">
                 <span>{{ lastDealResolution.deal.brandName }}</span>
-                <button
-                  type="button"
-                  class="dk-entity-link dk-tabular"
+                <DkButton
+                  variant="text" size="sm" class="dk-tabular"
                   @click="jumpToUser(lastDealResolution.deal.creatorUid)"
                 >
                   uid:{{ lastDealResolution.deal.creatorUid }}
-                </button>
+                </DkButton>
               </div>
             </DkTonalRow>
             <DkTonalRow>
@@ -671,16 +670,15 @@ function jumpToUser(uid: number) {
         </DkTonalRow>
         <DkTonalRow>
           <span class="dk-muted-copy">{{ t('commerce.promotions.campaigns.colAdvertiser') }}</span>
-          <button
-            type="button"
-            class="dk-entity-link dk-tabular"
+          <DkButton
+            variant="text" size="sm" class="dk-tabular"
             @click="jumpToUser(selectedCampaign.advertiserUid)"
           >
             uid:{{ selectedCampaign.advertiserUid }}
             <span v-if="selectedCampaign.advertiserProfile?.nickname">
               ({{ selectedCampaign.advertiserProfile.nickname }})
             </span>
-          </button>
+          </DkButton>
         </DkTonalRow>
         <DkTonalRow>
           <span class="dk-muted-copy">{{ t('commerce.promotions.campaigns.creativeTitle') }}</span>
@@ -1033,21 +1031,6 @@ function jumpToUser(uid: number) {
 
 .dk-break {
   word-break: break-all;
-}
-
-.dk-entity-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 8px;
-  border: none;
-  border-radius: var(--dk-radius-pill);
-  background: var(--md-sys-color-primary-container);
-  color: var(--md-sys-color-on-primary-container);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
 }
 
 @media (max-width: 1100px) {

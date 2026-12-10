@@ -5,6 +5,7 @@ import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkBadge,
   DkButton,
+  DkIconButton,
   DkConfirmDangerDialog,
   DkDataTable,
   DkDialog,
@@ -598,6 +599,7 @@ const tabs = computed<DkTabItem[]>(() => [
         :loading="vipPlansQ.isLoading.value"
         :empty-title="t('commerce.storefront.vip.emptyTitle')"
         :empty-description="t('commerce.storefront.vip.emptyDesc')"
+        :row-action-label="canManageVip ? t('commerce.common.edit') : undefined"
         @row-click="row => { if (canManageVip) openEditVipDialog(row) }"
       >
         <template #cell-planId="{ row }">
@@ -655,7 +657,7 @@ const tabs = computed<DkTabItem[]>(() => [
             <DkButton variant="text" size="sm" @click.stop="openEditVipDialog(row)">
               {{ t('commerce.common.edit') }}
             </DkButton>
-            <DkButton variant="text" size="sm" icon="trash" @click.stop="promptDeleteVip(row)" />
+            <DkIconButton icon="trash" :label="t('commerce.common.delete')" @click.stop="promptDeleteVip(row)" />
           </div>
         </template>
       </DkDataTable>
@@ -701,6 +703,7 @@ const tabs = computed<DkTabItem[]>(() => [
         :empty-description="t('commerce.storefront.mall.emptyDesc')"
         @update:page="p => { mallPage = p }"
         @update:page-size="s => { mallPageSize = s; mallPage = 1 }"
+        :row-action-label="canManageMall ? t('commerce.common.edit') : undefined"
         @row-click="row => { if (canManageMall) openEditMallDialog(row) }"
       >
         <template #cell-skuId="{ row }">
@@ -784,7 +787,7 @@ const tabs = computed<DkTabItem[]>(() => [
             <DkButton variant="text" size="sm" @click.stop="openEditMallDialog(row)">
               {{ t('commerce.common.edit') }}
             </DkButton>
-            <DkButton variant="text" size="sm" icon="trash" @click.stop="promptDeleteMall(row)" />
+            <DkIconButton icon="trash" :label="t('commerce.common.delete')" @click.stop="promptDeleteMall(row)" />
           </div>
         </template>
       </DkDataTable>

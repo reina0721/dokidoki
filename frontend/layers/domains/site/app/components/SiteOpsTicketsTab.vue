@@ -235,6 +235,7 @@ function statusTone(s: TicketStatus): 'success' | 'warning' | 'info' | 'neutral'
       :empty-title="t('site.ops.tickets.empty')"
       @update:page="p => { page = p }"
       @update:page-size="s => { pageSize = s; page = 1 }"
+      :row-action-label="t('site.common.inspect')"
       @row-click="openTicket"
     >
       <template #cell-priority="{ row }">

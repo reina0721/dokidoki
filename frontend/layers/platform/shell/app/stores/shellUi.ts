@@ -11,8 +11,9 @@ export const useShellUiStore = defineStore('dokidoki-shell-ui', {
     diagnosticsOpen: false,
   }),
   actions: {
-    toggleSidebar() {
-      this.sidebarCollapsed = !this.sidebarCollapsed
+    toggleSidebar(narrow = false) {
+      if (narrow) this.mobileSidebarOpen = !this.mobileSidebarOpen
+      else this.sidebarCollapsed = !this.sidebarCollapsed
     },
     setPaletteOpen(open: boolean) {
       this.paletteOpen = open

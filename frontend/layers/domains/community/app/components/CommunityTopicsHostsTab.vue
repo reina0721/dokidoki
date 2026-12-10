@@ -209,6 +209,7 @@ async function revokeDrawerHost(uid: number) {
           : null
       "
       :empty-title="t('community.topics.emptyTitle')"
+      :row-action-label="t('community.topics.manageHosts')"
       @row-click="openHostsDrawer"
       @update:page="p => { page = p }"
       @update:page-size="s => { pageSize = s; page = 1 }"

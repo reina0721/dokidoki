@@ -4,6 +4,7 @@ import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkBadge,
   DkButton,
+  DkIconButton,
   DkConfirmDangerDialog,
   DkDataTable,
   DkDrawer,
@@ -221,6 +222,7 @@ async function confirmDelete() {
       :empty-title="t('site.ops.docs.empty')"
       @update:page="p => { page = p }"
       @update:page-size="s => { pageSize = s; page = 1 }"
+      :row-action-label="t('site.common.edit')"
       @row-click="openEdit"
     >
       <template #cell-docType="{ row }">
@@ -242,7 +244,7 @@ async function confirmDelete() {
           <DkButton variant="tonal" size="sm" icon="sliders" @click="openEdit(row)">
             {{ t('site.common.edit') }}
           </DkButton>
-          <DkButton variant="text" size="sm" icon="trash" @click="openDelete(row)" />
+          <DkIconButton icon="trash" :label="t('site.common.delete')" @click="openDelete(row)" />
         </div>
       </template>
     </DkDataTable>

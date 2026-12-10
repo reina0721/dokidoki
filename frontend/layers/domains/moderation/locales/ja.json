@@ -24,6 +24,8 @@
       "missingUidDesc": "有効な数値 UID を指定して機能制限と信用スコアを確認してください。"
     },
     "common": {
+      "previousPage": "前のページ",
+      "nextPage": "次のページ",
       "actions": "操作",
       "allStatuses": "すべての状態",
       "cancel": "キャンセル",

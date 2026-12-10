@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
+import { vMaterialMotion } from '../motion-ripple/material-motion.ts'
+import { ensureMdProgress } from '../material-adapter/registry.ts'
 import DkBadge from './DkBadge.vue'
 import DkButton from './DkButton.vue'
 import DkIcon from './DkIcon.vue'
+import DkIconButton from './DkIconButton.vue'
 
 export interface DkBatchTaskSummary {
   id: string
@@ -16,6 +19,7 @@ export interface DkBatchTaskSummary {
 
 const props = defineProps<{
   task: DkBatchTaskSummary | null
+  dismissLabel?: string
 }>()
 
 const emit = defineEmits<{
@@ -25,6 +29,8 @@ const emit = defineEmits<{
   'retry-failed': [taskId: string]
   dismiss: [taskId: string]
 }>()
+
+onMounted(ensureMdProgress)
 
 const doneCount = computed(() =>
   props.task ? props.task.succeeded + props.task.failed : 0,
@@ -52,9 +58,7 @@ const percent = computed(() => {
               {{ doneCount }} / {{ task.total }} ({{ percent }}%)
             </span>
           </div>
-          <div class="dk-batch-bar__track">
-            <div class="dk-batch-bar__fill" :style="{ width: `${percent}%` }" />
-          </div>
+          <md-linear-progress v-material-motion :value="percent / 100" :aria-label="task.label" />
         </div>
       </div>
 
@@ -101,11 +105,10 @@ const percent = computed(() => {
         >
           Retry Failed
         </DkButton>
-        <DkButton
+        <DkIconButton
           v-if="task.status === 'completed' || task.status === 'cancelled'"
-          variant="text"
-          size="sm"
           icon="x"
+          :label="dismissLabel ?? 'Close'"
           @click="emit('dismiss', task.id)"
         />
       </div>
@@ -161,20 +164,6 @@ const percent = computed(() => {
 .dk-batch-bar__count {
   font-size: 12px;
   color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-batch-bar__track {
-  height: 6px;
-  border-radius: var(--dk-radius-pill);
-  background: var(--md-sys-color-surface-container-high);
-  overflow: hidden;
-}
-
-.dk-batch-bar__fill {
-  height: 100%;
-  border-radius: var(--dk-radius-pill);
-  background: var(--md-sys-color-primary);
-  transition: width 220ms var(--dk-ease-out-smooth);
 }
 
 .dk-batch-bar__actions {

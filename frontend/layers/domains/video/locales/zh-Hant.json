@@ -11,6 +11,8 @@
       "openTags": "前往多語系標籤分類治理"
     },
     "common": {
+      "previousPage": "上一頁",
+      "nextPage": "下一頁",
       "auditReason": "稽核原因",
       "cancel": "取消",
       "clear": "清空",
@@ -205,6 +207,8 @@
       "sessionLogTitle": "本工作階段巡查紀錄"
     },
     "tags": {
+      "moveEarlier": "向前移動",
+      "moveLater": "向後移動",
       "title": "多語系標籤治理",
       "subtitle": "管理跨語系標籤體系、同義別名合併、父子 DAG 階層關係、編輯鎖定與標籤頁精選作品",
       "jumpIdPlaceholder": "輸入 tagId 跳轉...",

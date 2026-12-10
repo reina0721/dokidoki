@@ -24,6 +24,8 @@
       "missingUidDesc": "기능 제한과 커뮤니티 신용점수를 조회할 유효한 숫자 UID가 필요합니다."
     },
     "common": {
+      "previousPage": "이전 페이지",
+      "nextPage": "다음 페이지",
       "actions": "작업",
       "allStatuses": "전체 상태",
       "cancel": "취소",

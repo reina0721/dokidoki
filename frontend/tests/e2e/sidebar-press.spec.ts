@@ -1,0 +1,301 @@
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { mockConsole } from './mock-console.ts'
+
+test('the navigation rail follows the viewport and keeps the desktop choice', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 900 })
+  await mockConsole(page, 'authenticated')
+  await page.goto('/')
+  const sidebar = page.locator('.dk-sidebar')
+  const current = sidebar.locator('nav a[aria-current="page"]')
+  const toggle = page.getByRole('button', { name: 'Toggle navigation sidebar' })
+  const community = sidebar.getByRole('link', { name: 'Open Community Site' })
+  const signOut = sidebar.getByRole('button', { name: 'Sign Out' })
+  const width = () => sidebar.evaluate(el => el.getBoundingClientRect().width)
+  await expect.poll(width).toBeLessThan(100)
+  await expect(current.locator('.dk-nav-item__label')).toBeHidden()
+  await expect(current).toHaveAccessibleName('Overview Dashboard')
+  await toggle.click()
+  await expect.poll(width).toBeGreaterThan(160)
+  await expect(current.locator('.dk-nav-item__label')).toBeVisible()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await toggle.click()
+  await expect.poll(width).toBeLessThan(100)
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(current).toHaveAttribute('title', 'Overview Dashboard')
+  await expect(community).toBeVisible()
+  await expect(signOut).toBeEnabled()
+  await signOut.focus()
+  await expect(signOut).toBeFocused()
+
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await expect.poll(width).toBeGreaterThan(160)
+  await toggle.click()
+  await expect.poll(width).toBeLessThan(100)
+  await page.setViewportSize({ width: 800, height: 900 })
+  await toggle.click()
+  await expect.poll(width).toBeGreaterThan(160)
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await expect.poll(width).toBeLessThan(100)
+  await expect(current).toHaveAttribute('aria-current', 'page')
+})
+
+async function checkSurfacePress(page: Page, surface: Locator, cancel = false) {
+  await surface.hover()
+  await page.mouse.down()
+  try {
+    const clip = surface.locator(':scope > .dk-ripple-clip')
+    await expect(clip.locator('.dk-ripple-wave')).toHaveCount(1)
+    await expect(clip).not.toHaveCSS('border-top-left-radius', '0px')
+    await expect(clip).toHaveCSS('border-top-left-radius', await surface.evaluate(
+      el => getComputedStyle(el).borderTopLeftRadius,
+    ))
+    if (cancel) {
+      await surface.dispatchEvent('pointercancel', { pointerType: 'mouse', pointerId: 1, isPrimary: true })
+      await expect(clip).toHaveCount(0)
+      await page.mouse.move(1, 1)
+    }
+  } finally {
+    await page.mouse.up()
+  }
+  await expect(surface.locator(':scope > .dk-ripple-clip')).toHaveCount(0)
+}
+
+test('brand, active menu item and linked KPI crop one press layer to their shape', async ({ page }) => {
+  await mockConsole(page, 'authenticated')
+  await page.goto('/')
+  const menuItem = page.locator('.dk-sidebar nav a[aria-current="page"]')
+  const selectedColor = await menuItem.evaluate(el => getComputedStyle(el).backgroundColor)
+  await expect(menuItem).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await checkSurfacePress(page, menuItem)
+  await expect(menuItem).toHaveAttribute('aria-current', 'page')
+  await expect(menuItem).toHaveCSS('background-color', selectedColor)
+  await checkSurfacePress(page, page.getByRole('link', { name: /Daily Active Users/ }), true)
+  await checkSurfacePress(page, page.getByRole('link', { name: 'DokiDoki Console' }), true)
+  await expect(page).toHaveURL(/\/$/)
+})
+
+test('a Material button inside a static card owns the press and release', async ({ page }) => {
+  await mockConsole(page, 'login')
+  await page.goto('/login')
+  const card = page.locator('.dk-login-card')
+  const button = card.locator('.dk-login-submit')
+  const ripple = button.locator('md-ripple .surface')
+  await card.getByRole('heading').hover()
+  await page.mouse.down()
+  try {
+    await expect(card.locator('.dk-ripple-clip')).toHaveCount(0)
+  } finally {
+    await page.mouse.up()
+  }
+  await button.hover()
+  await page.mouse.down()
+  try {
+    await expect(ripple).toHaveClass(/pressed/)
+    await expect(button).toHaveCSS('scale', '0.98')
+    await expect(card).toHaveCSS('scale', /^(1|none)$/)
+    await expect(card).toHaveCSS('translate', /^(0px|none)$/)
+    await expect(card.locator('.dk-ripple-clip')).toHaveCount(0)
+    await expect(button.locator('md-ripple')).toHaveCount(1)
+  } finally {
+    await page.mouse.up()
+  }
+  await expect(ripple).not.toHaveClass(/pressed/)
+  await expect(button).toHaveCSS('scale', /^(1|none)$/)
+})
+
+test('an icon button inside an actionable table row keeps its own press', async ({ page }) => {
+  await mockConsole(page, 'authenticated')
+  await page.goto('/identity/users')
+  const row = page.getByRole('row').filter({ has: page.getByRole('button', { name: 'Inspect 42' }) })
+  const button = row.locator('.dk-table__primary-action')
+  await button.hover()
+  await expect(row).toHaveCSS('translate', /^(0px|none)$/)
+  await page.mouse.down()
+  try {
+    await expect(button.locator('md-ripple .surface')).toHaveClass(/pressed/)
+    await expect(button).toHaveCSS('scale', '0.98')
+    await expect(row).toHaveCSS('scale', /^(1|none)$/)
+    await expect(row.locator(':scope > .dk-ripple-clip')).toHaveCount(0)
+  } finally {
+    await page.mouse.up()
+  }
+  await expect(page.locator('.dk-user-drawer')).toBeVisible()
+})
+
+test('a native navigation link responds to Enter and leaves Space to the browser', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await mockConsole(page, 'authenticated')
+  await page.goto('/')
+  const link = page.locator('.dk-sidebar nav a[aria-current="page"]')
+  const wave = link.locator('.dk-ripple-wave')
+  await link.focus()
+  await page.keyboard.down('Space')
+  try {
+    await expect(wave).toHaveCount(0)
+  } finally {
+    await page.keyboard.up('Space')
+  }
+  await page.keyboard.down('Enter')
+  try {
+    await expect(wave).toHaveCount(1)
+    await page.keyboard.press('Shift')
+    await expect(wave).toHaveCount(1)
+  } finally {
+    await page.keyboard.up('Enter')
+  }
+  await expect(wave).toHaveCount(0)
+})
+
+test('a native tag button shows press feedback through Space activation', async ({ page }) => {
+  const tag = { tagId: 21, displayName: 'Animation' }
+  await mockConsole(page, 'authenticated', {
+    '/api/v1/tags': [tag],
+    '/api/v1/tags/21': tag,
+    '/api/v1/tags/21/wiki': { ...tag, names: [], parents: [], children: [], synonyms: [] },
+  })
+  await page.goto('/video/tags')
+  const button = page.locator('.dk-tag-list').getByRole('button', { name: 'Animation' })
+  await button.focus()
+  await page.keyboard.down('Space')
+  try {
+    await expect(button.locator('.dk-ripple-wave')).toHaveCount(1)
+  } finally {
+    await page.keyboard.up('Space')
+  }
+  await expect(button).toHaveAttribute('aria-pressed', 'true')
+  await expect(button.locator('.dk-ripple-wave')).toHaveCount(0)
+})
+
+test('a linked card settles on press and lifts again on release under the pointer', async ({ page }) => {
+  await mockConsole(page, 'authenticated')
+  await page.goto('/')
+  const card = page.getByRole('link', { name: /Daily Active Users/ })
+  const surface = page.locator('.dk-stat-card').filter({ hasText: 'Daily Active Users' })
+  const elevation = () => surface.evaluate(el => getComputedStyle(el).getPropertyValue('--md-elevation-level').trim())
+  await card.hover()
+  await expect(surface).toHaveCSS('translate', '0px -1px')
+  await expect.poll(elevation).toBe('2')
+  // Retain this document while exercising the native mouseup + click sequence.
+  await card.evaluate(el => el.addEventListener('click', event => event.preventDefault(), { capture: true, once: true }))
+  await page.mouse.down()
+  try {
+    await expect(surface).toHaveCSS('translate', '0px')
+    await expect.poll(elevation).toBe('1')
+    await expect(card.locator('.dk-ripple-wave')).toHaveCount(1)
+  } finally {
+    await page.mouse.up()
+  }
+  await expect(surface).toHaveCSS('translate', '0px -1px')
+  await expect.poll(elevation).toBe('2')
+  await expect(card.locator('.dk-ripple-wave')).toHaveCount(0)
+})
+
+test('a secondary control in a linked card preserves its own native action', async ({ page }) => {
+  await mockConsole(page, 'authenticated')
+  await page.goto('/')
+  const card = page.locator('.dk-stat-card').filter({ hasText: 'Daily Active Users' })
+  // This KPI normally has a text-only slot. Add a native control to exercise the compound card.
+  await card.locator('.dk-stat-card__top').evaluate(content => {
+    const checkbox = document.createElement('input')
+    checkbox.type = 'checkbox'
+    checkbox.setAttribute('aria-label', 'Pin metric')
+    content.append(checkbox)
+  })
+  const checkbox = card.getByRole('checkbox', { name: 'Pin metric' })
+  await checkbox.hover()
+  await expect(card).toHaveCSS('translate', /^(0px|none)$/)
+  await page.mouse.down()
+  try {
+    await expect(card).toHaveCSS('scale', /^(1|none)$/)
+    await expect(card.locator('.dk-ripple-wave')).toHaveCount(0)
+  } finally {
+    await page.mouse.up()
+  }
+  await expect(checkbox).toBeChecked()
+  await expect(page).toHaveURL(/\/$/)
+})
+
+test('text and icon buttons contract through a keyboard press and restore on release', async ({ page }) => {
+  await mockConsole(page, 'authenticated')
+  await page.goto('/')
+  const search = page.locator('.dk-search-trigger')
+  const toggle = page.getByRole('button', { name: 'Toggle navigation sidebar' })
+  const toggleHost = page.locator('.dk-topbar__left .dk-icon-btn').first()
+  for (const [focus, host] of [[search.getByRole('button'), search], [toggle, toggleHost]] as const) {
+    await focus.focus()
+    await page.keyboard.down('Space')
+    try {
+      await expect(host).toHaveCSS('scale', '0.98')
+      await expect(host.locator('md-ripple')).toHaveCount(1)
+      await expect(host.locator('.dk-ripple-wave')).toHaveCount(0)
+    } finally {
+      await page.keyboard.up('Space')
+    }
+    await expect(host).toHaveCSS('scale', /^(1|none)$/)
+    await page.keyboard.press('Escape')
+  }
+})
+
+for (const width of [1280, 800]) {
+  test(`navigation icons have independent hover, held and current states at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 860 })
+    await mockConsole(page, 'authenticated')
+    await page.goto('/')
+    const link = page.locator('nav a[aria-current="page"]')
+    const icon = link.locator('.dk-nav-item__icon')
+    const selectedColor = await link.evaluate(el => getComputedStyle(el).backgroundColor)
+    const other = page.locator('nav a[href="/overview/analytics"]')
+    await other.hover()
+    await expect(other).not.toHaveAttribute('aria-current', 'page')
+    await expect(other).not.toHaveCSS('background-color', selectedColor)
+    await link.hover()
+    await expect.poll(() => icon.evaluate(el => Number(getComputedStyle(el).scale))).toBeGreaterThan(1)
+    await page.mouse.down()
+    try {
+      await expect.poll(() => icon.evaluate(el => Number(getComputedStyle(el).scale))).toBeLessThan(1)
+      await expect(link.locator('.dk-ripple-wave')).toHaveCount(1)
+      await expect(link).toHaveAttribute('aria-current', 'page')
+      await expect(link).toHaveCSS('background-color', selectedColor)
+    } finally {
+      await page.mouse.up()
+    }
+    await expect.poll(() => icon.evaluate(el => Number(getComputedStyle(el).scale))).toBeGreaterThan(1)
+    await page.mouse.move(1, 1)
+    await expect(icon).toHaveCSS('scale', /^(1|none)$/)
+    await expect(link).toHaveAttribute('aria-current', 'page')
+    await expect(link).toHaveCSS('background-color', selectedColor)
+  })
+}
+
+for (const source of ['account', 'system']) {
+  test(`${source} reduced motion keeps static feedback without nav or card movement`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: source === 'system' ? 'reduce' : 'no-preference' })
+    await mockConsole(page, 'authenticated')
+    await page.goto('/')
+    const link = page.locator('.dk-sidebar nav a[aria-current="page"]')
+    await expect(link).toBeVisible()
+    if (source === 'account') {
+      await page.evaluate(() => { document.documentElement.dataset.reducedMotion = 'true' })
+    }
+    await link.hover()
+    await page.mouse.down()
+    try {
+      await expect(link.locator('.dk-nav-item__icon')).toHaveCSS('scale', '1')
+      await expect(link.locator('.dk-ripple-wave--static')).toHaveCount(1)
+    } finally {
+      await page.mouse.up()
+    }
+    const card = page.locator('.dk-stat-card').filter({ hasText: 'Daily Active Users' })
+    await card.getByRole('link').hover()
+    await expect(card).toHaveCSS('translate', '0px')
+    await page.mouse.down()
+    try {
+      await expect(card).toHaveCSS('scale', '1')
+      await expect(card.locator('.dk-ripple-wave--static')).toHaveCount(1)
+    } finally {
+      await page.mouse.move(1, 1)
+      await page.mouse.up()
+    }
+    await expect(card.locator('.dk-ripple-wave')).toHaveCount(0)
+  })
+}

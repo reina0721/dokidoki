@@ -2,11 +2,10 @@
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { DkStatCard } from '@dokidoki/ui'
 import { computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { RouterLink } from 'vue-router'
 import { useBiOverviewQuery } from '../composables/useOverviewQueries.ts'
 
 const { t } = useConsoleI18n()
-const router = useRouter()
 const { data } = useBiOverviewQuery()
 
 const value = computed(() => {
@@ -16,11 +15,13 @@ const value = computed(() => {
 </script>
 
 <template>
-  <DkStatCard
-    :label="t('overview.kpi.stickiness')"
-    :value="value"
-    icon="trending-up"
-    interactive
-    @click="router.push('/overview/analytics')"
-  />
+  <RouterLink to="/overview/analytics" custom v-slot="{ href, navigate }">
+    <DkStatCard
+      :label="t('overview.kpi.stickiness')"
+      :value="value"
+      icon="trending-up"
+      :href="href"
+      @click="navigate"
+    />
+  </RouterLink>
 </template>

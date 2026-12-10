@@ -223,6 +223,7 @@ async function rejectProposal() {
       "
       :empty-title="t('community.wiki.emptyTitle')"
       :empty-description="t('community.wiki.emptyDesc')"
+      :row-action-label="t('community.wiki.manageEntry')"
       @row-click="openEntryDrawer"
       @update:page="p => { page = p }"
       @update:page-size="s => { pageSize = s; page = 1 }"
@@ -325,6 +326,7 @@ async function rejectProposal() {
               v-for="prop in proposalsQ.data.value!.items"
               :key="prop.proposalId"
               interactive
+              :action-label="prop.proposedTitle"
               @click="openProposalReview(prop)"
             >
               <div class="dk-cell-stack">
@@ -333,14 +335,16 @@ async function rejectProposal() {
                   #{{ prop.proposerUid }} · base r{{ prop.baseRevision }} · {{ prop.changeSummary || prop.proposalId }}
                 </span>
               </div>
-              <div class="dk-row-actions">
-                <DkBadge :tone="prop.status === 'pending' ? 'warning' : prop.status === 'approved' ? 'success' : 'neutral'" size="sm">
-                  {{ prop.status }}
-                </DkBadge>
-                <DkButton variant="tonal" size="sm" icon="eye" @click.stop="openProposalReview(prop)">
-                  {{ t('community.common.review') }}
-                </DkButton>
-              </div>
+              <template #actions>
+                <div class="dk-row-actions">
+                  <DkBadge :tone="prop.status === 'pending' ? 'warning' : prop.status === 'approved' ? 'success' : 'neutral'" size="sm">
+                    {{ prop.status }}
+                  </DkBadge>
+                  <DkButton variant="tonal" size="sm" icon="eye" @click="openProposalReview(prop)">
+                    {{ t('community.common.review') }}
+                  </DkButton>
+                </div>
+              </template>
             </DkTonalRow>
           </div>
         </DkElevatedCard>

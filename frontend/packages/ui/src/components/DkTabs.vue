@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { vRipple } from '../motion-ripple/directive.ts'
+import { computed, onMounted } from 'vue'
+import { vMaterialMotion } from '../motion-ripple/material-motion.ts'
+import { ensureMdTabs } from '../material-adapter/registry.ts'
 import DkIcon from './DkIcon.vue'
 
 export interface DkTabItem {
@@ -9,79 +11,66 @@ export interface DkTabItem {
   badge?: string | number
 }
 
-defineProps<{
+const props = defineProps<{
   modelValue: string
   items: readonly DkTabItem[]
 }>()
 
-defineEmits<{
-  'update:modelValue': [id: string]
-}>()
+const emit = defineEmits<{ 'update:modelValue': [id: string] }>()
+const activeIndex = computed(() => props.items.findIndex(item => item.id === props.modelValue))
+
+onMounted(() => { void ensureMdTabs() })
+
+function onChange(ev: Event) {
+  const { activeTab } = ev.currentTarget as HTMLElement & { activeTab: HTMLElement | null }
+  const id = activeTab?.dataset.id
+  if (id !== undefined && id !== props.modelValue) emit('update:modelValue', id)
+}
+
+function selectWhenModelIsMissing(event: MouseEvent, id: string) {
+  // Material does not emit a change for the first activation without a current tab.
+  if (activeIndex.value >= 0 || event.defaultPrevented) return
+  event.preventDefault()
+  emit('update:modelValue', id)
+}
 </script>
 
 <template>
-  <div class="dk-tabs" role="tablist">
-    <button
-      v-for="item in items"
+  <md-tabs class="dk-tabs" role="tablist" :active-tab-index="activeIndex" @change="onChange">
+    <md-secondary-tab
+      v-material-motion
+      v-for="(item, index) in items"
       :key="item.id"
-      v-ripple
-      type="button"
+      :data-id="item.id"
       role="tab"
-      :aria-selected="modelValue === item.id"
-      class="dk-tabs__item"
-      :class="{ 'dk-tabs__item--active': modelValue === item.id }"
-      @click="$emit('update:modelValue', item.id)"
+      :aria-selected="index === activeIndex"
+      :active.attr="index === activeIndex ? '' : undefined"
+      :tabindex="index === Math.max(0, activeIndex) ? 0 : -1"
+      @click="selectWhenModelIsMissing($event, item.id)"
     >
-      <DkIcon v-if="item.icon" :name="item.icon" :size="15" />
-      <span>{{ item.label }}</span>
+      <DkIcon v-if="item.icon" slot="icon" :name="item.icon" :size="15" />
+      {{ item.label }}
       <span v-if="item.badge !== undefined" class="dk-tabs__badge dk-tabular">{{ item.badge }}</span>
-    </button>
-  </div>
+    </md-secondary-tab>
+  </md-tabs>
 </template>
 
 <style scoped>
 .dk-tabs {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 4px;
-  border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
+  max-width: 100%;
+  --md-secondary-tab-container-color: var(--md-sys-color-surface-container-low);
+  --md-secondary-tab-container-height: 40px;
 }
 
-.dk-tabs__item {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 12px;
-  border: none;
-  border-radius: var(--dk-radius-sm);
-  background: transparent;
-  color: var(--md-sys-color-on-surface-variant);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition:
-    background-color 180ms var(--dk-ease-out-smooth),
-    color 180ms var(--dk-ease-out-smooth),
-    box-shadow 180ms var(--dk-ease-out-smooth);
-}
-
-.dk-tabs__item:hover {
-  color: var(--md-sys-color-on-surface);
-  background: var(--md-sys-color-surface-container);
-}
-
-.dk-tabs__item--active {
-  background: var(--md-sys-color-surface-container-lowest);
-  color: var(--md-sys-color-on-surface);
-  box-shadow: var(--dk-shadow-card);
+.dk-tabs:not(:defined),
+.dk-tabs:has(> md-secondary-tab:not(:defined)) {
+  display: block;
+  min-block-size: var(--md-secondary-tab-container-height);
+  visibility: hidden;
 }
 
 .dk-tabs__badge {
+  margin-inline-start: 5px;
   padding: 1px 6px;
   border-radius: var(--dk-radius-pill);
   background: var(--md-sys-color-primary-container);

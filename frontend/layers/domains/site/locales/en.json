@@ -19,6 +19,7 @@
       "openOperations": "Go to Site Operations Hub"
     },
     "common": {
+      "inspect": "Inspect",
       "actions": "Actions",
       "all": "All",
       "auditReason": "Audit Reason",
@@ -53,6 +54,9 @@
       "topologyError": "Unavailable"
     },
     "runtimeConfig": {
+      "hotReload": "Hot reload",
+      "reconnect": "Reconnect",
+      "bootstrapOnly": "At startup",
       "title": "Runtime Configuration",
       "subtitle": "Schema-driven namespace configuration, immutable revisions, rollback, and cluster reload",
       "reloadCluster": "Reload Cluster",
@@ -73,6 +77,7 @@
       "invalidJson": "Invalid JSON syntax",
       "sensitive": "Sensitive",
       "defaultValue": "Default: {value}",
+      "allowedRange": "Allowed range: {min} to {max}",
       "onePerLineHint": "One item per line",
       "jsonFieldHint": "Valid JSON object or array",
       "changeNoteLabel": "Change Note (Audit Reason)",

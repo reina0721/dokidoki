@@ -37,6 +37,8 @@
     "bi": {
       "title": "站点 BI 数据与洞察",
       "subtitle": "队列留存、内容生产消费流、审核 SLA、商业营收与手动重算汇总",
+      "startDate": "开始日期",
+      "endDate": "结束日期",
       "tabOverview": "核心总览",
       "tabRetention": "留存矩阵",
       "tabContentFlow": "内容供需流",

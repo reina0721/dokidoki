@@ -1,9 +1,14 @@
 <script setup lang="ts">
-// Thin console host root: layouts & domains come from extended layers
+import { useConsoleI18n } from '@dokidoki/platform-i18n'
+import { DkLocaleProvider } from '@dokidoki/ui'
+
+const { locale } = useConsoleI18n()
 </script>
 
 <template>
-  <NuxtLayout>
-    <NuxtPage />
-  </NuxtLayout>
+  <DkLocaleProvider :locale="locale">
+    <NuxtLayout>
+      <NuxtPage />
+    </NuxtLayout>
+  </DkLocaleProvider>
 </template>

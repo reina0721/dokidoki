@@ -6,6 +6,7 @@ import { useEntityNavigator } from '@dokidoki/platform-shell'
 import {
   DkBadge,
   DkButton,
+  DkIconButton,
   DkCheckbox,
   DkConfirmDangerDialog,
   DkDataTable,
@@ -514,11 +515,10 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
                       >
                         {{ t('identity.common.save') }}
                       </DkButton>
-                      <DkButton
+                      <DkIconButton
                         v-if="canWriteRoles && isRoleDirty(role)"
-                        variant="text"
-                        size="sm"
                         icon="rotate-ccw"
+                        :label="t('identity.common.reset')"
                         @click="resetRoleDraft(role)"
                       />
                     </div>
@@ -541,6 +541,7 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
                 </td>
                 <td v-for="role in matrixRoles" :key="role.roleId" class="dk-matrix-check-cell">
                   <DkCheckbox
+                    :aria-label="role.name + ' · ' + perm.code"
                     :model-value="roleHasPerm(role.roleId, perm.code)"
                     :disabled="!canWriteRoles"
                     @update:model-value="checked => toggleMatrixCell(role.roleId, perm.code, checked)"

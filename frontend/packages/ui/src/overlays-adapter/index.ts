@@ -1,6 +1,27 @@
 import DOMPurify from 'dompurify'
+export { getCalendarLabels, getDateFieldTranslations } from './date-labels.ts'
 
 export {
+  ConfigProvider as DkLocaleProvider,
+  useLocale,
+  DatePickerRoot,
+  DatePickerField,
+  DatePickerInput,
+  type DatePickerInputProps,
+  injectDateFieldRootContext,
+  DatePickerTrigger,
+  DatePickerContent,
+  DatePickerCalendar,
+  DatePickerHeading,
+  DatePickerPrev,
+  DatePickerNext,
+  DatePickerGrid,
+  DatePickerGridHead,
+  DatePickerGridBody,
+  DatePickerGridRow,
+  DatePickerHeadCell,
+  DatePickerCell,
+  DatePickerCellTrigger,
   DialogContent,
   DialogDescription,
   DialogOverlay,
@@ -18,7 +39,7 @@ export {
   type SortingState,
 } from '@tanstack/vue-table'
 
-export { useVirtualizer } from '@tanstack/vue-virtual'
+export { defaultRangeExtractor, useVirtualizer } from '@tanstack/vue-virtual'
 
 export function sanitizePreviewHtml(rawHtml: string): string {
   if (typeof window === 'undefined') return ''

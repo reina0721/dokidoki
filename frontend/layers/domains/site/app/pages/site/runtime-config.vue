@@ -2,8 +2,10 @@
 import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
+  DkRadio,
   DkBadge,
   DkButton,
+  DkIconButton,
   DkConfirmDangerDialog,
   DkDataTable,
   DkElevatedCard,
@@ -15,7 +17,6 @@ import {
   DkTabs,
   DkTonalRow,
   useToast,
-  vRipple,
   type DkTabItem,
   type DkTableColumn,
 } from '@dokidoki/ui'
@@ -26,6 +27,7 @@ import { useSiteApi } from '../../composables/useSiteApi.ts'
 import type {
   RuntimeConfigClusterStatus,
   RuntimeConfigFieldSpec,
+  RuntimeConfigReloadMode,
   RuntimeConfigRevision,
   RuntimeConfigSchema,
 } from '../../types/site.ts'
@@ -170,11 +172,12 @@ function updateFieldFromInput(field: RuntimeConfigFieldSpec, raw: string) {
   formValues.value[field.key] = raw
 }
 
-function reloadModeTone(mode?: string): 'success' | 'warning' | 'danger' | 'neutral' {
-  if (mode === 'hot') return 'success'
-  if (mode === 'reconnect') return 'warning'
-  if (mode === 'restart_required') return 'danger'
-  return 'neutral'
+const reloadLabels: Record<RuntimeConfigReloadMode, string> = {
+  hot: 'site.runtimeConfig.hotReload',
+  hot_reload: 'site.runtimeConfig.hotReload',
+  reconnect: 'site.runtimeConfig.reconnect',
+  restart_required: 'site.runtimeConfig.restartRequired',
+  bootstrap_only: 'site.runtimeConfig.bootstrapOnly',
 }
 
 function toggleJsonMode() {
@@ -339,10 +342,9 @@ async function triggerClusterReload() {
           <span class="dk-rc-sidebar__title">
             {{ t('site.runtimeConfig.namespacesCount', { count: filteredSchemas.length }) }}
           </span>
-          <DkButton
-            variant="text"
-            size="sm"
+          <DkIconButton
             icon="refresh"
+            :label="t('site.common.refresh')"
             :loading="schemasQ.isFetching.value"
             @click="schemasQ.refetch()"
           />
@@ -355,30 +357,30 @@ async function triggerClusterReload() {
         />
 
         <div class="dk-rc-list">
-          <button
+          <DkRadio
             v-for="schema in filteredSchemas"
             :key="schema.namespace"
-            v-ripple
-            type="button"
-            class="dk-rc-item"
-            :class="{ 'dk-rc-item--active': schema.namespace === selectedNamespace }"
-            @click="selectedNamespace = schema.namespace"
+            name="runtime-config-namespace"
+            :value="schema.namespace"
+            v-model="selectedNamespace"
           >
-            <div class="dk-rc-item__top">
-              <span class="dk-rc-item__ns">{{ schema.namespace }}</span>
-              <DkBadge
-                v-if="hasLockedLocalFields(schema)"
-                tone="warning"
-                icon="lock"
-                size="sm"
-              >
-                lockedLocal
-              </DkBadge>
-            </div>
-            <span class="dk-rc-item__meta">
-              {{ schema.owner }} · {{ t('site.runtimeConfig.fieldCount', { count: schema.fields.length }) }}
+            <span class="dk-rc-copy">
+              <span class="dk-rc-item__top">
+                <span class="dk-rc-item__ns">{{ schema.namespace }}</span>
+                <DkBadge
+                  v-if="hasLockedLocalFields(schema)"
+                  tone="warning"
+                  icon="lock"
+                  size="sm"
+                >
+                  lockedLocal
+                </DkBadge>
+              </span>
+              <span class="dk-rc-item__meta">
+                {{ schema.owner }} · {{ t('site.runtimeConfig.fieldCount', { count: schema.fields.length }) }}
+              </span>
             </span>
-          </button>
+          </DkRadio>
 
           <DkEmptyState
             v-if="!schemasQ.isLoading.value && filteredSchemas.length === 0"
@@ -460,8 +462,8 @@ async function triggerClusterReload() {
                 class="dk-rc-field-card"
               >
                 <div class="dk-rc-field-card__head">
+                  <code class="dk-code">{{ field.key }}</code>
                   <div class="dk-rc-field-card__name">
-                    <code class="dk-code">{{ field.key }}</code>
                     <DkBadge tone="neutral" size="sm">{{ field.type }}</DkBadge>
                     <DkBadge v-if="field.lockedLocal" tone="warning" icon="lock" size="sm">
                       lockedLocal
@@ -471,10 +473,10 @@ async function triggerClusterReload() {
                     </DkBadge>
                     <DkBadge
                       v-if="field.reloadMode"
-                      :tone="reloadModeTone(field.reloadMode)"
+                      :tone="field.reloadMode === 'restart_required' || field.reloadMode === 'reconnect' ? 'warning' : 'neutral'"
                       size="sm"
                     >
-                      {{ field.reloadMode }}
+                      {{ reloadLabels[field.reloadMode] ? t(reloadLabels[field.reloadMode]) : field.reloadMode }}
                     </DkBadge>
                   </div>
                   <span v-if="field.default !== undefined" class="dk-rc-field-card__default">
@@ -485,6 +487,7 @@ async function triggerClusterReload() {
                 <div class="dk-rc-field-card__control">
                   <DkSwitch
                     v-if="field.type === 'bool'"
+                    :aria-label="field.key"
                     :model-value="Boolean(formValues[field.key])"
                     :disabled="Boolean(field.lockedLocal) || isTopologyManaged"
                     :label="Boolean(formValues[field.key]) ? 'true' : 'false'"
@@ -492,6 +495,7 @@ async function triggerClusterReload() {
                   />
                   <DkSelect
                     v-else-if="field.enum && field.enum.length > 0"
+                    :aria-label="field.key"
                     :model-value="formatFieldString(field)"
                     :disabled="Boolean(field.lockedLocal) || isTopologyManaged"
                     :options="field.enum.map(v => ({ label: v, value: v }))"
@@ -500,6 +504,7 @@ async function triggerClusterReload() {
                   <DkField
                     v-else-if="field.type === 'string_list' || field.type === 'json'"
                     type="textarea"
+                    :aria-label="field.key"
                     :rows="4"
                     :model-value="formatFieldString(field)"
                     :disabled="Boolean(field.lockedLocal) || isTopologyManaged"
@@ -512,6 +517,10 @@ async function triggerClusterReload() {
                   />
                   <DkField
                     v-else
+                    :aria-label="field.key"
+                    :min="field.min"
+                    :max="field.max"
+                    :step="field.type === 'float' ? 'any' : undefined"
                     :type="
                       field.sensitive
                         ? 'password'
@@ -523,7 +532,7 @@ async function triggerClusterReload() {
                     :disabled="Boolean(field.lockedLocal) || isTopologyManaged"
                     :supporting-text="
                       field.min !== undefined || field.max !== undefined
-                        ? `range: [${field.min ?? '-∞'}, ${field.max ?? '+∞'}]`
+                        ? t('site.runtimeConfig.allowedRange', { min: field.min ?? '−∞', max: field.max ?? '+∞' })
                         : field.descriptionKey
                     "
                     @update:model-value="v => updateFieldFromInput(field, v)"
@@ -719,28 +728,12 @@ async function triggerClusterReload() {
   max-height: 60vh;
 }
 
-.dk-rc-item {
+.dk-rc-copy {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 4px;
-  padding: 10px 12px;
-  border: none;
-  border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
-  color: var(--md-sys-color-on-surface);
-  text-align: left;
-  font-family: inherit;
-  cursor: pointer;
-  transition: background-color 150ms var(--dk-ease-out-smooth);
-}
-
-.dk-rc-item:hover {
-  background: var(--md-sys-color-surface-container);
-}
-
-.dk-rc-item--active {
-  background: var(--md-sys-color-primary-container);
-  color: var(--md-sys-color-on-primary-container);
+  min-width: 0;
 }
 
 .dk-rc-item__top {
@@ -812,26 +805,37 @@ async function triggerClusterReload() {
 }
 
 .dk-rc-fields {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 6px;
 }
 
 .dk-rc-field-card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 8px 18px;
+  padding: 12px;
   border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
+}
+
+.dk-rc-field-card:focus-within {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 5%, var(--md-sys-color-surface-container-lowest));
+}
+
+@container (min-width: 36rem) {
+  .dk-rc-field-card {
+    grid-template-columns: minmax(12rem, 2fr) minmax(0, 3fr);
+  }
 }
 
 .dk-rc-field-card__head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  flex-direction: column;
+  align-items: start;
+  gap: 4px;
+  min-width: 0;
 }
 
 .dk-rc-field-card__name {
@@ -842,12 +846,15 @@ async function triggerClusterReload() {
 }
 
 .dk-code {
+  overflow-wrap: anywhere;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12.5px;
   font-weight: 600;
 }
 
 .dk-rc-field-card__default {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   font-size: 11.5px;
   color: var(--md-sys-color-on-surface-variant);
 }

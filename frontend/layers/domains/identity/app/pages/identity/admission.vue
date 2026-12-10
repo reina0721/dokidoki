@@ -3,6 +3,7 @@ import { usePermission } from '@dokidoki/platform-auth'
 import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
+  DkRadio,
   DkBadge,
   DkButton,
   DkElevatedCard,
@@ -12,7 +13,6 @@ import {
   DkIconButton,
   DkSwitch,
   useToast,
-  vRipple,
 } from '@dokidoki/ui'
 import { computed, ref, watch } from 'vue'
 import type { EntranceQuizQuestionInput, RegistrationPolicyMode } from '../../api/identityApi.ts'
@@ -250,25 +250,26 @@ async function saveEntranceQuiz() {
       </div>
 
       <div class="dk-mode-grid">
-        <button
+        <DkRadio
           v-for="opt in modeOptions"
           :key="opt.mode"
-          v-ripple
-          type="button"
-          class="dk-mode-tile"
-          :class="{ 'dk-mode-tile--selected': selectedMode === opt.mode }"
+          name="registration-policy"
+          :value="opt.mode"
+          :model-value="selectedMode"
           :disabled="!canModerate"
-          @click="selectedMode = opt.mode"
+          @update:model-value="selectedMode = opt.mode"
         >
-          <div class="dk-mode-tile__top">
-            <DkIcon :name="opt.icon" :size="18" />
-            <span class="dk-mode-tile__name">{{ opt.title }}</span>
-            <DkBadge v-if="selectedMode === opt.mode" tone="primary" size="sm">
-              {{ t('identity.admission.activeMode') }}
-            </DkBadge>
-          </div>
-          <p class="dk-mode-tile__desc">{{ opt.desc }}</p>
-        </button>
+          <span class="dk-mode-copy">
+            <span class="dk-mode-tile__top">
+              <DkIcon :name="opt.icon" :size="18" />
+              <span class="dk-mode-tile__name">{{ opt.title }}</span>
+              <DkBadge v-if="selectedMode === opt.mode" tone="primary" size="sm">
+                {{ t('identity.admission.activeMode') }}
+              </DkBadge>
+            </span>
+            <span class="dk-mode-tile__desc">{{ opt.desc }}</span>
+          </span>
+        </DkRadio>
       </div>
 
       <div v-if="canModerate" class="dk-card-footer">
@@ -410,16 +411,14 @@ async function saveEntranceQuiz() {
                 class="dk-option-row"
                 :class="{ 'dk-option-row--correct': q.correctIndex === optIdx }"
               >
-                <button
-                  type="button"
-                  class="dk-correct-pill"
-                  :class="{ 'dk-correct-pill--active': q.correctIndex === optIdx }"
+                <DkRadio
+                  :name="'quiz-answer-' + qIdx"
+                  :value="String(optIdx)"
+                  :model-value="String(q.correctIndex)"
+                  :label="q.correctIndex === optIdx ? t('identity.admission.correctAnswer') : '#' + (optIdx + 1)"
                   :disabled="!canModerate"
-                  @click="q.correctIndex = optIdx"
-                >
-                  <DkIcon :name="q.correctIndex === optIdx ? 'check-circle' : 'circle-dot'" :size="15" />
-                  <span>{{ q.correctIndex === optIdx ? t('identity.admission.correctAnswer') : `#${optIdx + 1}` }}</span>
-                </button>
+                  @update:model-value="q.correctIndex = optIdx"
+                />
                 <DkField
                   :model-value="opt"
                   :placeholder="t('identity.admission.optionPlaceholder', { index: optIdx + 1 })"
@@ -508,33 +507,12 @@ async function saveEntranceQuiz() {
   gap: 12px;
 }
 
-.dk-mode-tile {
+.dk-mode-copy {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 16px;
-  border: none;
-  border-radius: var(--dk-radius-lg);
-  background: var(--md-sys-color-surface-container-low);
-  color: var(--md-sys-color-on-surface);
-  text-align: left;
-  font-family: inherit;
-  cursor: pointer;
-  transition:
-    background-color 180ms var(--dk-ease-out-smooth),
-    transform 180ms var(--dk-ease-out-smooth),
-    box-shadow 180ms var(--dk-ease-out-smooth);
-}
-
-.dk-mode-tile:hover:not(:disabled) {
-  background: var(--md-sys-color-surface-container);
-  transform: translateY(-1px);
-}
-
-.dk-mode-tile--selected {
-  background: color-mix(in srgb, var(--md-sys-color-primary-container) 55%, var(--md-sys-color-surface-container-low));
-  box-shadow: var(--dk-shadow-card);
+  gap: 4px;
+  min-width: 0;
 }
 
 .dk-mode-tile__top {
@@ -653,28 +631,6 @@ async function saveEntranceQuiz() {
 
 .dk-option-row--correct {
   background: color-mix(in srgb, var(--md-sys-color-primary-container) 38%, var(--md-sys-color-surface-container-lowest));
-}
-
-.dk-correct-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 10px;
-  border: none;
-  border-radius: var(--dk-radius-pill);
-  background: var(--md-sys-color-surface-container);
-  color: var(--md-sys-color-on-surface-variant);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.dk-correct-pill--active {
-  background: var(--md-sys-color-primary-container);
-  color: var(--md-sys-color-on-primary-container);
 }
 
 @media (max-width: 960px) {

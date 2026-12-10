@@ -19,6 +19,7 @@
       "openOperations": "サイト運営ハブを開く"
     },
     "common": {
+      "inspect": "詳細を表示",
       "actions": "操作",
       "all": "すべて",
       "auditReason": "監査理由",
@@ -53,6 +54,9 @@
       "topologyError": "利用不可"
     },
     "runtimeConfig": {
+      "hotReload": "即時反映",
+      "reconnect": "再接続",
+      "bootstrapOnly": "起動時に反映",
       "title": "ランタイム設定",
       "subtitle": "スキーマ駆動の名前空間設定、不変リビジョン履歴、ロールバックおよびクラスターリロード",
       "reloadCluster": "クラスターをリロード",
@@ -73,6 +77,7 @@
       "invalidJson": "JSON 構文が無効です",
       "sensitive": "機密項目",
       "defaultValue": "既定値: {value}",
+      "allowedRange": "許容範囲：{min} ～ {max}",
       "onePerLineHint": "1 行に 1 項目を入力",
       "jsonFieldHint": "有効な JSON オブジェクトまたは配列",
       "changeNoteLabel": "変更メモ（監査理由）",

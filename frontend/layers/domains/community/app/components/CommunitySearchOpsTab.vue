@@ -5,6 +5,7 @@ import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkBadge,
   DkButton,
+  DkIconButton,
   DkConfirmDangerDialog,
   DkElevatedCard,
   DkField,
@@ -256,7 +257,7 @@ async function confirmDeleteDocument() {
             <DkField v-model="row.termsCsv" :label="t('community.searchOps.termsLabel')" placeholder="anime, 动画, 番剧" />
             <DkSwitch v-model="row.enabled" :label="t('community.common.enabled')" />
           </div>
-          <DkButton v-if="canManage" variant="text" size="sm" icon="trash" @click="removeSynonymRow(idx)" />
+          <DkIconButton v-if="canManage" icon="trash" :label="t('community.common.delete')" @click="removeSynonymRow(idx)" />
         </DkTonalRow>
       </div>
     </DkElevatedCard>
