@@ -24,5 +24,6 @@
   "accounts.account_deactivating": "This account is currently frozen pending deactivation.",
   "accounts.already_deactivating": "This account already has a deactivation request in progress.",
   "accounts.not_deactivating": "This account does not have an active deactivation request that can be canceled.",
+  "accounts.already_initialized": "This instance has already been initialized with an administrator account.",
   "accounts.service_unavailable": "Account service is temporarily unavailable. Please try again later."
 }

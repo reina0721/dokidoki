@@ -18,17 +18,19 @@ import (
 )
 
 type Guard = httpapi.Guard
+type SetupState = httpapi.SetupState
 
 type HTTPInputs struct {
-	Routes    transport.Routes
-	Admin     runtimecfg.AdminStore
-	Topology  storageport.Router
-	Manager   storageport.Manager
-	Guard     Guard
-	Responder transport.Responder
-	Audit     audit.Recorder
-	Admission admission.Policy
-	Clock     clock.Source
+	Routes     transport.Routes
+	Admin      runtimecfg.AdminStore
+	Topology   storageport.Router
+	Manager    storageport.Manager
+	SetupState SetupState
+	Guard      Guard
+	Responder  transport.Responder
+	Audit      audit.Recorder
+	Admission  admission.Policy
+	Clock      clock.Source
 }
 
 func RegisterHTTP(in HTTPInputs) error {
@@ -36,14 +38,15 @@ func RegisterHTTP(in HTTPInputs) error {
 		return errors.New("domains.runtimeconfig.http requires routes, admin store, guard, and responder")
 	}
 	return httpapi.Handlers{
-		Admin:     in.Admin,
-		Topology:  in.Topology,
-		Manager:   in.Manager,
-		Guard:     in.Guard,
-		Responder: in.Responder,
-		Audit:     in.Audit,
-		Admission: in.Admission,
-		Clock:     in.Clock,
+		Admin:      in.Admin,
+		Topology:   in.Topology,
+		Manager:    in.Manager,
+		SetupState: in.SetupState,
+		Guard:      in.Guard,
+		Responder:  in.Responder,
+		Audit:      in.Audit,
+		Admission:  in.Admission,
+		Clock:      in.Clock,
 	}.Register(in.Routes)
 }
 

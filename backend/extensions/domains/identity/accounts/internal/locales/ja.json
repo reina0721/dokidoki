@@ -24,5 +24,6 @@
   "accounts.account_deactivating": "このアカウントは退会手続きのため現在凍結されています。",
   "accounts.already_deactivating": "このアカウントには既に進行中の退会申請があります。",
   "accounts.not_deactivating": "このアカウントにはキャンセル可能な退会申請がありません。",
+  "accounts.already_initialized": "このインスタンスは既に初期化済みのため、初期管理者アカウントを再作成できません。",
   "accounts.service_unavailable": "アカウントサービスは一時的に利用できません。しばらくしてから再試行してください。"
 }

@@ -24,5 +24,6 @@
   "accounts.account_deactivating": "该账号正处于注销冷静期冻结状态。",
   "accounts.already_deactivating": "该账号已有进行中的注销申请。",
   "accounts.not_deactivating": "该账号当前没有可撤销的注销申请。",
+  "accounts.already_initialized": "该实例已完成初始化，不可重复创建初始管理员账号。",
   "accounts.service_unavailable": "账号服务暂时不可用，请稍后再试。"
 }

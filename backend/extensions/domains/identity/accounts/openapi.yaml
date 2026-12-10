@@ -1,4 +1,50 @@
 paths:
+  /api/v1/auth/setup/status:
+    get:
+      operationId: accountsSetupStatus
+      tags: [identity, auth]
+      summary: Check whether this instance has already initialized its first administrator account
+      responses:
+        "200":
+          description: Instance initialization state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountsSetupStatusEnvelope'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/auth/setup:
+    post:
+      operationId: accountsInitializeSetup
+      tags: [identity, auth]
+      summary: Atomically initialize the first super_admin account on an empty instance and issue a session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountsSetupInitializeRequest'
+      responses:
+        "201":
+          description: Initial administrator account created and session cookie issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountsAuthSessionEnvelope'
+        "400":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/auth/register:
     post:
       operationId: accountsRegister
@@ -1425,3 +1471,34 @@ components:
       properties:
         reset:
           type: boolean
+
+    AccountsSetupInitializeRequest:
+      type: object
+      required: [email, username, password]
+      properties:
+        email:
+          type: string
+          format: email
+        username:
+          type: string
+        password:
+          type: string
+          minLength: 8
+        nickname:
+          type: string
+        deviceFingerprint:
+          type: string
+
+    AccountsSetupStatusData:
+      type: object
+      required: [initialized]
+      properties:
+        initialized:
+          type: boolean
+
+    AccountsSetupStatusEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/AccountsSetupStatusData'

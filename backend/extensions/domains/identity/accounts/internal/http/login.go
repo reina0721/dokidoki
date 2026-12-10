@@ -59,6 +59,8 @@ func Register(routes transport.Routes, s Actions, guard Guard, cookies CookiePol
 		method, path, permission string
 		handle                   stdhttp.HandlerFunc
 	}{
+		{"GET", "/api/v1/auth/setup/status", "", e.setupStatus()},
+		{"POST", "/api/v1/auth/setup", "", e.initializeSetup()},
 		{"POST", "/api/v1/auth/register", "", e.register()},
 		{"POST", "/api/v1/auth/login", "", e.login()},
 		{"POST", "/api/v1/auth/elevate", "", guard.RequireSession(e.elevateSession)},

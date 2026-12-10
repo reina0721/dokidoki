@@ -24,5 +24,7 @@
   "runtimeconfig.store_not_found": "指定されたストレージエンドポイントが見つかりません。",
   "runtimeconfig.too_many_keys": "1回のリクエストで評価できる機能フラグは最大 {max} 件です。",
   "runtimeconfig.topology_managed": "ストレージ構成の変更には、専用のエンドポイント、バインド、移行 API を使用してください。",
+  "runtimeconfig.origin_denied": "このリクエスト元は許可されていません。",
+  "runtimeconfig.setup_already_initialized": "このインスタンスは既に初期化済みです。管理コンソールのストレージトポロジ画面から変更してください。",
   "runtimeconfig.version_conflict": "設定バージョンが競合しています。最新バージョンを再読み込みして再試行してください。"
 }

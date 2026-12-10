@@ -24,5 +24,6 @@
   "accounts.account_deactivating": "이 계정은 탈퇴 유예 기간으로 현재 동결 상태입니다.",
   "accounts.already_deactivating": "이 계정은 이미 진행 중인 탈퇴 신청이 있습니다.",
   "accounts.not_deactivating": "이 계정에는 취소할 수 있는 탈퇴 신청이 없습니다.",
+  "accounts.already_initialized": "이 인스턴스는 이미 초기화되어 초기 관리자 계정을 다시 생성할 수 없습니다.",
   "accounts.service_unavailable": "계정 서비스를 일시적으로 사용할 수 없습니다. 잠시 후 다시 시도해 주세요."
 }

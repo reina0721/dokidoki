@@ -24,5 +24,7 @@
   "runtimeconfig.store_not_found": "找不到指定的儲存端點。",
   "runtimeconfig.too_many_keys": "單次請求最多評估 {max} 個功能開關。",
   "runtimeconfig.topology_managed": "儲存拓撲僅能透過專用的儲存端點、繫結和遷移介面修改。",
+  "runtimeconfig.origin_denied": "目前請求來源不被允許。",
+  "runtimeconfig.setup_already_initialized": "此實例已完成初始化，請登入後透過管理台儲存拓撲頁面進行調整。",
   "runtimeconfig.version_conflict": "設定版本衝突，請重新載入最新版本後重試。"
 }

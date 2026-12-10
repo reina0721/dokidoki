@@ -86,6 +86,22 @@ func (s *Store) accounts() datastore.Collection {
 	return s.store.Collection("user-auths")
 }
 
+func (s *Store) HasAnyAccount(ctx context.Context) (bool, error) {
+	var row struct {
+		UUID string `store:"UUID"`
+	}
+	err := s.accounts().FindOne(
+		ctx,
+		datastore.All(),
+		datastore.FindOneOptions{Projection: []string{"UUID"}},
+		&row,
+	)
+	if errors.Is(err, datastore.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 func (s *Store) EmailExists(ctx context.Context, email string) (bool, error) {
 	var row struct {
 		UUID string `store:"UUID"`

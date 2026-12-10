@@ -1,4 +1,95 @@
 paths:
+  /api/v1/setup/topology:
+    get:
+      operationId: runtimeConfigSetupGetTopology
+      summary: Read initial storage topology before the first administrator account is created
+      tags: [setup, runtime-config, infrastructure]
+      responses:
+        "200":
+          description: Redacted zero-config storage topology during first-run setup
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RuntimeConfigTopologyResponse'
+        "409":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: runtimeConfigSetupApplyTopology
+      summary: Register custom storage endpoints and hot-switch bindings during first-run setup before creating the initial administrator
+      tags: [setup, runtime-config, infrastructure]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetupApplyTopologyInput'
+      responses:
+        "200":
+          description: Updated storage topology after hot-switch
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorageTopologyView'
+        "400":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/setup/probe:
+    post:
+      operationId: runtimeConfigSetupProbeStorageEndpoint
+      summary: Probe live connectivity of a candidate storage endpoint during first-run setup
+      tags: [setup, runtime-config, infrastructure]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorageEndpointInput'
+      responses:
+        "200":
+          description: Credential-redacted endpoint connectivity probe result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorageProbeResult'
+        "400":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/runtime-config/schemas:
     get:
       operationId: runtimeConfigListSchemas
@@ -1380,3 +1471,17 @@ components:
           type: object
           additionalProperties:
             $ref: '#/components/schemas/RuntimeConfigFeatureFlagEvaluationResult'
+    SetupApplyTopologyInput:
+      type: object
+      properties:
+        stores:
+          type: array
+          items:
+            $ref: '#/components/schemas/StorageEndpointInput'
+        bindings:
+          $ref: '#/components/schemas/StorageBindings'
+        forceNonEmpty:
+          type: boolean
+        changeNote:
+          type: string
+          maxLength: 300

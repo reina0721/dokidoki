@@ -46,14 +46,15 @@ type Guard interface {
 
 // Handlers binds all HTTP routes owned by domains.runtimeconfig.
 type Handlers struct {
-	Admin     runtimecfg.AdminStore
-	Topology  storageport.Router
-	Manager   storageport.Manager
-	Guard     Guard
-	Responder transport.Responder
-	Audit     audit.Recorder
-	Admission admission.Policy
-	Clock     clock.Source
+	Admin      runtimecfg.AdminStore
+	Topology   storageport.Router
+	Manager    storageport.Manager
+	SetupState SetupState
+	Guard      Guard
+	Responder  transport.Responder
+	Audit      audit.Recorder
+	Admission  admission.Policy
+	Clock      clock.Source
 }
 
 type namespaceViewDTO struct {
@@ -326,6 +327,30 @@ func (h Handlers) Register(routes transport.Routes) error {
 			OperationOwner: "runtimeconfig",
 			OperationName:  "GET /api/v1/feature-flags/evaluate",
 			Handle:         h.Guard.Optional(h.evaluateFlags),
+		},
+		{
+			ID:             "GET /api/v1/setup/topology",
+			Method:         http.MethodGet,
+			Path:           "/api/v1/setup/topology",
+			OperationOwner: "runtimeconfig",
+			OperationName:  "GET /api/v1/setup/topology",
+			Handle:         http.HandlerFunc(h.setupGetTopology),
+		},
+		{
+			ID:             "POST /api/v1/setup/probe",
+			Method:         http.MethodPost,
+			Path:           "/api/v1/setup/probe",
+			OperationOwner: "runtimeconfig",
+			OperationName:  "POST /api/v1/setup/probe",
+			Handle:         http.HandlerFunc(h.setupProbeStore),
+		},
+		{
+			ID:             "POST /api/v1/setup/topology",
+			Method:         http.MethodPost,
+			Path:           "/api/v1/setup/topology",
+			OperationOwner: "runtimeconfig",
+			OperationName:  "POST /api/v1/setup/topology",
+			Handle:         http.HandlerFunc(h.setupApplyTopology),
 		},
 	}
 

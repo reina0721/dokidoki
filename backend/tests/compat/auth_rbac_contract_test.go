@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -186,5 +187,234 @@ func TestConsoleMePermissionsAndElevateToAuditLogsLive(t *testing.T) {
 	defer auditBearerResp.Body.Close()
 	if auditBearerResp.StatusCode != http.StatusOK {
 		t.Fatalf("expected 200 on audit-logs with elevated bearer, got %d", auditBearerResp.StatusCode)
+	}
+}
+
+func TestConsoleFirstRunSetupAndSuperAdminLive(t *testing.T) {
+	srv := fixtures.StartZeroConfig(t, "dev", nil)
+
+	// 1. Empty database reports initialized=false
+	stResp, err := srv.Client().Get(srv.URL + "/api/v1/auth/setup/status")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stResp.Body.Close()
+	if stResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on setup/status, got %d", stResp.StatusCode)
+	}
+	var stEnv struct {
+		Data struct {
+			Initialized bool `json:"initialized"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(stResp.Body).Decode(&stEnv); err != nil {
+		t.Fatal(err)
+	}
+	if stEnv.Data.Initialized {
+		t.Fatal("expected initialized=false on empty database")
+	}
+
+	// 1b. Pre-setup topology read & probe succeed before first admin is created
+	topoResp, err := srv.Client().Get(srv.URL + "/api/v1/setup/topology")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer topoResp.Body.Close()
+	if topoResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on GET /api/v1/setup/topology before init, got %d", topoResp.StatusCode)
+	}
+	var topoEnv struct {
+		Data struct {
+			Topology struct {
+				Stores []struct {
+					ID       string `json:"id"`
+					Driver   string `json:"driver"`
+					Kind     string `json:"kind"`
+					Locality string `json:"locality"`
+				} `json:"stores"`
+				Bindings struct {
+					Default string `json:"default"`
+					Jobs    string `json:"jobs"`
+					Audit   string `json:"audit"`
+					Cache   string `json:"cache"`
+					Blob    string `json:"blob"`
+					PubSub  string `json:"pubsub"`
+				} `json:"bindings"`
+			} `json:"topology"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(topoResp.Body).Decode(&topoEnv); err != nil {
+		t.Fatal(err)
+	}
+	if len(topoEnv.Data.Topology.Stores) == 0 || topoEnv.Data.Topology.Bindings.Default == "" {
+		t.Fatalf("expected default topology stores & bindings, got %+v", topoEnv.Data.Topology)
+	}
+
+	probeReq := httptest.NewRequest(http.MethodPost, srv.URL+"/api/v1/setup/probe", strings.NewReader(`{"driver":"memory","kind":"ephemeral","locality":"embedded_local"}`))
+	probeReq.RequestURI = ""
+	probeReq.Header.Set("Content-Type", "application/json")
+	probeReq.Header.Set("Origin", "http://localhost:3100")
+	probeResp, err := srv.Client().Do(probeReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer probeResp.Body.Close()
+	if probeResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on POST /api/v1/setup/probe before init, got %d", probeResp.StatusCode)
+	}
+
+	// 2. POST /api/v1/auth/setup bootstraps uid=1 super_admin and issues session cookie
+	setupBody := `{"email":"root@example.com","username":"rootadmin","password":"SetupPassword!234","nickname":"Site Owner"}`
+	setupReq := httptest.NewRequest(http.MethodPost, srv.URL+"/api/v1/auth/setup", strings.NewReader(setupBody))
+	setupReq.RequestURI = ""
+	setupReq.Header.Set("Content-Type", "application/json")
+	setupReq.Header.Set("Origin", "http://localhost:3100")
+	setupResp, err := srv.Client().Do(setupReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer setupResp.Body.Close()
+	if setupResp.StatusCode != http.StatusCreated {
+		t.Fatalf("expected 201 on first setup, got %d", setupResp.StatusCode)
+	}
+	var sessionCookie *http.Cookie
+	for _, c := range setupResp.Cookies() {
+		if c.Name == "dokidoki_session" {
+			sessionCookie = c
+		}
+	}
+	if sessionCookie == nil {
+		t.Fatal("expected dokidoki_session cookie from /api/v1/auth/setup")
+	}
+
+	// 3. Second POST /api/v1/auth/setup is permanently blocked with 409 Conflict
+	dupReq := httptest.NewRequest(http.MethodPost, srv.URL+"/api/v1/auth/setup", strings.NewReader(setupBody))
+	dupReq.RequestURI = ""
+	dupReq.Header.Set("Content-Type", "application/json")
+	dupReq.Header.Set("Origin", "http://localhost:3100")
+	dupResp, err := srv.Client().Do(dupReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dupResp.Body.Close()
+	if dupResp.StatusCode != http.StatusConflict {
+		t.Fatalf("expected 409 on duplicate setup, got %d", dupResp.StatusCode)
+	}
+
+	// 3b. Pre-setup topology & probe endpoints are permanently locked (409) after init
+	lockedTopoResp, err := srv.Client().Get(srv.URL + "/api/v1/setup/topology")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lockedTopoResp.Body.Close()
+	if lockedTopoResp.StatusCode != http.StatusConflict {
+		t.Fatalf("expected 409 on GET /api/v1/setup/topology after init, got %d", lockedTopoResp.StatusCode)
+	}
+	lockedProbeReq := httptest.NewRequest(http.MethodPost, srv.URL+"/api/v1/setup/probe", strings.NewReader(`{"driver":"memory","kind":"ephemeral","locality":"embedded_local"}`))
+	lockedProbeReq.RequestURI = ""
+	lockedProbeReq.Header.Set("Content-Type", "application/json")
+	lockedProbeReq.Header.Set("Origin", "http://localhost:3100")
+	lockedProbeResp, err := srv.Client().Do(lockedProbeReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lockedProbeResp.Body.Close()
+	if lockedProbeResp.StatusCode != http.StatusConflict {
+		t.Fatalf("expected 409 on POST /api/v1/setup/probe after init, got %d", lockedProbeResp.StatusCode)
+	}
+	lockedApplyReq := httptest.NewRequest(http.MethodPost, srv.URL+"/api/v1/setup/topology", strings.NewReader(`{"bindings":{}}`))
+	lockedApplyReq.RequestURI = ""
+	lockedApplyReq.Header.Set("Content-Type", "application/json")
+	lockedApplyReq.Header.Set("Origin", "http://localhost:3100")
+	lockedApplyResp, err := srv.Client().Do(lockedApplyReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lockedApplyResp.Body.Close()
+	if lockedApplyResp.StatusCode != http.StatusConflict {
+		t.Fatalf("expected 409 on POST /api/v1/setup/topology after init, got %d", lockedApplyResp.StatusCode)
+	}
+
+	// 4. setup/status now reports initialized=true
+	st2Resp, err := srv.Client().Get(srv.URL + "/api/v1/auth/setup/status")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st2Resp.Body.Close()
+	if err := json.NewDecoder(st2Resp.Body).Decode(&stEnv); err != nil {
+		t.Fatal(err)
+	}
+	if !stEnv.Data.Initialized {
+		t.Fatal("expected initialized=true after setup")
+	}
+
+	// 5. Bootstrapped super_admin immediately passes /me/permissions, /api/v1/admin/users, and High-Sec elevate -> audit-logs
+	permReq := httptest.NewRequest(http.MethodGet, srv.URL+"/api/v1/me/permissions", nil)
+	permReq.RequestURI = ""
+	permReq.AddCookie(sessionCookie)
+	permResp, err := srv.Client().Do(permReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer permResp.Body.Close()
+	if permResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on /me/permissions, got %d", permResp.StatusCode)
+	}
+	var permEnv struct {
+		Data struct {
+			Roles       []string `json:"roles"`
+			Permissions []string `json:"permissions"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(permResp.Body).Decode(&permEnv); err != nil {
+		t.Fatal(err)
+	}
+	if len(permEnv.Data.Permissions) == 0 || permEnv.Data.Permissions[0] != "*" {
+		t.Fatalf("expected wildcard '*' permission for super_admin, got %+v", permEnv.Data)
+	}
+
+	usersReq := httptest.NewRequest(http.MethodGet, srv.URL+"/api/v1/admin/users", nil)
+	usersReq.RequestURI = ""
+	usersReq.AddCookie(sessionCookie)
+	usersResp, err := srv.Client().Do(usersReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer usersResp.Body.Close()
+	if usersResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on /api/v1/admin/users for bootstrapped super_admin, got %d", usersResp.StatusCode)
+	}
+
+	elevReq := httptest.NewRequest(http.MethodPost, srv.URL+"/api/v1/auth/elevate", strings.NewReader(`{"password":"SetupPassword!234"}`))
+	elevReq.RequestURI = ""
+	elevReq.Header.Set("Content-Type", "application/json")
+	elevReq.Header.Set("Origin", "http://localhost:3100")
+	elevReq.AddCookie(sessionCookie)
+	elevResp, err := srv.Client().Do(elevReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer elevResp.Body.Close()
+	if elevResp.StatusCode != http.StatusCreated {
+		t.Fatalf("expected 201 on /api/v1/auth/elevate for super_admin, got %d", elevResp.StatusCode)
+	}
+	var elevEnv struct {
+		Data struct {
+			BearerToken string `json:"bearerToken"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(elevResp.Body).Decode(&elevEnv); err != nil {
+		t.Fatal(err)
+	}
+	auditReq := httptest.NewRequest(http.MethodGet, srv.URL+"/api/v1/admin/audit-logs?page=1&pageSize=10", nil)
+	auditReq.RequestURI = ""
+	auditReq.Header.Set("Authorization", "Bearer "+elevEnv.Data.BearerToken)
+	auditResp, err := srv.Client().Do(auditReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer auditResp.Body.Close()
+	if auditResp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 on /api/v1/admin/audit-logs for elevated super_admin, got %d", auditResp.StatusCode)
 	}
 }

@@ -305,6 +305,9 @@ func (h *Handler) getMyPermissions(w http.ResponseWriter, r *http.Request, p acc
 			roleNames = []string{}
 		}
 		permSet := make(map[string]struct{})
+		if slices.Contains(roleNames, "super_admin") {
+			permSet["*"] = struct{}{}
+		}
 		for _, role := range rec.Roles {
 			for _, code := range role.Permissions {
 				if trimmed := strings.TrimSpace(code); trimmed != "" {

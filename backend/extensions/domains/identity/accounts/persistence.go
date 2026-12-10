@@ -1,12 +1,18 @@
 package accounts
 
 import (
+	"context"
+
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/store"
 )
+
+type SetupState interface {
+	HasAnyAccount(context.Context) (bool, error)
+}
 
 type StoreInputs struct {
 	Store    datastore.Store
@@ -25,6 +31,7 @@ type StoreOutputs struct {
 	SessionLock      api.SessionLock
 	InvitationIssuer api.InvitationIssuer
 	VanityUID        api.VanityUID
+	SetupState       SetupState
 }
 
 func BindStore(in StoreInputs) (result StoreOutputs, err error) {
@@ -45,5 +52,6 @@ func BindStore(in StoreInputs) (result StoreOutputs, err error) {
 		SessionLock:      s,
 		InvitationIssuer: s,
 		VanityUID:        s,
+		SetupState:       s,
 	}, nil
 }

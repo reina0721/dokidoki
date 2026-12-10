@@ -24,5 +24,7 @@
   "runtimeconfig.store_not_found": "Specified storage endpoint was not found.",
   "runtimeconfig.too_many_keys": "At most {max} feature flag keys may be evaluated per request.",
   "runtimeconfig.topology_managed": "Use the storage endpoint, binding or migration APIs to change the storage topology.",
+  "runtimeconfig.origin_denied": "This request origin is not permitted.",
+  "runtimeconfig.setup_already_initialized": "This instance has already been initialized; manage storage topology via authenticated Console endpoints.",
   "runtimeconfig.version_conflict": "Configuration version conflict; reload the latest version and retry."
 }

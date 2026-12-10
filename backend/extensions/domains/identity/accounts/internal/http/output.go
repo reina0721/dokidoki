@@ -20,6 +20,10 @@ type CookiePolicy interface {
 	ClearSession(w stdhttp.ResponseWriter)
 }
 
+type SetupStatusData struct {
+	Initialized bool `json:"initialized"`
+}
+
 type AuthSessionData struct {
 	AccountID string `json:"accountId"`
 	UID       int64  `json:"uid"`

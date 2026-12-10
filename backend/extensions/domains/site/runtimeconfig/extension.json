@@ -32,6 +32,13 @@
           "to": "in.Manager"
         },
         {
+          "name": "accounts.setup-state",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.SetupState"
+        },
+        {
           "name": "sessionguard.decisions",
           "range": "1.0",
           "to": "in.Guard"
@@ -87,7 +94,10 @@
             "PATCH /api/v1/admin/feature-flags/{key}",
             "DELETE /api/v1/admin/feature-flags/{key}",
             "POST /api/v1/admin/feature-flags/{key}/kill-switch",
-            "GET /api/v1/feature-flags/evaluate"
+            "GET /api/v1/feature-flags/evaluate",
+            "GET /api/v1/setup/topology",
+            "POST /api/v1/setup/probe",
+            "POST /api/v1/setup/topology"
           ],
           "to": "in.Routes"
         }

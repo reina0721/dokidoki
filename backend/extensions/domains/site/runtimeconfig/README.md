@@ -28,6 +28,9 @@
 | `DELETE /api/v1/admin/feature-flags/{key}` | `RequirePermission` + `admin.featureflags.write`（Cookie 写校验 `Origin`） | 非幂等（重复删除返回 `404`）· `admission.Guarded` 限流 | 删除指定特性开关并写入不可变删除审计与修订 |
 | `POST /api/v1/admin/feature-flags/{key}/kill-switch` | `RequirePermission` + `admin.featureflags.write`（Cookie 写校验 `Origin`） | 幂等状态切换 · `admission.Guarded` 限流 | 紧急开启或解除单开关熔断总闸（`killSwitch`），不破坏原灰度配置参数 |
 | `GET /api/v1/feature-flags/evaluate` | `Optional`（支持匿名访客、Cookie、Bearer） | 只读 · `admission.Lookup` 限流 · `Cache-Control: no-store` | 为当前调用主体批量评估至多 `50` 个特性开关的最终命中状态与原因码 |
+| `GET /api/v1/setup/topology` | 仅未初始化期放行（`accounts.setup-state@1`） | 只读 · 初始化完成后永久返回 `409` | 首次启动向导读取默认 4 库 SQLite 隔离拓扑快照（脱敏） |
+| `POST /api/v1/setup/probe` | 仅未初始化期放行（校验 `Origin`） | 只读探活 · `admission.Register` 限流 · 初始化完成后永久返回 `409` | 首次启动向导在线探测候选 SQLite/PostgreSQL/MongoDB/Redis/S3/NATS 连通性 |
+| `POST /api/v1/setup/topology` | 仅未初始化期放行（校验 `Origin`） | 幂等热切 · `admission.Register` 限流 · 初始化完成后永久返回 `409` | 首次启动向导登记自定义存储端点并触发 `EpochPool` 无停机热切换 |
 
 ## 能力详解与调用示例
 
@@ -328,6 +331,7 @@ Content-Type: application/json
 | 错误码 | HTTP 状态码 | 触发条件 | 客户端处理建议 |
 |---|---|---|---|
 | `runtimeconfig.bootstrap_store_locked` | `403` | 尝试修改、替换或删除 Tier-0 引导配置存储库 | 在控制台将引导配置库标记为受保护只读项 |
+| `runtimeconfig.origin_denied` | `403` | 首次初始化探活或拓扑写请求未通过同源 `Origin` 校验 | 确保浏览器端携带受信任站点 `Origin` 请求头 |
 | `runtimeconfig.namespace_not_found` | `404` | `{namespace}` 未被任何启用中的扩展叶注册 | 先调用 `GET .../schemas` 获取当前选集已注册的命名空间列表 |
 | `runtimeconfig.revision_not_found` | `404` | 回滚指定的 `targetVersion` 在该命名空间历史中不存在 | 刷新 `GET .../{namespace}/revisions` 列表后重新选择目标版本 |
 | `runtimeconfig.flag_not_found` | `404` | `PATCH`、`DELETE` 或 `kill-switch` 指定的特性开关 `{key}` 不存在 | 刷新开关列表，确认该开关未被其他管理员删除 |
@@ -341,6 +345,7 @@ Content-Type: application/json
 | `runtimeconfig.migration_conflict` | `409` | 存储变更正在执行 | 待变更完成后刷新拓扑并重试 |
 | `runtimeconfig.migration_cluster_unsafe` | `409` | 在 `stateless_ha` 集群发起在线迁移或仅复制任务 | 停止其他写入进程，在单进程维护窗口迁移 |
 | `runtimeconfig.topology_managed` | `409` | 通用接口写入或回滚 `system.topology` | 改用端点、绑定或迁移接口 |
+| `runtimeconfig.setup_already_initialized` | `409` | 站点已完成首个超级管理员初始化后继续调用 `/api/v1/setup/*` 首次配置接口 | 改用登录后高危提权的 `/api/v1/admin/runtime-config/*` 接口维护拓扑 |
 | `runtimeconfig.cluster_local_store_forbidden` | `422` | `stateless_ha` 集群模式下尝试登记或绑定嵌入式本地存储端点 | 改为配置网络共享型存储（如 PostgreSQL、MongoDB、S3、Redis） |
 | `runtimeconfig.invalid_topology` | `422` | `storeId` 格式非法、端点驱动/连接地址/超时参数不合法、拓扑不变量违例或引擎类型不兼容（见 `error.details`） | 按 `error.details` 逐字段修正端点或绑定输入 |
 | `runtimeconfig.invalid_migration` | `422` | 迁移 `scopeKind`、`target`、`targetStoreId`、`migrationId` 格式非法或 `limit` 超出 `[1, 100]` | 修正迁移目标参数与查询上限后重试 |

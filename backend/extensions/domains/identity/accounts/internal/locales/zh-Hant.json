@@ -24,5 +24,6 @@
   "accounts.account_deactivating": "此帳號目前處於註銷冷靜期凍結狀態。",
   "accounts.already_deactivating": "此帳號已有進行中的註銷申請。",
   "accounts.not_deactivating": "此帳號目前沒有可撤銷的註銷申請。",
+  "accounts.already_initialized": "此實例已完成初始化，無法重複建立初始管理員帳號。",
   "accounts.service_unavailable": "帳號服務暫時無法使用，請稍後再試。"
 }

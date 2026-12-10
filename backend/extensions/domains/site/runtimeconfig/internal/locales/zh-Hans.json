@@ -24,5 +24,7 @@
   "runtimeconfig.store_not_found": "未找到指定的存储端点。",
   "runtimeconfig.too_many_keys": "单次请求最多评估 {max} 个功能开关。",
   "runtimeconfig.topology_managed": "存储拓扑只能通过专用的存储端点、绑定和迁移接口修改。",
+  "runtimeconfig.origin_denied": "当前请求来源不被允许。",
+  "runtimeconfig.setup_already_initialized": "该实例已完成初始化，请登录后通过管理台存储拓扑页面进行调整。",
   "runtimeconfig.version_conflict": "配置版本冲突，请刷新最新版本后重试。"
 }

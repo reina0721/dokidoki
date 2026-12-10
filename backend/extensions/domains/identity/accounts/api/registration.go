@@ -14,6 +14,13 @@ type RegistrationInput struct {
 	SessionMeta                                                                           SessionMeta `json:"-"`
 }
 
+// SetupInput carries first-run administrator initialization parameters.
+type SetupInput struct {
+	Email, Username, Password, UserAgent string      `json:"-"`
+	Nickname                             *string     `json:"-"`
+	SessionMeta                          SessionMeta `json:"-"`
+}
+
 // RegistrationState identifies the decision reached by the registration owner.
 type RegistrationState uint8
 
@@ -35,6 +42,7 @@ const (
 	AccountIDFailed
 	SessionCredentialsFailed
 	RegistrationPersistFailed
+	SetupAlreadyInitialized
 )
 
 type RegistrationResult struct {

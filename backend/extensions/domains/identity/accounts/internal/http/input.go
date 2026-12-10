@@ -1,5 +1,13 @@
 package http
 
+type SetupInitializeRequest struct {
+	Email             string  `json:"email"`
+	Username          string  `json:"username"`
+	Password          string  `json:"password"`
+	Nickname          *string `json:"nickname,omitempty"`
+	DeviceFingerprint string  `json:"deviceFingerprint,omitempty"`
+}
+
 type RegisterRequest struct {
 	Email             string  `json:"email"`
 	VerificationCode  string  `json:"verificationCode"`

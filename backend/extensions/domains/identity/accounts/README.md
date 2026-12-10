@@ -8,6 +8,8 @@
 
 | 方法与路径 | 鉴权与前置守卫 | 幂等与频控 | 说明 |
 |---|---|---|---|
+| `GET /api/v1/auth/setup/status` | 匿名公开 | 只读 · `Cache-Control: no-store` | 查询当前空库实例是否已完成首个管理员账号初始化 |
+| `POST /api/v1/auth/setup` | 匿名公开（仅空库首次生效，校验同源 `Origin`） | 单叶事务原子互斥 · `admission.Register` 限流 · `Cache-Control: no-store` | 在空库首次原子创建 `uid=1` 超级管理员账号、初始化资料并签发 `dokidoki_session` Cookie；实例已有任意账号后永久返回 `409 accounts.already_initialized` |
 | `GET /api/v1/auth/registration-policy` | 匿名公开 | 只读 | 读取当前平台注册准入模式（`invite_only`、`open`、`quiz_pass`） |
 | `PUT /api/v1/admin/auth/registration-policy` | `RequirePermission` + `admin.accounts.moderate`（Cookie 写校验 `Origin`） | 幂等 · `Cache-Control: no-store` | 切换平台注册准入模式并记录审计日志 |
 | `GET /api/v1/auth/entrance-quiz` | 匿名公开 | 只读 | 随机乱序获取当前启用的入站答题题目（剥离标准答案） |
@@ -262,6 +264,7 @@ Cookie: dokidoki_session=<opaque-session>
 | `accounts.invitation_unavailable` | `422` | `invite_only` 注册模式下未传邀请码、邀请码不存在或已被耗尽 | 提示更换有效邀请码 |
 | `accounts.quiz_pass_unavailable` | `422` | `quiz_pass` 注册模式下未传 `quizPassToken`、通行证已超过 30 分钟有效期或已被消费 | 引导用户重新完成入站答题获取新通行证 |
 | `accounts.email_taken` | `409` | 注册提交的邮箱地址已被现有账号绑定 | 引导用户直接登录、找回密码或更换邮箱 |
+| `accounts.already_initialized` | `409` | 站点已存在账号后重复调用 `POST /api/v1/auth/setup` 首次初始化接口 | 跳转到常规登录页，使用既有管理员账号登录 |
 | `accounts.verification_failed` | `422` | 注册、改邮箱、改密码或重置密码提交的验证码错误、`purpose` 不匹配或已过期 | 提示重新获取对应 `purpose` 的 6 位验证码 |
 | `accounts.invalid_credentials` | `401` | 登录或撤销注销提交的账号标识不存在、已匿名化或密码不匹配 | 提示账号或密码错误，提供忘记密码与魔法链接入口 |
 | `accounts.totp_required` | `401` | 目标账号已开启 TOTP 二步验证，但本次登录未携带 `totpCode` | 切换到二步验证步骤，收集 6 位动态码、6 位备用码或 24 位恢复码后重提 |

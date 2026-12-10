@@ -1007,6 +1007,11 @@
       "unit": "domains.accounts.http"
     },
     {
+      "route": "GET /api/v1/auth/setup/status",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.http"
+    },
+    {
       "route": "GET /api/v1/bots",
       "leaf": "extensions/domains/community/openplatform",
       "unit": "domains.openplatform.http"
@@ -1980,6 +1985,11 @@
       "route": "GET /api/v1/search/suggest",
       "leaf": "extensions/domains/community/search",
       "unit": "domains.search.http"
+    },
+    {
+      "route": "GET /api/v1/setup/topology",
+      "leaf": "extensions/domains/site/runtimeconfig",
+      "unit": "domains.runtimeconfig.http"
     },
     {
       "route": "GET /api/v1/shorts",
@@ -3252,6 +3262,11 @@
       "unit": "domains.accounts.http"
     },
     {
+      "route": "POST /api/v1/auth/setup",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.http"
+    },
+    {
       "route": "POST /api/v1/avatars/upload-sessions",
       "leaf": "extensions/domains/identity/avatars",
       "unit": "domains.avatars.http"
@@ -4000,6 +4015,16 @@
       "route": "POST /api/v1/search/semantic",
       "leaf": "extensions/domains/community/search",
       "unit": "domains.search.http"
+    },
+    {
+      "route": "POST /api/v1/setup/probe",
+      "leaf": "extensions/domains/site/runtimeconfig",
+      "unit": "domains.runtimeconfig.http"
+    },
+    {
+      "route": "POST /api/v1/setup/topology",
+      "leaf": "extensions/domains/site/runtimeconfig",
+      "unit": "domains.runtimeconfig.http"
     },
     {
       "route": "POST /api/v1/showcase/orders",
@@ -4766,7 +4791,7 @@
     },
     {
       "leaf": "extensions/domains/identity/accounts",
-      "sha256": "eaae89e668f80bcd8010e8003e1f748a0636234903a61e37a72fa00af0353513"
+      "sha256": "e691f8a41051cf7dd62ec42cb14609131512d97c09f0a2e6c318b1c020756956"
     },
     {
       "leaf": "extensions/domains/identity/avatars",
@@ -4854,7 +4879,7 @@
     },
     {
       "leaf": "extensions/domains/site/runtimeconfig",
-      "sha256": "573f24a49b1f02880f626fb50f3dda560a1e768dcd581106ffca253b179dc958"
+      "sha256": "6720cc32ae60f0eceaf9938be275e58f94e784659d201e87eecc68f420f2b887"
     },
     {
       "leaf": "extensions/domains/site/secrets",
