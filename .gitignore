@@ -1,40 +1,87 @@
-# Local workspace
+# Local workspace & agent artifacts
 /.references/
 /AGENTS.md
 /.agents/worktrees/
 /.agents/scratch/
-/.cache/
-/dist/
+.cache/
+**/dist/
+
+# Runtime databases, local object storage, and audit spools
+# NOTE: Anchor /data/ and backend/data/ explicitly so frontend/layers/platform/data/ stays tracked.
+/data/
+backend/data/
+blobs/
+audit-spool/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.mmdb
+
+# Local configuration, secrets, and TLS certificates
+.env
+.env.*
+!.env.example
+!.env.template
+master.key
+*.key
+*.pem
+*.crt
+*.cer
+*.der
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.secret
+*.age
+
+# Frontend dependencies, build outputs, and test caches
 node_modules/
 .nuxt/
 .output/
 .nitro/
 .turbo/
 .data/
+.vite/
+.vitest/
+coverage/
 playwright-report/
 test-results/
-.zed/
+blob-report/
+playwright/.cache/
+*.tsbuildinfo
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+frontend/packages/api-sdk/src/generated/*.tmp
 
-# Local configuration and credentials
-.env
-.env.*
-!.env.example
-*.key
-*.pem
-*.p12
-*.pfx
-
-# Local tool output
+# Local Go workspace, binaries, and profiling outputs
 go.work
 go.work.sum
 *.exe
+*.out
+*.prof
+*.pprof
+*.test
+coverage.html
 *.log
+*.pid
+*.tmp
+*.bak
 
 # Editor and OS files
 .idea/
-# .vscode/
+.zed/
+.vscode/*.local.*
 *.swp
 *.swo
+*~
 .DS_Store
 Thumbs.db
 Desktop.ini

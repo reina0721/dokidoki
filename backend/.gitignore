@@ -1,11 +1,27 @@
-# Build and release outputs
+# Build, cache, and runtime data outputs
 /.cache/
+/data/
+/blobs/
+/audit-spool/
 /dist/
-/server
 
-# Go test and debug outputs
+# Compiled local binaries (Linux / macOS without .exe suffix)
+/server
+/server-lite
+/async-worker
+/data-maintenance
+/mail-delivery-ops
+/media-worker
+/realtime-gateway
+/system-updater
+/video-index-ops
+/video-index-worker
+
+# Go test, coverage, and debug outputs
 *.test
-coverage.out
+*.out
+coverage.html
 *.prof
 *.pprof
+*.mmdb
 _debug_bin*

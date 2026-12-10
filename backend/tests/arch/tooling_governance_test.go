@@ -41,13 +41,22 @@ var (
 		".cjs": true,
 	}
 	allowedRepoScripts = map[string]bool{
-		"backend/tools/go":                         true,
-		"backend/tools/doccheck/archive.mjs":       true,
-		"backend/tools/doccheck/check.mjs":         true,
-		"backend/tools/doccheck/check.test.mjs":    true,
-		"backend/tools/doccheck/dependencies.mjs":  true,
-		"backend/tools/doccheck/governance.mjs":    true,
-		"backend/tools/doccheck/governance.test.mjs": true,
+		"backend/tools/go":                                    true,
+		"backend/tools/doccheck/archive.mjs":                  true,
+		"backend/tools/doccheck/check.mjs":                    true,
+		"backend/tools/doccheck/check.test.mjs":               true,
+		"backend/tools/doccheck/dependencies.mjs":             true,
+		"backend/tools/doccheck/governance.mjs":               true,
+		"backend/tools/doccheck/governance.test.mjs":          true,
+		"console/tests/api.test.mjs":                          true,
+		"console/tests/local-config.test.mjs":                 true,
+		"console/tests/users-pagination.test.mjs":             true,
+		"console/tests/users-search.test.mjs":                 true,
+		"console/tools/sync-openapi.mjs":                      true,
+		"frontend/internal/lint-config/depcruise.cjs":         true,
+		"frontend/internal/lint-config/eslint.config.mjs":     true,
+		"frontend/internal/scripts/sync-openapi.mjs":          true,
+		"frontend/internal/scripts/verify-domain-removal.mjs": true,
 	}
 	legacyScriptDocTokenRe = regexp.MustCompile(`\b(?:go\.ps1|run\.ps1|go\.cmd|Taskfile\.ya?ml|powershell(?:\.exe)?)\b`)
 	makeInvokeRe           = regexp.MustCompile(`(?:^|[` + "`" + `\s;&|()])make\s+([a-z0-9][a-z0-9_-]*)`)
@@ -92,7 +101,7 @@ func TestToolingAndCommandLiveness(t *testing.T) {
 		name := d.Name()
 		if d.IsDir() {
 			switch name {
-			case ".git", ".cache", "dist", "node_modules", ".zed", ".vscode", "testdata":
+			case ".git", ".cache", ".nuxt", ".output", ".nitro", "coverage", "dist", "node_modules", ".zed", ".vscode", "testdata":
 				return filepath.SkipDir
 			}
 			relDir, relErr := filepath.Rel(repoRoot, p)
