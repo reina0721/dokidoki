@@ -9,6 +9,8 @@ import {
   DkButton,
   DkElevatedCard,
   DkEmptyState,
+  DkConfirmDangerDialog,
+  DkQueryError,
   DkField,
   DkIcon,
   DkIconButton,
@@ -71,6 +73,7 @@ const modeOptions = computed<
 ])
 
 async function saveRegistrationPolicy() {
+  if (!canModerate.value || !policyQ.data.value?.mode) return
   policySaving.value = true
   try {
     const updated = await api.updateRegistrationPolicy(selectedMode.value)
@@ -90,17 +93,18 @@ const quizQ = usePublicEntranceQuizQuery()
 const questions = ref<EntranceQuizQuestionInput[]>([])
 const hydratedFromPublic = ref(false)
 const quizSaving = ref(false)
+const confirmQuizOpen = ref(false)
 
 watch(
   () => quizQ.data.value,
   (data) => {
-    if (!data || questions.value.length > 0) return
+    if (!Array.isArray(data?.questions) || questions.value.length > 0) return
     if (data.questions.length > 0) {
       questions.value = data.questions.map(q => ({
         questionId: q.questionId,
         prompt: q.prompt,
         options: q.options.length >= 2 ? [...q.options] : ['', ''],
-        correctIndex: 0,
+        correctIndex: -1,
         active: true,
       }))
       hydratedFromPublic.value = true
@@ -115,7 +119,7 @@ function addQuestion() {
     questionId: `q_${nextNum}_${Date.now().toString(36).slice(-4)}`,
     prompt: '',
     options: ['', ''],
-    correctIndex: 0,
+    correctIndex: -1,
     active: true,
   })
 }
@@ -143,8 +147,8 @@ function removeOption(qIndex: number, optIndex: number) {
   const q = questions.value[qIndex]
   if (!q || q.options.length <= 2) return
   q.options.splice(optIndex, 1)
-  if (q.correctIndex >= q.options.length) {
-    q.correctIndex = q.options.length - 1
+  if (q.correctIndex === optIndex) {
+    q.correctIndex = -1
   } else if (optIndex < q.correctIndex) {
     q.correctIndex -= 1
   }
@@ -187,6 +191,7 @@ const quizValidationError = computed<string | null>(() => {
 })
 
 async function saveEntranceQuiz() {
+  if (!canModerate.value || !Array.isArray(quizQ.data.value?.questions)) return
   if (quizValidationError.value) {
     toast.warning(quizValidationError.value)
     return
@@ -208,6 +213,7 @@ async function saveEntranceQuiz() {
       correctIndex: q.correctIndex,
       active: q.active,
     }))
+    confirmQuizOpen.value = false
     hydratedFromPublic.value = false
     toast.success(t('identity.admission.quizSaved', { count: saved.questions.length }))
   } catch (err) {
@@ -232,8 +238,8 @@ async function saveEntranceQuiz() {
       </DkButton>
     </template>
 
-    <!-- Registration Policy Card -->
-    <DkElevatedCard padding="lg">
+    <DkQueryError v-if="policyQ.isError.value || (policyQ.isSuccess.value && !policyQ.data.value?.mode)" @retry="policyQ.refetch()" />
+    <DkElevatedCard v-else-if="policyQ.data.value?.mode" padding="lg">
       <div class="dk-card-head">
         <div class="dk-card-head__title">
           <DkIcon name="key-round" :size="18" />
@@ -279,8 +285,8 @@ async function saveEntranceQuiz() {
       </div>
     </DkElevatedCard>
 
-    <!-- Entrance Quiz Bank Editor -->
-    <DkElevatedCard padding="lg">
+    <DkQueryError v-if="quizQ.isError.value || (quizQ.isSuccess.value && !Array.isArray(quizQ.data.value?.questions))" @retry="quizQ.refetch()" />
+    <DkElevatedCard v-else-if="Array.isArray(quizQ.data.value?.questions)" padding="lg">
       <div class="dk-card-head">
         <div class="dk-card-head__title">
           <DkIcon name="list-checks" :size="18" />
@@ -305,7 +311,7 @@ async function saveEntranceQuiz() {
             icon="check"
             :loading="quizSaving"
             :disabled="Boolean(quizValidationError)"
-            @click="saveEntranceQuiz"
+            @click="confirmQuizOpen = true"
           >
             {{ t('identity.admission.saveQuiz') }}
           </DkButton>
@@ -433,6 +439,10 @@ async function saveEntranceQuiz() {
         </DkElevatedCard>
       </div>
     </DkElevatedCard>
+    <DkConfirmDangerDialog
+      v-model:open="confirmQuizOpen" :title="t('identity.admission.saveQuiz')" :impact-summary="t('identity.admission.replaceImpact', { count: questions.length })"
+      :confirm-label="t('identity.admission.saveQuiz')" :cancel-label="t('identity.common.cancel')" :require-reason="false" :loading="quizSaving" @confirm="saveEntranceQuiz"
+    />
   </DkWorkPage>
 </template>
 

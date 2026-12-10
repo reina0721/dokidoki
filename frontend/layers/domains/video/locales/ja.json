@@ -23,13 +23,15 @@
       "noPermission": "権限がありません",
       "perPage": "ページ",
       "refresh": "更新",
-      "reset": "リセット"
+      "reset": "リセット",
+      "sessionNote": "このセッションのメモ"
     },
     "widget": {
       "pendingKpiLabel": "審査待ち動画",
       "pendingActionHint": "モデレーション審査を待機中の投稿",
       "pendingClearHint": "審査待ちキューは空です",
-      "pendingUnavailable": "審査待ち動画数を取得できません"
+      "pendingUnavailable": "審査待ち動画数を取得できません",
+      "pendingLoading": "審査待ちを読み込み中…"
     },
     "slot": {
       "userUploadsTitle": "投稿動画一覧",
@@ -108,7 +110,8 @@
       "deleteConfirmImpact": "動画「{title}」（{uuid}）を完全に削除し、関連参照を解除します。この操作は取り消せません。",
       "deleteReasonPlaceholder": "動画を強制削除するモデレーション理由を入力...",
       "deleteSuccess": "動画を削除しました（{uuid}）",
-      "deleteFailed": "動画の削除に失敗しました"
+      "deleteFailed": "動画の削除に失敗しました",
+      "rejectImpact": "「{title}」（{uuid}）を却下し、審査待ちから外します。"
     },
     "archive": {
       "lookupTitle": "動画アーカイブ検索",
@@ -185,6 +188,9 @@
       "danmakuDeleteFailed": "弾幕の削除に失敗しました",
       "videoDanmakuTitle": "動画弾幕インスペクター",
       "partIdLabel": "パート ID",
+      "invalidPart": "パート番号は 1 ～ 10000 の整数で入力してください。",
+      "invalidSeconds": "秒数は 0 以上の数値で入力してください。",
+      "invalidTimeOrder": "終了時刻は開始時刻以降にしてください。",
       "poolLabel": "弾幕プール",
       "poolAll": "すべてのプール",
       "poolStandard": "標準プール",
@@ -210,7 +216,8 @@
       "migrateSummaryLog": "一致={matched}、更新={modified}、残り={remaining}",
       "migrateSuccess": "{modified} 件の弾幕パートを移行しました（残り {remaining} 件）",
       "migrateFailed": "弾幕パート移行に失敗しました",
-      "sessionLogTitle": "セッションパトロール履歴"
+      "sessionLogTitle": "セッションパトロール履歴",
+      "migrateImpact": "サイト全体でパート ID のない旧弾幕を最大 {limit} 件までパート 1 に割り当てます。割り当て済みの弾幕は変更されません。"
     },
     "tags": {
       "moveEarlier": "前へ移動",
@@ -298,7 +305,8 @@
       "deleteConfirmImpact": "タグ #{id}（{name}）を完全に削除し、階層・エイリアス紐付けを消去します。",
       "deleteReasonPlaceholder": "タグを削除する監査理由を入力...",
       "deleteSuccess": "タグ #{id} を削除しました",
-      "deleteFailed": "タグの削除に失敗しました"
+      "deleteFailed": "タグの削除に失敗しました",
+      "mergeImpact": "#{source} を #{target} に統合します。既存の別名の参照先と購読が移ります。後で転送を解除しても購読は戻りません。"
     }
   }
 }

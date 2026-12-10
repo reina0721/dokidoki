@@ -60,7 +60,7 @@ for (const source of ['preference', 'system'] as const) {
 
 test('custom navigation gives static press feedback in reduced motion and releases on cancel', async ({ page }) => {
   await openConsole(page, true)
-  const link = page.locator('.dk-sidebar a.dk-ripple-host').first()
+  const link = page.locator('.dk-sidebar a[data-dk-ripple-host]').first()
   await expect(link).toBeVisible()
   await page.evaluate(() => { document.documentElement.dataset.reducedMotion = 'true' })
   await link.dispatchEvent('pointerdown', { pointerType: 'mouse', button: 0 })

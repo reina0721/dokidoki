@@ -1,0 +1,37 @@
+/* Reka positions a wrapper around each menu or tooltip. These classes belong to its portaled content. */
+.dk-select-menu, .dk-action-menu {
+  z-index: 900;
+  box-sizing: border-box;
+  min-inline-size: min(var(--reka-dropdown-menu-content-available-width), max(160px, var(--reka-dropdown-menu-trigger-width)));
+  max-inline-size: var(--reka-dropdown-menu-content-available-width);
+  max-block-size: var(--reka-dropdown-menu-content-available-height);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 6px;
+  border-radius: var(--dk-radius-lg);
+  background-color: var(--dk-surface-overlay);
+  color: var(--md-sys-color-on-surface);
+  box-shadow: var(--dk-shadow-overlay);
+  transform-origin: var(--reka-dropdown-menu-content-transform-origin);
+}
+.dk-action-menu { min-inline-size: min(13rem, var(--reka-dropdown-menu-content-available-width)); }
+.dk-select-menu[data-state='open'], .dk-action-menu[data-state='open'] { animation: dk-floating-menu-in 150ms var(--dk-ease-out-smooth); }
+.dk-select-menu[data-state='closed'], .dk-action-menu[data-state='closed'] { animation: dk-floating-menu-in 90ms var(--dk-ease-exit) reverse; }
+@keyframes dk-floating-menu-in { from { opacity: 0; transform: translateY(-2px) scale(.98); } }
+.dk-select-menu__option {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-block-size: 36px; padding-inline: 12px; border-radius: var(--dk-radius-md); cursor: pointer;
+}
+.dk-select-menu__option[data-state='checked'] { color: var(--md-sys-color-primary); font-weight: 650; }
+.dk-select-menu__option[data-highlighted] { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); outline: none; }
+.dk-select-menu__option[data-disabled] { opacity: .5; cursor: default; }
+.dk-action-menu-item { display: flex; align-items: center; gap: 10px; padding: 8px 12px; min-height: 36px; border-radius: var(--dk-radius-md); cursor: pointer; }
+.dk-action-menu-item[data-highlighted] { background: var(--dk-surface-inset); outline: none; }
+
+.dk-tooltip {
+  z-index: 1000; max-inline-size: min(260px, calc(100vw - 16px)); padding: 6px 10px; border-radius: var(--dk-radius-sm);
+  background: var(--md-sys-color-inverse-surface); color: var(--md-sys-color-inverse-on-surface);
+  font: inherit; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere;
+}
+.dk-tooltip[data-state$='open'] { animation: dk-tooltip-in 100ms var(--dk-ease-out-smooth); }
+@keyframes dk-tooltip-in { from { opacity: 0; } }

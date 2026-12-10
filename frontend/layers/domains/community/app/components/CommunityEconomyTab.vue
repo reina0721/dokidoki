@@ -5,6 +5,7 @@ import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkBadge,
   DkButton,
+  DkConfirmDangerDialog,
   DkElevatedCard,
   DkField,
   DkTonalRow,
@@ -23,6 +24,8 @@ const { can } = usePermission()
 const toast = useToast()
 const api = useCommunityApi()
 
+const reviewing = ref<'exp' | 'coins' | 'report' | null>(null)
+const confirming = computed({ get: () => reviewing.value !== null, set: open => { if (!open) reviewing.value = null } })
 const canGrowth = computed(() => can({ allOf: ['admin.growth.manage'] }))
 const canGrantCoins = computed(() => can({ allOf: ['admin.users.write'] }))
 
@@ -31,9 +34,10 @@ const expForm = reactive({ uid: '', delta: '100', reason: '' })
 const expSubmitting = ref(false)
 const lastExpResult = ref<GrowthAdminAdjustExpData | null>(null)
 
-async function submitExpAdjust() {
-  const uid = Number.parseInt(expForm.uid.trim(), 10)
-  const delta = Number.parseInt(expForm.delta.trim(), 10)
+async function submitExpAdjust(confirmed = false) {
+  if (!canGrowth.value || expSubmitting.value) return
+  const uid = Number(expForm.uid.trim())
+  const delta = Number(expForm.delta.trim())
   if (!Number.isSafeInteger(uid) || uid <= 0) {
     toast.warning(t('community.common.invalidUid'))
     return
@@ -42,12 +46,14 @@ async function submitExpAdjust() {
     toast.warning(t('community.economy.invalidExpDelta'))
     return
   }
+  if (!confirmed) { reviewing.value = 'exp'; return }
   expSubmitting.value = true
   try {
     lastExpResult.value = await api.adjustUserExp(uid, {
       delta,
       reason: expForm.reason.trim() || undefined,
     })
+    reviewing.value = null
     toast.success(t('community.economy.expSuccess', { uid, delta }))
     expForm.reason = ''
   } catch (err) {
@@ -62,9 +68,10 @@ const coinsForm = reactive({ uid: '', amount: '10', reason: '' })
 const coinsSubmitting = ref(false)
 const lastCoinsResult = ref<ReactionsAdminGrantCoinsData | null>(null)
 
-async function submitCoinsGrant() {
-  const uid = Number.parseInt(coinsForm.uid.trim(), 10)
-  const amount = Number.parseInt(coinsForm.amount.trim(), 10)
+async function submitCoinsGrant(confirmed = false) {
+  if (!canGrantCoins.value || coinsSubmitting.value) return
+  const uid = Number(coinsForm.uid.trim())
+  const amount = Number(coinsForm.amount.trim())
   if (!Number.isSafeInteger(uid) || uid <= 0) {
     toast.warning(t('community.common.invalidUid'))
     return
@@ -73,12 +80,14 @@ async function submitCoinsGrant() {
     toast.warning(t('community.economy.invalidCoinAmount'))
     return
   }
+  if (!confirmed) { reviewing.value = 'coins'; return }
   coinsSubmitting.value = true
   try {
     lastCoinsResult.value = await api.grantUserCoins(uid, {
       amount,
       reason: coinsForm.reason.trim() || undefined,
     })
+    reviewing.value = null
     toast.success(t('community.economy.coinsSuccess', { uid, amount }))
     coinsForm.reason = ''
   } catch (err) {
@@ -97,19 +106,26 @@ const reportForm = reactive({
 const reportSubmitting = ref(false)
 const lastReportResult = ref<GrowthEnqueueAnnualReportData | null>(null)
 
-async function submitAnnualReport() {
-  const year = Number.parseInt(reportForm.year.trim(), 10)
+async function submitAnnualReport(confirmed = false) {
+  if (!canGrowth.value || reportSubmitting.value) return
+  const year = Number(reportForm.year.trim())
   if (!Number.isSafeInteger(year) || year < 2020 || year > 2100) {
     toast.warning(t('community.economy.invalidYear'))
     return
   }
-  const uid = Number.parseInt(reportForm.uid.trim(), 10)
+  const uid = Number(reportForm.uid.trim())
+  if (reportForm.uid.trim() && (!Number.isSafeInteger(uid) || uid <= 0)) {
+    toast.warning(t('community.common.invalidUid'))
+    return
+  }
+  if (!confirmed) { reviewing.value = 'report'; return }
   reportSubmitting.value = true
   try {
     lastReportResult.value = await api.generateAnnualReports(year, {
       uid: Number.isSafeInteger(uid) && uid > 0 ? uid : undefined,
       accountId: reportForm.accountId.trim() || undefined,
     })
+    reviewing.value = null
     toast.success(t('community.economy.reportSuccess', { year }))
   } catch (err) {
     reportApiErrorToast(err, t('community.economy.reportFailed'))
@@ -117,12 +133,24 @@ async function submitAnnualReport() {
     reportSubmitting.value = false
   }
 }
+const reviewAction = computed(() => t(reviewing.value === 'coins' ? 'community.economy.coinsSubmitBtn' : reviewing.value === 'exp' ? 'community.economy.expSubmitBtn' : 'community.economy.reportSubmitBtn'))
+const reviewSummary = computed(() => {
+  if (reviewing.value === 'exp') return `UID #${expForm.uid} · ${t('community.economy.expDeltaLabel')} ${expForm.delta}`
+  if (reviewing.value === 'coins') return `UID #${coinsForm.uid} · ${t('community.economy.coinsAmountLabel')} ${coinsForm.amount}`
+  const scope = [reportForm.uid && 'UID #' + reportForm.uid, reportForm.accountId.trim()].filter(Boolean).join(' · ')
+  return `${reportForm.year} · ${scope || t('community.economy.allAccounts')}`
+})
+function confirmReview() {
+  if (reviewing.value === 'exp') void submitExpAdjust(true)
+  if (reviewing.value === 'coins') void submitCoinsGrant(true)
+  if (reviewing.value === 'report') void submitAnnualReport(true)
+}
 </script>
 
 <template>
   <div class="dk-cards-grid">
     <!-- EXP Adjust -->
-    <DkElevatedCard padding="md">
+    <DkElevatedCard v-if="canGrowth" padding="md">
       <h3 class="dk-card-heading">{{ t('community.economy.expTitle') }}</h3>
       <p class="dk-muted-copy">{{ t('community.economy.expDesc') }}</p>
       <div class="dk-form-stack">
@@ -136,7 +164,7 @@ async function submitAnnualReport() {
           icon="trending-up"
           :loading="expSubmitting"
           :disabled="!expForm.uid.trim()"
-          @click="submitExpAdjust"
+          @click="submitExpAdjust()"
         >
           {{ t('community.economy.expSubmitBtn') }}
         </DkButton>
@@ -148,7 +176,7 @@ async function submitAnnualReport() {
     </DkElevatedCard>
 
     <!-- Coins Grant -->
-    <DkElevatedCard padding="md">
+    <DkElevatedCard v-if="canGrantCoins" padding="md">
       <h3 class="dk-card-heading">{{ t('community.economy.coinsTitle') }}</h3>
       <p class="dk-muted-copy">{{ t('community.economy.coinsDesc') }}</p>
       <div class="dk-form-stack">
@@ -162,7 +190,7 @@ async function submitAnnualReport() {
           icon="coins"
           :loading="coinsSubmitting"
           :disabled="!coinsForm.uid.trim()"
-          @click="submitCoinsGrant"
+          @click="submitCoinsGrant()"
         >
           {{ t('community.economy.coinsSubmitBtn') }}
         </DkButton>
@@ -174,7 +202,7 @@ async function submitAnnualReport() {
     </DkElevatedCard>
 
     <!-- Annual Report Batch Generation -->
-    <DkElevatedCard padding="md">
+    <DkElevatedCard v-if="canGrowth" padding="md">
       <h3 class="dk-card-heading">{{ t('community.economy.reportTitle') }}</h3>
       <p class="dk-muted-copy">{{ t('community.economy.reportDesc') }}</p>
       <div class="dk-form-stack">
@@ -183,12 +211,12 @@ async function submitAnnualReport() {
         <DkField v-model="reportForm.accountId" :label="t('community.economy.optionalAccountIdLabel')" />
         <DkButton
           v-if="canGrowth"
-          variant="filled"
+          variant="maintenance"
           size="sm"
           icon="play"
           :loading="reportSubmitting"
           :disabled="!reportForm.year.trim()"
-          @click="submitAnnualReport"
+          @click="submitAnnualReport()"
         >
           {{ t('community.economy.reportSubmitBtn') }}
         </DkButton>
@@ -198,6 +226,10 @@ async function submitAnnualReport() {
         <DkBadge tone="info" size="sm">{{ lastReportResult.status }}</DkBadge>
       </DkTonalRow>
     </DkElevatedCard>
+    <DkConfirmDangerDialog
+      v-model:open="confirming" :title="reviewAction" :impact-summary="reviewSummary" :require-reason="false"
+      :confirm-label="reviewAction" :cancel-label="t('community.common.cancel')" :loading="expSubmitting || coinsSubmitting || reportSubmitting" @confirm="confirmReview"
+    />
   </div>
 </template>
 

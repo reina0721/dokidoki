@@ -970,6 +970,38 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/articles/pending/{articleId}:
+    get:
+      operationId: articlesAdminGetPending
+      tags: [community, articles, admin]
+      summary: Read the full body of an article awaiting moderation
+      description: Requires admin.articles.moderate. Missing articles and articles outside the pending queue both return 404.
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: articleId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Full pending article for review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticlesDetailEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/articles/{articleId}/approve:
     post:
       operationId: articlesAdminApprove

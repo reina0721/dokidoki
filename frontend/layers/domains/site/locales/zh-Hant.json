@@ -36,7 +36,9 @@
       "loading": "載入中...",
       "refresh": "重新整理",
       "reset": "重設",
-      "save": "儲存"
+      "save": "儲存",
+      "loadError": "無法載入資料",
+      "loadErrorHint": "可重新整理此檢視再試一次。"
     },
     "highSec": {
       "bearerRequired": "僅限 Bearer 高安會話",
@@ -98,7 +100,9 @@
       "rollbackFailed": "設定回滾失敗",
       "reloadSuccess": "已廣播叢集重載（水位 #{seq}）",
       "reloadFailed": "叢集重載失敗",
-      "selectNamespace": "請從左側選擇要檢視的命名空間"
+      "selectNamespace": "請從左側選擇要檢視的命名空間",
+      "generalFields": "一般設定",
+      "localOnly": "僅限本機設定"
     },
     "topology": {
       "title": "動態儲存拓撲與跨引擎遷移",
@@ -117,12 +121,12 @@
       "haNoLocalBadge": "stateless_ha 拒絕 embedded_local",
       "requiredRole": "必需",
       "unassigned": "跟隨預設 / 未指定",
-      "groupOverridesLabel": "領域群組覆寫（JSON 對應）",
-      "extensionOverridesLabel": "擴充葉覆寫（JSON 對應）",
-      "domainBlobsLabel": "領域物件儲存覆寫（JSON 對應）",
-      "domainSearchLabel": "領域搜尋覆寫（JSON 對應）",
+      "groupOverridesLabel": "領域群組綁定",
+      "extensionOverridesLabel": "擴充綁定",
+      "domainBlobsLabel": "業務檔案儲存綁定",
+      "domainSearchLabel": "業務搜尋綁定",
       "bindingsNotePlaceholder": "填寫本次繫結切換說明...",
-      "forceNonEmptyLabel": "目標儲存非空時仍強制重綁",
+      "forceNonEmptyLabel": "即使目前範圍已有持久化資料仍切換綁定",
       "saveBindings": "儲存繫結",
       "bindingsSaved": "儲存繫結已更新",
       "bindingsSaveFailed": "更新儲存繫結失敗",
@@ -143,7 +147,7 @@
       "fieldTimeout": "逾時時間",
       "fieldUsername": "使用者名稱",
       "fieldPassword": "密碼 / 金鑰",
-      "fieldOptionsJson": "驅動附加選項（JSON 對應）",
+      "fieldOptionsJson": "驅動選項",
       "probeConnectivity": "連通性探測",
       "probeOk": "儲存端點連通正常",
       "probeFail": "儲存端點無法連線",
@@ -176,7 +180,29 @@
       "fieldCopyOnly": "僅拷貝資料（不切換現有繫結）",
       "migrationStarted": "已啟動儲存遷移任務 {id}",
       "migrationStartFailed": "啟動儲存遷移失敗",
-      "migrationPollFailed": "輪詢遷移狀態失敗"
+      "migrationPollFailed": "輪詢遷移狀態失敗",
+      "addMapping": "在{group}中新增項目",
+      "mappingKey": "鍵",
+      "mappingValue": "值",
+      "noOverrides": "尚無覆寫項目",
+      "mappingInvalid": "每列都需填寫唯一的鍵及對應的值。",
+      "reviewBindings": "將變更套用至拓撲 v{version}。新請求將使用所選儲存。",
+      "tls": "TLS 憑證",
+      "tlsCa": "受信任的 CA 憑證",
+      "tlsCert": "用戶端憑證",
+      "tlsKey": "私密金鑰",
+      "cutoverImpact": "將 {target} 遷移至 {store}。驗證完成後，新請求將使用目標儲存。",
+      "stage": {
+        "pending": "排隊中",
+        "preparing": "準備中",
+        "copying": "複製中",
+        "freezing": "凍結寫入",
+        "verifying": "驗證中",
+        "cutting_over": "切換中",
+        "completed": "已完成",
+        "failed": "失敗"
+      },
+      "copyOnlyBadge": "僅複製"
     },
     "featureFlags": {
       "title": "功能開關",
@@ -405,7 +431,7 @@
         "fieldDesc": "活動介紹",
         "fieldTags": "活動標籤（逗號分隔）",
         "fieldJudgeWeight": "評審權重（%）",
-        "fieldRewardTiers": "獎項梯隊（JSON 陣列）",
+        "fieldRewardTiers": "獎勵級距",
         "createSuccess": "徵稿活動已建立",
         "updateSuccess": "徵稿活動已更新",
         "saveFailed": "儲存徵稿活動失敗",
@@ -433,7 +459,12 @@
         "settleConfirmTitle": "確認結算徵稿活動",
         "settleConfirmImpact": "為「{title}」執行確定性排名、寫入冪等獎勵帳本並入帳硬幣。",
         "settleSuccess": "已完成 {ranked} 件作品結算（共發放 {coins} 硬幣）",
-        "settleFailed": "結算活動失敗"
+        "settleFailed": "結算活動失敗",
+        "fromRank": "起始名次",
+        "toRank": "截止名次",
+        "badgeCode": "徽章代碼",
+        "addTier": "新增獎勵級距",
+        "invalidTiers": "名次範圍須為正整數且不可重疊，獎勵金幣須為非負整數。"
       },
       "tickets": {
         "colSubject": "工單主旨",

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { useHighSec } from '@dokidoki/platform-auth'
+import { useHighSec } from '../composables/useHighSec.ts'
+import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { DkBadge, DkButton, DkIcon } from '@dokidoki/ui'
 import { computed } from 'vue'
@@ -26,13 +27,18 @@ async function onUnlock() {
 }
 
 async function onLock() {
-  await highSec.lock()
-  emit('locked')
+  try {
+    await highSec.lock()
+  } catch (err) {
+    reportApiErrorToast(err, t('auth.highSecPanel.lockFailed'))
+  } finally {
+    emit('locked')
+  }
 }
 </script>
 
 <template>
-  <div
+  <section
     class="dk-highsec-banner"
     :class="highSec.elevated.value ? 'dk-highsec-banner--active' : 'dk-highsec-banner--locked'"
   >
@@ -45,24 +51,24 @@ async function onLock() {
           <span class="dk-highsec-banner__title">
             {{
               highSec.elevated.value
-                ? t('site.highSec.elevatedTitle')
-                : t('site.highSec.lockedTitle')
+                ? t('auth.highSecPanel.elevatedTitle')
+                : t('auth.highSecPanel.lockedTitle')
             }}
           </span>
           <DkBadge
             size="sm"
-            :tone="highSec.elevated.value ? 'success' : 'warning'"
+            :tone="highSec.elevated.value ? 'warning' : 'neutral'"
             :icon="highSec.elevated.value ? 'shield-check' : 'shield-alert'"
           >
             {{
               highSec.elevated.value
-                ? t('site.highSec.ttlBadge', { minutes: minutesRemaining })
-                : t('site.highSec.bearerRequired')
+                ? t('auth.highSecPanel.ttlBadge', { minutes: minutesRemaining })
+                : t('auth.highSecPanel.bearerRequired')
             }}
           </DkBadge>
         </div>
         <p class="dk-highsec-banner__desc">
-          {{ description || t('site.highSec.defaultDescription') }}
+          {{ description || t('auth.highSecPanel.defaultDescription') }}
         </p>
       </div>
     </div>
@@ -70,18 +76,18 @@ async function onLock() {
     <div class="dk-highsec-banner__actions">
       <DkButton
         v-if="!highSec.elevated.value"
-        variant="filled"
+        variant="security"
         size="sm"
         icon="unlock"
         @click="onUnlock"
       >
-        {{ t('site.highSec.unlockButton') }}
+        {{ t('auth.highSecPanel.unlockButton') }}
       </DkButton>
       <DkButton v-else variant="tonal" size="sm" icon="lock" @click="onLock">
-        {{ t('site.highSec.lockButton') }}
+        {{ t('auth.highSecPanel.lockButton') }}
       </DkButton>
     </div>
-  </div>
+  </section>
 </template>
 
 <style scoped>
@@ -97,12 +103,12 @@ async function onLock() {
 }
 
 .dk-highsec-banner--locked {
-  background: var(--dk-color-warning-container);
+  background: var(--md-sys-color-surface-container);
   color: var(--md-sys-color-on-surface);
 }
 
 .dk-highsec-banner--active {
-  background: var(--dk-color-success-container);
+  background: var(--md-sys-color-surface-container-high);
   color: var(--md-sys-color-on-surface);
 }
 
@@ -121,7 +127,7 @@ async function onLock() {
   border-radius: var(--dk-radius-md);
   display: grid;
   place-items: center;
-  background: var(--md-sys-color-surface-container-lowest);
+  background: var(--dk-color-warning-container);
   color: var(--md-sys-color-on-surface);
 }
 

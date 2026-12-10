@@ -96,6 +96,7 @@ function extractPlaceholders(template: string): string[] {
 function normalizeRoute(c: RecordedCall): string {
   return `${c.method} ${c.path}`
     .replace('/moments/moment-1', '/moments/{momentId}')
+    .replace('/articles/pending/article-1', '/articles/pending/{articleId}')
     .replace('/articles/article-1', '/articles/{articleId}')
     .replace('/visual-works/work-1', '/visual-works/{workId}')
     .replace('/answers/answer-1', '/answers/{answerId}')
@@ -246,24 +247,25 @@ describe('@dokidoki/domain-community five-locale i18n parity & UI hygiene', () =
   })
 })
 
-describe('@dokidoki/domain-community 79-route admin API coverage', () => {
-  it('wires all 79 backend admin endpoints with exact HTTP methods, paths, and payloads', async () => {
-    expect(COMMUNITY_ADMIN_ENDPOINTS).toHaveLength(79)
-    expect(new Set(COMMUNITY_ADMIN_ENDPOINTS).size).toBe(79)
+describe('@dokidoki/domain-community 80-route admin API coverage', () => {
+  it('wires all 80 backend admin endpoints with exact HTTP methods, paths, and payloads', async () => {
+    expect(COMMUNITY_ADMIN_ENDPOINTS).toHaveLength(80)
+    expect(new Set(COMMUNITY_ADMIN_ENDPOINTS).size).toBe(80)
 
     const { client, calls } = createMockClient()
     const api = createCommunityApi(client)
 
     // =========================================================================
-    // Page 1: Content Governance (18)
+    // Page 1: Content Governance (19)
     // =========================================================================
     // Moments (4)
     await api.listPendingMoments({ page: 1, pageSize: 20 })
     await api.approveMoment('moment-1', { ageRating: 'all', youthPoolApproved: true })
     await api.rejectMoment('moment-1', { reason: 'off-topic' })
     await api.deleteMoment('moment-1')
-    // Articles (4)
+    // Articles (5)
     await api.listPendingArticles({ page: 1, pageSize: 20 })
+    await api.getPendingArticle('article-1')
     await api.approveArticle('article-1', { youthPoolApproved: true })
     await api.rejectArticle('article-1', { reason: 'spam' })
     await api.deleteArticle('article-1')
@@ -371,17 +373,17 @@ describe('@dokidoki/domain-community 79-route admin API coverage', () => {
     await api.upsertFederationDomain('mastodon.social', { action: 'allow', reason: 'trusted peer' })
     await api.deleteFederationDomain('mastodon.social')
 
-    expect(calls).toHaveLength(79)
+    expect(calls).toHaveLength(80)
     expect(calls.map(normalizeRoute)).toEqual([...COMMUNITY_ADMIN_ENDPOINTS])
 
     // Spot-check critical query & body formatting
-    expect(calls[8]?.query).toMatchObject({ status: 'pending', kind: 'illustration', sensitivity: 'all_ages' })
-    expect(calls[10]?.body).toEqual({ reason: 'uncredited artwork' })
-    expect(calls[35]?.body).toEqual({ groups: [{ groupId: 'g1', terms: ['anime', 'animation'], enabled: true }] })
-    expect(calls[36]?.body).toEqual({ items: [{ query: 'sakura', pinned: true, pinOrder: 1, boost: 1.5 }] })
-    expect(calls[40]?.query).toEqual({ scope: 'expired' })
-    expect(calls[42]?.query).toMatchObject({ category: 'etiquette', active: 'true' })
-    expect(calls[77]?.body).toEqual({ action: 'allow', reason: 'trusted peer' })
+    expect(calls[9]?.query).toMatchObject({ status: 'pending', kind: 'illustration', sensitivity: 'all_ages' })
+    expect(calls[11]?.body).toEqual({ reason: 'uncredited artwork' })
+    expect(calls[36]?.body).toEqual({ groups: [{ groupId: 'g1', terms: ['anime', 'animation'], enabled: true }] })
+    expect(calls[37]?.body).toEqual({ items: [{ query: 'sakura', pinned: true, pinOrder: 1, boost: 1.5 }] })
+    expect(calls[41]?.query).toEqual({ scope: 'expired' })
+    expect(calls[43]?.query).toMatchObject({ category: 'etiquette', active: 'true' })
+    expect(calls[78]?.body).toEqual({ action: 'allow', reason: 'trusted peer' })
   })
 
   it('parses CSV inputs and converts local datetime values cleanly', () => {

@@ -20,10 +20,10 @@ import {
   type DkSelectOption,
   type DkTableColumn,
 } from '@dokidoki/ui'
-import { useQuery } from '@tanstack/vue-query'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import SiteHighSecBanner from '../../components/SiteHighSecBanner.vue'
+import { HighSecSessionBanner } from '@dokidoki/platform-auth'
 import { HighSecCancelledError, useSiteApi } from '../../composables/useSiteApi.ts'
 import type { AuditOutcome, AuditQueryFactRecord } from '../../types/site.ts'
 
@@ -32,6 +32,7 @@ const route = useRoute()
 const highSec = useHighSec()
 const toast = useToast()
 const api = useSiteApi()
+const queryClient = useQueryClient()
 
 const { state: tableState, hasActiveFilters, reset: resetFilters } = useUrlTableState({
   pageSize: 50,
@@ -152,7 +153,20 @@ const formatOptions: readonly DkSelectOption[] = [
   { label: 'RFC 4180 CSV (text/csv)', value: 'csv' },
 ]
 
+let exportRevision = 0
+watch(highSec.elevated, elevated => {
+  if (elevated) return
+  exportRevision++
+  detailDrawerOpen.value = false
+  selectedRecord.value = null
+  exportDialogOpen.value = false
+  lastVerifiedExport.value = null
+  exportForm.reason = ''
+  queryClient.removeQueries({ queryKey: ['site', 'audit-logs'] })
+}, { flush: 'sync' })
+
 async function runVerifiedExport() {
+  const revision = exportRevision
   exporting.value = true
   try {
     const maxRec = Number.parseInt(exportForm.maxRecords, 10)
@@ -168,6 +182,7 @@ async function runVerifiedExport() {
       reason: exportForm.reason.trim() || undefined,
     })
 
+    if (!highSec.elevated.value || revision !== exportRevision) return
     // Trigger verified blob download
     const url = URL.createObjectURL(result.blob)
     const anchor = document.createElement('a')
@@ -223,7 +238,7 @@ async function copyText(text: string) {
       </DkButton>
     </template>
 
-    <SiteHighSecBanner
+    <HighSecSessionBanner
       :description="t('site.audit.highSecDesc')"
       @elevated="auditQ.refetch()"
     />
@@ -334,6 +349,8 @@ async function copyText(text: string) {
       row-key="id"
       :active-key="tableState.filters.id || selectedRecord?.id || null"
       :loading="auditQ.isFetching.value"
+      :failed="auditQ.isError.value"
+      @retry="auditQ.refetch()"
       :page="tableState.page"
       :page-size="tableState.pageSize"
       :page-size-options="[20, 50, 100]"

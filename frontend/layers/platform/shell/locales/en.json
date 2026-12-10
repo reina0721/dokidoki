@@ -1,5 +1,12 @@
 {
   "shell": {
+    "access": {
+      "title": "Access restricted",
+      "summary": "This workspace is unavailable for your current account.",
+      "guidance": "If you need access for your work, ask a console administrator to review your role.",
+      "return": "Go to {workspace}"
+    },
+    "moreTools": "Workspace tools",
     "navigation": "Console navigation",
     "brandSubtitle": "Governance Control Plane",
     "openCommunity": "Open Community Site",

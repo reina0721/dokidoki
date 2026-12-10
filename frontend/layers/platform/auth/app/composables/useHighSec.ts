@@ -21,31 +21,43 @@ const highSecState = reactive<HighSecState>({
 let tickTimer: ReturnType<typeof setInterval> | null = null
 let pendingWaiters: Array<(ok: boolean) => void> = []
 
-function startCountdown() {
+let revision = 0
+let locking = false
+
+function clearGrant() {
   if (tickTimer) clearInterval(tickTimer)
-  const update = () => {
-    if (!highSecState.expiresAt) {
-      highSecState.remainingSeconds = 0
-      highSecState.elevated = false
-      highSecState.nonce = null
-      return
-    }
-    const diff = Math.max(0, Math.floor((Date.parse(highSecState.expiresAt) - Date.now()) / 1000))
-    highSecState.remainingSeconds = diff
-    if (diff <= 0) {
-      highSecState.elevated = false
-      highSecState.nonce = null
-      highSecState.expiresAt = null
-      if (tickTimer) {
-        clearInterval(tickTimer)
-        tickTimer = null
-      }
-    }
+  tickTimer = null
+  highSecState.elevated = false
+  highSecState.nonce = null
+  highSecState.expiresAt = null
+  highSecState.remainingSeconds = 0
+}
+
+export function resetHighSecSession() {
+  revision++
+  clearGrant()
+  highSecState.modalOpen = false
+  resolveWaiters(false)
+}
+
+function applyStatus(status: HighSecStatus): HighSecStatus {
+  const expires = Date.parse(status.expiresAt ?? '')
+  if (!status.elevated || !status.nonce || !Number.isFinite(expires) || expires <= Date.now()) {
+    clearGrant()
+    return { elevated: false }
   }
-  update()
-  if (typeof setInterval === 'function') {
-    tickTimer = setInterval(update, 1000)
+  if (highSecState.elevated && highSecState.nonce !== status.nonce) clearGrant()
+  if (tickTimer) clearInterval(tickTimer)
+  highSecState.nonce = status.nonce
+  highSecState.expiresAt = status.expiresAt!
+  highSecState.elevated = true
+  const tick = () => {
+    highSecState.remainingSeconds = Math.max(0, Math.ceil((expires - Date.now()) / 1000))
+    if (!highSecState.remainingSeconds) clearGrant()
   }
+  tick()
+  tickTimer = setInterval(tick, 1000)
+  return status
 }
 
 function resolveWaiters(ok: boolean) {
@@ -55,29 +67,21 @@ function resolveWaiters(ok: boolean) {
 }
 
 export function getActiveHighSecNonce(): string | null {
+  if (highSecState.elevated && Date.parse(highSecState.expiresAt ?? '') <= Date.now()) clearGrant()
   return highSecState.elevated ? highSecState.nonce : null
 }
 
 export async function refreshHighSecStatus(): Promise<HighSecStatus> {
+  if (locking) return { elevated: false }
+  const current = ++revision
   const client = useApiClient()
   try {
     const status = await client.requestRaw<HighSecStatus>('/_console/high-sec/status', {
       noDedup: true,
     })
-    highSecState.elevated = Boolean(status.elevated)
-    highSecState.nonce = status.nonce ?? null
-    highSecState.expiresAt = status.expiresAt ?? null
-    if (highSecState.elevated) {
-      startCountdown()
-    } else {
-      highSecState.remainingSeconds = 0
-    }
-    return status
+    return current === revision ? applyStatus(status) : { elevated: false }
   } catch {
-    highSecState.elevated = false
-    highSecState.nonce = null
-    highSecState.expiresAt = null
-    highSecState.remainingSeconds = 0
+    if (current === revision) clearGrant()
     return { elevated: false }
   }
 }
@@ -87,6 +91,8 @@ export async function submitHighSecElevation(payload: {
   totpCode?: string
   verificationCode?: string
 }): Promise<HighSecStatus> {
+  if (locking) return { elevated: false }
+  const current = ++revision
   const client = useApiClient()
   const status = await client.requestRaw<HighSecStatus>('/_console/high-sec/elevate', {
     method: 'POST',
@@ -96,31 +102,28 @@ export async function submitHighSecElevation(payload: {
       verificationCode: payload.verificationCode?.trim() || undefined,
     },
   })
-  highSecState.elevated = Boolean(status.elevated)
-  highSecState.nonce = status.nonce ?? null
-  highSecState.expiresAt = status.expiresAt ?? null
+  if (current !== revision) return { elevated: false }
+  const applied = applyStatus(status)
   highSecState.modalOpen = false
-  if (highSecState.elevated) {
-    startCountdown()
-  }
-  resolveWaiters(highSecState.elevated)
-  return status
+  resolveWaiters(applied.elevated)
+  return applied
 }
 
 export async function lockHighSec(): Promise<void> {
+  if (locking) return
   const client = useApiClient()
+  locking = true
+  resetHighSecSession()
   try {
     await client.requestRaw('/_console/high-sec/lock', { method: 'POST' })
   } finally {
-    highSecState.elevated = false
-    highSecState.nonce = null
-    highSecState.expiresAt = null
-    highSecState.remainingSeconds = 0
+    locking = false
   }
 }
 
 export function promptHighSecElevation(): Promise<boolean> {
-  if (highSecState.elevated && highSecState.remainingSeconds > 5) {
+  if (locking) return Promise.resolve(false)
+  if (getActiveHighSecNonce() && highSecState.remainingSeconds > 5) {
     return Promise.resolve(true)
   }
   highSecState.modalOpen = true
@@ -130,6 +133,7 @@ export function promptHighSecElevation(): Promise<boolean> {
 }
 
 export function cancelHighSecPrompt(): void {
+  if (highSecState.modalOpen) revision++
   highSecState.modalOpen = false
   resolveWaiters(false)
 }

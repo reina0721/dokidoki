@@ -54,17 +54,18 @@ test('IME selection does not run a command or dismiss the palette', async ({ pag
   await expect(trigger.getByRole('button')).toBeFocused()
 })
 
-test('Enter and the search button both run the result highlighted with the arrow keys', async ({ page }) => {
+test('keyboard and pointer highlights choose the same command with Enter or the search button', async ({ page }) => {
   await mockConsole(page, 'authenticated')
   const palette = page.getByRole('dialog', { name: 'Search commands' })
   const input = palette.getByRole('searchbox')
-  for (const method of ['keyboard', 'button']) {
+  for (const method of ['keyboard', 'button', 'pointer']) {
     await page.goto('/')
     await page.locator('.dk-search-trigger').waitFor()
     await page.keyboard.press('Control+k')
     await expect(input).toBeFocused()
     await input.fill('commerce')
-    await input.press('ArrowDown')
+    if (method === 'pointer') await palette.getByRole('listitem').getByRole('button', { name: /Promotions/ }).hover()
+    else await input.press('ArrowDown')
     await expect(palette.locator('.dk-palette__item--active')).toContainText('Promotions')
     if (method === 'keyboard') await input.press('Enter')
     else await palette.getByRole('button', { name: 'Run selected result' }).click()
@@ -124,23 +125,26 @@ test('the search field fits the viewport and preserves the topbar actions when c
     await page.locator('.dk-search-trigger').click()
     const input = page.getByRole('searchbox')
     await expect(input).toBeFocused()
-    const field = page.locator('.dk-palette__input md-filled-text-field')
+    const palette = page.getByRole('dialog', { name: 'Search commands', exact: true })
+    const field = palette.locator('md-filled-text-field:defined')
     const size = await field.boundingBox()
-    if (viewportWidth === 1440) expect(size?.width).toBe(560)
-    else {
-      expect(size!.x).toBeGreaterThan(0)
-      expect(size!.x + size!.width).toBeLessThan(viewportWidth)
-      expect(size!.width).toBeGreaterThan(viewportWidth * 0.8)
-    }
+    const panel = (await palette.boundingBox())!
+    expect(size!.x).toBeGreaterThan(0)
+    expect(size!.x + size!.width).toBeLessThan(viewportWidth)
+    expect(Math.abs(size!.x - panel.x)).toBeLessThanOrEqual(1)
+    expect(Math.abs(size!.y - panel.y)).toBeLessThanOrEqual(1)
+    expect(Math.abs(size!.x + size!.width - panel.x - panel.width)).toBeLessThanOrEqual(1)
     expect(size?.height).toBe(44)
-    const action = page.locator('.dk-palette__execute')
+    const action = palette.getByRole('button', { name: 'Run selected result', exact: true })
     const box = await action.boundingBox()
     expect(box?.width).toBe(44)
     expect(box?.height).toBe(44)
+    expect(Math.abs(box!.x + box!.width - panel.x - panel.width)).toBeLessThanOrEqual(1)
+    expect(Math.abs(box!.y - size!.y)).toBeLessThanOrEqual(1)
     const clear = page.getByRole('button', { name: 'Clear search', exact: true })
     await expect(clear).toHaveCount(0)
     await input.fill('uid:1001')
-    await action.getByRole('button').focus()
+    await action.focus()
     await expect(clear).toBeVisible()
     const clearBox = await clear.boundingBox()
     expect(clearBox!.x + clearBox!.width).toBeLessThanOrEqual(box!.x + 1)
@@ -153,5 +157,91 @@ test('the search field fits the viewport and preserves the topbar actions when c
     await input.press('Escape')
     await expect(input).toBeHidden()
     expect(await positions()).toEqual(original)
+  }
+})
+
+test('pointer and keyboard can use the search suffix without a clipped tooltip', async ({ page }) => {
+  await mockConsole(page, 'authenticated')
+  await page.goto('/')
+  await page.locator('.dk-search-trigger').click()
+  const palette = page.getByRole('dialog', { name: 'Search commands', exact: true })
+  const input = palette.getByRole('searchbox')
+  const run = palette.getByRole('button', { name: 'Run selected result', exact: true })
+  const clear = palette.getByRole('button', { name: 'Clear search', exact: true })
+  await expect(input).toBeFocused()
+  await page.clock.install()
+  await run.hover()
+  await page.clock.runFor(750)
+  await expect(page.getByRole('tooltip')).toHaveCount(0)
+  const leadingRadius = await run.evaluate(el => Number.parseFloat(getComputedStyle(el).borderStartStartRadius))
+  expect(leadingRadius).toBe(0)
+  await input.fill('commerce')
+  await clear.hover()
+  await page.clock.runFor(750)
+  await expect(page.getByRole('tooltip')).toHaveCount(0)
+  await clear.focus()
+  await clear.press('Enter')
+  await expect(input).toHaveValue('')
+  await expect(input).toBeFocused()
+  await input.fill('commerce')
+  const options = palette.getByRole('listitem').getByRole('button')
+  await options.nth(0).focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(options.nth(1)).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\/commerce\/promotions$/)
+})
+
+test('command rows keep one icon and text column with separate group and security details', async ({ page }) => {
+  await mockConsole(page, 'authenticated')
+  await page.goto('/')
+  for (const width of [1440, 320]) {
+    await page.setViewportSize({ width, height: 768 })
+    await page.locator('.dk-search-trigger').click()
+    const palette = page.getByRole('dialog', { name: 'Search commands', exact: true })
+    const input = palette.getByRole('searchbox')
+    await input.fill('commerce')
+    const rows = palette.getByRole('listitem')
+    await expect(rows).toHaveCount(3)
+    const layout = await rows.evaluateAll(items => items.map(item => {
+      const button = item.querySelector('.dk-palette__item')!
+      const text = document.createTreeWalker(button, NodeFilter.SHOW_TEXT)
+      const parts = []
+      for (let node = text.nextNode(); node; node = text.nextNode()) {
+        if (!node.textContent?.trim() || node.parentElement?.closest('svg')) continue
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        const { left, right, top, bottom } = range.getBoundingClientRect()
+        const style = getComputedStyle(node.parentElement!)
+        parts.push({ left, right, top, bottom, size: Number.parseFloat(style.fontSize), color: style.color })
+      }
+      const row = item.getBoundingClientRect()
+      return { icon: button.querySelector('svg')!.getBoundingClientRect().left, left: row.left, right: row.right, parts }
+    }))
+    for (const row of layout) {
+      const [title, group] = row.parts
+      expect(row.icon - row.left).toBeLessThanOrEqual(24)
+      expect(Math.abs(row.icon - layout[0]!.icon)).toBeLessThanOrEqual(1)
+      expect(Math.abs(title!.left - layout[0]!.parts[0]!.left)).toBeLessThanOrEqual(1)
+      expect(title!.left).toBeGreaterThan(row.icon)
+      expect(Math.abs(title!.left - group!.left)).toBeLessThanOrEqual(1)
+      expect(group!.top).toBeGreaterThanOrEqual(title!.bottom - 1)
+      expect(group!.size).toBeLessThan(title!.size)
+      expect(group!.color).not.toBe(title!.color)
+    }
+    const secured = layout[2]!
+    const [title, group] = secured.parts
+    const badge = rows.nth(2).getByText('High security', { exact: true })
+    await expect(badge).toBeVisible()
+    const chip = (await badge.boundingBox())!
+    if (width === 320) {
+      expect(chip.y).toBeGreaterThanOrEqual(group!.bottom - 1)
+      expect(Math.abs(chip.x - title!.left)).toBeLessThanOrEqual(1)
+    } else {
+      expect(chip.x).toBeGreaterThanOrEqual(Math.max(title!.right, group!.right) - 1)
+    }
+    expect(chip.x + chip.width).toBeLessThanOrEqual(secured.right)
+    await input.press('Escape')
+    await expect(palette).toBeHidden()
   }
 })

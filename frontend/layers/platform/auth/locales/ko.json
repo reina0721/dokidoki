@@ -18,8 +18,8 @@
     "reauthSubmit": "세션 재개",
     "reauthSuccess": "세션이 재개되었습니다",
     "highSecTitle": "고보안 모드 잠금 해제",
-    "highSecDesc": "비밀번호를 재확인하여 15분간 유효한 서버 봉인 Bearer 권한을 발급합니다.",
-    "highSecServerSealed": "토큰은 Nitro BFF에 봉인되며 브라우저 JS에 노출되지 않습니다",
+    "highSecDesc": "본인 인증 후 최대 15분 동안 보호된 작업을 수행할 수 있습니다.",
+    "highSecServerSealed": "임시 액세스 토큰은 서버에 보관됩니다.",
     "highSecConfirm": "잠금 해제 (15분)",
     "highSecUnlocked": "고보안 모드가 활성화되었습니다",
     "highSecFailed": "고보안 인증 실패",
@@ -115,6 +115,16 @@
       "alreadyInitializedToast": "이미 초기화된 인스턴스입니다. 로그인 페이지로 이동합니다",
       "probeAllSuccess": "모든 스토리지 연결 점검을 통과했습니다",
       "probePartialFailed": "일부 저장소 점검에 실패했습니다. 상태를 확인해 주세요"
+    },
+    "highSecPanel": {
+      "bearerRequired": "재인증 필요",
+      "defaultDescription": "보호된 데이터를 확인하거나 제한된 작업을 실행하려면 본인 인증이 필요합니다.",
+      "elevatedTitle": "고보안 세션 활성화됨",
+      "lockButton": "지금 잠금",
+      "lockedTitle": "고보안 권한 승격 필요",
+      "ttlBadge": "해제됨 · {minutes}분 남음",
+      "unlockButton": "고보안 해제",
+      "lockFailed": "이 기기는 잠겼습니다. 서버 잠금은 확인되지 않았습니다."
     }
   }
 }

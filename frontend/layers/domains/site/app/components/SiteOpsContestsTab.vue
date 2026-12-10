@@ -83,7 +83,7 @@ const contestForm = reactive({
   status: 'draft' as ContestStatus,
   judgeWeightPercent: '50',
   prizePoolCoins: '0',
-  rewardTiersJson: '[\n  { "rankFrom": 1, "rankTo": 1, "coins": 1000, "title": "1st Place" }\n]',
+  rewardTiers: [] as SiteOperationsRewardTier[],
 })
 
 function openCreateContest() {
@@ -96,7 +96,7 @@ function openCreateContest() {
   contestForm.status = 'draft'
   contestForm.judgeWeightPercent = '50'
   contestForm.prizePoolCoins = '1000'
-  contestForm.rewardTiersJson = '[\n  { "rankFrom": 1, "rankTo": 1, "coins": 1000, "title": "1st Place" }\n]'
+  contestForm.rewardTiers = [{ rankFrom: 1, rankTo: 1, coins: 1000 }]
   editorOpen.value = true
 }
 
@@ -110,17 +110,25 @@ function openEditContest(c: SiteOperationsContest) {
   contestForm.status = c.status
   contestForm.judgeWeightPercent = String(c.judgeWeightPercent)
   contestForm.prizePoolCoins = String(c.prizePoolCoins)
-  contestForm.rewardTiersJson = JSON.stringify(c.rewardTiers ?? [], null, 2)
+  contestForm.rewardTiers = (c.rewardTiers ?? []).map(tier => ({ ...tier }))
   editorOpen.value = true
 }
 
+const validTiers = computed(() => {
+  const sorted = contestForm.rewardTiers.toSorted((a, b) => a.rankFrom - b.rankFrom)
+  return sorted.every((tier, i) => Number.isSafeInteger(tier.rankFrom) && Number.isSafeInteger(tier.rankTo)
+    && Number.isSafeInteger(tier.coins) && tier.rankFrom > (sorted[i - 1]?.rankTo ?? 0)
+    && tier.rankTo >= tier.rankFrom && tier.coins >= 0)
+})
+function addTier() {
+  const rank = Math.max(0, ...contestForm.rewardTiers.map(tier => tier.rankTo)) + 1
+  contestForm.rewardTiers.push({ rankFrom: rank, rankTo: rank, coins: 0 })
+}
 async function saveContest() {
-  if (!contestForm.title.trim()) return
+  if (!contestForm.title.trim() || !validTiers.value) return
   savingContest.value = true
   try {
-    const rewardTiers = contestForm.rewardTiersJson.trim()
-      ? (JSON.parse(contestForm.rewardTiersJson) as SiteOperationsRewardTier[])
-      : []
+    const rewardTiers = contestForm.rewardTiers
     const tagNames = contestForm.tagNames
       .split(',')
       .map(s => s.trim())
@@ -306,6 +314,8 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
       :columns="contestColumns"
       row-key="id"
       :loading="contestsQ.isFetching.value"
+      :failed="contestsQ.isError.value"
+      @retry="contestsQ.refetch()"
       :page="page"
       :page-size="pageSize"
       :page-meta="
@@ -392,12 +402,19 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
           <DkField v-model="contestForm.judgeWeightPercent" type="number" :label="t('site.ops.contests.fieldJudgeWeight')" />
           <DkField v-model="contestForm.prizePoolCoins" type="number" :label="t('site.ops.contests.colPrizePool')" />
         </div>
-        <DkField
-          v-model="contestForm.rewardTiersJson"
-          type="textarea"
-          :rows="5"
-          :label="t('site.ops.contests.fieldRewardTiers')"
-        />
+        <section class="dk-form-stack">
+          <h3>{{ t('site.ops.contests.fieldRewardTiers') }}</h3>
+          <div v-for="(tier, index) in contestForm.rewardTiers" :key="index" class="dk-tier">
+            <DkField :model-value="tier.rankFrom" type="number" :min="1" :label="t('site.ops.contests.fromRank')" @update:model-value="v => tier.rankFrom = Number(v)" />
+            <DkField :model-value="tier.rankTo" type="number" :min="tier.rankFrom" :label="t('site.ops.contests.toRank')" @update:model-value="v => tier.rankTo = Number(v)" />
+            <DkField :model-value="tier.coins" type="number" :min="0" :label="t('site.ops.contests.colCoins')" @update:model-value="v => tier.coins = Number(v)" />
+            <DkField v-model="tier.title" :label="t('site.ops.contests.colTitle')" />
+            <DkField v-model="tier.badgeCode" :label="t('site.ops.contests.badgeCode')" />
+            <DkButton variant="text" icon="trash" @click="contestForm.rewardTiers.splice(index, 1)">{{ t('site.common.delete') }}</DkButton>
+          </div>
+          <p v-if="!validTiers" role="alert">{{ t('site.ops.contests.invalidTiers') }}</p>
+          <DkButton variant="tonal" icon="plus" @click="addTier">{{ t('site.ops.contests.addTier') }}</DkButton>
+        </section>
       </div>
 
       <template #footer>
@@ -406,7 +423,7 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
           variant="filled"
           icon="check"
           :loading="savingContest"
-          :disabled="!contestForm.title.trim() || (!editingId && !contestForm.slug.trim())"
+          :disabled="!validTiers || !contestForm.title.trim() || (!editingId && !contestForm.slug.trim())"
           @click="saveContest"
         >
           {{ t('site.common.save') }}
@@ -444,6 +461,8 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
             :columns="entryColumns"
             row-key="id"
             :loading="entriesQ.isFetching.value"
+            :failed="entriesQ.isError.value"
+            @retry="entriesQ.refetch()"
             :max-height="320"
             :empty-title="t('site.ops.contests.noEntries')"
           >
@@ -470,6 +489,8 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
             :columns="rewardColumns"
             row-key="id"
             :loading="rewardsQ.isFetching.value"
+            :failed="rewardsQ.isError.value"
+            @retry="rewardsQ.refetch()"
             :max-height="260"
             :empty-title="t('site.ops.contests.noRewards')"
           >
@@ -544,6 +565,7 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
 </template>
 
 <style scoped>
+.dk-tier { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); align-items: end; gap: 8px; padding: 12px; background: var(--md-sys-color-surface-container-low); border-radius: var(--dk-radius-md); }
 .dk-tab-pane {
   display: flex;
   flex-direction: column;

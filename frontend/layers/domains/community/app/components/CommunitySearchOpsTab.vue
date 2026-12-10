@@ -7,6 +7,7 @@ import {
   DkButton,
   DkIconButton,
   DkConfirmDangerDialog,
+  DkQueryError,
   DkElevatedCard,
   DkField,
   DkSelect,
@@ -62,11 +63,13 @@ interface EditableSynonymRow {
 
 const synonymRows = ref<EditableSynonymRow[]>([])
 const savingSynonyms = ref(false)
+const confirmSynonyms = ref(false)
+const localEdits = ref(false)
 
 watch(
   () => synonymsQ.data.value,
   (data) => {
-    if (!data) return
+    if (!data || localEdits.value) return
     synonymRows.value = data.groups.map(g => ({
       groupId: g.groupId,
       termsCsv: g.terms.join(', '),
@@ -77,14 +80,17 @@ watch(
 )
 
 function addSynonymRow() {
+  localEdits.value = true
   synonymRows.value.push({ groupId: '', termsCsv: '', enabled: true })
 }
 
 function removeSynonymRow(idx: number) {
+  localEdits.value = true
   synonymRows.value.splice(idx, 1)
 }
 
 async function saveSynonyms() {
+  if (!synonymsQ.isSuccess.value || savingSynonyms.value || !localEdits.value) return
   const payload: SearchSynonymGroupInput[] = []
   for (const row of synonymRows.value) {
     const terms = parseCsvStrings(row.termsCsv)
@@ -101,6 +107,8 @@ async function saveSynonyms() {
   savingSynonyms.value = true
   try {
     await api.updateSearchSynonyms(payload)
+    localEdits.value = false
+    confirmSynonyms.value = false
     toast.success(t('community.searchOps.synonymsSaved'))
     await synonymsQ.refetch()
   } catch (err) {
@@ -239,23 +247,24 @@ async function confirmDeleteDocument() {
           <p class="dk-muted-copy">{{ t('community.searchOps.synonymsDesc') }}</p>
         </div>
         <div v-if="canManage" class="dk-inline-actions">
-          <DkButton variant="tonal" size="sm" icon="plus" @click="addSynonymRow">
+          <DkButton variant="tonal" size="sm" icon="plus" :disabled="!synonymsQ.isSuccess.value" @click="addSynonymRow">
             {{ t('community.searchOps.addSynonymGroup') }}
           </DkButton>
-          <DkButton variant="filled" size="sm" icon="check" :loading="savingSynonyms" @click="saveSynonyms">
+          <DkButton variant="filled" size="sm" icon="check" :disabled="!synonymsQ.isSuccess.value || !localEdits" :loading="savingSynonyms" @click="confirmSynonyms = true">
             {{ t('community.common.save') }}
           </DkButton>
         </div>
       </div>
 
-      <div v-if="synonymRows.length === 0" class="dk-muted-copy">
+      <DkQueryError v-if="synonymsQ.isError.value" @retry="synonymsQ.refetch()" />
+      <div v-else-if="synonymsQ.isSuccess.value && synonymRows.length === 0" class="dk-muted-copy">
         {{ t('community.searchOps.emptySynonyms') }}
       </div>
       <div v-else class="dk-tonal-list">
         <DkTonalRow v-for="(row, idx) in synonymRows" :key="row.groupId || idx" class="dk-synonym-row">
           <div class="dk-synonym-fields">
-            <DkField v-model="row.termsCsv" :label="t('community.searchOps.termsLabel')" placeholder="anime, 动画, 番剧" />
-            <DkSwitch v-model="row.enabled" :label="t('community.common.enabled')" />
+            <DkField v-model="row.termsCsv" @update:model-value="localEdits = true" :label="t('community.searchOps.termsLabel')" placeholder="anime, 动画, 番剧" />
+            <DkSwitch v-model="row.enabled" @update:model-value="localEdits = true" :label="t('community.common.enabled')" />
           </div>
           <DkIconButton v-if="canManage" icon="trash" :label="t('community.common.delete')" @click="removeSynonymRow(idx)" />
         </DkTonalRow>
@@ -366,6 +375,11 @@ async function confirmDeleteDocument() {
       </DkElevatedCard>
     </div>
 
+    <DkConfirmDangerDialog
+      v-model:open="confirmSynonyms" :title="t('community.searchOps.synonymsTitle')"
+      :impact-summary="t('community.searchOps.replaceGroups', { count: synonymRows.length })" :require-reason="false"
+      :confirm-label="t('community.common.save')" :cancel-label="t('community.common.cancel')" :loading="savingSynonyms" @confirm="saveSynonyms"
+    />
     <DkConfirmDangerDialog
       v-model:open="deleteDocConfirmOpen"
       :title="t('community.searchOps.docDeleteTitle')"

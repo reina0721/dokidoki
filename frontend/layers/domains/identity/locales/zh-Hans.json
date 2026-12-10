@@ -208,7 +208,7 @@
       "quizCardTitle": "入站答题题库编辑器",
       "addQuestion": "新增题目",
       "saveQuiz": "保存完整题库",
-      "publicHydrationNotice": "当前题目从公开答题接口加载（不含正确答案索引），保存前请逐题确认正确答案选项。",
+      "publicHydrationNotice": "公开试题不含答案与停用题。请逐题选择正确答案后再替换题库。",
       "quizEmptyTitle": "题库为空",
       "quizEmptyDesc": "点击新增题目，每题配置 2 至 10 个选项并标记唯一正确答案。",
       "questionActive": "已启用",
@@ -230,7 +230,8 @@
       "quizErrCorrectIndex": "第 {index} 题的正确答案索引无效。",
       "quizErrNoActive": "至少需要保留 1 道处于启用状态的题目。",
       "quizSaved": "入站题库已保存（共 {count} 题）",
-      "quizSaveFailed": "保存入站题库失败"
+      "quizSaveFailed": "保存入站题库失败",
+      "replaceImpact": "将用这 {count} 道题替换整个题库。未列出的题目将被移除。"
     },
     "badges": {
       "title": "官方认证与徽章",
@@ -344,7 +345,8 @@
       "revokeConfirmTitle": "停用邀请码",
       "revokeConfirmImpact": "将永久停用邀请码 {code}，停用后无法再用于注册。",
       "revokeSuccess": "已停用邀请码 {code}",
-      "revokeFailed": "停用邀请码失败"
+      "revokeFailed": "停用邀请码失败",
+      "stateUnknown": "可用性未知"
     }
   }
 }

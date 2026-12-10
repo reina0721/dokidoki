@@ -105,7 +105,8 @@
       "emptyDesc": "所有提交的专栏文章均已处理完毕。",
       "reviewTitle": "审核专栏文章",
       "revision": "当前版本",
-      "contentPreview": "文章 Markdown 预览",
+      "contentPreview": "稿件正文",
+      "noBody": "未取得稿件正文，暂时无法裁决。",
       "approveSuccess": "文章已通过并发布",
       "approveFailed": "文章通过失败",
       "rejectSuccess": "文章已驳回",
@@ -248,7 +249,6 @@
       "emptyPicks": "暂无每周必看期刊",
       "pickSubtitle": "副标题",
       "coverUrl": "封面链接",
-      "pickItemsJson": "入选内容 JSON 数组",
       "pickCreateSuccess": "每周必看期数已创建",
       "pickUpdateSuccess": "每周必看期数已更新",
       "pickSaveFailed": "保存每周必看失败",
@@ -264,7 +264,23 @@
       "subPartitionSlug": "二级分区",
       "upsertAction": "写入发现池",
       "upsertItemSuccess": "候选作品已写入发现池",
-      "upsertItemFailed": "写入发现池失败"
+      "upsertItemFailed": "写入发现池失败",
+      "pickItems": "精选条目",
+      "pickCount": "已选 {count} 项，最多 {max} 项",
+      "addPickItem": "添加条目",
+      "removePickItem": "移除条目",
+      "emptyPickItems": "本期尚未选择条目。",
+      "pickRow": "条目 {number}",
+      "editNote": "编辑推荐语",
+      "pickBadge": "徽标",
+      "noteTooLong": "最多可输入 {max} 个字符。",
+      "kindLabels": {
+        "video": "视频",
+        "article": "文章",
+        "moment": "动态",
+        "circle_post": "圈子帖子",
+        "activity": "活动"
+      }
     },
     "feedGroups": {
       "searchPlaceholder": "按分组名称或 ID 筛选待审核分组...",
@@ -327,6 +343,7 @@
       "syncedRulesBadge": "已同步 {count} 组同义词",
       "syncSuccess": "搜索结构同步完成（{count} 组同义词）",
       "syncFailed": "同步搜索结构失败",
+      "replaceGroups": "将全量同义词表替换为当前的 {count} 组。",
       "synonymsTitle": "搜索同义词词典",
       "synonymsDesc": "配置等价检索词组（每组至少 2 个词）。",
       "addSynonymGroup": "新增词组",
@@ -452,6 +469,7 @@
       "deleteFailed": "删除任务失败"
     },
     "economy": {
+      "allAccounts": "全部账号",
       "expTitle": "用户经验值调整",
       "expDesc": "增减用户经验（-1,000,000 至 +1,000,000）并实时重算 LV0–LV6 等级。",
       "expDeltaLabel": "经验变动量",

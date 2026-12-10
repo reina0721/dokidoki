@@ -18,8 +18,8 @@
     "reauthSubmit": "恢復工作階段",
     "reauthSuccess": "工作階段已恢復",
     "highSecTitle": "解鎖高危維運態（High-Sec）",
-    "highSecDesc": "二次驗證密碼以簽發 15 分鐘伺服器託管 Bearer 高危憑證。",
-    "highSecServerSealed": "權杖僅於 Nitro 伺服器端封裝保管，絕不暴露給瀏覽器 JS",
+    "highSecDesc": "驗證身分後，可在最長 15 分鐘內執行受保護操作。",
+    "highSecServerSealed": "臨時存取權杖僅由伺服器保管。",
     "highSecConfirm": "解鎖（15 分鐘）",
     "highSecUnlocked": "高危維運態已解鎖",
     "highSecFailed": "高危提權驗證失敗",
@@ -115,6 +115,16 @@
       "alreadyInitializedToast": "目前站點已完成初始化，正在前往登入頁",
       "probeAllSuccess": "全部儲存與目錄探測通過",
       "probePartialFailed": "部分儲存探測未通過，請檢視具體狀態"
+    },
+    "highSecPanel": {
+      "bearerRequired": "需重新驗證身分",
+      "defaultDescription": "驗證身分後即可檢視受保護資料並執行受限操作。",
+      "elevatedTitle": "高安提權會話已啟用",
+      "lockButton": "立即鎖定",
+      "lockedTitle": "需要高安提權解鎖",
+      "ttlBadge": "已解鎖 · 剩餘 {minutes} 分鐘",
+      "unlockButton": "解鎖高安會話",
+      "lockFailed": "目前裝置已鎖定，伺服器尚未確認鎖定。"
     }
   }
 }

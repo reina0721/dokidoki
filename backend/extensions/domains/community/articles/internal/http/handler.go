@@ -240,6 +240,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodGet, Path: "/api/v1/users/{uid}/anthologies", Handle: h.Guard.Optional(h.listUserAnthologies)},
 
 		{Method: http.MethodGet, Path: "/api/v1/admin/articles/pending", Permission: "admin.articles.moderate", Handle: h.Guard.RequirePermission("admin.articles.moderate", h.adminListPending)},
+		{Method: http.MethodGet, Path: "/api/v1/admin/articles/pending/{articleId}", Permission: "admin.articles.moderate", Handle: h.Guard.RequirePermission("admin.articles.moderate", h.adminGetPending)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/articles/{articleId}/approve", Permission: "admin.articles.moderate", Handle: h.Guard.RequirePermission("admin.articles.moderate", h.adminApprove)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/articles/{articleId}/reject", Permission: "admin.articles.moderate", Handle: h.Guard.RequirePermission("admin.articles.moderate", h.adminReject)},
 		{Method: http.MethodDelete, Path: "/api/v1/admin/articles/{articleId}", Permission: "admin.articles.moderate", Handle: h.Guard.RequirePermission("admin.articles.moderate", h.adminDelete)},
@@ -897,6 +898,10 @@ func (h Handlers) getArticle(w http.ResponseWriter, r *http.Request, viewer *acc
 	if viewer != nil {
 		viewerAccountID = viewer.AccountID
 	}
+	h.writeArticleDetail(w, r, art, viewerAccountID)
+}
+
+func (h Handlers) writeArticleDetail(w http.ResponseWriter, r *http.Request, art api.Article, viewerAccountID string) {
 	cards := h.fetchProfileMap(r.Context(), []string{art.AuthorAccountID})
 	disclosures := h.fetchDisclosures(r.Context(), []string{art.ArticleID})
 	card, hasCard := cards[art.AuthorAccountID]

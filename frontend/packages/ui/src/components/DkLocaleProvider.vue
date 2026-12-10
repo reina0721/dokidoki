@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { DkLocaleProvider as RekaConfigProvider, getDateFieldTranslations } from '../overlays-adapter/index.ts'
+import DkTooltipProvider from './DkTooltipProvider.vue'
 
 const props = defineProps<{ locale: string }>()
 const translations = computed(() => getDateFieldTranslations(props.locale))
@@ -8,6 +9,6 @@ const translations = computed(() => getDateFieldTranslations(props.locale))
 
 <template>
   <RekaConfigProvider :locale="locale" :translations="translations">
-    <slot />
+    <DkTooltipProvider><slot /></DkTooltipProvider>
   </RekaConfigProvider>
 </template>

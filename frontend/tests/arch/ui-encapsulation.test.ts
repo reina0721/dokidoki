@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ESLint } from 'eslint'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 
 const archDir = path.dirname(fileURLToPath(import.meta.url))
 const frontendDir = path.resolve(archDir, '../..')
@@ -25,11 +25,15 @@ function walkFiles(dir: string, exts = ['.ts', '.mts', '.js', '.mjs', '.vue']): 
 }
 
 describe('Arch Guard 03: UI primitive encapsulation & zero @material/web/all.js barrel', () => {
+  const eslint = new ESLint({
+    cwd: frontendDir,
+    overrideConfigFile: path.join(frontendDir, 'internal/lint-config/eslint.config.mjs'),
+  })
+  beforeAll(async () => {
+    await eslint.calculateConfigForFile('layers/platform/shell/Controls.vue')
+  }, 60_000)
+
   it('requires semantic components for application controls', async () => {
-    const eslint = new ESLint({
-      cwd: frontendDir,
-      overrideConfigFile: path.join(frontendDir, 'internal/lint-config/eslint.config.mjs'),
-    })
     const [result] = await eslint.lintText(`
       <template>
         <button>Save</button>
@@ -46,10 +50,6 @@ describe('Arch Guard 03: UI primitive encapsulation & zero @material/web/all.js 
   })
 
   it('requires a keyboard action for clickable cards, rows and virtual tables', async () => {
-    const eslint = new ESLint({
-      cwd: frontendDir,
-      overrideConfigFile: path.join(frontendDir, 'internal/lint-config/eslint.config.mjs'),
-    })
     const [result] = await eslint.lintText(`
       <template>
         <DkDataTable @row-click="inspect" />
@@ -67,10 +67,6 @@ describe('Arch Guard 03: UI primitive encapsulation & zero @material/web/all.js 
   })
 
   it('requires a name for a button rendered with just an icon', async () => {
-    const eslint = new ESLint({
-      cwd: frontendDir,
-      overrideConfigFile: path.join(frontendDir, 'internal/lint-config/eslint.config.mjs'),
-    })
     const [result] = await eslint.lintText(`
       <template>
         <DkButton icon="trash" />

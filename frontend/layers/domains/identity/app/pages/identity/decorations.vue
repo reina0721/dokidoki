@@ -268,6 +268,8 @@ async function confirmRevokeUserDecoration() {
       :columns="columns"
       row-key="itemId"
       :loading="catalogQ.isLoading.value"
+      :failed="catalogQ.isError.value"
+      @retry="catalogQ.refetch()"
       :empty-title="t('identity.decorations.emptyCatalog')"
       :empty-description="t('identity.decorations.emptyCatalogDesc')"
       :row-action-label="canWrite ? t('identity.common.edit') : undefined"

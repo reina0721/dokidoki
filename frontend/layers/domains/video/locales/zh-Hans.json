@@ -23,13 +23,15 @@
       "noPermission": "权限不足",
       "perPage": "页",
       "refresh": "刷新",
-      "reset": "重置"
+      "reset": "重置",
+      "sessionNote": "本次会话备注"
     },
     "widget": {
       "pendingKpiLabel": "待审视频投稿",
       "pendingActionHint": "等待审核处置的视频稿件",
       "pendingClearHint": "当前视频待审队列已清空",
-      "pendingUnavailable": "无法加载待审视频数量"
+      "pendingUnavailable": "无法加载待审视频数量",
+      "pendingLoading": "正在读取待审队列…"
     },
     "slot": {
       "userUploadsTitle": "用户投稿视频",
@@ -108,7 +110,8 @@
       "deleteConfirmImpact": "将永久删除视频“{title}”（{uuid}）并解除相关联记录，此操作不可撤销。",
       "deleteReasonPlaceholder": "请填写强制删除该视频的合规或审核原因...",
       "deleteSuccess": "视频档案已删除（{uuid}）",
-      "deleteFailed": "删除视频失败"
+      "deleteFailed": "删除视频失败",
+      "rejectImpact": "驳回「{title}」（{uuid}）并将其移出待审队列。"
     },
     "archive": {
       "lookupTitle": "视频档案检索",
@@ -185,6 +188,9 @@
       "danmakuDeleteFailed": "删除弹幕失败",
       "videoDanmakuTitle": "视频弹幕时间轴巡查",
       "partIdLabel": "分 P 编号",
+      "invalidPart": "请输入 1 到 10000 之间的整数分 P 编号。",
+      "invalidSeconds": "秒数必须为零或正数。",
+      "invalidTimeOrder": "结束时间不能早于开始时间。",
       "poolLabel": "弹幕池",
       "poolAll": "全部弹幕池",
       "poolStandard": "普通弹幕池",
@@ -210,7 +216,8 @@
       "migrateSummaryLog": "命中={matched}，已迁移={modified}，剩余={remaining}",
       "migrateSuccess": "已完成 {modified} 条弹幕分 P 回填（剩余 {remaining} 条）",
       "migrateFailed": "弹幕分 P 迁移执行失败",
-      "sessionLogTitle": "本会话巡查操作记录"
+      "sessionLogTitle": "本会话巡查操作记录",
+      "migrateImpact": "全站最多回填 {limit} 条缺少分 P 标识的历史弹幕，统一归入第 1 P。已归属分 P 的弹幕保持不变。"
     },
     "tags": {
       "moveEarlier": "向前移动",
@@ -298,7 +305,8 @@
       "deleteConfirmImpact": "将永久删除标签 #{id}（{name}）并清理其分类关系与索引。",
       "deleteReasonPlaceholder": "请填写删除该标签的治理审计原因...",
       "deleteSuccess": "已删除标签 #{id}",
-      "deleteFailed": "删除标签失败"
+      "deleteFailed": "删除标签失败",
+      "mergeImpact": "将 #{source} 合并到 #{target}。已有别名将指向目标，订阅关系也将迁移；之后取消重定向不会恢复原订阅。"
     }
   }
 }

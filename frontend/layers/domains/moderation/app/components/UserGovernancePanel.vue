@@ -7,6 +7,7 @@ import {
   DkConfirmDangerDialog,
   DkElevatedCard,
   DkEmptyState,
+  DkQueryError,
   DkField,
   DkIcon,
   DkSelect,
@@ -15,7 +16,7 @@ import {
   useToast,
   type DkSelectOption,
 } from '@dokidoki/ui'
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import {
   MODERATION_CAPABILITIES,
   type ModerationAdjustCreditScoreResult,
@@ -89,14 +90,23 @@ const durationPresetOptions = computed<DkSelectOption[]>(() => [
   { value: 'custom', label: t('moderation.duration.custom') },
 ])
 
-function resolveDurationSeconds(): number {
-  if (restrictionForm.durationPreset === 'custom') {
-    const parsed = Number.parseInt(restrictionForm.customDurationSeconds, 10)
-    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0
-  }
-  const parsed = Number.parseInt(restrictionForm.durationPreset, 10)
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0
-}
+const durationSeconds = computed(() => {
+  if (restrictionForm.durationPreset === '0') return 0
+  const raw = restrictionForm.durationPreset === 'custom' ? restrictionForm.customDurationSeconds : restrictionForm.durationPreset
+  const seconds = Number(raw)
+  return raw.trim() && Number.isSafeInteger(seconds) && seconds > 0 ? seconds : undefined
+})
+const decision = ref<'restriction' | 'credit' | null>(null)
+const decisionOpen = computed({ get: () => decision.value !== null, set: open => { if (!open) decision.value = null } })
+watch(() => [props.uid, props.accountId], () => {
+  decision.value = null
+  revokeDialogOpen.value = false
+  lastCreditResult.value = null
+})
+const decisionLabel = computed(() => t(decision.value === 'credit' ? 'moderation.userGov.submitCreditAdjust' : 'moderation.userGov.applyRestriction'))
+const decisionImpact = computed(() => decision.value === 'credit'
+  ? `UID #${props.uid} · ${t('moderation.userGov.creditDeltaLabel')} ${creditForm.delta} · ${creditForm.reason}`
+  : `UID #${props.uid} · ${t(`moderation.capabilities.${restrictionForm.capability}`)} · ${durationSeconds.value === 0 ? t('moderation.duration.permanent') : t('moderation.userGov.customSecondsLabel') + ' ' + durationSeconds.value} · ${restrictionForm.reason}`)
 
 function isRestrictionActive(item: ModerationCapabilityRestriction): boolean {
   if (item.revokedAt) return false
@@ -105,6 +115,7 @@ function isRestrictionActive(item: ModerationCapabilityRestriction): boolean {
 }
 
 async function submitRestriction() {
+  if (durationSeconds.value === undefined || setRestrictionMut.isPending.value) return
   if (!restrictionForm.reason.trim()) {
     toast.warning(t('moderation.validation.reasonRequired'))
     return
@@ -118,10 +129,11 @@ async function submitRestriction() {
         capability: restrictionForm.capability as ModerationCapability,
         reason: restrictionForm.reason.trim(),
         violationClause: restrictionForm.violationClause.trim() || undefined,
-        durationSeconds: resolveDurationSeconds(),
+        durationSeconds: durationSeconds.value,
         creditDelta: Number.isFinite(parsedDelta) && parsedDelta !== 0 ? parsedDelta : undefined,
       },
     })
+    decision.value = null
     toast.success(t('moderation.userGov.restrictionSaved'))
     restrictionForm.reason = ''
     restrictionForm.violationClause = ''
@@ -153,8 +165,9 @@ async function confirmRevoke() {
 }
 
 async function submitCreditAdjust() {
-  const delta = Number.parseInt(creditForm.delta, 10)
-  if (!Number.isFinite(delta) || delta === 0) {
+  if (adjustCreditMut.isPending.value) return
+  const delta = Number(creditForm.delta)
+  if (!Number.isSafeInteger(delta) || delta === 0) {
     toast.warning(t('moderation.validation.nonZeroDelta'))
     return
   }
@@ -173,6 +186,7 @@ async function submitCreditAdjust() {
         issuePenaltyNotice: creditForm.issuePenaltyNotice || undefined,
       },
     })
+    decision.value = null
     lastCreditResult.value = res
     toast.success(t('moderation.userGov.creditAdjusted', { score: res.score }))
     creditForm.reason = ''
@@ -210,7 +224,8 @@ async function submitCreditAdjust() {
         </div>
       </div>
 
-      <div v-if="(restrictionsQ.data.value ?? []).length === 0" class="dk-ug-empty">
+      <DkQueryError v-if="restrictionsQ.isError.value" @retry="restrictionsQ.refetch()" />
+      <div v-else-if="restrictionsQ.isSuccess.value && (restrictionsQ.data.value ?? []).length === 0" class="dk-ug-empty">
         <DkEmptyState
           icon="shield-check"
           :title="t('moderation.userGov.noRestrictionsTitle')"
@@ -277,7 +292,8 @@ async function submitCreditAdjust() {
           <DkField
             v-if="restrictionForm.durationPreset === 'custom'"
             v-model="restrictionForm.customDurationSeconds"
-            type="number"
+            type="number" :min="1" :step="1"
+            :error="durationSeconds === undefined ? t('moderation.userGov.positiveSeconds') : undefined"
             :label="t('moderation.userGov.customSecondsLabel')"
             placeholder="86400"
           />
@@ -309,7 +325,8 @@ async function submitCreditAdjust() {
               size="sm"
               icon="lock"
               :loading="setRestrictionMut.isPending.value"
-              @click="submitRestriction"
+              :disabled="durationSeconds === undefined || !restrictionForm.reason.trim()"
+              @click="decision = 'restriction'"
             >
               {{ t('moderation.userGov.applyRestriction') }}
             </DkButton>
@@ -358,7 +375,8 @@ async function submitCreditAdjust() {
               size="sm"
               icon="check"
               :loading="adjustCreditMut.isPending.value"
-              @click="submitCreditAdjust"
+              :disabled="!creditForm.reason.trim() || !Number.isSafeInteger(Number(creditForm.delta)) || !Number(creditForm.delta)"
+              @click="decision = 'credit'"
             >
               {{ t('moderation.userGov.submitCreditAdjust') }}
             </DkButton>
@@ -376,6 +394,11 @@ async function submitCreditAdjust() {
       </DkElevatedCard>
     </div>
 
+    <DkConfirmDangerDialog
+      v-model:open="decisionOpen" :title="decisionLabel" :impact-summary="decisionImpact" :require-reason="false"
+      :confirm-label="decisionLabel" :cancel-label="t('moderation.common.cancel')" :loading="setRestrictionMut.isPending.value || adjustCreditMut.isPending.value"
+      @confirm="decision === 'restriction' ? submitRestriction() : submitCreditAdjust()"
+    />
     <DkConfirmDangerDialog
       v-model:open="revokeDialogOpen"
       :title="t('moderation.userGov.revokeConfirmTitle')"

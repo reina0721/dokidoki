@@ -233,8 +233,8 @@ func TestArticlesHTTPWorkflowEndToEnd(t *testing.T) {
 	if err := h.Register(routes); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	if len(routes) != 28 {
-		t.Fatalf("expected 28 registered routes, got %d", len(routes))
+	if len(routes) != 29 {
+		t.Fatalf("expected 29 registered routes, got %d", len(routes))
 	}
 
 	author := &access.Principal{AccountID: "author-1", UID: 1001}
@@ -462,10 +462,45 @@ func TestArticlesHTTPWorkflowEndToEnd(t *testing.T) {
 	}
 	pendingID := pendingResp.Data.ArticleID
 
+	const detailRoute = "GET /api/v1/admin/articles/pending/{articleId}"
+	if route, ok := routes[detailRoute]; !ok || route.Permission != "admin.articles.moderate" {
+		t.Fatalf("pending detail missing moderation guard: %v", ok)
+	}
+	pendingDetail := func() *httptest.ResponseRecorder {
+		return doJSON(detailRoute, http.MethodGet, "/api/v1/admin/articles/pending/"+pendingID, map[string]string{"articleId": pendingID}, nil, nil)
+	}
+	guard.setViewer(nil)
+	if res := pendingDetail(); res.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous pending detail: %d", res.Code)
+	}
+	guard.setViewer(reader)
+	guard.permOK = false
+	if res := pendingDetail(); res.Code != http.StatusForbidden {
+		t.Fatalf("unprivileged pending detail: %d", res.Code)
+	}
+	guard.permOK = true
+	guard.setViewer(admin)
+	if res := doJSON("GET /api/v1/articles/{articleId}", http.MethodGet, "/api/v1/articles/"+pendingID, map[string]string{"articleId": pendingID}, nil, nil); res.Code != http.StatusNotFound {
+		t.Fatalf("public read exposed a pending article: %d", res.Code)
+	}
+	res := pendingDetail()
+	var preview struct {
+		Data ArticleDetailDTO `json:"data"`
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &preview); err != nil {
+		t.Fatal(err)
+	}
+	if res.Code != http.StatusOK || res.Header().Get("Cache-Control") != "no-store" || preview.Data.ArticleID != pendingID || !strings.Contains(preview.Data.SanitizedHTML, "Structured AST body.") {
+		t.Fatalf("missing private pending preview: %d %s", res.Code, res.Body.String())
+	}
+
 	guard.setViewer(admin)
 	recApprove := doJSON("POST /api/v1/admin/articles/{articleId}/approve", http.MethodPost, "/api/v1/admin/articles/"+pendingID+"/approve", map[string]string{"articleId": pendingID}, map[string]any{"youthPoolApproved": true}, nil)
 	if recApprove.Code != http.StatusOK {
 		t.Fatalf("admin approve failed: %d %s", recApprove.Code, recApprove.Body.String())
+	}
+	if res := pendingDetail(); res.Code != http.StatusNotFound || !strings.Contains(res.Body.String(), "articles.not_found") {
+		t.Fatalf("published article returned by pending preview: %d %s", res.Code, res.Body.String())
 	}
 	recAdminDel := doJSON("DELETE /api/v1/admin/articles/{articleId}", http.MethodDelete, "/api/v1/admin/articles/"+pendingID, map[string]string{"articleId": pendingID}, nil, nil)
 	if recAdminDel.Code != http.StatusNoContent {

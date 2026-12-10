@@ -252,7 +252,7 @@ export type ModerationQASamplesList = {
 
 export type ModerationQASamplesPage = {
   items: ModerationQASample[]
-  stats: ModerationReviewerQAStats
+  stats?: ModerationReviewerQAStats
   pageMeta: PageMeta
 }
 

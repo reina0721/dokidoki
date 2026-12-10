@@ -11,6 +11,7 @@ import {
   DkDrawer,
   DkElevatedCard,
   DkEmptyState,
+  DkQueryError,
   DkField,
   DkIcon,
   DkSelect,
@@ -81,7 +82,7 @@ const drawerTabs = computed<DkTabItem[]>(() => [
   { id: 'profile', label: t('identity.drawer.tabProfile'), icon: 'user' },
   { id: 'account', label: t('identity.drawer.tabAccount'), icon: 'shield-alert' },
   { id: 'roles', label: t('identity.drawer.tabRoles'), icon: 'shield' },
-])
+].filter(tab => tab.id !== 'roles' || canReadUserRoles.value))
 
 // --- Profile Edit State ---
 const profileForm = reactive({
@@ -385,14 +386,14 @@ async function confirmUnmemorialize() {
 // --- User Roles Tab ---
 const userRolesQuery = useUserRolesQuery(
   () => props.uid,
-  () => props.open && activeTab.value === 'roles' && canReadUserRoles.value,
+  () => props.open && activeTab.value === 'roles' && canReadUserRoles.value && can({ allOf: ['admin.rbac.roles.read'] }),
 )
 const allRolesQuery = useRbacRolesPagedQuery({
   query: '',
   category: '',
   page: 1,
   pageSize: 100,
-  enabled: () => props.open && activeTab.value === 'roles' && canReadUserRoles.value,
+  enabled: () => props.open && activeTab.value === 'roles' && canReadUserRoles.value && can({ allOf: ['admin.rbac.roles.read'] }),
 })
 
 const draftRoles = ref<string[]>([])
@@ -491,6 +492,7 @@ async function copyAccountId() {
       <div class="dk-skeleton-block" />
     </div>
 
+    <DkQueryError v-else-if="userQuery.isError.value && !selectedUser" @retry="userQuery.refetch()" />
     <DkEmptyState
       v-else-if="!selectedUser"
       icon="user-x"

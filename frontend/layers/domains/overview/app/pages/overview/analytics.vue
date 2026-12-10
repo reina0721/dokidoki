@@ -1,243 +1,112 @@
 <script setup lang="ts">
-import { reportApiErrorToast, useApiClient } from '@dokidoki/platform-data'
+import { usePermission } from '@dokidoki/platform-auth'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
-import {
-  DkWorkPage,
-  DkButton,
-  DkDialog,
-  DkElevatedCard,
-  DkField,
-  DkStatCard,
-  DkTabs,
-  useToast,
-} from '@dokidoki/ui'
-import { useQuery } from '@tanstack/vue-query'
-import { computed, ref } from 'vue'
-import { useBiOverviewQuery } from '../../composables/useOverviewQueries.ts'
+import { DkButton, DkDateRangePicker, DkElevatedCard, DkEmptyState, DkStatCard, DkTabs, DkWorkPage } from '@dokidoki/ui'
+import { computed, ref, watch } from 'vue'
+import { biRead } from '../../../access.ts'
+import BiMaintenance from '../../components/BiMaintenance.vue'
+import BiRefreshNotice from '../../components/BiRefreshNotice.vue'
+import { MAX_BI_DAYS, rangeDays, validRange, policyLimit, startForSpan, readAccessDenied, canShowCachedReport } from '../../composables/biReportState.ts'
+import BiReportDetails from '../../components/BiReportDetails.vue'
+import { useBiPresentation } from '../../composables/useBiPresentation.ts'
+import { useBiReport, type ReportKey } from '../../composables/useOverviewQueries.ts'
 
-const { t, formatNumber } = useConsoleI18n()
-const client = useApiClient()
-const toast = useToast()
-
-const today = new Date().toISOString().slice(0, 10)
-const fourteenDaysAgo = new Date(Date.now() - 13 * 86_400_000).toISOString().slice(0, 10)
-
-const fromDate = ref(fourteenDaysAgo)
-const toDate = ref(today)
-const activeTab = ref('overview')
-
-const overviewQ = useBiOverviewQuery(fromDate, toDate)
-
-const retentionQ = useQuery<Record<string, unknown>>({
-  queryKey: ['overview', 'bi-retention', fromDate, toDate],
-  enabled: () => activeTab.value === 'retention',
-  queryFn: ({ signal }) =>
-    client.requestData('/api/v1/admin/bi/retention', {
-      query: { from: fromDate.value, to: toDate.value },
-      signal,
-    }),
-})
-
-const contentFlowQ = useQuery<Record<string, unknown>>({
-  queryKey: ['overview', 'bi-content-flow', fromDate, toDate],
-  enabled: () => activeTab.value === 'content-flow',
-  queryFn: ({ signal }) =>
-    client.requestData('/api/v1/admin/bi/content-flow', {
-      query: { from: fromDate.value, to: toDate.value },
-      signal,
-    }),
-})
-
-const moderationSlaQ = useQuery<Record<string, unknown>>({
-  queryKey: ['overview', 'bi-moderation-sla', fromDate, toDate],
-  enabled: () => activeTab.value === 'moderation-sla',
-  queryFn: ({ signal }) =>
-    client.requestData('/api/v1/admin/bi/moderation-sla', {
-      query: { from: fromDate.value, to: toDate.value },
-      signal,
-    }),
-})
-
-const revenueQ = useQuery<Record<string, unknown>>({
-  queryKey: ['overview', 'bi-revenue', fromDate, toDate],
-  enabled: () => activeTab.value === 'revenue',
-  queryFn: ({ signal }) =>
-    client.requestData('/api/v1/admin/bi/revenue', {
-      query: { from: fromDate.value, to: toDate.value },
-      signal,
-    }),
-})
-
-const tabs = computed(() => [
-  { id: 'overview', label: t('overview.bi.tabOverview'), icon: 'dashboard' },
-  { id: 'retention', label: t('overview.bi.tabRetention'), icon: 'users' },
-  { id: 'content-flow', label: t('overview.bi.tabContentFlow'), icon: 'film' },
-  { id: 'moderation-sla', label: t('overview.bi.tabModerationSla'), icon: 'shield' },
-  { id: 'revenue', label: t('overview.bi.tabRevenue'), icon: 'coins' },
-])
-
-// Rollup recompute modal
-const rollupOpen = ref(false)
-const rollupReason = ref('')
-const rollupSubmitting = ref(false)
-
-async function triggerRollup() {
-  rollupSubmitting.value = true
-  try {
-    await client.request('/api/v1/admin/bi/rollup', {
-      method: 'POST',
-      body: {
-        from: fromDate.value,
-        to: toDate.value,
-        reason: rollupReason.value.trim() || 'manual console rollup',
-      },
-    })
-    toast.success(t('overview.bi.rollupSuccess'))
-    rollupOpen.value = false
-    rollupReason.value = ''
-    void refreshActive()
-  } catch (err) {
-    reportApiErrorToast(err, t('overview.bi.rollupFailed'))
-  } finally {
-    rollupSubmitting.value = false
-  }
+const { t } = useConsoleI18n()
+const { can } = usePermission()
+const now = Date.now()
+const from = ref(new Date(now - 13 * 86_400_000).toISOString().slice(0, 10))
+const to = ref(new Date(now).toISOString().slice(0, 10))
+const selected = ref<ReportKey>('overview')
+const definitions = [
+  ['overview', 'tabOverview', 'dashboard'], ['retention', 'tabRetention', 'users'],
+  ['content-flow', 'tabContentFlow', 'film'], ['moderation-sla', 'tabModerationSla', 'shield'], ['revenue', 'tabRevenue', 'coins'],
+] as const
+const tabs = computed(() => definitions.map(([id, name, icon]) => ({ id, label: t('overview.bi.' + name), icon })))
+const rejected = ref<{ from: string; to: string; limit: number }>()
+const policyDays = computed(() => rejected.value?.from === from.value && rejected.value.to === to.value ? rejected.value.limit : undefined)
+const maxDays = computed(() => policyDays.value ?? MAX_BI_DAYS)
+const days = computed(() => rangeDays(from.value, to.value))
+const tooLong = computed(() => days.value > maxDays.value)
+const valid = computed(() => validRange(from.value, to.value, maxDays.value))
+const queries = {
+  overview: useBiReport('overview', from, to, selected, maxDays), retention: useBiReport('retention', from, to, selected, maxDays),
+  'content-flow': useBiReport('content-flow', from, to, selected, maxDays), 'moderation-sla': useBiReport('moderation-sla', from, to, selected, maxDays),
+  revenue: useBiReport('revenue', from, to, selected, maxDays),
 }
-
-// Ingest BI events modal
-const ingestOpen = ref(false)
-const eventsJson = ref('[\n  { "eventType": "console_ops_ping", "occurredAt": "' + new Date().toISOString() + '" }\n]')
-const ingestSubmitting = ref(false)
-
-async function submitIngestEvents() {
-  ingestSubmitting.value = true
-  try {
-    const parsed = JSON.parse(eventsJson.value) as unknown[]
-    await client.request('/api/v1/admin/bi/events', {
-      method: 'POST',
-      body: { events: parsed },
-    })
-    toast.success(t('overview.bi.ingestSuccess'))
-    ingestOpen.value = false
-  } catch (err) {
-    reportApiErrorToast(err, t('overview.bi.ingestFailed'))
-  } finally {
-    ingestSubmitting.value = false
-  }
-}
-
-function refreshActive() {
-  void overviewQ.refetch()
-  if (activeTab.value === 'retention') void retentionQ.refetch()
-  if (activeTab.value === 'content-flow') void contentFlowQ.refetch()
-  if (activeTab.value === 'moderation-sla') void moderationSlaQ.refetch()
-  if (activeTab.value === 'revenue') void revenueQ.refetch()
-}
-
-const activePayload = computed(() => {
-  switch (activeTab.value) {
-    case 'retention':
-      return retentionQ.data.value
-    case 'content-flow':
-      return contentFlowQ.data.value
-    case 'moderation-sla':
-      return moderationSlaQ.data.value
-    case 'revenue':
-      return revenueQ.data.value
-    default:
-      return overviewQ.data.value
+const query = computed(() => queries[selected.value])
+const present = useBiPresentation()
+const view = computed(() => {
+  switch (selected.value) {
+    case 'retention': return present.retention(queries.retention.data.value)
+    case 'content-flow': return present.content(queries['content-flow'].data.value)
+    case 'moderation-sla': return present.moderation(queries['moderation-sla'].data.value)
+    case 'revenue': return present.revenue(queries.revenue.data.value)
+    default: return present.overview(queries.overview.data.value)
   }
 })
+const denied = computed(() => readAccessDenied(query.value.error.value))
+const cached = computed(() => valid.value && query.value.isError.value && query.value.data.value != null
+  && canShowCachedReport(query.value.error.value))
+const displayData = computed(() => valid.value && (!query.value.isError.value || cached.value))
+function learnLimit(limit: number) {
+  rejected.value = { from: from.value, to: to.value, limit }
+}
+watch(() => query.value.error.value, err => {
+  const limit = policyLimit(err)
+  if (limit) learnLimit(limit)
+}, { immediate: true })
+function shorten() {
+  const start = startForSpan(to.value, maxDays.value)
+  if (start) from.value = start
+}
+const errorHint = computed(() => {
+  const err = query.value.error.value
+  return err && 'code' in err && err.code === 'analytics.range_too_large' ? t('overview.report.shortenRange') : t('overview.report.retryHint')
+})
+function select(id: string) {
+  if (definitions.some(([key]) => key === id)) selected.value = id as ReportKey
+}
+function refresh() { if (valid.value && can(biRead)) void query.value.refetch() }
 </script>
 
 <template>
   <DkWorkPage class="dk-bi-page" :title="t('overview.bi.title')" :description="t('overview.bi.subtitle')">
-    <template #actions>
-      <div class="dk-bi-controls">
-        <DkField v-model="fromDate" type="date" :label="t('overview.bi.startDate')" class="dk-date-input" />
-        <DkField v-model="toDate" type="date" :label="t('overview.bi.endDate')" class="dk-date-input" />
-        <DkButton variant="tonal" size="sm" icon="upload" @click="ingestOpen = true">
-          {{ t('overview.bi.ingestEvents') }}
-        </DkButton>
-        <DkButton variant="tonal" size="sm" icon="zap" @click="rollupOpen = true">
-          {{ t('overview.bi.triggerRollup') }}
-        </DkButton>
-        <DkButton variant="filled" size="sm" icon="refresh" @click="refreshActive">
-          {{ t('overview.common.refresh') }}
-        </DkButton>
+    <template #actions><BiMaintenance v-if="can(biRead) && !denied" :from="from" :to="to" :max-days="maxDays" @range-limit="learnLimit" /></template>
+    <DkElevatedCard v-if="!can(biRead) || denied">
+      <DkEmptyState icon="lock" :title="t('overview.report.noAccess')" :action-label="can(biRead) ? t('overview.report.retry') : undefined" @action="refresh" />
+    </DkElevatedCard>
+    <template v-else>
+      <div class="bi-toolbar">
+        <DkDateRangePicker v-model:from="from" v-model:to="to" :label="t('overview.report.period')" :from-label="t('overview.bi.startDate')" :to-label="t('overview.bi.endDate')" />
+        <DkButton size="sm" variant="tonal" icon="refresh" :disabled="!valid" :loading="query.isFetching.value" @click="refresh">{{ t('overview.common.refresh') }}</DkButton>
+      </div>
+      <DkTabs :model-value="selected" :items="tabs" @update:model-value="select" />
+      <div class="bi-body" role="region" :aria-label="tabs.find(tab => tab.id === selected)?.label" :aria-busy="query.isFetching.value">
+        <BiRefreshNotice v-if="cached" :fetched-at="query.dataUpdatedAt.value" :busy="query.isFetching.value" @retry="refresh" />
+        <div v-if="displayData" class="bi-metrics"><DkStatCard v-for="item in view.metrics" :key="item.label" v-bind="item" /></div>
+        <DkElevatedCard v-if="!displayData || query.isPending.value || !view.rows.length" class="bi-state">
+          <DkEmptyState
+            v-if="tooLong" icon="calendar" :title="t('overview.report.invalidRange')"
+            :description="t(policyDays ? 'overview.report.maxDays' : 'overview.report.hardMax', { count: maxDays })"
+            :action-label="t('overview.report.useLastDays', { count: maxDays })" @action="shorten"
+          />
+          <DkEmptyState v-else-if="!valid" icon="calendar" :title="t('overview.report.invalidRange')" />
+          <DkEmptyState v-else-if="query.isError.value && !cached" icon="alert-triangle" :title="t('overview.report.error')" :description="errorHint" :action-label="t('overview.report.retry')" @action="refresh" />
+          <DkEmptyState v-else-if="query.isPending.value" icon="clock" :title="t('overview.report.loading')" />
+          <DkEmptyState v-else icon="calendar" :title="t('overview.report.empty')" :description="t('overview.report.emptyHint')" />
+        </DkElevatedCard>
+        <BiReportDetails v-if="displayData && view.rows.length" :view="view" :cohort="selected === 'retention'" />
       </div>
     </template>
-
-    <div class="dk-bi-kpis">
-      <DkStatCard :label="t('overview.kpi.dau')" :value="formatNumber(overviewQ.data.value?.dau ?? 0)" icon="users" />
-      <DkStatCard :label="t('overview.kpi.mau')" :value="formatNumber(overviewQ.data.value?.mau ?? 0)" icon="activity" />
-      <DkStatCard :label="t('overview.kpi.newUsers')" :value="formatNumber(overviewQ.data.value?.newUsers ?? 0)" icon="user-check" />
-      <DkStatCard
-        :label="t('overview.kpi.stickiness')"
-        :value="`${(((overviewQ.data.value?.stickiness ?? overviewQ.data.value?.dauMauRatio ?? 0) * 100)).toFixed(1)}%`"
-        icon="trending-up"
-      />
-    </div>
-
-    <DkTabs v-model="activeTab" :items="tabs" />
-
-    <DkElevatedCard padding="lg">
-      <pre class="dk-json-preview">{{ JSON.stringify(activePayload ?? {}, null, 2) }}</pre>
-    </DkElevatedCard>
-
-    <DkDialog v-model:open="rollupOpen" :title="t('overview.bi.triggerRollup')" size="sm">
-      <DkField v-model="rollupReason" :label="t('overview.bi.rollupReason')" />
-      <template #footer>
-        <DkButton variant="text" @click="rollupOpen = false">{{ t('overview.common.cancel') }}</DkButton>
-        <DkButton variant="filled" :loading="rollupSubmitting" @click="triggerRollup">
-          {{ t('overview.bi.runRollup') }}
-        </DkButton>
-      </template>
-    </DkDialog>
-
-    <DkDialog v-model:open="ingestOpen" :title="t('overview.bi.ingestEvents')" size="md">
-      <DkField v-model="eventsJson" type="textarea" :rows="6" :label="t('overview.bi.eventsJsonLabel')" />
-      <template #footer>
-        <DkButton variant="text" @click="ingestOpen = false">{{ t('overview.common.cancel') }}</DkButton>
-        <DkButton variant="filled" :loading="ingestSubmitting" @click="submitIngestEvents">
-          {{ t('overview.bi.submitEvents') }}
-        </DkButton>
-      </template>
-    </DkDialog>
   </DkWorkPage>
 </template>
 
 <style scoped>
-
-.dk-bi-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.dk-date-input {
-  width: auto;
-}
-
-.dk-bi-kpis {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.dk-json-preview {
-  margin: 0;
-  padding: 14px;
-  border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
-  font-size: 12px;
-  overflow-x: auto;
-  max-height: 460px;
-}
-
-@media (max-width: 1080px) {
-  .dk-bi-kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
+.dk-bi-page { container-type: inline-size; }
+.bi-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; min-width: 0; --dk-button-height: var(--dk-control-height); }
+.bi-body { display: grid; min-width: 0; align-content: start; gap: var(--dk-layout-gap, 1rem); }
+.bi-metrics { --dk-stat-grid-row: span 3; --dk-stat-grid-tracks: subgrid; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(.55rem, 1.2vw, 1rem); }
+.bi-state { display: grid; align-content: center; min-height: clamp(13rem, 28vh, 20rem); }
+@container (max-width: 46rem) { .bi-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 19rem) { .bi-metrics { grid-template-columns: minmax(0, 1fr); } }
 </style>

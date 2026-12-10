@@ -1,0 +1,120 @@
+<script setup lang="ts">
+import { ref, useId, watch } from 'vue'
+import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from '../overlays-adapter/index.ts'
+import { overlayPortalTarget } from '../overlays-adapter/portal-target.ts'
+
+defineProps<{ open: boolean; label: string }>()
+const emit = defineEmits<{ 'update:open': [value: boolean] }>()
+const trigger = ref<{ $el: HTMLElement } | null>(null)
+const links = ref<HTMLElement | null>(null)
+const headingId = useId()
+
+function revealFocusedLink(nav: HTMLElement) {
+  const link = nav.ownerDocument.activeElement
+  if (!link || !nav.contains(link)) return
+  const bounds = nav.getBoundingClientRect()
+  const target = link.getBoundingClientRect()
+  const scale = bounds.height / nav.offsetHeight
+  if (!(scale > 0)) return
+  if (target.bottom > bounds.bottom) nav.scrollTop += Math.ceil((target.bottom - bounds.bottom) / scale)
+  else if (target.top < bounds.top) nav.scrollTop += Math.floor((target.top - bounds.top) / scale)
+}
+
+watch(links, (nav, _, cleanup) => {
+  if (!nav) return
+  // Collision handling can shorten the list after initial focus.
+  const observer = new ResizeObserver(() => revealFocusedLink(nav))
+  observer.observe(nav)
+  cleanup(() => observer.disconnect())
+})
+
+function focusDestination(event: Event) {
+  const nav = links.value
+  const link = nav?.querySelector<HTMLElement>('a[href][aria-current]:not([aria-current="false"])')
+    ?? nav?.querySelector<HTMLElement>('a[href]')
+  if (!nav || !link) return
+  event.preventDefault()
+  link.focus({ preventScroll: true })
+  revealFocusedLink(nav)
+}
+
+function onLinkClick(event: MouseEvent) {
+  if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+  const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null
+  if (link && (!link.target || link.target === '_self')) emit('update:open', false)
+}
+</script>
+
+<template>
+  <PopoverRoot :open="open" :modal="false" @update:open="emit('update:open', $event)">
+    <PopoverTrigger ref="trigger" as-child :aria-label="label"><slot name="trigger" /></PopoverTrigger>
+    <PopoverPortal :to="overlayPortalTarget(trigger?.$el)">
+      <PopoverContent
+        as-child side="right" align="start" :side-offset="8" :collision-padding="8"
+        @open-auto-focus="focusDestination"
+      >
+        <section class="dk-nav-flyout" :aria-labelledby="headingId">
+          <div :id="headingId" class="dk-nav-flyout__heading">{{ label }}</div>
+          <nav ref="links" class="dk-nav-flyout__links" :aria-labelledby="headingId" @click="onLinkClick">
+            <slot />
+          </nav>
+        </section>
+      </PopoverContent>
+    </PopoverPortal>
+  </PopoverRoot>
+</template>
+
+<style>
+.dk-nav-flyout {
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  inline-size: min(18rem, var(--reka-popover-content-available-width), calc(100vw - 16px));
+  max-block-size: min(var(--reka-popover-content-available-height), calc(100dvh - 16px));
+  padding: 6px;
+  border-radius: var(--dk-radius-lg);
+  background: var(--dk-surface-overlay);
+  color: var(--md-sys-color-on-surface);
+  box-shadow: var(--dk-shadow-overlay);
+  transform-origin: var(--reka-popover-content-transform-origin);
+}
+.dk-nav-flyout__heading {
+  padding: 8px 10px 6px;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 12px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.dk-nav-flyout__links {
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.dk-nav-flyout__links a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 38px;
+  padding: 6px 10px;
+  box-sizing: border-box;
+  border-radius: var(--dk-radius-md);
+  color: inherit;
+  font-size: 13px;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.dk-nav-flyout__links a:hover { background: var(--dk-surface-field); }
+.dk-nav-flyout__links a[aria-current]:not([aria-current='false']) {
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+  font-weight: 650;
+}
+.dk-nav-flyout__links a:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: -2px; }
+.dk-nav-flyout[data-state='open'] { animation: dk-nav-flyout-in 140ms var(--dk-ease-out-smooth); }
+.dk-nav-flyout[data-state='closed'] { pointer-events: none; animation: dk-nav-flyout-out 90ms var(--dk-ease-exit); }
+@keyframes dk-nav-flyout-in { from { opacity: 0; transform: scale(.98); } }
+@keyframes dk-nav-flyout-out { to { opacity: 0; transform: scale(.98); } }
+:root[data-reduced-motion='true'] .dk-nav-flyout { animation: none; }
+@media (prefers-reduced-motion: reduce) { .dk-nav-flyout[data-state] { animation: none; } }
+</style>

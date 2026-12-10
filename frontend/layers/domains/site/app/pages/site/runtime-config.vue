@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePermission } from '@dokidoki/platform-auth'
 import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
@@ -11,6 +12,7 @@ import {
   DkDataTable,
   DkElevatedCard,
   DkEmptyState,
+  DkQueryError,
   DkField,
   DkIcon,
   DkSelect,
@@ -37,6 +39,8 @@ const { t, formatDateTime } = useConsoleI18n()
 const router = useRouter()
 const toast = useToast()
 const api = useSiteApi()
+const { has } = usePermission()
+const canWrite = computed(() => has('admin.runtimeconfig.write'))
 
 const namespaceSearch = ref('')
 const selectedNamespace = ref('')
@@ -131,6 +135,17 @@ const viewTabs = computed<DkTabItem[]>(() => [
   { id: 'revisions', label: t('site.runtimeConfig.tabRevisions'), icon: 'clock' },
 ])
 
+const fieldGroups = computed(() => {
+  const groups = new Map<string, RuntimeConfigFieldSpec[]>()
+  for (const field of namespaceQ.data.value?.schema?.fields ?? []) {
+    const name = field.group || t('site.runtimeConfig.generalFields')
+    const fields = groups.get(name) ?? []
+    fields.push(field)
+    groups.set(name, fields)
+  }
+  return [...groups].map(([name, fields]) => ({ name, fields }))
+})
+
 const revisionColumns = computed<DkTableColumn<RuntimeConfigRevision>[]>(() => [
   { key: 'version', label: t('site.runtimeConfig.colVersion'), width: '90px' },
   { key: 'action', label: t('site.runtimeConfig.colAction'), width: '110px' },
@@ -196,13 +211,14 @@ function toggleJsonMode() {
   }
 }
 
-function buildEditableValuesPayload(): Record<string, unknown> {
+function buildEditableValuesPayload(values = formValues.value): Record<string, unknown> {
   const view = namespaceQ.data.value
   if (!view) return {}
   const out: Record<string, unknown> = {}
   for (const field of view.schema.fields) {
     if (field.lockedLocal) continue
-    const raw = formValues.value[field.key]
+    if (!Object.hasOwn(values, field.key)) continue
+    const raw = values[field.key]
     if (field.type === 'json' && typeof raw === 'string') {
       out[field.key] = raw.trim() ? JSON.parse(raw) : {}
     } else {
@@ -214,12 +230,14 @@ function buildEditableValuesPayload(): Record<string, unknown> {
 
 async function saveNamespace() {
   const view = namespaceQ.data.value
-  if (!view || isTopologyManaged.value) return
+  if (!canWrite.value || !view || isTopologyManaged.value) return
   saving.value = true
   try {
     let payloadValues: Record<string, unknown>
     if (rawJsonMode.value) {
-      payloadValues = JSON.parse(rawJsonText.value) as Record<string, unknown>
+      const parsed: unknown = JSON.parse(rawJsonText.value)
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(t('site.runtimeConfig.invalidJson'))
+      payloadValues = buildEditableValuesPayload(parsed as Record<string, unknown>)
     } else {
       payloadValues = buildEditableValuesPayload()
     }
@@ -247,6 +265,7 @@ function openRollback(rev: RuntimeConfigRevision) {
 }
 
 async function confirmRollback(payload: { reason: string }) {
+  if (!canWrite.value) return
   if (!rollbackTarget.value || !selectedNamespace.value) return
   rollingBack.value = true
   try {
@@ -271,6 +290,7 @@ async function confirmRollback(payload: { reason: string }) {
 }
 
 async function triggerClusterReload() {
+  if (!canWrite.value) return
   reloading.value = true
   try {
     const status = await api.reloadRuntimeConfig()
@@ -298,9 +318,10 @@ async function triggerClusterReload() {
         {{ t('site.nav.storageTopology') }}
       </DkButton>
       <DkButton
-        variant="filled"
+        variant="maintenance"
         size="sm"
         icon="zap"
+        v-if="canWrite"
         :loading="reloading"
         @click="triggerClusterReload"
       >
@@ -377,8 +398,9 @@ async function triggerClusterReload() {
             </span>
           </DkRadio>
 
+          <DkQueryError v-if="schemasQ.isError.value" @retry="schemasQ.refetch()" />
           <DkEmptyState
-            v-if="!schemasQ.isLoading.value && filteredSchemas.length === 0"
+            v-else-if="!schemasQ.isLoading.value && filteredSchemas.length === 0"
             icon="search"
             :title="t('site.runtimeConfig.noNamespaces')"
           />
@@ -387,7 +409,8 @@ async function triggerClusterReload() {
 
       <!-- Active Namespace Workspace -->
       <div class="dk-rc-main">
-        <DkElevatedCard v-if="namespaceQ.data.value" padding="lg">
+        <DkQueryError v-if="namespaceQ.isError.value" @retry="namespaceQ.refetch()" />
+        <DkElevatedCard v-else-if="namespaceQ.data.value" padding="lg">
           <div class="dk-rc-main__header">
             <div>
               <div class="dk-rc-main__title-row">
@@ -412,7 +435,7 @@ async function triggerClusterReload() {
             <div class="dk-rc-main__tools">
               <DkTabs v-model="activeViewTab" :items="viewTabs" />
               <DkButton
-                v-if="activeViewTab === 'editor' && !isTopologyManaged"
+                v-if="canWrite && activeViewTab === 'editor' && !isTopologyManaged"
                 variant="tonal"
                 size="sm"
                 icon="terminal"
@@ -451,92 +474,95 @@ async function triggerClusterReload() {
             </template>
 
             <div v-else class="dk-rc-fields">
-              <div
-                v-for="field in namespaceQ.data.value.schema.fields"
-                :key="field.key"
-                class="dk-rc-field-card"
-              >
-                <div class="dk-rc-field-card__head">
-                  <code class="dk-code">{{ field.key }}</code>
-                  <div class="dk-rc-field-card__name">
-                    <DkBadge tone="neutral" size="sm">{{ field.type }}</DkBadge>
-                    <DkBadge v-if="field.lockedLocal" tone="warning" icon="lock" size="sm">
-                      lockedLocal
-                    </DkBadge>
-                    <DkBadge v-if="field.sensitive" tone="danger" icon="key" size="sm">
-                      {{ t('site.runtimeConfig.sensitive') }}
-                    </DkBadge>
-                    <DkBadge
-                      v-if="field.reloadMode"
-                      :tone="field.reloadMode === 'restart_required' || field.reloadMode === 'reconnect' ? 'warning' : 'neutral'"
-                      size="sm"
-                    >
-                      {{ reloadLabels[field.reloadMode] ? t(reloadLabels[field.reloadMode]) : field.reloadMode }}
-                    </DkBadge>
+              <section v-for="group in fieldGroups" :key="group.name" class="dk-rc-field-group" :aria-label="group.name">
+                <h3>{{ group.name }}</h3>
+                <div
+                  v-for="field in group.fields"
+                  :key="field.key"
+                  class="dk-rc-field-card"
+                >
+                  <div class="dk-rc-field-card__head">
+                    <code class="dk-code">{{ field.key }}</code>
+                    <div class="dk-rc-field-card__name">
+                      <DkBadge tone="neutral" size="sm">{{ field.type }}</DkBadge>
+                      <DkBadge v-if="field.lockedLocal" tone="warning" icon="lock" size="sm">
+                        {{ t('site.runtimeConfig.localOnly') }}
+                      </DkBadge>
+                      <DkBadge v-if="field.sensitive" tone="danger" icon="key" size="sm">
+                        {{ t('site.runtimeConfig.sensitive') }}
+                      </DkBadge>
+                      <DkBadge
+                        v-if="field.reloadMode"
+                        :tone="field.reloadMode === 'restart_required' || field.reloadMode === 'reconnect' ? 'warning' : 'neutral'"
+                        size="sm"
+                      >
+                        {{ reloadLabels[field.reloadMode] ? t(reloadLabels[field.reloadMode]) : field.reloadMode }}
+                      </DkBadge>
+                    </div>
+                    <span v-if="field.default !== undefined && !field.sensitive" class="dk-rc-field-card__default">
+                      {{ t('site.runtimeConfig.defaultValue', { value: String(field.default) }) }}
+                    </span>
                   </div>
-                  <span v-if="field.default !== undefined" class="dk-rc-field-card__default">
-                    {{ t('site.runtimeConfig.defaultValue', { value: String(field.default) }) }}
-                  </span>
-                </div>
 
-                <div class="dk-rc-field-card__control">
-                  <DkSwitch
-                    v-if="field.type === 'bool'"
-                    :aria-label="field.key"
-                    :model-value="Boolean(formValues[field.key])"
-                    :disabled="Boolean(field.lockedLocal) || isTopologyManaged"
-                    :label="Boolean(formValues[field.key]) ? 'true' : 'false'"
-                    @update:model-value="v => { formValues[field.key] = v }"
-                  />
-                  <DkSelect
-                    v-else-if="field.enum && field.enum.length > 0"
-                    :aria-label="field.key"
-                    :model-value="formatFieldString(field)"
-                    :disabled="Boolean(field.lockedLocal) || isTopologyManaged"
-                    :options="field.enum.map(v => ({ label: v, value: v }))"
-                    @update:model-value="v => updateFieldFromInput(field, v)"
-                  />
-                  <DkField
-                    v-else-if="field.type === 'string_list' || field.type === 'json'"
-                    type="textarea"
-                    :aria-label="field.key"
-                    :rows="4"
-                    :model-value="formatFieldString(field)"
-                    :disabled="Boolean(field.lockedLocal) || isTopologyManaged"
-                    :supporting-text="
-                      field.type === 'string_list'
-                        ? t('site.runtimeConfig.onePerLineHint')
-                        : t('site.runtimeConfig.jsonFieldHint')
-                    "
-                    @update:model-value="v => updateFieldFromInput(field, v)"
-                  />
-                  <DkField
-                    v-else
-                    :aria-label="field.key"
-                    :min="field.min"
-                    :max="field.max"
-                    :step="field.type === 'float' ? 'any' : undefined"
-                    :type="
-                      field.sensitive
-                        ? 'password'
-                        : field.type === 'int' || field.type === 'float'
-                          ? 'number'
-                          : 'text'
-                    "
-                    :model-value="formatFieldString(field)"
-                    :disabled="Boolean(field.lockedLocal) || isTopologyManaged"
-                    :supporting-text="
-                      field.min !== undefined || field.max !== undefined
-                        ? t('site.runtimeConfig.allowedRange', { min: field.min ?? '−∞', max: field.max ?? '+∞' })
-                        : field.descriptionKey
-                    "
-                    @update:model-value="v => updateFieldFromInput(field, v)"
-                  />
+                  <div class="dk-rc-field-card__control">
+                    <DkSwitch
+                      v-if="field.type === 'bool'"
+                      :aria-label="field.key"
+                      :model-value="Boolean(formValues[field.key])"
+                      :disabled="!canWrite || Boolean(field.lockedLocal) || isTopologyManaged"
+                      :label="Boolean(formValues[field.key]) ? 'true' : 'false'"
+                      @update:model-value="v => { formValues[field.key] = v }"
+                    />
+                    <DkSelect
+                      v-else-if="field.enum && field.enum.length > 0"
+                      :aria-label="field.key"
+                      :model-value="formatFieldString(field)"
+                      :disabled="!canWrite || Boolean(field.lockedLocal) || isTopologyManaged"
+                      :options="field.enum.map(v => ({ label: v, value: v }))"
+                      @update:model-value="v => updateFieldFromInput(field, v)"
+                    />
+                    <DkField
+                      v-else-if="field.type === 'string_list' || field.type === 'json'"
+                      type="textarea"
+                      :aria-label="field.key"
+                      :rows="4"
+                      :model-value="formatFieldString(field)"
+                      :disabled="!canWrite || Boolean(field.lockedLocal) || isTopologyManaged"
+                      :supporting-text="
+                        field.type === 'string_list'
+                          ? t('site.runtimeConfig.onePerLineHint')
+                          : t('site.runtimeConfig.jsonFieldHint')
+                      "
+                      @update:model-value="v => updateFieldFromInput(field, v)"
+                    />
+                    <DkField
+                      v-else
+                      :aria-label="field.key"
+                      :min="field.min"
+                      :max="field.max"
+                      :step="field.type === 'float' ? 'any' : undefined"
+                      :type="
+                        field.sensitive
+                          ? 'password'
+                          : field.type === 'int' || field.type === 'float'
+                            ? 'number'
+                            : 'text'
+                      "
+                      :model-value="formatFieldString(field)"
+                      :disabled="!canWrite || Boolean(field.lockedLocal) || isTopologyManaged"
+                      :supporting-text="
+                        field.min !== undefined || field.max !== undefined
+                          ? t('site.runtimeConfig.allowedRange', { min: field.min ?? '−∞', max: field.max ?? '+∞' })
+                          : field.descriptionKey
+                      "
+                      @update:model-value="v => updateFieldFromInput(field, v)"
+                    />
+                  </div>
                 </div>
-              </div>
+              </section>
             </div>
 
-            <div v-if="!isTopologyManaged" class="dk-rc-save-bar">
+            <div v-if="canWrite && !isTopologyManaged" class="dk-rc-save-bar">
               <DkField
                 v-model="changeNote"
                 :label="t('site.runtimeConfig.changeNoteLabel')"
@@ -571,6 +597,8 @@ async function triggerClusterReload() {
               :columns="revisionColumns"
               row-key="version"
               :loading="revisionsQ.isFetching.value"
+              :failed="revisionsQ.isError.value"
+              @retry="revisionsQ.refetch()"
               :page="revisionPage"
               :page-size="revisionPageSize"
               :page-meta="
@@ -600,7 +628,7 @@ async function triggerClusterReload() {
               </template>
               <template #cell-actions="{ row }">
                 <DkButton
-                  v-if="!isTopologyManaged && row.version !== namespaceQ.data.value?.version"
+                  v-if="canWrite && !isTopologyManaged && row.version !== namespaceQ.data.value?.version"
                   variant="tonal"
                   size="sm"
                   icon="rotate-ccw"
@@ -647,6 +675,9 @@ async function triggerClusterReload() {
 </template>
 
 <style scoped>
+.dk-rc-field-group { min-inline-size: 0; }
+.dk-rc-field-group h3 { margin: 12px 0 8px; padding-inline: 12px; font-size: .875rem; font-weight: 650; color: var(--md-sys-color-on-surface-variant); }
+
 
 .dk-cluster-meta {
   display: inline-flex;

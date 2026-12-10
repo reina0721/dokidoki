@@ -2,13 +2,14 @@
 import { usePermission } from '@dokidoki/platform-auth'
 import { reportApiErrorToast, useUrlTableState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
-import { useEntityNavigator } from '@dokidoki/platform-shell'
+import { isWorkspaceShortcut, useEntityNavigator } from '@dokidoki/platform-shell'
 import {
   DkWorkPage,
   DkBadge,
   DkButton,
   DkIconButton,
   DkConfirmDangerDialog,
+  DkQueryError,
   DkElevatedCard,
   DkEmptyState,
   DkField,
@@ -213,7 +214,7 @@ function applyRejectTemplate(template: string) {
 
 async function handleApprove() {
   const video = activeVideo.value
-  if (!video || !canModerateVideos.value) return
+  if (!video || !canModerateVideos.value || approving.value || rejecting.value || deleting.value) return
 
   let assignVideoId: number | undefined
   const rawOverride = assignVideoIdInput.value.trim()
@@ -241,18 +242,29 @@ async function handleApprove() {
   }
 }
 
-async function handleReject() {
+const rejectOpen = ref(false)
+const rejectTarget = ref<{ uuid: string; title: string; reason: string } | null>(null)
+
+function requestReject() {
   const video = activeVideo.value
-  if (!video || !canModerateVideos.value) return
+  if (!video || !canModerateVideos.value || approving.value || rejecting.value || deleting.value) return
   if (rejectReasonRunes.value > 500) {
     toast.warning(t('video.pending.rejectReasonTooLong'))
     return
   }
 
+  rejectTarget.value = { uuid: video.videoUuid, title: video.title, reason: rejectReason.value.trim() }
+  rejectOpen.value = true
+}
+
+async function handleReject() {
+  if (!rejectOpen.value || !rejectTarget.value || !canModerateVideos.value || approving.value || rejecting.value || deleting.value) return
+  const target = rejectTarget.value
   rejecting.value = true
   try {
     disposeMediaElement(playerRef.value?.videoElRef)
-    await api.rejectVideo(video.videoUuid, { reason: rejectReason.value.trim() || undefined })
+    await api.rejectVideo(target.uuid, { reason: target.reason || undefined })
+    rejectOpen.value = false
     toast.success(t('video.pending.rejectSuccess'))
     rejectReason.value = ''
     await pendingQuery.refetch()
@@ -270,6 +282,7 @@ const deleteTargetTitle = ref('')
 const deleting = ref(false)
 
 function openDeleteDialog(videoUuid: string, title?: string) {
+  if (!canModerateVideos.value || approving.value || rejecting.value || deleting.value) return
   deleteTargetUuid.value = videoUuid.trim()
   deleteTargetTitle.value = title || videoUuid.trim()
   deleteDialogOpen.value = true
@@ -277,7 +290,7 @@ function openDeleteDialog(videoUuid: string, title?: string) {
 
 async function confirmDeleteVideo() {
   const uuid = deleteTargetUuid.value.trim()
-  if (!uuid) return
+  if (!uuid || !canModerateVideos.value || deleting.value || approving.value || rejecting.value) return
   deleting.value = true
   try {
     disposeMediaElement(playerRef.value?.videoElRef)
@@ -384,18 +397,8 @@ async function copyText(val: string) {
 }
 
 // --- Keyboard J / K Navigation ---
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false
-  const tag = target.tagName.toUpperCase()
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true
-  if (tag.startsWith('MD-')) return true
-  return target.isContentEditable
-}
-
 function onWindowKeydown(ev: KeyboardEvent) {
-  if (activeTab.value !== 'queue' || deleteDialogOpen.value) return
-  if (ev.metaKey || ev.ctrlKey || ev.altKey) return
-  if (isEditableTarget(ev.target)) return
+  if (!canModerateVideos.value || activeTab.value !== 'queue' || ev.shiftKey || !isWorkspaceShortcut(ev)) return
 
   const key = ev.key.toLowerCase()
   if (key === 'j') {
@@ -487,7 +490,8 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
-            <div v-if="pendingQuery.isLoading.value && filteredItems.length === 0" class="dk-queue-skeletons">
+            <DkQueryError v-if="pendingQuery.isError.value" @retry="pendingQuery.refetch()" />
+            <div v-else-if="pendingQuery.isLoading.value && filteredItems.length === 0" class="dk-queue-skeletons">
               <div v-for="n in 5" :key="n" class="dk-queue-skeleton" />
             </div>
 
@@ -765,11 +769,11 @@ onBeforeUnmount(() => {
 
                 <div class="dk-decision-footer">
                   <DkButton
-                    variant="tonal"
+                    variant="warning"
                     icon="x"
                     :loading="rejecting"
                     :disabled="rejectReasonRunes > 500"
-                    @click="handleReject"
+                    @click="requestReject"
                   >
                     {{ t('video.pending.rejectAction') }}
                   </DkButton>
@@ -924,8 +928,9 @@ onBeforeUnmount(() => {
         />
 
         <div class="dk-catalog-list">
+          <DkQueryError v-if="archiveCatalogQuery.isError.value" @retry="archiveCatalogQuery.refetch()" />
           <DkEmptyState
-            v-if="(archiveCatalogQuery.data.value?.items ?? []).length === 0 && !archiveCatalogQuery.isLoading.value"
+            v-else-if="(archiveCatalogQuery.data.value?.items ?? []).length === 0 && !archiveCatalogQuery.isLoading.value"
             icon="film"
             :title="t('video.archive.catalogEmpty')"
           />
@@ -993,15 +998,25 @@ onBeforeUnmount(() => {
       </DkElevatedCard>
     </template>
 
+    <DkConfirmDangerDialog
+      v-model:open="rejectOpen"
+      :title="t('video.pending.rejectAction')"
+      :impact-summary="rejectTarget ? t('video.pending.rejectImpact', { title: rejectTarget.title, uuid: rejectTarget.uuid }) : ''"
+      :require-reason="false"
+      :confirm-label="t('video.pending.rejectAction')"
+      :cancel-label="t('video.common.cancel')"
+      :loading="rejecting"
+      @confirm="handleReject"
+    >
+      <p v-if="rejectTarget?.reason">{{ rejectTarget.reason }}</p>
+    </DkConfirmDangerDialog>
     <!-- Force Delete Video Danger Confirmation Dialog -->
     <DkConfirmDangerDialog
       v-model:open="deleteDialogOpen"
       :title="t('video.pending.deleteConfirmTitle')"
       :impact-summary="t('video.pending.deleteConfirmImpact', { title: deleteTargetTitle, uuid: deleteTargetUuid })"
       confirm-keyword="DELETE"
-      :require-reason="true"
-      :reason-label="t('video.common.auditReason')"
-      :reason-placeholder="t('video.pending.deleteReasonPlaceholder')"
+      :require-reason="false"
       :keyword-label="t('video.common.confirmKeywordLabel')"
       :confirm-label="t('video.pending.forceDeleteAction')"
       :cancel-label="t('video.common.cancel')"

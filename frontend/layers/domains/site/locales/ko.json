@@ -36,7 +36,9 @@
       "loading": "불러오는 중...",
       "refresh": "새로고침",
       "reset": "초기화",
-      "save": "저장"
+      "save": "저장",
+      "loadError": "데이터를 불러올 수 없음",
+      "loadErrorHint": "새로 고침하여 다시 시도하세요."
     },
     "highSec": {
       "bearerRequired": "Bearer 전용 고보안",
@@ -98,7 +100,9 @@
       "rollbackFailed": "설정 롤백에 실패했습니다",
       "reloadSuccess": "클러스터 리로드를 전파했습니다 (seq #{seq})",
       "reloadFailed": "클러스터 리로드에 실패했습니다",
-      "selectNamespace": "왼쪽에서 네임스페이스를 선택하세요"
+      "selectNamespace": "왼쪽에서 네임스페이스를 선택하세요",
+      "generalFields": "일반 설정",
+      "localOnly": "로컬 설정 전용"
     },
     "topology": {
       "title": "동적 스토리지 토폴로지",
@@ -117,12 +121,12 @@
       "haNoLocalBadge": "stateless_ha는 embedded_local 거부",
       "requiredRole": "필수",
       "unassigned": "기본값 사용 / 미할당",
-      "groupOverridesLabel": "도메인 그룹 재정의 (JSON 맵)",
-      "extensionOverridesLabel": "확장 리프 재정의 (JSON 맵)",
-      "domainBlobsLabel": "도메인 Blob 재정의 (JSON 맵)",
-      "domainSearchLabel": "도메인 검색 재정의 (JSON 맵)",
+      "groupOverridesLabel": "그룹별 저장소",
+      "extensionOverridesLabel": "확장별 저장소",
+      "domainBlobsLabel": "도메인별 파일 저장소",
+      "domainSearchLabel": "도메인별 검색 저장소",
       "bindingsNotePlaceholder": "바인딩 변경 감사 사유...",
-      "forceNonEmptyLabel": "대상 스토어가 비어 있지 않아도 강제 재바인딩",
+      "forceNonEmptyLabel": "현재 범위에 저장된 데이터가 있어도 연결 변경",
       "saveBindings": "바인딩 저장",
       "bindingsSaved": "스토리지 바인딩을 업데이트했습니다",
       "bindingsSaveFailed": "스토리지 바인딩 업데이트에 실패했습니다",
@@ -143,7 +147,7 @@
       "fieldTimeout": "타임아웃",
       "fieldUsername": "사용자 이름",
       "fieldPassword": "비밀번호 / 시크릿 키",
-      "fieldOptionsJson": "드라이버 옵션 (JSON 맵)",
+      "fieldOptionsJson": "드라이버 옵션",
       "probeConnectivity": "연결 프로브",
       "probeOk": "연결 가능",
       "probeFail": "연결 불가",
@@ -176,7 +180,29 @@
       "fieldCopyOnly": "복사 전용 (기존 바인딩 유지)",
       "migrationStarted": "스토리지 마이그레이션 {id}를 시작했습니다",
       "migrationStartFailed": "스토리지 마이그레이션 시작에 실패했습니다",
-      "migrationPollFailed": "마이그레이션 상태 조회에 실패했습니다"
+      "migrationPollFailed": "마이그레이션 상태 조회에 실패했습니다",
+      "addMapping": "{group}에 항목 추가",
+      "mappingKey": "키",
+      "mappingValue": "값",
+      "noOverrides": "개별 설정 없음",
+      "mappingInvalid": "각 행에 고유한 키와 값을 입력하세요.",
+      "reviewBindings": "토폴로지 v{version}에 변경 사항을 적용합니다. 이후 요청은 선택한 저장소를 사용합니다.",
+      "tls": "TLS 인증서",
+      "tlsCa": "신뢰할 CA 인증서",
+      "tlsCert": "클라이언트 인증서",
+      "tlsKey": "개인 키",
+      "cutoverImpact": "{target}을(를) {store}(으)로 이전합니다. 검증 후 새 요청은 대상 저장소를 사용합니다.",
+      "stage": {
+        "pending": "대기",
+        "preparing": "준비",
+        "copying": "복사",
+        "freezing": "쓰기 동결",
+        "verifying": "검증",
+        "cutting_over": "전환",
+        "completed": "완료",
+        "failed": "실패"
+      },
+      "copyOnlyBadge": "복사만"
     },
     "featureFlags": {
       "title": "기능 플래그",
@@ -405,7 +431,7 @@
         "fieldDesc": "설명",
         "fieldTags": "태그 목록 (쉼표 구분)",
         "fieldJudgeWeight": "심사 가중치 (%)",
-        "fieldRewardTiers": "보상 티어 (JSON 배열)",
+        "fieldRewardTiers": "순위별 보상",
         "createSuccess": "공모전을 생성했습니다",
         "updateSuccess": "공모전을 업데이트했습니다",
         "saveFailed": "공모전 저장에 실패했습니다",
@@ -433,7 +459,12 @@
         "settleConfirmTitle": "공모전 정산 및 보상 지급",
         "settleConfirmImpact": "\"{title}\"의 순위를 확정하고 멱등 보상 원장 기록 및 코인 지급을 실행합니다.",
         "settleSuccess": "{ranked}건 정산 완료 ({coins} 코인 지급)",
-        "settleFailed": "공모전 정산에 실패했습니다"
+        "settleFailed": "공모전 정산에 실패했습니다",
+        "fromRank": "시작 순위",
+        "toRank": "마지막 순위",
+        "badgeCode": "배지 코드",
+        "addTier": "보상 구간 추가",
+        "invalidTiers": "겹치지 않는 양의 정수 순위와 0 이상의 정수 코인을 입력하세요."
       },
       "tickets": {
         "colSubject": "제목",

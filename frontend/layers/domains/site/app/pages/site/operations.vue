@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { usePermission } from '@dokidoki/platform-auth'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { DkWorkPage, DkTabs, type DkTabItem } from '@dokidoki/ui'
-import { computed, ref, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import SiteOpsCliRunbookTab from '../../components/SiteOpsCliRunbookTab.vue'
 import SiteOpsContestsTab from '../../components/SiteOpsContestsTab.vue'
@@ -14,29 +15,10 @@ const { t } = useConsoleI18n()
 const route = useRoute()
 const router = useRouter()
 
-const VALID_TABS = new Set(['placements', 'docs', 'contests', 'tickets', 'status', 'cli-runbook'])
-
-function readTabFromQuery(): string {
-  const raw = route.query.tab
-  const val = Array.isArray(raw) ? String(raw[0] ?? '') : String(raw ?? '')
-  return VALID_TABS.has(val) ? val : 'placements'
+const { has } = usePermission()
+function allowed(id: string) {
+  return has(id === 'tickets' ? 'admin.support.manage' : 'admin.operations.manage')
 }
-
-const activeTab = ref(readTabFromQuery())
-
-watch(
-  () => route.query.tab,
-  () => {
-    const next = readTabFromQuery()
-    if (next !== activeTab.value) activeTab.value = next
-  },
-)
-
-watch(activeTab, (tab) => {
-  if (route.query.tab !== tab) {
-    void router.replace({ query: { ...route.query, tab } })
-  }
-})
 
 const tabs = computed<DkTabItem[]>(() => [
   { id: 'placements', label: t('site.ops.tabs.placements'), icon: 'image' },
@@ -45,7 +27,22 @@ const tabs = computed<DkTabItem[]>(() => [
   { id: 'tickets', label: t('site.ops.tabs.tickets'), icon: 'ticket' },
   { id: 'status', label: t('site.ops.tabs.status'), icon: 'activity' },
   { id: 'cli-runbook', label: t('site.ops.tabs.cliRunbook'), icon: 'terminal' },
-])
+].filter(item => allowed(item.id)))
+
+const activeTab = computed({
+  get() {
+    const requested = route.query.tab
+    return tabs.value.find(tab => tab.id === requested)?.id ?? tabs.value[0]?.id ?? ''
+  },
+  set(tab: string) {
+    if (allowed(tab)) void router.replace({ query: { ...route.query, tab } })
+  },
+})
+watch([() => route.query.tab, activeTab], ([requested, available]) => {
+  if (requested && available && requested !== available) {
+    void router.replace({ query: { ...route.query, tab: available } })
+  }
+}, { immediate: true })
 </script>
 
 <template>
@@ -57,6 +54,6 @@ const tabs = computed<DkTabItem[]>(() => [
     <SiteOpsContestsTab v-else-if="activeTab === 'contests'" />
     <SiteOpsTicketsTab v-else-if="activeTab === 'tickets'" />
     <SiteOpsStatusTab v-else-if="activeTab === 'status'" />
-    <SiteOpsCliRunbookTab v-else />
+    <SiteOpsCliRunbookTab v-else-if="activeTab === 'cli-runbook'" />
   </DkWorkPage>
 </template>

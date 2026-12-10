@@ -6,6 +6,7 @@ import type {
 } from '@dokidoki/contracts'
 import { useApiClient } from '@dokidoki/platform-data'
 import { computed, reactive } from 'vue'
+import { resetHighSecSession } from './useHighSec.ts'
 import { createVisualPreferences } from './visualPreferences.ts'
 
 interface AuthState {
@@ -218,6 +219,7 @@ let sessionRevision = 0
 let bootstrapRequest: Promise<boolean> | undefined
 
 export function clearAuthState(): void {
+  resetHighSecSession()
   sessionRevision++
   bootstrapRequest = undefined
   authState.loading = false

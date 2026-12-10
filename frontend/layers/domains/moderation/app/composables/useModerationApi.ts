@@ -77,8 +77,9 @@ export interface ListCasesParams {
   pageSize?: number
 }
 
-export function useModerationCasesQuery(params: MaybeRefOrGetter<ListCasesParams>) {
+export function useModerationCasesQuery(params: MaybeRefOrGetter<ListCasesParams>, enabled: MaybeRefOrGetter<boolean> = true) {
   return usePagedQuery<ModerationCase>({
+    enabled,
     queryKey: () => moderationKeys.cases(toValue(params) as Record<string, unknown>),
     path: '/api/v1/admin/moderation/cases',
     query: () => {
@@ -209,13 +210,7 @@ export function useQASamplesQuery(
         signal,
       })
       const items = env.data?.items ?? []
-      const stats = env.data?.stats ?? {
-        totalSamples: 0,
-        reviewedCount: 0,
-        accurateCount: 0,
-        overturnedCount: 0,
-        accuracyRate: 0,
-      }
+      const stats = env.data?.stats
       const meta = env.meta?.page
       return {
         items,
@@ -373,8 +368,9 @@ export interface ListAppealsParams {
   pageSize?: number
 }
 
-export function useAppealsQuery(params: MaybeRefOrGetter<ListAppealsParams>) {
+export function useAppealsQuery(params: MaybeRefOrGetter<ListAppealsParams>, enabled: MaybeRefOrGetter<boolean> = true) {
   return usePagedQuery<ModerationAppeal>({
+    enabled,
     queryKey: () => moderationKeys.appeals(toValue(params) as Record<string, unknown>),
     path: '/api/v1/admin/appeals',
     query: () => {
@@ -510,8 +506,9 @@ export interface ListRiskIncidentsParams {
   pageSize?: number
 }
 
-export function useRiskIncidentsQuery(params: MaybeRefOrGetter<ListRiskIncidentsParams>) {
+export function useRiskIncidentsQuery(params: MaybeRefOrGetter<ListRiskIncidentsParams>, enabled: MaybeRefOrGetter<boolean> = true) {
   return usePagedQuery<RiskControlIncident>({
+    enabled,
     queryKey: () => moderationKeys.riskIncidents(toValue(params) as Record<string, unknown>),
     path: '/api/v1/admin/risk/incidents',
     query: () => {
@@ -605,8 +602,9 @@ export interface ListCopyrightClaimsParams {
   pageSize?: number
 }
 
-export function useCopyrightClaimsQuery(params: MaybeRefOrGetter<ListCopyrightClaimsParams>) {
+export function useCopyrightClaimsQuery(params: MaybeRefOrGetter<ListCopyrightClaimsParams>, enabled: MaybeRefOrGetter<boolean> = true) {
   return usePagedQuery<StudioDMCAClaim>({
+    enabled,
     queryKey: () => moderationKeys.copyrightClaims(toValue(params) as Record<string, unknown>),
     path: '/api/v1/admin/copyright/claims',
     query: () => {

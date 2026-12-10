@@ -14,7 +14,7 @@ const { t } = useConsoleI18n()
 
 const resolvedUid = computed(() => {
   const raw = props.slotContext?.uid
-  return typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? raw : 0
+  return typeof raw === 'number' && Number.isSafeInteger(raw) && raw > 0 ? raw : 0
 })
 
 const resolvedAccountId = computed(() =>
@@ -26,6 +26,7 @@ const resolvedAccountId = computed(() =>
   <div class="dk-mod-user-tab">
     <UserGovernancePanel
       v-if="resolvedUid > 0"
+      :key="`${resolvedUid}/${resolvedAccountId ?? ''}`"
       :uid="resolvedUid"
       :account-id="resolvedAccountId"
       compact

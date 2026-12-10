@@ -1,5 +1,12 @@
 {
   "shell": {
+    "access": {
+      "title": "アクセスが制限されています",
+      "summary": "現在のアカウントではこのワークスペースを開けません。",
+      "guidance": "業務でアクセスが必要な場合は、コンソール管理者にロールの確認を依頼してください。",
+      "return": "{workspace}へ移動"
+    },
+    "moreTools": "ワークスペースツール",
     "navigation": "管理画面のナビゲーション",
     "brandSubtitle": "ガバナンスコントロールセンター",
     "openCommunity": "コミュニティサイトへ",

@@ -13,9 +13,10 @@ const openCasesQ = useModerationCasesQuery({
   pageSize: 1,
 })
 
-const pendingCount = computed(() => openCasesQ.data.value?.total ?? 0)
-const displayValue = computed(() => formatNumber(pendingCount.value))
+const pendingCount = computed(() => openCasesQ.data.value?.total)
+const displayValue = computed(() => pendingCount.value == null || openCasesQ.isError.value ? '—' : formatNumber(pendingCount.value))
 const cardTone = computed<'default' | 'warning' | 'danger'>(() => {
+  if (pendingCount.value == null || openCasesQ.isError.value) return 'default'
   if (pendingCount.value >= 50) return 'danger'
   if (pendingCount.value > 0) return 'warning'
   return 'default'

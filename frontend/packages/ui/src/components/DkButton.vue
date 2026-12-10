@@ -6,7 +6,7 @@ import DkIcon from './DkIcon.vue'
 
 const props = withDefaults(
   defineProps<{
-    variant?: 'filled' | 'tonal' | 'elevated' | 'outlined' | 'text' | 'danger' | 'success'
+    variant?: 'filled' | 'tonal' | 'elevated' | 'outlined' | 'text' | 'danger' | 'success' | 'security' | 'maintenance' | 'warning'
     type?: 'button' | 'submit' | 'reset'
     disabled?: boolean
     loading?: boolean
@@ -27,7 +27,8 @@ const emit = defineEmits<{
 }>()
 
 const mdVariant = computed<'filled' | 'tonal' | 'elevated' | 'outlined' | 'text'>(() =>
-  props.variant === 'danger' || props.variant === 'success' ? 'filled' : props.variant,
+  props.variant === 'danger' || props.variant === 'success' ? 'filled' :
+  props.variant === 'security' || props.variant === 'maintenance' || props.variant === 'warning' ? 'tonal' : props.variant,
 )
 
 const mdTag = computed(() => {
@@ -108,6 +109,22 @@ function onClick(ev: MouseEvent) {
   font-size: 12.5px;
 }
 
+.dk-btn--security { --dk-role-bg: var(--dk-security-container); --dk-role-fg: var(--dk-on-security-container); }
+.dk-btn--maintenance { --dk-role-bg: var(--dk-maintenance-container); --dk-role-fg: var(--dk-on-maintenance-container); }
+.dk-btn--warning { --dk-role-bg: var(--dk-color-warning-container); --dk-role-fg: var(--dk-color-warning); }
+.dk-btn:is(.dk-btn--security,.dk-btn--maintenance,.dk-btn--warning) {
+  --md-filled-tonal-button-container-color: var(--dk-role-bg);
+  --md-filled-tonal-button-label-text-color: var(--dk-role-fg);
+  --md-filled-tonal-button-hover-label-text-color: var(--dk-role-fg);
+  --md-filled-tonal-button-focus-label-text-color: var(--dk-role-fg);
+  --md-filled-tonal-button-pressed-label-text-color: var(--dk-role-fg);
+  --md-filled-tonal-button-icon-color: var(--dk-role-fg);
+  --md-filled-tonal-button-hover-icon-color: var(--dk-role-fg);
+  --md-filled-tonal-button-focus-icon-color: var(--dk-role-fg);
+  --md-filled-tonal-button-pressed-icon-color: var(--dk-role-fg);
+  --md-filled-tonal-button-hover-state-layer-color: var(--dk-role-fg);
+  --md-filled-tonal-button-pressed-state-layer-color: var(--dk-role-fg);
+}
 .dk-btn--danger {
   --md-filled-button-container-color: var(--md-sys-color-error);
   --dk-btn-on-container: var(--md-sys-color-on-error);

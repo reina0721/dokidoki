@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePermission } from '@dokidoki/platform-auth'
 import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
@@ -9,6 +10,7 @@ import {
   DkDataTable,
   DkElevatedCard,
   DkEmptyState,
+  DkQueryError,
   DkField,
   DkSelect,
   DkStatCard,
@@ -21,7 +23,7 @@ import {
 } from '@dokidoki/ui'
 import { useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref, watch } from 'vue'
-import SiteHighSecBanner from '../../components/SiteHighSecBanner.vue'
+import { HighSecSessionBanner } from '@dokidoki/platform-auth'
 import { HighSecCancelledError, useSiteApi } from '../../composables/useSiteApi.ts'
 import type {
   SystemUpdateAuthMode,
@@ -36,6 +38,8 @@ import type {
 const { t, formatDateTime, formatNumber } = useConsoleI18n()
 const toast = useToast()
 const api = useSiteApi()
+const { has } = usePermission()
+const canWrite = computed(() => has('admin.system_update.manage'))
 
 const activeTab = ref('releases')
 const opsPage = ref(1)
@@ -92,6 +96,7 @@ async function runCheckReleases() {
 }
 
 async function stageRelease(version: string) {
+  if (!canWrite.value) return
   stagingVersion.value = version
   try {
     const res = await api.stageSystemUpdateRelease({ version })
@@ -118,6 +123,7 @@ function openApply(candidate: SystemUpdateCandidate) {
 }
 
 async function confirmApply() {
+  if (!canWrite.value) return
   if (!applyTarget.value) return
   applying.value = true
   try {
@@ -196,6 +202,7 @@ function buildSourcePayload() {
 }
 
 async function runVerifySource() {
+  if (!canWrite.value) return
   verifyingSource.value = true
   verificationResult.value = null
   try {
@@ -216,6 +223,7 @@ async function runVerifySource() {
 }
 
 async function runSaveSource() {
+  if (!canWrite.value) return
   savingSource.value = true
   try {
     await api.saveSystemUpdateSource(buildSourcePayload())
@@ -270,9 +278,10 @@ function opTone(status: string): 'success' | 'danger' | 'warning' | 'info' {
       </DkButton>
     </template>
 
-    <SiteHighSecBanner :description="t('site.systemUpdate.highSecDesc')" />
+    <HighSecSessionBanner :description="t('site.systemUpdate.highSecDesc')" />
 
-    <div class="dk-kpi-grid">
+    <DkQueryError v-if="statusQ.isError.value" @retry="statusQ.refetch()" />
+    <div v-else class="dk-kpi-grid">
       <DkStatCard
         :label="t('site.systemUpdate.statMode')"
         :value="statusQ.data.value?.mode ?? '—'"
@@ -297,7 +306,7 @@ function opTone(status: string): 'success' | 'danger' | 'warning' | 'info' {
       />
       <DkStatCard
         :label="t('site.systemUpdate.statCached')"
-        :value="formatNumber(statusQ.data.value?.cachedVersions?.length ?? 0)"
+        :value="statusQ.data.value?.cachedVersions ? formatNumber(statusQ.data.value.cachedVersions.length) : '—'"
         icon="hard-drive"
         :hint="statusQ.data.value?.previousVersion ? `prev: ${statusQ.data.value.previousVersion}` : undefined"
       />
@@ -372,7 +381,7 @@ function opTone(status: string): 'success' | 'danger' | 'warning' | 'info' {
 
             <div class="dk-inline">
               <DkButton
-                v-if="rel.targetAvailable && !rel.locallyCached"
+                v-if="canWrite && rel.targetAvailable && !rel.locallyCached"
                 variant="tonal"
                 size="sm"
                 icon="download"
@@ -382,7 +391,7 @@ function opTone(status: string): 'success' | 'danger' | 'warning' | 'info' {
                 {{ t('site.systemUpdate.stageButton') }}
               </DkButton>
               <DkButton
-                v-if="rel.allowed && (rel.action === 'upgrade' || rel.action === 'rollback')"
+                v-if="canWrite && rel.allowed && (rel.action === 'upgrade' || rel.action === 'rollback')"
                 :variant="rel.action === 'rollback' ? 'danger' : 'filled'"
                 size="sm"
                 icon="zap"
@@ -411,7 +420,8 @@ function opTone(status: string): 'success' | 'danger' | 'warning' | 'info' {
 
     <!-- Tab 2: High-Sec Update Feed Source Configuration -->
     <template v-else-if="activeTab === 'source'">
-      <DkElevatedCard padding="lg">
+      <DkQueryError v-if="sourceQ.isError.value" @retry="sourceQ.refetch()" />
+      <DkElevatedCard v-else-if="sourceQ.data.value?.mode" padding="lg">
         <div class="dk-section-head">
           <div>
             <h2 class="dk-section-title">{{ t('site.systemUpdate.sourceTitle') }}</h2>
@@ -431,16 +441,19 @@ function opTone(status: string): 'success' | 'danger' | 'warning' | 'info' {
         <div class="dk-form-stack">
           <div class="dk-form-row">
             <DkSelect
+              :disabled="!canWrite"
               v-model="sourceForm.mode"
               :label="t('site.systemUpdate.fieldSourceMode')"
               :options="sourceModeOptions"
             />
             <DkField
+              :disabled="!canWrite"
               v-model="sourceForm.channel"
               :label="t('site.systemUpdate.fieldChannel')"
               placeholder="stable"
             />
             <DkSelect
+              :disabled="!canWrite"
               v-model="sourceForm.authMode"
               :label="t('site.systemUpdate.fieldAuthMode')"
               :options="authModeOptions"
@@ -501,6 +514,7 @@ function opTone(status: string): 'success' | 'danger' | 'warning' | 'info' {
             <DkButton
               variant="tonal"
               icon="shield-check"
+              v-if="canWrite"
               :loading="verifyingSource"
               @click="runVerifySource"
             >
@@ -509,6 +523,7 @@ function opTone(status: string): 'success' | 'danger' | 'warning' | 'info' {
             <DkButton
               variant="filled"
               icon="check"
+              v-if="canWrite"
               :loading="savingSource"
               @click="runSaveSource"
             >
@@ -526,6 +541,8 @@ function opTone(status: string): 'success' | 'danger' | 'warning' | 'info' {
         :columns="operationColumns"
         row-key="operationId"
         :loading="operationsQ.isFetching.value"
+        :failed="operationsQ.isError.value"
+        @retry="operationsQ.refetch()"
         :page="opsPage"
         :page-size="opsPageSize"
         :page-meta="

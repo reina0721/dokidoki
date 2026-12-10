@@ -103,10 +103,13 @@ const pendingReviewCount = computed(
 const activeDeliveryCount = computed(
   () => campaigns.value.filter(c => c.status === 'active').length,
 )
-const pageRemainingCents = computed(() =>
-  campaigns.value.reduce((acc, c) => acc + c.remainingBudgetCents, 0),
-)
-const pageCurrency = computed(() => campaigns.value[0]?.currency || 'CNY')
+const remainingBudgets = computed(() => {
+  const totals = new Map<string, number>()
+  for (const campaign of campaigns.value) {
+    totals.set(campaign.currency, (totals.get(campaign.currency) ?? 0) + campaign.remainingBudgetCents)
+  }
+  return [...totals].toSorted(([a], [b]) => a.localeCompare(b)).map(([currency, cents]) => formatMoneyCents(cents, currency))
+})
 
 const statusOptions = computed<DkSelectOption[]>(() => [
   { value: '', label: t('commerce.common.allStatuses') },
@@ -318,26 +321,26 @@ function jumpToUser(uid: number) {
       <div class="dk-kpi-grid">
         <DkStatCard
           :label="t('commerce.promotions.kpiTotal')"
-          :value="formatNumber(totalCampaigns)"
+          :value="campaignsQ.isSuccess.value ? formatNumber(totalCampaigns) : '—'"
           icon="zap"
         />
         <DkStatCard
           :label="t('commerce.promotions.kpiPending')"
-          :value="formatNumber(pendingReviewCount)"
+          :value="campaignsQ.isSuccess.value ? formatNumber(pendingReviewCount) : '—'"
           :hint="t('commerce.storefront.kpiPageScopeHint')"
           icon="clock"
           :tone="pendingReviewCount > 0 ? 'warning' : 'default'"
         />
         <DkStatCard
           :label="t('commerce.promotions.kpiActive')"
-          :value="formatNumber(activeDeliveryCount)"
+          :value="campaignsQ.isSuccess.value ? formatNumber(activeDeliveryCount) : '—'"
           :hint="t('commerce.storefront.kpiPageScopeHint')"
           icon="check-circle"
           tone="success"
         />
         <DkStatCard
           :label="t('commerce.promotions.kpiRemainingBudget')"
-          :value="formatMoneyCents(pageRemainingCents, pageCurrency)"
+          :value="remainingBudgets.join(' · ') || '—'"
           :hint="t('commerce.storefront.kpiPageScopeHint')"
           icon="coins"
           tone="primary"
@@ -380,6 +383,8 @@ function jumpToUser(uid: number) {
         row-key="campaignId"
         :active-key="selectedCampaign?.campaignId ?? null"
         :loading="campaignsQ.isLoading.value"
+        :failed="campaignsQ.isError.value"
+        @retry="campaignsQ.refetch()"
         :page="tableState.page"
         :page-size="tableState.pageSize"
         :page-meta="

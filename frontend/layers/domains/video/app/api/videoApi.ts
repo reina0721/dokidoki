@@ -516,6 +516,17 @@ export function createVideoApi(client: DokiDokiClient) {
       })
     },
 
+    async pendingVideoCount(signal?: AbortSignal): Promise<number | null> {
+      const response = await client.request<VideoItem[]>('/api/v1/admin/videos/pending', {
+        query: { page: 1, pageSize: 1 }, signal,
+      })
+      const meta = response.meta?.page
+      if (typeof meta?.total === 'number' && Number.isSafeInteger(meta.total) && meta.total >= 0) return meta.total
+      // The backend omits zero totals. A complete first page still has an exact count.
+      if (meta?.page === 1 && meta.hasMore === false && Array.isArray(response.data)) return response.data.length
+      return null
+    },
+
     approveVideo(videoUuid: string, body?: ApproveVideoRequest): Promise<VideoItem> {
       const payload: ApproveVideoRequest = {}
       if (body?.assignVideoId !== undefined && Number.isSafeInteger(body.assignVideoId) && body.assignVideoId >= 1) {

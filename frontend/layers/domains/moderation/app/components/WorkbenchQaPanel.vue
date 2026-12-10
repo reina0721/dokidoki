@@ -28,6 +28,7 @@ import {
 
 const props = defineProps<{
   active: boolean
+  canInspectCases: boolean
 }>()
 
 const emit = defineEmits<{
@@ -104,17 +105,12 @@ const columns = computed<DkTableColumn<ModerationQASample>[]>(() => [
   { key: 'actions', label: t('moderation.common.actions'), width: '170px', align: 'right' },
 ])
 
-const stats = computed(() =>
-  qaQ.data.value?.stats ?? {
-    totalSamples: 0,
-    reviewedCount: 0,
-    accurateCount: 0,
-    overturnedCount: 0,
-    accuracyRate: 0,
-  },
-)
-
-const accuracyDisplay = computed(() => `${(stats.value.accuracyRate * 100).toFixed(1)}%`)
+const stats = computed(() => qaQ.isError.value ? undefined : qaQ.data.value?.stats)
+const accuracyDisplay = computed(() => {
+  const audit = stats.value
+  if (!audit || !audit.reviewedCount || !Number.isFinite(audit.accuracyRate)) return '—'
+  return `${(audit.accuracyRate * 100).toFixed(1)}%`
+})
 
 const hasFilters = computed(
   () => Boolean(queryState.status || queryState.verdict || queryState.reviewerAccountId.trim()),
@@ -174,26 +170,26 @@ async function submitReview() {
     <div class="dk-qa-kpis">
       <DkStatCard
         :label="t('moderation.qa.statTotal')"
-        :value="formatNumber(stats.totalSamples)"
+        :value="stats?.totalSamples != null ? formatNumber(stats.totalSamples) : '—'"
         icon="list-checks"
       />
       <DkStatCard
         :label="t('moderation.qa.statReviewed')"
-        :value="formatNumber(stats.reviewedCount)"
+        :value="stats?.reviewedCount != null ? formatNumber(stats.reviewedCount) : '—'"
         icon="check-circle"
         tone="primary"
       />
       <DkStatCard
         :label="t('moderation.qa.statOverturned')"
-        :value="formatNumber(stats.overturnedCount)"
+        :value="stats?.overturnedCount != null ? formatNumber(stats.overturnedCount) : '—'"
         icon="alert-triangle"
-        :tone="stats.overturnedCount > 0 ? 'warning' : 'default'"
+        :tone="(stats?.overturnedCount ?? 0) > 0 ? 'warning' : 'default'"
       />
       <DkStatCard
         :label="t('moderation.qa.statAccuracy')"
         :value="accuracyDisplay"
         icon="award"
-        tone="success"
+        :tone="accuracyDisplay === '—' ? 'default' : 'success'"
       />
     </div>
 
@@ -201,6 +197,8 @@ async function submitReview() {
       :rows="qaQ.data.value?.items ?? []"
       :columns="columns"
       row-key="sampleId"
+      :failed="qaQ.isError.value"
+      @retry="qaQ.refetch()"
       :loading="qaQ.isFetching.value"
       :page-meta="qaQ.data.value?.pageMeta"
       :page="queryState.page"
@@ -212,6 +210,7 @@ async function submitReview() {
     >
       <template #toolbar>
         <DkFilterBar
+          class="dk-qa-filters"
           v-model:search="queryState.reviewerAccountId"
           :search-placeholder="t('moderation.qa.searchReviewerPlaceholder')"
           :show-reset="hasFilters"
@@ -223,11 +222,13 @@ async function submitReview() {
         >
           <DkSelect
             v-model="queryState.status"
+            :label="t('moderation.qa.colStatus')"
             :options="statusOptions"
             @update:model-value="queryState.page = 1"
           />
           <DkSelect
             v-model="queryState.verdict"
+            :label="t('moderation.qa.colVerdict')"
             :options="verdictOptions"
             @update:model-value="queryState.page = 1"
           />
@@ -265,6 +266,7 @@ async function submitReview() {
       <template #cell-actions="{ row }">
         <div class="dk-qa-actions">
           <DkButton
+            v-if="canInspectCases"
             variant="text"
             size="sm"
             icon="eye"
@@ -352,6 +354,7 @@ async function submitReview() {
 
 <style scoped>
 .dk-qa-panel {
+  container: qa-workspace / inline-size;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -381,9 +384,41 @@ async function submitReview() {
   gap: 12px;
 }
 
-@media (max-width: 1020px) {
+.dk-qa-filters :deep(.dk-filter-bar__search) {
+  flex: 1.25 1 10.25rem;
+  min-inline-size: min(100%, 10.25rem);
+  max-inline-size: none;
+}
+
+.dk-qa-filters :deep(.dk-filter-bar__controls) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  flex: 1.6 1 19rem;
+  min-inline-size: min(100%, 19rem);
+}
+
+.dk-qa-filters :deep(.dk-select) { min-inline-size: 0; inline-size: 100%; }
+
+@container qa-workspace (min-width: 28.01rem) and (max-width: 51rem) {
+  .dk-qa-filters {
+    display: grid;
+    grid-template-columns: minmax(0, .95fr) minmax(19rem, 1.25fr);
+  }
+  .dk-qa-filters :deep(.dk-filter-bar__search) { inline-size: 100%; }
+  .dk-qa-filters :deep(.dk-filter-bar__actions) { grid-column: 1 / -1; }
+}
+
+@container qa-workspace (max-width: 38.5rem) {
   .dk-qa-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+@container qa-workspace (max-width: 28rem) {
+  .dk-qa-filters :deep(.dk-filter-bar__search),
+  .dk-qa-filters :deep(.dk-filter-bar__controls) { flex-basis: 100%; }
+}
+
+@container qa-workspace (max-width: 18rem) {
+  .dk-qa-kpis { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

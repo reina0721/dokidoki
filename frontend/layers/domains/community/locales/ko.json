@@ -105,7 +105,8 @@
       "emptyDesc": "제출된 모든 아티클이 심사되었습니다.",
       "reviewTitle": "아티클 심사",
       "revision": "버전",
-      "contentPreview": "마크다운 미리보기",
+      "contentPreview": "게시글 본문",
+      "noBody": "본문을 불러올 수 없습니다. 심사에는 게시글 전문이 필요합니다.",
       "approveSuccess": "아티클이 승인 및 게시되었습니다",
       "approveFailed": "아티클 승인에 실패했습니다",
       "rejectSuccess": "아티클이 반려되었습니다",
@@ -248,7 +249,6 @@
       "emptyPicks": "주간 추천 이슈가 없습니다",
       "pickSubtitle": "부제목",
       "coverUrl": "커버 이미지 URL",
-      "pickItemsJson": "선정 항목 JSON 배열",
       "pickCreateSuccess": "주간 추천 이슈가 생성되었습니다",
       "pickUpdateSuccess": "주간 추천 이슈가 수정되었습니다",
       "pickSaveFailed": "주간 추천 저장에 실패했습니다",
@@ -264,7 +264,23 @@
       "subPartitionSlug": "하위 파티션 슬러그",
       "upsertAction": "탐색 항목 저장",
       "upsertItemSuccess": "탐색 후보 항목이 저장되었습니다",
-      "upsertItemFailed": "탐색 항목 저장에 실패했습니다"
+      "upsertItemFailed": "탐색 항목 저장에 실패했습니다",
+      "pickItems": "선정 항목",
+      "pickCount": "최대 {max}개 중 {count}개 선택",
+      "addPickItem": "항목 추가",
+      "removePickItem": "항목 제거",
+      "emptyPickItems": "이번 호에 선택된 항목이 없습니다.",
+      "pickRow": "항목 {number}",
+      "editNote": "편집자 추천사",
+      "pickBadge": "배지",
+      "noteTooLong": "{max}자 이하로 입력하세요.",
+      "kindLabels": {
+        "video": "동영상",
+        "article": "게시글",
+        "moment": "모먼트",
+        "circle_post": "서클 게시물",
+        "activity": "활동"
+      }
     },
     "feedGroups": {
       "searchPlaceholder": "그룹 이름 또는 ID로 필터링...",
@@ -327,6 +343,7 @@
       "syncedRulesBadge": "동의어 {count}건 동기화됨",
       "syncSuccess": "검색 스키마 동기화 완료 (동의어 {count}건)",
       "syncFailed": "검색 스키마 동기화에 실패했습니다",
+      "replaceGroups": "전체 동의어 목록을 현재 {count}개 그룹으로 교체합니다.",
       "synonymsTitle": "동의어 그룹",
       "synonymsDesc": "동등하게 검색될 단어 그룹을 정의합니다 (그룹당 최소 2개).",
       "addSynonymGroup": "그룹 추가",
@@ -452,6 +469,7 @@
       "deleteFailed": "과제 삭제에 실패했습니다"
     },
     "economy": {
+      "allAccounts": "모든 계정",
       "expTitle": "사용자 EXP 조정",
       "expDesc": "경험치를 가감(-1,000,000 ~ +1,000,000)하고 LV0~LV6 레벨을 즉시 재계산합니다.",
       "expDeltaLabel": "EXP 변동량",

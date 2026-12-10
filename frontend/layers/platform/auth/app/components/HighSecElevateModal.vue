@@ -2,7 +2,7 @@
 import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { DkBadge, DkButton, DkDialog, DkField, useToast } from '@dokidoki/ui'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useHighSec } from '../composables/useHighSec.ts'
 
 const highSec = useHighSec()
@@ -14,11 +14,19 @@ const totpCode = ref('')
 const verificationCode = ref('')
 const submitting = ref(false)
 
+watch(highSec.modalOpen, open => {
+  if (!open) {
+    password.value = ''
+    totpCode.value = ''
+    verificationCode.value = ''
+  }
+})
+
 async function submit() {
-  if (!password.value) return
+  if (!password.value || submitting.value) return
   submitting.value = true
   try {
-    await highSec.elevate({
+    const grant = await highSec.elevate({
       password: password.value,
       totpCode: totpCode.value || undefined,
       verificationCode: verificationCode.value || undefined,
@@ -26,7 +34,7 @@ async function submit() {
     password.value = ''
     totpCode.value = ''
     verificationCode.value = ''
-    toast.success(t('auth.highSecUnlocked'))
+    if (grant.elevated) toast.success(t('auth.highSecUnlocked'))
   } catch (err) {
     reportApiErrorToast(err, t('auth.highSecFailed'))
   } finally {
@@ -70,7 +78,7 @@ async function submit() {
       <DkButton variant="text" :disabled="submitting" @click="highSec.modalOpen.value = false">
         {{ t('auth.cancel') }}
       </DkButton>
-      <DkButton variant="filled" icon="unlock" :loading="submitting" @click="submit">
+      <DkButton variant="security" icon="unlock" :disabled="!password" :loading="submitting" @click="submit">
         {{ t('auth.highSecConfirm') }}
       </DkButton>
     </template>

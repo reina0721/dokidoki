@@ -3,6 +3,7 @@ import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkBadge,
+  DkQueryError,
   DkButton,
   DkDataTable,
   DkDialog,
@@ -231,7 +232,8 @@ async function submitIncidentUpdate() {
         </div>
       </div>
 
-      <div class="dk-components-grid">
+      <DkQueryError v-if="statusSummaryQ.isError.value" @retry="statusSummaryQ.refetch()" />
+      <div v-else class="dk-components-grid">
         <DkTonalRow v-for="comp in statusSummaryQ.data.value?.components ?? []" :key="comp.component">
           <div class="dk-col">
             <code class="dk-code">{{ comp.component }}</code>
@@ -250,6 +252,8 @@ async function submitIncidentUpdate() {
       :columns="incidentColumns"
       row-key="id"
       :loading="incidentsQ.isFetching.value"
+      :failed="incidentsQ.isError.value"
+      @retry="incidentsQ.refetch()"
       :page="incidentPage"
       :page-size="incidentPageSize"
       :page-meta="

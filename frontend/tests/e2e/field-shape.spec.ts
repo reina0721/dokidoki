@@ -128,7 +128,7 @@ test('command search floats its label above the aligned input inside a 44px inse
   const resting = field.locator('.label.resting')
   const surface = field.locator('md-filled-field .background')
   await expect(surface).toHaveCSS('height', '44px')
-  await expect(surface).toHaveCSS('border-bottom-left-radius', '6px')
+  await expect(surface).toHaveCSS('border-bottom-left-radius', '0px')
   await expect(surface).toHaveCSS('box-shadow', /inset/)
   await input.hover()
   await expect(field.locator('md-filled-field .state-layer')).toHaveCSS('opacity', '0')
@@ -166,10 +166,7 @@ test('command search floats its label above the aligned input inside a 44px inse
     }
     return painted
   }, { image: screenshot.toString('base64'), color: indicatorColor })
-  expect(rowInsets).toHaveLength(2)
-  expect(rowInsets[0]!).toBeGreaterThan(0)
-  expect(rowInsets[1]!).toBeGreaterThan(rowInsets[0]!)
-  expect(rowInsets[1]!).toBeLessThanOrEqual(6)
+  expect(rowInsets).toEqual([0, 0])
 
   await input.fill('test')
   await input.evaluate(el => el.blur())

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePermission } from '@dokidoki/platform-auth'
 import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
@@ -23,6 +24,8 @@ import type { RuntimeConfigFeatureFlag } from '../../types/site.ts'
 const { t, formatDateTime } = useConsoleI18n()
 const toast = useToast()
 const api = useSiteApi()
+const { has } = usePermission()
+const canWrite = computed(() => has('admin.featureflags.write'))
 
 const page = ref(1)
 const pageSize = ref(20)
@@ -85,6 +88,7 @@ function openCreate() {
 }
 
 function openEdit(flag: RuntimeConfigFeatureFlag) {
+  if (!canWrite.value) return
   editingKey.value = flag.key
   form.key = flag.key
   form.description = flag.description ?? ''
@@ -113,6 +117,7 @@ function parseCsvInts(raw: string): number[] {
 }
 
 async function submitFlag() {
+  if (!canWrite.value) return
   const rollout = Math.max(0, Math.min(100, Number.parseInt(form.rolloutPercent, 10) || 0))
   const allowRoles = parseCsvStrings(form.allowRoles)
   const allowUids = parseCsvInts(form.allowUids)
@@ -165,6 +170,7 @@ function openKillSwitch(flag: RuntimeConfigFeatureFlag) {
 }
 
 async function confirmKillSwitch(payload: { reason: string }) {
+  if (!canWrite.value) return
   if (!killSwitchTarget.value) return
   const nextActive = !killSwitchTarget.value.killSwitch
   killSwitchSubmitting.value = true
@@ -199,6 +205,7 @@ function openDelete(flag: RuntimeConfigFeatureFlag) {
 }
 
 async function confirmDelete() {
+  if (!canWrite.value) return
   if (!deleteTarget.value) return
   deleting.value = true
   try {
@@ -218,7 +225,7 @@ async function confirmDelete() {
 <template>
   <DkWorkPage class="dk-site-page" :title="t('site.featureFlags.title')" :description="t('site.featureFlags.subtitle')">
     <template #actions>
-      <DkButton variant="filled" size="sm" icon="plus" @click="openCreate">
+      <DkButton v-if="canWrite" variant="filled" size="sm" icon="plus" @click="openCreate">
         {{ t('site.featureFlags.createFlag') }}
       </DkButton>
     </template>
@@ -228,6 +235,8 @@ async function confirmDelete() {
       :columns="columns"
       row-key="key"
       :loading="flagsQ.isFetching.value"
+      :failed="flagsQ.isError.value"
+      @retry="flagsQ.refetch()"
       :page="page"
       :page-size="pageSize"
       :page-meta="
@@ -243,7 +252,7 @@ async function confirmDelete() {
       :empty-title="t('site.featureFlags.empty')"
       @update:page="p => { page = p }"
       @update:page-size="s => { pageSize = s; page = 1 }"
-      :row-action-label="t('site.common.edit')"
+      :row-action-label="canWrite ? t('site.common.edit') : undefined"
       @row-click="openEdit"
     >
       <template #toolbar>
@@ -300,7 +309,7 @@ async function confirmDelete() {
       </template>
 
       <template #cell-actions="{ row }">
-        <div class="dk-row-actions" @click.stop>
+        <div v-if="canWrite" class="dk-row-actions" @click.stop>
           <DkButton
             :variant="row.killSwitch ? 'tonal' : 'danger'"
             size="sm"

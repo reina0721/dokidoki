@@ -105,7 +105,8 @@
       "emptyDesc": "所有提交的專欄文章均已處理完畢。",
       "reviewTitle": "審核專欄文章",
       "revision": "目前版本",
-      "contentPreview": "文章 Markdown 預覽",
+      "contentPreview": "稿件正文",
+      "noBody": "未取得稿件正文，暫時無法裁決。",
       "approveSuccess": "文章已通過並發布",
       "approveFailed": "文章通過失敗",
       "rejectSuccess": "文章已駁回",
@@ -248,7 +249,6 @@
       "emptyPicks": "暫無每週必看期刊",
       "pickSubtitle": "副標題",
       "coverUrl": "封面連結",
-      "pickItemsJson": "入選內容 JSON 陣列",
       "pickCreateSuccess": "每週必看期數已建立",
       "pickUpdateSuccess": "每週必看期數已更新",
       "pickSaveFailed": "儲存每週必看失敗",
@@ -264,7 +264,23 @@
       "subPartitionSlug": "二級分區",
       "upsertAction": "寫入探索池",
       "upsertItemSuccess": "候選作品已寫入探索池",
-      "upsertItemFailed": "寫入探索池失敗"
+      "upsertItemFailed": "寫入探索池失敗",
+      "pickItems": "精選項目",
+      "pickCount": "已選 {count} 項，最多 {max} 項",
+      "addPickItem": "新增項目",
+      "removePickItem": "移除項目",
+      "emptyPickItems": "本期尚未選擇項目。",
+      "pickRow": "項目 {number}",
+      "editNote": "編輯推薦語",
+      "pickBadge": "徽標",
+      "noteTooLong": "最多可輸入 {max} 個字元。",
+      "kindLabels": {
+        "video": "影片",
+        "article": "文章",
+        "moment": "動態",
+        "circle_post": "圈子貼文",
+        "activity": "活動"
+      }
     },
     "feedGroups": {
       "searchPlaceholder": "依分組名稱或 ID 篩選待審核分組...",
@@ -327,6 +343,7 @@
       "syncedRulesBadge": "已同步 {count} 組同義詞",
       "syncSuccess": "搜尋結構同步完成（{count} 組同義詞）",
       "syncFailed": "同步搜尋結構失敗",
+      "replaceGroups": "將全部同義詞替換為目前的 {count} 組。",
       "synonymsTitle": "搜尋同義詞詞典",
       "synonymsDesc": "設定等價檢索詞組（每組至少 2 個詞）。",
       "addSynonymGroup": "新增詞組",
@@ -452,6 +469,7 @@
       "deleteFailed": "刪除任務失敗"
     },
     "economy": {
+      "allAccounts": "全部帳號",
       "expTitle": "使用者經驗值調整",
       "expDesc": "增減使用者經驗（-1,000,000 至 +1,000,000）並即時重算 LV0–LV6 等級。",
       "expDeltaLabel": "經驗變動量",

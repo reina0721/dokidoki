@@ -38,9 +38,6 @@ export function pushToast(input: {
   if (state.items.length > 5) {
     state.items.shift()
   }
-  if (durationMs > 0 && typeof setTimeout === 'function') {
-    setTimeout(() => dismissToast(id), durationMs)
-  }
   return id
 }
 

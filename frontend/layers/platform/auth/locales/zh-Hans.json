@@ -18,8 +18,8 @@
     "reauthSubmit": "恢复会话",
     "reauthSuccess": "会话已恢复",
     "highSecTitle": "解锁高危运维态（High-Sec）",
-    "highSecDesc": "二次验证密码以签发 15 分钟服务端托管 Bearer 高危凭证。",
-    "highSecServerSealed": "令牌仅在 Nitro 服务端托管封装，绝不暴露给浏览器 JS",
+    "highSecDesc": "验证身份后，可在最长 15 分钟内执行受保护操作。",
+    "highSecServerSealed": "临时访问令牌仅由服务器保管。",
     "highSecConfirm": "解锁（15 分钟）",
     "highSecUnlocked": "高危运维态已解锁",
     "highSecFailed": "高危提权验证失败",
@@ -115,6 +115,16 @@
       "alreadyInitializedToast": "当前站点已完成初始化，正在前往登录页",
       "probeAllSuccess": "全部存储与目录探测通过",
       "probePartialFailed": "部分存储探测未通过，请查看具体状态"
+    },
+    "highSecPanel": {
+      "bearerRequired": "需重新验证身份",
+      "defaultDescription": "验证身份后可查看受保护数据并执行受限操作。",
+      "elevatedTitle": "高安提权会话已激活",
+      "lockButton": "立即锁定",
+      "lockedTitle": "需要高安提权解锁",
+      "ttlBadge": "已解锁 · 剩余 {minutes} 分钟",
+      "unlockButton": "解锁高安会话",
+      "lockFailed": "当前设备已锁定，服务器尚未确认锁定。"
     }
   }
 }

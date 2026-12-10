@@ -211,6 +211,8 @@ async function confirmDelete() {
       :columns="columns"
       row-key="id"
       :loading="placementsQ.isFetching.value"
+      :failed="placementsQ.isError.value"
+      @retry="placementsQ.refetch()"
       :page="page"
       :page-size="pageSize"
       :page-meta="

@@ -25,9 +25,9 @@ import {
   type DkTabItem,
   type DkTableColumn,
 } from '@dokidoki/ui'
-import { useQuery } from '@tanstack/vue-query'
-import { computed, reactive, ref } from 'vue'
-import CommerceHighSecBanner from '../../components/CommerceHighSecBanner.vue'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { computed, reactive, ref, watch } from 'vue'
+import { HighSecSessionBanner } from '@dokidoki/platform-auth'
 import { HighSecCancelledError, useCommerceApi } from '../../composables/useCommerceApi.ts'
 import {
   TELEMETRY_WORK_KINDS,
@@ -59,6 +59,7 @@ const canIncentivesRead = computed(() =>
 )
 const canIncentivesWrite = computed(() => can({ allOf: ['admin.commerce.incentives.write'] }))
 
+const queryClient = useQueryClient()
 const activeTab = ref<'refunds' | 'wallet' | 'incentives'>('refunds')
 
 // ============================================================================
@@ -116,6 +117,8 @@ function promptResolveRefund(order: RefundDisputeOrder, action: RefundDisputeRes
 }
 
 async function confirmResolveRefund(payload: { reason: string }) {
+  if (!canWalletWrite.value) return
+  const revision = grantRevision
   const target = resolveRefundTarget.value
   if (!target) return
   resolvingRefund.value = true
@@ -124,6 +127,7 @@ async function confirmResolveRefund(payload: { reason: string }) {
       action: resolveRefundAction.value,
       reason: payload.reason,
     })
+    if (revision !== grantRevision || !highSec.elevated.value) return
     lastRefundResolution.value = res
     toast.success(
       t('commerce.settlement.refunds.resolvedToast', {
@@ -187,6 +191,8 @@ function promptCreditWallet() {
 }
 
 async function confirmCreditWallet(payload: { reason: string }) {
+  if (!canWalletWrite.value) return
+  const revision = grantRevision
   if (!creditFormValid.value) return
   crediting.value = true
   try {
@@ -196,6 +202,7 @@ async function confirmCreditWallet(payload: { reason: string }) {
       reason: payload.reason,
       idempotencyKey: creditForm.idempotencyKey.trim(),
     })
+    if (revision !== grantRevision || !highSec.elevated.value) return
     lastCreditReceipt.value = res
     sessionCredits.value = [res, ...sessionCredits.value.slice(0, 19)]
     toast.success(
@@ -278,10 +285,13 @@ function promptTriggerRun() {
 }
 
 async function confirmTriggerRun() {
+  if (!canIncentivesWrite.value) return
+  const revision = grantRevision
   triggeringRun.value = true
   try {
     const trimmed = runPeriodKey.value.trim()
     const res = await api.triggerIncentiveRun(trimmed ? { periodKey: trimmed } : {})
+    if (revision !== grantRevision || !highSec.elevated.value) return
     lastTriggeredRun.value = res
     toast.success(
       t('commerce.settlement.incentives.runSuccess', {
@@ -432,6 +442,8 @@ function buildTelemetryItemsPayload(): TelemetryItemRequest[] | null {
 }
 
 async function submitTelemetryBatch() {
+  if (!canIncentivesWrite.value) return
+  const revision = grantRevision
   const periodKey = telemetryPeriodKey.value.trim()
   if (!isValidPeriodKey(periodKey)) {
     toast.warning(t('commerce.settlement.incentives.invalidPeriod'))
@@ -447,6 +459,7 @@ async function submitTelemetryBatch() {
       mode: telemetryMode.value,
       items,
     })
+    if (revision !== grantRevision || !highSec.elevated.value) return
     lastTelemetryReceipt.value = res
     toast.success(
       t('commerce.settlement.incentives.telemetrySuccess', {
@@ -461,6 +474,26 @@ async function submitTelemetryBatch() {
     ingestingTelemetry.value = false
   }
 }
+
+let grantRevision = 0
+watch(highSec.elevated, elevated => {
+  if (elevated) return
+  grantRevision++
+  queryClient.removeQueries({ queryKey: ['commerce', 'settlement'] })
+  refundDrawerOpen.value = false
+  resolveRefundDialogOpen.value = false
+  creditDialogOpen.value = false
+  runDrawerOpen.value = false
+  triggerRunDialogOpen.value = false
+  selectedRefund.value = null
+  resolveRefundTarget.value = null
+  lastRefundResolution.value = null
+  lastCreditReceipt.value = null
+  sessionCredits.value = []
+  selectedRun.value = null
+  lastTriggeredRun.value = null
+  lastTelemetryReceipt.value = null
+}, { flush: 'sync' })
 
 function onHighSecElevated() {
   if (canWalletWrite.value) void refundsQ.refetch()
@@ -487,7 +520,7 @@ const tabs = computed<DkTabItem[]>(() => [
     id: 'refunds',
     label: t('commerce.settlement.tabRefunds'),
     icon: 'shield-alert',
-    badge: highSec.elevated.value ? openRefundDisputeCount.value : undefined,
+    badge: highSec.elevated.value && refundsQ.isSuccess.value ? openRefundDisputeCount.value : undefined,
   },
   {
     id: 'wallet',
@@ -498,16 +531,19 @@ const tabs = computed<DkTabItem[]>(() => [
     id: 'incentives',
     label: t('commerce.settlement.tabIncentives'),
     icon: 'coins',
-    badge: highSec.elevated.value ? totalRunsCount.value : undefined,
+    badge: highSec.elevated.value && runsQ.isSuccess.value ? totalRunsCount.value : undefined,
   },
-])
+].filter(tab => tab.id === 'incentives' ? canIncentivesRead.value : canWalletWrite.value))
+watch(tabs, list => {
+  if (list.length && !list.some(tab => tab.id === activeTab.value)) activeTab.value = list[0]!.id as 'wallet' | 'refunds' | 'incentives'
+}, { immediate: true })
 </script>
 
 <template>
   <DkWorkPage class="dk-commerce-page" :title="t('commerce.settlement.title')" :description="t('commerce.settlement.subtitle')">
     <template #actions>
       <DkBadge
-        :tone="highSec.elevated.value ? 'success' : 'warning'"
+        :tone="highSec.elevated.value ? 'warning' : 'neutral'"
         :icon="highSec.elevated.value ? 'shield-check' : 'lock'"
       >
         {{
@@ -518,7 +554,7 @@ const tabs = computed<DkTabItem[]>(() => [
       </DkBadge>
     </template>
 
-    <CommerceHighSecBanner
+    <HighSecSessionBanner
       :description="t('commerce.settlement.highSecDesc')"
       @elevated="onHighSecElevated"
     />
@@ -532,8 +568,9 @@ const tabs = computed<DkTabItem[]>(() => [
 
     <div class="dk-kpi-grid">
       <DkStatCard
+        v-if="canWalletWrite"
         :label="t('commerce.settlement.kpiOpenDisputes')"
-        :value="highSec.elevated.value ? formatNumber(openRefundDisputeCount) : '—'"
+        :value="highSec.elevated.value && refundsQ.isSuccess.value ? formatNumber(openRefundDisputeCount) : '—'"
         :hint="
           highSec.elevated.value
             ? t('commerce.settlement.kpiDisputesHint')
@@ -543,12 +580,14 @@ const tabs = computed<DkTabItem[]>(() => [
         :tone="highSec.elevated.value && openRefundDisputeCount > 0 ? 'danger' : 'default'"
       />
       <DkStatCard
+        v-if="canIncentivesRead"
         :label="t('commerce.settlement.kpiIncentiveRuns')"
-        :value="highSec.elevated.value ? formatNumber(totalRunsCount) : '—'"
+        :value="highSec.elevated.value && runsQ.isSuccess.value ? formatNumber(totalRunsCount) : '—'"
         icon="coins"
         tone="primary"
       />
       <DkStatCard
+        v-if="canIncentivesRead"
         :label="t('commerce.settlement.kpiLatestDistributed')"
         :value="
           latestRun
@@ -560,6 +599,7 @@ const tabs = computed<DkTabItem[]>(() => [
         tone="success"
       />
       <DkStatCard
+        v-if="canWalletWrite"
         :label="t('commerce.settlement.kpiSessionCredits')"
         :value="formatNumber(sessionCredits.length)"
         :hint="t('commerce.settlement.kpiSessionCreditsHint')"
@@ -574,7 +614,7 @@ const tabs = computed<DkTabItem[]>(() => [
     />
 
     <!-- TAB 1: Refund Disputes -->
-    <template v-if="activeTab === 'refunds'">
+    <template v-if="canWalletWrite && activeTab === 'refunds'">
       <DkElevatedCard v-if="lastRefundResolution" padding="md">
         <div class="dk-stack-sm">
           <div class="dk-section-row">
@@ -628,6 +668,8 @@ const tabs = computed<DkTabItem[]>(() => [
           row-key="orderId"
           :active-key="selectedRefund?.orderId ?? null"
           :loading="refundsQ.isLoading.value"
+          :failed="refundsQ.isError.value"
+          @retry="refundsQ.refetch()"
           :page="refundPage"
           :page-size="refundPageSize"
           :page-meta="
@@ -703,7 +745,7 @@ const tabs = computed<DkTabItem[]>(() => [
     </template>
 
     <!-- TAB 2: Manual Wallet Credit Adjustment (High-Sec + Keyword CREDIT + Audit Reason) -->
-    <template v-else-if="activeTab === 'wallet'">
+    <template v-else-if="canWalletWrite && activeTab === 'wallet'">
       <div class="dk-two-col">
         <DkElevatedCard padding="lg">
           <div class="dk-card-head">
@@ -1069,6 +1111,8 @@ const tabs = computed<DkTabItem[]>(() => [
           row-key="runId"
           :active-key="selectedRun?.runId ?? null"
           :loading="runsQ.isLoading.value"
+          :failed="runsQ.isError.value"
+          @retry="runsQ.refetch()"
           :page="runsPage"
           :page-size="runsPageSize"
           :page-meta="

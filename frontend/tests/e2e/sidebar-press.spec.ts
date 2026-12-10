@@ -7,13 +7,14 @@ test('the navigation rail follows the viewport and keeps the desktop choice', as
   await page.goto('/')
   const sidebar = page.locator('.dk-sidebar')
   const current = sidebar.locator('nav a[aria-current="page"]')
+  const currentGroup = sidebar.locator('nav [data-nav-group="workspace"] button')
   const toggle = page.getByRole('button', { name: 'Toggle navigation sidebar' })
   const community = sidebar.getByRole('link', { name: 'Open Community Site' })
   const signOut = sidebar.getByRole('button', { name: 'Sign Out' })
   const width = () => sidebar.evaluate(el => el.getBoundingClientRect().width)
   await expect.poll(width).toBeLessThan(100)
-  await expect(current.locator('.dk-nav-item__label')).toBeHidden()
-  await expect(current).toHaveAccessibleName('Overview Dashboard')
+  await expect(current).toBeHidden()
+  await expect(currentGroup).toHaveAccessibleName('Overview & Insights')
   await toggle.click()
   await expect.poll(width).toBeGreaterThan(160)
   await expect(current.locator('.dk-nav-item__label')).toBeVisible()
@@ -21,7 +22,7 @@ test('the navigation rail follows the viewport and keeps the desktop choice', as
   await toggle.click()
   await expect.poll(width).toBeLessThan(100)
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-  await expect(current).toHaveAttribute('title', 'Overview Dashboard')
+  await expect(currentGroup).toHaveAttribute('data-current-group', 'true')
   await expect(community).toBeVisible()
   await expect(signOut).toBeEnabled()
   await signOut.focus()
@@ -36,7 +37,7 @@ test('the navigation rail follows the viewport and keeps the desktop choice', as
   await expect.poll(width).toBeGreaterThan(160)
   await page.setViewportSize({ width: 1280, height: 900 })
   await expect.poll(width).toBeLessThan(100)
-  await expect(current).toHaveAttribute('aria-current', 'page')
+  await expect(currentGroup).toHaveAttribute('data-current-group', 'true')
 })
 
 async function checkSurfacePress(page: Page, surface: Locator, cancel = false) {
@@ -172,21 +173,25 @@ test('a linked card settles on press and lifts again on release under the pointe
   const card = page.getByRole('link', { name: /Daily Active Users/ })
   const surface = page.locator('.dk-stat-card').filter({ hasText: 'Daily Active Users' })
   const elevation = () => surface.evaluate(el => getComputedStyle(el).getPropertyValue('--md-elevation-level').trim())
+  const [rest, hover] = await surface.evaluate(el => ['--dk-card-elevation', '--dk-card-hover-elevation'].map(name =>
+    getComputedStyle(el).getPropertyValue(name).trim(),
+  ))
+  expect(Number(hover)).toBeGreaterThan(Number(rest))
   await card.hover()
   await expect(surface).toHaveCSS('translate', '0px -1px')
-  await expect.poll(elevation).toBe('2')
+  await expect.poll(elevation).toBe(hover)
   // Retain this document while exercising the native mouseup + click sequence.
   await card.evaluate(el => el.addEventListener('click', event => event.preventDefault(), { capture: true, once: true }))
   await page.mouse.down()
   try {
     await expect(surface).toHaveCSS('translate', '0px')
-    await expect.poll(elevation).toBe('1')
+    await expect.poll(elevation).toBe(rest)
     await expect(card.locator('.dk-ripple-wave')).toHaveCount(1)
   } finally {
     await page.mouse.up()
   }
   await expect(surface).toHaveCSS('translate', '0px -1px')
-  await expect.poll(elevation).toBe('2')
+  await expect.poll(elevation).toBe(hover)
   await expect(card.locator('.dk-ripple-wave')).toHaveCount(0)
 })
 
@@ -241,10 +246,11 @@ for (const width of [1280, 800]) {
     await page.setViewportSize({ width, height: 860 })
     await mockConsole(page, 'authenticated')
     await page.goto('/')
-    const link = page.locator('nav a[aria-current="page"]')
-    const icon = link.locator('.dk-nav-item__icon')
+    const compact = width === 800
+    const link = compact ? page.locator('nav [data-nav-group="workspace"] button') : page.locator('nav a[aria-current="page"]')
+    const icon = link.locator('svg').first()
     const selectedColor = await link.evaluate(el => getComputedStyle(el).backgroundColor)
-    const other = page.locator('nav a[href="/overview/analytics"]')
+    const other = compact ? page.locator('nav [data-nav-group="content"] button') : page.locator('nav a[href="/overview/analytics"]')
     await other.hover()
     await expect(other).not.toHaveAttribute('aria-current', 'page')
     await expect(other).not.toHaveCSS('background-color', selectedColor)
@@ -254,15 +260,16 @@ for (const width of [1280, 800]) {
     try {
       await expect.poll(() => icon.evaluate(el => Number(getComputedStyle(el).scale))).toBeLessThan(1)
       await expect(link.locator('.dk-ripple-wave')).toHaveCount(1)
-      await expect(link).toHaveAttribute('aria-current', 'page')
+      await expect(link).toHaveAttribute(compact ? 'data-current-group' : 'aria-current', compact ? 'true' : 'page')
       await expect(link).toHaveCSS('background-color', selectedColor)
     } finally {
       await page.mouse.up()
     }
+    if (compact) await page.keyboard.press('Escape')
     await expect.poll(() => icon.evaluate(el => Number(getComputedStyle(el).scale))).toBeGreaterThan(1)
     await page.mouse.move(1, 1)
     await expect(icon).toHaveCSS('scale', /^(1|none)$/)
-    await expect(link).toHaveAttribute('aria-current', 'page')
+    await expect(link).toHaveAttribute(compact ? 'data-current-group' : 'aria-current', compact ? 'true' : 'page')
     await expect(link).toHaveCSS('background-color', selectedColor)
   })
 }
@@ -299,3 +306,44 @@ for (const source of ['account', 'system']) {
     await expect(card.locator('.dk-ripple-wave')).toHaveCount(0)
   })
 }
+
+
+test('first navigation and subsequent active-link changes keep fading ripples inside the clicked link', async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 920 })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await mockConsole(page, 'authenticated')
+  await page.goto('/')
+  const nav = page.locator('aside nav')
+  await expect(nav.getByRole('link', { name: 'Overview Dashboard' })).toBeVisible()
+  const collect = await nav.evaluateHandle(host => {
+    const evidence = { count: 0, groups: [] as string[], violations: [] as string[] }
+    function measure() {
+      for (const clip of host.querySelectorAll('.dk-ripple-clip')) {
+        const link = clip.parentElement!
+        const a = link.getBoundingClientRect(), b = clip.getBoundingClientRect()
+        evidence.count++
+        const group = link.matches('button') ? link.closest('[data-nav-group]')?.getAttribute('data-nav-group') : null
+        if (group && !evidence.groups.includes(group)) evidence.groups.push(group)
+        if (Math.max(a.left - b.left, b.right - a.right, a.top - b.top, b.bottom - a.bottom) > 1) {
+          evidence.violations.push(link.getAttribute('href') + ': clip ' + Math.round(b.width) + '×' + Math.round(b.height) + ', link ' + Math.round(a.width) + '×' + Math.round(a.height))
+        }
+      }
+    }
+    const changes = new MutationObserver(measure)
+    changes.observe(host, { attributes: true, childList: true, subtree: true })
+    host.addEventListener('pointerdown', measure)
+    return { evidence, finish: () => { changes.disconnect(); host.removeEventListener('pointerdown', measure); return evidence } }
+  })
+  for (const [link, url] of [['Moderation Workbench', '/moderation/workbench'], ['Overview Dashboard', '/'], ['BI Analytics', '/overview/analytics']] as const) {
+    const group = nav.locator(`[data-nav-group="${url.startsWith('/moderation') ? 'content' : 'workspace'}"]`).getByRole('button')
+    if (await group.getAttribute('aria-expanded') !== 'true') await group.click()
+    await nav.getByRole('link', { name: link, exact: true }).click()
+    await page.waitForURL(u => u.pathname === url)
+    await expect(nav.locator('a[aria-current="page"]')).toHaveAttribute('href', url)
+  }
+  await expect(nav.locator('.dk-ripple-clip')).toHaveCount(0)
+  const measured = await collect.evaluate(result => result.finish())
+  expect(measured.count).toBeGreaterThan(0)
+  expect(measured.groups).toEqual(expect.arrayContaining(['content', 'workspace']))
+  expect(measured.violations).toEqual([])
+})

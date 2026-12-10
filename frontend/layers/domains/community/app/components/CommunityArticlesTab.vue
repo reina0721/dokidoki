@@ -13,6 +13,8 @@ import {
   DkElevatedCard,
   DkField,
   DkFilterBar,
+  DkQueryError,
+  sanitizePreviewHtml,
   DkSwitch,
   DkTonalRow,
   useToast,
@@ -79,8 +81,16 @@ const reviewForm = reactive({
 const detailQ = useQuery({
   queryKey: computed(() => ['community', 'articles', 'detail', activeArticle.value?.articleId ?? '']),
   enabled: () => drawerOpen.value && Boolean(activeArticle.value?.articleId),
-  queryFn: ({ signal }) => api.getArticleDetail(activeArticle.value!.articleId, signal),
+  queryFn: ({ signal }) => api.getPendingArticle(activeArticle.value!.articleId, signal),
 })
+
+const selectedDetail = computed(() => {
+  const detail = detailQ.data.value
+  return detail?.articleId === activeArticle.value?.articleId && detail?.status === 'pending' ? detail : undefined
+})
+const previewHtml = computed(() => sanitizePreviewHtml(selectedDetail.value?.sanitizedHtml ?? ''))
+const canDecide = computed(() => canModerate.value && !detailQ.isFetching.value && !detailQ.isError.value
+  && !submitting.value && Boolean(previewHtml.value.trim() || selectedDetail.value?.markdown?.trim()))
 
 function openReview(item: ArticlesSummary) {
   activeArticle.value = item
@@ -91,14 +101,14 @@ function openReview(item: ArticlesSummary) {
 
 async function approveActive() {
   const item = activeArticle.value
-  if (!item) return
+  if (!item || !canDecide.value) return
   submitting.value = true
   try {
     await api.approveArticle(item.articleId, {
       youthPoolApproved: reviewForm.youthPoolApproved,
     })
     toast.success(t('community.articles.approveSuccess'))
-    drawerOpen.value = false
+    if (activeArticle.value?.articleId === item.articleId) drawerOpen.value = false
     await pendingQ.refetch()
   } catch (err) {
     reportApiErrorToast(err, t('community.articles.approveFailed'))
@@ -109,14 +119,14 @@ async function approveActive() {
 
 async function rejectActive() {
   const item = activeArticle.value
-  if (!item) return
+  if (!item || !canDecide.value) return
   submitting.value = true
   try {
     await api.rejectArticle(item.articleId, {
       reason: reviewForm.rejectReason.trim() || undefined,
     })
     toast.success(t('community.articles.rejectSuccess'))
-    drawerOpen.value = false
+    if (activeArticle.value?.articleId === item.articleId) drawerOpen.value = false
     await pendingQ.refetch()
   } catch (err) {
     reportApiErrorToast(err, t('community.articles.rejectFailed'))
@@ -161,7 +171,9 @@ async function confirmDelete() {
       :rows="filteredRows"
       :columns="columns"
       row-key="articleId"
-      :loading="pendingQ.isLoading.value"
+      :failed="pendingQ.isError.value"
+      @retry="pendingQ.refetch()"
+      :loading="pendingQ.isFetching.value"
       :active-key="activeArticle?.articleId ?? null"
       :page="page"
       :page-size="pageSize"
@@ -260,10 +272,14 @@ async function confirmDelete() {
           </div>
         </DkElevatedCard>
 
-        <DkElevatedCard padding="md">
+        <DkElevatedCard padding="md" :aria-busy="detailQ.isFetching.value">
           <h3 class="dk-card-heading">{{ t('community.articles.contentPreview') }}</h3>
           <p v-if="detailQ.isLoading.value" class="dk-muted-copy">{{ t('community.common.loading') }}</p>
-          <pre v-else class="dk-markdown-preview">{{ detailQ.data.value?.markdown || activeArticle.summary || '—' }}</pre>
+          <DkQueryError v-else-if="detailQ.isError.value" @retry="detailQ.refetch()" />
+          <!-- eslint-disable-next-line vue/no-v-html -->
+          <div v-else-if="previewHtml" class="dk-article-preview" v-html="previewHtml" />
+          <pre v-else-if="selectedDetail?.markdown" class="dk-markdown-preview">{{ selectedDetail.markdown }}</pre>
+          <p v-else class="dk-muted-copy">{{ t('community.articles.noBody') }}</p>
         </DkElevatedCard>
 
         <DkElevatedCard v-if="canModerate" padding="md">
@@ -287,10 +303,10 @@ async function confirmDelete() {
               {{ t('community.common.delete') }}
             </DkButton>
             <div class="dk-action-row__right">
-              <DkButton variant="danger" icon="x" :loading="submitting" @click="rejectActive">
+              <DkButton variant="danger" icon="x" :loading="submitting" :disabled="!canDecide" @click="rejectActive">
                 {{ t('community.common.reject') }}
               </DkButton>
-              <DkButton variant="filled" icon="check" :loading="submitting" @click="approveActive">
+              <DkButton variant="filled" icon="check" :loading="submitting" :disabled="!canDecide" @click="approveActive">
                 {{ t('community.common.approve') }}
               </DkButton>
             </div>
@@ -365,6 +381,14 @@ async function confirmDelete() {
   font-size: 14px;
   font-weight: 600;
 }
+
+.dk-article-preview {
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+.dk-article-preview :deep(img) { max-inline-size: 100%; height: auto; }
+.dk-article-preview :deep(pre) { white-space: pre-wrap; }
+.dk-article-preview :deep(table) { display: block; overflow: auto; }
 
 .dk-markdown-preview {
   margin: 0;

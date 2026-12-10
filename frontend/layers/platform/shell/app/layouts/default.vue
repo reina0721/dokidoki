@@ -11,18 +11,23 @@ import { getBatchController, reportApiErrorToast, useBatchTasksStore } from '@do
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkButton,
+  DkActionMenu,
   DkSelect,
   DkBatchTaskBar,
   DkCommandPalette,
   DkIcon,
   DkIconButton,
   DkInsetCanvas,
+  DkWorkPage,
+  DkElevatedCard,
+  DkEmptyState,
   DkToastHost,
   vRipple,
   type DkPaletteCommand,
 } from '@dokidoki/ui'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { isNavigationFailure, NavigationFailureType, useRoute, useRouter } from 'vue-router'
+import SidebarNavigation from '../components/SidebarNavigation.vue'
 import AppearanceSettings from '../components/AppearanceSettings.vue'
 import DiagnosticsModal from '../components/DiagnosticsModal.vue'
 import { useConsoleKernel } from '../composables/useConsoleKernel.ts'
@@ -46,7 +51,7 @@ const { navigateQuickJump } = useEntityNavigator()
 
 const localeOptions = supportedLocales.map(value => ({ value, label: localeLabels[value] }))
 const appearanceOpen = ref(false)
-const narrowViewport = import.meta.client ? window.matchMedia('(max-width: 960px)') : undefined
+const narrowViewport = import.meta.client ? window.matchMedia('(max-width: 1024px)') : undefined
 const phoneViewport = import.meta.client ? window.matchMedia('(max-width: 700px)') : undefined
 const phone = ref(phoneViewport?.matches ?? false)
 function onPhoneChange(event: MediaQueryListEvent) {
@@ -58,18 +63,26 @@ const sidebarCollapsed = computed(() => narrow.value ? !shellUi.mobileSidebarOpe
 const sidebarToggle = ref<InstanceType<typeof DkIconButton> | null>(null)
 const sidebar = ref<HTMLElement | null>(null)
 const mobilePanelOpen = computed(() => narrow.value && shellUi.mobileSidebarOpen)
-watch(() => route.path, () => { shellUi.mobileSidebarOpen = false })
+const stopNavigationListener = router.afterEach((_to, _from, failure) => {
+  if (!mobilePanelOpen.value || (failure && !isNavigationFailure(failure, NavigationFailureType.duplicated))) return
+  if (phone.value) closeNavigation()
+  else shellUi.mobileSidebarOpen = false
+})
+onBeforeUnmount(stopNavigationListener)
 
 function toggleNavigation() {
   shellUi.toggleSidebar(narrow.value)
   if (mobilePanelOpen.value && phone.value) {
-    requestAnimationFrame(() => sidebar.value?.querySelector<HTMLElement>('nav [aria-current="page"], nav a')?.focus())
+    requestAnimationFrame(() => {
+      if (mobilePanelOpen.value) (sidebar.value?.querySelector<HTMLElement>('nav [aria-current="page"]')
+        ?? sidebar.value?.querySelector<HTMLElement>('nav button, nav a'))?.focus()
+    })
   }
 }
 
 function closeNavigation() {
   shellUi.mobileSidebarOpen = false
-  sidebarToggle.value?.$el.focus()
+  sidebarToggle.value?.focus()
 }
 
 function onEscape(event: KeyboardEvent) {
@@ -80,6 +93,17 @@ function onEscape(event: KeyboardEvent) {
 }
 
 const searchShortcut = ref('Ctrl K')
+
+const secondaryTools = computed(() => [
+  { id: 'appearance', label: t('shell.appearance.title'), icon: 'sliders' },
+  { id: 'theme', label: t('shell.toggleTheme'), icon: auth.isDark.value ? 'sun' : 'moon' },
+  { id: 'diagnostics', label: t('shell.diagTitle'), icon: 'activity' },
+])
+function openTool(id: string) {
+  if (id === 'theme') void toggleThemeMode()
+  if (id === 'appearance') appearanceOpen.value = true
+  if (id === 'diagnostics') shellUi.setDiagnosticsOpen(true)
+}
 
 function onViewportChange(event: MediaQueryListEvent) {
   narrow.value = event.matches
@@ -119,6 +143,18 @@ const groupedNav = computed(() => {
   }
   return groups
 })
+
+const deniedWorkspace = computed(() => {
+  const matches = navItems.filter(item => {
+    const destination = router.resolve(item.to)
+    return route.name != null ? destination.name === route.name : destination.path === route.path
+  })
+  return matches.length && !matches.some(item => can(item.permissions)) ? matches[0] : undefined
+})
+const availableWorkspace = computed(() => groupedNav.value[0]?.items[0])
+function returnToWorkspace() {
+  if (availableWorkspace.value) void router.replace(availableWorkspace.value.to)
+}
 
 const activeGroup = computed(() => groupedNav.value.find(group => group.items.some(item => isActiveRoute(item.to))))
 
@@ -216,34 +252,11 @@ function onBatchRetryFailed(taskId: string) {
         </div>
       </NuxtLink>
 
-      <nav class="dk-sidebar__nav" :aria-label="t('shell.navigation')">
-        <div v-for="section in groupedNav" :key="section.group" class="dk-nav-group">
-          <div v-if="!sidebarCollapsed" class="dk-nav-group__label">
-            {{ section.label }}
-          </div>
-          <NuxtLink
-            v-for="item in section.items"
-            :key="item.id"
-            v-ripple
-            :to="item.to"
-            class="dk-nav-item dk-action-surface dk-nav-surface"
-            :aria-current="isActiveRoute(item.to) ? 'page' : undefined"
-            :aria-label="t(item.labelKey)"
-            :title="sidebarCollapsed ? t(item.labelKey) : undefined"
-          >
-            <DkIcon :name="item.icon" :size="17" class="dk-nav-item__icon" />
-            <span v-if="!sidebarCollapsed" class="dk-nav-item__label">
-              {{ t(item.labelKey) }}
-            </span>
-            <DkIcon
-              v-if="!sidebarCollapsed && item.permissions?.requiresHighSec"
-              name="lock"
-              :size="13"
-              class="dk-nav-item__lock"
-            />
-          </NuxtLink>
-        </div>
-      </nav>
+      <SidebarNavigation
+        :label="t('shell.navigation')" :groups="groupedNav" :active-group="activeGroup?.group"
+        :active-id="activeGroup?.items.find(item => isActiveRoute(item.to))?.id"
+        :compact="sidebarCollapsed" :phone="phone"
+      />
 
       <div class="dk-sidebar__footer">
         <a
@@ -323,7 +336,7 @@ function onBatchRetryFailed(taskId: string) {
           </DkButton>
           <DkButton
             v-else
-            variant="tonal"
+            variant="security"
             size="sm"
             icon="lock"
             class="dk-security"
@@ -343,28 +356,27 @@ function onBatchRetryFailed(taskId: string) {
             @update:model-value="setLocale"
           />
 
-          <DkIconButton
-            icon="sliders"
-            :label="t('shell.appearance.title')"
-            @click="appearanceOpen = true"
-          />
-
-          <DkIconButton
-            :icon="auth.isDark.value ? 'sun' : 'moon'"
-            :label="t('shell.toggleTheme')"
-            @click="toggleThemeMode"
-          />
-
-          <DkIconButton
-            icon="activity"
-            :label="t('shell.diagTitle')"
-            @click="shellUi.setDiagnosticsOpen(true)"
-          />
+          <DkActionMenu v-if="narrow" :label="t('shell.moreTools')" :items="secondaryTools" @select="openTool" />
+          <template v-else>
+            <DkIconButton
+              v-for="tool in secondaryTools" :key="tool.id" :icon="tool.icon"
+              :label="tool.label" @click="openTool(tool.id)"
+            />
+          </template>
         </div>
       </header>
 
       <DkInsetCanvas :inert="mobilePanelOpen && phone">
-        <slot />
+        <DkWorkPage v-if="deniedWorkspace" :title="t(deniedWorkspace.labelKey)" :description="t('shell.access.summary')">
+          <DkElevatedCard>
+            <DkEmptyState
+              icon="lock" :title="t('shell.access.title')" :description="t('shell.access.guidance')"
+              :action-label="availableWorkspace ? t('shell.access.return', { workspace: t(availableWorkspace.labelKey) }) : undefined"
+              @action="returnToWorkspace"
+            />
+          </DkElevatedCard>
+        </DkWorkPage>
+        <slot v-else />
       </DkInsetCanvas>
     </div>
     <div v-if="mobilePanelOpen && phone" aria-hidden="true" class="dk-nav-backdrop" @click.self="closeNavigation" />
@@ -479,61 +491,6 @@ function onBatchRetryFailed(taskId: string) {
   text-overflow: ellipsis;
 }
 
-.dk-sidebar__nav {
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
-  padding: 3px;
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dk-sidebar__nav:is(:hover, :focus-within) {
-  scrollbar-color: color-mix(in srgb, var(--dk-sidebar-muted) 32%, transparent) transparent;
-}
-
-.dk-nav-group {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.dk-nav-group__label {
-  padding: 4px 12px 3px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--dk-sidebar-muted);
-  letter-spacing: 0.02em;
-}
-
-.dk-nav-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 36px;
-  padding: 6px 12px;
-  border-radius: var(--dk-radius-pill);
-  text-decoration: none;
-  font-size: 13.5px;
-  font-weight: 500;
-}
-
-.dk-nav-item__label {
-  flex: 1 1 auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dk-nav-item__lock {
-  color: var(--dk-color-warning);
-  flex-shrink: 0;
-}
-
 .dk-sidebar__footer {
   display: flex;
   flex-direction: column;
@@ -560,7 +517,7 @@ function onBatchRetryFailed(taskId: string) {
   background: var(--md-sys-color-surface-container);
 }
 
-.dk-shell--collapsed :is(.dk-sidebar__brand, .dk-nav-item, .dk-sidebar__ext-link) {
+.dk-shell--collapsed :is(.dk-sidebar__brand, .dk-sidebar__ext-link) {
   justify-content: center;
   padding-inline: 0;
 }
@@ -614,6 +571,7 @@ function onBatchRetryFailed(taskId: string) {
   position: sticky;
   top: 0;
   z-index: 8;
+  --dk-icon-target: 48px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -647,6 +605,12 @@ function onBatchRetryFailed(taskId: string) {
 
 @media (max-width: 1080px) {
   .dk-topbar__location { display: none; }
+}
+@media (min-width: 701px) and (max-width: 1024px) {
+  .dk-shell { grid-template-columns: min(218px, 25vw) minmax(0,1fr); }
+  .dk-shell--collapsed { grid-template-columns: 68px minmax(0,1fr); }
+  .dk-sidebar { padding-inline: 8px; }
+  .dk-search-trigger__kbd { display: none; }
 }
 @media (max-width: 700px) {
   .dk-shell, .dk-shell--collapsed { grid-template-columns: minmax(0, 1fr); }

@@ -1,10 +1,37 @@
 <script setup lang="ts">
+import { nextTick, shallowRef, watch } from 'vue'
+import { overlayPortalTarget } from '../overlays-adapter/portal-target.ts'
 import DkButton from './DkButton.vue'
 import DkIcon from './DkIcon.vue'
-import DkIconButton from './DkIconButton.vue'
+import { ToastProvider, ToastRoot, ToastViewport, ToastTitle, ToastDescription, ToastClose } from '../overlays-adapter/index.ts'
+import { useControlLabels } from '../overlays-adapter/control-labels.ts'
+import { vRipple } from '../motion-ripple/directive.ts'
 import { dismissToast, useToast } from './toast.ts'
 
+const labels = useControlLabels()
+
 const toast = useToast()
+const viewportTarget = shallowRef<HTMLElement | 'body'>('body')
+function locate() {
+  const current = overlayPortalTarget(document.activeElement)
+  if (current !== 'body' || viewportTarget.value === 'body' ||
+      !viewportTarget.value.isConnected || overlayPortalTarget(viewportTarget.value) === 'body') {
+    viewportTarget.value = current
+  }
+}
+watch(() => toast.items.length > 0, (visible, _, cleanup) => {
+  if (!visible || typeof document === 'undefined') return
+  locate()
+  void nextTick(locate)
+  const observer = new MutationObserver(locate)
+  observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open', 'data-state'] })
+  document.addEventListener('focusin', locate)
+  cleanup(() => {
+    observer.disconnect()
+    document.removeEventListener('focusin', locate)
+    viewportTarget.value = 'body'
+  })
+}, { immediate: true, flush: 'post' })
 
 function iconFor(tone: string): string {
   switch (tone) {
@@ -29,37 +56,39 @@ async function copyRequestId(requestId: string) {
 </script>
 
 <template>
-  <div class="dk-toast-host" aria-live="polite" aria-atomic="false">
-    <TransitionGroup name="dk-toast">
-      <div
-        v-for="item in toast.items"
-        :key="item.id"
-        class="dk-toast"
-        :class="`dk-toast--${item.tone}`"
-        role="status"
-      >
-        <DkIcon :name="iconFor(item.tone)" :size="18" class="dk-toast__icon" />
-        <div class="dk-toast__content">
-          <div class="dk-toast__title">{{ item.title }}</div>
-          <div v-if="item.detail" class="dk-toast__detail">{{ item.detail }}</div>
-          <DkButton
-            v-if="item.requestId"
-            variant="text"
-            size="sm"
-            icon="copy"
-            class="dk-toast__req"
-            @click="copyRequestId(item.requestId)"
-          >
-            <span class="dk-tabular">requestId: {{ item.requestId }}</span>
-          </DkButton>
-        </div>
-        <DkIconButton icon="x" label="Dismiss notification" @click="dismissToast(item.id)" />
+  <ToastProvider :label="labels.notifications">
+    <ToastRoot
+      v-for="item in toast.items"
+      :key="item.id"
+      class="dk-toast"
+      :class="`dk-toast--${item.tone}`"
+      :duration="item.durationMs"
+      :type="item.tone === 'error' ? 'foreground' : 'background'"
+    >
+      <DkIcon :name="iconFor(item.tone)" :size="18" class="dk-toast__icon" />
+      <div class="dk-toast__content">
+        <ToastTitle class="dk-toast__title" @vue:unmounted="dismissToast(item.id)">{{ item.title }}</ToastTitle>
+        <ToastDescription v-if="item.detail" class="dk-toast__detail">{{ item.detail }}</ToastDescription>
+        <DkButton
+          v-if="item.requestId"
+          variant="text"
+          size="sm"
+          icon="copy"
+          class="dk-toast__req"
+          @click="copyRequestId(item.requestId)"
+        >
+          <span class="dk-tabular">requestId: {{ item.requestId }}</span>
+        </DkButton>
       </div>
-    </TransitionGroup>
-  </div>
+      <ToastClose v-ripple class="dk-toast__close dk-action-surface" :aria-label="labels.close"><DkIcon name="x" :size="16" /></ToastClose>
+    </ToastRoot>
+    <Teleport :to="viewportTarget">
+      <ToastViewport class="dk-toast-host" :label="labels.notifications + ' · {hotkey}'" />
+    </Teleport>
+  </ToastProvider>
 </template>
 
-<style scoped>
+<style>
 .dk-toast-host {
   position: fixed;
   top: 18px;
@@ -70,6 +99,7 @@ async function copyRequestId(requestId: string) {
   gap: 10px;
   width: min(390px, calc(100vw - 32px));
   pointer-events: none;
+  margin: 0; padding: 0; list-style: none;
 }
 
 .dk-toast {
@@ -117,18 +147,14 @@ async function copyRequestId(requestId: string) {
   align-self: flex-start;
 }
 
-.dk-toast-enter-active,
-.dk-toast-leave-active {
-  transition: all 200ms var(--dk-ease-out-smooth);
+.dk-toast__close {
+  flex: none; display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0;
+  border-radius: var(--dk-radius-pill); background: transparent; color: var(--md-sys-color-on-surface-variant); cursor: pointer;
 }
-
-.dk-toast-enter-from {
-  opacity: 0;
-  transform: translateY(-8px) scale(0.98);
-}
-
-.dk-toast-leave-to {
-  opacity: 0;
-  transform: translateX(16px);
-}
+.dk-toast__close:hover { background: var(--dk-surface-field); }
+.dk-toast[data-state='open'] { animation: dk-toast-in 180ms var(--dk-ease-out-smooth); }
+.dk-toast[data-state='closed'] { animation: dk-toast-out 120ms var(--dk-ease-exit); }
+.dk-toast[data-swipe='move'] { transform: translateX(var(--reka-toast-swipe-move-x)); }
+@keyframes dk-toast-in { from { opacity: 0; transform: translateY(-6px); } }
+@keyframes dk-toast-out { to { opacity: 0; transform: translateX(12px); } }
 </style>

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { requestData } = vi.hoisted(() => ({ requestData: vi.fn() }))
 vi.mock('@dokidoki/platform-data', () => ({ useApiClient: () => ({ requestData }) }))
@@ -15,6 +15,10 @@ describe('console appearance preferences', () => {
   let account: string
   let settings: Record<string, unknown>
   let patch: (body: Record<string, unknown>) => Promise<Record<string, unknown>>
+  beforeAll(async () => {
+    // Transform the shared UI graph before each case creates its own auth state and browser mocks.
+    await import('./visualPreferences.ts')
+  }, 60_000)
   beforeEach(() => {
     vi.resetModules()
     const values = new Map<string, string>()

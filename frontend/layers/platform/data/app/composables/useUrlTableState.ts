@@ -1,4 +1,4 @@
-import { computed, reactive, watch } from 'vue'
+import { computed, onScopeDispose, reactive, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 export interface UrlTableDefaults<TFilters extends Record<string, string>> {
@@ -37,8 +37,12 @@ export function useUrlTableState<TFilters extends Record<string, string>>(
     ) as TFilters,
   })
 
+  const ownerPath = route.path
+  const managed = ['page', 'pageSize', 'q', 'sort', 'dir', 'cursor', ...Object.keys(defaults.filters)]
   const syncToUrl = () => {
-    const query: Record<string, string> = {}
+    if (route.path !== ownerPath) return
+    const query = { ...route.query }
+    for (const key of managed) delete query[key]
     if (state.page > 1) query.page = String(state.page)
     if (state.pageSize !== (defaults.pageSize ?? 20)) query.pageSize = String(state.pageSize)
     if (state.q.trim()) query.q = state.q.trim()
@@ -51,10 +55,11 @@ export function useUrlTableState<TFilters extends Record<string, string>>(
         query[k] = cur
       }
     }
-    void router.replace({ query })
+    void router.replace({ query, hash: route.hash })
   }
 
   let debounceTimer: ReturnType<typeof setTimeout> | null = null
+  onScopeDispose(() => { if (debounceTimer) clearTimeout(debounceTimer) })
   const scheduleSync = () => {
     if (debounceTimer) clearTimeout(debounceTimer)
     debounceTimer = setTimeout(syncToUrl, 160)

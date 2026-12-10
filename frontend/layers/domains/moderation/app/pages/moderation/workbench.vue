@@ -1,16 +1,19 @@
 <script setup lang="ts">
+import { isWorkspaceShortcut, usePermittedTabs } from '@dokidoki/platform-shell'
 import { useAuth } from '@dokidoki/platform-auth'
 import { reportApiErrorToast, useUrlTableState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { useEntityNavigator } from '@dokidoki/platform-shell'
 import {
   DkWorkPage,
+  DkQueryError,
   DkRadio,
   DkBadge,
   DkButton,
   DkIconButton,
   DkCheckbox,
   DkDialog,
+  DkConfirmDangerDialog,
   DkElevatedCard,
   DkEmptyState,
   DkField,
@@ -32,7 +35,6 @@ import {
   buildSafeSnapshotHtml,
   CASE_DECISIONS,
   formatLeaseCountdown,
-  isEditableKeyboardTarget,
   MODERATION_CAPABILITIES,
   MODERATION_REASON_CATEGORIES,
   type ModerationBatchResolveResult,
@@ -59,7 +61,10 @@ const route = useRoute()
 const auth = useAuth()
 const { navigateToEntity } = useEntityNavigator()
 
-const activeTab = ref('queue')
+const { activeTab, allowed } = usePermittedTabs({
+  queue: ['admin.moderation.cases.review'],
+  qa: ['admin.moderation.qa.manage'],
+})
 
 const { state: tableState, hasActiveFilters, reset: resetTable } = useUrlTableState({
   pageSize: 20,
@@ -79,7 +84,7 @@ const casesQ = useModerationCasesQuery(() => ({
   sort: (tableState.sort || 'priority') as ModerationCaseSort,
   page: tableState.page,
   pageSize: tableState.pageSize,
-}))
+}), () => activeTab.value === 'queue')
 
 const casesList = computed<ModerationCase[]>(() => [...(casesQ.data.value?.items ?? [])])
 
@@ -105,9 +110,12 @@ watch(
   { immediate: true },
 )
 
-const activeCaseId = computed(() => tableState.filters.caseId)
+const activeCaseId = computed(() => activeTab.value === 'queue' ? tableState.filters.caseId : '')
 const caseDetailQ = useModerationCaseDetailQuery(activeCaseId)
-const activeCase = computed(() => caseDetailQ.data.value?.case ?? null)
+const activeCase = computed(() => {
+  const current = caseDetailQ.data.value?.case
+  return !caseDetailQ.isError.value && current?.caseId === activeCaseId.value ? current : null
+})
 const sanitizedSnapshotBody = computed(() =>
   buildSafeSnapshotHtml(activeCase.value?.snapshot?.body, sanitizePreviewHtml),
 )
@@ -128,7 +136,7 @@ const isLeasedByMe = computed(() => {
 
 const canAdjudicateActive = computed(() => {
   const st = activeCase.value?.status
-  return st === 'open' || st === 'in_review'
+  return allowed('queue') && (st === 'open' || st === 'in_review') && (!leaseInfo.value.active || isLeasedByMe.value)
 })
 
 // Mutations
@@ -165,7 +173,7 @@ function queueItemTitle(item: ModerationCase): string {
 }
 
 // Inline single-case resolution form
-const resolveForm = reactive({
+const initialResolveDraft = () => ({
   decision: 'dismiss',
   reason: '',
   violationClause: '',
@@ -174,13 +182,10 @@ const resolveForm = reactive({
   creditDelta: '-5',
 })
 
-watch(activeCaseId, () => {
-  resolveForm.decision = 'dismiss'
-  resolveForm.reason = ''
-  resolveForm.violationClause = ''
-})
+const resolveForm = reactive(initialResolveDraft())
 
 // Quick resolve dialog (triggered by keyboard A / R)
+const singleConfirm = ref(false)
 const quickResolveOpen = ref(false)
 const quickResolveDecision = ref<ModerationCaseDecision>('dismiss')
 const quickResolveReason = ref('')
@@ -202,19 +207,33 @@ const juryDialogOpen = ref(false)
 const juryReasonCategory = ref('other')
 const juryContextText = ref('')
 
+watch(activeCaseId, () => {
+  singleConfirm.value = false
+  quickResolveOpen.value = false
+  juryDialogOpen.value = false
+  quickResolveReason.value = ''
+  juryReasonCategory.value = 'other'
+  juryContextText.value = ''
+  Object.assign(resolveForm, initialResolveDraft())
+}, { flush: 'sync' })
+
+const queueBadge = computed(() => {
+  const total = casesQ.data.value?.total
+  return total == null ? '—' : total > 99 ? '99+' : total
+})
 const tabs = computed<DkTabItem[]>(() => [
   {
     id: 'queue',
     label: t('moderation.workbench.tabQueue'),
     icon: 'shield-check',
-    badge: casesQ.data.value?.total,
+    badge: queueBadge.value,
   },
   {
     id: 'qa',
     label: t('moderation.workbench.tabQa'),
     icon: 'list-checks',
   },
-])
+].filter(tab => allowed(tab.id)))
 
 const statusOptions = computed<DkSelectOption[]>(() => [
   { value: 'all', label: t('moderation.common.allStatuses') },
@@ -321,13 +340,16 @@ function buildResolveBody(form: {
 }
 
 async function submitSingleResolve() {
-  if (!activeCaseId.value) return
+  const caseId = activeCaseId.value
+  if (!caseId || resolveMut.isPending.value || !canAdjudicateActive.value) return
   try {
     await resolveMut.mutateAsync({
-      caseId: activeCaseId.value,
+      caseId,
       payload: buildResolveBody(resolveForm),
     })
     toast.success(t('moderation.workbench.resolveSuccess'))
+    if (activeCaseId.value !== caseId) return
+    singleConfirm.value = false
     resolveForm.reason = ''
     resolveForm.violationClause = ''
   } catch (err) {
@@ -336,16 +358,18 @@ async function submitSingleResolve() {
 }
 
 async function submitQuickResolve() {
-  if (!activeCaseId.value) return
+  const caseId = activeCaseId.value
+  if (!caseId || resolveMut.isPending.value || !canAdjudicateActive.value) return
   try {
     await resolveMut.mutateAsync({
-      caseId: activeCaseId.value,
+      caseId,
       payload: {
         decision: quickResolveDecision.value,
         reason: quickResolveReason.value.trim() || undefined,
       },
     })
     toast.success(t('moderation.workbench.resolveSuccess'))
+    if (activeCaseId.value !== caseId) return
     quickResolveOpen.value = false
     quickResolveReason.value = ''
   } catch (err) {
@@ -387,7 +411,7 @@ async function submitBatchResolve() {
 }
 
 async function submitEscalateToJury() {
-  if (!activeCase.value) return
+  if (!activeCase.value || !canAdjudicateActive.value || createJuryMut.isPending.value) return
   try {
     const res = await createJuryMut.mutateAsync({
       caseId: activeCase.value.caseId,
@@ -407,6 +431,7 @@ async function submitEscalateToJury() {
 }
 
 function inspectCaseFromQa(caseId: string) {
+  if (!allowed('queue')) return
   tableState.filters.caseId = caseId
   activeTab.value = 'queue'
 }
@@ -415,8 +440,7 @@ function inspectCaseFromQa(caseId: string) {
 function onKeydown(ev: KeyboardEvent) {
   if (activeTab.value !== 'queue') return
   if (batchOpen.value || quickResolveOpen.value || juryDialogOpen.value) return
-  if (ev.metaKey || ev.ctrlKey || ev.altKey) return
-  if (isEditableKeyboardTarget(ev.target)) return
+  if (!isWorkspaceShortcut(ev)) return
 
   const key = ev.key.toLowerCase()
   const items = casesList.value
@@ -464,20 +488,13 @@ onBeforeUnmount(() => {
 <template>
   <DkWorkPage class="dk-mod-page" :title="t('moderation.workbench.title')" :description="t('moderation.workbench.subtitle')">
     <template #actions>
-      <div class="dk-mod-header-right">
-        <div v-if="activeTab === 'queue'" class="dk-kbd-hints">
-          <span class="dk-kbd-chip"><kbd>J</kbd>/<kbd>K</kbd> {{ t('moderation.workbench.kbdNav') }}</span>
-          <span class="dk-kbd-chip"><kbd>Enter</kbd> {{ t('moderation.workbench.kbdClaim') }}</span>
-          <span class="dk-kbd-chip"><kbd>A</kbd> {{ t('moderation.workbench.kbdApprove') }}</span>
-          <span class="dk-kbd-chip"><kbd>R</kbd> {{ t('moderation.workbench.kbdRemove') }}</span>
-        </div>
-        <DkTabs v-model="activeTab" :items="tabs" />
-      </div>
+      <DkTabs v-model="activeTab" :items="tabs" />
     </template>
 
     <!-- Review Queue Tab -->
     <template v-if="activeTab === 'queue'">
       <DkFilterBar
+        class="dk-queue-filters"
         :show-search="false"
         :show-reset="hasActiveFilters"
         :loading="casesQ.isFetching.value"
@@ -488,29 +505,28 @@ onBeforeUnmount(() => {
       >
         <DkSelect
           v-model="tableState.filters.status"
+          :label="t('moderation.qa.colStatus')"
           :options="statusOptions"
           @update:model-value="tableState.page = 1"
         />
         <DkSelect
           v-model="tableState.sort"
+          :label="t('moderation.workbench.sortLabel')"
           :options="sortOptions"
           @update:model-value="tableState.page = 1"
         />
-        <div class="dk-inline-input">
-          <DkField
-            v-model="tableState.filters.targetType"
-            :placeholder="t('moderation.workbench.targetTypePlaceholder')"
-            @enter="tableState.page = 1"
-          />
-        </div>
-        <div class="dk-inline-input dk-inline-input--sm">
-          <DkField
-            v-model="tableState.filters.minPriority"
-            type="number"
-            :placeholder="t('moderation.workbench.minPriorityPlaceholder')"
-            @enter="tableState.page = 1"
-          />
-        </div>
+        <DkField
+          v-model="tableState.filters.targetType"
+          :label="t('moderation.jury.targetTypeLabel')"
+          :placeholder="t('moderation.workbench.targetTypePlaceholder')"
+          @enter="tableState.page = 1"
+        />
+        <DkField
+          v-model="tableState.filters.minPriority"
+          type="number"
+          :label="t('moderation.workbench.minPriorityPlaceholder')"
+          @enter="tableState.page = 1"
+        />
         <template #actions>
           <DkButton
             v-if="selectedCaseIds.length > 0"
@@ -524,10 +540,15 @@ onBeforeUnmount(() => {
         </template>
       </DkFilterBar>
 
-      <DkSplitReviewPane list-width="420px" min-height="600px">
+      <DkSplitReviewPane
+        class="dk-case-workspace"
+        :class="{ 'dk-case-workspace--list-only': !activeCaseId && casesList.length === 0 }"
+        list-width="420px"
+        min-height="0px"
+      >
         <template #list>
           <DkElevatedCard padding="sm" class="dk-queue-card">
-            <div class="dk-queue-toolbar">
+            <div v-if="casesList.length" class="dk-queue-toolbar">
               <DkCheckbox
                 :model-value="allPageSelected"
                 :indeterminate="selectedCaseIds.length > 0 && !allPageSelected"
@@ -539,7 +560,8 @@ onBeforeUnmount(() => {
               </span>
             </div>
 
-            <div v-if="casesQ.isFetching.value && casesList.length === 0" class="dk-queue-skeletons">
+            <DkQueryError v-if="casesQ.isError.value" @retry="casesQ.refetch()" />
+            <div v-else-if="casesQ.isFetching.value && casesList.length === 0" class="dk-queue-skeletons">
               <div v-for="n in 5" :key="n" class="dk-queue-skeleton" />
             </div>
 
@@ -599,7 +621,10 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
-            <footer class="dk-queue-pager">
+            <footer v-if="casesList.length || tableState.page > 1" class="dk-queue-pager">
+              <span v-if="casesList.length" class="dk-kbd-chip dk-queue-nav-hint">
+                <kbd>J</kbd>/<kbd>K</kbd> {{ t('moderation.workbench.kbdNav') }}
+              </span>
               <DkIconButton
                 variant="tonal"
                 icon="chevron-left"
@@ -628,6 +653,9 @@ onBeforeUnmount(() => {
             />
           </DkElevatedCard>
 
+          <DkElevatedCard v-else-if="caseDetailQ.isError.value || (caseDetailQ.isSuccess.value && !activeCase)" padding="lg">
+            <DkQueryError @retry="caseDetailQ.refetch()" />
+          </DkElevatedCard>
           <div v-else-if="activeCase" class="dk-detail-stack">
             <!-- Case Header & Lease Lock Card -->
             <DkElevatedCard padding="md">
@@ -673,7 +701,7 @@ onBeforeUnmount(() => {
                     {{ t('moderation.workbench.claimLease') }}
                   </DkButton>
                   <DkButton
-                    v-if="canAdjudicateActive && activeCase.leasedBy && leaseInfo.active"
+                    v-if="canAdjudicateActive && isLeasedByMe"
                     variant="tonal"
                     size="sm"
                     icon="unlock"
@@ -761,6 +789,11 @@ onBeforeUnmount(() => {
               <div class="dk-section-heading">
                 <DkIcon name="shield-check" :size="16" />
                 <h3>{{ t('moderation.workbench.adjudicateTitle') }}</h3>
+                <div class="dk-kbd-hints">
+                  <span v-if="!isLeasedByMe" class="dk-kbd-chip"><kbd>Enter</kbd> {{ t('moderation.workbench.kbdClaim') }}</span>
+                  <span class="dk-kbd-chip"><kbd>A</kbd> {{ t('moderation.workbench.kbdApprove') }}</span>
+                  <span class="dk-kbd-chip"><kbd>R</kbd> {{ t('moderation.workbench.kbdRemove') }}</span>
+                </div>
               </div>
 
               <div class="dk-adjudicate-grid">
@@ -809,7 +842,7 @@ onBeforeUnmount(() => {
                   :variant="resolveForm.decision === 'dismiss' ? 'filled' : 'danger'"
                   icon="check"
                   :loading="resolveMut.isPending.value"
-                  @click="submitSingleResolve"
+                  @click="singleConfirm = true"
                 >
                   {{ t('moderation.workbench.submitResolve') }}
                 </DkButton>
@@ -883,12 +916,19 @@ onBeforeUnmount(() => {
 
     <!-- QA Sampling Tab -->
     <WorkbenchQaPanel
-      v-else
+      v-else-if="activeTab === 'qa'"
       :active="activeTab === 'qa'"
+      :can-inspect-cases="allowed('queue')"
       @inspect-case="inspectCaseFromQa"
     />
 
     <!-- Quick Keyboard Resolve Dialog (A / R) -->
+    <DkConfirmDangerDialog
+      v-model:open="singleConfirm" :title="t('moderation.workbench.submitResolve')" :require-reason="false"
+      :impact-summary="[activeCaseId, t(`moderation.decision.${resolveForm.decision}`), resolveForm.decision === 'restrict_capability' ? durationOptions.find(item => item.value === resolveForm.durationSeconds)?.label : undefined, resolveForm.reason].filter(Boolean).join(' · ')"
+      :confirm-label="t('moderation.workbench.submitResolve')" :cancel-label="t('moderation.common.cancel')"
+      :loading="resolveMut.isPending.value" @confirm="submitSingleResolve"
+    />
     <DkDialog
       v-model:open="quickResolveOpen"
       :title="
@@ -1017,47 +1057,58 @@ onBeforeUnmount(() => {
 
 <style scoped>
 
-.dk-mod-header-right {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
 .dk-kbd-hints {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 5px 10px;
-  border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
-  font-size: 11.5px;
-  color: var(--md-sys-color-on-surface-variant);
+  margin-inline-start: auto;
 }
 
 .dk-kbd-chip {
   display: inline-flex;
   align-items: center;
   gap: 3px;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 11.5px;
 }
 
 .dk-kbd-chip kbd {
   padding: 1px 5px;
   border-radius: 5px;
-  background: var(--md-sys-color-surface-container-lowest);
+  background: var(--dk-surface-inset);
   color: var(--md-sys-color-on-surface);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px;
 }
 
-.dk-inline-input {
-  width: 165px;
+.dk-queue-filters {
+  container: queue-filters / inline-size;
 }
 
-.dk-inline-input--sm {
-  width: 125px;
+.dk-queue-filters :deep(.dk-filter-bar__controls) {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) minmax(9rem, 1fr) minmax(10.5rem, 1.3fr) minmax(7rem, .8fr);
+  flex: 1 1 37rem;
+  max-inline-size: min(100%, 47rem);
 }
+
+.dk-queue-filters :deep(.dk-select) { min-inline-size: 0; inline-size: 100%; }
+
+@container queue-filters (max-width: 37rem) {
+  .dk-queue-filters :deep(.dk-filter-bar__controls) {
+    flex-basis: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container queue-filters (max-width: 19rem) {
+  .dk-queue-filters :deep(.dk-filter-bar__controls) { grid-template-columns: minmax(0, 1fr); }
+}
+
+.dk-case-workspace :deep(.dk-split-pane__left) { align-self: start; }
+.dk-case-workspace--list-only { grid-template-columns: minmax(0, 1fr); }
+.dk-case-workspace--list-only :deep(.dk-split-pane__right) { display: none; }
 
 .dk-queue-card {
   display: flex;
@@ -1161,11 +1212,14 @@ onBeforeUnmount(() => {
 
 .dk-queue-pager {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
   padding-top: 6px;
 }
+
+.dk-queue-nav-hint { margin-inline-end: auto; }
 
 .dk-queue-pager__num {
   font-size: 12.5px;
@@ -1240,6 +1294,7 @@ onBeforeUnmount(() => {
 
 .dk-section-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-bottom: 12px;

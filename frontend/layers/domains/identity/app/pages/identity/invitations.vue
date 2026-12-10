@@ -24,8 +24,8 @@ import {
 import { useIdentityApi } from '../../composables/useIdentityQueries.ts'
 
 type LookupResult =
-  | { kind: 'claimed'; data: AdminInvitationAssignee; available: boolean }
-  | { kind: 'unclaimed'; code: string; available: boolean }
+  | { kind: 'claimed'; data: AdminInvitationAssignee; available: boolean | null }
+  | { kind: 'unclaimed'; code: string; available: boolean | null }
   | { kind: 'not_found'; code: string }
 
 const { t, formatDateTime } = useConsoleI18n()
@@ -54,7 +54,9 @@ function recordRecent(code: string) {
   recentCodes.value = [code, ...recentCodes.value.filter(c => c !== code)].slice(0, 8)
 }
 
+let lookupRevision = 0
 async function runLookup(rawCode?: string) {
+  if (!canRead.value) return
   const code = normalizeInvitationCode(rawCode ?? codeInput.value)
   codeInput.value = code
   if (!codePattern.test(code)) {
@@ -62,23 +64,28 @@ async function runLookup(rawCode?: string) {
     return
   }
 
+  const revision = ++lookupRevision
+  result.value = null
   lookingUp.value = true
   try {
     const availPromise = api
       .checkInvitationAvailability(code)
       .then(r => r.available)
-      .catch(() => false)
+      .catch(() => null)
 
     try {
       const [assignee, available] = await Promise.all([
         api.inspectAdminInvitation(code),
         availPromise,
       ])
+      if (revision !== lookupRevision) return
       result.value = { kind: 'claimed', data: assignee, available }
       recordRecent(code)
     } catch (err) {
+      if (revision !== lookupRevision) return
       if (isApiError(err) && err.status === 409) {
         const available = await availPromise
+        if (revision !== lookupRevision) return
         result.value = { kind: 'unclaimed', code, available }
         recordRecent(code)
         return
@@ -90,11 +97,12 @@ async function runLookup(rawCode?: string) {
       reportApiErrorToast(err, t('identity.invitations.lookupFailed'))
     }
   } finally {
-    lookingUp.value = false
+    if (revision === lookupRevision) lookingUp.value = false
   }
 }
 
 function promptRevoke(code: string) {
+  if (!canWrite.value) return
   const normalized = normalizeInvitationCode(code)
   if (!codePattern.test(normalized)) {
     toast.warning(t('identity.invitations.invalidCodeHint'))
@@ -106,7 +114,7 @@ function promptRevoke(code: string) {
 
 async function confirmRevoke() {
   const code = revokeTargetCode.value
-  if (!code) return
+  if (!canWrite.value || !code) return
   revokeSubmitting.value = true
   try {
     await api.disableAdminInvitation(code)
@@ -201,7 +209,7 @@ async function confirmRevoke() {
             <code class="dk-result-code">{{ result.code }}</code>
           </div>
           <DkBadge :tone="result.available ? 'success' : 'neutral'" size="md">
-            {{ result.available ? t('identity.invitations.stateAvailable') : t('identity.invitations.stateDisabled') }}
+            {{ result.available === null ? t('identity.invitations.stateUnknown') : result.available ? t('identity.invitations.stateAvailable') : t('identity.invitations.stateDisabled') }}
           </DkBadge>
         </div>
 

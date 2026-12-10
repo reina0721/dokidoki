@@ -23,13 +23,15 @@
       "noPermission": "Insufficient Permission",
       "perPage": "page",
       "refresh": "Refresh",
-      "reset": "Reset"
+      "reset": "Reset",
+      "sessionNote": "Session note"
     },
     "widget": {
       "pendingKpiLabel": "Pending Videos",
       "pendingActionHint": "Submissions waiting for moderation review",
       "pendingClearHint": "All video review queues are clear",
-      "pendingUnavailable": "Unable to load pending video count"
+      "pendingUnavailable": "Unable to load pending video count",
+      "pendingLoading": "Loading review queue…"
     },
     "slot": {
       "userUploadsTitle": "Uploaded Videos",
@@ -108,7 +110,8 @@
       "deleteConfirmImpact": "Permanently deletes video \"{title}\" ({uuid}) and detaches associated records. This cannot be undone.",
       "deleteReasonPlaceholder": "Record moderation or compliance reason for deleting this video...",
       "deleteSuccess": "Video deleted ({uuid})",
-      "deleteFailed": "Failed to delete video"
+      "deleteFailed": "Failed to delete video",
+      "rejectImpact": "Reject “{title}” ({uuid}) and remove it from the review queue."
     },
     "archive": {
       "lookupTitle": "Video Archive Lookup",
@@ -185,6 +188,9 @@
       "danmakuDeleteFailed": "Failed to delete danmaku",
       "videoDanmakuTitle": "Video Danmaku Inspector",
       "partIdLabel": "Part ID",
+      "invalidPart": "Enter a whole part number from 1 to 10,000.",
+      "invalidSeconds": "Enter zero or a positive number of seconds.",
+      "invalidTimeOrder": "The end must be at or after the start.",
       "poolLabel": "Danmaku Pool",
       "poolAll": "All Pools",
       "poolStandard": "Standard",
@@ -210,7 +216,8 @@
       "migrateSummaryLog": "matched={matched}, modified={modified}, remaining={remaining}",
       "migrateSuccess": "Backfilled {modified} danmaku records ({remaining} remaining)",
       "migrateFailed": "Danmaku part migration failed",
-      "sessionLogTitle": "Session Patrol Activity"
+      "sessionLogTitle": "Session Patrol Activity",
+      "migrateImpact": "Across the site, assign part 1 to at most {limit} legacy danmaku records with no part ID. Records already assigned a part are unchanged."
     },
     "tags": {
       "moveEarlier": "Move earlier",
@@ -298,7 +305,8 @@
       "deleteConfirmImpact": "Permanently deletes tag #{id} ({name}) and clears its taxonomy links.",
       "deleteReasonPlaceholder": "Enter audit reason for deleting this tag...",
       "deleteSuccess": "Tag #{id} deleted",
-      "deleteFailed": "Failed to delete tag"
+      "deleteFailed": "Failed to delete tag",
+      "mergeImpact": "Merge #{source} into #{target}. Existing aliases will point to the destination and subscriptions will move with them. Removing the redirect later does not move subscriptions back."
     }
   }
 }

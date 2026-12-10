@@ -6,6 +6,8 @@ export { default as DkCommandPalette, type DkPaletteCommand } from './components
 export { default as DkConfirmDangerDialog } from './components/DkConfirmDangerDialog.vue'
 export { default as DkDataTable, type DkTableColumn } from './components/DkDataTable.vue'
 export { default as DkDialog } from './components/DkDialog.vue'
+export { default as DkDateRangePicker } from './components/DkDateRangePicker.vue'
+export { default as DkTooltip } from './components/DkTooltip.vue'
 export { default as DkDrawer } from './components/DkDrawer.vue'
 export { default as DkElevatedCard } from './components/DkElevatedCard.vue'
 export { default as DkEmptyState } from './components/DkEmptyState.vue'
@@ -60,3 +62,8 @@ export function disposeMediaElement(el: HTMLMediaElement | null | undefined): vo
     // Ignore detached DOM errors
   }
 }
+
+export { default as DkActionMenu } from './components/DkActionMenu.vue'
+export { default as DkNavGroupButton } from './components/DkNavGroupButton.vue'
+export { default as DkNavFlyout } from './components/DkNavFlyout.vue'
+export { default as DkQueryError } from './components/DkQueryError.vue'

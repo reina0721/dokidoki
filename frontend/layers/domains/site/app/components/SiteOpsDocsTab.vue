@@ -187,6 +187,8 @@ async function confirmDelete() {
       :columns="columns"
       row-key="id"
       :loading="docsQ.isFetching.value"
+      :failed="docsQ.isError.value"
+      @retry="docsQ.refetch()"
       :page="page"
       :page-size="pageSize"
       :page-meta="

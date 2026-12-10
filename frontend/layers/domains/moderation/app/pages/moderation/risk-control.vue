@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePermittedTabs } from '@dokidoki/platform-shell'
 import { reportApiErrorToast, useUrlTableState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
@@ -40,7 +41,10 @@ import {
 const { t, formatDateTime, formatNumber } = useConsoleI18n()
 const toast = useToast()
 
-const activeTab = ref('incidents')
+const { activeTab, allowed } = usePermittedTabs({
+  incidents: ['admin.risk.read'],
+  quarantined: ['admin.risk.manage'],
+})
 
 // -----------------------------------------------------------------------------
 // Anti-Fraud Incidents
@@ -58,7 +62,7 @@ const incidentsQ = useRiskIncidentsQuery(() => ({
   kind: incidentTable.filters.kind as RiskIncidentKind | '',
   page: incidentTable.page,
   pageSize: incidentTable.pageSize,
-}))
+}), () => allowed('incidents'))
 
 const dismissMut = useDismissRiskIncidentMutation()
 const rollbackMut = useRollbackRiskIncidentMutation()
@@ -183,7 +187,7 @@ const tabs = computed<DkTabItem[]>(() => [
     icon: 'lock',
     badge: quarantinedQ.data.value?.total,
   },
-])
+].filter(tab => allowed(tab.id)))
 
 const incidentStatusOptions = computed<DkSelectOption[]>(() => [
   { value: 'all', label: t('moderation.common.allStatuses') },
@@ -245,19 +249,19 @@ const totalFakeDeltaOnPage = computed(() =>
     <div class="dk-risk-kpis">
       <DkStatCard
         :label="t('moderation.risk.kpiIncidents')"
-        :value="formatNumber(incidentsQ.data.value?.total ?? 0)"
+        :value="incidentsQ.data.value?.total == null ? '—' : formatNumber(incidentsQ.data.value.total)"
         icon="shield-alert"
         :tone="(incidentsQ.data.value?.total ?? 0) > 0 ? 'warning' : 'default'"
       />
       <DkStatCard
         :label="t('moderation.risk.kpiFakeDelta')"
-        :value="formatNumber(totalFakeDeltaOnPage)"
+        :value="incidentsQ.data.value ? formatNumber(totalFakeDeltaOnPage) : '—'"
         icon="trending-up"
         tone="danger"
       />
       <DkStatCard
         :label="t('moderation.risk.kpiQuarantined')"
-        :value="formatNumber(quarantinedQ.data.value?.total ?? 0)"
+        :value="quarantinedQ.data.value?.total == null ? '—' : formatNumber(quarantinedQ.data.value.total)"
         icon="lock"
         tone="primary"
       />
@@ -269,6 +273,8 @@ const totalFakeDeltaOnPage = computed(() =>
         :rows="[...(incidentsQ.data.value?.items ?? [])]"
         :columns="incidentColumns"
         row-key="incidentId"
+        :failed="incidentsQ.isError.value"
+        @retry="incidentsQ.refetch()"
         :loading="incidentsQ.isFetching.value"
         :page-meta="incidentsQ.data.value ? {
           page: incidentsQ.data.value.page,
@@ -332,7 +338,7 @@ const totalFakeDeltaOnPage = computed(() =>
         <template #cell-actions="{ row }">
           <div class="dk-risk-actions">
             <DkButton
-              v-if="row.status === 'detected'"
+              v-if="allowed('quarantined') && row.status === 'detected'"
               variant="text"
               size="sm"
               @click.stop="promptDismiss(row)"
@@ -340,7 +346,7 @@ const totalFakeDeltaOnPage = computed(() =>
               {{ t('moderation.risk.dismiss') }}
             </DkButton>
             <DkButton
-              v-if="row.status === 'detected'"
+              v-if="allowed('quarantined') && row.status === 'detected'"
               variant="danger"
               size="sm"
               icon="rotate-ccw"
@@ -363,11 +369,13 @@ const totalFakeDeltaOnPage = computed(() =>
     </template>
 
     <!-- Tab 2: Quarantined Actors -->
-    <template v-else>
+    <template v-else-if="activeTab === 'quarantined'">
       <DkDataTable
         :rows="[...(quarantinedQ.data.value?.items ?? [])]"
         :columns="quarantinedColumns"
         row-key="actorKey"
+        :failed="quarantinedQ.isError.value"
+        @retry="quarantinedQ.refetch()"
         :loading="quarantinedQ.isFetching.value"
         :page-meta="quarantinedQ.data.value ? {
           page: quarantinedQ.data.value.page,
@@ -504,7 +512,7 @@ const totalFakeDeltaOnPage = computed(() =>
         </DkElevatedCard>
       </div>
 
-      <template v-if="selectedIncident?.status === 'detected'" #footer>
+      <template v-if="allowed('quarantined') && selectedIncident?.status === 'detected'" #footer>
         <DkButton variant="tonal" @click="promptDismiss(selectedIncident)">
           {{ t('moderation.risk.dismiss') }}
         </DkButton>

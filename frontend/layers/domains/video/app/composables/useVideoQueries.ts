@@ -39,14 +39,11 @@ export function usePendingVideosPagedQuery(options: {
 
 export function usePendingVideosCountQuery(enabled: MaybeRefOrGetter<boolean> = true) {
   const api = useVideoApi()
-  return useQuery<number>({
+  return useQuery<number | null>({
     queryKey: ['video', 'pending', 'kpi-count'],
     staleTime: 30_000,
     enabled: () => Boolean(toValue(enabled)),
-    queryFn: async ({ signal }) => {
-      const page = await api.listPendingVideos({ page: 1, pageSize: 1 }, signal)
-      return page.total ?? page.items.length
-    },
+    queryFn: ({ signal }) => api.pendingVideoCount(signal),
   })
 }
 

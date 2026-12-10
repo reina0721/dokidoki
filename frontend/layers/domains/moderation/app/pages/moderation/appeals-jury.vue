@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePermittedTabs } from '@dokidoki/platform-shell'
 import { reportApiErrorToast, useUrlTableState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { useEntityNavigator } from '@dokidoki/platform-shell'
@@ -41,7 +42,11 @@ const { t, formatDateTime } = useConsoleI18n()
 const toast = useToast()
 const { navigateToEntity } = useEntityNavigator()
 
-const activeTab = ref('appeals')
+const { activeTab, allowed } = usePermittedTabs({
+  appeals: ['admin.moderation.appeals.review'],
+  jury: ['admin.moderation.cases.review'],
+  governance: ['admin.moderation.users.restrict'],
+})
 
 // -----------------------------------------------------------------------------
 // Tab 1: Appeals Review
@@ -58,7 +63,7 @@ const appealsQ = useAppealsQuery(() => ({
   status: appealTable.filters.status as 'all' | ModerationAppealStatus | '',
   page: appealTable.page,
   pageSize: appealTable.pageSize,
-}))
+}), () => activeTab.value === 'appeals')
 
 const resolveAppealMut = useResolveAppealMutation()
 
@@ -92,7 +97,7 @@ async function submitResolveAppeal() {
 }
 
 function inspectUserFromAppeal(uid?: number, accountId?: string) {
-  if (!uid || uid <= 0) return
+  if (!allowed('governance') || !uid || !Number.isSafeInteger(uid) || uid <= 0) return
   governanceUidInput.value = String(uid)
   governanceAccountIdInput.value = accountId ?? ''
   activeGovernanceUid.value = uid
@@ -189,18 +194,23 @@ async function submitJuryDispatch() {
 // -----------------------------------------------------------------------------
 // Tab 3: User Governance (Capability Restrictions + Credit Score)
 // -----------------------------------------------------------------------------
-const initialUid = Number.parseInt(appealTable.filters.uid || '0', 10)
-const governanceUidInput = ref(initialUid > 0 ? String(initialUid) : '')
+function parseGovernanceUid(input: string) {
+  const raw = input.trim()
+  const uid = Number(raw)
+  return /^\d+$/.test(raw) && Number.isSafeInteger(uid) && uid > 0 ? uid : 0
+}
+
+const governanceUidInput = ref(appealTable.filters.uid || '')
 const governanceAccountIdInput = ref('')
-const activeGovernanceUid = ref(initialUid > 0 ? initialUid : 0)
+const inputUid = computed(() => parseGovernanceUid(governanceUidInput.value))
+const activeGovernanceUid = ref(inputUid.value)
 const activeGovernanceAccountId = ref('')
+const showingGovernanceUser = computed(() => inputUid.value > 0 && inputUid.value === activeGovernanceUid.value
+  && governanceAccountIdInput.value.trim() === activeGovernanceAccountId.value)
 
 function loadGovernanceUser() {
-  const parsed = Number.parseInt(governanceUidInput.value.trim(), 10)
-  if (!Number.isFinite(parsed) || parsed <= 0) {
-    toast.warning(t('moderation.userGov.invalidUid'))
-    return
-  }
+  const parsed = inputUid.value
+  if (!parsed || !allowed('governance')) return
   activeGovernanceUid.value = parsed
   activeGovernanceAccountId.value = governanceAccountIdInput.value.trim()
   appealTable.filters.uid = String(parsed)
@@ -223,7 +233,7 @@ const tabs = computed<DkTabItem[]>(() => [
     label: t('moderation.appeals.tabGovernance'),
     icon: 'user-cog',
   },
-])
+].filter(tab => allowed(tab.id)))
 </script>
 
 <template>
@@ -238,6 +248,8 @@ const tabs = computed<DkTabItem[]>(() => [
         :rows="[...(appealsQ.data.value?.items ?? [])]"
         :columns="appealColumns"
         row-key="appealId"
+        :failed="appealsQ.isError.value"
+        @retry="appealsQ.refetch()"
         :loading="appealsQ.isFetching.value"
         :page-meta="appealsQ.data.value ? {
           page: appealsQ.data.value.page,
@@ -396,13 +408,15 @@ const tabs = computed<DkTabItem[]>(() => [
     </div>
 
     <!-- Tab 3: User Governance (Capability Restrictions + Credit Score) -->
-    <div v-else class="dk-gov-wrap">
+    <div v-else-if="activeTab === 'governance'" class="dk-gov-wrap">
       <DkElevatedCard padding="md">
         <div class="dk-gov-lookup">
           <div class="dk-gov-lookup-fields">
             <DkField
               v-model="governanceUidInput"
               type="number"
+              :min="1" :step="1"
+              :error="governanceUidInput && !inputUid ? t('moderation.userGov.invalidUid') : undefined"
               :label="t('moderation.userGov.uidLookupLabel')"
               placeholder="10001"
               @enter="loadGovernanceUser"
@@ -415,11 +429,11 @@ const tabs = computed<DkTabItem[]>(() => [
             />
           </div>
           <div class="dk-gov-lookup-actions">
-            <DkButton variant="filled" icon="search" @click="loadGovernanceUser">
+            <DkButton variant="filled" icon="search" :disabled="!inputUid" @click="loadGovernanceUser">
               {{ t('moderation.userGov.loadUser') }}
             </DkButton>
             <DkButton
-              v-if="activeGovernanceUid > 0"
+              v-if="showingGovernanceUser"
               variant="tonal"
               icon="user"
               @click="navigateToEntity({ kind: 'account', uid: activeGovernanceUid })"
@@ -432,10 +446,12 @@ const tabs = computed<DkTabItem[]>(() => [
 
       <UserGovernancePanel
         v-if="activeGovernanceUid > 0"
+        v-show="showingGovernanceUser"
+        :key="`${activeGovernanceUid}/${activeGovernanceAccountId}`"
         :uid="activeGovernanceUid"
         :account-id="activeGovernanceAccountId || undefined"
       />
-      <DkElevatedCard v-else padding="lg">
+      <DkElevatedCard v-if="!showingGovernanceUser" padding="lg">
         <DkEmptyState
           icon="user-cog"
           :title="t('moderation.userGov.enterUidTitle')"
@@ -460,7 +476,7 @@ const tabs = computed<DkTabItem[]>(() => [
             uid:{{ selectedAppeal.uid }}
           </DkBadge>
           <DkButton
-            v-if="selectedAppeal.uid"
+            v-if="selectedAppeal.uid && allowed('governance')"
             variant="text"
             size="sm"
             icon="user-cog"

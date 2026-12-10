@@ -15,13 +15,13 @@ const topologyQ = useQuery({
   queryFn: ({ signal }) => api.getStorageTopology(signal),
 })
 
-const clusterMode = computed(() => topologyQ.data.value?.topology?.clusterMode ?? 'single_node')
+const clusterMode = computed(() => topologyQ.data.value?.topology?.clusterMode)
 const storeCount = computed(() => topologyQ.data.value?.topology?.stores?.length ?? 0)
 const restartRequired = computed(() => Boolean(topologyQ.data.value?.cluster?.restartRequired))
 
 const badgeTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(() => {
   if (topologyQ.isError.value) return 'danger'
-  if (topologyQ.isLoading.value) return 'neutral'
+  if (!clusterMode.value || !topologyQ.data.value?.cluster) return 'neutral'
   if (restartRequired.value) return 'warning'
   return 'success'
 })
@@ -36,10 +36,10 @@ const badgeTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(() => {
           <span>{{ t('site.widget.topologyTitle') }}</span>
         </span>
         <span class="dk-probe-row__desc">
-          <template v-if="topologyQ.data.value">
+          <template v-if="clusterMode && !topologyQ.isError.value">
             {{ t('site.widget.topologySummary', { mode: clusterMode, count: storeCount }) }}
           </template>
-          <template v-else-if="topologyQ.isError.value">
+          <template v-else-if="topologyQ.isError.value || !topologyQ.isFetching.value">
             {{ t('site.widget.topologyUnavailable') }}
           </template>
           <template v-else>
@@ -50,7 +50,7 @@ const badgeTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(() => {
       <DkBadge :tone="badgeTone" :icon="restartRequired ? 'alert-triangle' : 'database'" size="sm">
         <template v-if="topologyQ.isError.value">{{ t('site.widget.topologyError') }}</template>
         <template v-else-if="restartRequired">{{ t('site.runtimeConfig.restartRequired') }}</template>
-        <template v-else>{{ clusterMode }}</template>
+        <template v-else>{{ clusterMode ?? '—' }}</template>
       </DkBadge>
     </DkTonalRow>
   </RouterLink>

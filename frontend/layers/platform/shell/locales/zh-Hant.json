@@ -1,5 +1,12 @@
 {
   "shell": {
+    "access": {
+      "title": "存取受限",
+      "summary": "目前的帳號無法進入此工作區。",
+      "guidance": "若工作需要存取，請聯絡控制台管理員確認帳號角色。",
+      "return": "前往{workspace}"
+    },
+    "moreTools": "工作台工具",
     "navigation": "控制台導覽",
     "brandSubtitle": "社群與影片治理控制中心",
     "openCommunity": "前往社群主站",

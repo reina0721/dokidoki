@@ -1,5 +1,12 @@
 {
   "shell": {
+    "access": {
+      "title": "访问受限",
+      "summary": "当前账号无法进入此工作区。",
+      "guidance": "如工作需要访问，请联系控制台管理员检查账号角色。",
+      "return": "前往{workspace}"
+    },
+    "moreTools": "工作台工具",
     "navigation": "控制台导航",
     "brandSubtitle": "社区与视频治理控制中心",
     "openCommunity": "前往社区主站",

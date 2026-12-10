@@ -36,7 +36,9 @@
       "loading": "加载中...",
       "refresh": "刷新",
       "reset": "重置",
-      "save": "保存"
+      "save": "保存",
+      "loadError": "无法加载数据",
+      "loadErrorHint": "可刷新此视图重试。"
     },
     "highSec": {
       "bearerRequired": "仅限 Bearer 高安会话",
@@ -98,7 +100,9 @@
       "rollbackFailed": "配置回滚失败",
       "reloadSuccess": "已广播集群重载（水位 #{seq}）",
       "reloadFailed": "集群重载失败",
-      "selectNamespace": "请从左侧选择要查看的命名空间"
+      "selectNamespace": "请从左侧选择要查看的命名空间",
+      "generalFields": "通用设置",
+      "localOnly": "仅可本地配置"
     },
     "topology": {
       "title": "动态存储拓扑与跨引擎迁移",
@@ -117,12 +121,12 @@
       "haNoLocalBadge": "stateless_ha 拒绝 embedded_local",
       "requiredRole": "必需",
       "unassigned": "跟随默认 / 未指定",
-      "groupOverridesLabel": "领域组覆写（JSON 映射）",
-      "extensionOverridesLabel": "扩展叶覆写（JSON 映射）",
-      "domainBlobsLabel": "领域对象存储覆写（JSON 映射）",
-      "domainSearchLabel": "领域搜索覆写（JSON 映射）",
+      "groupOverridesLabel": "域组绑定",
+      "extensionOverridesLabel": "扩展绑定",
+      "domainBlobsLabel": "业务文件存储绑定",
+      "domainSearchLabel": "业务搜索绑定",
       "bindingsNotePlaceholder": "填写本次绑定切换说明...",
-      "forceNonEmptyLabel": "目标存储非空时仍强制重绑",
+      "forceNonEmptyLabel": "即使当前作用域已有持久化数据也切换绑定",
       "saveBindings": "保存绑定",
       "bindingsSaved": "存储绑定已更新",
       "bindingsSaveFailed": "更新存储绑定失败",
@@ -143,7 +147,7 @@
       "fieldTimeout": "超时时间",
       "fieldUsername": "用户名",
       "fieldPassword": "密码 / 密钥",
-      "fieldOptionsJson": "驱动附加选项（JSON 映射）",
+      "fieldOptionsJson": "驱动选项",
       "probeConnectivity": "连通性探测",
       "probeOk": "存储端点连通正常",
       "probeFail": "存储端点不可达",
@@ -176,7 +180,29 @@
       "fieldCopyOnly": "仅拷贝数据（不切换现有绑定）",
       "migrationStarted": "已启动存储迁移任务 {id}",
       "migrationStartFailed": "启动存储迁移失败",
-      "migrationPollFailed": "轮询迁移状态失败"
+      "migrationPollFailed": "轮询迁移状态失败",
+      "addMapping": "在{group}中添加条目",
+      "mappingKey": "键",
+      "mappingValue": "值",
+      "noOverrides": "暂无覆盖项",
+      "mappingInvalid": "每行都需填写唯一的键和对应的值。",
+      "reviewBindings": "将更改应用到拓扑 v{version}。新请求将使用所选存储。",
+      "tls": "TLS 证书",
+      "tlsCa": "受信任的 CA 证书",
+      "tlsCert": "客户端证书",
+      "tlsKey": "私钥",
+      "cutoverImpact": "将 {target} 迁移到 {store}。校验完成后，新请求将使用目标存储。",
+      "stage": {
+        "pending": "排队中",
+        "preparing": "准备中",
+        "copying": "复制中",
+        "freezing": "冻结写入",
+        "verifying": "校验中",
+        "cutting_over": "切换中",
+        "completed": "已完成",
+        "failed": "失败"
+      },
+      "copyOnlyBadge": "仅复制"
     },
     "featureFlags": {
       "title": "功能开关",
@@ -405,7 +431,7 @@
         "fieldDesc": "活动介绍",
         "fieldTags": "活动标签（逗号分隔）",
         "fieldJudgeWeight": "评委权重（%）",
-        "fieldRewardTiers": "奖项梯队（JSON 数组）",
+        "fieldRewardTiers": "奖励档位",
         "createSuccess": "征稿活动已创建",
         "updateSuccess": "征稿活动已更新",
         "saveFailed": "保存征稿活动失败",
@@ -433,7 +459,12 @@
         "settleConfirmTitle": "确认结算征稿活动",
         "settleConfirmImpact": "为“{title}”执行确定性排名、写入幂等奖励台账并入账硬币。",
         "settleSuccess": "已完成 {ranked} 件作品结算（共发放 {coins} 硬币）",
-        "settleFailed": "结算活动失败"
+        "settleFailed": "结算活动失败",
+        "fromRank": "起始名次",
+        "toRank": "截止名次",
+        "badgeCode": "徽章编码",
+        "addTier": "添加奖励档位",
+        "invalidTiers": "名次范围必须为正整数且不可重叠，奖励金币必须为非负整数。"
       },
       "tickets": {
         "colSubject": "工单主题",

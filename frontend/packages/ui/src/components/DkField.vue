@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, useId, watchEffect } from 'vue'
+import { computed, getCurrentInstance, ref, useId, watchEffect } from 'vue'
 import { vFilledFieldShape } from '../material-adapter/filled-field-shape.ts'
 import { vMaterialMotion } from '../motion-ripple/material-motion.ts'
 import { ensureMdTextField } from '../material-adapter/registry.ts'
 import { useControlLabels } from '../overlays-adapter/control-labels.ts'
-import DkIconButton from './DkIconButton.vue'
+import DkFieldAction from './DkFieldAction.vue'
 import DkDateField from './DkDateField.vue'
 
 const props = withDefaults(
@@ -88,9 +88,13 @@ function clearSearch() {
   void focus()
 }
 
+const instance = getCurrentInstance()
 function onKeyDown(ev: KeyboardEvent) {
   if (ev.key === 'Enter' && props.type !== 'textarea' && !ev.isComposing && ev.keyCode !== 229
     && ev.composedPath().some(node => node instanceof HTMLInputElement)) {
+    // An action can move focus before the browser performs its implicit Enter click.
+    const listeners = instance?.vnode.props
+    if (listeners?.onEnter || listeners?.onEnterOnce) ev.preventDefault()
     emit('enter')
   }
 }
@@ -139,8 +143,8 @@ function onKeyDown(ev: KeyboardEvent) {
       @keydown="onKeyDown"
     >
       <span v-if="canClear || $slots.trailing" slot="trailing-icon" class="dk-field__trailing">
-        <DkIconButton
-          v-if="canClear" class="dk-field__clear" icon="x" :size="16"
+        <DkFieldAction
+          v-if="canClear" class="dk-field__clear" icon="x"
           :label="clearLabel || [labels.clear, ariaLabel || label || placeholder].filter(Boolean).join(' · ')" @click="clearSearch"
         />
         <slot name="trailing" />
@@ -180,12 +184,9 @@ function onKeyDown(ev: KeyboardEvent) {
   --md-outlined-text-field-outline-color: var(--md-sys-color-outline);
 }
 
-.dk-field__clear {
-  --md-icon-button-state-layer-width: var(--dk-control-height);
-  --md-icon-button-state-layer-height: var(--dk-control-height);
-}
 .dk-field__md--search {
-  --md-filled-text-field-container-shape: calc(6px * var(--dk-radius-scale));
+  --dk-field-action-size: 44px;
+  --md-filled-text-field-container-shape: var(--dk-search-field-radius, calc(6px * var(--dk-radius-scale)));
   --md-filled-text-field-container-color: light-dark(rgb(0 0 0 / 2%), rgb(255 255 255 / 5%));
   --dk-filled-surface-inset-shadow: inset 0 4px 4px rgb(0 0 0 / 4%);
   --md-filled-text-field-active-indicator-height: 2px;

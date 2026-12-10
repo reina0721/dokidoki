@@ -35,13 +35,13 @@ const api = useCommunityApi()
 
 const canWritePartitions = computed(() => can({ allOf: ['admin.partitions.write'] }))
 const canCurate = computed(() => can({ allOf: ['admin.discovery.curate'] }))
-const pickItemsJsonPlaceholder = '[{"kind":"video","targetId":"...","editorialBlurb":"...","sortOrder":1}]'
 
 // ---------------------------------------------------------------------------
 // 1. Partitions CRUD (3 endpoints: POST/PATCH/DELETE /api/v1/admin/partitions)
 // ---------------------------------------------------------------------------
 
 const partitionsQ = useQuery({
+  enabled: canWritePartitions,
   queryKey: ['community', 'discovery', 'partitions'],
   queryFn: ({ signal }) => api.listPartitions(true, signal),
 })
@@ -189,6 +189,7 @@ async function confirmDeletePartition() {
 
 const picksPage = ref(1)
 const picksQ = useQuery({
+  enabled: canCurate,
   queryKey: ['community', 'discovery', 'weekly-picks', picksPage],
   queryFn: ({ signal }) => api.listWeeklyPicks({ includeDraft: true, page: picksPage.value, pageSize: 20 }, signal),
 })
@@ -205,13 +206,17 @@ const picksColumns = computed<DkTableColumn<DiscoveryWeeklyPickIssue>[]>(() => [
 const pickDialogOpen = ref(false)
 const editingIssueNum = ref<number | null>(null)
 const pickSaving = ref(false)
+const MAX_PICK_ITEMS = 100
+const MAX_BLURB_RUNES = 600
+let nextPickRowId = 0
+type PickRow = { rowId: number; kind: string; targetId: string; editorialBlurb: string; badge: string; sortOrder: string }
 const pickForm = reactive({
   issueNumber: '1',
   title: '',
   subtitle: '',
   coverUrl: '',
   status: 'draft' as 'draft' | 'published',
-  itemsJson: '',
+  items: [] as PickRow[],
 })
 
 const pickStatusOptions = computed<DkSelectOption[]>(() => [
@@ -219,14 +224,30 @@ const pickStatusOptions = computed<DkSelectOption[]>(() => [
   { value: 'published', label: t('community.status.published') },
 ])
 
+function addPickItem() {
+  if (!canCurate.value || pickForm.items.length >= MAX_PICK_ITEMS) return
+  const nextOrder = Math.max(0, ...pickForm.items.map(row => Number(row.sortOrder) || 0)) + 1
+  pickForm.items.push({ rowId: ++nextPickRowId, kind: 'video', targetId: '', editorialBlurb: '', badge: '', sortOrder: String(nextOrder) })
+}
+
+function validKind(kind: string): kind is DiscoveryKind {
+  return kindOptions.value.some(option => option.value === kind)
+}
+const pickItemsValid = computed(() => pickForm.items.length <= MAX_PICK_ITEMS && pickForm.items.every(row =>
+  validKind(row.kind) && row.targetId.trim() && Array.from(row.editorialBlurb.trim()).length <= MAX_BLURB_RUNES
+  && (!row.sortOrder.trim() || Number.isSafeInteger(Number(row.sortOrder))),
+))
+const canSavePick = computed(() => canCurate.value && pickItemsValid.value && !!pickForm.title.trim()
+  && Number.isSafeInteger(Number(pickForm.issueNumber)) && Number(pickForm.issueNumber) >= 1)
+
 function openCreatePick() {
   editingIssueNum.value = null
-  pickForm.issueNumber = String((picksQ.data.value?.items.length ?? 0) + 1)
+  pickForm.issueNumber = String(Math.max(0, ...(picksQ.data.value?.items ?? []).map(issue => issue.issueNumber)) + 1)
   pickForm.title = ''
   pickForm.subtitle = ''
   pickForm.coverUrl = ''
   pickForm.status = 'draft'
-  pickForm.itemsJson = '[]'
+  pickForm.items = []
   pickDialogOpen.value = true
 }
 
@@ -237,33 +258,23 @@ function openEditPick(issue: DiscoveryWeeklyPickIssue) {
   pickForm.subtitle = issue.subtitle ?? ''
   pickForm.coverUrl = issue.coverUrl ?? ''
   pickForm.status = issue.status
-  pickForm.itemsJson = JSON.stringify(
-    issue.items.map(i => ({
-      kind: i.kind,
-      targetId: i.targetId,
-      editorialBlurb: i.editorialBlurb,
-      badge: i.badge,
-      sortOrder: i.sortOrder,
-    })),
-    null,
-    2,
-  )
+  pickForm.items = (issue.items ?? []).map(item => ({
+    rowId: ++nextPickRowId, kind: item.kind, targetId: item.targetId,
+    editorialBlurb: item.editorialBlurb ?? '', badge: item.badge ?? '', sortOrder: String(item.sortOrder ?? ''),
+  }))
   pickDialogOpen.value = true
 }
 
 async function saveWeeklyPick() {
-  let items: DiscoveryWeeklyPickItemInput[] | undefined
-  if (pickForm.itemsJson.trim()) {
-    try {
-      const parsed = JSON.parse(pickForm.itemsJson)
-      if (!Array.isArray(parsed)) throw new Error('Items must be a JSON array')
-      items = parsed as DiscoveryWeeklyPickItemInput[]
-    } catch {
-      toast.warning(t('community.common.invalidJson'))
-      return
-    }
+  if (!canSavePick.value || pickSaving.value) return
+  const items: DiscoveryWeeklyPickItemInput[] = []
+  for (const row of pickForm.items) {
+    if (!validKind(row.kind)) return
+    items.push({
+      kind: row.kind, targetId: row.targetId.trim(), editorialBlurb: row.editorialBlurb.trim() || undefined,
+      badge: row.badge.trim() || undefined, sortOrder: row.sortOrder.trim() ? Number(row.sortOrder) : undefined,
+    })
   }
-
   pickSaving.value = true
   try {
     if (editingIssueNum.value !== null) {
@@ -321,13 +332,13 @@ async function confirmDeletePick() {
 // 3. Discovery Candidate Catalog Upsert (1 endpoint)
 // ---------------------------------------------------------------------------
 
-const kindOptions: readonly DkSelectOption[] = [
-  { value: 'video', label: 'video' },
-  { value: 'article', label: 'article' },
-  { value: 'moment', label: 'moment' },
-  { value: 'circle_post', label: 'circle_post' },
-  { value: 'activity', label: 'activity' },
-]
+const kindOptions = computed<DkSelectOption[]>(() => [
+  { value: 'video', label: t('community.discovery.kindLabels.video') },
+  { value: 'article', label: t('community.discovery.kindLabels.article') },
+  { value: 'moment', label: t('community.discovery.kindLabels.moment') },
+  { value: 'circle_post', label: t('community.discovery.kindLabels.circle_post') },
+  { value: 'activity', label: t('community.discovery.kindLabels.activity') },
+])
 
 const itemStatusOptions: readonly DkSelectOption[] = [
   { value: 'active', label: 'active' },
@@ -383,7 +394,7 @@ async function submitDiscoveryItemUpsert() {
 <template>
   <div class="dk-tab-pane">
     <!-- Partitions Section -->
-    <DkElevatedCard padding="md">
+    <DkElevatedCard v-if="canWritePartitions" padding="md">
       <div class="dk-section-header">
         <div>
           <h3 class="dk-card-heading">{{ t('community.discovery.partitionsTitle') }}</h3>
@@ -403,7 +414,9 @@ async function submitDiscoveryItemUpsert() {
         :rows="flatPartitions"
         :columns="partitionColumns"
         row-key="slug"
-        :loading="partitionsQ.isLoading.value"
+        :failed="partitionsQ.isError.value"
+        @retry="partitionsQ.refetch()"
+        :loading="partitionsQ.isFetching.value"
         :max-height="300"
         :empty-title="t('community.discovery.emptyPartitions')"
       >
@@ -433,7 +446,7 @@ async function submitDiscoveryItemUpsert() {
     </DkElevatedCard>
 
     <!-- Weekly Picks Section -->
-    <DkElevatedCard padding="md">
+    <DkElevatedCard v-if="canCurate" padding="md">
       <div class="dk-section-header">
         <div>
           <h3 class="dk-card-heading">{{ t('community.discovery.weeklyPicksTitle') }}</h3>
@@ -453,7 +466,9 @@ async function submitDiscoveryItemUpsert() {
         :rows="[...(picksQ.data.value?.items ?? [])]"
         :columns="picksColumns"
         row-key="issueNumber"
-        :loading="picksQ.isLoading.value"
+        :failed="picksQ.isError.value"
+        @retry="picksQ.refetch()"
+        :loading="picksQ.isFetching.value"
         :page="picksPage"
         :max-height="300"
         :page-meta="
@@ -585,17 +600,33 @@ async function submitDiscoveryItemUpsert() {
         <DkField v-model="pickForm.title" :label="t('community.common.title')" :required="true" :maxlength="200" />
         <DkField v-model="pickForm.subtitle" :label="t('community.discovery.pickSubtitle')" :maxlength="500" />
         <DkField v-model="pickForm.coverUrl" type="url" :label="t('community.discovery.coverUrl')" />
-        <DkField
-          v-model="pickForm.itemsJson"
-          type="textarea"
-          :rows="6"
-          :label="t('community.discovery.pickItemsJson')"
-          :placeholder="pickItemsJsonPlaceholder"
-        />
+        <section class="dk-pick-items" :aria-label="t('community.discovery.pickItems')">
+          <header class="dk-section-header">
+            <div>
+              <h3 class="dk-card-heading">{{ t('community.discovery.pickItems') }}</h3>
+              <p class="dk-muted-copy">{{ t('community.discovery.pickCount', { count: pickForm.items.length, max: MAX_PICK_ITEMS }) }}</p>
+            </div>
+            <DkButton variant="tonal" icon="plus" :disabled="!canCurate || pickForm.items.length >= MAX_PICK_ITEMS" @click="addPickItem">{{ t('community.discovery.addPickItem') }}</DkButton>
+          </header>
+          <p v-if="!pickForm.items.length" class="dk-muted-copy">{{ t('community.discovery.emptyPickItems') }}</p>
+          <fieldset v-for="(row, index) in pickForm.items" :key="row.rowId" class="dk-pick-row">
+            <legend>{{ t('community.discovery.pickRow', { number: index + 1 }) }}</legend>
+            <div class="dk-form-row">
+              <DkSelect v-model="row.kind" :label="t('community.discovery.itemKind')" :options="kindOptions" />
+              <DkField v-model="row.targetId" :label="t('community.discovery.targetId')" required />
+              <DkField v-model="row.sortOrder" type="number" step="1" :label="t('community.common.sortOrder')" />
+            </div>
+            <div class="dk-form-row">
+              <DkField v-model="row.editorialBlurb" :label="t('community.discovery.editNote')" :error="Array.from(row.editorialBlurb.trim()).length > MAX_BLURB_RUNES ? t('community.discovery.noteTooLong', { max: MAX_BLURB_RUNES }) : undefined" />
+              <DkField v-model="row.badge" :label="t('community.discovery.pickBadge')" />
+            </div>
+            <DkButton variant="text" size="sm" icon="trash" @click="pickForm.items.splice(index, 1)">{{ t('community.discovery.removePickItem') }}</DkButton>
+          </fieldset>
+        </section>
       </div>
       <template #footer>
         <DkButton variant="text" @click="pickDialogOpen = false">{{ t('community.common.cancel') }}</DkButton>
-        <DkButton variant="filled" icon="check" :loading="pickSaving" @click="saveWeeklyPick">
+        <DkButton variant="filled" icon="check" :loading="pickSaving" :disabled="!canSavePick" @click="saveWeeklyPick">
           {{ t('community.common.save') }}
         </DkButton>
       </template>
@@ -628,6 +659,12 @@ async function submitDiscoveryItemUpsert() {
 </template>
 
 <style scoped>
+.dk-pick-items, .dk-pick-row { min-inline-size: 0; display: grid; gap: 12px; }
+.dk-pick-items .dk-section-header, .dk-pick-items .dk-muted-copy { margin: 0; }
+.dk-pick-row { margin: 0; padding: 10px 12px 12px; border: 0; border-radius: var(--dk-radius-md); background: var(--md-sys-color-surface-container-low); }
+.dk-pick-row legend { padding-inline: 4px; font-size: .8125rem; font-weight: 650; }
+.dk-pick-row > :last-child { justify-self: end; }
+
 .dk-tab-pane {
   display: flex;
   flex-direction: column;
@@ -680,7 +717,7 @@ async function submitDiscoveryItemUpsert() {
 
 .dk-form-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
   gap: 10px;
   align-items: center;
 }

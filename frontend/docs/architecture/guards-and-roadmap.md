@@ -114,3 +114,7 @@ flowchart LR
 | 动态 RBAC 菜单、路由与操作按钮级权限守卫 | `layers/platform/auth` + `ExtensionManifest.permissions` 声明式门控 + `DkConfirmDangerDialog` 原因必填校验 |
 | 高密度中后台设计系统与审单效率基建 | `packages/ui`（`@material/web@2.5.0+` 原子封装 + 无边框 MD3 凸浮卡片 + `v-ripple` / `md-ripple` + 虚拟滚动 `DkDataTable` + `DkFilterBar` + `DkSplitReviewPane` + `⌘K` 快捷键框架） |
 | 控制台静态架构与测试门禁 | `frontend/tests/arch/*`（10 类负向对照守卫含物理删域冷验收）+ `internal/lint-config` + `.github/workflows/frontend.yml` |
+
+## 工作台验收
+
+[管理工作台与巡检范围](console-workflows.md) 记录各域页面职责、明暗分屏布局、权限分流与数据状态。报表与队列的回归样本同时涵盖无记录、读取失败和受限账号。

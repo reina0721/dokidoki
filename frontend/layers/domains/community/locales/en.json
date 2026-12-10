@@ -105,7 +105,8 @@
       "emptyDesc": "All submitted articles have been reviewed.",
       "reviewTitle": "Review Article",
       "revision": "Revision",
-      "contentPreview": "Article Markdown Preview",
+      "contentPreview": "Article preview",
+      "noBody": "The submitted body is unavailable. Review requires the full article.",
       "approveSuccess": "Article approved and published",
       "approveFailed": "Failed to approve article",
       "rejectSuccess": "Article rejected",
@@ -248,7 +249,6 @@
       "emptyPicks": "No Weekly Picks issues yet",
       "pickSubtitle": "Editorial Subtitle",
       "coverUrl": "Cover Image URL",
-      "pickItemsJson": "Curated Items JSON Array",
       "pickCreateSuccess": "Weekly Picks issue created",
       "pickUpdateSuccess": "Weekly Picks issue updated",
       "pickSaveFailed": "Failed to save Weekly Picks issue",
@@ -264,7 +264,23 @@
       "subPartitionSlug": "Sub-Partition Slug",
       "upsertAction": "Upsert Discovery Item",
       "upsertItemSuccess": "Discovery catalog item upserted",
-      "upsertItemFailed": "Failed to upsert discovery item"
+      "upsertItemFailed": "Failed to upsert discovery item",
+      "pickItems": "Curated items",
+      "pickCount": "{count} of {max} items",
+      "addPickItem": "Add item",
+      "removePickItem": "Remove item",
+      "emptyPickItems": "No items selected for this issue.",
+      "pickRow": "Item {number}",
+      "editNote": "Editorial note",
+      "pickBadge": "Badge",
+      "noteTooLong": "Use no more than {max} characters.",
+      "kindLabels": {
+        "video": "Video",
+        "article": "Article",
+        "moment": "Moment",
+        "circle_post": "Circle post",
+        "activity": "Activity"
+      }
     },
     "feedGroups": {
       "searchPlaceholder": "Filter pending feed groups by name or ID...",
@@ -327,6 +343,7 @@
       "syncedRulesBadge": "{count} synonym rules synced",
       "syncSuccess": "Search schema synced ({count} synonym rules)",
       "syncFailed": "Failed to sync search schema",
+      "replaceGroups": "Replace the complete synonym list with {count} groups.",
       "synonymsTitle": "Synonym Groups",
       "synonymsDesc": "Define equivalent search terms (minimum 2 terms per group).",
       "addSynonymGroup": "Add Group",
@@ -452,6 +469,7 @@
       "deleteFailed": "Failed to delete task"
     },
     "economy": {
+      "allAccounts": "All accounts",
       "expTitle": "User EXP Adjustment",
       "expDesc": "Credit or deduct EXP (-1,000,000 to +1,000,000) and recompute LV0–LV6 level.",
       "expDeltaLabel": "EXP Delta",

@@ -208,7 +208,7 @@
       "quizCardTitle": "入站答題題庫編輯器",
       "addQuestion": "新增題目",
       "saveQuiz": "儲存完整題庫",
-      "publicHydrationNotice": "目前題目由公開答題介面載入（不含正確答案索引），儲存前請逐題確認正確答案選項。",
+      "publicHydrationNotice": "公開試題不含答案與停用題。請逐題選擇正確答案後再取代題庫。",
       "quizEmptyTitle": "題庫為空",
       "quizEmptyDesc": "點擊新增題目，每題設定 2 至 10 個選項並標記唯一正確答案。",
       "questionActive": "已啟用",
@@ -230,7 +230,8 @@
       "quizErrCorrectIndex": "第 {index} 題的正確答案索引無效。",
       "quizErrNoActive": "至少需要保留 1 道處於啟用狀態的題目。",
       "quizSaved": "入站題庫已儲存（共 {count} 題）",
-      "quizSaveFailed": "儲存入站題庫失敗"
+      "quizSaveFailed": "儲存入站題庫失敗",
+      "replaceImpact": "將以這 {count} 道題取代整個題庫。未列出的題目將被移除。"
     },
     "badges": {
       "title": "官方認證與徽章",
@@ -344,7 +345,8 @@
       "revokeConfirmTitle": "停用邀請碼",
       "revokeConfirmImpact": "將永久停用邀請碼 {code}，停用後無法再用於註冊。",
       "revokeSuccess": "已停用邀請碼 {code}",
-      "revokeFailed": "停用邀請碼失敗"
+      "revokeFailed": "停用邀請碼失敗",
+      "stateUnknown": "可用性未知"
     }
   }
 }

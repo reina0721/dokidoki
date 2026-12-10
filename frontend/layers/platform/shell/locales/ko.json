@@ -1,5 +1,12 @@
 {
   "shell": {
+    "access": {
+      "title": "접근이 제한되어 있습니다",
+      "summary": "현재 계정으로는 이 작업 공간을 열 수 없습니다.",
+      "guidance": "업무에 접근 권한이 필요하다면 콘솔 관리자에게 계정 역할을 확인해 달라고 요청하세요.",
+      "return": "{workspace}(으)로 이동"
+    },
+    "moreTools": "작업 공간 도구",
     "navigation": "콘솔 탐색",
     "brandSubtitle": "거버넌스 제어 센터",
     "openCommunity": "커뮤니티 사이트 열기",

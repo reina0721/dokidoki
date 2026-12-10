@@ -652,6 +652,11 @@
       "unit": "domains.articles.http"
     },
     {
+      "route": "GET /api/v1/admin/articles/pending/{articleId}",
+      "leaf": "extensions/domains/community/articles",
+      "unit": "domains.articles.http"
+    },
+    {
       "route": "GET /api/v1/admin/audit-logs",
       "leaf": "extensions/domains/site/auditquery",
       "unit": "domains.auditquery.http"
@@ -4687,7 +4692,7 @@
     },
     {
       "leaf": "extensions/domains/community/articles",
-      "sha256": "bacd5c7b9846af1f6d8e183dd2a9ecc52df796e667ca76a0423f2f3f7d43ea00"
+      "sha256": "e3ef14df73e572848c47414f7fd7392c29a07623a9289ff74a28d094e4494147"
     },
     {
       "leaf": "extensions/domains/community/blocking",

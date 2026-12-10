@@ -48,6 +48,22 @@ func (h Handlers) adminListPending(w http.ResponseWriter, r *http.Request, _ acc
 	})
 }
 
+func (h Handlers) adminGetPending(w http.ResponseWriter, r *http.Request, reviewer access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	id := strings.TrimSpace(r.PathValue("articleId"))
+	art, err := h.Store.GetArticle(r.Context(), id)
+	switch {
+	case errors.Is(err, api.ErrNotFound):
+		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
+	case err != nil:
+		h.writeErr(w, r, http.StatusServiceUnavailable, "articles.service_unavailable")
+	case art.Status != api.StatusPending:
+		h.writeErr(w, r, http.StatusNotFound, "articles.not_found")
+	default:
+		h.writeArticleDetail(w, r, art, reviewer.AccountID)
+	}
+}
+
 func (h Handlers) adminApprove(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
 	articleID := strings.TrimSpace(r.PathValue("articleId"))

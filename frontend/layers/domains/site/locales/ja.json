@@ -36,7 +36,9 @@
       "loading": "読み込み中...",
       "refresh": "更新",
       "reset": "リセット",
-      "save": "保存"
+      "save": "保存",
+      "loadError": "データを読み込めませんでした",
+      "loadErrorHint": "この画面を更新して再試行してください。"
     },
     "highSec": {
       "bearerRequired": "Bearer 専用高セキュリティ",
@@ -98,7 +100,9 @@
       "rollbackFailed": "ロールバックに失敗しました",
       "reloadSuccess": "クラスターリロードを配信しました（seq #{seq}）",
       "reloadFailed": "クラスターリロードに失敗しました",
-      "selectNamespace": "左側から名前空間を選択してください"
+      "selectNamespace": "左側から名前空間を選択してください",
+      "generalFields": "基本設定",
+      "localOnly": "ローカル設定のみ"
     },
     "topology": {
       "title": "動的ストレージトポロジ・移行",
@@ -117,12 +121,12 @@
       "haNoLocalBadge": "stateless_ha は embedded_local を拒否",
       "requiredRole": "必須",
       "unassigned": "既定を使用 / 未割り当て",
-      "groupOverridesLabel": "ドメイングループ上書き（JSON マップ）",
-      "extensionOverridesLabel": "拡張リーフ上書き（JSON マップ）",
-      "domainBlobsLabel": "ドメイン Blob 上書き（JSON マップ）",
-      "domainSearchLabel": "ドメイン検索上書き（JSON マップ）",
+      "groupOverridesLabel": "グループ別の割り当て",
+      "extensionOverridesLabel": "拡張別の割り当て",
+      "domainBlobsLabel": "ドメイン別のファイル保存先",
+      "domainSearchLabel": "ドメイン別の検索先",
       "bindingsNotePlaceholder": "バインド変更の監査理由...",
-      "forceNonEmptyLabel": "対象ストアが空でなくても強制再バインド",
+      "forceNonEmptyLabel": "現在のスコープに保存済みデータがあっても割り当てを切り替える",
       "saveBindings": "バインドを保存",
       "bindingsSaved": "ストレージバインドを更新しました",
       "bindingsSaveFailed": "ストレージバインドの更新に失敗しました",
@@ -143,7 +147,7 @@
       "fieldTimeout": "タイムアウト",
       "fieldUsername": "ユーザー名",
       "fieldPassword": "パスワード / シークレットキー",
-      "fieldOptionsJson": "ドライバオプション（JSON マップ）",
+      "fieldOptionsJson": "ドライバーオプション",
       "probeConnectivity": "接続プローブ",
       "probeOk": "接続確認成功",
       "probeFail": "接続不可",
@@ -176,7 +180,29 @@
       "fieldCopyOnly": "コピーのみ（既存バインドを維持）",
       "migrationStarted": "ストレージ移行 {id} を開始しました",
       "migrationStartFailed": "ストレージ移行の開始に失敗しました",
-      "migrationPollFailed": "移行ステータスの取得に失敗しました"
+      "migrationPollFailed": "移行ステータスの取得に失敗しました",
+      "addMapping": "{group}に行を追加",
+      "mappingKey": "キー",
+      "mappingValue": "値",
+      "noOverrides": "個別の設定はありません",
+      "mappingInvalid": "各行に一意のキーと値を入力してください。",
+      "reviewBindings": "トポロジー v{version} に変更を適用します。以降のリクエストは選択したストアを使用します。",
+      "tls": "TLS 証明書",
+      "tlsCa": "信頼する CA 証明書",
+      "tlsCert": "クライアント証明書",
+      "tlsKey": "秘密鍵",
+      "cutoverImpact": "{target} を {store} に移行します。検証後のリクエストは移行先を使用します。",
+      "stage": {
+        "pending": "待機中",
+        "preparing": "準備中",
+        "copying": "コピー中",
+        "freezing": "書き込み停止",
+        "verifying": "検証中",
+        "cutting_over": "切替中",
+        "completed": "完了",
+        "failed": "失敗"
+      },
+      "copyOnlyBadge": "コピーのみ"
     },
     "featureFlags": {
       "title": "機能フラグ",
@@ -405,7 +431,7 @@
         "fieldDesc": "説明",
         "fieldTags": "対象タグ（カンマ区切り）",
         "fieldJudgeWeight": "審査員ウェイト（%）",
-        "fieldRewardTiers": "報酬ティア（JSON 配列）",
+        "fieldRewardTiers": "順位別の報酬",
         "createSuccess": "コンテストを作成しました",
         "updateSuccess": "コンテストを更新しました",
         "saveFailed": "コンテストの保存に失敗しました",
@@ -433,7 +459,12 @@
         "settleConfirmTitle": "コンテストの精算と報酬発行",
         "settleConfirmImpact": "「{title}」の順位を確定し、冪等な報酬台帳への記録とコイン付与を実行します。",
         "settleSuccess": "{ranked} 件を精算しました（合計 {coins} コイン付与）",
-        "settleFailed": "コンテスト精算に失敗しました"
+        "settleFailed": "コンテスト精算に失敗しました",
+        "fromRank": "開始順位",
+        "toRank": "終了順位",
+        "badgeCode": "バッジコード",
+        "addTier": "報酬枠を追加",
+        "invalidTiers": "順位には重複しない正の整数、コインには 0 以上の整数を入力してください。"
       },
       "tickets": {
         "colSubject": "件名",

@@ -6,7 +6,7 @@ export function isNestedAction(event: Event, host: HTMLElement): boolean {
     if (part === host) break
     if (!(part instanceof Element) || part.getRootNode() !== root) continue
     if (part.localName.startsWith('md-') || part.matches(
-      'a[href], button, input, select, textarea, label, [tabindex], [contenteditable="true"], [role="button"], [role="link"], .dk-ripple-host',
+      'a[href], button, input, select, textarea, label, [tabindex], [contenteditable="true"], [role="button"], [role="link"], [data-dk-ripple-host]',
     )) return true
   }
   return false
@@ -18,6 +18,7 @@ export function trackPress(host: HTMLElement, options: {
   end?: () => void
 } = {}) {
   let active: string | number | undefined
+  let held: AbortController | undefined
   const stop = new AbortController()
   const listener = { signal: stop.signal }
 
@@ -25,11 +26,21 @@ export function trackPress(host: HTMLElement, options: {
     if (active !== undefined || options.disabled?.() ||
         host.matches(':disabled, [disabled], [aria-disabled="true"]') || isNestedAction(event, host)) return
     active = source
+    held = new AbortController()
+    const capture = { signal: held.signal, capture: true }
+    const doc = host.ownerDocument
+    doc.defaultView?.addEventListener('blur', end, { signal: held.signal })
+    doc.addEventListener('visibilitychange', () => { if (doc.hidden) end() }, capture)
+    for (const type of ['pointerup', 'pointercancel'] as const) {
+      doc.addEventListener(type, e => { if (active === e.pointerId) end() }, capture)
+    }
     host.setAttribute('data-dk-pressed', '')
     options.start?.(event)
   }
   function end() {
     if (active === undefined) return
+    held?.abort()
+    held = undefined
     active = undefined
     host.removeAttribute('data-dk-pressed')
     options.end?.()

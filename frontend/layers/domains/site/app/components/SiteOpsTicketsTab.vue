@@ -205,6 +205,8 @@ function statusTone(s: TicketStatus): 'success' | 'warning' | 'info' | 'neutral'
       row-key="id"
       :active-key="selectedTicketId"
       :loading="ticketsQ.isFetching.value"
+      :failed="ticketsQ.isError.value"
+      @retry="ticketsQ.refetch()"
       :page="page"
       :page-size="pageSize"
       :page-meta="

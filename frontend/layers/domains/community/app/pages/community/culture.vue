@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { DkWorkPage, DkTabs, type DkTabItem } from '@dokidoki/ui'
-import { computed, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed } from 'vue'
+import { usePermittedTabs } from '@dokidoki/platform-shell'
 import CommunityAchievementsTab from '../../components/CommunityAchievementsTab.vue'
 import CommunityCampaignsTab from '../../components/CommunityCampaignsTab.vue'
 import CommunityEconomyTab from '../../components/CommunityEconomyTab.vue'
@@ -11,31 +11,13 @@ import CommunityTasksTab from '../../components/CommunityTasksTab.vue'
 import CommunityVanityTab from '../../components/CommunityVanityTab.vue'
 
 const { t } = useConsoleI18n()
-const route = useRoute()
-const router = useRouter()
-
-const VALID_TABS = new Set(['quizzes', 'tasks', 'economy', 'vanity', 'achievements', 'campaigns'])
-
-function readTab(): string {
-  const raw = route.query.tab
-  const val = Array.isArray(raw) ? String(raw[0] ?? '') : String(raw ?? '')
-  return VALID_TABS.has(val) ? val : 'quizzes'
-}
-
-const activeTab = ref(readTab())
-
-watch(
-  () => route.query.tab,
-  () => {
-    const next = readTab()
-    if (next !== activeTab.value) activeTab.value = next
-  },
-)
-
-watch(activeTab, (tab) => {
-  if (route.query.tab !== tab) {
-    void router.replace({ query: { ...route.query, tab } })
-  }
+const { activeTab, allowed } = usePermittedTabs({
+  'quizzes': ['admin.growth.manage'],
+  'tasks': ['admin.growth.manage'],
+  'economy': ['admin.growth.manage', 'admin.users.write'],
+  'vanity': ['admin.vanity.manage'],
+  'achievements': ['admin.playgrounds.manage'],
+  'campaigns': ['admin.playgrounds.manage'],
 })
 
 const tabs = computed<DkTabItem[]>(() => [
@@ -45,7 +27,7 @@ const tabs = computed<DkTabItem[]>(() => [
   { id: 'vanity', label: t('community.culture.tabs.vanity'), icon: 'key-round' },
   { id: 'achievements', label: t('community.culture.tabs.achievements'), icon: 'award' },
   { id: 'campaigns', label: t('community.culture.tabs.campaigns'), icon: 'sparkles' },
-])
+].filter(tab => allowed(tab.id)))
 </script>
 
 <template>
@@ -57,6 +39,6 @@ const tabs = computed<DkTabItem[]>(() => [
     <CommunityEconomyTab v-else-if="activeTab === 'economy'" />
     <CommunityVanityTab v-else-if="activeTab === 'vanity'" />
     <CommunityAchievementsTab v-else-if="activeTab === 'achievements'" />
-    <CommunityCampaignsTab v-else />
+    <CommunityCampaignsTab v-else-if="activeTab === 'campaigns'" />
   </DkWorkPage>
 </template>

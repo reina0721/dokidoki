@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { overlayPortalTarget } from '../overlays-adapter/portal-target.ts'
+import { useControlLabels } from '../overlays-adapter/control-labels.ts'
+import { vRipple } from '../motion-ripple/directive.ts'
 import { parseEntityQuickJump } from '@dokidoki/contracts'
 import { computed, nextTick, ref, watch } from 'vue'
 import {
@@ -9,9 +12,9 @@ import {
   DialogTitle,
 } from '../overlays-adapter/index.ts'
 import DkBadge from './DkBadge.vue'
-import DkButton from './DkButton.vue'
 import DkField from './DkField.vue'
-import DkIconButton from './DkIconButton.vue'
+import DkFieldAction from './DkFieldAction.vue'
+import DkIcon from './DkIcon.vue'
 
 export interface DkPaletteCommand {
   id: string
@@ -54,6 +57,7 @@ const emit = defineEmits<{
 }>()
 
 const query = ref('')
+const labels = useControlLabels()
 const activeIdx = ref(0)
 const inputRef = ref<InstanceType<typeof DkField> | null>(null)
 const list = ref<HTMLElement | null>(null)
@@ -67,9 +71,7 @@ watch(() => props.open, opened => {
   activeIdx.value = 0
   composing = false
   compositionEndedAt = -Infinity
-  const dialog = document.activeElement?.closest('md-dialog[open]')
-  portal.value = dialog?.querySelector<HTMLElement>(':scope > [slot="content"]')
-    ?? document.activeElement?.closest<HTMLElement>('[role="dialog"][data-state="open"]') ?? 'body'
+  portal.value = overlayPortalTarget(document.activeElement)
 }, { immediate: true })
 
 function focusSearch() {
@@ -92,9 +94,13 @@ const filtered = computed(() => {
 
 watch(filtered, () => {
   activeIdx.value = 0
+  if (list.value) list.value.scrollTop = 0
 })
 
-const optionCount = computed(() => filtered.value.length + Number(isEntityQuickJump.value))
+const results = computed<DkPaletteCommand[]>(() => isEntityQuickJump.value
+  ? [{ id: 'entity-quick-jump', icon: 'zap', label: props.jumpLabel?.(query.value.trim()) ?? query.value.trim() }, ...filtered.value]
+  : filtered.value)
+const optionCount = computed(() => results.value.length)
 
 function isComposing(ev: KeyboardEvent) {
   // Some IMEs finish composition immediately before dispatching the confirming Enter.
@@ -120,20 +126,20 @@ function jump() {
   emit('update:open', false)
 }
 
-function chooseActive() {
+function chooseResult(index = activeIdx.value) {
   if (!optionCount.value || composing) return
-  if (isEntityQuickJump.value && activeIdx.value === 0) {
+  if (isEntityQuickJump.value && index === 0) {
     jump()
     return
   }
-  const command = filtered.value[activeIdx.value - Number(isEntityQuickJump.value)]
+  const command = results.value[index]
   if (command) choose(command)
 }
 
 function onEnter(event: KeyboardEvent) {
   if (isComposing(event) || !event.composedPath().some(node => node instanceof HTMLInputElement)) return
   event.preventDefault()
-  chooseActive()
+  chooseResult()
 }
 
 function onEscape(event: KeyboardEvent) {
@@ -177,9 +183,9 @@ function choose(cmd: DkPaletteCommand) {
             @keydown.enter="onEnter"
           >
             <template #trailing>
-              <DkIconButton
-                class="dk-palette__execute" icon="search" :label="executeLabel"
-                :disabled="optionCount === 0" @click="chooseActive"
+              <DkFieldAction
+                class="dk-palette__execute" primary icon="search" :label="executeLabel"
+                :disabled="optionCount === 0" @click="chooseResult()"
               />
             </template>
           </DkField>
@@ -189,34 +195,27 @@ function choose(cmd: DkPaletteCommand) {
           ref="list" class="dk-palette__list" role="list"
           @keydown.down="moveSelection($event, 1)" @keydown.up="moveSelection($event, -1)"
         >
-          <div v-if="isEntityQuickJump" role="listitem">
-            <DkButton
-              variant="text"
-              icon="zap"
+          <div v-for="(cmd, idx) in results" :key="cmd.id" role="listitem">
+            <button
+              v-ripple type="button"
               class="dk-palette__item"
-              :class="{ 'dk-palette__item--active': activeIdx === 0 }"
-              @mouseenter="activeIdx = 0"
-              @focusin="activeIdx = 0"
-              @click="jump"
+              :class="{ 'dk-palette__item--active': activeIdx === idx }"
+              :aria-current="activeIdx === idx ? 'true' : undefined"
+              :tabindex="activeIdx === idx ? 0 : -1"
+              @pointermove="activeIdx = idx"
+              @focus="activeIdx = idx"
+              @click="chooseResult(idx)"
             >
-              {{ jumpLabel ? jumpLabel(query.trim()) : 'Go to ' + query.trim() }}
-            </DkButton>
-          </div>
-          <div v-for="(cmd, idx) in filtered" :key="cmd.id" role="listitem">
-            <DkButton
-              variant="text"
-              :icon="cmd.icon ?? 'command'"
-              class="dk-palette__item"
-              :class="{ 'dk-palette__item--active': activeIdx === idx + Number(isEntityQuickJump) }"
-              @mouseenter="activeIdx = idx + Number(isEntityQuickJump)"
-              @focusin="activeIdx = idx + Number(isEntityQuickJump)"
-              @click="choose(cmd)"
-            >
-              {{ cmd.label }}
-              <span v-if="cmd.group" class="dk-palette__item-group">{{ cmd.group }}</span>
-              <DkBadge v-if="cmd.highSec" tone="warning" icon="lock">{{ highSecLabel }}</DkBadge>
-              <kbd v-if="cmd.shortcut" class="dk-palette__kbd">{{ cmd.shortcut }}</kbd>
-            </DkButton>
+              <span class="dk-palette__item-icon"><DkIcon :name="cmd.icon ?? 'command'" :size="17" /></span>
+              <span class="dk-palette__item-copy">
+                <span class="dk-palette__item-label">{{ cmd.label }}</span>
+                <span v-if="cmd.group && cmd.group !== cmd.label" class="dk-palette__item-group">{{ cmd.group }}</span>
+              </span>
+              <span v-if="cmd.highSec || cmd.shortcut" class="dk-palette__item-meta">
+                <DkBadge v-if="cmd.highSec" tone="warning" icon="lock" size="sm">{{ highSecLabel }}</DkBadge>
+                <kbd v-if="cmd.shortcut" class="dk-palette__kbd">{{ cmd.shortcut }}</kbd>
+              </span>
+            </button>
           </div>
         </div>
         <div v-if="optionCount === 0" role="status" class="dk-palette__empty">{{ emptyText }}</div>
@@ -230,7 +229,9 @@ function choose(cmd: DkPaletteCommand) {
               </template>
             </dl>
           </details>
-          <kbd aria-hidden="true" class="dk-palette__kbd">Esc</kbd>
+          <button type="button" class="dk-palette__dismiss" :aria-label="labels.close" @click="emit('update:open', false)">
+            <kbd class="dk-palette__kbd">Esc</kbd>
+          </button>
         </footer>
       </DialogContent>
     </DialogPortal>
@@ -276,13 +277,11 @@ function choose(cmd: DkPaletteCommand) {
 @keyframes dk-palette-appear { from { opacity: 0; } }
 
 .dk-palette__input-wrap {
-  display: flex;
-  justify-content: center;
-  padding: 16px min(3vw, 20px) 8px;
+  flex: none;
+  --dk-search-field-radius: 0px;
 }
 
-.dk-palette__input { width: 100%; max-width: 560px; min-width: 0; }
-.dk-palette__execute { --md-icon-button-state-layer-width: 44px; --md-icon-button-state-layer-height: 44px; }
+.dk-palette__input { inline-size: 100%; min-inline-size: 0; }
 
 .dk-palette__kbd {
   padding: 2px 7px;
@@ -294,21 +293,25 @@ function choose(cmd: DkPaletteCommand) {
 }
 
 .dk-palette__list {
-  max-height: 380px;
+  max-height: min(54dvh, 440px);
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 8px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 .dk-palette__list:empty { display: none; }
 .dk-palette__footer {
   display: flex;
-  align-items: flex-start;
+  align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  padding: 6px min(3vw, 20px) 12px;
+  padding: 8px 14px;
+  overflow: auto;
+  max-block-size: min(36dvh, 15rem);
+  background: var(--md-sys-color-surface-container-low);
   color: var(--md-sys-color-on-surface-variant);
 }
 .dk-palette__syntax { font-size: 12px; }
@@ -316,23 +319,49 @@ function choose(cmd: DkPaletteCommand) {
 .dk-palette__syntax summary:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: 3px; }
 .dk-palette__syntax dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 10px 0 0; }
 .dk-palette__syntax dd { margin: 0; overflow-wrap: anywhere; }
-.dk-palette__footer > kbd { margin-inline-start: auto; flex: none; }
+.dk-palette__dismiss { margin-inline-start: auto; flex: none; border: 0; padding: 3px; background: transparent; color: inherit; cursor: pointer; }
+.dk-palette__dismiss:focus-visible, .dk-palette__item:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: -2px; }
 
-.dk-palette__item { width: 100%; }
-.dk-palette__item--active {
-  background: var(--md-sys-color-surface-container);
-  border-radius: var(--dk-radius-pill);
+.dk-palette__item {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  width: 100%;
+  min-block-size: 44px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--dk-radius-md);
+  background: transparent;
+  color: var(--md-sys-color-on-surface);
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
 }
+.dk-palette__item--active {
+  background: var(--md-sys-color-secondary-container);
+}
+.dk-palette__item-icon { display: grid; place-items: center; inline-size: 30px; block-size: 30px; color: var(--md-sys-color-on-surface-variant); }
+.dk-palette__item--active .dk-palette__item-icon { color: var(--md-sys-color-primary); }
+.dk-palette__item-copy { min-inline-size: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.dk-palette__item-label { font-size: 13.5px; line-height: 1.35; font-weight: 600; }
+.dk-palette__item-meta { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
 
 .dk-palette__item-group {
   font-size: 11.5px;
+  line-height: 1.35;
   color: var(--md-sys-color-on-surface-variant);
 }
 
 .dk-palette__empty {
   padding: 26px 16px;
-  text-align: center;
+  text-align: start;
   font-size: 13px;
   color: var(--md-sys-color-on-surface-variant);
+}
+@media (max-width: 440px) {
+  .dk-palette__item { grid-template-columns: 24px minmax(0, 1fr); column-gap: 8px; padding-inline: 10px; }
+  .dk-palette__item-icon { inline-size: 24px; }
+  .dk-palette__item-meta { grid-column: 2; justify-content: flex-start; margin-block-start: 4px; }
 }
 </style>

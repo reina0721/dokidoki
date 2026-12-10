@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { usePermission } from '@dokidoki/platform-auth'
+import SiteMappingEditor from '../../components/SiteMappingEditor.vue'
+import { mappingRows, mappingValues, validMapping, type MappingRow } from '../../types/mapping.ts'
 import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
@@ -42,6 +45,8 @@ const { t, formatDateTime, formatNumber } = useConsoleI18n()
 const toast = useToast()
 const api = useSiteApi()
 
+const { has } = usePermission()
+const canWrite = computed(() => has('admin.runtimeconfig.write'))
 const activeTab = ref('bindings')
 
 const topologyQ = useQuery({
@@ -58,7 +63,7 @@ const topology = computed(() => topologyQ.data.value?.topology ?? null)
 const cluster = computed(() => topologyQ.data.value?.cluster ?? null)
 const stores = computed<StorageStoreSummary[]>(() => topology.value?.stores ?? [])
 const slots = computed(() => topology.value?.slots ?? [])
-const clusterMode = computed(() => topology.value?.clusterMode ?? 'single_node')
+const clusterMode = computed(() => topology.value?.clusterMode)
 
 const tabs = computed<DkTabItem[]>(() => [
   { id: 'bindings', label: t('site.topology.tabBindings'), icon: 'layers' },
@@ -82,10 +87,36 @@ const bindingDraft = reactive<Record<string, string>>({
   search: '',
   default: '',
 })
-const groupsOverridesJson = ref('{}')
-const extensionsOverridesJson = ref('{}')
-const domainBlobsJson = ref('{}')
-const domainSearchJson = ref('{}')
+const overrideLabels = {
+  groups: 'site.topology.groupOverridesLabel',
+  extensions: 'site.topology.extensionOverridesLabel',
+  domainBlobs: 'site.topology.domainBlobsLabel',
+  domainSearch: 'site.topology.domainSearchLabel',
+} as const
+const overrideKeys = Object.keys(overrideLabels) as (keyof typeof overrideLabels)[]
+const overrides = reactive<Record<keyof typeof overrideLabels, MappingRow[]>>({
+  groups: [], extensions: [], domainBlobs: [], domainSearch: [],
+})
+const overridesValid = computed(() => overrideKeys.every(key => validMapping(overrides[key])))
+const reviewBindingsOpen = ref(false)
+const bindingChanges = computed(() => {
+  const original = topology.value?.bindings
+  if (!original) return []
+  const changes: Array<{ label: string; before: string; after: string }> = []
+  const compare = (label: string, before = '', after = '') => {
+    if (before !== after) changes.push({ label, before: before || '—', after: after || '—' })
+  }
+  for (const role of STORAGE_BINDING_ROLES) compare(role, original[role], bindingDraft[role])
+  for (const key of overrideKeys) {
+    const previous = original[key] ?? {}
+    if (!validMapping(overrides[key])) continue
+    const next = mappingValues(overrides[key]) ?? {}
+    for (const name of new Set([...Object.keys(previous), ...Object.keys(next)])) {
+      compare(`${t(overrideLabels[key])} · ${name}`, previous[name], next[name])
+    }
+  }
+  return changes
+})
 const forceNonEmpty = ref(false)
 const bindingsChangeNote = ref('')
 const savingBindings = ref(false)
@@ -97,36 +128,20 @@ watch(
     for (const role of STORAGE_BINDING_ROLES) {
       bindingDraft[role] = topo.bindings[role] ?? ''
     }
-    groupsOverridesJson.value = JSON.stringify(topo.bindings.groups ?? {}, null, 2)
-    extensionsOverridesJson.value = JSON.stringify(topo.bindings.extensions ?? {}, null, 2)
-    domainBlobsJson.value = JSON.stringify(topo.bindings.domainBlobs ?? {}, null, 2)
-    domainSearchJson.value = JSON.stringify(topo.bindings.domainSearch ?? {}, null, 2)
+    for (const key of overrideKeys) overrides[key] = mappingRows(topo.bindings[key])
   },
   { immediate: true },
 )
 
-const storeSelectOptions = computed<DkSelectOption[]>(() =>
-  stores.value.map(s => ({
-    label: `${s.id} (${s.driver} · ${s.kind})`,
-    value: s.id,
-  })),
-)
-
-function parseStringMap(raw: string): Record<string, string> | undefined {
-  const trimmed = raw.trim()
-  if (!trimmed || trimmed === '{}') return undefined
-  const parsed = JSON.parse(trimmed) as Record<string, unknown>
-  const out: Record<string, string> = {}
-  for (const [k, v] of Object.entries(parsed)) {
-    if (typeof v === 'string' && v.trim()) {
-      out[k] = v.trim()
-    }
-  }
-  return Object.keys(out).length > 0 ? out : undefined
+function storeOptions(scope: string): DkSelectOption[] {
+  const kind = ({ blob: 'blob', domainBlobs: 'blob', cache: 'ephemeral', pubsub: 'ephemeral', search: 'search', domainSearch: 'search' } as Record<string, string>)[scope]
+  return stores.value.filter(s => (kind ? s.kind === kind : ['document', 'relational'].includes(s.kind))
+    && !(clusterMode.value === 'stateless_ha' && s.locality === 'embedded_local'))
+    .map(s => ({ label: `${s.id} (${s.driver} · ${s.kind})`, value: s.id }))
 }
 
 async function saveBindings() {
-  if (!topology.value) return
+  if (!canWrite.value || !topology.value || !overridesValid.value || !bindingChanges.value.length) return
   savingBindings.value = true
   try {
     const bindings: StorageBindings = {
@@ -138,10 +153,10 @@ async function saveBindings() {
       pubsub: bindingDraft.pubsub || undefined,
       search: bindingDraft.search || undefined,
       default: bindingDraft.default || undefined,
-      groups: parseStringMap(groupsOverridesJson.value),
-      extensions: parseStringMap(extensionsOverridesJson.value),
-      domainBlobs: parseStringMap(domainBlobsJson.value),
-      domainSearch: parseStringMap(domainSearchJson.value),
+      groups: mappingValues(overrides.groups),
+      extensions: mappingValues(overrides.extensions),
+      domainBlobs: mappingValues(overrides.domainBlobs),
+      domainSearch: mappingValues(overrides.domainSearch),
     }
     await api.updateStorageBindings({
       bindings,
@@ -150,6 +165,8 @@ async function saveBindings() {
       changeNote: bindingsChangeNote.value.trim() || undefined,
     })
     toast.success(t('site.topology.bindingsSaved'))
+    reviewBindingsOpen.value = false
+    forceNonEmpty.value = false
     bindingsChangeNote.value = ''
     await topologyQ.refetch()
   } catch (err) {
@@ -177,7 +194,7 @@ const storeForm = reactive({
   tlsKey: '',
   maxPoolSize: '',
   timeout: '',
-  optionsJson: '{}',
+  options: [] as MappingRow[],
   changeNote: '',
 })
 const probingStore = ref(false)
@@ -224,7 +241,7 @@ function openCreateStore() {
   storeForm.tlsKey = ''
   storeForm.maxPoolSize = ''
   storeForm.timeout = '5s'
-  storeForm.optionsJson = '{}'
+  storeForm.options = []
   storeForm.changeNote = ''
   probeResult.value = null
   storeDrawerOpen.value = true
@@ -236,8 +253,9 @@ function openEditStore(store: StorageStoreSummary) {
   storeForm.driver = store.driver
   storeForm.kind = store.kind
   storeForm.locality = store.locality
-  storeForm.uri = store.target ?? ''
-  storeForm.path = ''
+  const localPath = store.driver === 'sqlite' || store.driver === 'local_fs'
+  storeForm.uri = !localPath && store.target !== '<redacted>' ? store.target ?? '' : ''
+  storeForm.path = localPath ? store.target ?? '' : ''
   storeForm.database = store.database ?? ''
   storeForm.username = ''
   storeForm.password = ''
@@ -246,14 +264,14 @@ function openEditStore(store: StorageStoreSummary) {
   storeForm.tlsKey = ''
   storeForm.maxPoolSize = store.maxPoolSize ? String(store.maxPoolSize) : ''
   storeForm.timeout = store.timeout ?? ''
-  storeForm.optionsJson = JSON.stringify(store.options ?? {}, null, 2)
+  storeForm.options = mappingRows(store.options)
   storeForm.changeNote = ''
   probeResult.value = null
   storeDrawerOpen.value = true
 }
 
 function buildEndpointPayload(): StorageEndpointInput {
-  const options = parseStringMap(storeForm.optionsJson)
+  const options = mappingValues(storeForm.options)
   const poolSize = storeForm.maxPoolSize.trim() ? Number.parseInt(storeForm.maxPoolSize, 10) : undefined
   return {
     id: storeForm.id.trim() || undefined,
@@ -274,11 +292,20 @@ function buildEndpointPayload(): StorageEndpointInput {
   }
 }
 
+let probeRevision = 0
+watch([storeForm, storeDrawerOpen], () => {
+  probeRevision++
+  probeResult.value = null
+}, { deep: true, flush: 'sync' })
+
 async function runProbeEndpoint() {
+  if (!canWrite.value || !validMapping(storeForm.options)) return
+  const revision = probeRevision
   probingStore.value = true
   probeResult.value = null
   try {
     const res = await api.probeStorageEndpoint(buildEndpointPayload())
+    if (revision !== probeRevision || !storeDrawerOpen.value) return
     probeResult.value = res
     if (res.reachable) {
       toast.success(t('site.topology.probeReachable', { ms: res.latencyMs }))
@@ -293,6 +320,7 @@ async function runProbeEndpoint() {
 }
 
 async function saveStore() {
+  if (!canWrite.value || !validMapping(storeForm.options)) return
   const storeId = storeForm.id.trim()
   if (!storeId) {
     toast.warning(t('site.topology.storeIdRequired'))
@@ -326,7 +354,7 @@ function openDeleteStore(store: StorageStoreSummary) {
 }
 
 async function confirmDeleteStore(payload: { reason: string }) {
-  if (!deleteStoreTarget.value) return
+  if (!canWrite.value || !deleteStoreTarget.value || deleteStoreTarget.value.usedBy?.length) return
   deletingStore.value = true
   try {
     await api.deleteStorageEndpoint(deleteStoreTarget.value.id, {
@@ -350,63 +378,65 @@ const migrationForm = reactive({
   scopeKind: 'role' as MigrationScopeKind,
   target: 'default',
   targetStoreId: '',
-  copyOnly: false,
+  copyOnly: true,
+})
+const roleTargets = ['default', 'jobs', 'audit'].map(value => ({ value, label: value }))
+watch(() => migrationForm.scopeKind, kind => {
+  migrationForm.target = kind === 'role' ? 'default' : ''
+  migrationForm.targetStoreId = ''
 })
 const startingMigration = ref(false)
 const inspectedMigrationId = ref<string | null>(null)
 const inspectedMigration = ref<StorageMigrationStatus | null>(null)
-let pollTimer: ReturnType<typeof setInterval> | null = null
-
-const ACTIVE_MIGRATION_STATES = new Set([
-  'pending',
-  'preparing',
-  'copying',
-  'freezing',
-  'verifying',
-  'cutting_over',
-])
+let pollTimer: ReturnType<typeof setTimeout> | undefined
+let migrationRead: AbortController | undefined
+const ACTIVE_MIGRATION_STATES = new Set(['pending', 'preparing', 'copying', 'freezing', 'verifying', 'cutting_over'])
 
 function stopMigrationPoll() {
-  if (pollTimer) {
-    clearInterval(pollTimer)
-    pollTimer = null
-  }
+  clearTimeout(pollTimer)
+  pollTimer = undefined
+  migrationRead?.abort()
+  migrationRead = undefined
 }
 
 async function refreshInspectedMigration(id: string) {
+  stopMigrationPoll()
+  const request = new AbortController()
+  migrationRead = request
   try {
-    const status = await api.getStorageMigration(id)
+    const status = await api.getStorageMigration(id, request.signal)
+    if (request.signal.aborted || inspectedMigrationId.value !== id) return
     inspectedMigration.value = status
-    if (!ACTIVE_MIGRATION_STATES.has(status.state)) {
-      stopMigrationPoll()
+    if (ACTIVE_MIGRATION_STATES.has(status.state)) {
+      pollTimer = setTimeout(() => { void refreshInspectedMigration(id) }, 2000)
+    } else {
       await Promise.all([migrationsQ.refetch(), topologyQ.refetch()])
     }
   } catch (err) {
-    stopMigrationPoll()
-    reportApiErrorToast(err, t('site.topology.migrationPollFailed'))
+    if (!request.signal.aborted) reportApiErrorToast(err, t('site.topology.migrationPollFailed'))
   }
 }
 
 function inspectMigration(mig: StorageMigrationStatus) {
   inspectedMigrationId.value = mig.id
   inspectedMigration.value = mig
-  stopMigrationPoll()
   void refreshInspectedMigration(mig.id)
-  if (ACTIVE_MIGRATION_STATES.has(mig.state)) {
-    pollTimer = setInterval(() => {
-      if (inspectedMigrationId.value) {
-        void refreshInspectedMigration(inspectedMigrationId.value)
-      }
-    }, 2000)
-  }
 }
-
-onBeforeUnmount(() => {
-  stopMigrationPoll()
+watch(activeTab, tab => {
+  if (tab !== 'migrations') stopMigrationPoll()
+  else if (inspectedMigrationId.value) void refreshInspectedMigration(inspectedMigrationId.value)
 })
+onBeforeUnmount(stopMigrationPoll)
+
+const confirmCutover = ref(false)
+function reviewMigration() {
+  if (migrationForm.copyOnly) void submitStartMigration()
+  else confirmCutover.value = true
+}
+watch(startMigrationOpen, open => { if (!open) confirmCutover.value = false })
 
 async function submitStartMigration() {
-  if (!migrationForm.target.trim() || !migrationForm.targetStoreId) return
+  if (!canWrite.value || !topology.value || clusterMode.value === 'stateless_ha' || !migrationForm.target.trim() || !migrationForm.targetStoreId) return
   startingMigration.value = true
   try {
     const created = await api.startStorageMigration({
@@ -417,6 +447,8 @@ async function submitStartMigration() {
     })
     toast.success(t('site.topology.migrationStarted', { id: created.id }))
     startMigrationOpen.value = false
+    confirmCutover.value = false
+    activeTab.value = 'migrations'
     await migrationsQ.refetch()
     inspectMigration(created)
   } catch (err) {
@@ -432,6 +464,14 @@ function migrationTone(state: string): 'success' | 'danger' | 'warning' | 'info'
   if (state === 'freezing' || state === 'cutting_over') return 'warning'
   return 'info'
 }
+
+const migrationStages = computed(() => {
+  const row = inspectedMigration.value
+  if (!row || row.state === 'failed') return []
+  const stages = ['pending', 'preparing', 'copying', 'freezing', 'verifying', ...(row.copyOnly ? [] : ['cutting_over']), 'completed']
+  const current = stages.indexOf(row.state)
+  return stages.map((key, index) => ({ key, active: index === current, complete: index < current }))
+})
 
 const migrationColumns = computed<DkTableColumn<StorageMigrationStatus>[]>(() => [
   { key: 'id', label: t('site.topology.colMigId'), width: '160px' },
@@ -461,50 +501,39 @@ const scopeKindOptions: readonly DkSelectOption[] = [
       >
         {{ t('site.common.refresh') }}
       </DkButton>
-      <DkButton variant="tonal" size="sm" icon="plus" @click="openCreateStore">
-        {{ t('site.topology.addStore') }}
-      </DkButton>
-      <DkButton
-        variant="filled"
-        size="sm"
-        icon="zap"
-        :disabled="clusterMode === 'stateless_ha'"
-        @click="startMigrationOpen = true"
-      >
-        {{ t('site.topology.startMigration') }}
-      </DkButton>
     </template>
 
     <div class="dk-kpi-grid">
       <DkStatCard
         :label="t('site.topology.statClusterMode')"
-        :value="clusterMode"
+        :value="clusterMode ?? '—'"
         icon="server"
         :tone="clusterMode === 'stateless_ha' ? 'primary' : 'default'"
       />
       <DkStatCard
         :label="t('site.topology.statStoreCount')"
-        :value="formatNumber(stores.length)"
+        :value="topology ? formatNumber(stores.length) : '—'"
         icon="hard-drive"
       />
       <DkStatCard
         :label="t('site.topology.statTopologyVersion')"
-        :value="`v${topology?.version ?? 0}`"
+        :value="topology ? `v${topology.version}` : '—'"
         icon="layers"
       />
       <DkStatCard
         :label="t('site.topology.statAppliedSeq')"
-        :value="formatNumber(cluster?.appliedSeq ?? 0)"
+        :value="cluster ? formatNumber(cluster.appliedSeq) : '—'"
         icon="activity"
-        :tone="cluster?.restartRequired ? 'warning' : 'success'"
+        :tone="cluster ? (cluster.restartRequired ? 'warning' : 'success') : 'default'"
         :hint="cluster?.driver ? `${cluster.storeId} (${cluster.driver})` : undefined"
       />
     </div>
 
     <DkTabs v-model="activeTab" :items="tabs" />
+    <DkEmptyState v-if="!topology && !topologyQ.isFetching.value" icon="database" :title="t('site.widget.topologyUnavailable')" :action-label="t('site.common.refresh')" @action="topologyQ.refetch()" />
 
     <!-- Tab 1: 8-Role Bindings Matrix & Overrides -->
-    <template v-if="activeTab === 'bindings'">
+    <template v-if="activeTab === 'bindings' && topology">
       <DkElevatedCard padding="lg">
         <div class="dk-section-head">
           <div>
@@ -526,7 +555,9 @@ const scopeKindOptions: readonly DkSelectOption[] = [
             </div>
             <DkSelect
               :model-value="bindingDraft[role]"
-              :options="storeSelectOptions"
+              :disabled="!canWrite || role === 'config'"
+              :aria-label="role"
+              :options="role === 'config' ? storeOptions(role) : [{ label: t('site.topology.unassigned'), value: '' }, ...storeOptions(role)]"
               :placeholder="t('site.topology.unassigned')"
               @update:model-value="v => { bindingDraft[role] = v }"
             />
@@ -534,33 +565,14 @@ const scopeKindOptions: readonly DkSelectOption[] = [
         </div>
 
         <div class="dk-overrides-grid">
-          <DkField
-            v-model="groupsOverridesJson"
-            type="textarea"
-            :rows="4"
-            :label="t('site.topology.groupOverridesLabel')"
+          <SiteMappingEditor
+            v-for="key in overrideKeys" :key="key" v-model="overrides[key]"
+            :label="t(overrideLabels[key])" :readonly="!canWrite" :options="storeOptions(key)"
           />
-          <DkField
-            v-model="extensionsOverridesJson"
-            type="textarea"
-            :rows="4"
-            :label="t('site.topology.extensionOverridesLabel')"
-          />
-          <DkField
-            v-model="domainBlobsJson"
-            type="textarea"
-            :rows="3"
-            :label="t('site.topology.domainBlobsLabel')"
-          />
-          <DkField
-            v-model="domainSearchJson"
-            type="textarea"
-            :rows="3"
-            :label="t('site.topology.domainSearchLabel')"
-          />
+          <p v-if="!overridesValid" role="alert">{{ t('site.topology.mappingInvalid') }}</p>
         </div>
 
-        <div class="dk-save-panel">
+        <div v-if="canWrite" class="dk-save-panel">
           <div class="dk-save-panel__inputs">
             <DkField
               v-model="bindingsChangeNote"
@@ -573,7 +585,7 @@ const scopeKindOptions: readonly DkSelectOption[] = [
               :label="t('site.topology.forceNonEmptyLabel')"
             />
           </div>
-          <DkButton variant="filled" icon="check" :loading="savingBindings" @click="saveBindings">
+          <DkButton variant="filled" icon="check" :disabled="!overridesValid || !bindingChanges.length" @click="reviewBindingsOpen = true">
             {{ t('site.topology.saveBindings') }}
           </DkButton>
         </div>
@@ -608,6 +620,10 @@ const scopeKindOptions: readonly DkSelectOption[] = [
 
     <!-- Tab 2: Physical Stores -->
     <template v-else-if="activeTab === 'stores'">
+      <header class="dk-section-head">
+        <h2 class="dk-section-title">{{ t('site.topology.tabStores') }}</h2>
+        <DkButton v-if="canWrite && topology" variant="maintenance" icon="plus" size="sm" @click="openCreateStore">{{ t('site.topology.addStore') }}</DkButton>
+      </header>
       <div class="dk-store-grid">
         <DkElevatedCard v-for="store in stores" :key="store.id" padding="md" class="dk-store-card">
           <div class="dk-store-card__head">
@@ -642,7 +658,7 @@ const scopeKindOptions: readonly DkSelectOption[] = [
             </div>
           </div>
 
-          <div class="dk-store-card__actions">
+          <div v-if="canWrite && store.id !== topology?.bindings.config" class="dk-store-card__actions">
             <DkButton variant="tonal" size="sm" icon="sliders" @click="openEditStore(store)">
               {{ t('site.common.edit') }}
             </DkButton>
@@ -659,13 +675,22 @@ const scopeKindOptions: readonly DkSelectOption[] = [
         </DkElevatedCard>
       </div>
 
-      <DkElevatedCard v-if="!topologyQ.isLoading.value && stores.length === 0" padding="lg">
+      <DkElevatedCard v-if="topology && stores.length === 0" padding="lg">
         <DkEmptyState icon="hard-drive" :title="t('site.topology.noStores')" />
       </DkElevatedCard>
     </template>
 
     <!-- Tab 3: Cross-Engine Migrations -->
-    <template v-else>
+    <template v-else-if="activeTab === 'migrations'">
+      <header class="dk-section-head">
+        <h2 class="dk-section-title">{{ t('site.topology.tabMigrations') }}</h2>
+        <DkButton
+          v-if="canWrite && topology" variant="maintenance" icon="arrow-right-left" size="sm"
+          :disabled="clusterMode === 'stateless_ha'" @click="startMigrationOpen = true"
+        >
+          {{ t('site.topology.startMigration') }}
+        </DkButton>
+      </header>
       <DkTonalRow v-if="clusterMode === 'stateless_ha'">
         <div class="dk-slot-info">
           <span class="dk-strong">{{ t('site.topology.migrationHaBlockedTitle') }}</span>
@@ -683,9 +708,9 @@ const scopeKindOptions: readonly DkSelectOption[] = [
               {{ t('site.topology.liveMigrationTitle', { id: inspectedMigration.id }) }}
             </h2>
             <DkBadge :tone="migrationTone(inspectedMigration.state)">
-              {{ inspectedMigration.state }}
+              {{ t(`site.topology.stage.${inspectedMigration.state}`) }}
             </DkBadge>
-            <DkBadge v-if="inspectedMigration.copyOnly" tone="info" size="sm">copyOnly</DkBadge>
+            <DkBadge v-if="inspectedMigration.copyOnly" tone="info" size="sm">{{ t('site.topology.copyOnlyBadge') }}</DkBadge>
           </div>
           <DkButton
             variant="tonal"
@@ -697,6 +722,12 @@ const scopeKindOptions: readonly DkSelectOption[] = [
           </DkButton>
         </div>
 
+        <ol v-if="migrationStages.length" class="dk-migration-stages" :aria-label="t('site.topology.colProgress')">
+          <li v-for="stage in migrationStages" :key="stage.key" :aria-current="stage.active ? 'step' : undefined" :class="{ complete: stage.complete }">
+            <DkIcon :name="stage.complete ? 'check' : stage.active ? 'activity' : 'circle'" :size="13" />
+            {{ t(`site.topology.stage.${stage.key}`) }}
+          </li>
+        </ol>
         <div class="dk-mig-grid">
           <DkTonalRow>
             <span class="dk-muted">{{ t('site.topology.colScope') }}</span>
@@ -735,6 +766,8 @@ const scopeKindOptions: readonly DkSelectOption[] = [
         row-key="id"
         :active-key="inspectedMigrationId"
         :loading="migrationsQ.isFetching.value"
+        :failed="migrationsQ.isError.value"
+        @retry="migrationsQ.refetch()"
         :empty-title="t('site.topology.noMigrations')"
         :row-action-label="t('site.common.inspect')"
         @row-click="inspectMigration"
@@ -746,7 +779,7 @@ const scopeKindOptions: readonly DkSelectOption[] = [
           <span class="dk-code-sm">{{ row.sourceStoreId }} → {{ row.targetStoreId }}</span>
         </template>
         <template #cell-state="{ row }">
-          <DkBadge :tone="migrationTone(row.state)" size="sm">{{ row.state }}</DkBadge>
+          <DkBadge :tone="migrationTone(row.state)" size="sm">{{ t(`site.topology.stage.${row.state}`) }}</DkBadge>
         </template>
         <template #cell-copiedDocuments="{ row }">
           <span class="dk-tabular">
@@ -794,12 +827,16 @@ const scopeKindOptions: readonly DkSelectOption[] = [
           <DkField v-model="storeForm.password" type="password" :label="t('site.topology.fieldPassword')" />
         </div>
 
-        <DkField
-          v-model="storeForm.optionsJson"
-          type="textarea"
-          :rows="4"
-          :label="t('site.topology.fieldOptionsJson')"
-        />
+        <details class="dk-tls-fields">
+          <summary>{{ t('site.topology.tls') }}</summary>
+          <div class="dk-form-stack">
+            <DkField v-model="storeForm.tlsCa" type="textarea" :rows="3" :label="t('site.topology.tlsCa')" />
+            <DkField v-model="storeForm.tlsCert" type="textarea" :rows="3" :label="t('site.topology.tlsCert')" />
+            <DkField v-model="storeForm.tlsKey" type="password" :label="t('site.topology.tlsKey')" autocomplete="off" />
+          </div>
+        </details>
+        <SiteMappingEditor v-model="storeForm.options" :label="t('site.topology.fieldOptionsJson')" />
+        <p v-if="!validMapping(storeForm.options)" role="alert">{{ t('site.topology.mappingInvalid') }}</p>
 
         <DkField
           v-model="storeForm.changeNote"
@@ -825,15 +862,29 @@ const scopeKindOptions: readonly DkSelectOption[] = [
       </div>
 
       <template #footer>
-        <DkButton variant="tonal" icon="activity" :loading="probingStore" @click="runProbeEndpoint">
+        <DkButton variant="tonal" icon="activity" :loading="probingStore" :disabled="!validMapping(storeForm.options)" @click="runProbeEndpoint">
           {{ t('site.topology.probeConnectivity') }}
         </DkButton>
         <DkButton variant="text" @click="storeDrawerOpen = false">{{ t('site.common.cancel') }}</DkButton>
-        <DkButton variant="filled" icon="check" :loading="savingStore" @click="saveStore">
+        <DkButton variant="filled" icon="check" :loading="savingStore" :disabled="!storeForm.id.trim() || !validMapping(storeForm.options)" @click="saveStore">
           {{ t('site.common.save') }}
         </DkButton>
       </template>
     </DkDrawer>
+
+    <DkConfirmDangerDialog
+      v-model:open="reviewBindingsOpen" :title="t('site.topology.saveBindings')"
+      :impact-summary="t('site.topology.reviewBindings', { version: topology?.version ?? '—' })"
+      :confirm-label="t('site.common.save')" :cancel-label="t('site.common.cancel')" :require-reason="false"
+      :loading="savingBindings" @confirm="saveBindings"
+    >
+      <ul class="dk-binding-changes">
+        <li v-for="change in bindingChanges" :key="change.label">
+          <strong>{{ change.label }}</strong><span>{{ change.before }} → {{ change.after }}</span>
+        </li>
+      </ul>
+      <DkBadge v-if="forceNonEmpty" tone="danger" icon="shield-alert">{{ t('site.topology.forceNonEmptyLabel') }}</DkBadge>
+    </DkConfirmDangerDialog>
 
     <!-- Delete Unused Store Confirm -->
     <DkConfirmDangerDialog
@@ -853,15 +904,23 @@ const scopeKindOptions: readonly DkSelectOption[] = [
 
     <!-- Start Cross-Engine Migration Dialog -->
     <DkDialog v-model:open="startMigrationOpen" :title="t('site.topology.startMigration')" size="md">
-      <div class="dk-form-stack">
+      <DkTonalRow v-if="confirmCutover">
+        <DkIcon name="shield-alert" :size="20" />
+        <p role="status">{{ t('site.topology.cutoverImpact', { target: migrationForm.target, store: migrationForm.targetStoreId }) }}</p>
+      </DkTonalRow>
+      <div v-else class="dk-form-stack">
         <div class="dk-form-row">
           <DkSelect
             v-model="migrationForm.scopeKind"
             :label="t('site.topology.fieldScopeKind')"
             :options="scopeKindOptions"
           />
+          <DkSelect
+            v-if="migrationForm.scopeKind === 'role'" v-model="migrationForm.target"
+            :label="t('site.topology.fieldMigrationTarget')" :options="roleTargets"
+          />
           <DkField
-            v-model="migrationForm.target"
+            v-else v-model="migrationForm.target"
             :label="t('site.topology.fieldMigrationTarget')"
             placeholder="default"
             :required="true"
@@ -870,7 +929,7 @@ const scopeKindOptions: readonly DkSelectOption[] = [
         <DkSelect
           v-model="migrationForm.targetStoreId"
           :label="t('site.topology.fieldTargetStore')"
-          :options="storeSelectOptions"
+          :options="storeOptions('default')"
           :placeholder="t('site.topology.selectStorePlaceholder')"
         />
         <DkSwitch
@@ -881,11 +940,11 @@ const scopeKindOptions: readonly DkSelectOption[] = [
       <template #footer>
         <DkButton variant="text" @click="startMigrationOpen = false">{{ t('site.common.cancel') }}</DkButton>
         <DkButton
-          variant="filled"
-          icon="zap"
+          :variant="confirmCutover ? 'warning' : 'maintenance'"
+          icon="arrow-right-left"
           :loading="startingMigration"
           :disabled="!migrationForm.target.trim() || !migrationForm.targetStoreId"
-          @click="submitStartMigration"
+          @click="confirmCutover ? submitStartMigration() : reviewMigration()"
         >
           {{ t('site.topology.startMigration') }}
         </DkButton>
@@ -895,6 +954,14 @@ const scopeKindOptions: readonly DkSelectOption[] = [
 </template>
 
 <style scoped>
+.dk-binding-changes { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.dk-binding-changes li { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; overflow-wrap: anywhere; padding: 8px; background: var(--md-sys-color-surface-container-low); border-radius: var(--dk-radius-md); }
+
+.dk-migration-stages { display: flex; gap: 6px; flex-wrap: wrap; padding: 0; margin: 12px 0; list-style: none; }
+.dk-migration-stages li { display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; border-radius: var(--dk-radius-md); font-size: .75rem; background: var(--md-sys-color-surface-container-low); color: var(--md-sys-color-on-surface-variant); }
+.dk-migration-stages li[aria-current] { color: var(--md-sys-color-on-secondary-container); background: var(--md-sys-color-secondary-container); font-weight: 650; }
+.dk-migration-stages li.complete { color: var(--dk-color-success); }
+
 
 .dk-kpi-grid {
   display: grid;

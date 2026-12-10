@@ -1,17 +1,50 @@
 import type { ProbeLiveness, ProbeReadiness } from '@dokidoki/contracts'
-import { useApiClient } from '@dokidoki/platform-data'
-import { useQuery } from '@tanstack/vue-query'
-import type { Ref } from 'vue'
+import { usePermission } from '@dokidoki/platform-auth'
+import { useApiClient, type ApiComponents } from '@dokidoki/platform-data'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { computed, type Ref } from 'vue'
+import { readAccessDenied, validRange } from './biReportState.ts'
+import { biRead } from '../../access.ts'
 
-export interface BiOverviewPayload {
-  dau?: number
-  mau?: number
-  newUsers?: number
-  stickiness?: number
-  dauMauRatio?: number
-  range?: { from: string; to: string; days: number }
-  deltas?: Record<string, { current: number; previous: number; change: number; changeRate: number }>
-  series?: Array<Record<string, unknown>>
+type Schema = ApiComponents['schemas']
+export interface Reports {
+  overview: Schema['SiteAnalyticsOverviewPayload']
+  retention: Schema['SiteAnalyticsRetentionPayload']
+  'content-flow': Schema['SiteAnalyticsContentFlowPayload']
+  'moderation-sla': Schema['SiteAnalyticsModerationSLAPayload']
+  revenue: Schema['SiteAnalyticsRevenuePayload']
+}
+export type ReportKey = keyof Reports
+export type BiOverviewPayload = Reports['overview']
+export type EventItem = Schema['SiteAnalyticsIngestEventItem']
+export type RollupResult = Schema['SiteAnalyticsTriggerRollupPayload']
+export type IngestResult = Schema['SiteAnalyticsIngestEventsPayload']
+
+export function useBiReport<K extends ReportKey>(key: K, from?: Ref<string>, to?: Ref<string>, active?: Ref<string>, maxDays?: Ref<number>) {
+  const client = useApiClient()
+  const { can } = usePermission()
+  const cache = useQueryClient()
+  return useQuery<Reports[K] | null>({
+    queryKey: computed(() => ['overview', 'bi', key, from?.value ?? '', to?.value ?? '']),
+    enabled: () => can(biRead) && (!active || active.value === key)
+      && (!from || !to || validRange(from.value, to.value, maxDays?.value)),
+    queryFn: async ({ signal, queryKey }) => {
+      try {
+        return await client.requestData<Reports[K]>('/api/v1/admin/bi/' + key, {
+          query: { from: queryKey[3] || undefined, to: queryKey[4] || undefined }, signal,
+        })
+      } catch (error) {
+        // The same read permission protects all five reports and the dashboard metrics.
+        if (readAccessDenied(error)) cache.setQueriesData({ queryKey: ['overview', 'bi'] }, () => null)
+        throw error
+      }
+    },
+    retry: false,
+  })
+}
+
+export function useBiOverviewQuery() {
+  return useBiReport('overview')
 }
 
 export interface ProbeSnapshot {
@@ -22,21 +55,6 @@ export interface ProbeSnapshot {
   readyzMs: number
   bffOk: boolean
   checkedAt: string
-}
-
-export function useBiOverviewQuery(from?: Ref<string>, to?: Ref<string>) {
-  const client = useApiClient()
-  return useQuery<BiOverviewPayload>({
-    queryKey: ['overview', 'bi-overview', () => from?.value ?? '', () => to?.value ?? ''],
-    queryFn: ({ signal }) =>
-      client.requestData<BiOverviewPayload>('/api/v1/admin/bi/overview', {
-        query: {
-          from: from?.value || undefined,
-          to: to?.value || undefined,
-        },
-        signal,
-      }),
-  })
 }
 
 export function useServiceProbesQuery() {

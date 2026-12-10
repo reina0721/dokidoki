@@ -20,7 +20,7 @@ export type CommunityPageQuery = {
 }
 
 // ---------------------------------------------------------------------------
-// Page 1: Content Governance (18 Admin Endpoints)
+// Page 1: Content Governance
 // ---------------------------------------------------------------------------
 
 // --- 1.1 Moments (4) ---
@@ -70,7 +70,7 @@ export type MomentsRejectRequest = {
   reason?: string
 }
 
-// --- 1.2 Articles (4) ---
+// --- 1.2 Articles ---
 
 export type ArticlesSummary = {
   articleId: string
@@ -1168,18 +1168,19 @@ export type FederationUpsertDomainPolicyRequest = {
 }
 
 // ---------------------------------------------------------------------------
-// Canonical 79 Community Admin Endpoints Manifest (Contract-Verified)
+// Community administration endpoints
 // ---------------------------------------------------------------------------
 
 export const COMMUNITY_ADMIN_ENDPOINTS = [
-  // Page 1: Content Governance (18)
+  // Page 1: Content Governance (19)
   // Moments (4)
   'GET /api/v1/admin/moments/pending',
   'POST /api/v1/admin/moments/{momentId}/approve',
   'POST /api/v1/admin/moments/{momentId}/reject',
   'DELETE /api/v1/admin/moments/{momentId}',
-  // Articles (4)
+  // Articles (5)
   'GET /api/v1/admin/articles/pending',
+  'GET /api/v1/admin/articles/pending/{articleId}',
   'POST /api/v1/admin/articles/{articleId}/approve',
   'POST /api/v1/admin/articles/{articleId}/reject',
   'DELETE /api/v1/admin/articles/{articleId}',
@@ -1285,7 +1286,7 @@ const enc = (val: string) => encodeURIComponent(val.trim())
 export function createCommunityApi(client: DokiDokiClient) {
   return {
     // =========================================================================
-    // Page 1: Content Governance (18 admin endpoints + read helpers)
+    // Page 1: Content Governance
     // =========================================================================
 
     // --- Moments (4) ---
@@ -1316,7 +1317,7 @@ export function createCommunityApi(client: DokiDokiClient) {
       })
     },
 
-    // --- Articles (4 + 1 public detail helper) ---
+    // --- Articles ---
     listPendingArticles(query: CommunityPageQuery = {}, signal?: AbortSignal): Promise<NormalizedPage<ArticlesSummary>> {
       return client.requestList<ArticlesSummary>('/api/v1/admin/articles/pending', {
         query: { page: query.page, pageSize: query.pageSize },
@@ -1324,8 +1325,8 @@ export function createCommunityApi(client: DokiDokiClient) {
       })
     },
 
-    getArticleDetail(articleId: string, signal?: AbortSignal): Promise<ArticlesDetail> {
-      return client.requestData<ArticlesDetail>(`/api/v1/articles/${enc(articleId)}`, { signal })
+    getPendingArticle(articleId: string, signal?: AbortSignal): Promise<ArticlesDetail> {
+      return client.requestData<ArticlesDetail>(`/api/v1/admin/articles/pending/${enc(articleId)}`, { signal })
     },
 
     approveArticle(articleId: string, body?: ArticlesAdminApproveRequest): Promise<ArticlesSummary> {

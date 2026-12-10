@@ -2,7 +2,9 @@
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { vMaterialMotion } from '../motion-ripple/material-motion.ts'
 import { ensureMdDialog } from '../material-adapter/registry.ts'
+import { prepareDialogBackdrop } from '../material-adapter/dialog-backdrop.ts'
 import { useControlLabels } from '../overlays-adapter/control-labels.ts'
+import { overlayPortalTarget } from '../overlays-adapter/portal-target.ts'
 import DkIconButton from './DkIconButton.vue'
 
 const props = withDefaults(
@@ -39,7 +41,7 @@ watch(() => props.open, async open => {
   if (open) {
     if (!mountedDialog.value) {
       opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
-      portal.value = opener?.closest('[role="dialog"][data-state="open"]') ?? 'body'
+      portal.value = overlayPortalTarget(opener)
       while (opener?.shadowRoot?.activeElement instanceof HTMLElement) {
         opener = opener.shadowRoot.activeElement
       }
@@ -65,6 +67,14 @@ function onMaterialClose(event: Event) {
   requestClose()
 }
 
+function onMaterialOpen(event: Event) {
+  prepareDialogBackdrop(event)
+  const host = event.currentTarget as HTMLElement
+  if (!host.querySelector('[autofocus]')) {
+    host.querySelector('.dk-dialog__title')?.setAttribute('autofocus', '')
+  }
+}
+
 function requestClose() {
   if (!props.open || !props.dismissible) return
   emit('update:open', false)
@@ -83,17 +93,21 @@ function requestClose() {
       class="dk-dialog"
       :class="`dk-dialog--${size}`"
       :aria-label="title"
+      :data-closing="!open || undefined"
+      @open.self="onMaterialOpen"
       @keydown.esc.stop
       @cancel.self.prevent="requestClose"
       @close.self="onMaterialClose"
     >
-      <span slot="headline">{{ title }}</span>
+      <div slot="headline" class="dk-dialog__heading" role="group" :aria-label="title">
+        <span class="dk-dialog__title" tabindex="-1">{{ title }}</span>
+        <DkIconButton v-if="dismissible" icon="x" :label="labels.close" @click="requestClose" />
+      </div>
       <div slot="content">
         <p v-if="description" class="dk-dialog__description">{{ description }}</p>
         <slot />
       </div>
-      <div v-if="dismissible || $slots.footer" slot="actions" class="dk-dialog__actions">
-        <DkIconButton v-if="dismissible" icon="x" :label="labels.close" @click="requestClose" />
+      <div v-if="$slots.footer" slot="actions" class="dk-dialog__actions">
         <slot name="footer" />
       </div>
     </md-dialog>
@@ -101,6 +115,8 @@ function requestClose() {
 </template>
 
 <style scoped>
+:global(html:has(md-dialog.dk-dialog[open])) { overflow: hidden; }
+.dk-dialog:not(:defined) { display: none; }
 .dk-dialog {
   width: calc(100vw - 32px);
   max-height: calc(100dvh - 48px);
@@ -113,6 +129,10 @@ function requestClose() {
 .dk-dialog--md { max-width: 560px; }
 .dk-dialog--lg { max-width: 740px; }
 .dk-dialog--xl { max-width: 960px; }
+.dk-dialog__heading { justify-content: space-between; }
+.dk-dialog__title { min-inline-size: 0; overflow-wrap: anywhere; }
+.dk-dialog__title:focus { outline: none; }
+.dk-dialog__heading :deep(.dk-icon-btn) { flex: none; }
 .dk-dialog__description { margin: 0 0 12px; }
 .dk-dialog__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 </style>

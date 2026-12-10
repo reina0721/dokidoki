@@ -1,0 +1,18 @@
+[data-dk-ripple-host] { -webkit-tap-highlight-color: transparent; }
+:where([data-dk-ripple-host]) { position: relative; }
+.dk-ripple-clip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  contain: strict;
+  isolation: isolate;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.dk-ripple-wave {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  background: currentColor;
+  transform-origin: center;
+}

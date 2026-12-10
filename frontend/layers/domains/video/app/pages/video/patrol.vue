@@ -70,8 +70,8 @@ const urlState = useUrlTableState({
 const activeTab = computed<'comments' | 'danmaku' | 'migrate'>({
   get: () => {
     const raw = urlState.state.filters.tab
-    if (raw === 'danmaku' || raw === 'migrate') return raw
-    return 'comments'
+    if ((raw === 'danmaku' || raw === 'migrate') && canModerateDanmaku.value) return raw
+    return canModerateComments.value ? 'comments' : 'danmaku'
   },
   set: (v) => {
     urlState.state.filters.tab = v
@@ -79,9 +79,11 @@ const activeTab = computed<'comments' | 'danmaku' | 'migrate'>({
 })
 
 const patrolTabs = computed<DkTabItem[]>(() => [
-  { id: 'comments', label: t('video.patrol.tabComments'), icon: 'message-square' },
-  { id: 'danmaku', label: t('video.patrol.tabDanmaku'), icon: 'zap' },
-  { id: 'migrate', label: t('video.patrol.tabMigrate'), icon: 'layers' },
+  ...(canModerateComments.value ? [{ id: 'comments', label: t('video.patrol.tabComments'), icon: 'message-square' }] : []),
+  ...(canModerateDanmaku.value ? [
+    { id: 'danmaku', label: t('video.patrol.tabDanmaku'), icon: 'zap' },
+    { id: 'migrate', label: t('video.patrol.tabMigrate'), icon: 'layers' },
+  ] : []),
 ])
 
 // Shared session activity log
@@ -126,7 +128,7 @@ const commentsQuery = useVideoCommentsPagedQuery({
   pageSize: 20,
   sortBy: commentSortBy,
   sortOrder: commentSortOrder,
-  enabled: () => activeTab.value === 'comments' && Boolean(activeCommentVideoRef.value.trim()),
+  enabled: () => canModerateComments.value && activeTab.value === 'comments' && Boolean(activeCommentVideoRef.value.trim()),
 })
 
 function loadVideoComments() {
@@ -174,6 +176,7 @@ const pendingDeleteCommentPreview = ref('')
 const deletingComment = ref(false)
 
 function openDeleteCommentDialog(commentId: string, previewText?: string) {
+  if (!canModerateComments.value || deletingComment.value) return
   const id = commentId.trim()
   if (!isValidUuid(id)) {
     toast.warning(t('video.patrol.invalidCommentId'))
@@ -186,7 +189,7 @@ function openDeleteCommentDialog(commentId: string, previewText?: string) {
 
 async function confirmDeleteComment(payload: { reason: string }) {
   const id = pendingDeleteCommentId.value.trim()
-  if (!id) return
+  if (!id || !canModerateComments.value || deletingComment.value) return
   deletingComment.value = true
   try {
     await api.deleteComment(id)
@@ -239,22 +242,38 @@ const danmakuQuery = useVideoDanmakuQuery({
   fromSeconds: activeDanmakuFrom,
   toSeconds: activeDanmakuTo,
   limit: 500,
-  enabled: () => activeTab.value === 'danmaku' && Boolean(activeDanmakuVideoRef.value.trim()),
+  enabled: () => canModerateDanmaku.value && activeTab.value === 'danmaku' && Boolean(activeDanmakuVideoRef.value.trim()),
+})
+
+const danmakuFilter = computed(() => {
+  const part = Number(danmakuForm.partId)
+  const from = danmakuForm.fromSeconds.trim() === '' ? undefined : Number(danmakuForm.fromSeconds)
+  const to = danmakuForm.toSeconds.trim() === '' ? undefined : Number(danmakuForm.toSeconds)
+  const validPart = /^\d+$/.test(danmakuForm.partId.trim()) && Number.isInteger(part) && part >= 1 && part <= 10000
+  const validFrom = from === undefined || (Number.isFinite(from) && from >= 0)
+  const validTo = to === undefined || (Number.isFinite(to) && to >= 0)
+  const ordered = from === undefined || to === undefined || from <= to
+  return { part, from, to, validPart, validFrom, validTo, ordered }
+})
+
+const canLoadDanmaku = computed(() => {
+  const { validPart, validFrom, validTo, ordered } = danmakuFilter.value
+  return Boolean(danmakuForm.videoRef.trim()) && validPart && validFrom && validTo && ordered
 })
 
 function loadVideoDanmaku() {
+  if (!canLoadDanmaku.value || !canModerateDanmaku.value) return
   const refToken = danmakuForm.videoRef.trim()
-  if (!refToken) return
-  const parsedPart = Number.parseInt(danmakuForm.partId.trim(), 10)
-  activeDanmakuPartId.value = Number.isInteger(parsedPart) && parsedPart >= 1 && parsedPart <= 10000 ? parsedPart : 1
+  const { part, from, to } = danmakuFilter.value
+  const unchanged = refToken === activeDanmakuVideoRef.value && part === activeDanmakuPartId.value
+    && danmakuForm.pool === activeDanmakuPool.value && from === activeDanmakuFrom.value && to === activeDanmakuTo.value
+  activeDanmakuPartId.value = part
   activeDanmakuPool.value = danmakuForm.pool
-  const fromNum = danmakuForm.fromSeconds.trim() !== '' ? Number(danmakuForm.fromSeconds) : undefined
-  const toNum = danmakuForm.toSeconds.trim() !== '' ? Number(danmakuForm.toSeconds) : undefined
-  activeDanmakuFrom.value = fromNum !== undefined && Number.isFinite(fromNum) && fromNum >= 0 ? fromNum : undefined
-  activeDanmakuTo.value = toNum !== undefined && Number.isFinite(toNum) && toNum >= 0 ? toNum : undefined
+  activeDanmakuFrom.value = from
+  activeDanmakuTo.value = to
   activeDanmakuVideoRef.value = refToken
   urlState.state.filters.videoRef = refToken
-  void danmakuQuery.refetch()
+  if (unchanged) void danmakuQuery.refetch()
 }
 
 const directDanmakuIdInput = ref('')
@@ -264,6 +283,7 @@ const pendingDeleteDanmakuPreview = ref('')
 const deletingDanmaku = ref(false)
 
 function openDeleteDanmakuDialog(danmakuId: string, previewText?: string) {
+  if (!canModerateDanmaku.value || deletingDanmaku.value) return
   const id = danmakuId.trim()
   if (!isValidUuid(id)) {
     toast.warning(t('video.patrol.invalidDanmakuId'))
@@ -276,7 +296,7 @@ function openDeleteDanmakuDialog(danmakuId: string, previewText?: string) {
 
 async function confirmDeleteDanmaku(payload: { reason: string }) {
   const id = pendingDeleteDanmakuId.value.trim()
-  if (!id) return
+  if (!id || !canModerateDanmaku.value || deletingDanmaku.value) return
   deletingDanmaku.value = true
   try {
     await api.deleteDanmaku(id)
@@ -313,16 +333,27 @@ const parsedMigrateLimit = computed<number | null>(() => {
   return Number.isInteger(num) && num >= 1 && num <= 50000 ? num : null
 })
 
-async function runMigratePartsBatch() {
-  if (!canModerateDanmaku.value) return
+const migrationOpen = ref(false)
+const confirmedLimit = ref(0)
+
+function requestMigration() {
+  if (!canModerateDanmaku.value || migratingParts.value) return
   const limit = parsedMigrateLimit.value
   if (limit === null) {
     toast.warning(t('video.patrol.migrateInvalidLimit'))
     return
   }
+  confirmedLimit.value = limit
+  migrationOpen.value = true
+}
+
+async function runMigratePartsBatch() {
+  if (!canModerateDanmaku.value || !migrationOpen.value || migratingParts.value) return
+  const limit = confirmedLimit.value
   migratingParts.value = true
   try {
     const res = await api.migrateDanmakuParts({ limit })
+    migrationOpen.value = false
     lastMigrateResult.value = res
     cumulativeModified.value += res.modifiedCount
     appendLog(
@@ -638,6 +669,9 @@ function danmakuColorStyle(item: DanmakuItem): string {
                 v-model="danmakuForm.partId"
                 type="number"
                 :label="t('video.patrol.partIdLabel')"
+                :min="1" :max="10000" :step="1"
+                :error="!danmakuFilter.validPart ? t('video.patrol.invalidPart') : undefined"
+                @enter="loadVideoDanmaku"
                 placeholder="1"
               />
               <DkSelect
@@ -649,19 +683,25 @@ function danmakuColorStyle(item: DanmakuItem): string {
                 v-model="danmakuForm.fromSeconds"
                 type="number"
                 :label="t('video.patrol.fromSecLabel')"
+                :min="0" step="any"
+                :error="!danmakuFilter.validFrom ? t('video.patrol.invalidSeconds') : undefined"
+                @enter="loadVideoDanmaku"
                 placeholder="0"
               />
               <DkField
                 v-model="danmakuForm.toSeconds"
                 type="number"
                 :label="t('video.patrol.toSecLabel')"
+                :min="0" step="any"
+                :error="!danmakuFilter.validTo ? t('video.patrol.invalidSeconds') : !danmakuFilter.ordered ? t('video.patrol.invalidTimeOrder') : undefined"
+                @enter="loadVideoDanmaku"
                 placeholder="300"
               />
               <DkButton
                 variant="filled"
                 icon="search"
                 :loading="danmakuQuery.isFetching.value"
-                :disabled="!danmakuForm.videoRef.trim()"
+                :disabled="!canLoadDanmaku"
                 @click="loadVideoDanmaku"
               >
                 {{ t('video.patrol.loadAction') }}
@@ -802,15 +842,15 @@ function danmakuColorStyle(item: DanmakuItem): string {
             placeholder="1000"
             :supporting-text="t('video.patrol.migrateLimitHint')"
             :error="parsedMigrateLimit === null ? t('video.patrol.migrateInvalidLimit') : undefined"
-            @enter="runMigratePartsBatch"
+            @enter="requestMigration"
           />
           <DkButton
-            variant="filled"
+            variant="maintenance"
             icon="play"
             :loading="migratingParts"
             :disabled="!canModerateDanmaku || parsedMigrateLimit === null"
             class="dk-lookup-btn"
-            @click="runMigratePartsBatch"
+            @click="requestMigration"
           >
             {{ t('video.patrol.migrateRunAction') }}
           </DkButton>
@@ -839,11 +879,11 @@ function danmakuColorStyle(item: DanmakuItem): string {
 
         <div v-if="lastMigrateResult && lastMigrateResult.remainingCount > 0" class="dk-btn-row">
           <DkButton
-            variant="tonal"
+            variant="maintenance"
             icon="arrow-right"
             :loading="migratingParts"
             :disabled="!canModerateDanmaku || parsedMigrateLimit === null"
-            @click="runMigratePartsBatch"
+            @click="requestMigration"
           >
             {{ t('video.patrol.migrateNextBatch') }}
           </DkButton>
@@ -879,14 +919,24 @@ function danmakuColorStyle(item: DanmakuItem): string {
       </div>
     </DkElevatedCard>
 
-    <!-- Comment Delete Confirmation Dialog -->
+    <DkConfirmDangerDialog
+      v-model:open="migrationOpen"
+      :title="t('video.patrol.migrateRunAction')"
+      :impact-summary="t('video.patrol.migrateImpact', { limit: formatNumber(confirmedLimit) })"
+      :require-reason="false"
+      :loading="migratingParts"
+      :confirm-label="t('video.patrol.migrateRunAction')"
+      :cancel-label="t('video.common.cancel')"
+      @confirm="runMigratePartsBatch"
+    />
+
     <DkConfirmDangerDialog
       v-model:open="deleteCommentDialogOpen"
       :title="t('video.patrol.deleteCommentConfirmTitle')"
       :impact-summary="t('video.patrol.deleteCommentConfirmImpact', { preview: pendingDeleteCommentPreview, id: pendingDeleteCommentId })"
       confirm-keyword="DELETE"
       :require-reason="true"
-      :reason-label="t('video.common.auditReason')"
+      :reason-label="t('video.common.sessionNote')"
       :reason-placeholder="t('video.patrol.deleteReasonPlaceholder')"
       :keyword-label="t('video.common.confirmKeywordLabel')"
       :confirm-label="t('video.patrol.deleteCommentAction')"
@@ -902,7 +952,7 @@ function danmakuColorStyle(item: DanmakuItem): string {
       :impact-summary="t('video.patrol.deleteDanmakuConfirmImpact', { preview: pendingDeleteDanmakuPreview, id: pendingDeleteDanmakuId })"
       confirm-keyword="DELETE"
       :require-reason="true"
-      :reason-label="t('video.common.auditReason')"
+      :reason-label="t('video.common.sessionNote')"
       :reason-placeholder="t('video.patrol.deleteReasonPlaceholder')"
       :keyword-label="t('video.common.confirmKeywordLabel')"
       :confirm-label="t('video.patrol.deleteDanmakuAction')"

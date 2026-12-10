@@ -186,10 +186,12 @@ function handleMutated() {
     </template>
 
     <DkDataTable
-      :rows="displayedRows"
+      :rows="usersQuery.isPlaceholderData.value ? [] : displayedRows"
       :columns="columns"
       row-key="uid"
-      :loading="usersQuery.isLoading.value"
+      :loading="usersQuery.isFetching.value"
+      :failed="usersQuery.isError.value"
+      @retry="usersQuery.refetch()"
       :active-key="selectedUid !== null ? String(selectedUid) : null"
       :sort-key="sortBy"
       :sort-dir="table.state.dir"
@@ -330,10 +332,18 @@ function handleMutated() {
 }
 
 .dk-chip-group {
+  min-inline-size: 0;
+  max-inline-size: 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
+}
+
+.dk-chip-group :deep(.dk-badge) {
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .dk-muted-dash,

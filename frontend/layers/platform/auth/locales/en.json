@@ -18,8 +18,8 @@
     "reauthSubmit": "Resume Session",
     "reauthSuccess": "Session resumed",
     "highSecTitle": "Unlock High-Security Mode",
-    "highSecDesc": "Re-verify credentials to mint a 15-minute server-sealed Bearer privilege.",
-    "highSecServerSealed": "Token stays sealed in Nitro BFF — never exposed to browser JS",
+    "highSecDesc": "Verify your identity to unlock protected actions for up to 15 minutes.",
+    "highSecServerSealed": "The temporary access token stays on the server.",
     "highSecConfirm": "Unlock (15 min)",
     "highSecUnlocked": "High-Security mode unlocked",
     "highSecFailed": "High-Security verification failed",
@@ -115,6 +115,16 @@
       "alreadyInitializedToast": "This instance is already initialized — redirecting to login",
       "probeAllSuccess": "All storage directories and endpoints passed connectivity checks",
       "probePartialFailed": "One or more endpoints failed probing — inspect status badges"
+    },
+    "highSecPanel": {
+      "bearerRequired": "Reauthentication required",
+      "defaultDescription": "Verify your identity to inspect protected data and perform restricted actions.",
+      "elevatedTitle": "High-Security Session Active",
+      "lockButton": "Lock Now",
+      "lockedTitle": "High-Security Elevation Required",
+      "ttlBadge": "Unlocked · {minutes}m left",
+      "unlockButton": "Unlock High-Sec",
+      "lockFailed": "Locked on this device. The server did not confirm the lock."
     }
   }
 }

@@ -13,6 +13,11 @@ import {
 } from '@dokidoki/ui'
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
+import BiRefreshNotice from '../components/BiRefreshNotice.vue'
+import { canShowCachedReport, readAccessDenied } from '../composables/biReportState.ts'
+import BiTrend from '../components/BiTrend.vue'
+import { biRead } from '../../access.ts'
+import { useBiPresentation } from '../composables/useBiPresentation.ts'
 import { useBiOverviewQuery, useServiceProbesQuery } from '../composables/useOverviewQueries.ts'
 
 const { t } = useConsoleI18n()
@@ -23,6 +28,10 @@ const { can } = usePermission()
 const probes = useServiceProbesQuery()
 const biOverview = useBiOverviewQuery()
 
+const present = useBiPresentation()
+const showBi = computed(() => can(biRead) && !readAccessDenied(biOverview.error.value))
+const showCached = computed(() => biOverview.isError.value && biOverview.data.value != null && canShowCachedReport(biOverview.error.value))
+const report = computed(() => present.overview(!biOverview.isError.value || showCached.value ? biOverview.data.value : undefined))
 const quickLinks = computed(() =>
   navItems
     .filter(item => item.to !== '/' && can(item.permissions))
@@ -31,7 +40,7 @@ const quickLinks = computed(() =>
 
 function refreshAll() {
   void probes.refetch()
-  void biOverview.refetch()
+  if (can(biRead)) void biOverview.refetch()
 }
 </script>
 
@@ -48,6 +57,7 @@ function refreshAll() {
         {{ t('overview.common.refresh') }}
       </DkButton>
       <DkButton
+        v-if="showBi"
         variant="filled"
         size="sm"
         icon="trending-up"
@@ -58,6 +68,11 @@ function refreshAll() {
     </template>
 
     <DkExtensionSlot point-id="overview.kpi.cards@1" layout="grid" />
+
+    <BiRefreshNotice v-if="showBi && showCached" :fetched-at="biOverview.dataUpdatedAt.value" :busy="biOverview.isFetching.value" @retry="biOverview.refetch()" />
+    <DkElevatedCard v-if="showBi && report.trend && report.rows.length && report.range" padding="lg">
+      <BiTrend :trend="report.trend" :range="report.range" />
+    </DkElevatedCard>
 
     <div class="dk-overview-panels">
       <DkElevatedCard padding="lg" :level="1">

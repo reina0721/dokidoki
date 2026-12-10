@@ -1,39 +1,19 @@
 <script setup lang="ts">
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { DkWorkPage, DkTabs, type DkTabItem } from '@dokidoki/ui'
-import { computed, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed } from 'vue'
+import { usePermittedTabs } from '@dokidoki/platform-shell'
 import CommunityCirclesTab from '../../components/CommunityCirclesTab.vue'
 import CommunityDiscoveryTab from '../../components/CommunityDiscoveryTab.vue'
 import CommunityFeedGroupsTab from '../../components/CommunityFeedGroupsTab.vue'
 import CommunityTopicsHostsTab from '../../components/CommunityTopicsHostsTab.vue'
 
 const { t } = useConsoleI18n()
-const route = useRoute()
-const router = useRouter()
-
-const VALID_TABS = new Set(['discovery', 'feed-groups', 'circles', 'topics'])
-
-function readTab(): string {
-  const raw = route.query.tab
-  const val = Array.isArray(raw) ? String(raw[0] ?? '') : String(raw ?? '')
-  return VALID_TABS.has(val) ? val : 'discovery'
-}
-
-const activeTab = ref(readTab())
-
-watch(
-  () => route.query.tab,
-  () => {
-    const next = readTab()
-    if (next !== activeTab.value) activeTab.value = next
-  },
-)
-
-watch(activeTab, (tab) => {
-  if (route.query.tab !== tab) {
-    void router.replace({ query: { ...route.query, tab } })
-  }
+const { activeTab, allowed } = usePermittedTabs({
+  'discovery': ['admin.partitions.write', 'admin.discovery.curate'],
+  'feed-groups': ['admin.feed_groups.write'],
+  'circles': ['admin.circles.moderate'],
+  'topics': ['admin.topics.manage'],
 })
 
 const tabs = computed<DkTabItem[]>(() => [
@@ -41,7 +21,7 @@ const tabs = computed<DkTabItem[]>(() => [
   { id: 'feed-groups', label: t('community.structure.tabs.feedGroups'), icon: 'folder' },
   { id: 'circles', label: t('community.structure.tabs.circles'), icon: 'circle-dot' },
   { id: 'topics', label: t('community.structure.tabs.topics'), icon: 'tag' },
-])
+].filter(tab => allowed(tab.id)))
 </script>
 
 <template>
@@ -51,6 +31,6 @@ const tabs = computed<DkTabItem[]>(() => [
     <CommunityDiscoveryTab v-if="activeTab === 'discovery'" />
     <CommunityFeedGroupsTab v-else-if="activeTab === 'feed-groups'" />
     <CommunityCirclesTab v-else-if="activeTab === 'circles'" />
-    <CommunityTopicsHostsTab v-else />
+    <CommunityTopicsHostsTab v-else-if="activeTab === 'topics'" />
   </DkWorkPage>
 </template>

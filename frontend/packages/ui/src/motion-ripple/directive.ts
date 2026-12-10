@@ -24,7 +24,6 @@ function update(el: HTMLElement, value: RippleDirectiveBindingValue) {
   const binding = hosts.get(el)
   if (binding) {
     binding.options = options
-    el.classList.toggle('dk-ripple-host--unbounded', Boolean(options.unbounded))
   } else {
     const cleanup = attachRippleEngine(el, () => hosts.get(el)?.options ?? options)
     hosts.set(el, { options, detach: cleanup })

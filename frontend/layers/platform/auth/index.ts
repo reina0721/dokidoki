@@ -1,3 +1,4 @@
+export { default as HighSecSessionBanner } from './app/components/HighSecSessionBanner.vue'
 export { default as HighSecElevateModal } from './app/components/HighSecElevateModal.vue'
 export { default as ReauthModal } from './app/components/ReauthModal.vue'
 export {

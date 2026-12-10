@@ -36,7 +36,9 @@
       "loading": "Loading...",
       "refresh": "Refresh",
       "reset": "Reset",
-      "save": "Save"
+      "save": "Save",
+      "loadError": "Unable to load data",
+      "loadErrorHint": "Reload this view to try again."
     },
     "highSec": {
       "bearerRequired": "Bearer-Only High-Sec",
@@ -98,7 +100,9 @@
       "rollbackFailed": "Failed to rollback configuration",
       "reloadSuccess": "Cluster reload broadcast (seq #{seq})",
       "reloadFailed": "Cluster reload failed",
-      "selectNamespace": "Select a namespace to inspect"
+      "selectNamespace": "Select a namespace to inspect",
+      "generalFields": "General settings",
+      "localOnly": "Local configuration only"
     },
     "topology": {
       "title": "Dynamic Storage Topology",
@@ -117,12 +121,12 @@
       "haNoLocalBadge": "stateless_ha rejects embedded_local",
       "requiredRole": "Required",
       "unassigned": "Use default / unassigned",
-      "groupOverridesLabel": "Domain Group Overrides (JSON map)",
-      "extensionOverridesLabel": "Extension Overrides (JSON map)",
-      "domainBlobsLabel": "Domain Blob Overrides (JSON map)",
-      "domainSearchLabel": "Domain Search Overrides (JSON map)",
+      "groupOverridesLabel": "Group overrides",
+      "extensionOverridesLabel": "Extension overrides",
+      "domainBlobsLabel": "Domain blob overrides",
+      "domainSearchLabel": "Domain search overrides",
       "bindingsNotePlaceholder": "Reason for binding update...",
-      "forceNonEmptyLabel": "Force rebind even if target store is non-empty",
+      "forceNonEmptyLabel": "Rebind even if the current scope contains persisted data",
       "saveBindings": "Save Bindings",
       "bindingsSaved": "Storage bindings updated",
       "bindingsSaveFailed": "Failed to update storage bindings",
@@ -143,7 +147,7 @@
       "fieldTimeout": "Timeout",
       "fieldUsername": "Username",
       "fieldPassword": "Password / Secret Key",
-      "fieldOptionsJson": "Driver Options (JSON map)",
+      "fieldOptionsJson": "Driver options",
       "probeConnectivity": "Probe Connectivity",
       "probeOk": "Endpoint Reachable",
       "probeFail": "Endpoint Unreachable",
@@ -176,7 +180,29 @@
       "fieldCopyOnly": "Copy only (keep current binding active)",
       "migrationStarted": "Started storage migration {id}",
       "migrationStartFailed": "Failed to start storage migration",
-      "migrationPollFailed": "Failed to poll migration status"
+      "migrationPollFailed": "Failed to poll migration status",
+      "addMapping": "Add entry to {group}",
+      "mappingKey": "Key",
+      "mappingValue": "Value",
+      "noOverrides": "No overrides",
+      "mappingInvalid": "Each row needs a unique key and a value.",
+      "reviewBindings": "Apply changes to topology v{version}. New requests will use the selected stores.",
+      "tls": "TLS certificates",
+      "tlsCa": "Trusted CA certificate",
+      "tlsCert": "Client certificate",
+      "tlsKey": "Private key",
+      "cutoverImpact": "Move {target} to {store}. After verification new requests will use the destination.",
+      "stage": {
+        "pending": "Queued",
+        "preparing": "Preparing",
+        "copying": "Copying",
+        "freezing": "Freezing writes",
+        "verifying": "Verifying",
+        "cutting_over": "Switching",
+        "completed": "Completed",
+        "failed": "Failed"
+      },
+      "copyOnlyBadge": "Copy only"
     },
     "featureFlags": {
       "title": "Feature Flags",
@@ -405,7 +431,7 @@
         "fieldDesc": "Description",
         "fieldTags": "Tag Names (comma-separated)",
         "fieldJudgeWeight": "Judge Weight (%)",
-        "fieldRewardTiers": "Reward Tiers (JSON array)",
+        "fieldRewardTiers": "Reward tiers",
         "createSuccess": "Contest created",
         "updateSuccess": "Contest updated",
         "saveFailed": "Failed to save contest",
@@ -433,7 +459,12 @@
         "settleConfirmTitle": "Settle Contest & Issue Rewards",
         "settleConfirmImpact": "Rank all entries for \"{title}\", write idempotent reward ledger rows, and credit growth coins.",
         "settleSuccess": "Settled {ranked} entries ({coins} coins issued)",
-        "settleFailed": "Failed to settle contest"
+        "settleFailed": "Failed to settle contest",
+        "fromRank": "First rank",
+        "toRank": "Last rank",
+        "badgeCode": "Badge code",
+        "addTier": "Add reward tier",
+        "invalidTiers": "Use positive, non-overlapping rank ranges and non-negative whole coin amounts."
       },
       "tickets": {
         "colSubject": "Subject",

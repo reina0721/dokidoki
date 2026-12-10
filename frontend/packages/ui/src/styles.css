@@ -1,40 +1,56 @@
+@import './overlays-adapter/floating.css';
+
 :root {
-  /* Sakura palette before the account theme loads. */
   --md-sys-color-primary: #a63555;
   --md-sys-color-on-primary: #ffffff;
   --md-sys-color-primary-container: #ffd9df;
   --md-sys-color-on-primary-container: #3f0016;
   --md-sys-color-secondary: #75565c;
   --md-sys-color-on-secondary: #ffffff;
-  --md-sys-color-secondary-container: #ffd9df;
-  --md-sys-color-on-secondary-container: #2b151a;
+  --md-sys-color-secondary-container: #ebe4e3;
+  --md-sys-color-on-secondary-container: #393636;
   --md-sys-color-tertiary: #7a5732;
   --md-sys-color-on-tertiary: #ffffff;
+  --md-sys-color-tertiary-container: #ffdcbc;
+  --md-sys-color-on-tertiary-container: #2c1700;
   --md-sys-color-error: #ba1a1a;
   --md-sys-color-on-error: #ffffff;
   --md-sys-color-error-container: #ffdad6;
   --md-sys-color-on-error-container: #410002;
-  --md-sys-color-background: #fffbff;
-  --md-sys-color-on-background: #201a1b;
-  --md-sys-color-surface: #fffbff;
-  --md-sys-color-on-surface: #201a1b;
-  --md-sys-color-surface-variant: #f3dde0;
-  --md-sys-color-on-surface-variant: #524345;
-  --md-sys-color-outline: #847375;
-  --md-sys-color-outline-variant: #d6c2c4;
-
-  /* MD3 container tones. */
+  --md-sys-color-background: #fff8f7;
+  --md-sys-color-on-background: #221f1f;
+  --md-sys-color-surface: #fff8f7;
+  --md-sys-color-on-surface: #221f1f;
+  --md-sys-color-surface-variant: #ede7e6;
+  --md-sys-color-on-surface-variant: #504d4d;
+  --md-sys-color-outline: #706c6c;
+  --md-sys-color-outline-variant: #cec8c8;
+  --md-sys-color-shadow: #000000;
+  --md-sys-color-scrim: #000000;
+  --md-sys-color-inverse-surface: #362f30;
+  --md-sys-color-inverse-on-surface: #faeeee;
+  --md-sys-color-inverse-primary: #ffb1c0;
   --md-sys-color-surface-container-lowest: #ffffff;
-  --md-sys-color-surface-container-low: #fdf1f1;
-  --md-sys-color-surface-container: #f8ebec;
-  --md-sys-color-surface-container-high: #f2e5e6;
-  --md-sys-color-surface-container-highest: #ece0e0;
+  --md-sys-color-surface-container-low: #f9f2f2;
+  --md-sys-color-surface-container: #f3ecec;
+  --md-sys-color-surface-container-high: #ede7e6;
+  --md-sys-color-surface-container-highest: #e8e1e1;
 
+
+  --dk-security-container: #f5e8ca;
+  --dk-on-security-container: #5e450c;
+  --dk-maintenance-container: #e5ebf4;
+  --dk-on-maintenance-container: #324864;
+  --dk-scroll-thumb: color-mix(in srgb, var(--md-sys-color-on-surface) 29%, transparent);
+  --dk-space-1: 4px;
+  --dk-space-2: 8px;
+  --dk-space-3: 12px;
+  --dk-space-4: 16px;
   /* Semantic status accents */
   --dk-color-success: #08724d;
   --dk-color-on-success: #ffffff;
   --dk-color-success-container: #e3f7ee;
-  --dk-color-warning: #b45309;
+  --dk-color-warning: #91410a;
   --dk-color-warning-container: #fef3c7;
   --dk-color-info: #2563eb;
   --dk-color-info-container: #e8f1ff;
@@ -59,8 +75,8 @@
   --dk-radius-lg: calc(16px * var(--dk-radius-scale));
   --dk-radius-xl: calc(20px * var(--dk-radius-scale));
   --dk-radius-pill: calc(999px * var(--dk-radius-scale));
-  --dk-card-elevation: 1;
-  --dk-card-hover-elevation: 2;
+  --dk-card-elevation: 0;
+  --dk-card-hover-elevation: 1;
   --dk-action-hover-offset: -1px;
   --dk-action-pressed-scale: 0.98;
   --dk-nav-icon-hover-scale: 1.06;
@@ -73,9 +89,9 @@
   --dk-sidebar-on-selected: var(--md-sys-color-on-primary-container);
   --dk-control-height: 40px;
   --dk-layout-gap: clamp(14px, 1.5vw, 22px);
-  --dk-surface-canvas: oklch(from var(--md-sys-color-surface-container-low) l calc(c * .45) h);
-  --dk-surface-card: color-mix(in srgb, var(--md-sys-color-surface-container-lowest) 97%, var(--md-sys-color-secondary-container));
-  --dk-surface-inset: oklch(from var(--md-sys-color-surface-container) l calc(c * .5) h);
+  --dk-surface-canvas: var(--md-sys-color-surface-container-low);
+  --dk-surface-card: var(--md-sys-color-surface-container-lowest);
+  --dk-surface-inset: var(--md-sys-color-surface-container);
   --dk-surface-field: var(--md-sys-color-surface-container);
   --dk-surface-overlay: var(--md-sys-color-surface-container-lowest);
   --dk-row-height: 40px;
@@ -121,21 +137,36 @@
   --md-sys-color-on-primary: #660029;
   --md-sys-color-primary-container: #861b3e;
   --md-sys-color-on-primary-container: #ffd9df;
-  --md-sys-color-secondary-container: #5c3f44;
-  --md-sys-color-on-secondary-container: #ffd9df;
+  --md-sys-color-secondary: #e4bdc3;
+  --md-sys-color-on-secondary: #43292e;
+  --md-sys-color-secondary-container: #3e3b3b;
+  --md-sys-color-on-secondary-container: #ebe4e3;
+  --md-sys-color-tertiary: #ecbe90;
+  --md-sys-color-on-tertiary: #462a08;
+  --md-sys-color-tertiary-container: #5f401d;
+  --md-sys-color-on-tertiary-container: #ffdcbc;
   --md-sys-color-error: #ffb4ab;
+  --md-sys-color-on-error: #690005;
   --md-sys-color-error-container: #93000a;
-  --md-sys-color-background: #201a1b;
-  --md-sys-color-on-background: #ece0e0;
-  --md-sys-color-surface: #201a1b;
-  --md-sys-color-on-surface: #ece0e0;
-  --md-sys-color-on-surface-variant: #d6c2c4;
-  --md-sys-color-outline-variant: #524345;
-  --md-sys-color-surface-container-lowest: #120d0e;
-  --md-sys-color-surface-container-low: #201a1b;
-  --md-sys-color-surface-container: #241e1f;
-  --md-sys-color-surface-container-high: #2f2829;
-  --md-sys-color-surface-container-highest: #3a3334;
+  --md-sys-color-on-error-container: #ffb4ab;
+  --md-sys-color-background: #1d1b1b;
+  --md-sys-color-on-background: #f0e9e9;
+  --md-sys-color-surface: #1d1b1b;
+  --md-sys-color-on-surface: #f0e9e9;
+  --md-sys-color-surface-variant: #393636;
+  --md-sys-color-on-surface-variant: #c6c0bf;
+  --md-sys-color-outline: #9d9797;
+  --md-sys-color-outline-variant: #4c4848;
+  --md-sys-color-shadow: #000000;
+  --md-sys-color-scrim: #000000;
+  --md-sys-color-inverse-surface: #ece0e0;
+  --md-sys-color-inverse-on-surface: #362f30;
+  --md-sys-color-inverse-primary: #a63555;
+  --md-sys-color-surface-container-lowest: #100e0e;
+  --md-sys-color-surface-container-low: #1d1b1b;
+  --md-sys-color-surface-container: #221f1f;
+  --md-sys-color-surface-container-high: #2c2929;
+  --md-sys-color-surface-container-highest: #373434;
 
   --dk-sidebar-surface: var(--md-sys-color-surface-container-lowest);
   --dk-surface-card: var(--md-sys-color-surface-container-high);
@@ -143,6 +174,10 @@
   --dk-surface-field: color-mix(in srgb, var(--md-sys-color-surface-container-highest) 96%, var(--md-sys-color-primary));
   --dk-surface-overlay: var(--md-sys-color-surface-container-highest);
 
+  --dk-security-container: #463a22;
+  --dk-on-security-container: #f2d797;
+  --dk-maintenance-container: #2b3747;
+  --dk-on-maintenance-container: #cbdbf0;
   --dk-color-success: #4ade80;
   --dk-color-on-success: #062515;
   --dk-color-success-container: rgba(22, 163, 74, 0.18);
@@ -163,7 +198,7 @@
 }
 
 :root[data-colored-sidebar='true'] {
-  --dk-sidebar-surface: color-mix(in srgb, var(--md-sys-color-primary-container) 30%, var(--md-sys-color-surface-container-low));
+  --dk-sidebar-surface: color-mix(in srgb, var(--md-sys-color-primary-container) 12%, var(--md-sys-color-surface-container-low));
   --dk-sidebar-hover: color-mix(in srgb, var(--md-sys-color-primary-container) 55%, var(--md-sys-color-surface-container));
   --dk-sidebar-selected: var(--md-sys-color-primary-container);
   --dk-sidebar-on-selected: var(--md-sys-color-on-primary-container);
@@ -202,6 +237,11 @@
   box-sizing: border-box;
 }
 
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--dk-scroll-thumb) transparent;
+}
+html { scrollbar-gutter: stable; }
 html,
 body {
   margin: 0;
@@ -277,34 +317,6 @@ md-checkbox:not(:defined) {
   background: var(--dk-sidebar-selected);
   color: var(--dk-sidebar-on-selected);
   font-weight: 600;
-}
-
-/* KIRAKIRA v-ripple surface host & wave */
-.dk-ripple-host {
-  -webkit-tap-highlight-color: transparent;
-}
-
-:where(.dk-ripple-host) { position: relative; }
-
-.dk-ripple-clip {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.dk-ripple-host--unbounded > .dk-ripple-clip {
-  overflow: visible;
-}
-
-.dk-ripple-wave {
-  position: absolute;
-  border-radius: 50%;
-  pointer-events: none;
-  background: currentColor;
-  will-change: transform, opacity;
-  transform-origin: center center;
 }
 
 /* The OS preference and the account preference are independently effective. */

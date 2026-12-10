@@ -208,7 +208,7 @@
       "quizCardTitle": "入試クイズ問題バンク",
       "addQuestion": "問題を追加",
       "saveQuiz": "問題バンクを保存",
-      "publicHydrationNotice": "公開クイズ API から取得したため正解インデックスは含まれていません。保存前に各問題の正解選択肢を確認してください。",
+      "publicHydrationNotice": "公開問題には正答と無効な問題が含まれません。問題集を置き換える前に各問の正答を選んでください。",
       "quizEmptyTitle": "クイズ問題がありません",
       "quizEmptyDesc": "2〜10 個の選択肢を持つ問題を追加し、各問題の正解を指定してください。",
       "questionActive": "有効",
@@ -230,7 +230,8 @@
       "quizErrCorrectIndex": "問題 #{index} の正解インデックスが無効です。",
       "quizErrNoActive": "有効な問題を少なくとも 1 問含める必要があります。",
       "quizSaved": "入試クイズ問題バンクを保存しました（{count} 問）",
-      "quizSaveFailed": "問題バンクの保存に失敗しました"
+      "quizSaveFailed": "問題バンクの保存に失敗しました",
+      "replaceImpact": "問題集全体をこの {count} 問で置き換えます。一覧にない問題は削除されます。"
     },
     "badges": {
       "title": "公式認証とバッジ",
@@ -344,7 +345,8 @@
       "revokeConfirmTitle": "招待コードを無効化",
       "revokeConfirmImpact": "招待コード {code} を恒久的に無効化し、以後の登録に使用できなくします。",
       "revokeSuccess": "招待コード {code} を無効化しました",
-      "revokeFailed": "招待コードの無効化に失敗しました"
+      "revokeFailed": "招待コードの無効化に失敗しました",
+      "stateUnknown": "利用可否は不明です"
     }
   }
 }

@@ -22,7 +22,7 @@ import {
   type DkTableColumn,
 } from '@dokidoki/ui'
 import { useQuery } from '@tanstack/vue-query'
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useCommerceApi } from '../../composables/useCommerceApi.ts'
 import {
   MALL_BUNDLE_TYPES,
@@ -501,15 +501,18 @@ const tabs = computed<DkTabItem[]>(() => [
     id: 'vip',
     label: t('commerce.storefront.tabVip'),
     icon: 'award',
-    badge: vipPlans.value.length,
+    badge: vipPlansQ.isSuccess.value ? vipPlans.value.length : undefined,
   },
   {
     id: 'mall',
     label: t('commerce.storefront.tabMall'),
     icon: 'sparkles',
-    badge: mallTotalCount.value,
+    badge: mallSkusQ.isSuccess.value ? mallTotalCount.value : undefined,
   },
-])
+].filter(tab => tab.id === 'vip' ? canManageVip.value : canManageMall.value))
+watch(tabs, list => {
+  if (list.length && !list.some(tab => tab.id === activeTab.value)) activeTab.value = list[0]!.id as 'vip' | 'mall'
+}, { immediate: true })
 </script>
 
 <template>
@@ -538,25 +541,29 @@ const tabs = computed<DkTabItem[]>(() => [
     <div class="dk-kpi-grid">
       <DkStatCard
         :label="t('commerce.storefront.kpiActiveVip')"
-        :value="formatNumber(activeVipCount)"
+        v-if="canManageVip"
+        :value="vipPlansQ.isSuccess.value ? formatNumber(activeVipCount) : '—'"
         :hint="t('commerce.storefront.kpiTotalHint', { count: vipPlans.length })"
         icon="award"
         tone="primary"
       />
       <DkStatCard
         :label="t('commerce.storefront.kpiTotalVip')"
-        :value="formatNumber(vipPlans.length)"
+        v-if="canManageVip"
+        :value="vipPlansQ.isSuccess.value ? formatNumber(vipPlans.length) : '—'"
         icon="layers"
       />
       <DkStatCard
         :label="t('commerce.storefront.kpiMallSkus')"
-        :value="formatNumber(mallTotalCount)"
+        v-if="canManageMall"
+        :value="mallSkusQ.isSuccess.value ? formatNumber(mallTotalCount) : '—'"
         icon="shopping-bag"
         tone="success"
       />
       <DkStatCard
         :label="t('commerce.storefront.kpiCoBrandSkus')"
-        :value="formatNumber(coBrandedSkuCount)"
+        v-if="canManageMall"
+        :value="mallSkusQ.isSuccess.value ? formatNumber(coBrandedSkuCount) : '—'"
         :hint="t('commerce.storefront.kpiPageScopeHint')"
         icon="sparkles"
       />
@@ -569,12 +576,14 @@ const tabs = computed<DkTabItem[]>(() => [
     />
 
     <!-- TAB 1: VIP Subscription Plans -->
-    <template v-if="activeTab === 'vip'">
+    <template v-if="canManageVip && activeTab === 'vip'">
       <DkDataTable
         :rows="filteredVipPlans"
         :columns="vipColumns"
         row-key="planId"
         :loading="vipPlansQ.isLoading.value"
+        :failed="vipPlansQ.isError.value"
+        @retry="vipPlansQ.refetch()"
         :empty-title="t('commerce.storefront.vip.emptyTitle')"
         :empty-description="t('commerce.storefront.vip.emptyDesc')"
         :row-action-label="canManageVip ? t('commerce.common.edit') : undefined"
@@ -660,12 +669,14 @@ const tabs = computed<DkTabItem[]>(() => [
     </template>
 
     <!-- TAB 2: Mall Decorations SKUs -->
-    <template v-else>
+    <template v-else-if="canManageMall">
       <DkDataTable
         :rows="filteredMallItems"
         :columns="mallColumns"
         row-key="skuId"
         :loading="mallSkusQ.isLoading.value"
+        :failed="mallSkusQ.isError.value"
+        @retry="mallSkusQ.refetch()"
         :page="mallPage"
         :page-size="mallPageSize"
         :page-meta="

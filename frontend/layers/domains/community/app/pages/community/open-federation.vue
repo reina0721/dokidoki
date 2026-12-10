@@ -1,43 +1,21 @@
 <script setup lang="ts">
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { DkWorkPage, DkTabs, type DkTabItem } from '@dokidoki/ui'
-import { computed, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed } from 'vue'
+import { usePermittedTabs } from '@dokidoki/platform-shell'
 import CommunityBotsFeedsTab from '../../components/CommunityBotsFeedsTab.vue'
 import CommunityFederationTab from '../../components/CommunityFederationTab.vue'
 
 const { t } = useConsoleI18n()
-const route = useRoute()
-const router = useRouter()
-
-const VALID_TABS = new Set(['bots-feeds', 'federation'])
-
-function readTab(): string {
-  const raw = route.query.tab
-  const val = Array.isArray(raw) ? String(raw[0] ?? '') : String(raw ?? '')
-  return VALID_TABS.has(val) ? val : 'bots-feeds'
-}
-
-const activeTab = ref(readTab())
-
-watch(
-  () => route.query.tab,
-  () => {
-    const next = readTab()
-    if (next !== activeTab.value) activeTab.value = next
-  },
-)
-
-watch(activeTab, (tab) => {
-  if (route.query.tab !== tab) {
-    void router.replace({ query: { ...route.query, tab } })
-  }
+const { activeTab, allowed } = usePermittedTabs({
+  'bots-feeds': ['admin.openplatform.manage'],
+  'federation': ['admin.federation.manage'],
 })
 
 const tabs = computed<DkTabItem[]>(() => [
   { id: 'bots-feeds', label: t('community.openFederation.tabs.botsFeeds'), icon: 'bot' },
   { id: 'federation', label: t('community.openFederation.tabs.federation'), icon: 'globe' },
-])
+].filter(tab => allowed(tab.id)))
 </script>
 
 <template>
@@ -45,6 +23,6 @@ const tabs = computed<DkTabItem[]>(() => [
     <DkTabs v-model="activeTab" :items="tabs" />
 
     <CommunityBotsFeedsTab v-if="activeTab === 'bots-feeds'" />
-    <CommunityFederationTab v-else />
+    <CommunityFederationTab v-else-if="activeTab === 'federation'" />
   </DkWorkPage>
 </template>

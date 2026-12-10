@@ -1,5 +1,5 @@
 import type { UserVisualSettings } from '@dokidoki/contracts'
-import { argbFromHex, hexFromArgb, themeFromSourceColor } from '@material/material-color-utilities'
+import { argbFromHex, hexFromArgb, themeFromSourceColor, TonalPalette } from '@material/material-color-utilities'
 
 export const THEME_STORAGE_KEY = 'dokidoki:console:theme'
 const GUEST_THEME_STORAGE_KEY = THEME_STORAGE_KEY + ':guest'
@@ -26,7 +26,7 @@ export function generateMd3Tokens(seedHex: string, isDark: boolean): Record<stri
 
 function schemeTokens(theme: ReturnType<typeof themeFromSourceColor>, isDark: boolean): Record<string, string> {
   const scheme = isDark ? theme.schemes.dark : theme.schemes.light
-  const neutral = theme.palettes.neutral
+  const neutral = TonalPalette.fromHueAndChroma(theme.palettes.neutral.hue, 1.5)
 
   const tokens: Record<string, string> = {}
   for (const [key, argb] of Object.entries(scheme.toJSON())) {
@@ -41,6 +41,14 @@ function schemeTokens(theme: ReturnType<typeof themeFromSourceColor>, isDark: bo
     tokens[`--md-sys-color-surface-container${role}`] = hexFromArgb(neutral.tone(tones[index]!))
   })
 
+  const tone = (value: number) => hexFromArgb(neutral.tone(value))
+  for (const [role, value] of Object.entries({
+    surface: isDark ? 10 : 98, background: isDark ? 10 : 98,
+    'on-surface': isDark ? 93 : 12, 'on-background': isDark ? 93 : 12,
+    'surface-variant': isDark ? 23 : 92, 'on-surface-variant': isDark ? 78 : 33,
+    'secondary-container': isDark ? 25 : 91, 'on-secondary-container': isDark ? 91 : 23,
+    'outline-variant': isDark ? 31 : 81, outline: isDark ? 63 : 46,
+  })) tokens[`--md-sys-color-${role}`] = tone(value)
   return tokens
 }
 
@@ -116,6 +124,7 @@ export function applyVisualSettingsToDocument(
       JSON.stringify({
         themeType,
         accountId,
+        paletteVersion: 2,
         seed,
         themeColor: settings.themeColor,
         themeColorCustom: settings.themeColorCustom,
@@ -147,7 +156,7 @@ export function getThemeHydrationInlineScript(): string {
   root.dataset.flat = cfg.flatAppearanceMode === true;
   root.dataset.coloredSidebar = cfg.coloredSidebar === true;
   root.dataset.reducedMotion = cfg.reducedMotion === true;
-  var colors = cfg[mode] || {};
+  var colors = cfg.paletteVersion === 2 && cfg[mode] || {};
   Object.keys(colors).forEach(function (key) {
     if (/^--md-sys-color-[a-z-]+$/.test(key) && /^#[0-9a-f]{6}$/i.test(colors[key])) root.style.setProperty(key, colors[key]);
   });

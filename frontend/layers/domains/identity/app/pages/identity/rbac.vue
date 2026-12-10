@@ -14,6 +14,7 @@ import {
   DkDialog,
   DkElevatedCard,
   DkEmptyState,
+  DkQueryError,
   DkField,
   DkFilterBar,
   DkTabs,
@@ -47,7 +48,7 @@ const table = useUrlTableState({
 })
 
 const activeTab = computed({
-  get: () => table.state.filters.tab || 'matrix',
+  get: () => tabs.value.find(tab => tab.id === table.state.filters.tab)?.id ?? tabs.value[0]?.id ?? '',
   set: (v: string) => {
     table.state.filters.tab = v
     table.state.page = 1
@@ -66,7 +67,12 @@ const tabs = computed<DkTabItem[]>(() => [
   { id: 'roles', label: t('identity.rbac.tabRoles'), icon: 'shield' },
   { id: 'permissions', label: t('identity.rbac.tabPermissions'), icon: 'key' },
   { id: 'assignments', label: t('identity.rbac.tabAssignments'), icon: 'user-cog' },
-])
+].filter(tab => ({
+  matrix: canReadRoles.value && canReadPerms.value,
+  roles: canReadRoles.value,
+  permissions: canReadPerms.value,
+  assignments: canReadUserRoles.value,
+})[tab.id as 'matrix' | 'roles' | 'permissions' | 'assignments']))
 
 // --- Matrix & Full List Queries ---
 const matrixSearch = ref('')
@@ -473,7 +479,8 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
         </template>
       </DkFilterBar>
 
-      <DkElevatedCard padding="none">
+      <DkQueryError v-if="allRolesQ.isError.value || allPermsQ.isError.value" @retry="() => { void allRolesQ.refetch(); void allPermsQ.refetch() }" />
+      <DkElevatedCard v-else padding="none">
         <DkEmptyState
           v-if="matrixRoles.length === 0 || matrixPermissions.length === 0"
           icon="sliders"
@@ -556,6 +563,8 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
         :columns="roleColumns"
         row-key="roleId"
         :loading="rolesTableQ.isLoading.value"
+        :failed="rolesTableQ.isError.value"
+        @retry="rolesTableQ.refetch()"
         :page-meta="rolesTableQ.data.value ? { page: rolesTableQ.data.value.page, pageSize: rolesTableQ.data.value.pageSize, total: rolesTableQ.data.value.total, hasMore: rolesTableQ.data.value.hasMore } : null"
         :page="table.state.page"
         :page-size="table.state.pageSize"
@@ -616,6 +625,8 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
         :columns="permColumns"
         row-key="permissionId"
         :loading="permsTableQ.isLoading.value"
+        :failed="permsTableQ.isError.value"
+        @retry="permsTableQ.refetch()"
         :page-meta="permsTableQ.data.value ? { page: permsTableQ.data.value.page, pageSize: permsTableQ.data.value.pageSize, total: permsTableQ.data.value.total, hasMore: permsTableQ.data.value.hasMore } : null"
         :page="table.state.page"
         :page-size="table.state.pageSize"
@@ -671,7 +682,7 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
     </template>
 
     <!-- TAB 4: User Role Assignment -->
-    <template v-else>
+    <template v-else-if="activeTab === 'assignments'">
       <DkElevatedCard padding="lg">
         <div class="dk-lookup-bar">
           <DkField

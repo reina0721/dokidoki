@@ -105,7 +105,8 @@
       "emptyDesc": "すべての記事が審査済みです。",
       "reviewTitle": "記事審査",
       "revision": "リビジョン",
-      "contentPreview": "Markdown プレビュー",
+      "contentPreview": "記事本文",
+      "noBody": "本文を取得できません。審査には記事の全文が必要です。",
       "approveSuccess": "記事を承認・公開しました",
       "approveFailed": "記事の承認に失敗しました",
       "rejectSuccess": "記事を却下しました",
@@ -248,7 +249,6 @@
       "emptyPicks": "ピックアップ号はまだありません",
       "pickSubtitle": "サブタイトル",
       "coverUrl": "カバーURL",
-      "pickItemsJson": "選定アイテム JSON 配列",
       "pickCreateSuccess": "週刊ピックアップを作成しました",
       "pickUpdateSuccess": "週刊ピックアップを更新しました",
       "pickSaveFailed": "週刊ピックアップの保存に失敗しました",
@@ -264,7 +264,23 @@
       "subPartitionSlug": "サブパーティション",
       "upsertAction": "候補を登録",
       "upsertItemSuccess": "発見候補を登録しました",
-      "upsertItemFailed": "発見候補の登録に失敗しました"
+      "upsertItemFailed": "発見候補の登録に失敗しました",
+      "pickItems": "掲載項目",
+      "pickCount": "{max} 件中 {count} 件を選択",
+      "addPickItem": "項目を追加",
+      "removePickItem": "項目を削除",
+      "emptyPickItems": "この号にはまだ項目がありません。",
+      "pickRow": "項目 {number}",
+      "editNote": "編集部コメント",
+      "pickBadge": "バッジ",
+      "noteTooLong": "{max} 文字以内で入力してください。",
+      "kindLabels": {
+        "video": "動画",
+        "article": "記事",
+        "moment": "モーメント",
+        "circle_post": "サークル投稿",
+        "activity": "イベント"
+      }
     },
     "feedGroups": {
       "searchPlaceholder": "グループ名・IDで絞り込み...",
@@ -327,6 +343,7 @@
       "syncedRulesBadge": "同義語 {count} 件同期済み",
       "syncSuccess": "検索スキーマを同期しました（同義語 {count} 件）",
       "syncFailed": "検索スキーマ同期に失敗しました",
+      "replaceGroups": "同義語リスト全体を現在の {count} グループで置き換えます。",
       "synonymsTitle": "同義語グループ",
       "synonymsDesc": "検索で同一視する語句グループを管理します（1グループ2語以上）。",
       "addSynonymGroup": "グループ追加",
@@ -452,6 +469,7 @@
       "deleteFailed": "タスクの削除に失敗しました"
     },
     "economy": {
+      "allAccounts": "すべてのアカウント",
       "expTitle": "ユーザー EXP 調整",
       "expDesc": "EXPを増減（-1,000,000〜+1,000,000）し、LV0〜LV6を再計算します。",
       "expDeltaLabel": "EXP 増減値",

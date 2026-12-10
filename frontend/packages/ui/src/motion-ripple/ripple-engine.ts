@@ -1,3 +1,4 @@
+import './ripple.css'
 import { observePreference } from './motion-preference.ts'
 import { trackPress } from './press.ts'
 
@@ -10,7 +11,6 @@ export const DK_EASINGS = {
 
 export interface RippleOptions {
   disabled?: boolean
-  unbounded?: boolean
   centered?: boolean
   color?: string
   enterDurationMs?: number
@@ -34,8 +34,7 @@ function cancelAnimation(animation: Animation | undefined) {
 }
 
 export function attachRippleEngine(el: HTMLElement, getOptions: () => RippleOptions): () => void {
-  el.classList.add('dk-ripple-host')
-  el.classList.toggle('dk-ripple-host--unbounded', Boolean(getOptions().unbounded))
+  el.setAttribute('data-dk-ripple-host', '')
 
   let clip: HTMLSpanElement | undefined
   let wave: HTMLSpanElement | undefined
@@ -43,6 +42,7 @@ export function attachRippleEngine(el: HTMLElement, getOptions: () => RippleOpti
   let fade: Animation | undefined
   let cleanupTimer: ReturnType<typeof setTimeout> | undefined
   let stopPreference: (() => void) | undefined
+  let restorePosition: (() => void) | undefined
   let reduced = false
   let released = false
 
@@ -55,6 +55,8 @@ export function attachRippleEngine(el: HTMLElement, getOptions: () => RippleOpti
     expansion = undefined
     fade = undefined
     clip?.remove()
+    restorePosition?.()
+    restorePosition = undefined
     clip = undefined
     wave = undefined
   }
@@ -73,10 +75,19 @@ export function attachRippleEngine(el: HTMLElement, getOptions: () => RippleOpti
   function spawn(event: PointerEvent | KeyboardEvent) {
     const options = getOptions()
     const rect = el.getBoundingClientRect()
-    if (!rect.width && !rect.height) return
+    if (!rect.width || !rect.height) return
     clear()
     released = false
     const style = getComputedStyle(el)
+    if (style.position === 'static') {
+      const value = el.style.position, priority = el.style.getPropertyPriority('position')
+      el.style.setProperty('position', 'relative', 'important')
+      restorePosition = () => {
+        if (el.style.position === 'relative' && el.style.getPropertyPriority('position') === 'important') {
+          el.style.setProperty('position', value, priority)
+        }
+      }
+    }
     const opacity = Number.parseFloat(style.getPropertyValue('--dk-ripple-opacity')) || 0.14
     clip = el.ownerDocument.createElement('span')
     clip.className = 'dk-ripple-clip'
@@ -97,9 +108,10 @@ export function attachRippleEngine(el: HTMLElement, getOptions: () => RippleOpti
     if (reduced) return
 
     const atPointer = !options.centered && 'clientX' in event
-    const x = atPointer ? event.clientX - rect.left : rect.width / 2
-    const y = atPointer ? event.clientY - rect.top : rect.height / 2
-    const radius = Math.hypot(Math.max(x, rect.width - x), Math.max(y, rect.height - y)) + 1
+    const width = el.clientWidth || rect.width, height = el.clientHeight || rect.height
+    const x = atPointer ? Math.min(width, Math.max(0, (event.clientX - rect.left) * (el.offsetWidth || rect.width) / rect.width - el.clientLeft)) : width / 2
+    const y = atPointer ? Math.min(height, Math.max(0, (event.clientY - rect.top) * (el.offsetHeight || rect.height) / rect.height - el.clientTop)) : height / 2
+    const radius = Math.hypot(Math.max(x, width - x), Math.max(y, height - y))
     wave.style.width = wave.style.height = (radius * 2) + 'px'
     wave.style.left = (x - radius) + 'px'
     wave.style.top = (y - radius) + 'px'
@@ -131,6 +143,6 @@ export function attachRippleEngine(el: HTMLElement, getOptions: () => RippleOpti
   return () => {
     stop()
     clear()
-    el.classList.remove('dk-ripple-host', 'dk-ripple-host--unbounded')
+    el.removeAttribute('data-dk-ripple-host')
   }
 }

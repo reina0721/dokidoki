@@ -15,6 +15,20 @@ pnpm run dev:console
 
 控制台默认监听 `http://127.0.0.1:3100`，通过 `apps/console/server/` Nitro BFF 反向代理 `/api/**`、`/healthz` 与 `/readyz`。
 
+### 本机 Windows 联调
+
+已部署在本机的外置启动器同时管理 Nuxt 和 Go。启动器位于用户目录，依赖 Python 3、Node.js、pnpm、Go 和 Git for Windows。首次使用工作树前在 `frontend/` 安装锁定依赖。
+
+在项目根目录的 Windows 命令提示符中运行以下命令。
+
+```cmd
+set "DEV=%LOCALAPPDATA%\DokiDokiDev\dev.py"
+python "%DEV%" start
+python "%DEV%" status
+```
+
+[工作台](http://localhost:3100) 通过 BFF 访问环回端口 30002。Vue 和样式修改使用 Nuxt 原有的热更新。清单和语言包装配变化触发宿主重新加载。Go 修改编译成功后替换服务，失败时沿用上一份成功的构建。`python "%DEV%" stop` 停止此实例并保留数据。`status` 返回进程、端口和日志路径。启动器、数据库和日志均位于项目之外。其他机器可使用上面的常规开发命令。
+
 ## 常用命令
 
 | 命令 | 说明 |

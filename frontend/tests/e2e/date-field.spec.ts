@@ -3,14 +3,15 @@ import { mockConsole, selectConsoleLocale } from './mock-console.ts'
 
 test.use({ timezoneId: 'America/Los_Angeles' })
 
-test('analytics dates support calendar paging, selection, today and clearing', async ({ page }) => {
+test('a scheduled badge date supports calendar paging, selection, today and clearing', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-01-12T03:15:00Z'))
   await mockConsole(page, 'authenticated')
-  await page.goto('/overview/analytics')
-  const field = page.locator('.dk-date-field').first()
+  await page.goto('/identity/badges')
+  await page.locator('.dk-badges-page header md-filled-button').first().click()
+  const field = page.locator('md-dialog[open] .dk-date-field')
   const trigger = field.getByRole('button')
   await expect(trigger).toBeVisible()
-  const input = field.locator('input[type=date]')
+  const input = field.locator('input[type=datetime-local]')
   const original = await input.inputValue()
   await trigger.click()
   const calendar = page.locator('.dk-date-calendar')
@@ -31,7 +32,7 @@ test('analytics dates support calendar paging, selection, today and clearing', a
   await expect(input).toHaveValue('')
   await trigger.click()
   await calendar.getByRole('button', { name: 'Today', exact: true }).click()
-  await expect(input).toHaveValue('2026-01-11')
+  await expect(input).toHaveValue(/^2026-01-11T/)
 })
 
 test('a datetime calendar inside a dialog preserves typed minutes and Escape returns focus', async ({ page }) => {
@@ -65,25 +66,43 @@ test('a datetime calendar inside a dialog preserves typed minutes and Escape ret
   await expect(input).toHaveValue(new RegExp('T' + time + '$'))
 })
 
-test('the calendar and keyboard segments follow all five console languages', async ({ page }) => {
+test('range dates expose localized keyboard segments and commit both endpoints together', async ({ page }) => {
   await mockConsole(page, 'authenticated')
   await page.goto('/overview/analytics')
-  const field = page.locator('.dk-date-field').first()
-  for (const [locale, action] of [
-    ['zh-Hans', '今天'], ['zh-Hant', '今天'], ['ja', '今日'], ['ko', '오늘'], ['en', 'Today'],
+  const trigger = page.locator('.dk-range-trigger')
+  const calendar = page.locator('.dk-range-calendar')
+  for (const [locale, apply] of [
+    ['zh-Hans', '应用'], ['zh-Hant', '套用'], ['ja', '適用'], ['ko', '적용'], ['en', 'Apply'],
   ] as const) {
     await selectConsoleLocale(page, locale)
     await expect(page.locator('html')).toHaveAttribute('lang', locale)
-    const year = await page.evaluate(lang => new Intl.DisplayNames(lang, { type: 'dateTimeField' }).of('year'), locale)
-    await expect(field.getByRole('spinbutton', { name: year, exact: true })).toBeVisible()
-    const separators = await page.evaluate(lang => new Intl.DateTimeFormat(lang, {
-      year: 'numeric', month: '2-digit', day: '2-digit',
-    }).formatToParts(new Date()).filter(part => part.type === 'literal').map(part => part.value), locale)
-    await expect(field.locator('[data-reka-date-field-segment="literal"]')).toHaveText(separators)
-    await field.getByRole('button').click()
-    await expect(page.locator('.dk-date-calendar').getByRole('button', { name: action, exact: true })).toBeVisible()
+    await trigger.click()
+    await expect(calendar.getByRole('button', { name: apply, exact: true })).toBeVisible()
+    await expect(calendar.locator('.dk-range-field')).toHaveCount(2)
+    for (const field of await calendar.locator('.dk-range-field').all()) {
+      await expect(field.getByRole('spinbutton')).toHaveCount(3)
+      const separators = await page.evaluate(lang => new Intl.DateTimeFormat(lang, {
+        year: 'numeric', month: '2-digit', day: '2-digit',
+      }).formatToParts(new Date()).filter(part => part.type === 'literal').map(part => part.value), locale)
+      await expect(field.locator('[data-reka-date-field-segment="literal"]')).toHaveText(separators)
+    }
     await page.keyboard.press('Escape')
+    await expect(trigger).toBeFocused()
   }
+  const previous = await trigger.innerText()
+  await trigger.click()
+  await calendar.getByRole('button', { name: 'Next month', exact: true }).click()
+  const days = calendar.locator('.dk-date-day:not([data-outside-view], [data-disabled])')
+  await days.nth(2).click()
+  const apply = calendar.getByRole('button', { name: 'Apply', exact: true })
+  await expect(apply).toBeDisabled()
+  await days.nth(5).focus()
+  await page.keyboard.press('Enter')
+  await expect(apply).toBeEnabled()
+  await expect(trigger).toHaveText(previous)
+  await apply.click()
+  await expect(calendar).toBeHidden()
+  await expect(trigger).not.toHaveText(previous)
 })
 
 test('calendar actions retain typed time from an incomplete date and clear every draft segment', async ({ page }) => {

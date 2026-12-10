@@ -14,7 +14,7 @@ import {
   useToast,
 } from '@dokidoki/ui'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import SiteHighSecBanner from '../../components/SiteHighSecBanner.vue'
+import { HighSecSessionBanner } from '@dokidoki/platform-auth'
 import { HighSecCancelledError, useSiteApi } from '../../composables/useSiteApi.ts'
 import type { AdminSecretResource } from '../../types/site.ts'
 
@@ -50,7 +50,11 @@ const resourceEntries = computed(() => {
 
 const resourceValid = computed(() => RESOURCE_PATTERN.test(resourceInput.value.trim()))
 
+let inspection: AbortController | undefined
 function clearMemory() {
+  inspection?.abort()
+  inspection = undefined
+  loading.value = false
   inspectedSecret.value = null
   revealedKeys.value = new Set()
 }
@@ -75,17 +79,21 @@ async function inspectResource(target?: string) {
     toast.warning(t('site.secrets.invalidResource'))
     return
   }
+  clearMemory()
+  const request = new AbortController()
+  inspection = request
   resourceInput.value = name
   loading.value = true
   revealedKeys.value = new Set()
   try {
-    inspectedSecret.value = await api.readSecretResource(name)
+    const result = await api.readSecretResource(name, request.signal)
+    if (!request.signal.aborted && highSec.elevated.value) inspectedSecret.value = result
   } catch (err) {
-    if (err instanceof HighSecCancelledError) return
+    if (request.signal.aborted || err instanceof HighSecCancelledError) return
     inspectedSecret.value = null
     reportApiErrorToast(err, t('site.secrets.readFailed'))
   } finally {
-    loading.value = false
+    if (inspection === request) loading.value = false
   }
 }
 
@@ -110,7 +118,7 @@ async function copySecretValue(val: string) {
   <DkWorkPage class="dk-site-page" :title="t('site.secrets.title')" :description="t('site.secrets.subtitle')">
     <template #actions>
       <DkButton
-        v-if="inspectedSecret"
+        v-if="highSec.elevated.value && inspectedSecret"
         variant="tonal"
         size="sm"
         icon="eye-off"
@@ -120,7 +128,7 @@ async function copySecretValue(val: string) {
       </DkButton>
     </template>
 
-    <SiteHighSecBanner
+    <HighSecSessionBanner
       :description="t('site.secrets.highSecDesc')"
       @locked="clearMemory"
     />
@@ -158,7 +166,7 @@ async function copySecretValue(val: string) {
       </div>
     </DkElevatedCard>
 
-    <DkElevatedCard v-if="inspectedSecret" padding="lg">
+    <DkElevatedCard v-if="highSec.elevated.value && inspectedSecret" padding="lg">
       <div class="dk-section-head">
         <div class="dk-inline">
           <DkIcon name="shield-check" :size="17" />

@@ -23,13 +23,15 @@
       "noPermission": "권한이 부족합니다",
       "perPage": "페이지",
       "refresh": "새로고침",
-      "reset": "초기화"
+      "reset": "초기화",
+      "sessionNote": "현재 세션 메모"
     },
     "widget": {
       "pendingKpiLabel": "심사 대기 동영상",
       "pendingActionHint": "운영 심사를 기다리는 업로드 항목",
       "pendingClearHint": "심사 대기 대기열이 모두 처리되었습니다",
-      "pendingUnavailable": "대기 동영상 수를 불러올 수 없습니다"
+      "pendingUnavailable": "대기 동영상 수를 불러올 수 없습니다",
+      "pendingLoading": "검토 대기열을 불러오는 중…"
     },
     "slot": {
       "userUploadsTitle": "업로드한 동영상",
@@ -108,7 +110,8 @@
       "deleteConfirmImpact": "동영상 \"{title}\" ({uuid})을 영구 삭제하고 관련 참조를 해제합니다. 이 작업은 되돌릴 수 없습니다.",
       "deleteReasonPlaceholder": "이 동영상을 강제 삭제하는 운영 감사 사유를 입력하세요...",
       "deleteSuccess": "동영상이 삭제되었습니다 ({uuid})",
-      "deleteFailed": "동영상 삭제에 실패했습니다"
+      "deleteFailed": "동영상 삭제에 실패했습니다",
+      "rejectImpact": "“{title}”({uuid})을(를) 반려하고 검토 대기열에서 제외합니다."
     },
     "archive": {
       "lookupTitle": "동영상 아카이브 조회",
@@ -185,6 +188,9 @@
       "danmakuDeleteFailed": "탄막 삭제에 실패했습니다",
       "videoDanmakuTitle": "동영상 탄막 인스펙터",
       "partIdLabel": "파트 ID",
+      "invalidPart": "파트 번호는 1부터 10000 사이의 정수로 입력하세요.",
+      "invalidSeconds": "초는 0 이상의 수로 입력하세요.",
+      "invalidTimeOrder": "종료 시간은 시작 시간보다 빠를 수 없습니다.",
       "poolLabel": "탄막 풀",
       "poolAll": "전체 풀",
       "poolStandard": "표준 풀",
@@ -210,7 +216,8 @@
       "migrateSummaryLog": "일치={matched}, 수정={modified}, 남음={remaining}",
       "migrateSuccess": "탄막 {modified}건을 백필했습니다 (남은 항목 {remaining}건)",
       "migrateFailed": "탄막 파트 마이그레이션에 실패했습니다",
-      "sessionLogTitle": "세션 순찰 활동 기록"
+      "sessionLogTitle": "세션 순찰 활동 기록",
+      "migrateImpact": "사이트 전체에서 파트 ID가 없는 기존 탄막 최대 {limit}건을 파트 1에 배정합니다. 이미 배정된 탄막은 변경되지 않습니다."
     },
     "tags": {
       "moveEarlier": "앞으로 이동",
@@ -298,7 +305,8 @@
       "deleteConfirmImpact": "태그 #{id} ({name})을 영구 삭제하고 계층 및 별칭 연결을 초기화합니다.",
       "deleteReasonPlaceholder": "이 태그를 삭제하는 감사 사유를 입력하세요...",
       "deleteSuccess": "태그 #{id}이 삭제되었습니다",
-      "deleteFailed": "태그 삭제에 실패했습니다"
+      "deleteFailed": "태그 삭제에 실패했습니다",
+      "mergeImpact": "#{source}을(를) #{target}에 통합합니다. 기존 별칭과 구독이 대상으로 이동합니다. 나중에 리디렉션을 취소해도 구독은 돌아오지 않습니다."
     }
   }
 }

@@ -9,33 +9,13 @@ const { t, formatNumber } = useConsoleI18n()
 
 const pendingCountQuery = usePendingVideosCountQuery()
 
-const count = computed(() => pendingCountQuery.data.value ?? 0)
-
-const displayValue = computed(() => {
-  if (pendingCountQuery.isLoading.value && pendingCountQuery.data.value === undefined) {
-    return '—'
-  }
-  if (pendingCountQuery.isError.value) {
-    return '—'
-  }
-  return formatNumber(count.value)
-})
-
-const cardTone = computed<'default' | 'warning' | 'success'>(() => {
-  if (pendingCountQuery.isLoading.value || pendingCountQuery.isError.value) {
-    return 'default'
-  }
-  return count.value > 0 ? 'warning' : 'success'
-})
-
+const count = computed(() => pendingCountQuery.isError.value ? null : pendingCountQuery.data.value)
+const displayValue = computed(() => formatNumber(count.value))
+const cardTone = computed(() => count.value == null ? 'default' : count.value > 0 ? 'warning' : 'success')
 const hintText = computed(() => {
-  if (pendingCountQuery.isError.value) {
-    return t('video.widget.pendingUnavailable')
-  }
-  if (count.value > 0) {
-    return t('video.widget.pendingActionHint')
-  }
-  return t('video.widget.pendingClearHint')
+  if (pendingCountQuery.isPending.value) return t('video.widget.pendingLoading')
+  if (count.value == null) return t('video.widget.pendingUnavailable')
+  return t(count.value > 0 ? 'video.widget.pendingActionHint' : 'video.widget.pendingClearHint')
 })
 </script>
 

@@ -1,3 +1,4 @@
+export type { components as ApiComponents } from '@dokidoki/api-sdk'
 export {
   bindApiClientHooks,
   reportApiErrorToast,

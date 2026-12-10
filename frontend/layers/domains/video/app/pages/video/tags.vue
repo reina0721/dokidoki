@@ -8,6 +8,7 @@ import {
   DkButton,
   DkIconButton,
   DkConfirmDangerDialog,
+  DkQueryError,
   DkElevatedCard,
   DkEmptyState,
   DkField,
@@ -66,6 +67,7 @@ function parsePositiveId(raw: unknown): number | null {
 }
 
 const directTagIdJumpInput = ref('')
+const lastMergeResult = ref<TagMergeResult | null>(null)
 const selectedTagId = ref<number | null>(parsePositiveId(urlState.state.filters.tagId))
 
 watch(
@@ -125,8 +127,8 @@ async function jumpToTagById() {
   }
   try {
     const fetched = await api.getTagById(id)
-    directTagItemFallback.value = fetched
     selectTag(fetched.tagId)
+    directTagItemFallback.value = fetched
     directTagIdJumpInput.value = ''
   } catch (err) {
     reportApiErrorToast(err, t('video.tags.lookupFailed'))
@@ -188,20 +190,29 @@ async function handleUnlockTag() {
 // ---------------------------------------------------------------------------
 const mergeTargetIdInput = ref('')
 const mergeBusy = ref(false)
-const lastMergeResult = ref<TagMergeResult | null>(null)
+const mergeOpen = ref(false)
+const mergeRequest = ref<{ source: number; target: number } | null>(null)
 
-async function handleMergeTag() {
-  const id = selectedTagId.value
-  if (!id || !canModerateTags.value) return
-  const targetId = parsePositiveId(mergeTargetIdInput.value)
-  if (targetId === null || targetId === id) {
+function requestMerge() {
+  const source = selectedTagId.value
+  const target = parsePositiveId(mergeTargetIdInput.value)
+  if (!source || !canModerateTags.value || mergeBusy.value) return
+  if (!target || source === target) {
     toast.warning(t('video.tags.invalidMergeTarget'))
     return
   }
+  mergeRequest.value = { source, target }
+  mergeOpen.value = true
+}
+
+async function handleMergeTag() {
+  if (!mergeRequest.value || !mergeOpen.value || mergeBusy.value || !canModerateTags.value) return
+  const { source: id, target: targetId } = mergeRequest.value
   mergeBusy.value = true
   try {
     const res = await api.mergeTag(id, { targetTagId: targetId })
-    lastMergeResult.value = res
+    mergeOpen.value = false
+    lastMergeResult.value = selectedTagId.value === id ? res : null
     mergeTargetIdInput.value = ''
     toast.success(t('video.tags.mergeSuccess', { source: res.sourceTagId, target: res.canonicalTagId }))
     await refreshSelectedTag()
@@ -339,6 +350,7 @@ function moveFeaturedItem(index: number, delta: number) {
 async function handleSaveFeaturedWorks() {
   const id = selectedTagId.value
   if (!id || !canModerateTags.value) return
+  if (!tagFeaturedWorksQuery.isSuccess.value || tagFeaturedWorksQuery.isFetching.value || featuredSaving.value) return
   featuredSaving.value = true
   try {
     const works: TagFeaturedWorkInput[] = draftFeaturedWorks.value.map((item, idx) => ({
@@ -449,7 +461,8 @@ async function confirmDeleteTag() {
             </span>
           </div>
 
-          <div v-if="tagsSearchQuery.isLoading.value && tagList.length === 0" class="dk-skeletons">
+          <DkQueryError v-if="tagsSearchQuery.isError.value" @retry="tagsSearchQuery.refetch()" />
+          <div v-else-if="tagsSearchQuery.isLoading.value && tagList.length === 0" class="dk-skeletons">
             <div v-for="n in 6" :key="n" class="dk-skeleton-row" />
           </div>
 
@@ -532,6 +545,10 @@ async function confirmDeleteTag() {
             <div class="dk-skeleton-row" />
             <div class="dk-skeleton-row" />
           </div>
+        </DkElevatedCard>
+
+        <DkElevatedCard v-else-if="tagWikiQuery.isError.value && !activeTagWiki" padding="lg">
+          <DkQueryError @retry="tagWikiQuery.refetch()" />
         </DkElevatedCard>
 
         <DkElevatedCard v-else-if="!activeTagWiki && !directTagItemFallback" padding="lg">
@@ -715,16 +732,16 @@ async function confirmDeleteTag() {
                   :label="t('video.tags.mergeTargetLabel')"
                   :placeholder="t('video.tags.mergeTargetPlaceholder')"
                   :disabled="!canModerateTags"
-                  @enter="handleMergeTag"
+                  @enter="requestMerge"
                 />
                 <DkButton
-                  variant="filled"
+                  variant="warning"
                   size="sm"
                   icon="link"
                   :loading="mergeBusy"
                   :disabled="!canModerateTags || !mergeTargetIdInput.trim()"
                   class="dk-inline-btn"
-                  @click="handleMergeTag"
+                  @click="requestMerge"
                 >
                   {{ t('video.tags.mergeAction') }}
                 </DkButton>
@@ -856,7 +873,7 @@ async function confirmDeleteTag() {
                 size="sm"
                 icon="check"
                 :loading="featuredSaving"
-                :disabled="Boolean(activeTagWiki?.mergedIntoTagId)"
+                :disabled="!tagFeaturedWorksQuery.isSuccess.value || tagFeaturedWorksQuery.isFetching.value || Boolean(activeTagWiki?.mergedIntoTagId)"
                 @click="handleSaveFeaturedWorks"
               >
                 {{ t('video.tags.saveFeaturedAction') }}
@@ -898,8 +915,9 @@ async function confirmDeleteTag() {
               </DkButton>
             </div>
 
+            <DkQueryError v-if="tagFeaturedWorksQuery.isError.value" @retry="tagFeaturedWorksQuery.refetch()" />
             <DkEmptyState
-              v-if="draftFeaturedWorks.length === 0"
+              v-else-if="draftFeaturedWorks.length === 0 && !tagFeaturedWorksQuery.isPending.value"
               icon="sparkles"
               :title="t('video.tags.featuredEmpty')"
             />
@@ -948,6 +966,16 @@ async function confirmDeleteTag() {
     </DkSplitReviewPane>
 
     <DkConfirmDangerDialog
+      v-model:open="mergeOpen"
+      :title="t('video.tags.mergeAction')"
+      :impact-summary="mergeRequest ? t('video.tags.mergeImpact', { source: mergeRequest.source, target: mergeRequest.target }) : ''"
+      :require-reason="false"
+      :loading="mergeBusy"
+      :confirm-label="t('video.tags.mergeAction')"
+      :cancel-label="t('video.common.cancel')"
+      @confirm="handleMergeTag"
+    />
+    <DkConfirmDangerDialog
       v-model:open="removeFeaturedOpen"
       :title="t('video.tags.featuredTitle')"
       :description="removeFeaturedTarget ? '#' + removeFeaturedTarget.id + ' · ' + removeFeaturedTarget.kind + '/' + removeFeaturedTarget.workId : ''"
@@ -962,9 +990,7 @@ async function confirmDeleteTag() {
       :title="t('video.tags.deleteConfirmTitle')"
       :impact-summary="t('video.tags.deleteConfirmImpact', { id: selectedTagId ?? 0, name: activeTagWiki?.displayName ?? directTagItemFallback?.displayName ?? '' })"
       confirm-keyword="DELETE"
-      :require-reason="true"
-      :reason-label="t('video.common.auditReason')"
-      :reason-placeholder="t('video.tags.deleteReasonPlaceholder')"
+      :require-reason="false"
       :keyword-label="t('video.common.confirmKeywordLabel')"
       :confirm-label="t('video.tags.deleteTagAction')"
       :cancel-label="t('video.common.cancel')"

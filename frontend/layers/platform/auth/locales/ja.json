@@ -18,8 +18,8 @@
     "reauthSubmit": "セッションを再開",
     "reauthSuccess": "セッションを再開しました",
     "highSecTitle": "高セキュリティモードを解除",
-    "highSecDesc": "パスワードを再確認し、15分間有効なサーバー保護 Bearer 権限を発行します。",
-    "highSecServerSealed": "トークンは Nitro BFF 内で保護され、ブラウザ JS には露出しません",
+    "highSecDesc": "本人確認後、最大 15 分間、保護された操作を実行できます。",
+    "highSecServerSealed": "一時的なアクセストークンはサーバーで保管されます。",
     "highSecConfirm": "解除（15分）",
     "highSecUnlocked": "高セキュリティモードを解除しました",
     "highSecFailed": "高セキュリティ認証に失敗しました",
@@ -115,6 +115,16 @@
       "alreadyInitializedToast": "このインスタンスは初期化済みです。サインイン画面へ移動します",
       "probeAllSuccess": "すべてのストレージ接続テストに成功しました",
       "probePartialFailed": "一部の接続テストに失敗しました。ステータスを確認してください"
+    },
+    "highSecPanel": {
+      "bearerRequired": "再認証が必要です",
+      "defaultDescription": "保護されたデータを表示したり制限付きの操作を行うには、本人確認が必要です。",
+      "elevatedTitle": "高セキュリティセッション有効",
+      "lockButton": "今すぐロック",
+      "lockedTitle": "高セキュリティ昇格が必要です",
+      "ttlBadge": "解除済み · 残り {minutes} 分",
+      "unlockButton": "高セキュリティ解除",
+      "lockFailed": "この端末はロックされました。サーバーでのロックは確認できませんでした。"
     }
   }
 }

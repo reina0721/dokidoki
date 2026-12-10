@@ -362,6 +362,8 @@ function tierTone(tier: EffectiveSensitiveTier): 'success' | 'danger' | 'warning
       :rows="[...(wordsQ.data.value?.items ?? [])]"
       :columns="columns"
       row-key="wordId"
+      :failed="wordsQ.isError.value"
+      @retry="wordsQ.refetch()"
       :loading="wordsQ.isFetching.value"
       :page-meta="wordsQ.data.value ? {
         page: wordsQ.data.value.page,

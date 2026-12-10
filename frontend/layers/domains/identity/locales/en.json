@@ -208,7 +208,7 @@
       "quizCardTitle": "Entrance Quiz Question Bank",
       "addQuestion": "Add Question",
       "saveQuiz": "Save Question Bank",
-      "publicHydrationNotice": "Loaded active questions from the public quiz endpoint (answers are omitted publicly). Verify each question's correct answer before saving.",
+      "publicHydrationNotice": "The public quiz omits answer keys and inactive questions. Select each correct answer before replacing the bank.",
       "quizEmptyTitle": "No quiz questions loaded",
       "quizEmptyDesc": "Add entrance quiz questions with 2 to 10 options and designate one correct answer per question.",
       "questionActive": "Active",
@@ -230,7 +230,8 @@
       "quizErrCorrectIndex": "Question #{index} has an invalid correct answer index.",
       "quizErrNoActive": "At least one question must be marked active.",
       "quizSaved": "Saved entrance quiz bank ({count} questions)",
-      "quizSaveFailed": "Failed to save entrance quiz bank"
+      "quizSaveFailed": "Failed to save entrance quiz bank",
+      "replaceImpact": "Replace the entire quiz bank with these {count} questions. Omitted questions will be removed."
     },
     "badges": {
       "title": "Official Verifications & Badges",
@@ -344,7 +345,8 @@
       "revokeConfirmTitle": "Disable Invitation Code",
       "revokeConfirmImpact": "Permanently disables invitation code {code} so it can no longer be redeemed for registration.",
       "revokeSuccess": "Disabled invitation code {code}",
-      "revokeFailed": "Failed to disable invitation code"
+      "revokeFailed": "Failed to disable invitation code",
+      "stateUnknown": "Availability unknown"
     }
   }
 }

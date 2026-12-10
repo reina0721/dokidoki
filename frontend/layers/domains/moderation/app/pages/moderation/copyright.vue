@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePermittedTabs } from '@dokidoki/platform-shell'
 import { reportApiErrorToast, useUrlTableState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { useEntityNavigator } from '@dokidoki/platform-shell'
@@ -42,7 +43,10 @@ const { t, formatDateTime } = useConsoleI18n()
 const toast = useToast()
 const { navigateToEntity } = useEntityNavigator()
 
-const activeTab = ref('dmca')
+const { activeTab, allowed } = usePermittedTabs({
+  dmca: ['admin.copyright.moderate'],
+  replacements: ['admin.videos.moderate'],
+})
 
 // -----------------------------------------------------------------------------
 // Tab 1: DMCA Copyright Claims
@@ -58,7 +62,7 @@ const claimsQ = useCopyrightClaimsQuery(() => ({
   status: (dmcaTable.filters.status || 'all') as 'all' | DmcaClaimStatus,
   page: dmcaTable.page,
   pageSize: dmcaTable.pageSize,
-}))
+}), () => activeTab.value === 'dmca')
 
 const resolveClaimMut = useResolveCopyrightClaimMutation()
 
@@ -167,7 +171,7 @@ const tabs = computed<DkTabItem[]>(() => [
     icon: 'film',
     badge: replacementsQ.data.value?.total,
   },
-])
+].filter(tab => allowed(tab.id)))
 
 const dmcaStatusOptions = computed<DkSelectOption[]>(() => [
   { value: 'all', label: t('moderation.common.allStatuses') },
@@ -241,6 +245,8 @@ function replacementTone(status: SourceReplacementStatus): 'warning' | 'success'
         :rows="[...(claimsQ.data.value?.items ?? [])]"
         :columns="dmcaColumns"
         row-key="claimId"
+        :failed="claimsQ.isError.value"
+        @retry="claimsQ.refetch()"
         :loading="claimsQ.isFetching.value"
         :page-meta="claimsQ.data.value ? {
           page: claimsQ.data.value.page,
@@ -294,11 +300,13 @@ function replacementTone(status: SourceReplacementStatus): 'warning' | 'success'
     </template>
 
     <!-- Tab 2: Studio Source Replacements -->
-    <template v-else>
+    <template v-else-if="activeTab === 'replacements'">
       <DkDataTable
         :rows="[...(replacementsQ.data.value?.items ?? [])]"
         :columns="replacementColumns"
         row-key="replacementId"
+        :failed="replacementsQ.isError.value"
+        @retry="replacementsQ.refetch()"
         :loading="replacementsQ.isFetching.value"
         :page-meta="replacementsQ.data.value ? {
           page: replacementsQ.data.value.page,

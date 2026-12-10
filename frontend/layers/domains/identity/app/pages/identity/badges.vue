@@ -284,6 +284,8 @@ async function confirmDirectRevoke() {
       :columns="columns"
       row-key="applicationId"
       :loading="appsQ.isLoading.value"
+      :failed="appsQ.isError.value"
+      @retry="appsQ.refetch()"
       :active-key="activeApp?.applicationId ?? null"
       :page-meta="pageMeta"
       :page="table.state.page"
