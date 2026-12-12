@@ -605,8 +605,8 @@ function onBatchRetryFailed(taskId: string) {
   font-weight: 550;
 }
 .dk-search-trigger {
-  --md-filled-tonal-button-container-shape: var(--dk-radius-pill);
-  --md-filled-tonal-button-container-color: var(--dk-surface-inset);
+  --dk-btn-shape: var(--dk-radius-pill);
+  --dk-btn-bg: var(--dk-surface-inset);
 }
 .dk-search-trigger__kbd {
   margin-inline-start: 8px;
@@ -641,12 +641,7 @@ function onBatchRetryFailed(taskId: string) {
   .dk-search-trigger__kbd, .dk-search-trigger__placeholder, .dk-security span { display: none; }
   .dk-search-trigger, .dk-security {
     min-width: 34px;
-    --md-filled-tonal-button-leading-space: 6px;
-    --md-filled-tonal-button-trailing-space: 6px;
-    --md-filled-tonal-button-with-leading-icon-leading-space: 6px;
-    --md-filled-tonal-button-with-leading-icon-trailing-space: 6px;
-    --md-filled-button-with-leading-icon-leading-space: 6px;
-    --md-filled-button-with-leading-icon-trailing-space: 6px;
+    --dk-btn-px: 6px;
   }
   .dk-nav-backdrop {
     display: block;

@@ -150,13 +150,25 @@ export async function callBackendRaw(
     'content-type',
     'if-none-match',
     'if-modified-since',
+    'origin',
     'range',
+    'sec-fetch-site',
     'user-agent',
     'x-request-id',
   ]
   for (const name of forwardHeaderNames) {
     const val = getHeader(event, name)
     if (val) headers[name] = val
+  }
+
+  const remoteAddr = event.node.req.socket?.remoteAddress
+  const priorForwardedFor = getHeader(event, 'x-forwarded-for')
+  if (remoteAddr) {
+    headers['x-forwarded-for'] = priorForwardedFor
+      ? `${priorForwardedFor}, ${remoteAddr}`
+      : remoteAddr
+  } else if (priorForwardedFor) {
+    headers['x-forwarded-for'] = priorForwardedFor
   }
 
   const rawCookie = getHeader(event, 'cookie')
@@ -176,9 +188,6 @@ export async function callBackendRaw(
       .join('; ')
     if (filtered) headers.cookie = filtered
   }
-
-  // Forward Go backend-compatible Origin/Host for CSRF checks
-  headers.origin = targetUrl.origin
 
   if (opts.extraHeaders) {
     for (const [k, v] of Object.entries(opts.extraHeaders)) {

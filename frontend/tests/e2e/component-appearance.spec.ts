@@ -6,18 +6,20 @@ async function openConsole(page: Page, authenticated = false) {
   await page.goto(authenticated ? '/' : '/login')
 }
 
-test('sharp and flat preferences reach the painted Material controls', async ({ page }) => {
+test('sharp and flat preferences reach painted buttons and elevated surfaces', async ({ page }) => {
   await openConsole(page)
-  const iconRipple = page.locator('md-icon-button:defined md-ripple').first()
+  const iconBtn = page.locator('.dk-login-topbar .dk-icon-btn').first()
+  const submitBtn = page.locator('.dk-login-submit')
   const card = page.locator('.dk-login-card md-elevation:defined').first()
-  await expect(iconRipple).not.toHaveCSS('border-top-left-radius', '0px')
+  await expect(iconBtn).not.toHaveCSS('border-top-left-radius', '0px')
+  await expect(submitBtn).not.toHaveCSS('border-top-left-radius', '0px')
   await expect(card).toBeAttached()
   await page.evaluate(() => {
     document.documentElement.dataset.sharp = 'true'
     document.documentElement.dataset.flat = 'true'
   })
-  await expect(iconRipple).toHaveCSS('border-top-left-radius', '0px')
-  await expect(page.locator('.dk-login-submit button')).toHaveCSS('border-top-left-radius', '0px')
+  await expect(iconBtn).toHaveCSS('border-top-left-radius', '0px')
+  await expect(submitBtn).toHaveCSS('border-top-left-radius', '0px')
   await expect.poll(() => card.evaluate(el => {
     const shadow = el.shadowRoot!.querySelector('.shadow')!
     return getComputedStyle(shadow, '::before').getPropertyValue('--md-elevation-level').trim()
@@ -25,13 +27,12 @@ test('sharp and flat preferences reach the painted Material controls', async ({ 
 })
 
 for (const source of ['preference', 'system'] as const) {
-  test(`${source} reduced motion keeps one static Material press layer`, async ({ page }) => {
+  test(`${source} reduced motion keeps instant static press feedback without animated ripple waves`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: source === 'system' ? 'reduce' : 'no-preference' })
     await mockConsole(page, 'authenticated')
     await page.goto('/video/pending')
-    const host = page.locator('md-icon-button:defined').first()
-    const surface = host.locator('md-ripple .surface')
-    await expect(surface).toBeAttached()
+    const host = page.locator('.dk-icon-btn').first()
+    await expect(host).toBeVisible()
     if (source === 'preference') {
       await page.evaluate(() => { document.documentElement.dataset.reducedMotion = 'true' })
     }
@@ -47,14 +48,15 @@ for (const source of ['preference', 'system'] as const) {
     await host.hover()
     await page.mouse.down()
     try {
-      await expect.poll(() => surface.evaluate(el => {
-        const state = getComputedStyle(el, '::after')
-        return Number(state.opacity) > 0 && state.transform === 'none' && state.backgroundImage === 'none'
-      })).toBe(true)
-      await expect(host.locator('.dk-ripple-wave')).toHaveCount(0)
+      await expect(host).toHaveAttribute('data-dk-pressed', '')
+      await expect(host.locator('.ripple-circle')).toHaveCount(0)
+      await expect.poll(() => host.evaluate(el =>
+        getComputedStyle(el, '::after').backgroundColor !== 'rgba(0, 0, 0, 0)',
+      )).toBe(true)
     } finally {
       await page.mouse.up()
     }
+    await expect(host).not.toHaveAttribute('data-dk-pressed')
   })
 }
 
@@ -63,10 +65,12 @@ test('custom navigation gives static press feedback in reduced motion and releas
   const link = page.locator('.dk-sidebar a[data-dk-ripple-host]').first()
   await expect(link).toBeVisible()
   await page.evaluate(() => { document.documentElement.dataset.reducedMotion = 'true' })
-  await link.dispatchEvent('pointerdown', { pointerType: 'mouse', button: 0 })
-  const stateLayer = link.locator('.dk-ripple-wave')
-  await expect(stateLayer).toHaveCount(1)
-  expect(await stateLayer.evaluate(el => el.getAnimations().length)).toBe(0)
-  await link.dispatchEvent('pointercancel')
-  await expect(stateLayer).toHaveCount(0)
+  await link.dispatchEvent('pointerdown', { pointerType: 'mouse', pointerId: 1, button: 0 })
+  await expect(link).toHaveAttribute('data-dk-pressed', '')
+  await expect(link.locator('.ripple-circle')).toHaveCount(0)
+  await expect.poll(() => link.evaluate(el =>
+    getComputedStyle(el, '::after').backgroundColor !== 'rgba(0, 0, 0, 0)',
+  )).toBe(true)
+  await link.dispatchEvent('pointercancel', { pointerType: 'mouse', pointerId: 1 })
+  await expect(link).not.toHaveAttribute('data-dk-pressed')
 })

@@ -29,7 +29,7 @@ test.describe('DokiDoki Console E2E & Nitro BFF Security Contracts', () => {
     const response = page.waitForResponse(res => new URL(res.url()).pathname === '/api/v1/auth/login')
     await password.press('Enter')
     await response
-    await expect(page.locator('md-filled-button:defined[type="submit"]')).toHaveJSProperty('disabled', false)
+    await expect(page.locator('button.dk-btn[type="submit"]')).toHaveJSProperty('disabled', false)
     expect(submissions).toBe(1)
     expect(pageErrors).toEqual([])
   })

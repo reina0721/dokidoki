@@ -1,14 +1,12 @@
 import type { ObjectDirective } from 'vue'
 
 import { observePreference } from './motion-preference.ts'
-import { trackPress } from './press.ts'
 
 const bindings = new WeakMap<HTMLElement, () => void>()
 const sheets = new WeakMap<Document, CSSStyleSheet>()
 
 // Material 2.5 exposes quick mode for overlays, but no timing token for its
-// ripple, tab indicator or internal transitions. Reuse the original pressed
-// layer so disabled controls and keyboard feedback retain Material semantics.
+// internal form control state layers or tab indicator transitions.
 function reducedMotionSheet(doc: Document) {
   let sheet = sheets.get(doc)
   if (sheet) return sheet
@@ -33,12 +31,11 @@ function reducedMotionSheet(doc: Document) {
 }
 
 export const vMaterialMotion: ObjectDirective<HTMLElement> = {
-  beforeMount(host, binding) {
+  beforeMount(host) {
     let revision = 0
     const activeRoots = new Set<ShadowRoot>()
     const doc = host.ownerDocument
     let sheet: CSSStyleSheet | undefined
-    const stopPress = binding.arg === 'button' ? trackPress(host) : undefined
 
     function clear() {
       revision++
@@ -69,7 +66,7 @@ export const vMaterialMotion: ObjectDirective<HTMLElement> = {
       clear()
       if (reduced) void apply(host, revision)
     })
-    bindings.set(host, () => { stopPress?.(); stop(); clear() })
+    bindings.set(host, () => { stop(); clear() })
   },
   beforeUnmount(host) {
     bindings.get(host)?.()

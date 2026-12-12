@@ -1,7 +1,5 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
-import { vMaterialMotion } from '../motion-ripple/material-motion.ts'
-import { ensureMdButton } from '../material-adapter/registry.ts'
+import { vRipple } from '../motion-ripple/directive.ts'
 import DkIcon from './DkIcon.vue'
 
 const props = withDefaults(
@@ -12,6 +10,7 @@ const props = withDefaults(
     loading?: boolean
     icon?: string
     size?: 'sm' | 'md'
+    href?: string
   }>(),
   {
     variant: 'tonal',
@@ -26,28 +25,6 @@ const emit = defineEmits<{
   click: [event: MouseEvent]
 }>()
 
-const mdVariant = computed<'filled' | 'tonal' | 'elevated' | 'outlined' | 'text'>(() =>
-  props.variant === 'danger' || props.variant === 'success' ? 'filled' :
-  props.variant === 'security' || props.variant === 'maintenance' || props.variant === 'warning' ? 'tonal' : props.variant,
-)
-
-const mdTag = computed(() => {
-  switch (mdVariant.value) {
-    case 'filled':
-      return 'md-filled-button'
-    case 'elevated':
-      return 'md-elevated-button'
-    case 'outlined':
-      return 'md-outlined-button'
-    case 'text':
-      return 'md-text-button'
-    default:
-      return 'md-filled-tonal-button'
-  }
-})
-
-watch(mdVariant, variant => { void ensureMdButton(variant) }, { immediate: true })
-
 function onClick(ev: MouseEvent) {
   if (props.disabled || props.loading) {
     ev.preventDefault()
@@ -60,92 +37,138 @@ function onClick(ev: MouseEvent) {
 
 <template>
   <component
-    v-material-motion:button
-    :is="mdTag"
-    :type="type"
+    :is="href ? 'a' : 'button'"
+    v-ripple="!(disabled || loading)"
+    :type="href ? undefined : type"
+    :href="href"
+    :disabled="href ? undefined : (disabled || loading)"
+    :aria-disabled="href && (disabled || loading) ? 'true' : undefined"
     :aria-busy="loading || undefined"
-    :disabled.attr="disabled || loading ? '' : undefined"
-    class="dk-btn"
+    class="dk-btn dk-action-surface"
     :class="[`dk-btn--${variant}`, `dk-btn--${size}`]"
     @click="onClick"
   >
-    <DkIcon v-if="loading" name="refresh" :size="14" class="dk-btn__spin" slot="icon" />
-    <DkIcon v-else-if="icon" :name="icon" :size="15" slot="icon" />
+    <DkIcon v-if="loading" name="refresh" :size="14" class="dk-btn__icon dk-btn__spin" />
+    <DkIcon v-else-if="icon" :name="icon" :size="15" class="dk-btn__icon" />
     <slot />
   </component>
 </template>
 
 <style scoped>
 .dk-btn {
-  --md-filled-button-pressed-state-layer-opacity: var(--dk-ripple-opacity);
-  --md-filled-tonal-button-pressed-state-layer-opacity: var(--dk-ripple-opacity);
-  --md-elevated-button-pressed-state-layer-opacity: var(--dk-ripple-opacity);
-  --md-outlined-button-pressed-state-layer-opacity: var(--dk-ripple-opacity);
-  --md-text-button-pressed-state-layer-opacity: var(--dk-ripple-opacity);
-  --md-filled-tonal-button-container-color: var(--md-sys-color-secondary-container);
-  --md-filled-tonal-button-label-text-color: var(--md-sys-color-on-secondary-container);
-  --md-filled-tonal-button-hover-label-text-color: var(--md-sys-color-on-secondary-container);
-  --md-filled-tonal-button-focus-label-text-color: var(--md-sys-color-on-secondary-container);
-  --md-filled-tonal-button-pressed-label-text-color: var(--md-sys-color-on-secondary-container);
-  --md-filled-tonal-button-icon-color: var(--md-sys-color-on-secondary-container);
-  --md-filled-button-disabled-container-color: var(--md-sys-color-secondary-container);
-  --md-filled-button-disabled-container-opacity: .65;
-  --md-filled-tonal-button-disabled-container-color: var(--md-sys-color-secondary-container);
-  --md-filled-tonal-button-disabled-container-opacity: .65;
-  --md-filled-button-disabled-label-text-opacity: .62;
-  --md-filled-tonal-button-disabled-label-text-opacity: .62;
-  --md-filled-button-label-text-weight: 620;
-  --md-filled-tonal-button-label-text-weight: 600;
+  --dk-btn-bg: var(--md-sys-color-secondary-container);
+  --dk-btn-fg: var(--md-sys-color-on-secondary-container);
+  --dk-btn-border: transparent;
+  --dk-btn-shadow: none;
+  --dk-btn-hover-shadow: var(--dk-btn-shadow);
+  --dk-btn-shape: var(--dk-radius-md);
+  --dk-btn-px: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-block-size: var(--dk-control-height);
+  padding-inline: var(--dk-btn-px);
+  padding-block: 0;
+  border: 1px solid var(--dk-btn-border);
+  border-radius: var(--dk-btn-shape);
+  background-color: var(--dk-btn-bg);
+  color: var(--dk-btn-fg);
+  box-shadow: var(--dk-btn-shadow);
+  font-family: inherit;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color 150ms var(--dk-ease-out-smooth),
+    color 150ms var(--dk-ease-out-smooth),
+    border-color 150ms var(--dk-ease-out-smooth),
+    box-shadow 150ms var(--dk-ease-out-smooth),
+    scale 120ms var(--dk-ease-out-smooth);
 }
 
 .dk-btn--sm {
-  --md-filled-button-container-height: var(--dk-button-height, 30px);
-  --md-filled-tonal-button-container-height: var(--dk-button-height, 30px);
-  --md-elevated-button-container-height: var(--dk-button-height, 30px);
-  --md-outlined-button-container-height: var(--dk-button-height, 30px);
-  --md-text-button-container-height: var(--dk-button-height, 30px);
+  --dk-btn-px: 12px;
+  min-block-size: var(--dk-button-height, 30px);
+  gap: 6px;
   font-size: 12.5px;
 }
 
-.dk-btn--security { --dk-role-bg: var(--dk-security-container); --dk-role-fg: var(--dk-on-security-container); }
-.dk-btn--maintenance { --dk-role-bg: var(--dk-maintenance-container); --dk-role-fg: var(--dk-on-maintenance-container); }
-.dk-btn--warning { --dk-role-bg: var(--dk-color-warning-container); --dk-role-fg: var(--dk-color-warning); }
-.dk-btn:is(.dk-btn--security,.dk-btn--maintenance,.dk-btn--warning) {
-  --md-filled-tonal-button-container-color: var(--dk-role-bg);
-  --md-filled-tonal-button-label-text-color: var(--dk-role-fg);
-  --md-filled-tonal-button-hover-label-text-color: var(--dk-role-fg);
-  --md-filled-tonal-button-focus-label-text-color: var(--dk-role-fg);
-  --md-filled-tonal-button-pressed-label-text-color: var(--dk-role-fg);
-  --md-filled-tonal-button-icon-color: var(--dk-role-fg);
-  --md-filled-tonal-button-hover-icon-color: var(--dk-role-fg);
-  --md-filled-tonal-button-focus-icon-color: var(--dk-role-fg);
-  --md-filled-tonal-button-pressed-icon-color: var(--dk-role-fg);
-  --md-filled-tonal-button-hover-state-layer-color: var(--dk-role-fg);
-  --md-filled-tonal-button-pressed-state-layer-color: var(--dk-role-fg);
+.dk-btn--filled {
+  --dk-btn-bg: var(--md-sys-color-primary);
+  --dk-btn-fg: var(--md-sys-color-on-primary);
+  font-weight: 620;
 }
+
+.dk-btn--elevated {
+  --dk-btn-bg: var(--dk-surface-card);
+  --dk-btn-fg: var(--md-sys-color-primary);
+  --dk-btn-shadow: var(--dk-shadow-card);
+  --dk-btn-hover-shadow: var(--dk-shadow-card-hover);
+}
+
+.dk-btn--outlined {
+  --dk-btn-bg: transparent;
+  --dk-btn-fg: var(--md-sys-color-primary);
+  --dk-btn-border: var(--md-sys-color-outline-variant);
+}
+
+.dk-btn--text {
+  --dk-btn-bg: transparent;
+  --dk-btn-fg: var(--md-sys-color-primary);
+  --dk-btn-px: 12px;
+}
+
 .dk-btn--danger {
-  --md-filled-button-container-color: var(--md-sys-color-error);
-  --dk-btn-on-container: var(--md-sys-color-on-error);
+  --dk-btn-bg: var(--md-sys-color-error);
+  --dk-btn-fg: var(--md-sys-color-on-error);
+  font-weight: 620;
 }
 
 .dk-btn--success {
-  --md-filled-button-container-color: var(--dk-color-success);
-  --dk-btn-on-container: var(--dk-color-on-success);
+  --dk-btn-bg: var(--dk-color-success);
+  --dk-btn-fg: var(--dk-color-on-success);
+  font-weight: 620;
 }
 
-.dk-btn--danger, .dk-btn--success {
-  --md-filled-button-label-text-color: var(--dk-btn-on-container);
-  --md-filled-button-focus-label-text-color: var(--dk-btn-on-container);
-  --md-filled-button-hover-label-text-color: var(--dk-btn-on-container);
-  --md-filled-button-pressed-label-text-color: var(--dk-btn-on-container);
-  --md-filled-button-icon-color: var(--dk-btn-on-container);
-  --md-filled-button-focus-icon-color: var(--dk-btn-on-container);
-  --md-filled-button-hover-icon-color: var(--dk-btn-on-container);
-  --md-filled-button-pressed-icon-color: var(--dk-btn-on-container);
-  --md-filled-button-hover-state-layer-color: var(--dk-btn-on-container);
-  --md-filled-button-pressed-state-layer-color: var(--dk-btn-on-container);
+.dk-btn--security {
+  --dk-btn-bg: var(--dk-security-container);
+  --dk-btn-fg: var(--dk-on-security-container);
+}
+
+.dk-btn--maintenance {
+  --dk-btn-bg: var(--dk-maintenance-container);
+  --dk-btn-fg: var(--dk-on-maintenance-container);
+}
+
+.dk-btn--warning {
+  --dk-btn-bg: var(--dk-color-warning-container);
+  --dk-btn-fg: var(--dk-color-warning);
+}
+
+.dk-btn:is(.dk-btn--filled, .dk-btn--danger, .dk-btn--success):focus-visible {
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .dk-btn:not(:disabled, [aria-disabled="true"]):hover {
+    background-color: color-mix(in srgb, var(--dk-btn-fg) 8%, var(--dk-btn-bg));
+    box-shadow: var(--dk-btn-hover-shadow);
+  }
+}
+
+.dk-btn:is(:disabled, [aria-disabled="true"]) {
+  opacity: 0.58;
+  box-shadow: none;
+  cursor: default;
+}
+
+.dk-btn__icon {
+  flex-shrink: 0;
 }
 
 .dk-btn__spin {

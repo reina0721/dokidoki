@@ -1,7 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { getThemeHydrationInlineScript } from '../../packages/ui/src/tokens/palette.ts'
 
 const appDir = path.dirname(fileURLToPath(import.meta.url))
 const layersRoot = path.resolve(appDir, '../../layers')
@@ -31,10 +30,29 @@ for (const d of DOMAIN_LAYERS) {
   }
 }
 
+const devHost = process.env.DOKIDOKI_CONSOLE_HOST || '127.0.0.1'
+const devPort = Number.parseInt(process.env.DOKIDOKI_CONSOLE_PORT || '3100', 10) || 3100
+const devHmrPort = Number.parseInt(process.env.DOKIDOKI_CONSOLE_HMR_PORT || '', 10)
+
 export default defineNuxtConfig({
   compatibilityDate: '2026-04-01',
   ssr: false,
+  telemetry: false,
   devtools: { enabled: false },
+  devServer: {
+    host: devHost,
+    port: devPort,
+  },
+  vite:
+    Number.isInteger(devHmrPort) && devHmrPort > 0
+      ? {
+          server: {
+            hmr: {
+              clientPort: devHmrPort,
+            },
+          },
+        }
+      : undefined,
   extends: enabledExtends,
   modules: ['@pinia/nuxt', '@dokidoki/nuxt-kit'],
   dokidokiKit: {
@@ -47,12 +65,6 @@ export default defineNuxtConfig({
       meta: [
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
         { name: 'robots', content: 'noindex, nofollow' },
-      ],
-      script: [
-        {
-          innerHTML: getThemeHydrationInlineScript(),
-          tagPosition: 'head',
-        },
       ],
     },
   },

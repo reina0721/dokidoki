@@ -25,6 +25,10 @@ pnpm dev
 | `DOKIDOKI_CONSOLE_PREVIEW_PORT` | `pnpm build` 后运行 `pnpm preview` 的端口，可与开发服务器并行使用 |
 | `DOKIDOKI_CONSOLE_TEST_PORT` | `pnpm test:browser` 启动独立预览进程的端口 |
 | `DOKIDOKI_BACKEND_ORIGIN` | 代理连接的后端源地址，包含协议、主机和可选端口 |
+| `DOKIDOKI_BACKEND_INSECURE_TLS` | 可选；设为 `1` 时允许开发代理在非回环容器网桥或局域网连接使用自签证书的后端，`0` 为严格校验证书 |
+| `DOKIDOKI_CONSOLE_HMR_PORT` | 可选；宿主机与容器端口映射不一致时指定浏览器 Vite HMR 客户端连接端口 |
+
+如需通过一端一容器方式与后端联调（含 `examples/` 增量热构建），可进入 [`dev-scaffold/`](../dev-scaffold/README.md) 执行 `docker compose --profile ref-console up --watch`。
 
 例如，开发端口已被占用时，`console/.env.local` 只需一行：
 

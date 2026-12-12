@@ -30,8 +30,13 @@ export { default as DkTonalRow } from './components/DkTonalRow.vue'
 export { default as DkWorkPage } from './components/DkWorkPage.vue'
 
 export { dismissToast, pushToast, useToast, type DkToastItem, type ToastTone } from './components/toast.ts'
-export { vRipple, type RippleDirectiveBindingValue } from './motion-ripple/directive.ts'
-export { DK_EASINGS, attachRippleEngine, isReducedMotionActive, type RippleOptions } from './motion-ripple/ripple-engine.ts'
+export {
+  DK_EASINGS,
+  isReducedMotionActive,
+  vRipple,
+  type RippleDirectiveBindingValue,
+  type RippleOptions,
+} from './motion-ripple/directive.ts'
 export { default as DkLocaleProvider } from './components/DkLocaleProvider.vue'
 export { provideUiPreferences, useUiPreferences, type UiPreferenceContext } from './components/preference-context.ts'
 export { sanitizePreviewHtml } from './overlays-adapter/index.ts'

@@ -229,7 +229,7 @@ function choose(cmd: DkPaletteCommand) {
               </template>
             </dl>
           </details>
-          <button type="button" class="dk-palette__dismiss" :aria-label="labels.close" @click="emit('update:open', false)">
+          <button v-ripple type="button" class="dk-palette__dismiss dk-action-surface" :aria-label="labels.close" @click="emit('update:open', false)">
             <kbd class="dk-palette__kbd">Esc</kbd>
           </button>
         </footer>

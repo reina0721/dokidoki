@@ -16,7 +16,11 @@ const defaults = {
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'dokidoki-console-config-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
-  for (const key of Object.keys(defaults)) {
+  for (const key of [
+    ...Object.keys(defaults),
+    'DOKIDOKI_CONSOLE_HMR_PORT',
+    'DOKIDOKI_BACKEND_INSECURE_TLS',
+  ]) {
     const original = process.env[key]
     delete process.env[key]
     t.after(() => {
@@ -100,6 +104,9 @@ test('invalid ports, bind hosts and backend origins are rejected without disclos
     ['DOKIDOKI_BACKEND_ORIGIN', 'not-an-origin'],
     ['DOKIDOKI_BACKEND_ORIGIN', 'ftp://localhost'],
     ['DOKIDOKI_BACKEND_ORIGIN', 'https://user:fixture-password@localhost'],
+    ['DOKIDOKI_CONSOLE_HMR_PORT', '0'],
+    ['DOKIDOKI_CONSOLE_HMR_PORT', '65536'],
+    ['DOKIDOKI_BACKEND_INSECURE_TLS', 'yes'],
   ]) {
     config.write('.env', { [key]: value })
     assert.throws(
@@ -111,4 +118,23 @@ test('invalid ports, bind hosts and backend origins are rejected without disclos
       key
     )
   }
+})
+
+test('optional container bridge TLS and HMR port settings parse when configured', (t) => {
+  const config = fixture(t)
+  assert.equal(config.read().hmrPort, undefined)
+  assert.equal(config.read().allowInsecureBackendTls, undefined)
+
+  config.write('.env', {
+    DOKIDOKI_BACKEND_ORIGIN: 'https://backend:30000',
+    DOKIDOKI_BACKEND_INSECURE_TLS: '1',
+    DOKIDOKI_CONSOLE_HMR_PORT: '4101',
+  })
+  const loaded = config.read()
+  assert.equal(loaded.backend.origin, 'https://backend:30000')
+  assert.equal(loaded.allowInsecureBackendTls, true)
+  assert.equal(loaded.hmrPort, 4101)
+
+  config.write('.env.local', { DOKIDOKI_BACKEND_INSECURE_TLS: '0' })
+  assert.equal(config.read().allowInsecureBackendTls, false)
 })

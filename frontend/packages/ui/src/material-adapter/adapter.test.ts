@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import DkButton from '../components/DkButton.vue'
 import DkCheckbox from '../components/DkCheckbox.vue'
 import DkField from '../components/DkField.vue'
+import DkFilterChips from '../components/DkFilterChips.vue'
 import DkIconButton from '../components/DkIconButton.vue'
 import DkSelect from '../components/DkSelect.vue'
 import DkSwitch from '../components/DkSwitch.vue'
@@ -31,13 +32,14 @@ describe('@dokidoki/ui @material/web boolean custom-element attribute hygiene', 
     expect(el.hasAttribute('error')).toBe(false)
   })
 
-  it('omits disabled attribute on DkButton and DkIconButton when enabled', async () => {
+  it('omits disabled attribute on DkButton, DkIconButton and DkFilterChips when enabled', async () => {
     const btn = mount(DkButton, {
       props: { variant: 'filled', disabled: false, loading: false },
       slots: { default: 'Sign In' },
     })
-    const btnEl = btn.find('md-filled-button').element
+    const btnEl = btn.find('button.dk-btn').element
     expect(btnEl.hasAttribute('disabled')).toBe(false)
+    expect(btnEl.classList.contains('ripple')).toBe(true)
 
     await btn.setProps({ loading: true })
     expect(btnEl.hasAttribute('disabled')).toBe(true)
@@ -48,7 +50,19 @@ describe('@dokidoki/ui @material/web boolean custom-element attribute hygiene', 
     const iconBtn = mount(DkIconButton, {
       props: { icon: 'x', label: 'Close', disabled: false },
     })
-    expect(iconBtn.find('md-icon-button').element.hasAttribute('disabled')).toBe(false)
+    const iconEl = iconBtn.find('button.dk-icon-btn').element
+    expect(iconEl.hasAttribute('disabled')).toBe(false)
+    expect(iconEl.classList.contains('ripple')).toBe(true)
+
+    const chips = mount(DkFilterChips, {
+      props: { label: 'Status', options: ['open', 'locked'], modelValue: ['open'], disabledOptions: ['locked'] },
+    })
+    const chipBtns = chips.findAll('button.dk-filter-chip')
+    expect(chipBtns[0]!.attributes('aria-pressed')).toBe('true')
+    expect(chipBtns[0]!.element.hasAttribute('disabled')).toBe(false)
+    expect(chipBtns[1]!.element.hasAttribute('disabled')).toBe(true)
+    await chipBtns[0]!.trigger('click')
+    expect(chips.emitted('update:modelValue')).toEqual([[[]]])
   })
 
   it('omits false boolean attributes on DkCheckbox and DkSwitch', async () => {

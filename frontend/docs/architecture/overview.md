@@ -15,7 +15,7 @@ DokiDoki 前端采用与 Go 后端同源的工程原则——微内核、显式�
 | [技术选型校验与业界标杆](stack-and-benchmarks.md) | 逐项审视 Nuxt 4、Vite 8 + Rolldown、Nitro、Node 22 LTS / pnpm / Bun、`@material/web` 维护态风险与替代方案、状态与表格/OpenAPI 选型；对比 7 个开源标杆架构的取舍结论。 |
 | [工作区结构、微内核与扩展协议](workspace-and-extensions.md) | `frontend/` Monorepo 目录分层、后端 7 大域到控制台业务域的映射、Nuxt 4 Layer 自动导入隔离、单域分形结构、`@dokidoki/kernel` 微内核、声明式贡献点与带版本号的跨域槽位协议。 |
 | [大体量承载与平台工程底座](scale-and-platform.md) | 10 万级后台游标/有界分页、URL 状态同步、虚拟滚动与异步批处理任务、媒体内存回收、双轨鉴权与 `RequireBearerOnly` 隔离方案、动态 RBAC、分层配置、域自治五语种 i18n、可观测性及未来 C 端 Nitro 缓存与媒体实时通道契约。 |
-| [设计系统、空间布局与涟漪交互](design-system-and-motion.md) | `@dokidoki/ui` 封装边界、基于 `@material/material-color-utilities` 的 MD3 令牌与无闪烁主题水合、与后端 `profiles` 偏好字段对齐、KIRAKIRA 风格 `v-ripple` 四阶段物理节奏与缓动体系、紧凑高密度控制台空间外壳与无障碍键盘流。 |
+| [设计系统、空间布局与涟漪交互](design-system-and-motion.md) | `@dokidoki/ui` 封装边界、基于 `@material/material-color-utilities` 的 MD3 令牌与无闪烁主题水合、与后端 `profiles` 偏好字段对齐、KIRAKIRA 同源 `vue-directive-ripple` 单轨多波水波纹与 `_eases.scss` 缓动曲线、紧凑高密度控制台空间外壳与无障碍键盘流。 |
 | [架构守卫与分阶段实施路线](guards-and-roadmap.md) | 导入边界、自动导入泄露、UI 封装、状态分层、五语种对齐、按域分包与物理删域验收的自动化守卫；分阶段实施路线、后端前置小契约项与第零章立项对照表。 |
 
 ---

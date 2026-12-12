@@ -1,12 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const colocatedDocRe = /^(?:README\.md|AGENTS\.md|(?:web|console|frontend)\/README\.md|frontend\/AGENTS\.md|frontend\/(?:apps|packages|layers\/platform|layers\/domains)\/[a-z0-9-]+\/README\.md|backend\/README\.md|backend\/(?:cmd|extensions)\/README\.md|backend\/extensions\/(?:(?:system|platform|integrations)\/[a-z0-9-]+|domains\/[a-z0-9-]+\/[a-z0-9-]+)\/README\.md|backend\/(?:tools|tests)\/(?:[^/]+\/)*README\.md)$/;
+const colocatedDocRe = /^(?:README\.md|AGENTS\.md|(?:web|console|frontend|dev-scaffold)\/README\.md|frontend\/AGENTS\.md|frontend\/(?:apps|packages|layers\/platform|layers\/domains)\/[a-z0-9-]+\/README\.md|backend\/README\.md|backend\/(?:cmd|extensions)\/README\.md|backend\/extensions\/(?:(?:system|platform|integrations)\/[a-z0-9-]+|domains\/[a-z0-9-]+\/[a-z0-9-]+)\/README\.md|backend\/(?:tools|tests)\/(?:[^/]+\/)*README\.md)$/;
 const domainLeafReadmeRe = /^backend\/extensions\/domains\/[a-z0-9-]+\/[a-z0-9-]+\/README\.md$/;
 const backendDocRe = /^(?:backend|frontend)\/docs\/(?:README\.md|(?:architecture|specs|guides|plans|changelog)\/[a-z0-9][a-z0-9-]*\.md|changelog\/(?:adr|upgrades|postmortem)\/[a-z0-9][a-z0-9-]*\.md)$/;
 const agentAssetRe = /^\.agents\/(?:templates\/AGENTS\.md|skills\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(?:SKILL\.md|(?:references|templates)\/[a-z0-9][a-z0-9-]*\.md))$/;
 
-const entryFacadeRe = /^(?:README\.md|(?:backend|frontend|web|console)\/README\.md)$/;
+const entryFacadeRe = /^(?:README\.md|(?:backend|frontend|web|console|dev-scaffold)\/README\.md)$/;
 const datedPlanRe = /^backend\/docs\/plans\/\d{4}-\d{2}-\d{2}-[a-z0-9-]+\.md$/;
 const datedAdrRe = /^backend\/docs\/changelog\/adr\/\d{4}-\d{2}-\d{2}-[a-z0-9-]+\.md$/;
 const upgradeDocRe = /^backend\/docs\/changelog\/upgrades\/[a-z0-9][a-z0-9-]*\.md$/;

@@ -15,7 +15,7 @@ frontend/                                  # 前端独立 Workspace（pnpm works
 ├── apps/                                  # 薄交付宿主（仅负责 Nuxt 4 装配入口、extends 选集与 Nitro BFF，不堆业务）
 │   ├── console/                           # 【一期落地】管理控制台宿主（标准 Nuxt 4 结构）
 │   │   ├── app/                           #   宿主入口（app.vue、error.vue、app.config.ts、assets/main.css）
-│   │   ├── server/                        #   Nitro BFF 层（/api 反向代理、High-Sec 提权桥接、/api/console-health 探针聚合）
+│   │   ├── server/                        #   Nitro BFF 层（/api 反向代理、High-Sec 提权桥接、探针聚合与 render:html 首帧偏好脚本注入插件）
 │   │   ├── shared/                        #   宿主级前后端同构类型（BFF 错误/探针聚合类型）
 │   │   └── nuxt.config.ts                 #   显式 extends 所选 platform/domains layers、挂载 @dokidoki/nuxt-kit
 │   └── web/                               # 【远期演进 · 一期不建目录】社区前台宿主，复用 packages/* 与 platform/{auth,data,i18n}
@@ -26,8 +26,8 @@ frontend/                                  # 前端独立 Workspace（pnpm works
 │   ├── config/                            # 【一期落地】分层配置底座（构建期/运行时 runtimeConfig Schema 校验、动态站点配置与特性开关消费）
 │   ├── api-sdk/                           # 【一期落地】OpenAPI 3.1 生成类型 + 统一 ofetch 传输层（解包、单飞去重、取消、429 退避、流式下载校验）
 │   ├── ui/                                # 【一期落地】自有 MD3 设计系统（业务域唯一 UI 入口，彻底隔离底层组件原语）
-│   │   ├── tokens/                        #   MD3 Tonal Palette、无边框表面阶梯、紧凑密度标尺、无闪烁主题引擎
-│   │   ├── motion-ripple/                 #   缓动曲线体系与 KIRAKIRA 风格 v-ripple / md-ripple 节奏协同层
+│   │   ├── tokens/                        #   MD3 Tonal Palette、无边框表面阶梯、紧凑密度标尺、无闪烁主题引擎与零依赖 @dokidoki/ui/boot-script 子路径
+│   │   ├── motion-ripple/                 #   KIRAKIRA _eases.scss 缓动曲线与 vue-directive-ripple 单轨水波纹封装层
 │   │   ├── material-adapter/              #   @material/web@2.5.0+ 单组件按需懒注册封装、Custom Elements 桥接与缺口隔离
 │   │   ├── overlays-adapter/              #   仅补齐 @material/web 缺失的高级浮层无障碍原语（Reka UI）与虚拟表格引擎
 │   │   └── components/                    #   语义化基础组件 + 凸浮卡片 + 高密度后台复合控件（虚拟滚动 DataTable、⌘K 命令面板、批量任务条、FilterBar）
@@ -100,7 +100,7 @@ flowchart LR
 | `packages/contracts` | `packages/kernel` 公开类型 | 任何 Vue/Nuxt 运行时、API 实现、业务域 |
 | `packages/{config,api-sdk,ui,nuxt-kit}` | `packages/contracts`、`packages/kernel` 及各自封装的私有第三方库 | `layers/*`、`apps/*`；其中 `ui` 不依赖 `api-sdk` |
 | `layers/platform/*` | `packages/*` 及同层更低阶平台层（`shell` → `auth`/`data`/`i18n`，禁止环依赖） | `layers/domains/*`、`apps/*` |
-| `layers/domains/<A>` | `layers/platform/*`、`packages/*` | **任何其他 `layers/domains/<B>`**、`apps/*`、直接导入底层 UI 原语（`reka-ui` / `@material/web`） |
+| `layers/domains/<A>` | `layers/platform/*`、`packages/*` | **任何其他 `layers/domains/<B>`**、`apps/*`、直接导入底层 UI 原语（`reka-ui` / `@material/web` / `vue-directive-ripple`） |
 | `apps/<host>` | 显式声明在 `nuxt.config.ts` 的 `layers/*` 与 `packages/*` | 直接编写业务页面或绕过 `packages/api-sdk` 裸发请求 |
 
 ### 关闭 Nuxt 4 业务域全局自动导入
@@ -270,7 +270,7 @@ export interface SlotContribution<TPointId extends `${string}@${number}` = `${st
 1. **枚举生效层**：调用 `@nuxt/kit` 的 `getLayerDirectories()` 获取当前宿主 `extends` 中实际启用的全部 Layer 根目录。
 2. **静态校验清单**：检测每个 `layers/domains/*` 是否包含合法 `extension.manifest.ts`，验证 `hosts` 包含当前宿主 Profile、无重复 `id`、无缺失必需能力、无循环依赖，校验失败直接中断构建并输出精确归属诊断。
 3. **生成强类型虚拟注册表**：通过 `addTemplate()` 生成 `#dokidoki/extensions.mjs` 与 `#dokidoki/extensions.d.ts`，仅导入当前已启用域的清单入口与异步懒工厂，实现 **移除一行 `extends` 即从产物中 100% 剔除该域路由、组件、贡献与多语言词条**。
-4. **生成域自治 i18n 懒加载映射**：收集已启用域下的 `locales/<lang>.json` 路径，按域与语种拆分为独立异步 Chunk，避免首屏下载未访问域或未启用语种的译文包。
+4. **生成域自治 i18n 懒加载映射与开发态热刷新**：收集已启用域下的 `locales/<lang>.json` 路径，按域与语种拆分为独立异步 Chunk，避免首屏下载未访问域或未启用语种的译文包；开发态通过 `builder:watch` 监听各层 `locales/` 目录的增删事件并调用 `updateTemplates()` 即时刷新 `#dokidoki/extensions`，同时按 SHA-256 内容哈希监听模块源码目录，避免容器同步刷新 `mtime` 触发多余软重启。
 5. **注入 Custom Elements 配置与 Vite 8 / Rolldown 按域分包策略**：自动配置 Vue 编译器的 `isCustomElement: (tag) => tag.startsWith('md-')`，并通过 Vite 8 / Rolldown `advancedChunks` 规则将共享基建、`@material/web` 原子包与每个 `layers/domains/<name>` 切分为独立 Chunk 组，保证首屏只加载 `shell + auth + overview`。
 
 ---

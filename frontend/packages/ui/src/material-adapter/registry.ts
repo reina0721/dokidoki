@@ -1,5 +1,6 @@
 /**
- * Granular on-demand @material/web@2.5.0+ Custom Element registration.
+ * Granular on-demand @material/web@2.5.0+ Custom Element registration for
+ * elevation, form inputs, selection controls, tabs, and modal dialogs.
  * Never imports @material/web/all.js; every component loads only its own element definition.
  */
 
@@ -21,36 +22,6 @@ function registerOnce(key: string, loader: () => Promise<unknown>): Promise<void
 
 export function ensureMdElevation(): Promise<void> {
   return registerOnce('elevation', () => import('@material/web/elevation/elevation.js'))
-}
-
-export function ensureMdRipple(): Promise<void> {
-  return registerOnce('ripple', () => import('@material/web/ripple/ripple.js'))
-}
-
-export function ensureMdFocusRing(): Promise<void> {
-  return registerOnce('focus-ring', () => import('@material/web/focus/md-focus-ring.js'))
-}
-
-export function ensureMdButton(variant: 'filled' | 'tonal' | 'elevated' | 'outlined' | 'text'): Promise<void> {
-  switch (variant) {
-    case 'filled':
-      return registerOnce('filled-button', () => import('@material/web/button/filled-button.js'))
-    case 'tonal':
-      return registerOnce('filled-tonal-button', () => import('@material/web/button/filled-tonal-button.js'))
-    case 'elevated':
-      return registerOnce('elevated-button', () => import('@material/web/button/elevated-button.js'))
-    case 'outlined':
-      return registerOnce('outlined-button', () => import('@material/web/button/outlined-button.js'))
-    case 'text':
-      return registerOnce('text-button', () => import('@material/web/button/text-button.js'))
-  }
-}
-
-export function ensureMdIconButton(variant: 'standard' | 'tonal' = 'standard'): Promise<void> {
-  if (variant === 'tonal') {
-    return registerOnce('filled-tonal-icon-button', () => import('@material/web/iconbutton/filled-tonal-icon-button.js'))
-  }
-  return registerOnce('icon-button', () => import('@material/web/iconbutton/icon-button.js'))
 }
 
 export function ensureMdTextField(variant: 'filled' | 'outlined' = 'filled'): Promise<void> {
@@ -91,11 +62,4 @@ export function ensureMdCheckbox(): Promise<void> {
 
 export function ensureMdProgress(): Promise<void> {
   return registerOnce('linear-progress', () => import('@material/web/progress/linear-progress.js'))
-}
-
-export function ensureMdChip(): Promise<void> {
-  return registerOnce('filter-chip', () => Promise.all([
-    import('@material/web/chips/filter-chip.js'),
-    import('@material/web/chips/chip-set.js'),
-  ]))
 }

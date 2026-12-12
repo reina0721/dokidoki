@@ -12,6 +12,7 @@ describe('Arch Guard 07: UI adapter swappability surface & borderless surface to
     const content = fs.readFileSync(indexPath, 'utf8')
     expect(content).not.toMatch(/from\s+['"]@material\/web/)
     expect(content).not.toMatch(/from\s+['"]reka-ui/)
+    expect(content).not.toMatch(/from\s+['"]vue-directive-ripple/)
     expect(content).not.toMatch(/from\s+['"]@tanstack\/vue-table/)
     expect(content).not.toMatch(/from\s+['"]@tanstack\/vue-virtual/)
     expect(content).not.toMatch(/export\s+\*\s+from\s+['"]\.\/overlays-adapter/)

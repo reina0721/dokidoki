@@ -1,0 +1,285 @@
+name: ${DOKIDOKI_DEV_PROJECT:-dokidoki-dev}
+
+x-backend-volumes: &backend-volumes
+  - ./air.toml:/etc/dokidoki/air.toml:ro
+  - backend_data:/data
+  - backend_go_modcache:/workspace/backend/.cache/modules
+  - backend_go_buildcache:/workspace/backend/.cache/build
+
+x-backend-watch: &backend-watch
+  - action: sync
+    path: ../backend
+    target: /workspace/backend
+    initial_sync: true
+    ignore:
+      - .cache/
+      - dist/
+      - data/
+      - docs/
+      - tests/
+      - "**/*.md"
+      - "**/*_test.go"
+  - action: restart
+    path: ./air.toml
+  - action: rebuild
+    path: ../backend/go.mod
+  - action: rebuild
+    path: ../backend/go.sum
+  - action: rebuild
+    path: ../backend/kernel/go.mod
+  - action: rebuild
+    path: ../backend/contracts/go.mod
+
+services:
+  backend:
+    build:
+      context: ../backend
+      dockerfile: ../dev-scaffold/backend.Dockerfile
+    ports:
+      - "${DOKIDOKI_BIND_ADDR:-127.0.0.1}:${BACKEND_PORT:-30000}:${BACKEND_INTERNAL_PORT:-30000}"
+    environment:
+      DOKIDOKI_CMD: server
+      SERVER_ENV: dev
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: ${BACKEND_INTERNAL_PORT:-30000}
+      SERVER_TLS_MODE: ${BACKEND_TLS_MODE:-proxy}
+      DATA_DIR: /data
+      DATABASE_URI: ${DATABASE_URI:-}
+      DATABASE_NAME: ${DATABASE_NAME:-}
+      CORS_ALLOWED_ORIGINS: ${ALLOWED_BROWSER_ORIGINS:-http://localhost:3100,http://127.0.0.1:3100,http://localhost:3101,http://127.0.0.1:3101}
+      ADMISSION_ALLOWED_ORIGINS: ${ALLOWED_BROWSER_ORIGINS:-http://localhost:3100,http://127.0.0.1:3100,http://localhost:3101,http://127.0.0.1:3101}
+      ADMISSION_ENFORCE_ORIGIN: ${ADMISSION_ENFORCE_ORIGIN:-login,register,credentials,guarded,interaction}
+      ADMISSION_TRUSTED_PROXIES: ${TRUSTED_PROXY_CIDRS:-127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes: *backend-volumes
+    networks:
+      - dokidoki_net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -kfsS ${BACKEND_INTERNAL_SCHEME:-http}://127.0.0.1:${BACKEND_INTERNAL_PORT:-30000}/readyz >/dev/null || exit 1"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+      start_period: 10s
+    develop:
+      watch: *backend-watch
+
+  console:
+    build:
+      context: ../frontend
+      dockerfile: ../dev-scaffold/frontend.Dockerfile
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${DOKIDOKI_BIND_ADDR:-127.0.0.1}:${CONSOLE_PORT:-3100}:${CONSOLE_INTERNAL_PORT:-3100}"
+    environment:
+      DOKIDOKI_CONSOLE_HOST: 0.0.0.0
+      DOKIDOKI_CONSOLE_PORT: ${CONSOLE_INTERNAL_PORT:-3100}
+      DOKIDOKI_CONSOLE_HMR_PORT: ${CONSOLE_PORT:-3100}
+      DOKIDOKI_BACKEND_ORIGIN: ${BACKEND_INTERNAL_SCHEME:-http}://backend:${BACKEND_INTERNAL_PORT:-30000}
+      DOKIDOKI_BACKEND_INSECURE_TLS: "1"
+      DOKIDOKI_COMMUNITY_URL: ${COMMUNITY_PUBLIC_ORIGIN:-http://localhost:3000}
+      DOKIDOKI_DEFAULT_LOCALE: ${DOKIDOKI_DEFAULT_LOCALE:-zh-Hans}
+    networks:
+      - dokidoki_net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:${CONSOLE_INTERNAL_PORT:-3100}/_console/healthz >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 15s
+    develop:
+      watch:
+        - action: sync
+          path: ../frontend
+          target: /workspace/frontend
+          initial_sync: true
+          ignore:
+            - "**/node_modules/"
+            - "**/.nuxt/"
+            - "**/.output/"
+            - "**/.nitro/"
+            - "**/.turbo/"
+            - "**/playwright-report/"
+            - "**/test-results/"
+            - apps/console/nuxt.config.ts
+            - packages/nuxt-kit/
+            - docs/
+            - tests/
+        - action: sync+restart
+          path: ../frontend/apps/console/nuxt.config.ts
+          target: /workspace/frontend/apps/console/nuxt.config.ts
+          initial_sync: true
+        - action: sync+restart
+          path: ../frontend/packages/nuxt-kit
+          target: /workspace/frontend/packages/nuxt-kit
+          initial_sync: true
+          ignore:
+            - "**/node_modules/"
+        - action: rebuild
+          path: ../frontend/package.json
+        - action: rebuild
+          path: ../frontend/pnpm-workspace.yaml
+        - action: rebuild
+          path: ../frontend/pnpm-lock.yaml
+        - action: rebuild
+          path: ../frontend/apps/console/package.json
+
+  realtime-gateway:
+    profiles: ["realtime", "full"]
+    build:
+      context: ../backend
+      dockerfile: ../dev-scaffold/backend.Dockerfile
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${DOKIDOKI_BIND_ADDR:-127.0.0.1}:${REALTIME_PORT:-30001}:${REALTIME_INTERNAL_PORT:-30001}"
+    environment:
+      DOKIDOKI_CMD: realtime-gateway
+      SERVER_ENV: dev
+      REALTIME_LISTEN_HOST: 0.0.0.0
+      REALTIME_LISTEN_PORT: ${REALTIME_INTERNAL_PORT:-30001}
+      REALTIME_TLS_MODE: ${REALTIME_TLS_MODE:-proxy}
+      DATA_DIR: /data
+      DATABASE_URI: ${DATABASE_URI:-}
+      DATABASE_NAME: ${DATABASE_NAME:-}
+      CORS_ALLOWED_ORIGINS: ${ALLOWED_BROWSER_ORIGINS:-http://localhost:3100,http://127.0.0.1:3100,http://localhost:3101,http://127.0.0.1:3101}
+      ADMISSION_ALLOWED_ORIGINS: ${ALLOWED_BROWSER_ORIGINS:-http://localhost:3100,http://127.0.0.1:3100,http://localhost:3101,http://127.0.0.1:3101}
+      ADMISSION_TRUSTED_PROXIES: ${TRUSTED_PROXY_CIDRS:-127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes: *backend-volumes
+    networks:
+      - dokidoki_net
+    develop:
+      watch: *backend-watch
+
+  async-worker:
+    profiles: ["workers", "full"]
+    build:
+      context: ../backend
+      dockerfile: ../dev-scaffold/backend.Dockerfile
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      DOKIDOKI_CMD: async-worker
+      SERVER_ENV: dev
+      DATA_DIR: /data
+      DATABASE_URI: ${DATABASE_URI:-}
+      DATABASE_NAME: ${DATABASE_NAME:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes: *backend-volumes
+    networks:
+      - dokidoki_net
+    develop:
+      watch: *backend-watch
+
+  ref-console:
+    profiles: ["ref-console", "full"]
+    build:
+      context: ../console
+      dockerfile: ../dev-scaffold/ref-console.Dockerfile
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${DOKIDOKI_BIND_ADDR:-127.0.0.1}:${REF_CONSOLE_PORT:-3101}:${REF_CONSOLE_INTERNAL_PORT:-3101}"
+    environment:
+      DOKIDOKI_CONSOLE_HOST: 0.0.0.0
+      DOKIDOKI_CONSOLE_PORT: ${REF_CONSOLE_INTERNAL_PORT:-3101}
+      DOKIDOKI_CONSOLE_HMR_PORT: ${REF_CONSOLE_PORT:-3101}
+      DOKIDOKI_BACKEND_ORIGIN: ${BACKEND_INTERNAL_SCHEME:-http}://backend:${BACKEND_INTERNAL_PORT:-30000}
+      DOKIDOKI_BACKEND_INSECURE_TLS: "1"
+    networks:
+      - dokidoki_net
+    develop:
+      watch:
+        - action: sync
+          path: ../console
+          target: /workspace/console
+          initial_sync: true
+          ignore:
+            - "**/node_modules/"
+            - dist/
+            - examples/
+            - public/examples/
+            - playwright-report/
+            - test-results/
+            - tests/
+        - action: sync+exec
+          path: ../console/examples
+          target: /workspace/console/examples
+          initial_sync: true
+          ignore:
+            - "**/node_modules/"
+            - src/routeTree.gen.ts
+          exec:
+            command: pnpm run build:examples
+        - action: rebuild
+          path: ../console/package.json
+        - action: rebuild
+          path: ../console/examples/package.json
+        - action: rebuild
+          path: ../console/pnpm-lock.yaml
+
+  postgres:
+    profiles: ["postgres", "full"]
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: dokidoki
+      POSTGRES_PASSWORD: dokidoki
+      POSTGRES_DB: dokidoki_dev
+    ports:
+      - "${DOKIDOKI_BIND_ADDR:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - dokidoki_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dokidoki -d dokidoki_dev"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 3s
+
+  mongodb:
+    profiles: ["mongodb", "full"]
+    image: mongo:8.0.38@sha256:9441accde1ef1963cd2c03f8b375d0e68fd0eec1ee087fb5735a4a688023e4f4
+    command: ["--bind_ip_all", "--replSet", "dokidoki-dev"]
+    ports:
+      - "${DOKIDOKI_BIND_ADDR:-127.0.0.1}:${MONGO_PORT:-27017}:27017"
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - dokidoki_net
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - |
+          try {
+            if (!rs.status().ok) {
+              rs.initiate({_id: "dokidoki-dev", members: [{_id: 0, host: "mongodb:27017"}]});
+            }
+          } catch (e) {
+            rs.initiate({_id: "dokidoki-dev", members: [{_id: 0, host: "mongodb:27017"}]});
+          }
+          quit(db.hello().isWritablePrimary ? 0 : 1);
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 3s
+
+networks:
+  dokidoki_net:
+    driver: bridge
+
+volumes:
+  backend_data:
+  backend_go_modcache:
+  backend_go_buildcache:
+  postgres_data:
+  mongo_data:

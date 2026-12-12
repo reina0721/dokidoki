@@ -11,7 +11,7 @@ cd backend
 make prepare
 ```
 
-也可使用支持 Dev Container 的编辑器打开仓库根目录（[`.devcontainer/devcontainer.json`](../../../.devcontainer/devcontainer.json)），容器启动后会自动完成 Go 工作区初始化，不强依赖外部数据库容器。
+也可使用支持 Dev Container 的编辑器打开仓库根目录（[`.devcontainer/devcontainer.json`](../../../.devcontainer/devcontainer.json)），容器启动后会自动完成 Go 工作区初始化，不强依赖外部数据库容器。跨平台多端并行联调与 Go 后端热重启（Air 自动监听 Go 源码及 `//go:embed` 静态模板增量重编并平滑切换）统一由 [`dev-scaffold/`](../../../dev-scaffold/README.md) 编排，执行 `docker compose up --watch` 即可拉起。
 
 ---
 

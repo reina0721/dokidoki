@@ -7,7 +7,7 @@ test('a scheduled badge date supports calendar paging, selection, today and clea
   await page.clock.setFixedTime(new Date('2026-01-12T03:15:00Z'))
   await mockConsole(page, 'authenticated')
   await page.goto('/identity/badges')
-  await page.locator('.dk-badges-page header md-filled-button').first().click()
+  await page.locator('.dk-badges-page header .dk-btn--filled').first().click()
   const field = page.locator('md-dialog[open] .dk-date-field')
   const trigger = field.getByRole('button')
   await expect(trigger).toBeVisible()
@@ -38,7 +38,7 @@ test('a scheduled badge date supports calendar paging, selection, today and clea
 test('a datetime calendar inside a dialog preserves typed minutes and Escape returns focus', async ({ page }) => {
   await mockConsole(page, 'authenticated')
   await page.goto('/identity/badges')
-  await page.locator('.dk-badges-page header md-filled-button').first().click()
+  await page.locator('.dk-badges-page header .dk-btn--filled').first().click()
   const dialog = page.locator('md-dialog[open]')
   const field = dialog.locator('.dk-date-field')
   const trigger = field.getByRole('button')
@@ -108,14 +108,16 @@ test('range dates expose localized keyboard segments and commit both endpoints t
 test('calendar actions retain typed time from an incomplete date and clear every draft segment', async ({ page }) => {
   await mockConsole(page, 'authenticated')
   await page.goto('/identity/badges')
-  await page.locator('.dk-badges-page header md-filled-button').first().click()
+  await page.locator('.dk-badges-page header .dk-btn--filled').first().click()
   const field = page.locator('md-dialog[open] .dk-date-field')
   const input = field.locator('input[type=datetime-local]')
   const trigger = field.getByRole('button')
+  await expect(trigger).toBeVisible()
   const calendar = page.locator('.dk-date-calendar')
   const segment = (part: string) => field.locator('[data-reka-date-field-segment="' + part + '"]')
   for (const [part, digits] of [['hour', '09'], ['minute', '37']] as const) {
-    await segment(part).focus()
+    await segment(part).click()
+    await expect(segment(part)).toBeFocused()
     await page.keyboard.type(digits)
   }
   await expect(input).toHaveValue('')

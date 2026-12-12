@@ -51,7 +51,7 @@ test('IME selection does not run a command or dismiss the palette', async ({ pag
   await trigger.click()
   await input.press('Escape')
   await expect(palette).toBeHidden()
-  await expect(trigger.getByRole('button')).toBeFocused()
+  await expect(trigger).toBeFocused()
 })
 
 test('keyboard and pointer highlights choose the same command with Enter or the search button', async ({ page }) => {
@@ -93,7 +93,7 @@ test('the search label, action and optional syntax follow the current language',
     await expect(palette.locator('summary')).toHaveText(syntax)
     await page.keyboard.press('Escape')
     await expect(palette).toBeHidden()
-    await expect(trigger.getByRole('button')).toBeFocused()
+    await expect(trigger).toBeFocused()
   }
 })
 

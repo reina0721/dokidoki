@@ -8,6 +8,10 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./boot-script": {
+      "types": "./src/tokens/boot-script.ts",
+      "default": "./src/tokens/boot-script.ts"
+    },
     "./styles": "./src/styles.css"
   },
   "dependencies": {
@@ -19,7 +23,8 @@
     "@tanstack/vue-virtual": "^3.13.58",
     "dompurify": "^3.5.1",
     "lucide-vue-next": "^1.0.0",
-    "reka-ui": "^2.12.0"
+    "reka-ui": "^2.12.0",
+    "vue-directive-ripple": "^1.1.1"
   },
   "peerDependencies": {
     "vue": "^3.5.0"

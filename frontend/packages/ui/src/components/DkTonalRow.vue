@@ -46,6 +46,7 @@ const rowId = useId()
 <style scoped>
 .dk-tonal-row {
   position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -66,7 +67,7 @@ const rowId = useId()
 .dk-tonal-row__copy small { color: var(--md-sys-color-on-surface-variant); }
 .dk-tonal-row__action {
   position: absolute;
-  z-index: 1;
+  z-index: -1;
   inset: 0;
   width: 100%;
   height: 100%;
@@ -75,6 +76,15 @@ const rowId = useId()
   border-radius: inherit;
   background: transparent;
   color: inherit;
+  cursor: pointer;
+}
+
+.dk-tonal-row:has(> .dk-tonal-row__action) > :not(.dk-tonal-row__action):not(.dk-tonal-row__actions) {
+  pointer-events: none;
+}
+
+.dk-tonal-row:has(> .dk-tonal-row__action) :deep(:is(a[href], :enabled, :disabled, label, summary, [tabindex], [contenteditable="true"], [role="button"], [role="link"], .dk-action-surface, .dk-btn, .dk-icon-btn)) {
+  pointer-events: auto;
 }
 
 .dk-tonal-row__actions {

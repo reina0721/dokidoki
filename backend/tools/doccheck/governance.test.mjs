@@ -246,4 +246,18 @@ test('governance validates controlled locations, SKILL.md frontmatter, ADR/Plan 
     checkGov(root, 'backend/extensions/domains/community/blocking/README.md', brokenLeafReadme).map(i => i.reason),
     ['missing-api-doc-section', 'missing-openapi-link']
   );
+
+  // 9. Development scaffold entry README facade positive & negative controls.
+  assert.deepEqual(
+    checkGov(root, 'dev-scaffold/NOTES.md', '# Notes\n').map(i => i.reason),
+    ['ungoverned-doc-location']
+  );
+  assert.deepEqual(
+    checkGov(root, 'dev-scaffold/README.md', '# DokiDoki 开发脚手架\n\n## 一、快速开始\n\n```sh\ndocker compose up --watch\n```\n').map(i => i.reason),
+    ['meta-narration-heading']
+  );
+  assert.deepEqual(
+    checkGov(root, 'dev-scaffold/README.md', '# DokiDoki 开发脚手架\n\n## 快速开始\n\n```sh\ndocker compose up --watch\n```\n'),
+    []
+  );
 });

@@ -7,33 +7,35 @@ test('a pressed link owns its clip even when the surrounding layout resets posit
   const link = page.locator('.dk-sidebar nav a').first()
   await link.evaluate(el => { (el as HTMLElement).style.position = 'static' })
   await link.dispatchEvent('pointerdown', { pointerId: 1, button: 0, clientX: 100, clientY: 100 })
-  const clip = link.locator(':scope > .dk-ripple-clip')
-  await expect(clip).toHaveCount(1)
-  const geometry = await clip.evaluate(el => {
-    const owner = el.parentElement!, rect = el.getBoundingClientRect(), expected = owner.getBoundingClientRect()
-    return { contained: rect.left >= expected.left - 1 && rect.top >= expected.top - 1 &&
-      rect.right <= expected.right + 1 && rect.bottom <= expected.bottom + 1,
-      isolated: getComputedStyle(el).isolation, clipped: getComputedStyle(el).overflow }
+  const wave = link.locator(':scope > .ripple-circle')
+  await expect(wave).toHaveCount(1)
+  const geometry = await link.evaluate(el => {
+    const css = getComputedStyle(el)
+    return {
+      positioned: css.position !== 'static',
+      isolated: css.isolation,
+      clipped: css.overflow,
+      waveBehind: getComputedStyle(el.querySelector(':scope > .ripple-circle')!).zIndex,
+    }
   })
-  expect(geometry).toEqual({ contained: true, isolated: 'isolate', clipped: 'hidden' })
+  expect(geometry).toEqual({ positioned: true, isolated: 'isolate', clipped: 'clip', waveBehind: '-1' })
   await page.evaluate(() => window.dispatchEvent(new Event('blur')))
-  await expect(clip).toHaveCount(0)
+  await expect(wave).toHaveCount(0)
   await expect(link).not.toHaveAttribute('data-dk-pressed', '')
   const peak = await link.evaluate(el => {
     let max = 0
-    for (let pointerId = 2; pointerId < 26; pointerId++) {
-      el.dispatchEvent(new PointerEvent('pointerdown', { pointerId, button: 0 }))
-      max = Math.max(max, el.querySelectorAll('.dk-ripple-wave').length)
+    for (let pointerId = 2; pointerId < 10; pointerId++) {
+      el.dispatchEvent(new PointerEvent('pointerdown', { pointerId, button: 0, bubbles: true }))
+      max = Math.max(max, el.querySelectorAll(':scope > .ripple-circle').length)
       const release = ['pointerleave', 'pointercancel', 'pointerup'][pointerId % 3]!
       const receiver = release === 'pointerup' ? document : el
       receiver.dispatchEvent(new PointerEvent(release, { pointerId, bubbles: true }))
     }
     return max
   })
-  expect(peak).toBe(1)
-  await expect(clip).toHaveCount(0)
+  expect(peak).toBeGreaterThan(1)
+  await expect(wave).toHaveCount(0)
   await expect(link).not.toHaveAttribute('data-dk-pressed', '')
-  await expect(link).toHaveCSS('position', 'static')
 })
 
 test('an overflowing tab list provides a complete picker and retains the current section', async ({ page }) => {
@@ -74,12 +76,12 @@ test('icon tools show keyboard descriptions and Escape dismisses the tooltip', a
 test('an error in a dialog keeps its notification reachable and pauses the timer on focus', async ({ page }) => {
   await mockConsole(page, 'authenticated')
   await page.goto('/identity/badges')
-  await page.locator('.dk-badges-page header md-filled-button').first().click()
+  await page.locator('.dk-badges-page header .dk-btn--filled').first().click()
   const dialog = page.locator('md-dialog[open]')
   await dialog.getByRole('spinbutton', { name: 'UID', exact: true }).fill('-1')
   await dialog.locator('md-filled-text-field').nth(1).locator('input').fill('Example')
   await page.clock.install()
-  await dialog.locator('[slot="actions"] md-filled-button').click()
+  await dialog.locator('[slot="actions"] .dk-btn--filled').click()
   const notice = dialog.locator('.dk-toast')
   await expect(notice).toBeVisible()
   await page.keyboard.press('F8')

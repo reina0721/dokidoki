@@ -1,10 +1,102 @@
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { SUPPORTED_LOCALES } from '@dokidoki/contracts'
-import { addTemplate, defineNuxtModule, getLayerDirectories } from '@nuxt/kit'
+import { addTemplate, defineNuxtModule, getLayerDirectories, updateTemplates } from '@nuxt/kit'
+
+type NuxtInstance = Parameters<typeof getLayerDirectories>[0]
 
 export interface DokiDokiKitOptions {
   hostProfile: 'console' | 'web'
+}
+
+interface DiscoveredManifest {
+  name: string
+  filePath: string
+  kind: 'domain' | 'platform'
+}
+
+interface DiscoveredLocale {
+  namespace: string
+  locale: string
+  filePath: string
+}
+
+function scanLayerMetadata(nuxt: NuxtInstance): {
+  manifests: DiscoveredManifest[]
+  locales: DiscoveredLocale[]
+  localeDirs: string[]
+} {
+  const layerDirs = getLayerDirectories(nuxt)
+  const manifests: DiscoveredManifest[] = []
+  const locales: DiscoveredLocale[] = []
+  const localeDirs: string[] = []
+  const seenManifestFiles = new Set<string>()
+  const seenLocaleKeys = new Set<string>()
+  const seenLocaleDirs = new Set<string>()
+
+  for (const layer of layerDirs) {
+    const rootDir = layer.root
+    const normalized = rootDir.replaceAll('\\', '/')
+    const manifestPath = path.join(rootDir, 'extension.manifest.ts')
+
+    if (fs.existsSync(manifestPath) && !seenManifestFiles.has(manifestPath)) {
+      seenManifestFiles.add(manifestPath)
+      const name = path.basename(rootDir)
+      const kind = normalized.includes('/layers/domains/') ? 'domain' : 'platform'
+      manifests.push({ name, filePath: manifestPath, kind })
+    }
+
+    const localesDir = path.join(rootDir, 'locales')
+    if (fs.existsSync(localesDir)) {
+      if (!seenLocaleDirs.has(localesDir)) {
+        seenLocaleDirs.add(localesDir)
+        localeDirs.push(localesDir)
+      }
+      const namespace = path.basename(rootDir)
+      for (const locale of SUPPORTED_LOCALES) {
+        const localeFile = path.join(localesDir, `${locale}.json`)
+        const key = `${namespace}:${locale}`
+        if (fs.existsSync(localeFile) && !seenLocaleKeys.has(key)) {
+          seenLocaleKeys.add(key)
+          locales.push({ namespace, locale, filePath: localeFile })
+        }
+      }
+    }
+  }
+
+  manifests.sort((a, b) => a.name.localeCompare(b.name))
+  locales.sort((a, b) => `${a.namespace}:${a.locale}`.localeCompare(`${b.namespace}:${b.locale}`))
+  return { manifests, locales, localeDirs }
+}
+
+function resolveRealModuleSrcDir(): string | null {
+  try {
+    return fs.realpathSync(path.dirname(fileURLToPath(import.meta.url)))
+  } catch {
+    return null
+  }
+}
+
+function hashFile(filePath: string): string | null {
+  try {
+    return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex')
+  } catch {
+    return null
+  }
+}
+
+function snapshotModuleHashes(dir: string | null): Map<string, string> {
+  const out = new Map<string, string>()
+  if (!dir || !fs.existsSync(dir)) return out
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isFile()) continue
+    const full = path.join(dir, entry.name)
+    const digest = hashFile(full)
+    if (digest) out.set(full.replaceAll('\\', '/'), digest)
+  }
+  return out
 }
 
 export default defineNuxtModule<DokiDokiKitOptions>({
@@ -16,7 +108,12 @@ export default defineNuxtModule<DokiDokiKitOptions>({
     hostProfile: 'console',
   },
   setup(options, nuxt) {
-    // 1. Register @material/web md-* custom elements with the Vue template compiler
+    // 1. Register @material/web md-* custom elements & transpile vue-directive-ripple (?inline CSS)
+    nuxt.options.build = nuxt.options.build || {}
+    nuxt.options.build.transpile = nuxt.options.build.transpile || []
+    if (!nuxt.options.build.transpile.includes('vue-directive-ripple')) {
+      nuxt.options.build.transpile.push('vue-directive-ripple')
+    }
     nuxt.options.vue = nuxt.options.vue || {}
     nuxt.options.vue.compilerOptions = nuxt.options.vue.compilerOptions || {}
     const prevIsCustomElement = nuxt.options.vue.compilerOptions.isCustomElement
@@ -24,46 +121,53 @@ export default defineNuxtModule<DokiDokiKitOptions>({
       tag.startsWith('md-') || (prevIsCustomElement ? prevIsCustomElement(tag) : false)
 
     // 2. Discover enabled layer manifests & locale bundles across explicitly extended layers
-    const layerDirs = getLayerDirectories(nuxt)
-    const discoveredManifests: { name: string; filePath: string; kind: 'domain' | 'platform' }[] = []
-    const discoveredLocales: { namespace: string; locale: string; filePath: string }[] = []
-    const seenManifestFiles = new Set<string>()
-    const seenLocaleKeys = new Set<string>()
+    const initialScan = scanLayerMetadata(nuxt)
 
-    for (const layer of layerDirs) {
-      const rootDir = layer.root
-      const normalized = rootDir.replaceAll('\\', '/')
-      const manifestPath = path.join(rootDir, 'extension.manifest.ts')
-
-      if (fs.existsSync(manifestPath) && !seenManifestFiles.has(manifestPath)) {
-        seenManifestFiles.add(manifestPath)
-        const name = path.basename(rootDir)
-        const kind = normalized.includes('/layers/domains/') ? 'domain' : 'platform'
-        discoveredManifests.push({ name, filePath: manifestPath, kind })
-      }
-
-      const localesDir = path.join(rootDir, 'locales')
-      if (fs.existsSync(localesDir)) {
-        const namespace = path.basename(rootDir)
-        for (const locale of SUPPORTED_LOCALES) {
-          const localeFile = path.join(localesDir, `${locale}.json`)
-          const key = `${namespace}:${locale}`
-          if (fs.existsSync(localeFile) && !seenLocaleKeys.has(key)) {
-            seenLocaleKeys.add(key)
-            discoveredLocales.push({ namespace, locale, filePath: localeFile })
-          }
-        }
+    // Watch realpath module sources & layer locales directories (never exact manifest files,
+    // which would trigger spurious soft restarts on Compose Watch initial_sync mtime updates).
+    nuxt.options.watch = nuxt.options.watch || []
+    const moduleSrcDir = resolveRealModuleSrcDir()
+    const watchCandidates = [
+      ...(moduleSrcDir ? [moduleSrcDir] : []),
+      ...initialScan.localeDirs,
+    ]
+    for (const candidate of watchCandidates) {
+      if (!nuxt.options.watch.includes(candidate)) {
+        nuxt.options.watch.push(candidate)
       }
     }
 
-    discoveredManifests.sort((a, b) => a.name.localeCompare(b.name))
-    discoveredLocales.sort((a, b) => `${a.namespace}:${a.locale}`.localeCompare(`${b.namespace}:${b.locale}`))
+    const moduleHashes = snapshotModuleHashes(moduleSrcDir)
+    const localeDirPrefixes = initialScan.localeDirs.map(dir => `${path.resolve(dir).replaceAll('\\', '/')}/`)
+    const moduleSrcPrefix = moduleSrcDir ? `${path.resolve(moduleSrcDir).replaceAll('\\', '/')}/` : null
+
+    nuxt.hook('builder:watch', async (event, relativePath) => {
+      const changedPath = path.resolve(nuxt.options.srcDir, relativePath).replaceAll('\\', '/')
+      if (moduleSrcPrefix && changedPath.startsWith(moduleSrcPrefix)) {
+        const nextHash = hashFile(changedPath)
+        const prevHash = moduleHashes.get(changedPath) ?? null
+        if (nextHash === prevHash) return
+        if (nextHash) moduleHashes.set(changedPath, nextHash)
+        else moduleHashes.delete(changedPath)
+        await nuxt.callHook('restart', { hard: true })
+        return
+      }
+      if (event !== 'add' && event !== 'unlink') return
+      const isLocaleFile =
+        changedPath.endsWith('.json') && localeDirPrefixes.some(prefix => changedPath.startsWith(prefix))
+      if (isLocaleFile) {
+        await updateTemplates({
+          filter: template => template.filename === 'dokidoki-extensions.mjs',
+        })
+      }
+    })
 
     // 3. Emit typed virtual extension & lazy locale registry (#dokidoki/extensions)
     const manifestTemplate = addTemplate({
       filename: 'dokidoki-extensions.mjs',
       write: true,
       getContents: () => {
+        const { manifests: discoveredManifests, locales: discoveredLocales } = scanLayerMetadata(nuxt)
         const imports = discoveredManifests
           .map((m, idx) => `import manifest_${idx} from ${JSON.stringify(m.filePath.replaceAll('\\', '/'))}`)
           .join('\n')
@@ -109,7 +213,7 @@ export default defineNuxtModule<DokiDokiKitOptions>({
     nuxt.options.alias['#dokidoki/extensions'] = manifestTemplate.dst
 
     // 4. Configure Vite 8 / Rolldown chunk isolation per domain layer
-    const enabledDomainNames = discoveredManifests
+    const enabledDomainNames = initialScan.manifests
       .filter(m => m.kind === 'domain')
       .map(m => m.name)
 
@@ -138,7 +242,7 @@ export default defineNuxtModule<DokiDokiKitOptions>({
           ...prevGroups,
           {
             name: 'vendor-framework',
-            test: /[\\/]node_modules[\\/](?:vue|@vue|vue-router|pinia|nuxt|@nuxt|ofetch|zod|lucide-vue-next|dompurify|@material[\\/]material-color-utilities)[\\/]/,
+            test: /[\\/]node_modules[\\/](?:vue|@vue|vue-router|pinia|nuxt|@nuxt|ofetch|zod|lucide-vue-next|dompurify|vue-directive-ripple|@material[\\/]material-color-utilities)[\\/]/,
             priority: 45,
           },
           {

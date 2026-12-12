@@ -13,7 +13,7 @@ pnpm run sync:openapi
 pnpm run dev:console
 ```
 
-控制台默认监听 `http://127.0.0.1:3100`，通过 `apps/console/server/` Nitro BFF 反向代理 `/api/**`、`/healthz` 与 `/readyz`。
+控制台默认监听 `http://127.0.0.1:3100`，通过 `apps/console/server/` Nitro BFF 反向代理 `/api/**`、`/healthz` 与 `/readyz`，并由 `server/plugins/theme-hydration.ts` 在 `render:html` 阶段动态注入首帧偏好引导脚本。如需跨平台一端一容器全栈联调（含 Go 后端热重启与前端 HMR），可直接进入 [`dev-scaffold/`](../dev-scaffold/README.md) 执行 `docker compose up --watch`。
 
 ### 本机 Windows 联调
 
@@ -36,7 +36,7 @@ python "%DEV%" status
 | `pnpm run dev:console` | 启动管理控制台 Nuxt 4 开发服务器与 Nitro BFF 代理 |
 | `pnpm run build:console` | 生成 `apps/console/.output/` 生产构建产物 |
 | `pnpm run sync:openapi` | 同步后端 `serverfull` OpenAPI 3.1 契约至 `@dokidoki/api-sdk` |
-| `pnpm run arch:check` | 执行依赖图、自动导入隔离、UI 封装、状态边界与五语种静态守卫 |
+| `pnpm run arch:check` | 执行依赖图、自动导入隔离、UI 封装、状态边界、五语种与偏好/首帧脚本主权静态守卫 |
 | `pnpm run test:unit` | 运行微内核、传输层、UI 动效与各业务域单元测试 |
 | `pnpm run test:arch:removal` | 验证移除单个业务域后控制台零报错构建且产物零残留 |
 | `pnpm run verify` | 运行全套前端验收门禁 |

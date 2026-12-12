@@ -44,24 +44,21 @@ async function checkSurfacePress(page: Page, surface: Locator, cancel = false) {
   await surface.hover()
   await page.mouse.down()
   try {
-    const clip = surface.locator(':scope > .dk-ripple-clip')
-    await expect(clip.locator('.dk-ripple-wave')).toHaveCount(1)
-    await expect(clip).not.toHaveCSS('border-top-left-radius', '0px')
-    await expect(clip).toHaveCSS('border-top-left-radius', await surface.evaluate(
-      el => getComputedStyle(el).borderTopLeftRadius,
-    ))
+    await expect(surface.locator(':scope > .ripple-circle')).toHaveCount(1)
+    await expect(surface).toHaveCSS('overflow', 'clip')
+    await expect(surface).not.toHaveCSS('border-top-left-radius', '0px')
     if (cancel) {
       await surface.dispatchEvent('pointercancel', { pointerType: 'mouse', pointerId: 1, isPrimary: true })
-      await expect(clip).toHaveCount(0)
+      await expect(surface.locator(':scope > .ripple-circle')).toHaveCount(0)
       await page.mouse.move(1, 1)
     }
   } finally {
     await page.mouse.up()
   }
-  await expect(surface.locator(':scope > .dk-ripple-clip')).toHaveCount(0)
+  await expect(surface.locator(':scope > .ripple-circle')).toHaveCount(0)
 }
 
-test('brand, active menu item and linked KPI crop one press layer to their shape', async ({ page }) => {
+test('brand, active menu item and linked KPI crop water ripples to their shape', async ({ page }) => {
   await mockConsole(page, 'authenticated')
   await page.goto('/')
   const menuItem = page.locator('.dk-sidebar nav a[aria-current="page"]')
@@ -75,33 +72,40 @@ test('brand, active menu item and linked KPI crop one press layer to their shape
   await expect(page).toHaveURL(/\/$/)
 })
 
-test('a Material button inside a static card owns the press and release', async ({ page }) => {
+test('a button inside a static card owns unified multi-wave KIRAKIRA ripples beneath its foreground', async ({ page }) => {
   await mockConsole(page, 'login')
   await page.goto('/login')
   const card = page.locator('.dk-login-card')
   const button = card.locator('.dk-login-submit')
-  const ripple = button.locator('md-ripple .surface')
   await card.getByRole('heading').hover()
   await page.mouse.down()
   try {
-    await expect(card.locator('.dk-ripple-clip')).toHaveCount(0)
+    await expect(card.locator(':scope > .ripple-circle')).toHaveCount(0)
   } finally {
     await page.mouse.up()
   }
   await button.hover()
   await page.mouse.down()
   try {
-    await expect(ripple).toHaveClass(/pressed/)
+    const circle = button.locator(':scope > .ripple-circle')
+    await expect(circle).toHaveCount(1)
+    await expect(button).toHaveCSS('isolation', 'isolate')
+    await expect(circle).toHaveCSS('z-index', '-1')
     await expect(button).toHaveCSS('scale', '0.98')
     await expect(card).toHaveCSS('scale', /^(1|none)$/)
     await expect(card).toHaveCSS('translate', /^(0px|none)$/)
-    await expect(card.locator('.dk-ripple-clip')).toHaveCount(0)
-    await expect(button.locator('md-ripple')).toHaveCount(1)
   } finally {
     await page.mouse.up()
   }
-  await expect(ripple).not.toHaveClass(/pressed/)
+  // Second rapid press while first wave is still fading -> multi-wave superposition
+  await page.mouse.down()
+  try {
+    await expect.poll(() => button.locator(':scope > .ripple-circle').count()).toBeGreaterThanOrEqual(2)
+  } finally {
+    await page.mouse.up()
+  }
   await expect(button).toHaveCSS('scale', /^(1|none)$/)
+  await expect(button.locator(':scope > .ripple-circle')).toHaveCount(0)
 })
 
 test('an icon button inside an actionable table row keeps its own press', async ({ page }) => {
@@ -113,10 +117,10 @@ test('an icon button inside an actionable table row keeps its own press', async 
   await expect(row).toHaveCSS('translate', /^(0px|none)$/)
   await page.mouse.down()
   try {
-    await expect(button.locator('md-ripple .surface')).toHaveClass(/pressed/)
+    await expect(button.locator(':scope > .ripple-circle')).toHaveCount(1)
     await expect(button).toHaveCSS('scale', '0.98')
     await expect(row).toHaveCSS('scale', /^(1|none)$/)
-    await expect(row.locator(':scope > .dk-ripple-clip')).toHaveCount(0)
+    await expect(row.locator(':scope > .ripple-circle')).toHaveCount(0)
   } finally {
     await page.mouse.up()
   }
@@ -128,23 +132,22 @@ test('a native navigation link responds to Enter and leaves Space to the browser
   await mockConsole(page, 'authenticated')
   await page.goto('/')
   const link = page.locator('.dk-sidebar nav a[aria-current="page"]')
-  const wave = link.locator('.dk-ripple-wave')
   await link.focus()
   await page.keyboard.down('Space')
   try {
-    await expect(wave).toHaveCount(0)
+    await expect(link).not.toHaveAttribute('data-dk-pressed')
   } finally {
     await page.keyboard.up('Space')
   }
   await page.keyboard.down('Enter')
   try {
-    await expect(wave).toHaveCount(1)
+    await expect(link).toHaveAttribute('data-dk-pressed', '')
     await page.keyboard.press('Shift')
-    await expect(wave).toHaveCount(1)
+    await expect(link).toHaveAttribute('data-dk-pressed', '')
   } finally {
     await page.keyboard.up('Enter')
   }
-  await expect(wave).toHaveCount(0)
+  await expect(link).not.toHaveAttribute('data-dk-pressed')
 })
 
 test('a native tag button shows press feedback through Space activation', async ({ page }) => {
@@ -159,12 +162,12 @@ test('a native tag button shows press feedback through Space activation', async 
   await button.focus()
   await page.keyboard.down('Space')
   try {
-    await expect(button.locator('.dk-ripple-wave')).toHaveCount(1)
+    await expect(button).toHaveAttribute('data-dk-pressed', '')
   } finally {
     await page.keyboard.up('Space')
   }
   await expect(button).toHaveAttribute('aria-pressed', 'true')
-  await expect(button.locator('.dk-ripple-wave')).toHaveCount(0)
+  await expect(button).not.toHaveAttribute('data-dk-pressed')
 })
 
 test('a linked card settles on press and lifts again on release under the pointer', async ({ page }) => {
@@ -186,13 +189,13 @@ test('a linked card settles on press and lifts again on release under the pointe
   try {
     await expect(surface).toHaveCSS('translate', '0px')
     await expect.poll(elevation).toBe(rest)
-    await expect(card.locator('.dk-ripple-wave')).toHaveCount(1)
+    await expect(card.locator(':scope > .ripple-circle')).toHaveCount(1)
   } finally {
     await page.mouse.up()
   }
   await expect(surface).toHaveCSS('translate', '0px -1px')
   await expect.poll(elevation).toBe(hover)
-  await expect(card.locator('.dk-ripple-wave')).toHaveCount(0)
+  await expect(card.locator(':scope > .ripple-circle')).toHaveCount(0)
 })
 
 test('a secondary control in a linked card preserves its own native action', async ({ page }) => {
@@ -212,7 +215,7 @@ test('a secondary control in a linked card preserves its own native action', asy
   await page.mouse.down()
   try {
     await expect(card).toHaveCSS('scale', /^(1|none)$/)
-    await expect(card.locator('.dk-ripple-wave')).toHaveCount(0)
+    await expect(card.locator('.ripple-circle')).toHaveCount(0)
   } finally {
     await page.mouse.up()
   }
@@ -225,18 +228,18 @@ test('text and icon buttons contract through a keyboard press and restore on rel
   await page.goto('/')
   const search = page.locator('.dk-search-trigger')
   const toggle = page.getByRole('button', { name: 'Toggle navigation sidebar' })
-  const toggleHost = page.locator('.dk-topbar__left .dk-icon-btn').first()
-  for (const [focus, host] of [[search.getByRole('button'), search], [toggle, toggleHost]] as const) {
-    await focus.focus()
+  for (const host of [search, toggle] as const) {
+    await host.focus()
     await page.keyboard.down('Space')
     try {
       await expect(host).toHaveCSS('scale', '0.98')
-      await expect(host.locator('md-ripple')).toHaveCount(1)
-      await expect(host.locator('.dk-ripple-wave')).toHaveCount(0)
+      await expect(host).toHaveAttribute('data-dk-pressed', '')
+      await expect(host.locator('.ripple-circle')).toHaveCount(0)
     } finally {
       await page.keyboard.up('Space')
     }
     await expect(host).toHaveCSS('scale', /^(1|none)$/)
+    await expect(host).not.toHaveAttribute('data-dk-pressed')
     await page.keyboard.press('Escape')
   }
 })
@@ -259,7 +262,7 @@ for (const width of [1280, 800]) {
     await page.mouse.down()
     try {
       await expect.poll(() => icon.evaluate(el => Number(getComputedStyle(el).scale))).toBeLessThan(1)
-      await expect(link.locator('.dk-ripple-wave')).toHaveCount(1)
+      await expect(link.locator(':scope > .ripple-circle')).toHaveCount(1)
       await expect(link).toHaveAttribute(compact ? 'data-current-group' : 'aria-current', compact ? 'true' : 'page')
       await expect(link).toHaveCSS('background-color', selectedColor)
     } finally {
@@ -288,27 +291,29 @@ for (const source of ['account', 'system']) {
     await page.mouse.down()
     try {
       await expect(link.locator('.dk-nav-item__icon')).toHaveCSS('scale', '1')
-      await expect(link.locator('.dk-ripple-wave--static')).toHaveCount(1)
+      await expect(link).toHaveAttribute('data-dk-pressed', '')
+      await expect(link.locator('.ripple-circle')).toHaveCount(0)
     } finally {
       await page.mouse.up()
     }
     const card = page.locator('.dk-stat-card').filter({ hasText: 'Daily Active Users' })
-    await card.getByRole('link').hover()
+    const cardLink = card.getByRole('link')
+    await cardLink.hover()
     await expect(card).toHaveCSS('translate', '0px')
     await page.mouse.down()
     try {
       await expect(card).toHaveCSS('scale', '1')
-      await expect(card.locator('.dk-ripple-wave--static')).toHaveCount(1)
+      await expect(cardLink).toHaveAttribute('data-dk-pressed', '')
+      await expect(card.locator('.ripple-circle')).toHaveCount(0)
     } finally {
       await page.mouse.move(1, 1)
       await page.mouse.up()
     }
-    await expect(card.locator('.dk-ripple-wave')).toHaveCount(0)
+    await expect(cardLink).not.toHaveAttribute('data-dk-pressed')
   })
 }
 
-
-test('first navigation and subsequent active-link changes keep fading ripples inside the clicked link', async ({ page }) => {
+test('first navigation and subsequent active-link changes keep fading ripples clipped inside the clicked link', async ({ page }) => {
   await page.setViewportSize({ width: 1500, height: 920 })
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await mockConsole(page, 'authenticated')
@@ -318,14 +323,14 @@ test('first navigation and subsequent active-link changes keep fading ripples in
   const collect = await nav.evaluateHandle(host => {
     const evidence = { count: 0, groups: [] as string[], violations: [] as string[] }
     function measure() {
-      for (const clip of host.querySelectorAll('.dk-ripple-clip')) {
-        const link = clip.parentElement!
-        const a = link.getBoundingClientRect(), b = clip.getBoundingClientRect()
+      for (const circle of host.querySelectorAll('.ripple-circle')) {
+        const link = circle.closest('.ripple') as HTMLElement | null
+        if (!link) continue
         evidence.count++
         const group = link.matches('button') ? link.closest('[data-nav-group]')?.getAttribute('data-nav-group') : null
         if (group && !evidence.groups.includes(group)) evidence.groups.push(group)
-        if (Math.max(a.left - b.left, b.right - a.right, a.top - b.top, b.bottom - a.bottom) > 1) {
-          evidence.violations.push(link.getAttribute('href') + ': clip ' + Math.round(b.width) + '×' + Math.round(b.height) + ', link ' + Math.round(a.width) + '×' + Math.round(a.height))
+        if (getComputedStyle(link).overflow !== 'clip') {
+          evidence.violations.push(`${link.getAttribute('href') ?? link.tagName}: overflow=${getComputedStyle(link).overflow}`)
         }
       }
     }
@@ -341,7 +346,7 @@ test('first navigation and subsequent active-link changes keep fading ripples in
     await page.waitForURL(u => u.pathname === url)
     await expect(nav.locator('a[aria-current="page"]')).toHaveAttribute('href', url)
   }
-  await expect(nav.locator('.dk-ripple-clip')).toHaveCount(0)
+  await expect(nav.locator('.ripple-circle')).toHaveCount(0)
   const measured = await collect.evaluate(result => result.finish())
   expect(measured.count).toBeGreaterThan(0)
   expect(measured.groups).toEqual(expect.arrayContaining(['content', 'workspace']))

@@ -201,3 +201,18 @@ test('physical rapid clicks leave neither a pressed pill nor a stale indicator o
   await expect(shell.getByRole('tab', { selected: true })).toContainText('Cohort Retention')
   await expect.poll(() => alignment(shell)).toBeLessThanOrEqual(1)
 })
+
+test('an unfolded tab shell fits its track instead of stretching across the parent row', async ({ page }) => {
+  await mockConsole(page, 'authenticated')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/overview/analytics')
+  const shell = page.locator('.dk-tabs-shell')
+  await expect(shell.locator('.dk-tabs__indicator')).toBeVisible()
+  const widths = await shell.evaluate(el => ({
+    shell: el.getBoundingClientRect().width,
+    track: el.querySelector('.dk-tabs-track')!.getBoundingClientRect().width,
+    parent: el.parentElement!.getBoundingClientRect().width,
+  }))
+  expect(Math.abs(widths.shell - widths.track)).toBeLessThanOrEqual(1)
+  expect(widths.shell).toBeLessThan(widths.parent - 10)
+})

@@ -31,15 +31,15 @@
 
 **Vue 与 Nuxt 集成**
    - **编译期识别 Custom Elements**：`@dokidoki/nuxt-kit` 自动向 Vue 编译器注入 `compilerOptions.isCustomElement = (tag) => tag.startsWith('md-')`，消除未知标签警告。
-   - **单组件颗粒度按需注册（严禁全量导入）**：禁止引入 `@material/web/all.js`。每个 `Dk*` 封装组件只按需导入自身对应的单个入口文件（如 `@material/web/button/filled-tonal-button.js`），并经 Vite 8 / Rolldown 自动树摇与按域拆包，避免首屏加载未使用的表单或滑块组件。
+   - **单组件颗粒度按需注册（严禁全量导入）**：禁止引入 `@material/web/all.js`。每个消费官方元素的 `Dk*` 封装组件只按需导入自身对应的单个入口文件（如 `@material/web/textfield/filled-text-field.js`），并经 Vite 8 / Rolldown 自动树摇与按域拆包，避免首屏加载未使用的表单或对话框定义。
    - **属性/事件薄桥接与无闪烁升级**：在 `packages/ui/material-adapter/` 中统一处理 Vue `v-model`、对象 `.prop` 绑定与自定义事件转发；通过全局 `:not(:defined)` 尺寸占位与首屏 MD3 色彩令牌消除未注册瞬间的布局抖动。
    - **双宿主 SSR 策略分治**：管理台 `apps/console` 默认 `ssr: false`（零 Custom Elements 服务端水合冲突）；未来高并发社区前台 `apps/web` 在首屏关键区域结合 Lit 3 Declarative Shadow DOM / `@lit-labs/ssr` 或轻 DOM 静态壳 + 渐进升级，兼顾 SEO、LCP 与一致的 `@dokidoki/ui` 编程表面。
 
 ### 选型对比与最终落地方案
 
-| 评估维度 | 裸用 `<md-*>` 散落业务页 | **最终采用：`@material/web@2.5.0+` 原子封装 + TanStack/Reka 复合补齐（全收口 `@dokidoki/ui`）** | 完全弃用 `@material/web` 纯自研 |
+| 评估维度 | 裸用 `<md-*>` 散落业务页 | **最终采用：`@material/web@2.5.0+` 表单/对话框封装 + TanStack/Reka 复合补齐 + `vue-directive-ripple` 单轨涟漪（全收口 `@dokidoki/ui`）** | 完全弃用 `@material/web` 纯自研 |
 |---|---|---|---|
-| **MD3 规范保真度与涟漪/海拔原语** | 高，但难以统一业务定制与密度 | **极高**（原生消费官方 `md-*` 原语与 `<md-elevation>`/`<md-ripple>`，同时以令牌与 `v-ripple` 精调 KIRAKIRA 手感） | 需人工复刻所有表单与状态层细节 |
+| **MD3 规范保真度与涟漪/海拔原语** | 高，但难以统一业务定制与密度 | **极高**（表单与海拔按需消费官方 `md-*` 与 `<md-elevation>`，全站按钮与交互表面统一接入 KIRAKIRA 同源 `vue-directive-ripple` 水波纹与 `_eases.scss` 缓动曲线） | 需人工复刻所有表单与状态层细节 |
 | **中后台复杂组件完备度** | 缺失 70% 核心中后台控件 | **100% 完备**（虚拟滚动表格、`⌘K` 命令面板、抽屉、审单分栏无缝补齐） | 完备，但初期原子研发工作量大 |
 | **可替换性与边界隔离** | 业务与 Web Components 强耦合 | **极佳**（业务域只见 `Dk*` 语义组件，底层适配可按需局部替换且业务零改动） | 良好 |
 | **首屏体积与 SSR 兼容性** | 全量导入体积大、SSR 易抖动 | **可控**（单组件按需注册 + 禁止桶导入 + Console CSR / Web 渐进水合分治） | 极佳 |
@@ -56,7 +56,7 @@
 | **Grafana UI Extensions** | 基于 `@grafana/runtime` 的具名扩展点（`extensionPointId`），支持向核心或他域注入组件/链接/操作，宿主向插件传递**只读不可变上下文对象**。 | 1. **带版本号的 `ExtensionPoint` 槽位协议**（如 `identity.user-detail.tabs@1`）；<br>2. 宿主向贡献组件传递只读 `context`，禁止反向修改宿主内部状态；<br>3. 每个挂载槽包裹独立错误边界实现故障隔离。 | **舍弃运行期动态远程包加载（SystemJS/Module Federation）**：DokiDoki 采用编译期静态选集 + Vite/Rolldown 路由与槽位级异步动态导入，兼顾静态类型校验、Tree-Shaking 与零微前端运行时税。 |
 | **Halo Console** | Vue 3 管理端分拆 `api-client`、`console-shared` 与 `console-src`；通过 `definePlugin` 与细粒度扩展点（如 `comment:list-item:operation:create`）实现控制反转。 | 1. 细粒度声明式贡献点（导航、命令面板、仪表盘卡片、行操作、详情 Tab）；<br>2. OpenAPI 生成客户端与控制台 UI 物理分包。 | **舍弃 UMD 全局 `window.Vue` 插件注入方式**：改用标准 ESM 静态组合与按需异步分包，避免版本错配与全量打包退化。 |
 | **NocoBase** | 严格微内核（`Application` + `PluginManager`），一切业务皆插件，核心仅管依赖顺序、生命周期与注册表。 | 1. 极简纯 TS 微内核（`@dokidoki/kernel`）与注册/启动/停机生命周期治理；<br>2. 平台壳层对具体业务域零硬编码引用。 | **舍弃全运行时 Schema 解释型低代码内核**：管理台与未来社区前台需要强类型、极致首屏性能与定制化交互手感，不引入低代码运行时解释层。 |
-| **KIRAKIRA-Cerasus** | Nuxt + Vue 3 社区视频站，个性化 MD3 风格，`_eases.scss` 自动同步缓动变量，独立 `v-ripple` 指令实现细腻按压与消散手感，深度支持外观偏好定制。 | 1. 独立缓动曲线表与 `v-ripple` 四阶段物理节奏设计；<br>2. 完整承接 DokiDoki 后端 `profiles` 已有外观偏好（色板、彩色侧栏、直角/扁平模式、减弱动效）。 | **舍弃单应用传统平铺目录（全局 `pages/`、`components/`、`stores/`）**：面对 64 个后端业务叶与双宿主长期演进，必须以纵向自治业务域 Layer 替代横向技术分层堆积。 |
+| **KIRAKIRA-Cerasus** | Nuxt + Vue 3 社区视频站，个性化 MD3 风格，`_eases.scss` 缓动变量体系，官方抽离 `vue-directive-ripple` 实现舒展多波水波纹与前景置顶手感，深度支持外观偏好定制。 | 1. 对齐 `_eases.scss` 缓动曲线并直接复用 `vue-directive-ripple` 单轨多波水波纹（`accelerateOnRelease: false, materialDesignVersion: 2`）；<br>2. 完整承接 DokiDoki 后端 `profiles` 已有外观偏好（色板、彩色侧栏、直角/扁平模式、减弱动效）。 | **舍弃单应用传统平铺目录（全局 `pages/`、`components/`、`stores/`）**：面对 64 个后端业务叶与双宿主长期演进，必须以纵向自治业务域 Layer 替代横向技术分层堆积。 |
 
 ---
 

@@ -55,6 +55,20 @@ function backendOrigin(raw: string) {
   return url
 }
 
+function optionalPort(env: Record<string, string | undefined>, key: string) {
+  const raw = (env[key] ?? '').trim()
+  if (!raw) return undefined
+  return port({ [key]: raw }, key)
+}
+
+function optionalFlag(env: Record<string, string | undefined>, key: string) {
+  const raw = (env[key] ?? '').trim()
+  if (!raw) return undefined
+  if (raw === '1') return true
+  if (raw === '0') return false
+  throw new Error(`${key} 仅支持留空、0 或 1。`)
+}
+
 export function readConsoleConfig(mode: string, dir: string) {
   const defaults = parseEnv(readFileSync(join(dir, '.env.example'), 'utf8'))
   const env = { ...defaults, ...loadEnv(mode, dir, 'DOKIDOKI_') }
@@ -63,6 +77,8 @@ export function readConsoleConfig(mode: string, dir: string) {
     port: port(env, 'DOKIDOKI_CONSOLE_PORT'),
     previewPort: port(env, 'DOKIDOKI_CONSOLE_PREVIEW_PORT'),
     testPort: port(env, 'DOKIDOKI_CONSOLE_TEST_PORT'),
+    hmrPort: optionalPort(env, 'DOKIDOKI_CONSOLE_HMR_PORT'),
     backend: backendOrigin(env.DOKIDOKI_BACKEND_ORIGIN ?? ''),
+    allowInsecureBackendTls: optionalFlag(env, 'DOKIDOKI_BACKEND_INSECURE_TLS'),
   }
 }

@@ -145,7 +145,7 @@ function selectWhenModelIsMissing(event: MouseEvent, id: string) {
 </template>
 
 <style scoped>
-.dk-tabs-shell { min-inline-size: 0; inline-size: 100%; }
+.dk-tabs-shell { min-inline-size: 0; inline-size: fit-content; max-inline-size: 100%; }
 .dk-tabs-viewport { overflow: clip; }
 .dk-tabs-viewport--folded { block-size: 0; visibility: hidden; }
 .dk-tabs-track {

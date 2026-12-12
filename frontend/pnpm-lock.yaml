@@ -670,6 +670,9 @@ importers:
       vue:
         specifier: ^3.5.0
         version: 3.5.47(typescript@5.9.3)
+      vue-directive-ripple:
+        specifier: ^1.1.1
+        version: 1.1.1
 
 packages:
 
@@ -4353,6 +4356,9 @@ packages:
 
   vue-devtools-stub@0.1.0:
     resolution: {integrity: sha512-RutnB7X8c5hjq39NceArgXg28WZtZpGc3+J16ljMiYnFhKvd8hITxSWQSQ5bvldxMDU6gG5mkxl1MTQLXckVSQ==}
+
+  vue-directive-ripple@1.1.1:
+    resolution: {integrity: sha512-w2rJkuoOJfyT0Jx990KceMNV8YXNFc9dMqQvBedYLdAh1eWGuIXK+LP5qzpP0csy2s1m+E+NGIyvkR0n3yDTSg==}
 
   vue-eslint-parser@10.5.1:
     resolution: {integrity: sha512-+6J6+BESWcaJTaYFT5lT8a+PGlhGxlAqWflxz2pkitiZqH6gPd+WmpSjM2gRe86r/EZ841yxOjHbdtvO7exRlw==}
@@ -8422,6 +8428,8 @@ snapshots:
       vue: 3.5.47(typescript@5.9.3)
 
   vue-devtools-stub@0.1.0: {}
+
+  vue-directive-ripple@1.1.1: {}
 
   vue-eslint-parser@10.5.1(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2):
     dependencies:

@@ -55,16 +55,14 @@
   --dk-color-info: #2563eb;
   --dk-color-info-container: #e8f1ff;
 
-  /* KIRAKIRA & MD3 Motion Easing Curves */
-  --dk-ease-out-max: cubic-bezier(0, 1, 0, 1);
-  --dk-ease-out-smooth: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Motion easing curves synchronized with KIRAKIRA-Cerasus (_eases.scss) */
+  --dk-ease-out-max: cubic-bezier(0, 0, 0, 1);
+  --dk-ease-out-smooth: cubic-bezier(0.1, 0.9, 0.2, 1);
+  --dk-ease-out-back: cubic-bezier(0.175, 0.885, 0.32, 1.275);
   --dk-ease-in-out-smooth: cubic-bezier(0.4, 0, 0.2, 1);
   --dk-ease-exit: cubic-bezier(0.3, 0, 1, 1);
 
-  /* Ripple physics tuning synchronized with @material/web <md-ripple> */
-  --dk-ripple-enter-duration: 420ms;
-  --dk-ripple-exit-duration: 220ms;
-  --dk-ripple-opacity: 0.14;
+  /* State-layer opacity for remaining @material/web form/select primitives */
   --md-ripple-hover-opacity: 0.07;
   --md-ripple-pressed-opacity: 0.14;
 
@@ -104,18 +102,6 @@
   /* Map @material/web typography & compact density */
   --md-ref-typeface-brand: 'Inter', -apple-system, 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', 'Noto Sans CJK SC', system-ui, sans-serif;
   --md-ref-typeface-plain: 'Inter', -apple-system, 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', 'Noto Sans CJK SC', system-ui, sans-serif;
-  --md-filled-button-container-height: var(--dk-control-height);
-  --md-filled-tonal-button-container-height: var(--dk-control-height);
-  --md-elevated-button-container-height: var(--dk-control-height);
-  --md-outlined-button-container-height: var(--dk-control-height);
-  --md-text-button-container-height: var(--dk-control-height);
-  --md-filled-button-container-shape: var(--dk-radius-md);
-  --md-filled-tonal-button-container-shape: var(--dk-radius-md);
-  --md-elevated-button-container-shape: var(--dk-radius-md);
-  --md-outlined-button-container-shape: var(--dk-radius-md);
-  --md-text-button-container-shape: var(--dk-radius-md);
-  --md-icon-button-state-layer-shape: var(--dk-radius-pill);
-  --md-filter-chip-container-shape: var(--dk-radius-sm);
   --md-dialog-container-shape: var(--dk-radius-xl);
   --md-menu-container-shape: var(--dk-radius-md);
   --md-checkbox-container-shape: calc(3px * var(--dk-radius-scale));
@@ -186,7 +172,6 @@
   --dk-color-info: #60a5fa;
   --dk-color-info-container: rgba(37, 99, 235, 0.2);
 
-  --dk-ripple-opacity: 0.16;
   --md-ripple-pressed-opacity: 0.16;
   --dk-shadow-card: 0 2px 6px rgba(0, 0, 0, 0.28), 0 6px 18px rgba(0, 0, 0, 0.22);
   --dk-shadow-card-hover: 0 6px 14px rgba(0, 0, 0, 0.35), 0 12px 30px rgba(0, 0, 0, 0.3);
@@ -211,21 +196,6 @@
   --dk-shadow-overlay: none;
   --md-menu-container-elevation: 0;
   --md-secondary-tab-container-elevation: 0;
-  --md-filled-button-container-elevation: 0;
-  --md-filled-button-hover-container-elevation: 0;
-  --md-filled-button-focus-container-elevation: 0;
-  --md-filled-button-pressed-container-elevation: 0;
-  --md-filled-button-disabled-container-elevation: 0;
-  --md-filled-tonal-button-container-elevation: 0;
-  --md-filled-tonal-button-hover-container-elevation: 0;
-  --md-filled-tonal-button-focus-container-elevation: 0;
-  --md-filled-tonal-button-pressed-container-elevation: 0;
-  --md-filled-tonal-button-disabled-container-elevation: 0;
-  --md-elevated-button-container-elevation: 0;
-  --md-elevated-button-hover-container-elevation: 0;
-  --md-elevated-button-focus-container-elevation: 0;
-  --md-elevated-button-pressed-container-elevation: 0;
-  --md-elevated-button-disabled-container-elevation: 0;
   --dk-shadow-card: none;
   --dk-shadow-card-hover: none;
 }
@@ -260,23 +230,6 @@ body {
 }
 
 /* Reserve sizing for @material/web custom elements prior to lazy upgrade (zero CLS) */
-md-filled-button:not(:defined),
-md-filled-tonal-button:not(:defined),
-md-elevated-button:not(:defined),
-md-outlined-button:not(:defined),
-md-text-button:not(:defined) {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--dk-control-height);
-  padding: 0 14px;
-  border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-high);
-  color: var(--md-sys-color-on-surface);
-  font-size: 13px;
-  font-weight: 500;
-}
-
 md-switch:not(:defined) {
   display: inline-block;
   width: 52px;
@@ -287,6 +240,24 @@ md-checkbox:not(:defined) {
   display: inline-block;
   width: 18px;
   height: 18px;
+}
+
+/* Keep vue-directive-ripple water waves strictly beneath foreground copy and icons.
+   Use (0,3,0) specificity so this overrides vue-directive-ripple's adoptedStyleSheets (.ripple .ripple-circle { z-index: 2 }). */
+.ripple[data-dk-ripple-host] {
+  isolation: isolate;
+}
+.ripple[data-dk-ripple-host] > :is(.ripple-circle, .ripple-wrapper) {
+  z-index: -1;
+}
+.ripple[data-dk-pressed]:not([disabled], [aria-disabled="true"]):not(:has(> .ripple-circle, > .ripple-wrapper > .ripple-circle))::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background-color: var(--ripple, rgb(from currentColor r g b / 15%));
+  pointer-events: none;
 }
 
 .dk-action-surface {
@@ -302,17 +273,17 @@ md-checkbox:not(:defined) {
 }
 .dk-btn, .dk-icon-btn { transition: scale 120ms var(--dk-ease-out-smooth); }
 .dk-nav-surface { color: var(--dk-sidebar-muted); }
-.dk-nav-surface > .dk-icon:first-child {
+.dk-nav-surface > .dk-icon:first-of-type {
   transform-box: fill-box;
   transform-origin: center;
   transition: scale 120ms var(--dk-ease-out-smooth);
 }
 @media (hover: hover) {
   .dk-nav-surface:hover { background: var(--dk-sidebar-hover); color: var(--dk-sidebar-on-surface); }
-  .dk-nav-surface:hover > .dk-icon:first-child { scale: var(--dk-nav-icon-hover-scale); }
+  .dk-nav-surface:hover > .dk-icon:first-of-type { scale: var(--dk-nav-icon-hover-scale); }
 }
 .dk-nav-surface[data-dk-pressed] { scale: none; }
-.dk-nav-surface[data-dk-pressed] > .dk-icon:first-child { scale: var(--dk-nav-icon-pressed-scale); }
+.dk-nav-surface[data-dk-pressed] > .dk-icon:first-of-type { scale: var(--dk-nav-icon-pressed-scale); }
 .dk-nav-surface[aria-current="page"] {
   background: var(--dk-sidebar-selected);
   color: var(--dk-sidebar-on-selected);

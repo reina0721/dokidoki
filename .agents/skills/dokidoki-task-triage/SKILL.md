@@ -16,7 +16,8 @@ git status --short --branch
 ./tools/go --fast run ./tools/taskcoord list
 ```
 
-- 若主检出目录已有其他会话留下的未提交改动，**严禁**直接在主检出上混改或回退他人文件；一律通过 `taskcoord worktree create` 开辟独立工作树。
+- **严禁盲目逃逸主工作区**：若 `taskcoord list` 无其他并发 `in_progress` 冲突任务，且用户正在当前主检出工作区推进或联调（含同脉络未提交改动），**必须直接在当前主检出工作区原地实施并完整保留既有未提交改动**——绝不允许机械从旧 `HEAD` 另开 `.agents/worktrees/<id>` 丢弃在途工作区上下文、导致用户实时预览与编辑器毫无变化。
+- **按真实并发冲突隔离**：仅当存在另一并发活跃会话占用重叠写域或未冻结 SPI 契约（`taskcoord check` 报冲突），或任务明确要求独立堆叠分支开发时，严禁混改或回退他人文件，通过 `taskcoord worktree create` 开辟独立工作树。
 
 ## 2. 运行物理路径与 SPI 拓扑双重预检
 

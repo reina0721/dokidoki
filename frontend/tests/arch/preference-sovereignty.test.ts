@@ -28,9 +28,9 @@ function isTestFile(relPath: string): boolean {
 }
 
 describe('Arch Guard 09: Preference storage sovereignty and single UI locale write owner', () => {
-  it('restricts console preference localStorage keys to packages/ui/src/tokens/palette.ts', () => {
+  it('restricts console preference localStorage keys to packages/ui/src/tokens/boot-script.ts', () => {
     const roots = ['apps', 'layers', 'packages']
-    const allowedCodec = 'packages/ui/src/tokens/palette.ts'
+    const allowedCodec = 'packages/ui/src/tokens/boot-script.ts'
     const forbiddenKeyPattern = /['"]dokidoki:console:(?:locale|theme(?::guest)?|prefs(?::v\d+)?)['"]/
     const violations: string[] = []
 
@@ -46,6 +46,20 @@ describe('Arch Guard 09: Preference storage sovereignty and single UI locale wri
     }
 
     expect(violations).toEqual([])
+  })
+
+  it('injects the pre-hydration boot script dynamically via Nitro render:html rather than baking it in nuxt.config.ts', () => {
+    const nuxtConfigPath = path.join(frontendDir, 'apps', 'console', 'nuxt.config.ts')
+    const nitroPluginPath = path.join(frontendDir, 'apps', 'console', 'server', 'plugins', 'theme-hydration.ts')
+    const nuxtConfig = fs.readFileSync(nuxtConfigPath, 'utf8')
+
+    expect(nuxtConfig).not.toMatch(/getThemeHydrationInlineScript/)
+    expect(nuxtConfig).not.toMatch(/tokens\/(?:palette|boot-script)/)
+    expect(fs.existsSync(nitroPluginPath)).toBe(true)
+
+    const pluginSource = fs.readFileSync(nitroPluginPath, 'utf8')
+    expect(pluginSource).toMatch(/render:html/)
+    expect(pluginSource).toMatch(/getThemeHydrationInlineScript/)
   })
 
   it('forbids Vue components and pages from calling setLocale or setConsoleLocale directly', () => {

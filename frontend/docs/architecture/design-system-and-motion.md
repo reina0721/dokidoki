@@ -2,7 +2,7 @@
 
 [← 上一篇：大体量承载与平台工程底座](scale-and-platform.md) · [架构设计总索引](overview.md) · [下一篇：架构守卫与分阶段实施路线 →](guards-and-roadmap.md)
 
-控制台通过 `@dokidoki/ui` 使用 Material Design 3。Material Web 提供按钮、输入和标签页，Reka UI 管理浮层、日期选择、提示和通知。两者共用亮暗色板、密度、圆角与动效令牌。
+控制台通过 `@dokidoki/ui` 使用 Material Design 3 色彩与表面体系。按钮、纯图标按钮、筛选芯片、菜单项、导航链接与可交互卡片及表格行统一由 `vue-directive-ripple` 提供 KIRAKIRA 同源多波水波纹；Material Web 提供文本框、选择框、复选框、单选框、开关、标签页、对话框与线性进度条；Reka UI 管理浮层、日期选择、提示和通知。三者共用亮暗色板、密度、圆角与动效令牌。
 
 ## 控件与交互
 
@@ -17,7 +17,7 @@
 | 批量任务 | `DkBatchTaskBar` | Material Web 线性进度条显示已完成任务占比。 |
 | 复合工作区 | `DkDrawer`、`DkCommandPalette`、`DkDataTable` | Reka UI 管理抽屉和命令面板焦点，TanStack 管理表格与虚拟滚动。内部字段和分页选择器复用同一组表单控件。 |
 
-应用与业务层从 `@dokidoki/ui` 导入语义组件。客户端在 `packages/ui/src/material-adapter/registry.ts` 按组件注册官方元素。Material 控件自带按压反馈，卡片、导航链接等自定义表面使用 `v-ripple`。[Material Web 组件文档](https://material-web.dev/components/button/)
+应用与业务层从 `@dokidoki/ui` 导入语义组件。客户端在 `packages/ui/src/material-adapter/registry.ts` 按需注册表单、标签页与对话框自定义元素；所有按钮、纯图标按钮、筛选芯片、菜单项、导航链接与可交互表面统一使用 `packages/ui/src/motion-ripple/directive.ts` 封装的 `v-ripple`（直接复用 `KIRAKIRA-Cerasus` 官方采用的 `vue-directive-ripple`）。
 
 ---
 
@@ -35,7 +35,7 @@
 | `reducedMotion` | 个人偏好或系统减弱动效任一开启时，按压使用静态反馈，浮层减少位移，并即时响应系统 `prefers-reduced-motion` 变化。 |
 | `locale`、`timezone`、`unitSystem`、`dataSaverMode` | 顶栏与区域页签共用同一偏好写通道，统一同步界面词包、后端 `Accept-Language`、时间与数值格式化及省流媒体档位。 |
 
-偏好状态按三层归属管理：账户漫游偏好以 `GET/PATCH /api/v1/me/settings`（附服务端只读 `explicitFields`）为权威，并在本机 `dokidoki:console:prefs:v2` 维护最多 5 个账号的 LRU 本地镜像、`pendingSync` 快刷补偿槽与宿主隔离摘要 Cookie `dk_console_prefs`；桌面侧栏折叠态与路由级默认页大小仅存于本机工作台槽位；未登录态偏好支持「跟随系统 / 浅色 / 深色」三态循环，在初始化向导、含未配置字段的新账号首登或登录页当次手改后自动增量写入账号，退出登录与会话过期时将非敏感显示偏好保留至登录页余温槽。修改失败时按字段恢复已确认值并提示重试，`AppearanceSettings` 底部提供一键恢复默认入口，多标签页通过 `storage` 事件与 `BroadcastChannel('dokidoki:prefs')` 实时同步。首屏 `<head>` 内联脚本在首帧前同步还原 `lang`、主题色板、减弱动效、侧栏折叠态及 `data-booting` 过渡屏蔽标记。
+偏好状态按三层归属管理：账户漫游偏好以 `GET/PATCH /api/v1/me/settings`（附服务端只读 `explicitFields`）为权威，并在本机 `dokidoki:console:prefs:v2` 维护最多 5 个账号的 LRU 本地镜像、`pendingSync` 快刷补偿槽与宿主隔离摘要 Cookie `dk_console_prefs`；桌面侧栏折叠态与路由级默认页大小仅存于本机工作台槽位；未登录态偏好支持「跟随系统 / 浅色 / 深色」三态循环，在初始化向导、含未配置字段的新账号首登或登录页当次手改后自动增量写入账号，退出登录与会话过期时将非敏感显示偏好保留至登录页余温槽。修改失败时按字段恢复已确认值并提示重试，`AppearanceSettings` 底部提供一键恢复默认入口，多标签页通过 `storage` 事件与 `BroadcastChannel('dokidoki:prefs')` 实时同步。首屏 `<head>` 引导脚本与偏好存储键集中收口于零依赖子路径 `@dokidoki/ui/boot-script`（`packages/ui/src/tokens/boot-script.ts`），由 `apps/console/server/plugins/theme-hydration.ts` 在 Nitro `render:html` 阶段动态插在 `<meta charset="utf-8">` 之后、样式表之前，在首帧前同步还原 `lang`、主题色板、减弱动效、侧栏折叠态及 `data-booting` 过渡屏蔽标记，并支持开发态热重编即时生效。
 
 ## 按压与焦点
 
@@ -45,7 +45,7 @@
 
 结果按图标列和文字列对齐，分组说明在命令名称下方。提权徽章与快捷键位于行尾，窄屏下换到说明下方。移动指针或按上下方向键选择结果，按回车或点击搜索按钮执行。面板底部的「搜索语法」可展开查看实体直达示例。
 
-KIRAKIRA 的按钮区分悬停、按下和焦点，涟漪从按压位置向边缘扩散。控制台沿用这些状态，针对密集操作使用较短的动画。Material Web 控件显示内置状态层，自定义导航和交互表面使用 `v-ripple`。[参考按钮](https://github.com/KIRAKIRA-DOUGA/KIRAKIRA-Cerasus/blob/56996ceb4145b4410a5b4a274a3233092c679147/components/Button.vue#L109-L155) · [参考涟漪](https://github.com/KIRAKIRA-DOUGA/KIRAKIRA-Cerasus/blob/56996ceb4145b4410a5b4a274a3233092c679147/plugins/vue/ripple.ts#L55-L106)
+按钮、纯图标按钮、筛选芯片、菜单项、表格行、导航链接与可点击卡片统一采用 `vue-directive-ripple`（配置对齐 KIRAKIRA-Cerasus `plugins/vue/ripple.ts`：`accelerateOnRelease: false`、`materialDesignVersion: 2`）：每次按压从触点以 `1000ms` `cubic-bezier(0, 0, 0, 1)` 向外舒展扩散，连点时多道水波叠加共存，松开后以 `500ms` 曲线消散；宿主建立 `isolation: isolate` 层叠上下文并将 `.ripple-circle` 置于 `z-index: -1`，确保波纹始终在前景文字与图标下层流动。键盘激活与减弱动效模式切换为无扩散动画的静态按压层。[KIRAKIRA 涟漪配置](https://github.com/KIRAKIRA-DOUGA/KIRAKIRA-Cerasus/blob/develop/plugins/vue/ripple.ts) · [vue-directive-ripple](https://github.com/otomad/vue-directive-ripple)
 
 导航卡片悬停时轻抬，按下时回落，指针留在卡片上松开时恢复悬停高度。主链接支持回车和在新标签页打开，卡片内的次操作各自接收按压。侧栏保留当前页的底色，经过相邻项时，该项显示悬停反馈。
 

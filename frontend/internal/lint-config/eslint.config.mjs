@@ -195,7 +195,16 @@ export default tseslint.config(
         {
           patterns: [
             {
-              group: ['@material/web', '@material/web/*', 'reka-ui', 'reka-ui/*', '@tanstack/vue-table', '@tanstack/vue-virtual'],
+              group: [
+                '@material/web',
+                '@material/web/*',
+                'reka-ui',
+                'reka-ui/*',
+                'vue-directive-ripple',
+                'vue-directive-ripple/*',
+                '@tanstack/vue-table',
+                '@tanstack/vue-virtual',
+              ],
               message: 'Consume UI primitives exclusively through @dokidoki/ui semantic components.',
             },
             {

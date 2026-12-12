@@ -412,7 +412,7 @@ async function triggerClusterReload() {
         <DkQueryError v-if="namespaceQ.isError.value" @retry="namespaceQ.refetch()" />
         <DkElevatedCard v-else-if="namespaceQ.data.value" padding="lg">
           <div class="dk-rc-main__header">
-            <div>
+            <div class="dk-rc-main__intro">
               <div class="dk-rc-main__title-row">
                 <h2 class="dk-rc-main__title">{{ namespaceQ.data.value.namespace }}</h2>
                 <DkBadge tone="primary" size="sm">
@@ -434,15 +434,6 @@ async function triggerClusterReload() {
 
             <div class="dk-rc-main__tools">
               <DkTabs v-model="activeViewTab" :items="viewTabs" />
-              <DkButton
-                v-if="canWrite && activeViewTab === 'editor' && !isTopologyManaged"
-                variant="tonal"
-                size="sm"
-                icon="terminal"
-                @click="toggleJsonMode"
-              >
-                {{ rawJsonMode ? t('site.runtimeConfig.formMode') : t('site.runtimeConfig.jsonMode') }}
-              </DkButton>
             </div>
           </div>
 
@@ -465,6 +456,16 @@ async function triggerClusterReload() {
           <!-- Schema-driven Editor / JSON Editor -->
           <div v-if="activeViewTab === 'editor'" class="dk-rc-editor">
             <template v-if="rawJsonMode && !isTopologyManaged">
+              <div v-if="canWrite" class="dk-rc-editor__mode-bar">
+                <DkButton
+                  variant="tonal"
+                  size="sm"
+                  icon="sliders"
+                  @click="toggleJsonMode"
+                >
+                  {{ t('site.runtimeConfig.formMode') }}
+                </DkButton>
+              </div>
               <DkField
                 v-model="rawJsonText"
                 type="textarea"
@@ -474,8 +475,32 @@ async function triggerClusterReload() {
             </template>
 
             <div v-else class="dk-rc-fields">
-              <section v-for="group in fieldGroups" :key="group.name" class="dk-rc-field-group" :aria-label="group.name">
-                <h3>{{ group.name }}</h3>
+              <div
+                v-if="fieldGroups.length === 0 && canWrite && !isTopologyManaged"
+                class="dk-rc-editor__mode-bar"
+              >
+                <DkButton
+                  variant="tonal"
+                  size="sm"
+                  icon="terminal"
+                  @click="toggleJsonMode"
+                >
+                  {{ t('site.runtimeConfig.jsonMode') }}
+                </DkButton>
+              </div>
+              <section v-for="(group, groupIndex) in fieldGroups" :key="group.name" class="dk-rc-field-group" :aria-label="group.name">
+                <div class="dk-rc-field-group__head">
+                  <h3>{{ group.name }}</h3>
+                  <DkButton
+                    v-if="groupIndex === 0 && canWrite && !isTopologyManaged"
+                    variant="tonal"
+                    size="sm"
+                    icon="terminal"
+                    @click="toggleJsonMode"
+                  >
+                    {{ t('site.runtimeConfig.jsonMode') }}
+                  </DkButton>
+                </div>
                 <div
                   v-for="field in group.fields"
                   :key="field.key"
@@ -676,7 +701,21 @@ async function triggerClusterReload() {
 
 <style scoped>
 .dk-rc-field-group { min-inline-size: 0; }
-.dk-rc-field-group h3 { margin: 12px 0 8px; padding-inline: 12px; font-size: .875rem; font-weight: 650; color: var(--md-sys-color-on-surface-variant); }
+.dk-rc-field-group__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 12px 0 8px;
+  padding-inline-start: 12px;
+}
+.dk-rc-field-group:first-child .dk-rc-field-group__head { margin-top: 0; }
+.dk-rc-field-group h3 { margin: 0; font-size: .875rem; font-weight: 650; color: var(--md-sys-color-on-surface-variant); }
+.dk-rc-editor__mode-bar {
+  display: flex;
+  justify-content: flex-end;
+}
 
 
 .dk-cluster-meta {
@@ -755,10 +794,14 @@ async function triggerClusterReload() {
 .dk-rc-main__header {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 18px;
+}
+
+.dk-rc-main__intro {
+  min-width: 0;
 }
 
 .dk-rc-main__title-row {
@@ -785,6 +828,9 @@ async function triggerClusterReload() {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+  --dk-button-height: var(--dk-control-height);
 }
 
 .dk-rc-topology-callout {

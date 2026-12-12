@@ -45,7 +45,7 @@ for (const mode of ['light', 'dark']) {
     await solidMenu(menu, actions)
     await page.keyboard.press('Escape')
     await expect(menu).toBeHidden()
-    const toggle = page.locator('.dk-topbar__left .dk-icon-btn').getByRole('button')
+    const toggle = page.locator('.dk-topbar__left .dk-icon-btn').first()
     await toggle.focus()
     const tip = page.locator('.dk-tooltip')
     await expect(tip).toBeVisible()

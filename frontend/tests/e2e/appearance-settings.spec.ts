@@ -70,7 +70,7 @@ test('system theme responds live and anonymous settings survive refresh', async 
   await mockConsole(page, 'login')
   await page.emulateMedia({ colorScheme: 'light' })
   await page.goto('/login')
-  const toggle = page.locator('.dk-login-topbar md-icon-button:defined').first()
+  const toggle = page.locator('.dk-login-topbar .dk-icon-btn').first()
   await expect(toggle).toBeVisible()
   await page.emulateMedia({ colorScheme: 'dark' })
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
@@ -146,7 +146,7 @@ test('pre-login locale and theme carry across sign-in and remain warm after sign
   await page.goto('/login')
   await selectConsoleLocale(page, 'zh-Hans')
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-Hans')
-  await page.locator('.dk-login-topbar md-icon-button:defined').first().click()
+  await page.locator('.dk-login-topbar .dk-icon-btn').first().click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
 
   await page.locator('md-filled-text-field:defined input').first().fill('admin')
@@ -161,7 +161,7 @@ test('pre-login locale and theme carry across sign-in and remain warm after sign
   expect(settings.themeType).toBe('dark')
 
   // Sign out returns to /login while preserving warm language and dark mode.
-  await page.locator('.dk-sidebar__operator md-icon-button:defined').click()
+  await page.locator('.dk-sidebar__operator .dk-icon-btn').click()
   await page.waitForURL(/\/login/)
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-Hans')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
@@ -229,7 +229,7 @@ test('login page theme button cycles through system, light, and dark modes', asy
   await mockConsole(page, 'login')
   await page.emulateMedia({ colorScheme: 'light' })
   await page.goto('/login')
-  const toggle = page.locator('.dk-login-topbar md-icon-button:defined').first()
+  const toggle = page.locator('.dk-login-topbar .dk-icon-btn').first()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
 
   // system (light) -> dark -> light -> system

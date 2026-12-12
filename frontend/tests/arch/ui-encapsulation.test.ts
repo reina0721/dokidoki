@@ -94,9 +94,28 @@ describe('Arch Guard 03: UI primitive encapsulation & zero @material/web/all.js 
         if (f.endsWith('.vue') && /<md-[a-z0-9-]+[\s/>]/i.test(content)) {
           violations.push(`${path.relative(frontendDir, f)}: naked <md-*> tag outside packages/ui`)
         }
-        if (/from\s+['"](?:@material\/web|reka-ui|@tanstack\/vue-table|@tanstack\/vue-virtual)(?:\/[^'"]*)?['"]/.test(content)) {
+        if (/from\s+['"](?:@material\/web|reka-ui|vue-directive-ripple|@tanstack\/vue-table|@tanstack\/vue-virtual)(?:\/[^'"]*)?['"]/.test(content)) {
           violations.push(`${path.relative(frontendDir, f)}: direct UI primitive library import outside packages/ui`)
         }
+      }
+    }
+    expect(violations).toEqual([])
+  })
+
+  it('isolates vue-directive-ripple to packages/ui/src/motion-ripple and forbids dual-track button ripples or hand-rolled ripple engines', () => {
+    const uiSrc = path.join(frontendDir, 'packages', 'ui', 'src')
+    expect(fs.existsSync(path.join(uiSrc, 'motion-ripple', 'ripple-engine.ts'))).toBe(false)
+    expect(fs.existsSync(path.join(uiSrc, 'motion-ripple', 'ripple.css'))).toBe(false)
+
+    const violations: string[] = []
+    for (const f of walkFiles(uiSrc)) {
+      const rel = path.relative(frontendDir, f).replaceAll('\\', '/')
+      const content = fs.readFileSync(f, 'utf8')
+      if (!rel.startsWith('packages/ui/src/motion-ripple/') && /(?:import|from)\s+['"]vue-directive-ripple(?:\/[^'"]*)?['"]/.test(content)) {
+        violations.push(`${rel}: vue-directive-ripple must only be imported inside packages/ui/src/motion-ripple/`)
+      }
+      if (/(?:@material\/web\/(?:button|iconbutton|chips|ripple)\/|<md-(?:filled-|filled-tonal-|elevated-|outlined-|text-)?button|<md-(?:filled-tonal-)?icon-button|<md-filter-chip|<md-ripple)/.test(content)) {
+        violations.push(`${rel}: dual-track @material/web button/chip/ripple forbidden; use unified @dokidoki/ui v-ripple controls`)
       }
     }
     expect(violations).toEqual([])

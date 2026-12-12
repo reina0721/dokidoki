@@ -15,17 +15,22 @@ export default defineConfig({
     }),
   ],
   resolve: {
-    alias: {
-      '@dokidoki/kernel': `${rootDir}packages/kernel/src/index.ts`,
-      '@dokidoki/contracts': `${rootDir}packages/contracts/src/index.ts`,
-      '@dokidoki/config': `${rootDir}packages/config/src/index.ts`,
-      '@dokidoki/api-sdk': `${rootDir}packages/api-sdk/src/index.ts`,
-      '@dokidoki/ui': `${rootDir}packages/ui/src/index.ts`,
-      '@dokidoki/nuxt-kit': `${rootDir}packages/nuxt-kit/src/index.ts`,
-    },
+    alias: [
+      { find: '@dokidoki/kernel', replacement: `${rootDir}packages/kernel/src/index.ts` },
+      { find: '@dokidoki/contracts', replacement: `${rootDir}packages/contracts/src/index.ts` },
+      { find: '@dokidoki/config', replacement: `${rootDir}packages/config/src/index.ts` },
+      { find: '@dokidoki/api-sdk', replacement: `${rootDir}packages/api-sdk/src/index.ts` },
+      { find: '@dokidoki/ui/boot-script', replacement: `${rootDir}packages/ui/src/tokens/boot-script.ts` },
+      { find: '@dokidoki/ui', replacement: `${rootDir}packages/ui/src/index.ts` },
+      { find: '@dokidoki/nuxt-kit', replacement: `${rootDir}packages/nuxt-kit/src/index.ts` },
+      {
+        find: /^vue-directive-ripple$/,
+        replacement: `${rootDir}packages/ui/node_modules/vue-directive-ripple/dist/index.client.js`,
+      },
+    ],
   },
   test: {
-    server: { deps: { inline: ['@material/material-color-utilities'] } },
+    server: { deps: { inline: ['@material/material-color-utilities', 'vue-directive-ripple'] } },
     environment: 'happy-dom',
     globals: false,
     include: [

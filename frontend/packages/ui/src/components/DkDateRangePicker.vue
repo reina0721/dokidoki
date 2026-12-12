@@ -88,8 +88,8 @@ watch(() => props.disabled, disabled => { if (disabled) setOpen(false) })
         <DateRangePickerCalendar v-slot="{ grid, weekDays }">
           <div class="dk-date-header">
             <DateRangePickerHeading class="dk-date-heading" aria-live="polite" />
-            <DateRangePickerPrev class="dk-date-action dk-action-surface" :aria-label="labels.previous"><DkIcon name="chevron-left" :size="17" /></DateRangePickerPrev>
-            <DateRangePickerNext class="dk-date-action dk-action-surface" :aria-label="labels.next"><DkIcon name="chevron-right" :size="17" /></DateRangePickerNext>
+            <DateRangePickerPrev v-ripple class="dk-date-action dk-action-surface" :aria-label="labels.previous"><DkIcon name="chevron-left" :size="17" /></DateRangePickerPrev>
+            <DateRangePickerNext v-ripple class="dk-date-action dk-action-surface" :aria-label="labels.next"><DkIcon name="chevron-right" :size="17" /></DateRangePickerNext>
           </div>
           <DateRangePickerGrid v-for="month in grid" :key="month.value.toString()" class="dk-date-grid">
             <DateRangePickerGridHead>
@@ -100,7 +100,7 @@ watch(() => props.disabled, disabled => { if (disabled) setOpen(false) })
             <DateRangePickerGridBody>
               <DateRangePickerGridRow v-for="week in month.rows" :key="week[0]!.toString()">
                 <DateRangePickerCell v-for="day in week" :key="day.toString()" :date="day">
-                  <DateRangePickerCellTrigger v-slot="{ dayValue }" :day="day" :month="month.value" class="dk-date-day">
+                  <DateRangePickerCellTrigger v-slot="{ dayValue }" v-ripple :day="day" :month="month.value" class="dk-date-day dk-action-surface">
                     {{ dayValue }}
                   </DateRangePickerCellTrigger>
                 </DateRangePickerCell>

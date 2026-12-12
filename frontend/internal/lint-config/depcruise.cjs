@@ -14,7 +14,7 @@ module.exports = {
       comment: '@dokidoki/kernel must remain pure TypeScript with zero Vue, Nuxt, or product package imports.',
       from: { path: '^packages/kernel/' },
       to: {
-        path: '^(?:apps/|layers/|packages/(?!kernel/)|node_modules/(?:vue|nuxt|@nuxt|pinia|ofetch|@material|reka-ui|@tanstack))',
+        path: '^(?:apps/|layers/|packages/(?!kernel/)|(?:^|(?:^|/)node_modules/)(?:vue|nuxt|@nuxt|pinia|ofetch|@material|reka-ui|vue-directive-ripple|@tanstack)(?:/|$))',
       },
     },
     {
@@ -23,7 +23,7 @@ module.exports = {
       comment: '@dokidoki/contracts may depend only on @dokidoki/kernel and standard types.',
       from: { path: '^packages/contracts/' },
       to: {
-        path: '^(?:apps/|layers/|packages/(?!contracts/|kernel/)|node_modules/(?:vue|nuxt|@nuxt|pinia|ofetch|@material|reka-ui|@tanstack))',
+        path: '^(?:apps/|layers/|packages/(?!contracts/|kernel/)|(?:^|(?:^|/)node_modules/)(?:vue|nuxt|@nuxt|pinia|ofetch|@material|reka-ui|vue-directive-ripple|@tanstack)(?:/|$))',
       },
     },
     {
@@ -66,10 +66,19 @@ module.exports = {
     {
       name: 'no-direct-ui-primitives-outside-ui',
       severity: 'error',
-      comment: 'Only packages/ui may import @material/web, reka-ui, @tanstack/vue-table, or @tanstack/vue-virtual.',
+      comment: 'Only packages/ui may import @material/web, reka-ui, vue-directive-ripple, @tanstack/vue-table, or @tanstack/vue-virtual.',
       from: { pathNot: '^packages/ui/' },
       to: {
-        path: '^node_modules/(?:@material/web|reka-ui|@tanstack/vue-table|@tanstack/vue-virtual)(?:/|$)',
+        path: '(?:^|(?:^|/)node_modules/)(?:@material/web|reka-ui|vue-directive-ripple|@tanstack/vue-table|@tanstack/vue-virtual)(?:/|$)',
+      },
+    },
+    {
+      name: 'vue-directive-ripple-isolated-to-motion-ripple',
+      severity: 'error',
+      comment: 'Inside packages/ui, only src/motion-ripple/ may import vue-directive-ripple.',
+      from: { path: '^packages/ui/', pathNot: '^packages/ui/src/motion-ripple/' },
+      to: {
+        path: '(?:^|(?:^|/)node_modules/)vue-directive-ripple(?:/|$)',
       },
     },
     {

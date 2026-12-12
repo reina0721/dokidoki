@@ -1,7 +1,7 @@
 <script setup lang="ts" generic="T extends string">
-import { onMounted, useId } from 'vue'
-import { vMaterialMotion } from '../motion-ripple/material-motion.ts'
-import { ensureMdChip } from '../material-adapter/registry.ts'
+import { useId } from 'vue'
+import { vRipple } from '../motion-ripple/directive.ts'
+import DkIcon from './DkIcon.vue'
 
 const props = defineProps<{
   label: string
@@ -13,14 +13,15 @@ const props = defineProps<{
 const emit = defineEmits<{ 'update:modelValue': [values: T[]] }>()
 const labelId = useId()
 
-onMounted(ensureMdChip)
+function isOptionDisabled(option: T): boolean {
+  return Boolean(props.disabled || props.disabledOptions?.includes(option))
+}
 
-function updateSelection(option: T, event: MouseEvent) {
-  const chip = event.currentTarget as HTMLElement & { selected: boolean; disabled: boolean }
-  if (chip.disabled || typeof chip.selected !== 'boolean' || props.modelValue.includes(option) === chip.selected) return
-  const values = chip.selected
-    ? [...props.modelValue, option]
-    : props.modelValue.filter(value => value !== option)
+function toggleOption(option: T) {
+  if (isOptionDisabled(option)) return
+  const values = props.modelValue.includes(option)
+    ? props.modelValue.filter(value => value !== option)
+    : [...props.modelValue, option]
   emit('update:modelValue', values)
 }
 </script>
@@ -28,18 +29,22 @@ function updateSelection(option: T, event: MouseEvent) {
 <template>
   <div class="dk-filter-chips">
     <span :id="labelId" class="dk-filter-chips__label">{{ label }}</span>
-    <md-chip-set :aria-labelledby="labelId">
-      <md-filter-chip
-        v-material-motion
+    <div role="group" :aria-labelledby="labelId" class="dk-filter-chips__set">
+      <button
         v-for="option in options"
         :key="option"
-        :selected.prop="modelValue.includes(option)"
-        :disabled.attr="disabled || disabledOptions?.includes(option) ? '' : null"
-        @click="updateSelection(option, $event)"
+        v-ripple="!isOptionDisabled(option)"
+        type="button"
+        class="dk-filter-chip dk-action-surface"
+        :class="{ 'dk-filter-chip--selected': modelValue.includes(option) }"
+        :aria-pressed="modelValue.includes(option)"
+        :disabled="isOptionDisabled(option)"
+        @click="toggleOption(option)"
       >
-        {{ option }}
-      </md-filter-chip>
-    </md-chip-set>
+        <DkIcon v-if="modelValue.includes(option)" name="check" :size="14" />
+        <span>{{ option }}</span>
+      </button>
+    </div>
   </div>
 </template>
 
@@ -52,5 +57,47 @@ function updateSelection(option: T, event: MouseEvent) {
 .dk-filter-chips__label {
   font-size: 12px;
   color: var(--md-sys-color-on-surface-variant);
+}
+
+.dk-filter-chips__set {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dk-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--dk-radius-sm);
+  background-color: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.dk-filter-chip--selected {
+  border-color: transparent;
+  background-color: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+}
+
+@media (hover: hover) {
+  .dk-filter-chip:not(:disabled):hover {
+    background-color: color-mix(in srgb, currentColor 8%, transparent);
+  }
+  .dk-filter-chip--selected:not(:disabled):hover {
+    background-color: color-mix(in srgb, currentColor 8%, var(--md-sys-color-secondary-container));
+  }
+}
+
+.dk-filter-chip:disabled {
+  opacity: 0.48;
+  cursor: default;
 }
 </style>

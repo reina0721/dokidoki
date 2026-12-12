@@ -177,3 +177,46 @@ test('advanced namespace edits submit only declared editable fields and the disp
   await expect.poll(() => writes.length).toBe(1)
   expect(writes).toEqual([{ expectedVersion: 7, values: { limit: 4 } }])
 })
+
+test('runtime config tabs stay anchored when switching between editor modes and revisions', async ({ page }) => {
+  const schema = { namespace: 'analytics', owner: 'domains.analytics', fields: [
+    { key: 'enabled', type: 'bool', group: 'General settings', hotReload: true },
+    { key: 'rollupIntervalMinutes', type: 'int', group: 'General settings', hotReload: true, min: 5, max: 1440 },
+  ] }
+  const view = { namespace: schema.namespace, schema, version: 0, values: { enabled: true, rollupIntervalMinutes: 30 }, defaults: {} }
+  await mockConsole(page, 'authenticated', {
+    '/api/v1/admin/runtime-config/schemas': [schema],
+    '/api/v1/admin/runtime-config/analytics': view,
+    '/api/v1/admin/runtime-config/analytics/revisions': [],
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/site/runtime-config')
+  await expect(page.locator('.dk-tabs-shell .dk-tabs__indicator')).toBeVisible()
+  const measure = () => page.evaluate(() => {
+    const rect = (sel: string) => {
+      const { x, y, width, height } = document.querySelector(sel)!.getBoundingClientRect()
+      return { x, y, width, height }
+    }
+    return { header: rect('.dk-rc-main__header'), shell: rect('.dk-tabs-shell'), track: rect('.dk-tabs-track') }
+  })
+  const initial = await measure()
+  expect(Math.abs(initial.shell.width - initial.track.width)).toBeLessThanOrEqual(1)
+  await page.getByRole('button', { name: 'JSON Editor' }).click()
+  await expect(page.getByRole('textbox', { name: 'Namespace Values (JSON)' })).toBeVisible()
+  const jsonMode = await measure()
+  await page.getByRole('button', { name: 'Schema Form' }).click()
+  await expect(page.getByRole('heading', { name: 'General settings' })).toBeVisible()
+  await page.getByRole('tab', { name: 'Revision History' }).click()
+  await expect(page.getByRole('tab', { name: 'Revision History' })).toHaveAttribute('aria-selected', 'true')
+  const revisions = await measure()
+  await page.getByRole('tab', { name: 'Config Editor' }).click()
+  await expect(page.getByRole('tab', { name: 'Config Editor' })).toHaveAttribute('aria-selected', 'true')
+  const returned = await measure()
+  for (const state of [jsonMode, revisions, returned]) {
+    for (const key of ['header', 'shell', 'track'] as const) {
+      for (const coord of ['x', 'y', 'width', 'height'] as const) {
+        expect(Math.abs(state[key][coord] - initial[key][coord])).toBeLessThanOrEqual(1)
+      }
+    }
+  }
+})
