@@ -40,9 +40,13 @@ test('the work surface fills a tall viewport and the top bar stays outside its c
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await expect.poll(() => canvas.evaluate(el => el.getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(1150)
   await expect(canvas.locator('.dk-topbar')).toHaveCount(0)
-  const colors = await page.locator('.dk-sidebar, .dk-inset-canvas, .dk-stat-card').evaluateAll(els =>
-    els.map(el => getComputedStyle(el).backgroundColor))
-  expect(new Set(colors).size).toBeGreaterThanOrEqual(3)
+  const [sidebarBg, canvasBg, cardBg] = await Promise.all([
+    page.locator('.dk-sidebar').evaluate(el => getComputedStyle(el).backgroundColor),
+    page.locator('.dk-inset-canvas').evaluate(el => getComputedStyle(el).backgroundColor),
+    page.locator('.dk-stat-card').first().evaluate(el => getComputedStyle(el).backgroundColor),
+  ])
+  expect(sidebarBg).not.toBe(canvasBg)
+  expect(cardBg).not.toBe(canvasBg)
 })
 
 test('phone navigation leaves the entire viewport available for the work surface', async ({ page }) => {

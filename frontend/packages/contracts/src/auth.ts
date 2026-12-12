@@ -58,7 +58,7 @@ export interface BootPreferenceSnapshot extends UserVisualSettings {
   readonly ownerAccountId: string | null
   readonly sidebarCollapsed: boolean
   readonly seed: string
-  readonly paletteVersion: 2
+  readonly paletteVersion: 3
   readonly light: Readonly<Record<string, string>>
   readonly dark: Readonly<Record<string, string>>
 }

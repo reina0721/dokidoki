@@ -154,7 +154,9 @@ function selectWhenModelIsMissing(event: MouseEvent, id: string) {
 }
 .dk-tabs__indicator {
   position: absolute; top: 0; left: 0; pointer-events: none; visibility: hidden;
-  background: var(--md-sys-color-secondary-container); border-radius: var(--dk-radius-pill);
+  background: var(--dk-tab-indicator-bg);
+  box-shadow: var(--dk-tab-indicator-shadow);
+  border-radius: var(--dk-radius-pill);
 }
 .dk-tabs__indicator[data-moving] {
   transition: transform 180ms var(--dk-ease-out-smooth), width 180ms var(--dk-ease-out-smooth);
@@ -180,10 +182,10 @@ function selectWhenModelIsMissing(event: MouseEvent, id: string) {
   --md-secondary-tab-pressed-state-layer-opacity: 0;
   --md-secondary-tab-active-hover-state-layer-opacity: 0;
   --md-secondary-tab-active-pressed-state-layer-opacity: 0;
-  --md-secondary-tab-hover-label-text-color: var(--md-sys-color-primary);
+  --md-secondary-tab-hover-label-text-color: var(--dk-color-primary-strong, var(--md-sys-color-primary));
   --md-secondary-tab-hover-icon-color: var(--md-sys-color-primary);
-  --md-secondary-tab-active-label-text-color: var(--md-sys-color-on-secondary-container);
-  --md-secondary-tab-active-icon-color: var(--md-sys-color-on-secondary-container);
+  --md-secondary-tab-active-label-text-color: var(--dk-color-primary-strong, var(--md-sys-color-primary));
+  --md-secondary-tab-active-icon-color: var(--md-sys-color-primary);
   --md-secondary-tab-label-text-size: 13px;
   --md-secondary-tab-label-text-weight: 540;
   --md-secondary-tab-icon-size: 15px;

@@ -11,7 +11,7 @@ const pendingCountQuery = usePendingVideosCountQuery()
 
 const count = computed(() => pendingCountQuery.isError.value ? null : pendingCountQuery.data.value)
 const displayValue = computed(() => formatNumber(count.value))
-const cardTone = computed(() => count.value == null ? 'default' : count.value > 0 ? 'warning' : 'success')
+const cardTone = computed(() => count.value != null && count.value > 0 ? 'warning' : 'default')
 const hintText = computed(() => {
   if (pendingCountQuery.isPending.value) return t('video.widget.pendingLoading')
   if (count.value == null) return t('video.widget.pendingUnavailable')

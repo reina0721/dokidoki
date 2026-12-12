@@ -27,7 +27,7 @@ defineProps<{ label: string; icon: string; current?: boolean; compact?: boolean 
 }
 .dk-nav-group__toggle > .dk-icon { flex: none; }
 .dk-nav-group__toggle > span { flex: 1; overflow-wrap: anywhere; }
-.dk-nav-group__toggle[data-current-group] { color: var(--md-sys-color-primary); }
+.dk-nav-group__toggle[data-current-group] { color: var(--dk-sidebar-selected-icon); }
 .dk-nav-group__toggle--rail { justify-content: center; padding-inline: 0; }
 .dk-nav-group__toggle--rail[data-current-group], .dk-nav-group__toggle--rail[aria-expanded=true] { background: var(--dk-sidebar-selected); }
 .dk-nav-group__chevron { color: var(--dk-sidebar-muted); transition: rotate 150ms var(--dk-ease-out-smooth); }

@@ -53,7 +53,7 @@ const rowId = useId()
   gap: 12px;
   padding: 11px 14px;
   border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-subtle);
 }
 
 .dk-tonal-row__copy {

@@ -82,7 +82,7 @@ function select(value: unknown) {
   background: transparent;
   cursor: pointer;
 }
-.dk-select-tool--section { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); min-height: 36px; block-size: auto; padding-block: 5px; }
+.dk-select-tool--section { background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); min-height: 36px; block-size: auto; padding-block: 5px; }
 .dk-select-tool__section-label { display: grid; min-inline-size: 0; text-align: start; }
 .dk-select-tool--section .dk-select-tool__section-label { white-space: normal; overflow-wrap: anywhere; }
 .dk-select-tool__section-label > span { grid-area: 1 / 1; }

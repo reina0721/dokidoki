@@ -30,7 +30,7 @@ export default defineConfig({
     ],
   },
   test: {
-    server: { deps: { inline: ['@material/material-color-utilities', 'vue-directive-ripple'] } },
+    server: { deps: { inline: ['vue-directive-ripple'] } },
     environment: 'happy-dom',
     globals: false,
     include: [

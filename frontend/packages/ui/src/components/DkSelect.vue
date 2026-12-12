@@ -123,8 +123,8 @@ function onChange(ev: Event) {
   --md-menu-item-container-color: transparent;
 }
 .dk-select md-select-option[selected] {
-  --md-menu-item-container-color: var(--md-sys-color-secondary-container);
-  --md-menu-item-label-text-color: var(--md-sys-color-on-secondary-container);
+  --md-menu-item-container-color: var(--md-sys-color-primary-container);
+  --md-menu-item-label-text-color: var(--md-sys-color-on-primary-container);
 }
 .dk-select:not(:defined) {
   height: var(--dk-control-height);

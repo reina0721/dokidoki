@@ -50,9 +50,9 @@ export function getThemeHydrationInlineScript(): string {
   root.dataset.coloredSidebar = String(cfg.coloredSidebar === true);
   root.dataset.reducedMotion = String(cfg.reducedMotion === true || sysReduce);
   root.dataset.sidebarCollapsed = String(sidebarCollapsed === true);
-  var colors = cfg.paletteVersion === 2 && cfg[mode] || {};
+  var colors = cfg.paletteVersion === 3 && cfg[mode] || {};
   Object.keys(colors).forEach(function (key) {
-    if (/^--md-sys-color-[a-z-]+$/.test(key) && /^#[0-9a-f]{6}$/i.test(colors[key])) root.style.setProperty(key, colors[key]);
+    if (/^--(?:md-sys-color|dk-color-primary)-[a-z-]+$/.test(key) && /^#[0-9a-f]{6}$/i.test(colors[key])) root.style.setProperty(key, colors[key]);
   });
 })();`
 }

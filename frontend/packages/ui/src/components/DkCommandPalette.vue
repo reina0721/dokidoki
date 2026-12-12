@@ -339,7 +339,8 @@ function choose(cmd: DkPaletteCommand) {
   cursor: pointer;
 }
 .dk-palette__item--active {
-  background: var(--md-sys-color-secondary-container);
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
 }
 .dk-palette__item-icon { display: grid; place-items: center; inline-size: 30px; block-size: 30px; color: var(--md-sys-color-on-surface-variant); }
 .dk-palette__item--active .dk-palette__item-icon { color: var(--md-sys-color-primary); }

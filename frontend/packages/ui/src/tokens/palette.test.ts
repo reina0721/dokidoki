@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   PREFERENCE_COOKIE_KEY,
   PREFERENCE_STORAGE_KEY,
+  PRESET_THEME_SEEDS,
   THEME_STORAGE_KEY,
   applyVisualSettingsToDocument,
   generateMd3Tokens,
@@ -11,6 +12,54 @@ import {
   updateWorkbenchPreferences,
   writePendingPreferenceSync,
 } from './palette.ts'
+
+function rgbSpread(hex: string): number {
+  const r = Number.parseInt(hex.slice(1, 3), 16)
+  const g = Number.parseInt(hex.slice(3, 5), 16)
+  const b = Number.parseInt(hex.slice(5, 7), 16)
+  return Math.max(r, g, b) - Math.min(r, g, b)
+}
+
+describe('zero-chroma neutral surfaces and OKLab brand accent fidelity', () => {
+  const surfaceKeys = [
+    '--md-sys-color-background',
+    '--md-sys-color-surface',
+    '--md-sys-color-surface-container-lowest',
+    '--md-sys-color-surface-container-low',
+    '--md-sys-color-surface-container',
+    '--md-sys-color-surface-container-high',
+    '--md-sys-color-surface-container-highest',
+    '--md-sys-color-secondary-container',
+  ] as const
+
+  it('keeps neutral surfaces untinted and invariant across all preset and custom theme seeds', () => {
+    const baseLight = generateMd3Tokens('#f06e8e', false)
+    const baseDark = generateMd3Tokens('#f06e8e', true)
+
+    for (const key of surfaceKeys) {
+      expect(rgbSpread(baseLight[key]!), `light ${key}=${baseLight[key]}`).toBe(0)
+      expect(rgbSpread(baseDark[key]!), `dark ${key}=${baseDark[key]}`).toBe(0)
+    }
+
+    for (const seed of [...PRESET_THEME_SEEDS.map(s => s.hex), '#197650', '#ffeb3b']) {
+      const light = generateMd3Tokens(seed, false)
+      const dark = generateMd3Tokens(seed, true)
+      for (const key of surfaceKeys) {
+        expect(light[key]).toBe(baseLight[key])
+        expect(dark[key]).toBe(baseDark[key])
+      }
+    }
+  })
+
+  it('preserves authentic vivid brand primaries while clamping extreme black/white custom inputs', () => {
+    for (const preset of PRESET_THEME_SEEDS) {
+      expect(generateMd3Tokens(preset.hex, false)['--md-sys-color-primary']).toBe(preset.hex)
+    }
+    expect(generateMd3Tokens('#f06e8e', false)['--md-sys-color-primary']).not.toBe('#a63555')
+    expect(generateMd3Tokens('#ffffff', false)['--md-sys-color-primary']).not.toBe('#ffffff')
+    expect(generateMd3Tokens('#000000', true)['--md-sys-color-primary']).not.toBe('#000000')
+  })
+})
 
 describe('first paint appearance and v2 preference storage', () => {
   afterEach(() => vi.unstubAllGlobals())
@@ -50,6 +99,7 @@ describe('first paint appearance and v2 preference storage', () => {
       const root = document.documentElement
       expect(root.lang).toBe('ja')
       expect(root.style.getPropertyValue('--md-sys-color-primary')).toBe(generateMd3Tokens('#169887', dark)['--md-sys-color-primary'])
+      expect(root.style.getPropertyValue('--dk-color-primary-strong')).toBe(generateMd3Tokens('#169887', dark)['--dk-color-primary-strong'])
       expect(root.dataset.coloredSidebar).toBe('true')
       expect(root.dataset.sidebarCollapsed).toBe('true')
       expect(root.style.colorScheme).toBe(dark ? 'dark' : 'light')
@@ -57,6 +107,24 @@ describe('first paint appearance and v2 preference storage', () => {
     } finally {
       vi.restoreAllMocks()
     }
+  })
+
+  it('ignores stale paletteVersion 2 tinted snapshots during first-paint hydration', () => {
+    localStorage.setItem(PREFERENCE_STORAGE_KEY, JSON.stringify({
+      schemaVersion: 2,
+      active: {
+        themeType: 'light',
+        paletteVersion: 2,
+        light: { '--md-sys-color-primary': '#a63555', '--md-sys-color-surface-container-low': '#f9f2f2' },
+        dark: { '--md-sys-color-primary': '#ffb1c0' },
+      },
+      guest: { values: {}, explicitFields: [], updatedAt: 0 },
+      accounts: {},
+      workbench: { sidebarCollapsed: false, tablePageSizes: {} },
+    }))
+    new Function(getThemeHydrationInlineScript())()
+    expect(document.documentElement.style.getPropertyValue('--md-sys-color-primary')).toBe('')
+    expect(document.documentElement.style.getPropertyValue('--md-sys-color-surface-container-low')).toBe('')
   })
 
   it('honors OS prefers-reduced-motion in first paint script even when stored preference is false', () => {

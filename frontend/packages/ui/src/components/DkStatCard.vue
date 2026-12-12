@@ -72,8 +72,13 @@ defineEmits<{
   color: var(--md-sys-color-on-surface-variant);
   width: 30px;
   height: 30px;
-  background: var(--dk-surface-inset);
+  background: var(--dk-surface-subtle);
   border-radius: var(--dk-radius-md);
+}
+
+.dk-stat-card--primary .dk-stat-card__icon {
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-primary);
 }
 
 .dk-stat-card__value {

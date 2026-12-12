@@ -56,7 +56,7 @@ function onClick(ev: MouseEvent) {
 
 <style scoped>
 .dk-btn {
-  --dk-btn-bg: var(--md-sys-color-secondary-container);
+  --dk-btn-bg: var(--dk-surface-inset);
   --dk-btn-fg: var(--md-sys-color-on-secondary-container);
   --dk-btn-border: transparent;
   --dk-btn-shadow: none;
@@ -101,6 +101,8 @@ function onClick(ev: MouseEvent) {
 .dk-btn--filled {
   --dk-btn-bg: var(--md-sys-color-primary);
   --dk-btn-fg: var(--md-sys-color-on-primary);
+  --dk-btn-shadow: var(--dk-shadow-primary);
+  --dk-btn-hover-shadow: var(--dk-shadow-primary-hover);
   font-weight: 620;
 }
 
@@ -156,9 +158,17 @@ function onClick(ev: MouseEvent) {
 
 @media (hover: hover) {
   .dk-btn:not(:disabled, [aria-disabled="true"]):hover {
-    background-color: color-mix(in srgb, var(--dk-btn-fg) 8%, var(--dk-btn-bg));
+    background-color: color-mix(in srgb, var(--dk-btn-fg) 7%, var(--dk-btn-bg));
     box-shadow: var(--dk-btn-hover-shadow);
   }
+  .dk-btn--filled:not(:disabled, [aria-disabled="true"]):hover {
+    background-color: var(--dk-color-primary-hover, color-mix(in srgb, white 12%, var(--dk-btn-bg)));
+  }
+}
+
+.dk-btn--filled[data-dk-pressed]:not(:disabled, [aria-disabled="true"]) {
+  background-color: var(--dk-color-primary-pressed, var(--dk-btn-bg));
+  box-shadow: none;
 }
 
 .dk-btn:is(:disabled, [aria-disabled="true"]) {

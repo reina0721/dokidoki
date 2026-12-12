@@ -73,7 +73,7 @@ function toggleOption(option: T) {
   padding: 0 12px;
   border: 1px solid var(--md-sys-color-outline-variant);
   border-radius: var(--dk-radius-sm);
-  background-color: transparent;
+  background-color: var(--dk-surface-card);
   color: var(--md-sys-color-on-surface-variant);
   font-family: inherit;
   font-size: 12.5px;
@@ -82,17 +82,23 @@ function toggleOption(option: T) {
 }
 
 .dk-filter-chip--selected {
-  border-color: transparent;
-  background-color: var(--md-sys-color-secondary-container);
-  color: var(--md-sys-color-on-secondary-container);
+  border-color: color-mix(in srgb, var(--md-sys-color-primary) 26%, transparent);
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+}
+
+.dk-filter-chip--selected :deep(.dk-icon) {
+  color: var(--md-sys-color-primary);
 }
 
 @media (hover: hover) {
   .dk-filter-chip:not(:disabled):hover {
-    background-color: color-mix(in srgb, currentColor 8%, transparent);
+    border-color: color-mix(in srgb, var(--md-sys-color-primary) 34%, var(--md-sys-color-outline-variant));
+    color: var(--md-sys-color-on-surface);
   }
   .dk-filter-chip--selected:not(:disabled):hover {
-    background-color: color-mix(in srgb, currentColor 8%, var(--md-sys-color-secondary-container));
+    background-color: color-mix(in srgb, var(--md-sys-color-primary) 10%, var(--md-sys-color-primary-container));
+    color: var(--md-sys-color-on-primary-container);
   }
 }
 

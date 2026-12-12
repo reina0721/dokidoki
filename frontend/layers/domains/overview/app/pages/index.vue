@@ -206,13 +206,19 @@ function refreshAll() {
   font-weight: 550;
   font-size: 13px;
   color: var(--md-sys-color-on-surface);
-  background: var(--dk-surface-inset);
+  background: var(--dk-surface-subtle);
   border-radius: var(--dk-radius-md);
 }
 .dk-quick-link .dk-icon:first-child { color: var(--md-sys-color-primary); }
 .dk-quick-link .dk-icon:last-child { color: var(--md-sys-color-on-surface-variant); }
 @media (hover: hover) {
-  .dk-quick-link:hover { background: var(--md-sys-color-secondary-container); }
+  .dk-quick-link:hover {
+    background: var(--md-sys-color-primary-container);
+    color: var(--md-sys-color-on-primary-container);
+  }
+  .dk-quick-link:hover .dk-icon:last-child {
+    color: var(--md-sys-color-primary);
+  }
 }
 
 @media (max-width: 980px) {

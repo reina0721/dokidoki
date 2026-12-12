@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import {
   DialogContent,
   DialogDescription,
@@ -28,6 +29,19 @@ const emit = defineEmits<{
   close: []
 }>()
 
+const panel = ref<{ $el?: HTMLElement } | HTMLElement | null>(null)
+
+function onOpenAutoFocus(event: Event) {
+  const raw = panel.value
+  const host = raw instanceof HTMLElement ? raw : raw?.$el
+  if (!host) return
+  const target = host.querySelector<HTMLElement>('[autofocus]') ?? host.querySelector<HTMLElement>('.dk-drawer__title')
+  if (target) {
+    event.preventDefault()
+    target.focus({ preventScroll: true })
+  }
+}
+
 function onUpdateOpen(next: boolean) {
   emit('update:open', next)
   if (!next) emit('close')
@@ -38,10 +52,10 @@ function onUpdateOpen(next: boolean) {
   <DialogRoot :open="open" @update:open="onUpdateOpen">
     <DialogPortal>
       <DialogOverlay class="dk-drawer__overlay" />
-      <DialogContent class="dk-drawer__panel" :class="`dk-drawer__panel--${width}`">
+      <DialogContent ref="panel" class="dk-drawer__panel" :class="`dk-drawer__panel--${width}`" @open-auto-focus="onOpenAutoFocus">
         <header class="dk-drawer__header">
           <div class="dk-drawer__heading">
-            <DialogTitle class="dk-drawer__title">{{ title }}</DialogTitle>
+            <DialogTitle class="dk-drawer__title" tabindex="-1">{{ title }}</DialogTitle>
             <DialogDescription v-if="subtitle" class="dk-drawer__subtitle">
               {{ subtitle }}
             </DialogDescription>
@@ -118,6 +132,9 @@ function onUpdateOpen(next: boolean) {
   margin: 0;
   font-size: 16.5px;
   font-weight: 600;
+}
+.dk-drawer__title:focus {
+  outline: none;
 }
 
 .dk-drawer__subtitle {

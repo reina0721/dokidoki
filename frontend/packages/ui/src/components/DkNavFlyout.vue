@@ -106,9 +106,12 @@ function onLinkClick(event: MouseEvent) {
 }
 .dk-nav-flyout__links a:hover { background: var(--dk-surface-field); }
 .dk-nav-flyout__links a[aria-current]:not([aria-current='false']) {
-  background: var(--md-sys-color-secondary-container);
-  color: var(--md-sys-color-on-secondary-container);
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
   font-weight: 650;
+}
+.dk-nav-flyout__links a[aria-current]:not([aria-current='false']) .dk-icon:first-child {
+  color: var(--md-sys-color-primary);
 }
 .dk-nav-flyout__links a:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: -2px; }
 .dk-nav-flyout[data-state='open'] { animation: dk-nav-flyout-in 140ms var(--dk-ease-out-smooth); }

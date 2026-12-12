@@ -80,7 +80,8 @@ onMounted(() => {
   text-align: inherit;
   font: inherit;
   border: none;
-  --md-elevation-shadow-color: color-mix(in srgb, var(--md-sys-color-on-surface) 32%, transparent);
+  box-shadow: var(--dk-shadow-card);
+  --md-elevation-shadow-color: color-mix(in srgb, var(--md-sys-color-on-surface) 22%, transparent);
   --md-elevation-level: var(--dk-card-elevation, 1);
 }
 

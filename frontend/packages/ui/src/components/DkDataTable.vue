@@ -508,11 +508,11 @@ function formatCellValue(val: unknown): string {
 }
 
 .dk-table__row--selected {
-  background: color-mix(in srgb, var(--md-sys-color-primary-container) 36%, transparent);
+  background: color-mix(in srgb, var(--md-sys-color-primary) 8%, transparent);
 }
 
 .dk-table__row--active {
-  background: color-mix(in srgb, var(--md-sys-color-primary-container) 56%, transparent);
+  background: color-mix(in srgb, var(--md-sys-color-primary) 13%, transparent);
 }
 
 .dk-table__td {
@@ -525,7 +525,7 @@ function formatCellValue(val: unknown): string {
 }
 
 .dk-table__header span { overflow-wrap: anywhere; white-space: normal; line-height: 1.15; }
-.dk-table__row:hover { background-color: var(--dk-surface-inset); }
+.dk-table__row:hover { background-color: var(--dk-surface-subtle); }
 .dk-table__td { font-variant-numeric: tabular-nums; }
 .dk-table__cell-text {
   overflow: hidden;

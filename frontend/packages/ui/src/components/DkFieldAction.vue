@@ -30,12 +30,12 @@ withDefaults(defineProps<{ icon: string; label: string; disabled?: boolean; prim
   transition: background-color 120ms var(--dk-ease-out-smooth), color 120ms var(--dk-ease-out-smooth);
 }
 .dk-field-action--primary {
-  background: var(--md-sys-color-secondary-container);
-  color: var(--md-sys-color-on-secondary-container);
+  background: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-primary);
 }
 .dk-field-action:not(:disabled):hover { background: var(--md-sys-color-surface-container-high); }
 .dk-field-action--primary:not(:disabled):hover {
-  background: color-mix(in srgb, var(--md-sys-color-primary) 12%, var(--md-sys-color-secondary-container));
+  background: color-mix(in srgb, var(--md-sys-color-primary) 16%, var(--md-sys-color-primary-container));
 }
 .dk-field-action:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: -3px; }
 .dk-field-action:disabled { opacity: .5; cursor: default; }

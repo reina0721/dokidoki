@@ -344,10 +344,10 @@ function onBatchRetryFailed(taskId: string) {
           </DkButton>
           <DkButton
             v-else
-            variant="security"
+            variant="tonal"
             size="sm"
             icon="lock"
-            class="dk-security"
+            class="dk-security dk-security--locked"
             :aria-label="t('auth.highSecLocked')"
             :title="t('auth.highSecLocked')"
             @click="highSec.ensureElevated()"
@@ -441,6 +441,8 @@ function onBatchRetryFailed(taskId: string) {
 .dk-sidebar {
   background: var(--dk-sidebar-surface);
   color: var(--dk-sidebar-on-surface);
+  box-shadow: var(--dk-sidebar-shadow);
+  z-index: 9;
   display: flex;
   flex-direction: column;
   padding: 16px 12px 12px;
@@ -468,8 +470,9 @@ function onBatchRetryFailed(taskId: string) {
   border-radius: var(--dk-radius-md);
   display: grid;
   place-items: center;
-  background: var(--md-sys-color-primary);
-  color: var(--md-sys-color-on-primary);
+  background: var(--dk-sidebar-logo-bg);
+  color: var(--dk-sidebar-logo-fg);
+  box-shadow: var(--dk-shadow-primary);
 }
 
 .dk-sidebar__brand-text {
@@ -492,7 +495,7 @@ function onBatchRetryFailed(taskId: string) {
   font-weight: 650;
   letter-spacing: .08em;
   text-transform: uppercase;
-  color: var(--md-sys-color-primary);
+  color: var(--dk-sidebar-brand-tag);
 }
 
 .dk-sidebar__brand-sub {
@@ -526,7 +529,15 @@ function onBatchRetryFailed(taskId: string) {
   gap: 10px;
   padding: 8px 10px;
   border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container);
+  background: var(--dk-sidebar-operator-bg);
+}
+
+.dk-sidebar__operator :deep(.dk-icon-btn) {
+  color: var(--dk-sidebar-muted);
+}
+.dk-sidebar__operator :deep(.dk-icon-btn:not(:disabled):hover) {
+  background: var(--dk-sidebar-hover);
+  color: var(--dk-sidebar-on-surface);
 }
 
 .dk-shell--collapsed :is(.dk-sidebar__brand, .dk-sidebar__ext-link) {
@@ -547,8 +558,8 @@ function onBatchRetryFailed(taskId: string) {
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: var(--md-sys-color-primary-container);
-  color: var(--md-sys-color-on-primary-container);
+  background: var(--dk-sidebar-avatar-bg);
+  color: var(--dk-sidebar-avatar-fg);
   font-size: 12.5px;
   font-weight: 700;
 }
@@ -568,7 +579,7 @@ function onBatchRetryFailed(taskId: string) {
 
 .dk-sidebar__op-uid {
   font-size: 11px;
-  color: var(--md-sys-color-on-surface-variant);
+  color: var(--dk-sidebar-muted);
 }
 
 .dk-workspace {
@@ -607,6 +618,13 @@ function onBatchRetryFailed(taskId: string) {
 .dk-search-trigger {
   --dk-btn-shape: var(--dk-radius-pill);
   --dk-btn-bg: var(--dk-surface-inset);
+}
+.dk-security {
+  --dk-btn-shape: var(--dk-radius-pill);
+}
+.dk-security--locked {
+  --dk-btn-bg: var(--dk-surface-inset);
+  --dk-btn-fg: var(--md-sys-color-on-surface-variant);
 }
 .dk-search-trigger__kbd {
   margin-inline-start: 8px;

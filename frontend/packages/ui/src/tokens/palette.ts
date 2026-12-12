@@ -8,7 +8,6 @@ import type {
   VisualSettingKey,
   WorkbenchDevicePreferences,
 } from '@dokidoki/contracts'
-import { argbFromHex, hexFromArgb, themeFromSourceColor, TonalPalette } from '@material/material-color-utilities'
 
 import {
   LEGACY_GUEST_THEME_STORAGE_KEY,
@@ -32,6 +31,7 @@ export {
 const MAX_CACHED_ACCOUNTS = 5
 const MAX_TABLE_PAGE_SIZES = 32
 const SUPPORTED_LOCALE_SET = new Set<string>(['en', 'zh-Hans', 'zh-Hant', 'ja', 'ko'])
+const TOKEN_KEY_RE = /^--(?:md-sys-color|dk-color-primary)-[a-z-]+$/
 
 export const PRESET_THEME_SEEDS = [
   { id: 'sakura', label: 'Sakura Pink', hex: '#f06e8e' },
@@ -55,44 +55,202 @@ const VALID_VISUAL_KEYS = new Set<string>([
   'flatAppearanceMode',
 ])
 
+type RgbTuple = readonly [number, number, number]
+type OklabTuple = readonly [number, number, number]
+
+const LIGHT_ACHROMATIC_SURFACES: Readonly<Record<string, string>> = {
+  '--md-sys-color-background': '#f8f8f8',
+  '--md-sys-color-on-background': '#1a1a1a',
+  '--md-sys-color-surface': '#f8f8f8',
+  '--md-sys-color-on-surface': '#1a1a1a',
+  '--md-sys-color-surface-variant': '#efefef',
+  '--md-sys-color-on-surface-variant': '#595959',
+  '--md-sys-color-surface-container-lowest': '#ffffff',
+  '--md-sys-color-surface-container-low': '#f8f8f8',
+  '--md-sys-color-surface-container': '#f2f2f2',
+  '--md-sys-color-surface-container-high': '#ececec',
+  '--md-sys-color-surface-container-highest': '#e4e4e4',
+  '--md-sys-color-secondary': '#595959',
+  '--md-sys-color-on-secondary': '#ffffff',
+  '--md-sys-color-secondary-container': '#f2f2f2',
+  '--md-sys-color-on-secondary-container': '#262626',
+  '--md-sys-color-outline': '#9e9e9e',
+  '--md-sys-color-outline-variant': '#e5e5e5',
+  '--md-sys-color-inverse-surface': '#212121',
+  '--md-sys-color-inverse-on-surface': '#fafafa',
+  '--md-sys-color-error': '#dc2626',
+  '--md-sys-color-on-error': '#ffffff',
+  '--md-sys-color-error-container': '#fef2f2',
+  '--md-sys-color-on-error-container': '#b91c1c',
+  '--md-sys-color-shadow': '#000000',
+  '--md-sys-color-scrim': '#000000',
+}
+
+const DARK_ACHROMATIC_SURFACES: Readonly<Record<string, string>> = {
+  '--md-sys-color-background': '#161616',
+  '--md-sys-color-on-background': '#f5f5f5',
+  '--md-sys-color-surface': '#161616',
+  '--md-sys-color-on-surface': '#f5f5f5',
+  '--md-sys-color-surface-variant': '#262626',
+  '--md-sys-color-on-surface-variant': '#a3a3a3',
+  '--md-sys-color-surface-container-lowest': '#111111',
+  '--md-sys-color-surface-container-low': '#161616',
+  '--md-sys-color-surface-container': '#1e1e1e',
+  '--md-sys-color-surface-container-high': '#232323',
+  '--md-sys-color-surface-container-highest': '#2c2c2c',
+  '--md-sys-color-secondary': '#a3a3a3',
+  '--md-sys-color-on-secondary': '#1a1a1a',
+  '--md-sys-color-secondary-container': '#2a2a2a',
+  '--md-sys-color-on-secondary-container': '#e5e5e5',
+  '--md-sys-color-outline': '#737373',
+  '--md-sys-color-outline-variant': '#363636',
+  '--md-sys-color-inverse-surface': '#f5f5f5',
+  '--md-sys-color-inverse-on-surface': '#1a1a1a',
+  '--md-sys-color-error': '#f87171',
+  '--md-sys-color-on-error': '#450a0a',
+  '--md-sys-color-error-container': '#3b1418',
+  '--md-sys-color-on-error-container': '#fca5a5',
+  '--md-sys-color-shadow': '#000000',
+  '--md-sys-color-scrim': '#000000',
+}
+
+function hexToSrgb(hex: string): RgbTuple {
+  const clean = hex.slice(1)
+  return [
+    Number.parseInt(clean.slice(0, 2), 16) / 255,
+    Number.parseInt(clean.slice(2, 4), 16) / 255,
+    Number.parseInt(clean.slice(4, 6), 16) / 255,
+  ]
+}
+
+function toHexByte(c: number): string {
+  return Math.max(0, Math.min(255, Math.round(c * 255))).toString(16).padStart(2, '0')
+}
+
+function srgbToHex([r, g, b]: RgbTuple): string {
+  return `#${toHexByte(r)}${toHexByte(g)}${toHexByte(b)}`
+}
+
+function srgbToLinear(c: number): number {
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+}
+
+function linearToSrgb(c: number): number {
+  const clamped = Math.max(0, Math.min(1, c))
+  return clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * clamped ** (1 / 2.4) - 0.055
+}
+
+function relativeLuminance([r, g, b]: RgbTuple): number {
+  return 0.2126 * srgbToLinear(r) + 0.7152 * srgbToLinear(g) + 0.0722 * srgbToLinear(b)
+}
+
+function srgbToOklab([r, g, b]: RgbTuple): OklabTuple {
+  const lr = srgbToLinear(r)
+  const lg = srgbToLinear(g)
+  const lb = srgbToLinear(b)
+  const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb)
+  const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb)
+  const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb)
+  return [
+    0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+  ]
+}
+
+function oklabToSrgb([L, a, b]: OklabTuple): RgbTuple {
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3
+  const s = (L - 0.0894841775 * a - 1.2914855480 * b) ** 3
+  return [
+    linearToSrgb(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+    linearToSrgb(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+    linearToSrgb(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s),
+  ]
+}
+
+function mixOklab(hexA: string, hexB: string, weightB: number): string {
+  const a = srgbToOklab(hexToSrgb(hexA))
+  const b = srgbToOklab(hexToSrgb(hexB))
+  const wA = 1 - weightB
+  return srgbToHex(oklabToSrgb([a[0] * wA + b[0] * weightB, a[1] * wA + b[1] * weightB, a[2] * wA + b[2] * weightB]))
+}
+
+function clampOklabLightness(hex: string, minL: number, maxL: number): string {
+  const [L, a, b] = srgbToOklab(hexToSrgb(hex))
+  if (L >= minL && L <= maxL) return hex
+  return srgbToHex(oklabToSrgb([Math.max(minL, Math.min(maxL, L)), a, b]))
+}
+
+function shiftOklabLightness(hex: string, deltaL: number, minL: number, maxL: number): string {
+  const [L, a, b] = srgbToOklab(hexToSrgb(hex))
+  const nextL = Math.max(minL, Math.min(maxL, L + deltaL))
+  return srgbToHex(oklabToSrgb([nextL, a, b]))
+}
+
 export function normalizeHexColor(raw?: string | null, fallback = '#f06e8e'): string {
-  if (!raw) return fallback
+  if (!raw) return fallback.toLowerCase()
   const trimmed = raw.trim()
-  if (/^#[0-9a-f]{6}$/i.test(trimmed)) return trimmed
+  if (/^#[0-9a-f]{6}$/i.test(trimmed)) return trimmed.toLowerCase()
   const preset = PRESET_THEME_SEEDS.find(p => p.id === trimmed.toLowerCase())
-  return preset ? preset.hex : fallback
+  return preset ? preset.hex : fallback.toLowerCase()
 }
 
 export function generateMd3Tokens(seedHex: string, isDark: boolean): Record<string, string> {
-  return schemeTokens(themeFromSourceColor(argbFromHex(normalizeHexColor(seedHex))), isDark)
+  return schemeTokens(normalizeHexColor(seedHex), isDark)
 }
 
-function schemeTokens(theme: ReturnType<typeof themeFromSourceColor>, isDark: boolean): Record<string, string> {
-  const scheme = isDark ? theme.schemes.dark : theme.schemes.light
-  const neutral = TonalPalette.fromHueAndChroma(theme.palettes.neutral.hue, 1.5)
+function schemeTokens(normalizedSeed: string, isDark: boolean): Record<string, string> {
+  const lightPrimary = clampOklabLightness(normalizedSeed, 0.34, 0.75)
+  if (!isDark) {
+    const onPrimary = relativeLuminance(hexToSrgb(lightPrimary)) > 0.46 ? '#18181b' : '#ffffff'
+    const primaryContainer = mixOklab(lightPrimary, '#ffffff', 0.89)
+    const primaryStrong = shiftOklabLightness(lightPrimary, -0.08, 0.36, 0.61)
+    const primaryHover = mixOklab(lightPrimary, '#ffffff', 0.14)
+    const primaryPressed = mixOklab(lightPrimary, '#000000', 0.10)
+    const inversePrimary = mixOklab(lightPrimary, '#ffffff', 0.30)
 
-  const tokens: Record<string, string> = {}
-  for (const [key, argb] of Object.entries(scheme.toJSON())) {
-    const kebab = key.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()
-    tokens[`--md-sys-color-${kebab}`] = hexFromArgb(argb as number)
+    return {
+      ...LIGHT_ACHROMATIC_SURFACES,
+      '--md-sys-color-primary': lightPrimary,
+      '--md-sys-color-on-primary': onPrimary,
+      '--md-sys-color-primary-container': primaryContainer,
+      '--md-sys-color-on-primary-container': primaryStrong,
+      '--md-sys-color-inverse-primary': inversePrimary,
+      '--md-sys-color-tertiary': lightPrimary,
+      '--md-sys-color-on-tertiary': onPrimary,
+      '--md-sys-color-tertiary-container': primaryContainer,
+      '--md-sys-color-on-tertiary-container': primaryStrong,
+      '--dk-color-primary-hover': primaryHover,
+      '--dk-color-primary-pressed': primaryPressed,
+      '--dk-color-primary-strong': primaryStrong,
+      '--dk-color-primary-soft': primaryContainer,
+    }
   }
 
-  // Ordered from the lowest to the highest Material container role.
-  const roles = ['-lowest', '-low', '', '-high', '-highest']
-  const tones = isDark ? [4, 10, 12, 17, 22] : [100, 96, 94, 92, 90]
-  roles.forEach((role, index) => {
-    tokens[`--md-sys-color-surface-container${role}`] = hexFromArgb(neutral.tone(tones[index]!))
-  })
+  const darkPrimary = clampOklabLightness(normalizedSeed, 0.68, 0.82)
+  const onPrimary = relativeLuminance(hexToSrgb(darkPrimary)) > 0.44 ? '#161616' : '#ffffff'
+  const primaryContainer = mixOklab(darkPrimary, '#161616', 0.80)
+  const primaryStrong = clampOklabLightness(mixOklab(darkPrimary, '#ffffff', 0.26), 0.74, 0.90)
+  const primaryHover = mixOklab(darkPrimary, '#ffffff', 0.12)
+  const primaryPressed = mixOklab(darkPrimary, '#000000', 0.12)
 
-  const tone = (value: number) => hexFromArgb(neutral.tone(value))
-  for (const [role, value] of Object.entries({
-    surface: isDark ? 10 : 98, background: isDark ? 10 : 98,
-    'on-surface': isDark ? 93 : 12, 'on-background': isDark ? 93 : 12,
-    'surface-variant': isDark ? 23 : 92, 'on-surface-variant': isDark ? 78 : 33,
-    'secondary-container': isDark ? 25 : 91, 'on-secondary-container': isDark ? 91 : 23,
-    'outline-variant': isDark ? 31 : 81, outline: isDark ? 63 : 46,
-  })) tokens[`--md-sys-color-${role}`] = tone(value)
-  return tokens
+  return {
+    ...DARK_ACHROMATIC_SURFACES,
+    '--md-sys-color-primary': darkPrimary,
+    '--md-sys-color-on-primary': onPrimary,
+    '--md-sys-color-primary-container': primaryContainer,
+    '--md-sys-color-on-primary-container': primaryStrong,
+    '--md-sys-color-inverse-primary': lightPrimary,
+    '--md-sys-color-tertiary': darkPrimary,
+    '--md-sys-color-on-tertiary': onPrimary,
+    '--md-sys-color-tertiary-container': primaryContainer,
+    '--md-sys-color-on-tertiary-container': primaryStrong,
+    '--dk-color-primary-hover': primaryHover,
+    '--dk-color-primary-pressed': primaryPressed,
+    '--dk-color-primary-strong': primaryStrong,
+    '--dk-color-primary-soft': primaryContainer,
+  }
 }
 
 export function resolveEffectiveDarkMode(themeType: 'system' | 'light' | 'dark'): boolean {
@@ -190,8 +348,8 @@ function sanitizeTokenMap(raw: unknown): Record<string, string> | undefined {
   if (!isRecord(raw)) return undefined
   const out: Record<string, string> = {}
   for (const [k, v] of Object.entries(raw)) {
-    if (/^--md-sys-color-[a-z-]+$/.test(k) && typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)) {
-      out[k] = v
+    if (TOKEN_KEY_RE.test(k) && typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)) {
+      out[k] = v.toLowerCase()
     }
   }
   return Object.keys(out).length ? out : undefined
@@ -211,8 +369,8 @@ function sanitizeBootSnapshot(raw: unknown): Partial<BootPreferenceSnapshot> {
     ...base,
     ...(ownerAccountId !== undefined ? { ownerAccountId } : {}),
     ...(typeof raw.sidebarCollapsed === 'boolean' ? { sidebarCollapsed: raw.sidebarCollapsed } : {}),
-    ...(typeof raw.seed === 'string' && /^#[0-9a-f]{6}$/i.test(raw.seed) ? { seed: raw.seed } : {}),
-    ...(raw.paletteVersion === 2 && light && dark ? { paletteVersion: 2 as const, light, dark } : {}),
+    ...(typeof raw.seed === 'string' && /^#[0-9a-f]{6}$/i.test(raw.seed) ? { seed: raw.seed.toLowerCase() } : {}),
+    ...(raw.paletteVersion === 3 && light && dark ? { paletteVersion: 3 as const, light, dark } : {}),
   }
 }
 
@@ -491,8 +649,7 @@ export function applyVisualSettingsToDocument(
   const isDark = resolveEffectiveDarkMode(themeType)
   const effectiveReducedMotion = Boolean(settings.reducedMotion) || (systemReducedMotion ?? resolveSystemReducedMotion())
   const seed = normalizeHexColor(settings.themeColorCustom || settings.themeColor, '#f06e8e')
-  const theme = themeFromSourceColor(argbFromHex(seed))
-  const tokens = schemeTokens(theme, isDark)
+  const tokens = schemeTokens(seed, isDark)
 
   if (typeof document !== 'undefined') {
     const root = document.documentElement
@@ -512,8 +669,8 @@ export function applyVisualSettingsToDocument(
   const storage = readPreferenceStorage()
   const now = Date.now()
   const sanitized = sanitizeVisualPartial(settings)
-  const light = isDark ? schemeTokens(theme, false) : tokens
-  const dark = isDark ? tokens : schemeTokens(theme, true)
+  const light = isDark ? schemeTokens(seed, false) : tokens
+  const dark = isDark ? tokens : schemeTokens(seed, true)
 
   const nextActive: Partial<BootPreferenceSnapshot> = {
     ...sanitized,
@@ -521,7 +678,7 @@ export function applyVisualSettingsToDocument(
     ownerAccountId: accountId ?? null,
     sidebarCollapsed: storage.workbench.sidebarCollapsed,
     seed,
-    paletteVersion: 2,
+    paletteVersion: 3,
     light,
     dark,
   }

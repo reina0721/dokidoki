@@ -28,6 +28,6 @@ const { t } = useConsoleI18n()
 }
 .dk-nav-item__icon, .dk-nav-item__lock { flex: none; }
 .dk-nav-item__label { min-inline-size: 0; flex: 1; overflow-wrap: anywhere; }
-.dk-nav-item__lock { color: var(--dk-color-warning); }
+.dk-nav-item__lock { color: currentColor; opacity: 0.52; }
 .dk-nav-item--compact { justify-content: center; padding-inline: 0; min-block-size: 40px; }
 </style>
