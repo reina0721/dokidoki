@@ -64,7 +64,7 @@ test('QA metrics and filters fit the available workspace without oversized empty
     })
     if (rects.kpis[2]! >= 620) expect(rects.stat[2]! * 3).toBeLessThan(rects.kpis[2]!)
     else expect(rects.stat[2]! * 3).toBeGreaterThan(rects.kpis[2]!)
-    const controlHeights = await panel.locator('.dk-filter-bar__controls md-filled-select, .dk-filter-bar__actions .dk-btn').evaluateAll(nodes =>
+    const controlHeights = await panel.locator('.dk-filter-bar__controls .dk-select__trigger, .dk-filter-bar__actions .dk-btn').evaluateAll(nodes =>
       nodes.map(el => el.getBoundingClientRect().height),
     )
     expect(Math.max(...controlHeights) - Math.min(...controlHeights)).toBeLessThanOrEqual(1)
@@ -83,8 +83,8 @@ test('wide screens keep short queue filters together and the refresh action at t
   const metrics = await bar.evaluate(el => {
     const controls = el.querySelector('.dk-filter-bar__controls')!.getBoundingClientRect()
     const actions = el.querySelector('.dk-filter-bar__actions')!.getBoundingClientRect()
-    const sort = el.querySelectorAll('md-filled-select')[1]!
-    return { group: controls.width, rightGap: el.getBoundingClientRect().right - actions.right, sortText: (sort as HTMLElement & { displayText: string }).displayText }
+    const sort = el.querySelectorAll('.dk-select')[1]!
+    return { group: controls.width, rightGap: el.getBoundingClientRect().right - actions.right, sortText: sort.getAttribute('data-display-text') }
   })
   expect.soft(metrics.group).toBeLessThanOrEqual(800)
   expect.soft(metrics.rightGap).toBeLessThanOrEqual(20)

@@ -175,26 +175,24 @@ test('a linked card settles on press and lifts again on release under the pointe
   await page.goto('/')
   const card = page.getByRole('link', { name: /Daily Active Users/ })
   const surface = page.locator('.dk-stat-card').filter({ hasText: 'Daily Active Users' })
-  const elevation = () => surface.evaluate(el => getComputedStyle(el).getPropertyValue('--md-elevation-level').trim())
-  const [rest, hover] = await surface.evaluate(el => ['--dk-card-elevation', '--dk-card-hover-elevation'].map(name =>
-    getComputedStyle(el).getPropertyValue(name).trim(),
-  ))
-  expect(Number(hover)).toBeGreaterThan(Number(rest))
+  const shadow = () => surface.evaluate(el => getComputedStyle(el).boxShadow)
+  const restShadow = await shadow()
   await card.hover()
   await expect(surface).toHaveCSS('translate', '0px -1px')
-  await expect.poll(elevation).toBe(hover)
+  await expect.poll(shadow).not.toBe(restShadow)
+  const hoverShadow = await shadow()
   // Retain this document while exercising the native mouseup + click sequence.
   await card.evaluate(el => el.addEventListener('click', event => event.preventDefault(), { capture: true, once: true }))
   await page.mouse.down()
   try {
     await expect(surface).toHaveCSS('translate', '0px')
-    await expect.poll(elevation).toBe(rest)
+    await expect.poll(shadow).toBe(restShadow)
     await expect(card.locator(':scope > .ripple-circle')).toHaveCount(1)
   } finally {
     await page.mouse.up()
   }
   await expect(surface).toHaveCSS('translate', '0px -1px')
-  await expect.poll(elevation).toBe(hover)
+  await expect.poll(shadow).toBe(hoverShadow)
   await expect(card.locator(':scope > .ripple-circle')).toHaveCount(0)
 })
 

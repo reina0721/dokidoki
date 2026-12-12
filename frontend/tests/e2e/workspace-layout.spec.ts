@@ -4,7 +4,7 @@ import { mockConsole } from './mock-console.ts'
 test('slash focuses patrol lookup and Enter submits the typed video reference', async ({ page }) => {
   await mockConsole(page, 'authenticated')
   await page.goto('/video/patrol')
-  const lookup = page.locator('main md-filled-text-field[label="Video Reference"]:defined input')
+  const lookup = page.locator('main').getByRole('searchbox', { name: 'Video Reference' }).or(page.locator('main').getByRole('textbox', { name: 'Video Reference' }))
   await expect(lookup).toBeVisible()
   await page.keyboard.press('/')
   await expect(lookup).toBeFocused()

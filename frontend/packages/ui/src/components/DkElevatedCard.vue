@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, useAttrs, useId } from 'vue'
-import { ensureMdElevation } from '../material-adapter/registry.ts'
+import { computed, useAttrs, useId } from 'vue'
 import { vRipple } from '../motion-ripple/directive.ts'
 import { isNestedAction } from '../motion-ripple/press.ts'
 
@@ -33,10 +32,6 @@ function actionAttrs() {
 function onShellClick(event: MouseEvent) {
   if (!actionable.value && !isNestedAction(event, event.currentTarget as HTMLElement)) emit('click', event)
 }
-
-onMounted(() => {
-  void ensureMdElevation()
-})
 </script>
 
 <template>
@@ -51,7 +46,6 @@ onMounted(() => {
     ]"
     @click="onShellClick"
   >
-    <md-elevation aria-hidden="true" />
     <template v-if="actionable">
       <component
         :is="href ? 'a' : 'button'"
@@ -81,12 +75,10 @@ onMounted(() => {
   font: inherit;
   border: none;
   box-shadow: var(--dk-shadow-card);
-  --md-elevation-shadow-color: color-mix(in srgb, var(--md-sys-color-on-surface) 22%, transparent);
-  --md-elevation-level: var(--dk-card-elevation, 1);
 }
 
 .dk-elevated-card--lvl-2 {
-  --md-elevation-level: var(--dk-card-hover-elevation, 2);
+  box-shadow: var(--dk-shadow-card-hover);
 }
 
 .dk-elevated-card--tone-low {
@@ -102,16 +94,19 @@ onMounted(() => {
 }
 
 .dk-elevated-card--pad-md {
-  padding: 18px 20px;
+  padding: 16px 18px;
 }
 
 .dk-elevated-card--pad-lg {
-  padding: 22px 24px;
+  padding: 20px 22px;
 }
 
 .dk-elevated-card--interactive {
   isolation: isolate;
-  transition: translate 150ms var(--dk-ease-out-smooth), scale 100ms var(--dk-ease-out-max);
+  transition:
+    translate 150ms var(--dk-ease-out-smooth),
+    scale 100ms var(--dk-ease-out-max),
+    box-shadow 150ms var(--dk-ease-out-smooth);
 }
 .dk-elevated-card__action {
   position: absolute;
@@ -130,22 +125,29 @@ onMounted(() => {
   display: contents;
   pointer-events: none;
 }
-.dk-elevated-card__content :deep(:is(a[href], :enabled, :disabled, label, summary, [tabindex], [contenteditable="true"], [role="button"], [role="link"], audio[controls], video[controls], .dk-action-surface, .dk-btn, .dk-icon-btn)) {
+.dk-elevated-card__content :deep(:is(a[href], :enabled, :disabled, label, summary, [tabindex], [contenteditable="true"], [role="button"], [role="link"], [role="switch"], [role="checkbox"], [role="radio"], [role="combobox"], audio[controls], video[controls], .dk-action-surface, .dk-btn, .dk-icon-btn)) {
   pointer-events: auto;
 }
 .dk-elevated-card:has(> .dk-elevated-card__action:focus-visible) {
-  --md-elevation-level: var(--dk-card-hover-elevation, 2);
+  box-shadow: var(--dk-shadow-card-hover);
 }
 @media (hover: hover) {
   .dk-elevated-card:has(> .dk-elevated-card__action:hover:not([data-dk-pressed])) {
     translate: 0 var(--dk-action-hover-offset);
-    --md-elevation-level: var(--dk-card-hover-elevation, 2);
+    box-shadow: var(--dk-shadow-card-hover);
   }
 }
 .dk-elevated-card:has(> .dk-elevated-card__action[data-dk-pressed]) {
   translate: 0;
   scale: var(--dk-action-pressed-scale);
-  --md-elevation-level: var(--dk-card-elevation, 1);
+  box-shadow: var(--dk-shadow-card);
 }
-.dk-elevated-card__action[data-dk-pressed] { scale: none; }
+.dk-elevated-card__action[data-dk-pressed] {
+  scale: none;
+}
+@media (forced-colors: active) {
+  .dk-elevated-card {
+    border: 1px solid CanvasText;
+  }
+}
 </style>

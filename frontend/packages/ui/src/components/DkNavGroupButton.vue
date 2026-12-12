@@ -7,9 +7,12 @@ defineProps<{ label: string; icon: string; current?: boolean; compact?: boolean 
 
 <template>
   <button
-    v-ripple type="button" class="dk-nav-group__toggle dk-action-surface dk-nav-surface"
-    :class="{ 'dk-nav-group__toggle--rail': compact }" :data-current-group="current ? 'true' : undefined"
-    :aria-label="compact ? label : undefined" :title="compact ? label : undefined"
+    v-ripple
+    type="button"
+    class="dk-nav-group__toggle dk-action-surface dk-nav-surface"
+    :class="{ 'dk-nav-group__toggle--rail': compact }"
+    :data-current-group="current ? 'true' : undefined"
+    :aria-label="compact ? label : undefined"
   >
     <DkIcon :name="icon" :size="compact ? 19 : 18" />
     <template v-if="!compact">
@@ -21,9 +24,9 @@ defineProps<{ label: string; icon: string; current?: boolean; compact?: boolean 
 
 <style scoped>
 .dk-nav-group__toggle {
-  display: flex; align-items: center; inline-size: 100%; min-block-size: 40px; gap: 10px;
-  padding: 7px 10px; border: 0; border-radius: var(--dk-radius-md); background: transparent;
-  text-align: start; font: inherit; font-weight: 600; line-height: 1.3; cursor: pointer;
+  display: flex; align-items: center; inline-size: 100%; min-block-size: 38px; gap: 10px;
+  padding: 6px 10px; border: 0; border-radius: var(--dk-radius-md); background: transparent;
+  text-align: start; font: inherit; font-size: 13px; font-weight: 600; line-height: 1.3; cursor: pointer;
 }
 .dk-nav-group__toggle > .dk-icon { flex: none; }
 .dk-nav-group__toggle > span { flex: 1; overflow-wrap: anywhere; }

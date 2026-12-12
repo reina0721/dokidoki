@@ -81,8 +81,6 @@ for (const mode of ['light', 'dark'] as const) for (const width of [820, 1024, 1
       paths.push(path)
       await expect(page.locator('main h1')).toBeVisible()
       await page.locator('main').evaluate(async () => {
-        const tags = [...document.querySelectorAll('main *')].map(el => el.localName).filter(tag => tag.startsWith('md-'))
-        await Promise.all([...new Set(tags)].map(tag => customElements.whenDefined(tag)))
         await new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done())))
       })
       const pageIssues = await page.evaluate(() => {
@@ -105,7 +103,7 @@ for (const mode of ['light', 'dark'] as const) for (const width of [820, 1024, 1
           }
         }
         for (const el of document.querySelectorAll('.dk-filter-bar')) {
-          const controls = [...el.querySelectorAll('.dk-btn,md-filled-text-field,md-filled-select')].filter(e => e.getBoundingClientRect().height > 0)
+          const controls = [...el.querySelectorAll('.dk-btn,.dk-field__surface,.dk-select__trigger')].filter(e => e.getBoundingClientRect().height > 0)
           for (const [i,a] of controls.entries()) for (const b of controls.slice(i+1)) {
             const x=a.getBoundingClientRect(),y=b.getBoundingClientRect()
             if (Math.abs((x.top+x.bottom-y.top-y.bottom)/2) < 3 && Math.abs(x.height-y.height)>1) issues.push('control heights '+x.height+'/'+y.height)

@@ -1,30 +1,49 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { DropdownMenuRoot, DropdownMenuTrigger, DropdownMenuPortal, DropdownMenuContent, DropdownMenuItem } from '../overlays-adapter/index.ts'
+import {
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuPortal,
+  DropdownMenuRoot,
+  DropdownMenuTrigger,
+  markOverlayFocusRestorationWindow,
+  restoreOverlayFocus,
+} from '../overlays-adapter/index.ts'
 import { vRipple } from '../motion-ripple/directive.ts'
 import DkIcon from './DkIcon.vue'
+import DkTooltip from './DkTooltip.vue'
 
 defineProps<{ label: string; items: readonly { id: string; label: string; icon: string }[] }>()
 const emit = defineEmits<{ select: [id: string] }>()
 const trigger = ref<HTMLButtonElement | null>(null)
+const menuOpen = ref(false)
 let selected: string | undefined
+
+function onOpenChange(next: boolean) {
+  menuOpen.value = next
+  if (!next) markOverlayFocusRestorationWindow()
+}
+
 function finishSelection(event: Event) {
+  markOverlayFocusRestorationWindow()
   if (selected === undefined) return
   event.preventDefault()
   const id = selected
   selected = undefined
-  trigger.value?.focus({ preventScroll: true })
+  restoreOverlayFocus(trigger.value)
   emit('select', id)
 }
 </script>
 
 <template>
-  <DropdownMenuRoot :modal="false">
-    <DropdownMenuTrigger as-child>
-      <button ref="trigger" v-ripple type="button" class="dk-action-menu-trigger dk-action-surface" :aria-label="label" :title="label">
-        <DkIcon name="more" :size="20" />
-      </button>
-    </DropdownMenuTrigger>
+  <DropdownMenuRoot :open="menuOpen" :modal="false" @update:open="onOpenChange">
+    <DkTooltip :label="label" :disabled="menuOpen">
+      <DropdownMenuTrigger as-child>
+        <button ref="trigger" v-ripple type="button" class="dk-action-menu-trigger dk-action-surface" :aria-label="label">
+          <DkIcon name="more" :size="18" />
+        </button>
+      </DropdownMenuTrigger>
+    </DkTooltip>
     <DropdownMenuPortal>
       <DropdownMenuContent class="dk-action-menu" align="end" :side-offset="6" :collision-padding="8" :aria-label="label" @close-auto-focus="finishSelection">
         <DropdownMenuItem
@@ -39,6 +58,19 @@ function finishSelection(event: Event) {
 </template>
 
 <style scoped>
-.dk-action-menu-trigger { display: inline-grid; place-items: center; inline-size: var(--dk-control-height); block-size: var(--dk-control-height); border: 0; background: transparent; color: var(--md-sys-color-on-surface-variant); border-radius: var(--dk-radius-pill); cursor: pointer; }
-.dk-action-menu-trigger:is(:hover,[data-state='open']) { background: var(--dk-surface-field); }
+.dk-action-menu-trigger {
+  display: inline-grid;
+  place-items: center;
+  inline-size: var(--dk-icon-target, 34px);
+  block-size: var(--dk-icon-target, 34px);
+  border: 0;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  border-radius: var(--dk-radius-pill);
+  cursor: pointer;
+}
+.dk-action-menu-trigger:is(:hover, [data-state='open']) {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  color: var(--md-sys-color-on-surface);
+}
 </style>

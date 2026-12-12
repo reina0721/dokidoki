@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { vMaterialMotion } from '../motion-ripple/material-motion.ts'
-import { ensureMdDialog } from '../material-adapter/registry.ts'
-import { prepareDialogBackdrop } from '../material-adapter/dialog-backdrop.ts'
+import {
+  DialogContent,
+  DialogDescription,
+  DialogOverlay,
+  DialogPortal,
+  DialogRoot,
+  DialogTitle,
+  markOverlayFocusRestorationWindow,
+  restoreOverlayFocus,
+} from '../overlays-adapter/index.ts'
 import { useControlLabels } from '../overlays-adapter/control-labels.ts'
-import { overlayPortalTarget } from '../overlays-adapter/portal-target.ts'
 import DkIconButton from './DkIconButton.vue'
 
 const props = withDefaults(
@@ -16,7 +22,7 @@ const props = withDefaults(
     dismissible?: boolean
     alert?: boolean
   }>(),
-  { size: 'md', dismissible: true },
+  { size: 'md', dismissible: true, alert: false },
 )
 
 const emit = defineEmits<{
@@ -25,114 +31,244 @@ const emit = defineEmits<{
 }>()
 
 const labels = useControlLabels()
-const mountedDialog = ref(false)
-const generation = ref(0)
-const dialog = ref<(HTMLElement & { close(): Promise<void> }) | null>(null)
-const portal = ref<Element | string>('body')
+const panel = ref<{ $el?: HTMLElement } | HTMLElement | null>(null)
 let opener: HTMLElement | null = null
 
-function restoreFocus() {
-  if (opener?.isConnected) opener.focus({ preventScroll: true })
+function resolvePanelEl(): HTMLElement | null {
+  const raw = panel.value
+  if (raw instanceof HTMLElement) return raw
+  return raw?.$el instanceof HTMLElement ? raw.$el : null
+}
+
+function flushFocusRestore() {
+  const target = opener
   opener = null
+  if (target) {
+    restoreOverlayFocus(target)
+  } else {
+    markOverlayFocusRestorationWindow()
+  }
 }
 
-watch(() => props.open, async open => {
-  if (typeof document === 'undefined') return
-  if (open) {
-    if (!mountedDialog.value) {
-      opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
-      portal.value = overlayPortalTarget(opener)
-      while (opener?.shadowRoot?.activeElement instanceof HTMLElement) {
-        opener = opener.shadowRoot.activeElement
+watch(
+  () => props.open,
+  (isOpen, wasOpen) => {
+    if (typeof document === 'undefined') return
+    if (isOpen && !wasOpen) {
+      let active = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      while (active?.shadowRoot?.activeElement instanceof HTMLElement) {
+        active = active.shadowRoot.activeElement
       }
+      opener = active
+    } else if (!isOpen && wasOpen) {
+      markOverlayFocusRestorationWindow()
     }
-    generation.value++
-    mountedDialog.value = true
-    void ensureMdDialog()
-  } else if (mountedDialog.value) {
-    const current = generation.value
-    await dialog.value?.close?.()
-    if (props.open || generation.value !== current) return
-    mountedDialog.value = false
-    await nextTick()
-    if (!props.open) restoreFocus()
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(() => {
+  if (opener) {
+    const target = opener
+    opener = null
+    void nextTick(() => restoreOverlayFocus(target))
   }
-}, { immediate: true })
+})
 
-onBeforeUnmount(() => { if (opener) void nextTick(restoreFocus) })
-
-function onMaterialClose(event: Event) {
-  if (!props.open) return
-  event.preventDefault()
-  requestClose()
+function onOpenAutoFocus(event: Event) {
+  const host = resolvePanelEl()
+  if (!host) return
+  const target =
+    host.querySelector<HTMLElement>('[autofocus]')
+    ?? host.querySelector<HTMLElement>('.dk-dialog__title')
+  if (target) {
+    event.preventDefault()
+    target.focus({ preventScroll: true })
+  }
 }
 
-function onMaterialOpen(event: Event) {
-  prepareDialogBackdrop(event)
-  const host = event.currentTarget as HTMLElement
-  if (!host.querySelector('[autofocus]')) {
-    host.querySelector('.dk-dialog__title')?.setAttribute('autofocus', '')
+function onCloseAutoFocus(event: Event) {
+  event.preventDefault()
+  flushFocusRestore()
+}
+
+function onUpdateOpen(next: boolean) {
+  if (!next && !props.dismissible) return
+  if (!next) {
+    markOverlayFocusRestorationWindow()
+    emit('update:open', false)
+    emit('close')
+    return
   }
+  emit('update:open', true)
 }
 
 function requestClose() {
   if (!props.open || !props.dismissible) return
+  markOverlayFocusRestorationWindow()
   emit('update:open', false)
   emit('close')
+}
+
+function blockWhenLocked(event: Event) {
+  if (!props.dismissible) {
+    event.preventDefault()
+  }
 }
 </script>
 
 <template>
-  <Teleport v-if="mountedDialog" :to="portal">
-    <md-dialog
-      :key="generation"
-      ref="dialog"
-      v-material-motion
-      open
-      :type="alert ? 'alert' : undefined"
-      class="dk-dialog"
-      :class="`dk-dialog--${size}`"
-      :aria-label="title"
-      :data-closing="!open || undefined"
-      @open.self="onMaterialOpen"
-      @keydown.esc.stop
-      @cancel.self.prevent="requestClose"
-      @close.self="onMaterialClose"
-    >
-      <div slot="headline" class="dk-dialog__heading" role="group" :aria-label="title">
-        <span class="dk-dialog__title" tabindex="-1">{{ title }}</span>
-        <DkIconButton v-if="dismissible" icon="x" :label="labels.close" @click="requestClose" />
-      </div>
-      <div slot="content">
-        <p v-if="description" class="dk-dialog__description">{{ description }}</p>
-        <slot />
-      </div>
-      <div v-if="$slots.footer" slot="actions" class="dk-dialog__actions">
-        <slot name="footer" />
-      </div>
-    </md-dialog>
-  </Teleport>
+  <DialogRoot :open="open" :modal="true" @update:open="onUpdateOpen">
+    <DialogPortal>
+      <DialogOverlay class="dk-dialog__overlay" />
+      <DialogContent
+        ref="panel"
+        class="dk-dialog"
+        :class="`dk-dialog--${size}`"
+        :role="alert ? 'alertdialog' : 'dialog'"
+        :aria-label="title"
+        v-bind="description ? {} : { 'aria-describedby': undefined }"
+        :data-alert="alert ? 'true' : undefined"
+        @open-auto-focus="onOpenAutoFocus"
+        @close-auto-focus="onCloseAutoFocus"
+        @escape-key-down="blockWhenLocked"
+        @pointer-down-outside="blockWhenLocked"
+        @interact-outside="blockWhenLocked"
+      >
+        <header class="dk-dialog__heading">
+          <DialogTitle class="dk-dialog__title" tabindex="-1">{{ title }}</DialogTitle>
+          <DkIconButton v-if="dismissible" icon="x" :label="labels.close" @click="requestClose" />
+        </header>
+
+        <div class="dk-dialog__body">
+          <DialogDescription v-if="description" class="dk-dialog__description">
+            {{ description }}
+          </DialogDescription>
+          <slot />
+        </div>
+
+        <footer v-if="$slots.footer" class="dk-dialog__actions">
+          <slot name="footer" />
+        </footer>
+      </DialogContent>
+    </DialogPortal>
+  </DialogRoot>
 </template>
 
 <style scoped>
-:global(html:has(md-dialog.dk-dialog[open])) { overflow: hidden; }
-.dk-dialog:not(:defined) { display: none; }
+:global(html:has(.dk-dialog__overlay[data-state='open'])) {
+  overflow: hidden;
+}
+
+.dk-dialog__overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  background: color-mix(in srgb, var(--md-sys-color-scrim, #000000) 36%, transparent);
+  animation: dk-dialog-scrim-in 150ms var(--dk-ease-out-smooth);
+}
+
+.dk-dialog__overlay[data-state='closed'] {
+  animation: dk-dialog-scrim-in 110ms var(--dk-ease-exit) reverse;
+}
+
 .dk-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 910;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
   width: calc(100vw - 32px);
+  height: fit-content;
   max-height: calc(100dvh - 48px);
   min-width: min(280px, calc(100vw - 32px));
-  --md-dialog-container-color: var(--dk-surface-overlay);
-  --md-dialog-headline-size: 20px;
-  --md-dialog-headline-weight: 620;
+  border-radius: var(--dk-radius-xl);
+  background: var(--dk-surface-overlay);
+  color: var(--md-sys-color-on-surface);
+  box-shadow: var(--dk-shadow-overlay);
+  animation: dk-dialog-panel-in 160ms var(--dk-ease-out-smooth);
 }
+
+.dk-dialog[data-state='closed'] {
+  animation: dk-dialog-panel-in 110ms var(--dk-ease-exit) reverse;
+}
+
 .dk-dialog--sm { max-width: 420px; }
 .dk-dialog--md { max-width: 560px; }
 .dk-dialog--lg { max-width: 740px; }
 .dk-dialog--xl { max-width: 960px; }
-.dk-dialog__heading { justify-content: space-between; }
-.dk-dialog__title { min-inline-size: 0; overflow-wrap: anywhere; }
-.dk-dialog__title:focus { outline: none; }
-.dk-dialog__heading :deep(.dk-icon-btn) { flex: none; }
-.dk-dialog__description { margin: 0 0 12px; }
-.dk-dialog__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.dk-dialog__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 18px 10px 22px;
+  flex-shrink: 0;
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+}
+
+.dk-dialog__title {
+  margin: 0;
+  min-inline-size: 0;
+  font-size: 17.5px;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.dk-dialog__title:focus {
+  outline: none;
+}
+
+.dk-dialog__heading :deep(.dk-icon-btn) {
+  flex: none;
+}
+
+.dk-dialog__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px 22px 20px;
+}
+
+.dk-dialog__description {
+  margin: 0 0 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.dk-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 22px 16px;
+  background: var(--dk-surface-subtle);
+  flex-shrink: 0;
+  border-end-start-radius: inherit;
+  border-end-end-radius: inherit;
+}
+
+@keyframes dk-dialog-scrim-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes dk-dialog-panel-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (forced-colors: active) {
+  .dk-dialog {
+    border: 1px solid CanvasText;
+  }
+}
 </style>

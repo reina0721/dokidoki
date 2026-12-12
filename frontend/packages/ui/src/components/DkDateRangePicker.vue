@@ -7,7 +7,7 @@ import {
   DateRangePickerRoot, DateRangePickerTrigger, DateRangePickerContent, DateRangePickerField, DateRangePickerInput,
   DateRangePickerCalendar, DateRangePickerHeading, DateRangePickerPrev, DateRangePickerNext, DateRangePickerGrid,
   DateRangePickerGridHead, DateRangePickerGridRow, DateRangePickerHeadCell, DateRangePickerGridBody,
-  DateRangePickerCell, DateRangePickerCellTrigger, getCalendarLabels, useLocale,
+  DateRangePickerCell, DateRangePickerCellTrigger, getCalendarLabels, markOverlayFocusRestorationWindow, useLocale,
 } from '../overlays-adapter/index.ts'
 import { useControlLabels } from '../overlays-adapter/control-labels.ts'
 import { vRipple } from '../motion-ripple/directive.ts'
@@ -49,6 +49,8 @@ function setOpen(next: boolean) {
   if (next) {
     draft.value = saved.value
     portal.value = overlayPortalTarget(root.value)
+  } else if (open.value) {
+    markOverlayFocusRestorationWindow()
   }
   open.value = next
 }

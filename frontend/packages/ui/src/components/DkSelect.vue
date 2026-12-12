@@ -1,12 +1,34 @@
 <script setup lang="ts">
+import { computed, ref, useId } from 'vue'
+import {
+  markOverlayFocusRestorationWindow,
+  SelectContent,
+  SelectItem,
+  SelectItemIndicator,
+  SelectItemText,
+  SelectPortal,
+  SelectRoot,
+  SelectTrigger,
+  SelectViewport,
+} from '../overlays-adapter/index.ts'
+import { overlayPortalTarget } from '../overlays-adapter/portal-target.ts'
+import { vRipple } from '../motion-ripple/directive.ts'
 import DkCompactSelect from './DkCompactSelect.vue'
-import { computed, ref, watch } from 'vue'
-import { vMaterialMotion } from '../motion-ripple/material-motion.ts'
-import { vFilledFieldShape } from '../material-adapter/filled-field-shape.ts'
-import { ensureMdSelect } from '../material-adapter/registry.ts'
-
+import DkIcon from './DkIcon.vue'
 import type { SelectOption } from './select-option.ts'
+import { useInlineToolbar } from './toolbar-context.ts'
+
 export type { SelectOption } from './select-option.ts'
+
+const EMPTY_OPTION_SENTINEL = '__dk_select_empty__'
+
+function encodeOptionValue(raw: string): string {
+  return raw === '' ? EMPTY_OPTION_SENTINEL : raw
+}
+
+function decodeOptionValue(encoded: string): string {
+  return encoded === EMPTY_OPTION_SENTINEL ? '' : encoded
+}
 
 const props = withDefaults(
   defineProps<{
@@ -14,124 +36,299 @@ const props = withDefaults(
     icon?: string
     modelValue?: string
     label?: string
+    ariaLabel?: string
     options: readonly SelectOption[]
     placeholder?: string
     disabled?: boolean
+    inline?: boolean
   }>(),
-  { modelValue: '', disabled: false },
+  {
+    modelValue: '',
+    disabled: false,
+    inline: false,
+  },
 )
 
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
-const options = computed(() => {
+
+const inToolbar = useInlineToolbar()
+const inlineLayout = computed(() => props.inline || inToolbar)
+const controlId = useId()
+
+const normalizedOptions = computed<readonly SelectOption[]>(() => {
   if (props.placeholder && !props.options.some(option => option.value === '')) {
     return [{ value: '', label: props.placeholder }, ...props.options]
   }
   return props.options
 })
-const selectedIndex = computed(() => options.value.findIndex(option => option.value === props.modelValue))
-const selectedLabel = computed(() => options.value[selectedIndex.value]?.label ?? '')
 
-const select = ref<(HTMLElement & {
-  value: string
-  updateComplete: Promise<boolean>
-  selectIndex(index: number): void
-  reset(): void
-}) | null>(null)
+const selectedOption = computed(() =>
+  normalizedOptions.value.find(option => option.value === props.modelValue),
+)
+const selectedLabel = computed(() => selectedOption.value?.label ?? props.placeholder ?? '')
+const encodedModel = computed(() => encodeOptionValue(props.modelValue))
+const showTopLabel = computed(() => Boolean(props.label && !inlineLayout.value))
 
-watch([select, selectedIndex, selectedLabel], async ([host, index], _, onCleanup) => {
-  if (!host) return
-  let current = true
-  onCleanup(() => { current = false })
-  await ensureMdSelect()
-  await host.updateComplete
-  if (!current) return
-  // Material resolves its value against the slotted options after they render.
-  if (index >= 0) host.selectIndex(index)
-  else if (host.value) host.reset()
-}, { flush: 'post' })
+const trigger = ref<{ $el?: HTMLElement } | HTMLElement | null>(null)
+const portal = ref<HTMLElement | string>('body')
+const menuOpen = ref(false)
 
-function onChange(ev: Event) {
-  emit('update:modelValue', (ev.currentTarget as HTMLElement & { value: string }).value)
+function resolveTriggerEl(): HTMLElement | null {
+  const raw = trigger.value
+  if (raw instanceof HTMLElement) return raw
+  return raw?.$el instanceof HTMLElement ? raw.$el : null
+}
+
+function onOpenChange(next: boolean) {
+  menuOpen.value = next
+  if (next) {
+    portal.value = overlayPortalTarget(resolveTriggerEl())
+  } else {
+    markOverlayFocusRestorationWindow()
+  }
+}
+
+function onValueChange(encoded: unknown) {
+  if (typeof encoded !== 'string') return
+  const decoded = decodeOptionValue(encoded)
+  if (decoded !== props.modelValue) {
+    emit('update:modelValue', decoded)
+  }
 }
 </script>
 
 <template>
   <DkCompactSelect
-    v-if="appearance === 'compact'" :model-value="modelValue" :options="options"
-    :label="label" :icon="icon" :selected-label="selectedLabel" :disabled="disabled"
+    v-if="appearance === 'compact'"
+    :model-value="modelValue"
+    :options="normalizedOptions"
+    :label="label"
+    :icon="icon"
+    :selected-label="selectedLabel"
+    :disabled="disabled"
     @update:model-value="emit('update:modelValue', $event)"
   />
-  <md-filled-select
+
+  <div
     v-else
-    v-filled-field-shape
-    v-material-motion
-    ref="select"
     class="dk-select"
-    :class="{ 'dk-select--labeled': label }"
-    :label="label"
-    :aria-label="label || placeholder || selectedLabel || undefined"
-    :disabled.attr="disabled ? '' : undefined"
-    :display-text="selectedLabel"
-    @change="onChange"
+    :class="{
+      'dk-select--inline': inlineLayout,
+      'dk-select--labeled': showTopLabel,
+      'dk-select--disabled': disabled,
+    }"
+    :data-value="modelValue"
+    :data-display-text="selectedLabel"
   >
-    <md-select-option
-      v-material-motion
-      v-for="(opt, index) in options"
-      :key="opt.value"
-      :value="opt.value"
-      :display-text="opt.label"
-      :selected.attr="index === selectedIndex ? '' : undefined"
-      :disabled.attr="opt.disabled ? '' : undefined"
+    <label v-if="showTopLabel" :id="`${controlId}-label`" :for="controlId" class="dk-select__label">
+      {{ label }}
+    </label>
+
+    <SelectRoot
+      :open="menuOpen"
+      :model-value="encodedModel"
+      :disabled="disabled || undefined"
+      @update:open="onOpenChange"
+      @update:model-value="onValueChange"
     >
-      <span slot="headline">{{ opt.label }}</span>
-    </md-select-option>
-  </md-filled-select>
+      <SelectTrigger
+        :id="controlId"
+        ref="trigger"
+        v-ripple="!disabled"
+        type="button"
+        class="dk-select__trigger dk-action-surface"
+        :aria-label="ariaLabel || (showTopLabel ? undefined : (label || placeholder || selectedLabel || undefined))"
+        :aria-labelledby="showTopLabel && !ariaLabel ? `${controlId}-label` : undefined"
+      >
+        <span class="dk-select__content">
+          <span v-if="inlineLayout && label" class="dk-select__prefix">{{ label }}:</span>
+          <span
+            v-if="selectedOption?.swatch"
+            class="dk-select__swatch"
+            :style="{ backgroundColor: selectedOption.swatch }"
+            aria-hidden="true"
+          />
+          <span class="dk-select__value">{{ selectedLabel }}</span>
+        </span>
+        <DkIcon name="chevron-down" :size="14" class="dk-select__chevron" />
+        <span class="dk-select__indicator" aria-hidden="true" />
+      </SelectTrigger>
+
+      <SelectPortal :to="portal">
+        <SelectContent
+          class="dk-select-menu"
+          position="popper"
+          :side-offset="6"
+          :collision-padding="8"
+          :aria-label="ariaLabel || label || placeholder || undefined"
+          @close-auto-focus="markOverlayFocusRestorationWindow()"
+        >
+          <SelectViewport class="dk-select-viewport">
+            <SelectItem
+              v-for="opt in normalizedOptions"
+              :key="encodeOptionValue(opt.value)"
+              v-ripple="!opt.disabled"
+              class="dk-select-menu__option dk-action-surface"
+              :value="encodeOptionValue(opt.value)"
+              :data-value="opt.value"
+              :disabled="opt.disabled || undefined"
+              :text-value="opt.label"
+            >
+              <span class="dk-select__option-main">
+                <span
+                  v-if="opt.swatch"
+                  class="dk-select__swatch"
+                  :style="{ backgroundColor: opt.swatch }"
+                  aria-hidden="true"
+                />
+                <SelectItemText>{{ opt.label }}</SelectItemText>
+              </span>
+              <SelectItemIndicator>
+                <DkIcon name="check" :size="15" />
+              </SelectItemIndicator>
+            </SelectItem>
+          </SelectViewport>
+        </SelectContent>
+      </SelectPortal>
+    </SelectRoot>
+  </div>
 </template>
 
 <style scoped>
 .dk-select {
-  display: inline-flex;
+  display: flex;
+  flex-direction: column;
   min-width: 132px;
   max-width: 100%;
-  --md-filled-select-text-field-container-color: var(--dk-surface-field);
-  --md-filled-select-text-field-container-shape: var(--dk-radius-md);
-  --md-filled-select-text-field-input-text-size: 13px;
-  --md-filled-select-text-field-input-text-line-height: 18px;
-  --md-filled-select-text-field-label-text-size: 13px;
-  --md-filled-select-text-field-label-text-line-height: 18px;
-  --md-filled-select-text-field-label-text-populated-size: 10px;
-  --md-filled-select-text-field-label-text-populated-line-height: 12px;
-  --md-filled-select-text-field-trailing-icon-size: 18px;
-  --md-menu-container-color: var(--dk-surface-overlay);
-  --md-menu-container-shape: var(--dk-radius-lg);
-  --md-menu-top-space: 6px;
-  --md-menu-bottom-space: 6px;
-  --md-menu-item-one-line-container-height: 36px;
-  --md-menu-item-label-text-size: 13px;
+  gap: 5px;
 }
 
-.dk-select::part(field) {
-  --md-filled-field-top-space: calc((var(--dk-control-height) - 18px) / 2);
-  --md-filled-field-bottom-space: var(--md-filled-field-top-space);
-  --md-filled-field-with-label-top-space: calc((var(--dk-control-height) - 30px) / 2);
-  --md-filled-field-with-label-bottom-space: var(--md-filled-field-with-label-top-space);
+.dk-select--inline {
+  display: inline-flex;
+  flex-direction: row;
+  width: auto;
+  min-width: 118px;
 }
 
-.dk-select md-select-option {
-  margin-inline: 5px;
-  border-radius: var(--dk-radius-sm);
-  --md-menu-item-container-color: transparent;
-}
-.dk-select md-select-option[selected] {
-  --md-menu-item-container-color: var(--md-sys-color-primary-container);
-  --md-menu-item-label-text-color: var(--md-sys-color-on-primary-container);
-}
-.dk-select:not(:defined) {
-  height: var(--dk-control-height);
-  visibility: hidden;
+.dk-select__label {
+  font-size: 12px;
+  font-weight: 560;
+  line-height: 1.3;
+  color: var(--md-sys-color-on-surface-variant);
+  user-select: none;
 }
 
-.dk-select:not(:defined) > md-select-option {
-  display: none;
+.dk-select__trigger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  block-size: var(--dk-control-height);
+  min-block-size: var(--dk-control-height);
+  padding: 0 10px 0 12px;
+  border: 0;
+  border-radius: var(--dk-radius-md);
+  background: var(--dk-surface-field);
+  color: var(--md-sys-color-on-surface);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 520;
+  line-height: 1.3;
+  text-align: start;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .dk-select__trigger:not(:disabled):hover {
+    background: color-mix(in srgb, var(--md-sys-color-on-surface) 4%, var(--dk-surface-field));
+  }
+}
+
+.dk-select__trigger:disabled {
+  opacity: 0.56;
+  cursor: default;
+}
+
+.dk-select__trigger:focus-visible {
+  outline: none;
+}
+
+.dk-select__content {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.dk-select__prefix {
+  color: var(--md-sys-color-on-surface-variant);
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.dk-select__value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dk-select__option-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dk-select__swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14);
+}
+
+.dk-select__chevron {
+  flex-shrink: 0;
+  color: var(--md-sys-color-on-surface-variant);
+  transition: rotate 150ms var(--dk-ease-out-smooth);
+}
+
+.dk-select__trigger[data-state='open'] .dk-select__chevron {
+  rotate: 180deg;
+}
+
+.dk-select__indicator {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.dk-select__indicator::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  border-bottom: 2px solid var(--md-sys-color-primary);
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform 200ms cubic-bezier(0.19, 1, 0.22, 1);
+}
+
+.dk-select__trigger:is(:focus-visible:not([data-dk-pointer-restored]), [data-state='open']) .dk-select__indicator::after {
+  transform: scaleX(1);
+}
+
+@media (forced-colors: active) {
+  .dk-select__trigger {
+    border: 1px solid CanvasText;
+  }
 }
 </style>

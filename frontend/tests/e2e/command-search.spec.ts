@@ -104,13 +104,6 @@ test('the search field fits the viewport and preserves the topbar actions when c
     await page.goto('/')
     const right = page.locator('.dk-topbar__right')
     await right.locator('.dk-select-tool').waitFor()
-    await right.evaluate(async bar => {
-      const controls = [...bar.children] as (HTMLElement & { updateComplete?: Promise<boolean> })[]
-      await Promise.all(controls.filter(el => el.localName.startsWith('md-')).map(async el => {
-        await customElements.whenDefined(el.localName)
-        await el.updateComplete
-      }))
-    })
     const positions = () => right.locator(':scope > *').evaluateAll(controls =>
       controls.map(control => {
         const { x, y, width, height } = control.getBoundingClientRect()
@@ -126,7 +119,7 @@ test('the search field fits the viewport and preserves the topbar actions when c
     const input = page.getByRole('searchbox')
     await expect(input).toBeFocused()
     const palette = page.getByRole('dialog', { name: 'Search commands', exact: true })
-    const field = palette.locator('md-filled-text-field:defined')
+    const field = palette.locator('.dk-field--search-bar .dk-field__surface')
     const size = await field.boundingBox()
     const panel = (await palette.boundingBox())!
     expect(size!.x).toBeGreaterThan(0)

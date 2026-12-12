@@ -93,7 +93,7 @@ function onClick(ev: MouseEvent) {
 
 .dk-btn--sm {
   --dk-btn-px: 12px;
-  min-block-size: var(--dk-button-height, 30px);
+  min-block-size: var(--dk-button-height, var(--dk-compact-height, 34px));
   gap: 6px;
   font-size: 12.5px;
 }
@@ -152,7 +152,7 @@ function onClick(ev: MouseEvent) {
   --dk-btn-fg: var(--dk-color-warning);
 }
 
-.dk-btn:is(.dk-btn--filled, .dk-btn--danger, .dk-btn--success):focus-visible {
+.dk-btn:is(.dk-btn--filled, .dk-btn--danger, .dk-btn--success):focus-visible:not([data-dk-pointer-restored]) {
   outline-offset: 2px;
 }
 

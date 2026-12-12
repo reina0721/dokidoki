@@ -1,7 +1,7 @@
 import { onBeforeUnmount, onMounted } from 'vue'
 import { useShellUiStore } from '../stores/shellUi.ts'
 
-const openLayer = 'md-dialog[open], [data-state="open"]:is([role="dialog"],[role="menu"],[role="listbox"])'
+const openLayer = '[data-state="open"]:is([role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"])'
 
 function hasOpenLayer(event: KeyboardEvent) {
   return Boolean(document.querySelector(openLayer)) || event.composedPath().some(node =>
@@ -13,7 +13,7 @@ export function isWorkspaceShortcut(event: KeyboardEvent): boolean {
   if (event.defaultPrevented || event.isComposing || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return false
   if (hasOpenLayer(event)) return false
   return !event.composedPath().some(node => node instanceof HTMLElement && (
-    node.isContentEditable || node.matches('input,textarea,select,button,a[href],md-filled-select,md-filled-text-field,[role="button"],[role="combobox"],[role="spinbutton"],[role="tab"],[role="menuitem"]')
+    node.isContentEditable || node.matches('input,textarea,select,button,a[href],[role="button"],[role="combobox"],[role="spinbutton"],[role="tab"],[role="menuitem"],[role="switch"],[role="checkbox"],[role="radio"]')
   ))
 }
 
@@ -27,7 +27,7 @@ export function useShellShortcuts() {
         node.isContentEditable || node.matches('input, textarea, select, [role="combobox"], [role="menu"]')
       ))
       if (editing || hasOpenLayer(ev)) return
-      const field = Array.from(document.querySelectorAll<HTMLElement>('main [data-dk-search]:not([disabled], [readonly])'))
+      const field = Array.from(document.querySelectorAll<HTMLElement>('main [data-dk-search] input:not([disabled], [readonly])'))
         .find(el => el.checkVisibility())
       if (field) {
         ev.preventDefault()

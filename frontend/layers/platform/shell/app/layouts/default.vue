@@ -18,6 +18,7 @@ import {
   DkIcon,
   DkIconButton,
   DkInsetCanvas,
+  DkTooltip,
   DkWorkPage,
   DkElevatedCard,
   DkEmptyState,
@@ -87,7 +88,7 @@ function closeNavigation() {
 
 function onEscape(event: KeyboardEvent) {
   if (event.key === 'Escape' && mobilePanelOpen.value && !event.defaultPrevented &&
-      !document.querySelector('md-dialog[open], [role="dialog"][data-state="open"], [role="menu"][data-state="open"]')) {
+      !document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [role="menu"][data-state="open"], [role="listbox"][data-state="open"]')) {
     closeNavigation()
   }
 }
@@ -244,21 +245,22 @@ function onBatchRetryFailed(taskId: string) {
 <template>
   <div class="dk-shell" :class="{ 'dk-shell--collapsed': sidebarCollapsed }">
     <aside id="dk-console-sidebar" ref="sidebar" class="dk-sidebar" :aria-label="t('shell.navigation')">
-      <NuxtLink
-        to="/"
-        v-ripple
-        class="dk-sidebar__brand dk-action-surface"
-        aria-label="DokiDoki Console"
-        :title="sidebarCollapsed ? 'DokiDoki Console' : undefined"
-      >
-        <span class="dk-sidebar__logo">
-          <DkIcon name="sparkles" :size="21" />
-        </span>
-        <div v-if="!sidebarCollapsed" class="dk-sidebar__brand-text">
-          <span class="dk-sidebar__brand-title">DokiDoki <small>Console</small></span>
-          <span class="dk-sidebar__brand-sub">{{ t('shell.brandSubtitle') }}</span>
-        </div>
-      </NuxtLink>
+      <DkTooltip label="DokiDoki Console" :disabled="!sidebarCollapsed" side="right">
+        <NuxtLink
+          to="/"
+          v-ripple
+          class="dk-sidebar__brand dk-action-surface"
+          aria-label="DokiDoki Console"
+        >
+          <span class="dk-sidebar__logo">
+            <DkIcon name="sparkles" :size="20" />
+          </span>
+          <div v-if="!sidebarCollapsed" class="dk-sidebar__brand-text">
+            <span class="dk-sidebar__brand-title">DokiDoki <small>Console</small></span>
+            <span class="dk-sidebar__brand-sub">{{ t('shell.brandSubtitle') }}</span>
+          </div>
+        </NuxtLink>
+      </DkTooltip>
 
       <SidebarNavigation
         :label="t('shell.navigation')" :groups="groupedNav" :active-group="activeGroup?.group"
@@ -267,24 +269,26 @@ function onBatchRetryFailed(taskId: string) {
       />
 
       <div class="dk-sidebar__footer">
-        <a
-          v-if="communitySiteUrl"
-          :href="communitySiteUrl"
-          :aria-label="t('shell.openCommunity')"
-          :title="sidebarCollapsed ? t('shell.openCommunity') : undefined"
-          target="_blank"
-          rel="noopener noreferrer"
-          v-ripple
-          class="dk-sidebar__ext-link dk-action-surface dk-nav-surface"
-        >
-          <DkIcon name="external-link" :size="14" />
-          <span v-if="!sidebarCollapsed">{{ t('shell.openCommunity') }}</span>
-        </a>
+        <DkTooltip v-if="communitySiteUrl" :label="t('shell.openCommunity')" :disabled="!sidebarCollapsed" side="right">
+          <a
+            :href="communitySiteUrl"
+            :aria-label="t('shell.openCommunity')"
+            target="_blank"
+            rel="noopener noreferrer"
+            v-ripple
+            class="dk-sidebar__ext-link dk-action-surface dk-nav-surface"
+          >
+            <DkIcon name="external-link" :size="14" />
+            <span v-if="!sidebarCollapsed">{{ t('shell.openCommunity') }}</span>
+          </a>
+        </DkTooltip>
 
         <div class="dk-sidebar__operator">
-          <div class="dk-sidebar__avatar" :title="auth.profile.value?.nickname || auth.profile.value?.username">
-            {{ operatorInitial }}
-          </div>
+          <DkTooltip :label="auth.profile.value?.nickname || auth.profile.value?.username || 'Operator'" :disabled="!sidebarCollapsed" side="right">
+            <div class="dk-sidebar__avatar">
+              {{ operatorInitial }}
+            </div>
+          </DkTooltip>
           <div v-if="!sidebarCollapsed" class="dk-sidebar__op-meta">
             <div class="dk-sidebar__op-name">
               {{ auth.profile.value?.nickname || auth.profile.value?.username || 'Operator' }}
@@ -296,6 +300,7 @@ function onBatchRetryFailed(taskId: string) {
           <DkIconButton
             icon="log-out"
             :label="t('auth.signOut')"
+            :tooltip-side="sidebarCollapsed ? 'right' : 'top'"
             @click="onSignOut"
           />
         </div>
@@ -330,18 +335,18 @@ function onBatchRetryFailed(taskId: string) {
             <kbd aria-hidden="true" class="dk-search-trigger__kbd">{{ searchShortcut }}</kbd>
           </DkButton>
 
-          <DkButton
-            v-if="highSec.elevated.value"
-            variant="success"
-            size="sm"
-            icon="unlock"
-            class="dk-security dk-tabular"
-            :aria-label="t('auth.highSecActive', { minutes: highSecMinutes })"
-            :title="t('shell.clickToLockHighSec')"
-            @click="highSec.lock()"
-          >
-            <span>{{ t('auth.highSecActive', { minutes: highSecMinutes }) }}</span>
-          </DkButton>
+          <DkTooltip v-if="highSec.elevated.value" :label="t('shell.clickToLockHighSec')">
+            <DkButton
+              variant="success"
+              size="sm"
+              icon="unlock"
+              class="dk-security dk-tabular"
+              :aria-label="t('auth.highSecActive', { minutes: highSecMinutes })"
+              @click="highSec.lock()"
+            >
+              <span>{{ t('auth.highSecActive', { minutes: highSecMinutes }) }}</span>
+            </DkButton>
+          </DkTooltip>
           <DkButton
             v-else
             variant="tonal"
@@ -349,7 +354,6 @@ function onBatchRetryFailed(taskId: string) {
             icon="lock"
             class="dk-security dk-security--locked"
             :aria-label="t('auth.highSecLocked')"
-            :title="t('auth.highSecLocked')"
             @click="highSec.ensureElevated()"
           >
             <span>{{ t('auth.highSecLocked') }}</span>
@@ -594,19 +598,18 @@ function onBatchRetryFailed(taskId: string) {
   position: sticky;
   top: 0;
   z-index: 8;
-  --dk-icon-target: 48px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  min-height: 58px;
+  min-height: 54px;
   padding: 8px var(--dk-workspace-gutter);
   background: var(--dk-surface-canvas);
 }
 .dk-topbar__left, .dk-topbar__right {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
 }
 .dk-topbar__left { gap: 12px; }

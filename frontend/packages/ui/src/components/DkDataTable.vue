@@ -413,6 +413,7 @@ function formatCellValue(val: unknown): string {
 
       <div class="dk-table__footer-controls">
         <DkSelect
+          inline
           :aria-label="labels.perPage" :disabled="loading"
           :model-value="String(pageSize)"
           :options="pageSizes"

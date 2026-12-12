@@ -12,11 +12,11 @@
    - `layers/domains/<A>`：不直接导入任意 `layers/domains/<B>`（含相对路径、工作区包名或隐式 Nuxt 自动导入）；跨域协作通过 `packages/contracts` 的 `EntityRef` 语义路由或带版本号的 `ExtensionPoint` 槽位解耦。
 2. **业务域全局自动导入隔离**：
    - 每个 `layers/domains/*/nuxt.config.ts` 显式关闭全局组件与自动导入扫描（`components: []`、`imports.scan: false`），防止跨层隐式符号泄露。
-3. **UI 深模块封装、统一触觉物理场与无边框表面美学**：
-   - `@dokidoki/ui` 所依赖的底层第三方组件、浮层、虚拟表格与动效原语统一封闭在 `packages/ui/src/` 各子适配目录内（禁止全量桶导入 `@material/web/all.js`，且底层实现可在 `packages/ui` 内部随更优方案自由演进而不泄露至顶层导出）。
+3. **UI 深模块封装、单核桌面交互原语与无边框表面美学**：
+   - `@dokidoki/ui` 所依赖的底层无头组件、浮层、虚拟表格与动效原语（`reka-ui`、`@tanstack/*`、`vue-directive-ripple`）统一封闭在 `packages/ui/src/` 各子适配目录内，不引入 `@material/web` 或 `<md-*>` Shadow DOM 异构自定义元素，且底层实现不泄露至顶层导出。
    - `apps/` 与 `layers/` 不裸写 `<md-*>` 标签或野生原生表单/交互控件（`<button>`、`<select>`、`<textarea>`、`<dialog>`、`<progress>`、除 `file`/`hidden`/`color` 外的 `<input>` 及 `role="button"`），统一消费 `@dokidoki/ui` 语义原语。
-   - 同一宿主内的全部可交互表面（按钮、图标按钮、筛选芯片、菜单、表格行、日期触发器、导航与可交互卡片）共享单一连贯的按压与涟漪物理机制，并满足键盘可访问性契约（监听 `@row-click` 的 `DkDataTable` 提供 `row-action-label`；监听 `@click` 的卡片/行声明 `href` 或 `interactive`；纯图标动作具备本地化可读标签）。
-   - 默认外观依靠无边框 MD3 表面明度阶梯与受控海拔塑造空间层次，不堆积装饰性硬描边与分割线（高对比度无障碍模式 `@media (forced-colors: active)` 按需提供清晰轮廓）。
+   - 同一宿主内的全部可交互表面（按钮、图标按钮、筛选芯片、菜单、表格行、日期触发器、导航与可交互卡片）共享单一连贯的按压与涟漪物理机制以及输入模态感知的焦点/提示契约（监听 `@row-click` 的 `DkDataTable` 提供 `row-action-label`；监听 `@click` 的卡片/行声明 `href` 或 `interactive`；纯图标动作具备本地化可读标签；弹层关闭归还焦点时不残留指针焦点环或粘留提示框）。
+   - 默认外观依靠无边框表面明度阶梯与受控海拔塑造空间层次，不堆积装饰性硬描边与分割线（高对比度无障碍模式 `@media (forced-colors: active)` 按需提供清晰轮廓）。
 4. **服务端权威态与客户端局部 UI 态分治**：
    - 服务端权威数据经 `@dokidoki/api-sdk` + `@tanstack/vue-query` 统一管理；`stores/` 仅承载客户端临时交互状态，不在 Store 中直接发起接口请求缓存实体列表。
 5. **五语种完备与域自治**：

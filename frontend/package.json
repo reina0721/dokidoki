@@ -22,7 +22,7 @@
     "test:arch:removal": "node internal/scripts/verify-domain-removal.mjs",
     "test:e2e": "playwright test --config playwright.config.ts",
     "typecheck": "pnpm --filter @dokidoki/console typecheck && tsc --noEmit -p internal/tsconfig/packages-check.json",
-    "verify": "pnpm run sync:openapi:check && pnpm run arch:check && pnpm run test:unit && pnpm run build:console && pnpm run test:arch:removal"
+    "verify": "pnpm run sync:openapi:check && pnpm run arch:check && pnpm run test:unit && pnpm run test:arch:removal && pnpm run build:console"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

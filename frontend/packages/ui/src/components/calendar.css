@@ -21,7 +21,7 @@
 }
 .dk-date-action:disabled, .dk-date-day[data-disabled] { opacity: .45; cursor: default; }
 .dk-date-calendar {
-  z-index: 140; width: min(306px, calc(100vw - 16px)); max-height: var(--reka-popover-content-available-height); overflow: auto;
+  z-index: 970; width: min(306px, calc(100vw - 16px)); max-height: var(--reka-popover-content-available-height); overflow: auto;
   box-sizing: border-box; padding: 10px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--dk-radius-lg);
   background: var(--dk-surface-overlay); color: var(--md-sys-color-on-surface);
   box-shadow: var(--dk-shadow-overlay); font: inherit;

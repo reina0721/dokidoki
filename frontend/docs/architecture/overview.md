@@ -12,7 +12,7 @@ DokiDoki 前端采用与 Go 后端同源的工程原则——微内核、显式�
 
 | 专题文档 | 覆盖范围 |
 |---|---|
-| [技术选型校验与业界标杆](stack-and-benchmarks.md) | 逐项审视 Nuxt 4、Vite 8 + Rolldown、Nitro、Node 22 LTS / pnpm / Bun、`@material/web` 维护态风险与替代方案、状态与表格/OpenAPI 选型；对比 7 个开源标杆架构的取舍结论。 |
+| [技术选型校验与业界标杆](stack-and-benchmarks.md) | 逐项审视 Nuxt 4、Vite 8 + Rolldown、Nitro、Node 22 LTS / pnpm / Bun、单核 Vue + Reka UI 组件架构选型、状态与表格/OpenAPI 选型；对比 7 个开源标杆架构的取舍结论。 |
 | [工作区结构、微内核与扩展协议](workspace-and-extensions.md) | `frontend/` Monorepo 目录分层、后端 7 大域到控制台业务域的映射、Nuxt 4 Layer 自动导入隔离、单域分形结构、`@dokidoki/kernel` 微内核、声明式贡献点与带版本号的跨域槽位协议。 |
 | [大体量承载与平台工程底座](scale-and-platform.md) | 10 万级后台游标/有界分页、URL 状态同步、虚拟滚动与异步批处理任务、媒体内存回收、双轨鉴权与 `RequireBearerOnly` 隔离方案、动态 RBAC、分层配置、域自治五语种 i18n、可观测性及未来 C 端 Nitro 缓存与媒体实时通道契约。 |
 | [设计系统、空间布局与涟漪交互](design-system-and-motion.md) | `@dokidoki/ui` 封装边界、零色度纯净表面与 OKLab 原色主题衍生令牌及无闪烁首帧水合、与后端 `profiles` 偏好字段对齐、KIRAKIRA 同源 `vue-directive-ripple` 单轨多波水波纹与 `_eases.scss` 缓动曲线、紧凑高密度控制台空间外壳与无障碍键盘流。 |
@@ -97,5 +97,5 @@ flowchart TB
 1. **移除 Nuxt Bridge，采用 `@nuxt/kit` + Nuxt 4 原生 Layers**：Nuxt Bridge 属于 Nuxt 2 过渡工具，在新立项的 Nuxt 4 工程中无适用场景；装配层全面使用 `@nuxt/kit` 与显式 `extends`。
 2. **原生接入 Vite 8 + Rolldown**：Nuxt 4.5+ 已内置 Vite 8（默认 Rolldown 1.0 + Oxc 单通道构建），无需手工覆写实验性 `rolldown-vite`。
 3. **Node.js 22 LTS + pnpm + Turborepo 为基线**：开发与生产运行时以 Node 22 LTS 与 pnpm 严格符号链接隔离为准，避免幻影依赖破坏模块边界；同时保持零 Node 私有 API 污染，兼容 Bun 脚本执行与 Nitro `bun` 部署预设。
-4. **`@material/web` 核心原语封装与无边框 MD3 美学**：使用 `@material/web` 作为 `packages/ui/src/material-adapter/` 的原子组件库，按单组件懒注册（禁全量桶导入）；对后台缺失的十万级虚拟滚动表格、命令面板、分栏抽屉等复合控件，以 TanStack Vue Table/Virtual + Reka UI 无障碍原语补齐并统一套用 MD3 表面色阶、`<md-elevation>` 凸浮阴影与 KIRAKIRA 风格涟漪体系。全站遵循 Material Design 3 与 KIRAKIRA 少线条/无边框理念，以表面色差、圆角与凸浮卡片层次替代硬边框与分割线；业务域仅消费 `@dokidoki/ui` 语义组件，严禁裸写 `<md-*>`。
+4. **单核 Vue + Reka UI 原语封装与无边框表面美学**：`@dokidoki/ui` 全面基于纯 Vue Light DOM 与 Reka UI 无头无障碍原语（配合 TanStack Vue Table/Virtual 虚拟表格与 KIRAKIRA 同源 `vue-directive-ripple` 水波纹）构建桌面紧凑组件体系，摒弃处于维护态的 `@material/web` Shadow DOM 自定义元素与双轨焦点/浮层补丁。全站依靠零色度中性表面明度差、圆角与受控阴影建立层次，业务域仅消费 `@dokidoki/ui` 语义组件。
 5. **关闭业务域 Layer 全局自动导入**：Nuxt Layers 默认将各层 `components/` 与 `composables/` 注入全局作用域，易导致业务域间绕过 `import` 隐式耦合。方案在每个 `layers/domains/*` 的 `nuxt.config.ts` 中显式关闭目录扫描，把 Nuxt 4 的便利性与 Go 风格的严格物理边界结合起来。

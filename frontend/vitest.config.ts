@@ -6,13 +6,7 @@ const rootDir = fileURLToPath(new URL('.', import.meta.url))
 
 export default defineConfig({
   plugins: [
-    vue({
-      template: {
-        compilerOptions: {
-          isCustomElement: tag => tag.startsWith('md-'),
-        },
-      },
-    }),
+    vue(),
   ],
   resolve: {
     alias: [

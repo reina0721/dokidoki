@@ -108,17 +108,12 @@ export default defineNuxtModule<DokiDokiKitOptions>({
     hostProfile: 'console',
   },
   setup(options, nuxt) {
-    // 1. Register @material/web md-* custom elements & transpile vue-directive-ripple (?inline CSS)
+    // 1. Transpile vue-directive-ripple (?inline CSS)
     nuxt.options.build = nuxt.options.build || {}
     nuxt.options.build.transpile = nuxt.options.build.transpile || []
     if (!nuxt.options.build.transpile.includes('vue-directive-ripple')) {
       nuxt.options.build.transpile.push('vue-directive-ripple')
     }
-    nuxt.options.vue = nuxt.options.vue || {}
-    nuxt.options.vue.compilerOptions = nuxt.options.vue.compilerOptions || {}
-    const prevIsCustomElement = nuxt.options.vue.compilerOptions.isCustomElement
-    nuxt.options.vue.compilerOptions.isCustomElement = (tag: string) =>
-      tag.startsWith('md-') || (prevIsCustomElement ? prevIsCustomElement(tag) : false)
 
     // 2. Discover enabled layer manifests & locale bundles across explicitly extended layers
     const initialScan = scanLayerMetadata(nuxt)
@@ -244,11 +239,6 @@ export default defineNuxtModule<DokiDokiKitOptions>({
             name: 'vendor-framework',
             test: /[\\/]node_modules[\\/](?:vue|@vue|vue-router|pinia|nuxt|@nuxt|ofetch|zod|lucide-vue-next|dompurify|vue-directive-ripple|@material[\\/]material-color-utilities)[\\/]/,
             priority: 45,
-          },
-          {
-            name: 'vendor-material-web',
-            test: /[\\/]node_modules[\\/]@material[\\/]web[\\/]/,
-            priority: 40,
           },
           {
             name: 'vendor-reka-ui',

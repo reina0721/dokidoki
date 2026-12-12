@@ -10,6 +10,7 @@ import {
   DialogPortal,
   DialogRoot,
   DialogTitle,
+  markOverlayFocusRestorationWindow,
 } from '../overlays-adapter/index.ts'
 import DkBadge from './DkBadge.vue'
 import DkField from './DkField.vue'
@@ -65,8 +66,12 @@ const portal = ref<HTMLElement | string>('body')
 let composing = false
 let compositionEndedAt = -Infinity
 
-watch(() => props.open, opened => {
-  if (!opened || typeof document === 'undefined') return
+watch(() => props.open, (opened, wasOpen) => {
+  if (!opened) {
+    if (wasOpen) markOverlayFocusRestorationWindow()
+    return
+  }
+  if (typeof document === 'undefined') return
   query.value = ''
   activeIdx.value = 0
   composing = false
@@ -164,6 +169,7 @@ function choose(cmd: DkPaletteCommand) {
         :aria-describedby="undefined"
         @keydown.esc="onEscape"
         @open-auto-focus="event => { event.preventDefault(); nextTick(focusSearch) }"
+        @close-auto-focus="markOverlayFocusRestorationWindow()"
       >
         <DialogTitle class="sr-only">{{ label }}</DialogTitle>
         <div class="dk-palette__input-wrap">

@@ -3,9 +3,56 @@ import { mockConsole, selectConsoleLocale } from './mock-console.ts'
 
 async function openAppearance(page: Page) {
   await page.getByRole('button', { name: 'Appearance', exact: true }).click()
-  await expect(page.getByRole('dialog', { name: 'Appearance', exact: true })).toBeVisible()
-  return page.locator('md-dialog[open]')
+  const dialog = page.getByRole('dialog', { name: 'Appearance', exact: true })
+  await expect(dialog).toBeVisible()
+  return dialog
 }
+
+test('topbar tools share collinear 34px geometry, respond on container hover, glide across neighbors, and leave zero stuck tooltip or focus ring after closing Appearance', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockConsole(page, 'authenticated', { '/api/v1/me/settings': { locale: 'zh-Hans', themeType: 'light' } })
+  await page.goto('/')
+  const appearanceBtn = page.getByRole('button', { name: '外观', exact: true })
+  await expect(appearanceBtn).toBeVisible()
+
+  // 1. Verify topbar controls share collinear 34px height (<= 1px variance)
+  const heights = await page
+    .locator('.dk-topbar__left .dk-icon-btn, .dk-topbar__right .dk-search-trigger, .dk-topbar__right .dk-security, .dk-topbar__right .dk-select-tool, .dk-topbar__right .dk-icon-btn')
+    .evaluateAll(nodes => nodes.map(el => el.getBoundingClientRect().height))
+  expect(heights.length).toBeGreaterThanOrEqual(6)
+  expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(1)
+
+  const themeBtn = page.getByRole('button', { name: /浅色|深色|主题/, exact: false }).first()
+  const box = (await appearanceBtn.boundingBox())!
+
+  // 2. Slide pointer just inside the outer container rim (not dead-center on the SVG) and hold still
+  await page.mouse.move(box.x + 4, box.y + box.height / 2)
+  const tip = page.getByRole('tooltip')
+  await expect(tip).toHaveText('外观')
+
+  // 3. Glide directly to adjacent topbar icon tool -> instant tooltip switch, then leave -> immediate close
+  const themeBox = (await themeBtn.boundingBox())!
+  await page.mouse.move(themeBox.x + themeBox.width / 2, themeBox.y + themeBox.height / 2)
+  await expect(tip).not.toHaveText('外观')
+  await page.mouse.move(box.x, box.y + box.height + 60)
+  await expect(page.locator('.dk-tooltip')).toBeHidden()
+
+  // 4. Click Appearance button with mouse, then close via upper-right X button and move cursor away
+  await appearanceBtn.click()
+  const dialog = page.getByRole('dialog', { name: '外观', exact: true })
+  await expect(dialog).toBeVisible()
+  await expect(page.locator('.dk-tooltip')).toBeHidden()
+
+  await dialog.getByRole('button', { name: '关闭', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await page.mouse.move(600, 420)
+
+  // Focus is restored for accessibility, yet neither tooltip nor keyboard focus outline sticks!
+  await expect(appearanceBtn).toBeFocused()
+  await expect(page.locator('.dk-tooltip')).toBeHidden()
+  const outlineStyle = await appearanceBtn.evaluate(el => getComputedStyle(el).outlineStyle)
+  expect(outlineStyle).toBe('none')
+})
 
 test('account appearance saves only edited settings and restores the custom color after reload', async ({ page }) => {
   await mockConsole(page, 'authenticated')
@@ -34,20 +81,21 @@ test('account appearance saves only edited settings and restores the custom colo
   await expect.poll(() => patches[1]).toEqual({ coloredSidebar: true })
   await expect(sidebar).not.toHaveCSS('background-color', before)
   await page.reload()
-  await openAppearance(page)
-  await expect(field).toHaveValue('#197650')
-  await expect(dialog.getByRole('switch', { name: 'Colorful sidebar' })).toBeChecked()
+  const reopened = await openAppearance(page)
+  const reopenedField = reopened.getByRole('textbox', { name: 'Custom color' })
+  await expect(reopenedField).toHaveValue('#197650')
+  await expect(reopened.getByRole('switch', { name: 'Colorful sidebar' })).toBeChecked()
   expect(await primary()).toBe(chosen)
 
-  const palette = dialog.locator('md-filled-select')
+  const palette = reopened.getByRole('combobox', { name: 'Accent color', exact: true })
   await palette.click()
-  await palette.getByRole('option', { name: 'Sky blue', exact: true }).click()
+  await page.getByRole('option', { name: 'Sky blue', exact: true }).click()
   await expect.poll(() => patches[2]).toEqual({ themeColor: '#3b82f6', themeColorCustom: '' })
-  await expect(field).toHaveValue('#3b82f6')
-  await dialog.getByRole('radio', { name: 'Dark', exact: true }).click()
+  await expect(reopenedField).toHaveValue('#3b82f6')
+  await reopened.getByRole('radio', { name: 'Dark', exact: true }).click()
   await expect.poll(() => patches[3]).toEqual({ themeType: 'dark' })
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-  await dialog.getByRole('radio', { name: 'Follow system' }).click()
+  await reopened.getByRole('radio', { name: 'Follow system' }).click()
   await page.emulateMedia({ colorScheme: 'light' })
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
 })
@@ -149,8 +197,8 @@ test('pre-login locale and theme carry across sign-in and remain warm after sign
   await page.locator('.dk-login-topbar .dk-icon-btn').first().click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
 
-  await page.locator('md-filled-text-field:defined input').first().fill('admin')
-  await page.locator('md-filled-text-field:defined input[type="password"]').fill('password123')
+  await page.locator('.dk-login-card input').first().fill('admin')
+  await page.locator('.dk-login-card input[type="password"]').fill('password123')
   await page.locator('.dk-login-submit').click()
 
   await page.waitForURL(/^http:\/\/[^/]+\/$/)
@@ -191,9 +239,9 @@ test('regional preferences tab and desktop sidebar collapse persist across reloa
   const dialog = await openAppearance(page)
   await dialog.getByRole('tab', { name: 'Region & data', exact: true }).click()
 
-  const tzSelect = dialog.locator('md-filled-select').nth(1)
+  const tzSelect = dialog.getByRole('combobox', { name: 'Time zone', exact: true })
   await tzSelect.click()
-  await tzSelect.getByRole('option', { name: 'Asia/Tokyo', exact: true }).click()
+  await page.getByRole('option', { name: 'Asia/Tokyo', exact: true }).click()
   await expect.poll(() => patches[0]).toEqual({ timezone: 'Asia/Tokyo' })
 
   await dialog.getByRole('radio', { name: 'Imperial', exact: true }).click()
@@ -203,7 +251,7 @@ test('regional preferences tab and desktop sidebar collapse persist across reloa
   await expect.poll(() => patches[2]).toEqual({ dataSaverMode: true })
 
   await page.keyboard.press('Escape')
-  await expect(dialog).toHaveCount(0)
+  await expect(dialog).toBeHidden()
 
   // Collapse desktop sidebar and verify persistence across full page reload.
   await page.getByRole('button', { name: 'Toggle navigation sidebar', exact: true }).click()

@@ -1,14 +1,10 @@
 import { expect, test, type Locator } from '@playwright/test'
 import { mockConsole } from './mock-console.ts'
 
-// Observe the paint sources inside Material's shadow trees as well as the shared pill.
 async function traceSelection(shell: Locator, ids: string[]) {
   return shell.evaluate(async (host, selections) => {
     const tabs = [...host.querySelectorAll<HTMLElement>('[role=tab]')]
-    const indicators = [...host.querySelectorAll<HTMLElement>('.dk-tabs__indicator'), ...tabs.flatMap(tab => {
-      const part = tab.shadowRoot?.querySelector<HTMLElement>('.indicator')
-      return part ? [part] : []
-    })]
+    const indicators = [...host.querySelectorAll<HTMLElement>('.dk-tabs__indicator')]
     const sample = () => indicators.filter(el => {
       const css = getComputedStyle(el), r = el.getBoundingClientRect()
       return r.width > 0 && r.height > 1 && Number(css.opacity) > .01 && css.visibility === 'visible'
@@ -49,7 +45,6 @@ for (const mode of ['light', 'dark']) {
   })
 }
 
-
 test('a pointer selection never paints a second tab-shaped surface ahead of the moving indicator', async ({ page }) => {
   await mockConsole(page, 'authenticated')
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -61,16 +56,17 @@ test('a pointer selection never paints a second tab-shaped surface ahead of the 
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   const frames = page.evaluate(async () => {
     const track = document.querySelector('.dk-tabs-shell')!
-    const to = track.querySelector('md-secondary-tab[data-id="content-flow"]')!
-    const ripple = to.shadowRoot!.querySelector('md-ripple')!.shadowRoot!.querySelector('.surface')!
+    const to = track.querySelector<HTMLElement>('[role="tab"][data-id="content-flow"]')!
     await new Promise(resolve => to.addEventListener('click', resolve, { once: true }))
-    const samples: Array<{ gap: number; hover: number; pressed: number }> = []
+    const samples: Array<{ gap: number; bgAlpha: number }> = []
     for (let i = 0; i < 15; i++) {
       await new Promise(requestAnimationFrame)
-      const indicator = track.querySelector('.dk-tabs__indicator') ?? to.shadowRoot!.querySelector('.indicator')!
+      const indicator = track.querySelector('.dk-tabs__indicator')!
+      const bg = getComputedStyle(to).backgroundColor
+      const bgAlpha = bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent' ? 0 : 1
       samples.push({
         gap: Math.abs(indicator.getBoundingClientRect().left - to.getBoundingClientRect().left),
-        hover: Number(getComputedStyle(ripple, '::before').opacity), pressed: Number(getComputedStyle(ripple, '::after').opacity),
+        bgAlpha,
       })
     }
     return samples
@@ -78,9 +74,8 @@ test('a pointer selection never paints a second tab-shaped surface ahead of the 
   await page.mouse.down()
   await page.mouse.up()
   const observed = await frames
-  expect(observed.filter(frame => frame.gap > 12 && Math.max(frame.hover, frame.pressed) > .015), JSON.stringify(observed)).toHaveLength(0)
+  expect(observed.filter(frame => frame.gap > 12 && frame.bgAlpha > 0), JSON.stringify(observed)).toHaveLength(0)
 })
-
 
 async function alignment(shell: Locator) {
   return shell.evaluate(host => {
@@ -162,7 +157,6 @@ test('a folded tab track stays hidden and restores aligned selection and focus',
   await expect.poll(() => alignment(shell)).toBeLessThanOrEqual(1)
 })
 
-
 test('physical rapid clicks leave neither a pressed pill nor a stale indicator on the previous tab', async ({ page }) => {
   await mockConsole(page, 'authenticated')
   await page.setViewportSize({ width: 1440, height: 820 })
@@ -172,7 +166,7 @@ test('physical rapid clicks leave neither a pressed pill nor a stale indicator o
   const trace = shell.evaluate(async host => {
     const tabs = [...host.querySelectorAll<HTMLElement>('[role=tab]')]
     const indicator = host.querySelector<HTMLElement>('.dk-tabs__indicator')!
-    const overlaps: Array<{ id?: string; distance: number; opacity: number }> = []
+    const overlaps: Array<{ id?: string; distance: number; bg: string }> = []
     let sampled = 0
     await new Promise(resolve => host.addEventListener('pointerdown', resolve, { once: true }))
     const end = performance.now() + 650
@@ -180,10 +174,11 @@ test('physical rapid clicks leave neither a pressed pill nor a stale indicator o
       await new Promise(requestAnimationFrame)
       sampled++
       for (const tab of tabs) {
-        const surface = tab.shadowRoot!.querySelector('md-ripple')!.shadowRoot!.querySelector('.surface')!
-        const opacity = Math.max(Number(getComputedStyle(surface, '::before').opacity), Number(getComputedStyle(surface, '::after').opacity))
+        const bg = getComputedStyle(tab).backgroundColor
         const distance = Math.abs(tab.getBoundingClientRect().x - indicator.getBoundingClientRect().x)
-        if (distance > 12 && opacity > .015) overlaps.push({ id: tab.dataset.id, distance, opacity })
+        if (distance > 12 && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') {
+          overlaps.push({ id: tab.dataset.id, distance, bg })
+        }
       }
     } while (performance.now() < end)
     return { sampled, overlaps }

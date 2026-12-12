@@ -18,7 +18,6 @@
     "@dokidoki/contracts": "workspace:*",
     "@internationalized/date": "^3.12.4",
     "@material/material-color-utilities": "^0.4.0",
-    "@material/web": "^2.5.0",
     "@tanstack/vue-table": "^8.21.3",
     "@tanstack/vue-virtual": "^3.13.58",
     "dompurify": "^3.5.1",

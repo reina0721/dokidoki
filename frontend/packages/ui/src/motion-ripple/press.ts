@@ -5,8 +5,8 @@ export function isNestedAction(event: Event, host: HTMLElement): boolean {
   for (const part of event.composedPath()) {
     if (part === host) break
     if (!(part instanceof Element) || part.getRootNode() !== root) continue
-    if (part.localName.startsWith('md-') || part.matches(
-      'a[href], button, input, select, textarea, label, [tabindex], [contenteditable="true"], [role="button"], [role="link"], [data-dk-ripple-host]',
+    if (part.matches(
+      'a[href], button, input, select, textarea, label, [tabindex], [contenteditable="true"], [role="button"], [role="link"], [role="switch"], [role="checkbox"], [role="radio"], [role="combobox"], [data-dk-ripple-host]',
     )) return true
   }
   return false

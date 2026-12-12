@@ -56,7 +56,6 @@ async function surfacePixels(page: Page) {
     image.close()
     return ['.dk-sidebar', '.dk-topbar', '.dk-work-page__heading', '.dk-table__header'].map(selector => {
       const box = document.querySelector(selector)!.getBoundingClientRect()
-      // Inside the surface padding, outside both the centered panel and the text.
       const x = Math.round(box.x + 6), y = Math.round(box.y + 4)
       return { selector, x, y, rgb: [...context.getImageData(x, y, 1, 1).data].slice(0, 3) }
     })
@@ -70,37 +69,40 @@ for (const theme of ['light', 'dark']) {
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
     const before = await surfacePixels(page)
     await edit.click()
-    const modal = page.locator('md-dialog[open]')
+    const modal = page.locator('.dk-dialog[data-state="open"]')
     await expect(modal.getByRole('button', { name: 'Save', exact: true })).toBeVisible()
     const layers = await paintOrder(page)
     const after = await surfacePixels(page)
-    // DOMSnapshot excludes the browser's top-layer ::backdrop from ordinary layout paint order.
-    const native = await modal.locator('dialog').evaluate(el => {
-      const style = getComputedStyle(el, '::backdrop')
+    const overlay = await page.locator('.dk-dialog__overlay[data-state="open"]').evaluate(el => {
+      const style = getComputedStyle(el)
       const ctx = document.createElement('canvas').getContext('2d')!
       ctx.fillStyle = style.backgroundColor
       ctx.fillRect(0, 0, 1, 1)
-      return { modal: el.matches(':modal'), position: style.position,
+      return {
+        position: style.position,
         inset: [style.top, style.right, style.bottom, style.left],
-        rgba: [...ctx.getImageData(0, 0, 1, 1).data], opacity: Number(style.opacity) }
+        rgba: [...ctx.getImageData(0, 0, 1, 1).data],
+        opacity: Number(style.opacity),
+      }
     })
-    await info.attach('dialog-paint-order', { body: JSON.stringify({ layers, native, before, after }, null, 2), contentType: 'application/json' })
+    await info.attach('dialog-paint-order', { body: JSON.stringify({ layers, overlay, before, after }, null, 2), contentType: 'application/json' })
     const shell = layers.filter(layer => layer.kind === 'shell')
     const scrims = layers.filter(layer => layer.kind === 'overlay' && layer.display !== 'none' && layer.visibility === 'visible'
       && Number(layer.opacity) > 0.05 && layer.color !== 'rgba(0, 0, 0, 0)' && layer.color !== 'transparent')
     expect(shell.some(layer => layer.name === 'dk-topbar')).toBe(true)
     expect(shell.some(layer => layer.name === 'dk-work-page__heading')).toBe(true)
     expect(shell.some(layer => layer.name.split(/\s+/).includes('dk-table__header'))).toBe(true)
+    expect(scrims).toHaveLength(1)
     for (const layer of scrims) expect(layer.order, JSON.stringify(layers)).toBeGreaterThan(Math.max(...shell.map(s => s.order)))
-    const alpha = native.rgba[3]! / 255 * native.opacity
-    expect(Number(native.modal && alpha > .05) + scrims.filter(layer => layer.name !== 'backdrop').length).toBe(1)
-    expect(native.position).toBe('fixed')
-    expect(native.inset).toEqual(['0px', '0px', '0px', '0px'])
+    const alpha = overlay.rgba[3]! / 255 * overlay.opacity
+    expect(alpha).toBeGreaterThan(0.05)
+    expect(overlay.position).toBe('fixed')
+    expect(overlay.inset).toEqual(['0px', '0px', '0px', '0px'])
     for (const [i, sample] of after.entries()) {
       const previous = before[i]!
       expect(sample.selector).toBe(previous.selector)
       for (const [channel, value] of sample.rgb.entries()) {
-        const expected = previous.rgb[channel]! * (1 - alpha) + native.rgba[channel]! * alpha
+        const expected = previous.rgb[channel]! * (1 - alpha) + overlay.rgba[channel]! * alpha
         expect(Math.abs(value - expected), sample.selector + ' rendered color ' + sample.rgb).toBeLessThanOrEqual(3)
       }
       expect(Math.max(...sample.rgb.map((v, c) => Math.abs(v - previous.rgb[c]!))), sample.selector).toBeGreaterThan(3)
@@ -114,7 +116,7 @@ test('the partition editor places its close control at the upper right and resto
   const { edit, writes } = await setup(page)
   await edit.focus()
   await page.keyboard.press('Enter')
-  const modal = page.locator('md-dialog[open]')
+  const modal = page.locator('.dk-dialog[data-state="open"]')
   const close = modal.getByRole('button', { name: 'Close', exact: true })
   await expect(close).toBeVisible()
   const title = modal.getByText('Edit Partition', { exact: true })
@@ -123,7 +125,7 @@ test('the partition editor places its close control at the upper right and resto
   await expect(close).toBeFocused()
   const head = await title.boundingBox()
   const cross = await close.boundingBox()
-  const panel = await modal.locator('dialog').boundingBox()
+  const panel = await modal.boundingBox()
   expect(Math.abs(cross!.y + cross!.height / 2 - head!.y - head!.height / 2)).toBeLessThanOrEqual(8)
   expect(panel!.x + panel!.width - (cross!.x + cross!.width)).toBeLessThanOrEqual(36)
   await close.click()
@@ -139,7 +141,7 @@ test('an outside click targets the modal backdrop without activating the toolbar
   const point = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
   await search.evaluate(node => node.addEventListener('click', () => node.setAttribute('data-unexpected-click', 'true'), { once: true }))
   await edit.click()
-  const modal = page.locator('md-dialog[open]')
+  const modal = page.locator('.dk-dialog[data-state="open"]')
   await expect(modal.getByRole('button', { name: 'Cancel' })).toBeVisible()
   const hits = await page.evaluate(({ x, y }) => {
     const element = document.elementFromPoint(x, y)
@@ -162,22 +164,22 @@ test('an outside click targets the modal backdrop without activating the toolbar
 test('a select inside the editor closes first on Escape and Cancel discards the change', async ({ page }) => {
   const { edit, writes } = await setup(page)
   await edit.click()
-  const modal = page.locator('md-dialog[open]')
+  const modal = page.locator('.dk-dialog[data-state="open"]')
   const rating = modal.getByRole('combobox', { name: 'Age Rating' })
-  const teen = page.getByRole('option', { name: 'Teen (13+)', exact: true })
   await rating.click()
+  const teen = page.getByRole('option', { name: 'Teen (13+)', exact: true })
   await expect(teen).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(teen).toBeHidden()
   await expect(modal).toBeVisible()
   await rating.click()
-  await teen.click()
-  await expect(modal.locator('md-filled-select')).toHaveJSProperty('value', 'teen')
+  await page.getByRole('option', { name: 'Teen (13+)', exact: true }).click()
+  await expect(modal.locator('.dk-select')).toHaveAttribute('data-value', 'teen')
   await modal.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(modal).toHaveCount(0)
   await expect(edit).toBeFocused()
   await edit.click()
-  await expect(modal.locator('md-filled-select')).toHaveJSProperty('value', 'all')
+  await expect(modal.locator('.dk-select')).toHaveAttribute('data-value', 'all')
   await page.keyboard.press('Escape')
   await expect(modal).toHaveCount(0)
   await expect(edit).toBeFocused()
@@ -188,7 +190,7 @@ test('scrolling the scrim leaves the page in place until the editor closes', asy
   const { edit, writes } = await setup(page, { width: 825, height: 840 })
   await expect.poll(() => page.evaluate(() => document.scrollingElement!.scrollHeight - innerHeight)).toBeGreaterThan(100)
   await edit.click()
-  const modal = page.locator('md-dialog[open]')
+  const modal = page.locator('.dk-dialog[data-state="open"]')
   await expect(modal.getByRole('button', { name: 'Save', exact: true })).toBeVisible()
   await page.mouse.move(10, 20)
   const original = await page.evaluate(() => document.scrollingElement!.scrollTop)
@@ -216,7 +218,7 @@ test('Escape dismisses a rollup confirmation before its maintenance drawer', asy
   const drawer = page.locator('.dk-drawer__panel')
   const run = drawer.getByRole('button', { name: 'Run BI Rollup', exact: true })
   await run.click()
-  const confirmation = page.locator('md-dialog[open]')
+  const confirmation = page.locator('.dk-dialog[data-state="open"]')
   await expect(confirmation.getByRole('button', { name: 'Recompute Now' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(confirmation).toHaveCount(0)

@@ -4,9 +4,14 @@ import DkField from './DkField.vue'
 
 function pressEnter(listener?: () => void, composing = false, type: 'text' | 'textarea' = 'text') {
   const field = mount(DkField, { props: { type }, attrs: listener ? { onEnter: listener } : {} })
-  const input = document.createElement(type === 'textarea' ? 'textarea' : 'input')
-  field.get('md-filled-text-field').element.appendChild(input)
-  const key = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true, bubbles: true, composed: true, isComposing: composing })
+  const input = field.get(type === 'textarea' ? 'textarea' : 'input').element
+  const key = new KeyboardEvent('keydown', {
+    key: 'Enter',
+    cancelable: true,
+    bubbles: true,
+    composed: true,
+    isComposing: composing,
+  })
   input.dispatchEvent(key)
   field.unmount()
   return key.defaultPrevented

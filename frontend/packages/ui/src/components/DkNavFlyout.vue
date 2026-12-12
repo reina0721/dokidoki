@@ -1,10 +1,20 @@
 <script setup lang="ts">
 import { ref, useId, watch } from 'vue'
-import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from '../overlays-adapter/index.ts'
+import {
+  markOverlayFocusRestorationWindow,
+  PopoverContent,
+  PopoverPortal,
+  PopoverRoot,
+  PopoverTrigger,
+} from '../overlays-adapter/index.ts'
 import { overlayPortalTarget } from '../overlays-adapter/portal-target.ts'
 
-defineProps<{ open: boolean; label: string }>()
+const props = defineProps<{ open: boolean; label: string }>()
 const emit = defineEmits<{ 'update:open': [value: boolean] }>()
+
+watch(() => props.open, (isOpen, wasOpen) => {
+  if (!isOpen && wasOpen) markOverlayFocusRestorationWindow()
+})
 const trigger = ref<{ $el: HTMLElement } | null>(null)
 const links = ref<HTMLElement | null>(null)
 const headingId = useId()
@@ -52,6 +62,7 @@ function onLinkClick(event: MouseEvent) {
       <PopoverContent
         as-child side="right" align="start" :side-offset="8" :collision-padding="8"
         @open-auto-focus="focusDestination"
+        @close-auto-focus="markOverlayFocusRestorationWindow()"
       >
         <section class="dk-nav-flyout" :aria-labelledby="headingId">
           <div :id="headingId" class="dk-nav-flyout__heading">{{ label }}</div>
@@ -66,7 +77,7 @@ function onLinkClick(event: MouseEvent) {
 
 <style>
 .dk-nav-flyout {
-  z-index: 900;
+  z-index: 970;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;

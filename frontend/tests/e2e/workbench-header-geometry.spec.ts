@@ -106,8 +106,7 @@ for (const width of [1905, 1180, 390, 320]) {
       await expect(page.getByRole('heading', { name: 'Moderation Workbench', exact: true })).toBeVisible()
       await expect(page.getByText('Moderation queue is clear', { exact: true })).toBeVisible()
       await expect(page.locator('.dk-tabs-shell [data-id=queue]')).toHaveAttribute('aria-selected', 'true')
-      // The server-rendered custom elements have different text metrics before upgrade.
-      await expect(page.locator('.dk-tabs-shell md-secondary-tab:defined')).toHaveCount(2)
+      await expect(page.locator('.dk-tabs-shell [role="tab"]')).toHaveCount(2)
       await expect(page.locator('.dk-tabs-shell .dk-tabs__indicator:visible, .dk-tabs-shell .dk-select-tool:visible')).toHaveCount(1)
       const queue = await geometry(page)
       if (width === 320) expect(queue.compact).toBe(true)

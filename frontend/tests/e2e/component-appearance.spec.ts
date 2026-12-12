@@ -10,20 +10,18 @@ test('sharp and flat preferences reach painted buttons and elevated surfaces', a
   await openConsole(page)
   const iconBtn = page.locator('.dk-login-topbar .dk-icon-btn').first()
   const submitBtn = page.locator('.dk-login-submit')
-  const card = page.locator('.dk-login-card md-elevation:defined').first()
+  const card = page.locator('.dk-login-card').first()
   await expect(iconBtn).not.toHaveCSS('border-top-left-radius', '0px')
   await expect(submitBtn).not.toHaveCSS('border-top-left-radius', '0px')
-  await expect(card).toBeAttached()
+  await expect(card).not.toHaveCSS('box-shadow', 'none')
   await page.evaluate(() => {
     document.documentElement.dataset.sharp = 'true'
     document.documentElement.dataset.flat = 'true'
   })
   await expect(iconBtn).toHaveCSS('border-top-left-radius', '0px')
   await expect(submitBtn).toHaveCSS('border-top-left-radius', '0px')
-  await expect.poll(() => card.evaluate(el => {
-    const shadow = el.shadowRoot!.querySelector('.shadow')!
-    return getComputedStyle(shadow, '::before').getPropertyValue('--md-elevation-level').trim()
-  })).toBe('0')
+  await expect(card).toHaveCSS('border-top-left-radius', '0px')
+  await expect(card).toHaveCSS('box-shadow', 'none')
 })
 
 for (const source of ['preference', 'system'] as const) {
@@ -36,14 +34,13 @@ for (const source of ['preference', 'system'] as const) {
     if (source === 'preference') {
       await page.evaluate(() => { document.documentElement.dataset.reducedMotion = 'true' })
     }
-    const select = page.locator('.dk-filter-bar md-filled-select:defined').first()
-    await expect(select).toHaveJSProperty('quick', true)
-    await select.click()
-    await expect(select.locator('md-menu')).toHaveJSProperty('quick', true)
-    const optionRipple = select.locator('md-select-option md-ripple .surface').first()
-    await expect.poll(() => optionRipple.evaluate(el =>
-      getComputedStyle(el, '::after').transitionDuration,
-    )).toBe('0s')
+    const selectTrigger = page.locator('.dk-filter-bar .dk-select__trigger').first()
+    await selectTrigger.click()
+    const menu = page.locator('.dk-select-menu[data-state="open"]')
+    await expect(menu).toBeVisible()
+    await expect(menu).toHaveCSS('animation-duration', '0s')
+    const option = menu.locator('[role="option"]').first()
+    await expect(option).toHaveCSS('transition-duration', '0s')
     await page.keyboard.press('Escape')
     await host.hover()
     await page.mouse.down()

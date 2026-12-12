@@ -29,9 +29,20 @@ function walkFiles(dir: string, exts = ['.ts', '.mts', '.js', '.mjs', '.vue']): 
   return out
 }
 
+export function detectDualEngineViolations(relPath: string, content: string): string[] {
+  const violations: string[] = []
+  if (relPath.endsWith('.vue') && /<md-[a-z0-9-]+[\s/>]/i.test(content)) {
+    violations.push(`${relPath}: legacy <md-*> Shadow DOM custom element breaks single-engine UI architecture`)
+  }
+  if (extractModuleSpecifiers(content).some(spec => matchesPackageImport(spec, ['@material/web']))) {
+    violations.push(`${relPath}: @material/web import breaks unified Vue + Reka UI architecture`)
+  }
+  return violations
+}
+
 // `@material/material-color-utilities` is pure HCT math permitted only inside `@dokidoki/ui`;
 // all encapsulated UI dependencies of `@dokidoki/ui` are derived dynamically from `packages/ui/package.json`.
-describe('Arch Guard 03: UI deep-module encapsulation & unified tactile physics boundary', () => {
+describe('Arch Guard 03: UI deep-module encapsulation & unified single-engine physics boundary', () => {
   const uiPrivatePackages = readUiEncapsulatedPackages(frontendDir)
   const eslint = new ESLint({
     cwd: frontendDir,
@@ -85,7 +96,7 @@ describe('Arch Guard 03: UI deep-module encapsulation & unified tactile physics 
     expect(result.messages.filter(m => m.messageId === 'iconName').map(m => m.line)).toEqual([3])
   })
 
-  it('forbids naked <md-*> tags and direct imports of any @dokidoki/ui encapsulated dependency outside packages/ui', () => {
+  it('forbids direct imports of any @dokidoki/ui encapsulated dependency outside packages/ui', () => {
     const roots = [
       path.join(frontendDir, 'apps'),
       path.join(frontendDir, 'layers'),
@@ -99,9 +110,6 @@ describe('Arch Guard 03: UI deep-module encapsulation & unified tactile physics 
     for (const root of roots) {
       for (const f of walkFiles(root)) {
         const content = fs.readFileSync(f, 'utf8')
-        if (f.endsWith('.vue') && /<md-[a-z0-9-]+[\s/>]/i.test(content)) {
-          violations.push(`${path.relative(frontendDir, f)}: naked <md-*> tag outside packages/ui`)
-        }
         for (const spec of extractModuleSpecifiers(content)) {
           if (matchesPackageImport(spec, uiPrivatePackages)) {
             violations.push(`${path.relative(frontendDir, f)}: direct encapsulated UI dependency import "${spec}" outside packages/ui`)
@@ -112,24 +120,20 @@ describe('Arch Guard 03: UI deep-module encapsulation & unified tactile physics 
     expect(violations).toEqual([])
   })
 
-  it('keeps unified single-physics interactive feedback inside packages/ui without dual-track @material/web button/ripple splits', () => {
-    const uiSrc = path.join(frontendDir, 'packages', 'ui', 'src')
-    const violations: string[] = []
-    for (const f of walkFiles(uiSrc)) {
-      if (/\.(?:test|spec)\.[cm]?[jt]s$/.test(f)) continue
-      const rel = path.relative(frontendDir, f).replaceAll('\\', '/')
-      const content = fs.readFileSync(f, 'utf8')
-      if (!rel.startsWith('packages/ui/src/motion-ripple/') && extractModuleSpecifiers(content).some(s => matchesPackageImport(s, ['vue-directive-ripple']))) {
-        violations.push(`${rel}: ripple engine dependency must stay isolated to packages/ui/src/motion-ripple/`)
-      }
-      if (/(?:@material\/web\/(?:button|iconbutton|chips|ripple)\/|<md-(?:filled-|filled-tonal-|elevated-|outlined-|text-)?button|<md-(?:filled-tonal-)?icon-button|<md-filter-chip|<md-ripple)/.test(content)) {
-        violations.push(`${rel}: dual-track @material/web button/chip/ripple breaks unified tactile physics`)
-      }
-    }
-    expect(violations).toEqual([])
-  })
+  it('enforces single-engine Vue + Reka UI primitives and single ripple physics across the entire monorepo', async () => {
+    // Red-light negative control check: verify guard catches both <md-*> tags and @material/web imports even inside packages/ui
+    expect(
+      detectDualEngineViolations(
+        'packages/ui/src/components/Sample.vue',
+        `<script setup>import '@material/web/dialog/dialog.js'</script><template><md-dialog open /></template>`,
+      ),
+    ).toHaveLength(2)
+    const [lintNeg] = await eslint.lintText(
+      `<template><md-dialog open /></template>`,
+      { filePath: 'packages/ui/src/components/Sample.vue' },
+    )
+    expect(lintNeg.messages.some(m => m.ruleId === 'dokidoki-arch/no-raw-md-elements')).toBe(true)
 
-  it('forbids importing @material/web/all.js anywhere in the monorepo', () => {
     const allFiles = [
       ...walkFiles(path.join(frontendDir, 'packages')),
       ...walkFiles(path.join(frontendDir, 'layers')),
@@ -137,9 +141,16 @@ describe('Arch Guard 03: UI deep-module encapsulation & unified tactile physics 
     ]
     const violations: string[] = []
     for (const f of allFiles) {
+      if (/\.(?:test|spec)\.[cm]?[jt]s$/.test(f)) continue
+      const rel = path.relative(frontendDir, f).replaceAll('\\', '/')
       const content = fs.readFileSync(f, 'utf8')
-      if (/(?:import|from|require)\s*\(?\s*['"]@material\/web\/all(?:\.js)?['"]/.test(content)) {
-        violations.push(`${path.relative(frontendDir, f)}: forbidden @material/web/all barrel import`)
+      violations.push(...detectDualEngineViolations(rel, content))
+      if (
+        rel.startsWith('packages/ui/src/')
+        && !rel.startsWith('packages/ui/src/motion-ripple/')
+        && extractModuleSpecifiers(content).some(s => matchesPackageImport(s, ['vue-directive-ripple']))
+      ) {
+        violations.push(`${rel}: ripple engine dependency must stay isolated to packages/ui/src/motion-ripple/`)
       }
     }
     expect(violations).toEqual([])

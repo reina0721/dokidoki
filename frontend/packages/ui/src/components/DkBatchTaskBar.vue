@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
-import { vMaterialMotion } from '../motion-ripple/material-motion.ts'
-import { ensureMdProgress } from '../material-adapter/registry.ts'
+import { computed } from 'vue'
+import { ProgressIndicator, ProgressRoot } from '../overlays-adapter/index.ts'
 import DkBadge from './DkBadge.vue'
 import DkButton from './DkButton.vue'
 import DkIcon from './DkIcon.vue'
@@ -30,8 +29,6 @@ const emit = defineEmits<{
   dismiss: [taskId: string]
 }>()
 
-onMounted(ensureMdProgress)
-
 const doneCount = computed(() =>
   props.task ? props.task.succeeded + props.task.failed : 0,
 )
@@ -58,7 +55,12 @@ const percent = computed(() => {
               {{ doneCount }} / {{ task.total }} ({{ percent }}%)
             </span>
           </div>
-          <md-linear-progress v-material-motion :value="percent / 100" :aria-label="task.label" />
+          <ProgressRoot :model-value="percent" :max="100" class="dk-batch-bar__progress" :aria-label="task.label">
+            <ProgressIndicator
+              class="dk-batch-bar__progress-fill"
+              :style="{ transform: `translateX(-${100 - percent}%)` }"
+            />
+          </ProgressRoot>
         </div>
       </div>
 
@@ -164,6 +166,23 @@ const percent = computed(() => {
 .dk-batch-bar__count {
   font-size: 12px;
   color: var(--md-sys-color-on-surface-variant);
+}
+
+.dk-batch-bar__progress {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: 5px;
+  border-radius: var(--dk-radius-pill);
+  background: var(--md-sys-color-surface-container-high);
+}
+
+.dk-batch-bar__progress-fill {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--md-sys-color-primary);
+  transition: transform 180ms var(--dk-ease-out-smooth);
 }
 
 .dk-batch-bar__actions {

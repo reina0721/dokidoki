@@ -84,13 +84,11 @@ const dokidokiArchPlugin = {
       meta: {
         type: 'problem',
         docs: {
-          description: 'Disallow naked <md-*> tags outside packages/ui.',
+          description: 'Disallow legacy <md-*> custom elements anywhere in the workspace.',
         },
         schema: [],
       },
       create(context) {
-        const filename = context.filename.replaceAll('\\', '/')
-        if (filename.includes('/packages/ui/')) return {}
         const services = context.sourceCode.parserServices
         if (!services || typeof services.defineTemplateBodyVisitor !== 'function') return {}
         return services.defineTemplateBodyVisitor({
@@ -98,7 +96,7 @@ const dokidokiArchPlugin = {
             if (typeof node.rawName === 'string' && node.rawName.toLowerCase().startsWith('md-')) {
               context.report({
                 node,
-                message: `Raw <${node.rawName}> element is forbidden outside packages/ui; use @dokidoki/ui semantic Dk* components.`,
+                message: `Legacy <${node.rawName}> Web Component is forbidden; use unified Vue + Reka UI primitives inside @dokidoki/ui.`,
               })
             }
           },
@@ -165,14 +163,10 @@ export default tseslint.config(
       'no-restricted-imports': [
         'error',
         {
-          paths: [
+          patterns: [
             {
-              name: '@material/web/all.js',
-              message: 'Do not import @material/web/all.js; register individual components lazily inside packages/ui/material-adapter/.',
-            },
-            {
-              name: '@material/web/all',
-              message: 'Do not import @material/web/all; register individual components lazily inside packages/ui/material-adapter/.',
+              group: ['@material/web', '@material/web/*'],
+              message: 'Do not import @material/web; @dokidoki/ui uses unified Vue + Reka UI primitives without Shadow DOM custom elements.',
             },
           ],
         },

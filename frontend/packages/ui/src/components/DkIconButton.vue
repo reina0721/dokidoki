@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { vRipple } from '../motion-ripple/directive.ts'
-import DkTooltip from './DkTooltip.vue'
 import DkIcon from './DkIcon.vue'
+import DkTooltip from './DkTooltip.vue'
 
 defineOptions({ inheritAttrs: false })
 const host = ref<HTMLButtonElement>()
@@ -17,11 +17,12 @@ const props = withDefaults(
     disabled?: boolean
     targetSize?: string
     size?: number
+    tooltipSide?: 'top' | 'right' | 'bottom' | 'left'
   }>(),
   {
     disabled: false,
     variant: 'standard',
-    size: 18,
+    size: 17,
   },
 )
 
@@ -40,7 +41,7 @@ function onClick(ev: MouseEvent) {
 </script>
 
 <template>
-  <DkTooltip :label="label">
+  <DkTooltip :label="label" :side="tooltipSide">
     <button
       ref="host"
       v-bind="$attrs"
@@ -63,8 +64,8 @@ function onClick(ev: MouseEvent) {
 .dk-icon-btn {
   display: inline-grid;
   place-items: center;
-  inline-size: var(--dk-icon-target, 34px);
-  block-size: var(--dk-icon-target, 34px);
+  inline-size: var(--dk-icon-target, var(--dk-compact-height, 34px));
+  block-size: var(--dk-icon-target, var(--dk-compact-height, 34px));
   padding: 0;
   border: 0;
   border-radius: var(--dk-radius-pill);
@@ -85,11 +86,11 @@ function onClick(ev: MouseEvent) {
 
 @media (hover: hover) {
   .dk-icon-btn:not(:disabled):hover {
-    background-color: color-mix(in srgb, currentColor 9%, transparent);
+    background-color: color-mix(in srgb, currentColor 8%, transparent);
     color: var(--md-sys-color-on-surface);
   }
   .dk-icon-btn--tonal:not(:disabled):hover {
-    background-color: color-mix(in srgb, currentColor 9%, var(--md-sys-color-surface-container));
+    background-color: color-mix(in srgb, currentColor 8%, var(--md-sys-color-surface-container));
   }
 }
 

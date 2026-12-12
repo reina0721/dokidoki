@@ -25,13 +25,12 @@ frontend/                                  # 前端独立 Workspace（pnpm works
 │   ├── contracts/                         # 【一期落地】纯协议与类型包（ExtensionManifest、槽位/贡献点协议、Go Envelope/Error 语义码、EntityRef、上传与实时通道契约）
 │   ├── config/                            # 【一期落地】分层配置底座（构建期/运行时 runtimeConfig Schema 校验、动态站点配置与特性开关消费）
 │   ├── api-sdk/                           # 【一期落地】OpenAPI 3.1 生成类型 + 统一 ofetch 传输层（解包、单飞去重、取消、429 退避、流式下载校验）
-│   ├── ui/                                # 【一期落地】自有 MD3 设计系统（业务域唯一 UI 入口，彻底隔离底层组件原语）
-│   │   ├── tokens/                        #   MD3 Tonal Palette、无边框表面阶梯、紧凑密度标尺、无闪烁主题引擎与零依赖 @dokidoki/ui/boot-script 子路径
+│   ├── ui/                                # 【一期落地】自有桌面级设计系统（业务域唯一 UI 入口，彻底隔离底层组件原语）
+│   │   ├── tokens/                        #   OKLab 色彩衍生、无边框表面阶梯、桌面紧凑几何标尺、无闪烁主题引擎与零依赖 @dokidoki/ui/boot-script 子路径
 │   │   ├── motion-ripple/                 #   KIRAKIRA _eases.scss 缓动曲线与 vue-directive-ripple 单轨水波纹封装层
-│   │   ├── material-adapter/              #   @material/web@2.5.0+ 单组件按需懒注册封装、Custom Elements 桥接与缺口隔离
-│   │   ├── overlays-adapter/              #   仅补齐 @material/web 缺失的高级浮层无障碍原语（Reka UI）与虚拟表格引擎
-│   │   └── components/                    #   语义化基础组件 + 凸浮卡片 + 高密度后台复合控件（虚拟滚动 DataTable、⌘K 命令面板、批量任务条、FilterBar）
-│   ├── nuxt-kit/                          # 【一期落地】基于 @nuxt/kit 的装配模块（静态校验扩展清单、注入 md-* Custom Elements 编译配置、域级 i18n 与按域分包）
+│   │   ├── overlays-adapter/              #   Reka UI 无头无障碍原语、输入模态感知焦点恢复与 TanStack 虚拟表格适配层
+│   │   └── components/                    #   语义化基础控件 + 表面卡片 + 高密度后台复合控件（虚拟滚动 DataTable、⌘K 命令面板、批量任务条、FilterBar）
+│   ├── nuxt-kit/                          # 【一期落地】基于 @nuxt/kit 的装配模块（静态校验扩展清单、域级 i18n 加载器与按域分包）
 │   └── media-realtime/                    # 【远期演进 · 一期不建目录】TUS 1.0.0 / 分片上传队列与 WS/SSE 实时通道运行时引擎
 │
 ├── layers/                                # Nuxt 4 原生 Layers（置于工作区根部而非 apps/*/layers，避免无序自动加载）

@@ -7,7 +7,7 @@ import {
   DatePickerCalendar, DatePickerCell, DatePickerCellTrigger, DatePickerContent, DatePickerField,
   DatePickerGrid, DatePickerGridBody, DatePickerGridHead, DatePickerGridRow, DatePickerHeadCell,
   DatePickerHeading, DatePickerNext, DatePickerPrev, DatePickerRoot, DatePickerTrigger,
-  getCalendarLabels, useLocale,
+  getCalendarLabels, markOverlayFocusRestorationWindow, useLocale,
 } from '../overlays-adapter/index.ts'
 import { vRipple } from '../motion-ripple/directive.ts'
 import DkButton from './DkButton.vue'
@@ -57,6 +57,8 @@ function setOpen(next: boolean) {
   if (next && (props.disabled || props.readonly)) return
   if (next) {
     portal.value = overlayPortalTarget(root.value)
+  } else if (open.value) {
+    markOverlayFocusRestorationWindow()
   }
   open.value = next
 }

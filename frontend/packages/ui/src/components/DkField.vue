@@ -1,11 +1,9 @@
 <script setup lang="ts">
-import { computed, getCurrentInstance, ref, useId, watchEffect } from 'vue'
-import { vFilledFieldShape } from '../material-adapter/filled-field-shape.ts'
-import { vMaterialMotion } from '../motion-ripple/material-motion.ts'
-import { ensureMdTextField } from '../material-adapter/registry.ts'
+import { computed, getCurrentInstance, nextTick, ref, useId } from 'vue'
 import { useControlLabels } from '../overlays-adapter/control-labels.ts'
-import DkFieldAction from './DkFieldAction.vue'
 import DkDateField from './DkDateField.vue'
+import DkFieldAction from './DkFieldAction.vue'
+import { useInlineToolbar } from './toolbar-context.ts'
 
 const props = withDefaults(
   defineProps<{
@@ -30,6 +28,7 @@ const props = withDefaults(
     autocomplete?: string
     variant?: 'filled' | 'outlined'
     appearance?: 'search'
+    inline?: boolean
   }>(),
   {
     modelValue: '',
@@ -39,6 +38,7 @@ const props = withDefaults(
     readonly: false,
     required: false,
     variant: 'filled',
+    inline: false,
   },
 )
 
@@ -47,38 +47,50 @@ const emit = defineEmits<{
   enter: []
 }>()
 
-const mdTag = computed(() =>
-  props.variant === 'outlined' ? 'md-outlined-text-field' : 'md-filled-text-field',
-)
+const inToolbar = useInlineToolbar()
+const isCommandSearch = computed(() => props.appearance === 'search' && props.variant === 'filled')
+const inlineLayout = computed(() => !isCommandSearch.value && (props.inline || inToolbar))
+const dateType = computed(() => (props.type === 'date' || props.type === 'datetime-local' ? props.type : undefined))
 
-const dateType = computed(() => props.type === 'date' || props.type === 'datetime-local' ? props.type : undefined)
 const dateField = ref<InstanceType<typeof DkDateField> | null>(null)
-const control = ref<(HTMLElement & { updateComplete?: Promise<boolean> }) | null>(null)
+const control = ref<HTMLInputElement | HTMLTextAreaElement | null>(null)
+const focused = ref(false)
 const labels = useControlLabels()
-const canClear = computed(() => props.type === 'search' && String(props.modelValue ?? '') !== '' && !props.disabled && !props.readonly)
 const generatedId = useId()
 const controlId = computed(() => props.id ?? generatedId)
-
-watchEffect(() => {
-  if (!dateType.value) void ensureMdTextField(props.variant)
+const stringValue = computed(() => String(props.modelValue ?? ''))
+const populated = computed(() => stringValue.value.length > 0)
+const canClear = computed(() => props.type === 'search' && populated.value && !props.disabled && !props.readonly)
+const showTopLabel = computed(() => Boolean(props.label && !inlineLayout.value && !isCommandSearch.value))
+const effectivePlaceholder = computed(() => {
+  if (isCommandSearch.value) {
+    return focused.value || !props.label ? props.placeholder : undefined
+  }
+  if (inlineLayout.value) {
+    return props.placeholder || props.label
+  }
+  return props.placeholder
 })
+const resolvedAriaLabel = computed(() => {
+  if (props.ariaLabel) return props.ariaLabel
+  if (showTopLabel.value || isCommandSearch.value) return props.label ? undefined : props.placeholder
+  return props.label || props.placeholder || undefined
+})
+const hintText = computed(() => props.error || props.supportingText)
 
 async function focus() {
   if (dateType.value) {
     dateField.value?.focus()
     return
   }
-  const target = control.value
-  if (!target) return
-  await ensureMdTextField(props.variant)
-  await target.updateComplete
-  if (control.value === target) target.focus()
+  await nextTick()
+  control.value?.focus()
 }
 
 defineExpose({ focus })
 
-function onMdInput(ev: Event) {
-  const target = ev.target as HTMLInputElement & { value?: string }
+function onInput(ev: Event) {
+  const target = ev.target as HTMLInputElement | HTMLTextAreaElement
   emit('update:modelValue', target.value ?? '')
 }
 
@@ -88,11 +100,23 @@ function clearSearch() {
   void focus()
 }
 
+function onSurfaceMouseDown(ev: MouseEvent) {
+  if (props.disabled) return
+  if (ev.target === ev.currentTarget) {
+    ev.preventDefault()
+    control.value?.focus()
+  }
+}
+
 const instance = getCurrentInstance()
 function onKeyDown(ev: KeyboardEvent) {
-  if (ev.key === 'Enter' && props.type !== 'textarea' && !ev.isComposing && ev.keyCode !== 229
-    && ev.composedPath().some(node => node instanceof HTMLInputElement)) {
-    // An action can move focus before the browser performs its implicit Enter click.
+  if (
+    ev.key === 'Enter'
+    && props.type !== 'textarea'
+    && !ev.isComposing
+    && ev.keyCode !== 229
+    && (ev.target instanceof HTMLInputElement || ev.composedPath().some(node => node instanceof HTMLInputElement))
+  ) {
     const listeners = instance?.vnode.props
     if (listeners?.onEnter || listeners?.onEnterOnce) ev.preventDefault()
     emit('enter')
@@ -101,55 +125,138 @@ function onKeyDown(ev: KeyboardEvent) {
 </script>
 
 <template>
-  <div class="dk-field">
+  <div
+    class="dk-field"
+    :class="[
+      `dk-field--${variant}`,
+      {
+        'dk-field--search-bar': isCommandSearch,
+        'dk-field--inline': inlineLayout,
+        'dk-field--invalid': Boolean(error),
+        'dk-field--disabled': disabled,
+      },
+    ]"
+    :data-dk-search="type === 'search' ? '' : undefined"
+  >
     <DkDateField
-      v-if="dateType" :key="dateType" ref="dateField" :id="controlId" :type="dateType" :variant="variant"
-      :model-value="modelValue" :name="name" :label="label" :aria-label="ariaLabel"
-      :disabled="disabled" :readonly="readonly" :required="required"
-      :error="error" :supporting-text="supportingText" :min="min" :max="max" :step="step"
-      @update:model-value="emit('update:modelValue', $event)" @enter="emit('enter')"
-    />
-    <component
-      v-material-motion
-      v-filled-field-shape
-      :is="mdTag"
-      v-else
+      v-if="dateType"
       :id="controlId"
-      ref="control"
+      :key="dateType"
+      ref="dateField"
+      :type="dateType"
+      :variant="variant"
+      :model-value="modelValue"
       :name="name"
-      :aria-label="ariaLabel || (!label ? placeholder : undefined)"
-      class="dk-field__md"
-      :class="{ 'dk-field__md--search': appearance === 'search' && variant === 'filled' }"
-      :data-dk-search="type === 'search' ? '' : undefined"
-      :data-populated="appearance === 'search' && String(modelValue ?? '') ? '' : undefined"
-      :label="label"
-      :placeholder="placeholder"
-      :type="type"
-      :rows="type === 'textarea' ? rows : undefined"
-      :value="String(modelValue ?? '')"
-      :disabled.attr="disabled ? '' : undefined"
-      :readonly.attr="readonly ? '' : undefined"
-      :required.attr="required ? '' : undefined"
-      :error.attr="error ? '' : undefined"
-      :error-text="error || undefined"
-      :supporting-text="supportingText || undefined"
-      :maxlength.attr="maxlength"
-      :min.attr="min"
-      :max.attr="max"
-      :step.attr="step"
-      :no-spinner.attr="type === 'number' ? '' : undefined"
-      :autocomplete="autocomplete"
-      @input="onMdInput"
-      @keydown="onKeyDown"
-    >
-      <span v-if="canClear || $slots.trailing" slot="trailing-icon" class="dk-field__trailing">
-        <DkFieldAction
-          v-if="canClear" class="dk-field__clear" icon="x"
-          :label="clearLabel || [labels.clear, ariaLabel || label || placeholder].filter(Boolean).join(' · ')" @click="clearSearch"
+      :label="inlineLayout ? undefined : label"
+      :aria-label="ariaLabel || (inlineLayout ? label : undefined)"
+      :disabled="disabled"
+      :readonly="readonly"
+      :required="required"
+      :error="error"
+      :supporting-text="supportingText"
+      :min="min"
+      :max="max"
+      :step="step"
+      @update:model-value="emit('update:modelValue', $event)"
+      @enter="emit('enter')"
+    />
+
+    <template v-else>
+      <label v-if="showTopLabel" :id="`${controlId}-label`" :for="controlId" class="dk-field__label">
+        {{ label }}
+      </label>
+
+      <div
+        class="dk-field__surface"
+        :class="{
+          'dk-field__surface--focused': focused,
+          'dk-field__surface--populated': populated,
+          'dk-field__surface--textarea': type === 'textarea',
+        }"
+        :data-populated="populated ? '' : undefined"
+        :data-focused="focused ? '' : undefined"
+        @mousedown="onSurfaceMouseDown"
+      >
+        <label
+          v-if="isCommandSearch && label"
+          :id="`${controlId}-label`"
+          :for="controlId"
+          class="dk-field__search-label"
+          :class="{ 'dk-field__search-label--floated': focused || populated }"
+        >
+          {{ label }}
+        </label>
+
+        <textarea
+          v-if="type === 'textarea'"
+          :id="controlId"
+          ref="control"
+          class="dk-field__control dk-field__control--textarea"
+          :name="name"
+          :rows="rows"
+          :value="stringValue"
+          :placeholder="effectivePlaceholder"
+          :aria-label="resolvedAriaLabel"
+          :aria-labelledby="showTopLabel ? `${controlId}-label` : undefined"
+          :aria-invalid="error ? 'true' : undefined"
+          :aria-describedby="hintText ? `${controlId}-hint` : undefined"
+          :disabled="disabled || undefined"
+          :readonly="readonly || undefined"
+          :required="required || undefined"
+          :maxlength="maxlength"
+          :autocomplete="autocomplete"
+          @focus="focused = true"
+          @blur="focused = false"
+          @input="onInput"
+          @keydown="onKeyDown"
         />
-        <slot name="trailing" />
-      </span>
-    </component>
+
+        <input
+          v-else
+          :id="controlId"
+          ref="control"
+          class="dk-field__control"
+          :class="{ 'dk-field__control--no-spin': type === 'number' }"
+          :type="type"
+          :name="name"
+          :value="stringValue"
+          :placeholder="effectivePlaceholder"
+          :aria-label="resolvedAriaLabel"
+          :aria-labelledby="(showTopLabel || (isCommandSearch && label)) && !ariaLabel ? `${controlId}-label` : undefined"
+          :aria-invalid="error ? 'true' : undefined"
+          :aria-describedby="hintText ? `${controlId}-hint` : undefined"
+          :disabled="disabled || undefined"
+          :readonly="readonly || undefined"
+          :required="required || undefined"
+          :maxlength="maxlength"
+          :min="min"
+          :max="max"
+          :step="step"
+          :autocomplete="autocomplete"
+          @focus="focused = true"
+          @blur="focused = false"
+          @input="onInput"
+          @keydown="onKeyDown"
+        />
+
+        <span v-if="canClear || $slots.trailing" class="dk-field__trailing">
+          <DkFieldAction
+            v-if="canClear"
+            class="dk-field__clear"
+            icon="x"
+            :label="clearLabel || [labels.clear, ariaLabel || label || placeholder].filter(Boolean).join(' · ')"
+            @click="clearSearch"
+          />
+          <slot name="trailing" />
+        </span>
+
+        <span class="dk-field__indicator" aria-hidden="true" />
+      </div>
+
+      <p v-if="hintText" :id="`${controlId}-hint`" class="dk-field__hint">
+        {{ hintText }}
+      </p>
+    </template>
   </div>
 </template>
 
@@ -159,67 +266,226 @@ function onKeyDown(ev: KeyboardEvent) {
   flex-direction: column;
   width: 100%;
   min-width: 0;
-  gap: 4px;
+  gap: 5px;
 }
 
-.dk-field__md {
+.dk-field--inline {
+  width: auto;
+  flex: 1 1 160px;
+}
+
+.dk-field__label {
+  font-size: 12px;
+  font-weight: 560;
+  line-height: 1.3;
+  color: var(--md-sys-color-on-surface-variant);
+  user-select: none;
+}
+
+.dk-field__surface {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-block-size: var(--dk-control-height);
+  border-radius: var(--dk-radius-md);
+  background: var(--dk-surface-field);
+  color: var(--md-sys-color-on-surface);
+  transition:
+    background-color 140ms var(--dk-ease-out-smooth),
+    box-shadow 140ms var(--dk-ease-out-smooth);
+}
+
+.dk-field--outlined .dk-field__surface {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--md-sys-color-outline);
+}
+
+@media (hover: hover) {
+  .dk-field:not(.dk-field--disabled, .dk-field--search-bar) .dk-field__surface:not(.dk-field__surface--focused):hover {
+    background: color-mix(in srgb, var(--md-sys-color-on-surface) 4%, var(--dk-surface-field));
+  }
+  .dk-field--outlined:not(.dk-field--disabled) .dk-field__surface:not(.dk-field__surface--focused):hover {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--md-sys-color-on-surface);
+  }
+}
+
+.dk-field--outlined .dk-field__surface--focused {
+  box-shadow: inset 0 0 0 2px var(--md-sys-color-primary);
+}
+
+.dk-field--invalid .dk-field__surface {
+  box-shadow: inset 0 0 0 1px var(--md-sys-color-error);
+}
+
+.dk-field--disabled .dk-field__surface {
+  opacity: 0.56;
+}
+
+.dk-field__control {
+  flex: 1 1 auto;
+  min-width: 0;
   width: 100%;
-  --md-filled-text-field-container-color: var(--dk-surface-field);
-  --md-filled-text-field-hover-state-layer-color: var(--md-sys-color-on-surface);
-  --md-filled-text-field-input-text-size: 13.5px;
-  --md-filled-text-field-label-text-size: 12.5px;
-  --md-filled-text-field-input-text-line-height: 20px;
-  --md-filled-text-field-label-text-line-height: 20px;
-  --md-filled-text-field-label-text-populated-size: 10px;
-  --md-filled-text-field-label-text-populated-line-height: 12px;
-  --md-filled-text-field-top-space: calc((var(--dk-control-height) - 20px) / 2);
-  --md-filled-text-field-bottom-space: var(--md-filled-text-field-top-space);
-  --md-filled-text-field-with-label-top-space: calc((var(--dk-control-height) - 32px) / 2);
-  --md-filled-text-field-with-label-bottom-space: var(--md-filled-text-field-with-label-top-space);
-  --md-filled-text-field-disabled-container-color: var(--md-sys-color-secondary-container);
-  --md-filled-text-field-disabled-container-opacity: .58;
-  --md-filled-text-field-trailing-icon-size: var(--dk-control-height);
-  --md-filled-text-field-with-trailing-icon-trailing-space: 0px;
-  --md-outlined-text-field-input-text-size: 13.5px;
-  --md-outlined-text-field-outline-color: var(--md-sys-color-outline);
+  block-size: var(--dk-control-height);
+  padding: 0 12px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
 }
 
-.dk-field__md--search {
-  --dk-field-action-size: 44px;
-  --md-filled-text-field-container-shape: var(--dk-search-field-radius, calc(6px * var(--dk-radius-scale)));
-  --md-filled-text-field-container-color: light-dark(rgb(0 0 0 / 2%), rgb(255 255 255 / 5%));
-  --dk-filled-surface-inset-shadow: inset 0 4px 4px rgb(0 0 0 / 4%);
-  --md-filled-text-field-active-indicator-height: 2px;
-  --md-filled-text-field-hover-active-indicator-height: 2px;
-  --md-filled-text-field-active-indicator-color: color-mix(in srgb, var(--md-sys-color-on-surface-variant) 40%, transparent);
-  --md-filled-text-field-hover-active-indicator-color: var(--md-filled-text-field-active-indicator-color);
-  --md-filled-text-field-hover-state-layer-opacity: 0;
-  --md-filled-text-field-focus-label-text-color: var(--md-sys-color-primary);
-  --md-filled-text-field-input-text-size: 14px;
-  --md-filled-text-field-input-text-line-height: 20px;
-  --md-filled-text-field-label-text-size: 14px;
-  --md-filled-text-field-label-text-line-height: 20px;
-  --md-filled-text-field-label-text-populated-size: 10px;
-  --md-filled-text-field-label-text-populated-line-height: 14px;
-  --md-filled-text-field-leading-space: 12px;
-  --md-filled-text-field-top-space: 12px;
-  --md-filled-text-field-bottom-space: 12px;
-  --md-filled-text-field-with-label-top-space: 5px;
-  --md-filled-text-field-with-label-bottom-space: 5px;
-  --md-filled-text-field-with-trailing-icon-trailing-space: 0px;
-  --md-filled-text-field-trailing-icon-size: 44px;
-  --md-filled-text-field-icon-input-space: 4px;
+.dk-field__control::placeholder {
+  color: color-mix(in srgb, var(--md-sys-color-on-surface-variant) 78%, transparent);
+}
+
+.dk-field__control:disabled {
+  cursor: default;
+}
+
+.dk-field__control::-webkit-search-cancel-button,
+.dk-field__control::-webkit-search-decoration {
+  display: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.dk-field__control--no-spin {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.dk-field__control--no-spin::-webkit-outer-spin-button,
+.dk-field__control--no-spin::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.dk-field__surface--textarea {
+  align-items: stretch;
+  min-block-size: auto;
+}
+
+.dk-field__control--textarea {
+  block-size: auto;
+  min-block-size: calc(var(--dk-control-height) * 1.9);
+  padding: 9px 12px;
+  resize: vertical;
+  line-height: 1.5;
 }
 
 .dk-field__trailing {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
-.dk-field__md--search[data-populated] {
-  --md-filled-text-field-label-text-color: var(--md-sys-color-primary);
-  --md-filled-text-field-hover-label-text-color: var(--md-sys-color-primary);
+/* Clipped bottom focus indicator matching rounded lower corners without touching helper text */
+.dk-field__indicator {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: clip;
+  pointer-events: none;
 }
 
+.dk-field--outlined .dk-field__indicator {
+  display: none;
+}
+
+.dk-field__indicator::before,
+.dk-field__indicator::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  border-bottom: 0 solid transparent;
+}
+
+.dk-field__indicator::after {
+  border-bottom: 2px solid var(--md-sys-color-primary);
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform 220ms cubic-bezier(0.19, 1, 0.22, 1);
+}
+
+.dk-field--invalid .dk-field__indicator::after {
+  border-bottom-color: var(--md-sys-color-error);
+  transform: scaleX(1);
+}
+
+.dk-field__surface--focused .dk-field__indicator::after {
+  transform: scaleX(1);
+}
+
+.dk-field__hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.38;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.dk-field--invalid .dk-field__hint {
+  color: var(--md-sys-color-error);
+}
+
+/* Command palette full-bleed 44px KIRAKIRA search bar */
+.dk-field--search-bar {
+  gap: 0;
+  --dk-field-action-size: 44px;
+}
+
+.dk-field--search-bar .dk-field__surface {
+  block-size: 44px;
+  min-block-size: 44px;
+  border-radius: var(--dk-search-field-radius, calc(6px * var(--dk-radius-scale)));
+  background: light-dark(rgb(0 0 0 / 2%), rgb(255 255 255 / 5%));
+  box-shadow: inset 0 4px 4px rgb(0 0 0 / 4%);
+  cursor: text;
+}
+
+.dk-field--search-bar .dk-field__indicator::before {
+  border-bottom: 2px solid color-mix(in srgb, var(--md-sys-color-on-surface-variant) 36%, transparent);
+}
+
+.dk-field--search-bar .dk-field__control {
+  block-size: 20px;
+  margin: 19px 8px 5px 12px;
+  padding: 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.dk-field__search-label {
+  position: absolute;
+  inset-inline-start: 12px;
+  top: 12px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--md-sys-color-on-surface-variant);
+  pointer-events: none;
+  transform-origin: left top;
+  transition:
+    top 160ms var(--dk-ease-out-smooth),
+    font-size 160ms var(--dk-ease-out-smooth),
+    line-height 160ms var(--dk-ease-out-smooth),
+    color 160ms var(--dk-ease-out-smooth);
+}
+
+.dk-field__search-label--floated {
+  top: 5px;
+  font-size: 10px;
+  line-height: 14px;
+  color: var(--md-sys-color-primary);
+}
+
+@media (forced-colors: active) {
+  .dk-field__surface {
+    border: 1px solid CanvasText;
+  }
+}
 </style>

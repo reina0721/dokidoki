@@ -48,9 +48,9 @@ test('segmented tabs and toolbar buttons preserve stroke icons without a baselin
   await page.goto('/video/pending')
   const shell = page.locator('.dk-tabs-shell').first()
   const tabs = shell.getByRole('tablist')
-  for (const icon of [tabs.locator('svg[slot=icon]').first(), page.locator('.dk-filter-bar .dk-btn svg').first()]) {
+  for (const icon of [tabs.locator('svg').first(), page.locator('.dk-filter-bar .dk-btn svg').first()]) {
     await expect(icon).toHaveCSS('fill', 'none')
     await expect(icon).not.toHaveCSS('stroke', 'none')
   }
-  await expect(tabs.locator('md-divider')).toBeHidden()
+  await expect(tabs).toHaveCSS('border-bottom-width', '0px')
 })

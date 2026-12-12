@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import {
   DialogContent,
   DialogDescription,
@@ -7,11 +7,12 @@ import {
   DialogPortal,
   DialogRoot,
   DialogTitle,
+  markOverlayFocusRestorationWindow,
 } from '../overlays-adapter/index.ts'
 import { useControlLabels } from '../overlays-adapter/control-labels.ts'
 import DkIconButton from './DkIconButton.vue'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     open: boolean
     title: string
@@ -42,7 +43,12 @@ function onOpenAutoFocus(event: Event) {
   }
 }
 
+watch(() => props.open, (isOpen, wasOpen) => {
+  if (!isOpen && wasOpen) markOverlayFocusRestorationWindow()
+})
+
 function onUpdateOpen(next: boolean) {
+  if (!next) markOverlayFocusRestorationWindow()
   emit('update:open', next)
   if (!next) emit('close')
 }
@@ -52,7 +58,13 @@ function onUpdateOpen(next: boolean) {
   <DialogRoot :open="open" @update:open="onUpdateOpen">
     <DialogPortal>
       <DialogOverlay class="dk-drawer__overlay" />
-      <DialogContent ref="panel" class="dk-drawer__panel" :class="`dk-drawer__panel--${width}`" @open-auto-focus="onOpenAutoFocus">
+      <DialogContent
+        ref="panel"
+        class="dk-drawer__panel"
+        :class="`dk-drawer__panel--${width}`"
+        @open-auto-focus="onOpenAutoFocus"
+        @close-auto-focus="markOverlayFocusRestorationWindow()"
+      >
         <header class="dk-drawer__header">
           <div class="dk-drawer__heading">
             <DialogTitle class="dk-drawer__title" tabindex="-1">{{ title }}</DialogTitle>

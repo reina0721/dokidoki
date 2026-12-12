@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, shallowRef, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 import { overlayPortalTarget } from '../overlays-adapter/portal-target.ts'
 import DkButton from './DkButton.vue'
 import DkIcon from './DkIcon.vue'
@@ -12,26 +12,64 @@ const labels = useControlLabels()
 
 const toast = useToast()
 const viewportTarget = shallowRef<HTMLElement | 'body'>('body')
+
+function clearStaleModalHide(hostContainer: HTMLElement) {
+  const viewportEl = hostContainer.querySelector<HTMLElement>('.dk-toast-host')
+  if (!viewportEl) return
+  if (viewportEl.hasAttribute('aria-hidden')) viewportEl.removeAttribute('aria-hidden')
+  if (viewportEl.hasAttribute('data-aria-hidden')) viewportEl.removeAttribute('data-aria-hidden')
+}
+
 function locate() {
-  const current = overlayPortalTarget(document.activeElement)
-  if (current !== 'body' || viewportTarget.value === 'body' ||
-      !viewportTarget.value.isConnected || overlayPortalTarget(viewportTarget.value) === 'body') {
+  if (typeof document === 'undefined') return
+  const openModal = document.querySelector<HTMLElement>(
+    'dialog[open], :is([role="dialog"], [role="alertdialog"])[data-state="open"]',
+  )
+  const fromActive = overlayPortalTarget(document.activeElement)
+  const current = fromActive !== 'body' ? fromActive : (openModal ?? 'body')
+  if (
+    current !== 'body'
+    || viewportTarget.value === 'body'
+    || !viewportTarget.value.isConnected
+    || overlayPortalTarget(viewportTarget.value) === 'body'
+  ) {
     viewportTarget.value = current
   }
+  if (viewportTarget.value !== 'body') {
+    const container = viewportTarget.value
+    clearStaleModalHide(container)
+    void nextTick(() => clearStaleModalHide(container))
+  }
 }
-watch(() => toast.items.length > 0, (visible, _, cleanup) => {
-  if (!visible || typeof document === 'undefined') return
+
+let modalObserver: MutationObserver | undefined
+onMounted(() => {
   locate()
-  void nextTick(locate)
-  const observer = new MutationObserver(locate)
-  observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open', 'data-state'] })
-  document.addEventListener('focusin', locate)
-  cleanup(() => {
-    observer.disconnect()
-    document.removeEventListener('focusin', locate)
-    viewportTarget.value = 'body'
+  modalObserver = new MutationObserver(locate)
+  modalObserver.observe(document.body, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: ['open', 'data-state', 'aria-hidden'],
   })
-}, { immediate: true, flush: 'post' })
+  document.addEventListener('focusin', locate)
+})
+
+onBeforeUnmount(() => {
+  modalObserver?.disconnect()
+  modalObserver = undefined
+  document.removeEventListener('focusin', locate)
+  viewportTarget.value = 'body'
+})
+
+watch(
+  () => toast.items.length,
+  () => {
+    locate()
+    void nextTick(locate)
+  },
+  { flush: 'post' },
+)
 
 function iconFor(tone: string): string {
   switch (tone) {
@@ -80,7 +118,11 @@ async function copyRequestId(requestId: string) {
           <span class="dk-tabular">requestId: {{ item.requestId }}</span>
         </DkButton>
       </div>
-      <ToastClose v-ripple class="dk-toast__close dk-action-surface" :aria-label="labels.close"><DkIcon name="x" :size="16" /></ToastClose>
+      <ToastClose as-child>
+        <button v-ripple type="button" class="dk-toast__close dk-action-surface" :aria-label="labels.close">
+          <DkIcon name="x" :size="16" />
+        </button>
+      </ToastClose>
     </ToastRoot>
     <Teleport :to="viewportTarget">
       <ToastViewport class="dk-toast-host" :label="labels.notifications + ' · {hotkey}'" />

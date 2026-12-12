@@ -2,7 +2,8 @@ export type InputModality = 'keyboard' | 'pointer'
 
 interface DocModalityState {
   modality: InputModality
-  restoringUntil: number
+  pendingOverlayRestore: boolean
+  pendingClearTimer?: ReturnType<typeof setTimeout>
 }
 
 const docStates = new WeakMap<Document, DocModalityState>()
@@ -17,13 +18,21 @@ function isKeyboardModalityEvent(event: KeyboardEvent): boolean {
   return true
 }
 
+function clearPendingRestore(state: DocModalityState): void {
+  state.pendingOverlayRestore = false
+  if (state.pendingClearTimer !== undefined) {
+    clearTimeout(state.pendingClearTimer)
+    state.pendingClearTimer = undefined
+  }
+}
+
 function ensureDocState(doc: Document): DocModalityState {
   const existing = docStates.get(doc)
   if (existing) return existing
 
   const state: DocModalityState = {
     modality: 'keyboard',
-    restoringUntil: 0,
+    pendingOverlayRestore: false,
   }
   docStates.set(doc, state)
 
@@ -53,7 +62,8 @@ function ensureDocState(doc: Document): DocModalityState {
     (event: FocusEvent) => {
       const target = event.target
       if (!(target instanceof HTMLElement)) return
-      if (Date.now() <= state.restoringUntil || target.hasAttribute(FOCUS_RESTORED_ATTR)) {
+      if (state.pendingOverlayRestore || target.hasAttribute(FOCUS_RESTORED_ATTR)) {
+        clearPendingRestore(state)
         stampRestoredElement(target, state.modality === 'pointer')
       }
     },
@@ -102,18 +112,23 @@ export function getInputModality(
 
 export function markOverlayFocusRestorationWindow(
   doc: Document | undefined = typeof document !== 'undefined' ? document : undefined,
-  windowMs = 80,
 ): void {
   if (!doc) return
   const state = ensureDocState(doc)
-  state.restoringUntil = Math.max(state.restoringUntil, Date.now() + windowMs)
+  clearPendingRestore(state)
+  state.pendingOverlayRestore = true
+  // Reka FocusScope restores focus inside `setTimeout(..., 0)`. Clear on the following macrotask
+  // so no stale suppression leaks if an unmounted overlay had no focusable opener.
+  state.pendingClearTimer = setTimeout(() => {
+    state.pendingClearTimer = setTimeout(() => {
+      clearPendingRestore(state)
+    }, 0)
+  }, 0)
 }
 
 export function isFocusRestorationActive(el: Element | null | undefined): boolean {
   if (!el) return false
-  if (el.hasAttribute(FOCUS_RESTORED_ATTR) || el.hasAttribute(POINTER_RESTORED_ATTR)) return true
-  const state = ensureDocState(el.ownerDocument)
-  return Date.now() <= state.restoringUntil
+  return el.hasAttribute(FOCUS_RESTORED_ATTR) || el.hasAttribute(POINTER_RESTORED_ATTR)
 }
 
 export function restoreOverlayFocus(
@@ -124,7 +139,8 @@ export function restoreOverlayFocus(
   const doc = target.ownerDocument
   const state = ensureDocState(doc)
   const modality = options?.modality ?? state.modality
-  markOverlayFocusRestorationWindow(doc)
+  clearPendingRestore(state)
   stampRestoredElement(target, modality === 'pointer')
   target.focus({ preventScroll: true })
+  clearPendingRestore(state)
 }

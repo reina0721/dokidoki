@@ -14,13 +14,13 @@
 |---|---|---|---|
 | **模块与 Layer 单向图** | `dependency-cruiser`（`internal/lint-config/depcruise.cjs`）+ `tests/arch/boundaries.test.ts` | 任何 `layers/domains/<A>` 导入 `layers/domains/<B>`；`layers/platform/*` 反向导入 `domains/*`；`packages/*` 反向导入 `layers/*` 或 `apps/*`；`packages/kernel` 或 `packages/contracts` 导入 `vue`/`nuxt`/`ofetch`；任意循环依赖。 | 在临时测试样本中从 `identity` 导入 `overview` 或在 `kernel` 导入 `vue`，确认门禁立即红灯报错。 |
 | **Nuxt 自动导入隔离** | `tests/arch/auto-import-isolation.test.ts` | 任何 `layers/domains/*` 的 `nuxt.config.ts` 未声明 `components: []` 与 `imports: { scan: false }`，或越权篡改全局 `runtimeConfig`/`routeRules`。 | 移除某域 `imports.scan: false`，确认测试精准报错指出违规 Layer。 |
-| **UI 封装、单轨涟漪与桶导入禁令** | ESLint 自定义规则 + `tests/arch/ui-encapsulation.test.ts` | 应用和业务层直接声明基础表单控件。卡片或列表行绑定点击事件却缺少 `href` 或 `interactive`。表格绑定 `row-click` 却缺少 `row-action-label`。在 `packages/ui/` 之外出现 `<md-*>` 模板标签，或直接 `import` `@material/web`、`reka-ui`、`vue-directive-ripple`、`@tanstack/vue-table`、`@tanstack/vue-virtual`；在 `packages/ui/src/motion-ripple/` 之外导入 `vue-directive-ripple`，在 `packages/ui/` 内混用 `@material/web` 按钮/涟漪形成双轨反馈，或导入 `@material/web/all.js` 全量桶文件。 | 在某业务域 `.vue` 中直接导入 `vue-directive-ripple` 或插入 `<md-filled-button>`，或在 `material-adapter/` 写入 `import '@material/web/all.js'`，确认 Lint、`depcruise` 与测试同步拦截。 |
+| **UI 封装、单核原语与单轨涟漪** | ESLint 自定义规则 + `tests/arch/ui-encapsulation.test.ts` | 应用和业务层直接声明野生原生表单控件；卡片或列表行绑定点击事件却缺少 `href` 或 `interactive`；表格绑定 `row-click` 却缺少 `row-action-label`；工作区任一位置出现 `<md-*>` 标签或导入 `@material/web`；在 `packages/ui/` 之外直接导入 `reka-ui`、`vue-directive-ripple`、`@tanstack/vue-table`、`@tanstack/vue-virtual`；在 `packages/ui/src/motion-ripple/` 之外导入 `vue-directive-ripple`。 | 在任意 `.vue` 中插入 `<md-dialog>` 或在业务域直接导入 `reka-ui` / `vue-directive-ripple`，确认 Lint、`depcruise` 与架构测试同步红灯拦截。 |
 | **服务端状态边界** | ESLint 规则 + `tests/arch/state-boundary.test.ts` | 在 `stores/` 目录内直接导入 `@dokidoki/api-sdk` 或调用 `$fetch`/`fetch` 缓存服务端列表；在业务域绕过 `@dokidoki/api-sdk` 直接使用裸 `fetch`/`$fetch` 访问 `/api/v1/*`。 | 在测试 Store 文件内引入 `@dokidoki/api-sdk`，确认拦截生效。 |
 | **五语种完备与命名空间** | `tests/arch/i18n-parity.test.ts` | 任一启用 Layer 缺失 `en`/`zh-Hans`/`zh-Hant`/`ja`/`ko` 任一文件；键集与 `{param}` 占位符与 `en.json` 不一致；键名越权使用他域前缀；在 `packages/contracts` 或 `layers/platform/i18n` 堆积全局业务词典。 | 删去 `ja.json` 中一个键或改坏 `{count}` 占位符，确认测试立即红灯指出文件路径与差异键。 |
 | **清单声明与能力闭包** | `@dokidoki/nuxt-kit` 构建预检 + `tests/arch/manifest-closure.test.ts` | 缺少 `extension.manifest.ts`、重复扩展 ID、声明的 `hosts` 与当前宿主不匹配、`requiresCapabilities` 无提供者或存在环依赖、`NavContribution.labelKey` 未命中本域词条。 | 构造环依赖清单或指向缺失能力的清单，确认构建前预检失败并输出闭环路径。 |
 | **按域分包与首屏预算** | `tests/arch/chunk-isolation.test.ts`（检验构建产物） | 业务域重型代码（如 `moderation`、`site`、`video`）被打入宿主首屏入口 Chunk；首屏初始 JS 超出设定体积预算。 | 故意在 `shell` 中静态同步导入某业务域组件，确认构建产物分析断言报错。 |
 | **物理删域冷验收** | `tests/arch/domain-removal.test.ts` | 模拟从 `apps/console/nuxt.config.ts` 的 `extends` 中摘除任一业务域（如 `identity` 或 `video`）并隔离目录后，执行 `typecheck` + 生产 `build` + 壳层挂载测试，验证零报错、零失效导航、零残余槽位与零产物代码残留。 | 人为引入一条未声明的跨域引用后执行删域测试，确认立即暴露耦合点。 |
-| **UI 适配层替换验证** | `tests/arch/ui-swap-surface.test.ts` | 核验所有业务域仅依赖 `@dokidoki/ui` 公开导出契约，且 `packages/ui/material-adapter/` 与 `overlays-adapter/` 无底层第三方符号泄露至 `packages/ui` 顶层导出。 | 故意从 `packages/ui` 顶层重导出 `@material/web` 或 `reka-ui` 类型，确认守卫报错。 |
+| **UI 适配层替换验证** | `tests/arch/ui-swap-surface.test.ts` | 核验所有业务域仅依赖 `@dokidoki/ui` 公开导出契约，且 `packages/ui/src/overlays-adapter/` 无底层第三方符号泄露至 `packages/ui` 顶层导出。 | 故意从 `packages/ui` 顶层重导出 `reka-ui` 类型，确认守卫报错。 |
 | **偏好主权与首帧脚本动态注入** | `tests/arch/preference-sovereignty.test.ts` | 控制台偏好存储键在 `packages/ui/src/tokens/boot-script.ts` 之外散落定义；Vue 组件或页面绕过 `updateVisualSettings()` 直接调用 `setLocale`/`setConsoleLocale`；`apps/console/nuxt.config.ts` 静态烘焙 `getThemeHydrationInlineScript` 而绕过 `server/plugins/theme-hydration.ts` 的 Nitro `render:html` 动态注入。 | 在 `nuxt.config.ts` 静态导入 `palette.ts` 或在 `.vue` 中直接调用 `setLocale`，确认守卫红灯拦截。 |
 | **OpenAPI 契约漂移与文档门禁** | CI 脚本 + `backend/tools/doccheck/` 扩展 | 后端 OpenAPI 契约更新后 `packages/api-sdk` 生成类型未同步；前端架构/README 文档出现断链、越位落盘或语态漂移。 | 篡改生成类型签名后运行漂移检查，确认 CI 拒绝合入。 |
 
@@ -63,8 +63,8 @@ flowchart LR
   - `packages/contracts`（`ExtensionManifest`、贡献点、槽位、`EntityRef`、错误语义、媒体上传与实时通道接口契约）；
   - `packages/config`（分层配置 Zod 校验）；
   - `packages/api-sdk`（接入 `extcatalog openapi -profile serverfull` 生成管道、`ofetch` 传输中间件、信封解包、单飞去重、`429 Retry-After` 与导出 SHA-256 核验）；
-  - `packages/nuxt-kit`（基于 `@nuxt/kit` 的清单静态校验、虚拟模块 `#dokidoki/extensions`、注入 `md-*` Custom Elements 编译配置、域级 i18n 加载器与 Vite 8 / Rolldown 分包注入）；
-  - `packages/ui` 核心层（MD3 HCT 令牌引擎、无边框表面阶梯、紧凑密度标尺、无闪烁水合脚本、`motion-ripple` 对齐 KIRAKIRA `_eases.scss` 缓动与 `vue-directive-ripple` 单轨多波水波纹、`material-adapter/` 按需封装 `@material/web@2.5.0+` 表单/对话框原语、`overlays-adapter/` 补齐高级浮层与虚拟表格，交付首批组件：`DkElevatedCard`、`DkInsetCanvas`、`DkTonalRow`、`DkButton`、`DkField`、`DkSelect`、`DkDialog`、`DkConfirmDangerDialog`、`DkToast`、`DkDataTable` 虚拟滚动、`DkFilterBar`、`DkCommandPalette`、`DkBatchTaskBar`）。
+  - `packages/nuxt-kit`（基于 `@nuxt/kit` 的清单静态校验、虚拟模块 `#dokidoki/extensions`、域级 i18n 加载器与 Vite 8 / Rolldown 分包注入）；
+  - `packages/ui` 核心层（OKLab 色彩衍生令牌、无边框表面阶梯、桌面紧凑密度标尺、无闪烁水合脚本、`motion-ripple` 对齐 KIRAKIRA `_eases.scss` 缓动与 `vue-directive-ripple` 单轨多波水波纹、`overlays-adapter/` 封装 Reka UI 无头原语、焦点模态协调与虚拟表格，交付核心语义组件集）。
 - 落地 `frontend/tests/arch/` 全部静态守卫（每项均经红灯负向对照验收），新增 `frontend/AGENTS.md` 与 `frontend/README.md`，将本系列设计文档迁入 `frontend/docs/architecture/` 并同步更新 `backend/tools/doccheck/governance.mjs` 与根 `README.md` 索引，建立 `.github/workflows/frontend.yml`。
 
 ### Phase 1：Console 宿主与首个端到端垂直闭环（`overview` + `identity`）
@@ -113,7 +113,7 @@ flowchart LR
 | 控制台前端架构与模块自治规范 | `frontend/` Monorepo + `packages/{kernel,contracts,nuxt-kit}` + `layers/{platform,domains}` 显式选集与自动导入隔离 |
 | OpenAPI 3.1 自动类型生成与双轨安全请求层 | `packages/api-sdk`（`openapi-typescript` + `ofetch` 信封/429/单飞）+ `apps/console/server/` Nitro BFF High-Sec 隔离通道 |
 | 动态 RBAC 菜单、路由与操作按钮级权限守卫 | `layers/platform/auth` + `ExtensionManifest.permissions` 声明式门控 + `DkConfirmDangerDialog` 原因必填校验 |
-| 高密度中后台设计系统与审单效率基建 | `packages/ui`（`@material/web@2.5.0+` 表单/对话框封装 + 无边框 MD3 凸浮卡片 + `vue-directive-ripple` 单轨多波水波纹 + 虚拟滚动 `DkDataTable` + `DkFilterBar` + `DkSplitReviewPane` + `⌘K` 快捷键框架） |
+| 高密度中后台设计系统与审单效率基建 | `packages/ui`（单核 Vue + Reka UI 组件体系 + 无边框表面卡片 + `vue-directive-ripple` 单轨多波水波纹 + 虚拟滚动 `DkDataTable` + `DkFilterBar` + `DkSplitReviewPane` + `⌘K` 快捷键框架） |
 | 控制台静态架构与测试门禁 | `frontend/tests/arch/*`（11 类负向对照守卫含物理删域冷验收与偏好/首帧脚本主权）+ `internal/lint-config` + `.github/workflows/frontend.yml` |
 
 ## 工作台验收

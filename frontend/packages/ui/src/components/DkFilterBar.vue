@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import DkButton from './DkButton.vue'
 import DkField from './DkField.vue'
+import { provideInlineToolbar } from './toolbar-context.ts'
+
+provideInlineToolbar()
 
 withDefaults(
   defineProps<{

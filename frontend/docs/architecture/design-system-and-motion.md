@@ -2,22 +2,22 @@
 
 [← 上一篇：大体量承载与平台工程底座](scale-and-platform.md) · [架构设计总索引](overview.md) · [下一篇：架构守卫与分阶段实施路线 →](guards-and-roadmap.md)
 
-控制台通过 `@dokidoki/ui` 使用 Material Design 3 色彩与表面体系。按钮、纯图标按钮、筛选芯片、菜单项、导航链接与可交互卡片及表格行统一由 `vue-directive-ripple` 提供 KIRAKIRA 同源多波水波纹；Material Web 提供文本框、选择框、复选框、单选框、开关、标签页、对话框与线性进度条；Reka UI 管理浮层、日期选择、提示和通知。三者共用亮暗色板、密度、圆角与动效令牌。
+控制台通过 `@dokidoki/ui` 提供统一的桌面级设计令牌与组件原语。按钮、纯图标按钮、筛选芯片、菜单项、选择项、导航链接与可交互卡片及表格行统一由 `vue-directive-ripple` 提供 KIRAKIRA 同源多波水波纹；表单输入、选择框、复选框、单选/分段切换、开关、标签页、模态对话框、抽屉、命令面板、日期选择、工具提示与通知统一基于 Vue Light DOM 与 Reka UI 无头无障碍原语构建，消除 Shadow DOM 自定义元素的双轨割裂与水合延迟。各组件共用亮暗色板、桌面紧凑几何标尺、圆角与动效令牌。
 
 ## 控件与交互
 
 | 场景 | Vue 组件 | 渲染与交互 |
 |---|---|---|
-| 操作与表单 | `DkButton`、`DkIconButton`、`DkField` | 按钮区分主操作、次要操作、提权、维护与高危写入。图标按钮提供本地化名称与键盘提示。文本框支持校验，搜索框支持清空并恢复焦点。 |
+| 操作与表单 | `DkButton`、`DkIconButton`、`DkField` | 按钮区分主操作、次要操作、提权、维护与高危写入。图标按钮接入全局共享 `DkTooltipProvider`，随容器悬停或真实键盘聚焦即时响应。表单文本框采用外置紧凑标签与圆角裁剪焦点线；筛选栏内自动切换为单行等高内联态；搜索框支持清空并恢复焦点。 |
 | 日期 | `DkField`、`DkDateRangePicker` | 日期与本地日期时间使用分段输入和日历。范围选择支持编辑两端，点击应用才提交整段日期，关闭日历保留原选区。 |
-| 选择与筛选 | `DkSelect`、`DkRadio`、`DkFilterChips`、`DkCheckbox`、`DkSwitch` | 表单选择器使用 Material Web。顶栏使用 `DkSelect appearance="compact"` 展示当前语言，Reka UI 负责菜单定位、键盘选择与焦点返回。`DkSelect` 保留选项的字符串值，空字符串可表示“全部”。 |
-| 标签页 | `DkTabs` | 标签页按业务 ID 切换，轨道共用一个胶囊指示器。标签为选中字重预留宽度，点击时各按钮保持原位。徽标宽度变化时，指示器重新对齐。窄屏折叠菜单的按钮按最长选项预留空间。 |
-| 模态对话框 | `DkDialog`、`DkConfirmDangerDialog` | `v-model:open` 控制开闭。浏览器顶层的 `dialog::backdrop` 同时覆盖侧栏、顶栏和粘性表头，背景页面在弹窗打开期间锁定滚动。可关闭的弹窗把关闭按钮放在标题右侧，底部保留业务操作。 |
-| 提示与通知 | `DkTooltip`、`DkToastHost` | 图标提示随悬停或键盘聚焦出现。通知容许悬停或聚焦暂停计时，可在当前对话框内读取和关闭。 |
-| 批量任务 | `DkBatchTaskBar` | Material Web 线性进度条显示已完成任务占比。 |
-| 复合工作区 | `DkDrawer`、`DkCommandPalette`、`DkDataTable` | Reka UI 管理抽屉和命令面板焦点，TanStack 管理表格与虚拟滚动。内部字段和分页选择器复用同一组表单控件。 |
+| 选择与筛选 | `DkSelect`、`DkRadio`、`DkFilterChips`、`DkCheckbox`、`DkSwitch` | 表单选择框与顶栏 `DkSelect appearance="compact"` 统一由 Reka UI 管理菜单定位、键盘导航与焦点归还，支持色卡预览圆点与空字符串“全部”选项值。`DkRadio` 支持标准单选与桌面分段胶囊（`variant="segment"`）；`DkSwitch` 支持行内与两端对齐桌面设置行。 |
+| 标签页 | `DkTabs` | 标签页基于 Reka UI 手动键盘激活模式按业务 ID 切换，轨道共用单一胶囊滑块指示器。标签为选中字重预留宽度，徽标宽度变化时指示器自动重测对齐；窄屏溢出时自动折叠为紧凑选择菜单并保持焦点。 |
+| 模态对话框 | `DkDialog`、`DkConfirmDangerDialog` | 基于 Reka UI `DialogRoot` 构建，全屏单层遮罩覆盖侧栏、顶栏和粘性表头并锁定背景滚动。嵌套菜单或日历优先响应 `Esc` 逐层退栈；关闭后经输入模态感知焦点归还机制恢复原触发控件焦点，鼠标关闭零残留键盘焦点环与粘留提示框。 |
+| 提示与通知 | `DkTooltip`、`DkToastHost` | 全局共享 `220ms` 悬停触发与 `250ms` 相邻零延迟滑移窗口，指针移出容器即刻收起，弹层焦点归还期间自动抑制误弹。通知支持悬停或聚焦暂停计时，可在当前对话框内聚焦读取和关闭。 |
+| 批量任务 | `DkBatchTaskBar` | Reka UI 进度条实时展示批量任务完成占比与退避状态。 |
+| 复合工作区 | `DkDrawer`、`DkCommandPalette`、`DkDataTable` | Reka UI 管理抽屉和命令面板焦点，TanStack 管理表格与虚拟滚动。内部字段和分页选择器复用同一组桌面紧凑表单控件。 |
 
-应用与业务层从 `@dokidoki/ui` 导入语义组件。客户端在 `packages/ui/src/material-adapter/registry.ts` 按需注册表单、标签页与对话框自定义元素；所有按钮、纯图标按钮、筛选芯片、菜单项、导航链接与可交互表面统一使用 `packages/ui/src/motion-ripple/directive.ts` 封装的 `v-ripple`（直接复用 `KIRAKIRA-Cerasus` 官方采用的 `vue-directive-ripple`）。
+应用与业务层仅从 `@dokidoki/ui` 导入语义组件。所有按钮、纯图标按钮、筛选芯片、菜单项、选择项、导航链接与可交互表面统一使用 `packages/ui/src/motion-ripple/directive.ts` 封装的 `v-ripple`（直接复用 `KIRAKIRA-Cerasus` 官方采用的 `vue-directive-ripple`）。
 
 ---
 
@@ -67,7 +67,7 @@
 
 背景与容器采用与种子色色相解耦的零色度中性灰阶，避免主题色污染大面积阅读画布。浅色模式下侧栏、卡片与浮层使用纯白 `--md-sys-color-surface-container-lowest`（`#ffffff`），工作区画布使用 `--dk-surface-canvas`（`#f8f8f8`），卡片内部行与快捷磁贴使用 `--dk-surface-subtle`（`#f9f9f9`），输入与结果槽使用 `--dk-surface-inset` / `--dk-surface-field`（`#f2f2f2`）；深色模式从 `#111111` 逐级提亮至 `#2c2c2c`。品牌种子色在 OKLab 空间衍生主操作色、清透激活微底与高可读同色系前景文本，切换明暗或种子色时各交互锚点同步更新。
 
-同一查询工具栏内的输入、选择和操作按钮共用 40px 的高度和圆角。行内次要操作可以采用紧凑尺寸。标题、工具栏、结果及分页按数据浏览顺序排列。[Carbon 数据表布局](https://carbondesignsystem.com/components/data-table/usage/)
+同一查询工具栏内的输入、选择和操作按钮共用 `36px`（`--dk-control-height`）的容器高度和圆角；顶栏工具条内的导航开关、搜索触发器、提权状态、语言选择与图标工具共用 `34px`（`--dk-compact-height`）等高基线。标题、工具栏、结果及分页按数据浏览顺序排列。[Carbon 数据表布局](https://carbondesignsystem.com/components/data-table/usage/)
 
 ## 键盘操作
 

@@ -80,7 +80,7 @@ test('maintenance confirms the exact rollup range before writing', async ({ page
   await expect(page.getByRole('button', { name: 'Run BI Rollup' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Maintenance' }).click()
   await page.getByRole('button', { name: 'Run BI Rollup' }).click()
-  const confirm = page.locator('md-dialog[open]')
+  const confirm = page.locator('.dk-dialog[data-state="open"]')
   await expect(confirm).toBeVisible()
   await confirm.getByRole('button', { name: 'Cancel' }).click()
   expect(writes).toHaveLength(0)
@@ -125,7 +125,7 @@ for (const mode of ['light', 'dark']) {
       })).toBeLessThanOrEqual(1)
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1)
       expect(await page.locator('.bi-toolbar').evaluate(el => {
-        const buttons = [...el.querySelectorAll('button, md-filled-tonal-button')].filter(x => x.checkVisibility())
+        const buttons = [...el.querySelectorAll('button')].filter(x => x.checkVisibility())
         return buttons.every(x => x.getBoundingClientRect().right <= window.innerWidth + 1)
       })).toBe(true)
     }
