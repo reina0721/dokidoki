@@ -19050,6 +19050,8 @@ export interface components {
             flatAppearanceMode: boolean;
             showCssDoodle: boolean;
             privacy: components["schemas"]["ProfilesPrivacyData"];
+            /** @description Sorted list of top-level preference keys explicitly saved via PATCH /api/v1/me/settings (excludes privacy.* and onboarding metadata). */
+            explicitFields?: string[];
             interestTagIds: number[];
             onboardingCompleted: boolean;
             /** Format: date-time */

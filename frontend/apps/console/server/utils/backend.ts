@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import http from 'node:http'
 import https from 'node:https'
+import { parsePreferenceCookie } from '@dokidoki/config'
 import type { H3Event } from 'h3'
 import {
   deleteCookie,
@@ -15,6 +16,7 @@ import {
 } from 'h3'
 
 export const HIGHSEC_COOKIE_NAME = 'dk_console_hs'
+export const PREFS_COOKIE_NAME = 'dk_console_prefs'
 
 export interface SealedHighSecPayload {
   token: string
@@ -157,17 +159,22 @@ export async function callBackendRaw(
     if (val) headers[name] = val
   }
 
-  if (!opts.omitCookies) {
-    const cookie = getHeader(event, 'cookie')
-    if (cookie) {
-      // Strip internal Console High-Sec cookie before forwarding to Go backend
-      const filtered = cookie
-        .split(';')
-        .map(part => part.trim())
-        .filter(part => part && !part.startsWith(`${HIGHSEC_COOKIE_NAME}=`))
-        .join('; ')
-      if (filtered) headers.cookie = filtered
+  const rawCookie = getHeader(event, 'cookie')
+  if (!headers['accept-language'] && rawCookie) {
+    const cookiePrefs = parsePreferenceCookie(rawCookie, PREFS_COOKIE_NAME)
+    if (cookiePrefs?.locale) {
+      headers['accept-language'] = cookiePrefs.locale
     }
+  }
+
+  if (!opts.omitCookies && rawCookie) {
+    // Strip Console-only cookies before forwarding to Go backend
+    const filtered = rawCookie
+      .split(';')
+      .map(part => part.trim())
+      .filter(part => part && !part.startsWith(`${HIGHSEC_COOKIE_NAME}=`) && !part.startsWith(`${PREFS_COOKIE_NAME}=`))
+      .join('; ')
+    if (filtered) headers.cookie = filtered
   }
 
   // Forward Go backend-compatible Origin/Host for CSRF checks

@@ -132,7 +132,7 @@ sequenceDiagram
 |---|---|---|---|
 | **Tier 0 · 构建与宿主引导** | `nuxt.config.ts` / 环境变量（`NUXT_PUBLIC_*` 与服务端私有 `NUXT_*`） | 启动期通过 Zod Schema 严格校验，缺关键项快速失败 | 后端上游地址、Dev TLS 开关、部署环境标识、公开站点链接 |
 | **Tier 1 · 后端动态配置与特性开关** | `GET /api/v1/feature-flags/evaluate` 与控制台动态配置 Schema | 由 `@tanstack/vue-query` 缓存消费，支持按特性开关灰度显隐实验性治理能力 | 功能灰度开关、站庆皮肤开关、审单快捷键配置 |
-| **Tier 2 · 操作员个人偏好** | `GET /api/v1/me/settings` + 本地首屏防闪烁镜像 | 与后端 `profiles` 偏好字段双向同步 | `locale`、`timezone`、`unitSystem`、`themeType`、`themeColor`、`reducedMotion` |
+| **Tier 2 · 操作员个人与设备偏好** | `GET/PATCH /api/v1/me/settings`（含 `explicitFields`）+ 本机 `dokidoki:console:prefs:v2`（首屏引导快照、访客槽、5 账号 LRU 镜像、`pendingSync` 快刷补偿槽、本机工作台槽与 `dk_console_prefs` Cookie） | 由 `layers/platform/auth` 单写主状态机按「账户显式值 → 访客显式值 → 浏览器/系统环境探测 → 宿主兜底」四级解析并跨标签页实时同步；经 `DkLocaleProvider` 向全端透传省流与减弱动效上下文，切换语种联动失效服务端查询缓存 | 账户漫游：`locale`、`timezone`、`unitSystem`、`themeType`、`themeColor`、`reducedMotion`、`dataSaverMode`；本机工作台：`sidebarCollapsed`、`tablePageSizes` |
 
 ### 2. 贡献式五语种国际化（`layers/platform/i18n`）
 

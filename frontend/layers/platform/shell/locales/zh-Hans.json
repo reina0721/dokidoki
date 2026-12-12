@@ -55,6 +55,19 @@
       "sharpAppearanceMode": "直角边缘",
       "flatAppearanceMode": "扁平表面",
       "reducedMotion": "减弱动效",
+      "dataSaverMode": "省流预览模式",
+      "timezone": "显示时区",
+      "useDeviceTimezone": "使用当前设备时区（{timezone}）",
+      "unitSystem": "度量单位",
+      "units": {
+        "metric": "公制",
+        "imperial": "英制"
+      },
+      "tabs": {
+        "visual": "外观",
+        "regional": "区域与数据"
+      },
+      "resetDefaults": "恢复默认",
       "saveFailed": "外观更改未保存，请重试。",
       "palette": {
         "sakura": "樱花粉",
@@ -63,6 +76,10 @@
         "iris": "鸢尾紫",
         "amber": "琥珀色"
       }
+    },
+    "error": {
+      "unexpected": "控制台发生未预期错误。",
+      "returnHome": "返回控制台总览"
     }
   }
 }

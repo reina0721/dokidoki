@@ -19,12 +19,16 @@ definePageMeta({
 })
 
 const auth = useAuth()
-const { t, locale, supportedLocales, localeLabels, setLocale } = useConsoleI18n()
+const { t, locale, supportedLocales, localeLabels } = useConsoleI18n()
 const toast = useToast()
 const route = useRoute()
 const router = useRouter()
 
-const isDark = auth.isDark
+const themeIcon = computed(() => {
+  const mode = auth.visualSettings.value.themeType
+  if (mode === 'system') return 'monitor'
+  return mode === 'dark' ? 'moon' : 'sun'
+})
 const localeOptions = computed(() =>
   supportedLocales.map(code => ({
     value: code,
@@ -32,16 +36,23 @@ const localeOptions = computed(() =>
   })),
 )
 
+function nextThemeMode(): 'system' | 'light' | 'dark' {
+  const current = auth.visualSettings.value.themeType
+  const osDark = auth.systemDark.value
+  if (current === 'system') return osDark ? 'light' : 'dark'
+  if (current === (osDark ? 'light' : 'dark')) return osDark ? 'dark' : 'light'
+  return 'system'
+}
+
 async function toggleTheme() {
   try {
-    await auth.updateVisualSettings({ themeType: isDark.value ? 'light' : 'dark' })
+    await auth.updateVisualSettings({ themeType: nextThemeMode() })
   } catch (err) {
     reportApiErrorToast(err)
   }
 }
 
 async function onLocaleChange(next: string) {
-  await setLocale(next)
   try {
     await auth.updateVisualSettings({ locale: next })
   } catch (err) {
@@ -91,7 +102,7 @@ async function submit() {
           />
         </div>
         <DkIconButton
-          :icon="isDark ? 'sun' : 'moon'"
+          :icon="themeIcon"
           :label="t('auth.setup.toggleTheme')"
           @click="toggleTheme"
         />

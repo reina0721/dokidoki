@@ -55,6 +55,19 @@
       "sharpAppearanceMode": "직각 모서리",
       "flatAppearanceMode": "평면 스타일",
       "reducedMotion": "동작 줄이기",
+      "dataSaverMode": "데이터 절약 미리보기",
+      "timezone": "시간대",
+      "useDeviceTimezone": "기기 시간대 사용 ({timezone})",
+      "unitSystem": "측정 단위",
+      "units": {
+        "metric": "미터법",
+        "imperial": "야드파운드법"
+      },
+      "tabs": {
+        "visual": "화면",
+        "regional": "지역 및 데이터"
+      },
+      "resetDefaults": "기본값으로 재설정",
       "saveFailed": "화면 설정을 저장하지 못했습니다. 다시 시도하세요.",
       "palette": {
         "sakura": "벚꽃 분홍",
@@ -63,6 +76,10 @@
         "iris": "붓꽃 보라",
         "amber": "호박색"
       }
+    },
+    "error": {
+      "unexpected": "예기치 않은 콘솔 오류가 발생했습니다.",
+      "returnHome": "콘솔 개요로 돌아가기"
     }
   }
 }

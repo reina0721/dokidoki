@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
@@ -230,6 +231,7 @@ type settingsDoc struct {
 	FlatAppearanceMode      bool       `store:"flatAppearanceMode,omitempty"`
 	ShowCSSDoodle           bool       `store:"showCssDoodle,omitempty"`
 	Privacy                 privacyDoc `store:"privacy,omitempty"`
+	ExplicitFields          []string   `store:"explicitFields,omitempty"`
 	InterestTagIDs          []int64    `store:"interestTagIds,omitempty"`
 	OnboardingCompletedAt   int64      `store:"onboardingCompletedAt,omitempty"`
 	EditedAt                int64      `store:"editDateTime,omitempty"`
@@ -348,6 +350,7 @@ func toAPISettings(d settingsDoc) api.Settings {
 	if interestIDs == nil {
 		interestIDs = []int64{}
 	}
+	explicitFields := normalizeExplicitFields(d.ExplicitFields)
 	return api.Settings{
 		Locale:                  locale,
 		Timezone:                tz,
@@ -388,10 +391,31 @@ func toAPISettings(d settingsDoc) api.Settings {
 			InvisibleVisit:               d.Privacy.InvisibleVisit,
 			ShowRecentVisitors:           showVisitors,
 		},
+		ExplicitFields:        explicitFields,
 		InterestTagIDs:        interestIDs,
 		OnboardingCompletedAt: d.OnboardingCompletedAt,
 		UpdatedAt:             d.EditedAt,
 	}
+}
+
+func normalizeExplicitFields(raw []string) []string {
+	if len(raw) == 0 {
+		return []string{}
+	}
+	out := make([]string, 0, len(raw))
+	seen := make(map[string]struct{}, len(raw))
+	for _, key := range raw {
+		if key == "" {
+			continue
+		}
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, key)
+	}
+	slices.Sort(out)
+	return out
 }
 
 func (p *Profiles) GetMe(ctx context.Context, accountID string) (api.Profile, api.Settings, error) {

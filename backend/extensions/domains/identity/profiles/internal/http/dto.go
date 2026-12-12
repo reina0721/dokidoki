@@ -219,6 +219,7 @@ type SettingsData struct {
 	FlatAppearanceMode      bool        `json:"flatAppearanceMode"`
 	ShowCSSDoodle           bool        `json:"showCssDoodle"`
 	Privacy                 PrivacyData `json:"privacy"`
+	ExplicitFields          []string    `json:"explicitFields"`
 	InterestTagIDs          []int64     `json:"interestTagIds"`
 	OnboardingCompleted     bool        `json:"onboardingCompleted"`
 	OnboardingCompletedAt   string      `json:"onboardingCompletedAt,omitempty"`
@@ -471,6 +472,10 @@ func toSettingsData(s api.Settings) SettingsData {
 	if interestIDs == nil {
 		interestIDs = []int64{}
 	}
+	explicitFields := s.ExplicitFields
+	if explicitFields == nil {
+		explicitFields = []string{}
+	}
 	return SettingsData{
 		Locale:                  s.Locale,
 		Timezone:                s.Timezone,
@@ -511,6 +516,7 @@ func toSettingsData(s api.Settings) SettingsData {
 			InvisibleVisit:               s.Privacy.InvisibleVisit,
 			ShowRecentVisitors:           s.Privacy.ShowRecentVisitors,
 		},
+		ExplicitFields:        explicitFields,
 		InterestTagIDs:        interestIDs,
 		OnboardingCompleted:   s.OnboardingCompletedAt > 0,
 		OnboardingCompletedAt: formatMillis(s.OnboardingCompletedAt),

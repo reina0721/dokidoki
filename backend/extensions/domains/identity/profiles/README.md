@@ -138,6 +138,7 @@ Cookie: dokidoki_session=<opaque-session>
 
 - **`PATCH /api/v1/me/settings` 隐私与偏好联动**：
   - 基础国际化参数严格校验规范格式：`locale` 必须为规范化 BCP-47 语言标签（如 `zh-Hans`、`en`、`ja`，非法返回 `422 profiles.invalid_locale`），`timezone` 必须为合法 IANA 时区名（如 `Asia/Shanghai`，非法返回 `422 profiles.invalid_timezone`），`unitSystem` 仅限 `metric` 或 `imperial`（非法返回 `422 profiles.invalid_unit_system`）。
+  - 每次 `PATCH /api/v1/me/settings` 更新非隐私偏好字段时，服务端会将修改过的顶层键去重排序记录至只读字段 `explicitFields`（完成新手引导或修改 `privacy.*` 不会污染该集合），便于客户端区分账号显式配置与初始种子默认值。
   - `privacy` 子对象支持三档可见度（`public`、`followers`、`private`，控制收藏、关注、粉丝、点赞、投币、历史、关联账号、个人网站与最近访客）、动态时间窗 `timelineRange`（`all`、`6m`、`3d`）、私信与 `@` 提及门槛（`everyone`、`followers`、`mutual`、`none`）及原图下载策略（`allow`、`followers`、`deny`）。
 - **对等隐身访客机制（`invisibleVisit`）**：当用户将 `privacy.invisibleVisit` 设为 `true` 时，调用 `POST /api/v1/users/{uid}/visits` 访问他人空间不再留下访客记录；作为对等交换，该用户调用 `GET /api/v1/me/space/visitors` 查看自己空间的访客时，服务端同样返回空数组 `"items": []` 且标记 `"invisibleVisit": true`。
 - **搜索引擎与 AI 抓取防护**：`GET /api/v1/users/{uid}` 会根据主页主人的 `disallowSearchIndexing` 与 `disallowAICrawling` 配置，在 HTTP 响应头自动注入对应的 `X-Robots-Tag` 指令，同时若访问者与主页主人之间存在拉黑关系则直接返回 `403 profiles.blocked`。

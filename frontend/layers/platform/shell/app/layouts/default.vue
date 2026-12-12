@@ -45,7 +45,7 @@ const batchStore = useBatchTasksStore()
 const auth = useAuth()
 const highSec = useHighSec()
 const { can } = usePermission()
-const { t, locale, supportedLocales, localeLabels, setLocale } = useConsoleI18n()
+const { t, locale, supportedLocales, localeLabels } = useConsoleI18n()
 const { navItems, commands } = useConsoleKernel()
 const { navigateQuickJump } = useEntityNavigator()
 
@@ -204,6 +204,14 @@ async function toggleThemeMode() {
   }
 }
 
+async function onLocaleChange(next: string) {
+  try {
+    await auth.updateVisualSettings({ locale: next })
+  } catch (err) {
+    reportApiErrorToast(err, t('shell.appearance.saveFailed'))
+  }
+}
+
 async function onSelectPaletteCommand(cmd: DkPaletteCommand) {
   const orig = commands.find(c => c.id === cmd.id)
   if (!orig) return
@@ -353,7 +361,7 @@ function onBatchRetryFailed(taskId: string) {
             :model-value="locale"
             :options="localeOptions"
             :label="t('i18n.switchLanguage')"
-            @update:model-value="setLocale"
+            @update:model-value="onLocaleChange"
           />
 
           <DkActionMenu v-if="narrow" :label="t('shell.moreTools')" :items="secondaryTools" @select="openTool" />
@@ -424,6 +432,10 @@ function onBatchRetryFailed(taskId: string) {
 
 .dk-shell--collapsed {
   grid-template-columns: 74px minmax(0, 1fr);
+}
+
+:global(:root[data-booting='true']) .dk-shell {
+  transition: none;
 }
 
 .dk-sidebar {

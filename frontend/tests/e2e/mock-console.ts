@@ -18,7 +18,15 @@ export async function mockConsole(
   }
   await page.context().route('**/api/v1/**', route => {
     const path = new URL(route.request().url()).pathname
-    if (route.request().method() !== 'GET') {
+    const method = route.request().method()
+    if (method === 'PATCH' && path === '/api/v1/me/settings') {
+      const current = (responses['/api/v1/me/settings'] as Record<string, unknown>) ?? {}
+      const patch = (route.request().postDataJSON() ?? {}) as Record<string, unknown>
+      const merged = { ...current, ...patch }
+      responses['/api/v1/me/settings'] = merged
+      return route.fulfill({ json: { data: merged } })
+    }
+    if (method !== 'GET') {
       return route.fulfill({ status: 405, json: { error: { code: 'unexpected_write' } } })
     }
     return route.fulfill({ json: { data: responses[path] ?? [] } })

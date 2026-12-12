@@ -251,6 +251,7 @@ type Settings struct {
 	FlatAppearanceMode      bool
 	ShowCSSDoodle           bool
 	Privacy                 PrivacySettings
+	ExplicitFields          []string
 	InterestTagIDs          []int64
 	OnboardingCompletedAt   int64
 	UpdatedAt               int64

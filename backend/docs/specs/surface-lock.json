@@ -4832,7 +4832,7 @@
     },
     {
       "leaf": "extensions/domains/identity/profiles",
-      "sha256": "c93aec817dbce7f128df8588f6838b70c3923168d6dc4df83384645735a4d978"
+      "sha256": "8d5d5222ba4f0d79b83ce2db4bc983f13915f3289145c51c4e1206d59ed5b445"
     },
     {
       "leaf": "extensions/domains/identity/rbac",
@@ -10745,6 +10745,7 @@
         "dataSaverMode",
         "devMode",
         "editDateTime",
+        "explicitFields",
         "flatAppearanceMode",
         "interestTagIds",
         "locale",

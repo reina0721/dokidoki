@@ -1,4 +1,5 @@
 import type {
+  AccountSettingsPayload,
   MyPermissions,
   OperatorProfile,
   SessionStatus,
@@ -33,6 +34,39 @@ const authState = reactive<AuthState>({
   reauthOpen: false,
   instanceInitialized: null,
 })
+
+const sessionClearListeners = new Set<() => void>()
+const sessionReauthListeners = new Set<() => void>()
+
+export function onAuthSessionCleared(listener: () => void): () => void {
+  sessionClearListeners.add(listener)
+  return () => sessionClearListeners.delete(listener)
+}
+
+export function onAuthReauthenticated(listener: () => void): () => void {
+  sessionReauthListeners.add(listener)
+  return () => sessionReauthListeners.delete(listener)
+}
+
+function notifySessionCleared() {
+  for (const listener of sessionClearListeners) {
+    try {
+      listener()
+    } catch {
+      // Ignore cleanup listener errors
+    }
+  }
+}
+
+function notifySessionReauthenticated() {
+  for (const listener of sessionReauthListeners) {
+    try {
+      listener()
+    } catch {
+      // Ignore reauth listener errors
+    }
+  }
+}
 
 export interface SetupEndpointInput {
   id?: string
@@ -90,6 +124,10 @@ export interface SetupTopologyResponse {
     driver?: string
     appliedSeq?: number
   }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
 export async function fetchSetupStatus(force = false): Promise<{
@@ -159,6 +197,8 @@ export async function initializeFirstAdmin(payload: {
   registrationMode?: 'open' | 'invite_only' | 'quiz_pass'
 }): Promise<void> {
   const client = useApiClient()
+  const preSetupPreferences = preferences.getPreAuthAdoptionPayload()
+
   await client.request('/api/v1/auth/setup', {
     method: 'POST',
     body: {
@@ -169,6 +209,18 @@ export async function initializeFirstAdmin(payload: {
     },
   })
   authState.instanceInitialized = true
+  preferences.clearPreAuthSessionPatch()
+
+  // Seed the newly created admin account with the operator's setup-stage preferences.
+  try {
+    await client.requestData<AccountSettingsPayload>('/api/v1/me/settings', {
+      method: 'PATCH',
+      body: preSetupPreferences,
+    })
+  } catch {
+    // Non-blocking: operator can adjust settings anytime after entering console
+  }
+
   await bootstrapAuthSession(true)
   if (payload.registrationMode && payload.registrationMode !== 'invite_only') {
     try {
@@ -201,7 +253,7 @@ export function initAuthBroadcastListener(onLogout: () => void): () => void {
     authChannel ??= new BroadcastChannel('dokidoki:auth')
     const handler = (ev: MessageEvent<{ type?: string }>) => {
       if (ev.data?.type === 'logout') {
-        clearAuthState()
+        clearAuthState({ warmHandoff: true })
         onLogout()
       } else if (ev.data?.type === 'login' || ev.data?.type === 'refresh') {
         if (ev.data.type === 'login') clearAuthState()
@@ -218,7 +270,8 @@ export function initAuthBroadcastListener(onLogout: () => void): () => void {
 let sessionRevision = 0
 let bootstrapRequest: Promise<boolean> | undefined
 
-export function clearAuthState(): void {
+export function clearAuthState(options: { warmHandoff?: boolean } = {}): void {
+  const wasAuthenticated = authState.authenticated || Boolean(authState.session?.accountId)
   resetHighSecSession()
   sessionRevision++
   bootstrapRequest = undefined
@@ -228,16 +281,24 @@ export function clearAuthState(): void {
   authState.profile = null
   authState.permissions = null
   authState.reauthOpen = false
-  preferences.bind(null)
+  preferences.bind(null, { warmHandoff: options.warmHandoff })
+  if (wasAuthenticated) {
+    notifySessionCleared()
+  }
 }
 
-export function bootstrapAuthSession(force = false): Promise<boolean> {
+export interface BootstrapAuthOptions {
+  interactiveLogin?: boolean
+  preLoginSnapshot?: UserVisualSettings
+}
+
+export function bootstrapAuthSession(force = false, options: BootstrapAuthOptions = {}): Promise<boolean> {
   if (!force && bootstrapRequest) return bootstrapRequest
   if (authState.initialized && !force) {
     return Promise.resolve(authState.authenticated)
   }
   const revision = ++sessionRevision
-  bootstrapRequest = loadAuthSession(revision, force).finally(() => {
+  bootstrapRequest = loadAuthSession(revision, force, options).finally(() => {
     if (revision === sessionRevision) {
       bootstrapRequest = undefined
       authState.loading = false
@@ -246,20 +307,24 @@ export function bootstrapAuthSession(force = false): Promise<boolean> {
   return bootstrapRequest
 }
 
-async function loadAuthSession(revision: number, force: boolean): Promise<boolean> {
+async function loadAuthSession(revision: number, force: boolean, options: BootstrapAuthOptions): Promise<boolean> {
   const client = useApiClient()
   authState.loading = true
   try {
     const session = await client.requestData<SessionStatus>('/api/v1/auth/session', { noDedup: force })
     if (revision !== sessionRevision) return bootstrapRequest ?? authState.authenticated
     if (!session?.authenticated) {
-      clearAuthState()
+      clearAuthState({ warmHandoff: preferences.hasStoredAuthenticatedOwner() })
       authState.initialized = true
       return false
     }
 
     const accountId = session.accountId ?? String(session.uid ?? '')
-    if (authState.session?.accountId !== session.accountId) {
+    const previousAccountId = authState.session?.accountId
+    if (previousAccountId !== session.accountId) {
+      if (previousAccountId) {
+        notifySessionCleared()
+      }
       authState.authenticated = false
       authState.profile = null
       authState.permissions = null
@@ -269,11 +334,13 @@ async function loadAuthSession(revision: number, force: boolean): Promise<boolea
     const [profileRes, permsRes, settingsRes] = await Promise.allSettled([
       client.requestData<Record<string, unknown>>('/api/v1/me', { noDedup: force }),
       client.requestData<MyPermissions>('/api/v1/me/permissions', { noDedup: force }),
-      client.requestData<Partial<UserVisualSettings>>('/api/v1/me/settings', { noDedup: force }),
+      client.requestData<AccountSettingsPayload>('/api/v1/me/settings', { noDedup: force }),
     ])
 
     if (revision !== sessionRevision) return bootstrapRequest ?? authState.authenticated
-    const rawProfile = profileRes.status === 'fulfilled' ? profileRes.value : {}
+    const rawMe = profileRes.status === 'fulfilled' && isRecord(profileRes.value) ? profileRes.value : {}
+    const rawProfile = isRecord(rawMe.profile) ? rawMe.profile : rawMe
+    const embeddedSettings = isRecord(rawMe.settings) ? (rawMe.settings as AccountSettingsPayload) : undefined
     const perms = permsRes.status === 'fulfilled'
       ? permsRes.value
       : {
@@ -293,8 +360,21 @@ async function loadAuthSession(revision: number, force: boolean): Promise<boolea
       roles: perms.roles,
     }
 
-    if (settingsRes.status === 'fulfilled' && settingsRes.value) {
-      preferences.acceptRead(settingsRevision, settingsRes.value)
+    const resolvedSettingsPayload = settingsRes.status === 'fulfilled' && settingsRes.value
+      ? settingsRes.value
+      : embeddedSettings
+
+    if (resolvedSettingsPayload) {
+      const profileCreatedAt = typeof rawProfile.createdAt === 'string' ? rawProfile.createdAt : undefined
+      try {
+        await preferences.acceptRead(settingsRevision, resolvedSettingsPayload, {
+          interactiveLogin: options.interactiveLogin,
+          profileCreatedAt,
+          preLoginSnapshot: options.preLoginSnapshot,
+        })
+      } catch {
+        // Non-blocking: login succeeds even if optional preference adoption PATCH fails
+      }
     }
 
     authState.authenticated = true
@@ -317,6 +397,8 @@ export async function loginWithPassword(payload: {
 }): Promise<void> {
   const client = useApiClient()
   const isEmail = payload.identifier.includes('@')
+  const preLoginSnapshot = preferences.getSnapshot()
+
   await client.request('/api/v1/auth/login', {
     method: 'POST',
     body: {
@@ -328,13 +410,64 @@ export async function loginWithPassword(payload: {
     },
   })
   clearAuthState()
+  await bootstrapAuthSession(true, {
+    interactiveLogin: true,
+    preLoginSnapshot,
+  })
+  broadcastAuthEvent('login')
+}
+
+export async function reauthenticateInPlace(payload: {
+  identifier: string
+  password: string
+  totpCode?: string
+  verificationCode?: string
+}): Promise<{ accountChanged: boolean }> {
+  const client = useApiClient()
+  const isEmail = payload.identifier.includes('@')
+  const previousAccountId = authState.session?.accountId ?? null
+
+  await client.request('/api/v1/auth/login', {
+    method: 'POST',
+    body: {
+      email: isEmail ? payload.identifier.trim() : undefined,
+      identifier: payload.identifier.trim(),
+      password: payload.password,
+      totpCode: payload.totpCode?.trim() || undefined,
+      verificationCode: payload.verificationCode?.trim() || undefined,
+    },
+  })
+
+  const nextSession = await client.requestData<SessionStatus>('/api/v1/auth/session', { noDedup: true })
+  const nextAccountId = nextSession?.accountId ?? String(nextSession?.uid ?? '')
+
+  if (previousAccountId && nextAccountId && previousAccountId === nextAccountId) {
+    authState.session = nextSession
+    authState.authenticated = true
+    authState.reauthOpen = false
+    try {
+      const perms = await client.requestData<MyPermissions>('/api/v1/me/permissions', { noDedup: true })
+      authState.permissions = perms
+      if (authState.profile) {
+        authState.profile = { ...authState.profile, roles: perms.roles }
+      }
+    } catch {
+      // Keep existing permissions until the next successful check
+    }
+    notifySessionReauthenticated()
+    broadcastAuthEvent('refresh')
+    return { accountChanged: false }
+  }
+
+  clearAuthState()
   await bootstrapAuthSession(true)
   broadcastAuthEvent('login')
+  return { accountChanged: true }
 }
 
 export async function logoutSession(): Promise<void> {
   const client = useApiClient()
-  clearAuthState()
+  clearAuthState({ warmHandoff: true })
   try {
     await Promise.allSettled([
       client.requestRaw('/_console/high-sec/lock', { method: 'POST' }),
@@ -356,8 +489,24 @@ export function updateLocalVisualSettings(partial: Partial<UserVisualSettings>):
   return preferences.update(partial)
 }
 
+export function resetConsolePreferences(): Promise<void> {
+  return preferences.resetToDefaults()
+}
+
+export function initConsolePreferences(defaultLocale?: string): Promise<void> {
+  return preferences.initialize(defaultLocale)
+}
+
 export function initSystemAppearance(): () => void {
   return preferences.monitorSystem()
+}
+
+export function initPreferenceSyncListener(onWorkbenchSync?: () => void): () => void {
+  return preferences.listenCrossTab(onWorkbenchSync)
+}
+
+export function notifyWorkbenchPreferencesChanged(): void {
+  preferences.broadcastWorkbenchChange()
 }
 
 export function useAuth() {
@@ -368,6 +517,8 @@ export function useAuth() {
     permissions: computed(() => authState.permissions),
     visualSettings: computed(() => authState.visualSettings),
     isDark: preferences.isDark,
+    systemDark: preferences.systemDark,
+    effectiveReducedMotion: preferences.effectiveReducedMotion,
     reauthOpen: computed({
       get: () => authState.reauthOpen,
       set: (val: boolean) => {
@@ -376,7 +527,9 @@ export function useAuth() {
     }),
     bootstrap: bootstrapAuthSession,
     login: loginWithPassword,
+    reauthenticateInPlace,
     logout: logoutSession,
     updateVisualSettings: updateLocalVisualSettings,
+    resetPreferences: resetConsolePreferences,
   }
 }

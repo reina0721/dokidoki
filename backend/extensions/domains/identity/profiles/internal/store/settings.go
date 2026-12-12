@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
@@ -27,6 +29,7 @@ func (p *Profiles) UpdateSettings(ctx context.Context, accountID string, uid int
 		SetOnInsert("uid", uid).
 		SetOnInsert("createDateTime", now)
 
+	explicitKeys := make([]string, 0, len(fields))
 	for k, v := range fields {
 		if k == "privacy" {
 			if priv, ok := v.(api.PrivacySettings); ok {
@@ -83,7 +86,18 @@ func (p *Profiles) UpdateSettings(ctx context.Context, accountID string, uid int
 				continue
 			}
 		}
+		if !strings.HasPrefix(k, "privacy.") {
+			explicitKeys = append(explicitKeys, k)
+		}
 		mut = mut.Set(k, v)
+	}
+	if len(explicitKeys) > 0 {
+		slices.Sort(explicitKeys)
+		explicitVals := make([]any, 0, len(explicitKeys))
+		for _, key := range explicitKeys {
+			explicitVals = append(explicitVals, key)
+		}
+		mut = mut.AddToSet("explicitFields", explicitVals...)
 	}
 	var doc settingsDoc
 	err := p.settingsCol().FindOneAndUpdate(

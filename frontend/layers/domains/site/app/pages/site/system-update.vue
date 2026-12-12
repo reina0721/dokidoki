@@ -35,7 +35,7 @@ import type {
   SystemUpdateStagedRelease,
 } from '../../types/site.ts'
 
-const { t, formatDateTime, formatNumber } = useConsoleI18n()
+const { t, formatDateTime, formatNumber, formatBytes } = useConsoleI18n()
 const toast = useToast()
 const api = useSiteApi()
 const { has } = usePermission()
@@ -323,7 +323,7 @@ function opTone(status: string): 'success' | 'danger' | 'warning' | 'info' {
               {{ t('site.systemUpdate.stagedBannerTitle', { version: lastStaged.version }) }}
             </span>
             <code class="dk-code-sm">
-              sha256: {{ lastStaged.archiveSha256 }} · {{ formatNumber(lastStaged.archiveBytes) }} B · {{ lastStaged.binaryCount }} binaries
+              sha256: {{ lastStaged.archiveSha256 }} · {{ formatBytes(lastStaged.archiveBytes) }} · {{ lastStaged.binaryCount }} binaries
             </code>
           </div>
           <DkBadge tone="success" icon="check-circle">{{ lastStaged.targetPlatform }}</DkBadge>

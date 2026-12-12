@@ -28,6 +28,8 @@ export interface RequestOptions {
   highSec?: boolean
   /** Disable GET singleflight deduplication for this request */
   noDedup?: boolean
+  /** Keep request alive across page reload or tab unload (used for small preference deltas) */
+  keepalive?: boolean
   /** Maximum automatic backoff wait (seconds) for idempotent GET 429 retries */
   maxRetryAfterSeconds?: number
 }
@@ -140,6 +142,7 @@ export function createDokiDokiClient(opts: DokiDokiClientOptions = {}): DokiDoki
           body: options.body as BodyInit | Record<string, unknown> | undefined,
           headers,
           signal: options.signal,
+          keepalive: options.keepalive,
           credentials: 'include',
           retry: 0,
         })

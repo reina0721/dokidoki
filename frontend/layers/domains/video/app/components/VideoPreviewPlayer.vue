@@ -6,6 +6,7 @@ import {
   DkIcon,
   DkMediaThumb,
   disposeMediaElement,
+  useUiPreferences,
   vRipple,
 } from '@dokidoki/ui'
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
@@ -36,11 +37,16 @@ const props = withDefaults(
   },
 )
 
+const uiPrefs = useUiPreferences()
 const videoElRef = ref<HTMLVideoElement | null>(null)
 const partGroupName = useId()
 const activePartIndex = ref(0)
 const playbackError = ref(false)
-const posterOnly = ref(false)
+const posterOnly = ref(uiPrefs.dataSaver.value)
+
+watch(uiPrefs.dataSaver, (enabled) => {
+  posterOnly.value = enabled
+})
 
 const parts = computed<VideoPart[]>(() => props.video.parts ?? [])
 
@@ -67,6 +73,9 @@ watch(
     playbackError.value = false
     if (nextUuid !== prevUuid && activePartIndex.value !== 0) {
       activePartIndex.value = 0
+    }
+    if (nextUuid !== prevUuid && uiPrefs.dataSaver.value) {
+      posterOnly.value = true
     }
     void nextTick(() => {
       if (videoElRef.value && currentPartUrl.value && !posterOnly.value) {
@@ -124,7 +133,7 @@ defineExpose({
         :src="currentPartUrl"
         :poster="video.cover || undefined"
         controls
-        preload="metadata"
+        :preload="uiPrefs.dataSaver.value ? 'none' : 'metadata'"
         playsinline
         @error="playbackError = true"
       />

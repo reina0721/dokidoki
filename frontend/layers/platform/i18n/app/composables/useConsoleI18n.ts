@@ -1,9 +1,7 @@
 import { domainLocaleLoaders } from '#dokidoki/extensions'
-import { normalizeSupportedLocale } from '@dokidoki/config'
+import { normalizeSupportedLocale, normalizeSupportedTimezone } from '@dokidoki/config'
 import { SUPPORTED_LOCALES, type SupportedLocale } from '@dokidoki/contracts'
 import { computed, reactive, ref } from 'vue'
-
-const LOCALE_STORAGE_KEY = 'dokidoki:console:locale'
 
 export const LOCALE_LABELS: Record<SupportedLocale, string> = {
   en: 'English',
@@ -14,7 +12,7 @@ export const LOCALE_LABELS: Record<SupportedLocale, string> = {
 }
 
 const currentLocale = ref<SupportedLocale>('zh-Hans')
-const currentTimezone = ref<string>('Asia/Shanghai')
+const currentTimezone = ref<string>('UTC')
 const currentUnitSystem = ref<'metric' | 'imperial'>('metric')
 const bundles = reactive<Record<SupportedLocale, Record<string, string>>>({
   en: {},
@@ -25,6 +23,7 @@ const bundles = reactive<Record<SupportedLocale, Record<string, string>>>({
 })
 const loadedLocales = new Set<SupportedLocale>()
 const loadingPromises = new Map<SupportedLocale, Promise<void>>()
+let localeApplySeq = 0
 
 function flattenMessages(input: Record<string, unknown>, prefix = '', out: Record<string, string> = {}): Record<string, string> {
   for (const [key, val] of Object.entries(input)) {
@@ -64,50 +63,73 @@ export async function loadLocaleBundle(locale: SupportedLocale): Promise<void> {
   return task
 }
 
-export async function initConsoleI18n(defaultLocale?: string): Promise<void> {
-  let saved: string | null = null
-  if (typeof localStorage !== 'undefined') {
-    try {
-      saved = localStorage.getItem(LOCALE_STORAGE_KEY)
-    } catch {
-      saved = null
-    }
-  }
-  const initial = normalizeSupportedLocale(
-    saved || defaultLocale || (typeof navigator !== 'undefined' ? navigator.language : 'zh-Hans'),
-  )
-  currentLocale.value = initial
-  if (typeof document !== 'undefined') {
-    document.documentElement.lang = initial
-  }
-  await Promise.all([loadLocaleBundle('en'), loadLocaleBundle(initial)])
+export interface RegionalPrefsInput {
+  locale?: string
+  timezone?: string
+  unitSystem?: 'metric' | 'imperial'
 }
 
-export async function setConsoleLocale(next: SupportedLocale | string): Promise<void> {
-  const normalized = normalizeSupportedLocale(next)
+export async function initConsoleI18n(initial?: string | RegionalPrefsInput): Promise<void> {
+  const input: RegionalPrefsInput = typeof initial === 'string' ? { locale: initial } : (initial ?? {})
+  const fallbackBrowserLocale = typeof navigator !== 'undefined' ? navigator.language : 'zh-Hans'
+  const resolvedLocale = normalizeSupportedLocale(input.locale || fallbackBrowserLocale)
+  if (input.timezone) {
+    currentTimezone.value = normalizeSupportedTimezone(input.timezone, currentTimezone.value)
+  }
+  if (input.unitSystem === 'metric' || input.unitSystem === 'imperial') {
+    currentUnitSystem.value = input.unitSystem
+  }
+  const seq = ++localeApplySeq
+  await Promise.all([loadLocaleBundle('en'), loadLocaleBundle(resolvedLocale)])
+  if (seq !== localeApplySeq) return
+  currentLocale.value = resolvedLocale
+  if (typeof document !== 'undefined') {
+    document.documentElement.lang = resolvedLocale
+  }
+}
+
+export interface FormattedTimestampWithUtc {
+  readonly display: string
+  readonly utcIso: string
+}
+
+const localeChangeListeners = new Set<(locale: SupportedLocale) => void>()
+
+export function onConsoleLocaleChanged(listener: (locale: SupportedLocale) => void): () => void {
+  localeChangeListeners.add(listener)
+  return () => localeChangeListeners.delete(listener)
+}
+
+function notifyLocaleChanged(next: SupportedLocale) {
+  for (const listener of localeChangeListeners) {
+    try {
+      listener(next)
+    } catch {
+      // Ignore subscriber errors
+    }
+  }
+}
+
+export async function setConsoleRegionalPrefs(prefs: RegionalPrefsInput): Promise<void> {
+  if (prefs.timezone) {
+    currentTimezone.value = normalizeSupportedTimezone(prefs.timezone, currentTimezone.value)
+  }
+  if (prefs.unitSystem === 'metric' || prefs.unitSystem === 'imperial') {
+    currentUnitSystem.value = prefs.unitSystem
+  }
+  if (!prefs.locale) return
+
+  const normalized = normalizeSupportedLocale(prefs.locale)
+  const seq = ++localeApplySeq
   await loadLocaleBundle(normalized)
+  if (seq !== localeApplySeq) return
+  const changed = currentLocale.value !== normalized
   currentLocale.value = normalized
   if (typeof document !== 'undefined') {
     document.documentElement.lang = normalized
   }
-  if (typeof localStorage !== 'undefined') {
-    try {
-      localStorage.setItem(LOCALE_STORAGE_KEY, normalized)
-    } catch {
-      // Ignore storage restrictions
-    }
-  }
-}
-
-export function setConsoleRegionalPrefs(prefs: {
-  locale?: string
-  timezone?: string
-  unitSystem?: 'metric' | 'imperial'
-}): void {
-  if (prefs.timezone) currentTimezone.value = prefs.timezone
-  if (prefs.unitSystem) currentUnitSystem.value = prefs.unitSystem
-  if (prefs.locale) {
-    void setConsoleLocale(prefs.locale)
+  if (changed) {
+    notifyLocaleChanged(normalized)
   }
 }
 
@@ -139,12 +161,65 @@ export function useConsoleI18n() {
     }
   }
 
+  function formatDateTimeWithUtc(input?: string | number | Date | null): FormattedTimestampWithUtc {
+    if (!input) return { display: '—', utcIso: '' }
+    const date = input instanceof Date ? input : new Date(input)
+    if (Number.isNaN(date.getTime())) return { display: String(input), utcIso: String(input) }
+    return {
+      display: formatDateTime(date),
+      utcIso: date.toISOString(),
+    }
+  }
+
   function formatNumber(input?: number | null): string {
     if (input === null || input === undefined || Number.isNaN(input)) return '—'
     try {
       return new Intl.NumberFormat(currentLocale.value).format(input)
     } catch {
       return String(input)
+    }
+  }
+
+  function formatBytes(bytes?: number | null): string {
+    if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return '—'
+    const units = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte'] as const
+    let value = bytes
+    let idx = 0
+    while (value >= 1024 && idx < units.length - 1) {
+      value /= 1024
+      idx++
+    }
+    try {
+      return new Intl.NumberFormat(currentLocale.value, {
+        style: 'unit',
+        unit: units[idx],
+        unitDisplay: 'short',
+        maximumFractionDigits: idx === 0 ? 0 : 1,
+      }).format(value)
+    } catch {
+      const labels = ['B', 'KB', 'MB', 'GB', 'TB']
+      return `${idx === 0 ? Math.round(value) : value.toFixed(1)} ${labels[idx]}`
+    }
+  }
+
+  function formatMeasurement(value?: number | null, kind: 'distance' | 'temperature' = 'distance'): string {
+    if (value === null || value === undefined || !Number.isFinite(value)) return '—'
+    const imperial = currentUnitSystem.value === 'imperial'
+    const converted = kind === 'temperature'
+      ? (imperial ? (value * 9) / 5 + 32 : value)
+      : (imperial ? value * 0.621371 : value)
+    const unit = kind === 'temperature'
+      ? (imperial ? 'fahrenheit' : 'celsius')
+      : (imperial ? 'mile' : 'kilometer')
+    try {
+      return new Intl.NumberFormat(currentLocale.value, {
+        style: 'unit',
+        unit,
+        unitDisplay: 'short',
+        maximumFractionDigits: 1,
+      }).format(converted)
+    } catch {
+      return `${converted.toFixed(1)} ${unit}`
     }
   }
 
@@ -155,8 +230,10 @@ export function useConsoleI18n() {
     supportedLocales: SUPPORTED_LOCALES,
     localeLabels: LOCALE_LABELS,
     t: translateKey,
-    setLocale: setConsoleLocale,
     formatDateTime,
+    formatDateTimeWithUtc,
     formatNumber,
+    formatBytes,
+    formatMeasurement,
   }
 }

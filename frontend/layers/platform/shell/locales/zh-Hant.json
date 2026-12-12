@@ -55,6 +55,19 @@
       "sharpAppearanceMode": "直角邊緣",
       "flatAppearanceMode": "平面外觀",
       "reducedMotion": "減少動態效果",
+      "dataSaverMode": "省流預覽模式",
+      "timezone": "顯示時區",
+      "useDeviceTimezone": "使用目前裝置時區（{timezone}）",
+      "unitSystem": "度量單位",
+      "units": {
+        "metric": "公制",
+        "imperial": "英制"
+      },
+      "tabs": {
+        "visual": "外觀",
+        "regional": "區域與資料"
+      },
+      "resetDefaults": "恢復預設",
       "saveFailed": "外觀變更未儲存，請再試一次。",
       "palette": {
         "sakura": "櫻花粉",
@@ -63,6 +76,10 @@
         "iris": "鳶尾紫",
         "amber": "琥珀色"
       }
+    },
+    "error": {
+      "unexpected": "控制台發生未預期的錯誤。",
+      "returnHome": "返回控制台總覽"
     }
   }
 }

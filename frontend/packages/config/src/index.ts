@@ -1,5 +1,23 @@
 import { SUPPORTED_LOCALES, type SupportedLocale, type UserVisualSettings } from '@dokidoki/contracts'
 import { z } from 'zod'
+import { matchSupportedLocale } from './preferences.ts'
+
+export {
+  CURATED_IANA_TIMEZONES,
+  DEFAULT_WORKBENCH_PREFERENCES,
+  VISUAL_SETTING_KEYS,
+  detectBrowserLocale,
+  detectDevicePreferences,
+  getUnconfiguredAccountFields,
+  isFactorySeededAccountSettings,
+  listAvailableTimezones,
+  matchSupportedLocale,
+  normalizeSupportedTimezone,
+  parsePreferenceCookie,
+  type DevicePreferenceEnvironment,
+  type ParsedPreferenceCookie,
+  resolveGuestPreferences,
+} from './preferences.ts'
 
 export const consolePublicConfigSchema = z.object({
   appName: z.string().min(1).default('DokiDoki Console'),
@@ -44,13 +62,5 @@ export function parseConsoleServerConfig(input: unknown): ConsoleServerConfig {
 }
 
 export function normalizeSupportedLocale(raw?: string | null): SupportedLocale {
-  if (!raw) return 'en'
-  const lower = raw.trim().toLowerCase().replaceAll('_', '-')
-  if (lower.startsWith('zh-hant') || lower.startsWith('zh-tw') || lower.startsWith('zh-hk') || lower.startsWith('zh-mo')) {
-    return 'zh-Hant'
-  }
-  if (lower.startsWith('zh')) return 'zh-Hans'
-  if (lower.startsWith('ja')) return 'ja'
-  if (lower.startsWith('ko')) return 'ko'
-  return 'en'
+  return matchSupportedLocale(raw) ?? 'en'
 }

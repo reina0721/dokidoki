@@ -55,6 +55,19 @@
       "sharpAppearanceMode": "Square corners",
       "flatAppearanceMode": "Flat surfaces",
       "reducedMotion": "Reduce motion",
+      "dataSaverMode": "Data saver previews",
+      "timezone": "Time zone",
+      "useDeviceTimezone": "Use device time zone ({timezone})",
+      "unitSystem": "Measurement units",
+      "units": {
+        "metric": "Metric",
+        "imperial": "Imperial"
+      },
+      "tabs": {
+        "visual": "Visual",
+        "regional": "Region & data"
+      },
+      "resetDefaults": "Reset to defaults",
       "saveFailed": "Couldn’t save this appearance change. Try again.",
       "palette": {
         "sakura": "Sakura pink",
@@ -63,6 +76,10 @@
         "iris": "Iris violet",
         "amber": "Amber"
       }
+    },
+    "error": {
+      "unexpected": "Unexpected console error.",
+      "returnHome": "Return to Console Overview"
     }
   }
 }

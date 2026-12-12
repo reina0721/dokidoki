@@ -1,3 +1,4 @@
+import { readWorkbenchPreferences, updateWorkbenchPreferences } from '@dokidoki/ui'
 import { computed, onScopeDispose, reactive, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -25,9 +26,13 @@ export function useUrlTableState<TFilters extends Record<string, string>>(
     return Number.isFinite(n) && n > 0 ? n : fallback
   }
 
+  const ownerPath = route.path
+  const savedPageSize = readWorkbenchPreferences().tablePageSizes[ownerPath]
+  const fallbackPageSize = savedPageSize ?? defaults.pageSize ?? 20
+
   const state = reactive({
     page: readNumber('page', 1),
-    pageSize: readNumber('pageSize', defaults.pageSize ?? 20),
+    pageSize: readNumber('pageSize', fallbackPageSize),
     q: readString('q', ''),
     sort: readString('sort', defaults.sort ?? ''),
     dir: (readString('dir', defaults.dir ?? 'desc') === 'asc' ? 'asc' : 'desc') as 'asc' | 'desc',
@@ -37,7 +42,6 @@ export function useUrlTableState<TFilters extends Record<string, string>>(
     ) as TFilters,
   })
 
-  const ownerPath = route.path
   const managed = ['page', 'pageSize', 'q', 'sort', 'dir', 'cursor', ...Object.keys(defaults.filters)]
   const syncToUrl = () => {
     if (route.path !== ownerPath) return
@@ -64,6 +68,15 @@ export function useUrlTableState<TFilters extends Record<string, string>>(
     if (debounceTimer) clearTimeout(debounceTimer)
     debounceTimer = setTimeout(syncToUrl, 160)
   }
+
+  watch(
+    () => state.pageSize,
+    (next) => {
+      if (Number.isInteger(next) && next >= 5 && next <= 200) {
+        updateWorkbenchPreferences({ tablePageSizes: { [ownerPath]: next } })
+      }
+    },
+  )
 
   watch(
     () => [state.page, state.pageSize, state.sort, state.dir, state.cursor, { ...state.filters }],

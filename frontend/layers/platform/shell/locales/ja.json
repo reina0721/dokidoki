@@ -55,6 +55,19 @@
       "sharpAppearanceMode": "角を四角にする",
       "flatAppearanceMode": "影をなくす",
       "reducedMotion": "動きを減らす",
+      "dataSaverMode": "データ節約プレビュー",
+      "timezone": "タイムゾーン",
+      "useDeviceTimezone": "端末のタイムゾーンを使用（{timezone}）",
+      "unitSystem": "単位系",
+      "units": {
+        "metric": "メートル法",
+        "imperial": "ヤード・ポンド法"
+      },
+      "tabs": {
+        "visual": "外観",
+        "regional": "地域とデータ"
+      },
+      "resetDefaults": "デフォルトに戻す",
       "saveFailed": "外観の変更を保存できませんでした。もう一度お試しください。",
       "palette": {
         "sakura": "桜色",
@@ -63,6 +76,10 @@
         "iris": "アイリスバイオレット",
         "amber": "アンバー"
       }
+    },
+    "error": {
+      "unexpected": "予期しないコンソールエラーが発生しました。",
+      "returnHome": "コンソール概要へ戻る"
     }
   }
 }

@@ -33,16 +33,27 @@ export { dismissToast, pushToast, useToast, type DkToastItem, type ToastTone } f
 export { vRipple, type RippleDirectiveBindingValue } from './motion-ripple/directive.ts'
 export { DK_EASINGS, attachRippleEngine, isReducedMotionActive, type RippleOptions } from './motion-ripple/ripple-engine.ts'
 export { default as DkLocaleProvider } from './components/DkLocaleProvider.vue'
+export { provideUiPreferences, useUiPreferences, type UiPreferenceContext } from './components/preference-context.ts'
 export { sanitizePreviewHtml } from './overlays-adapter/index.ts'
 export {
+  PREFERENCE_COOKIE_KEY,
+  PREFERENCE_STORAGE_KEY,
   PRESET_THEME_SEEDS,
   THEME_STORAGE_KEY,
   applyVisualSettingsToDocument,
   generateMd3Tokens,
   getThemeHydrationInlineScript,
   normalizeHexColor,
+  readPendingPreferenceSync,
+  readPreferenceStorage,
   readVisualSettingsMirror,
+  readWorkbenchPreferences,
   resolveEffectiveDarkMode,
+  resolveSystemReducedMotion,
+  updateWorkbenchPreferences,
+  writePendingPreferenceSync,
+  writePreferenceStorage,
+  type ApplyVisualSettingsOptions,
 } from './tokens/palette.ts'
 
 /**

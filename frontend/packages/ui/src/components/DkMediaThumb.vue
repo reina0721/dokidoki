@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import DkIcon from './DkIcon.vue'
+import { useUiPreferences } from './preference-context.ts'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     src?: string | null
     alt?: string
@@ -16,11 +17,14 @@ withDefaults(
     width: 48,
     height: 36,
     rounded: 'sm',
-    dataSaver: false,
+    dataSaver: undefined,
   },
 )
 
+const uiPrefs = useUiPreferences()
+const effectiveDataSaver = computed(() => props.dataSaver ?? uiPrefs.dataSaver.value)
 const failed = ref(false)
+watch(() => props.src, () => { failed.value = false })
 </script>
 
 <template>
@@ -30,7 +34,7 @@ const failed = ref(false)
     :style="{ width: `${width}px`, height: `${height}px` }"
   >
     <img
-      v-if="src && !failed && !dataSaver"
+      v-if="src && !failed && !effectiveDataSaver"
       :src="src"
       :alt="alt"
       loading="lazy"
