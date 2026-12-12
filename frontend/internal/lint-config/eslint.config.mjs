@@ -1,6 +1,15 @@
+import fs from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import js from '@eslint/js'
 import pluginVue from 'eslint-plugin-vue'
 import tseslint from 'typescript-eslint'
+
+const uiPkg = JSON.parse(
+  fs.readFileSync(fileURLToPath(new URL('../../packages/ui/package.json', import.meta.url)), 'utf8'),
+)
+const uiEncapsulatedPatterns = Object.keys(uiPkg.dependencies ?? {})
+  .filter(name => !name.startsWith('@dokidoki/'))
+  .flatMap(name => [name, `${name}/*`])
 
 function isBinding(attr) {
   return attr.directive && attr.key.name.name === 'bind'
@@ -195,16 +204,7 @@ export default tseslint.config(
         {
           patterns: [
             {
-              group: [
-                '@material/web',
-                '@material/web/*',
-                'reka-ui',
-                'reka-ui/*',
-                'vue-directive-ripple',
-                'vue-directive-ripple/*',
-                '@tanstack/vue-table',
-                '@tanstack/vue-virtual',
-              ],
+              group: uiEncapsulatedPatterns,
               message: 'Consume UI primitives exclusively through @dokidoki/ui semantic components.',
             },
             {

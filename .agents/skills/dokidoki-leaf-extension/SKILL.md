@@ -9,7 +9,7 @@ description: Use when adding or modifying a domain or integration extension leaf
 
 ## 1. 隔离启动与契约对齐
 
-1. 按 [dokidoki-task-triage](../dokidoki-task-triage/SKILL.md) 创建独立 Worktree，将 `writeScopes` 精确限定在 `backend/extensions/domains/<group>/<leaf>`。
+1. 按 [dokidoki-task-triage](../dokidoki-task-triage/SKILL.md) 评估并发写域：单会话无并发 `in_progress` 冲突时直接在当前活跃工作区推进；仅当存在跨会话并发写域/契约冲突或需构建堆叠分支时，创建独立 Worktree 并将 `writeScopes` 限定在 `backend/extensions/domains/<group>/<leaf>`。
 2. 若另一任务正在重构本扩展需要消费的能力契约，基于其已发布的 `stack-0-seam` 检查点分支创建本工作树（`-from <seam-branch> -depends <seam-task-id>`）。
 3. **用本地窄接口解耦上游实现进度**：消费叶绝不直接 `import` 其他叶的包；在本叶内部定义所需的最小 Go `interface`，用内存替身即可在叶内把全部业务单测跑通，无需等待上游提供者的底层实现完工。
 

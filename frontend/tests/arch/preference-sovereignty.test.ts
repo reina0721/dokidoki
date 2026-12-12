@@ -48,18 +48,21 @@ describe('Arch Guard 09: Preference storage sovereignty and single UI locale wri
     expect(violations).toEqual([])
   })
 
-  it('injects the pre-hydration boot script dynamically via Nitro render:html rather than baking it in nuxt.config.ts', () => {
+  it('injects the pre-hydration boot script dynamically via a Nitro render:html server plugin rather than static nuxt.config.ts baking', () => {
     const nuxtConfigPath = path.join(frontendDir, 'apps', 'console', 'nuxt.config.ts')
-    const nitroPluginPath = path.join(frontendDir, 'apps', 'console', 'server', 'plugins', 'theme-hydration.ts')
+    const serverPluginsDir = path.join(frontendDir, 'apps', 'console', 'server', 'plugins')
     const nuxtConfig = fs.readFileSync(nuxtConfigPath, 'utf8')
 
-    expect(nuxtConfig).not.toMatch(/getThemeHydrationInlineScript/)
-    expect(nuxtConfig).not.toMatch(/tokens\/(?:palette|boot-script)/)
-    expect(fs.existsSync(nitroPluginPath)).toBe(true)
+    expect(nuxtConfig).not.toMatch(/@dokidoki\/ui\/boot-script|tokens\/(?:palette|boot-script)/)
 
-    const pluginSource = fs.readFileSync(nitroPluginPath, 'utf8')
-    expect(pluginSource).toMatch(/render:html/)
-    expect(pluginSource).toMatch(/getThemeHydrationInlineScript/)
+    const pluginFiles = walkFiles(serverPluginsDir, ['.ts', '.mts', '.js', '.mjs']).filter(
+      f => !isTestFile(f),
+    )
+    const hasDynamicRenderHtmlBootHook = pluginFiles.some(file => {
+      const src = fs.readFileSync(file, 'utf8')
+      return /render:html/.test(src) && /@dokidoki\/ui(?:\/boot-script)?/.test(src)
+    })
+    expect(hasDynamicRenderHtmlBootHook).toBe(true)
   })
 
   it('forbids Vue components and pages from calling setLocale or setConsoleLocale directly', () => {

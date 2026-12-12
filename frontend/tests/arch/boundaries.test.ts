@@ -2,6 +2,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import {
+  extractModuleSpecifiers,
+  matchesPackageImport,
+  readUiEncapsulatedPackages,
+} from './helpers/ui-encapsulation-deps.ts'
 
 const archDir = path.dirname(fileURLToPath(import.meta.url))
 const frontendDir = path.resolve(archDir, '../..')
@@ -23,29 +28,23 @@ function walkFiles(dir: string, exts = ['.ts', '.mts', '.js', '.mjs', '.vue']): 
   return out
 }
 
-function extractImports(content: string): string[] {
-  const specs: string[] = []
-  const regex = /(?:import|export)\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)/g
-  let m: RegExpExecArray | null
-  while ((m = regex.exec(content)) !== null) {
-    const spec = m[1] || m[2]
-    if (spec) specs.push(spec)
-  }
-  return specs
-}
+const forbiddenFrameworkPackages = ['vue', 'vue-router', 'nuxt', '@nuxt', 'pinia', 'ofetch', '@tanstack']
 
 describe('Arch Guard 01: Strict unidirectional and cross-domain isolation boundaries', () => {
+  const uiPrivatePackages = readUiEncapsulatedPackages(frontendDir)
+
   it('ensures @dokidoki/kernel stays pure TypeScript with zero framework/product imports', () => {
     const files = walkFiles(path.join(frontendDir, 'packages', 'kernel'))
     const violations: string[] = []
     for (const f of files) {
-      const specs = extractImports(fs.readFileSync(f, 'utf8'))
+      const specs = extractModuleSpecifiers(fs.readFileSync(f, 'utf8'))
       for (const s of specs) {
         if (
-          s.startsWith('@dokidoki/') ||
-          /^(vue|nuxt|@nuxt|pinia|ofetch|@material|reka-ui|@tanstack)/.test(s) ||
-          s.includes('/layers/') ||
-          s.includes('/apps/')
+          s.startsWith('@dokidoki/')
+          || matchesPackageImport(s, forbiddenFrameworkPackages)
+          || matchesPackageImport(s, uiPrivatePackages)
+          || s.includes('/layers/')
+          || s.includes('/apps/')
         ) {
           violations.push(`${path.relative(frontendDir, f)} -> ${s}`)
         }
@@ -58,11 +57,12 @@ describe('Arch Guard 01: Strict unidirectional and cross-domain isolation bounda
     const files = walkFiles(path.join(frontendDir, 'packages', 'contracts'))
     const violations: string[] = []
     for (const f of files) {
-      const specs = extractImports(fs.readFileSync(f, 'utf8'))
+      const specs = extractModuleSpecifiers(fs.readFileSync(f, 'utf8'))
       for (const s of specs) {
         if (
-          (s.startsWith('@dokidoki/') && s !== '@dokidoki/kernel') ||
-          /^(vue|nuxt|@nuxt|pinia|ofetch|@material|reka-ui|@tanstack)/.test(s)
+          (s.startsWith('@dokidoki/') && s !== '@dokidoki/kernel')
+          || matchesPackageImport(s, forbiddenFrameworkPackages)
+          || matchesPackageImport(s, uiPrivatePackages)
         ) {
           violations.push(`${path.relative(frontendDir, f)} -> ${s}`)
         }
@@ -83,15 +83,15 @@ describe('Arch Guard 01: Strict unidirectional and cross-domain isolation bounda
     for (const domain of domains) {
       const files = walkFiles(path.join(domainsRoot, domain))
       for (const f of files) {
-        const specs = extractImports(fs.readFileSync(f, 'utf8'))
+        const specs = extractModuleSpecifiers(fs.readFileSync(f, 'utf8'))
         for (const s of specs) {
           for (const sibling of domains) {
             if (sibling === domain) continue
             if (
-              s.includes(`layers/domains/${sibling}`) ||
-              s === `@dokidoki/domain-${sibling}` ||
-              s.startsWith(`@dokidoki/domain-${sibling}/`) ||
-              s.includes(`../${sibling}/`)
+              s.includes(`layers/domains/${sibling}`)
+              || s === `@dokidoki/domain-${sibling}`
+              || s.startsWith(`@dokidoki/domain-${sibling}/`)
+              || s.includes(`../${sibling}/`)
             ) {
               violations.push(`${path.relative(frontendDir, f)} -> ${s}`)
             }
@@ -110,7 +110,7 @@ describe('Arch Guard 01: Strict unidirectional and cross-domain isolation bounda
     const files = walkFiles(platformRoot)
     const violations: string[] = []
     for (const f of files) {
-      const specs = extractImports(fs.readFileSync(f, 'utf8'))
+      const specs = extractModuleSpecifiers(fs.readFileSync(f, 'utf8'))
       for (const s of specs) {
         if (s.includes('layers/domains/') || s.startsWith('@dokidoki/domain-') || s.includes('apps/')) {
           violations.push(`${path.relative(frontendDir, f)} -> ${s}`)

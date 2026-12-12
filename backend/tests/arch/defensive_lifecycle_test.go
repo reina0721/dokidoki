@@ -60,67 +60,6 @@ func scanBlankResourceDiscards(fset *token.FileSet, file *ast.File, relPath stri
 	}
 
 	var violations []string
-	var funcStack []string
-
-	var walk func(ast.Node)
-	walk = func(n ast.Node) {
-		if n == nil {
-			return
-		}
-		switch fn := n.(type) {
-		case *ast.FuncDecl:
-			funcStack = append(funcStack, fn.Name.Name)
-			defer func() { funcStack = funcStack[:len(funcStack)-1] }()
-		}
-
-		if assign, ok := n.(*ast.AssignStmt); ok && assign.Tok == token.ASSIGN && len(assign.Lhs) == 1 && len(assign.Rhs) == 1 {
-			if ident, isIdent := assign.Lhs[0].(*ast.Ident); isIdent && ident.Name == "_" {
-				if call, isCall := assign.Rhs[0].(*ast.CallExpr); isCall {
-					methodName := calledMethodName(call.Fun)
-					if guardedDiscardMethods[methodName] {
-						line := fset.Position(assign.Pos()).Line
-						endLine := fset.Position(assign.End()).Line
-						if !hasValidDiscardRationale(commentsByLine, line, endLine) {
-							scope := "<top>"
-							if len(funcStack) > 0 {
-								scope = funcStack[len(funcStack)-1]
-							}
-							violations = append(violations, fmt.Sprintf("%s#%s:%s", relPath, scope, methodName))
-						}
-					}
-				}
-			}
-		}
-
-		ast.Inspect(n, func(child ast.Node) bool {
-			if child == n {
-				return true
-			}
-			if _, isFn := child.(*ast.FuncDecl); isFn {
-				walk(child)
-				return false
-			}
-			// Non-FuncDecl children are visited inline below.
-			return false
-		})
-		// Walk immediate children excluding nested FuncDecls already handled.
-		ast.Inspect(n, func(child ast.Node) bool {
-			if child == n {
-				return true
-			}
-			if _, isFn := child.(*ast.FuncDecl); isFn {
-				return false
-			}
-			if assign, ok := child.(*ast.AssignStmt); ok {
-				_ = assign
-			}
-			return true
-		})
-	}
-	_ = walk
-
-	// Clean single-pass traversal tracking enclosing function declaration.
-	violations = nil
 	for _, decl := range file.Decls {
 		fnName := "<package>"
 		if fd, ok := decl.(*ast.FuncDecl); ok {

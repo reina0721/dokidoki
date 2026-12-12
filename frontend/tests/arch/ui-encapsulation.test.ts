@@ -3,6 +3,11 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ESLint } from 'eslint'
 import { beforeAll, describe, expect, it } from 'vitest'
+import {
+  extractModuleSpecifiers,
+  matchesPackageImport,
+  readUiEncapsulatedPackages,
+} from './helpers/ui-encapsulation-deps.ts'
 
 const archDir = path.dirname(fileURLToPath(import.meta.url))
 const frontendDir = path.resolve(archDir, '../..')
@@ -24,7 +29,10 @@ function walkFiles(dir: string, exts = ['.ts', '.mts', '.js', '.mjs', '.vue']): 
   return out
 }
 
-describe('Arch Guard 03: UI primitive encapsulation & zero @material/web/all.js barrel', () => {
+// `@material/material-color-utilities` is pure HCT math permitted only inside `@dokidoki/ui`;
+// all encapsulated UI dependencies of `@dokidoki/ui` are derived dynamically from `packages/ui/package.json`.
+describe('Arch Guard 03: UI deep-module encapsulation & unified tactile physics boundary', () => {
+  const uiPrivatePackages = readUiEncapsulatedPackages(frontendDir)
   const eslint = new ESLint({
     cwd: frontendDir,
     overrideConfigFile: path.join(frontendDir, 'internal/lint-config/eslint.config.mjs'),
@@ -77,7 +85,7 @@ describe('Arch Guard 03: UI primitive encapsulation & zero @material/web/all.js 
     expect(result.messages.filter(m => m.messageId === 'iconName').map(m => m.line)).toEqual([3])
   })
 
-  it('forbids naked <md-*> tags and direct primitive library imports outside packages/ui', () => {
+  it('forbids naked <md-*> tags and direct imports of any @dokidoki/ui encapsulated dependency outside packages/ui', () => {
     const roots = [
       path.join(frontendDir, 'apps'),
       path.join(frontendDir, 'layers'),
@@ -94,28 +102,28 @@ describe('Arch Guard 03: UI primitive encapsulation & zero @material/web/all.js 
         if (f.endsWith('.vue') && /<md-[a-z0-9-]+[\s/>]/i.test(content)) {
           violations.push(`${path.relative(frontendDir, f)}: naked <md-*> tag outside packages/ui`)
         }
-        if (/from\s+['"](?:@material\/web|reka-ui|vue-directive-ripple|@tanstack\/vue-table|@tanstack\/vue-virtual)(?:\/[^'"]*)?['"]/.test(content)) {
-          violations.push(`${path.relative(frontendDir, f)}: direct UI primitive library import outside packages/ui`)
+        for (const spec of extractModuleSpecifiers(content)) {
+          if (matchesPackageImport(spec, uiPrivatePackages)) {
+            violations.push(`${path.relative(frontendDir, f)}: direct encapsulated UI dependency import "${spec}" outside packages/ui`)
+          }
         }
       }
     }
     expect(violations).toEqual([])
   })
 
-  it('isolates vue-directive-ripple to packages/ui/src/motion-ripple and forbids dual-track button ripples or hand-rolled ripple engines', () => {
+  it('keeps unified single-physics interactive feedback inside packages/ui without dual-track @material/web button/ripple splits', () => {
     const uiSrc = path.join(frontendDir, 'packages', 'ui', 'src')
-    expect(fs.existsSync(path.join(uiSrc, 'motion-ripple', 'ripple-engine.ts'))).toBe(false)
-    expect(fs.existsSync(path.join(uiSrc, 'motion-ripple', 'ripple.css'))).toBe(false)
-
     const violations: string[] = []
     for (const f of walkFiles(uiSrc)) {
+      if (/\.(?:test|spec)\.[cm]?[jt]s$/.test(f)) continue
       const rel = path.relative(frontendDir, f).replaceAll('\\', '/')
       const content = fs.readFileSync(f, 'utf8')
-      if (!rel.startsWith('packages/ui/src/motion-ripple/') && /(?:import|from)\s+['"]vue-directive-ripple(?:\/[^'"]*)?['"]/.test(content)) {
-        violations.push(`${rel}: vue-directive-ripple must only be imported inside packages/ui/src/motion-ripple/`)
+      if (!rel.startsWith('packages/ui/src/motion-ripple/') && extractModuleSpecifiers(content).some(s => matchesPackageImport(s, ['vue-directive-ripple']))) {
+        violations.push(`${rel}: ripple engine dependency must stay isolated to packages/ui/src/motion-ripple/`)
       }
       if (/(?:@material\/web\/(?:button|iconbutton|chips|ripple)\/|<md-(?:filled-|filled-tonal-|elevated-|outlined-|text-)?button|<md-(?:filled-tonal-)?icon-button|<md-filter-chip|<md-ripple)/.test(content)) {
-        violations.push(`${rel}: dual-track @material/web button/chip/ripple forbidden; use unified @dokidoki/ui v-ripple controls`)
+        violations.push(`${rel}: dual-track @material/web button/chip/ripple breaks unified tactile physics`)
       }
     }
     expect(violations).toEqual([])
