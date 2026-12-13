@@ -6,6 +6,7 @@ import { useEntityNavigator } from '@dokidoki/platform-shell'
 import {
   DkWorkPage,
   DkBadge,
+  DkBanner,
   DkButton,
   DkIconButton,
   DkCheckbox,
@@ -373,10 +374,44 @@ function toggleUserRoleDraft(roleName: string, checked: boolean) {
   userRolesDraft.value = Array.from(next)
 }
 
+const SYSTEM_ROLE_NAMES = new Set(['super_admin', 'admin', 'user'])
+
+const governancePolicy = computed(() => auth.governancePolicy.value)
+const operatorIsSuperAdmin = computed(() => (auth.profile.value?.roles ?? []).includes('super_admin'))
+
+function isSystemRoleName(roleName: string): boolean {
+  return SYSTEM_ROLE_NAMES.has(roleName.trim().toLowerCase())
+}
+
+function isProtectedSystemRole(roleName: string): boolean {
+  return governancePolicy.value.protectSystemRoles && isSystemRoleName(roleName)
+}
+
 const isSelfAssignment = computed(() => {
   const selfUid = auth.profile.value?.uid
   return Boolean(selfUid && activeLookupUid.value && selfUid === activeLookupUid.value)
 })
+
+const lookedUpTargetIsSuperAdmin = computed(() =>
+  (lookedUpUserRolesQ.data.value?.roleNames ?? []).includes('super_admin'),
+)
+
+const assignmentHierarchyBlocked = computed(() =>
+  governancePolicy.value.enforcePrivilegeHierarchy && !operatorIsSuperAdmin.value && lookedUpTargetIsSuperAdmin.value,
+)
+
+function isAssignmentRoleCheckboxDisabled(roleName: string): boolean {
+  if (!canWriteUserRoles.value) return true
+  const pol = governancePolicy.value
+  const assigned = lookedUpUserRolesQ.data.value?.roleNames ?? []
+  if (pol.preventSelfLockout && isSelfAssignment.value && roleName !== 'user' && assigned.includes(roleName)) {
+    return true
+  }
+  if (pol.enforcePrivilegeHierarchy && !operatorIsSuperAdmin.value && (roleName === 'super_admin' || lookedUpTargetIsSuperAdmin.value)) {
+    return true
+  }
+  return false
+}
 
 const wouldSelfDemote = computed(() => {
   if (!isSelfAssignment.value) return false
@@ -612,6 +647,9 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
             <div class="dk-name-dot">
               <span v-if="row.color" class="dk-color-dot" :style="{ backgroundColor: row.color }" />
               <strong>{{ row.name }}</strong>
+              <DkBadge v-if="isSystemRoleName(row.name)" tone="info" size="sm">
+                {{ t('identity.rbac.systemRoleBadge') }}
+              </DkBadge>
             </div>
           </template>
           <template #cell-permissions="{ row }">
@@ -628,6 +666,7 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
               variant="text"
               size="sm"
               icon="trash"
+              :disabled="isProtectedSystemRole(row.name)"
               @click.stop="promptDeleteRole(row)"
             >
               {{ t('identity.common.delete') }}
@@ -750,13 +789,21 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
               </div>
             </DkTonalRow>
 
+            <DkBanner
+              v-if="canWriteUserRoles && ((isSelfAssignment && governancePolicy.preventSelfLockout) || assignmentHierarchyBlocked)"
+              tone="info"
+              :title="t('identity.guardrail.bannerTitle')"
+            >
+              {{ assignmentHierarchyBlocked ? t('identity.guardrail.privilegeHierarchyDenied') : t('identity.guardrail.selfRoleLockNotice') }}
+            </DkBanner>
+
             <div class="dk-role-checklist">
               <DkTonalRow v-for="role in matrixRoles" :key="role.roleId">
                 <div class="dk-role-option">
                   <DkCheckbox
                     :model-value="userRolesDraft.includes(role.name)"
                     :label="role.name"
-                    :disabled="!canWriteUserRoles"
+                    :disabled="isAssignmentRoleCheckboxDisabled(role.name)"
                     @update:model-value="checked => toggleUserRoleDraft(role.name, checked)"
                   />
                   <span v-if="role.description" class="dk-muted-copy">{{ role.description }}</span>
@@ -772,6 +819,7 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
                 variant="filled"
                 icon="check"
                 :loading="userRolesSaving"
+                :disabled="assignmentHierarchyBlocked"
                 @click="requestCommitUserRoles"
               >
                 {{ t('identity.rbac.saveUserRoles') }}

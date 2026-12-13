@@ -216,5 +216,8 @@ Authorization: Bearer <reviewer-token>
 | `moderation.already_rated` | `409` | 当前用户已对该 `noteId` 社区附注提交过评分 | 提示已完成评价并刷新附注共识状态 |
 | `moderation.invalid_state` | `409` | 对已结案工单再次裁决、对已复核质检样本重复提交、对非 `active` 罚单申诉、对已审结申诉重复审批或对已结算风纪案件投票 | 刷新资源最新状态，避免重复提交终态操作 |
 | `moderation.conflict` | `409` | 并发更新导致资源版本或唯一性状态冲突 | 重新拉取最新资源状态后按需重试 |
+| `moderation.self_action_forbidden` | `409` | `accounts.preventSelfLockout` 开启时管理员对当前登录本人施加能力限制或扣减信用分 | 禁用对本人的能力限制与扣分处罚按钮 |
+| `moderation.privilege_hierarchy_denied` | `403` | `accounts.enforcePrivilegeHierarchy` 开启时，非 `super_admin` 越级限制或扣减高阶管理员信用分 | 提示当前账号层级不足 |
+| `moderation.admin_role_unassign_required` | `409` | `accounts.adminTargetActionPolicy` 为 `require_role_unassign` 时对仍持有管理角色的目标直接施加能力限制或扣减信用分 | 引导先在 RBAC 卸除目标管理角色 |
 | `moderation.rate_limited` | `429` | 写请求触发账号级 `Guarded` 或 `Interaction` 频控（附 `Retry-After` 响应头） | 读取 `Retry-After` 秒数倒计时退避重试 |
 | `moderation.service_unavailable` | `503` | 存储层或账号目录等下游依赖暂时不可用 | 保留用户当前输入并提示稍后重试 |

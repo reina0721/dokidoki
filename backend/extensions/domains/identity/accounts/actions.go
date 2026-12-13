@@ -9,12 +9,14 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/geoip"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/credentials"
 	endpoint "github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/http"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/lifecycle"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/policy"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/registration"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/session"
 )
@@ -110,17 +112,19 @@ type HTTPInputs struct {
 	UsernameLookup UsernameLookup
 	ActiveRegion    ActiveRegionToucher
 	Enqueuer        jobs.Enqueuer
+	RuntimeCfg      runtimecfg.Reader
 	RevocationHooks *CredentialRevocationHooks
 }
 
 func BindHTTPSources(in HTTPInputs) error {
 	revocationHooks := in.RevocationHooks.Seal()
+	guard := policy.NewGuard(in.RuntimeCfg, in.Credentials, in.Clock)
 	sessions := &session.Accounts{
 		Clock: in.Clock, Random: in.Random, Passwords: in.Passwords.accountWork(),
 		Admission: in.Admission, Audit: in.Audit, Store: in.Credentials, Proofs: in.Proofs,
 		UsernameLookup: in.UsernameLookup, SecurityAlert: in.SecurityAlert,
 		ActiveRegion: in.ActiveRegion, Enqueuer: in.Enqueuer,
-		RevocationHooks: revocationHooks,
+		RevocationHooks: revocationHooks, Policy: guard,
 	}
 	changes := &credentials.Accounts{
 		Clock: in.Clock, Random: in.Random, Passwords: in.Passwords.accountWork(),
@@ -154,15 +158,17 @@ type SecurityHTTPInputs struct {
 	UsernameLookup UsernameLookup
 	ActiveRegion   ActiveRegionToucher
 	Enqueuer       jobs.Enqueuer
+	RuntimeCfg     runtimecfg.Reader
 }
 
 func BindSecurityHTTP(in SecurityHTTPInputs) error {
+	guard := policy.NewGuard(in.RuntimeCfg, in.Credentials, in.Clock)
 	sessions := &session.Accounts{
 		Clock: in.Clock, Random: in.Random, Passwords: in.Passwords.accountWork(),
 		Admission: in.Admission, Audit: in.Audit, Store: in.Credentials,
 		UsernameLookup: in.UsernameLookup, MagicLink: in.MagicLink,
 		SecurityAlert: in.SecurityAlert, ActiveRegion: in.ActiveRegion,
-		Enqueuer: in.Enqueuer,
+		Enqueuer: in.Enqueuer, Policy: guard,
 	}
 	return endpoint.RegisterSecurity(in.Routes, endpoint.SecurityActions{
 		Operations:    sessions,

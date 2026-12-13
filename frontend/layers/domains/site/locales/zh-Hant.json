@@ -525,6 +525,8 @@
       },
       "cli": {
         "readOnlyNotice": "以下維運工具僅以伺服器端本機 CLI 交付，未暴露 HTTP 管理端點。",
+        "accountOpsTitle": "緊急破冰帳號恢復（account-ops）",
+        "accountOpsDesc": "於主機端 backend/ 目錄離線執行，用於檢視帳號狀態、解除紀念保護或封鎖鎖定、恢復 super_admin 角色並寫入破冰稽核記錄。",
         "videoIndexTitle": "影片搜尋索引維護（video-index-ops）",
         "videoIndexDesc": "於 backend/ 目錄執行，對已設定的搜尋引擎重建、驗證或修復影片索引。",
         "mailDeliveryTitle": "郵件投遞診斷（mail-delivery-ops）",

@@ -189,7 +189,16 @@
       "lookupAction": "Inspect Roles",
       "lookupPromptTitle": "Lookup User Role Assignments",
       "lookupPromptDesc": "Enter a numeric UID above to inspect and edit their RBAC roles.",
-      "openUserDrawer": "Open User Details"
+      "openUserDrawer": "Open User Details",
+      "systemRoleBadge": "System"
+    },
+    "guardrail": {
+      "bannerTitle": "Runtime Account Safety Guardrail",
+      "selfActionForbidden": "Active runtime safety policy prevents executing disabling or punitive actions on your own signed-in account.",
+      "privilegeHierarchyDenied": "Active privilege hierarchy policy permits only super administrators to alter or restrict super-admin accounts.",
+      "adminRoleUnassignRequired": "Active runtime policy requires unassigning administrative RBAC roles from this account before applying punitive restrictions or memorialization.",
+      "selfRoleLockNotice": "Active self-lockout protection prevents removing currently held administrative roles from your own account.",
+      "goToRolesTab": "Manage RBAC Roles"
     },
     "admission": {
       "title": "Registration Admission & Entrance Quiz",

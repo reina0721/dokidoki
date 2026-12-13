@@ -154,9 +154,9 @@ describe('@dokidoki/domain-identity manifest & contributions', () => {
   })
 })
 
-describe('@dokidoki/domain-identity 31-route admin API coverage', () => {
-  it('wires all 31 backend admin endpoints with exact HTTP methods, paths, and payloads', async () => {
-    expect(IDENTITY_ADMIN_ENDPOINTS).toHaveLength(31)
+describe('@dokidoki/domain-identity 32-route admin API coverage', () => {
+  it('wires all 32 backend admin endpoints with exact HTTP methods, paths, and payloads', async () => {
+    expect(IDENTITY_ADMIN_ENDPOINTS).toHaveLength(32)
 
     const { client, calls } = createMockClient()
     const api = createIdentityApi(client)
@@ -168,7 +168,7 @@ describe('@dokidoki/domain-identity 31-route admin API coverage', () => {
     await api.approveAdminUserProfile(42)
     await api.clearAdminUserProfile(42)
 
-    // 2. Accounts (6)
+    // 2. Accounts (7)
     await api.setUserRestriction(42, { state: 'muted', durationSeconds: 3600, reason: 'spam' })
     await api.clearUserRestriction(42)
     await api.memorializeUser(42, { reason: 'family request', commentPolicy: 'closed' })
@@ -177,6 +177,7 @@ describe('@dokidoki/domain-identity 31-route admin API coverage', () => {
     await api.updateEntranceQuiz([
       { questionId: 'q1', prompt: '1+1=?', options: ['1', '2'], correctIndex: 1, active: true },
     ])
+    await api.getGovernancePolicy()
 
     // 3. RBAC (9)
     await api.listRbacPermissions({ query: 'users', category: 'admin', page: 1, pageSize: 50 })
@@ -212,7 +213,7 @@ describe('@dokidoki/domain-identity 31-route admin API coverage', () => {
     await api.inspectAdminInvitation(' abcd-efgh-jklm ')
     await api.disableAdminInvitation('abcd-efgh-jklm')
 
-    expect(calls).toHaveLength(31)
+    expect(calls).toHaveLength(32)
 
     const invoked = calls.map(normalizeRoute)
     expect(invoked).toEqual([...IDENTITY_ADMIN_ENDPOINTS])
@@ -220,7 +221,7 @@ describe('@dokidoki/domain-identity 31-route admin API coverage', () => {
     // Spot-check critical query & body formatting
     expect(calls[0]?.query).toMatchObject({ pendingOnly: 'true', uid: 42 })
     expect(calls[9]?.body).toEqual({ mode: 'quiz_pass' })
-    expect(calls[29]?.path).toBe('/api/v1/admin/invitations/ABCD-EFGH-JKLM')
+    expect(calls[30]?.path).toBe('/api/v1/admin/invitations/ABCD-EFGH-JKLM')
     expect(normalizeInvitationCode(' ab12-cd34-ef56 ')).toBe('AB12-CD34-EF56')
   })
 })

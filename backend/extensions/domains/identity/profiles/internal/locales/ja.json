@@ -15,5 +15,8 @@
   "profiles.work_not_owned": "固定表示できるのはご自身が作成した作品のみです。",
   "profiles.external_link_not_found": "指定された外部リンクが見つかりません。",
   "profiles.rate_limited": "プロフィールへのリクエストが多すぎます。しばらくしてから再試行してください。",
+  "profiles.self_action_forbidden": "現在の安全ポリシーにより自分自身のプロフィールを管理消去することはできません。",
+  "profiles.privilege_hierarchy_denied": "現在の権限階層ポリシーにより上位管理者のプロフィールは変更できません。",
+  "profiles.admin_role_unassign_required": "管理ロールを持つ対象のプロフィールを消去する前に、RBACで管理ロールを解除してください。",
   "profiles.service_unavailable": "プロフィールサービスは一時的に利用できません。しばらくしてから再試行してください。"
 }

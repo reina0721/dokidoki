@@ -1,6 +1,7 @@
 package http
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"slices"
@@ -21,12 +22,24 @@ type Guard interface {
 	RequirePermission(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 }
 
+// GovernanceGuard structurally matches accounts.governance-guard@1.0.0.
+type GovernanceGuard interface {
+	CheckTargetAction(ctx context.Context, actorAccountID string, targetUID int64, action string) (string, error)
+	CheckRoleAssignment(ctx context.Context, actorAccountID string, targetUID int64, nextRoles []string) (string, error)
+	IsProtectedRole(roleName string) bool
+}
+
+type roleLookup interface {
+	GetRole(ctx context.Context, roleID string) (api.RoleRecord, error)
+}
+
 type Handler struct {
-	Repo      api.Repository
-	Guard     Guard
-	Responder transport.Responder
-	Audit     audit.Recorder
-	Clock     clock.Source
+	Repo       api.Repository
+	Guard      Guard
+	Responder  transport.Responder
+	Audit      audit.Recorder
+	Clock      clock.Source
+	Governance GovernanceGuard
 }
 
 func New(repo api.Repository, guard Guard, responder transport.Responder, recorder audit.Recorder, clk clock.Source) *Handler {
@@ -234,6 +247,29 @@ func (h *Handler) createRole(w http.ResponseWriter, r *http.Request, p access.Pr
 	h.Responder.Created(w, r, toRoleData(rec))
 }
 
+func (h *Handler) resolveRoleByID(ctx context.Context, roleID string) (api.RoleRecord, bool, error) {
+	if rl, ok := h.Repo.(roleLookup); ok {
+		rec, err := rl.GetRole(ctx, roleID)
+		if errors.Is(err, api.ErrAbsent) {
+			return api.RoleRecord{}, false, nil
+		}
+		if err != nil {
+			return api.RoleRecord{}, false, err
+		}
+		return rec, true, nil
+	}
+	rows, _, err := h.Repo.ListRoles(ctx, api.SearchQuery{Page: 1, PageSize: 100})
+	if err != nil {
+		return api.RoleRecord{}, false, err
+	}
+	for _, row := range rows {
+		if row.RoleID == roleID {
+			return row, true, nil
+		}
+	}
+	return api.RoleRecord{}, false, nil
+}
+
 func (h *Handler) deleteRole(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
 	roleID := strings.TrimSpace(r.PathValue("roleId"))
@@ -241,8 +277,23 @@ func (h *Handler) deleteRole(w http.ResponseWriter, r *http.Request, p access.Pr
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "rbac.invalid_input")
 		return
 	}
-	err := h.Repo.DeleteRole(r.Context(), roleID)
 	event := audit.Event{Action: audit.Define("rbac.role.delete"), Actor: audit.UUID(p.AccountID), Object: audit.Ref("role", roleID), Outcome: audit.Succeeded}
+	if h.Governance != nil {
+		rec, found, lookupErr := h.resolveRoleByID(r.Context(), roleID)
+		if lookupErr != nil {
+			event.Outcome = audit.Failed
+			audit.Emit(r.Context(), h.Audit, event)
+			h.writeErr(w, r, http.StatusServiceUnavailable, "rbac.service_unavailable")
+			return
+		}
+		if found && h.Governance.IsProtectedRole(rec.Name) {
+			event.Outcome = audit.Denied
+			audit.Emit(r.Context(), h.Audit, event)
+			h.writeErr(w, r, http.StatusConflict, "rbac.system_role_protected")
+			return
+		}
+	}
+	err := h.Repo.DeleteRole(r.Context(), roleID)
 	switch {
 	case err == nil:
 		audit.Emit(r.Context(), h.Audit, event)
@@ -377,8 +428,34 @@ func (h *Handler) setUserRoles(w http.ResponseWriter, r *http.Request, p access.
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "rbac.invalid_input")
 		return
 	}
-	err = h.Repo.SetUserRoles(r.Context(), uid, roles, clock.Now(h.Clock).UnixMilli())
 	event := audit.Event{Action: audit.Define("rbac.user.roles.set"), Actor: audit.UUID(p.AccountID), Object: audit.Ref("user", strconv.FormatInt(uid, 10)), Outcome: audit.Succeeded}
+	if h.Governance != nil {
+		violation, gErr := h.Governance.CheckRoleAssignment(r.Context(), p.AccountID, uid, roles)
+		if gErr != nil {
+			event.Outcome = audit.Failed
+			audit.Emit(r.Context(), h.Audit, event)
+			h.writeErr(w, r, http.StatusServiceUnavailable, "rbac.service_unavailable")
+			return
+		}
+		switch violation {
+		case "self_action_forbidden":
+			event.Outcome = audit.Denied
+			audit.Emit(r.Context(), h.Audit, event)
+			h.writeErr(w, r, http.StatusConflict, "rbac.self_role_revoke_forbidden")
+			return
+		case "last_super_admin_protected":
+			event.Outcome = audit.Denied
+			audit.Emit(r.Context(), h.Audit, event)
+			h.writeErr(w, r, http.StatusConflict, "rbac.last_super_admin_protected")
+			return
+		case "privilege_hierarchy_denied":
+			event.Outcome = audit.Denied
+			audit.Emit(r.Context(), h.Audit, event)
+			h.writeErr(w, r, http.StatusForbidden, "rbac.privilege_hierarchy_denied")
+			return
+		}
+	}
+	err = h.Repo.SetUserRoles(r.Context(), uid, roles, clock.Now(h.Clock).UnixMilli())
 	switch {
 	case err == nil:
 		audit.Emit(r.Context(), h.Audit, event)

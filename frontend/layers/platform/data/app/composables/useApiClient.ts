@@ -8,6 +8,7 @@ export interface ClientLifecycleHooks {
   getHighSecNonce: () => string | null
   onUnauthorized: (err: ApiError) => void
   onHighSecRequired: (err: ApiError) => void
+  onAccountFrozen: (err: ApiError) => void
 }
 
 let sharedClient: DokiDokiClient | null = null
@@ -16,6 +17,7 @@ let activeHooks: ClientLifecycleHooks = {
   getHighSecNonce: () => null,
   onUnauthorized: () => {},
   onHighSecRequired: () => {},
+  onAccountFrozen: () => {},
 }
 
 export function bindApiClientHooks(hooks: Partial<ClientLifecycleHooks>): void {
@@ -42,6 +44,9 @@ export function useApiClient(): DokiDokiClient {
       },
       onHighSecRequired: (err) => {
         activeHooks.onHighSecRequired(err)
+      },
+      onAccountFrozen: (err) => {
+        activeHooks.onAccountFrozen(err)
       },
       onRateLimited: (seconds, err) => {
         useToast().warning(`Rate limited (${seconds}s)`, err.message)

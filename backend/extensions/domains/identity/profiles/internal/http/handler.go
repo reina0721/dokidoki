@@ -70,6 +70,13 @@ type Guard interface {
 	RequirePermission(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 }
 
+// GovernanceGuard structurally matches accounts.governance-guard@1.0.0.
+type GovernanceGuard interface {
+	CheckTargetAction(ctx context.Context, actorAccountID string, targetUID int64, action string) (string, error)
+	CheckRoleAssignment(ctx context.Context, actorAccountID string, targetUID int64, nextRoles []string) (string, error)
+	IsProtectedRole(roleName string) bool
+}
+
 type Handlers struct {
 	Store         api.Store
 	Names         api.Names
@@ -85,6 +92,7 @@ type Handlers struct {
 	SafeHTTP      extlink.SafeFetcher
 	DNSResolver   extlink.TXTResolver
 	Jobs          jobs.Enqueuer
+	Governance    GovernanceGuard
 	ServerRootURL string
 }
 
@@ -902,6 +910,43 @@ func (h Handlers) adminListUsers(blockedOnly bool) func(http.ResponseWriter, *ht
 	}
 }
 
+func (h Handlers) checkGovernance(w http.ResponseWriter, r *http.Request, actorID string, uid int64, action string, auditAction audit.Action) bool {
+	if h.Governance == nil {
+		return true
+	}
+	violation, err := h.Governance.CheckTargetAction(r.Context(), actorID, uid, action)
+	if err != nil {
+		audit.Emit(r.Context(), h.Audit, audit.Event{
+			Action:  auditAction,
+			Actor:   audit.UUID(actorID),
+			Object:  audit.Ref("user", strconv.FormatInt(uid, 10)),
+			Outcome: audit.Failed,
+		})
+		h.writeErr(w, r, http.StatusServiceUnavailable, "profiles.service_unavailable")
+		return false
+	}
+	if violation == "" {
+		return true
+	}
+	audit.Emit(r.Context(), h.Audit, audit.Event{
+		Action:  auditAction,
+		Actor:   audit.UUID(actorID),
+		Object:  audit.Ref("user", strconv.FormatInt(uid, 10)),
+		Outcome: audit.Denied,
+	})
+	switch violation {
+	case "self_action_forbidden":
+		h.writeErr(w, r, http.StatusConflict, "profiles.self_action_forbidden")
+	case "privilege_hierarchy_denied":
+		h.writeErr(w, r, http.StatusForbidden, "profiles.privilege_hierarchy_denied")
+	case "admin_role_unassign_required":
+		h.writeErr(w, r, http.StatusConflict, "profiles.admin_role_unassign_required")
+	default:
+		h.writeErr(w, r, http.StatusConflict, "profiles.self_action_forbidden")
+	}
+	return false
+}
+
 func (h Handlers) adminPatchProfile(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
 	uid, err := strconv.ParseInt(r.PathValue("uid"), 10, 64)
@@ -916,6 +961,9 @@ func (h Handlers) adminPatchProfile(w http.ResponseWriter, r *http.Request, p ac
 	patch, errCode := buildProfilePatch(in, p.AccountID, clock.Now(h.Clock).UnixMilli(), false)
 	if errCode != "" {
 		h.writeErr(w, r, http.StatusUnprocessableEntity, errCode)
+		return
+	}
+	if !h.checkGovernance(w, r, p.AccountID, uid, "profile_edit", audit.Define("profiles.admin.edit")) {
 		return
 	}
 	if h.Accounts == nil {
@@ -979,6 +1027,9 @@ func (h Handlers) adminClear(w http.ResponseWriter, r *http.Request, p access.Pr
 	uid, err := strconv.ParseInt(r.PathValue("uid"), 10, 64)
 	if err != nil || uid <= 0 {
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "profiles.invalid_uid")
+		return
+	}
+	if !h.checkGovernance(w, r, p.AccountID, uid, "profile_clear", audit.Define("profiles.admin.clear")) {
 		return
 	}
 	err = h.Store.AdminClearProfile(r.Context(), uid, p.AccountID, clock.Now(h.Clock).UnixMilli())

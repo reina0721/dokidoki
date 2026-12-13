@@ -25,5 +25,16 @@
   "accounts.already_deactivating": "此帳號已有進行中的註銷申請。",
   "accounts.not_deactivating": "此帳號目前沒有可撤銷的註銷申請。",
   "accounts.already_initialized": "此實例已完成初始化，無法重複建立初始管理員帳號。",
+  "accounts.self_action_forbidden": "目前安全策略禁止對正在登入的本人帳號執行自我凍結、封控或剝奪自身管理權限。",
+  "accounts.last_super_admin_protected": "此操作會導致系統正常活躍的超級管理員人數低於保底水位，請先將超級管理員授予另一名正常帳號後再操作。",
+  "accounts.privilege_hierarchy_denied": "權限等級不足，非超級管理員不可處置或變更超級管理員帳號。",
+  "accounts.admin_role_unassign_required": "目標帳號目前持有後台管理角色，請先於角色權限中卸除其管理角色後再執行封控或紀念化。",
+  "accounts.memorial_reason_required": "設為紀念帳號時必須填寫非空的核驗原因。",
+  "accounts.cfg_prevent_self_lockout": "禁止操作員對目前登入的本人帳號執行紀念化、停權禁言或剝奪自身管理角色等自我失能操作。",
+  "accounts.cfg_min_active_super_admins": "全站保底必須保留的正常活躍（未停權、未紀念化、未註銷中）超級管理員最低人數。",
+  "accounts.cfg_protect_system_roles": "保護系統內建角色（super_admin、admin、user）不被刪除。",
+  "accounts.cfg_enforce_privilege_hierarchy": "禁止非超級管理員對超級管理員執行封控、紀念化或角色變更。",
+  "accounts.cfg_admin_target_action_policy": "對持有管理角色的目標帳號執行封控或紀念化時的處置策略（require_role_unassign 先解職再處置，或 allow_super_admin_direct 允許其他超管直接處置）。",
+  "accounts.cfg_require_memorial_reason": "設為紀念帳號時強制要求填寫非空的核驗原因。",
   "accounts.service_unavailable": "帳號服務暫時無法使用，請稍後再試。"
 }

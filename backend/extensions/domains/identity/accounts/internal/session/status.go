@@ -10,6 +10,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/identifier"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/lifecycle"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/policy"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/security"
 )
 
@@ -110,6 +111,17 @@ func (s *Accounts) SetRestriction(ctx context.Context, actor access.Principal, u
 		Outcome: audit.Unconfirmed,
 	}
 	defer func() { audit.Emit(ctx, s.Audit, event) }()
+	act := policy.ActionMute
+	if state == "banned" {
+		act = policy.ActionBan
+	}
+	if v, pErr := s.effectivePolicy().CheckTargetAction(ctx, actor.AccountID, uid, act); pErr != nil {
+		event.Outcome = audit.Failed
+		return api.RestrictedAccount{}, pErr
+	} else if v != "" {
+		event.Outcome = audit.Denied
+		return api.RestrictedAccount{}, policy.ViolationError{Code: v}
+	}
 	now := clock.Now(s.Clock).UnixMilli()
 	res, err := s.Store.SetRestriction(ctx, uid, state, until, reason, actor.AccountID, now)
 	if err != nil {
@@ -142,6 +154,13 @@ func (s *Accounts) ClearRestriction(ctx context.Context, actor access.Principal,
 		Outcome: audit.Unconfirmed,
 	}
 	defer func() { audit.Emit(ctx, s.Audit, event) }()
+	if v, pErr := s.effectivePolicy().CheckTargetAction(ctx, actor.AccountID, uid, policy.ActionUnrestrict); pErr != nil {
+		event.Outcome = audit.Failed
+		return api.RestrictedAccount{}, pErr
+	} else if v != "" {
+		event.Outcome = audit.Denied
+		return api.RestrictedAccount{}, policy.ViolationError{Code: v}
+	}
 	res, err := s.Store.ClearRestriction(ctx, uid, actor.AccountID, clock.Now(s.Clock).UnixMilli())
 	if err != nil {
 		if api.IsMissing(err) {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { NormalizedPage } from '@dokidoki/contracts'
-import { usePermission } from '@dokidoki/platform-auth'
+import { useAuth, usePermission } from '@dokidoki/platform-auth'
 import { reportApiErrorToast, useRouteQueryState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
@@ -62,6 +62,7 @@ const { t, te, locale, formatDateTime } = useConsoleI18n()
 const router = useRouter()
 const toast = useToast()
 const api = useSiteApi()
+const auth = useAuth()
 const { has } = usePermission()
 const canWrite = computed(() => has('admin.runtimeconfig.write'))
 
@@ -421,6 +422,9 @@ async function saveNamespace() {
     )
     changeNote.value = ''
     rawJsonMode.value = false
+    if (view.namespace === 'accounts') {
+      void auth.refreshGovernancePolicy(true)
+    }
     await namespaceQ.refetch()
     if (activeViewTab.value === 'revisions') {
       await revisionsQ.refetch()
@@ -452,8 +456,12 @@ async function confirmRollback(payload: { reason: string }) {
         version: rollbackTarget.value.version,
       }),
     )
+    const rolledNamespace = selectedNamespace.value
     rollbackDialogOpen.value = false
     rollbackTarget.value = null
+    if (rolledNamespace === 'accounts') {
+      void auth.refreshGovernancePolicy(true)
+    }
     await Promise.all([namespaceQ.refetch(), revisionsQ.refetch()])
   } catch (err) {
     reportApiErrorToast(err, t('site.runtimeConfig.rollbackFailed'))
@@ -468,6 +476,7 @@ async function triggerClusterReload() {
   try {
     const status = await api.reloadRuntimeConfig()
     lastClusterStatus.value = status
+    void auth.refreshGovernancePolicy(true)
     toast.success(
       t('site.runtimeConfig.reloadSuccess', { seq: status.appliedSeq }),
     )

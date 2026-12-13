@@ -36,6 +36,9 @@
   "moderation.not_found": "未找到请求的审核或治理资源。",
   "moderation.rate_limited": "请求过于频繁，请稍后重试。",
   "moderation.service_unavailable": "内容治理服务暂时不可用。",
+  "moderation.self_action_forbidden": "当前安全策略禁止对当前登录本人施加能力限制或扣减信用分。",
+  "moderation.privilege_hierarchy_denied": "当前特权层级策略禁止对高阶管理员施加能力限制或信用分处罚。",
+  "moderation.admin_role_unassign_required": "对持有管理角色的目标施加能力限制或扣减信用分前，请先在 RBAC 中移除其管理角色。",
   "moderation.target_not_found": "未找到被举报的目标内容。",
   "moderation.user_not_found": "未找到指定的用户账号。"
 }

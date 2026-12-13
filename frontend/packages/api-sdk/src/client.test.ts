@@ -60,4 +60,28 @@ describe('@dokidoki/api-sdk', () => {
     expect(diags[0]?.requestId).toBe('req-abc')
     expect(diags[0]?.code).toBe('auth.bearer_required')
   })
+
+  it('invokes onAccountFrozen only for frozen/memorialized/banned/deactivating 403 codes', async () => {
+    const onAccountFrozen = vi.fn()
+    let nextCode = 'auth.account_memorialized'
+    const mockFetch = vi.fn(async () => {
+      throw {
+        status: 403,
+        response: { status: 403, headers: new Headers() },
+        data: { error: { code: nextCode, message: 'Account frozen', requestId: 'req-frozen' } },
+      }
+    })
+    const client = createDokiDokiClient({
+      fetchImpl: mockFetch as any,
+      onAccountFrozen,
+    })
+
+    await expect(client.requestData('/api/v1/me', { noDedup: true })).rejects.toBeInstanceOf(ApiError)
+    expect(onAccountFrozen).toHaveBeenCalledTimes(1)
+    expect(onAccountFrozen.mock.calls[0]?.[0]?.code).toBe('auth.account_memorialized')
+
+    nextCode = 'auth.forbidden'
+    await expect(client.requestData('/api/v1/me', { noDedup: true })).rejects.toBeInstanceOf(ApiError)
+    expect(onAccountFrozen).toHaveBeenCalledTimes(1)
+  })
 })

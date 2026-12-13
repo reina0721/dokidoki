@@ -399,3 +399,47 @@ func TestHTTPHandlersAcrossAllSevenModerationFeatures(t *testing.T) {
 		t.Fatalf("rate community note failed: %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+type stubModerationGovernance struct {
+	violation string
+}
+
+func (g stubModerationGovernance) CheckTargetAction(context.Context, string, int64, string) (string, error) {
+	return g.violation, nil
+}
+func (g stubModerationGovernance) CheckRoleAssignment(context.Context, string, int64, []string) (string, error) {
+	return "", nil
+}
+func (g stubModerationGovernance) IsProtectedRole(string) bool { return false }
+
+func TestModerationGovernanceGuardrails(t *testing.T) {
+	guard := &fakeGuard{}
+	routes := fakeRoutes{}
+	h := Handlers{
+		Engine:     &stubEngine{},
+		Accounts:   fakeAccounts{1: {AccountID: "admin-1", UID: 1}},
+		Guard:      guard,
+		Responder:  fakeResponder{},
+		Governance: stubModerationGovernance{violation: "self_action_forbidden"},
+	}
+	if err := h.Register(routes); err != nil {
+		t.Fatal(err)
+	}
+	guard.setViewer(&access.Principal{AccountID: "admin-1", UID: 1}, true)
+
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/admin/users/1/capability-restrictions", strings.NewReader(`{"capability":"danmaku","reason":"test"}`))
+	req.SetPathValue("uid", "1")
+	rec := httptest.NewRecorder()
+	routes["PUT /api/v1/admin/users/{uid}/capability-restrictions"].Handle.ServeHTTP(rec, req)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"moderation.self_action_forbidden"`) {
+		t.Fatalf("expected 409 moderation.self_action_forbidden, got %d %s", rec.Code, rec.Body.String())
+	}
+
+	reqCredit := httptest.NewRequest(http.MethodPost, "/api/v1/admin/users/1/credit-score/adjust", strings.NewReader(`{"delta":-10,"reason":"test"}`))
+	reqCredit.SetPathValue("uid", "1")
+	recCredit := httptest.NewRecorder()
+	routes["POST /api/v1/admin/users/{uid}/credit-score/adjust"].Handle.ServeHTTP(recCredit, reqCredit)
+	if recCredit.Code != http.StatusConflict || !strings.Contains(recCredit.Body.String(), `"moderation.self_action_forbidden"`) {
+		t.Fatalf("expected 409 moderation.self_action_forbidden on credit deduct, got %d %s", recCredit.Code, recCredit.Body.String())
+	}
+}

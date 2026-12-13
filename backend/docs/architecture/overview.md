@@ -21,7 +21,7 @@ flowchart LR
 |---|---|---|---|
 | `.../backend/kernel` | [`backend/kernel/`](../../kernel/go.mod) | 有向无环图（DAG）拓扑排序与环诊断、按所有者隔离的短寿命绑定槽、单元与宿主状态机、资源逆序回收账本、受监督任务、不可变操作标识、实例级有界事件总线。 | **仅 Go 标准库**（且静态守卫显式禁止微内核引入 `net/http` 等传输类型）。 |
 | `.../backend/contracts` | [`backend/contracts/`](../../contracts/go.mod) | 扩展清单与版本协议（`spi`）、HTTP 路由/层/信封/语言槽协议（`transport`）、轻量纯标准库词条目录与富模板编译器（`expression`）、配置/时钟/熵/UUIDv7/事务/审计/维护/故障等窄协议（`infra`）。 | **仅 Go 标准库 + `kernel` 公开包**。共享协议包含内容摘要（`WorkSummary`）、播放权益（`PlaybackPolicy`）及计费意图（`PaymentIntent`）等跨域数据类型。 |
-| `.../backend` | [`backend/`](../../go.mod) | 十个可执行入口（`cmd/`）、装配引擎（`extensions/assemble/`）、十一份发行选集（`extensions/catalog/`）、四象限扩展实现、自动化守卫与工程工具。 | 按需引入 `contracts`、`kernel` 及封装于叶内 `internal/` 或 `tools/` 的纯 Go 成熟开源库与驱动 SDK（生产二进制由 [`localrelease`](../../tools/localrelease/licenses.go) 锁死纯宽松 SPDX 许可证白名单）；**每个可执行文件仅链接自身选集闭包的依赖**。 |
+| `.../backend` | [`backend/`](../../go.mod) | 十一个可执行入口（`cmd/`）、装配引擎（`extensions/assemble/`）、十二份发行选集（`extensions/catalog/`）、四象限扩展实现、自动化守卫与工程工具。 | 按需引入 `contracts`、`kernel` 及封装于叶内 `internal/` 或 `tools/` 的纯 Go 成熟开源库与驱动 SDK（生产二进制由 [`localrelease`](../../tools/localrelease/licenses.go) 锁死纯宽松 SPDX 许可证白名单）；**每个可执行文件仅链接自身选集闭包的依赖**。 |
 
 ---
 
@@ -31,7 +31,7 @@ flowchart LR
 
 ```text
 backend/extensions/
-├── catalog/             # 11 个独立发行包（含零 Mongo 的 serverlite），各含 profile.json 与 catalog_gen.go
+├── catalog/             # 12 个独立发行包（含零 Mongo 的 serverlite），各含 profile.json 与 catalog_gen.go
 ├── assemble/            # 将选集声明翻译为 kernel 执行计划，执行图预检、作用域派发与错误归属诊断
 ├── system/              # 【象限 1：系统宿主层 · 16 叶】进程配置、多库存储路由、引擎无关存储池、事件总线、动态控制面、监听、缓存与遥测底座
 │   ├── config/          #   环境变量、.env 与结构化引导文件（CONFIG_FILE：TOML/YAML/JSON）读取及按扩展切片隔离
@@ -97,9 +97,9 @@ backend/extensions/
 
 ---
 
-## 三、十一份静态发行选集与十个进程入口
+## 三、十二份静态发行选集与十一个进程入口
 
-111 份扩展清单共声明 519 个单元。`serverfull` 选入 446 个，`serverlite` 选入 444 个。扩展树按依赖闭包组装出 **11 份静态发行选集（Profile）**，对应 `cmd/` 下的 **10 个独立可执行命令** 与 1 个空选集基准（`minimal`）：
+111 份扩展清单共声明 522 个单元。`serverfull` 选入 448 个，`serverlite` 选入 446 个。扩展树按依赖闭包组装出 **12 份静态发行选集（Profile）**，对应 `cmd/` 下的 **11 个独立可执行命令** 与 1 个空选集基准（`minimal`）：
 
 | 发行选集（`extensions/catalog/`） | 对应进程入口（`cmd/`） | 部署角色与最小闭包特征 |
 |---|---|---|
@@ -112,6 +112,7 @@ backend/extensions/
 | [`videoindexworker`](../../extensions/catalog/videoindexworker/profile.json) | [`cmd/video-index-worker`](../../cmd/video-index-worker/main.go) | 后台视频索引对账守护进程：仅装载 `system/datastore`、标签词典、`videosearch` 写端口与视频域持久索引意图恢复器，收到信号优雅排空。 |
 | [`videoindexops`](../../extensions/catalog/videoindexops/profile.json) | [`cmd/video-index-ops`](../../cmd/video-index-ops/main.go) | 视频索引单次运维命令：查询积压状态、登记库存或人工触发重放后立即退出。 |
 | [`maildeliveryops`](../../extensions/catalog/maildeliveryops/profile.json) | [`cmd/mail-delivery-ops`](../../cmd/mail-delivery-ops/main.go) | 邮件投递账本核查命令：分页核对未决投递收据并按版本人工确认，**不链接 SMTP 发送器与 HTTP 服务**。 |
+| [`accountops`](../../extensions/catalog/accountops/profile.json) | [`cmd/account-ops`](../../cmd/account-ops/main.go) | 账号离线应急破冰命令：自动读取 `controlconfig` 拓扑，核查活跃 `super_admin` 水位或直接调用通用存储机制解除误纪念化/封禁/2FA 锁死并落盘持久审计，**零 HTTP 监听代码进入二进制**。 |
 | [`systemupdater`](../../extensions/catalog/systemupdater/profile.json) | [`cmd/system-updater`](../../cmd/system-updater/main.go) | 宿主机多代际切换与自愈守护进程：仅装载配置、时钟与本地代际监督器，独立验签、排空切换并轮询 `/readyz` 实现启动失败秒级自动回退，**零数据库驱动与零公网监听**。 |
 | [`minimal`](../../extensions/catalog/minimal/profile.json) | *（无独立进程，用于测试与门禁）* | 空选集基准：证明移除全部业务域、HTTP 与数据库后，微内核与装配骨架依然零依赖自足编译与启停。 |
 

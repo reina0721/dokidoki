@@ -20,6 +20,7 @@ type Operations = api.Store
 type Guard = httpapi.Guard
 type PurposeUploadSigner = httpapi.PurposeUploadSigner
 type SafeHTTPClient = extlink.SafeFetcher
+type GovernanceGuard = httpapi.GovernanceGuard
 
 type RouteSettings struct {
 	ServerRootURL string
@@ -49,6 +50,7 @@ type RouteInputs struct {
 	GeoIP         geoip.Lookup
 	SafeHTTP      SafeHTTPClient
 	Jobs          jobs.Enqueuer
+	Governance    GovernanceGuard
 }
 
 func BindRoutes(in RouteInputs) error {
@@ -66,6 +68,7 @@ func BindRoutes(in RouteInputs) error {
 		GeoIP:         in.GeoIP,
 		SafeHTTP:      in.SafeHTTP,
 		Jobs:          in.Jobs,
+		Governance:    in.Governance,
 		ServerRootURL: in.Settings.ServerRootURL,
 	}.Register(in.Routes)
 }

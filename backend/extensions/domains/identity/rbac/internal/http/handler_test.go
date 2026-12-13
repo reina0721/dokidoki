@@ -155,3 +155,63 @@ func TestRBACModernHTTPContractsAndI18n(t *testing.T) {
 		t.Fatalf("unexpected user roles: %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+type stubGovernance struct {
+	roleViolation string
+	protected     map[string]bool
+}
+
+func (g stubGovernance) CheckTargetAction(context.Context, string, int64, string) (string, error) {
+	return "", nil
+}
+
+func (g stubGovernance) CheckRoleAssignment(context.Context, string, int64, []string) (string, error) {
+	return g.roleViolation, nil
+}
+
+func (g stubGovernance) IsProtectedRole(name string) bool {
+	return g.protected[name]
+}
+
+type roleRepoWithLookup struct {
+	fakeRepo
+	role api.RoleRecord
+}
+
+func (r roleRepoWithLookup) GetRole(context.Context, string) (api.RoleRecord, error) {
+	return r.role, nil
+}
+
+func TestRBACGovernanceGuardrails(t *testing.T) {
+	routes := fakeRoutes{}
+	h := New(
+		roleRepoWithLookup{role: api.RoleRecord{RoleID: "r-super", Name: "super_admin"}},
+		fakeGuard{principal: access.Principal{AccountID: "admin-1", UID: 1}},
+		stubResponder{},
+		nil,
+		nil,
+	)
+	h.Governance = stubGovernance{
+		roleViolation: "self_action_forbidden",
+		protected:     map[string]bool{"super_admin": true},
+	}
+	if err := h.Register(routes); err != nil {
+		t.Fatal(err)
+	}
+
+	reqDel := httptest.NewRequest(http.MethodDelete, "/api/v1/admin/rbac/roles/r-super", nil)
+	reqDel.SetPathValue("roleId", "r-super")
+	recDel := httptest.NewRecorder()
+	routes["DELETE /api/v1/admin/rbac/roles/{roleId}"].ServeHTTP(recDel, reqDel)
+	if recDel.Code != http.StatusConflict || !strings.Contains(recDel.Body.String(), `"rbac.system_role_protected"`) {
+		t.Fatalf("expected 409 rbac.system_role_protected, got %d %s", recDel.Code, recDel.Body.String())
+	}
+
+	reqSet := httptest.NewRequest(http.MethodPut, "/api/v1/admin/users/1/roles", strings.NewReader(`{"roles":["user"]}`))
+	reqSet.SetPathValue("uid", "1")
+	recSet := httptest.NewRecorder()
+	routes["PUT /api/v1/admin/users/{uid}/roles"].ServeHTTP(recSet, reqSet)
+	if recSet.Code != http.StatusConflict || !strings.Contains(recSet.Body.String(), `"rbac.self_role_revoke_forbidden"`) {
+		t.Fatalf("expected 409 rbac.self_role_revoke_forbidden, got %d %s", recSet.Code, recSet.Body.String())
+	}
+}

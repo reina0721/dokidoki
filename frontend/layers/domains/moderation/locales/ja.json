@@ -343,7 +343,11 @@
       "submitCreditAdjust": "スコアを更新",
       "creditAdjusted": "信用スコアを {score} に更新しました",
       "creditFailed": "信用スコアの調整に失敗しました",
-      "newCreditScore": "更新後スコア: {score}"
+      "newCreditScore": "更新後スコア: {score}",
+      "guardBannerTitle": "実行時アカウント保護ガードレール",
+      "guardSelfForbidden": "自己ロックアウト防止ポリシーにより、自分自身のアカウントへの機能制限付与や信用スコア減点は禁止されています。",
+      "guardHierarchyDenied": "権限階層保護ポリシーにより、最高管理者以外による最高管理者アカウントへの機能制限や信用スコア減点は禁止されています。",
+      "guardRoleUnassignRequired": "実行時ポリシーにより、管理ロールを持つアカウントへ機能制限や減点を適用する前に RBAC 管理ロールを解除する必要があります。"
     },
     "risk": {
       "title": "不正対策・隔離管理",

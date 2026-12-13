@@ -3,10 +3,12 @@
   "id": "serverlite",
   "selected": [
     "domains.accounts.export",
+    "domains.accounts.governance-guard",
     "domains.accounts.http",
     "domains.accounts.lifecycle-worker",
     "domains.accounts.passwords",
     "domains.accounts.registration",
+    "domains.accounts.schema",
     "domains.accounts.security-http",
     "domains.accounts.session-issuer",
     "domains.accounts.session-proof",

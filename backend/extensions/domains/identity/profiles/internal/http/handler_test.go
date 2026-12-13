@@ -425,3 +425,35 @@ func TestProfilesWave2Routes(t *testing.T) {
 		t.Fatalf("expected 204 clear visitors, got %d", rec.Code)
 	}
 }
+
+type stubProfileGovernance struct {
+	violation string
+}
+
+func (g stubProfileGovernance) CheckTargetAction(context.Context, string, int64, string) (string, error) {
+	return g.violation, nil
+}
+func (g stubProfileGovernance) CheckRoleAssignment(context.Context, string, int64, []string) (string, error) {
+	return "", nil
+}
+func (g stubProfileGovernance) IsProtectedRole(string) bool { return false }
+
+func TestProfilesAdminGovernanceGuardrails(t *testing.T) {
+	routes := fakeRoutes{}
+	h := Handlers{
+		Store:      &fakeStore{},
+		Guard:      fakeGuard{principal: access.Principal{AccountID: "acct-1", UID: 10}},
+		Responder:  stubResponder{},
+		Governance: stubProfileGovernance{violation: "self_action_forbidden"},
+	}
+	if err := h.Register(routes); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/users/10/profile/clear", nil)
+	req.SetPathValue("uid", "10")
+	rec := httptest.NewRecorder()
+	routes["POST /api/v1/admin/users/{uid}/profile/clear"].ServeHTTP(rec, req)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"profiles.self_action_forbidden"`) {
+		t.Fatalf("expected 409 profiles.self_action_forbidden, got %d %s", rec.Code, rec.Body.String())
+	}
+}

@@ -1,9 +1,14 @@
-import type {
-  AccountSettingsPayload,
-  MyPermissions,
-  OperatorProfile,
-  SessionStatus,
-  UserVisualSettings,
+import {
+  ApiError,
+  DEFAULT_ACCOUNT_GOVERNANCE_POLICY,
+  type AccountGovernancePolicy,
+  type AccountSettingsPayload,
+  type AdminTargetActionPolicy,
+  type ForcedLogoutNotice,
+  type MyPermissions,
+  type OperatorProfile,
+  type SessionStatus,
+  type UserVisualSettings,
 } from '@dokidoki/contracts'
 import { useApiClient } from '@dokidoki/platform-data'
 import { computed, reactive } from 'vue'
@@ -17,6 +22,8 @@ interface AuthState {
   session: SessionStatus | null
   profile: OperatorProfile | null
   permissions: MyPermissions | null
+  governancePolicy: AccountGovernancePolicy
+  forcedLogoutNotice: ForcedLogoutNotice | null
   visualSettings: UserVisualSettings
   reauthOpen: boolean
   instanceInitialized: boolean | null
@@ -30,6 +37,8 @@ const authState = reactive<AuthState>({
   session: null,
   profile: null,
   permissions: null,
+  governancePolicy: { ...DEFAULT_ACCOUNT_GOVERNANCE_POLICY },
+  forcedLogoutNotice: null,
   get visualSettings() { return preferences.settings.value },
   reauthOpen: false,
   instanceInitialized: null,
@@ -128,6 +137,74 @@ export interface SetupTopologyResponse {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+function normalizeGovernancePolicy(raw: unknown): AccountGovernancePolicy {
+  if (!isRecord(raw)) {
+    return { ...DEFAULT_ACCOUNT_GOVERNANCE_POLICY }
+  }
+  const targetPolicy: AdminTargetActionPolicy
+    = raw.adminTargetActionPolicy === 'allow_super_admin_direct'
+      ? 'allow_super_admin_direct'
+      : 'require_role_unassign'
+  const minSuperAdmins = typeof raw.minActiveSuperAdmins === 'number' && Number.isFinite(raw.minActiveSuperAdmins)
+    ? Math.max(0, Math.trunc(raw.minActiveSuperAdmins))
+    : DEFAULT_ACCOUNT_GOVERNANCE_POLICY.minActiveSuperAdmins
+  return {
+    preventSelfLockout: typeof raw.preventSelfLockout === 'boolean'
+      ? raw.preventSelfLockout
+      : DEFAULT_ACCOUNT_GOVERNANCE_POLICY.preventSelfLockout,
+    minActiveSuperAdmins: minSuperAdmins,
+    protectSystemRoles: typeof raw.protectSystemRoles === 'boolean'
+      ? raw.protectSystemRoles
+      : DEFAULT_ACCOUNT_GOVERNANCE_POLICY.protectSystemRoles,
+    enforcePrivilegeHierarchy: typeof raw.enforcePrivilegeHierarchy === 'boolean'
+      ? raw.enforcePrivilegeHierarchy
+      : DEFAULT_ACCOUNT_GOVERNANCE_POLICY.enforcePrivilegeHierarchy,
+    adminTargetActionPolicy: targetPolicy,
+    requireMemorialReason: typeof raw.requireMemorialReason === 'boolean'
+      ? raw.requireMemorialReason
+      : DEFAULT_ACCOUNT_GOVERNANCE_POLICY.requireMemorialReason,
+  }
+}
+
+export async function refreshGovernancePolicy(force = true): Promise<AccountGovernancePolicy> {
+  const client = useApiClient()
+  try {
+    const raw = await client.requestData<AccountGovernancePolicy>('/api/v1/admin/auth/governance-policy', {
+      noDedup: force,
+    })
+    const normalized = normalizeGovernancePolicy(raw)
+    authState.governancePolicy = normalized
+    return normalized
+  } catch {
+    return authState.governancePolicy
+  }
+}
+
+export function handleAccountFrozenLogout(err: ApiError): void {
+  authState.forcedLogoutNotice = {
+    code: err.code,
+    message: err.message,
+    requestId: err.requestId,
+  }
+  clearAuthState({ warmHandoff: true })
+  broadcastAuthEvent('logout')
+}
+
+export function dismissForcedLogoutNotice(): void {
+  authState.forcedLogoutNotice = null
+}
+
+export async function sendLoginEmailCode(email: string): Promise<void> {
+  const client = useApiClient()
+  await client.request('/api/v1/verification/email-codes', {
+    method: 'POST',
+    body: {
+      email: email.trim(),
+      purpose: 'login',
+    },
+  })
 }
 
 export async function fetchSetupStatus(force = false): Promise<{
@@ -280,6 +357,7 @@ export function clearAuthState(options: { warmHandoff?: boolean } = {}): void {
   authState.session = null
   authState.profile = null
   authState.permissions = null
+  authState.governancePolicy = { ...DEFAULT_ACCOUNT_GOVERNANCE_POLICY }
   authState.reauthOpen = false
   preferences.bind(null, { warmHandoff: options.warmHandoff })
   if (wasAuthenticated) {
@@ -331,13 +409,17 @@ async function loadAuthSession(revision: number, force: boolean, options: Bootst
     }
     authState.session = session
     const settingsRevision = preferences.bind(accountId)
-    const [profileRes, permsRes, settingsRes] = await Promise.allSettled([
+    const [profileRes, permsRes, settingsRes, policyRes] = await Promise.allSettled([
       client.requestData<Record<string, unknown>>('/api/v1/me', { noDedup: force }),
       client.requestData<MyPermissions>('/api/v1/me/permissions', { noDedup: force }),
       client.requestData<AccountSettingsPayload>('/api/v1/me/settings', { noDedup: force }),
+      client.requestData<AccountGovernancePolicy>('/api/v1/admin/auth/governance-policy', { noDedup: force }),
     ])
 
     if (revision !== sessionRevision) return bootstrapRequest ?? authState.authenticated
+    authState.governancePolicy = policyRes.status === 'fulfilled'
+      ? normalizeGovernancePolicy(policyRes.value)
+      : { ...DEFAULT_ACCOUNT_GOVERNANCE_POLICY }
     const rawMe = profileRes.status === 'fulfilled' && isRecord(profileRes.value) ? profileRes.value : {}
     const rawProfile = isRecord(rawMe.profile) ? rawMe.profile : rawMe
     const embeddedSettings = isRecord(rawMe.settings) ? (rawMe.settings as AccountSettingsPayload) : undefined
@@ -394,6 +476,7 @@ export async function loginWithPassword(payload: {
   password: string
   totpCode?: string
   verificationCode?: string
+  cancelDeactivation?: boolean
 }): Promise<void> {
   const client = useApiClient()
   const isEmail = payload.identifier.includes('@')
@@ -407,8 +490,10 @@ export async function loginWithPassword(payload: {
       password: payload.password,
       totpCode: payload.totpCode?.trim() || undefined,
       verificationCode: payload.verificationCode?.trim() || undefined,
+      cancelDeactivation: payload.cancelDeactivation || undefined,
     },
   })
+  authState.forcedLogoutNotice = null
   clearAuthState()
   await bootstrapAuthSession(true, {
     interactiveLogin: true,
@@ -422,6 +507,7 @@ export async function reauthenticateInPlace(payload: {
   password: string
   totpCode?: string
   verificationCode?: string
+  cancelDeactivation?: boolean
 }): Promise<{ accountChanged: boolean }> {
   const client = useApiClient()
   const isEmail = payload.identifier.includes('@')
@@ -435,8 +521,10 @@ export async function reauthenticateInPlace(payload: {
       password: payload.password,
       totpCode: payload.totpCode?.trim() || undefined,
       verificationCode: payload.verificationCode?.trim() || undefined,
+      cancelDeactivation: payload.cancelDeactivation || undefined,
     },
   })
+  authState.forcedLogoutNotice = null
 
   const nextSession = await client.requestData<SessionStatus>('/api/v1/auth/session', { noDedup: true })
   const nextAccountId = nextSession?.accountId ?? String(nextSession?.uid ?? '')
@@ -446,8 +534,14 @@ export async function reauthenticateInPlace(payload: {
     authState.authenticated = true
     authState.reauthOpen = false
     try {
-      const perms = await client.requestData<MyPermissions>('/api/v1/me/permissions', { noDedup: true })
+      const [perms, policy] = await Promise.all([
+        client.requestData<MyPermissions>('/api/v1/me/permissions', { noDedup: true }),
+        client.requestData<AccountGovernancePolicy>('/api/v1/admin/auth/governance-policy', { noDedup: true }).catch(() => null),
+      ])
       authState.permissions = perms
+      if (policy) {
+        authState.governancePolicy = normalizeGovernancePolicy(policy)
+      }
       if (authState.profile) {
         authState.profile = { ...authState.profile, roles: perms.roles }
       }
@@ -467,6 +561,7 @@ export async function reauthenticateInPlace(payload: {
 
 export async function logoutSession(): Promise<void> {
   const client = useApiClient()
+  authState.forcedLogoutNotice = null
   clearAuthState({ warmHandoff: true })
   try {
     await Promise.allSettled([
@@ -515,6 +610,8 @@ export function useAuth() {
     authenticated: computed(() => authState.authenticated),
     profile: computed(() => authState.profile),
     permissions: computed(() => authState.permissions),
+    governancePolicy: computed(() => authState.governancePolicy),
+    forcedLogoutNotice: computed(() => authState.forcedLogoutNotice),
     visualSettings: computed(() => authState.visualSettings),
     isDark: preferences.isDark,
     systemDark: preferences.systemDark,
@@ -529,6 +626,9 @@ export function useAuth() {
     login: loginWithPassword,
     reauthenticateInPlace,
     logout: logoutSession,
+    refreshGovernancePolicy,
+    dismissForcedLogoutNotice,
+    sendLoginEmailCode,
     updateVisualSettings: updateLocalVisualSettings,
     resetPreferences: resetConsolePreferences,
   }

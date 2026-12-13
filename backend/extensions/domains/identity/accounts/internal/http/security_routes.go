@@ -17,6 +17,7 @@ import (
 )
 
 type SecurityOperations interface {
+	GetGovernancePolicy() api.GovernancePolicy
 	GetRegistrationPolicy(context.Context) (api.RegistrationPolicy, error)
 	UpdateRegistrationPolicy(context.Context, access.Principal, string) (api.RegistrationPolicy, error)
 	GetEntranceQuiz(context.Context) ([]session.PublicQuizQuestion, error)
@@ -60,6 +61,7 @@ func RegisterSecurity(routes transport.Routes, acts SecurityActions, guard Guard
 		method, path, permission string
 		handle                   stdhttp.HandlerFunc
 	}{
+		{"GET", "/api/v1/admin/auth/governance-policy", "", guard.RequireSession(e.getGovernancePolicy)},
 		{"GET", "/api/v1/auth/registration-policy", "", e.getRegistrationPolicy()},
 		{"PUT", "/api/v1/admin/auth/registration-policy", "admin.accounts.moderate", guard.RequirePermission("admin.accounts.moderate", e.updateRegistrationPolicy)},
 		{"GET", "/api/v1/auth/entrance-quiz", "", e.getEntranceQuiz()},
@@ -87,6 +89,19 @@ func RegisterSecurity(routes transport.Routes, acts SecurityActions, guard Guard
 		}
 	}
 	return nil
+}
+
+func (e securityEndpoints) getGovernancePolicy(w stdhttp.ResponseWriter, r *stdhttp.Request, _ access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	p := e.ops.GetGovernancePolicy()
+	e.responder.OK(w, r, GovernancePolicyData{
+		PreventSelfLockout:        p.PreventSelfLockout,
+		MinActiveSuperAdmins:      p.MinActiveSuperAdmins,
+		ProtectSystemRoles:        p.ProtectSystemRoles,
+		EnforcePrivilegeHierarchy: p.EnforcePrivilegeHierarchy,
+		AdminTargetActionPolicy:   p.AdminTargetActionPolicy,
+		RequireMemorialReason:     p.RequireMemorialReason,
+	})
 }
 
 func (e securityEndpoints) getRegistrationPolicy() stdhttp.HandlerFunc {
@@ -285,6 +300,8 @@ func (e securityEndpoints) requestDeactivation(w stdhttp.ResponseWriter, r *stdh
 		e.writeError(w, r, stdhttp.StatusConflict, "accounts.already_deactivating", nil)
 	case session.DeactivationMemorialized:
 		e.writeError(w, r, stdhttp.StatusForbidden, "accounts.account_memorialized", nil)
+	case session.DeactivationLastSuperAdmin:
+		e.writeError(w, r, stdhttp.StatusConflict, "accounts.last_super_admin_protected", nil)
 	default:
 		e.writeError(w, r, stdhttp.StatusServiceUnavailable, "accounts.service_unavailable", nil)
 	}
@@ -322,6 +339,9 @@ func (e securityEndpoints) memorialize(w stdhttp.ResponseWriter, r *stdhttp.Requ
 		return
 	}
 	res, err := e.ops.Memorialize(r.Context(), actor, uid, in.Reason, in.CommentPolicy)
+	if e.writePolicyViolation(w, r, err) {
+		return
+	}
 	if errors.Is(err, session.ErrInvalidPolicyInput) {
 		e.writeError(w, r, stdhttp.StatusUnprocessableEntity, "accounts.invalid_input", nil)
 		return
@@ -345,6 +365,9 @@ func (e securityEndpoints) unmemorialize(w stdhttp.ResponseWriter, r *stdhttp.Re
 		return
 	}
 	res, err := e.ops.Unmemorialize(r.Context(), actor, uid)
+	if e.writePolicyViolation(w, r, err) {
+		return
+	}
 	if api.IsMissing(err) {
 		e.writeError(w, r, stdhttp.StatusNotFound, "accounts.account_not_found", nil)
 		return

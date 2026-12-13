@@ -107,6 +107,7 @@ export interface UserDetailSlotContext extends Record<string, unknown> {
   readonly accountId: string
   readonly uid: number
   readonly username?: string
+  readonly roles?: readonly string[]
 }
 
 export const CONSOLE_EXTENSION_POINTS = {

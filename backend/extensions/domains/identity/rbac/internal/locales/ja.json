@@ -9,5 +9,9 @@
   "rbac.role_not_found": "指定されたロールが見つかりません。",
   "rbac.reference_not_found": "参照されている権限またはロールの一部が存在しません。",
   "rbac.user_not_found": "指定されたユーザーアカウントが見つかりません。",
+  "rbac.system_role_protected": "現在の安全ポリシーにより組み込みシステムロールの削除は禁止されています。",
+  "rbac.self_role_revoke_forbidden": "現在の安全ポリシーにより自分自身の管理ロールを削除することはできません。",
+  "rbac.last_super_admin_protected": "このロール変更により有効なスーパー管理者数が安全下限を下回るため実行できません。",
+  "rbac.privilege_hierarchy_denied": "super_admin ロールの付与または剥奪は有効なスーパー管理者のみ実行できます。",
   "rbac.service_unavailable": "RBACサービスは一時的に利用できません。しばらくしてから再試行してください。"
 }

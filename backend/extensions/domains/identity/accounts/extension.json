@@ -9,6 +9,97 @@
   },
   "units": [
     {
+      "id": "domains.accounts.schema",
+      "register": "RegisterSchema",
+      "contributes": [
+        {
+          "to": "in.Schemas",
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "accounts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "domains.accounts.governance-guard",
+      "register": "BindGovernanceGuard",
+      "requires": [
+        {
+          "to": "in.Credentials",
+          "name": "accounts.credentials",
+          "range": "1.0"
+        },
+        {
+          "to": "in.RuntimeCfg",
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Clock",
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local"
+        }
+      ],
+      "provides": [
+        {
+          "from": "result",
+          "name": "accounts.governance-guard",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "domains.accounts.ops",
+      "register": "BindAccountOps",
+      "load": "LoadAccountOps",
+      "loadMode": "section",
+      "settings": "in.Settings",
+      "unitSink": "in.Units",
+      "config": [
+        "ACCOUNTS_OPS_ACTION",
+        "ACCOUNTS_OPS_UID",
+        "ACCOUNTS_OPS_EMAIL",
+        "ACCOUNTS_OPS_GRANT_SUPER_ADMIN",
+        "ACCOUNTS_OPS_NEW_PASSWORD",
+        "ACCOUNTS_OPS_RESET_2FA",
+        "ACCOUNTS_OPS_NOTE"
+      ],
+      "requires": [
+        {
+          "to": "in.Credentials",
+          "name": "accounts.credentials",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Passwords",
+          "name": "accounts.passwords",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Audit",
+          "name": "audit.recorder",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Clock",
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "local"
+        }
+      ]
+    },
+    {
       "id": "domains.accounts.retention",
       "register": "RegisterRetention",
       "contributes": [
@@ -334,6 +425,13 @@
           "range": "1.0",
           "optional": true,
           "fallback": "empty"
+        },
+        {
+          "to": "in.RuntimeCfg",
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
         }
       ],
       "accepts": [
@@ -480,6 +578,13 @@
           "range": "1.0",
           "optional": true,
           "fallback": "empty"
+        },
+        {
+          "to": "in.RuntimeCfg",
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
         }
       ],
       "contributes": [
@@ -488,6 +593,7 @@
           "slot": "transport.http.routes",
           "major": 1,
           "ids": [
+            "GET /api/v1/admin/auth/governance-policy",
             "GET /api/v1/auth/registration-policy",
             "PUT /api/v1/admin/auth/registration-policy",
             "GET /api/v1/auth/entrance-quiz",

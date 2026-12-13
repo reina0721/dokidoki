@@ -1,6 +1,7 @@
 import { enabledExtensions } from '#dokidoki/extensions'
 import {
   getActiveHighSecNonce,
+  handleAccountFrozenLogout,
   initAuthBroadcastListener,
   initConsolePreferences,
   initPreferenceSyncListener,
@@ -30,6 +31,10 @@ export default defineNuxtPlugin(async (nuxtApp) => {
     getHighSecNonce: () => getActiveHighSecNonce(),
     onUnauthorized: () => {
       triggerInPlaceReauth()
+    },
+    onAccountFrozen: (err) => {
+      handleAccountFrozenLogout(err)
+      void navigateTo('/login')
     },
     onHighSecRequired: () => {
       void promptHighSecElevation()

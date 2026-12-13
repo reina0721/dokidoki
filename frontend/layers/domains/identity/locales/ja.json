@@ -189,7 +189,16 @@
       "lookupAction": "ロール照会",
       "lookupPromptTitle": "ユーザーロール割当の照会",
       "lookupPromptDesc": "上で数値 UID を入力し、RBAC ロールを確認・編集します。",
-      "openUserDrawer": "ユーザー詳細を開く"
+      "openUserDrawer": "ユーザー詳細を開く",
+      "systemRoleBadge": "システム標準"
+    },
+    "guardrail": {
+      "bannerTitle": "実行時アカウント保護ガードレール",
+      "selfActionForbidden": "自己ロックアウト防止ポリシーが有効なため、ログイン中の自分自身のアカウントに対する凍結・ミュート・プロフィール消去・追悼化は禁止されています。",
+      "privilegeHierarchyDenied": "権限階層保護ポリシーにより、最高管理者（super_admin）アカウントの変更や制限は最高管理者のみ実行できます。",
+      "adminRoleUnassignRequired": "実行時ポリシーにより、管理ロールを持つアカウントへ制限や追悼化を適用する前に RBAC 管理ロールを解除する必要があります。",
+      "selfRoleLockNotice": "自己ロックアウト防止が有効なため、自分自身が現在保有する管理ロールの解除は保護されています。",
+      "goToRolesTab": "RBAC ロールを管理"
     },
     "admission": {
       "title": "登録方式と入試クイズ",

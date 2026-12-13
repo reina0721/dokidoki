@@ -31,6 +31,7 @@ import (
 )
 
 type Guard = httpapi.Guard
+type GovernanceGuard = httpapi.GovernanceGuard
 type AccountDirectory = engine.AccountDirectory
 type NotificationInbox = engine.NotificationInbox
 type Targets = registry.Targets
@@ -151,23 +152,25 @@ func BindEngine(in EngineInputs) (result api.Engine, err error) {
 }
 
 type RouteInputs struct {
-	Routes    transport.Routes
-	Engine    api.Engine
-	Accounts  AccountDirectory
-	Guard     Guard
-	Responder transport.Responder
-	Admission admission.Policy
-	Clock     clock.Source
+	Routes     transport.Routes
+	Engine     api.Engine
+	Accounts   AccountDirectory
+	Guard      Guard
+	Responder  transport.Responder
+	Admission  admission.Policy
+	Clock      clock.Source
+	Governance GovernanceGuard
 }
 
 func RegisterHTTP(in RouteInputs) error {
 	return httpapi.Handlers{
-		Engine:    in.Engine,
-		Accounts:  in.Accounts,
-		Guard:     in.Guard,
-		Responder: in.Responder,
-		Admission: in.Admission,
-		Clock:     in.Clock,
+		Engine:     in.Engine,
+		Accounts:   in.Accounts,
+		Guard:      in.Guard,
+		Responder:  in.Responder,
+		Admission:  in.Admission,
+		Clock:      in.Clock,
+		Governance: in.Governance,
 	}.Register(in.Routes)
 }
 

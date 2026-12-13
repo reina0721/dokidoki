@@ -525,6 +525,8 @@
       },
       "cli": {
         "readOnlyNotice": "これらの保守ツールは HTTP API ではなくサーバーローカル CLI バイナリとしてのみ提供されます。",
+        "accountOpsTitle": "緊急アカウント復旧（account-ops）",
+        "accountOpsDesc": "ホスト上の backend/ ディレクトリから実行し、状態確認、追悼保護や凍結の解除、super_admin 権限の復元と監査ログ記録を行います。",
         "videoIndexTitle": "動画検索インデックス保守（video-index-ops）",
         "videoIndexDesc": "backend/ ディレクトリから実行し、構成済み検索バックエンドの動画インデックス再構築・検証・修復を行います。",
         "mailDeliveryTitle": "メール配信診断（mail-delivery-ops）",

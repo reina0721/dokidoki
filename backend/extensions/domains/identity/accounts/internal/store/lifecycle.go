@@ -281,7 +281,7 @@ func (s *Store) ClearMemorialized(ctx context.Context, uid int64, _ string, now 
 		datastore.NewMutation().
 			Set("lifecycleState", access.LifecycleActive).
 			Set("editDateTime", now).
-			Unset("memorializedAt", "memorialReason", "memorialCommentPolicy"),
+			Unset("memorializedAt", "memorialReason", "memorialCommentPolicy", "deactivationRequestedAt", "coolingOffDays", "scheduledDeletionAt"),
 		datastore.FindOneAndUpdateOptions{ReturnAfter: true},
 		&updated,
 	)

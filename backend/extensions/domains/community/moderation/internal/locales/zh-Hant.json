@@ -36,6 +36,9 @@
   "moderation.not_found": "找不到請求的審核或治理資源。",
   "moderation.rate_limited": "請求過於頻繁，請稍後重試。",
   "moderation.service_unavailable": "內容治理服務暫時不可用。",
+  "moderation.self_action_forbidden": "目前安全策略禁止對目前登入本人施加能力限制或扣減信用分。",
+  "moderation.privilege_hierarchy_denied": "目前特權層級策略禁止對高階管理員施加能力限制或信用分處罰。",
+  "moderation.admin_role_unassign_required": "對持有管理角色的目標施加能力限制或扣減信用分前，請先在 RBAC 中移除其管理角色。",
   "moderation.target_not_found": "找不到被檢舉的目標內容。",
   "moderation.user_not_found": "找不到指定的使用者帳號。"
 }

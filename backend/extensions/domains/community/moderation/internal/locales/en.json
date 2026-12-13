@@ -36,6 +36,9 @@
   "moderation.not_found": "The requested moderation resource was not found.",
   "moderation.rate_limited": "Too many moderation requests; please retry shortly.",
   "moderation.service_unavailable": "Moderation service is temporarily unavailable.",
+  "moderation.self_action_forbidden": "Active safety policy prevents applying capability restrictions or credit deductions to your own account.",
+  "moderation.privilege_hierarchy_denied": "Active privilege hierarchy policy prevents restricting or penalizing a higher-privilege administrator.",
+  "moderation.admin_role_unassign_required": "Unassign the target account's administrative roles in RBAC before applying capability restrictions or credit deductions.",
   "moderation.target_not_found": "The reported target content could not be found.",
   "moderation.user_not_found": "The specified user account could not be found."
 }

@@ -449,6 +449,8 @@ paths:
           $ref: '#/components/responses/Error'
         "404":
           $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
         "422":
           $ref: '#/components/responses/Error'
         "503":
@@ -484,6 +486,26 @@ paths:
         "422":
           $ref: '#/components/responses/Error'
         "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/auth/governance-policy:
+    get:
+      operationId: accountsGetGovernancePolicy
+      tags: [identity, admin]
+      summary: Read the effective runtime account and privilege safety guardrail policy
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Effective runtime account governance policy snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountsGovernancePolicyEnvelope'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
           $ref: '#/components/responses/Error'
 
   /api/v1/auth/registration-policy:
@@ -826,6 +848,8 @@ paths:
           $ref: '#/components/responses/Error'
         "404":
           $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
         "422":
           $ref: '#/components/responses/Error'
         "503":
@@ -857,6 +881,8 @@ paths:
         "403":
           $ref: '#/components/responses/Error'
         "404":
+          $ref: '#/components/responses/Error'
+        "409":
           $ref: '#/components/responses/Error'
         "422":
           $ref: '#/components/responses/Error'
@@ -1275,6 +1301,41 @@ components:
       properties:
         data:
           $ref: '#/components/schemas/AccountsSessionTrustData'
+        meta:
+          $ref: '#/components/schemas/AccountsResponseMeta'
+
+    AccountsGovernancePolicyData:
+      type: object
+      required:
+        - preventSelfLockout
+        - minActiveSuperAdmins
+        - protectSystemRoles
+        - enforcePrivilegeHierarchy
+        - adminTargetActionPolicy
+        - requireMemorialReason
+      properties:
+        preventSelfLockout:
+          type: boolean
+        minActiveSuperAdmins:
+          type: integer
+          minimum: 0
+          maximum: 10
+        protectSystemRoles:
+          type: boolean
+        enforcePrivilegeHierarchy:
+          type: boolean
+        adminTargetActionPolicy:
+          type: string
+          enum: [require_role_unassign, allow_super_admin_direct]
+        requireMemorialReason:
+          type: boolean
+
+    AccountsGovernancePolicyEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/AccountsGovernancePolicyData'
         meta:
           $ref: '#/components/schemas/AccountsResponseMeta'
 

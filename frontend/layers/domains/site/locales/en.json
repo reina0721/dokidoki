@@ -525,6 +525,8 @@
       },
       "cli": {
         "readOnlyNotice": "These maintenance tools are intentionally exposed as local server CLI binaries rather than HTTP endpoints.",
+        "accountOpsTitle": "Break-Glass Account Recovery (account-ops)",
+        "accountOpsDesc": "Run offline on the backend host to inspect account state, clear memorialization or bans, restore super_admin access, and record an audit trail.",
         "videoIndexTitle": "Video Search Index Operations (video-index-ops)",
         "videoIndexDesc": "Run directly from the backend workspace to rebuild, verify, or repair video search indexes against the configured search backend.",
         "mailDeliveryTitle": "Mail Delivery Operations (mail-delivery-ops)",

@@ -27,6 +27,12 @@ function pickLocale(row: FiveLang, locale: string): string {
 }
 
 export const RUNTIME_NAMESPACE_CATALOG: Readonly<Record<string, RuntimeNamespaceMeta>> = {
+  accounts: {
+    category: 'domains',
+    icon: 'shield-alert',
+    title: ['账号安全与权限防失能策略', '帳號安全與權限防失能策略', 'Account Safety & Anti-Lockout Policy', 'アカウント保護・自己ロック防止政策', '계정 안전 및 자기 잠금 방지 정책'],
+    summary: ['防管理自我封禁/纪念化、最低活跃超管保底法定人数、系统角色保护与越权层级守卫', '防管理自我封鎖/紀念化、最低活躍超管保底法定人數、系統角色保護與越權層級守衛', 'Self-lockout prevention, minimum active super-admin quorum, system role protection, and privilege hierarchy guards', '自己凍結・追悼化防止、最低有効最高管理者数、システムロール保護、権限階層ガード', '자기 차단·추모화 방지, 최소 활성 최고 관리자 정족수, 시스템 역할 보호 및 권한 계층 가드'],
+  },
   analytics: {
     category: 'domains',
     icon: 'trending-up',
@@ -324,6 +330,7 @@ export const RUNTIME_NAMESPACE_CATALOG: Readonly<Record<string, RuntimeNamespace
 }
 
 const OWNER_LABELS: Readonly<Record<string, FiveLang>> = {
+  'domains.accounts': ['账号身份域', '帳號身分域', 'Accounts Domain', 'アカウントドメイン', '계정 신원 도메인'],
   'domains.analytics': ['数据分析域', '資料分析域', 'Analytics Domain', '分析ドメイン', '데이터 분석 도메인'],
   'domains.assets': ['媒体资产域', '媒體資產域', 'Media Assets Domain', 'メディア資産ドメイン', '미디어 자산 도메인'],
   'domains.auditquery': ['合规审计域', '合規稽核域', 'Audit Query Domain', '監査検索ドメイン', '감사 조회 도메인'],
@@ -365,6 +372,9 @@ const OWNER_LABELS: Readonly<Record<string, FiveLang>> = {
 
 const GROUP_LABELS: Readonly<Record<string, FiveLang>> = {
   general: ['基础参数设置', '基礎參數設定', 'General Settings', '基本設定', '기본 설정'],
+  self_protection: ['自我失能防护', '自我失能防護', 'Self-Lockout Protection', '自己ロックアウト防止', '자기 잠금 방지'],
+  quorum_hierarchy: ['超管法定保底与权限层级', '超管法定保底與權限層級', 'Super-Admin Quorum & Hierarchy', '最高管理者定足数と権限階層', '최고 관리자 정족수 및 권한 계층'],
+  lifecycle: ['账号生命周期门禁', '帳號生命週期門禁', 'Account Lifecycle Gates', 'ライフサイクル制御', '계정 수명주기 게이트'],
   brand_deals: ['花火商单撮合与托管', '花火商單撮合與託管', 'Brand Deal Escrow', '企業案件エスクロー', '브랜드 협찬 에스크로'],
   native_ads: ['信息流原生推广策略', '資訊流原生推廣策略', 'Native Feed Promotions', 'ネイティブ広告配信', '네이티브 피드 광고'],
   security: ['安全防护与签名校验', '安全防護與簽章校驗', 'Security & Verification', 'セキュリティ・署名検証', '보안 및 서명 검증'],
@@ -401,6 +411,12 @@ const GROUP_LABELS: Readonly<Record<string, FiveLang>> = {
  * High-precision 5-locale field title overrides for exact field keys and compound domain terms.
  */
 const EXACT_FIELD_LABELS: Readonly<Record<string, FiveLang>> = {
+  preventSelfLockout: ['禁止对当前登录账号执行自我失能处置与降权', '禁止對目前登入帳號執行自我失能處置與降權', 'Prevent Self-Disabling Actions & Role Removal', '自分自身への制限・追悼化・降格を禁止', '본인 계정에 대한 제한·추모화·권한 축소 금지'],
+  minActiveSuperAdmins: ['全站最少保留正常活跃超级管理员人数', '全站最少保留正常活躍超級管理員人數', 'Minimum Active Super Administrators Quorum', '最低維持する有効な最高管理者数', '최소 유지 활성 최고 관리자 수'],
+  protectSystemRoles: ['保护系统内置基础角色免遭误删 (super_admin / admin / user)', '保護系統內建基礎角色免遭誤刪 (super_admin / admin / user)', 'Protect Built-In System Roles from Deletion', '組み込みシステムロールの削除を保護', '시스템 기본 역할 삭제 보호'],
+  enforcePrivilegeHierarchy: ['强制执行超管与普通管理员权限层级隔离', '強制執行超管與一般管理員權限層級隔離', 'Enforce Super-Admin Privilege Hierarchy', '最高管理者と一般管理者の権限階層を強制', '최고 관리자와 일반 관리자 권한 계층 강제'],
+  adminTargetActionPolicy: ['针对持有管理角色账号的处罚与纪念化前置策略', '針對持有管理角色帳號的處罰與紀念化前置策略', 'Prerequisite Policy for Actions on Admin Accounts', '管理ロール保有アカウントへの処置前提ポリシー', '관리 역할 보유 계정 제재 사전 정책'],
+  requireMemorialReason: ['设为纪念账号时强制要求填写核验与审计原因', '設為紀念帳號時強制要求填寫查核與稽核原因', 'Require Audit Reason When Memorializing Accounts', '追悼アカウント移行時に監査理由の記入を必須化', '추모 계정 전환 시 감사 사유 입력 필수화'],
   enabled: ['启用该模块功能', '啟用該模組功能', 'Enable Module', '機能を有効化', '모듈 기능 활성화'],
   dryRun: ['仅演练不实际删除 (Dry-Run)', '僅演練不實際刪除 (Dry-Run)', 'Dry-Run Simulation Mode', 'ドライラン（削除せず検証のみ）', '시뮬레이션 모드 (실제 삭제 안 함)'],
   rollupIntervalMinutes: ['统计指标聚合周期', '統計指標聚合週期', 'Metrics Rollup Interval', '統計ロールアップ間隔', '통계 지표 집계 주기'],

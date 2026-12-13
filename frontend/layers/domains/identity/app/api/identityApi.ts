@@ -1,5 +1,5 @@
 import type { DokiDokiClient } from '@dokidoki/api-sdk'
-import type { NormalizedPage } from '@dokidoki/contracts'
+import type { AccountGovernancePolicy, NormalizedPage } from '@dokidoki/contracts'
 
 // ---------------------------------------------------------------------------
 // 1. Profiles (5 admin endpoints)
@@ -381,13 +381,14 @@ export const IDENTITY_ADMIN_ENDPOINTS = [
   'PATCH /api/v1/admin/users/{uid}/profile',
   'POST /api/v1/admin/users/{uid}/profile/approve',
   'POST /api/v1/admin/users/{uid}/profile/clear',
-  // Accounts (6)
+  // Accounts (7)
   'PUT /api/v1/admin/users/{uid}/restriction',
   'DELETE /api/v1/admin/users/{uid}/restriction',
   'POST /api/v1/admin/users/{uid}/memorialize',
   'DELETE /api/v1/admin/users/{uid}/memorialize',
   'PUT /api/v1/admin/auth/registration-policy',
   'PUT /api/v1/admin/auth/entrance-quiz',
+  'GET /api/v1/admin/auth/governance-policy',
   // RBAC (9)
   'GET /api/v1/admin/rbac/permissions',
   'POST /api/v1/admin/rbac/permissions',
@@ -518,6 +519,12 @@ export function createIdentityApi(client: DokiDokiClient) {
       return client.requestData<AdminEntranceQuizData>('/api/v1/admin/auth/entrance-quiz', {
         method: 'PUT',
         body: { questions },
+      })
+    },
+
+    getGovernancePolicy(signal?: AbortSignal): Promise<AccountGovernancePolicy> {
+      return client.requestData<AccountGovernancePolicy>('/api/v1/admin/auth/governance-policy', {
+        signal,
       })
     },
 

@@ -25,7 +25,6 @@ import {
   DkWorkPage,
   DkElevatedCard,
   DkEmptyState,
-  DkToastHost,
   vRipple,
   type DkBreadcrumbItem,
   type DkPaletteCommand,
@@ -493,7 +492,6 @@ function onBatchRetryFailed(taskId: string) {
       @retry-failed="onBatchRetryFailed"
       @dismiss="id => batchStore.dismissTask(id)"
     />
-    <DkToastHost />
     <DkCommandPalette
       v-model:open="shellUi.paletteOpen"
       :commands="paletteCommands"

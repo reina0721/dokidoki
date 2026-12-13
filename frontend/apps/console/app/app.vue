@@ -5,6 +5,7 @@ import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkLocaleProvider,
   DkRouteProgress,
+  DkToastHost,
   applyWorkbenchPreferencesToDocument,
   readWorkbenchPreferences,
   subscribeWorkbenchPreferences,
@@ -86,5 +87,6 @@ onBeforeUnmount(() => {
         :transition="pageTransition"
       />
     </NuxtLayout>
+    <DkToastHost />
   </DkLocaleProvider>
 </template>

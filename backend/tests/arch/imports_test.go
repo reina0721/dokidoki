@@ -137,6 +137,10 @@ func importViolation(file, dep string, standard map[string]bool) string {
 		if !standard[dep] && local != "extensions/catalog/maildeliveryops" {
 			return "select backend/extensions/catalog/maildeliveryops in backend/cmd/mail-delivery-ops"
 		}
+	case under(file, "cmd/account-ops") && !strings.HasSuffix(file, "_test.go"):
+		if !standard[dep] && local != "extensions/catalog/accountops" {
+			return "select backend/extensions/catalog/accountops in backend/cmd/account-ops"
+		}
 	case under(file, "cmd/system-updater") && !strings.HasSuffix(file, "_test.go"):
 		if !standard[dep] && local != "extensions/catalog/systemupdater" {
 			return "select backend/extensions/catalog/systemupdater in backend/cmd/system-updater"

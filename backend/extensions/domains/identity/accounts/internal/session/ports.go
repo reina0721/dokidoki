@@ -11,6 +11,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/credentials"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/policy"
 )
 
 type Proofs interface {
@@ -75,4 +76,16 @@ type Accounts struct {
 	ActiveRegion    ActiveRegionToucher
 	Enqueuer        jobs.Enqueuer
 	RevocationHooks []access.CredentialRevocationHook
+	Policy          *policy.Guard
+}
+
+func (s *Accounts) effectivePolicy() *policy.Guard {
+	if s.Policy != nil {
+		return s.Policy
+	}
+	return policy.NewGuard(nil, s.Store, s.Clock)
+}
+
+func (s *Accounts) GetGovernancePolicy() api.GovernancePolicy {
+	return s.effectivePolicy().Current().ToAPIPolicy()
 }

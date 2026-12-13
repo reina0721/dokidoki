@@ -224,4 +224,7 @@ Cookie: dokidoki_session=<opaque-session>
 | `profiles.work_not_owned` | `403` | 申请置顶的作品不属于当前登录用户 | 仅允许从当前账号本人发布的作品中勾选置顶 |
 | `profiles.external_link_not_found` | `404` | 触发所有权验证的 `{linkId}` 在当前账号外链列表中不存在 | 先调用 `PUT /api/v1/me/external-links` 保存获取最新 `linkId` 后再发起验证 |
 | `profiles.rate_limited` | `429` | 资料编辑、查重、空间踩踏或上传签名触发账号级频控（附 `Retry-After` 头） | 按 `Retry-After` 秒数延迟重试 |
+| `profiles.self_action_forbidden` | `409` | `accounts.preventSelfLockout` 开启时管理员对当前登录本人执行违规资料清空 | 禁用当前登录本人的资料清空按钮 |
+| `profiles.privilege_hierarchy_denied` | `403` | `accounts.enforcePrivilegeHierarchy` 开启时，非 `super_admin` 越级修改或清空高阶管理员资料 | 提示当前账号层级不足 |
+| `profiles.admin_role_unassign_required` | `409` | `accounts.adminTargetActionPolicy` 为 `require_role_unassign` 时直接清空持有管理角色目标的资料 | 引导先在 RBAC 卸除目标管理角色 |
 | `profiles.service_unavailable` | `503` | 资料存储或依赖服务暂时不可用 | 保留本地未保存草稿并提示稍后重试 |

@@ -109,6 +109,7 @@ func TestFinalProductBuildClosures(t *testing.T) {
 				{"videoindexworker", "./cmd/video-index-worker"},
 				{"videoindexops", "./cmd/video-index-ops"},
 				{"maildeliveryops", "./cmd/mail-delivery-ops"},
+				{"accountops", "./cmd/account-ops"},
 				{"systemupdater", "./cmd/system-updater"},
 				{"mediaworker", "./cmd/media-worker"},
 				{"realtimegateway", "./cmd/realtime-gateway"},

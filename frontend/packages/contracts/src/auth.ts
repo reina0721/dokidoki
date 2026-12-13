@@ -118,3 +118,29 @@ export interface OperatorProfile {
   readonly avatar?: string
   readonly roles: readonly string[]
 }
+
+export type AdminTargetActionPolicy = 'require_role_unassign' | 'allow_super_admin_direct'
+
+export interface AccountGovernancePolicy {
+  readonly preventSelfLockout: boolean
+  readonly minActiveSuperAdmins: number
+  readonly protectSystemRoles: boolean
+  readonly enforcePrivilegeHierarchy: boolean
+  readonly adminTargetActionPolicy: AdminTargetActionPolicy
+  readonly requireMemorialReason: boolean
+}
+
+export const DEFAULT_ACCOUNT_GOVERNANCE_POLICY: AccountGovernancePolicy = {
+  preventSelfLockout: true,
+  minActiveSuperAdmins: 1,
+  protectSystemRoles: true,
+  enforcePrivilegeHierarchy: true,
+  adminTargetActionPolicy: 'require_role_unassign',
+  requireMemorialReason: true,
+}
+
+export interface ForcedLogoutNotice {
+  readonly code: string
+  readonly message: string
+  readonly requestId?: string
+}

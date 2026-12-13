@@ -36,6 +36,9 @@
   "moderation.not_found": "指定されたモデレーションリソースが見つかりません。",
   "moderation.rate_limited": "リクエストが多すぎます。しばらくしてから再試行してください。",
   "moderation.service_unavailable": "モデレーションサービスは一時的に利用できません。",
+  "moderation.self_action_forbidden": "現在の安全ポリシーにより自分自身への機能制限や信用スコア減点は実行できません。",
+  "moderation.privilege_hierarchy_denied": "現在の権限階層ポリシーにより上位管理者への機能制限やペナルティは実行できません。",
+  "moderation.admin_role_unassign_required": "管理ロールを持つ対象に機能制限や信用スコア減点を行う前に、RBACで管理ロールを解除してください。",
   "moderation.target_not_found": "通報対象のコンテンツが見つかりません。",
   "moderation.user_not_found": "指定されたユーザーアカウントが見つかりません。"
 }

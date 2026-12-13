@@ -2,7 +2,7 @@
 
 [← 业务域目录](../../../../docs/specs/domain-catalog.md) · [HTTP 协议与认证规范](../../../../docs/specs/http-and-auth.md) · [OpenAPI 契约](openapi.yaml)
 
-管理用户账号注册准入（邀请码、开放注册、入站答题通行证）、Argon2id 密码与二步验证/魔法链接登录、多设备活跃会话与设备信任、邮箱与密码变更、冷静期注销自动匿名化，以及管理端禁言封禁与永久纪念态保护，对外提供 `accounts.directory@1`、`accounts.lifecycle@1`、`accounts.restrictions@1`、`account.factor@1` 与会话解析端口。
+管理用户账号注册准入（邀请码、开放注册、入站答题通行证）、Argon2id 密码与二步验证/魔法链接登录、多设备活跃会话与设备信任、邮箱与密码变更、冷静期注销自动匿名化，以及管理端禁言封禁、永久纪念态保护、账号特权防自锁动态策略与离线应急恢复单元，对外提供 `accounts.directory@1`、`accounts.lifecycle@1`、`accounts.restrictions@1`、`accounts.governance-guard@1`、`account.factor@1` 与会话解析端口。
 
 ## 接口与鉴权
 
@@ -11,6 +11,7 @@
 | `GET /api/v1/auth/setup/status` | 匿名公开 | 只读 · `Cache-Control: no-store` | 查询当前空库实例是否已完成首个管理员账号初始化 |
 | `POST /api/v1/auth/setup` | 匿名公开（仅空库首次生效，校验同源 `Origin`） | 单叶事务原子互斥 · `admission.Register` 限流 · `Cache-Control: no-store` | 在空库首次原子创建 `uid=1` 超级管理员账号、初始化资料并签发 `dokidoki_session` Cookie；实例已有任意账号后永久返回 `409 accounts.already_initialized` |
 | `GET /api/v1/auth/registration-policy` | 匿名公开 | 只读 | 读取当前平台注册准入模式（`invite_only`、`open`、`quiz_pass`） |
+| `GET /api/v1/admin/auth/governance-policy` | `RequireSession` | 只读 · `Cache-Control: no-store` | 读取当前生效的账号与特权防自锁运行时策略快照（`preventSelfLockout`、`minActiveSuperAdmins`、`protectSystemRoles`、`enforcePrivilegeHierarchy`、`adminTargetActionPolicy`、`requireMemorialReason`） |
 | `PUT /api/v1/admin/auth/registration-policy` | `RequirePermission` + `admin.accounts.moderate`（Cookie 写校验 `Origin`） | 幂等 · `Cache-Control: no-store` | 切换平台注册准入模式并记录审计日志 |
 | `GET /api/v1/auth/entrance-quiz` | 匿名公开 | 只读 | 随机乱序获取当前启用的入站答题题目（剥离标准答案） |
 | `POST /api/v1/auth/entrance-quiz/submit` | 匿名公开 | 非幂等 · `Cache-Control: no-store` | 判卷入站答卷，得分率不少于 `80%` 时签发 `30` 分钟单次注册通行证 |
@@ -151,6 +152,15 @@ Origin: https://dokidoki.example
   - `PUT /api/v1/admin/users/{uid}/restriction`（路径 `{uid}` 为正整数公开 `uid`）支持 `state: "muted"`（禁止发表互动但保留会话登录）与 `state: "banned"`（禁止登录，若不传 `until` 与 `durationSeconds` 则为永久封禁；`reason` 上限 `300` 个 Unicode 字符）。
   - 个人访问令牌通过 `accounts.restrictions@1` 的 `LookupAccessState` 逐次读取当前 UID、禁言、封禁与生命周期，同时订阅 `accounts.credential-revocation@1`：永久封禁立即永久吊销全部 PAT；限时封禁依据热配置 `pats.tempBanPolicy` 执行暂停（默认 `suspend`，解封后恢复）或立即吊销（`revoke`）。
   - `POST /api/v1/admin/users/{uid}/memorialize` 将账号永久锁定为 `memorialized` 状态、立即吊销全部活跃会话并设置空间留言策略 `commentPolicy`（`closed` 默认、`followers_only`、`open`）。处于纪念态的账号拒绝一切登录、密码重置、资料篡改或注销请求。
+- **底层通用机制与 `accounts` 运行时防自锁策略解耦**：
+  - 存储层状态迁移与角色绑定保持通用同构，上层安全护栏由动态配置命名空间 `accounts`（全部支持 `HotReload: true` 并默认启用，对外提供窄守护端口 `accounts.governance-guard@1` 与控制台快照读取端点 `GET /api/v1/admin/auth/governance-policy`）驱动：
+    - `preventSelfLockout`（默认 `true`）：禁止操作员对当前登录本人执行纪念化、封禁、禁言、拔除管理角色、能力限制、扣减信用分或清空资料；
+    - `minActiveSuperAdmins`（`0..10`，默认 `1`）：拒绝任何使正常活跃（未封禁、未纪念化、未处于注销冻结）的 `super_admin` 数量低于水位的纪念化、封禁、角色剥夺或自助注销；
+    - `protectSystemRoles`（默认 `true`）：保护内置系统角色（`super_admin`、`admin`、`user`）不被删除；
+    - `enforcePrivilegeHierarchy`（默认 `true`）：非 `super_admin` 禁止对 `super_admin` 执行封控、纪念化或资料改清，亦禁止授予或剥夺 `super_admin` 角色；
+    - `adminTargetActionPolicy`（默认 `"require_role_unassign"`，可选 `"allow_super_admin_direct"`）：默认要求先在 RBAC 卸除目标管理角色后方可对其执行纪念化、封禁、能力封控或资料清空；
+    - `requireMemorialReason`（默认 `true`）：设为纪念账号时强制要求填写非空 `reason`。
+  - 当因离线策略放宽或数据库误改导致全部超管被纪念化或封禁锁死时，宿主机运维命令 `account-ops`（单元 `domains.accounts.ops`）支持离线调用底层通用存储机制执行 `inspect` 巡检与 `recover` 破冰恢复，并落盘 `accounts.ops.break_glass` 审计记录。
 
 请求示例（申请 14 天冷静期注销）：
 
@@ -253,10 +263,40 @@ Cookie: dokidoki_session=<opaque-session>
   ```
 - **原因与正确写法**：`/api/v1/admin/users/{uid}/restriction` 与 `/api/v1/admin/users/{uid}/memorialize` 的路径参数 `{uid}` 均只接受正整数公开 `uid`（如 `10042`），且调用者会话必须具备 `admin.accounts.moderate` 权限码。
 
+### 默认防自锁策略启用时对本人或未解职管理员直接执行纪念化/封禁
+
+- **错误写法**：管理员（`uid=1`）在默认 `accounts.preventSelfLockout=true` 下调用 `POST /api/v1/admin/users/1/memorialize` 将本人设为纪念账号，或对另一名仍持有 `admin` 角色的账号直接执行封禁：
+  ```http
+  POST /api/v1/admin/users/1/memorialize HTTP/1.1
+  Content-Type: application/json
+  Origin: https://dokidoki.example
+
+  {
+    "reason": "操作测试",
+    "commentPolicy": "closed"
+  }
+  ```
+- **错误响应（`409 Conflict`）**：
+  ```json
+  {
+    "error": {
+      "code": "accounts.self_action_forbidden",
+      "message": "Active safety policy prevents executing this disabling action on your own account.",
+      "requestId": "6e18b4a02d914f0aa823c9d17b30e411"
+    }
+  }
+  ```
+- **原因与正确写法**：默认运行时安全策略拦截自我失能、唯一活跃 `super_admin` 灭失（`accounts.last_super_admin_protected`）及对未卸除管理角色目标的直接处置（`accounts.admin_role_unassign_required`）。管理台初始化时应读取 `GET /api/v1/admin/auth/governance-policy` 联动前置禁用与引导提示；处置其他管理员前须先在 `domains.rbac` 移除其管理角色（或将 `accounts.adminTargetActionPolicy` 调整为 `allow_super_admin_direct`）。
+
 ### 业务错误码对照
 
 | 错误码 | HTTP 状态码 | 触发条件 | 客户端处理建议 |
 |---|---|---|---|
+| `accounts.self_action_forbidden` | `409` | `accounts.preventSelfLockout` 开启时，操作员对当前登录本人执行纪念化、封禁或禁言 | 禁用对当前登录账号自身的封控/纪念化按钮并提示改由其他管理员操作 |
+| `accounts.last_super_admin_protected` | `409` | 对超管执行纪念化、封禁或自助注销将导致正常活跃 `super_admin` 数量跌破 `accounts.minActiveSuperAdmins` | 提示先为另一名活跃账号授予 `super_admin` 后再操作 |
+| `accounts.privilege_hierarchy_denied` | `403` | `accounts.enforcePrivilegeHierarchy` 开启时，非 `super_admin` 尝试封控或纪念化高阶管理员 | 提示当前账号层级不足，须由 `super_admin` 执行 |
+| `accounts.admin_role_unassign_required` | `409` | `accounts.adminTargetActionPolicy` 为 `require_role_unassign` 时，直接纪念化或封禁仍持有管理角色的目标 | 引导操作员先前往 RBAC 角色页签移除目标的管理角色 |
+| `accounts.memorial_reason_required` | `422` | `accounts.requireMemorialReason` 开启时，`POST /api/v1/admin/users/{uid}/memorialize` 未填写非空 `reason` | 高亮纪念化核验原因输入框并要求填写后提交 |
 | `accounts.invalid_input` | `422` | 必填字段缺失、邮箱/用户名/标识格式非法、验证码长度不符、`coolingOffDays` 超出 `[7, 30]`、题库或处罚参数越界 | 按字段约束高亮校验表单输入后重提 |
 | `accounts.password_too_long` | `422` | 提交的密码原始长度超过 `1024` 字节（`params.maxBytes` 回传上限） | 提示用户缩短密码至 1024 字节以内 |
 | `accounts.origin_denied` | `403` | 认证、注册或凭据变更写请求未通过同源 `Origin` 准入策略校验 | 确保浏览器端携带受信任站点 `Origin` 请求头 |

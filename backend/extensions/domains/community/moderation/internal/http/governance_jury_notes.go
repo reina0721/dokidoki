@@ -30,6 +30,30 @@ func (h Handlers) adminListUserRestrictions(w http.ResponseWriter, r *http.Reque
 	h.Responder.OK(w, r, items)
 }
 
+func (h Handlers) checkGovernance(w http.ResponseWriter, r *http.Request, actorID string, uid int64, action string) bool {
+	if h.Governance == nil {
+		return true
+	}
+	violation, err := h.Governance.CheckTargetAction(r.Context(), actorID, uid, action)
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "moderation.service_unavailable")
+		return false
+	}
+	switch violation {
+	case "":
+		return true
+	case "self_action_forbidden":
+		h.writeErr(w, r, http.StatusConflict, "moderation.self_action_forbidden")
+	case "privilege_hierarchy_denied":
+		h.writeErr(w, r, http.StatusForbidden, "moderation.privilege_hierarchy_denied")
+	case "admin_role_unassign_required":
+		h.writeErr(w, r, http.StatusConflict, "moderation.admin_role_unassign_required")
+	default:
+		h.writeErr(w, r, http.StatusConflict, "moderation.self_action_forbidden")
+	}
+	return false
+}
+
 func (h Handlers) adminSetUserRestriction(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	w.Header().Set("Cache-Control", "no-store")
 	release, ok := h.admitWrite(w, r, p.AccountID, admission.Guarded)
@@ -44,6 +68,9 @@ func (h Handlers) adminSetUserRestriction(w http.ResponseWriter, r *http.Request
 	}
 	accountID, uid, ok := h.resolveUIDTarget(w, r, req.AccountID)
 	if !ok {
+		return
+	}
+	if !h.checkGovernance(w, r, p.AccountID, uid, "capability_restrict") {
 		return
 	}
 	restr, penalty, err := h.Engine.SetCapabilityRestriction(r.Context(), api.SetCapabilityRestrictionInput{
@@ -160,6 +187,9 @@ func (h Handlers) adminAdjustCreditScore(w http.ResponseWriter, r *http.Request,
 	}
 	accountID, uid, ok := h.resolveUIDTarget(w, r, req.AccountID)
 	if !ok {
+		return
+	}
+	if req.Delta < 0 && !h.checkGovernance(w, r, p.AccountID, uid, "credit_deduct") {
 		return
 	}
 	issuePenalty := req.Delta < 0

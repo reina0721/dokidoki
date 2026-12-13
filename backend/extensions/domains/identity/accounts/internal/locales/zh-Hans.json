@@ -25,5 +25,16 @@
   "accounts.already_deactivating": "该账号已有进行中的注销申请。",
   "accounts.not_deactivating": "该账号当前没有可撤销的注销申请。",
   "accounts.already_initialized": "该实例已完成初始化，不可重复创建初始管理员账号。",
+  "accounts.self_action_forbidden": "当前安全策略禁止对正在登录的本人账号执行自我冻结、封控或剥夺自身管理权限。",
+  "accounts.last_super_admin_protected": "该操作会导致系统正常活跃的超级管理员人数低于保底水位，请先将超级管理员授予另一名正常账号后再操作。",
+  "accounts.privilege_hierarchy_denied": "权限等级不足，非超级管理员不可处置或变更超级管理员账号。",
+  "accounts.admin_role_unassign_required": "目标账号当前持有后台管理角色，请先在角色权限中卸除其管理角色后再执行封控或纪念化。",
+  "accounts.memorial_reason_required": "设为纪念账号时必须填写非空的核验原因。",
+  "accounts.cfg_prevent_self_lockout": "禁止操作员对当前登录的本人账号执行纪念化、封禁禁言或剥夺自身管理角色等自我失能操作。",
+  "accounts.cfg_min_active_super_admins": "全站保底必须保留的正常活跃（未封禁、未纪念化、未注销中）超级管理员最低人数。",
+  "accounts.cfg_protect_system_roles": "保护系统内置角色（super_admin、admin、user）不被删除。",
+  "accounts.cfg_enforce_privilege_hierarchy": "禁止非超级管理员对超级管理员执行封控、纪念化或角色变更。",
+  "accounts.cfg_admin_target_action_policy": "对持有管理角色的目标账号执行封控或纪念化时的处置策略（require_role_unassign 先解职再处置，或 allow_super_admin_direct 允许其他超管直接处置）。",
+  "accounts.cfg_require_memorial_reason": "设为纪念账号时强制要求填写非空的核验原因。",
   "accounts.service_unavailable": "账号服务暂时不可用，请稍后再试。"
 }

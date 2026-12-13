@@ -343,7 +343,11 @@
       "submitCreditAdjust": "신용점수 조정",
       "creditAdjusted": "신용점수가 {score}점으로 업데이트되었습니다",
       "creditFailed": "신용점수 조정에 실패했습니다",
-      "newCreditScore": "변경 후 점수: {score}"
+      "newCreditScore": "변경 후 점수: {score}",
+      "guardBannerTitle": "런타임 계정 안전 가드레일",
+      "guardSelfForbidden": "자기 잠금 방지 정책에 따라 본인 계정에 대한 기능 제한 부과 및 신용점수 감점이 금지됩니다.",
+      "guardHierarchyDenied": "권한 계층 보호 정책에 따라 최고 관리자가 아닌 운영자는 최고 관리자 계정에 기능 제한이나 감점을 적용할 수 없습니다.",
+      "guardRoleUnassignRequired": "런타임 정책에 따라 관리 역할을 보유한 계정에 기능 제한이나 감점을 적용하기 전에 먼저 RBAC 관리 역할을 해제해야 합니다."
     },
     "risk": {
       "title": "리스크 제어 및 격리 관리",

@@ -51,14 +51,22 @@ type AccountDirectory interface {
 	BatchByUIDs(ctx context.Context, uids []int64) (map[int64]AccountSummary, error)
 }
 
+// GovernanceGuard structurally matches accounts.governance-guard@1.0.0.
+type GovernanceGuard interface {
+	CheckTargetAction(ctx context.Context, actorAccountID string, targetUID int64, action string) (string, error)
+	CheckRoleAssignment(ctx context.Context, actorAccountID string, targetUID int64, nextRoles []string) (string, error)
+	IsProtectedRole(roleName string) bool
+}
+
 // Handlers binds all 38 HTTP endpoints owned by domains.moderation.
 type Handlers struct {
-	Engine    api.Engine
-	Accounts  AccountDirectory
-	Guard     Guard
-	Responder transport.Responder
-	Admission admission.Policy
-	Clock     clock.Source
+	Engine     api.Engine
+	Accounts   AccountDirectory
+	Guard      Guard
+	Responder  transport.Responder
+	Admission  admission.Policy
+	Clock      clock.Source
+	Governance GovernanceGuard
 }
 
 // Register contributes all HTTP routes owned by domains.moderation.

@@ -25,5 +25,16 @@
   "accounts.already_deactivating": "This account already has a deactivation request in progress.",
   "accounts.not_deactivating": "This account does not have an active deactivation request that can be canceled.",
   "accounts.already_initialized": "This instance has already been initialized with an administrator account.",
+  "accounts.self_action_forbidden": "Active safety policy prevents performing self-disabling or punitive actions on your own currently signed-in account.",
+  "accounts.last_super_admin_protected": "This action would leave the system below the minimum required active super administrators. Grant super_admin to another active account first.",
+  "accounts.privilege_hierarchy_denied": "Insufficient privilege level to modify or restrict a super administrator account.",
+  "accounts.admin_role_unassign_required": "Target account holds administrative roles. Unassign its administrative roles under RBAC before applying restrictions or memorialization.",
+  "accounts.memorial_reason_required": "A non-empty verification reason is required when transitioning an account to memorial state.",
+  "accounts.cfg_prevent_self_lockout": "Block operators from memorializing, banning, muting, or revoking administrative roles on their own signed-in account.",
+  "accounts.cfg_min_active_super_admins": "Minimum number of active unbanned super_admin accounts that must remain in the instance.",
+  "accounts.cfg_protect_system_roles": "Prevent built-in system roles (super_admin, admin, user) from being deleted in RBAC.",
+  "accounts.cfg_enforce_privilege_hierarchy": "Prevent non-super-admin operators from restricting or altering super_admin accounts.",
+  "accounts.cfg_admin_target_action_policy": "Governance policy when restricting or memorializing accounts holding administrative roles (require_role_unassign or allow_super_admin_direct).",
+  "accounts.cfg_require_memorial_reason": "Require a non-empty verification reason when placing an account into memorial protection.",
   "accounts.service_unavailable": "Account service is temporarily unavailable. Please try again later."
 }

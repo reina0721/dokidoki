@@ -525,6 +525,8 @@
       },
       "cli": {
         "readOnlyNotice": "以下运维工具仅以服务端本地 CLI 交付，未暴露 HTTP 管理端点。",
+        "accountOpsTitle": "紧急破冰账号恢复（account-ops）",
+        "accountOpsDesc": "在宿主机 backend/ 目录离线执行，用于核查账号状态、解除纪念保护或封禁锁定、恢复 super_admin 角色并写入破冰审计记录。",
         "videoIndexTitle": "视频搜索索引维护（video-index-ops）",
         "videoIndexDesc": "在 backend/ 目录执行，用于对已配置搜索引擎重建、校验或修复视频索引。",
         "mailDeliveryTitle": "邮件投递诊断（mail-delivery-ops）",

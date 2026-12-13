@@ -6,6 +6,7 @@ import { DkExtensionSlot } from '@dokidoki/platform-shell'
 import {
   DkAvatar,
   DkBadge,
+  DkBanner,
   DkButton,
   DkCheckbox,
   DkConfirmDangerDialog,
@@ -390,10 +391,10 @@ async function confirmUnmemorialize() {
   }
 }
 
-// --- User Roles Tab ---
+// --- User Roles Tab & Policy Guardrails ---
 const userRolesQuery = useUserRolesQuery(
   () => props.uid,
-  () => props.open && activeTab.value === 'roles' && canReadUserRoles.value && can({ allOf: ['admin.rbac.roles.read'] }),
+  () => props.open && canReadUserRoles.value && can({ allOf: ['admin.rbac.roles.read'] }),
 )
 const allRolesQuery = useRbacRolesPagedQuery({
   query: '',
@@ -421,6 +422,56 @@ const isEditingSelf = computed(() => {
   const selfUid = auth.profile.value?.uid
   return Boolean(selfUid && selectedUser.value && selfUid === selectedUser.value.uid)
 })
+
+const governancePolicy = computed(() => auth.governancePolicy.value)
+const operatorIsSuperAdmin = computed(() => (auth.profile.value?.roles ?? []).includes('super_admin'))
+const targetRoles = computed<readonly string[]>(() => {
+  const fromRbac = userRolesQuery.data.value?.roleNames
+  if (fromRbac && userRolesQuery.data.value?.uid === selectedUser.value?.uid) {
+    return fromRbac
+  }
+  return selectedUser.value?.roles ?? []
+})
+const targetIsSuperAdmin = computed(() => targetRoles.value.includes('super_admin'))
+const targetHasAdminRole = computed(() => targetRoles.value.some(role => role !== 'user'))
+
+const hierarchyNonPunitiveBlocked = computed(() =>
+  governancePolicy.value.enforcePrivilegeHierarchy && !operatorIsSuperAdmin.value && targetIsSuperAdmin.value,
+)
+
+const punitiveGuardState = computed<{
+  reason: string
+  needsRoleUnassign: boolean
+} | null>(() => {
+  const pol = governancePolicy.value
+  if (pol.preventSelfLockout && isEditingSelf.value) {
+    return { reason: t('identity.guardrail.selfActionForbidden'), needsRoleUnassign: false }
+  }
+  if (
+    pol.enforcePrivilegeHierarchy
+    && !operatorIsSuperAdmin.value
+    && (targetIsSuperAdmin.value || (targetHasAdminRole.value && pol.adminTargetActionPolicy === 'allow_super_admin_direct'))
+  ) {
+    return { reason: t('identity.guardrail.privilegeHierarchyDenied'), needsRoleUnassign: false }
+  }
+  if (targetHasAdminRole.value && pol.adminTargetActionPolicy === 'require_role_unassign') {
+    return { reason: t('identity.guardrail.adminRoleUnassignRequired'), needsRoleUnassign: true }
+  }
+  return null
+})
+
+function isDrawerRoleCheckboxDisabled(roleName: string): boolean {
+  if (!canWriteUserRoles.value) return true
+  const pol = governancePolicy.value
+  const assigned = userRolesQuery.data.value?.roleNames ?? []
+  if (pol.preventSelfLockout && isEditingSelf.value && roleName !== 'user' && assigned.includes(roleName)) {
+    return true
+  }
+  if (pol.enforcePrivilegeHierarchy && !operatorIsSuperAdmin.value && (roleName === 'super_admin' || targetIsSuperAdmin.value)) {
+    return true
+  }
+  return false
+}
 
 const wouldSelfDemote = computed(() => {
   if (!isEditingSelf.value) return false
@@ -567,6 +618,19 @@ async function copyAccountId() {
             <DkStageTransition :stage-key="activeTab" :order="drawerTabs.map(tab => tab.id)">
               <!-- TAB 1: Profile & Moderation -->
               <div v-if="activeTab === 'profile'" class="dk-drawer-section">
+                <DkBanner
+                  v-if="canEditProfile && (punitiveGuardState || hierarchyNonPunitiveBlocked)"
+                  tone="info"
+                  :title="t('identity.guardrail.bannerTitle')"
+                >
+                  {{ hierarchyNonPunitiveBlocked ? t('identity.guardrail.privilegeHierarchyDenied') : punitiveGuardState?.reason }}
+                  <template v-if="punitiveGuardState?.needsRoleUnassign && canReadUserRoles" #actions>
+                    <DkButton variant="tonal" size="sm" icon="shield" @click="activeTab = 'roles'">
+                      {{ t('identity.guardrail.goToRolesTab') }}
+                    </DkButton>
+                  </template>
+                </DkBanner>
+
                 <DkElevatedCard padding="md">
                   <div class="dk-section-head">
                     <h3 class="dk-section-title">{{ t('identity.drawer.profileFieldsTitle') }}</h3>
@@ -577,6 +641,7 @@ async function copyAccountId() {
                         size="sm"
                         icon="check-circle"
                         :loading="profileApproving"
+                        :disabled="hierarchyNonPunitiveBlocked"
                         @click="approveProfile"
                       >
                         {{ t('identity.drawer.approveProfile') }}
@@ -586,6 +651,7 @@ async function copyAccountId() {
                         variant="danger"
                         size="sm"
                         icon="trash"
+                        :disabled="Boolean(punitiveGuardState)"
                         @click="clearDialogOpen = true"
                       >
                         {{ t('identity.drawer.clearProfile') }}
@@ -597,37 +663,37 @@ async function copyAccountId() {
                     <DkField
                       v-model="profileForm.username"
                       :label="t('identity.users.fieldUsername')"
-                      :disabled="!canEditProfile"
+                      :disabled="!canEditProfile || hierarchyNonPunitiveBlocked"
                       :maxlength="20"
                     />
                     <DkField
                       v-model="profileForm.nickname"
                       :label="t('identity.users.fieldNickname')"
-                      :disabled="!canEditProfile"
+                      :disabled="!canEditProfile || hierarchyNonPunitiveBlocked"
                       :maxlength="40"
                     />
                     <DkField
                       v-model="profileForm.gender"
                       :label="t('identity.users.fieldGender')"
-                      :disabled="!canEditProfile"
+                      :disabled="!canEditProfile || hierarchyNonPunitiveBlocked"
                       :maxlength="32"
                     />
                     <DkField
                       v-model="profileForm.birthday"
                       :label="t('identity.users.fieldBirthday')"
                       type="date"
-                      :disabled="!canEditProfile"
+                      :disabled="!canEditProfile || hierarchyNonPunitiveBlocked"
                     />
                     <DkField
                       v-model="profileForm.avatar"
                       :label="t('identity.users.fieldAvatar')"
-                      :disabled="!canEditProfile"
+                      :disabled="!canEditProfile || hierarchyNonPunitiveBlocked"
                       :maxlength="256"
                     />
                     <DkField
                       v-model="profileForm.bannerImage"
                       :label="t('identity.users.fieldBanner')"
-                      :disabled="!canEditProfile"
+                      :disabled="!canEditProfile || hierarchyNonPunitiveBlocked"
                       :maxlength="256"
                     />
                   </div>
@@ -638,7 +704,7 @@ async function copyAccountId() {
                       type="textarea"
                       :rows="3"
                       :label="t('identity.users.fieldSignature')"
-                      :disabled="!canEditProfile"
+                      :disabled="!canEditProfile || hierarchyNonPunitiveBlocked"
                       :maxlength="300"
                     />
                   </div>
@@ -649,6 +715,7 @@ async function copyAccountId() {
                       size="sm"
                       icon="check"
                       :loading="profileSaving"
+                      :disabled="hierarchyNonPunitiveBlocked"
                       @click="saveProfile"
                     >
                       {{ t('identity.drawer.saveProfile') }}
@@ -659,6 +726,19 @@ async function copyAccountId() {
 
               <!-- TAB 2: Account Controls (Restriction + Memorialization) -->
               <div v-if="activeTab === 'account'" class="dk-drawer-section">
+                <DkBanner
+                  v-if="canModerateAccount && punitiveGuardState"
+                  tone="warning"
+                  :title="t('identity.guardrail.bannerTitle')"
+                >
+                  {{ punitiveGuardState.reason }}
+                  <template v-if="punitiveGuardState.needsRoleUnassign && canReadUserRoles" #actions>
+                    <DkButton variant="tonal" size="sm" icon="shield" @click="activeTab = 'roles'">
+                      {{ t('identity.guardrail.goToRolesTab') }}
+                    </DkButton>
+                  </template>
+                </DkBanner>
+
                 <DkElevatedCard padding="md">
                   <div class="dk-section-head">
                     <div class="dk-section-head__title-group">
@@ -730,6 +810,7 @@ async function copyAccountId() {
                       variant="tonal"
                       size="sm"
                       icon="unlock"
+                      :disabled="hierarchyNonPunitiveBlocked"
                       @click="liftRestrictionOpen = true"
                     >
                       {{ t('identity.restriction.liftAction') }}
@@ -739,6 +820,7 @@ async function copyAccountId() {
                       size="sm"
                       icon="lock"
                       :loading="restrictionSubmitting"
+                      :disabled="Boolean(punitiveGuardState)"
                       @click="submitRestriction"
                     >
                       {{ t('identity.restriction.applyAction') }}
@@ -779,6 +861,7 @@ async function copyAccountId() {
                       variant="tonal"
                       size="sm"
                       icon="rotate-ccw"
+                      :disabled="hierarchyNonPunitiveBlocked"
                       @click="unmemorialDialogOpen = true"
                     >
                       {{ t('identity.memorial.restoreAction') }}
@@ -788,6 +871,7 @@ async function copyAccountId() {
                       variant="danger"
                       size="sm"
                       icon="heart"
+                      :disabled="Boolean(punitiveGuardState)"
                       @click="memorialDialogOpen = true"
                     >
                       {{ t('identity.memorial.memorializeAction') }}
@@ -798,6 +882,14 @@ async function copyAccountId() {
 
               <!-- TAB 3: User RBAC Roles -->
               <div v-if="activeTab === 'roles'" class="dk-drawer-section">
+                <DkBanner
+                  v-if="canWriteUserRoles && ((isEditingSelf && governancePolicy.preventSelfLockout) || hierarchyNonPunitiveBlocked)"
+                  tone="info"
+                  :title="t('identity.guardrail.bannerTitle')"
+                >
+                  {{ hierarchyNonPunitiveBlocked ? t('identity.guardrail.privilegeHierarchyDenied') : t('identity.guardrail.selfRoleLockNotice') }}
+                </DkBanner>
+
                 <DkElevatedCard padding="md">
                   <div class="dk-section-head">
                     <div class="dk-section-head__title-group">
@@ -822,7 +914,7 @@ async function copyAccountId() {
                         <DkCheckbox
                           :model-value="draftRoles.includes(role.name)"
                           :label="role.name"
-                          :disabled="!canWriteUserRoles"
+                          :disabled="isDrawerRoleCheckboxDisabled(role.name)"
                           @update:model-value="checked => toggleDraftRole(role.name, checked)"
                         />
                         <span v-if="role.description" class="dk-role-row__desc">{{ role.description }}</span>
@@ -845,6 +937,7 @@ async function copyAccountId() {
                       size="sm"
                       icon="check"
                       :loading="rolesSaving"
+                      :disabled="hierarchyNonPunitiveBlocked"
                       @click="requestSaveUserRoles"
                     >
                       {{ t('identity.rbac.saveUserRoles') }}
@@ -857,7 +950,7 @@ async function copyAccountId() {
             <!-- Cross-domain user detail extension slot (video, moderation, etc.) -->
             <DkExtensionSlot
               point-id="identity.user-detail.tabs@1"
-              :context="{ accountId: selectedUser.accountId ?? '', uid: selectedUser.uid, username: selectedUser.username }"
+              :context="{ accountId: selectedUser.accountId ?? '', uid: selectedUser.uid, username: selectedUser.username, roles: targetRoles }"
               layout="stack"
             />
           </div>
@@ -899,7 +992,7 @@ async function copyAccountId() {
       :title="t('identity.memorial.confirmTitle')"
       :impact-summary="t('identity.memorial.confirmImpact', { uid: selectedUser?.uid ?? 0 })"
       confirm-keyword="MEMORIALIZE"
-      :require-reason="true"
+      :require-reason="governancePolicy.requireMemorialReason"
       :max-reason-runes="300"
       :reason-label="t('identity.common.auditReason')"
       :reason-placeholder="t('identity.memorial.reasonPlaceholder')"

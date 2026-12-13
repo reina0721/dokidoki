@@ -353,6 +353,9 @@ func (e endpoints) setRestriction(w stdhttp.ResponseWriter, r *stdhttp.Request, 
 		until = &ms
 	}
 	res, err := e.actions.SetRestriction(r.Context(), actor, uid, state, until, in.Reason)
+	if e.writePolicyViolation(w, r, err) {
+		return
+	}
 	if api.IsMissing(err) {
 		e.writeError(w, r, stdhttp.StatusNotFound, "accounts.account_not_found", nil)
 		return
@@ -372,6 +375,9 @@ func (e endpoints) clearRestriction(w stdhttp.ResponseWriter, r *stdhttp.Request
 		return
 	}
 	res, err := e.actions.ClearRestriction(r.Context(), actor, uid)
+	if e.writePolicyViolation(w, r, err) {
+		return
+	}
 	if api.IsMissing(err) {
 		e.writeError(w, r, stdhttp.StatusNotFound, "accounts.account_not_found", nil)
 		return

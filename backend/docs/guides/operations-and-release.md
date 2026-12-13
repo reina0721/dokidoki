@@ -2,7 +2,7 @@
 
 [← 上一篇：开发与测试](development-and-testing.md) · [文档首页](../README.md)
 
-十个可交付进程的完整环境变量说明见[运行配置字典](../specs/configuration.md)。
+十一个可交付进程的完整环境变量说明见[运行配置字典](../specs/configuration.md)。
 
 ---
 
@@ -21,6 +21,7 @@
 | `video-index-worker` | `videoindexworker` | 视频恢复账本读写身份 + 搜索索引写身份（`VIDEO_SEARCH_WRITE_*`） | 常驻后台守护进程；按租约消费持久意图账本将权威视频投影同步至搜索集群（确保 `VIDEO_INDEX_REPAIR_ATTEMPT_TIMEOUT < VIDEO_INDEX_REPAIR_LEASE`）。 |
 | `video-index-ops` | `videoindexops` | `status` / `manual` 用只读身份；`inventory` / `replay` 用受控写身份 | 单次运维命令退出；设 `VIDEO_INDEX_REPAIR_ACTION=status` 查积压、`manual` 查人工介入分页、`replay` 配合 `VIDEO_INDEX_REPAIR_ID` 重放指定条目。 |
 | `mail-delivery-ops` | `maildeliveryops` | 仅限访问邮件投递记录集合的受限身份（不挂载 SMTP 发信器） | 单次运维命令退出；分页核查状态为 `unknown` 或滞留的投递收据，人工核实后按指定收据 ID、版本与截止时间确认归档。 |
+| `account-ops` | `accountops` | 账号库与持久审计库受控读写身份（零 HTTP 暴露） | 单次运维命令退出；设 `ACCOUNTS_OPS_ACTION=inspect` 核查活跃 `super_admin` 水位或指定账号状态，设 `recover` 配合 `ACCOUNTS_OPS_UID` / `ACCOUNTS_OPS_EMAIL` 离线解除误纪念化/封禁/2FA 锁死并落盘 `accounts.ops.break_glass` 审计记录。 |
 | `system-updater` | `systemupdater` | 零数据库身份（仅持有宿主机 `UPDATE_ROOT_DIR` 目录写权限与受信任公钥） | 宿主机多代际监督守护进程；按 `intents/pending.json` 二次校验 Ed25519 签名与二进制哈希，向旧代际发优雅停机信号等待排空后拉起新代际，轮询环回 `/readyz` 未通过时自动切回上一代际。 |
 
 ### 媒体资产离线盘点报表

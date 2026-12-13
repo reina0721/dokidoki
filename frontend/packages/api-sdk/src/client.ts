@@ -14,9 +14,18 @@ export interface DokiDokiClientOptions {
   highSecProxyPrefix?: string
   onUnauthorized?: (err: ApiError) => void
   onHighSecRequired?: (err: ApiError) => void
+  onAccountFrozen?: (err: ApiError) => void
   onRateLimited?: (retryAfterSeconds: number, err: ApiError) => void
   fetchImpl?: $Fetch
 }
+
+const FROZEN_ACCOUNT_CODES = new Set([
+  'auth.account_memorialized',
+  'auth.account_banned',
+  'auth.account_banned_until',
+  'auth.account_deactivating',
+  'auth.account_frozen',
+])
 
 export interface RequestOptions {
   method?: 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
@@ -158,6 +167,8 @@ export function createDokiDokiClient(opts: DokiDokiClientOptions = {}): DokiDoki
           } else {
             opts.onUnauthorized?.(apiErr)
           }
+        } else if (apiErr.status === 403 && FROZEN_ACCOUNT_CODES.has(apiErr.code)) {
+          opts.onAccountFrozen?.(apiErr)
         }
         if (apiErr.status === 429) {
           const waitSeconds = apiErr.retryAfterSeconds ?? 1
@@ -238,6 +249,8 @@ export function createDokiDokiClient(opts: DokiDokiClientOptions = {}): DokiDoki
         )
         if (apiErr.status === 401 && (apiErr.code === 'auth.bearer_required' || options.highSec)) {
           opts.onHighSecRequired?.(apiErr)
+        } else if (apiErr.status === 403 && FROZEN_ACCOUNT_CODES.has(apiErr.code)) {
+          opts.onAccountFrozen?.(apiErr)
         }
         if (apiErr.status === 429) {
           opts.onRateLimited?.(parseRetryAfterSeconds(response.headers.get('retry-after')) ?? 1, apiErr)

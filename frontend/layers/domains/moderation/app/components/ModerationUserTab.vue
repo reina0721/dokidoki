@@ -20,6 +20,10 @@ const resolvedUid = computed(() => {
 const resolvedAccountId = computed(() =>
   typeof props.slotContext?.accountId === 'string' ? props.slotContext.accountId : undefined,
 )
+
+const resolvedRoles = computed(() =>
+  Array.isArray(props.slotContext?.roles) ? props.slotContext.roles : undefined,
+)
 </script>
 
 <template>
@@ -32,6 +36,7 @@ const resolvedAccountId = computed(() =>
       <UserGovernancePanel
         :uid="resolvedUid"
         :account-id="resolvedAccountId"
+        :roles="resolvedRoles"
         compact
       />
     </DkStageTransition>

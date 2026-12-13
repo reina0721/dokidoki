@@ -525,6 +525,8 @@
       },
       "cli": {
         "readOnlyNotice": "아래 유지보수 도구는 HTTP 엔드포인트가 아닌 로컬 서버 CLI 바이너리로만 제공됩니다.",
+        "accountOpsTitle": "긴급 계정 복구 (account-ops)",
+        "accountOpsDesc": "호스트의 backend/ 디렉터리에서 오프라인으로 실행하여 계정 상태 점검, 추모 보호·차단 해제, super_admin 권한 복구 및 감사 로그 기록을 수행합니다.",
         "videoIndexTitle": "동영상 검색 인덱스 작업 (video-index-ops)",
         "videoIndexDesc": "backend/ 디렉터리에서 실행하여 구성된 검색 백엔드의 동영상 인덱스를 재구축·검증·복구합니다.",
         "mailDeliveryTitle": "메일 전송 진단 (mail-delivery-ops)",

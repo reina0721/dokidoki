@@ -6,6 +6,13 @@ const { t } = useConsoleI18n()
 
 const CLI_TOOLS = [
   {
+    id: 'account-ops',
+    titleKey: 'site.ops.cli.accountOpsTitle',
+    descKey: 'site.ops.cli.accountOpsDesc',
+    command: 'ACCOUNTS_OPS_ACTION=recover ACCOUNTS_OPS_UID=1 ACCOUNTS_OPS_GRANT_SUPER_ADMIN=true ACCOUNTS_OPS_NOTE="emergency break-glass recovery" ./tools/go --fast run ./cmd/account-ops',
+    workdir: 'backend/',
+  },
+  {
     id: 'video-index-ops',
     titleKey: 'site.ops.cli.videoIndexTitle',
     descKey: 'site.ops.cli.videoIndexDesc',

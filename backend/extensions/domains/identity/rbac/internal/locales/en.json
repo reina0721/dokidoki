@@ -9,5 +9,9 @@
   "rbac.role_not_found": "The specified role was not found.",
   "rbac.reference_not_found": "One or more referenced permissions or roles do not exist.",
   "rbac.user_not_found": "The specified user account was not found.",
+  "rbac.system_role_protected": "Built-in system roles are protected by active safety policy and cannot be deleted.",
+  "rbac.self_role_revoke_forbidden": "Active safety policy prevents removing administrative roles from your own account.",
+  "rbac.last_super_admin_protected": "This role change would leave fewer active super administrators than the required safety minimum.",
+  "rbac.privilege_hierarchy_denied": "Only an active super administrator may grant or revoke the super_admin role.",
   "rbac.service_unavailable": "RBAC service is temporarily unavailable. Please try again later."
 }

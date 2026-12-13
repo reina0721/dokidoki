@@ -36,7 +36,7 @@ func TestCheckoutIsolation(t *testing.T) {
 		"tests/compat/testdata/nested/aws.json", "extensions/private.key", "tools/extcatalog/.local/settings.go"} {
 		write(private, marker)
 	}
-	link := filepath.Join(root, "tools", "workspace", "linked.go")
+	link := filepath.Join(root, "tools", "devgo", "linked.go")
 	if err := os.Symlink(filepath.Join(root, ".env"), link); err != nil && runtime.GOOS != "windows" {
 		t.Fatal(err)
 	}

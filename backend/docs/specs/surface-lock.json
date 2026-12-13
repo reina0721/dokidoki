@@ -662,6 +662,11 @@
       "unit": "domains.auditquery.http"
     },
     {
+      "route": "GET /api/v1/admin/auth/governance-policy",
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.security-http"
+    },
+    {
       "route": "GET /api/v1/admin/bi/content-flow",
       "leaf": "extensions/domains/site/analytics",
       "unit": "domains.analytics.http"
@@ -4728,7 +4733,7 @@
     },
     {
       "leaf": "extensions/domains/community/moderation",
-      "sha256": "ab239886f2480afdc0ba207c3fe07be72e2858cbf583cd3ca29f7afcab8411a3"
+      "sha256": "c7bd90abdb0df142216b0b4ef58aceafa0e912588ccfb943779b1b74929cbc37"
     },
     {
       "leaf": "extensions/domains/community/moments",
@@ -4796,7 +4801,7 @@
     },
     {
       "leaf": "extensions/domains/identity/accounts",
-      "sha256": "e691f8a41051cf7dd62ec42cb14609131512d97c09f0a2e6c318b1c020756956"
+      "sha256": "58a564d79ad49d3d6f79c50e729720b89ad60e60e99eceb3310a01ce13317c05"
     },
     {
       "leaf": "extensions/domains/identity/avatars",
@@ -4832,11 +4837,11 @@
     },
     {
       "leaf": "extensions/domains/identity/profiles",
-      "sha256": "8d5d5222ba4f0d79b83ce2db4bc983f13915f3289145c51c4e1206d59ed5b445"
+      "sha256": "6d4c8ee5608717a3259b72c3db16b9847ee68f2e4c481a7d414f999481a812c1"
     },
     {
       "leaf": "extensions/domains/identity/rbac",
-      "sha256": "795c19017fcf0e967ec48b1908092af683db7e255155dafaecb7614bc6ecfe9b"
+      "sha256": "f15a98d8d5cd527ba156ee6ff3c3156dd7add8d4523165ca7ef5a22bea465567"
     },
     {
       "leaf": "extensions/domains/identity/verification",
@@ -4944,6 +4949,19 @@
       "unit": "domains.relationships.store",
       "keys": [
         "RELATIONSHIPS_MAX_FOLLOWING"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.ops",
+      "keys": [
+        "ACCOUNTS_OPS_ACTION",
+        "ACCOUNTS_OPS_EMAIL",
+        "ACCOUNTS_OPS_GRANT_SUPER_ADMIN",
+        "ACCOUNTS_OPS_NEW_PASSWORD",
+        "ACCOUNTS_OPS_NOTE",
+        "ACCOUNTS_OPS_RESET_2FA",
+        "ACCOUNTS_OPS_UID"
       ]
     },
     {
@@ -5717,6 +5735,13 @@
       "unit": "domains.wiki.schema",
       "ids": [
         "wiki"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/identity/accounts",
+      "unit": "domains.accounts.schema",
+      "ids": [
+        "accounts"
       ]
     },
     {

@@ -25,5 +25,16 @@
   "accounts.already_deactivating": "이 계정은 이미 진행 중인 탈퇴 신청이 있습니다.",
   "accounts.not_deactivating": "이 계정에는 취소할 수 있는 탈퇴 신청이 없습니다.",
   "accounts.already_initialized": "이 인스턴스는 이미 초기화되어 초기 관리자 계정을 다시 생성할 수 없습니다.",
+  "accounts.self_action_forbidden": "현재 안전 정책에 따라 로그인 중인 본인 계정에 대한 추모 전환, 정지 또는 관리 권한 해제는 금지되어 있습니다.",
+  "accounts.last_super_admin_protected": "이 작업을 수행하면 활성 최고 관리자 수가 최소 유지 기준 미만으로 줄어듭니다. 먼저 다른 정상 계정에 super_admin 권한을 부여해 주세요.",
+  "accounts.privilege_hierarchy_denied": "권한 등급이 부족하여 최고 관리자 계정을 제한하거나 변경할 수 없습니다.",
+  "accounts.admin_role_unassign_required": "대상 계정이 관리자 역할을 보유하고 있습니다. 제재 또는 추모 전환 전에 RBAC에서 관리자 역할을 먼저 해제해 주세요.",
+  "accounts.memorial_reason_required": "추모 계정으로 전환하려면 비어 있지 않은 확인 사유를 입력해야 합니다.",
+  "accounts.cfg_prevent_self_lockout": "로그인 중인 본인 계정에 대한 추모 전환, 정지, 관리 역할 해제 등 자기 잠금 작업을 차단합니다.",
+  "accounts.cfg_min_active_super_admins": "시스템에 항상 유지되어야 하는 활성 super_admin 계정의 최소 인원수.",
+  "accounts.cfg_protect_system_roles": "기본 시스템 역할(super_admin, admin, user) 삭제를 방지합니다.",
+  "accounts.cfg_enforce_privilege_hierarchy": "최고 관리자가 아닌 운영자가 super_admin 계정을 제한하거나 역할을 변경하지 못하도록 차단합니다.",
+  "accounts.cfg_admin_target_action_policy": "관리자 역할 보유 계정에 대한 제재 및 추모 전환 정책(require_role_unassign 또는 allow_super_admin_direct).",
+  "accounts.cfg_require_memorial_reason": "추모 보호 상태로 전환할 때 비어 있지 않은 확인 사유 입력을 필수로 요구합니다.",
   "accounts.service_unavailable": "계정 서비스를 일시적으로 사용할 수 없습니다. 잠시 후 다시 시도해 주세요."
 }

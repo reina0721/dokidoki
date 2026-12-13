@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAuth } from '@dokidoki/platform-auth'
 import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
@@ -40,15 +41,42 @@ const props = withDefaults(
   defineProps<{
     uid: number
     accountId?: string
+    roles?: readonly string[]
     compact?: boolean
   }>(),
   {
     compact: false,
+    roles: undefined,
   },
 )
 
 const { t, formatDateTime } = useConsoleI18n()
+const auth = useAuth()
 const toast = useToast()
+
+const punitiveGuardReason = computed<string | null>(() => {
+  const pol = auth.governancePolicy.value
+  const selfUid = auth.profile.value?.uid
+  const operatorIsSuperAdmin = (auth.profile.value?.roles ?? []).includes('super_admin')
+  const targetRoles = props.roles ?? []
+  const targetIsSuperAdmin = targetRoles.includes('super_admin')
+  const targetHasAdminRole = targetRoles.some(role => role !== 'user')
+
+  if (pol.preventSelfLockout && selfUid && selfUid === props.uid) {
+    return t('moderation.userGov.guardSelfForbidden')
+  }
+  if (
+    pol.enforcePrivilegeHierarchy
+    && !operatorIsSuperAdmin
+    && (targetIsSuperAdmin || (targetHasAdminRole && pol.adminTargetActionPolicy === 'allow_super_admin_direct'))
+  ) {
+    return t('moderation.userGov.guardHierarchyDenied')
+  }
+  if (targetHasAdminRole && pol.adminTargetActionPolicy === 'require_role_unassign') {
+    return t('moderation.userGov.guardRoleUnassignRequired')
+  }
+  return null
+})
 
 const includeExpired = ref(false)
 const restrictionsQ = useUserCapabilityRestrictionsQuery(
@@ -205,6 +233,14 @@ async function submitCreditAdjust() {
 
 <template>
   <DkStack class="dk-user-gov" :class="{ 'dk-user-gov--compact': compact }" gap="lg">
+    <DkBanner
+      v-if="punitiveGuardReason"
+      tone="warning"
+      :title="t('moderation.userGov.guardBannerTitle')"
+    >
+      {{ punitiveGuardReason }}
+    </DkBanner>
+
     <!-- Active & Historical Capability Restrictions -->
     <DkElevatedCard :padding="compact ? 'sm' : 'md'" :tone="compact ? 'low' : 'surface'" class="dk-ug-restrictions-card">
       <DkStack gap="md">
@@ -341,7 +377,7 @@ async function submitCreditAdjust() {
               size="sm"
               icon="lock"
               :loading="setRestrictionMut.isPending.value"
-              :disabled="durationSeconds === undefined || !restrictionForm.reason.trim()"
+              :disabled="Boolean(punitiveGuardReason) || durationSeconds === undefined || !restrictionForm.reason.trim()"
               @click="decision = 'restriction'"
             >
               {{ t('moderation.userGov.applyRestriction') }}
@@ -391,7 +427,7 @@ async function submitCreditAdjust() {
               size="sm"
               icon="check"
               :loading="adjustCreditMut.isPending.value"
-              :disabled="!creditForm.reason.trim() || !Number.isSafeInteger(Number(creditForm.delta)) || !Number(creditForm.delta)"
+              :disabled="(Boolean(punitiveGuardReason) && Number(creditForm.delta) < 0) || !creditForm.reason.trim() || !Number.isSafeInteger(Number(creditForm.delta)) || !Number(creditForm.delta)"
               @click="decision = 'credit'"
             >
               {{ t('moderation.userGov.submitCreditAdjust') }}

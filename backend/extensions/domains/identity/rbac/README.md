@@ -174,4 +174,8 @@ Authorization: Bearer <admin-session-token>
 | `rbac.role_not_found` | `404` | `{roleId}` 对应的角色不存在 | 刷新角色列表后重试 |
 | `rbac.reference_not_found` | `422` | 批量绑定的 `permissions` 中含未注册权限码，或 `roles` 中含不存在的角色名 | 刷新权限/角色字典，剔除失效项后重新提交 |
 | `rbac.user_not_found` | `404` | `{uid}` 对应的用户账号不存在 | 核对目标用户 `uid` 是否正确 |
+| `rbac.system_role_protected` | `409` | `accounts.protectSystemRoles` 开启时尝试删除内置系统角色（`super_admin`、`admin`、`user`） | 禁用内置角色删除操作 |
+| `rbac.self_role_revoke_forbidden` | `409` | `accounts.preventSelfLockout` 开启时操作员移除当前登录本人的管理角色 | 禁用本人管理角色移除并提示由其他超管操作 |
+| `rbac.last_super_admin_protected` | `409` | 移除目标 `super_admin` 角色后活跃超管数低于 `accounts.minActiveSuperAdmins` | 先为另一名活跃账号授予 `super_admin` 后再调整 |
+| `rbac.privilege_hierarchy_denied` | `403` | `accounts.enforcePrivilegeHierarchy` 开启时，非 `super_admin` 尝试授予或移除 `super_admin` 角色 | 提示仅活跃超级管理员可执行该角色变更 |
 | `rbac.service_unavailable` | `503` | 数据库、事务锁或随机数源暂时不可用 | 提示稍后重试并保留当前编辑内容 |

@@ -54,6 +54,47 @@ func roleRevoked(oldRoles, newRoles []string) bool {
 	return false
 }
 
+// CountActiveWithRole counts accounts holding role whose lifecycle is active and who are not currently banned.
+// Uses DetachTx so cross-leaf governance checks remain strictly decoupled from caller-owned transactions.
+func (s *Store) CountActiveWithRole(ctx context.Context, role, excludeAccountID string, now int64) (int64, error) {
+	role = strings.TrimSpace(role)
+	if role == "" {
+		return 0, nil
+	}
+	opCtx := s.store.DetachTx(ctx)
+	filter := datastore.Eq("roles", role)
+	if trimmedExclude := strings.TrimSpace(excludeAccountID); trimmedExclude != "" {
+		filter = datastore.And(filter, datastore.Ne("UUID", trimmedExclude))
+	}
+	var rows []document
+	if err := s.accounts().Find(
+		opCtx,
+		filter,
+		datastore.FindOptions{
+			Projection: []string{"UUID", "roles", "lifecycleState", "restrictionState", "bannedUntil"},
+			Limit:      128,
+		},
+		&rows,
+	); err != nil {
+		return 0, err
+	}
+	var active int64
+	for _, row := range rows {
+		cred := api.Credentials(row)
+		if !slices.Contains(cred.Roles, role) {
+			continue
+		}
+		if cred.EffectiveLifecycleState() != "active" {
+			continue
+		}
+		if cred.IsBanned(now) {
+			continue
+		}
+		active++
+	}
+	return active, nil
+}
+
 // SetRestriction applies a timed or permanent mute/ban to an account by UID.
 // Banned accounts have all active sessions immediately revoked; muted accounts
 // have their session cache invalidated so active tokens observe mutedUntil immediately.

@@ -39,6 +39,21 @@ func (r *RBAC) CreateRole(ctx context.Context, rec api.RoleRecord) (api.RoleReco
 	return rec, err
 }
 
+func (r *RBAC) GetRole(ctx context.Context, roleID string) (api.RoleRecord, error) {
+	if r.Store == nil {
+		return api.RoleRecord{}, errors.New("rbac store unavailable")
+	}
+	var row roleDoc
+	err := r.Store.Collection(rbacRoles).FindOne(ctx, datastore.Eq("roleUuid", roleID), datastore.FindOneOptions{}, &row)
+	if errors.Is(err, datastore.ErrNotFound) {
+		return api.RoleRecord{}, api.ErrAbsent
+	}
+	if err != nil {
+		return api.RoleRecord{}, err
+	}
+	return toRoleRecord(row), nil
+}
+
 func (r *RBAC) DeleteRole(ctx context.Context, roleID string) error {
 	if r.Store == nil {
 		return errors.New("rbac store unavailable")

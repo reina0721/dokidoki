@@ -343,7 +343,11 @@
       "submitCreditAdjust": "Adjust Credit Score",
       "creditAdjusted": "Credit score updated to {score}",
       "creditFailed": "Failed to adjust credit score",
-      "newCreditScore": "New Score: {score}"
+      "newCreditScore": "New Score: {score}",
+      "guardBannerTitle": "Runtime Account Safety Guardrail",
+      "guardSelfForbidden": "Active runtime safety policy prevents applying capability restrictions or negative credit deductions to your own account.",
+      "guardHierarchyDenied": "Active privilege hierarchy policy prevents non-super-admin operators from restricting or penalizing super-admin accounts.",
+      "guardRoleUnassignRequired": "Active runtime policy requires unassigning administrative RBAC roles from this account before applying punitive restrictions or credit deductions."
     },
     "risk": {
       "title": "Risk Control & Quarantine",

@@ -1,12 +1,14 @@
 package http
 
 import (
+	"errors"
 	stdhttp "net/http"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/locales"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/policy"
 )
 
 type Guard interface {
@@ -73,6 +75,15 @@ type SessionTrustData struct {
 type RegistrationPolicyData struct {
 	Mode      string `json:"mode"`
 	UpdatedAt string `json:"updatedAt,omitempty"`
+}
+
+type GovernancePolicyData struct {
+	PreventSelfLockout        bool   `json:"preventSelfLockout"`
+	MinActiveSuperAdmins      int    `json:"minActiveSuperAdmins"`
+	ProtectSystemRoles        bool   `json:"protectSystemRoles"`
+	EnforcePrivilegeHierarchy bool   `json:"enforcePrivilegeHierarchy"`
+	AdminTargetActionPolicy   string `json:"adminTargetActionPolicy"`
+	RequireMemorialReason     bool   `json:"requireMemorialReason"`
 }
 
 type PublicQuizQuestionData struct {
@@ -154,6 +165,32 @@ func formatOptionalMillis(ms *int64) *string {
 func (e endpoints) writeError(w stdhttp.ResponseWriter, r *stdhttp.Request, status int, code string, params map[string]any) {
 	w.Header().Set("Cache-Control", "no-store")
 	transport.WriteError(e.responder, w, r, locales.Catalog(), status, code, params)
+}
+
+func (e endpoints) writePolicyViolation(w stdhttp.ResponseWriter, r *stdhttp.Request, err error) bool {
+	var vErr policy.ViolationError
+	if !errors.As(err, &vErr) {
+		return false
+	}
+	switch vErr.Code {
+	case policy.ViolationSelfActionForbidden:
+		e.writeError(w, r, stdhttp.StatusConflict, "accounts.self_action_forbidden", nil)
+		return true
+	case policy.ViolationLastSuperAdminProtected:
+		e.writeError(w, r, stdhttp.StatusConflict, "accounts.last_super_admin_protected", nil)
+		return true
+	case policy.ViolationPrivilegeHierarchyDenied:
+		e.writeError(w, r, stdhttp.StatusForbidden, "accounts.privilege_hierarchy_denied", nil)
+		return true
+	case policy.ViolationAdminRoleUnassignRequired:
+		e.writeError(w, r, stdhttp.StatusConflict, "accounts.admin_role_unassign_required", nil)
+		return true
+	case policy.ViolationMemorialReasonRequired:
+		e.writeError(w, r, stdhttp.StatusUnprocessableEntity, "accounts.memorial_reason_required", nil)
+		return true
+	default:
+		return false
+	}
 }
 
 func (e endpoints) writeRateLimited(w stdhttp.ResponseWriter, r *stdhttp.Request, retryAfterSeconds int) {

@@ -9,5 +9,9 @@
   "rbac.role_not_found": "找不到指定的角色。",
   "rbac.reference_not_found": "引用的一或多個權限或角色不存在。",
   "rbac.user_not_found": "找不到指定的使用者帳號。",
+  "rbac.system_role_protected": "目前安全策略保護內建系統角色，禁止刪除。",
+  "rbac.self_role_revoke_forbidden": "目前安全策略禁止移除目前登入帳號自身的管理角色。",
+  "rbac.last_super_admin_protected": "此角色變更將導致正常活躍的超級管理員數量低於安全保底門檻。",
+  "rbac.privilege_hierarchy_denied": "僅活躍超級管理員可授予或移除 super_admin 角色。",
   "rbac.service_unavailable": "權限管理服務暫時無法使用，請稍後再試。"
 }

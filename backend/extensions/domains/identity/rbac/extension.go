@@ -10,6 +10,7 @@ import (
 
 type Protection = endpoint.Guard
 type Repository = api.Repository
+type GovernanceGuard = endpoint.GovernanceGuard
 
 type RouteInputs struct {
 	Routes     transport.Routes
@@ -18,9 +19,11 @@ type RouteInputs struct {
 	Responder  transport.Responder
 	Audit      audit.Recorder
 	Clock      clock.Source
+	Governance GovernanceGuard
 }
 
 func RegisterRoutes(in RouteInputs) error {
 	h := endpoint.New(in.Repository, in.Decisions, in.Responder, in.Audit, in.Clock)
+	h.Governance = in.Governance
 	return h.Register(in.Routes)
 }

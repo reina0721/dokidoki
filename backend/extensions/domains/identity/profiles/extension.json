@@ -211,6 +211,13 @@
           "range": "1.0",
           "optional": true,
           "fallback": "empty"
+        },
+        {
+          "to": "in.Governance",
+          "name": "accounts.governance-guard",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
         }
       ]
     },

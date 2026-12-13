@@ -15,6 +15,8 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/credentials"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/lifecycle"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/accounts/internal/policy"
 )
 
 const (
@@ -40,6 +42,7 @@ const (
 	DeactivationPasswordInvalid
 	DeactivationAlreadyActive
 	DeactivationMemorialized
+	DeactivationLastSuperAdmin
 )
 
 type DeactivationOutcome struct {
@@ -96,6 +99,12 @@ func (s *Accounts) RequestDeactivation(ctx context.Context, principal access.Pri
 		event.Outcome = audit.Failed
 		return DeactivationOutcome{Status: DeactivationFailed, Cause: err}
 	}
+	if violation, pErr := s.effectivePolicy().CheckSelfDeactivation(ctx, principal.AccountID); pErr != nil {
+		event.Outcome = audit.Failed
+		return DeactivationOutcome{Status: DeactivationFailed, Cause: pErr}
+	} else if violation == policy.ViolationLastSuperAdminProtected {
+		return DeactivationOutcome{Status: DeactivationLastSuperAdmin}
+	}
 	lmStore, ok := s.Store.(api.LifecycleManagerStore)
 	if !ok {
 		event.Outcome = audit.Failed
@@ -151,12 +160,25 @@ func (s *Accounts) Memorialize(ctx context.Context, actor access.Principal, uid 
 		Outcome: audit.Unconfirmed,
 	}
 	defer func() { audit.Emit(ctx, s.Audit, event) }()
+	guard := s.effectivePolicy()
+	if v := guard.CheckMemorialInput(reason); v != "" {
+		event.Outcome = audit.Denied
+		return api.MemorialRecord{}, policy.ViolationError{Code: v}
+	}
+	if v, pErr := guard.CheckTargetAction(ctx, actor.AccountID, uid, policy.ActionMemorialize); pErr != nil {
+		event.Outcome = audit.Failed
+		return api.MemorialRecord{}, pErr
+	} else if v != "" {
+		event.Outcome = audit.Denied
+		return api.MemorialRecord{}, policy.ViolationError{Code: v}
+	}
 	lmStore, ok := s.Store.(api.LifecycleManagerStore)
 	if !ok {
 		event.Outcome = audit.Failed
 		return api.MemorialRecord{}, errors.New("lifecycle store unavailable")
 	}
-	res, err := lmStore.SetMemorialized(ctx, uid, reason, commentPolicy, actor.AccountID, clock.Now(s.Clock).UnixMilli())
+	now := clock.Now(s.Clock).UnixMilli()
+	res, err := lmStore.SetMemorialized(ctx, uid, reason, commentPolicy, actor.AccountID, now)
 	if err != nil {
 		if api.IsMissing(err) {
 			event.Outcome = audit.Denied
@@ -164,6 +186,12 @@ func (s *Accounts) Memorialize(ctx context.Context, actor access.Principal, uid 
 			event.Outcome = audit.WriteFailure(err)
 		}
 		return api.MemorialRecord{}, err
+	}
+	if res.AccountID != "" {
+		if err := lifecycle.RunCredentialRevocations(ctx, s.RevocationHooks, res.AccountID, access.RevokeReasonPermanentBan, now); err != nil {
+			event.Outcome = audit.WriteFailure(err)
+			return res, err
+		}
 	}
 	event.Outcome = audit.Succeeded
 	return res, nil
@@ -181,6 +209,13 @@ func (s *Accounts) Unmemorialize(ctx context.Context, actor access.Principal, ui
 		Outcome: audit.Unconfirmed,
 	}
 	defer func() { audit.Emit(ctx, s.Audit, event) }()
+	if v, pErr := s.effectivePolicy().CheckTargetAction(ctx, actor.AccountID, uid, policy.ActionUnmemorialize); pErr != nil {
+		event.Outcome = audit.Failed
+		return api.MemorialRecord{}, pErr
+	} else if v != "" {
+		event.Outcome = audit.Denied
+		return api.MemorialRecord{}, policy.ViolationError{Code: v}
+	}
 	lmStore, ok := s.Store.(api.LifecycleManagerStore)
 	if !ok {
 		event.Outcome = audit.Failed

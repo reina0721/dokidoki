@@ -343,7 +343,11 @@
       "submitCreditAdjust": "提交信用分調整",
       "creditAdjusted": "信用分已更新為 {score}",
       "creditFailed": "調整社群信用分失敗",
-      "newCreditScore": "最新信用分：{score}"
+      "newCreditScore": "最新信用分：{score}",
+      "guardBannerTitle": "執行期帳號安全防失能保護",
+      "guardSelfForbidden": "目前執行期安全策略已開啟防自鎖保護，禁止對目前登入帳號自身下發單能力限制或扣減社群信用分。",
+      "guardHierarchyDenied": "目前權限層級保護策略禁止非超級管理員對超級管理員帳號下發單能力限制或扣減信用分。",
+      "guardRoleUnassignRequired": "目前執行期策略要求對持有管理角色的帳號下發能力限制或扣分前，須先移除其 RBAC 管理角色。"
     },
     "risk": {
       "title": "風控與反作弊隔離",

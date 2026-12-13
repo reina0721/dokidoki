@@ -189,7 +189,16 @@
       "lookupAction": "查询角色",
       "lookupPromptTitle": "查询并编辑用户角色",
       "lookupPromptDesc": "在上方输入数字 UID 以查看并调整其 RBAC 角色列表。",
-      "openUserDrawer": "打开用户详情"
+      "openUserDrawer": "打开用户详情",
+      "systemRoleBadge": "系统内置"
+    },
+    "guardrail": {
+      "bannerTitle": "运行时账号安全防失能保护",
+      "selfActionForbidden": "当前运行时安全策略已开启防自锁保护，禁止对当前登录账号自身执行封禁、禁言、清空资料或设为纪念账号。",
+      "privilegeHierarchyDenied": "当前权限层级保护策略要求仅超级管理员（super_admin）可修改或限制超级管理员账号。",
+      "adminRoleUnassignRequired": "当前运行时策略要求对持有管理角色的账号执行处罚或纪念化前，须先前往 RBAC 角色页移除其管理角色。",
+      "selfRoleLockNotice": "当前防自我失能保护已开启，禁止移除当前登录账号自身已持有的管理角色。",
+      "goToRolesTab": "前往移除角色"
     },
     "admission": {
       "title": "注册准入与入站答题",

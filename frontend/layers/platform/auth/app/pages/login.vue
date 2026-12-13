@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { ApiError } from '@dokidoki/contracts'
 import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
+  DkBanner,
   DkButton,
   DkCollapse,
   DkElevatedCard,
@@ -11,7 +13,7 @@ import {
   DkSelect,
   useToast,
 } from '@dokidoki/ui'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuth } from '../composables/useAuth.ts'
 
@@ -61,26 +63,124 @@ async function onLocaleChange(next: string) {
   }
 }
 
+interface InlineLoginAlert {
+  tone: 'danger' | 'warning'
+  title: string
+  message: string
+  code?: string
+  pendingDeactivationCancel?: boolean
+}
+
 const identifier = ref('')
 const password = ref('')
 const totpCode = ref('')
+const challengeEmail = ref('')
+const verificationCode = ref('')
 const show2fa = ref(false)
+const showEmailChallenge = ref(false)
+const sendingEmailCode = ref(false)
 const submitting = ref(false)
+const inlineAlert = ref<InlineLoginAlert | null>(null)
 
-async function submit() {
+const activeAlert = computed<InlineLoginAlert | null>(() => {
+  if (inlineAlert.value) return inlineAlert.value
+  const forced = auth.forcedLogoutNotice.value
+  if (!forced) return null
+  return {
+    tone: 'danger',
+    title: t('auth.forcedLogoutTitle'),
+    message: forced.message,
+    code: forced.code,
+  }
+})
+
+watch([identifier, password], () => {
+  if (inlineAlert.value && !show2fa.value && !showEmailChallenge.value) {
+    inlineAlert.value = null
+  } else if (inlineAlert.value?.pendingDeactivationCancel) {
+    inlineAlert.value = null
+  }
+  if (auth.forcedLogoutNotice.value) {
+    auth.dismissForcedLogoutNotice()
+  }
+})
+
+async function requestEmailCode() {
+  const targetEmail = (challengeEmail.value.trim() || (identifier.value.includes('@') ? identifier.value.trim() : ''))
+  if (sendingEmailCode.value || !targetEmail.includes('@')) return
+  challengeEmail.value = targetEmail
+  sendingEmailCode.value = true
+  try {
+    await auth.sendLoginEmailCode(targetEmail)
+    toast.success(t('auth.emailCodeSent'))
+  } catch (err) {
+    reportApiErrorToast(err, t('auth.emailCodeSendFailed'))
+  } finally {
+    sendingEmailCode.value = false
+  }
+}
+
+async function submit(cancelDeactivation = false) {
   if (submitting.value || !identifier.value.trim() || !password.value) return
   submitting.value = true
+  inlineAlert.value = null
+  auth.dismissForcedLogoutNotice()
   try {
     await auth.login({
       identifier: identifier.value,
       password: password.value,
       totpCode: totpCode.value || undefined,
+      verificationCode: verificationCode.value || undefined,
+      cancelDeactivation: cancelDeactivation || undefined,
     })
     toast.success(t('auth.loginSuccess'))
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
     await router.push(redirect.startsWith('/') ? redirect : '/')
   } catch (err) {
     reportApiErrorToast(err, t('auth.loginFailed'))
+    if (err instanceof ApiError) {
+      if (err.code === 'accounts.totp_required' || err.code === 'accounts.totp_invalid') {
+        show2fa.value = true
+        inlineAlert.value = {
+          tone: err.code === 'accounts.totp_required' ? 'warning' : 'danger',
+          title: t('auth.totpRequiredTitle'),
+          message: err.message,
+          code: err.code,
+        }
+      } else if (err.code === 'accounts.email_code_required' || err.code === 'accounts.email_code_invalid') {
+        showEmailChallenge.value = true
+        if (!challengeEmail.value && identifier.value.includes('@')) {
+          challengeEmail.value = identifier.value.trim()
+        }
+        inlineAlert.value = {
+          tone: err.code === 'accounts.email_code_required' ? 'warning' : 'danger',
+          title: t('auth.emailCodeRequiredTitle'),
+          message: err.message,
+          code: err.code,
+        }
+      } else if (err.code === 'accounts.account_deactivating') {
+        inlineAlert.value = {
+          tone: 'warning',
+          title: t('auth.deactivationPendingTitle'),
+          message: err.message || t('auth.deactivationPendingDesc'),
+          code: err.code,
+          pendingDeactivationCancel: true,
+        }
+      } else {
+        inlineAlert.value = {
+          tone: 'danger',
+          title: t('auth.loginFailed'),
+          message: err.message,
+          code: err.code,
+        }
+      }
+    } else {
+      inlineAlert.value = {
+        tone: 'danger',
+        title: t('auth.loginFailed'),
+        message: err instanceof Error ? err.message : t('auth.loginFailed'),
+      }
+    }
   } finally {
     submitting.value = false
   }
@@ -121,7 +221,26 @@ async function submit() {
           </div>
         </div>
 
-        <form class="dk-login-form" @submit.prevent="submit">
+        <DkBanner
+          v-if="activeAlert"
+          :tone="activeAlert.tone"
+          :title="activeAlert.title"
+        >
+          <span>{{ activeAlert.message }}</span>
+          <code v-if="activeAlert.code" class="dk-login-alert-code">{{ activeAlert.code }}</code>
+          <template v-if="activeAlert.pendingDeactivationCancel" #actions>
+            <DkButton
+              variant="tonal"
+              size="sm"
+              :loading="submitting"
+              @click="submit(true)"
+            >
+              {{ t('auth.cancelDeactivationAndSignIn') }}
+            </DkButton>
+          </template>
+        </DkBanner>
+
+        <form class="dk-login-form" @submit.prevent="submit(false)">
           <DkField
             v-model="identifier"
             :label="t('auth.identifier')"
@@ -135,7 +254,7 @@ async function submit() {
             :label="t('auth.password')"
             autocomplete="current-password"
             required
-            @enter="submit"
+            @enter="submit(false)"
           />
 
           <DkButton
@@ -150,8 +269,38 @@ async function submit() {
               v-model="totpCode"
               :label="t('auth.totpOptional')"
               autocomplete="one-time-code"
-              @enter="submit"
+              @enter="submit(false)"
             />
+          </DkCollapse>
+
+          <DkCollapse :open="showEmailChallenge">
+            <div class="dk-login-email-challenge">
+              <div class="dk-login-email-row">
+                <DkField
+                  v-model="challengeEmail"
+                  type="email"
+                  :label="t('auth.emailForCodeLabel')"
+                  :placeholder="t('auth.emailForCodePlaceholder')"
+                  autocomplete="email"
+                  class="dk-login-email-field"
+                />
+                <DkButton
+                  variant="tonal"
+                  size="sm"
+                  :loading="sendingEmailCode"
+                  :disabled="!(challengeEmail.trim() || identifier.trim()).includes('@')"
+                  @click="requestEmailCode"
+                >
+                  {{ t('auth.sendEmailCode') }}
+                </DkButton>
+              </div>
+              <DkField
+                v-model="verificationCode"
+                :label="t('auth.emailCodeOptional')"
+                autocomplete="one-time-code"
+                @enter="submit(false)"
+              />
+            </div>
           </DkCollapse>
 
           <DkButton
@@ -257,6 +406,31 @@ async function submit() {
 
 .dk-login-toggle {
   align-self: flex-start;
+}
+
+.dk-login-alert-code {
+  display: inline-block;
+  margin-top: 4px;
+  font-family: var(--dk-font-mono);
+  font-size: var(--dk-text-xs);
+  opacity: 0.85;
+}
+
+.dk-login-email-challenge {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dk-login-email-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.dk-login-email-field {
+  flex: 1 1 auto;
+  min-inline-size: 0;
 }
 
 .dk-login-submit {
