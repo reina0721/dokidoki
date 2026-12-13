@@ -2,7 +2,10 @@ import type {
   AccountPreferenceMirror,
   BootPreferenceSnapshot,
   ConsolePreferenceStorageV2,
+  InterfaceDensity,
+  LoadingFeedbackStyle,
   PendingPreferenceSync,
+  SkeletonAnimationStyle,
   SupportedLocale,
   UserVisualSettings,
   VisualSettingKey,
@@ -327,8 +330,30 @@ function sanitizeExplicitFields(raw: unknown): VisualSettingKey[] {
   return [...seen]
 }
 
+function normalizeLoadingStyle(raw: unknown): LoadingFeedbackStyle {
+  return raw === 'skeleton' || raw === 'minimal' || raw === 'veil' ? raw : 'veil'
+}
+
+function normalizeSkeletonAnimation(raw: unknown): SkeletonAnimationStyle {
+  return raw === 'pulse' || raw === 'static' || raw === 'shimmer' ? raw : 'shimmer'
+}
+
+function normalizeDensity(raw: unknown): InterfaceDensity {
+  return raw === 'comfortable' || raw === 'compact' ? raw : 'compact'
+}
+
+function defaultWorkbench(): WorkbenchDevicePreferences {
+  return {
+    sidebarCollapsed: false,
+    tablePageSizes: {},
+    loadingStyle: 'veil',
+    skeletonAnimation: 'shimmer',
+    density: 'compact',
+  }
+}
+
 function sanitizeWorkbench(raw: unknown): WorkbenchDevicePreferences {
-  if (!isRecord(raw)) return { sidebarCollapsed: false, tablePageSizes: {} }
+  if (!isRecord(raw)) return defaultWorkbench()
   const tablePageSizes: Record<string, number> = {}
   if (isRecord(raw.tablePageSizes)) {
     const entries = Object.entries(raw.tablePageSizes)
@@ -341,6 +366,9 @@ function sanitizeWorkbench(raw: unknown): WorkbenchDevicePreferences {
   return {
     sidebarCollapsed: raw.sidebarCollapsed === true,
     tablePageSizes,
+    loadingStyle: normalizeLoadingStyle(raw.loadingStyle),
+    skeletonAnimation: normalizeSkeletonAnimation(raw.skeletonAnimation),
+    density: normalizeDensity(raw.density),
   }
 }
 
@@ -369,6 +397,9 @@ function sanitizeBootSnapshot(raw: unknown): Partial<BootPreferenceSnapshot> {
     ...base,
     ...(ownerAccountId !== undefined ? { ownerAccountId } : {}),
     ...(typeof raw.sidebarCollapsed === 'boolean' ? { sidebarCollapsed: raw.sidebarCollapsed } : {}),
+    ...(raw.loadingStyle !== undefined ? { loadingStyle: normalizeLoadingStyle(raw.loadingStyle) } : {}),
+    ...(raw.skeletonAnimation !== undefined ? { skeletonAnimation: normalizeSkeletonAnimation(raw.skeletonAnimation) } : {}),
+    ...(raw.density !== undefined ? { density: normalizeDensity(raw.density) } : {}),
     ...(typeof raw.seed === 'string' && /^#[0-9a-f]{6}$/i.test(raw.seed) ? { seed: raw.seed.toLowerCase() } : {}),
     ...(raw.paletteVersion === 3 && light && dark ? { paletteVersion: 3 as const, light, dark } : {}),
   }
@@ -391,7 +422,7 @@ function emptyStorage(): ConsolePreferenceStorageV2 {
     active: {},
     guest: { values: {}, explicitFields: [], updatedAt: 0 },
     accounts: {},
-    workbench: { sidebarCollapsed: false, tablePageSizes: {} },
+    workbench: defaultWorkbench(),
     pendingSync: null,
   }
 }
@@ -462,7 +493,7 @@ function migrateLegacyStorage(): ConsolePreferenceStorageV2 {
       updatedAt: Object.keys(guestValues).length ? now : 0,
     },
     accounts,
-    workbench: { sidebarCollapsed: false, tablePageSizes: {} },
+    workbench: defaultWorkbench(),
   }
 }
 
@@ -552,6 +583,33 @@ export function writePreferenceStorage(storage: ConsolePreferenceStorageV2): voi
   writePreferenceCookie(bounded.active)
 }
 
+type WorkbenchListener = (prefs: WorkbenchDevicePreferences) => void
+const workbenchListeners = new Set<WorkbenchListener>()
+
+export function subscribeWorkbenchPreferences(listener: WorkbenchListener): () => void {
+  workbenchListeners.add(listener)
+  return () => workbenchListeners.delete(listener)
+}
+
+function notifyWorkbenchListeners(prefs: WorkbenchDevicePreferences): void {
+  for (const listener of workbenchListeners) {
+    try {
+      listener(prefs)
+    } catch {
+      // Ignore subscriber errors
+    }
+  }
+}
+
+export function applyWorkbenchPreferencesToDocument(wb: WorkbenchDevicePreferences): void {
+  if (typeof document === 'undefined') return
+  const root = document.documentElement
+  root.dataset.sidebarCollapsed = wb.sidebarCollapsed ? 'true' : 'false'
+  root.dataset.loadingStyle = wb.loadingStyle
+  root.dataset.skeletonAnim = wb.skeletonAnimation
+  root.dataset.density = wb.density
+}
+
 export function readWorkbenchPreferences(): WorkbenchDevicePreferences {
   return readPreferenceStorage().workbench
 }
@@ -559,6 +617,9 @@ export function readWorkbenchPreferences(): WorkbenchDevicePreferences {
 export function updateWorkbenchPreferences(patch: {
   sidebarCollapsed?: boolean
   tablePageSizes?: Readonly<Record<string, number>>
+  loadingStyle?: LoadingFeedbackStyle
+  skeletonAnimation?: SkeletonAnimationStyle
+  density?: InterfaceDensity
 }): WorkbenchDevicePreferences {
   const storage = readPreferenceStorage()
   const nextTableSizes = patch.tablePageSizes
@@ -567,19 +628,46 @@ export function updateWorkbenchPreferences(patch: {
   const nextWorkbench = sanitizeWorkbench({
     sidebarCollapsed: patch.sidebarCollapsed ?? storage.workbench.sidebarCollapsed,
     tablePageSizes: nextTableSizes,
+    loadingStyle: patch.loadingStyle ?? storage.workbench.loadingStyle,
+    skeletonAnimation: patch.skeletonAnimation ?? storage.workbench.skeletonAnimation,
+    density: patch.density ?? storage.workbench.density,
   })
   const nextStorage: ConsolePreferenceStorageV2 = {
     ...storage,
     active: {
       ...storage.active,
       sidebarCollapsed: nextWorkbench.sidebarCollapsed,
+      loadingStyle: nextWorkbench.loadingStyle,
+      skeletonAnimation: nextWorkbench.skeletonAnimation,
+      density: nextWorkbench.density,
     },
     workbench: nextWorkbench,
   }
   writePreferenceStorage(nextStorage)
-  if (typeof document !== 'undefined') {
-    document.documentElement.dataset.sidebarCollapsed = nextWorkbench.sidebarCollapsed ? 'true' : 'false'
+  applyWorkbenchPreferencesToDocument(nextWorkbench)
+  notifyWorkbenchListeners(nextWorkbench)
+  return nextWorkbench
+}
+
+export function resetWorkbenchPreferences(): WorkbenchDevicePreferences {
+  const storage = readPreferenceStorage()
+  const nextWorkbench: WorkbenchDevicePreferences = {
+    ...defaultWorkbench(),
+    sidebarCollapsed: storage.workbench.sidebarCollapsed,
+    tablePageSizes: storage.workbench.tablePageSizes,
   }
+  writePreferenceStorage({
+    ...storage,
+    active: {
+      ...storage.active,
+      loadingStyle: nextWorkbench.loadingStyle,
+      skeletonAnimation: nextWorkbench.skeletonAnimation,
+      density: nextWorkbench.density,
+    },
+    workbench: nextWorkbench,
+  })
+  applyWorkbenchPreferencesToDocument(nextWorkbench)
+  notifyWorkbenchListeners(nextWorkbench)
   return nextWorkbench
 }
 
@@ -711,6 +799,9 @@ export function applyVisualSettingsToDocument(
     themeType,
     ownerAccountId: accountId ?? null,
     sidebarCollapsed: storage.workbench.sidebarCollapsed,
+    loadingStyle: storage.workbench.loadingStyle,
+    skeletonAnimation: storage.workbench.skeletonAnimation,
+    density: storage.workbench.density,
     seed,
     paletteVersion: 3,
     light,

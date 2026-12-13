@@ -2,13 +2,14 @@
 
 [← 上一篇：大体量承载与平台工程底座](scale-and-platform.md) · [架构设计总索引](overview.md) · [下一篇：架构守卫与分阶段实施路线 →](guards-and-roadmap.md)
 
-控制台通过 `@dokidoki/ui` 提供七层统一的桌面级设计系统：
-- **基础与语义令牌（`tokens/`）**：`scales.css` 统一字阶（`--dk-text-3xs` 至 `--dk-text-display`）、字重、间距（`4px`～`40px`）、双向进退场时长缓动与 `z-index` 海拔，且 `@dokidoki/ui` 全部组件均由静态架构守卫约束统一消费字阶令牌；`surfaces.css` 与 `palette.ts` 保持 1:1 零色度中性灰阶与 OKLab 种子色衍生对齐，并在交互式切换主题或种子色时执行平滑色阶过渡。
-- **排版与数据展示（`typography/`）**：通过 `DkText`、`DkCellMeta`（双行实体摘要）、`DkKeyValue`（结构化键值列表/网格）、`DkCodeBlock`（代码与 Diff 预览槽）与 `DkKbd`（快捷键键帽）统一全站阅读层级与等宽数值对齐。
-- **空间布局与区块韵律（`layout/`）**：通过 `DkStack`、`DkGrid`、`DkSection`（内建标题、操作槽与在途顶沿进度条）及 `DkDivider` 统一页面、抽屉与对话框内部的空间节奏。
-- **双向过渡与时间物理（`motion-ripple/`、`motion/`）**：全部可交互表面由 `vue-directive-ripple` 提供 KIRAKIRA 同源多波水波纹；首屏直出保持零位移稳定落位，客户端跨路由导航由 `DkRouteProgress`（含 `90ms` 防闪阈值）与 `<NuxtPage>` 双向 `out-in` 过渡承接；页签面板、初始化向导与分栏 `J`/`K` 切单统一通过外框高度瞬态锚定的 `DkStageTransition` 实现双向无重叠方向滑移；异步状态分支通过 `DkStateTransition` 交叉过渡，动态集合通过 `DkAnimatedList` 平滑重排，局部条件表单通过 `DkCollapse` 展开。
-- **异步状态边界与上下文反馈（`feedback/`）**：由 `useAsyncVisualState`、`DkAsyncBoundary` 与 `DkDataTable` 严格区分「首次冷加载」与「已结算热刷新」——仅在尚无任何已结算数据时展示列对齐或结构贴合的 `DkSkeleton` 流光骨架；一旦数据已结算（含确认为 `0` 条记录的空列表），翻页、筛选与手动刷新均保持当前在屏视图稳定，由常驻挂载的 `2px` `DkLinearProgress` 走完最短驻留冲程后满格淡出收尾，跨页旧行自动施加 `inert` 防误触锁，同页刷新数据落位时呈现柔和明度呼吸反馈；内联上下文告警由 `DkBanner` 承载。
-- **原子控件、身份原语与复合工作台（`components/`、`overlays-adapter/`）**：表单、选择框、复选框、单选/分段切换、开关、标签页、头像（`DkAvatar`）、光学等尺寸加载按钮（`DkButton` + `DkSpinner`）、模态框、抽屉、命令面板、日期选择、工具提示与通知全部基于 Vue Light DOM 与 Reka UI 无头无障碍原语构建，模态框采用微缩放空间落位曲线，命令面板保持首帧定焦零位移显影。
+控制台通过 `@dokidoki/ui` 提供十层统一的桌面级设计系统：
+- **令牌与多维偏好水合（`tokens/`）**：`scales.css` 统一字阶（`--dk-text-3xs` 至 `--dk-text-display`）、字重、间距（`4px`～`40px`）、紧凑/舒展双密度（`data-density`）、双向进退场时长缓动与 `z-index` 海拔；`surfaces.css` 与 `palette.ts` 保持 1:1 零色度中性灰阶与 OKLab 种子色衍生对齐，并经 `boot-script.ts` 在首帧前同步水合主题、加载过渡偏好、骨架动效风格与减弱动效状态。
+- **排版、富文本与微复制（`typography/`）**：通过 `DkText`、`DkCellMeta`、`DkKeyValue`、`DkCodeBlock`、`DkKbd`、`DkCopyable`（内联一键复制与勾选过渡）与 `DkProse` 统一全站阅读层级与等宽数值对齐。
+- **空间布局与分栏队列（`layout/`）**：通过 `DkStack`、`DkGrid`、`DkSection`、`DkDivider`、`DkQueueItem`、`DkWorkPage` 与 `DkSplitReviewPane` 统一页面、主从审核队列、抽屉与对话框内部的空间节奏。
+- **双向过渡与柔光换帧物理（`motion-ripple/`、`motion/`）**：全部可交互表面由 `vue-directive-ripple` 提供 KIRAKIRA 同源多波水波纹；跨路由导航由 `DkRouteProgress` 与 `<NuxtPage>` 双向 `out-in`（`type="transition"`）承接；页签面板、向导与分栏切单通过高度瞬态锚定的 `DkStageTransition` 实现无重叠方向滑移；异步视图通过 `DkStateTransition`、`DkRefreshVeil` 与 `useAsyncVisualState` 协调。
+- **可组合 DIY 骨架屏与结构蓝图（`skeleton/`）**：提供原子骨块（`DkSkeletonGroup`、`DkSkeletonBone`、`DkSkeletonAvatar`、`DkSkeletonText`、`DkSkeletonControl`、`DkSkeletonCell`）与 6 套可插槽复合蓝图（`DkSkeletonStatGrid`、`DkSkeletonChart`、`DkSkeletonTable`、`DkSkeletonForm`、`DkSkeletonKeyValue`、`DkSkeletonSplitView`），支持 `shimmer` 流光、`pulse` 脉动与 `static` 静态三种渲染风格。
+- **单一焦点异步状态边界与反馈（`feedback/`）**：遵循单一异步反馈焦点原则，禁止在 `DkStatCard` 或多张同源子卡片顶部并发堆叠进度条；通过 `DkAsyncBoundary`、`DkRefreshVeil` 与 `DkDataTable` 同时支持三种用户可配置加载策略——默认 **柔光过渡（`veil`）**（首载展示 1:1 结构骨架，热刷新由触发控件旋转并对整块画布施加柔和降噪幕布与最小驻留回升）、可选 **骨架重绘（`skeleton`）**（首载与手动刷新均经双向淡出淡入切换至对应版式的 DIY 结构骨架）与 **极简静默（`minimal` / `reducedMotion`）**。
+- **表单选卡、向导寻路、矩阵表与浮层（`components/`、`overlays-adapter/`）**：涵盖 `DkButton`（配 `DkSpinner` 光学等尺寸加载）、`DkSegmentedControl`、`DkOptionCard`、`DkStepper`、`DkBreadcrumbs`、`DkPagination`、列级骨架感知 `DkDataTable`、语义粘性矩阵表 `DkSimpleTable`、`DkMeter`、`DkAvatar` 及 Reka UI 无头无障碍模态框、抽屉与提示框。
 
 ## 控件与交互
 
@@ -28,9 +29,9 @@
 
 ---
 
-## 外观与区域偏好
+## 外观、动效加载与区域偏好
 
-顶栏的「外观」弹窗按「外观」与「区域与数据」两个页签组织。外观页签提供主题模式、预设色、自定义色、彩色侧栏、直角、扁平和减弱动效设置；区域与数据页签提供界面语言、IANA 时区（附当前设备时区快捷切换）、度量单位与省流预览模式。自定义色使用六位十六进制色值。初始化向导与登录页提供语言和明暗切换。
+顶栏的「外观」弹窗按「外观」、「动效与加载」与「区域与数据」三个页签组织。外观页签提供主题模式、预设色、自定义色、界面密度（紧凑工作台 / 舒展视图）、彩色侧栏、直角和扁平设置；动效与加载页签提供减弱动效开关、三种加载与刷新过渡模式（柔光过渡 / 骨架重绘 / 极简静默）及骨架屏动效风格（流光掠影 / 呼吸脉动 / 静态占位）；区域与数据页签提供界面语言、IANA 时区（附当前设备时区快捷切换）、度量单位与省流预览模式。自定义色使用六位十六进制色值。初始化向导与登录页提供语言和明暗切换。
 
 | 设置 | 可见效果 |
 |---|---|

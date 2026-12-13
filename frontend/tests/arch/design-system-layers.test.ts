@@ -6,20 +6,36 @@ import { describe, expect, it } from 'vitest'
 const archDir = path.dirname(fileURLToPath(import.meta.url))
 const frontendDir = path.resolve(archDir, '../..')
 const uiSrcDir = path.join(frontendDir, 'packages', 'ui', 'src')
+const appsDir = path.join(frontendDir, 'apps')
+const layersDir = path.join(frontendDir, 'layers')
 
-function walkStyleFiles(dir: string): string[] {
+function walkFiles(dir: string, exts: readonly string[]): string[] {
   if (!fs.existsSync(dir)) return []
   const out: string[] = []
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === 'node_modules' || entry.name === 'dist') continue
+    if (
+      entry.name === 'node_modules'
+      || entry.name === 'dist'
+      || entry.name === '.nuxt'
+      || entry.name === '.output'
+    ) {
+      continue
+    }
     const full = path.join(dir, entry.name)
     if (entry.isDirectory()) {
-      out.push(...walkStyleFiles(full))
-    } else if (entry.name.endsWith('.vue') || entry.name.endsWith('.css')) {
+      out.push(...walkFiles(full, exts))
+    } else if (exts.some(ext => entry.name.endsWith(ext))) {
       out.push(full)
     }
   }
   return out
+}
+
+function extractTemplateBlocks(source: string): string[] {
+  const idx = source.indexOf('<template')
+  const lastIdx = source.lastIndexOf('</template>')
+  if (idx === -1 || lastIdx === -1 || lastIdx <= idx) return []
+  return [source.slice(idx, lastIdx + '</template>'.length)]
 }
 
 export function detectUngovernedUiFontSizes(relPath: string, source: string): string[] {
@@ -40,20 +56,50 @@ export function detectUngovernedUiFontSizes(relPath: string, source: string): st
   for (const block of styleBlocks) {
     let match: RegExpExecArray | null
     while ((match = rawPxFontSizeRe.exec(block)) !== null) {
-      violations.push(`${relPath}: ungoverned raw pixel typography "${match[0]}" (consume --dk-text-* token from tokens/scales.css)`)
+      violations.push(
+        `${relPath}: ungoverned raw pixel typography "${match[0]}" (consume --dk-text-* token from tokens/scales.css)`,
+      )
     }
   }
   return violations
 }
 
-describe('Arch Guard 09: 7-Layer Design System completeness & internal typography token discipline', () => {
-  it('verifies all 7 Design System layers are present and exported from @dokidoki/ui', () => {
+export function detectWildSemanticMarkupInConsumer(relPath: string, source: string): string[] {
+  const violations: string[] = []
+  const forbiddenTagRe = /<(table|fieldset|hr|kbd)\b[\s/>]/gi
+  for (const tpl of extractTemplateBlocks(source)) {
+    let m: RegExpExecArray | null
+    while ((m = forbiddenTagRe.exec(tpl)) !== null) {
+      violations.push(
+        `${relPath}: wild <${m[1]}> in consumer template (consume DkSimpleTable, DkDataTable, DkSegmentedControl, DkDivider, or DkKbd from @dokidoki/ui)`,
+      )
+    }
+  }
+  return violations
+}
+
+export function detectMultiStripeProgressViolation(relPath: string, source: string): string[] {
+  const violations: string[] = []
+  const directBarRe = /<DkLinearProgress\b/g
+  for (const tpl of extractTemplateBlocks(source)) {
+    if (directBarRe.test(tpl)) {
+      violations.push(
+        `${relPath}: direct <DkLinearProgress> in metric card or domain view violates single-locus async feedback (use DkAsyncBoundary, DkRefreshVeil, or DkDataTable)`,
+      )
+    }
+  }
+  return violations
+}
+
+describe('Arch Guard 09: 10-Layer Design System completeness, DIY skeleton kit & single-locus async discipline', () => {
+  it('verifies all 10 Design System layers and composable DIY skeleton primitives are exported from @dokidoki/ui', () => {
     const requiredLayerDirs = [
       'tokens',
       'typography',
       'layout',
       'motion',
       'motion-ripple',
+      'skeleton',
       'feedback',
       'components',
       'overlays-adapter',
@@ -64,43 +110,79 @@ describe('Arch Guard 09: 7-Layer Design System completeness & internal typograph
 
     const indexSource = fs.readFileSync(path.join(uiSrcDir, 'index.ts'), 'utf8')
     const requiredExports = [
-      // L1 Tokens & Preferences
+      // L1 Tokens & Multi-Dimensional Preferences
       'generateMd3Tokens',
       'applyVisualSettingsToDocument',
+      'applyWorkbenchPreferencesToDocument',
+      'updateWorkbenchPreferences',
+      'resetWorkbenchPreferences',
+      'subscribeWorkbenchPreferences',
       'DkLocaleProvider',
-      // L2 Typography & Data Display
+      'useUiPreferences',
+      // L2 Typography, Prose & Copyable
       'DkText',
       'DkCellMeta',
       'DkKeyValue',
       'DkCodeBlock',
       'DkKbd',
-      // L3 Spatial Layout & Section Rhythm
+      'DkCopyable',
+      'DkProse',
+      // L3 Spatial Layout & Queue Rhythm
       'DkStack',
       'DkGrid',
       'DkSection',
       'DkDivider',
-      // L4 Bidirectional Motion & Temporal Dwell
+      'DkQueueItem',
+      'DkWorkPage',
+      'DkSplitReviewPane',
+      // L4 Bidirectional Motion & Refresh Veil
       'vRipple',
       'useAsyncVisualState',
       'DkStageTransition',
       'DkStateTransition',
+      'DkRefreshVeil',
       'DkAnimatedList',
       'DkCollapse',
       'DkRouteProgress',
-      // L5 Async Boundaries & Feedback
-      'DkAsyncBoundary',
+      // L5 Composable DIY Skeleton Bones & Structural Blueprints
+      'DkSkeletonGroup',
+      'DkSkeletonBone',
+      'DkSkeletonAvatar',
+      'DkSkeletonText',
+      'DkSkeletonControl',
+      'DkSkeletonCell',
+      'DkSkeletonStatGrid',
+      'DkSkeletonChart',
+      'DkSkeletonTable',
+      'DkSkeletonForm',
+      'DkSkeletonKeyValue',
+      'DkSkeletonSplitView',
       'DkSkeleton',
+      // L6 Single-Locus Async Boundaries & Feedback
+      'DkAsyncBoundary',
       'DkLinearProgress',
       'DkBanner',
       'DkSpinner',
       'DkToastHost',
-      // L6 & L7 Controls, Identity & Workbench Organisms
-      'DkAvatar',
+      // L7 Form, Segmented & Option Card Controls
       'DkButton',
+      'DkSegmentedControl',
+      'DkOptionCard',
+      // L8 Wayfinding, Wizard Steppers & Pagination
+      'DkTabs',
+      'DkStepper',
+      'DkBreadcrumbs',
+      'DkPagination',
+      // L9 Virtual Tables, Matrix SimpleTable & Visualization
       'DkDataTable',
+      'DkSimpleTable',
       'DkStatCard',
-      'DkReviewPanel',
-      'DkWorkPage',
+      'DkMeter',
+      'DkAvatar',
+      // L10 Overlays
+      'DkDialog',
+      'DkDrawer',
+      'DkTooltip',
     ]
     for (const symbol of requiredExports) {
       expect(indexSource, `@dokidoki/ui missing export ${symbol}`).toMatch(new RegExp(`\\b${symbol}\\b`))
@@ -108,14 +190,12 @@ describe('Arch Guard 09: 7-Layer Design System completeness & internal typograph
   })
 
   it('enforces semantic --dk-text-* scale tokens across all @dokidoki/ui styles (with red-light negative control)', () => {
-    // Red-light negative control: raw pixel font-size inside UI component styles must be flagged
     expect(
       detectUngovernedUiFontSizes(
         'packages/ui/src/components/Sample.vue',
         '<template><span /></template><style scoped>.x { font-size: 13.5px; }</style>',
       ),
     ).toHaveLength(1)
-    // Positive freedom control: semantic token reference and scales.css definition pass
     expect(
       detectUngovernedUiFontSizes(
         'packages/ui/src/components/Sample.vue',
@@ -130,9 +210,59 @@ describe('Arch Guard 09: 7-Layer Design System completeness & internal typograph
     ).toEqual([])
 
     const violations: string[] = []
-    for (const file of walkStyleFiles(uiSrcDir)) {
+    for (const file of walkFiles(uiSrcDir, ['.vue', '.css'])) {
       const rel = path.relative(frontendDir, file).replaceAll('\\', '/')
       violations.push(...detectUngovernedUiFontSizes(rel, fs.readFileSync(file, 'utf8')))
+    }
+    expect(violations).toEqual([])
+  })
+
+  it('forbids wild <table>, <fieldset>, <hr>, and <kbd> markup in apps/ and layers/ (with red-light negative control)', () => {
+    expect(
+      detectWildSemanticMarkupInConsumer(
+        'layers/domains/sample/Page.vue',
+        '<template><div><table><tr><td>1</td></tr></table><fieldset /><hr /><kbd>K</kbd></div></template>',
+      ),
+    ).toHaveLength(4)
+    expect(
+      detectWildSemanticMarkupInConsumer(
+        'layers/domains/sample/Page.vue',
+        '<template><DkSimpleTable><tbody><tr><td>1</td></tr></tbody></DkSimpleTable><DkKbd>K</DkKbd></template>',
+      ),
+    ).toEqual([])
+
+    const violations: string[] = []
+    for (const file of [...walkFiles(appsDir, ['.vue']), ...walkFiles(layersDir, ['.vue'])]) {
+      const rel = path.relative(frontendDir, file).replaceAll('\\', '/')
+      violations.push(...detectWildSemanticMarkupInConsumer(rel, fs.readFileSync(file, 'utf8')))
+    }
+    expect(violations).toEqual([])
+  })
+
+  it('enforces single-locus async feedback (zero rogue DkLinearProgress in DkStatCard or consumer views, with red-light negative control)', () => {
+    expect(
+      detectMultiStripeProgressViolation(
+        'packages/ui/src/components/DkStatCard.vue',
+        '<template><section><DkLinearProgress :active="refreshing" attached="top" /></section></template>',
+      ),
+    ).toHaveLength(1)
+    expect(
+      detectMultiStripeProgressViolation(
+        'layers/domains/overview/analytics.vue',
+        '<template><DkAsyncBoundary :loading="fetching"><div /></DkAsyncBoundary></template>',
+      ),
+    ).toEqual([])
+
+    const statCardPath = path.join(uiSrcDir, 'components', 'DkStatCard.vue')
+    const violations: string[] = [
+      ...detectMultiStripeProgressViolation(
+        'packages/ui/src/components/DkStatCard.vue',
+        fs.readFileSync(statCardPath, 'utf8'),
+      ),
+    ]
+    for (const file of [...walkFiles(appsDir, ['.vue']), ...walkFiles(layersDir, ['.vue'])]) {
+      const rel = path.relative(frontendDir, file).replaceAll('\\', '/')
+      violations.push(...detectMultiStripeProgressViolation(rel, fs.readFileSync(file, 'utf8')))
     }
     expect(violations).toEqual([])
   })

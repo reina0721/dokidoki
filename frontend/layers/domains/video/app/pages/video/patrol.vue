@@ -19,6 +19,8 @@ import {
   DkSection,
   DkSelect,
   DkSkeleton,
+  DkSkeletonKeyValue,
+  DkSkeletonTable,
   DkStack,
   DkStageTransition,
   DkStatCard,
@@ -645,10 +647,10 @@ function danmakuColorStyle(item: DanmakuItem): string {
                 </DkButton>
               </DkTonalRow>
             </div>
-            <DkSkeleton
+            <DkSkeletonKeyValue
               v-else-if="loadingThread"
-              variant="queue"
-              :lines="3"
+              :items="4"
+              :columns="2"
             />
             <DkEmptyState
               v-else icon="message-square"
@@ -737,10 +739,11 @@ function danmakuColorStyle(item: DanmakuItem): string {
               v-else-if="danmakuQuery.isError.value" icon="alert-triangle"
               :title="t('video.patrol.loadFailed')" :action-label="t('video.common.refresh')" @action="danmakuQuery.refetch()"
             />
-            <DkSkeleton
+            <DkSkeletonTable
               v-else-if="danmakuQuery.isFetching.value && danmakuQuery.data.value === undefined"
-              variant="queue"
-              :lines="4"
+              :columns="4"
+              :rows="4"
+              :show-header="false"
             />
             <DkEmptyState
               v-else-if="(danmakuQuery.data.value ?? []).length === 0"

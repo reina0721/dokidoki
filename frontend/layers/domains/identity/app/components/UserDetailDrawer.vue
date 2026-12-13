@@ -15,9 +15,11 @@ import {
   DkQueryError,
   DkField,
   DkIcon,
-  DkLinearProgress,
+  DkRefreshVeil,
   DkSelect,
   DkSkeleton,
+  DkSkeletonForm,
+  DkSkeletonKeyValue,
   DkStageTransition,
   DkStateTransition,
   DkTabs,
@@ -494,8 +496,8 @@ async function copyAccountId() {
 
     <DkStateTransition>
       <div v-if="userQuery.isLoading.value && !selectedUser" key="loading" class="dk-drawer-loading">
-        <DkSkeleton variant="detail" :lines="3" />
-        <DkSkeleton variant="card" />
+        <DkSkeletonKeyValue :items="6" :columns="2" />
+        <DkSkeletonForm :fields="2" :show-actions="false" />
       </div>
 
       <DkQueryError v-else-if="userQuery.isError.value && !selectedUser" key="error" @retry="userQuery.refetch()" />
@@ -507,356 +509,359 @@ async function copyAccountId() {
         :description="t('identity.drawer.userNotFoundDesc')"
       />
 
-      <div v-else key="ready" class="dk-user-drawer">
-        <!-- Summary strip -->
-        <DkElevatedCard padding="md" tone="low" class="dk-user-summary-card">
-          <DkLinearProgress :active="userQuery.isFetching.value" attached="top" />
-          <div class="dk-user-summary">
-            <div class="dk-user-summary__lead">
-              <DkAvatar
-                :name="selectedUser.nickname || selectedUser.username"
-                :src="selectedUser.avatar"
-                size="md"
-              />
-              <div class="dk-user-summary__meta">
-            <div class="dk-user-summary__name-row">
-              <span class="dk-user-summary__username">@{{ selectedUser.username }}</span>
-              <DkBadge v-if="selectedUser.pendingReview" tone="warning" icon="clock" size="sm">
-                {{ t('identity.users.pendingReview') }}
-              </DkBadge>
-              <DkBadge
-                v-if="effectiveLifecycleState === 'memorialized'"
-                tone="info"
-                icon="heart"
-                size="sm"
-              >
-                {{ t('identity.memorial.badgeMemorialized') }}
-              </DkBadge>
-              <DkBadge
-                v-if="selectedUser.badge?.title"
-                tone="primary"
-                icon="award"
-                size="sm"
-              >
-                {{ selectedUser.badge.title }}
-              </DkBadge>
-            </div>
-            <p class="dk-user-summary__sub">
-              UID {{ selectedUser.uid }}
-              <template v-if="selectedUser.email"> · {{ selectedUser.email }}</template>
-              <template v-if="selectedUser.ipRegion?.display"> · {{ selectedUser.ipRegion.display }}</template>
-            </p>
-          </div>
-          </div>
-          <div class="dk-user-summary__dates">
-            <span v-if="selectedUser.createdAt">
-              {{ t('identity.users.colCreated') }}: {{ formatDateTime(selectedUser.createdAt) }}
-            </span>
-            <span v-if="selectedUser.updatedAt">
-              {{ t('identity.users.colUpdated') }}: {{ formatDateTime(selectedUser.updatedAt) }}
-            </span>
-          </div>
-        </div>
-      </DkElevatedCard>
-
-      <DkTabs v-model="activeTab" :items="drawerTabs" />
-
-      <DkStageTransition :stage-key="activeTab" :order="drawerTabs.map(tab => tab.id)">
-      <!-- TAB 1: Profile & Moderation -->
-      <div v-if="activeTab === 'profile'" class="dk-drawer-section">
-        <DkElevatedCard padding="md">
-          <div class="dk-section-head">
-            <h3 class="dk-section-title">{{ t('identity.drawer.profileFieldsTitle') }}</h3>
-            <div class="dk-section-actions">
-              <DkButton
-                v-if="canEditProfile"
-                variant="tonal"
-                size="sm"
-                icon="check-circle"
-                :loading="profileApproving"
-                @click="approveProfile"
-              >
-                {{ t('identity.drawer.approveProfile') }}
-              </DkButton>
-              <DkButton
-                v-if="canEditProfile"
-                variant="danger"
-                size="sm"
-                icon="trash"
-                @click="clearDialogOpen = true"
-              >
-                {{ t('identity.drawer.clearProfile') }}
-              </DkButton>
-            </div>
-          </div>
-
-          <div class="dk-form-grid">
-            <DkField
-              v-model="profileForm.username"
-              :label="t('identity.users.fieldUsername')"
-              :disabled="!canEditProfile"
-              :maxlength="20"
-            />
-            <DkField
-              v-model="profileForm.nickname"
-              :label="t('identity.users.fieldNickname')"
-              :disabled="!canEditProfile"
-              :maxlength="40"
-            />
-            <DkField
-              v-model="profileForm.gender"
-              :label="t('identity.users.fieldGender')"
-              :disabled="!canEditProfile"
-              :maxlength="32"
-            />
-            <DkField
-              v-model="profileForm.birthday"
-              :label="t('identity.users.fieldBirthday')"
-              type="date"
-              :disabled="!canEditProfile"
-            />
-            <DkField
-              v-model="profileForm.avatar"
-              :label="t('identity.users.fieldAvatar')"
-              :disabled="!canEditProfile"
-              :maxlength="256"
-            />
-            <DkField
-              v-model="profileForm.bannerImage"
-              :label="t('identity.users.fieldBanner')"
-              :disabled="!canEditProfile"
-              :maxlength="256"
-            />
-          </div>
-
-          <div class="dk-form-stack">
-            <DkField
-              v-model="profileForm.signature"
-              type="textarea"
-              :rows="3"
-              :label="t('identity.users.fieldSignature')"
-              :disabled="!canEditProfile"
-              :maxlength="300"
-            />
-          </div>
-
-          <div v-if="canEditProfile" class="dk-form-footer">
-            <DkButton
-              variant="filled"
-              size="sm"
-              icon="check"
-              :loading="profileSaving"
-              @click="saveProfile"
-            >
-              {{ t('identity.drawer.saveProfile') }}
-            </DkButton>
-          </div>
-        </DkElevatedCard>
-      </div>
-
-      <!-- TAB 2: Account Controls (Restriction + Memorialization) -->
-      <div v-if="activeTab === 'account'" class="dk-drawer-section">
-        <DkElevatedCard padding="md">
-          <div class="dk-section-head">
-            <div class="dk-section-head__title-group">
-              <DkIcon name="shield-alert" :size="17" />
-              <h3 class="dk-section-title">{{ t('identity.restriction.title') }}</h3>
-            </div>
-            <DkBadge
-              v-if="latestRestriction"
-              :tone="latestRestriction.restrictionState === 'active' ? 'success' : 'danger'"
-              size="sm"
-            >
-              {{ latestRestriction.restrictionState }}
-            </DkBadge>
-          </div>
-
-          <div v-if="latestRestriction && latestRestriction.restrictionState !== 'active'" class="dk-info-rows">
-            <DkTonalRow>
-              <span>{{ t('identity.restriction.activeState') }}</span>
-              <DkBadge tone="danger" size="sm">{{ latestRestriction.restrictionState }}</DkBadge>
-            </DkTonalRow>
-            <DkTonalRow v-if="latestRestriction.mutedUntil || latestRestriction.bannedUntil">
-              <span>{{ t('identity.restriction.expiresAt') }}</span>
-              <span>{{ formatDateTime(latestRestriction.mutedUntil || latestRestriction.bannedUntil) }}</span>
-            </DkTonalRow>
-            <DkTonalRow v-if="latestRestriction.restrictionReason">
-              <span>{{ t('identity.restriction.reason') }}</span>
-              <span>{{ latestRestriction.restrictionReason }}</span>
-            </DkTonalRow>
-          </div>
-
-          <div class="dk-form-grid">
-            <DkSelect
-              v-model="restrictionForm.state"
-              :label="t('identity.restriction.actionType')"
-              :options="restrictionStateOptions"
-              :disabled="!canModerateAccount"
-            />
-            <DkSelect
-              v-model="restrictionForm.durationPreset"
-              :label="t('identity.restriction.duration')"
-              :options="restrictionDurationOptions"
-              :disabled="!canModerateAccount"
-            />
-          </div>
-
-          <div v-if="restrictionForm.durationPreset === 'custom'" class="dk-form-stack">
-            <DkField
-              v-model="restrictionForm.untilLocal"
-              type="datetime-local"
-              :label="t('identity.restriction.customUntil')"
-              :disabled="!canModerateAccount"
-            />
-          </div>
-
-          <div class="dk-form-stack">
-            <DkField
-              v-model="restrictionForm.reason"
-              type="textarea"
-              :rows="2"
-              :label="t('identity.restriction.reason')"
-              :placeholder="t('identity.restriction.reasonPlaceholder')"
-              :disabled="!canModerateAccount"
-              :maxlength="300"
-            />
-          </div>
-
-          <div v-if="canModerateAccount" class="dk-form-footer">
-            <DkButton
-              variant="tonal"
-              size="sm"
-              icon="unlock"
-              @click="liftRestrictionOpen = true"
-            >
-              {{ t('identity.restriction.liftAction') }}
-            </DkButton>
-            <DkButton
-              variant="danger"
-              size="sm"
-              icon="lock"
-              :loading="restrictionSubmitting"
-              @click="submitRestriction"
-            >
-              {{ t('identity.restriction.applyAction') }}
-            </DkButton>
-          </div>
-        </DkElevatedCard>
-
-        <DkElevatedCard padding="md">
-          <div class="dk-section-head">
-            <div class="dk-section-head__title-group">
-              <DkIcon name="heart" :size="17" />
-              <h3 class="dk-section-title">{{ t('identity.memorial.title') }}</h3>
-            </div>
-            <DkBadge
-              :tone="effectiveLifecycleState === 'memorialized' ? 'info' : 'success'"
-              size="sm"
-            >
-              {{ effectiveLifecycleState === 'memorialized' ? t('identity.memorial.badgeMemorialized') : t('identity.memorial.badgeActive') }}
-            </DkBadge>
-          </div>
-
-          <p class="dk-muted-copy">{{ t('identity.memorial.description') }}</p>
-
-          <div v-if="effectiveLifecycleState === 'memorialized'" class="dk-info-rows">
-            <DkTonalRow v-if="selectedUser.lifecycle?.memorializedAt || latestMemorial?.memorializedAt">
-              <span>{{ t('identity.memorial.memorializedAt') }}</span>
-              <span>{{ formatDateTime(latestMemorial?.memorializedAt || selectedUser.lifecycle?.memorializedAt) }}</span>
-            </DkTonalRow>
-            <DkTonalRow v-if="effectiveMemorialPolicy">
-              <span>{{ t('identity.memorial.commentPolicy') }}</span>
-              <DkBadge tone="neutral" size="sm">{{ effectiveMemorialPolicy }}</DkBadge>
-            </DkTonalRow>
-          </div>
-
-          <div v-if="canModerateAccount" class="dk-form-footer">
-            <DkButton
-              v-if="effectiveLifecycleState === 'memorialized'"
-              variant="tonal"
-              size="sm"
-              icon="rotate-ccw"
-              @click="unmemorialDialogOpen = true"
-            >
-              {{ t('identity.memorial.restoreAction') }}
-            </DkButton>
-            <DkButton
-              v-else
-              variant="danger"
-              size="sm"
-              icon="heart"
-              @click="memorialDialogOpen = true"
-            >
-              {{ t('identity.memorial.memorializeAction') }}
-            </DkButton>
-          </div>
-        </DkElevatedCard>
-      </div>
-
-      <!-- TAB 3: User RBAC Roles -->
-      <div v-if="activeTab === 'roles'" class="dk-drawer-section">
-        <DkElevatedCard padding="md">
-          <div class="dk-section-head">
-            <div class="dk-section-head__title-group">
-              <DkIcon name="shield" :size="17" />
-              <h3 class="dk-section-title">{{ t('identity.rbac.userRolesTitle') }}</h3>
-            </div>
-            <DkBadge v-if="isEditingSelf" tone="warning" icon="alert-triangle" size="sm">
-              {{ t('identity.rbac.selfAccountTag') }}
-            </DkBadge>
-          </div>
-
-          <div v-if="!canReadUserRoles" class="dk-muted-copy">
-            {{ t('identity.common.noPermission') }}
-          </div>
-          <DkSkeleton v-else-if="userRolesQuery.isLoading.value || allRolesQuery.isLoading.value" variant="queue" :lines="3" />
-          <div v-else class="dk-role-checklist">
-            <DkTonalRow
-              v-for="role in (allRolesQuery.data.value?.items ?? [])"
-              :key="role.roleId"
-            >
-              <div class="dk-role-row__info">
-                <DkCheckbox
-                  :model-value="draftRoles.includes(role.name)"
-                  :label="role.name"
-                  :disabled="!canWriteUserRoles"
-                  @update:model-value="checked => toggleDraftRole(role.name, checked)"
-                />
-                <span v-if="role.description" class="dk-role-row__desc">{{ role.description }}</span>
+      <div v-else key="ready">
+        <DkRefreshVeil :active="userQuery.isFetching.value && Boolean(userQuery.data.value)">
+          <div class="dk-user-drawer">
+            <!-- Summary strip -->
+            <DkElevatedCard padding="md" tone="low" class="dk-user-summary-card">
+              <div class="dk-user-summary">
+                <div class="dk-user-summary__lead">
+                  <DkAvatar
+                    :name="selectedUser.nickname || selectedUser.username"
+                    :src="selectedUser.avatar"
+                    size="md"
+                  />
+                  <div class="dk-user-summary__meta">
+                    <div class="dk-user-summary__name-row">
+                      <span class="dk-user-summary__username">@{{ selectedUser.username }}</span>
+                      <DkBadge v-if="selectedUser.pendingReview" tone="warning" icon="clock" size="sm">
+                        {{ t('identity.users.pendingReview') }}
+                      </DkBadge>
+                      <DkBadge
+                        v-if="effectiveLifecycleState === 'memorialized'"
+                        tone="info"
+                        icon="heart"
+                        size="sm"
+                      >
+                        {{ t('identity.memorial.badgeMemorialized') }}
+                      </DkBadge>
+                      <DkBadge
+                        v-if="selectedUser.badge?.title"
+                        tone="primary"
+                        icon="award"
+                        size="sm"
+                      >
+                        {{ selectedUser.badge.title }}
+                      </DkBadge>
+                    </div>
+                    <p class="dk-user-summary__sub">
+                      UID {{ selectedUser.uid }}
+                      <template v-if="selectedUser.email"> · {{ selectedUser.email }}</template>
+                      <template v-if="selectedUser.ipRegion?.display"> · {{ selectedUser.ipRegion.display }}</template>
+                    </p>
+                  </div>
+                </div>
+                <div class="dk-user-summary__dates">
+                  <span v-if="selectedUser.createdAt">
+                    {{ t('identity.users.colCreated') }}: {{ formatDateTime(selectedUser.createdAt) }}
+                  </span>
+                  <span v-if="selectedUser.updatedAt">
+                    {{ t('identity.users.colUpdated') }}: {{ formatDateTime(selectedUser.updatedAt) }}
+                  </span>
+                </div>
               </div>
-              <DkBadge tone="neutral" size="sm">
-                {{ t('identity.rbac.permCount', { count: role.permissions.length }) }}
-              </DkBadge>
-            </DkTonalRow>
+            </DkElevatedCard>
 
-            <DkEmptyState
-              v-if="(allRolesQuery.data.value?.items ?? []).length === 0"
-              icon="shield"
-              :title="t('identity.rbac.emptyRoles')"
+            <DkTabs v-model="activeTab" :items="drawerTabs" />
+
+            <DkStageTransition :stage-key="activeTab" :order="drawerTabs.map(tab => tab.id)">
+              <!-- TAB 1: Profile & Moderation -->
+              <div v-if="activeTab === 'profile'" class="dk-drawer-section">
+                <DkElevatedCard padding="md">
+                  <div class="dk-section-head">
+                    <h3 class="dk-section-title">{{ t('identity.drawer.profileFieldsTitle') }}</h3>
+                    <div class="dk-section-actions">
+                      <DkButton
+                        v-if="canEditProfile"
+                        variant="tonal"
+                        size="sm"
+                        icon="check-circle"
+                        :loading="profileApproving"
+                        @click="approveProfile"
+                      >
+                        {{ t('identity.drawer.approveProfile') }}
+                      </DkButton>
+                      <DkButton
+                        v-if="canEditProfile"
+                        variant="danger"
+                        size="sm"
+                        icon="trash"
+                        @click="clearDialogOpen = true"
+                      >
+                        {{ t('identity.drawer.clearProfile') }}
+                      </DkButton>
+                    </div>
+                  </div>
+
+                  <div class="dk-form-grid">
+                    <DkField
+                      v-model="profileForm.username"
+                      :label="t('identity.users.fieldUsername')"
+                      :disabled="!canEditProfile"
+                      :maxlength="20"
+                    />
+                    <DkField
+                      v-model="profileForm.nickname"
+                      :label="t('identity.users.fieldNickname')"
+                      :disabled="!canEditProfile"
+                      :maxlength="40"
+                    />
+                    <DkField
+                      v-model="profileForm.gender"
+                      :label="t('identity.users.fieldGender')"
+                      :disabled="!canEditProfile"
+                      :maxlength="32"
+                    />
+                    <DkField
+                      v-model="profileForm.birthday"
+                      :label="t('identity.users.fieldBirthday')"
+                      type="date"
+                      :disabled="!canEditProfile"
+                    />
+                    <DkField
+                      v-model="profileForm.avatar"
+                      :label="t('identity.users.fieldAvatar')"
+                      :disabled="!canEditProfile"
+                      :maxlength="256"
+                    />
+                    <DkField
+                      v-model="profileForm.bannerImage"
+                      :label="t('identity.users.fieldBanner')"
+                      :disabled="!canEditProfile"
+                      :maxlength="256"
+                    />
+                  </div>
+
+                  <div class="dk-form-stack">
+                    <DkField
+                      v-model="profileForm.signature"
+                      type="textarea"
+                      :rows="3"
+                      :label="t('identity.users.fieldSignature')"
+                      :disabled="!canEditProfile"
+                      :maxlength="300"
+                    />
+                  </div>
+
+                  <div v-if="canEditProfile" class="dk-form-footer">
+                    <DkButton
+                      variant="filled"
+                      size="sm"
+                      icon="check"
+                      :loading="profileSaving"
+                      @click="saveProfile"
+                    >
+                      {{ t('identity.drawer.saveProfile') }}
+                    </DkButton>
+                  </div>
+                </DkElevatedCard>
+              </div>
+
+              <!-- TAB 2: Account Controls (Restriction + Memorialization) -->
+              <div v-if="activeTab === 'account'" class="dk-drawer-section">
+                <DkElevatedCard padding="md">
+                  <div class="dk-section-head">
+                    <div class="dk-section-head__title-group">
+                      <DkIcon name="shield-alert" :size="17" />
+                      <h3 class="dk-section-title">{{ t('identity.restriction.title') }}</h3>
+                    </div>
+                    <DkBadge
+                      v-if="latestRestriction"
+                      :tone="latestRestriction.restrictionState === 'active' ? 'success' : 'danger'"
+                      size="sm"
+                    >
+                      {{ latestRestriction.restrictionState }}
+                    </DkBadge>
+                  </div>
+
+                  <div v-if="latestRestriction && latestRestriction.restrictionState !== 'active'" class="dk-info-rows">
+                    <DkTonalRow>
+                      <span>{{ t('identity.restriction.activeState') }}</span>
+                      <DkBadge tone="danger" size="sm">{{ latestRestriction.restrictionState }}</DkBadge>
+                    </DkTonalRow>
+                    <DkTonalRow v-if="latestRestriction.mutedUntil || latestRestriction.bannedUntil">
+                      <span>{{ t('identity.restriction.expiresAt') }}</span>
+                      <span>{{ formatDateTime(latestRestriction.mutedUntil || latestRestriction.bannedUntil) }}</span>
+                    </DkTonalRow>
+                    <DkTonalRow v-if="latestRestriction.restrictionReason">
+                      <span>{{ t('identity.restriction.reason') }}</span>
+                      <span>{{ latestRestriction.restrictionReason }}</span>
+                    </DkTonalRow>
+                  </div>
+
+                  <div class="dk-form-grid">
+                    <DkSelect
+                      v-model="restrictionForm.state"
+                      :label="t('identity.restriction.actionType')"
+                      :options="restrictionStateOptions"
+                      :disabled="!canModerateAccount"
+                    />
+                    <DkSelect
+                      v-model="restrictionForm.durationPreset"
+                      :label="t('identity.restriction.duration')"
+                      :options="restrictionDurationOptions"
+                      :disabled="!canModerateAccount"
+                    />
+                  </div>
+
+                  <div v-if="restrictionForm.durationPreset === 'custom'" class="dk-form-stack">
+                    <DkField
+                      v-model="restrictionForm.untilLocal"
+                      type="datetime-local"
+                      :label="t('identity.restriction.customUntil')"
+                      :disabled="!canModerateAccount"
+                    />
+                  </div>
+
+                  <div class="dk-form-stack">
+                    <DkField
+                      v-model="restrictionForm.reason"
+                      type="textarea"
+                      :rows="2"
+                      :label="t('identity.restriction.reason')"
+                      :placeholder="t('identity.restriction.reasonPlaceholder')"
+                      :disabled="!canModerateAccount"
+                      :maxlength="300"
+                    />
+                  </div>
+
+                  <div v-if="canModerateAccount" class="dk-form-footer">
+                    <DkButton
+                      variant="tonal"
+                      size="sm"
+                      icon="unlock"
+                      @click="liftRestrictionOpen = true"
+                    >
+                      {{ t('identity.restriction.liftAction') }}
+                    </DkButton>
+                    <DkButton
+                      variant="danger"
+                      size="sm"
+                      icon="lock"
+                      :loading="restrictionSubmitting"
+                      @click="submitRestriction"
+                    >
+                      {{ t('identity.restriction.applyAction') }}
+                    </DkButton>
+                  </div>
+                </DkElevatedCard>
+
+                <DkElevatedCard padding="md">
+                  <div class="dk-section-head">
+                    <div class="dk-section-head__title-group">
+                      <DkIcon name="heart" :size="17" />
+                      <h3 class="dk-section-title">{{ t('identity.memorial.title') }}</h3>
+                    </div>
+                    <DkBadge
+                      :tone="effectiveLifecycleState === 'memorialized' ? 'info' : 'success'"
+                      size="sm"
+                    >
+                      {{ effectiveLifecycleState === 'memorialized' ? t('identity.memorial.badgeMemorialized') : t('identity.memorial.badgeActive') }}
+                    </DkBadge>
+                  </div>
+
+                  <p class="dk-muted-copy">{{ t('identity.memorial.description') }}</p>
+
+                  <div v-if="effectiveLifecycleState === 'memorialized'" class="dk-info-rows">
+                    <DkTonalRow v-if="selectedUser.lifecycle?.memorializedAt || latestMemorial?.memorializedAt">
+                      <span>{{ t('identity.memorial.memorializedAt') }}</span>
+                      <span>{{ formatDateTime(latestMemorial?.memorializedAt || selectedUser.lifecycle?.memorializedAt) }}</span>
+                    </DkTonalRow>
+                    <DkTonalRow v-if="effectiveMemorialPolicy">
+                      <span>{{ t('identity.memorial.commentPolicy') }}</span>
+                      <DkBadge tone="neutral" size="sm">{{ effectiveMemorialPolicy }}</DkBadge>
+                    </DkTonalRow>
+                  </div>
+
+                  <div v-if="canModerateAccount" class="dk-form-footer">
+                    <DkButton
+                      v-if="effectiveLifecycleState === 'memorialized'"
+                      variant="tonal"
+                      size="sm"
+                      icon="rotate-ccw"
+                      @click="unmemorialDialogOpen = true"
+                    >
+                      {{ t('identity.memorial.restoreAction') }}
+                    </DkButton>
+                    <DkButton
+                      v-else
+                      variant="danger"
+                      size="sm"
+                      icon="heart"
+                      @click="memorialDialogOpen = true"
+                    >
+                      {{ t('identity.memorial.memorializeAction') }}
+                    </DkButton>
+                  </div>
+                </DkElevatedCard>
+              </div>
+
+              <!-- TAB 3: User RBAC Roles -->
+              <div v-if="activeTab === 'roles'" class="dk-drawer-section">
+                <DkElevatedCard padding="md">
+                  <div class="dk-section-head">
+                    <div class="dk-section-head__title-group">
+                      <DkIcon name="shield" :size="17" />
+                      <h3 class="dk-section-title">{{ t('identity.rbac.userRolesTitle') }}</h3>
+                    </div>
+                    <DkBadge v-if="isEditingSelf" tone="warning" icon="alert-triangle" size="sm">
+                      {{ t('identity.rbac.selfAccountTag') }}
+                    </DkBadge>
+                  </div>
+
+                  <div v-if="!canReadUserRoles" class="dk-muted-copy">
+                    {{ t('identity.common.noPermission') }}
+                  </div>
+                  <DkSkeleton v-else-if="userRolesQuery.isLoading.value || allRolesQuery.isLoading.value" variant="queue" :lines="3" />
+                  <div v-else class="dk-role-checklist">
+                    <DkTonalRow
+                      v-for="role in (allRolesQuery.data.value?.items ?? [])"
+                      :key="role.roleId"
+                    >
+                      <div class="dk-role-row__info">
+                        <DkCheckbox
+                          :model-value="draftRoles.includes(role.name)"
+                          :label="role.name"
+                          :disabled="!canWriteUserRoles"
+                          @update:model-value="checked => toggleDraftRole(role.name, checked)"
+                        />
+                        <span v-if="role.description" class="dk-role-row__desc">{{ role.description }}</span>
+                      </div>
+                      <DkBadge tone="neutral" size="sm">
+                        {{ t('identity.rbac.permCount', { count: role.permissions.length }) }}
+                      </DkBadge>
+                    </DkTonalRow>
+
+                    <DkEmptyState
+                      v-if="(allRolesQuery.data.value?.items ?? []).length === 0"
+                      icon="shield"
+                      :title="t('identity.rbac.emptyRoles')"
+                    />
+                  </div>
+
+                  <div v-if="canWriteUserRoles && canReadUserRoles" class="dk-form-footer">
+                    <DkButton
+                      variant="filled"
+                      size="sm"
+                      icon="check"
+                      :loading="rolesSaving"
+                      @click="requestSaveUserRoles"
+                    >
+                      {{ t('identity.rbac.saveUserRoles') }}
+                    </DkButton>
+                  </div>
+                </DkElevatedCard>
+              </div>
+            </DkStageTransition>
+
+            <!-- Cross-domain user detail extension slot (video, moderation, etc.) -->
+            <DkExtensionSlot
+              point-id="identity.user-detail.tabs@1"
+              :context="{ accountId: selectedUser.accountId ?? '', uid: selectedUser.uid, username: selectedUser.username }"
+              layout="stack"
             />
           </div>
-
-          <div v-if="canWriteUserRoles && canReadUserRoles" class="dk-form-footer">
-            <DkButton
-              variant="filled"
-              size="sm"
-              icon="check"
-              :loading="rolesSaving"
-              @click="requestSaveUserRoles"
-            >
-              {{ t('identity.rbac.saveUserRoles') }}
-            </DkButton>
-          </div>
-        </DkElevatedCard>
-      </div>
-      </DkStageTransition>
-
-      <!-- Cross-domain user detail extension slot (video, moderation, etc.) -->
-      <DkExtensionSlot
-        point-id="identity.user-detail.tabs@1"
-        :context="{ accountId: selectedUser.accountId ?? '', uid: selectedUser.uid, username: selectedUser.username }"
-        layout="stack"
-      />
+        </DkRefreshVeil>
       </div>
     </DkStateTransition>
 

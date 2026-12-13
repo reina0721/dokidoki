@@ -17,8 +17,10 @@ import {
   DkQueryError,
   DkField,
   DkFilterBar,
-  DkLinearProgress,
-  DkSkeleton,
+  DkRefreshVeil,
+  DkSimpleTable,
+  DkSkeletonKeyValue,
+  DkSkeletonTable,
   DkStageTransition,
   DkTabs,
   DkTonalRow,
@@ -452,327 +454,332 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
     <DkTabs v-model="activeTab" :items="tabs" />
 
     <DkStageTransition :stage-key="activeTab" :order="tabs.map(tab => tab.id)">
-    <!-- TAB 1: Role-Permission Matrix -->
-    <template v-if="activeTab === 'matrix'">
-      <DkFilterBar
-        v-model:search="matrixSearch"
-        :search-placeholder="t('identity.rbac.matrixSearchPlaceholder')"
-        :show-reset="Boolean(matrixSearch || matrixCategory)"
-        :loading="allRolesQ.isFetching.value || allPermsQ.isFetching.value"
-        :reset-label="t('identity.common.reset')"
-        :refresh-label="t('identity.common.refresh')"
-        @reset="() => { matrixSearch = ''; matrixCategory = '' }"
-        @refresh="() => { void allRolesQ.refetch(); void allPermsQ.refetch() }"
-      >
-        <DkField
-          v-model="matrixCategory"
-          :placeholder="t('identity.rbac.categoryFilterPlaceholder')"
-          class="dk-inline-filter"
-        />
-        <template #actions>
-          <DkButton
-            v-if="canWriteRoles && dirtyRoles.length > 0"
-            variant="filled"
-            size="sm"
-            icon="check"
-            :loading="savingAllMatrix"
-            @click="saveAllDirtyMatrix"
-          >
-            {{ t('identity.rbac.saveAllMatrix', { count: dirtyRoles.length }) }}
-          </DkButton>
-        </template>
-      </DkFilterBar>
-
-      <DkQueryError v-if="allRolesQ.isError.value || allPermsQ.isError.value" @retry="() => { void allRolesQ.refetch(); void allPermsQ.refetch() }" />
-      <DkSkeleton
-        v-else-if="(allRolesQ.isPending.value || allPermsQ.isPending.value) && (matrixRoles.length === 0 || matrixPermissions.length === 0)"
-        variant="detail"
-        :lines="6"
-      />
-      <DkElevatedCard v-else padding="none" style="overflow: hidden">
-        <DkLinearProgress :active="allRolesQ.isFetching.value || allPermsQ.isFetching.value" attached="top" />
-        <DkEmptyState
-          v-if="matrixRoles.length === 0 || matrixPermissions.length === 0"
-          icon="sliders"
-          :title="t('identity.rbac.matrixEmpty')"
-          :description="t('identity.rbac.matrixEmptyDesc')"
-        />
-        <div v-else class="dk-matrix-scroll">
-          <table class="dk-matrix-table">
-            <thead>
-              <tr>
-                <th class="dk-matrix-sticky-col dk-matrix-head-perm">
-                  {{ t('identity.rbac.colPermCode') }}
-                </th>
-                <th v-for="role in matrixRoles" :key="role.roleId" class="dk-matrix-head-role">
-                  <div class="dk-matrix-role-head">
-                    <div class="dk-matrix-role-title">
-                      <span
-                        v-if="role.color"
-                        class="dk-color-dot"
-                        :style="{ backgroundColor: role.color }"
-                      />
-                      <span>{{ role.name }}</span>
-                    </div>
-                    <div class="dk-matrix-role-meta">
-                      <DkBadge :tone="isRoleDirty(role) ? 'warning' : 'neutral'" size="sm">
-                        {{ (matrixDraft[role.roleId] ?? []).length }}
-                      </DkBadge>
-                      <DkButton
-                        v-if="canWriteRoles && isRoleDirty(role)"
-                        variant="filled"
-                        size="sm"
-                        :loading="savingRoleId === role.roleId"
-                        @click="saveSingleRoleMatrix(role)"
-                      >
-                        {{ t('identity.common.save') }}
-                      </DkButton>
-                      <DkIconButton
-                        v-if="canWriteRoles && isRoleDirty(role)"
-                        icon="rotate-ccw"
-                        :label="t('identity.common.reset')"
-                        @click="resetRoleDraft(role)"
-                      />
-                    </div>
-                  </div>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="(perm, rowIdx) in matrixPermissions"
-                :key="perm.permissionId"
-                :class="{ 'dk-matrix-row--alt': rowIdx % 2 === 1 }"
-              >
-                <td class="dk-matrix-sticky-col dk-matrix-perm-cell">
-                  <div class="dk-matrix-perm-code">{{ perm.code }}</div>
-                  <div v-if="perm.category || perm.description" class="dk-matrix-perm-meta">
-                    <DkBadge v-if="perm.category" tone="neutral" size="sm">{{ perm.category }}</DkBadge>
-                    <span v-if="perm.description">{{ perm.description }}</span>
-                  </div>
-                </td>
-                <td v-for="role in matrixRoles" :key="role.roleId" class="dk-matrix-check-cell">
-                  <DkCheckbox
-                    :aria-label="role.name + ' · ' + perm.code"
-                    :model-value="roleHasPerm(role.roleId, perm.code)"
-                    :disabled="!canWriteRoles"
-                    @update:model-value="checked => toggleMatrixCell(role.roleId, perm.code, checked)"
-                  />
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </DkElevatedCard>
-    </template>
-
-    <!-- TAB 2: Roles Table -->
-    <template v-else-if="activeTab === 'roles'">
-      <DkDataTable
-        :rows="[...(rolesTableQ.data.value?.items ?? [])]"
-        :columns="roleColumns"
-        row-key="roleId"
-        :loading="rolesTableQ.isFetching.value"
-        :stale="rolesTableQ.isPlaceholderData.value"
-        :failed="rolesTableQ.isError.value"
-        @retry="rolesTableQ.refetch()"
-        :page-meta="rolesTableQ.data.value ? { page: rolesTableQ.data.value.page, pageSize: rolesTableQ.data.value.pageSize, total: rolesTableQ.data.value.total, hasMore: rolesTableQ.data.value.hasMore } : null"
-        :page="table.state.page"
-        :page-size="table.state.pageSize"
-        :empty-title="t('identity.rbac.emptyRoles')"
-        @update:page="p => { table.state.page = p }"
-        @update:page-size="ps => { table.state.pageSize = ps; table.state.page = 1 }"
-      >
-        <template #toolbar>
-          <DkFilterBar
-            v-model:search="table.state.q"
-            :search-placeholder="t('identity.rbac.rolesSearchPlaceholder')"
-            :show-reset="Boolean(table.state.q || table.state.filters.category)"
-            :loading="rolesTableQ.isFetching.value"
-            :reset-label="t('identity.common.reset')"
-            :refresh-label="t('identity.common.refresh')"
-            @reset="() => { table.state.q = ''; table.state.filters.category = ''; table.state.page = 1 }"
-            @refresh="rolesTableQ.refetch()"
-          >
-            <DkField
-              v-model="table.state.filters.category"
-              :placeholder="t('identity.rbac.categoryFilterPlaceholder')"
-              class="dk-inline-filter"
-            />
-          </DkFilterBar>
-        </template>
-        <template #cell-name="{ row }">
-          <div class="dk-name-dot">
-            <span v-if="row.color" class="dk-color-dot" :style="{ backgroundColor: row.color }" />
-            <strong>{{ row.name }}</strong>
-          </div>
-        </template>
-        <template #cell-permissions="{ row }">
-          <DkBadge tone="primary" size="sm">
-            {{ t('identity.rbac.permCount', { count: row.permissions.length }) }}
-          </DkBadge>
-        </template>
-        <template #cell-updatedAt="{ row }">
-          <span class="dk-muted-copy">{{ formatDateTime(row.updatedAt) }}</span>
-        </template>
-        <template #cell-actions="{ row }">
-          <DkButton
-            v-if="canWriteRoles"
-            variant="text"
-            size="sm"
-            icon="trash"
-            @click.stop="promptDeleteRole(row)"
-          >
-            {{ t('identity.common.delete') }}
-          </DkButton>
-        </template>
-      </DkDataTable>
-    </template>
-
-    <!-- TAB 3: Permissions Table -->
-    <template v-else-if="activeTab === 'permissions'">
-      <DkDataTable
-        :rows="[...(permsTableQ.data.value?.items ?? [])]"
-        :columns="permColumns"
-        row-key="permissionId"
-        :loading="permsTableQ.isFetching.value"
-        :stale="permsTableQ.isPlaceholderData.value"
-        :failed="permsTableQ.isError.value"
-        @retry="permsTableQ.refetch()"
-        :page-meta="permsTableQ.data.value ? { page: permsTableQ.data.value.page, pageSize: permsTableQ.data.value.pageSize, total: permsTableQ.data.value.total, hasMore: permsTableQ.data.value.hasMore } : null"
-        :page="table.state.page"
-        :page-size="table.state.pageSize"
-        :empty-title="t('identity.rbac.emptyPerms')"
-        @update:page="p => { table.state.page = p }"
-        @update:page-size="ps => { table.state.pageSize = ps; table.state.page = 1 }"
-      >
-        <template #toolbar>
-          <DkFilterBar
-            v-model:search="table.state.q"
-            :search-placeholder="t('identity.rbac.permsSearchPlaceholder')"
-            :show-reset="Boolean(table.state.q || table.state.filters.category)"
-            :loading="permsTableQ.isFetching.value"
-            :reset-label="t('identity.common.reset')"
-            :refresh-label="t('identity.common.refresh')"
-            @reset="() => { table.state.q = ''; table.state.filters.category = ''; table.state.page = 1 }"
-            @refresh="permsTableQ.refetch()"
-          >
-            <DkField
-              v-model="table.state.filters.category"
-              :placeholder="t('identity.rbac.categoryFilterPlaceholder')"
-              class="dk-inline-filter"
-            />
-          </DkFilterBar>
-        </template>
-        <template #cell-code="{ row }">
-          <div class="dk-name-dot">
-            <span v-if="row.color" class="dk-color-dot" :style="{ backgroundColor: row.color }" />
-            <code class="dk-code-pill">{{ row.code }}</code>
-          </div>
-        </template>
-        <template #cell-assigned="{ row }">
-          <DkBadge :tone="row.assigned ? 'info' : 'neutral'" size="sm">
-            {{ row.assigned ? t('identity.rbac.assignedYes') : t('identity.rbac.assignedNo') }}
-          </DkBadge>
-        </template>
-        <template #cell-updatedAt="{ row }">
-          <span class="dk-muted-copy">{{ formatDateTime(row.updatedAt) }}</span>
-        </template>
-        <template #cell-actions="{ row }">
-          <DkButton
-            v-if="canWritePerms"
-            variant="text"
-            size="sm"
-            icon="trash"
-            :disabled="row.assigned"
-            @click.stop="promptDeletePermission(row)"
-          >
-            {{ t('identity.common.delete') }}
-          </DkButton>
-        </template>
-      </DkDataTable>
-    </template>
-
-    <!-- TAB 4: User Role Assignment -->
-    <template v-else-if="activeTab === 'assignments'">
-      <DkElevatedCard padding="lg">
-        <div class="dk-lookup-bar">
+      <!-- TAB 1: Role-Permission Matrix -->
+      <template v-if="activeTab === 'matrix'">
+        <DkFilterBar
+          v-model:search="matrixSearch"
+          :search-placeholder="t('identity.rbac.matrixSearchPlaceholder')"
+          :show-reset="Boolean(matrixSearch || matrixCategory)"
+          :loading="allRolesQ.isFetching.value || allPermsQ.isFetching.value"
+          :reset-label="t('identity.common.reset')"
+          :refresh-label="t('identity.common.refresh')"
+          @reset="() => { matrixSearch = ''; matrixCategory = '' }"
+          @refresh="() => { void allRolesQ.refetch(); void allPermsQ.refetch() }"
+        >
           <DkField
-            v-model="lookupUidInput"
-            type="number"
-            :label="t('identity.rbac.lookupUidLabel')"
-            :placeholder="t('identity.rbac.lookupUidPlaceholder')"
-            @enter="runUserRoleLookup"
+            v-model="matrixCategory"
+            :placeholder="t('identity.rbac.categoryFilterPlaceholder')"
+            class="dk-inline-filter"
           />
-          <DkButton
-            variant="filled"
-            icon="search"
-            :loading="lookedUpUserRolesQ.isFetching.value"
-            @click="runUserRoleLookup"
-          >
-            {{ t('identity.rbac.lookupAction') }}
-          </DkButton>
-        </div>
+          <template #actions>
+            <DkButton
+              v-if="canWriteRoles && dirtyRoles.length > 0"
+              variant="filled"
+              size="sm"
+              icon="check"
+              :loading="savingAllMatrix"
+              @click="saveAllDirtyMatrix"
+            >
+              {{ t('identity.rbac.saveAllMatrix', { count: dirtyRoles.length }) }}
+            </DkButton>
+          </template>
+        </DkFilterBar>
 
-        <DkEmptyState
-          v-if="!activeLookupUid"
-          icon="user-cog"
-          :title="t('identity.rbac.lookupPromptTitle')"
-          :description="t('identity.rbac.lookupPromptDesc')"
+        <DkQueryError v-if="allRolesQ.isError.value || allPermsQ.isError.value" @retry="() => { void allRolesQ.refetch(); void allPermsQ.refetch() }" />
+        <DkSkeletonTable
+          v-else-if="(allRolesQ.isPending.value || allPermsQ.isPending.value) && (matrixRoles.length === 0 || matrixPermissions.length === 0)"
+          :columns="5"
+          :rows="6"
+          card
         />
+        <DkElevatedCard v-else padding="none" style="overflow: hidden">
+          <DkRefreshVeil :active="(allRolesQ.isFetching.value || allPermsQ.isFetching.value) && matrixRoles.length > 0">
+            <DkEmptyState
+              v-if="matrixRoles.length === 0 || matrixPermissions.length === 0"
+              icon="sliders"
+              :title="t('identity.rbac.matrixEmpty')"
+              :description="t('identity.rbac.matrixEmptyDesc')"
+            />
+            <DkSimpleTable
+              v-else
+              sticky-first-column
+              :striped="false"
+              max-height="620px"
+              :label="t('identity.rbac.colPermCode')"
+            >
+              <thead>
+                <tr>
+                  <th class="dk-matrix-perm-col">
+                    {{ t('identity.rbac.colPermCode') }}
+                  </th>
+                  <th v-for="role in matrixRoles" :key="role.roleId" class="dk-matrix-head-role">
+                    <div class="dk-matrix-role-head">
+                      <div class="dk-matrix-role-title">
+                        <span
+                          v-if="role.color"
+                          class="dk-color-dot"
+                          :style="{ backgroundColor: role.color }"
+                        />
+                        <span>{{ role.name }}</span>
+                      </div>
+                      <div class="dk-matrix-role-meta">
+                        <DkBadge :tone="isRoleDirty(role) ? 'warning' : 'neutral'" size="sm">
+                          {{ (matrixDraft[role.roleId] ?? []).length }}
+                        </DkBadge>
+                        <DkButton
+                          v-if="canWriteRoles && isRoleDirty(role)"
+                          variant="filled"
+                          size="sm"
+                          :loading="savingRoleId === role.roleId"
+                          @click="saveSingleRoleMatrix(role)"
+                        >
+                          {{ t('identity.common.save') }}
+                        </DkButton>
+                        <DkIconButton
+                          v-if="canWriteRoles && isRoleDirty(role)"
+                          icon="rotate-ccw"
+                          :label="t('identity.common.reset')"
+                          @click="resetRoleDraft(role)"
+                        />
+                      </div>
+                    </div>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="perm in matrixPermissions"
+                  :key="perm.permissionId"
+                >
+                  <td class="dk-matrix-perm-col">
+                    <div class="dk-matrix-perm-code">{{ perm.code }}</div>
+                    <div v-if="perm.category || perm.description" class="dk-matrix-perm-meta">
+                      <DkBadge v-if="perm.category" tone="neutral" size="sm">{{ perm.category }}</DkBadge>
+                      <span v-if="perm.description">{{ perm.description }}</span>
+                    </div>
+                  </td>
+                  <td v-for="role in matrixRoles" :key="role.roleId" class="dk-matrix-check-cell">
+                    <DkCheckbox
+                      :aria-label="role.name + ' · ' + perm.code"
+                      :model-value="roleHasPerm(role.roleId, perm.code)"
+                      :disabled="!canWriteRoles"
+                      @update:model-value="checked => toggleMatrixCell(role.roleId, perm.code, checked)"
+                    />
+                  </td>
+                </tr>
+              </tbody>
+            </DkSimpleTable>
+          </DkRefreshVeil>
+        </DkElevatedCard>
+      </template>
 
-        <DkSkeleton v-else-if="lookedUpUserRolesQ.isPending.value && !lookedUpUserRolesQ.data.value" variant="detail" :lines="4" />
-        <div v-else-if="lookedUpUserRolesQ.data.value" class="dk-assignment-body">
-          <DkTonalRow>
-            <div class="dk-assignment-user">
-              <strong>UID {{ lookedUpUserRolesQ.data.value.uid }}</strong>
-              <span class="dk-muted-copy">{{ lookedUpUserRolesQ.data.value.email }} · {{ lookedUpUserRolesQ.data.value.accountId }}</span>
+      <!-- TAB 2: Roles Table -->
+      <template v-else-if="activeTab === 'roles'">
+        <DkDataTable
+          :rows="[...(rolesTableQ.data.value?.items ?? [])]"
+          :columns="roleColumns"
+          row-key="roleId"
+          :loading="rolesTableQ.isFetching.value"
+          :stale="rolesTableQ.isPlaceholderData.value"
+          :failed="rolesTableQ.isError.value"
+          @retry="rolesTableQ.refetch()"
+          :page-meta="rolesTableQ.data.value ? { page: rolesTableQ.data.value.page, pageSize: rolesTableQ.data.value.pageSize, total: rolesTableQ.data.value.total, hasMore: rolesTableQ.data.value.hasMore } : null"
+          :page="table.state.page"
+          :page-size="table.state.pageSize"
+          :empty-title="t('identity.rbac.emptyRoles')"
+          @update:page="p => { table.state.page = p }"
+          @update:page-size="ps => { table.state.pageSize = ps; table.state.page = 1 }"
+        >
+          <template #toolbar>
+            <DkFilterBar
+              v-model:search="table.state.q"
+              :search-placeholder="t('identity.rbac.rolesSearchPlaceholder')"
+              :show-reset="Boolean(table.state.q || table.state.filters.category)"
+              :loading="rolesTableQ.isFetching.value"
+              :reset-label="t('identity.common.reset')"
+              :refresh-label="t('identity.common.refresh')"
+              @reset="() => { table.state.q = ''; table.state.filters.category = ''; table.state.page = 1 }"
+              @refresh="rolesTableQ.refetch()"
+            >
+              <DkField
+                v-model="table.state.filters.category"
+                :placeholder="t('identity.rbac.categoryFilterPlaceholder')"
+                class="dk-inline-filter"
+              />
+            </DkFilterBar>
+          </template>
+          <template #cell-name="{ row }">
+            <div class="dk-name-dot">
+              <span v-if="row.color" class="dk-color-dot" :style="{ backgroundColor: row.color }" />
+              <strong>{{ row.name }}</strong>
             </div>
-            <div class="dk-page-actions">
-              <DkBadge v-if="isSelfAssignment" tone="warning" icon="alert-triangle" size="sm">
-                {{ t('identity.rbac.selfAccountTag') }}
-              </DkBadge>
-              <DkButton
-                variant="tonal"
-                size="sm"
-                icon="external-link"
-                @click="navigateToEntity({ kind: 'account', uid: lookedUpUserRolesQ.data.value.uid, accountId: lookedUpUserRolesQ.data.value.accountId })"
-              >
-                {{ t('identity.rbac.openUserDrawer') }}
-              </DkButton>
+          </template>
+          <template #cell-permissions="{ row }">
+            <DkBadge tone="primary" size="sm">
+              {{ t('identity.rbac.permCount', { count: row.permissions.length }) }}
+            </DkBadge>
+          </template>
+          <template #cell-updatedAt="{ row }">
+            <span class="dk-muted-copy">{{ formatDateTime(row.updatedAt) }}</span>
+          </template>
+          <template #cell-actions="{ row }">
+            <DkButton
+              v-if="canWriteRoles"
+              variant="text"
+              size="sm"
+              icon="trash"
+              @click.stop="promptDeleteRole(row)"
+            >
+              {{ t('identity.common.delete') }}
+            </DkButton>
+          </template>
+        </DkDataTable>
+      </template>
+
+      <!-- TAB 3: Permissions Table -->
+      <template v-else-if="activeTab === 'permissions'">
+        <DkDataTable
+          :rows="[...(permsTableQ.data.value?.items ?? [])]"
+          :columns="permColumns"
+          row-key="permissionId"
+          :loading="permsTableQ.isFetching.value"
+          :stale="permsTableQ.isPlaceholderData.value"
+          :failed="permsTableQ.isError.value"
+          @retry="permsTableQ.refetch()"
+          :page-meta="permsTableQ.data.value ? { page: permsTableQ.data.value.page, pageSize: permsTableQ.data.value.pageSize, total: permsTableQ.data.value.total, hasMore: permsTableQ.data.value.hasMore } : null"
+          :page="table.state.page"
+          :page-size="table.state.pageSize"
+          :empty-title="t('identity.rbac.emptyPerms')"
+          @update:page="p => { table.state.page = p }"
+          @update:page-size="ps => { table.state.pageSize = ps; table.state.page = 1 }"
+        >
+          <template #toolbar>
+            <DkFilterBar
+              v-model:search="table.state.q"
+              :search-placeholder="t('identity.rbac.permsSearchPlaceholder')"
+              :show-reset="Boolean(table.state.q || table.state.filters.category)"
+              :loading="permsTableQ.isFetching.value"
+              :reset-label="t('identity.common.reset')"
+              :refresh-label="t('identity.common.refresh')"
+              @reset="() => { table.state.q = ''; table.state.filters.category = ''; table.state.page = 1 }"
+              @refresh="permsTableQ.refetch()"
+            >
+              <DkField
+                v-model="table.state.filters.category"
+                :placeholder="t('identity.rbac.categoryFilterPlaceholder')"
+                class="dk-inline-filter"
+              />
+            </DkFilterBar>
+          </template>
+          <template #cell-code="{ row }">
+            <div class="dk-name-dot">
+              <span v-if="row.color" class="dk-color-dot" :style="{ backgroundColor: row.color }" />
+              <code class="dk-code-pill">{{ row.code }}</code>
             </div>
-          </DkTonalRow>
+          </template>
+          <template #cell-assigned="{ row }">
+            <DkBadge :tone="row.assigned ? 'info' : 'neutral'" size="sm">
+              {{ row.assigned ? t('identity.rbac.assignedYes') : t('identity.rbac.assignedNo') }}
+            </DkBadge>
+          </template>
+          <template #cell-updatedAt="{ row }">
+            <span class="dk-muted-copy">{{ formatDateTime(row.updatedAt) }}</span>
+          </template>
+          <template #cell-actions="{ row }">
+            <DkButton
+              v-if="canWritePerms"
+              variant="text"
+              size="sm"
+              icon="trash"
+              :disabled="row.assigned"
+              @click.stop="promptDeletePermission(row)"
+            >
+              {{ t('identity.common.delete') }}
+            </DkButton>
+          </template>
+        </DkDataTable>
+      </template>
 
-          <div class="dk-role-checklist">
-            <DkTonalRow v-for="role in matrixRoles" :key="role.roleId">
-              <div class="dk-role-option">
-                <DkCheckbox
-                  :model-value="userRolesDraft.includes(role.name)"
-                  :label="role.name"
-                  :disabled="!canWriteUserRoles"
-                  @update:model-value="checked => toggleUserRoleDraft(role.name, checked)"
-                />
-                <span v-if="role.description" class="dk-muted-copy">{{ role.description }}</span>
-              </div>
-              <DkBadge tone="neutral" size="sm">
-                {{ t('identity.rbac.permCount', { count: role.permissions.length }) }}
-              </DkBadge>
-            </DkTonalRow>
-          </div>
-
-          <div v-if="canWriteUserRoles" class="dk-form-footer">
+      <!-- TAB 4: User Role Assignment -->
+      <template v-else-if="activeTab === 'assignments'">
+        <DkElevatedCard padding="lg">
+          <div class="dk-lookup-bar">
+            <DkField
+              v-model="lookupUidInput"
+              type="number"
+              :label="t('identity.rbac.lookupUidLabel')"
+              :placeholder="t('identity.rbac.lookupUidPlaceholder')"
+              @enter="runUserRoleLookup"
+            />
             <DkButton
               variant="filled"
-              icon="check"
-              :loading="userRolesSaving"
-              @click="requestCommitUserRoles"
+              icon="search"
+              :loading="lookedUpUserRolesQ.isFetching.value"
+              @click="runUserRoleLookup"
             >
-              {{ t('identity.rbac.saveUserRoles') }}
+              {{ t('identity.rbac.lookupAction') }}
             </DkButton>
           </div>
-        </div>
-      </DkElevatedCard>
-    </template>
+
+          <DkEmptyState
+            v-if="!activeLookupUid"
+            icon="user-cog"
+            :title="t('identity.rbac.lookupPromptTitle')"
+            :description="t('identity.rbac.lookupPromptDesc')"
+          />
+
+          <DkSkeletonKeyValue v-else-if="lookedUpUserRolesQ.isPending.value && !lookedUpUserRolesQ.data.value" :items="4" :columns="2" />
+          <div v-else-if="lookedUpUserRolesQ.data.value" class="dk-assignment-body">
+            <DkTonalRow>
+              <div class="dk-assignment-user">
+                <strong>UID {{ lookedUpUserRolesQ.data.value.uid }}</strong>
+                <span class="dk-muted-copy">{{ lookedUpUserRolesQ.data.value.email }} · {{ lookedUpUserRolesQ.data.value.accountId }}</span>
+              </div>
+              <div class="dk-page-actions">
+                <DkBadge v-if="isSelfAssignment" tone="warning" icon="alert-triangle" size="sm">
+                  {{ t('identity.rbac.selfAccountTag') }}
+                </DkBadge>
+                <DkButton
+                  variant="tonal"
+                  size="sm"
+                  icon="external-link"
+                  @click="navigateToEntity({ kind: 'account', uid: lookedUpUserRolesQ.data.value.uid, accountId: lookedUpUserRolesQ.data.value.accountId })"
+                >
+                  {{ t('identity.rbac.openUserDrawer') }}
+                </DkButton>
+              </div>
+            </DkTonalRow>
+
+            <div class="dk-role-checklist">
+              <DkTonalRow v-for="role in matrixRoles" :key="role.roleId">
+                <div class="dk-role-option">
+                  <DkCheckbox
+                    :model-value="userRolesDraft.includes(role.name)"
+                    :label="role.name"
+                    :disabled="!canWriteUserRoles"
+                    @update:model-value="checked => toggleUserRoleDraft(role.name, checked)"
+                  />
+                  <span v-if="role.description" class="dk-muted-copy">{{ role.description }}</span>
+                </div>
+                <DkBadge tone="neutral" size="sm">
+                  {{ t('identity.rbac.permCount', { count: role.permissions.length }) }}
+                </DkBadge>
+              </DkTonalRow>
+            </div>
+
+            <div v-if="canWriteUserRoles" class="dk-form-footer">
+              <DkButton
+                variant="filled"
+                icon="check"
+                :loading="userRolesSaving"
+                @click="requestCommitUserRoles"
+              >
+                {{ t('identity.rbac.saveUserRoles') }}
+              </DkButton>
+            </div>
+          </div>
+        </DkElevatedCard>
+      </template>
     </DkStageTransition>
 
     <!-- Create Role Dialog -->
@@ -870,48 +877,12 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
   max-width: 210px;
 }
 
-.dk-matrix-scroll {
-  overflow-x: auto;
-  border-radius: var(--dk-radius-lg);
-}
-
-.dk-matrix-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--dk-text-body);
-}
-
-.dk-matrix-table th,
-.dk-matrix-table td {
-  padding: 10px 14px;
-  border: none;
-}
-
-.dk-matrix-table thead th {
-  background: var(--md-sys-color-surface-container-low);
-  text-align: left;
-  vertical-align: top;
-}
-
-.dk-matrix-sticky-col {
-  position: sticky;
-  left: 0;
-  z-index: 1;
-  background: var(--md-sys-color-surface-container-lowest);
+.dk-matrix-perm-col {
   min-width: 260px;
 }
 
-.dk-matrix-head-perm {
-  background: var(--md-sys-color-surface-container-low);
-  font-weight: 600;
-}
-
-.dk-matrix-row--alt td {
-  background: var(--md-sys-color-surface-container-low);
-}
-
-.dk-matrix-row--alt .dk-matrix-sticky-col {
-  background: var(--md-sys-color-surface-container-low);
+.dk-matrix-head-role {
+  vertical-align: top;
 }
 
 .dk-matrix-role-head {
@@ -925,7 +896,7 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
   display: flex;
   align-items: center;
   gap: 6px;
-  font-weight: 600;
+  font-weight: var(--dk-weight-semibold);
 }
 
 .dk-matrix-role-meta {

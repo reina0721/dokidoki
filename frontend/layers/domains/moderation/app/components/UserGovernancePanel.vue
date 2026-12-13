@@ -11,8 +11,8 @@ import {
   DkField,
   DkGrid,
   DkIcon,
-  DkLinearProgress,
   DkQueryError,
+  DkRefreshVeil,
   DkSelect,
   DkSkeleton,
   DkStack,
@@ -207,10 +207,6 @@ async function submitCreditAdjust() {
   <DkStack class="dk-user-gov" :class="{ 'dk-user-gov--compact': compact }" gap="lg">
     <!-- Active & Historical Capability Restrictions -->
     <DkElevatedCard :padding="compact ? 'sm' : 'md'" :tone="compact ? 'low' : 'surface'" class="dk-ug-restrictions-card">
-      <DkLinearProgress
-        :active="restrictionsQ.isFetching.value && restrictionsQ.data.value !== undefined"
-        attached="top"
-      />
       <DkStack gap="md">
         <DkStack direction="row" gap="sm" align="center" justify="between" wrap>
           <DkStack direction="row" gap="sm" align="center">
@@ -235,53 +231,55 @@ async function submitCreditAdjust() {
           </DkStack>
         </DkStack>
 
-        <DkQueryError v-if="restrictionsQ.isError.value" @retry="restrictionsQ.refetch()" />
-        <DkSkeleton
-          v-else-if="restrictionsQ.isPending.value && restrictionsQ.data.value === undefined"
-          variant="queue"
-          :lines="2"
-        />
-        <DkEmptyState
-          v-else-if="(restrictionsQ.data.value ?? []).length === 0"
-          icon="shield-check"
-          :title="t('moderation.userGov.noRestrictionsTitle')"
-          :description="t('moderation.userGov.noRestrictionsDesc')"
-        />
+        <DkRefreshVeil :active="restrictionsQ.isFetching.value && restrictionsQ.data.value !== undefined">
+          <DkQueryError v-if="restrictionsQ.isError.value" @retry="restrictionsQ.refetch()" />
+          <DkSkeleton
+            v-else-if="restrictionsQ.isPending.value && restrictionsQ.data.value === undefined"
+            variant="queue"
+            :lines="2"
+          />
+          <DkEmptyState
+            v-else-if="(restrictionsQ.data.value ?? []).length === 0"
+            icon="shield-check"
+            :title="t('moderation.userGov.noRestrictionsTitle')"
+            :description="t('moderation.userGov.noRestrictionsDesc')"
+          />
 
-        <DkStack v-else gap="sm">
-          <DkTonalRow v-for="item in restrictionsQ.data.value ?? []" :key="item.restrictionId">
-            <DkStack gap="xs">
-              <DkStack direction="row" gap="xs" align="center" wrap>
-                <DkBadge :tone="isRestrictionActive(item) ? 'danger' : 'neutral'" size="sm">
-                  {{ t(`moderation.capabilities.${item.capability}`) }}
-                </DkBadge>
-                <DkBadge :tone="item.permanent ? 'warning' : 'info'" size="sm">
-                  {{ item.permanent ? t('moderation.duration.permanent') : formatDateTime(item.expiresAt) }}
-                </DkBadge>
-                <DkBadge v-if="item.revokedAt" tone="success" size="sm">
-                  {{ t('moderation.userGov.revoked') }}
-                </DkBadge>
+          <DkStack v-else gap="sm">
+            <DkTonalRow v-for="item in restrictionsQ.data.value ?? []" :key="item.restrictionId">
+              <DkStack gap="xs">
+                <DkStack direction="row" gap="xs" align="center" wrap>
+                  <DkBadge :tone="isRestrictionActive(item) ? 'danger' : 'neutral'" size="sm">
+                    {{ t(`moderation.capabilities.${item.capability}`) }}
+                  </DkBadge>
+                  <DkBadge :tone="item.permanent ? 'warning' : 'info'" size="sm">
+                    {{ item.permanent ? t('moderation.duration.permanent') : formatDateTime(item.expiresAt) }}
+                  </DkBadge>
+                  <DkBadge v-if="item.revokedAt" tone="success" size="sm">
+                    {{ t('moderation.userGov.revoked') }}
+                  </DkBadge>
+                </DkStack>
+                <DkText as="p" variant="body">{{ item.reason }}</DkText>
+                <DkStack direction="row" gap="sm" wrap>
+                  <DkText v-if="item.violationClause" variant="caption" tone="muted" tabular>
+                    {{ item.violationClause }}
+                  </DkText>
+                  <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(item.issuedAt) }}</DkText>
+                </DkStack>
               </DkStack>
-              <DkText as="p" variant="body">{{ item.reason }}</DkText>
-              <DkStack direction="row" gap="sm" wrap>
-                <DkText v-if="item.violationClause" variant="caption" tone="muted" tabular>
-                  {{ item.violationClause }}
-                </DkText>
-                <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(item.issuedAt) }}</DkText>
-              </DkStack>
-            </DkStack>
 
-            <DkButton
-              v-if="isRestrictionActive(item)"
-              variant="text"
-              size="sm"
-              icon="unlock"
-              @click="promptRevoke(item)"
-            >
-              {{ t('moderation.userGov.revoke') }}
-            </DkButton>
-          </DkTonalRow>
-        </DkStack>
+              <DkButton
+                v-if="isRestrictionActive(item)"
+                variant="text"
+                size="sm"
+                icon="unlock"
+                @click="promptRevoke(item)"
+              >
+                {{ t('moderation.userGov.revoke') }}
+              </DkButton>
+            </DkTonalRow>
+          </DkStack>
+        </DkRefreshVeil>
       </DkStack>
     </DkElevatedCard>
 

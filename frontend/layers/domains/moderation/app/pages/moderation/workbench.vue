@@ -22,9 +22,11 @@ import {
   DkGrid,
   DkIcon,
   DkKbd,
-  DkLinearProgress,
+  DkRefreshVeil,
   DkSelect,
   DkSkeleton,
+  DkSkeletonForm,
+  DkSkeletonKeyValue,
   DkSplitReviewPane,
   DkStack,
   DkStageTransition,
@@ -562,10 +564,6 @@ onBeforeUnmount(() => {
         >
           <template #list>
             <DkElevatedCard padding="sm" class="dk-queue-card">
-              <DkLinearProgress
-                :active="casesQ.isFetching.value && casesQ.data.value !== undefined"
-                attached="top"
-              />
               <div v-if="casesList.length" class="dk-queue-toolbar">
                 <DkCheckbox
                   :model-value="allPageSelected"
@@ -578,68 +576,70 @@ onBeforeUnmount(() => {
                 </span>
               </div>
 
-              <DkQueryError v-if="casesQ.isError.value" @retry="casesQ.refetch()" />
-              <DkSkeleton
-                v-else-if="casesQ.isPending.value && casesQ.data.value === undefined"
-                variant="queue"
-                :lines="5"
-              />
+              <DkRefreshVeil :active="casesQ.isFetching.value && casesQ.data.value !== undefined">
+                <DkQueryError v-if="casesQ.isError.value" @retry="casesQ.refetch()" />
+                <DkSkeleton
+                  v-else-if="casesQ.isPending.value && casesQ.data.value === undefined"
+                  variant="queue"
+                  :lines="5"
+                />
 
-              <DkEmptyState
-                v-else-if="casesList.length === 0"
-                icon="shield-check"
-                :title="t('moderation.workbench.emptyQueueTitle')"
-                :description="t('moderation.workbench.emptyQueueDesc')"
-              />
+                <DkEmptyState
+                  v-else-if="casesList.length === 0"
+                  icon="shield-check"
+                  :title="t('moderation.workbench.emptyQueueTitle')"
+                  :description="t('moderation.workbench.emptyQueueDesc')"
+                />
 
-              <div v-else class="dk-queue-list">
-                <div
-                  v-for="item in casesList"
-                  :key="item.caseId"
-                  class="dk-queue-item"
-                  :class="{ 'dk-queue-item--active': item.caseId === activeCaseId }"
-                >
-                  <div class="dk-queue-item__check">
-                    <DkCheckbox
-                      :aria-label="`${t('moderation.workbench.caseIdLabel')} ${item.caseId} · ${queueItemTitle(item)}`"
-                      :model-value="selectedSet.has(item.caseId)"
-                      @update:model-value="checked => toggleSelectCase(item.caseId, checked)"
-                    />
-                  </div>
-                  <DkRadio
-                    name="moderation-queue"
-                    :value="item.caseId"
-                    :model-value="activeCaseId"
-                    @update:model-value="selectCase"
+                <div v-else class="dk-queue-list">
+                  <div
+                    v-for="item in casesList"
+                    :key="item.caseId"
+                    class="dk-queue-item"
+                    :class="{ 'dk-queue-item--active': item.caseId === activeCaseId }"
                   >
-                    <span class="dk-queue-item__body">
-                      <span class="dk-queue-item__top">
-                        <DkBadge :tone="statusTone(item.status)" size="sm">
-                          {{ t(`moderation.status.${item.status}`) }}
-                        </DkBadge>
-                        <DkBadge :tone="item.escalated ? 'danger' : 'primary'" size="sm">
-                          P{{ item.priorityScore }}
-                        </DkBadge>
-                        <DkBadge v-if="item.escalated" tone="danger" size="sm" icon="alert-triangle">
-                          {{ t('moderation.workbench.escalated') }}
-                        </DkBadge>
-                        <span class="dk-queue-item__reports dk-tabular">
-                          {{ t('moderation.workbench.reportsBadge', { count: item.reportCount }) }}
+                    <div class="dk-queue-item__check">
+                      <DkCheckbox
+                        :aria-label="`${t('moderation.workbench.caseIdLabel')} ${item.caseId} · ${queueItemTitle(item)}`"
+                        :model-value="selectedSet.has(item.caseId)"
+                        @update:model-value="checked => toggleSelectCase(item.caseId, checked)"
+                      />
+                    </div>
+                    <DkRadio
+                      name="moderation-queue"
+                      :value="item.caseId"
+                      :model-value="activeCaseId"
+                      @update:model-value="selectCase"
+                    >
+                      <span class="dk-queue-item__body">
+                        <span class="dk-queue-item__top">
+                          <DkBadge :tone="statusTone(item.status)" size="sm">
+                            {{ t(`moderation.status.${item.status}`) }}
+                          </DkBadge>
+                          <DkBadge :tone="item.escalated ? 'danger' : 'primary'" size="sm">
+                            P{{ item.priorityScore }}
+                          </DkBadge>
+                          <DkBadge v-if="item.escalated" tone="danger" size="sm" icon="alert-triangle">
+                            {{ t('moderation.workbench.escalated') }}
+                          </DkBadge>
+                          <span class="dk-queue-item__reports dk-tabular">
+                            {{ t('moderation.workbench.reportsBadge', { count: item.reportCount }) }}
+                          </span>
+                        </span>
+                        <span class="dk-queue-item__title">
+                          {{ queueItemTitle(item) }}
+                        </span>
+                        <span class="dk-queue-item__meta dk-tabular">
+                          <span>{{ item.targetType }}:{{ item.targetId }}</span>
+                          <span v-if="item.leasedBy" class="dk-queue-item__lease">
+                            <DkIcon name="lock" :size="11" /> {{ item.leasedBy }}
+                          </span>
                         </span>
                       </span>
-                      <span class="dk-queue-item__title">
-                        {{ queueItemTitle(item) }}
-                      </span>
-                      <span class="dk-queue-item__meta dk-tabular">
-                        <span>{{ item.targetType }}:{{ item.targetId }}</span>
-                        <span v-if="item.leasedBy" class="dk-queue-item__lease">
-                          <DkIcon name="lock" :size="11" /> {{ item.leasedBy }}
-                        </span>
-                      </span>
-                    </span>
-                  </DkRadio>
+                    </DkRadio>
+                  </div>
                 </div>
-              </div>
+              </DkRefreshVeil>
 
               <footer v-if="casesList.length || tableState.page > 1" class="dk-queue-pager">
                 <span v-if="casesList.length" class="dk-kbd-chip dk-queue-nav-hint">
@@ -673,11 +673,13 @@ onBeforeUnmount(() => {
               />
             </DkElevatedCard>
 
-            <DkSkeleton
+            <DkStack
               v-else-if="caseDetailQ.isPending.value && !activeCase"
-              variant="detail"
-              :lines="5"
-            />
+              gap="md"
+            >
+              <DkSkeletonForm :fields="3" :show-actions="true" />
+              <DkSkeletonKeyValue :items="4" :columns="2" />
+            </DkStack>
 
             <DkElevatedCard v-else-if="caseDetailQ.isError.value || !activeCase" padding="lg">
               <DkQueryError @retry="caseDetailQ.refetch()" />
@@ -689,281 +691,282 @@ onBeforeUnmount(() => {
               :appear="hasSwitchedCase"
               layout="block"
             >
-              <DkStack gap="md">
-                <!-- Case Header & Lease Lock Card -->
-                <DkElevatedCard padding="md" class="dk-detail-header-card">
-                  <DkLinearProgress :active="caseDetailQ.isFetching.value" attached="top" />
-                  <DkStack gap="md">
-                    <DkStack direction="row" gap="md" align="start" justify="between" wrap>
-                      <DkStack gap="xs">
-                        <DkStack direction="row" gap="xs" wrap>
-                          <DkBadge :tone="statusTone(activeCase.status)">
-                            {{ t(`moderation.status.${activeCase.status}`) }}
-                          </DkBadge>
-                          <DkBadge :tone="activeCase.escalated ? 'danger' : 'primary'">
-                            {{ t('moderation.workbench.priorityLabel', { score: activeCase.priorityScore }) }}
-                          </DkBadge>
-                          <DkBadge v-if="activeCase.decision" tone="info">
-                            {{ t(`moderation.decision.${activeCase.decision}`) }}
-                          </DkBadge>
+              <DkRefreshVeil :active="caseDetailQ.isFetching.value">
+                <DkStack gap="md">
+                  <!-- Case Header & Lease Lock Card -->
+                  <DkElevatedCard padding="md" class="dk-detail-header-card">
+                    <DkStack gap="md">
+                      <DkStack direction="row" gap="md" align="start" justify="between" wrap>
+                        <DkStack gap="xs">
+                          <DkStack direction="row" gap="xs" wrap>
+                            <DkBadge :tone="statusTone(activeCase.status)">
+                              {{ t(`moderation.status.${activeCase.status}`) }}
+                            </DkBadge>
+                            <DkBadge :tone="activeCase.escalated ? 'danger' : 'primary'">
+                              {{ t('moderation.workbench.priorityLabel', { score: activeCase.priorityScore }) }}
+                            </DkBadge>
+                            <DkBadge v-if="activeCase.decision" tone="info">
+                              {{ t(`moderation.decision.${activeCase.decision}`) }}
+                            </DkBadge>
+                          </DkStack>
+                          <h2 class="dk-detail-title">
+                            {{ activeCase.snapshot?.title || `${activeCase.targetType} / ${activeCase.targetId}` }}
+                          </h2>
+                          <DkStack direction="row" gap="sm" align="center" wrap>
+                            <DkText variant="caption" tone="muted" tabular>
+                              {{ t('moderation.workbench.caseIdLabel') }}: {{ activeCase.caseId }}
+                            </DkText>
+                            <DkText variant="mono" tone="muted">
+                              {{ activeCase.targetType }}:{{ activeCase.targetId }}
+                            </DkText>
+                            <DkButton
+                              v-if="activeCase.subjectUid"
+                              variant="text" size="sm"
+                              @click="navigateToEntity({ kind: 'account', uid: activeCase.subjectUid })"
+                            >
+                              <DkIcon name="user" :size="13" />
+                              uid:{{ activeCase.subjectUid }}
+                            </DkButton>
+                          </DkStack>
                         </DkStack>
-                        <h2 class="dk-detail-title">
-                          {{ activeCase.snapshot?.title || `${activeCase.targetType} / ${activeCase.targetId}` }}
-                        </h2>
-                        <DkStack direction="row" gap="sm" align="center" wrap>
-                          <DkText variant="caption" tone="muted" tabular>
-                            {{ t('moderation.workbench.caseIdLabel') }}: {{ activeCase.caseId }}
-                          </DkText>
-                          <DkText variant="mono" tone="muted">
-                            {{ activeCase.targetType }}:{{ activeCase.targetId }}
-                          </DkText>
+
+                        <DkStack direction="row" gap="sm" wrap>
                           <DkButton
-                            v-if="activeCase.subjectUid"
-                            variant="text" size="sm"
-                            @click="navigateToEntity({ kind: 'account', uid: activeCase.subjectUid })"
+                            v-if="canAdjudicateActive && !isLeasedByMe"
+                            variant="filled"
+                            size="sm"
+                            icon="lock"
+                            :loading="claimMut.isPending.value"
+                            @click="handleClaim()"
                           >
-                            <DkIcon name="user" :size="13" />
-                            uid:{{ activeCase.subjectUid }}
+                            {{ t('moderation.workbench.claimLease') }}
+                          </DkButton>
+                          <DkButton
+                            v-if="canAdjudicateActive && isLeasedByMe"
+                            variant="tonal"
+                            size="sm"
+                            icon="unlock"
+                            :loading="releaseMut.isPending.value"
+                            @click="handleRelease()"
+                          >
+                            {{ t('moderation.workbench.releaseLease') }}
+                          </DkButton>
+                          <DkButton
+                            v-if="canAdjudicateActive"
+                            variant="tonal"
+                            size="sm"
+                            icon="scale"
+                            @click="juryDialogOpen = true"
+                          >
+                            {{ t('moderation.workbench.escalateJury') }}
                           </DkButton>
                         </DkStack>
                       </DkStack>
 
-                      <DkStack direction="row" gap="sm" wrap>
-                        <DkButton
-                          v-if="canAdjudicateActive && !isLeasedByMe"
-                          variant="filled"
+                      <!-- Lease Lock Countdown Banner -->
+                      <DkBanner
+                        :tone="leaseInfo.active ? 'info' : 'neutral'"
+                        :icon="leaseInfo.active ? 'clock' : 'unlock'"
+                      >
+                        <span v-if="activeCase.leasedBy && leaseInfo.active" class="dk-tabular">
+                          {{
+                            t('moderation.workbench.leaseOwnerCountdown', {
+                              owner: activeCase.leasedBy,
+                              remaining: leaseInfo.label,
+                            })
+                          }}
+                        </span>
+                        <span v-else-if="activeCase.leasedBy">
+                          {{ t('moderation.workbench.leaseExpired', { owner: activeCase.leasedBy }) }}
+                        </span>
+                        <span v-else>
+                          {{ t('moderation.workbench.leaseUnclaimed') }}
+                        </span>
+                      </DkBanner>
+                    </DkStack>
+                  </DkElevatedCard>
+
+                  <!-- Frozen Evidence Snapshot (XSS-safe via sanitizePreviewHtml) -->
+                  <DkElevatedCard padding="md">
+                    <DkStack gap="md">
+                      <div class="dk-section-heading">
+                        <DkIcon name="eye" :size="16" />
+                        <DkText as="h3" variant="card-title">{{ t('moderation.workbench.snapshotTitle') }}</DkText>
+                        <span class="dk-section-sub dk-tabular">
+                          {{ formatDateTime(activeCase.snapshot?.createdAt || activeCase.createdAt) }}
+                        </span>
+                      </div>
+
+                      <!-- eslint-disable-next-line vue/no-v-html -->
+                      <div v-if="sanitizedSnapshotBody" class="dk-snapshot-html" v-html="sanitizedSnapshotBody" />
+                      <DkText v-else as="p" variant="caption" tone="muted">
+                        {{ t('moderation.workbench.emptySnapshotBody') }}
+                      </DkText>
+
+                      <DkStack v-if="(activeCase.snapshot?.mediaKeys ?? []).length > 0" direction="row" gap="xs" wrap>
+                        <DkBadge
+                          v-for="key in activeCase.snapshot.mediaKeys"
+                          :key="key"
+                          tone="neutral"
                           size="sm"
-                          icon="lock"
-                          :loading="claimMut.isPending.value"
-                          @click="handleClaim()"
+                          icon="image"
                         >
-                          {{ t('moderation.workbench.claimLease') }}
-                        </DkButton>
-                        <DkButton
-                          v-if="canAdjudicateActive && isLeasedByMe"
-                          variant="tonal"
+                          {{ key }}
+                        </DkBadge>
+                      </DkStack>
+
+                      <DkStack v-if="Object.keys(activeCase.reasonCounts ?? {}).length > 0" direction="row" gap="xs" wrap>
+                        <DkBadge
+                          v-for="(cnt, reason) in activeCase.reasonCounts"
+                          :key="reason"
+                          tone="warning"
                           size="sm"
-                          icon="unlock"
-                          :loading="releaseMut.isPending.value"
-                          @click="handleRelease()"
+                          icon="flag"
                         >
-                          {{ t('moderation.workbench.releaseLease') }}
-                        </DkButton>
+                          {{ reason }}: {{ cnt }}
+                        </DkBadge>
+                      </DkStack>
+                    </DkStack>
+                  </DkElevatedCard>
+
+                  <!-- Adjudication Form -->
+                  <DkElevatedCard v-if="canAdjudicateActive" padding="md">
+                    <DkStack gap="md">
+                      <div class="dk-section-heading">
+                        <DkIcon name="shield-check" :size="16" />
+                        <DkText as="h3" variant="card-title">{{ t('moderation.workbench.adjudicateTitle') }}</DkText>
+                        <div class="dk-kbd-hints">
+                          <span v-if="!isLeasedByMe" class="dk-kbd-chip">
+                            <DkKbd size="xs">Enter</DkKbd> {{ t('moderation.workbench.kbdClaim') }}
+                          </span>
+                          <span class="dk-kbd-chip">
+                            <DkKbd size="xs">A</DkKbd> {{ t('moderation.workbench.kbdApprove') }}
+                          </span>
+                          <span class="dk-kbd-chip">
+                            <DkKbd size="xs">R</DkKbd> {{ t('moderation.workbench.kbdRemove') }}
+                          </span>
+                        </div>
+                      </div>
+
+                      <DkGrid :cols="2" gap="sm">
+                        <DkSelect
+                          v-model="resolveForm.decision"
+                          :label="t('moderation.workbench.decisionLabel')"
+                          :options="decisionOptions"
+                        />
+                        <DkField
+                          v-model="resolveForm.violationClause"
+                          :label="t('moderation.userGov.clauseLabel')"
+                          :placeholder="t('moderation.userGov.clausePlaceholder')"
+                        />
+                        <DkSelect
+                          v-if="resolveForm.decision === 'restrict_capability'"
+                          v-model="resolveForm.capability"
+                          :label="t('moderation.userGov.capabilityLabel')"
+                          :options="capabilityOptions"
+                        />
+                        <DkSelect
+                          v-if="resolveForm.decision === 'restrict_capability'"
+                          v-model="resolveForm.durationSeconds"
+                          :label="t('moderation.userGov.durationLabel')"
+                          :options="durationOptions"
+                        />
+                        <DkField
+                          v-if="resolveForm.decision === 'deduct_credit' || resolveForm.decision === 'restrict_capability'"
+                          v-model="resolveForm.creditDelta"
+                          type="number"
+                          :label="t('moderation.userGov.creditDeltaLabel')"
+                        />
+                      </DkGrid>
+
+                      <DkField
+                        v-model="resolveForm.reason"
+                        type="textarea"
+                        :rows="2"
+                        :label="t('moderation.workbench.resolutionReasonLabel')"
+                        :placeholder="t('moderation.workbench.resolutionReasonPlaceholder')"
+                      />
+
+                      <DkStack direction="row" justify="end">
                         <DkButton
-                          v-if="canAdjudicateActive"
-                          variant="tonal"
-                          size="sm"
-                          icon="scale"
-                          @click="juryDialogOpen = true"
+                          :variant="resolveForm.decision === 'dismiss' ? 'filled' : 'danger'"
+                          icon="check"
+                          :loading="resolveMut.isPending.value"
+                          @click="singleConfirm = true"
                         >
-                          {{ t('moderation.workbench.escalateJury') }}
+                          {{ t('moderation.workbench.submitResolve') }}
                         </DkButton>
                       </DkStack>
                     </DkStack>
+                  </DkElevatedCard>
 
-                    <!-- Lease Lock Countdown Banner -->
-                    <DkBanner
-                      :tone="leaseInfo.active ? 'info' : 'neutral'"
-                      :icon="leaseInfo.active ? 'clock' : 'unlock'"
-                    >
-                      <span v-if="activeCase.leasedBy && leaseInfo.active" class="dk-tabular">
-                        {{
-                          t('moderation.workbench.leaseOwnerCountdown', {
-                            owner: activeCase.leasedBy,
-                            remaining: leaseInfo.label,
-                          })
-                        }}
-                      </span>
-                      <span v-else-if="activeCase.leasedBy">
-                        {{ t('moderation.workbench.leaseExpired', { owner: activeCase.leasedBy }) }}
-                      </span>
-                      <span v-else>
-                        {{ t('moderation.workbench.leaseUnclaimed') }}
-                      </span>
-                    </DkBanner>
-                  </DkStack>
-                </DkElevatedCard>
-
-                <!-- Frozen Evidence Snapshot (XSS-safe via sanitizePreviewHtml) -->
-                <DkElevatedCard padding="md">
-                  <DkStack gap="md">
-                    <div class="dk-section-heading">
-                      <DkIcon name="eye" :size="16" />
-                      <DkText as="h3" variant="card-title">{{ t('moderation.workbench.snapshotTitle') }}</DkText>
-                      <span class="dk-section-sub dk-tabular">
-                        {{ formatDateTime(activeCase.snapshot?.createdAt || activeCase.createdAt) }}
-                      </span>
-                    </div>
-
-                    <!-- eslint-disable-next-line vue/no-v-html -->
-                    <div v-if="sanitizedSnapshotBody" class="dk-snapshot-html" v-html="sanitizedSnapshotBody" />
-                    <DkText v-else as="p" variant="caption" tone="muted">
-                      {{ t('moderation.workbench.emptySnapshotBody') }}
-                    </DkText>
-
-                    <DkStack v-if="(activeCase.snapshot?.mediaKeys ?? []).length > 0" direction="row" gap="xs" wrap>
-                      <DkBadge
-                        v-for="key in activeCase.snapshot.mediaKeys"
-                        :key="key"
-                        tone="neutral"
-                        size="sm"
-                        icon="image"
-                      >
-                        {{ key }}
-                      </DkBadge>
-                    </DkStack>
-
-                    <DkStack v-if="Object.keys(activeCase.reasonCounts ?? {}).length > 0" direction="row" gap="xs" wrap>
-                      <DkBadge
-                        v-for="(cnt, reason) in activeCase.reasonCounts"
-                        :key="reason"
-                        tone="warning"
-                        size="sm"
-                        icon="flag"
-                      >
-                        {{ reason }}: {{ cnt }}
-                      </DkBadge>
-                    </DkStack>
-                  </DkStack>
-                </DkElevatedCard>
-
-                <!-- Adjudication Form -->
-                <DkElevatedCard v-if="canAdjudicateActive" padding="md">
-                  <DkStack gap="md">
-                    <div class="dk-section-heading">
-                      <DkIcon name="shield-check" :size="16" />
-                      <DkText as="h3" variant="card-title">{{ t('moderation.workbench.adjudicateTitle') }}</DkText>
-                      <div class="dk-kbd-hints">
-                        <span v-if="!isLeasedByMe" class="dk-kbd-chip">
-                          <DkKbd size="xs">Enter</DkKbd> {{ t('moderation.workbench.kbdClaim') }}
-                        </span>
-                        <span class="dk-kbd-chip">
-                          <DkKbd size="xs">A</DkKbd> {{ t('moderation.workbench.kbdApprove') }}
-                        </span>
-                        <span class="dk-kbd-chip">
-                          <DkKbd size="xs">R</DkKbd> {{ t('moderation.workbench.kbdRemove') }}
-                        </span>
+                  <!-- Merged User Reports -->
+                  <DkElevatedCard padding="md">
+                    <DkStack gap="md">
+                      <div class="dk-section-heading">
+                        <DkIcon name="flag" :size="16" />
+                        <DkText as="h3" variant="card-title">
+                          {{ t('moderation.workbench.reportsTitle', { count: caseDetailQ.data.value?.reports.length ?? 0 }) }}
+                        </DkText>
                       </div>
-                    </div>
 
-                    <DkGrid :cols="2" gap="sm">
-                      <DkSelect
-                        v-model="resolveForm.decision"
-                        :label="t('moderation.workbench.decisionLabel')"
-                        :options="decisionOptions"
-                      />
-                      <DkField
-                        v-model="resolveForm.violationClause"
-                        :label="t('moderation.userGov.clauseLabel')"
-                        :placeholder="t('moderation.userGov.clausePlaceholder')"
-                      />
-                      <DkSelect
-                        v-if="resolveForm.decision === 'restrict_capability'"
-                        v-model="resolveForm.capability"
-                        :label="t('moderation.userGov.capabilityLabel')"
-                        :options="capabilityOptions"
-                      />
-                      <DkSelect
-                        v-if="resolveForm.decision === 'restrict_capability'"
-                        v-model="resolveForm.durationSeconds"
-                        :label="t('moderation.userGov.durationLabel')"
-                        :options="durationOptions"
-                      />
-                      <DkField
-                        v-if="resolveForm.decision === 'deduct_credit' || resolveForm.decision === 'restrict_capability'"
-                        v-model="resolveForm.creditDelta"
-                        type="number"
-                        :label="t('moderation.userGov.creditDeltaLabel')"
-                      />
-                    </DkGrid>
-
-                    <DkField
-                      v-model="resolveForm.reason"
-                      type="textarea"
-                      :rows="2"
-                      :label="t('moderation.workbench.resolutionReasonLabel')"
-                      :placeholder="t('moderation.workbench.resolutionReasonPlaceholder')"
-                    />
-
-                    <DkStack direction="row" justify="end">
-                      <DkButton
-                        :variant="resolveForm.decision === 'dismiss' ? 'filled' : 'danger'"
-                        icon="check"
-                        :loading="resolveMut.isPending.value"
-                        @click="singleConfirm = true"
-                      >
-                        {{ t('moderation.workbench.submitResolve') }}
-                      </DkButton>
-                    </DkStack>
-                  </DkStack>
-                </DkElevatedCard>
-
-                <!-- Merged User Reports -->
-                <DkElevatedCard padding="md">
-                  <DkStack gap="md">
-                    <div class="dk-section-heading">
-                      <DkIcon name="flag" :size="16" />
-                      <DkText as="h3" variant="card-title">
-                        {{ t('moderation.workbench.reportsTitle', { count: caseDetailQ.data.value?.reports.length ?? 0 }) }}
+                      <DkText v-if="(caseDetailQ.data.value?.reports ?? []).length === 0" variant="caption" tone="muted">
+                        {{ t('moderation.workbench.noReports') }}
                       </DkText>
-                    </div>
-
-                    <DkText v-if="(caseDetailQ.data.value?.reports ?? []).length === 0" variant="caption" tone="muted">
-                      {{ t('moderation.workbench.noReports') }}
-                    </DkText>
-                    <DkStack v-else gap="sm">
-                      <DkTonalRow v-for="rep in caseDetailQ.data.value?.reports ?? []" :key="rep.reportId">
-                        <DkStack gap="xs">
-                          <DkStack direction="row" gap="sm" align="center" wrap>
-                            <DkBadge tone="warning" size="sm">{{ rep.reasonCategory }}</DkBadge>
-                            <DkText v-if="rep.reporterUid" variant="caption" tone="muted" tabular>
-                              uid:{{ rep.reporterUid }}
-                            </DkText>
-                            <DkText variant="caption" tone="muted" tabular>
-                              {{ formatDateTime(rep.createdAt) }}
-                            </DkText>
+                      <DkStack v-else gap="sm">
+                        <DkTonalRow v-for="rep in caseDetailQ.data.value?.reports ?? []" :key="rep.reportId">
+                          <DkStack gap="xs">
+                            <DkStack direction="row" gap="sm" align="center" wrap>
+                              <DkBadge tone="warning" size="sm">{{ rep.reasonCategory }}</DkBadge>
+                              <DkText v-if="rep.reporterUid" variant="caption" tone="muted" tabular>
+                                uid:{{ rep.reporterUid }}
+                              </DkText>
+                              <DkText variant="caption" tone="muted" tabular>
+                                {{ formatDateTime(rep.createdAt) }}
+                              </DkText>
+                            </DkStack>
+                            <DkText v-if="rep.description" as="p" variant="body">{{ rep.description }}</DkText>
                           </DkStack>
-                          <DkText v-if="rep.description" as="p" variant="body">{{ rep.description }}</DkText>
-                        </DkStack>
-                      </DkTonalRow>
+                        </DkTonalRow>
+                      </DkStack>
                     </DkStack>
-                  </DkStack>
-                </DkElevatedCard>
+                  </DkElevatedCard>
 
-                <!-- Immutable Action History -->
-                <DkElevatedCard padding="md">
-                  <DkStack gap="md">
-                    <div class="dk-section-heading">
-                      <DkIcon name="activity" :size="16" />
-                      <DkText as="h3" variant="card-title">
-                        {{ t('moderation.workbench.actionsTitle', { count: caseDetailQ.data.value?.actions.length ?? 0 }) }}
+                  <!-- Immutable Action History -->
+                  <DkElevatedCard padding="md">
+                    <DkStack gap="md">
+                      <div class="dk-section-heading">
+                        <DkIcon name="activity" :size="16" />
+                        <DkText as="h3" variant="card-title">
+                          {{ t('moderation.workbench.actionsTitle', { count: caseDetailQ.data.value?.actions.length ?? 0 }) }}
+                        </DkText>
+                      </div>
+
+                      <DkText v-if="(caseDetailQ.data.value?.actions ?? []).length === 0" variant="caption" tone="muted">
+                        {{ t('moderation.workbench.noActions') }}
                       </DkText>
-                    </div>
-
-                    <DkText v-if="(caseDetailQ.data.value?.actions ?? []).length === 0" variant="caption" tone="muted">
-                      {{ t('moderation.workbench.noActions') }}
-                    </DkText>
-                    <DkStack v-else gap="sm">
-                      <DkTonalRow v-for="act in caseDetailQ.data.value?.actions ?? []" :key="act.actionId">
-                        <DkStack gap="xs">
-                          <DkStack direction="row" gap="sm" align="center" wrap>
-                            <DkBadge tone="info" size="sm">{{ act.decision }}</DkBadge>
-                            <DkText variant="caption" tone="muted">{{ act.actorAccountId }}</DkText>
-                            <DkText v-if="act.capability" variant="caption" tone="muted">{{ act.capability }}</DkText>
-                            <DkText v-if="act.creditDelta" variant="caption" tone="muted" tabular>
-                              {{ act.creditDelta }}
-                            </DkText>
-                            <DkText variant="caption" tone="muted" tabular>
-                              {{ formatDateTime(act.createdAt) }}
-                            </DkText>
+                      <DkStack v-else gap="sm">
+                        <DkTonalRow v-for="act in caseDetailQ.data.value?.actions ?? []" :key="act.actionId">
+                          <DkStack gap="xs">
+                            <DkStack direction="row" gap="sm" align="center" wrap>
+                              <DkBadge tone="info" size="sm">{{ act.decision }}</DkBadge>
+                              <DkText variant="caption" tone="muted">{{ act.actorAccountId }}</DkText>
+                              <DkText v-if="act.capability" variant="caption" tone="muted">{{ act.capability }}</DkText>
+                              <DkText v-if="act.creditDelta" variant="caption" tone="muted" tabular>
+                                {{ act.creditDelta }}
+                              </DkText>
+                              <DkText variant="caption" tone="muted" tabular>
+                                {{ formatDateTime(act.createdAt) }}
+                              </DkText>
+                            </DkStack>
+                            <DkText v-if="act.reason" as="p" variant="body">{{ act.reason }}</DkText>
                           </DkStack>
-                          <DkText v-if="act.reason" as="p" variant="body">{{ act.reason }}</DkText>
-                        </DkStack>
-                      </DkTonalRow>
+                        </DkTonalRow>
+                      </DkStack>
                     </DkStack>
-                  </DkStack>
-                </DkElevatedCard>
-              </DkStack>
+                  </DkElevatedCard>
+                </DkStack>
+              </DkRefreshVeil>
             </DkStageTransition>
           </template>
         </DkSplitReviewPane>

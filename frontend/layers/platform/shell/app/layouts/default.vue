@@ -11,6 +11,7 @@ import { getBatchController, reportApiErrorToast, useBatchTasksStore } from '@do
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkAvatar,
+  DkBreadcrumbs,
   DkButton,
   DkActionMenu,
   DkKbd,
@@ -26,6 +27,7 @@ import {
   DkEmptyState,
   DkToastHost,
   vRipple,
+  type DkBreadcrumbItem,
   type DkPaletteCommand,
 } from '@dokidoki/ui'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
@@ -168,6 +170,17 @@ function returnToWorkspace() {
 }
 
 const activeGroup = computed(() => groupedNav.value.find(group => group.items.some(item => isActiveRoute(item.to))))
+const activeNavItem = computed(() => activeGroup.value?.items.find(item => isActiveRoute(item.to)))
+const topbarCrumbs = computed<DkBreadcrumbItem[]>(() => {
+  if (!activeGroup.value) return []
+  if (phone.value || !activeNavItem.value) {
+    return [{ label: activeGroup.value.label }]
+  }
+  return [
+    { label: activeGroup.value.label },
+    { label: t(activeNavItem.value.labelKey) },
+  ]
+})
 
 const paletteCommands = computed<DkPaletteCommand[]>(() =>
   commands
@@ -331,7 +344,12 @@ function onBatchRetryFailed(taskId: string) {
             aria-controls="dk-console-sidebar"
             @click="toggleNavigation"
           />
-          <span v-if="activeGroup" class="dk-topbar__location">{{ activeGroup.label }}</span>
+          <DkBreadcrumbs
+            v-if="topbarCrumbs.length"
+            :items="topbarCrumbs"
+            :label="t('shell.navigation')"
+            class="dk-topbar__location"
+          />
         </div>
         <div class="dk-topbar__right">
           <DkButton

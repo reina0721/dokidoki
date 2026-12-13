@@ -23,6 +23,9 @@ export const VISUAL_SETTING_KEYS: readonly VisualSettingKey[] = Object.freeze([
 export const DEFAULT_WORKBENCH_PREFERENCES: WorkbenchDevicePreferences = Object.freeze({
   sidebarCollapsed: false,
   tablePageSizes: Object.freeze({}),
+  loadingStyle: 'veil',
+  skeletonAnimation: 'shimmer',
+  density: 'compact',
 })
 
 export const CURATED_IANA_TIMEZONES = Object.freeze([

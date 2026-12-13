@@ -15,8 +15,8 @@ import {
   DkField,
   DkIcon,
   DkIconButton,
-  DkLinearProgress,
-  DkSkeleton,
+  DkRefreshVeil,
+  DkSkeletonForm,
   DkStateTransition,
   DkSwitch,
   useToast,
@@ -244,209 +244,211 @@ async function saveEntranceQuiz() {
 
     <DkStateTransition>
       <DkQueryError v-if="policyQ.isError.value || (policyQ.isSuccess.value && !policyQ.data.value?.mode)" key="pol-err" @retry="policyQ.refetch()" />
-      <DkSkeleton v-else-if="policyQ.isPending.value && !policyQ.data.value?.mode" key="pol-sk" variant="detail" :lines="3" />
+      <DkSkeletonForm v-else-if="policyQ.isPending.value && !policyQ.data.value?.mode" key="pol-sk" :fields="3" />
       <DkElevatedCard v-else-if="policyQ.data.value?.mode" key="pol-ready" padding="lg" class="dk-admission-card">
-        <DkLinearProgress :active="policyQ.isFetching.value" attached="top" />
-        <div class="dk-card-head">
-        <div class="dk-card-head__title">
-          <DkIcon name="key-round" :size="18" />
-          <h2>{{ t('identity.admission.policyCardTitle') }}</h2>
-        </div>
-        <span v-if="policyUpdatedAt" class="dk-muted-copy">
-          {{ t('identity.users.colUpdated') }}: {{ formatDateTime(policyUpdatedAt) }}
-        </span>
-      </div>
-
-      <div class="dk-mode-grid">
-        <DkRadio
-          v-for="opt in modeOptions"
-          :key="opt.mode"
-          name="registration-policy"
-          :value="opt.mode"
-          :model-value="selectedMode"
-          :disabled="!canModerate"
-          @update:model-value="selectedMode = opt.mode"
-        >
-          <span class="dk-mode-copy">
-            <span class="dk-mode-tile__top">
-              <DkIcon :name="opt.icon" :size="18" />
-              <span class="dk-mode-tile__name">{{ opt.title }}</span>
-              <DkBadge v-if="selectedMode === opt.mode" tone="primary" size="sm">
-                {{ t('identity.admission.activeMode') }}
-              </DkBadge>
+        <DkRefreshVeil :active="policyQ.isFetching.value && Boolean(policyQ.data.value?.mode)">
+          <div class="dk-card-head">
+            <div class="dk-card-head__title">
+              <DkIcon name="key-round" :size="18" />
+              <h2>{{ t('identity.admission.policyCardTitle') }}</h2>
+            </div>
+            <span v-if="policyUpdatedAt" class="dk-muted-copy">
+              {{ t('identity.users.colUpdated') }}: {{ formatDateTime(policyUpdatedAt) }}
             </span>
-            <span class="dk-mode-tile__desc">{{ opt.desc }}</span>
-          </span>
-        </DkRadio>
-      </div>
+          </div>
 
-      <div v-if="canModerate" class="dk-card-footer">
-        <DkButton
-          variant="filled"
-          icon="check"
-          :loading="policySaving"
-          @click="saveRegistrationPolicy"
-        >
-          {{ t('identity.admission.savePolicy') }}
-        </DkButton>
-      </div>
+          <div class="dk-mode-grid">
+            <DkRadio
+              v-for="opt in modeOptions"
+              :key="opt.mode"
+              name="registration-policy"
+              :value="opt.mode"
+              :model-value="selectedMode"
+              :disabled="!canModerate"
+              @update:model-value="selectedMode = opt.mode"
+            >
+              <span class="dk-mode-copy">
+                <span class="dk-mode-tile__top">
+                  <DkIcon :name="opt.icon" :size="18" />
+                  <span class="dk-mode-tile__name">{{ opt.title }}</span>
+                  <DkBadge v-if="selectedMode === opt.mode" tone="primary" size="sm">
+                    {{ t('identity.admission.activeMode') }}
+                  </DkBadge>
+                </span>
+                <span class="dk-mode-tile__desc">{{ opt.desc }}</span>
+              </span>
+            </DkRadio>
+          </div>
+
+          <div v-if="canModerate" class="dk-card-footer">
+            <DkButton
+              variant="filled"
+              icon="check"
+              :loading="policySaving"
+              @click="saveRegistrationPolicy"
+            >
+              {{ t('identity.admission.savePolicy') }}
+            </DkButton>
+          </div>
+        </DkRefreshVeil>
       </DkElevatedCard>
     </DkStateTransition>
 
     <DkStateTransition>
       <DkQueryError v-if="quizQ.isError.value || (quizQ.isSuccess.value && !Array.isArray(quizQ.data.value?.questions))" key="quiz-err" @retry="quizQ.refetch()" />
-      <DkSkeleton v-else-if="quizQ.isPending.value && !Array.isArray(quizQ.data.value?.questions)" key="quiz-sk" variant="detail" :lines="5" />
+      <DkSkeletonForm v-else-if="quizQ.isPending.value && !Array.isArray(quizQ.data.value?.questions)" key="quiz-sk" :fields="4" />
       <DkElevatedCard v-else-if="Array.isArray(quizQ.data.value?.questions)" key="quiz-ready" padding="lg" class="dk-admission-card">
-        <DkLinearProgress :active="quizQ.isFetching.value" attached="top" />
-        <div class="dk-card-head">
-        <div class="dk-card-head__title">
-          <DkIcon name="list-checks" :size="18" />
-          <h2>{{ t('identity.admission.quizCardTitle') }}</h2>
-          <DkBadge tone="primary" size="sm">{{ questions.length }}</DkBadge>
-        </div>
-        <div class="dk-page-actions">
-          <DkButton
-            v-if="canModerate"
-            variant="tonal"
-            size="sm"
-            icon="plus"
-            :disabled="questions.length >= 100"
-            @click="addQuestion"
-          >
-            {{ t('identity.admission.addQuestion') }}
-          </DkButton>
-          <DkButton
-            v-if="canModerate"
-            variant="filled"
-            size="sm"
-            icon="check"
-            :loading="quizSaving"
-            :disabled="Boolean(quizValidationError)"
-            @click="confirmQuizOpen = true"
-          >
-            {{ t('identity.admission.saveQuiz') }}
-          </DkButton>
-        </div>
-      </div>
-
-      <DkBanner v-if="hydratedFromPublic" tone="info" class="dk-admission-banner">
-        {{ t('identity.admission.publicHydrationNotice') }}
-      </DkBanner>
-
-      <DkBanner v-if="quizValidationError && questions.length > 0" tone="warning" class="dk-admission-banner">
-        {{ quizValidationError }}
-      </DkBanner>
-
-      <DkEmptyState
-        v-if="questions.length === 0"
-        icon="list-checks"
-        :title="t('identity.admission.quizEmptyTitle')"
-        :description="t('identity.admission.quizEmptyDesc')"
-        :action-label="canModerate ? t('identity.admission.addQuestion') : undefined"
-        @action="addQuestion"
-      />
-
-      <div v-else class="dk-quiz-list">
-        <DkElevatedCard
-          v-for="(q, qIdx) in questions"
-          :key="qIdx"
-          padding="md"
-          tone="low"
-        >
-          <div class="dk-quiz-item-head">
-            <div class="dk-quiz-item-title">
-              <DkBadge tone="primary" size="sm">#{{ qIdx + 1 }}</DkBadge>
-              <DkSwitch
-                v-model="q.active"
-                :label="q.active ? t('identity.admission.questionActive') : t('identity.admission.questionInactive')"
-                :disabled="!canModerate"
-              />
+        <DkRefreshVeil :active="quizQ.isFetching.value && Array.isArray(quizQ.data.value?.questions)">
+          <div class="dk-card-head">
+            <div class="dk-card-head__title">
+              <DkIcon name="list-checks" :size="18" />
+              <h2>{{ t('identity.admission.quizCardTitle') }}</h2>
+              <DkBadge tone="primary" size="sm">{{ questions.length }}</DkBadge>
             </div>
-            <div v-if="canModerate" class="dk-quiz-item-actions">
-              <DkIconButton
-                icon="chevron-left"
-                :label="t('identity.admission.moveUp')"
-                :disabled="qIdx === 0"
-                @click="moveQuestion(qIdx, -1)"
-              />
-              <DkIconButton
-                icon="chevron-right"
-                :label="t('identity.admission.moveDown')"
-                :disabled="qIdx === questions.length - 1"
-                @click="moveQuestion(qIdx, 1)"
-              />
-              <DkIconButton
-                icon="trash"
-                :label="t('identity.common.delete')"
-                @click="removeQuestion(qIdx)"
-              />
-            </div>
-          </div>
-
-          <div class="dk-quiz-fields">
-            <DkField
-              v-model="q.questionId"
-              :label="t('identity.admission.questionId')"
-              :maxlength="64"
-              :disabled="!canModerate"
-            />
-            <DkField
-              v-model="q.prompt"
-              type="textarea"
-              :rows="2"
-              :label="t('identity.admission.questionPrompt')"
-              :maxlength="500"
-              :disabled="!canModerate"
-            />
-          </div>
-
-          <div class="dk-options-section">
-            <div class="dk-options-head">
-              <span class="dk-options-label">{{ t('identity.admission.optionsTitle') }}</span>
+            <div class="dk-page-actions">
               <DkButton
-                v-if="canModerate && q.options.length < 10"
-                variant="text"
+                v-if="canModerate"
+                variant="tonal"
                 size="sm"
                 icon="plus"
-                @click="addOption(qIdx)"
+                :disabled="questions.length >= 100"
+                @click="addQuestion"
               >
-                {{ t('identity.admission.addOption') }}
+                {{ t('identity.admission.addQuestion') }}
+              </DkButton>
+              <DkButton
+                v-if="canModerate"
+                variant="filled"
+                size="sm"
+                icon="check"
+                :loading="quizSaving"
+                :disabled="Boolean(quizValidationError)"
+                @click="confirmQuizOpen = true"
+              >
+                {{ t('identity.admission.saveQuiz') }}
               </DkButton>
             </div>
+          </div>
 
-            <div class="dk-options-list">
-              <div
-                v-for="(opt, optIdx) in q.options"
-                :key="optIdx"
-                class="dk-option-row"
-                :class="{ 'dk-option-row--correct': q.correctIndex === optIdx }"
-              >
-                <DkRadio
-                  :name="'quiz-answer-' + qIdx"
-                  :value="String(optIdx)"
-                  :model-value="String(q.correctIndex)"
-                  :label="q.correctIndex === optIdx ? t('identity.admission.correctAnswer') : '#' + (optIdx + 1)"
+          <DkBanner v-if="hydratedFromPublic" tone="info" class="dk-admission-banner">
+            {{ t('identity.admission.publicHydrationNotice') }}
+          </DkBanner>
+
+          <DkBanner v-if="quizValidationError && questions.length > 0" tone="warning" class="dk-admission-banner">
+            {{ quizValidationError }}
+          </DkBanner>
+
+          <DkEmptyState
+            v-if="questions.length === 0"
+            icon="list-checks"
+            :title="t('identity.admission.quizEmptyTitle')"
+            :description="t('identity.admission.quizEmptyDesc')"
+            :action-label="canModerate ? t('identity.admission.addQuestion') : undefined"
+            @action="addQuestion"
+          />
+
+          <div v-else class="dk-quiz-list">
+            <DkElevatedCard
+              v-for="(q, qIdx) in questions"
+              :key="qIdx"
+              padding="md"
+              tone="low"
+            >
+              <div class="dk-quiz-item-head">
+                <div class="dk-quiz-item-title">
+                  <DkBadge tone="primary" size="sm">#{{ qIdx + 1 }}</DkBadge>
+                  <DkSwitch
+                    v-model="q.active"
+                    :label="q.active ? t('identity.admission.questionActive') : t('identity.admission.questionInactive')"
+                    :disabled="!canModerate"
+                  />
+                </div>
+                <div v-if="canModerate" class="dk-quiz-item-actions">
+                  <DkIconButton
+                    icon="chevron-left"
+                    :label="t('identity.admission.moveUp')"
+                    :disabled="qIdx === 0"
+                    @click="moveQuestion(qIdx, -1)"
+                  />
+                  <DkIconButton
+                    icon="chevron-right"
+                    :label="t('identity.admission.moveDown')"
+                    :disabled="qIdx === questions.length - 1"
+                    @click="moveQuestion(qIdx, 1)"
+                  />
+                  <DkIconButton
+                    icon="trash"
+                    :label="t('identity.common.delete')"
+                    @click="removeQuestion(qIdx)"
+                  />
+                </div>
+              </div>
+
+              <div class="dk-quiz-fields">
+                <DkField
+                  v-model="q.questionId"
+                  :label="t('identity.admission.questionId')"
+                  :maxlength="64"
                   :disabled="!canModerate"
-                  @update:model-value="q.correctIndex = optIdx"
                 />
                 <DkField
-                  :model-value="opt"
-                  :placeholder="t('identity.admission.optionPlaceholder', { index: optIdx + 1 })"
-                  :maxlength="300"
+                  v-model="q.prompt"
+                  type="textarea"
+                  :rows="2"
+                  :label="t('identity.admission.questionPrompt')"
+                  :maxlength="500"
                   :disabled="!canModerate"
-                  @update:model-value="v => setOptionText(qIdx, optIdx, v)"
-                />
-                <DkIconButton
-                  v-if="canModerate && q.options.length > 2"
-                  icon="x"
-                  :label="t('identity.common.delete')"
-                  @click="removeOption(qIdx, optIdx)"
                 />
               </div>
-            </div>
+
+              <div class="dk-options-section">
+                <div class="dk-options-head">
+                  <span class="dk-options-label">{{ t('identity.admission.optionsTitle') }}</span>
+                  <DkButton
+                    v-if="canModerate && q.options.length < 10"
+                    variant="text"
+                    size="sm"
+                    icon="plus"
+                    @click="addOption(qIdx)"
+                  >
+                    {{ t('identity.admission.addOption') }}
+                  </DkButton>
+                </div>
+
+                <div class="dk-options-list">
+                  <div
+                    v-for="(opt, optIdx) in q.options"
+                    :key="optIdx"
+                    class="dk-option-row"
+                    :class="{ 'dk-option-row--correct': q.correctIndex === optIdx }"
+                  >
+                    <DkRadio
+                      :name="'quiz-answer-' + qIdx"
+                      :value="String(optIdx)"
+                      :model-value="String(q.correctIndex)"
+                      :label="q.correctIndex === optIdx ? t('identity.admission.correctAnswer') : '#' + (optIdx + 1)"
+                      :disabled="!canModerate"
+                      @update:model-value="q.correctIndex = optIdx"
+                    />
+                    <DkField
+                      :model-value="opt"
+                      :placeholder="t('identity.admission.optionPlaceholder', { index: optIdx + 1 })"
+                      :maxlength="300"
+                      :disabled="!canModerate"
+                      @update:model-value="v => setOptionText(qIdx, optIdx, v)"
+                    />
+                    <DkIconButton
+                      v-if="canModerate && q.options.length > 2"
+                      icon="x"
+                      :label="t('identity.common.delete')"
+                      @click="removeOption(qIdx, optIdx)"
+                    />
+                  </div>
+                </div>
+              </div>
+            </DkElevatedCard>
           </div>
-        </DkElevatedCard>
-      </div>
+        </DkRefreshVeil>
       </DkElevatedCard>
     </DkStateTransition>
     <DkConfirmDangerDialog

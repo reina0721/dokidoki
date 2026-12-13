@@ -9,7 +9,7 @@ import {
   DkField,
   DkIcon,
   DkSection,
-  DkSkeleton,
+  DkSkeletonKeyValue,
   DkStack,
   DkStageTransition,
   DkText,
@@ -171,7 +171,9 @@ async function copySecretValue(val: string) {
       </DkStack>
     </DkSection>
 
-    <DkSkeleton v-if="loading && !inspectedSecret" variant="detail" :lines="4" />
+    <DkSection v-if="loading && !inspectedSecret" padding="lg">
+      <DkSkeletonKeyValue :items="4" :columns="2" />
+    </DkSection>
 
     <DkStageTransition
       v-else-if="highSec.elevated.value && inspectedSecret"

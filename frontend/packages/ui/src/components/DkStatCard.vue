@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import DkLinearProgress from '../feedback/DkLinearProgress.vue'
+import { computed } from 'vue'
 import DkSkeleton from '../feedback/DkSkeleton.vue'
 import DkStateTransition from '../motion/DkStateTransition.vue'
+import { isReducedMotionActive } from '../motion-ripple/directive.ts'
 import DkElevatedCard from './DkElevatedCard.vue'
 import DkIcon from './DkIcon.vue'
+import { useUiPreferences } from './preference-context.ts'
 
-defineProps<{
+const props = defineProps<{
   label: string
   value: string | number
   icon?: string
@@ -20,6 +22,19 @@ defineProps<{
 defineEmits<{
   click: [event: MouseEvent]
 }>()
+
+const prefs = useUiPreferences()
+
+const quiet = computed(() => prefs.reducedMotion.value || isReducedMotionActive())
+const showSkeleton = computed(
+  () =>
+    Boolean(props.loading)
+    || Boolean(props.refreshing && !quiet.value && prefs.loadingStyle.value === 'skeleton'),
+)
+const showVeil = computed(
+  () =>
+    Boolean(props.refreshing && !props.loading && !quiet.value && prefs.loadingStyle.value === 'veil'),
+)
 </script>
 
 <template>
@@ -28,11 +43,13 @@ defineEmits<{
     :href="href"
     padding="md"
     class="dk-stat-card"
-    :class="tone ? `dk-stat-card--${tone}` : ''"
+    :class="[
+      tone ? `dk-stat-card--${tone}` : '',
+      { 'dk-stat-card--veiled': showVeil },
+    ]"
     :aria-busy="loading || refreshing || undefined"
     @click="$emit('click', $event)"
   >
-    <DkLinearProgress :active="Boolean(refreshing && !loading)" attached="top" />
     <div class="dk-stat-card__top">
       <span class="dk-stat-card__label">{{ label }}</span>
       <span v-if="icon" class="dk-stat-card__icon">
@@ -41,13 +58,13 @@ defineEmits<{
     </div>
     <div class="dk-stat-card__value dk-tabular">
       <DkStateTransition>
-        <DkSkeleton v-if="loading" key="sk" variant="heading" width="56%" height="26px" />
+        <DkSkeleton v-if="showSkeleton" key="sk" variant="heading" width="56%" height="26px" />
         <span v-else key="val" class="dk-stat-card__num">{{ value }}</span>
       </DkStateTransition>
     </div>
-    <div v-if="hint || loading" class="dk-stat-card__hint">
+    <div v-if="hint || showSkeleton" class="dk-stat-card__hint">
       <DkStateTransition>
-        <DkSkeleton v-if="loading" key="sk-hint" variant="line" width="68%" height="12px" />
+        <DkSkeleton v-if="showSkeleton" key="sk-hint" variant="line" width="68%" height="12px" />
         <span v-else key="hint-val">{{ hint }}</span>
       </DkStateTransition>
     </div>
@@ -105,6 +122,12 @@ defineEmits<{
   line-height: 1.15;
   letter-spacing: var(--dk-tracking-tight);
   color: var(--md-sys-color-on-surface);
+  transition: opacity var(--dk-duration-fast, 155ms) var(--dk-ease-out-smooth);
+}
+
+.dk-stat-card--veiled .dk-stat-card__value,
+.dk-stat-card--veiled .dk-stat-card__hint {
+  opacity: 0.56;
 }
 
 .dk-stat-card--danger .dk-stat-card__value {
@@ -126,5 +149,6 @@ defineEmits<{
 .dk-stat-card__hint {
   font-size: var(--dk-text-xs);
   color: var(--md-sys-color-on-surface-variant);
+  transition: opacity var(--dk-duration-fast, 155ms) var(--dk-ease-out-smooth);
 }
 </style>

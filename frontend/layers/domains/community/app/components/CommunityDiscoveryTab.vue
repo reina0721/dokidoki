@@ -625,8 +625,16 @@ async function submitDiscoveryItemUpsert() {
           <DkText v-if="!pickForm.items.length" as="p" variant="caption" tone="muted">
             {{ t('community.discovery.emptyPickItems') }}
           </DkText>
-          <fieldset v-for="(row, index) in pickForm.items" :key="row.rowId" class="dk-pick-row">
-            <legend class="dk-pick-legend">{{ t('community.discovery.pickRow', { number: index + 1 }) }}</legend>
+          <div
+            v-for="(row, index) in pickForm.items"
+            :key="row.rowId"
+            role="group"
+            :aria-labelledby="`dk-pick-row-title-${row.rowId}`"
+            class="dk-pick-row"
+          >
+            <div :id="`dk-pick-row-title-${row.rowId}`" class="dk-pick-row__title">
+              {{ t('community.discovery.pickRow', { number: index + 1 }) }}
+            </div>
             <DkGrid min-item-width="170px" gap="md">
               <DkSelect v-model="row.kind" :label="t('community.discovery.itemKind')" :options="kindOptions" />
               <DkField v-model="row.targetId" :label="t('community.discovery.targetId')" required />
@@ -645,7 +653,7 @@ async function submitDiscoveryItemUpsert() {
                 {{ t('community.discovery.removePickItem') }}
               </DkButton>
             </DkStack>
-          </fieldset>
+          </div>
         </DkSection>
       </DkStack>
       <template #footer>
@@ -689,16 +697,14 @@ async function submitDiscoveryItemUpsert() {
 
 .dk-pick-row {
   min-inline-size: 0;
-  margin: 0;
   padding: 10px 12px 12px;
   display: grid;
   gap: var(--dk-space-3);
-  border: 0;
   border-radius: var(--dk-radius-md);
   background: var(--md-sys-color-surface-container-low);
 }
 
-.dk-pick-legend {
+.dk-pick-row__title {
   padding-inline: var(--dk-space-1);
   font-size: var(--dk-text-body);
   font-weight: var(--dk-weight-semibold);

@@ -123,12 +123,12 @@ function onSortChange(payload: { key: string; dir: 'asc' | 'desc' }) {
 }
 
 const columns = computed<DkTableColumn<AdminUserProfile>[]>(() => [
-  { key: 'uid', label: t('identity.users.colUid'), width: '96px', sortable: true },
-  { key: 'username', label: t('identity.users.colUser'), minWidth: '210px' },
-  { key: 'roles', label: t('identity.users.colRoles'), minWidth: '150px' },
-  { key: 'status', label: t('identity.users.colStatus'), width: '165px' },
-  { key: 'updatedAt', label: t('identity.users.colUpdated'), width: '170px', sortable: true },
-  { key: 'actions', label: t('identity.common.actions'), width: '110px', align: 'right' },
+  { key: 'uid', label: t('identity.users.colUid'), width: '96px', sortable: true, skeleton: 'mono' },
+  { key: 'username', label: t('identity.users.colUser'), minWidth: '210px', skeleton: 'avatar-meta' },
+  { key: 'roles', label: t('identity.users.colRoles'), minWidth: '150px', skeleton: 'badges' },
+  { key: 'status', label: t('identity.users.colStatus'), width: '165px', skeleton: 'badge' },
+  { key: 'updatedAt', label: t('identity.users.colUpdated'), width: '170px', sortable: true, skeleton: 'text' },
+  { key: 'actions', label: t('identity.common.actions'), width: '110px', align: 'right', skeleton: 'actions' },
 ])
 
 // --- Drawer & route.query.uid deep-linking ---

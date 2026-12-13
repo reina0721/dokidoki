@@ -8,16 +8,17 @@ export const LEGACY_LOCALE_STORAGE_KEY = 'dokidoki:console:locale'
 /** Applies the saved scheme, locale, accessibility and sidebar geometry before the console renders its first frame. */
 export function getThemeHydrationInlineScript(): string {
   return `(function () {
-  var root = document.documentElement, cfg = {}, sidebarCollapsed = false;
+  var root = document.documentElement, cfg = {}, wb = {}, sidebarCollapsed = false;
   root.dataset.booting = 'true';
   try {
     var v2 = JSON.parse(localStorage.getItem(${JSON.stringify(PREFERENCE_STORAGE_KEY)}) || 'null');
     if (v2 && v2.schemaVersion === 2 && v2.active && typeof v2.active === 'object') {
       cfg = Object.assign({}, v2.active);
+      wb = (v2.workbench && typeof v2.workbench === 'object') ? v2.workbench : {};
       if (v2.pendingSync && v2.pendingSync.patch && v2.pendingSync.accountId && v2.pendingSync.accountId === cfg.ownerAccountId) {
         Object.assign(cfg, v2.pendingSync.patch);
       }
-      sidebarCollapsed = !!(v2.workbench && v2.workbench.sidebarCollapsed === true) || cfg.sidebarCollapsed === true;
+      sidebarCollapsed = !!(wb.sidebarCollapsed === true) || cfg.sidebarCollapsed === true;
     } else {
       cfg = JSON.parse(localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)}) || 'null') || {};
       var legacyLocale = localStorage.getItem(${JSON.stringify(LEGACY_LOCALE_STORAGE_KEY)});
@@ -50,6 +51,12 @@ export function getThemeHydrationInlineScript(): string {
   root.dataset.coloredSidebar = String(cfg.coloredSidebar === true);
   root.dataset.reducedMotion = String(cfg.reducedMotion === true || sysReduce);
   root.dataset.sidebarCollapsed = String(sidebarCollapsed === true);
+  var lsRaw = wb.loadingStyle || cfg.loadingStyle;
+  var saRaw = wb.skeletonAnimation || cfg.skeletonAnimation;
+  var dnRaw = wb.density || cfg.density;
+  root.dataset.loadingStyle = (lsRaw === 'skeleton' || lsRaw === 'minimal' || lsRaw === 'veil') ? lsRaw : 'veil';
+  root.dataset.skeletonAnim = (saRaw === 'pulse' || saRaw === 'static' || saRaw === 'shimmer') ? saRaw : 'shimmer';
+  root.dataset.density = (dnRaw === 'comfortable' || dnRaw === 'compact') ? dnRaw : 'compact';
   var colors = cfg.paletteVersion === 3 && cfg[mode] || {};
   Object.keys(colors).forEach(function (key) {
     if (/^--(?:md-sys-color|dk-color-primary)-[a-z-]+$/.test(key) && /^#[0-9a-f]{6}$/i.test(colors[key])) root.style.setProperty(key, colors[key]);

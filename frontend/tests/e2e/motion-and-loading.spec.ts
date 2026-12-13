@@ -166,3 +166,71 @@ test('DkStateTransition exits infinite-shimmer skeletons via CSS transition timi
   await expect(page.locator('.dk-stat-card__num').filter({ hasText: '28,450' })).toBeVisible({ timeout: 900 })
   expect(Date.now() - started).toBeLessThan(1200)
 })
+
+test('BI analytics refresh obeys single-locus feedback (zero multi-card purple stripes) and switches live between soft veil and DIY skeleton redraw preferences', async ({ page }) => {
+  const range = { from: '2026-12-07', to: '2026-12-13', days: 7 }
+  const point = { dayKey: '2026-12-13', dau: 42, mau: 120, newUsers: 5, stickiness: 0.35, activeCreators: 6 }
+  let holdRefresh = false
+  let releaseRefresh!: () => void
+  let refreshGate = new Promise<void>(resolve => { releaseRefresh = resolve })
+
+  await page.setViewportSize({ width: 1360, height: 860 })
+  await mockConsole(page, 'authenticated')
+  await page.route('**/api/v1/admin/bi/overview**', async route => {
+    if (holdRefresh) await refreshGate
+    await route.fulfill({
+      json: {
+        data: {
+          range,
+          latest: point,
+          series: [{ ...point, dayKey: '2026-12-07' }, point],
+          totals: { newUsers: 7 },
+        },
+      },
+    })
+  })
+
+  await page.goto('/overview/analytics')
+  await expect(page.locator('.dk-stat-card__value').first()).toHaveText('42')
+
+  // 1. Default 'veil' mode: clicking Refresh shows ZERO purple card-top stripes and applies soft veil
+  holdRefresh = true
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click()
+  try {
+    await expect(page.locator('.dk-linear-progress')).toHaveCount(0)
+    await expect(page.locator('.dk-async-boundary__stage--veiled')).toBeVisible()
+    await expect(page.locator('.dk-stat-card__value').first()).toHaveText('42')
+  } finally {
+    holdRefresh = false
+    releaseRefresh()
+  }
+  await expect(page.locator('.dk-async-boundary__stage--veiled')).toHaveCount(0)
+
+  // 2. User switches preference in Appearance -> Motion & loading -> Skeleton redraw
+  await page.getByRole('button', { name: 'Appearance', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Appearance', exact: true })
+  await dialog.getByRole('tab', { name: 'Motion & loading', exact: true }).click()
+  await dialog.getByRole('radio', { name: /Skeleton redraw/ }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-loading-style', 'skeleton')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+
+  // 3. Clicking Refresh in 'skeleton' mode cross-fades to the 1:1 BI DIY skeleton blueprint (4 stat cards + chart + table)
+  refreshGate = new Promise<void>(resolve => { releaseRefresh = resolve })
+  holdRefresh = true
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click()
+  try {
+    await expect(page.locator('.dk-linear-progress')).toHaveCount(0)
+    await expect(page.locator('.dk-skeleton-stat-grid')).toBeVisible()
+    await expect(page.locator('.dk-skeleton-chart')).toBeVisible()
+    await expect(page.locator('.dk-skeleton-table')).toBeVisible()
+  } finally {
+    holdRefresh = false
+    releaseRefresh()
+  }
+  await expect(page.locator('.dk-stat-card__value').first()).toHaveText('42')
+
+  // 4. Reload preserves zero-flash boot-hydrated data-loading-style="skeleton"
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-loading-style', 'skeleton')
+})

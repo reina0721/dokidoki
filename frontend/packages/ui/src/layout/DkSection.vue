@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { useUiPreferences } from '../components/preference-context.ts'
 import DkLinearProgress from '../feedback/DkLinearProgress.vue'
+import { isReducedMotionActive } from '../motion-ripple/directive.ts'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     title?: string
     description?: string
@@ -9,6 +12,7 @@ withDefaults(
     padding?: 'none' | 'sm' | 'md' | 'lg'
     gap?: 'sm' | 'md' | 'lg'
     busy?: boolean
+    showProgress?: boolean
   }>(),
   {
     title: undefined,
@@ -17,7 +21,17 @@ withDefaults(
     padding: 'md',
     gap: 'md',
     busy: false,
+    showProgress: false,
   },
+)
+
+const prefs = useUiPreferences()
+const veiled = computed(
+  () =>
+    Boolean(props.busy)
+    && !prefs.reducedMotion.value
+    && !isReducedMotionActive()
+    && prefs.loadingStyle.value === 'veil',
 )
 </script>
 
@@ -28,10 +42,11 @@ withDefaults(
       `dk-section--${surface}`,
       `dk-section--pad-${padding}`,
       `dk-section--gap-${gap}`,
+      { 'dk-section--veiled': veiled },
     ]"
     :aria-busy="busy || undefined"
   >
-    <DkLinearProgress :active="Boolean(busy)" attached="top" />
+    <DkLinearProgress v-if="showProgress" :active="Boolean(busy)" attached="top" />
 
     <header
       v-if="title || description || $slots.header || $slots.actions"
@@ -163,6 +178,11 @@ withDefaults(
   display: flex;
   flex-direction: column;
   min-inline-size: 0;
+  transition: opacity var(--dk-duration-fast, 155ms) var(--dk-ease-out-smooth);
+}
+
+.dk-section--veiled > .dk-section__body {
+  opacity: 0.56;
 }
 
 .dk-section__footer {

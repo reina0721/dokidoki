@@ -24,6 +24,9 @@ describe('boot-script pre-hydration injection', () => {
     expect(scriptIdx).toBeLessThan(cssIdx)
     expect(script).toContain(PREFERENCE_STORAGE_KEY)
     expect(script).toContain("root.dataset.booting = 'true'")
+    expect(script).toContain('root.dataset.loadingStyle')
+    expect(script).toContain('root.dataset.skeletonAnim')
+    expect(script).toContain('root.dataset.density')
   })
 
   it('handles case-insensitive charset declarations and falls back to unshift when absent', () => {

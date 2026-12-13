@@ -16,10 +16,12 @@ import {
   DkFilterBar,
   DkGrid,
   DkIcon,
-  DkLinearProgress,
+  DkRefreshVeil,
   DkSection,
   DkSelect,
   DkSkeleton,
+  DkSkeletonForm,
+  DkSkeletonKeyValue,
   DkSplitReviewPane,
   DkStack,
   DkStageTransition,
@@ -467,66 +469,64 @@ async function confirmDeleteTag() {
     <DkSplitReviewPane list-width="360px" min-height="600px">
       <template #list>
         <DkElevatedCard padding="sm" class="dk-list-card">
-          <DkLinearProgress
-            :active="tagsSearchQuery.isFetching.value && tagsSearchQuery.data.value !== undefined"
-            attached="top"
-          />
           <div class="dk-list-card__head">
             <DkText variant="label" tone="muted" tabular>
               {{ t('video.tags.listCount', { shown: tagList.length, total: totalTags }) }}
             </DkText>
           </div>
 
-          <DkQueryError v-if="tagsSearchQuery.isError.value" @retry="tagsSearchQuery.refetch()" />
-          <DkSkeleton
-            v-else-if="tagsSearchQuery.isPending.value && tagsSearchQuery.data.value === undefined"
-            variant="queue"
-            :lines="6"
-          />
+          <DkRefreshVeil :active="tagsSearchQuery.isFetching.value && tagsSearchQuery.data.value !== undefined">
+            <DkQueryError v-if="tagsSearchQuery.isError.value" @retry="tagsSearchQuery.refetch()" />
+            <DkSkeleton
+              v-else-if="tagsSearchQuery.isPending.value && tagsSearchQuery.data.value === undefined"
+              variant="queue"
+              :lines="6"
+            />
 
-          <DkEmptyState
-            v-else-if="tagList.length === 0"
-            icon="tag"
-            :title="t('video.tags.emptyListTitle')"
-            :description="t('video.tags.emptyListDesc')"
-          />
+            <DkEmptyState
+              v-else-if="tagList.length === 0"
+              icon="tag"
+              :title="t('video.tags.emptyListTitle')"
+              :description="t('video.tags.emptyListDesc')"
+            />
 
-          <div v-else class="dk-tag-list">
-            <DkTonalRow
-              v-for="tag in tagList"
-              :key="tag.tagId"
-              interactive
-              :action-label="tag.displayName"
-              :pressed="selectedTagId === tag.tagId"
-              class="dk-tag-list-row"
-              :class="{ 'dk-tag-list-row--active': selectedTagId === tag.tagId }"
-              @click="selectTag(tag.tagId)"
-            >
-              <div class="dk-tag-list-row__main">
-                <div class="dk-tag-list-row__title-line">
-                  <span class="dk-tag-id dk-tabular">#{{ tag.tagId }}</span>
-                  <span class="dk-tag-name">{{ tag.displayName }}</span>
+            <div v-else class="dk-tag-list">
+              <DkTonalRow
+                v-for="tag in tagList"
+                :key="tag.tagId"
+                interactive
+                :action-label="tag.displayName"
+                :pressed="selectedTagId === tag.tagId"
+                class="dk-tag-list-row"
+                :class="{ 'dk-tag-list-row--active': selectedTagId === tag.tagId }"
+                @click="selectTag(tag.tagId)"
+              >
+                <div class="dk-tag-list-row__main">
+                  <div class="dk-tag-list-row__title-line">
+                    <span class="dk-tag-id dk-tabular">#{{ tag.tagId }}</span>
+                    <span class="dk-tag-name">{{ tag.displayName }}</span>
+                  </div>
+                  <div class="dk-tag-list-row__sub">
+                    <span>{{ tag.displayLocale }}</span>
+                    <span class="dk-tabular">
+                      {{ t('video.tags.usageInline', { count: formatNumber(tag.usageCount ?? 0) }) }}
+                    </span>
+                    <span class="dk-tabular">
+                      {{ t('video.tags.subscribersInline', { count: formatNumber(tag.subscriberCount ?? 0) }) }}
+                    </span>
+                  </div>
                 </div>
-                <div class="dk-tag-list-row__sub">
-                  <span>{{ tag.displayLocale }}</span>
-                  <span class="dk-tabular">
-                    {{ t('video.tags.usageInline', { count: formatNumber(tag.usageCount ?? 0) }) }}
-                  </span>
-                  <span class="dk-tabular">
-                    {{ t('video.tags.subscribersInline', { count: formatNumber(tag.subscriberCount ?? 0) }) }}
-                  </span>
+                <div class="dk-tag-list-row__badges">
+                  <DkBadge v-if="tag.locked" tone="warning" icon="lock" size="sm">
+                    {{ t('video.tags.lockedBadge') }}
+                  </DkBadge>
+                  <DkBadge v-if="tag.mergedIntoTagId" tone="info" size="sm" class="dk-tabular">
+                    → #{{ tag.mergedIntoTagId }}
+                  </DkBadge>
                 </div>
-              </div>
-              <div class="dk-tag-list-row__badges">
-                <DkBadge v-if="tag.locked" tone="warning" icon="lock" size="sm">
-                  {{ t('video.tags.lockedBadge') }}
-                </DkBadge>
-                <DkBadge v-if="tag.mergedIntoTagId" tone="info" size="sm" class="dk-tabular">
-                  → #{{ tag.mergedIntoTagId }}
-                </DkBadge>
-              </div>
-            </DkTonalRow>
-          </div>
+              </DkTonalRow>
+            </div>
+          </DkRefreshVeil>
 
           <footer class="dk-pager">
             <DkIconButton
@@ -549,19 +549,26 @@ async function confirmDeleteTag() {
       </template>
 
       <template #detail>
-        <DkElevatedCard v-if="!selectedTagId" padding="lg">
+        <DkStack
+          v-if="
+            (tagsSearchQuery.isPending.value && tagsSearchQuery.data.value === undefined && !selectedTagId)
+              || (Boolean(selectedTagId) && tagWikiQuery.isLoading.value && !activeTagWiki && !directTagItemFallback)
+          "
+          gap="md"
+        >
+          <DkSection>
+            <DkSkeletonKeyValue :items="4" :columns="2" />
+          </DkSection>
+          <DkSkeletonForm :fields="3" />
+        </DkStack>
+
+        <DkElevatedCard v-else-if="!selectedTagId" padding="lg">
           <DkEmptyState
             icon="tag"
             :title="t('video.tags.selectPromptTitle')"
             :description="t('video.tags.selectPromptDesc')"
           />
         </DkElevatedCard>
-
-        <DkSkeleton
-          v-else-if="tagWikiQuery.isLoading.value && !activeTagWiki && !directTagItemFallback"
-          variant="detail"
-          :lines="4"
-        />
 
         <DkElevatedCard v-else-if="tagWikiQuery.isError.value && !activeTagWiki" padding="lg">
           <DkQueryError @retry="tagWikiQuery.refetch()" />

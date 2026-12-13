@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import DkSkeletonBone from '../skeleton/DkSkeletonBone.vue'
+import DkSkeletonControl from '../skeleton/DkSkeletonControl.vue'
+import DkSkeletonText from '../skeleton/DkSkeletonText.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -16,8 +19,6 @@ const props = withDefaults(
   },
 )
 
-const LINE_WIDTHS = ['92%', '76%', '84%', '64%', '88%'] as const
-
 const resolvedCount = computed(() => {
   if (props.lines !== undefined && props.lines > 0) return props.lines
   if (props.variant === 'detail') return 3
@@ -25,140 +26,68 @@ const resolvedCount = computed(() => {
   return 1
 })
 
-function lineWidth(index: number): string {
-  if (props.width) return props.width
-  if (resolvedCount.value === 1) return '100%'
-  return LINE_WIDTHS[index % LINE_WIDTHS.length]!
-}
+const atomicShape = computed<'line' | 'pill' | 'rect' | 'circle'>(() => {
+  if (props.variant === 'pill') return 'pill'
+  if (props.variant === 'rect') return 'rect'
+  if (props.variant === 'circle') return 'circle'
+  return 'line'
+})
 </script>
 
 <template>
   <div v-if="variant === 'queue'" class="dk-skeleton-queue" aria-hidden="true">
     <div v-for="n in resolvedCount" :key="n" class="dk-skeleton-queue__item">
       <div class="dk-skeleton-queue__badges">
-        <span class="dk-skeleton dk-skeleton--pill" style="width: 54px; height: 18px" />
-        <span class="dk-skeleton dk-skeleton--pill" style="width: 38px; height: 18px" />
+        <DkSkeletonControl kind="badge" width="54px" />
+        <DkSkeletonControl kind="badge" width="38px" />
       </div>
-      <span class="dk-skeleton dk-skeleton--line" :style="{ width: n % 2 === 0 ? '78%' : '90%', height: '15px' }" />
-      <span class="dk-skeleton dk-skeleton--line" style="width: 52%; height: 12px" />
+      <DkSkeletonBone shape="line" :width="n % 2 === 0 ? '78%' : '90%'" height="14px" />
+      <DkSkeletonBone shape="line" width="52%" height="11px" />
     </div>
   </div>
 
   <div v-else-if="variant === 'detail'" class="dk-skeleton-detail" aria-hidden="true">
     <div class="dk-skeleton-detail__head">
-      <span class="dk-skeleton dk-skeleton--heading" style="width: 44%; height: 20px" />
-      <span class="dk-skeleton dk-skeleton--pill" style="width: 72px; height: 22px" />
+      <DkSkeletonBone shape="line" width="44%" height="20px" />
+      <DkSkeletonControl kind="badge" width="72px" />
     </div>
-    <span
-      v-for="idx in resolvedCount"
-      :key="idx"
-      class="dk-skeleton dk-skeleton--line"
-      :style="{ width: lineWidth(idx - 1), height: '14px' }"
-    />
+    <DkSkeletonText :lines="resolvedCount" line-height="14px" gap="sm" />
   </div>
 
   <div v-else-if="variant === 'stat'" class="dk-skeleton-stat" aria-hidden="true">
     <div class="dk-skeleton-stat__top">
-      <span class="dk-skeleton dk-skeleton--line" style="width: 48%; height: 13px" />
-      <span class="dk-skeleton dk-skeleton--rect" style="width: 30px; height: 30px" />
+      <DkSkeletonBone shape="line" width="48%" height="13px" />
+      <DkSkeletonBone shape="rect" radius="md" width="30px" height="30px" />
     </div>
-    <span class="dk-skeleton dk-skeleton--heading" style="width: 58%; height: 28px" />
-    <span class="dk-skeleton dk-skeleton--line" style="width: 72%; height: 12px" />
+    <DkSkeletonBone shape="line" width="58%" height="26px" />
+    <DkSkeletonBone shape="line" width="72%" height="11px" />
   </div>
 
   <div v-else-if="variant === 'card'" class="dk-skeleton-card" :style="{ width, minHeight: height }" aria-hidden="true">
-    <span class="dk-skeleton dk-skeleton--heading" style="width: 38%; height: 18px" />
-    <span class="dk-skeleton dk-skeleton--line" style="width: 88%; height: 13px" />
-    <span class="dk-skeleton dk-skeleton--line" style="width: 66%; height: 13px" />
+    <DkSkeletonText heading heading-width="38%" :lines="2" line-height="13px" gap="sm" />
   </div>
 
-  <div v-else-if="resolvedCount > 1" class="dk-skeleton-stack" aria-hidden="true">
-    <span
-      v-for="idx in resolvedCount"
-      :key="idx"
-      class="dk-skeleton"
-      :class="`dk-skeleton--${variant}`"
-      :style="{ width: lineWidth(idx - 1), height }"
-    />
-  </div>
+  <DkSkeletonText
+    v-else-if="resolvedCount > 1"
+    :lines="resolvedCount"
+    :line-height="height ?? (variant === 'heading' ? '22px' : '13px')"
+  />
 
-  <span
+  <DkSkeletonBone
     v-else
-    class="dk-skeleton"
-    :class="`dk-skeleton--${variant}`"
-    :style="{ width, height }"
-    aria-hidden="true"
+    :shape="atomicShape"
+    :width="width ?? (variant === 'heading' ? '56%' : undefined)"
+    :height="height ?? (variant === 'heading' ? '22px' : undefined)"
   />
 </template>
 
 <style scoped>
-.dk-skeleton {
-  display: block;
-  min-inline-size: 0;
-  background-color: var(--dk-skeleton-base, var(--md-sys-color-surface-container));
-  background-image: linear-gradient(
-    90deg,
-    transparent 0%,
-    color-mix(in srgb, var(--dk-skeleton-highlight, #ffffff) 58%, transparent) 50%,
-    transparent 100%
-  );
-  background-size: 220% 100%;
-  animation: dk-shimmer-wave var(--dk-duration-shimmer, 1450ms) var(--dk-ease-in-out-smooth) infinite;
-}
-
-:root[data-reduced-motion='true'] .dk-skeleton {
-  background-image: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dk-skeleton {
-    background-image: none;
-  }
-}
-
-.dk-skeleton--line {
-  inline-size: 100%;
-  block-size: 13px;
-  border-radius: var(--dk-radius-sm);
-}
-
-.dk-skeleton--heading {
-  inline-size: 56%;
-  block-size: 22px;
-  border-radius: var(--dk-radius-sm);
-}
-
-.dk-skeleton--pill {
-  inline-size: 64px;
-  block-size: 20px;
-  border-radius: var(--dk-radius-pill);
-}
-
-.dk-skeleton--rect {
-  inline-size: 100%;
-  block-size: 40px;
-  border-radius: var(--dk-radius-md);
-}
-
-.dk-skeleton--circle {
-  inline-size: 34px;
-  block-size: 34px;
-  border-radius: 50%;
-}
-
-.dk-skeleton-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-inline-size: 0;
-}
-
 .dk-skeleton-card,
 .dk-skeleton-detail {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 16px 18px;
+  padding: var(--dk-card-pad-md, 16px 18px);
   border-radius: var(--dk-radius-lg);
   background: var(--dk-surface-card);
   box-shadow: var(--dk-shadow-card);
@@ -178,7 +107,7 @@ function lineWidth(index: number): string {
   align-content: start;
   row-gap: 8px;
   min-height: 108px;
-  padding: 16px 18px;
+  padding: var(--dk-card-pad-md, 16px 18px);
   border-radius: var(--dk-radius-lg);
   background: var(--dk-surface-card);
   box-shadow: var(--dk-shadow-card);

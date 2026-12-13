@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { useUiPreferences } from '../components/preference-context.ts'
 import { isReducedMotionActive } from '../motion-ripple/directive.ts'
 
 withDefaults(
@@ -15,12 +17,16 @@ withDefaults(
     wrap: true,
   },
 )
+
+const prefs = useUiPreferences()
+const quiet = computed(() => prefs.reducedMotion.value || isReducedMotionActive())
 </script>
 
 <template>
   <TransitionGroup
     :tag="tag"
-    :name="isReducedMotionActive() ? '' : 'dk-list-motion'"
+    :name="quiet ? '' : 'dk-list-motion'"
+    :css="!quiet"
     type="transition"
     class="dk-animated-list"
     :class="[

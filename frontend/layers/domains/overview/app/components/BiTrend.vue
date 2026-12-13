@@ -128,8 +128,8 @@ const chart = computed(() => {
 
 figcaption {
   margin: 0;
-  font-weight: 640;
-  font-size: 14.5px;
+  font-weight: var(--dk-weight-semibold);
+  font-size: var(--dk-text-subhead);
   color: var(--md-sys-color-on-surface);
 }
 
@@ -138,20 +138,20 @@ figcaption {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--dk-text-xs);
   color: var(--md-sys-color-on-surface-variant);
 }
 
 .bi-trend__latest strong {
   color: var(--md-sys-color-on-surface);
-  font-weight: 650;
+  font-weight: var(--dk-weight-semibold);
 }
 
 .bi-trend__range {
   padding: 2px 8px;
   border-radius: var(--dk-radius-pill);
   background: var(--dk-surface-inset);
-  font-size: 11.5px;
+  font-size: var(--dk-text-2xs);
 }
 
 .bi-chart-surface {
@@ -200,7 +200,7 @@ figcaption {
 
 .bi-scale,
 .bi-dates {
-  font-size: 11.5px;
+  font-size: var(--dk-text-2xs);
   color: var(--md-sys-color-on-surface-variant);
   display: flex;
   justify-content: space-between;

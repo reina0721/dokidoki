@@ -1,9 +1,17 @@
+import type {
+  InterfaceDensity,
+  LoadingFeedbackStyle,
+  SkeletonAnimationStyle,
+} from '@dokidoki/contracts'
 import { computed, inject, provide, type ComputedRef, type InjectionKey } from 'vue'
 
 export interface UiPreferenceContext {
   readonly locale: ComputedRef<string>
   readonly dataSaver: ComputedRef<boolean>
   readonly reducedMotion: ComputedRef<boolean>
+  readonly loadingStyle: ComputedRef<LoadingFeedbackStyle>
+  readonly skeletonAnimation: ComputedRef<SkeletonAnimationStyle>
+  readonly density: ComputedRef<InterfaceDensity>
 }
 
 const UI_PREFERENCE_CONTEXT_KEY: InjectionKey<UiPreferenceContext> = Symbol('dokidoki:ui-preferences')
@@ -12,6 +20,9 @@ const FALLBACK_CONTEXT: UiPreferenceContext = {
   locale: computed(() => 'zh-Hans'),
   dataSaver: computed(() => false),
   reducedMotion: computed(() => false),
+  loadingStyle: computed(() => 'veil'),
+  skeletonAnimation: computed(() => 'shimmer'),
+  density: computed(() => 'compact'),
 }
 
 export function provideUiPreferences(ctx: UiPreferenceContext): void {

@@ -8,8 +8,9 @@ import {
   DkButton,
   DkElevatedCard,
   DkIcon,
-  DkLinearProgress,
+  DkRefreshVeil,
   DkSkeleton,
+  DkSkeletonChart,
   DkTonalRow,
   vRipple,
 } from '@dokidoki/ui'
@@ -72,21 +73,22 @@ function refreshAll() {
     <DkExtensionSlot point-id="overview.kpi.cards@1" layout="grid" />
 
     <BiRefreshNotice v-if="showBi && showCached" :fetched-at="biOverview.dataUpdatedAt.value" :busy="biOverview.isFetching.value" @retry="biOverview.refetch()" />
-    <DkSkeleton v-if="showBi && biOverview.isPending.value && !biOverview.data.value" variant="detail" :lines="4" />
-    <DkElevatedCard v-else-if="showBi && report.trend && report.rows.length && report.range" padding="lg" class="dk-overview-trend-card">
-      <DkLinearProgress :active="biOverview.isFetching.value" attached="top" />
-      <BiTrend :trend="report.trend" :range="report.range" />
-    </DkElevatedCard>
+    <DkSkeletonChart v-if="showBi && biOverview.isPending.value && !biOverview.data.value" />
+    <DkRefreshVeil v-else-if="showBi && report.trend && report.rows.length && report.range" :active="biOverview.isFetching.value">
+      <DkElevatedCard padding="lg" class="dk-overview-trend-card">
+        <BiTrend :trend="report.trend" :range="report.range" />
+      </DkElevatedCard>
+    </DkRefreshVeil>
 
     <div class="dk-overview-panels">
       <DkElevatedCard padding="lg" :level="1" class="dk-overview-probes-card">
-        <DkLinearProgress :active="probes.isFetching.value && Boolean(probes.data.value)" attached="top" />
         <div class="dk-card-heading">
           <DkIcon name="activity" :size="18" class="dk-card-heading__icon" />
           <h2 class="dk-card-heading__title">{{ t('overview.probes.title') }}</h2>
         </div>
 
-        <div class="dk-probe-rows" :aria-busy="probes.isFetching.value">
+        <DkRefreshVeil :active="probes.isFetching.value && Boolean(probes.data.value)">
+          <div class="dk-probe-rows" :aria-busy="probes.isFetching.value">
           <DkTonalRow
             :label="t('overview.probes.liveness')"
             :description="probes.data.value ? `${probes.data.value.healthzMs} ms` : undefined"
@@ -130,7 +132,8 @@ function refreshAll() {
           </DkTonalRow>
 
           <DkExtensionSlot point-id="overview.health.probes@1" layout="stack" />
-        </div>
+          </div>
+        </DkRefreshVeil>
       </DkElevatedCard>
 
       <DkElevatedCard padding="lg" :level="1">

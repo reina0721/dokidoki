@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { useUiPreferences } from '../components/preference-context.ts'
 import { isReducedMotionActive } from '../motion-ripple/directive.ts'
 
 withDefaults(
@@ -9,12 +11,16 @@ withDefaults(
     appear: false,
   },
 )
+
+const prefs = useUiPreferences()
+const quiet = computed(() => prefs.reducedMotion.value || isReducedMotionActive())
 </script>
 
 <template>
   <Transition
-    :name="isReducedMotionActive() ? '' : 'dk-state-fade'"
-    :appear="appear && !isReducedMotionActive()"
+    :name="quiet ? '' : 'dk-state-fade'"
+    :appear="appear && !quiet"
+    :css="!quiet"
     type="transition"
     mode="out-in"
   >

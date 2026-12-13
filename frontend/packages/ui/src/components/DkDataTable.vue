@@ -22,6 +22,7 @@ import { useTableLabels } from './table-labels.ts'
 import DkSelect from './DkSelect.vue'
 import DkLinearProgress from '../feedback/DkLinearProgress.vue'
 import DkSkeleton from '../feedback/DkSkeleton.vue'
+import DkSkeletonCell, { type DkColumnSkeletonKind } from '../skeleton/DkSkeletonCell.vue'
 
 export interface DkTableColumn<TRow = Record<string, unknown>> {
   key: string
@@ -30,7 +31,20 @@ export interface DkTableColumn<TRow = Record<string, unknown>> {
   minWidth?: string
   align?: 'left' | 'right' | 'center'
   sortable?: boolean
+  skeleton?: DkColumnSkeletonKind
   accessor?: (row: TRow) => unknown
+}
+
+function inferColumnSkeleton<TRow>(col: DkTableColumn<TRow>): DkColumnSkeletonKind {
+  if (col.skeleton) return col.skeleton
+  const k = col.key.toLowerCase()
+  if (k === 'actions' || k === 'ops' || k.endsWith('actions')) return 'actions'
+  if (k === 'roles' || k === 'tags' || k === 'permissions') return 'badges'
+  if (k === 'status' || k === 'state' || k === 'locked' || k === 'visibility' || k === 'tier') return 'badge'
+  if (k === 'uid' || k === 'id' || k === 'slug' || k === 'code' || k.endsWith('id') || k.endsWith('uuid') || k === 'version') return 'mono'
+  if (k === 'user' || k === 'author' || k === 'account' || k === 'creator' || k === 'operator' || k === 'member') return 'avatar-meta'
+  if (k === 'title' || k === 'entry' || k === 'subject' || k === 'target') return 'meta'
+  return 'text'
 }
 
 const props = withDefaults(
@@ -95,18 +109,23 @@ const asyncState = useAsyncVisualState({
 })
 const isColdLoading = asyncState.isColdLoading
 const isWarmRefreshing = asyncState.isWarmRefreshing
-const showColumns = computed(() => isColdLoading.value || (!props.failed && props.rows.length > 0))
-const SKELETON_COL_WIDTHS = ['68%', '82%', '54%', '74%'] as const
+const showSkeleton = asyncState.showSkeleton
+const isVeiled = asyncState.isVeiled
+const showRefreshBar = computed(
+  () => isWarmRefreshing.value && asyncState.effectiveStyle.value !== 'skeleton',
+)
+const showColumns = computed(() => showSkeleton.value || (!props.failed && props.rows.length > 0))
 const refreshSettling = ref(false)
 let settleTimer: ReturnType<typeof setTimeout> | undefined
 
 watch(asyncState.settleCount, () => {
+  if (asyncState.effectiveStyle.value === 'minimal') return
   if (settleTimer) clearTimeout(settleTimer)
   refreshSettling.value = true
   settleTimer = setTimeout(() => {
     refreshSettling.value = false
     settleTimer = undefined
-  }, 320)
+  }, 280)
 })
 
 onBeforeUnmount(() => {
@@ -300,7 +319,7 @@ function formatCellValue(val: unknown): string {
       :aria-rowcount="showColumns ? rows.length + 1 : undefined"
       :style="{ maxHeight: `${maxHeight}px` }"
     >
-      <DkLinearProgress :active="isWarmRefreshing && !showColumns" attached="top" />
+      <DkLinearProgress :active="showRefreshBar && !showColumns" attached="top" />
 
       <div v-if="showColumns" class="dk-table__header" role="row" aria-rowindex="1">
         <div v-if="rowActionLabel" class="dk-table__th dk-table__action-cell" role="columnheader" :aria-label="rowActionLabel" />
@@ -342,12 +361,12 @@ function formatCellValue(val: unknown): string {
           </DkButton>
           <span v-else>{{ col.label }}</span>
         </div>
-        <DkLinearProgress :active="isWarmRefreshing" attached="bottom" />
+        <DkLinearProgress :active="showRefreshBar" attached="bottom" />
       </div>
 
       <DkStateTransition @after-enter="() => virtualizer.measure()">
-        <DkQueryError v-if="failed && !loading && rows.length === 0" key="error" @retry="emit('retry')" />
-        <div v-else-if="isColdLoading" key="skeleton" class="dk-table__skeletons" aria-hidden="true">
+        <DkQueryError v-if="failed && !loading && rows.length === 0 && !showSkeleton" key="error" @retry="emit('retry')" />
+        <div v-else-if="showSkeleton" key="skeleton" class="dk-table__skeletons" aria-hidden="true">
           <div
             v-for="rowIdx in 6"
             :key="rowIdx"
@@ -371,21 +390,29 @@ function formatCellValue(val: unknown): string {
                 flex: col.width ? '0 0 auto' : '1 1 0',
               }"
             >
-              <DkSkeleton
-                variant="line"
-                :width="SKELETON_COL_WIDTHS[(rowIdx + colIdx) % SKELETON_COL_WIDTHS.length]"
-                height="13px"
-              />
+              <slot name="column-skeleton" :column="col" :row-index="rowIdx - 1" :col-index="colIdx">
+                <DkSkeletonCell
+                  :kind="inferColumnSkeleton(col)"
+                  :row-index="rowIdx - 1"
+                  :col-index="colIdx"
+                  :align="col.align ?? 'left'"
+                />
+              </slot>
             </div>
           </div>
         </div>
 
-        <DkEmptyState
+        <div
           v-else-if="rows.length === 0"
           key="empty"
-          :title="emptyTitle"
-          :description="emptyDescription"
-        />
+          class="dk-table__empty-stage"
+          :class="{ 'dk-table__body--veiled': isVeiled, 'dk-table__body--settled': refreshSettling }"
+        >
+          <DkEmptyState
+            :title="emptyTitle"
+            :description="emptyDescription"
+          />
+        </div>
 
         <div
           v-else
@@ -393,6 +420,7 @@ function formatCellValue(val: unknown): string {
           class="dk-table__body"
           :class="{
             'dk-table__body--stale': stale && loading,
+            'dk-table__body--veiled': isVeiled && !(stale && loading),
             'dk-table__body--settled': refreshSettling,
           }"
           :inert="(stale && loading) || undefined"
@@ -562,11 +590,18 @@ function formatCellValue(val: unknown): string {
   justify-content: center;
 }
 
-.dk-table__body {
+.dk-table__body,
+.dk-table__empty-stage {
   position: relative;
   width: 100%;
   min-width: var(--dk-table-min);
-  transition: opacity var(--dk-duration-fast, 150ms) var(--dk-ease-out-smooth);
+  transition:
+    opacity var(--dk-duration-fast, 150ms) var(--dk-ease-out-smooth),
+    filter var(--dk-duration-fast, 150ms) var(--dk-ease-out-smooth);
+}
+
+.dk-table__empty-stage {
+  min-width: 0;
 }
 
 .dk-table__body--stale {
@@ -574,8 +609,13 @@ function formatCellValue(val: unknown): string {
   pointer-events: none;
 }
 
+.dk-table__body--veiled {
+  opacity: 0.62;
+  filter: saturate(0.92);
+}
+
 .dk-table__body--settled {
-  animation: dk-refresh-settle 320ms var(--dk-ease-out-smooth);
+  animation: dk-refresh-crystallize 240ms var(--dk-ease-out-smooth);
 }
 
 .dk-table__row {

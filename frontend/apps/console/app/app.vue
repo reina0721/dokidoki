@@ -1,13 +1,22 @@
 <script setup lang="ts">
-import { useAuth } from '@dokidoki/platform-auth'
+import type { WorkbenchDevicePreferences } from '@dokidoki/contracts'
+import { initPreferenceSyncListener, useAuth } from '@dokidoki/platform-auth'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
-import { DkLocaleProvider, DkRouteProgress } from '@dokidoki/ui'
-import { computed, onBeforeUnmount, ref } from 'vue'
+import {
+  DkLocaleProvider,
+  DkRouteProgress,
+  applyWorkbenchPreferencesToDocument,
+  readWorkbenchPreferences,
+  subscribeWorkbenchPreferences,
+} from '@dokidoki/ui'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 const auth = useAuth()
 const { locale } = useConsoleI18n()
 const router = useRouter()
+
+const workbenchPrefs = ref<WorkbenchDevicePreferences>(readWorkbenchPreferences())
 
 const routeNavigating = ref(false)
 const pageTransition = computed(() => ({
@@ -16,6 +25,7 @@ const pageTransition = computed(() => ({
   type: 'transition' as const,
   css: !auth.effectiveReducedMotion.value,
 }))
+
 const removeBefore = router.beforeEach((to, from) => {
   if (to.path !== from.path) {
     routeNavigating.value = true
@@ -31,10 +41,29 @@ const removeError = router.onError(() => {
   routeNavigating.value = false
 })
 
+let stopWorkbenchSub: (() => void) | undefined
+let stopCrossTabSub: (() => void) | undefined
+
+onMounted(() => {
+  const initial = readWorkbenchPreferences()
+  workbenchPrefs.value = initial
+  applyWorkbenchPreferencesToDocument(initial)
+  stopWorkbenchSub = subscribeWorkbenchPreferences((next) => {
+    workbenchPrefs.value = next
+  })
+  stopCrossTabSub = initPreferenceSyncListener(() => {
+    const synced = readWorkbenchPreferences()
+    workbenchPrefs.value = synced
+    applyWorkbenchPreferencesToDocument(synced)
+  })
+})
+
 onBeforeUnmount(() => {
   removeBefore()
   removeAfter()
   removeError()
+  stopWorkbenchSub?.()
+  stopCrossTabSub?.()
 })
 </script>
 
@@ -43,6 +72,9 @@ onBeforeUnmount(() => {
     :locale="locale"
     :data-saver="auth.visualSettings.value.dataSaverMode"
     :reduced-motion="auth.effectiveReducedMotion.value"
+    :loading-style="workbenchPrefs.loadingStyle"
+    :skeleton-animation="workbenchPrefs.skeletonAnimation"
+    :density="workbenchPrefs.density"
   >
     <DkRouteProgress :active="routeNavigating" />
     <NuxtLayout>

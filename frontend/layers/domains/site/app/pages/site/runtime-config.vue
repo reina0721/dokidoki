@@ -17,7 +17,7 @@ import {
   DkRadio,
   DkSection,
   DkSelect,
-  DkSkeleton,
+  DkSkeletonForm,
   DkStack,
   DkStageTransition,
   DkSwitch,
@@ -430,10 +430,10 @@ async function triggerClusterReload() {
 
       <!-- Active Namespace Workspace -->
       <div class="dk-rc-main">
-        <DkSkeleton
+        <DkSkeletonForm
           v-if="schemasQ.isPending.value && !schemasQ.isFetched.value"
-          variant="detail"
-          :lines="5"
+          :fields="4"
+          :columns="2"
         />
         <DkStageTransition
           v-else
@@ -441,10 +441,10 @@ async function triggerClusterReload() {
           :order="filteredSchemas.map(s => s.namespace)"
         >
           <DkQueryError v-if="namespaceQ.isError.value && !namespaceQ.data.value" @retry="namespaceQ.refetch()" />
-          <DkSkeleton
+          <DkSkeletonForm
             v-else-if="Boolean(selectedNamespace) && namespaceQ.isPending.value && !namespaceQ.isFetched.value"
-            variant="detail"
-            :lines="5"
+            :fields="4"
+            :columns="2"
           />
           <DkSection
             v-else-if="namespaceQ.data.value"

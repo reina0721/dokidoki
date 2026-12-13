@@ -49,14 +49,24 @@ export interface PendingPreferenceSync {
   readonly updatedAt: number
 }
 
+export type LoadingFeedbackStyle = 'veil' | 'skeleton' | 'minimal'
+export type SkeletonAnimationStyle = 'shimmer' | 'pulse' | 'static'
+export type InterfaceDensity = 'compact' | 'comfortable'
+
 export interface WorkbenchDevicePreferences {
   readonly sidebarCollapsed: boolean
   readonly tablePageSizes: Readonly<Record<string, number>>
+  readonly loadingStyle: LoadingFeedbackStyle
+  readonly skeletonAnimation: SkeletonAnimationStyle
+  readonly density: InterfaceDensity
 }
 
 export interface BootPreferenceSnapshot extends UserVisualSettings {
   readonly ownerAccountId: string | null
   readonly sidebarCollapsed: boolean
+  readonly loadingStyle?: LoadingFeedbackStyle
+  readonly skeletonAnimation?: SkeletonAnimationStyle
+  readonly density?: InterfaceDensity
   readonly seed: string
   readonly paletteVersion: 3
   readonly light: Readonly<Record<string, string>>

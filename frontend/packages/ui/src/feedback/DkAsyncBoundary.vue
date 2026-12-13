@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import DkEmptyState from '../components/DkEmptyState.vue'
 import DkQueryError from '../components/DkQueryError.vue'
+import { useUiPreferences } from '../components/preference-context.ts'
+import { isReducedMotionActive } from '../motion-ripple/directive.ts'
 import DkStateTransition from '../motion/DkStateTransition.vue'
 import { useAsyncVisualState } from '../motion/useAsyncVisualState.ts'
 import DkLinearProgress from './DkLinearProgress.vue'
@@ -36,7 +38,7 @@ const props = withDefaults(
     emptyTitle: '—',
     emptyDescription: undefined,
     emptyActionLabel: undefined,
-    showProgress: true,
+    showProgress: false,
   },
 )
 
@@ -44,6 +46,8 @@ defineEmits<{
   retry: []
   'empty-action': []
 }>()
+
+const prefs = useUiPreferences()
 
 const visual = useAsyncVisualState({
   loading: () => props.loading,
@@ -56,13 +60,16 @@ const visual = useAsyncVisualState({
 const settling = ref(false)
 let settleTimer: ReturnType<typeof setTimeout> | undefined
 
+const quietMotion = computed(() => prefs.reducedMotion.value || isReducedMotionActive())
+
 watch(visual.settleCount, () => {
+  if (quietMotion.value || visual.effectiveStyle.value === 'minimal') return
   if (settleTimer) clearTimeout(settleTimer)
   settling.value = true
   settleTimer = setTimeout(() => {
     settling.value = false
     settleTimer = undefined
-  }, 320)
+  }, 260)
 })
 
 onBeforeUnmount(() => {
@@ -74,12 +81,12 @@ onBeforeUnmount(() => {
   <div class="dk-async-boundary" :aria-busy="loading || undefined">
     <DkLinearProgress
       v-if="showProgress"
-      :active="visual.isWarmRefreshing.value"
+      :active="visual.isWarmRefreshing.value && visual.effectiveStyle.value !== 'skeleton'"
       attached="top"
     />
 
     <DkStateTransition>
-      <div v-if="visual.isColdLoading.value" key="cold" class="dk-async-boundary__stage">
+      <div v-if="visual.showSkeleton.value" key="skeleton" class="dk-async-boundary__stage">
         <slot name="skeleton">
           <DkSkeleton :variant="skeletonVariant" :lines="skeletonLines" />
         </slot>
@@ -91,7 +98,15 @@ onBeforeUnmount(() => {
         </slot>
       </div>
 
-      <div v-else-if="empty" key="empty" class="dk-async-boundary__stage">
+      <div
+        v-else-if="empty"
+        key="empty"
+        class="dk-async-boundary__stage"
+        :class="{
+          'dk-async-boundary__stage--veiled': visual.isVeiled.value,
+          'dk-async-boundary__stage--settled': settling,
+        }"
+      >
         <slot name="empty">
           <DkEmptyState
             :icon="emptyIcon"
@@ -107,7 +122,10 @@ onBeforeUnmount(() => {
         v-else
         key="ready"
         class="dk-async-boundary__stage"
-        :class="{ 'dk-async-boundary__stage--settled': settling }"
+        :class="{
+          'dk-async-boundary__stage--veiled': visual.isVeiled.value,
+          'dk-async-boundary__stage--settled': settling,
+        }"
       >
         <slot />
       </div>
@@ -118,6 +136,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .dk-async-boundary {
   position: relative;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   min-inline-size: 0;
@@ -128,9 +147,17 @@ onBeforeUnmount(() => {
   flex-direction: column;
   min-inline-size: 0;
   border-radius: var(--dk-radius-md);
+  transition:
+    opacity var(--dk-duration-fast, 155ms) var(--dk-ease-out-smooth),
+    filter var(--dk-duration-fast, 155ms) var(--dk-ease-out-smooth);
+}
+
+.dk-async-boundary__stage--veiled {
+  opacity: 0.56;
+  filter: saturate(0.92);
 }
 
 .dk-async-boundary__stage--settled {
-  animation: dk-refresh-settle 320ms var(--dk-ease-out-smooth);
+  animation: dk-refresh-crystallize 240ms var(--dk-ease-out-smooth);
 }
 </style>

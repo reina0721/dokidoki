@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useUiPreferences } from '../components/preference-context.ts'
 import { isReducedMotionActive } from '../motion-ripple/directive.ts'
 
 const props = withDefaults(
@@ -39,15 +40,18 @@ watch(
   { flush: 'sync' },
 )
 
+const prefs = useUiPreferences()
+const quiet = computed(() => prefs.reducedMotion.value || isReducedMotionActive())
+
 const transitionName = computed(() => {
-  if (isReducedMotionActive()) return ''
+  if (quiet.value) return ''
   if (direction.value === 'forward') return 'dk-stage-forward'
   if (direction.value === 'backward') return 'dk-stage-backward'
   return 'dk-stage-neutral'
 })
 
 function onBeforeLeave(el: Element) {
-  if (isReducedMotionActive()) return
+  if (quiet.value) return
   if (el instanceof HTMLElement && el.offsetHeight > 0) {
     lockedMinHeight.value = el.offsetHeight
   }
@@ -68,7 +72,8 @@ function clearHeightLock() {
   >
     <Transition
       :name="transitionName"
-      :appear="appear && !isReducedMotionActive()"
+      :appear="appear && !quiet"
+      :css="!quiet"
       type="transition"
       mode="out-in"
       @before-leave="onBeforeLeave"

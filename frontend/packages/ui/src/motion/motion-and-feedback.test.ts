@@ -1,20 +1,41 @@
+import { h, ref } from 'vue'
 import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import DkAvatar from '../components/DkAvatar.vue'
+import DkBreadcrumbs from '../components/DkBreadcrumbs.vue'
 import DkButton from '../components/DkButton.vue'
 import DkDataTable from '../components/DkDataTable.vue'
+import DkLocaleProvider from '../components/DkLocaleProvider.vue'
+import DkMeter from '../components/DkMeter.vue'
+import DkOptionCard from '../components/DkOptionCard.vue'
+import DkPagination from '../components/DkPagination.vue'
+import DkSegmentedControl from '../components/DkSegmentedControl.vue'
+import DkSimpleTable from '../components/DkSimpleTable.vue'
+import DkStatCard from '../components/DkStatCard.vue'
+import DkStepper from '../components/DkStepper.vue'
 import DkAsyncBoundary from '../feedback/DkAsyncBoundary.vue'
 import DkBanner from '../feedback/DkBanner.vue'
 import DkLinearProgress from '../feedback/DkLinearProgress.vue'
 import DkSkeleton from '../feedback/DkSkeleton.vue'
 import DkGrid from '../layout/DkGrid.vue'
+import DkQueueItem from '../layout/DkQueueItem.vue'
 import DkSection from '../layout/DkSection.vue'
 import DkStack from '../layout/DkStack.vue'
+import DkSkeletonChart from '../skeleton/DkSkeletonChart.vue'
+import DkSkeletonForm from '../skeleton/DkSkeletonForm.vue'
+import DkSkeletonGroup from '../skeleton/DkSkeletonGroup.vue'
+import DkSkeletonKeyValue from '../skeleton/DkSkeletonKeyValue.vue'
+import DkSkeletonSplitView from '../skeleton/DkSkeletonSplitView.vue'
+import DkSkeletonStatGrid from '../skeleton/DkSkeletonStatGrid.vue'
+import DkSkeletonTable from '../skeleton/DkSkeletonTable.vue'
 import DkCellMeta from '../typography/DkCellMeta.vue'
 import DkCodeBlock from '../typography/DkCodeBlock.vue'
+import DkCopyable from '../typography/DkCopyable.vue'
 import DkKbd from '../typography/DkKbd.vue'
 import DkKeyValue from '../typography/DkKeyValue.vue'
+import DkProse from '../typography/DkProse.vue'
 import DkText from '../typography/DkText.vue'
+import DkRefreshVeil from './DkRefreshVeil.vue'
 import DkRouteProgress from './DkRouteProgress.vue'
 import DkStageTransition from './DkStageTransition.vue'
 
@@ -200,14 +221,71 @@ describe('7-Layer Design System typography, layout, motion, and async feedback p
     expect(mount(DkKbd, { slots: { default: 'Ctrl K' } }).text()).toBe('Ctrl K')
     expect(mount(DkStack, { props: { gap: 'md' }, slots: { default: '<span>A</span>' } }).classes()).toContain('dk-stack--gap-md')
     expect(mount(DkGrid, { props: { cols: 2 }, slots: { default: '<span>1</span>' } }).classes()).toContain('dk-grid--cols-2')
-    expect(mount(DkSection, { props: { title: 'Governance', busy: true } }).find('.dk-linear-progress').exists()).toBe(true)
+    expect(mount(DkSection, { props: { title: 'Governance', busy: true } }).classes()).toContain('dk-section--veiled')
+    expect(mount(DkSection, { props: { title: 'Governance', busy: true } }).find('.dk-linear-progress').exists()).toBe(false)
+    expect(mount(DkSection, { props: { title: 'Governance', busy: true, showProgress: true } }).find('.dk-linear-progress').exists()).toBe(true)
+    expect(mount(DkStatCard, { props: { label: 'DAU', value: 42, refreshing: true } }).find('.dk-linear-progress').exists()).toBe(false)
     expect(mount(DkBanner, { props: { tone: 'warning', title: 'Stale base' } }).text()).toContain('Stale base')
     expect(mount(DkAvatar, { props: { name: 'Sakura' } }).text()).toBe('S')
+    expect(mount(DkCopyable, { props: { value: 'uid:1001' } }).text()).toContain('uid:1001')
+    expect(mount(DkProse, { props: { html: '<p>Clean copy</p>' } }).text()).toContain('Clean copy')
+    expect(mount(DkQueueItem, { props: { title: 'Case #12', active: true } }).classes()).toContain('dk-queue-item--active')
+    expect(mount(DkSegmentedControl, { props: { modelValue: 'veil', options: [{ value: 'veil', label: 'Soft veil' }] } }).text()).toContain('Soft veil')
+    expect(mount(DkOptionCard, { props: { name: 'mode', value: 'veil', modelValue: 'veil', title: 'Soft veil' } }).classes()).toContain('dk-option-card--checked')
+    expect(mount(DkStepper, { props: { currentStep: 0, steps: [{ key: 'db', label: 'Database' }] } }).text()).toContain('Database')
+    expect(mount(DkBreadcrumbs, { props: { items: [{ label: 'System', to: '/' }, { label: 'Audit' }] } }).text()).toContain('Audit')
+    expect(mount(DkPagination, { props: { page: 2, hasMore: true } }).text()).toContain('#2')
+    expect(mount(DkSimpleTable, { props: { label: 'Matrix' }, slots: { default: '<tbody><tr><td>Cell</td></tr></tbody>' } }).text()).toContain('Cell')
+    expect(mount(DkMeter, { props: { value: 40, max: 100, label: 'Articles' } }).text()).toContain('Articles')
+    expect(mount(DkRefreshVeil, { props: { active: true }, slots: { default: '<span>Body</span>' } }).classes()).toContain('dk-refresh-veil--active')
+
+    // Composable DIY skeleton blueprints
+    expect(mount(DkSkeletonGroup, { props: { label: 'Loading report…' }, slots: { default: () => [h(DkSkeletonStatGrid, { count: 4 }), h(DkSkeletonChart), h(DkSkeletonTable, { columns: 4, rows: 3 })] } }).text()).toContain('Loading report…')
+    expect(mount(DkSkeletonForm, { props: { fields: 3, columns: 2 } }).findAll('.dk-skeleton-form__field')).toHaveLength(3)
+    expect(mount(DkSkeletonKeyValue, { props: { items: 4 } }).findAll('.dk-skeleton-kv__item')).toHaveLength(4)
+    expect(mount(DkSkeletonSplitView, { props: { queueRows: 3, withMedia: true } }).findAll('.dk-skeleton-split__item')).toHaveLength(3)
 
     // Optical icon size parity: sm button keeps 14px in both normal and loading states
     const normalBtn = mount(DkButton, { props: { size: 'sm', icon: 'check', loading: false }, slots: { default: 'Save' } })
     const loadingBtn = mount(DkButton, { props: { size: 'sm', icon: 'check', loading: true }, slots: { default: 'Save' } })
     expect(normalBtn.find('svg').attributes('width')).toBe('14')
     expect(loadingBtn.find('svg').attributes('width')).toBe('14')
+  })
+
+  it('switches DkAsyncBoundary between soft veil and DIY skeleton redraw on warm refresh based on user loadingStyle preference', async () => {
+    vi.useFakeTimers()
+    try {
+      const loading = ref(false)
+      const skWrap = mount(DkLocaleProvider, {
+        props: { locale: 'en', loadingStyle: 'skeleton' },
+        slots: {
+          default: () =>
+            h(
+              DkAsyncBoundary,
+              { loading: loading.value, hasData: true, resolved: true },
+              {
+                skeleton: () => h('div', { class: 'custom-diy-skeleton' }, 'DIY'),
+                default: () => h('div', { class: 'live-report' }, 'Report 42'),
+              },
+            ),
+        },
+      })
+
+      expect(skWrap.find('.live-report').exists()).toBe(true)
+      loading.value = true
+      await skWrap.vm.$nextTick()
+      expect(skWrap.find('.custom-diy-skeleton').exists()).toBe(true)
+      loading.value = false
+      await skWrap.vm.$nextTick()
+      // Still holding skeleton across 50ms sub-dwell fast response
+      vi.advanceTimersByTime(50)
+      await skWrap.vm.$nextTick()
+      expect(skWrap.find('.custom-diy-skeleton').exists()).toBe(true)
+      vi.advanceTimersByTime(240)
+      await skWrap.vm.$nextTick()
+      expect(skWrap.find('.live-report').exists()).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

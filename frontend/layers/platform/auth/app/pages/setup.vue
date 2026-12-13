@@ -2,7 +2,7 @@
 import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
-  DkRadio,
+  DkOptionCard,
   DkBadge,
   DkButton,
   DkElevatedCard,
@@ -10,8 +10,9 @@ import {
   DkIcon,
   DkIconButton,
   DkSelect,
-  DkSkeleton,
+  DkSkeletonForm,
   DkStageTransition,
+  DkStepper,
   useToast,
 } from '@dokidoki/ui'
 import { computed, onMounted, reactive, ref } from 'vue'
@@ -522,9 +523,7 @@ const registrationPolicyLabel = computed(() =>
       </div>
 
       <!-- Loading state -->
-      <DkElevatedCard v-if="loadingStatus" padding="lg" :level="2" class="dk-setup-state-card" aria-busy="true">
-        <DkSkeleton variant="detail" :lines="4" />
-      </DkElevatedCard>
+      <DkSkeletonForm v-if="loadingStatus" :fields="4" :columns="2" class="dk-setup-state-card" aria-busy="true" />
 
       <!-- Backend unreachable fallback -->
       <DkElevatedCard v-else-if="backendUnreachable" padding="lg" :level="2" class="dk-setup-state-card">
@@ -547,19 +546,14 @@ const registrationPolicyLabel = computed(() =>
 
       <!-- 4-Step Setup Wizard -->
       <template v-else>
-        <nav class="dk-setup-stepper" :aria-label="t('auth.setup.title')">
-          <DkButton
-            v-for="(step, idx) in steps"
-            :key="step.key"
-            :variant="idx === currentStep ? 'filled' : 'tonal'"
-            :icon="idx < currentStep ? 'check-circle' : step.icon"
-            :aria-current="idx === currentStep ? 'step' : undefined"
-            :disabled="idx > maxVisitedStep"
-            @click="goToStep(idx)"
-          >
-            {{ step.label }}
-          </DkButton>
-        </nav>
+        <DkStepper
+          :steps="steps"
+          :current-step="currentStep"
+          :max-visited-step="maxVisitedStep"
+          :label="t('auth.setup.title')"
+          class="dk-setup-stepper"
+          @update:current-step="goToStep"
+        />
 
         <DkElevatedCard padding="lg" :level="2" class="dk-setup-card">
           <DkStageTransition :stage-key="currentStep" :order="[0, 1, 2, 3]">
@@ -571,45 +565,27 @@ const registrationPolicyLabel = computed(() =>
             </div>
 
             <div class="dk-setup-mode-grid" role="radiogroup" :aria-label="t('auth.setup.dbHeading')">
-              <DkRadio
+              <DkOptionCard
                 name="setup-topology-mode"
                 value="recommended"
+                icon="database"
+                :title="t('auth.setup.modeRecommendedTitle')"
+                :badge="t('auth.setup.modeRecommendedBadge')"
+                :description="t('auth.setup.modeRecommendedDesc')"
                 :model-value="topologyMode"
                 @update:model-value="topologyMode = 'recommended'"
-              >
-                <span class="dk-setup-mode-copy">
-                  <span class="dk-setup-mode-card__head">
-                    <span class="dk-setup-mode-card__label">
-                      <DkIcon name="database" :size="17" />
-                      <strong>{{ t('auth.setup.modeRecommendedTitle') }}</strong>
-                    </span>
-                    <DkBadge :tone="topologyMode === 'recommended' ? 'primary' : 'neutral'" size="sm">
-                      {{ t('auth.setup.modeRecommendedBadge') }}
-                    </DkBadge>
-                  </span>
-                  <span class="dk-setup-mode-card__desc">{{ t('auth.setup.modeRecommendedDesc') }}</span>
-                </span>
-              </DkRadio>
+              />
 
-              <DkRadio
+              <DkOptionCard
                 name="setup-topology-mode"
                 value="custom"
+                icon="sliders"
+                :title="t('auth.setup.modeCustomTitle')"
+                :badge="t('auth.setup.modeCustomBadge')"
+                :description="t('auth.setup.modeCustomDesc')"
                 :model-value="topologyMode"
                 @update:model-value="topologyMode = 'custom'"
-              >
-                <span class="dk-setup-mode-copy">
-                  <span class="dk-setup-mode-card__head">
-                    <span class="dk-setup-mode-card__label">
-                      <DkIcon name="sliders" :size="17" />
-                      <strong>{{ t('auth.setup.modeCustomTitle') }}</strong>
-                    </span>
-                    <DkBadge :tone="topologyMode === 'custom' ? 'primary' : 'neutral'" size="sm">
-                      {{ t('auth.setup.modeCustomBadge') }}
-                    </DkBadge>
-                  </span>
-                  <span class="dk-setup-mode-card__desc">{{ t('auth.setup.modeCustomDesc') }}</span>
-                </span>
-              </DkRadio>
+              />
             </div>
 
             <!-- Recommended 4-SQLite Topology Preview -->
@@ -1074,35 +1050,6 @@ const registrationPolicyLabel = computed(() =>
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
-}
-
-.dk-setup-mode-copy {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.dk-setup-mode-card__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.dk-setup-mode-card__label {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-}
-
-.dk-setup-mode-card__desc {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.55;
-  opacity: 0.88;
 }
 
 .dk-setup-inset-panel {
