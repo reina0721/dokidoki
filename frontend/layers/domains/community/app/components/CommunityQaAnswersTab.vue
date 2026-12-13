@@ -25,7 +25,7 @@ import { computed, ref } from 'vue'
 import type { QAAnswer, QAQuestionSummary } from '../api/communityApi.ts'
 import { useCommunityApi } from '../composables/useCommunityApi.ts'
 
-const { t, formatDateTime } = useConsoleI18n()
+const { t, te, formatDateTime } = useConsoleI18n()
 const { can } = usePermission()
 const { navigateToEntity } = useEntityNavigator()
 const toast = useToast()
@@ -279,7 +279,7 @@ async function uncollapseRow(ans: QAAnswer) {
       </template>
 
       <template #cell-status="{ row }">
-        <DkBadge :tone="row.status === 'resolved' ? 'success' : 'info'" size="sm">{{ row.status }}</DkBadge>
+        <DkBadge :tone="row.status === 'resolved' ? 'success' : 'info'" size="sm">{{ te(null, row.status) }}</DkBadge>
       </template>
 
       <template #cell-answerCount="{ row }">

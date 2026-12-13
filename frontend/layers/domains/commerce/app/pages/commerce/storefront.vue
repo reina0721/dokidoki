@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { usePermission } from '@dokidoki/platform-auth'
-import { reportApiErrorToast } from '@dokidoki/platform-data'
+import { reportApiErrorToast, useRouteQueryState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkBadge,
@@ -46,7 +46,9 @@ const api = useCommerceApi()
 const canManageVip = computed(() => can({ allOf: ['admin.commerce.vip.write'] }))
 const canManageMall = computed(() => can({ allOf: ['admin.commerce.mall.write'] }))
 
-const activeTab = ref<'vip' | 'mall'>(canManageVip.value ? 'vip' : 'mall')
+const activeTab = useRouteQueryState('tab', 'vip', {
+  allowed: ['vip', 'mall'] as const,
+})
 
 // ============================================================================
 // VIP Plans (4 Admin Endpoints)
@@ -586,6 +588,7 @@ watch(tabs, list => {
     <DkTabs
       :model-value="activeTab"
       :items="tabs"
+      :label="t('commerce.storefront.title')"
       @update:model-value="v => { activeTab = v as 'vip' | 'mall' }"
     />
 

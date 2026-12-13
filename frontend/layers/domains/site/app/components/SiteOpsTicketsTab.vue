@@ -29,7 +29,7 @@ import type {
   TicketStatus,
 } from '../types/site.ts'
 
-const { t, formatDateTime } = useConsoleI18n()
+const { t, te, formatDateTime } = useConsoleI18n()
 const toast = useToast()
 const api = useSiteApi()
 
@@ -249,10 +249,10 @@ function statusTone(s: TicketStatus): 'success' | 'warning' | 'info' | 'neutral'
         </DkFilterBar>
       </template>
       <template #cell-priority="{ row }">
-        <DkBadge :tone="priorityTone(row.priority)" size="sm">{{ row.priority }}</DkBadge>
+        <DkBadge :tone="priorityTone(row.priority)" size="sm">{{ te(null, row.priority) }}</DkBadge>
       </template>
       <template #cell-status="{ row }">
-        <DkBadge :tone="statusTone(row.status)" size="sm">{{ row.status }}</DkBadge>
+        <DkBadge :tone="statusTone(row.status)" size="sm">{{ te(null, row.status) }}</DkBadge>
       </template>
       <template #cell-lastReplyAt="{ row }">
         <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.lastReplyAt) }}</DkText>

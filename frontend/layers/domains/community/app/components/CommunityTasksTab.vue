@@ -26,7 +26,7 @@ import { computed, reactive, ref } from 'vue'
 import type { GrowthTaskDefData, GrowthTaskKind } from '../api/communityApi.ts'
 import { useCommunityApi } from '../composables/useCommunityApi.ts'
 
-const { t, formatNumber } = useConsoleI18n()
+const { t, te, formatNumber } = useConsoleI18n()
 const { can } = usePermission()
 const toast = useToast()
 const api = useCommunityApi()
@@ -217,7 +217,7 @@ async function confirmDelete() {
       </template>
 
       <template #cell-kind="{ row }">
-        <DkBadge :tone="row.kind === 'novice' ? 'primary' : 'info'" size="sm">{{ row.kind }}</DkBadge>
+        <DkBadge :tone="row.kind === 'novice' ? 'primary' : 'info'" size="sm">{{ te(null, row.kind) }}</DkBadge>
       </template>
 
       <template #cell-actionKey="{ row }">

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { usePermission } from '@dokidoki/platform-auth'
+import { useRouteQueryState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkAsyncBoundary,
@@ -38,7 +39,6 @@ const { can } = usePermission()
 const now = Date.now()
 const from = ref(new Date(now - 13 * 86_400_000).toISOString().slice(0, 10))
 const to = ref(new Date(now).toISOString().slice(0, 10))
-const selected = ref<ReportKey>('overview')
 const definitions = [
   ['overview', 'tabOverview', 'dashboard'],
   ['retention', 'tabRetention', 'users'],
@@ -46,10 +46,13 @@ const definitions = [
   ['moderation-sla', 'tabModerationSla', 'shield'],
   ['revenue', 'tabRevenue', 'coins'],
 ] as const
+const tabIds = definitions.map(([id]) => id)
+const selected = useRouteQueryState<ReportKey>('tab', 'overview', {
+  allowed: tabIds,
+})
 const tabs = computed(() =>
   definitions.map(([id, name, icon]) => ({ id, label: t('overview.bi.' + name), icon })),
 )
-const tabIds = definitions.map(([id]) => id)
 const rejected = ref<{ from: string; to: string; limit: number }>()
 const policyDays = computed(() =>
   rejected.value?.from === from.value && rejected.value?.to === to.value ? rejected.value.limit : undefined,

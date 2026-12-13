@@ -34,7 +34,7 @@ import type {
   SiteOperationsSyncContestCandidateInput,
 } from '../types/site.ts'
 
-const { t, formatNumber, formatDateTime } = useConsoleI18n()
+const { t, te, formatNumber, formatDateTime } = useConsoleI18n()
 const toast = useToast()
 const api = useSiteApi()
 
@@ -365,7 +365,7 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
       </template>
       <template #cell-status="{ row }">
         <DkBadge :tone="row.status === 'open' ? 'success' : row.status === 'settled' ? 'primary' : 'neutral'" size="sm">
-          {{ row.status }}
+          {{ te(null, row.status) }}
         </DkBadge>
       </template>
       <template #cell-entryCount="{ row }">
@@ -506,7 +506,7 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
           >
             <template #cell-creditStatus="{ row }">
               <DkBadge :tone="row.creditStatus === 'credited' ? 'success' : 'warning'" size="sm">
-                {{ row.creditStatus }}
+                {{ te(null, row.creditStatus) }}
               </DkBadge>
             </template>
             <template #cell-issuedAt="{ row }">

@@ -25,7 +25,7 @@ import { computed, reactive, ref } from 'vue'
 import type { GrowthAdminQuizQuestionData, GrowthQuizDifficulty } from '../api/communityApi.ts'
 import { useCommunityApi } from '../composables/useCommunityApi.ts'
 
-const { t, formatDateTime } = useConsoleI18n()
+const { t, te, formatDateTime } = useConsoleI18n()
 const { can } = usePermission()
 const toast = useToast()
 const api = useCommunityApi()
@@ -215,7 +215,7 @@ async function confirmDelete() {
       </template>
 
       <template #cell-category="{ row }">
-        <DkBadge tone="info" size="sm">{{ row.category }}</DkBadge>
+        <DkBadge tone="info" size="sm">{{ te(null, row.category) }}</DkBadge>
       </template>
 
       <template #cell-prompt="{ row }">
@@ -224,7 +224,7 @@ async function confirmDelete() {
 
       <template #cell-difficulty="{ row }">
         <DkBadge :tone="row.difficulty === 'hard' ? 'danger' : row.difficulty === 'medium' ? 'warning' : 'success'" size="sm">
-          {{ row.difficulty }}
+          {{ te(null, row.difficulty) }}
         </DkBadge>
       </template>
 

@@ -5,7 +5,7 @@ export const THEME_STORAGE_KEY = 'dokidoki:console:theme'
 export const LEGACY_GUEST_THEME_STORAGE_KEY = `${THEME_STORAGE_KEY}:guest`
 export const LEGACY_LOCALE_STORAGE_KEY = 'dokidoki:console:locale'
 
-/** Applies the saved scheme, locale, accessibility and sidebar geometry before the console renders its first frame. */
+/** Applies the saved scheme, locale, accessibility, dynamic scale tokens and sidebar geometry before the console renders its first frame. */
 export function getThemeHydrationInlineScript(): string {
   return `(function () {
   var root = document.documentElement, cfg = {}, wb = {}, sidebarCollapsed = false;
@@ -46,7 +46,8 @@ export function getThemeHydrationInlineScript(): string {
   var mode = dark ? 'dark' : 'light';
   var sysReduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   root.style.colorScheme = root.dataset.theme = mode;
-  root.dataset.sharp = String(cfg.sharpAppearanceMode === true);
+  var sharp = cfg.sharpAppearanceMode === true;
+  root.dataset.sharp = String(sharp);
   root.dataset.flat = String(cfg.flatAppearanceMode === true);
   root.dataset.coloredSidebar = String(cfg.coloredSidebar === true);
   root.dataset.reducedMotion = String(cfg.reducedMotion === true || sysReduce);
@@ -54,9 +55,19 @@ export function getThemeHydrationInlineScript(): string {
   var lsRaw = wb.loadingStyle || cfg.loadingStyle;
   var saRaw = wb.skeletonAnimation || cfg.skeletonAnimation;
   var dnRaw = wb.density || cfg.density;
+  var rdRaw = wb.radiusPreset || cfg.radiusPreset;
+  var ptRaw = wb.pageTransitionStyle || cfg.pageTransitionStyle;
+  var rpRaw = wb.rippleEnabled !== undefined ? wb.rippleEnabled : cfg.rippleEnabled;
+  var fsRaw = Number(wb.fontScale || cfg.fontScale || 1);
+  var msRaw = Number(wb.motionScale || cfg.motionScale || 1);
   root.dataset.loadingStyle = (lsRaw === 'skeleton' || lsRaw === 'minimal' || lsRaw === 'veil') ? lsRaw : 'veil';
   root.dataset.skeletonAnim = (saRaw === 'pulse' || saRaw === 'static' || saRaw === 'shimmer') ? saRaw : 'shimmer';
-  root.dataset.density = (dnRaw === 'comfortable' || dnRaw === 'compact') ? dnRaw : 'compact';
+  root.dataset.density = (dnRaw === 'comfortable' || dnRaw === 'spacious' || dnRaw === 'compact') ? dnRaw : 'compact';
+  root.dataset.radius = sharp ? 'sharp' : ((rdRaw === 'sharp' || rdRaw === 'subtle' || rdRaw === 'soft' || rdRaw === 'default') ? rdRaw : 'default');
+  root.dataset.pageTransition = (ptRaw === 'fade' || ptRaw === 'scale' || ptRaw === 'none' || ptRaw === 'slide') ? ptRaw : 'slide';
+  root.dataset.ripple = String(rpRaw !== false);
+  if (fsRaw === 0.92 || fsRaw === 1 || fsRaw === 1.08 || fsRaw === 1.15) root.style.setProperty('--dk-font-scale', String(fsRaw));
+  if (msRaw === 0.75 || msRaw === 1 || msRaw === 1.3) root.style.setProperty('--dk-motion-scale', String(msRaw));
   var colors = cfg.paletteVersion === 3 && cfg[mode] || {};
   Object.keys(colors).forEach(function (key) {
     if (/^--(?:md-sys-color|dk-color-primary)-[a-z-]+$/.test(key) && /^#[0-9a-f]{6}$/i.test(colors[key])) root.style.setProperty(key, colors[key]);

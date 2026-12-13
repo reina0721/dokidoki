@@ -23,7 +23,7 @@ const pageTransition = computed(() => ({
   name: 'dk-page-transition',
   mode: 'out-in' as const,
   type: 'transition' as const,
-  css: !auth.effectiveReducedMotion.value,
+  css: !auth.effectiveReducedMotion.value && workbenchPrefs.value.pageTransitionStyle !== 'none',
 }))
 
 const removeBefore = router.beforeEach((to, from) => {
@@ -75,10 +75,16 @@ onBeforeUnmount(() => {
     :loading-style="workbenchPrefs.loadingStyle"
     :skeleton-animation="workbenchPrefs.skeletonAnimation"
     :density="workbenchPrefs.density"
+    :page-transition-style="workbenchPrefs.pageTransitionStyle"
+    :ripple-enabled="workbenchPrefs.rippleEnabled"
+    :default-page-size="workbenchPrefs.defaultPageSize"
   >
     <DkRouteProgress :active="routeNavigating" />
     <NuxtLayout>
-      <NuxtPage :page-key="route => route.path" :transition="pageTransition" />
+      <NuxtPage
+        :page-key="route => route.path.startsWith('/settings') ? '/settings' : route.path"
+        :transition="pageTransition"
+      />
     </NuxtLayout>
   </DkLocaleProvider>
 </template>

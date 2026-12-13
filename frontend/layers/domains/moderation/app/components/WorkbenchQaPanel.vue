@@ -37,7 +37,7 @@ const emit = defineEmits<{
   'inspect-case': [caseId: string]
 }>()
 
-const { t, formatDateTime, formatNumber } = useConsoleI18n()
+const { t, te, formatDateTime, formatNumber } = useConsoleI18n()
 const toast = useToast()
 
 const queryState = reactive({
@@ -256,7 +256,7 @@ async function submitReview() {
         <DkText variant="mono">{{ row.targetType }}:{{ row.targetId }}</DkText>
       </template>
       <template #cell-originalDecision="{ row }">
-        <DkBadge tone="neutral" size="sm">{{ row.originalDecision }}</DkBadge>
+        <DkBadge tone="neutral" size="sm">{{ te(null, row.originalDecision) }}</DkBadge>
       </template>
       <template #cell-status="{ row }">
         <DkBadge :tone="row.status === 'reviewed' ? 'success' : 'warning'" size="sm">

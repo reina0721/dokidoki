@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { usePermission } from '@dokidoki/platform-auth'
-import { reportApiErrorToast } from '@dokidoki/platform-data'
+import { reportApiErrorToast, useRouteQueryState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkAsyncBoundary,
@@ -49,13 +49,15 @@ import {
   type StorageStoreSummary,
 } from '../../types/site.ts'
 
-const { t, formatDateTime, formatNumber } = useConsoleI18n()
+const { t, te, formatDateTime, formatNumber } = useConsoleI18n()
 const toast = useToast()
 const api = useSiteApi()
 
 const { has } = usePermission()
 const canWrite = computed(() => has('admin.runtimeconfig.write'))
-const activeTab = ref('bindings')
+const activeTab = useRouteQueryState('tab', 'bindings', {
+  allowed: ['bindings', 'stores', 'migrations'] as const,
+})
 
 const topologyQ = useQuery({
   queryKey: ['site', 'topology'],
@@ -533,7 +535,7 @@ const scopeKindOptions: readonly DkSelectOption[] = [
     <DkGrid cols="auto" min-item-width="210px" gap="md">
       <DkStatCard
         :label="t('site.topology.statClusterMode')"
-        :value="clusterMode ?? '—'"
+        :value="clusterMode ? te(null, clusterMode) : '—'"
         icon="server"
         :tone="clusterMode === 'stateless_ha' ? 'primary' : 'default'"
         :loading="topologyQ.isPending.value && !topologyQ.isFetched.value"
@@ -564,7 +566,7 @@ const scopeKindOptions: readonly DkSelectOption[] = [
       />
     </DkGrid>
 
-    <DkTabs v-model="activeTab" :items="tabs" />
+    <DkTabs v-model="activeTab" :items="tabs" :label="t('site.topology.title')" />
 
     <DkStageTransition :stage-key="activeTab" :order="tabs.map(t => t.id)">
       <!-- Tab 1: 8-Role Bindings Matrix & Overrides -->
@@ -712,13 +714,13 @@ const scopeKindOptions: readonly DkSelectOption[] = [
                 </DkStack>
               </template>
               <template #actions>
-                <DkBadge tone="primary" size="sm">{{ store.driver }}</DkBadge>
-                <DkBadge tone="neutral" size="sm">{{ store.kind }}</DkBadge>
+                <DkBadge tone="primary" size="sm">{{ te(null, store.driver) }}</DkBadge>
+                <DkBadge tone="neutral" size="sm">{{ te(null, store.kind) }}</DkBadge>
                 <DkBadge
                   :tone="store.locality === 'embedded_local' ? 'warning' : 'success'"
                   size="sm"
                 >
-                  {{ store.locality }}
+                  {{ te(null, store.locality) }}
                 </DkBadge>
               </template>
 
@@ -771,7 +773,7 @@ const scopeKindOptions: readonly DkSelectOption[] = [
         >
           {{ t('site.topology.migrationHaBlockedDesc') }}
           <template #actions>
-            <DkBadge tone="warning" icon="shield-alert">stateless_ha</DkBadge>
+            <DkBadge tone="warning" icon="shield-alert">{{ te(null, 'stateless_ha') }}</DkBadge>
           </template>
         </DkBanner>
 

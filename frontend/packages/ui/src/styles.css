@@ -40,6 +40,9 @@ body {
 .ripple[data-dk-ripple-host] > :is(.ripple-circle, .ripple-wrapper) {
   z-index: -1;
 }
+.ripple[data-dk-ripple-host] > input:is([type="radio"], [type="checkbox"]) {
+  position: absolute;
+}
 .ripple[data-dk-pressed]:not([disabled], [aria-disabled="true"]):not(:has(> .ripple-circle, > .ripple-wrapper > .ripple-circle))::after {
   content: '';
   position: absolute;

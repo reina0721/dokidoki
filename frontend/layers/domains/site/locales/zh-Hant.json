@@ -102,7 +102,21 @@
       "reloadFailed": "叢集重載失敗",
       "selectNamespace": "請從左側選擇要檢視的命名空間",
       "generalFields": "一般設定",
-      "localOnly": "僅限本機設定"
+      "localOnly": "僅限本機設定",
+      "catAll": "全部",
+      "catDomains": "業務域",
+      "catIntegrations": "外部整合",
+      "catSystem": "系統安全",
+      "systemActor": "系統預設",
+      "lastUpdatedLabel": "最近更新於 {time}",
+      "operatorLabel": "操作者：",
+      "dirtySummary": "已修改 {count} 項設定，待提交儲存",
+      "jsonDirtySummary": "JSON 編輯模式 · 校驗無誤後可提交儲存",
+      "discardChanges": "放棄修改",
+      "resetField": "恢復此項預設值",
+      "localReadOnly": "本機唯讀",
+      "boolTrue": "已開啟",
+      "boolFalse": "已關閉"
     },
     "topology": {
       "title": "動態儲存拓撲與跨引擎遷移",

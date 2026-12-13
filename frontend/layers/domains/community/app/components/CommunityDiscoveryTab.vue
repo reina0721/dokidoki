@@ -31,7 +31,7 @@ import type {
 } from '../api/communityApi.ts'
 import { parseCsvStrings, useCommunityApi } from '../composables/useCommunityApi.ts'
 
-const { t, formatDateTime } = useConsoleI18n()
+const { t, te, formatDateTime } = useConsoleI18n()
 const { can } = usePermission()
 const toast = useToast()
 const api = useCommunityApi()
@@ -495,7 +495,7 @@ async function submitDiscoveryItemUpsert() {
           <DkText variant="body-strong" tabular>#{{ row.issueNumber }}</DkText>
         </template>
         <template #cell-status="{ row }">
-          <DkBadge :tone="row.status === 'published' ? 'success' : 'warning'" size="sm">{{ row.status }}</DkBadge>
+          <DkBadge :tone="row.status === 'published' ? 'success' : 'warning'" size="sm">{{ te(null, row.status) }}</DkBadge>
         </template>
         <template #cell-itemsCount="{ row }">
           <DkText variant="body" tabular>{{ row.items.length }}</DkText>

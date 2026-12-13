@@ -3,6 +3,7 @@ import { HighSecSessionBanner, useHighSec } from '@dokidoki/platform-auth'
 import { reportApiErrorToast, useUrlTableState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
+  DkActorBadge,
   DkBadge,
   DkBanner,
   DkButton,
@@ -30,7 +31,7 @@ import { useRoute } from 'vue-router'
 import { HighSecCancelledError, useSiteApi } from '../../composables/useSiteApi.ts'
 import type { AuditOutcome, AuditQueryFactRecord } from '../../types/site.ts'
 
-const { t, formatDateTime } = useConsoleI18n()
+const { t, te, formatDateTime } = useConsoleI18n()
 const route = useRoute()
 const highSec = useHighSec()
 const toast = useToast()
@@ -396,10 +397,15 @@ async function copyText(text: string) {
         <DkText as="code" variant="mono" truncate>{{ row.action }}</DkText>
       </template>
       <template #cell-outcome="{ row }">
-        <DkBadge :tone="outcomeTone(row.outcome)" size="sm">{{ row.outcome }}</DkBadge>
+        <DkBadge :tone="outcomeTone(row.outcome)" size="sm">{{ te(null, row.outcome) }}</DkBadge>
       </template>
       <template #cell-actor="{ row }">
-        <DkText as="code" variant="mono" truncate>{{ row.actor }}</DkText>
+        <DkActorBadge
+          :actor="row.actor"
+          :system-label="t('site.runtimeConfig.systemActor')"
+          :copy-label="t('site.common.copy')"
+          :copied-toast="t('site.common.copied')"
+        />
       </template>
       <template #cell-object="{ row }">
         <DkText as="code" variant="mono" truncate>{{ row.object }}</DkText>
@@ -419,7 +425,7 @@ async function copyText(text: string) {
       <DkKeyValue v-if="selectedRecord" :items="detailItems">
         <template #value-outcome>
           <DkBadge :tone="outcomeTone(selectedRecord.outcome)" size="sm">
-            {{ selectedRecord.outcome }}
+            {{ te(null, selectedRecord.outcome) }}
           </DkBadge>
         </template>
       </DkKeyValue>

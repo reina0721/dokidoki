@@ -26,7 +26,7 @@ const tabs = computed<DkTabItem[]>(() => [
 
 <template>
   <DkWorkPage class="dk-community-page" :title="t('community.structure.title')" :description="t('community.structure.subtitle')">
-    <DkTabs v-model="activeTab" :items="tabs" />
+    <DkTabs v-model="activeTab" :items="tabs" :label="t('community.structure.title')" />
 
     <DkStageTransition :stage-key="activeTab" :order="tabs.map(tab => tab.id)">
       <CommunityDiscoveryTab v-if="activeTab === 'discovery'" />

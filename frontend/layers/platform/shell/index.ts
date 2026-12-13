@@ -1,4 +1,3 @@
-export { default as DiagnosticsModal } from './app/components/DiagnosticsModal.vue'
 export { default as DkExtensionSlot } from './app/components/DkExtensionSlot.vue'
 export {
   bootConsoleKernel,

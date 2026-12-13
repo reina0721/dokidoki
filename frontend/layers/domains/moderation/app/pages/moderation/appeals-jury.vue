@@ -43,7 +43,7 @@ import {
   useResolveAppealMutation,
 } from '../../composables/useModerationApi.ts'
 
-const { t, formatDateTime } = useConsoleI18n()
+const { t, te, formatDateTime } = useConsoleI18n()
 const toast = useToast()
 const { navigateToEntity } = useEntityNavigator()
 
@@ -244,7 +244,7 @@ const tabs = computed<DkTabItem[]>(() => [
 <template>
   <DkWorkPage class="dk-aj-page" :title="t('moderation.appeals.title')" :description="t('moderation.appeals.subtitle')">
     <template #actions>
-      <DkTabs v-model="activeTab" :items="tabs" />
+      <DkTabs v-model="activeTab" :items="tabs" :label="t('moderation.appeals.title')" />
     </template>
 
     <DkStageTransition :stage-key="activeTab" :order="tabs.map(t => t.id)">
@@ -400,8 +400,8 @@ const tabs = computed<DkTabItem[]>(() => [
               <DkStack gap="xs">
                 <DkStack direction="row" gap="xs" align="center" wrap>
                   <DkBadge tone="primary" size="sm">{{ jc.juryCaseId }}</DkBadge>
-                  <DkBadge tone="info" size="sm">{{ jc.targetType }}</DkBadge>
-                  <DkBadge tone="warning" size="sm">{{ jc.reasonCategory }}</DkBadge>
+                  <DkBadge tone="info" size="sm">{{ te(null, jc.targetType) }}</DkBadge>
+                  <DkBadge tone="warning" size="sm">{{ te(null, jc.reasonCategory) }}</DkBadge>
                   <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(jc.createdAt) }}</DkText>
                 </DkStack>
                 <DkText v-if="jc.scrubbedTitle" as="p" variant="body-strong">{{ jc.scrubbedTitle }}</DkText>

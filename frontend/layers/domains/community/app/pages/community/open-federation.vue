@@ -20,7 +20,7 @@ const tabs = computed<DkTabItem[]>(() => [
 
 <template>
   <DkWorkPage class="dk-community-page" :title="t('community.openFederation.title')" :description="t('community.openFederation.subtitle')">
-    <DkTabs v-model="activeTab" :items="tabs" />
+    <DkTabs v-model="activeTab" :items="tabs" :label="t('community.openFederation.title')" />
 
     <DkStageTransition :stage-key="activeTab" :order="tabs.map(tab => tab.id)">
       <CommunityBotsFeedsTab v-if="activeTab === 'bots-feeds'" />

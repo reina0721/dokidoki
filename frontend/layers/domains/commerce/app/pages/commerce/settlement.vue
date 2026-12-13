@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { HighSecSessionBanner, useHighSec, usePermission } from '@dokidoki/platform-auth'
-import { reportApiErrorToast } from '@dokidoki/platform-data'
+import { reportApiErrorToast, useRouteQueryState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { useEntityNavigator } from '@dokidoki/platform-shell'
 import {
@@ -50,7 +50,7 @@ import {
   type TelemetryWorkKind,
 } from '../../types/commerce.ts'
 
-const { t, formatDateTime, formatNumber } = useConsoleI18n()
+const { t, te, formatDateTime, formatNumber } = useConsoleI18n()
 const { can } = usePermission()
 const { navigateToEntity: navigateEntity } = useEntityNavigator()
 const highSec = useHighSec()
@@ -64,7 +64,9 @@ const canIncentivesRead = computed(() =>
 const canIncentivesWrite = computed(() => can({ allOf: ['admin.commerce.incentives.write'] }))
 
 const queryClient = useQueryClient()
-const activeTab = ref<'refunds' | 'wallet' | 'incentives'>('refunds')
+const activeTab = useRouteQueryState('tab', 'refunds', {
+  allowed: ['refunds', 'wallet', 'incentives'] as const,
+})
 
 // ============================================================================
 // 1. Refund Disputes (2 RequireBearerOnly Admin Endpoints)
@@ -621,6 +623,7 @@ watch(tabs, list => {
     <DkTabs
       :model-value="activeTab"
       :items="tabs"
+      :label="t('commerce.settlement.title')"
       @update:model-value="v => { activeTab = v as 'refunds' | 'wallet' | 'incentives' }"
     />
 
@@ -633,7 +636,7 @@ watch(tabs, list => {
           :title="t('commerce.settlement.refunds.receiptTitle')"
         >
           <DkStack direction="row" align="center" gap="sm" wrap>
-            <DkBadge tone="success" size="sm">{{ lastRefundResolution.status }}</DkBadge>
+            <DkBadge tone="success" size="sm">{{ te(null, lastRefundResolution.status) }}</DkBadge>
             <DkText as="code" variant="mono">{{ lastRefundResolution.orderId }}</DkText>
             <DkText tabular>
               {{ formatMoneyCents(lastRefundResolution.grossCents, lastRefundResolution.currency) }}
@@ -705,7 +708,7 @@ watch(tabs, list => {
             </template>
 
             <template #cell-category="{ row }">
-              <DkBadge tone="warning" size="sm">{{ row.category }}</DkBadge>
+              <DkBadge tone="warning" size="sm">{{ te(null, row.category) }}</DkBadge>
             </template>
 
             <template #cell-amounts="{ row }">
@@ -938,7 +941,7 @@ watch(tabs, list => {
             <DkTonalRow v-if="lastTriggeredRun">
               <DkStack gap="xs">
                 <DkText as="strong" variant="body-strong">
-                  {{ lastTriggeredRun.periodKey }} · {{ lastTriggeredRun.status }}
+                  {{ lastTriggeredRun.periodKey }} · {{ te(null, lastTriggeredRun.status) }}
                 </DkText>
                 <DkText variant="caption" tone="muted">
                   {{ lastTriggeredRun.runId }} ·
@@ -1182,7 +1185,7 @@ watch(tabs, list => {
 
             <template #cell-status="{ row }">
               <DkBadge :tone="row.status === 'completed' ? 'success' : 'info'" size="sm">
-                {{ row.status }}
+                {{ te(null, row.status) }}
               </DkBadge>
             </template>
 
@@ -1212,7 +1215,7 @@ watch(tabs, list => {
         </DkTonalRow>
         <DkTonalRow>
           <DkText variant="caption" tone="muted">{{ t('commerce.settlement.refunds.colCategory') }}</DkText>
-          <DkBadge tone="warning" size="sm">{{ selectedRefund.category }}</DkBadge>
+          <DkBadge tone="warning" size="sm">{{ te(null, selectedRefund.category) }}</DkBadge>
         </DkTonalRow>
         <DkTonalRow>
           <DkText variant="caption" tone="muted">{{ t('commerce.settlement.refunds.buyerAccount') }}</DkText>
@@ -1277,7 +1280,7 @@ watch(tabs, list => {
         <DkTonalRow>
           <DkText variant="caption" tone="muted">{{ t('commerce.common.status') }}</DkText>
           <DkBadge :tone="selectedRun.status === 'completed' ? 'success' : 'info'" size="sm">
-            {{ selectedRun.status }}
+            {{ te(null, selectedRun.status) }}
           </DkBadge>
         </DkTonalRow>
         <DkTonalRow>

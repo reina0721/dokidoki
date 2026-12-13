@@ -1,7 +1,15 @@
 import { domainLocaleLoaders } from '#dokidoki/extensions'
-import { normalizeSupportedLocale, normalizeSupportedTimezone } from '@dokidoki/config'
+import {
+  humanizeIdentifier,
+  lookupCommonEnumLabel,
+  normalizeEnumToken,
+  normalizeSupportedLocale,
+  normalizeSupportedTimezone,
+} from '@dokidoki/config'
 import { SUPPORTED_LOCALES, type SupportedLocale } from '@dokidoki/contracts'
 import { computed, reactive, ref } from 'vue'
+
+export { humanizeIdentifier, lookupCommonEnumLabel, normalizeEnumToken }
 
 export const LOCALE_LABELS: Record<SupportedLocale, string> = {
   en: 'English',
@@ -133,12 +141,37 @@ export async function setConsoleRegionalPrefs(prefs: RegionalPrefsInput): Promis
   }
 }
 
+export function hasTranslationKey(key: string): boolean {
+  return Boolean(bundles[currentLocale.value]?.[key] ?? bundles.en?.[key])
+}
+
 export function translateKey(key: string, params?: Record<string, string | number>): string {
   const template = bundles[currentLocale.value]?.[key] ?? bundles.en?.[key] ?? key
   if (!params) return template
   return template.replace(/\{([a-zA-Z0-9_]+)\}/g, (_, name: string) =>
     params[name] !== undefined ? String(params[name]) : `{${name}}`,
   )
+}
+
+export function translateEnum(
+  prefix: string | null | undefined,
+  rawValue: string | number | boolean | null | undefined,
+  fallback?: string,
+): string {
+  if (rawValue === null || rawValue === undefined || rawValue === '') return fallback ?? '—'
+  const raw = String(rawValue).trim()
+  if (!raw) return fallback ?? '—'
+  const norm = normalizeEnumToken(raw)
+  if (prefix) {
+    const exactKey = `${prefix}.${raw}`
+    if (hasTranslationKey(exactKey)) return translateKey(exactKey)
+    const normKey = `${prefix}.${norm}`
+    if (hasTranslationKey(normKey)) return translateKey(normKey)
+  }
+  const common = lookupCommonEnumLabel(currentLocale.value, raw)
+  if (common) return common
+  if (fallback !== undefined) return fallback
+  return /^[a-z0-9_.:/-]+$/i.test(raw) ? humanizeIdentifier(raw) : raw
 }
 
 export function useConsoleI18n() {
@@ -230,6 +263,9 @@ export function useConsoleI18n() {
     supportedLocales: SUPPORTED_LOCALES,
     localeLabels: LOCALE_LABELS,
     t: translateKey,
+    te: translateEnum,
+    hasKey: hasTranslationKey,
+    humanize: humanizeIdentifier,
     formatDateTime,
     formatDateTimeWithUtc,
     formatNumber,

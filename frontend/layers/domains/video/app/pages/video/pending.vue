@@ -51,7 +51,7 @@ import {
   useVideoApi,
 } from '../../composables/useVideoQueries.ts'
 
-const { t, formatDateTime, formatNumber } = useConsoleI18n()
+const { t, te, formatDateTime, formatNumber } = useConsoleI18n()
 const { can } = usePermission()
 const { navigateToEntity } = useEntityNavigator()
 const router = useRouter()
@@ -433,7 +433,7 @@ onBeforeUnmount(() => {
 <template>
   <DkWorkPage class="dk-video-page" :title="t('video.pending.title')" :description="t('video.pending.subtitle')">
     <template #actions>
-      <DkTabs v-model="activeTab" :items="headerTabs" />
+      <DkTabs v-model="activeTab" :items="headerTabs" :label="t('video.pending.title')" />
     </template>
 
     <DkElevatedCard v-if="!canModerateVideos" padding="lg">
@@ -554,10 +554,10 @@ onBeforeUnmount(() => {
                         </span>
                         <div class="dk-queue-row__tags">
                           <DkBadge v-if="item.format && item.format !== 'standard'" tone="info" size="sm">
-                            {{ item.format }}
+                            {{ te(null, item.format) }}
                           </DkBadge>
                           <DkBadge v-if="item.ageRating && item.ageRating !== 'all'" tone="warning" size="sm">
-                            {{ item.ageRating }}
+                            {{ te(null, item.ageRating) }}
                           </DkBadge>
                           <span v-if="item.uploadedAt" class="dk-queue-row__time">
                             {{ formatDateTime(item.uploadedAt) }}
@@ -609,12 +609,12 @@ onBeforeUnmount(() => {
                   <div class="dk-detail-head">
                     <div class="dk-detail-head__left">
                       <DkStack direction="row" gap="xs" align="center" wrap>
-                        <DkBadge tone="warning" icon="clock" size="sm">{{ activeVideo.status }}</DkBadge>
+                        <DkBadge tone="warning" icon="clock" size="sm">{{ te(null, activeVideo.status) }}</DkBadge>
                         <DkBadge v-if="activeVideo.visibility" tone="neutral" size="sm">
-                          {{ activeVideo.visibility }}
+                          {{ te(null, activeVideo.visibility) }}
                         </DkBadge>
                         <DkBadge v-if="activeVideo.ageRating" tone="info" size="sm">
-                          {{ activeVideo.ageRating }}
+                          {{ te(null, activeVideo.ageRating) }}
                         </DkBadge>
                         <DkBadge v-if="activeVideo.commercialDisclosure?.containsCommercialPromotion" tone="warning" icon="flag" size="sm">
                           {{ activeVideo.commercialDisclosure.disclosureLabel || t('video.pending.commercialBadge') }}
@@ -696,7 +696,7 @@ onBeforeUnmount(() => {
                     </DkTonalRow>
                     <DkTonalRow v-if="activeVideo.commentPolicy">
                       <DkText variant="label" tone="muted">{{ t('video.pending.commentPolicy') }}</DkText>
-                      <DkBadge tone="neutral" size="sm">{{ activeVideo.commentPolicy.mode }}</DkBadge>
+                      <DkBadge tone="neutral" size="sm">{{ te(null, activeVideo.commentPolicy.mode) }}</DkBadge>
                     </DkTonalRow>
                   </DkGrid>
 
@@ -847,7 +847,7 @@ onBeforeUnmount(() => {
                 <DkStack gap="xs">
                   <DkText as="h3" variant="card-title">{{ inspectedArchiveVideo.title }}</DkText>
                   <DkStack direction="row" gap="xs" align="center" wrap>
-                    <DkBadge tone="primary" size="sm">{{ inspectedArchiveVideo.status }}</DkBadge>
+                    <DkBadge tone="primary" size="sm">{{ te(null, inspectedArchiveVideo.status) }}</DkBadge>
                     <DkBadge v-if="inspectedArchiveVideo.shortCode" tone="neutral" size="sm" class="dk-tabular">
                       {{ inspectedArchiveVideo.shortCode }}
                     </DkBadge>

@@ -26,6 +26,12 @@ export const DEFAULT_WORKBENCH_PREFERENCES: WorkbenchDevicePreferences = Object.
   loadingStyle: 'veil',
   skeletonAnimation: 'shimmer',
   density: 'compact',
+  radiusPreset: 'default',
+  fontScale: 1,
+  motionScale: 1,
+  pageTransitionStyle: 'slide',
+  rippleEnabled: true,
+  defaultPageSize: 20,
 })
 
 export const CURATED_IANA_TIMEZONES = Object.freeze([

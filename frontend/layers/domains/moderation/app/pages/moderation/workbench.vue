@@ -65,7 +65,7 @@ import {
   useResolveModerationCaseMutation,
 } from '../../composables/useModerationApi.ts'
 
-const { t, formatDateTime } = useConsoleI18n()
+const { t, te, formatDateTime } = useConsoleI18n()
 const toast = useToast()
 const route = useRoute()
 const auth = useAuth()
@@ -503,7 +503,7 @@ onBeforeUnmount(() => {
 <template>
   <DkWorkPage class="dk-mod-page" :title="t('moderation.workbench.title')" :description="t('moderation.workbench.subtitle')">
     <template #actions>
-      <DkTabs v-model="activeTab" :items="tabs" />
+      <DkTabs v-model="activeTab" :items="tabs" :label="t('moderation.workbench.title')" />
     </template>
 
     <DkStageTransition :stage-key="activeTab" :order="tabs.map(t => t.id)">
@@ -823,7 +823,7 @@ onBeforeUnmount(() => {
                           size="sm"
                           icon="flag"
                         >
-                          {{ reason }}: {{ cnt }}
+                          {{ te(null, String(reason)) }}: {{ cnt }}
                         </DkBadge>
                       </DkStack>
                     </DkStack>
@@ -917,7 +917,7 @@ onBeforeUnmount(() => {
                         <DkTonalRow v-for="rep in caseDetailQ.data.value?.reports ?? []" :key="rep.reportId">
                           <DkStack gap="xs">
                             <DkStack direction="row" gap="sm" align="center" wrap>
-                              <DkBadge tone="warning" size="sm">{{ rep.reasonCategory }}</DkBadge>
+                              <DkBadge tone="warning" size="sm">{{ te(null, rep.reasonCategory) }}</DkBadge>
                               <DkText v-if="rep.reporterUid" variant="caption" tone="muted" tabular>
                                 uid:{{ rep.reporterUid }}
                               </DkText>
@@ -949,9 +949,9 @@ onBeforeUnmount(() => {
                         <DkTonalRow v-for="act in caseDetailQ.data.value?.actions ?? []" :key="act.actionId">
                           <DkStack gap="xs">
                             <DkStack direction="row" gap="sm" align="center" wrap>
-                              <DkBadge tone="info" size="sm">{{ act.decision }}</DkBadge>
+                              <DkBadge tone="info" size="sm">{{ te(null, act.decision) }}</DkBadge>
                               <DkText variant="caption" tone="muted">{{ act.actorAccountId }}</DkText>
-                              <DkText v-if="act.capability" variant="caption" tone="muted">{{ act.capability }}</DkText>
+                              <DkText v-if="act.capability" variant="caption" tone="muted">{{ te(null, act.capability) }}</DkText>
                               <DkText v-if="act.creditDelta" variant="caption" tone="muted" tabular>
                                 {{ act.creditDelta }}
                               </DkText>

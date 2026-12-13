@@ -23,7 +23,7 @@ import { computed, reactive, ref } from 'vue'
 import type { FederationDomainAction, FederationDomainPolicy } from '../api/communityApi.ts'
 import { useCommunityApi } from '../composables/useCommunityApi.ts'
 
-const { t, formatDateTime } = useConsoleI18n()
+const { t, te, formatDateTime } = useConsoleI18n()
 const { can } = usePermission()
 const toast = useToast()
 const api = useCommunityApi()
@@ -171,7 +171,7 @@ async function confirmDelete() {
       </template>
 
       <template #cell-action="{ row }">
-        <DkBadge :tone="actionTone(row.action)" size="sm">{{ row.action }}</DkBadge>
+        <DkBadge :tone="actionTone(row.action)" size="sm">{{ te(null, row.action) }}</DkBadge>
       </template>
 
       <template #cell-updatedAt="{ row }">

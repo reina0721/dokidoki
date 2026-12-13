@@ -19,9 +19,10 @@ import {
   DkSkeletonForm,
   DkStateTransition,
   DkSwitch,
+  DkTonalRow,
   useToast,
 } from '@dokidoki/ui'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import type { EntranceQuizQuestionInput, RegistrationPolicyMode } from '../../api/identityApi.ts'
 import {
   useIdentityApi,
@@ -98,6 +99,26 @@ const questions = ref<EntranceQuizQuestionInput[]>([])
 const hydratedFromPublic = ref(false)
 const quizSaving = ref(false)
 const confirmQuizOpen = ref(false)
+const activeQuestionIndex = ref(0)
+const quizListEl = ref<HTMLElement | null>(null)
+
+watch(
+  () => questions.value.length,
+  (len) => {
+    if (len === 0) {
+      activeQuestionIndex.value = 0
+    } else if (activeQuestionIndex.value >= len) {
+      activeQuestionIndex.value = len - 1
+    }
+  },
+)
+
+function focusQuestion(index: number) {
+  if (index < 0 || index >= questions.value.length) return
+  activeQuestionIndex.value = index
+  const card = quizListEl.value?.querySelector<HTMLElement>(`[data-quiz-idx="${index}"]`)
+  card?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+}
 
 watch(
   () => quizQ.data.value,
@@ -126,10 +147,16 @@ function addQuestion() {
     correctIndex: -1,
     active: true,
   })
+  const addedIndex = questions.value.length - 1
+  activeQuestionIndex.value = addedIndex
+  void nextTick(() => focusQuestion(addedIndex))
 }
 
 function removeQuestion(index: number) {
   questions.value.splice(index, 1)
+  if (activeQuestionIndex.value >= questions.value.length) {
+    activeQuestionIndex.value = Math.max(0, questions.value.length - 1)
+  }
 }
 
 function moveQuestion(index: number, delta: -1 | 1) {
@@ -138,6 +165,11 @@ function moveQuestion(index: number, delta: -1 | 1) {
   const [moved] = questions.value.splice(index, 1)
   if (moved) {
     questions.value.splice(target, 0, moved)
+    if (activeQuestionIndex.value === index) {
+      activeQuestionIndex.value = target
+    } else if (activeQuestionIndex.value === target) {
+      activeQuestionIndex.value = index
+    }
   }
 }
 
@@ -347,106 +379,136 @@ async function saveEntranceQuiz() {
             @action="addQuestion"
           />
 
-          <div v-else class="dk-quiz-list">
-            <DkElevatedCard
-              v-for="(q, qIdx) in questions"
-              :key="qIdx"
-              padding="md"
-              tone="low"
-            >
-              <div class="dk-quiz-item-head">
-                <div class="dk-quiz-item-title">
-                  <DkBadge tone="primary" size="sm">#{{ qIdx + 1 }}</DkBadge>
-                  <DkSwitch
-                    v-model="q.active"
-                    :label="q.active ? t('identity.admission.questionActive') : t('identity.admission.questionInactive')"
-                    :disabled="!canModerate"
-                  />
+          <div v-else class="dk-quiz-workspace">
+            <nav class="dk-quiz-rail" :aria-label="t('identity.admission.quizCardTitle')">
+              <DkTonalRow
+                v-for="(navQ, navIdx) in questions"
+                :key="navIdx"
+                interactive
+                :pressed="activeQuestionIndex === navIdx"
+                :action-label="`#${navIdx + 1} ${navQ.prompt.trim() || navQ.questionId}`"
+                class="dk-quiz-rail__item"
+                :class="{ 'dk-quiz-rail__item--active': activeQuestionIndex === navIdx }"
+                @click="focusQuestion(navIdx)"
+              >
+                <div class="dk-quiz-rail__main">
+                  <div class="dk-quiz-rail__top">
+                    <DkBadge :tone="activeQuestionIndex === navIdx ? 'primary' : 'neutral'" size="sm" class="dk-tabular">
+                      #{{ navIdx + 1 }}
+                    </DkBadge>
+                    <DkBadge v-if="!navQ.active" tone="neutral" size="sm">
+                      {{ t('identity.admission.questionInactive') }}
+                    </DkBadge>
+                  </div>
+                  <span class="dk-quiz-rail__prompt">{{ navQ.prompt.trim() || navQ.questionId }}</span>
                 </div>
-                <div v-if="canModerate" class="dk-quiz-item-actions">
-                  <DkIconButton
-                    icon="chevron-left"
-                    :label="t('identity.admission.moveUp')"
-                    :disabled="qIdx === 0"
-                    @click="moveQuestion(qIdx, -1)"
-                  />
-                  <DkIconButton
-                    icon="chevron-right"
-                    :label="t('identity.admission.moveDown')"
-                    :disabled="qIdx === questions.length - 1"
-                    @click="moveQuestion(qIdx, 1)"
-                  />
-                  <DkIconButton
-                    icon="trash"
-                    :label="t('identity.common.delete')"
-                    @click="removeQuestion(qIdx)"
-                  />
-                </div>
-              </div>
+              </DkTonalRow>
+            </nav>
 
-              <div class="dk-quiz-fields">
-                <DkField
-                  v-model="q.questionId"
-                  :label="t('identity.admission.questionId')"
-                  :maxlength="64"
-                  :disabled="!canModerate"
-                />
-                <DkField
-                  v-model="q.prompt"
-                  type="textarea"
-                  :rows="2"
-                  :label="t('identity.admission.questionPrompt')"
-                  :maxlength="500"
-                  :disabled="!canModerate"
-                />
-              </div>
-
-              <div class="dk-options-section">
-                <div class="dk-options-head">
-                  <span class="dk-options-label">{{ t('identity.admission.optionsTitle') }}</span>
-                  <DkButton
-                    v-if="canModerate && q.options.length < 10"
-                    variant="text"
-                    size="sm"
-                    icon="plus"
-                    @click="addOption(qIdx)"
-                  >
-                    {{ t('identity.admission.addOption') }}
-                  </DkButton>
-                </div>
-
-                <div class="dk-options-list">
-                  <div
-                    v-for="(opt, optIdx) in q.options"
-                    :key="optIdx"
-                    class="dk-option-row"
-                    :class="{ 'dk-option-row--correct': q.correctIndex === optIdx }"
-                  >
-                    <DkRadio
-                      :name="'quiz-answer-' + qIdx"
-                      :value="String(optIdx)"
-                      :model-value="String(q.correctIndex)"
-                      :label="q.correctIndex === optIdx ? t('identity.admission.correctAnswer') : '#' + (optIdx + 1)"
+            <div ref="quizListEl" class="dk-quiz-list">
+              <DkElevatedCard
+                v-for="(q, qIdx) in questions"
+                :key="qIdx"
+                :data-quiz-idx="qIdx"
+                padding="md"
+                tone="low"
+                class="dk-quiz-card"
+                @focusin="activeQuestionIndex = qIdx"
+              >
+                <div class="dk-quiz-item-head">
+                  <div class="dk-quiz-item-title">
+                    <DkBadge tone="primary" size="sm">#{{ qIdx + 1 }}</DkBadge>
+                    <DkSwitch
+                      v-model="q.active"
+                      :label="q.active ? t('identity.admission.questionActive') : t('identity.admission.questionInactive')"
                       :disabled="!canModerate"
-                      @update:model-value="q.correctIndex = optIdx"
                     />
-                    <DkField
-                      :model-value="opt"
-                      :placeholder="t('identity.admission.optionPlaceholder', { index: optIdx + 1 })"
-                      :maxlength="300"
-                      :disabled="!canModerate"
-                      @update:model-value="v => setOptionText(qIdx, optIdx, v)"
+                  </div>
+                  <div v-if="canModerate" class="dk-quiz-item-actions">
+                    <DkIconButton
+                      icon="chevron-left"
+                      :label="t('identity.admission.moveUp')"
+                      :disabled="qIdx === 0"
+                      @click="moveQuestion(qIdx, -1)"
                     />
                     <DkIconButton
-                      v-if="canModerate && q.options.length > 2"
-                      icon="x"
+                      icon="chevron-right"
+                      :label="t('identity.admission.moveDown')"
+                      :disabled="qIdx === questions.length - 1"
+                      @click="moveQuestion(qIdx, 1)"
+                    />
+                    <DkIconButton
+                      icon="trash"
                       :label="t('identity.common.delete')"
-                      @click="removeOption(qIdx, optIdx)"
+                      @click="removeQuestion(qIdx)"
                     />
                   </div>
                 </div>
-              </div>
-            </DkElevatedCard>
+
+                <div class="dk-quiz-fields">
+                  <DkField
+                    v-model="q.questionId"
+                    :label="t('identity.admission.questionId')"
+                    :maxlength="64"
+                    :disabled="!canModerate"
+                  />
+                  <DkField
+                    v-model="q.prompt"
+                    type="textarea"
+                    :rows="2"
+                    :label="t('identity.admission.questionPrompt')"
+                    :maxlength="500"
+                    :disabled="!canModerate"
+                  />
+                </div>
+
+                <div class="dk-options-section">
+                  <div class="dk-options-head">
+                    <span class="dk-options-label">{{ t('identity.admission.optionsTitle') }}</span>
+                    <DkButton
+                      v-if="canModerate && q.options.length < 10"
+                      variant="text"
+                      size="sm"
+                      icon="plus"
+                      @click="addOption(qIdx)"
+                    >
+                      {{ t('identity.admission.addOption') }}
+                    </DkButton>
+                  </div>
+
+                  <div class="dk-options-list">
+                    <div
+                      v-for="(opt, optIdx) in q.options"
+                      :key="optIdx"
+                      class="dk-option-row"
+                      :class="{ 'dk-option-row--correct': q.correctIndex === optIdx }"
+                    >
+                      <DkRadio
+                        :name="'quiz-answer-' + qIdx"
+                        :value="String(optIdx)"
+                        :model-value="String(q.correctIndex)"
+                        :label="q.correctIndex === optIdx ? t('identity.admission.correctAnswer') : '#' + (optIdx + 1)"
+                        :disabled="!canModerate"
+                        @update:model-value="q.correctIndex = optIdx"
+                      />
+                      <DkField
+                        :model-value="opt"
+                        :placeholder="t('identity.admission.optionPlaceholder', { index: optIdx + 1 })"
+                        :maxlength="300"
+                        :disabled="!canModerate"
+                        @update:model-value="v => setOptionText(qIdx, optIdx, v)"
+                      />
+                      <DkIconButton
+                        v-if="canModerate && q.options.length > 2"
+                        icon="x"
+                        :label="t('identity.common.delete')"
+                        @click="removeOption(qIdx, optIdx)"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </DkElevatedCard>
+            </div>
           </div>
         </DkRefreshVeil>
       </DkElevatedCard>
@@ -459,10 +521,6 @@ async function saveEntranceQuiz() {
 </template>
 
 <style scoped>
-
-.dk-admission-card {
-  overflow: hidden;
-}
 
 .dk-admission-banner {
   margin-bottom: 14px;
@@ -534,10 +592,60 @@ async function saveEntranceQuiz() {
   justify-content: flex-end;
 }
 
+.dk-quiz-workspace {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.dk-quiz-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-self: start;
+  position: sticky;
+  top: calc(var(--dk-topbar-height, 56px) + var(--dk-layout-gap, 16px));
+  max-block-size: calc(100dvh - var(--dk-topbar-height, 56px) - 2 * var(--dk-layout-gap, 16px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.dk-quiz-rail__item--active {
+  background: color-mix(in srgb, var(--md-sys-color-primary-container) 56%, var(--md-sys-color-surface-container-low));
+}
+
+.dk-quiz-rail__main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  width: 100%;
+}
+
+.dk-quiz-rail__top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dk-quiz-rail__prompt {
+  font-size: var(--dk-text-xs);
+  color: var(--md-sys-color-on-surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .dk-quiz-list {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  min-width: 0;
+}
+
+.dk-quiz-card {
+  scroll-margin-top: calc(var(--dk-topbar-height, 56px) + var(--dk-layout-gap, 16px));
 }
 
 .dk-quiz-item-head {
@@ -605,10 +713,17 @@ async function saveEntranceQuiz() {
   background: color-mix(in srgb, var(--md-sys-color-primary-container) 38%, var(--md-sys-color-surface-container-lowest));
 }
 
-@media (max-width: 960px) {
+@media (max-width: 900px) {
   .dk-mode-grid,
+  .dk-quiz-workspace,
   .dk-quiz-fields {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dk-quiz-rail {
+    position: static;
+    max-block-size: none;
+    overflow-y: visible;
   }
 }
 </style>

@@ -102,7 +102,21 @@
       "reloadFailed": "集群重载失败",
       "selectNamespace": "请从左侧选择要查看的命名空间",
       "generalFields": "通用设置",
-      "localOnly": "仅可本地配置"
+      "localOnly": "仅可本地配置",
+      "catAll": "全部",
+      "catDomains": "业务域",
+      "catIntegrations": "外部集成",
+      "catSystem": "系统安全",
+      "systemActor": "系统默认",
+      "lastUpdatedLabel": "最近更新于 {time}",
+      "operatorLabel": "操作者：",
+      "dirtySummary": "已修改 {count} 项配置，待提交保存",
+      "jsonDirtySummary": "JSON 编辑模式 · 校验无误后可提交保存",
+      "discardChanges": "放弃修改",
+      "resetField": "恢复此项默认值",
+      "localReadOnly": "本地只读",
+      "boolTrue": "已开启",
+      "boolFalse": "已关闭"
     },
     "topology": {
       "title": "动态存储拓扑与跨引擎迁移",

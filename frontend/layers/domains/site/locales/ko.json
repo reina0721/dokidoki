@@ -102,7 +102,21 @@
       "reloadFailed": "클러스터 리로드에 실패했습니다",
       "selectNamespace": "왼쪽에서 네임스페이스를 선택하세요",
       "generalFields": "일반 설정",
-      "localOnly": "로컬 설정 전용"
+      "localOnly": "로컬 설정 전용",
+      "catAll": "전체",
+      "catDomains": "도메인",
+      "catIntegrations": "외부 연동",
+      "catSystem": "시스템",
+      "systemActor": "시스템 기본값",
+      "lastUpdatedLabel": "최근 업데이트 {time}",
+      "operatorLabel": "작업자:",
+      "dirtySummary": "{count}개 항목 수정됨 (저장 대기)",
+      "jsonDirtySummary": "JSON 편집 모드 · 확인 후 저장",
+      "discardChanges": "변경 취소",
+      "resetField": "기본값으로 복원",
+      "localReadOnly": "로컬 읽기 전용",
+      "boolTrue": "켜짐",
+      "boolFalse": "꺼짐"
     },
     "topology": {
       "title": "동적 스토리지 토폴로지",

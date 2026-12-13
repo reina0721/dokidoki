@@ -54,7 +54,7 @@ const emit = defineEmits<{
   mutated: []
 }>()
 
-const { t, formatDateTime } = useConsoleI18n()
+const { t, te, formatDateTime } = useConsoleI18n()
 const { can } = usePermission()
 const auth = useAuth()
 const toast = useToast()
@@ -562,7 +562,7 @@ async function copyAccountId() {
               </div>
             </DkElevatedCard>
 
-            <DkTabs v-model="activeTab" :items="drawerTabs" />
+            <DkTabs v-model="activeTab" :items="drawerTabs" :label="t('identity.drawer.titleFallback')" />
 
             <DkStageTransition :stage-key="activeTab" :order="drawerTabs.map(tab => tab.id)">
               <!-- TAB 1: Profile & Moderation -->
@@ -670,14 +670,14 @@ async function copyAccountId() {
                       :tone="latestRestriction.restrictionState === 'active' ? 'success' : 'danger'"
                       size="sm"
                     >
-                      {{ latestRestriction.restrictionState }}
+                      {{ te(null, latestRestriction.restrictionState) }}
                     </DkBadge>
                   </div>
 
                   <div v-if="latestRestriction && latestRestriction.restrictionState !== 'active'" class="dk-info-rows">
                     <DkTonalRow>
                       <span>{{ t('identity.restriction.activeState') }}</span>
-                      <DkBadge tone="danger" size="sm">{{ latestRestriction.restrictionState }}</DkBadge>
+                      <DkBadge tone="danger" size="sm">{{ te(null, latestRestriction.restrictionState) }}</DkBadge>
                     </DkTonalRow>
                     <DkTonalRow v-if="latestRestriction.mutedUntil || latestRestriction.bannedUntil">
                       <span>{{ t('identity.restriction.expiresAt') }}</span>
@@ -769,7 +769,7 @@ async function copyAccountId() {
                     </DkTonalRow>
                     <DkTonalRow v-if="effectiveMemorialPolicy">
                       <span>{{ t('identity.memorial.commentPolicy') }}</span>
-                      <DkBadge tone="neutral" size="sm">{{ effectiveMemorialPolicy }}</DkBadge>
+                      <DkBadge tone="neutral" size="sm">{{ te(null, effectiveMemorialPolicy) }}</DkBadge>
                     </DkTonalRow>
                   </div>
 

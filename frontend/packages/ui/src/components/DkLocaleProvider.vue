@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type {
+  DefaultPageSizePreset,
   InterfaceDensity,
   LoadingFeedbackStyle,
+  PageTransitionStyle,
   SkeletonAnimationStyle,
 } from '@dokidoki/contracts'
 import { computed } from 'vue'
@@ -17,6 +19,9 @@ const props = withDefaults(
     loadingStyle?: LoadingFeedbackStyle
     skeletonAnimation?: SkeletonAnimationStyle
     density?: InterfaceDensity
+    pageTransitionStyle?: PageTransitionStyle
+    rippleEnabled?: boolean
+    defaultPageSize?: DefaultPageSizePreset
   }>(),
   {
     dataSaver: false,
@@ -24,6 +29,9 @@ const props = withDefaults(
     loadingStyle: 'veil',
     skeletonAnimation: 'shimmer',
     density: 'compact',
+    pageTransitionStyle: 'slide',
+    rippleEnabled: true,
+    defaultPageSize: 20,
   },
 )
 
@@ -36,6 +44,9 @@ provideUiPreferences({
   loadingStyle: computed(() => props.loadingStyle),
   skeletonAnimation: computed(() => props.skeletonAnimation),
   density: computed(() => props.density),
+  pageTransitionStyle: computed(() => props.pageTransitionStyle),
+  rippleEnabled: computed(() => props.rippleEnabled),
+  defaultPageSize: computed(() => props.defaultPageSize),
 })
 </script>
 

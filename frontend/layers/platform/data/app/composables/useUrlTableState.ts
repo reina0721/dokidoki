@@ -27,8 +27,9 @@ export function useUrlTableState<TFilters extends Record<string, string>>(
   }
 
   const ownerPath = route.path
-  const savedPageSize = readWorkbenchPreferences().tablePageSizes[ownerPath]
-  const fallbackPageSize = savedPageSize ?? defaults.pageSize ?? 20
+  const wbPrefs = readWorkbenchPreferences()
+  const savedPageSize = wbPrefs.tablePageSizes[ownerPath]
+  const fallbackPageSize = savedPageSize ?? defaults.pageSize ?? wbPrefs.defaultPageSize ?? 20
 
   const state = reactive({
     page: readNumber('page', 1),

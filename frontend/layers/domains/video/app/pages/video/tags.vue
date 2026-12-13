@@ -53,7 +53,7 @@ interface DraftFeaturedWork {
   title?: string
 }
 
-const { t, formatDateTime, formatNumber } = useConsoleI18n()
+const { t, te, formatDateTime, formatNumber } = useConsoleI18n()
 const { can } = usePermission()
 const route = useRoute()
 const toast = useToast()
@@ -309,7 +309,7 @@ const newFeaturedForm = reactive({
 })
 
 const workKindOptions = computed<DkSelectOption[]>(() =>
-  TAG_WORK_KINDS.map(k => ({ value: k, label: k })),
+  TAG_WORK_KINDS.map(k => ({ value: k, label: te(null, k) })),
 )
 
 watch(
@@ -967,7 +967,7 @@ async function confirmDeleteTag() {
                 >
                   <div class="dk-featured-row__left">
                     <DkBadge tone="primary" size="sm" class="dk-tabular">#{{ work.order }}</DkBadge>
-                    <DkBadge tone="neutral" size="sm">{{ work.kind }}</DkBadge>
+                    <DkBadge tone="neutral" size="sm">{{ te(null, work.kind) }}</DkBadge>
                     <DkStack gap="xs">
                       <DkText as="code" variant="mono" class="dk-break-all">{{ work.id }}</DkText>
                       <DkText v-if="work.title" variant="caption" tone="muted" truncate>{{ work.title }}</DkText>

@@ -10,7 +10,7 @@ const props = withDefaults(
     modelValue: string
     label?: string
     icon?: string
-    variant?: 'standard' | 'segment'
+    variant?: 'standard' | 'segment' | 'nav'
     disabled?: boolean
   }>(),
   {
@@ -42,7 +42,7 @@ async function onChange() {
 
 <template>
   <label
-    v-ripple="variant === 'segment' && !disabled"
+    v-ripple="(variant === 'segment' || variant === 'nav') && !disabled"
     class="dk-radio"
     :class="[
       `dk-radio--${variant}`,
@@ -66,6 +66,22 @@ async function onChange() {
       />
       <DkIcon v-if="icon" :name="icon" :size="14" class="dk-radio__segment-icon" />
       <span :id="labelId" class="dk-radio__segment-label"><slot>{{ label }}</slot></span>
+    </template>
+
+    <template v-else-if="variant === 'nav'">
+      <input
+        ref="inputEl"
+        type="radio"
+        class="dk-radio__segment-input"
+        :name="name"
+        :value="value"
+        :checked="modelValue === value"
+        :disabled="disabled || undefined"
+        :aria-labelledby="labelId"
+        @change="onChange"
+      />
+      <DkIcon v-if="icon" :name="icon" :size="15" class="dk-radio__nav-icon" />
+      <span :id="labelId" class="dk-radio__nav-content"><slot>{{ label }}</slot></span>
     </template>
 
     <template v-else>
@@ -227,6 +243,71 @@ async function onChange() {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.dk-radio--nav {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: var(--dk-radius-md);
+  background: transparent;
+  color: var(--md-sys-color-on-surface);
+  transition:
+    background-color var(--dk-duration-fast) var(--dk-ease-out-smooth),
+    color var(--dk-duration-fast) var(--dk-ease-out-smooth);
+}
+
+@media (hover: hover) {
+  .dk-radio--nav:not(.dk-radio--disabled, .dk-radio--checked):hover {
+    background: var(--dk-surface-subtle);
+  }
+}
+
+.dk-radio--nav.dk-radio--checked {
+  background: color-mix(in srgb, var(--md-sys-color-primary-container) 78%, var(--dk-surface-card));
+  color: var(--dk-color-primary-strong, var(--md-sys-color-primary));
+}
+
+.dk-radio--nav::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 3px;
+  inset-block: 8px;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--md-sys-color-primary);
+  opacity: 0;
+  transform: scaleY(0.35);
+  pointer-events: none;
+  transition:
+    opacity var(--dk-duration-fast) var(--dk-ease-out-smooth),
+    transform var(--dk-duration-fast) var(--dk-ease-out-back);
+}
+
+.dk-radio--nav.dk-radio--checked::before {
+  opacity: 1;
+  transform: scaleY(1);
+}
+
+.dk-radio__nav-icon {
+  flex-shrink: 0;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.dk-radio--nav.dk-radio--checked .dk-radio__nav-icon {
+  color: var(--md-sys-color-primary);
+}
+
+.dk-radio__nav-content {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.dk-radio--nav:has(.dk-radio__segment-input:focus-visible) {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: -2px;
 }
 
 @media (forced-colors: active) {

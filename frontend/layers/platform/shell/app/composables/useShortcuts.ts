@@ -1,4 +1,5 @@
 import { onBeforeUnmount, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useShellUiStore } from '../stores/shellUi.ts'
 
 const openLayer = '[data-state="open"]:is([role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"])'
@@ -19,6 +20,8 @@ export function isWorkspaceShortcut(event: KeyboardEvent): boolean {
 
 export function useShellShortcuts() {
   const shellUi = useShellUiStore()
+  const route = useRoute()
+  const router = useRouter()
 
   const onKeydown = (ev: KeyboardEvent) => {
     if (ev.defaultPrevented || ev.isComposing || ev.keyCode === 229 || ev.repeat || ev.altKey) return
@@ -36,9 +39,24 @@ export function useShellShortcuts() {
     } else if ((ev.metaKey || ev.ctrlKey) && !ev.shiftKey && ev.key.toLowerCase() === 'k') {
       ev.preventDefault()
       if (shellUi.paletteOpen || !hasOpenLayer(ev)) shellUi.setPaletteOpen(!shellUi.paletteOpen)
-    } else if ((ev.metaKey || ev.ctrlKey) && ev.shiftKey && ev.key.toLowerCase() === 'd') {
+    } else if ((ev.metaKey || ev.ctrlKey) && !ev.shiftKey && ev.key === ',') {
+      if (hasOpenLayer(ev)) return
       ev.preventDefault()
-      if (shellUi.diagnosticsOpen || !hasOpenLayer(ev)) shellUi.setDiagnosticsOpen(!shellUi.diagnosticsOpen)
+      if (route.path.startsWith('/settings')) {
+        void router.push(shellUi.lastWorkspaceRoute || '/')
+      } else {
+        shellUi.rememberWorkspaceRoute(route.fullPath)
+        void router.push('/settings/appearance')
+      }
+    } else if ((ev.metaKey || ev.ctrlKey) && ev.shiftKey && ev.key.toLowerCase() === 'd') {
+      if (hasOpenLayer(ev)) return
+      ev.preventDefault()
+      if (route.path === '/settings/diagnostics') {
+        void router.push(shellUi.lastWorkspaceRoute || '/')
+      } else {
+        shellUi.rememberWorkspaceRoute(route.fullPath)
+        void router.push('/settings/diagnostics')
+      }
     }
   }
 

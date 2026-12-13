@@ -206,14 +206,16 @@ test('BI analytics refresh obeys single-locus feedback (zero multi-card purple s
   }
   await expect(page.locator('.dk-async-boundary__stage--veiled')).toHaveCount(0)
 
-  // 2. User switches preference in Appearance -> Motion & loading -> Skeleton redraw
+  // 2. User switches preference in Settings Center -> Motion & Loading -> Skeleton redraw
   await page.getByRole('button', { name: 'Appearance', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: 'Appearance', exact: true })
-  await dialog.getByRole('tab', { name: 'Motion & loading', exact: true }).click()
-  await dialog.getByRole('radio', { name: /Skeleton redraw/ }).click()
+  const center = page.locator('[data-dk-settings-center]')
+  await expect(center).toBeVisible()
+  await center.getByRole('link', { name: 'Motion & Loading', exact: true }).click()
+  await center.getByRole('radio', { name: /Skeleton redraw/ }).click()
   await expect(page.locator('html')).toHaveAttribute('data-loading-style', 'skeleton')
   await page.keyboard.press('Escape')
-  await expect(dialog).toBeHidden()
+  await expect(center).toBeHidden()
+  await expect(page).toHaveURL(/\/overview\/analytics/)
 
   // 3. Clicking Refresh in 'skeleton' mode cross-fades to the 1:1 BI DIY skeleton blueprint (4 stat cards + chart + table)
   refreshGate = new Promise<void>(resolve => { releaseRefresh = resolve })

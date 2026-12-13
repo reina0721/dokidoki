@@ -33,7 +33,7 @@ import {
   useVerificationApplicationsPagedQuery,
 } from '../../composables/useIdentityQueries.ts'
 
-const { t, formatDateTime } = useConsoleI18n()
+const { t, te, formatDateTime } = useConsoleI18n()
 const { can } = usePermission()
 const { navigateToEntity } = useEntityNavigator()
 const toast = useToast()
@@ -276,6 +276,7 @@ async function confirmDirectRevoke() {
     <DkTabs
       :model-value="table.state.filters.status || 'all'"
       :items="statusTabs"
+      :label="t('identity.badges.colStatus')"
       @update:model-value="s => { table.state.filters.status = s; table.state.page = 1 }"
     />
 
@@ -329,7 +330,7 @@ async function confirmDirectRevoke() {
 
       <template #cell-status="{ row }">
         <DkBadge :tone="statusTone(row.status)" size="sm">
-          {{ row.status }}
+          {{ te(null, row.status) }}
         </DkBadge>
       </template>
 
@@ -375,7 +376,7 @@ async function confirmDirectRevoke() {
             <DkTonalRow>
               <span>{{ t('identity.badges.colStatus') }}</span>
               <DkBadge :tone="statusTone(activeApp.status)" size="sm">
-                {{ activeApp.status }}
+                {{ te(null, activeApp.status) }}
               </DkBadge>
             </DkTonalRow>
             <DkTonalRow v-if="activeApp.category">

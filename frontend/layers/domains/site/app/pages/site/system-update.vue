@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { HighSecSessionBanner, usePermission } from '@dokidoki/platform-auth'
-import { reportApiErrorToast } from '@dokidoki/platform-data'
+import { reportApiErrorToast, useRouteQueryState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkAsyncBoundary,
@@ -41,13 +41,15 @@ import type {
   SystemUpdateStagedRelease,
 } from '../../types/site.ts'
 
-const { t, formatDateTime, formatNumber, formatBytes } = useConsoleI18n()
+const { t, te, formatDateTime, formatNumber, formatBytes } = useConsoleI18n()
 const toast = useToast()
 const api = useSiteApi()
 const { has } = usePermission()
 const canWrite = computed(() => has('admin.system_update.manage'))
 
-const activeTab = ref('releases')
+const activeTab = useRouteQueryState('tab', 'releases', {
+  allowed: ['releases', 'source', 'operations'] as const,
+})
 const opsPage = ref(1)
 const opsPageSize = ref(20)
 
@@ -291,7 +293,7 @@ function opTone(status: string): 'success' | 'danger' | 'warning' | 'info' {
     <DkGrid v-else cols="auto" min-item-width="210px" gap="md">
       <DkStatCard
         :label="t('site.systemUpdate.statMode')"
-        :value="statusQ.data.value?.mode ?? '—'"
+        :value="statusQ.data.value?.mode ? te(null, statusQ.data.value.mode) : '—'"
         icon="server"
         :tone="statusQ.data.value?.mode === 'managed' ? 'success' : 'default'"
         :loading="statusQ.isPending.value && !statusQ.isFetched.value"
@@ -311,7 +313,7 @@ function opTone(status: string): 'success' | 'danger' | 'warning' | 'info' {
       />
       <DkStatCard
         :label="t('site.systemUpdate.statPhase')"
-        :value="statusQ.data.value?.phase ?? '—'"
+        :value="statusQ.data.value?.phase ? te(null, statusQ.data.value.phase) : '—'"
         icon="activity"
         :hint="statusQ.data.value?.pendingVersion ? `pending: ${statusQ.data.value.pendingVersion}` : undefined"
         :loading="statusQ.isPending.value && !statusQ.isFetched.value"
@@ -327,7 +329,7 @@ function opTone(status: string): 'success' | 'danger' | 'warning' | 'info' {
       />
     </DkGrid>
 
-    <DkTabs v-model="activeTab" :items="tabs" />
+    <DkTabs v-model="activeTab" :items="tabs" :label="t('site.systemUpdate.title')" />
 
     <DkStageTransition :stage-key="activeTab" :order="tabs.map(t => t.id)">
       <!-- Tab 1: Compatibility Matrix + Stage + Apply -->
@@ -375,7 +377,7 @@ function opTone(status: string): 'success' | 'danger' | 'warning' | 'info' {
                     :tone="rel.action === 'upgrade' ? 'primary' : rel.action === 'rollback' ? 'warning' : 'neutral'"
                     size="sm"
                   >
-                    {{ rel.action }}
+                    {{ te(null, rel.action) }}
                   </DkBadge>
                   <DkBadge v-if="rel.locallyCached" tone="success" size="sm">
                     {{ t('site.systemUpdate.cachedBadge') }}
@@ -582,14 +584,14 @@ function opTone(status: string): 'success' | 'danger' | 'warning' | 'info' {
           </template>
           <template #cell-action="{ row }">
             <DkBadge :tone="row.action === 'rollback' ? 'warning' : 'primary'" size="sm">
-              {{ row.action }}
+              {{ te(null, row.action) }}
             </DkBadge>
           </template>
           <template #cell-fromVersion="{ row }">
             <DkText as="code" variant="mono">{{ row.fromVersion }} → {{ row.targetVersion }}</DkText>
           </template>
           <template #cell-status="{ row }">
-            <DkBadge :tone="opTone(row.status)" size="sm">{{ row.status }}</DkBadge>
+            <DkBadge :tone="opTone(row.status)" size="sm">{{ te(null, row.status) }}</DkBadge>
           </template>
           <template #cell-createdAt="{ row }">
             <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.createdAt) }}</DkText>

@@ -21,7 +21,7 @@ import type { AdminUserProfile } from '../../api/identityApi.ts'
 import UserDetailDrawer from '../../components/UserDetailDrawer.vue'
 import { useAdminUsersPagedQuery } from '../../composables/useIdentityQueries.ts'
 
-const { t, formatDateTime } = useConsoleI18n()
+const { t, te, formatDateTime } = useConsoleI18n()
 const route = useRoute()
 
 const table = useUrlTableState({
@@ -184,6 +184,7 @@ function handleMutated() {
       <DkTabs
         :model-value="table.state.filters.view"
         :items="viewTabs"
+        :label="t('identity.users.title')"
         @update:model-value="onViewTabChange"
       />
     </template>
@@ -247,7 +248,7 @@ function handleMutated() {
             tone="primary"
             size="sm"
           >
-            {{ role }}
+            {{ te(null, role) }}
           </DkBadge>
           <DkBadge
             v-if="(row.roles?.length ?? 0) > 2"

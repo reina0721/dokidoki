@@ -51,7 +51,12 @@ export interface PendingPreferenceSync {
 
 export type LoadingFeedbackStyle = 'veil' | 'skeleton' | 'minimal'
 export type SkeletonAnimationStyle = 'shimmer' | 'pulse' | 'static'
-export type InterfaceDensity = 'compact' | 'comfortable'
+export type InterfaceDensity = 'compact' | 'comfortable' | 'spacious'
+export type CornerRadiusPreset = 'sharp' | 'subtle' | 'default' | 'soft'
+export type FontScalePreset = 0.92 | 1 | 1.08 | 1.15
+export type MotionScalePreset = 0.75 | 1 | 1.3
+export type PageTransitionStyle = 'slide' | 'fade' | 'scale' | 'none'
+export type DefaultPageSizePreset = 10 | 20 | 50 | 100
 
 export interface WorkbenchDevicePreferences {
   readonly sidebarCollapsed: boolean
@@ -59,6 +64,12 @@ export interface WorkbenchDevicePreferences {
   readonly loadingStyle: LoadingFeedbackStyle
   readonly skeletonAnimation: SkeletonAnimationStyle
   readonly density: InterfaceDensity
+  readonly radiusPreset: CornerRadiusPreset
+  readonly fontScale: FontScalePreset
+  readonly motionScale: MotionScalePreset
+  readonly pageTransitionStyle: PageTransitionStyle
+  readonly rippleEnabled: boolean
+  readonly defaultPageSize: DefaultPageSizePreset
 }
 
 export interface BootPreferenceSnapshot extends UserVisualSettings {
@@ -67,6 +78,12 @@ export interface BootPreferenceSnapshot extends UserVisualSettings {
   readonly loadingStyle?: LoadingFeedbackStyle
   readonly skeletonAnimation?: SkeletonAnimationStyle
   readonly density?: InterfaceDensity
+  readonly radiusPreset?: CornerRadiusPreset
+  readonly fontScale?: FontScalePreset
+  readonly motionScale?: MotionScalePreset
+  readonly pageTransitionStyle?: PageTransitionStyle
+  readonly rippleEnabled?: boolean
+  readonly defaultPageSize?: DefaultPageSizePreset
   readonly seed: string
   readonly paletteVersion: 3
   readonly light: Readonly<Record<string, string>>

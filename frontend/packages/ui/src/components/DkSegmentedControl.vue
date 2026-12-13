@@ -14,11 +14,13 @@ withDefaults(
     modelValue: string
     options: readonly DkSegmentOption[]
     label?: string
+    hideLabel?: boolean
     name?: string
     disabled?: boolean
   }>(),
   {
     label: undefined,
+    hideLabel: false,
     name: undefined,
     disabled: false,
   },
@@ -34,11 +36,12 @@ const labelId = `${groupId}-label`
 
 <template>
   <div class="dk-segmented" :class="{ 'dk-segmented--disabled': disabled }">
-    <span v-if="label" :id="labelId" class="dk-segmented__label">{{ label }}</span>
+    <span v-if="label && !hideLabel" :id="labelId" class="dk-segmented__label">{{ label }}</span>
     <div
       class="dk-segmented__track"
       role="radiogroup"
-      :aria-labelledby="label ? labelId : undefined"
+      :aria-labelledby="label && !hideLabel ? labelId : undefined"
+      :aria-label="label && hideLabel ? label : undefined"
     >
       <DkRadio
         v-for="opt in options"

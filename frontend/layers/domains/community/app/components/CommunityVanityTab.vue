@@ -35,7 +35,7 @@ import type {
 } from '../api/communityApi.ts'
 import { parseCsvPositiveInts, useCommunityApi } from '../composables/useCommunityApi.ts'
 
-const { t, formatDateTime } = useConsoleI18n()
+const { t, te, formatDateTime } = useConsoleI18n()
 const { can } = usePermission()
 const toast = useToast()
 const api = useCommunityApi()
@@ -372,11 +372,11 @@ async function submitVoucher() {
           <DkText variant="body-strong" tabular>#{{ row.number }}</DkText>
         </template>
         <template #cell-tier="{ row }">
-          <DkBadge tone="primary" size="sm">{{ row.tier }}</DkBadge>
+          <DkBadge tone="primary" size="sm">{{ te(null, row.tier) }}</DkBadge>
         </template>
         <template #cell-status="{ row }">
           <DkBadge :tone="row.status === 'available' ? 'success' : row.status === 'claimed' ? 'info' : 'warning'" size="sm">
-            {{ row.status }}
+            {{ te(null, row.status) }}
           </DkBadge>
         </template>
         <template #cell-createdAt="{ row }">
@@ -419,7 +419,7 @@ async function submitVoucher() {
 
       <DkTonalRow v-if="issuedVoucher">
         <DkText as="code" variant="mono">{{ issuedVoucher.voucherCode }}</DkText>
-        <DkBadge tone="success" size="sm">{{ issuedVoucher.status }}</DkBadge>
+        <DkBadge tone="success" size="sm">{{ te(null, issuedVoucher.status) }}</DkBadge>
       </DkTonalRow>
     </DkSection>
 

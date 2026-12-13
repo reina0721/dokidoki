@@ -102,7 +102,21 @@
       "reloadFailed": "クラスターリロードに失敗しました",
       "selectNamespace": "左側から名前空間を選択してください",
       "generalFields": "基本設定",
-      "localOnly": "ローカル設定のみ"
+      "localOnly": "ローカル設定のみ",
+      "catAll": "すべて",
+      "catDomains": "ドメイン",
+      "catIntegrations": "外部連携",
+      "catSystem": "システム",
+      "systemActor": "システム既定",
+      "lastUpdatedLabel": "最終更新 {time}",
+      "operatorLabel": "操作者:",
+      "dirtySummary": "{count} 件の変更が未保存です",
+      "jsonDirtySummary": "JSON 編集モード · 確認して保存",
+      "discardChanges": "変更を破棄",
+      "resetField": "初期値に戻す",
+      "localReadOnly": "ローカル読取専用",
+      "boolTrue": "有効",
+      "boolFalse": "無効"
     },
     "topology": {
       "title": "動的ストレージトポロジ・移行",

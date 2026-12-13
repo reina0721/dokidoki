@@ -24,7 +24,7 @@ import { computed, reactive, ref } from 'vue'
 import { useSiteApi } from '../composables/useSiteApi.ts'
 import type { PlacementKind, SiteOperationsPlacement } from '../types/site.ts'
 
-const { t, formatDateTime } = useConsoleI18n()
+const { t, te, formatDateTime } = useConsoleI18n()
 const toast = useToast()
 const api = useSiteApi()
 
@@ -257,7 +257,7 @@ async function confirmDelete() {
         </DkFilterBar>
       </template>
       <template #cell-kind="{ row }">
-        <DkBadge tone="info" size="sm">{{ row.kind }}</DkBadge>
+        <DkBadge tone="info" size="sm">{{ te(null, row.kind) }}</DkBadge>
       </template>
       <template #cell-enabled="{ row }">
         <DkBadge :tone="row.enabled ? 'success' : 'neutral'" size="sm">

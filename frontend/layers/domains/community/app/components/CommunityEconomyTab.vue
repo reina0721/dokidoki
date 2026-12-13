@@ -22,7 +22,7 @@ import type {
 } from '../api/communityApi.ts'
 import { useCommunityApi } from '../composables/useCommunityApi.ts'
 
-const { t, formatNumber } = useConsoleI18n()
+const { t, te, formatNumber } = useConsoleI18n()
 const { can } = usePermission()
 const toast = useToast()
 const api = useCommunityApi()
@@ -263,7 +263,7 @@ function confirmReview() {
 
       <DkTonalRow v-if="lastReportResult">
         <DkText variant="body" tabular>{{ lastReportResult.year }} · {{ lastReportResult.jobId }}</DkText>
-        <DkBadge tone="info" size="sm">{{ lastReportResult.status }}</DkBadge>
+        <DkBadge tone="info" size="sm">{{ te(null, lastReportResult.status) }}</DkBadge>
       </DkTonalRow>
     </DkSection>
 

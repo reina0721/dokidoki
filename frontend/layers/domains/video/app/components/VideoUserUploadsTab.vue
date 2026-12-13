@@ -26,7 +26,7 @@ const props = defineProps<{
   contributionId?: string
 }>()
 
-const { t, formatDateTime, formatNumber } = useConsoleI18n()
+const { t, te, formatDateTime, formatNumber } = useConsoleI18n()
 const { navigateToEntity } = useEntityNavigator()
 const toast = useToast()
 
@@ -163,7 +163,7 @@ async function copyVideoUuid(videoUuid: string) {
               tone="info"
               size="sm"
             >
-              {{ item.format }}
+              {{ te(null, item.format) }}
             </DkBadge>
             <DkButton
               variant="text"

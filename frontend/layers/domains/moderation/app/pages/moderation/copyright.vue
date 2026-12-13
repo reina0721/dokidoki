@@ -240,7 +240,7 @@ function replacementTone(status: SourceReplacementStatus): 'warning' | 'success'
 <template>
   <DkWorkPage class="dk-cr-page" :title="t('moderation.copyright.title')" :description="t('moderation.copyright.subtitle')">
     <template #actions>
-      <DkTabs v-model="activeTab" :items="tabs" />
+      <DkTabs v-model="activeTab" :items="tabs" :label="t('moderation.copyright.title')" />
     </template>
 
     <DkStageTransition :stage-key="activeTab" :order="tabs.map(t => t.id)">

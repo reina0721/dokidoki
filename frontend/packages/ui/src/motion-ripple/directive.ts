@@ -49,6 +49,11 @@ export function isReducedMotionActive(doc: Document | undefined = typeof documen
   )
 }
 
+export function isRippleMuted(doc: Document | undefined = typeof document !== 'undefined' ? document : undefined): boolean {
+  if (!doc) return false
+  return isReducedMotionActive(doc) || doc.documentElement.dataset.ripple === 'false'
+}
+
 function isBindingEnabled(value: RippleDirectiveBindingValue): boolean {
   return value !== false && !(typeof value === 'object' && value?.disabled)
 }
@@ -164,7 +169,7 @@ function mountOrUpdate(el: HTMLElement, binding: DirectiveBinding<RippleDirectiv
     const created: HostState = {
       binding,
       enabled,
-      reduced: isReducedMotionActive(el.ownerDocument),
+      reduced: isRippleMuted(el.ownerDocument),
       mountedUpstream: false,
       sync() {
         if (created.enabled) {

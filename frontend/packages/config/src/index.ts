@@ -3,6 +3,11 @@ import { z } from 'zod'
 import { matchSupportedLocale } from './preferences.ts'
 
 export {
+  humanizeIdentifier,
+  lookupCommonEnumLabel,
+  normalizeEnumToken,
+} from './enums.ts'
+export {
   CURATED_IANA_TIMEZONES,
   DEFAULT_WORKBENCH_PREFERENCES,
   VISUAL_SETTING_KEYS,

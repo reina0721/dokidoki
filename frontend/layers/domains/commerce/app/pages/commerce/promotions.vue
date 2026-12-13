@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { usePermission } from '@dokidoki/platform-auth'
-import { reportApiErrorToast, useUrlTableState } from '@dokidoki/platform-data'
+import { reportApiErrorToast, useRouteQueryState, useUrlTableState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { useEntityNavigator } from '@dokidoki/platform-shell'
 import {
@@ -43,7 +43,7 @@ import {
   type PromotionDealSettlementResult,
 } from '../../types/commerce.ts'
 
-const { t, formatDateTime, formatNumber } = useConsoleI18n()
+const { t, te, formatDateTime, formatNumber } = useConsoleI18n()
 const { can } = usePermission()
 const { navigateToEntity: navigateEntity } = useEntityNavigator()
 const toast = useToast()
@@ -53,7 +53,9 @@ const canManagePromotions = computed(() =>
   can({ allOf: ['admin.commerce.promotions.write'] }),
 )
 
-const activeTab = ref<'campaigns' | 'brand-deals'>('campaigns')
+const activeTab = useRouteQueryState('tab', 'campaigns', {
+  allowed: ['campaigns', 'brand-deals'] as const,
+})
 
 // ============================================================================
 // 1. Native Ad Campaigns Review (3 Admin Endpoints)
@@ -320,6 +322,7 @@ function jumpToUser(uid: number) {
     <DkTabs
       :model-value="activeTab"
       :items="tabs"
+      :label="t('commerce.promotions.title')"
       @update:model-value="v => { activeTab = v as 'campaigns' | 'brand-deals' }"
     />
 
@@ -370,7 +373,7 @@ function jumpToUser(uid: number) {
           :title="t('commerce.promotions.campaigns.refundReceiptTitle')"
         >
           <DkStack direction="row" align="center" gap="sm" wrap>
-            <DkBadge tone="danger" size="sm">{{ lastRejectReceipt.campaign.status }}</DkBadge>
+            <DkBadge tone="danger" size="sm">{{ te(null, lastRejectReceipt.campaign.status) }}</DkBadge>
             <DkText variant="caption" tone="muted">
               {{ lastRejectReceipt.campaign.campaignId }} · {{ lastRejectReceipt.campaign.title }}
             </DkText>
@@ -593,7 +596,7 @@ function jumpToUser(uid: number) {
               <DkTonalRow>
                 <DkText variant="caption" tone="muted">{{ t('commerce.common.status') }}</DkText>
                 <DkStack direction="row" align="center" gap="xs" wrap>
-                  <DkBadge tone="success" size="sm">{{ lastDealResolution.deal.status }}</DkBadge>
+                  <DkBadge tone="success" size="sm">{{ te(null, lastDealResolution.deal.status) }}</DkBadge>
                   <DkBadge v-if="lastDealResolution.idempotent" tone="info" size="sm">
                     {{ t('commerce.common.idempotentReplay') }}
                   </DkBadge>
@@ -662,7 +665,7 @@ function jumpToUser(uid: number) {
               <DkStack direction="row" align="center" gap="xs" wrap>
                 <DkText as="code" variant="mono">{{ entry.deal.dealId }}</DkText>
                 <DkText>{{ entry.deal.brandName }}</DkText>
-                <DkBadge tone="info" size="sm">{{ entry.deal.status }}</DkBadge>
+                <DkBadge tone="info" size="sm">{{ te(null, entry.deal.status) }}</DkBadge>
               </DkStack>
               <DkText tabular>
                 {{ formatMoneyCents(entry.deal.quotedCents, entry.deal.currency) }}

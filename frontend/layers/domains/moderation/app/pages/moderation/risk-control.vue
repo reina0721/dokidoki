@@ -247,7 +247,7 @@ const totalFakeDeltaOnPage = computed(() =>
 <template>
   <DkWorkPage class="dk-risk-page" :title="t('moderation.risk.title')" :description="t('moderation.risk.subtitle')">
     <template #actions>
-      <DkTabs v-model="activeTab" :items="tabs" />
+      <DkTabs v-model="activeTab" :items="tabs" :label="t('moderation.risk.title')" />
     </template>
 
     <DkGrid :cols="3" gap="md">

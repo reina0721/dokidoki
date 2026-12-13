@@ -29,7 +29,7 @@ import type {
 } from '../api/communityApi.ts'
 import { useCommunityApi } from '../composables/useCommunityApi.ts'
 
-const { t, formatNumber } = useConsoleI18n()
+const { t, te, formatNumber } = useConsoleI18n()
 const { can } = usePermission()
 const toast = useToast()
 const api = useCommunityApi()
@@ -259,7 +259,7 @@ async function confirmDelete() {
       </template>
 
       <template #cell-criteriaType="{ row }">
-        <DkBadge tone="info" size="sm">{{ row.criteriaType }}</DkBadge>
+        <DkBadge tone="info" size="sm">{{ te(null, row.criteriaType) }}</DkBadge>
       </template>
 
       <template #cell-unlockCount="{ row }">

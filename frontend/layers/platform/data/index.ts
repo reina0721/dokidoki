@@ -7,6 +7,7 @@ export {
 } from './app/composables/useApiClient.ts'
 export { getBatchController, useBatchTask, type BatchWorkItem } from './app/composables/useBatchTask.ts'
 export { usePagedQuery } from './app/composables/usePagedQuery.ts'
+export { useRouteQueryState, type RouteQueryStateOptions } from './app/composables/useRouteQueryState.ts'
 export { useUrlTableState, type UrlTableDefaults } from './app/composables/useUrlTableState.ts'
 export {
   useBatchTasksStore,

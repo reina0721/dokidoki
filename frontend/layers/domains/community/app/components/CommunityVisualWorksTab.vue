@@ -34,7 +34,7 @@ import type {
 } from '../api/communityApi.ts'
 import { useCommunityApi } from '../composables/useCommunityApi.ts'
 
-const { t, formatDateTime } = useConsoleI18n()
+const { t, te, formatDateTime } = useConsoleI18n()
 const { can } = usePermission()
 const { navigateToEntity } = useEntityNavigator()
 const toast = useToast()
@@ -133,8 +133,8 @@ const workMetaItems = computed<DkKeyValueItem[]>(() => {
   const w = activeWork.value
   if (!w) return []
   const items: DkKeyValueItem[] = [
-    { key: 'kind', label: t('community.visualWorks.colKind'), value: w.kind },
-    { key: 'sensitivity', label: t('community.visualWorks.colSensitivity'), value: w.sensitivityRating },
+    { key: 'kind', label: t('community.visualWorks.colKind'), value: te(null, w.kind) },
+    { key: 'sensitivity', label: t('community.visualWorks.colSensitivity'), value: te(null, w.sensitivityRating) },
     {
       key: 'aigc',
       label: t('community.visualWorks.aigcLabel'),
@@ -270,7 +270,7 @@ function resetFilters() {
       </template>
 
       <template #cell-kind="{ row }">
-        <DkBadge tone="info" size="sm">{{ row.kind }}</DkBadge>
+        <DkBadge tone="info" size="sm">{{ te(null, row.kind) }}</DkBadge>
       </template>
 
       <template #cell-authorUid="{ row }">
@@ -279,12 +279,12 @@ function resetFilters() {
 
       <template #cell-sensitivityRating="{ row }">
         <DkBadge :tone="row.sensitivityRating === 'all_ages' ? 'neutral' : 'warning'" size="sm">
-          {{ row.sensitivityRating }}
+          {{ te(null, row.sensitivityRating) }}
         </DkBadge>
       </template>
 
       <template #cell-status="{ row }">
-        <DkBadge :tone="statusTone(row.status)" size="sm">{{ row.status }}</DkBadge>
+        <DkBadge :tone="statusTone(row.status)" size="sm">{{ te(null, row.status) }}</DkBadge>
       </template>
 
       <template #cell-createdAt="{ row }">
@@ -320,7 +320,7 @@ function resetFilters() {
         <DkSection surface="low">
           <DkKeyValue :items="workMetaItems">
             <template #value-kind>
-              <DkBadge tone="info" size="sm">{{ activeWork.kind }}</DkBadge>
+              <DkBadge tone="info" size="sm">{{ te(null, activeWork.kind) }}</DkBadge>
             </template>
             <template #value-palette>
               <DkStack direction="row" gap="xs" align="center" wrap>

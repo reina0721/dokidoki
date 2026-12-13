@@ -1,26 +1,32 @@
 interface MotionPreferences {
-  listeners: Set<(reduced: boolean) => void>
+  listeners: Set<(rippleMuted: boolean) => void>
   dispose: () => void
   current: () => boolean
 }
 
 const preferences = new WeakMap<Document, MotionPreferences>()
 
-export function observePreference(doc: Document, listener: (reduced: boolean) => void) {
+export function observePreference(doc: Document, listener: (rippleMuted: boolean) => void) {
   let state = preferences.get(doc)
   if (!state) {
     const media = doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)')
-    const current = () => doc.documentElement.dataset.reducedMotion === 'true' || Boolean(media?.matches)
-    const listeners = new Set<(reduced: boolean) => void>()
+    const current = () =>
+      doc.documentElement.dataset.reducedMotion === 'true'
+      || doc.documentElement.dataset.ripple === 'false'
+      || Boolean(media?.matches)
+    const listeners = new Set<(rippleMuted: boolean) => void>()
     let previous = current()
     const notify = () => {
-      const reduced = current()
-      if (reduced === previous) return
-      previous = reduced
-      for (const callback of listeners) callback(reduced)
+      const muted = current()
+      if (muted === previous) return
+      previous = muted
+      for (const callback of listeners) callback(muted)
     }
     const observer = new MutationObserver(notify)
-    observer.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-reduced-motion'] })
+    observer.observe(doc.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-reduced-motion', 'data-ripple'],
+    })
     media?.addEventListener('change', notify)
     state = {
       current,

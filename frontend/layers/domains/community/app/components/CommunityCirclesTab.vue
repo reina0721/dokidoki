@@ -26,7 +26,7 @@ import { useRoute, useRouter } from 'vue-router'
 import type { CirclesSummary } from '../api/communityApi.ts'
 import { useCommunityApi } from '../composables/useCommunityApi.ts'
 
-const { t, formatDateTime } = useConsoleI18n()
+const { t, te, formatDateTime } = useConsoleI18n()
 const { can } = usePermission()
 const { navigateToEntity } = useEntityNavigator()
 const route = useRoute()
@@ -116,9 +116,9 @@ const circleMetaItems = computed<DkKeyValueItem[]>(() => {
   const summary = activeSummary.value
   if (!summary) return []
   return [
-    { key: 'status', label: t('community.common.status'), value: summary.status },
-    { key: 'category', label: t('community.common.category'), value: summary.category },
-    { key: 'joinMode', label: t('community.circles.colJoinMode'), value: summary.joinMode },
+    { key: 'status', label: t('community.common.status'), value: te(null, summary.status) },
+    { key: 'category', label: t('community.common.category'), value: te(null, summary.category) },
+    { key: 'joinMode', label: t('community.circles.colJoinMode'), value: te(null, summary.joinMode) },
     {
       key: 'membersPosts',
       label: t('community.circles.membersPosts'),
@@ -209,7 +209,7 @@ async function rejectActive() {
       </template>
 
       <template #cell-joinMode="{ row }">
-        <DkBadge tone="info" size="sm">{{ row.joinMode }}</DkBadge>
+        <DkBadge tone="info" size="sm">{{ te(null, row.joinMode) }}</DkBadge>
       </template>
 
       <template #cell-ownerUid="{ row }">
@@ -262,7 +262,7 @@ async function rejectActive() {
             <DkKeyValue :items="circleMetaItems">
               <template #value-status>
                 <DkBadge :tone="activeSummary.status === 'active' ? 'success' : 'warning'" size="sm">
-                  {{ activeSummary.status }}
+                  {{ te(null, activeSummary.status) }}
                 </DkBadge>
               </template>
             </DkKeyValue>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { vRipple } from '../motion-ripple/directive.ts'
 import DkIcon from './DkIcon.vue'
 import DkTooltip from './DkTooltip.vue'
@@ -16,7 +16,7 @@ const props = withDefaults(
     loading?: boolean
     disabled?: boolean
     targetSize?: string
-    size?: number
+    size?: number | 'xs' | 'sm' | 'md'
     tooltipSide?: 'top' | 'right' | 'bottom' | 'left'
   }>(),
   {
@@ -25,6 +25,20 @@ const props = withDefaults(
     size: 17,
   },
 )
+
+const resolvedIconSize = computed(() => {
+  if (typeof props.size === 'number') return props.size
+  if (props.size === 'xs') return 14
+  if (props.size === 'sm') return 15
+  return 17
+})
+
+const resolvedTargetSize = computed(() => {
+  if (props.targetSize) return props.targetSize
+  if (props.size === 'xs') return '28px'
+  if (props.size === 'sm') return '30px'
+  return undefined
+})
 
 const emit = defineEmits<{
   click: [event: MouseEvent]
@@ -50,12 +64,12 @@ function onClick(ev: MouseEvent) {
       :aria-label="props.label"
       :disabled="props.disabled || props.loading"
       :aria-busy="loading || undefined"
-      :style="targetSize ? { '--dk-icon-target': targetSize } : undefined"
+      :style="resolvedTargetSize ? { '--dk-icon-target': resolvedTargetSize } : undefined"
       class="dk-icon-btn dk-action-surface"
       :class="`dk-icon-btn--${variant}`"
       @click="onClick"
     >
-      <DkIcon :name="loading ? 'refresh' : props.icon" :size="props.size" :class="{ 'dk-icon-btn__spin': loading }" />
+      <DkIcon :name="loading ? 'refresh' : props.icon" :size="resolvedIconSize" :class="{ 'dk-icon-btn__spin': loading }" />
     </button>
   </DkTooltip>
 </template>

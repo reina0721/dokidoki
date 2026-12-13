@@ -13,6 +13,7 @@ import { vRipple } from '../motion-ripple/directive.ts'
 import DkIcon from './DkIcon.vue'
 import DkTooltip from './DkTooltip.vue'
 
+defineOptions({ inheritAttrs: false })
 defineProps<{ label: string; items: readonly { id: string; label: string; icon: string }[] }>()
 const emit = defineEmits<{ select: [id: string] }>()
 const trigger = ref<HTMLButtonElement | null>(null)
@@ -39,7 +40,7 @@ function finishSelection(event: Event) {
   <DropdownMenuRoot :open="menuOpen" :modal="false" @update:open="onOpenChange">
     <DkTooltip :label="label" :disabled="menuOpen">
       <DropdownMenuTrigger as-child>
-        <button ref="trigger" v-ripple type="button" class="dk-action-menu-trigger dk-action-surface" :aria-label="label">
+        <button ref="trigger" v-bind="$attrs" v-ripple type="button" class="dk-action-menu-trigger dk-action-surface" :aria-label="label">
           <DkIcon name="more" :size="18" />
         </button>
       </DropdownMenuTrigger>

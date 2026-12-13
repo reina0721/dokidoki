@@ -33,8 +33,6 @@ import {
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { isNavigationFailure, NavigationFailureType, useRoute, useRouter } from 'vue-router'
 import SidebarNavigation from '../components/SidebarNavigation.vue'
-import AppearanceSettings from '../components/AppearanceSettings.vue'
-import DiagnosticsModal from '../components/DiagnosticsModal.vue'
 import { useConsoleKernel } from '../composables/useConsoleKernel.ts'
 import { useEntityNavigator } from '../composables/useEntityNavigator.ts'
 import { useShellShortcuts } from '../composables/useShortcuts.ts'
@@ -55,8 +53,8 @@ const { navItems, commands } = useConsoleKernel()
 const { navigateQuickJump } = useEntityNavigator()
 
 const localeOptions = supportedLocales.map(value => ({ value, label: localeLabels[value] }))
-const appearanceOpen = ref(false)
 const topbarScrolled = ref(false)
+shellUi.rememberWorkspaceRoute(route.fullPath)
 function syncTopbarScroll() {
   if (typeof window === 'undefined') return
   topbarScrolled.value = window.scrollY > 6
@@ -73,7 +71,11 @@ const sidebarCollapsed = computed(() => narrow.value ? !shellUi.mobileSidebarOpe
 const sidebarToggle = ref<InstanceType<typeof DkIconButton> | null>(null)
 const sidebar = ref<HTMLElement | null>(null)
 const mobilePanelOpen = computed(() => narrow.value && shellUi.mobileSidebarOpen)
-const stopNavigationListener = router.afterEach((_to, _from, failure) => {
+const stopNavigationListener = router.afterEach((to, from, failure) => {
+  if (!failure) {
+    shellUi.rememberWorkspaceRoute(to.fullPath)
+  }
+  if (!failure && to.path === from.path && !sidebar.value?.contains(document.activeElement)) return
   if (!mobilePanelOpen.value || (failure && !isNavigationFailure(failure, NavigationFailureType.duplicated))) return
   if (phone.value) closeNavigation()
   else shellUi.mobileSidebarOpen = false
@@ -111,8 +113,22 @@ const secondaryTools = computed(() => [
 ])
 function openTool(id: string) {
   if (id === 'theme') void toggleThemeMode()
-  if (id === 'appearance') appearanceOpen.value = true
-  if (id === 'diagnostics') shellUi.setDiagnosticsOpen(true)
+  if (id === 'appearance') {
+    if (route.path.startsWith('/settings') && route.path !== '/settings/diagnostics') {
+      void router.push(shellUi.lastWorkspaceRoute || '/')
+    } else {
+      shellUi.rememberWorkspaceRoute(route.fullPath)
+      void router.push('/settings/appearance')
+    }
+  }
+  if (id === 'diagnostics') {
+    if (route.path === '/settings/diagnostics') {
+      void router.push(shellUi.lastWorkspaceRoute || '/')
+    } else {
+      shellUi.rememberWorkspaceRoute(route.fullPath)
+      void router.push('/settings/diagnostics')
+    }
+  }
 }
 
 function onViewportChange(event: MediaQueryListEvent) {
@@ -169,9 +185,26 @@ function returnToWorkspace() {
   if (availableWorkspace.value) void router.replace(availableWorkspace.value.to)
 }
 
+const SETTINGS_SECTIONS = [
+  { id: 'appearance', icon: 'palette', shortcut: 'Ctrl ,' },
+  { id: 'layout', icon: 'layout-grid', shortcut: undefined },
+  { id: 'motion', icon: 'sparkles', shortcut: undefined },
+  { id: 'language', icon: 'globe', shortcut: undefined },
+  { id: 'preferences', icon: 'sliders', shortcut: undefined },
+  { id: 'shortcuts', icon: 'keyboard', shortcut: undefined },
+  { id: 'diagnostics', icon: 'activity', shortcut: 'Ctrl Shift D' },
+] as const
+
 const activeGroup = computed(() => groupedNav.value.find(group => group.items.some(item => isActiveRoute(item.to))))
 const activeNavItem = computed(() => activeGroup.value?.items.find(item => isActiveRoute(item.to)))
 const topbarCrumbs = computed<DkBreadcrumbItem[]>(() => {
+  if (route.path.startsWith('/settings')) {
+    const seg = String(route.params.section || 'appearance')
+    const matched = SETTINGS_SECTIONS.find(s => s.id === seg) ?? SETTINGS_SECTIONS[0]
+    return phone.value
+      ? [{ label: t('shell.settings.title') }]
+      : [{ label: t('shell.settings.title') }, { label: t(`shell.settings.nav.${matched.id}`) }]
+  }
   if (!activeGroup.value) return []
   if (phone.value || !activeNavItem.value) {
     return [{ label: activeGroup.value.label }]
@@ -182,8 +215,8 @@ const topbarCrumbs = computed<DkBreadcrumbItem[]>(() => {
   ]
 })
 
-const paletteCommands = computed<DkPaletteCommand[]>(() =>
-  commands
+const paletteCommands = computed<DkPaletteCommand[]>(() => {
+  const extCommands = commands
     .filter(c => can(c.permissions))
     .map(c => ({
       id: c.id,
@@ -193,8 +226,17 @@ const paletteCommands = computed<DkPaletteCommand[]>(() =>
       keywords: c.keywords ? [...c.keywords] : undefined,
       shortcut: c.shortcut,
       highSec: c.permissions?.requiresHighSec,
-    })),
-)
+    }))
+  const settingsCommands: DkPaletteCommand[] = SETTINGS_SECTIONS.map(sec => ({
+    id: `shell.settings.${sec.id}`,
+    label: `${t('shell.settings.title')} · ${t(`shell.settings.nav.${sec.id}`)}`,
+    group: t('shell.settings.groupConsole'),
+    icon: sec.icon,
+    keywords: ['settings', 'preferences', sec.id, t(`shell.settings.nav.${sec.id}`)],
+    shortcut: sec.shortcut,
+  }))
+  return [...extCommands, ...settingsCommands]
+})
 const searchExamples = computed(() => [
   { query: 'retention', label: t('shell.syntaxKeyword') },
   { query: 'uid:1001', label: t('shell.syntaxAccount') },
@@ -232,6 +274,12 @@ async function onLocaleChange(next: string) {
 }
 
 async function onSelectPaletteCommand(cmd: DkPaletteCommand) {
+  if (cmd.id.startsWith('shell.settings.')) {
+    const sec = cmd.id.slice('shell.settings.'.length)
+    shellUi.rememberWorkspaceRoute(route.fullPath)
+    await router.push(`/settings/${sec}`)
+    return
+  }
   const orig = commands.find(c => c.id === cmd.id)
   if (!orig) return
   if (orig.run) {
@@ -399,11 +447,21 @@ function onBatchRetryFailed(taskId: string) {
             @update:model-value="onLocaleChange"
           />
 
-          <DkActionMenu v-if="narrow" :label="t('shell.moreTools')" :items="secondaryTools" @select="openTool" />
+          <DkActionMenu
+            v-if="narrow"
+            data-dk-tool-trigger="more"
+            :label="t('shell.moreTools')"
+            :items="secondaryTools"
+            @select="openTool"
+          />
           <template v-else>
             <DkIconButton
-              v-for="tool in secondaryTools" :key="tool.id" :icon="tool.icon"
-              :label="tool.label" @click="openTool(tool.id)"
+              v-for="tool in secondaryTools"
+              :key="tool.id"
+              :data-dk-tool-trigger="tool.id"
+              :icon="tool.icon"
+              :label="tool.label"
+              @click="openTool(tool.id)"
             />
           </template>
         </div>
@@ -452,8 +510,6 @@ function onBatchRetryFailed(taskId: string) {
     />
     <ReauthModal />
     <HighSecElevateModal />
-    <AppearanceSettings v-model:open="appearanceOpen" />
-    <DiagnosticsModal />
   </div>
 </template>
 

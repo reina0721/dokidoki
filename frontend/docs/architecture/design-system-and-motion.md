@@ -3,13 +3,13 @@
 [← 上一篇：大体量承载与平台工程底座](scale-and-platform.md) · [架构设计总索引](overview.md) · [下一篇：架构守卫与分阶段实施路线 →](guards-and-roadmap.md)
 
 控制台通过 `@dokidoki/ui` 提供十层统一的桌面级设计系统：
-- **令牌与多维偏好水合（`tokens/`）**：`scales.css` 统一字阶（`--dk-text-3xs` 至 `--dk-text-display`）、字重、间距（`4px`～`40px`）、紧凑/舒展双密度（`data-density`）、双向进退场时长缓动与 `z-index` 海拔；`surfaces.css` 与 `palette.ts` 保持 1:1 零色度中性灰阶与 OKLab 种子色衍生对齐，并经 `boot-script.ts` 在首帧前同步水合主题、加载过渡偏好、骨架动效风格与减弱动效状态。
+- **令牌与多维偏好水合（`tokens/`）**：`scales.css` 统一字阶（`--dk-text-3xs` 至 `--dk-text-display` 及动态字阶倍率 `--dk-font-scale`）、字重、间距（`4px`～`40px`）、紧凑/舒展/宽适三档界面密度（`data-density`）、四档圆角预设（`data-radius` / `--dk-radius-scale`）、三档动效速率倍率（`--dk-motion-scale`）、双向进退场时长缓动与 `z-index` 海拔；`surfaces.css` 与 `palette.ts` 保持 1:1 零色度中性灰阶与 OKLab 8 预设种子色衍生对齐，并经 `boot-script.ts` 在首帧前同步水合主题、圆角、字阶、密度、动效速率、页面切换风格、水波纹开关、加载过渡偏好、骨架动效风格与减弱动效状态。
 - **排版、富文本与微复制（`typography/`）**：通过 `DkText`、`DkCellMeta`、`DkKeyValue`、`DkCodeBlock`、`DkKbd`、`DkCopyable`（内联一键复制与勾选过渡）与 `DkProse` 统一全站阅读层级与等宽数值对齐。
-- **空间布局与分栏队列（`layout/`）**：通过 `DkStack`、`DkGrid`、`DkSection`、`DkDivider`、`DkQueueItem`、`DkWorkPage` 与 `DkSplitReviewPane` 统一页面、主从审核队列、抽屉与对话框内部的空间节奏。
-- **双向过渡与柔光换帧物理（`motion-ripple/`、`motion/`）**：全部可交互表面由 `vue-directive-ripple` 提供 KIRAKIRA 同源多波水波纹；跨路由导航由 `DkRouteProgress` 与 `<NuxtPage>` 双向 `out-in`（`type="transition"`）承接；页签面板、向导与分栏切单通过高度瞬态锚定的 `DkStageTransition` 实现无重叠方向滑移；异步视图通过 `DkStateTransition`、`DkRefreshVeil` 与 `useAsyncVisualState` 协调。
+- **空间布局与独立滚动分栏（`layout/`）**：通过 `DkStack`、`DkGrid`、`DkSection`、`DkDivider`、`DkQueueItem`、`DkWorkPage`、`DkMasterDetailLayout`、`DkSplitReviewPane`、`DkSettingGroup`、`DkSettingRow` 与 `DkStickyActionBar` 统一页面、视口粘性独立滚动主从工作区、桌面级设置行与脏改粘性底栏的空间节奏。
+- **双向过渡与柔光换帧物理（`motion-ripple/`、`motion/`）**：全部可交互表面由 `vue-directive-ripple` 提供 KIRAKIRA 同源多波水波纹（支持独立开关 `data-ripple`）；跨路由导航由 `DkRouteProgress` 与 `<NuxtPage>` 双向 `out-in`（`type="transition"`，支持 `slide` / `fade` / `scale` / `none` 四档 `data-page-transition`）承接；页签面板、向导与分栏切单通过高度瞬态锚定的 `DkStageTransition` 实现无重叠方向滑移；异步视图通过 `DkStateTransition`、`DkRefreshVeil` 与 `useAsyncVisualState` 协调。
 - **可组合 DIY 骨架屏与结构蓝图（`skeleton/`）**：提供原子骨块（`DkSkeletonGroup`、`DkSkeletonBone`、`DkSkeletonAvatar`、`DkSkeletonText`、`DkSkeletonControl`、`DkSkeletonCell`）与 6 套可插槽复合蓝图（`DkSkeletonStatGrid`、`DkSkeletonChart`、`DkSkeletonTable`、`DkSkeletonForm`、`DkSkeletonKeyValue`、`DkSkeletonSplitView`），支持 `shimmer` 流光、`pulse` 脉动与 `static` 静态三种渲染风格。
 - **单一焦点异步状态边界与反馈（`feedback/`）**：遵循单一异步反馈焦点原则，禁止在 `DkStatCard` 或多张同源子卡片顶部并发堆叠进度条；通过 `DkAsyncBoundary`、`DkRefreshVeil` 与 `DkDataTable` 同时支持三种用户可配置加载策略——默认 **柔光过渡（`veil`）**（首载展示 1:1 结构骨架，热刷新由触发控件旋转并对整块画布施加柔和降噪幕布与最小驻留回升）、可选 **骨架重绘（`skeleton`）**（首载与手动刷新均经双向淡出淡入切换至对应版式的 DIY 结构骨架）与 **极简静默（`minimal` / `reducedMotion`）**。
-- **表单选卡、向导寻路、矩阵表与浮层（`components/`、`overlays-adapter/`）**：涵盖 `DkButton`（配 `DkSpinner` 光学等尺寸加载）、`DkSegmentedControl`、`DkOptionCard`、`DkStepper`、`DkBreadcrumbs`、`DkPagination`、列级骨架感知 `DkDataTable`、语义粘性矩阵表 `DkSimpleTable`、`DkMeter`、`DkAvatar` 及 Reka UI 无头无障碍模态框、抽屉与提示框。
+- **表单选卡、向导寻路、矩阵表与浮层（`components/`、`overlays-adapter/`）**：涵盖 `DkButton`（配 `DkSpinner` 光学等尺寸加载）、`DkSegmentedControl`、`DkOptionCard`（含图文预览卡 `variant="media"`）、`DkStepper`、`DkBreadcrumbs`、`DkPagination`、列级骨架感知 `DkDataTable`、语义粘性矩阵表 `DkSimpleTable`、`DkMeter`、`DkAvatar`、紧凑操作者标识 `DkActorBadge` 及 Reka UI 无头无障碍模态框、抽屉与提示框。
 
 ## 控件与交互
 
@@ -29,21 +29,22 @@
 
 ---
 
-## 外观、动效加载与区域偏好
+## 设置中心与动态设计系统配置
 
-顶栏的「外观」弹窗按「外观」、「动效与加载」与「区域与数据」三个页签组织。外观页签提供主题模式、预设色、自定义色、界面密度（紧凑工作台 / 舒展视图）、彩色侧栏、直角和扁平设置；动效与加载页签提供减弱动效开关、三种加载与刷新过渡模式（柔光过渡 / 骨架重绘 / 极简静默）及骨架屏动效风格（流光掠影 / 呼吸脉动 / 静态占位）；区域与数据页签提供界面语言、IANA 时区（附当前设备时区快捷切换）、度量单位与省流预览模式。自定义色使用六位十六进制色值。初始化向导与登录页提供语言和明暗切换。
+顶栏「外观」按钮、诊断按钮、命令面板与 `Ctrl+,` / `Ctrl+Shift+D` 统一导航至双栏独立滚动的设置中心（`/settings/[section]`）。左侧粘性分类栏集成跨分类实时过滤框（`搜索设置`）与 7 个分段（`appearance`、`layout`、`motion`、`language`、`preferences`、`shortcuts`、`diagnostics`），右上角关闭按钮返回进入设置前的工作区路由并保留查询参数与触发焦点。初始化向导与登录页保留独立语言和明暗切换。
 
 | 设置 | 可见效果 |
 |---|---|
-| `themeType` | 浅色、深色或跟随系统。选择跟随系统时，系统外观变化会即时更新色板。 |
-| `themeColor`、`themeColorCustom` | 在 OKLab 感知色彩空间从种子色计算亮暗主题色阶，背景与中性容器保持零色度纯净灰阶。自定义色优先，选择预设色会清除自定义色。 |
-| `coloredSidebar` | 导航侧栏切换为主题色底与高对比前景，默认关闭时侧栏使用纯白或深炭黑最低层表面。 |
-| `sharpAppearanceMode` | 控件容器、卡片、弹层及导航项使用直角。单选标记等用于识别控件的固有形状保留。 |
-| `flatAppearanceMode` | 卡片和弹层取消装饰阴影，Material 海拔归零。键盘焦点仍可见。 |
-| `reducedMotion` | 个人偏好或系统减弱动效任一开启时，按压使用静态反馈，浮层减少位移，并即时响应系统 `prefers-reduced-motion` 变化。 |
-| `locale`、`timezone`、`unitSystem`、`dataSaverMode` | 顶栏与区域页签共用同一偏好写通道，统一同步界面词包、后端 `Accept-Language`、时间与数值格式化及省流媒体档位。 |
+| `themeType` | 浅色、深色或跟随系统，由 3 张微缩界面预览卡驱动。选择跟随系统时，系统外观变化即时更新色板。 |
+| `themeColor`、`themeColorCustom` | 8 张 OKLab 感知色彩空间预设色卡与自定义色工作室（`Make It Yours` 六位十六进制色值），背景与中性容器保持零色度纯净灰阶。自定义色优先，选择预设色自动清除自定义色。 |
+| `cornerRadius`、`sharpAppearanceMode` | 四档全局圆角倍率（`sharp` `0x`、`subtle` `0.65x`、`default` `1x`、`soft` `1.35x`）驱动 `data-radius` 与 `--dk-radius-scale`，并与 `sharpAppearanceMode` 双向兼容。 |
+| `density`、`fontScale` | 三档界面密度（`compact`、`comfortable`、`spacious`）与四档字阶倍率（`0.92`、`1`、`1.08`、`1.15`）实时更新 `data-density` 与 `--dk-font-scale`。 |
+| `coloredSidebar`、`flatAppearanceMode` | 彩色侧栏切换主题色底与高对比前景；扁平模式取消卡片与弹层阴影并将海拔归零，保留键盘焦点环。 |
+| `motionScale`、`pageTransition`、`rippleEnabled`、`reducedMotion` | 支持三档动效速率（`0.75`、`1`、`1.3`）、四档路由页面过渡风格（`slide`、`fade`、`scale`、`none`）、独立点击水波纹开关（`data-ripple`）与减弱动效总开关。 |
+| `loadingStyle`、`skeletonAnimation` | 支持三种加载与刷新过渡模式（`veil` 柔光过渡、`skeleton` 骨架重绘、`minimal` 极简静默）、三种骨架屏动效（`shimmer`、`pulse`、`static`）及设置页内联实时刷新沙盒。 |
+| `locale`、`timezone`、`unitSystem`、`dataSaverMode`、`defaultPageSize` | 统一同步五语种界面词包、后端 `Accept-Language`、IANA 时区、度量单位、省流媒体档位与数据表默认分页条数（`20` / `50` / `100`）。 |
 
-偏好状态按三层归属管理：账户漫游偏好以 `GET/PATCH /api/v1/me/settings`（附服务端只读 `explicitFields`）为权威，并在本机 `dokidoki:console:prefs:v2` 维护最多 5 个账号的 LRU 本地镜像、`pendingSync` 快刷补偿槽与宿主隔离摘要 Cookie `dk_console_prefs`；桌面侧栏折叠态与路由级默认页大小仅存于本机工作台槽位；未登录态偏好支持「跟随系统 / 浅色 / 深色」三态循环，在初始化向导、含未配置字段的新账号首登或登录页当次手改后自动增量写入账号，退出登录与会话过期时将非敏感显示偏好保留至登录页余温槽。修改失败时按字段恢复已确认值并提示重试，`AppearanceSettings` 底部提供一键恢复默认入口，多标签页通过 `storage` 事件与 `BroadcastChannel('dokidoki:prefs')` 实时同步。首屏 `<head>` 引导脚本与偏好存储键集中收口于零依赖子路径 `@dokidoki/ui/boot-script`（`packages/ui/src/tokens/boot-script.ts`），由 `apps/console/server/plugins/theme-hydration.ts` 在 Nitro `render:html` 阶段动态插在 `<meta charset="utf-8">` 之后、样式表之前，在首帧前同步还原 `lang`、主题色板、减弱动效、侧栏折叠态及 `data-booting` 过渡屏蔽标记，并支持开发态热重编即时生效。
+偏好状态按三层归属管理：账户漫游偏好以 `GET/PATCH /api/v1/me/settings`（附服务端只读 `explicitFields`）为权威，并在本机 `dokidoki:console:prefs:v2` 维护最多 5 个账号的 LRU 本地镜像、`pendingSync` 快刷补偿槽与宿主隔离摘要 Cookie `dk_console_prefs`；本机动态设计系统令牌（圆角档位、字阶倍率、动效速率、页面切换风格、水波纹开关、桌面侧栏折叠态与默认页大小）存于工作台设备槽位；未登录态偏好支持「跟随系统 / 浅色 / 深色」三态循环，在初始化向导、含未配置字段的新账号首登或登录页当次手改后自动增量写入账号，退出登录与会话过期时将非敏感显示偏好保留至登录页余温槽。修改失败时按字段恢复已确认值并提示重试，设置中心提供一键恢复默认入口，多标签页通过 `storage` 事件与 `BroadcastChannel('dokidoki:prefs')` 实时同步。首屏 `<head>` 引导脚本与偏好存储键集中收口于零依赖子路径 `@dokidoki/ui/boot-script`（`packages/ui/src/tokens/boot-script.ts`），由 `apps/console/server/plugins/theme-hydration.ts` 在 Nitro `render:html` 阶段动态插在 `<meta charset="utf-8">` 之后、样式表之前，在首帧前同步还原 `lang`、主题色板、动态尺寸/动效令牌、侧栏折叠态及 `data-booting` 过渡屏蔽标记，并支持开发态热重编即时生效。
 
 ## 按压与焦点
 
@@ -82,6 +83,8 @@
 | 按键 | 作用 |
 |---|---|
 | `Ctrl+K` 或 `⌘K` | 打开命令面板，可搜索各域命令或输入实体标识。 |
+| `Ctrl+,` 或 `⌘,` | 打开设置中心的外观与动态令牌工作区（`/settings/appearance`）。 |
+| `Ctrl+Shift+D` | 打开设置中心的微内核与设计系统令牌诊断工作区（`/settings/diagnostics`）。 |
 | `/` | 聚焦正文首个可见搜索框。编辑文本或操作弹层时保留原有输入行为。 |
 | `Enter` | 在支持提交的查询框中执行查询。输入法组词期间保留选词行为。 |
 | `F8` | 聚焦通知区，可用 Tab 访问关闭和复制操作。 |

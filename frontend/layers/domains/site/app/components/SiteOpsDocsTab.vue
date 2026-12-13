@@ -24,7 +24,7 @@ import { computed, reactive, ref } from 'vue'
 import { useSiteApi } from '../composables/useSiteApi.ts'
 import type { EditorialDocType, SiteOperationsEditorialDoc } from '../types/site.ts'
 
-const { t, formatDateTime } = useConsoleI18n()
+const { t, te, formatDateTime } = useConsoleI18n()
 const toast = useToast()
 const api = useSiteApi()
 
@@ -234,7 +234,7 @@ async function confirmDelete() {
         </DkFilterBar>
       </template>
       <template #cell-docType="{ row }">
-        <DkBadge tone="primary" size="sm">{{ row.docType }}</DkBadge>
+        <DkBadge tone="primary" size="sm">{{ te(null, row.docType) }}</DkBadge>
       </template>
       <template #cell-published="{ row }">
         <DkStack direction="row" align="center" gap="xs">

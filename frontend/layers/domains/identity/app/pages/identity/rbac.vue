@@ -37,7 +37,7 @@ import {
   useUserRolesQuery,
 } from '../../composables/useIdentityQueries.ts'
 
-const { t, formatDateTime } = useConsoleI18n()
+const { t, te, formatDateTime } = useConsoleI18n()
 const { can } = usePermission()
 const auth = useAuth()
 const { navigateToEntity } = useEntityNavigator()
@@ -451,7 +451,7 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
       </DkButton>
     </template>
 
-    <DkTabs v-model="activeTab" :items="tabs" />
+    <DkTabs v-model="activeTab" :items="tabs" :label="t('identity.rbac.title')" />
 
     <DkStageTransition :stage-key="activeTab" :order="tabs.map(tab => tab.id)">
       <!-- TAB 1: Role-Permission Matrix -->
@@ -554,7 +554,7 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
                   <td class="dk-matrix-perm-col">
                     <div class="dk-matrix-perm-code">{{ perm.code }}</div>
                     <div v-if="perm.category || perm.description" class="dk-matrix-perm-meta">
-                      <DkBadge v-if="perm.category" tone="neutral" size="sm">{{ perm.category }}</DkBadge>
+                      <DkBadge v-if="perm.category" tone="neutral" size="sm">{{ te(null, perm.category) }}</DkBadge>
                       <span v-if="perm.description">{{ perm.description }}</span>
                     </div>
                   </td>

@@ -40,6 +40,10 @@ export { default as DkGrid } from './layout/DkGrid.vue'
 export { default as DkSection } from './layout/DkSection.vue'
 export { default as DkDivider } from './layout/DkDivider.vue'
 export { default as DkQueueItem } from './layout/DkQueueItem.vue'
+export { default as DkMasterDetailLayout } from './layout/DkMasterDetailLayout.vue'
+export { default as DkSettingGroup } from './layout/DkSettingGroup.vue'
+export { default as DkSettingRow } from './layout/DkSettingRow.vue'
+export { default as DkStickyActionBar } from './layout/DkStickyActionBar.vue'
 export { default as DkWorkPage } from './components/DkWorkPage.vue'
 export { default as DkSplitReviewPane } from './components/DkSplitReviewPane.vue'
 export { default as DkElevatedCard } from './components/DkElevatedCard.vue'
@@ -50,6 +54,7 @@ export { default as DkTonalRow } from './components/DkTonalRow.vue'
 export {
   DK_EASINGS,
   isReducedMotionActive,
+  isRippleMuted,
   vRipple,
   type RippleDirectiveBindingValue,
   type RippleOptions,
@@ -122,6 +127,7 @@ export { default as DkSimpleTable } from './components/DkSimpleTable.vue'
 export { default as DkStatCard } from './components/DkStatCard.vue'
 export { default as DkMeter } from './components/DkMeter.vue'
 export { default as DkAvatar } from './components/DkAvatar.vue'
+export { default as DkActorBadge } from './components/DkActorBadge.vue'
 export { default as DkBadge } from './components/DkBadge.vue'
 export { default as DkMediaThumb } from './components/DkMediaThumb.vue'
 export { default as DkReviewPanel } from './components/DkReviewPanel.vue'
@@ -132,7 +138,11 @@ export { default as DkConfirmDangerDialog } from './components/DkConfirmDangerDi
 export { default as DkDialog } from './components/DkDialog.vue'
 export { default as DkDrawer } from './components/DkDrawer.vue'
 export { default as DkTooltip } from './components/DkTooltip.vue'
-export { sanitizePreviewHtml } from './overlays-adapter/index.ts'
+export {
+  markOverlayFocusRestorationWindow,
+  restoreOverlayFocus,
+  sanitizePreviewHtml,
+} from './overlays-adapter/index.ts'
 
 /**
  * Explicitly tear down an HTMLMediaElement decoder buffer when switching or unmounting review items

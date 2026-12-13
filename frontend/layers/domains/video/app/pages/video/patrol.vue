@@ -56,7 +56,7 @@ interface PatrolLogEntry {
   at: string
 }
 
-const { t, formatDateTime, formatNumber } = useConsoleI18n()
+const { t, te, formatDateTime, formatNumber } = useConsoleI18n()
 const { can } = usePermission()
 const { navigateToEntity } = useEntityNavigator()
 const route = useRoute()
@@ -418,7 +418,7 @@ function danmakuColorStyle(item: DanmakuItem): string {
 <template>
   <DkWorkPage class="dk-patrol-page" :title="t('video.patrol.title')" :description="t('video.patrol.subtitle')">
     <template #actions>
-      <DkTabs v-model="activeTab" :items="patrolTabs" />
+      <DkTabs v-model="activeTab" :items="patrolTabs" :label="t('video.patrol.title')" />
     </template>
 
     <DkElevatedCard v-if="!canAccessPatrol" padding="lg">
@@ -766,9 +766,9 @@ function danmakuColorStyle(item: DanmakuItem): string {
                     <DkText variant="label" tone="primary" tabular>
                       P{{ dm.partId }} · {{ formatDanmakuTime(dm.timeSeconds) }}
                     </DkText>
-                    <DkBadge tone="neutral" size="sm">{{ dm.mode }}</DkBadge>
+                    <DkBadge tone="neutral" size="sm">{{ te(null, dm.mode) }}</DkBadge>
                     <DkBadge :tone="dm.pool === 'standard' ? 'neutral' : 'info'" size="sm">
-                      {{ dm.pool }}
+                      {{ te(null, dm.pool) }}
                     </DkBadge>
                     <DkBadge v-if="dm.highWeight" tone="primary" size="sm">
                       +{{ dm.upvoteCount }}
@@ -940,7 +940,7 @@ function danmakuColorStyle(item: DanmakuItem): string {
               :tone="entry.action === 'migrate_parts' ? 'info' : 'danger'"
               size="sm"
             >
-              {{ entry.action }}
+              {{ te(null, entry.action) }}
             </DkBadge>
             <DkText as="code" variant="mono" class="dk-break-all">{{ entry.target }}</DkText>
             <DkText variant="caption" tone="muted">{{ entry.reason }}</DkText>

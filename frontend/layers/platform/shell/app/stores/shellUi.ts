@@ -4,7 +4,7 @@ import { defineStore } from 'pinia'
 
 /**
  * Shell UI chrome state: desktop sidebar collapse persists locally per device;
- * mobile drawer, command palette, and diagnostics modal stay ephemeral.
+ * mobile drawer, command palette, and previous workspace return target stay in session memory.
  */
 export const useShellUiStore = defineStore('dokidoki-shell-ui', {
   state: () => ({
@@ -12,6 +12,7 @@ export const useShellUiStore = defineStore('dokidoki-shell-ui', {
     mobileSidebarOpen: false,
     paletteOpen: false,
     diagnosticsOpen: false,
+    lastWorkspaceRoute: '/',
   }),
   actions: {
     toggleSidebar(narrow = false) {
@@ -23,6 +24,11 @@ export const useShellUiStore = defineStore('dokidoki-shell-ui', {
         notifyWorkbenchPreferencesChanged()
       }
     },
+    setSidebarCollapsed(collapsed: boolean) {
+      this.sidebarCollapsed = collapsed
+      updateWorkbenchPreferences({ sidebarCollapsed: collapsed })
+      notifyWorkbenchPreferencesChanged()
+    },
     syncFromStorage() {
       this.sidebarCollapsed = readWorkbenchPreferences().sidebarCollapsed
     },
@@ -31,6 +37,12 @@ export const useShellUiStore = defineStore('dokidoki-shell-ui', {
     },
     setDiagnosticsOpen(open: boolean) {
       this.diagnosticsOpen = open
+    },
+    rememberWorkspaceRoute(fullPath: string) {
+      if (!fullPath || fullPath.startsWith('/settings') || fullPath.startsWith('/login') || fullPath.startsWith('/setup')) {
+        return
+      }
+      this.lastWorkspaceRoute = fullPath
     },
   },
 })

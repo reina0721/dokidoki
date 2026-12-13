@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkRadio,
   DkBadge,
@@ -37,6 +38,7 @@ const props = withDefaults(
   },
 )
 
+const { te } = useConsoleI18n()
 const uiPrefs = useUiPreferences()
 const videoElRef = ref<HTMLVideoElement | null>(null)
 const partGroupName = useId()
@@ -169,7 +171,7 @@ defineExpose({
           {{ formatVideoDuration(currentPart?.duration ?? video.duration) }}
         </DkBadge>
         <DkBadge v-if="video.format" tone="info" icon="film" size="sm">
-          {{ video.format }}
+          {{ te(null, video.format) }}
         </DkBadge>
         <DkBadge v-if="video.aspectWidth && video.aspectHeight" tone="neutral" size="sm" class="dk-tabular">
           {{ video.aspectWidth }}×{{ video.aspectHeight }}

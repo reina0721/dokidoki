@@ -102,7 +102,21 @@
       "reloadFailed": "Cluster reload failed",
       "selectNamespace": "Select a namespace to inspect",
       "generalFields": "General settings",
-      "localOnly": "Local configuration only"
+      "localOnly": "Local configuration only",
+      "catAll": "All",
+      "catDomains": "Domains",
+      "catIntegrations": "Integrations",
+      "catSystem": "System",
+      "systemActor": "System Default",
+      "lastUpdatedLabel": "Last updated {time}",
+      "operatorLabel": "Operator:",
+      "dirtySummary": "{count} modified fields pending save",
+      "jsonDirtySummary": "JSON editor active — review and save changes",
+      "discardChanges": "Discard",
+      "resetField": "Restore field default",
+      "localReadOnly": "Local read-only",
+      "boolTrue": "Enabled",
+      "boolFalse": "Disabled"
     },
     "topology": {
       "title": "Dynamic Storage Topology",

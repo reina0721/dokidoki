@@ -28,7 +28,7 @@ import { computed, reactive, ref } from 'vue'
 import type { WikiEntrySummary, WikiProposalSummary } from '../api/communityApi.ts'
 import { useCommunityApi } from '../composables/useCommunityApi.ts'
 
-const { t, formatDateTime } = useConsoleI18n()
+const { t, te, formatDateTime } = useConsoleI18n()
 const { can } = usePermission()
 const toast = useToast()
 const api = useCommunityApi()
@@ -414,7 +414,7 @@ async function rejectProposal() {
                 <template #actions>
                   <DkStack direction="row" gap="sm" align="center">
                     <DkBadge :tone="prop.status === 'pending' ? 'warning' : prop.status === 'approved' ? 'success' : 'neutral'" size="sm">
-                      {{ prop.status }}
+                      {{ te(null, prop.status) }}
                     </DkBadge>
                     <DkButton variant="tonal" size="sm" icon="eye" @click.stop="openProposalReview(prop)">
                       {{ t('community.common.review') }}

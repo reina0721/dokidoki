@@ -31,7 +31,7 @@ import type {
   StatusComponentName,
 } from '../types/site.ts'
 
-const { t, formatDateTime } = useConsoleI18n()
+const { t, te, formatDateTime } = useConsoleI18n()
 const toast = useToast()
 const api = useSiteApi()
 
@@ -265,7 +265,7 @@ async function submitIncidentUpdate() {
                 24h {{ comp.uptime24hPercent.toFixed(2) }}% · {{ comp.latestLatencyMs }} ms
               </DkText>
             </DkStack>
-            <DkBadge :tone="healthTone(comp.status)" size="sm">{{ comp.status }}</DkBadge>
+            <DkBadge :tone="healthTone(comp.status)" size="sm">{{ te(null, comp.status) }}</DkBadge>
           </DkTonalRow>
         </DkGrid>
       </DkAsyncBoundary>
@@ -297,10 +297,10 @@ async function submitIncidentUpdate() {
       @update:page-size="s => { incidentPageSize = s; incidentPage = 1 }"
     >
       <template #cell-severity="{ row }">
-        <DkBadge :tone="severityTone(row.severity)" size="sm">{{ row.severity }}</DkBadge>
+        <DkBadge :tone="severityTone(row.severity)" size="sm">{{ te(null, row.severity) }}</DkBadge>
       </template>
       <template #cell-status="{ row }">
-        <DkBadge :tone="row.status === 'resolved' ? 'success' : 'warning'" size="sm">{{ row.status }}</DkBadge>
+        <DkBadge :tone="row.status === 'resolved' ? 'success' : 'warning'" size="sm">{{ te(null, row.status) }}</DkBadge>
       </template>
       <template #cell-affectedComponents="{ row }">
         <DkText variant="caption" tone="muted" truncate>{{ row.affectedComponents.join(', ') }}</DkText>

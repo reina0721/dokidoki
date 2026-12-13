@@ -1,7 +1,7 @@
 /* Layer 4: Bidirectional Spatial Continuity, Page/Stage/State Transitions & Refresh Settle Physics
    All resting states return to transform: none so fixed/sticky descendants and popper anchors never shift. */
 
-/* 1. Bidirectional Cross-Route Page Transition (<NuxtPage> out-in) */
+/* 1. Bidirectional Cross-Route Page Transition (<NuxtPage> out-in) & Configurable Presets */
 .dk-page-transition-leave-active {
   transition:
     opacity var(--dk-duration-exit, 90ms) var(--dk-ease-exit),
@@ -19,6 +19,46 @@
 .dk-page-transition-enter-from {
   opacity: 0;
   transform: translate3d(0, var(--dk-motion-shift-sm, 6px), 0);
+}
+
+/* Preset: Pure Cross-Fade (no spatial displacement) */
+:root[data-page-transition='fade'] .dk-page-transition-leave-to,
+:root[data-page-transition='fade'] .dk-page-transition-enter-from,
+:root[data-page-transition='fade'] .dk-stage-forward-leave-to,
+:root[data-page-transition='fade'] .dk-stage-forward-enter-from,
+:root[data-page-transition='fade'] .dk-stage-backward-leave-to,
+:root[data-page-transition='fade'] .dk-stage-backward-enter-from,
+:root[data-page-transition='fade'] .dk-stage-neutral-leave-to,
+:root[data-page-transition='fade'] .dk-stage-neutral-enter-from {
+  transform: none;
+}
+
+/* Preset: Subtle Depth Scale */
+:root[data-page-transition='scale'] .dk-page-transition-leave-to,
+:root[data-page-transition='scale'] .dk-stage-forward-leave-to,
+:root[data-page-transition='scale'] .dk-stage-backward-leave-to,
+:root[data-page-transition='scale'] .dk-stage-neutral-leave-to {
+  opacity: 0;
+  transform: scale(0.988);
+}
+:root[data-page-transition='scale'] .dk-page-transition-enter-from,
+:root[data-page-transition='scale'] .dk-stage-forward-enter-from,
+:root[data-page-transition='scale'] .dk-stage-backward-enter-from,
+:root[data-page-transition='scale'] .dk-stage-neutral-enter-from {
+  opacity: 0;
+  transform: scale(0.982);
+}
+
+/* Preset: Instant (zero page/stage transition while keeping tactile control ripples if enabled) */
+:root[data-page-transition='none'] .dk-page-transition-leave-active,
+:root[data-page-transition='none'] .dk-page-transition-enter-active,
+:root[data-page-transition='none'] .dk-stage-forward-leave-active,
+:root[data-page-transition='none'] .dk-stage-forward-enter-active,
+:root[data-page-transition='none'] .dk-stage-backward-leave-active,
+:root[data-page-transition='none'] .dk-stage-backward-enter-active,
+:root[data-page-transition='none'] .dk-stage-neutral-leave-active,
+:root[data-page-transition='none'] .dk-stage-neutral-enter-active {
+  transition-duration: 0ms !important;
 }
 
 /* 2. Bidirectional Directional Stage Transitions (DkStageTransition out-in) */

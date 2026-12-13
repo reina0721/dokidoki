@@ -6,11 +6,13 @@ const props = withDefaults(
   defineProps<{
     tone?: 'info' | 'success' | 'warning' | 'danger' | 'security' | 'maintenance' | 'neutral'
     title?: string
+    description?: string
     icon?: string
   }>(),
   {
     tone: 'info',
     title: undefined,
+    description: undefined,
     icon: undefined,
   },
 )
@@ -38,13 +40,13 @@ const resolvedIcon = computed(() => {
   <div
     class="dk-banner"
     :class="`dk-banner--${tone}`"
-    :role="tone === 'danger' || tone === 'warning' ? 'status' : undefined"
+    :role="tone === 'danger' ? 'alert' : tone === 'warning' ? 'status' : undefined"
   >
     <DkIcon :name="resolvedIcon" :size="17" class="dk-banner__icon" />
     <div class="dk-banner__body">
       <strong v-if="title" class="dk-banner__title">{{ title }}</strong>
-      <div v-if="$slots.default" class="dk-banner__desc">
-        <slot />
+      <div v-if="$slots.default || description" class="dk-banner__desc">
+        <slot>{{ description }}</slot>
       </div>
     </div>
     <div v-if="$slots.actions" class="dk-banner__actions">

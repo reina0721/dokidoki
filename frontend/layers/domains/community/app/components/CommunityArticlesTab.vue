@@ -30,7 +30,7 @@ import { computed, reactive, ref } from 'vue'
 import type { ArticlesSummary } from '../api/communityApi.ts'
 import { useCommunityApi } from '../composables/useCommunityApi.ts'
 
-const { t, formatDateTime, formatNumber } = useConsoleI18n()
+const { t, te, formatDateTime, formatNumber } = useConsoleI18n()
 const { can } = usePermission()
 const { navigateToEntity } = useEntityNavigator()
 const toast = useToast()
@@ -103,7 +103,7 @@ const articleMetaItems = computed<DkKeyValueItem[]>(() => {
   const item = activeArticle.value
   if (!item) return []
   const out: DkKeyValueItem[] = [
-    { key: 'status', label: t('community.common.status'), value: item.status },
+    { key: 'status', label: t('community.common.status'), value: te(null, item.status) },
     { key: 'words', label: t('community.articles.colWords'), value: formatNumber(item.wordCount), tabular: true },
     { key: 'revision', label: t('community.articles.revision'), value: `v${item.currentRevision}`, tabular: true },
   ]
@@ -234,7 +234,7 @@ async function confirmDelete() {
 
       <template #cell-ageRating="{ row }">
         <DkBadge :tone="row.ageRating === 'all' ? 'success' : 'warning'" size="sm">
-          {{ row.ageRating }}
+          {{ te(null, row.ageRating) }}
         </DkBadge>
       </template>
 
@@ -274,7 +274,7 @@ async function confirmDelete() {
         <DkSection surface="low">
           <DkKeyValue :items="articleMetaItems">
             <template #value-status>
-              <DkBadge tone="warning" size="sm">{{ activeArticle.status }}</DkBadge>
+              <DkBadge tone="warning" size="sm">{{ te(null, activeArticle.status) }}</DkBadge>
             </template>
           </DkKeyValue>
         </DkSection>

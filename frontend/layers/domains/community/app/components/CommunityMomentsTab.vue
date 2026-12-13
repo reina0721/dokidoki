@@ -30,7 +30,7 @@ import { computed, reactive, ref } from 'vue'
 import type { CommunityAgeRating, MomentsMoment } from '../api/communityApi.ts'
 import { useCommunityApi } from '../composables/useCommunityApi.ts'
 
-const { t, formatDateTime } = useConsoleI18n()
+const { t, te, formatDateTime } = useConsoleI18n()
 const { can } = usePermission()
 const { navigateToEntity } = useEntityNavigator()
 const toast = useToast()
@@ -98,9 +98,9 @@ const momentMetaItems = computed<DkKeyValueItem[]>(() => {
   const m = activeMoment.value
   if (!m) return []
   const items: DkKeyValueItem[] = [
-    { key: 'kind', label: t('community.moments.colKind'), value: m.kind },
-    { key: 'visibility', label: t('community.common.visibility'), value: m.visibility },
-    { key: 'status', label: t('community.common.status'), value: m.status },
+    { key: 'kind', label: t('community.moments.colKind'), value: te(null, m.kind) },
+    { key: 'visibility', label: t('community.common.visibility'), value: te(null, m.visibility) },
+    { key: 'status', label: t('community.common.status'), value: te(null, m.status) },
   ]
   if (m.topics.length > 0) {
     items.push({ key: 'topics', label: t('community.common.topics'), value: m.topics.join(', ') })
@@ -223,7 +223,7 @@ async function confirmDelete() {
       </template>
 
       <template #cell-kind="{ row }">
-        <DkBadge tone="info" size="sm">{{ row.kind }}</DkBadge>
+        <DkBadge tone="info" size="sm">{{ te(null, row.kind) }}</DkBadge>
       </template>
 
       <template #cell-content="{ row }">
@@ -237,7 +237,7 @@ async function confirmDelete() {
 
       <template #cell-ageRating="{ row }">
         <DkBadge :tone="row.ageRating === 'all' ? 'success' : 'warning'" size="sm">
-          {{ row.ageRating }}
+          {{ te(null, row.ageRating) }}
         </DkBadge>
       </template>
 
@@ -277,10 +277,10 @@ async function confirmDelete() {
         <DkSection surface="low">
           <DkKeyValue :items="momentMetaItems">
             <template #value-kind>
-              <DkBadge tone="info" size="sm">{{ activeMoment.kind }}</DkBadge>
+              <DkBadge tone="info" size="sm">{{ te(null, activeMoment.kind) }}</DkBadge>
             </template>
             <template #value-status>
-              <DkBadge tone="warning" size="sm">{{ activeMoment.status }}</DkBadge>
+              <DkBadge tone="warning" size="sm">{{ te(null, activeMoment.status) }}</DkBadge>
             </template>
           </DkKeyValue>
         </DkSection>

@@ -2,8 +2,13 @@ import type {
   AccountPreferenceMirror,
   BootPreferenceSnapshot,
   ConsolePreferenceStorageV2,
+  CornerRadiusPreset,
+  DefaultPageSizePreset,
+  FontScalePreset,
   InterfaceDensity,
   LoadingFeedbackStyle,
+  MotionScalePreset,
+  PageTransitionStyle,
   PendingPreferenceSync,
   SkeletonAnimationStyle,
   SupportedLocale,
@@ -37,11 +42,14 @@ const SUPPORTED_LOCALE_SET = new Set<string>(['en', 'zh-Hans', 'zh-Hant', 'ja', 
 const TOKEN_KEY_RE = /^--(?:md-sys-color|dk-color-primary)-[a-z-]+$/
 
 export const PRESET_THEME_SEEDS = [
-  { id: 'sakura', label: 'Sakura Pink', hex: '#f06e8e' },
-  { id: 'sky', label: 'Sky Blue', hex: '#3b82f6' },
-  { id: 'mint', label: 'Mint Teal', hex: '#14b8a6' },
-  { id: 'iris', label: 'Iris Violet', hex: '#6366f1' },
-  { id: 'amber', label: 'Warm Amber', hex: '#d97706' },
+  { id: 'sakura', label: 'Sakura Pink', hex: '#f06e8e', glow: '#ffd9e4', aura: '#ffeef3' },
+  { id: 'sky', label: 'Sky Blue', hex: '#3b82f6', glow: '#d6e8ff', aura: '#eef5ff' },
+  { id: 'violet', label: 'Lilac Violet', hex: '#8b5cf6', glow: '#e7ddff', aura: '#f5f0ff' },
+  { id: 'emerald', label: 'Matcha Emerald', hex: '#10b981', glow: '#ccf7e7', aura: '#ecfdf5' },
+  { id: 'amber', label: 'Warm Amber', hex: '#d97706', glow: '#fde8b8', aura: '#fff8e7' },
+  { id: 'mint', label: 'Mint Teal', hex: '#14b8a6', glow: '#cbf5ef', aura: '#eefdfa' },
+  { id: 'coral', label: 'Coral Rose', hex: '#f43f5e', glow: '#ffd6de', aura: '#fff0f3' },
+  { id: 'iris', label: 'Starry Indigo', hex: '#6366f1', glow: '#dce0ff', aura: '#eef2ff' },
 ] as const
 
 const VALID_VISUAL_KEYS = new Set<string>([
@@ -339,7 +347,30 @@ function normalizeSkeletonAnimation(raw: unknown): SkeletonAnimationStyle {
 }
 
 function normalizeDensity(raw: unknown): InterfaceDensity {
-  return raw === 'comfortable' || raw === 'compact' ? raw : 'compact'
+  return raw === 'comfortable' || raw === 'spacious' || raw === 'compact' ? raw : 'compact'
+}
+
+function normalizeRadiusPreset(raw: unknown): CornerRadiusPreset {
+  return raw === 'sharp' || raw === 'subtle' || raw === 'soft' || raw === 'default' ? raw : 'default'
+}
+
+function normalizeFontScale(raw: unknown): FontScalePreset {
+  const n = typeof raw === 'number' ? raw : Number(raw)
+  return n === 0.92 || n === 1 || n === 1.08 || n === 1.15 ? n : 1
+}
+
+function normalizeMotionScale(raw: unknown): MotionScalePreset {
+  const n = typeof raw === 'number' ? raw : Number(raw)
+  return n === 0.75 || n === 1 || n === 1.3 ? n : 1
+}
+
+function normalizePageTransitionStyle(raw: unknown): PageTransitionStyle {
+  return raw === 'fade' || raw === 'scale' || raw === 'none' || raw === 'slide' ? raw : 'slide'
+}
+
+function normalizeDefaultPageSize(raw: unknown): DefaultPageSizePreset {
+  const n = typeof raw === 'number' ? raw : Number(raw)
+  return n === 10 || n === 20 || n === 50 || n === 100 ? n : 20
 }
 
 function defaultWorkbench(): WorkbenchDevicePreferences {
@@ -349,6 +380,12 @@ function defaultWorkbench(): WorkbenchDevicePreferences {
     loadingStyle: 'veil',
     skeletonAnimation: 'shimmer',
     density: 'compact',
+    radiusPreset: 'default',
+    fontScale: 1,
+    motionScale: 1,
+    pageTransitionStyle: 'slide',
+    rippleEnabled: true,
+    defaultPageSize: 20,
   }
 }
 
@@ -369,6 +406,12 @@ function sanitizeWorkbench(raw: unknown): WorkbenchDevicePreferences {
     loadingStyle: normalizeLoadingStyle(raw.loadingStyle),
     skeletonAnimation: normalizeSkeletonAnimation(raw.skeletonAnimation),
     density: normalizeDensity(raw.density),
+    radiusPreset: normalizeRadiusPreset(raw.radiusPreset),
+    fontScale: normalizeFontScale(raw.fontScale),
+    motionScale: normalizeMotionScale(raw.motionScale),
+    pageTransitionStyle: normalizePageTransitionStyle(raw.pageTransitionStyle),
+    rippleEnabled: raw.rippleEnabled !== false,
+    defaultPageSize: normalizeDefaultPageSize(raw.defaultPageSize),
   }
 }
 
@@ -400,6 +443,12 @@ function sanitizeBootSnapshot(raw: unknown): Partial<BootPreferenceSnapshot> {
     ...(raw.loadingStyle !== undefined ? { loadingStyle: normalizeLoadingStyle(raw.loadingStyle) } : {}),
     ...(raw.skeletonAnimation !== undefined ? { skeletonAnimation: normalizeSkeletonAnimation(raw.skeletonAnimation) } : {}),
     ...(raw.density !== undefined ? { density: normalizeDensity(raw.density) } : {}),
+    ...(raw.radiusPreset !== undefined ? { radiusPreset: normalizeRadiusPreset(raw.radiusPreset) } : {}),
+    ...(raw.fontScale !== undefined ? { fontScale: normalizeFontScale(raw.fontScale) } : {}),
+    ...(raw.motionScale !== undefined ? { motionScale: normalizeMotionScale(raw.motionScale) } : {}),
+    ...(raw.pageTransitionStyle !== undefined ? { pageTransitionStyle: normalizePageTransitionStyle(raw.pageTransitionStyle) } : {}),
+    ...(typeof raw.rippleEnabled === 'boolean' ? { rippleEnabled: raw.rippleEnabled } : {}),
+    ...(raw.defaultPageSize !== undefined ? { defaultPageSize: normalizeDefaultPageSize(raw.defaultPageSize) } : {}),
     ...(typeof raw.seed === 'string' && /^#[0-9a-f]{6}$/i.test(raw.seed) ? { seed: raw.seed.toLowerCase() } : {}),
     ...(raw.paletteVersion === 3 && light && dark ? { paletteVersion: 3 as const, light, dark } : {}),
   }
@@ -608,6 +657,11 @@ export function applyWorkbenchPreferencesToDocument(wb: WorkbenchDevicePreferenc
   root.dataset.loadingStyle = wb.loadingStyle
   root.dataset.skeletonAnim = wb.skeletonAnimation
   root.dataset.density = wb.density
+  root.dataset.radius = root.dataset.sharp === 'true' ? 'sharp' : wb.radiusPreset
+  root.dataset.pageTransition = wb.pageTransitionStyle
+  root.dataset.ripple = wb.rippleEnabled ? 'true' : 'false'
+  root.style.setProperty('--dk-font-scale', String(wb.fontScale))
+  root.style.setProperty('--dk-motion-scale', String(wb.motionScale))
 }
 
 export function readWorkbenchPreferences(): WorkbenchDevicePreferences {
@@ -617,20 +671,35 @@ export function readWorkbenchPreferences(): WorkbenchDevicePreferences {
 export function updateWorkbenchPreferences(patch: {
   sidebarCollapsed?: boolean
   tablePageSizes?: Readonly<Record<string, number>>
+  clearTablePageSizes?: boolean
   loadingStyle?: LoadingFeedbackStyle
   skeletonAnimation?: SkeletonAnimationStyle
   density?: InterfaceDensity
+  radiusPreset?: CornerRadiusPreset
+  fontScale?: FontScalePreset
+  motionScale?: MotionScalePreset
+  pageTransitionStyle?: PageTransitionStyle
+  rippleEnabled?: boolean
+  defaultPageSize?: DefaultPageSizePreset
 }): WorkbenchDevicePreferences {
   const storage = readPreferenceStorage()
-  const nextTableSizes = patch.tablePageSizes
-    ? { ...storage.workbench.tablePageSizes, ...patch.tablePageSizes }
-    : { ...storage.workbench.tablePageSizes }
+  const nextTableSizes = patch.clearTablePageSizes
+    ? {}
+    : patch.tablePageSizes
+      ? { ...storage.workbench.tablePageSizes, ...patch.tablePageSizes }
+      : { ...storage.workbench.tablePageSizes }
   const nextWorkbench = sanitizeWorkbench({
     sidebarCollapsed: patch.sidebarCollapsed ?? storage.workbench.sidebarCollapsed,
     tablePageSizes: nextTableSizes,
     loadingStyle: patch.loadingStyle ?? storage.workbench.loadingStyle,
     skeletonAnimation: patch.skeletonAnimation ?? storage.workbench.skeletonAnimation,
     density: patch.density ?? storage.workbench.density,
+    radiusPreset: patch.radiusPreset ?? storage.workbench.radiusPreset,
+    fontScale: patch.fontScale ?? storage.workbench.fontScale,
+    motionScale: patch.motionScale ?? storage.workbench.motionScale,
+    pageTransitionStyle: patch.pageTransitionStyle ?? storage.workbench.pageTransitionStyle,
+    rippleEnabled: patch.rippleEnabled ?? storage.workbench.rippleEnabled,
+    defaultPageSize: patch.defaultPageSize ?? storage.workbench.defaultPageSize,
   })
   const nextStorage: ConsolePreferenceStorageV2 = {
     ...storage,
@@ -640,6 +709,12 @@ export function updateWorkbenchPreferences(patch: {
       loadingStyle: nextWorkbench.loadingStyle,
       skeletonAnimation: nextWorkbench.skeletonAnimation,
       density: nextWorkbench.density,
+      radiusPreset: nextWorkbench.radiusPreset,
+      fontScale: nextWorkbench.fontScale,
+      motionScale: nextWorkbench.motionScale,
+      pageTransitionStyle: nextWorkbench.pageTransitionStyle,
+      rippleEnabled: nextWorkbench.rippleEnabled,
+      defaultPageSize: nextWorkbench.defaultPageSize,
     },
     workbench: nextWorkbench,
   }
@@ -654,7 +729,7 @@ export function resetWorkbenchPreferences(): WorkbenchDevicePreferences {
   const nextWorkbench: WorkbenchDevicePreferences = {
     ...defaultWorkbench(),
     sidebarCollapsed: storage.workbench.sidebarCollapsed,
-    tablePageSizes: storage.workbench.tablePageSizes,
+    tablePageSizes: {},
   }
   writePreferenceStorage({
     ...storage,
@@ -663,6 +738,12 @@ export function resetWorkbenchPreferences(): WorkbenchDevicePreferences {
       loadingStyle: nextWorkbench.loadingStyle,
       skeletonAnimation: nextWorkbench.skeletonAnimation,
       density: nextWorkbench.density,
+      radiusPreset: nextWorkbench.radiusPreset,
+      fontScale: nextWorkbench.fontScale,
+      motionScale: nextWorkbench.motionScale,
+      pageTransitionStyle: nextWorkbench.pageTransitionStyle,
+      rippleEnabled: nextWorkbench.rippleEnabled,
+      defaultPageSize: nextWorkbench.defaultPageSize,
     },
     workbench: nextWorkbench,
   })
@@ -780,6 +861,12 @@ export function applyVisualSettingsToDocument(
     }
     root.dataset.theme = nextTheme
     root.dataset.sharp = settings.sharpAppearanceMode ? 'true' : 'false'
+    if (settings.sharpAppearanceMode) {
+      root.dataset.radius = 'sharp'
+    } else if (root.dataset.radius === 'sharp') {
+      const savedRadius = readPreferenceStorage().workbench.radiusPreset
+      root.dataset.radius = savedRadius === 'sharp' ? 'default' : savedRadius
+    }
     root.dataset.flat = settings.flatAppearanceMode ? 'true' : 'false'
     root.dataset.coloredSidebar = nextColoredSidebar
     root.dataset.reducedMotion = effectiveReducedMotion ? 'true' : 'false'
@@ -802,6 +889,12 @@ export function applyVisualSettingsToDocument(
     loadingStyle: storage.workbench.loadingStyle,
     skeletonAnimation: storage.workbench.skeletonAnimation,
     density: storage.workbench.density,
+    radiusPreset: storage.workbench.radiusPreset,
+    fontScale: storage.workbench.fontScale,
+    motionScale: storage.workbench.motionScale,
+    pageTransitionStyle: storage.workbench.pageTransitionStyle,
+    rippleEnabled: storage.workbench.rippleEnabled,
+    defaultPageSize: storage.workbench.defaultPageSize,
     seed,
     paletteVersion: 3,
     light,

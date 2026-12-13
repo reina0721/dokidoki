@@ -1,22 +1,27 @@
-/* Layer 1A: Non-color Design System Foundation Scales (Typography, Spacing, Motion, Z-Index, Density) */
+/* Layer 1A: Non-color Design System Foundation Scales (Typography, Spacing, Motion, Z-Index, Density, Dynamic Multipliers) */
 
 :root {
-  /* Typography family & fluid/desktop hierarchy */
+  /* Typography family & fluid/desktop hierarchy (dynamically scaled by --dk-font-scale) */
   --md-ref-typeface-brand: 'Inter', -apple-system, 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', 'Noto Sans CJK SC', system-ui, sans-serif;
   --md-ref-typeface-plain: 'Inter', -apple-system, 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', 'Noto Sans CJK SC', system-ui, sans-serif;
   --dk-font-mono: ui-monospace, 'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, monospace;
 
-  --dk-text-3xs: 10px;
-  --dk-text-2xs: 11px;
-  --dk-text-xs: 12px;
-  --dk-text-sm: 12.5px;
-  --dk-text-body: 13px;
-  --dk-text-base: 13.5px;
-  --dk-text-subhead: 14px;
-  --dk-text-md: 15px;
-  --dk-text-lg: 17px;
-  --dk-text-stat: 28px;
-  --dk-text-display: clamp(1.52rem, 1.24rem + 0.68vw, 1.98rem);
+  --dk-font-scale: 1;
+  --dk-text-3xs: calc(10px * var(--dk-font-scale));
+  --dk-text-2xs: calc(11px * var(--dk-font-scale));
+  --dk-text-xs: calc(12px * var(--dk-font-scale));
+  --dk-text-sm: calc(12.5px * var(--dk-font-scale));
+  --dk-text-body: calc(13px * var(--dk-font-scale));
+  --dk-text-base: calc(13.5px * var(--dk-font-scale));
+  --dk-text-subhead: calc(14px * var(--dk-font-scale));
+  --dk-text-md: calc(15px * var(--dk-font-scale));
+  --dk-text-lg: calc(17px * var(--dk-font-scale));
+  --dk-text-stat: calc(28px * var(--dk-font-scale));
+  --dk-text-display: clamp(
+    calc(1.52rem * var(--dk-font-scale)),
+    calc((1.24rem + 0.68vw) * var(--dk-font-scale)),
+    calc(1.98rem * var(--dk-font-scale))
+  );
 
   --dk-leading-none: 1;
   --dk-leading-tight: 1.2;
@@ -45,11 +50,12 @@
   --dk-space-9: 36px;
   --dk-space-10: 40px;
 
+  --dk-topbar-height: 56px;
   --dk-layout-gap: clamp(14px, 1.4vw, 20px);
   --dk-section-gap: 14px;
   --dk-toolbar-gap: 10px;
 
-  /* Density & control geometry (ready for compact Console vs comfortable Web profiles) */
+  /* Density & control geometry */
   --dk-control-height: 36px;
   --dk-compact-height: 34px;
   --dk-row-height: 46px;
@@ -75,12 +81,13 @@
   --dk-ease-in-out-smooth: cubic-bezier(0.4, 0, 0.2, 1);
   --dk-ease-exit: cubic-bezier(0.3, 0, 1, 1);
 
-  --dk-duration-exit-fast: 75ms;
-  --dk-duration-exit: 90ms;
-  --dk-duration-micro: 110ms;
-  --dk-duration-fast: 155ms;
-  --dk-duration-base: 185ms;
-  --dk-duration-spatial: 230ms;
+  --dk-motion-scale: 1;
+  --dk-duration-exit-fast: calc(75ms * var(--dk-motion-scale));
+  --dk-duration-exit: calc(90ms * var(--dk-motion-scale));
+  --dk-duration-micro: calc(110ms * var(--dk-motion-scale));
+  --dk-duration-fast: calc(155ms * var(--dk-motion-scale));
+  --dk-duration-base: calc(185ms * var(--dk-motion-scale));
+  --dk-duration-spatial: calc(230ms * var(--dk-motion-scale));
   --dk-duration-shimmer: 1450ms;
   --dk-dwell-progress-min: 260ms;
 
@@ -112,9 +119,40 @@
   --dk-z-route-progress: 1020;
 }
 
+:root[data-radius='sharp'] {
+  --dk-radius-scale: 0;
+}
+
+:root[data-radius='subtle'] {
+  --dk-radius-scale: 0.65;
+}
+
+:root[data-radius='default'] {
+  --dk-radius-scale: 1;
+}
+
+:root[data-radius='soft'] {
+  --dk-radius-scale: 1.35;
+}
+
 :root[data-density='comfortable'] {
   --dk-control-height: 40px;
   --dk-compact-height: 36px;
-  --dk-row-height: 46px;
+  --dk-row-height: 50px;
+  --dk-table-cell-py: 8px;
+  --dk-card-pad-sm: 14px 16px;
+  --dk-card-pad-md: 18px 22px;
+  --dk-card-pad-lg: 24px 26px;
   --dk-layout-gap: clamp(18px, 1.8vw, 26px);
+}
+
+:root[data-density='spacious'] {
+  --dk-control-height: 42px;
+  --dk-compact-height: 38px;
+  --dk-row-height: 54px;
+  --dk-table-cell-py: 10px;
+  --dk-card-pad-sm: 16px 20px;
+  --dk-card-pad-md: 22px 26px;
+  --dk-card-pad-lg: 28px 32px;
+  --dk-layout-gap: clamp(22px, 2.2vw, 30px);
 }

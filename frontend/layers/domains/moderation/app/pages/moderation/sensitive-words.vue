@@ -39,7 +39,7 @@ import {
   useUpdateSensitiveWordMutation,
 } from '../../composables/useModerationApi.ts'
 
-const { t, formatDateTime } = useConsoleI18n()
+const { t, te, formatDateTime } = useConsoleI18n()
 const toast = useToast()
 
 const { state: tableState, hasActiveFilters, reset: resetTable } = useUrlTableState({
@@ -351,7 +351,7 @@ function tierTone(tier: EffectiveSensitiveTier): 'success' | 'danger' | 'warning
                 tone="info"
                 size="sm"
               >
-                #{{ cat }}
+                #{{ te(null, cat) }}
               </DkBadge>
             </DkStack>
           </template>
@@ -423,7 +423,7 @@ function tierTone(tier: EffectiveSensitiveTier): 'success' | 'danger' | 'warning
         </DkBadge>
       </template>
       <template #cell-category="{ row }">
-        <DkBadge tone="neutral" size="sm">{{ row.category || 'general' }}</DkBadge>
+        <DkBadge tone="neutral" size="sm">{{ te(null, row.category || 'general') }}</DkBadge>
       </template>
       <template #cell-enabled="{ row }">
         <div @click.stop>

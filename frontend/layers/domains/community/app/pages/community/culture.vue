@@ -32,7 +32,7 @@ const tabs = computed<DkTabItem[]>(() => [
 
 <template>
   <DkWorkPage class="dk-community-page" :title="t('community.culture.title')" :description="t('community.culture.subtitle')">
-    <DkTabs v-model="activeTab" :items="tabs" />
+    <DkTabs v-model="activeTab" :items="tabs" :label="t('community.culture.title')" />
 
     <DkStageTransition :stage-key="activeTab" :order="tabs.map(tab => tab.id)">
       <CommunityQuizzesTab v-if="activeTab === 'quizzes'" />

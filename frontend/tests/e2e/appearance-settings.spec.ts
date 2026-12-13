@@ -3,12 +3,12 @@ import { mockConsole, selectConsoleLocale } from './mock-console.ts'
 
 async function openAppearance(page: Page) {
   await page.getByRole('button', { name: 'Appearance', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: 'Appearance', exact: true })
-  await expect(dialog).toBeVisible()
-  return dialog
+  const center = page.locator('[data-dk-settings-center]')
+  await expect(center).toBeVisible()
+  return center
 }
 
-test('topbar tools share collinear 34px geometry, respond on container hover, glide across neighbors, and leave zero stuck tooltip or focus ring after closing Appearance', async ({ page }) => {
+test('topbar tools share collinear 34px geometry, respond on container hover, glide across neighbors, and leave zero stuck tooltip or focus ring after closing Settings Center', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockConsole(page, 'authenticated', { '/api/v1/me/settings': { locale: 'zh-Hans', themeType: 'light' } })
   await page.goto('/')
@@ -37,14 +37,15 @@ test('topbar tools share collinear 34px geometry, respond on container hover, gl
   await page.mouse.move(box.x, box.y + box.height + 60)
   await expect(page.locator('.dk-tooltip')).toBeHidden()
 
-  // 4. Click Appearance button with mouse, then close via upper-right X button and move cursor away
+  // 4. Click Appearance button with mouse to open KIRAKIRA Settings Center, then close via upper-right X button
   await appearanceBtn.click()
-  const dialog = page.getByRole('dialog', { name: '外观', exact: true })
-  await expect(dialog).toBeVisible()
+  const center = page.locator('[data-dk-settings-center]')
+  await expect(center).toBeVisible()
+  await expect(page).toHaveURL(/\/settings\/appearance/)
   await expect(page.locator('.dk-tooltip')).toBeHidden()
 
-  await dialog.getByRole('button', { name: '关闭', exact: true }).click()
-  await expect(dialog).toBeHidden()
+  await center.getByRole('button', { name: '关闭', exact: true }).click()
+  await expect(center).toBeHidden()
   await page.mouse.move(600, 420)
 
   // Focus is restored for accessibility, yet neither tooltip nor keyboard focus outline sticks!
@@ -67,29 +68,28 @@ test('account appearance saves only edited settings and restores the custom colo
     return route.fulfill({ json: { data: settings } })
   })
   await page.goto('/')
-  const dialog = await openAppearance(page)
-  const field = dialog.getByRole('textbox', { name: 'Custom color' })
+  const center = await openAppearance(page)
+  const field = center.getByRole('textbox', { name: 'Custom color' })
   await field.fill('#197650')
-  await dialog.getByRole('button', { name: 'Apply color' }).click()
+  await center.getByRole('button', { name: 'Apply color' }).click()
   await expect.poll(() => patches).toEqual([{ themeColorCustom: '#197650' }])
   const primary = () => page.locator('html').evaluate(el =>
     getComputedStyle(el).getPropertyValue('--md-sys-color-primary').trim())
   const chosen = await primary()
   const sidebar = page.locator('.dk-sidebar')
   const before = await sidebar.evaluate(el => getComputedStyle(el).backgroundColor)
-  await dialog.getByRole('switch', { name: 'Colorful sidebar' }).click()
+  await center.getByRole('switch', { name: 'Colorful sidebar' }).click()
   await expect.poll(() => patches[1]).toEqual({ coloredSidebar: true })
   await expect(sidebar).not.toHaveCSS('background-color', before)
   await page.reload()
-  const reopened = await openAppearance(page)
+  const reopened = page.locator('[data-dk-settings-center]')
+  await expect(reopened).toBeVisible()
   const reopenedField = reopened.getByRole('textbox', { name: 'Custom color' })
   await expect(reopenedField).toHaveValue('#197650')
   await expect(reopened.getByRole('switch', { name: 'Colorful sidebar' })).toBeChecked()
   expect(await primary()).toBe(chosen)
 
-  const palette = reopened.getByRole('combobox', { name: 'Accent color', exact: true })
-  await palette.click()
-  await page.getByRole('option', { name: 'Sky blue', exact: true }).click()
+  await reopened.getByRole('radio', { name: 'Sky blue', exact: true }).click()
   await expect.poll(() => patches[2]).toEqual({ themeColor: '#3b82f6', themeColorCustom: '' })
   await expect(reopenedField).toHaveValue('#3b82f6')
   await reopened.getByRole('radio', { name: 'Dark', exact: true }).click()
@@ -106,12 +106,12 @@ test('a rejected appearance change restores the confirmed setting and reports th
     ? route.fulfill({ status: 422, json: { error: { code: 'test.rejected', message: 'Save rejected' } } })
     : route.fulfill({ json: { data: { locale: 'en', flatAppearanceMode: false } } }))
   await page.goto('/')
-  const dialog = await openAppearance(page)
-  const flat = dialog.getByRole('switch', { name: 'Flat surfaces' })
+  const center = await openAppearance(page)
+  const flat = center.getByRole('switch', { name: 'Flat surfaces' })
   await flat.click()
   await expect(flat).not.toBeChecked()
   await expect(page.locator('html')).toHaveAttribute('data-flat', 'false')
-  await expect(dialog.getByRole('alert')).toBeVisible()
+  await expect(center.getByRole('alert')).toBeVisible()
 })
 
 test('system theme responds live and anonymous settings survive refresh', async ({ page }) => {
@@ -215,7 +215,7 @@ test('pre-login locale and theme carry across sign-in and remain warm after sign
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
 })
 
-test('regional preferences tab and desktop sidebar collapse persist across reloads', async ({ page }) => {
+test('regional preferences section and desktop sidebar collapse persist across reloads', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await mockConsole(page, 'authenticated')
   const settings: Record<string, unknown> = {
@@ -236,22 +236,23 @@ test('regional preferences tab and desktop sidebar collapse persist across reloa
   })
 
   await page.goto('/')
-  const dialog = await openAppearance(page)
-  await dialog.getByRole('tab', { name: 'Region & data', exact: true }).click()
+  const center = await openAppearance(page)
+  await center.getByRole('link', { name: 'Language & Region', exact: true }).click()
 
-  const tzSelect = dialog.getByRole('combobox', { name: 'Time zone', exact: true })
+  const tzSelect = center.getByRole('combobox', { name: 'Time zone', exact: true })
   await tzSelect.click()
   await page.getByRole('option', { name: 'Asia/Tokyo', exact: true }).click()
   await expect.poll(() => patches[0]).toEqual({ timezone: 'Asia/Tokyo' })
 
-  await dialog.getByRole('radio', { name: 'Imperial', exact: true }).click()
+  await center.getByRole('radio', { name: 'Imperial', exact: true }).click()
   await expect.poll(() => patches[1]).toEqual({ unitSystem: 'imperial' })
 
-  await dialog.getByRole('switch', { name: 'Data saver previews', exact: true }).click()
+  await center.getByRole('link', { name: 'Preferences & Data', exact: true }).click()
+  await center.getByRole('switch', { name: 'Data saver previews', exact: true }).click()
   await expect.poll(() => patches[2]).toEqual({ dataSaverMode: true })
 
   await page.keyboard.press('Escape')
-  await expect(dialog).toBeHidden()
+  await expect(center).toBeHidden()
 
   // Collapse desktop sidebar and verify persistence across full page reload.
   await page.getByRole('button', { name: 'Toggle navigation sidebar', exact: true }).click()
@@ -263,14 +264,17 @@ test('regional preferences tab and desktop sidebar collapse persist across reloa
   await expect(page.locator('html')).toHaveAttribute('data-sidebar-collapsed', 'true')
 
   const reopened = await openAppearance(page)
-  await reopened.getByRole('tab', { name: 'Region & data', exact: true }).click()
+  await reopened.getByRole('link', { name: 'Language & Region', exact: true }).click()
   await expect(reopened.getByRole('radio', { name: 'Imperial', exact: true })).toBeChecked()
+
+  await reopened.getByRole('link', { name: 'Preferences & Data', exact: true }).click()
   await expect(reopened.getByRole('switch', { name: 'Data saver previews', exact: true })).toBeChecked()
 
   // Reset back to defaults restores metric units and disables data saver.
   await reopened.getByRole('button', { name: 'Reset to defaults', exact: true }).click()
-  await expect(reopened.getByRole('radio', { name: 'Metric', exact: true })).toBeChecked()
   await expect(reopened.getByRole('switch', { name: 'Data saver previews', exact: true })).not.toBeChecked()
+  await reopened.getByRole('link', { name: 'Language & Region', exact: true }).click()
+  await expect(reopened.getByRole('radio', { name: 'Metric', exact: true })).toBeChecked()
 })
 
 test('login page theme button cycles through system, light, and dark modes', async ({ page }) => {
