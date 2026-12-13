@@ -90,15 +90,15 @@ function onShellClick(event: MouseEvent) {
 }
 
 .dk-elevated-card--pad-sm {
-  padding: 12px 14px;
+  padding: var(--dk-card-pad-sm, 12px 14px);
 }
 
 .dk-elevated-card--pad-md {
-  padding: 16px 18px;
+  padding: var(--dk-card-pad-md, 16px 18px);
 }
 
 .dk-elevated-card--pad-lg {
-  padding: 20px 22px;
+  padding: var(--dk-card-pad-lg, 20px 22px);
 }
 
 .dk-elevated-card--interactive {

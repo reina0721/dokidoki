@@ -4,16 +4,19 @@ import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { useEntityNavigator } from '@dokidoki/platform-shell'
 import {
+  DkAsyncBoundary,
   DkBadge,
   DkButton,
+  DkCellMeta,
   DkDataTable,
   DkDrawer,
-  DkElevatedCard,
   DkField,
   DkFilterBar,
-  DkLinearProgress,
-  DkQueryError,
-  DkSkeleton,
+  DkGrid,
+  DkIconButton,
+  DkSection,
+  DkStack,
+  DkText,
   DkTonalRow,
   useToast,
   type DkTableColumn,
@@ -110,6 +113,8 @@ const detailQ = useQuery({
   queryFn: ({ signal }) => api.getTopicDetail(activeTopic.value!.topicId, signal),
 })
 
+const hostItems = computed(() => detailQ.data.value?.hosts ?? [])
+
 function openHostsDrawer(topic: TopicsSummary) {
   activeTopic.value = topic
   newHostUid.value = ''
@@ -152,24 +157,13 @@ async function revokeDrawerHost(uid: number) {
 </script>
 
 <template>
-  <div class="dk-tab-pane">
-    <DkElevatedCard v-if="canManage" padding="md">
-      <h3 class="dk-card-heading">{{ t('community.topics.quickAssignTitle') }}</h3>
-      <div class="dk-form-row">
+  <DkStack gap="md">
+    <DkSection v-if="canManage" :title="t('community.topics.quickAssignTitle')">
+      <DkGrid min-item-width="200px" gap="md">
         <DkField v-model="directTopicRef" :label="t('community.topics.topicRefLabel')" placeholder="anime-2026" />
         <DkField v-model="directHostUid" type="number" :label="t('community.topics.hostUidLabel')" />
-      </div>
-      <div class="dk-inline-actions">
-        <DkButton
-          variant="filled"
-          size="sm"
-          icon="user-check"
-          :loading="directSubmitting"
-          :disabled="!directTopicRef.trim() || !directHostUid.trim()"
-          @click="assignDirectHost"
-        >
-          {{ t('community.topics.assignHost') }}
-        </DkButton>
+      </DkGrid>
+      <template #footer>
         <DkButton
           variant="danger"
           size="sm"
@@ -180,15 +174,24 @@ async function revokeDrawerHost(uid: number) {
         >
           {{ t('community.topics.revokeHost') }}
         </DkButton>
-      </div>
-    </DkElevatedCard>
+        <DkButton
+          variant="filled"
+          size="sm"
+          icon="user-check"
+          :loading="directSubmitting"
+          :disabled="!directTopicRef.trim() || !directHostUid.trim()"
+          @click="assignDirectHost"
+        >
+          {{ t('community.topics.assignHost') }}
+        </DkButton>
+      </template>
+    </DkSection>
 
     <DkDataTable
       :rows="[...(topicsQ.data.value?.items ?? [])]"
       :columns="columns"
       row-key="topicId"
       :failed="topicsQ.isError.value"
-      @retry="topicsQ.refetch()"
       :loading="topicsQ.isFetching.value"
       :stale="topicsQ.isPlaceholderData.value"
       :active-key="activeTopic?.topicId ?? null"
@@ -206,6 +209,7 @@ async function revokeDrawerHost(uid: number) {
       "
       :empty-title="t('community.topics.emptyTitle')"
       :row-action-label="t('community.topics.manageHosts')"
+      @retry="topicsQ.refetch()"
       @row-click="openHostsDrawer"
       @update:page="p => { page = p }"
       @update:page-size="s => { pageSize = s; page = 1 }"
@@ -222,19 +226,17 @@ async function revokeDrawerHost(uid: number) {
           @refresh="topicsQ.refetch()"
         />
       </template>
+
       <template #cell-name="{ row }">
-        <div class="dk-cell-stack">
-          <strong>#{{ row.name }}</strong>
-          <span class="dk-muted-copy">{{ row.normalizedName }}</span>
-        </div>
+        <DkCellMeta :primary="`#${row.name}`" :secondary="row.normalizedName" mono-secondary />
       </template>
 
       <template #cell-hostCount="{ row }">
-        <span class="dk-tabular">{{ row.hostCount }}</span>
+        <DkText variant="body" tabular>{{ row.hostCount }}</DkText>
       </template>
 
       <template #cell-workCount="{ row }">
-        <span class="dk-tabular">{{ formatNumber(row.workCount) }}</span>
+        <DkText variant="body" tabular>{{ formatNumber(row.workCount) }}</DkText>
       </template>
 
       <template #cell-locked="{ row }">
@@ -256,11 +258,10 @@ async function revokeDrawerHost(uid: number) {
       :subtitle="activeTopic?.topicId"
       width="md"
     >
-      <div v-if="activeTopic" class="dk-drawer-stack">
-        <DkElevatedCard v-if="canManage" padding="md">
-          <h3 class="dk-card-heading">{{ t('community.topics.assignHost') }}</h3>
-          <div class="dk-assign-row">
-            <DkField v-model="newHostUid" type="number" :label="t('community.topics.hostUidLabel')" @enter="assignDrawerHost" />
+      <DkStack v-if="activeTopic" gap="md">
+        <DkSection v-if="canManage" :title="t('community.topics.assignHost')">
+          <DkField v-model="newHostUid" type="number" :label="t('community.topics.hostUidLabel')" @enter="assignDrawerHost" />
+          <template #footer>
             <DkButton
               variant="filled"
               size="sm"
@@ -271,104 +272,63 @@ async function revokeDrawerHost(uid: number) {
             >
               {{ t('community.topics.assignHost') }}
             </DkButton>
-          </div>
-        </DkElevatedCard>
+          </template>
+        </DkSection>
 
-        <DkElevatedCard class="dk-progress-card" padding="md" :aria-busy="detailQ.isFetching.value || undefined">
-          <DkLinearProgress v-if="detailQ.isFetching.value && !detailQ.isLoading.value" attached="top" />
-          <h3 class="dk-card-heading">{{ t('community.topics.currentHosts') }}</h3>
-          <DkSkeleton v-if="detailQ.isLoading.value" variant="detail" :lines="3" />
-          <DkQueryError v-else-if="detailQ.isError.value" @retry="detailQ.refetch()" />
-          <div v-else-if="(detailQ.data.value?.hosts ?? []).length === 0" class="dk-muted-copy">
-            {{ t('community.topics.noHosts') }}
-          </div>
-          <div v-else class="dk-tonal-list">
-            <DkTonalRow v-for="host in detailQ.data.value!.hosts" :key="host.uid">
-              <div class="dk-cell-stack">
+        <DkSection
+          :title="t('community.topics.currentHosts')"
+          :busy="detailQ.isFetching.value && detailQ.data.value !== undefined"
+        >
+          <template #actions>
+            <DkIconButton
+              icon="refresh"
+              :label="t('community.common.refresh')"
+              :disabled="detailQ.isFetching.value"
+              @click="detailQ.refetch()"
+            />
+          </template>
+
+          <DkAsyncBoundary
+            :loading="detailQ.isFetching.value"
+            :failed="detailQ.isError.value"
+            :resolved="detailQ.data.value !== undefined"
+            :has-data="hostItems.length > 0"
+            :empty="hostItems.length === 0"
+            :scope-key="activeTopic.topicId"
+            :show-progress="false"
+            skeleton-variant="detail"
+            :skeleton-lines="3"
+            empty-icon="users"
+            :empty-title="t('community.topics.noHosts')"
+            @retry="detailQ.refetch()"
+          >
+            <DkStack gap="sm">
+              <DkTonalRow v-for="host in hostItems" :key="host.uid">
+                <DkStack gap="xs" align="start">
+                  <DkButton
+                    variant="text"
+                    size="sm"
+                    @click="navigateToEntity({ kind: 'account', uid: host.uid })"
+                  >
+                    #{{ host.uid }} {{ host.user?.nickname || host.user?.username || '' }}
+                  </DkButton>
+                  <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(host.assignedAt) }}</DkText>
+                </DkStack>
                 <DkButton
-                  variant="text"
+                  v-if="canManage"
+                  variant="danger"
                   size="sm"
-                  @click="navigateToEntity({ kind: 'account', uid: host.uid })"
+                  icon="user-x"
+                  :loading="drawerSubmitting"
+                  @click="revokeDrawerHost(host.uid)"
                 >
-                  #{{ host.uid }} {{ host.user?.nickname || host.user?.username || '' }}
+                  {{ t('community.topics.revokeHost') }}
                 </DkButton>
-                <span class="dk-muted-copy dk-tabular">{{ formatDateTime(host.assignedAt) }}</span>
-              </div>
-              <DkButton
-                v-if="canManage"
-                variant="danger"
-                size="sm"
-                icon="user-x"
-                :loading="drawerSubmitting"
-                @click="revokeDrawerHost(host.uid)"
-              >
-                {{ t('community.topics.revokeHost') }}
-              </DkButton>
-            </DkTonalRow>
-          </div>
-        </DkElevatedCard>
-      </div>
+              </DkTonalRow>
+            </DkStack>
+          </DkAsyncBoundary>
+        </DkSection>
+      </DkStack>
     </DkDrawer>
-  </div>
+  </DkStack>
 </template>
-
-<style scoped>
-.dk-tab-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dk-progress-card {
-  position: relative;
-  overflow: hidden;
-}
-
-.dk-card-heading {
-  margin: 0 0 10px;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.dk-form-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 10px;
-}
-
-.dk-inline-actions {
-  margin-top: 10px;
-  display: flex;
-  gap: 8px;
-}
-
-.dk-cell-stack {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.3;
-}
-
-.dk-muted-copy {
-  font-size: 12px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-drawer-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dk-assign-row {
-  display: flex;
-  align-items: flex-end;
-  gap: 10px;
-}
-
-.dk-tonal-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-</style>

@@ -142,8 +142,8 @@ function onUpdateOpen(next: boolean) {
 
 .dk-drawer__title {
   margin: 0;
-  font-size: 16.5px;
-  font-weight: 600;
+  font-size: var(--dk-text-lg);
+  font-weight: var(--dk-weight-semibold);
 }
 .dk-drawer__title:focus {
   outline: none;
@@ -151,7 +151,7 @@ function onUpdateOpen(next: boolean) {
 
 .dk-drawer__subtitle {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--dk-text-sm);
   color: var(--md-sys-color-on-surface-variant);
 }
 

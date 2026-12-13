@@ -146,9 +146,9 @@ const switchId = useId()
 }
 
 .dk-switch__label {
-  font-size: 13px;
-  font-weight: 520;
-  line-height: 1.35;
+  font-size: var(--dk-text-body);
+  font-weight: var(--dk-weight-medium);
+  line-height: var(--dk-leading-snug);
   color: var(--md-sys-color-on-surface);
   cursor: pointer;
 }
@@ -158,8 +158,8 @@ const switchId = useId()
 }
 
 .dk-switch__desc {
-  font-size: 12px;
-  line-height: 1.4;
+  font-size: var(--dk-text-xs);
+  line-height: var(--dk-leading-normal);
   color: var(--md-sys-color-on-surface-variant);
 }
 

@@ -5,8 +5,10 @@ import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkButton,
   DkConfirmDangerDialog,
-  DkElevatedCard,
+  DkGrid,
   DkQueryError,
+  DkSection,
+  DkStack,
   DkStatCard,
   useToast,
 } from '@dokidoki/ui'
@@ -52,8 +54,8 @@ async function confirmPurge() {
 </script>
 
 <template>
-  <div class="dk-tab-pane">
-    <div class="dk-stats-grid">
+  <DkStack gap="lg">
+    <DkGrid min-item-width="200px" gap="md">
       <DkStatCard
         :label="t('community.translation.totalEntries')"
         :value="statsQ.data.value ? formatNumber(statsQ.data.value.totalEntries) : '—'"
@@ -85,31 +87,28 @@ async function confirmPurge() {
         icon="zap"
         tone="primary"
       />
-    </div>
+    </DkGrid>
 
     <DkQueryError v-if="statsQ.isError.value && !statsQ.isLoading.value" @retry="statsQ.refetch()" />
 
-    <DkElevatedCard padding="md">
-      <div class="dk-section-header">
-        <div>
-          <h3 class="dk-card-heading">{{ t('community.translation.maintenanceTitle') }}</h3>
-          <p class="dk-muted-copy">{{ t('community.translation.maintenanceDesc') }}</p>
-        </div>
-        <div class="dk-inline-actions">
-          <DkButton variant="tonal" size="sm" icon="refresh" :loading="statsQ.isFetching.value" @click="statsQ.refetch()">
-            {{ t('community.common.refresh') }}
+    <DkSection
+      :title="t('community.translation.maintenanceTitle')"
+      :description="t('community.translation.maintenanceDesc')"
+    >
+      <template #actions>
+        <DkButton variant="tonal" size="sm" icon="refresh" :loading="statsQ.isFetching.value" @click="statsQ.refetch()">
+          {{ t('community.common.refresh') }}
+        </DkButton>
+        <template v-if="canManage">
+          <DkButton variant="tonal" size="sm" icon="trash" @click="openPurge('expired')">
+            {{ t('community.translation.purgeExpired') }}
           </DkButton>
-          <template v-if="canManage">
-            <DkButton variant="tonal" size="sm" icon="trash" @click="openPurge('expired')">
-              {{ t('community.translation.purgeExpired') }}
-            </DkButton>
-            <DkButton variant="danger" size="sm" icon="alert-triangle" @click="openPurge('all')">
-              {{ t('community.translation.purgeAll') }}
-            </DkButton>
-          </template>
-        </div>
-      </div>
-    </DkElevatedCard>
+          <DkButton variant="danger" size="sm" icon="alert-triangle" @click="openPurge('all')">
+            {{ t('community.translation.purgeAll') }}
+          </DkButton>
+        </template>
+      </template>
+    </DkSection>
 
     <DkConfirmDangerDialog
       v-model:open="purgeConfirmOpen"
@@ -126,46 +125,5 @@ async function confirmPurge() {
       :loading="purging"
       @confirm="confirmPurge"
     />
-  </div>
+  </DkStack>
 </template>
-
-<style scoped>
-.dk-tab-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.dk-stats-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 14px;
-}
-
-.dk-section-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.dk-card-heading {
-  margin: 0 0 4px;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.dk-muted-copy {
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-inline-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-</style>

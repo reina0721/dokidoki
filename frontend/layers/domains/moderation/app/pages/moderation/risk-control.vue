@@ -10,14 +10,17 @@ import {
   DkDataTable,
   DkDialog,
   DkDrawer,
-  DkElevatedCard,
   DkField,
   DkFilterBar,
+  DkGrid,
+  DkKeyValue,
+  DkSection,
   DkSelect,
+  DkStack,
   DkStageTransition,
   DkStatCard,
   DkTabs,
-  DkTonalRow,
+  DkText,
   useToast,
   type DkSelectOption,
   type DkTabItem,
@@ -247,32 +250,32 @@ const totalFakeDeltaOnPage = computed(() =>
       <DkTabs v-model="activeTab" :items="tabs" />
     </template>
 
-    <div class="dk-risk-kpis">
+    <DkGrid :cols="3" gap="md">
       <DkStatCard
         :label="t('moderation.risk.kpiIncidents')"
         :value="incidentsQ.data.value?.total == null ? '—' : formatNumber(incidentsQ.data.value.total)"
-        :loading="allowed('incidents') && incidentsQ.isPending.value && !incidentsQ.data.value"
-        :refreshing="incidentsQ.isFetching.value && !incidentsQ.isPending.value"
+        :loading="allowed('incidents') && incidentsQ.isPending.value && incidentsQ.data.value === undefined"
+        :refreshing="incidentsQ.isFetching.value && incidentsQ.data.value !== undefined"
         icon="shield-alert"
         :tone="(incidentsQ.data.value?.total ?? 0) > 0 ? 'warning' : 'default'"
       />
       <DkStatCard
         :label="t('moderation.risk.kpiFakeDelta')"
         :value="incidentsQ.data.value ? formatNumber(totalFakeDeltaOnPage) : '—'"
-        :loading="allowed('incidents') && incidentsQ.isPending.value && !incidentsQ.data.value"
-        :refreshing="incidentsQ.isFetching.value && !incidentsQ.isPending.value"
+        :loading="allowed('incidents') && incidentsQ.isPending.value && incidentsQ.data.value === undefined"
+        :refreshing="incidentsQ.isFetching.value && incidentsQ.data.value !== undefined"
         icon="trending-up"
         tone="danger"
       />
       <DkStatCard
         :label="t('moderation.risk.kpiQuarantined')"
         :value="quarantinedQ.data.value?.total == null ? '—' : formatNumber(quarantinedQ.data.value.total)"
-        :loading="activeTab === 'quarantined' && quarantinedQ.isPending.value && !quarantinedQ.data.value"
-        :refreshing="quarantinedQ.isFetching.value && !quarantinedQ.isPending.value"
+        :loading="activeTab === 'quarantined' && quarantinedQ.isPending.value && quarantinedQ.data.value === undefined"
+        :refreshing="quarantinedQ.isFetching.value && quarantinedQ.data.value !== undefined"
         icon="lock"
         tone="primary"
       />
-    </div>
+    </DkGrid>
 
     <DkStageTransition :stage-key="activeTab" :order="tabs.map(t => t.id)">
       <!-- Tab 1: Anti-Fraud Incidents -->
@@ -328,10 +331,10 @@ const totalFakeDeltaOnPage = computed(() =>
             </DkBadge>
           </template>
           <template #cell-target="{ row }">
-            <span class="dk-risk-mono">{{ row.targetKind }}:{{ row.targetId }}</span>
+            <DkText variant="mono">{{ row.targetKind }}:{{ row.targetId }}</DkText>
           </template>
           <template #cell-estimatedFakeDelta="{ row }">
-            <span class="dk-tabular dk-risk-delta">-{{ formatNumber(row.estimatedFakeDelta) }}</span>
+            <DkText variant="body-strong" tone="danger" tabular>-{{ formatNumber(row.estimatedFakeDelta) }}</DkText>
           </template>
           <template #cell-confidence="{ row }">
             <span class="dk-tabular">{{ (row.confidence * 100).toFixed(0) }}%</span>
@@ -345,7 +348,7 @@ const totalFakeDeltaOnPage = computed(() =>
             <span class="dk-tabular">{{ formatDateTime(row.detectedAt) }}</span>
           </template>
           <template #cell-actions="{ row }">
-            <div class="dk-risk-actions">
+            <DkStack direction="row" gap="xs" align="center" justify="end">
               <DkButton
                 v-if="allowed('quarantined') && row.status === 'detected'"
                 variant="text"
@@ -372,7 +375,7 @@ const totalFakeDeltaOnPage = computed(() =>
               >
                 {{ t('moderation.common.inspect') }}
               </DkButton>
-            </div>
+            </DkStack>
           </template>
         </DkDataTable>
       </template>
@@ -418,7 +421,7 @@ const totalFakeDeltaOnPage = computed(() =>
             </DkFilterBar>
           </template>
           <template #cell-actorKey="{ row }">
-            <span class="dk-risk-mono">{{ row.actorKey }}</span>
+            <DkText variant="mono">{{ row.actorKey }}</DkText>
           </template>
           <template #cell-actorKind="{ row }">
             <DkBadge tone="info" size="sm">
@@ -454,8 +457,8 @@ const totalFakeDeltaOnPage = computed(() =>
       :subtitle="selectedIncident?.incidentId"
       width="lg"
     >
-      <div v-if="selectedIncident" class="dk-drawer-stack">
-        <div class="dk-drawer-badges">
+      <DkStack v-if="selectedIncident" gap="md">
+        <DkStack direction="row" gap="sm" wrap>
           <DkBadge :tone="incidentStatusTone(selectedIncident.status)">
             {{ t(`moderation.risk.status_${selectedIncident.status}`) }}
           </DkBadge>
@@ -465,36 +468,43 @@ const totalFakeDeltaOnPage = computed(() =>
           <DkBadge tone="danger">
             -{{ formatNumber(selectedIncident.estimatedFakeDelta) }}
           </DkBadge>
-        </div>
+        </DkStack>
 
-        <DkElevatedCard padding="md" tone="low">
-          <div class="dk-kv-list">
-            <DkTonalRow>
-              <span class="dk-kv-label">{{ t('moderation.risk.colTarget') }}</span>
-              <span class="dk-risk-mono">{{ selectedIncident.targetKind }}:{{ selectedIncident.targetId }}</span>
-            </DkTonalRow>
-            <DkTonalRow>
-              <span class="dk-kv-label">{{ t('moderation.risk.windowLabel') }}</span>
-              <span class="dk-tabular">
-                {{ formatDateTime(selectedIncident.windowStart) }} → {{ formatDateTime(selectedIncident.windowEnd) }}
-              </span>
-            </DkTonalRow>
-            <DkTonalRow>
-              <span class="dk-kv-label">{{ t('moderation.risk.colConfidence') }}</span>
-              <span class="dk-tabular">{{ (selectedIncident.confidence * 100).toFixed(1) }}%</span>
-            </DkTonalRow>
-            <DkTonalRow v-if="selectedIncident.rollbackApplied">
-              <span class="dk-kv-label">{{ t('moderation.risk.rollbackHook') }}</span>
-              <span class="dk-tabular">
-                {{ selectedIncident.rollbackHookKind || 'default' }} (-{{ formatNumber(selectedIncident.rollbackDelta ?? 0) }})
-              </span>
-            </DkTonalRow>
-          </div>
-        </DkElevatedCard>
+        <DkSection surface="low">
+          <DkKeyValue
+            :items="[
+              {
+                key: 'target',
+                label: t('moderation.risk.colTarget'),
+                value: `${selectedIncident.targetKind}:${selectedIncident.targetId}`,
+                mono: true,
+              },
+              {
+                key: 'window',
+                label: t('moderation.risk.windowLabel'),
+                value: `${formatDateTime(selectedIncident.windowStart)} → ${formatDateTime(selectedIncident.windowEnd)}`,
+                tabular: true,
+              },
+              {
+                key: 'confidence',
+                label: t('moderation.risk.colConfidence'),
+                value: `${(selectedIncident.confidence * 100).toFixed(1)}%`,
+                tabular: true,
+              },
+              ...(selectedIncident.rollbackApplied
+                ? [{
+                  key: 'rollback',
+                  label: t('moderation.risk.rollbackHook'),
+                  value: `${selectedIncident.rollbackHookKind || 'default'} (-${formatNumber(selectedIncident.rollbackDelta ?? 0)})`,
+                  tabular: true,
+                }]
+                : []),
+            ]"
+          />
+        </DkSection>
 
-        <DkElevatedCard padding="md" tone="low">
-          <h3 class="dk-subhead">{{ t('moderation.risk.suspectAccounts') }}</h3>
-          <div class="dk-chip-row">
+        <DkSection :title="t('moderation.risk.suspectAccounts')" surface="low">
+          <DkStack direction="row" gap="xs" wrap>
             <DkBadge
               v-for="acc in selectedIncident.suspectAccountIds"
               :key="acc"
@@ -503,13 +513,12 @@ const totalFakeDeltaOnPage = computed(() =>
             >
               {{ acc }}
             </DkBadge>
-            <span v-if="selectedIncident.suspectAccountIds.length === 0" class="dk-muted">—</span>
-          </div>
-        </DkElevatedCard>
+            <DkText v-if="selectedIncident.suspectAccountIds.length === 0" variant="caption" tone="muted">—</DkText>
+          </DkStack>
+        </DkSection>
 
-        <DkElevatedCard padding="md" tone="low">
-          <h3 class="dk-subhead">{{ t('moderation.risk.suspectPrefixes') }}</h3>
-          <div class="dk-chip-row">
+        <DkSection :title="t('moderation.risk.suspectPrefixes')" surface="low">
+          <DkStack direction="row" gap="xs" wrap>
             <DkBadge
               v-for="prefix in selectedIncident.suspectPeerPrefixes"
               :key="prefix"
@@ -518,10 +527,10 @@ const totalFakeDeltaOnPage = computed(() =>
             >
               {{ prefix }}
             </DkBadge>
-            <span v-if="selectedIncident.suspectPeerPrefixes.length === 0" class="dk-muted">—</span>
-          </div>
-        </DkElevatedCard>
-      </div>
+            <DkText v-if="selectedIncident.suspectPeerPrefixes.length === 0" variant="caption" tone="muted">—</DkText>
+          </DkStack>
+        </DkSection>
+      </DkStack>
 
       <template v-if="allowed('quarantined') && selectedIncident?.status === 'detected'" #footer>
         <DkButton variant="tonal" @click="promptDismiss(selectedIncident)">
@@ -594,75 +603,3 @@ const totalFakeDeltaOnPage = computed(() =>
     />
   </DkWorkPage>
 </template>
-
-<style scoped>
-
-.dk-risk-kpis {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.dk-risk-mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-}
-
-.dk-risk-delta {
-  font-weight: 600;
-  color: var(--md-sys-color-error);
-}
-
-.dk-risk-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-}
-
-.dk-drawer-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dk-drawer-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.dk-kv-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.dk-kv-label {
-  font-size: 12.5px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-subhead {
-  margin: 0 0 8px;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.dk-chip-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.dk-muted {
-  font-size: 12.5px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-@media (max-width: 900px) {
-  .dk-risk-kpis {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-</style>

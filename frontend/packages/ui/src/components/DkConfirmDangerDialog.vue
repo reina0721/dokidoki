@@ -143,7 +143,7 @@ function submit() {
 
 .dk-danger-callout__text {
   margin: 0;
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--dk-text-body);
+  line-height: var(--dk-leading-normal);
 }
 </style>

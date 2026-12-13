@@ -211,9 +211,9 @@ function onValueChange(encoded: unknown) {
 }
 
 .dk-select__label {
-  font-size: 12px;
-  font-weight: 560;
-  line-height: 1.3;
+  font-size: var(--dk-text-xs);
+  font-weight: var(--dk-weight-medium);
+  line-height: var(--dk-leading-snug);
   color: var(--md-sys-color-on-surface-variant);
   user-select: none;
 }
@@ -234,9 +234,9 @@ function onValueChange(encoded: unknown) {
   background: var(--dk-surface-field);
   color: var(--md-sys-color-on-surface);
   font: inherit;
-  font-size: 13px;
-  font-weight: 520;
-  line-height: 1.3;
+  font-size: var(--dk-text-body);
+  font-weight: var(--dk-weight-regular);
+  line-height: var(--dk-leading-snug);
   text-align: start;
   cursor: pointer;
 }

@@ -275,9 +275,9 @@ function onKeyDown(ev: KeyboardEvent) {
 }
 
 .dk-field__label {
-  font-size: 12px;
-  font-weight: 560;
-  line-height: 1.3;
+  font-size: var(--dk-text-xs);
+  font-weight: var(--dk-weight-medium);
+  line-height: var(--dk-leading-snug);
   color: var(--md-sys-color-on-surface-variant);
   user-select: none;
 }
@@ -334,7 +334,7 @@ function onKeyDown(ev: KeyboardEvent) {
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--dk-text-body);
   line-height: 20px;
 }
 
@@ -424,8 +424,8 @@ function onKeyDown(ev: KeyboardEvent) {
 
 .dk-field__hint {
   margin: 0;
-  font-size: 12px;
-  line-height: 1.38;
+  font-size: var(--dk-text-xs);
+  line-height: var(--dk-leading-snug);
   color: var(--md-sys-color-on-surface-variant);
 }
 
@@ -456,7 +456,7 @@ function onKeyDown(ev: KeyboardEvent) {
   block-size: 20px;
   margin: 19px 8px 5px 12px;
   padding: 0;
-  font-size: 14px;
+  font-size: var(--dk-text-subhead);
   line-height: 20px;
 }
 
@@ -464,21 +464,21 @@ function onKeyDown(ev: KeyboardEvent) {
   position: absolute;
   inset-inline-start: 12px;
   top: 12px;
-  font-size: 14px;
+  font-size: var(--dk-text-subhead);
   line-height: 20px;
   color: var(--md-sys-color-on-surface-variant);
   pointer-events: none;
   transform-origin: left top;
   transition:
-    top 160ms var(--dk-ease-out-smooth),
-    font-size 160ms var(--dk-ease-out-smooth),
-    line-height 160ms var(--dk-ease-out-smooth),
-    color 160ms var(--dk-ease-out-smooth);
+    top var(--dk-duration-fast) var(--dk-ease-out-smooth),
+    font-size var(--dk-duration-fast) var(--dk-ease-out-smooth),
+    line-height var(--dk-duration-fast) var(--dk-ease-out-smooth),
+    color var(--dk-duration-fast) var(--dk-ease-out-smooth);
 }
 
 .dk-field__search-label--floated {
   top: 5px;
-  font-size: 10px;
+  font-size: var(--dk-text-3xs);
   line-height: 14px;
   color: var(--md-sys-color-primary);
 }

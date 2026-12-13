@@ -2,17 +2,19 @@
 import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
+  DkAsyncBoundary,
   DkBadge,
-  DkQueryError,
   DkButton,
   DkDataTable,
   DkDialog,
-  DkElevatedCard,
   DkField,
   DkFilterChips,
-  DkLinearProgress,
+  DkGrid,
+  DkSection,
   DkSelect,
   DkSkeleton,
+  DkStack,
+  DkText,
   DkTonalRow,
   useToast,
   type DkSelectOption,
@@ -215,18 +217,14 @@ async function submitIncidentUpdate() {
 </script>
 
 <template>
-  <div class="dk-tab-pane">
+  <DkStack gap="md">
     <!-- Live Subsystem Health Summary -->
-    <DkElevatedCard padding="lg" class="dk-progress-card">
-      <DkLinearProgress
-        v-if="statusSummaryQ.isFetching.value && Boolean(statusSummaryQ.data.value)"
-        attached="top"
-      />
-      <div class="dk-section-head">
-        <div class="dk-inline">
-          <h2 class="dk-section-title">{{ t('site.ops.status.summaryTitle') }}</h2>
+    <DkSection padding="lg" :busy="statusSummaryQ.isFetching.value && statusSummaryQ.isFetched.value">
+      <template #header>
+        <DkStack direction="row" align="center" gap="sm" wrap>
+          <DkText as="h2" variant="section-title">{{ t('site.ops.status.summaryTitle') }}</DkText>
           <DkSkeleton
-            v-if="statusSummaryQ.isPending.value && !statusSummaryQ.data.value"
+            v-if="statusSummaryQ.isPending.value && !statusSummaryQ.isFetched.value"
             variant="pill"
             width="76px"
             height="22px"
@@ -234,36 +232,44 @@ async function submitIncidentUpdate() {
           <DkBadge v-else :tone="healthTone(statusSummaryQ.data.value?.overallStatus)">
             {{ statusSummaryQ.data.value?.overallStatus ?? '—' }}
           </DkBadge>
-        </div>
-        <div class="dk-inline">
-          <DkButton variant="tonal" size="sm" icon="activity" :loading="sampling" @click="runHealthSample">
-            {{ t('site.ops.status.sampleButton') }}
-          </DkButton>
-          <DkButton variant="filled" size="sm" icon="plus" @click="openCreateIncident">
-            {{ t('site.ops.status.createIncidentButton') }}
-          </DkButton>
-        </div>
-      </div>
+        </DkStack>
+      </template>
+      <template #actions>
+        <DkButton variant="tonal" size="sm" icon="activity" :loading="sampling" @click="runHealthSample">
+          {{ t('site.ops.status.sampleButton') }}
+        </DkButton>
+        <DkButton variant="filled" size="sm" icon="plus" @click="openCreateIncident">
+          {{ t('site.ops.status.createIncidentButton') }}
+        </DkButton>
+      </template>
 
-      <DkQueryError v-if="statusSummaryQ.isError.value" @retry="statusSummaryQ.refetch()" />
-      <div
-        v-else-if="statusSummaryQ.isPending.value && !statusSummaryQ.data.value"
-        class="dk-components-grid"
+      <DkAsyncBoundary
+        :loading="statusSummaryQ.isFetching.value"
+        :failed="statusSummaryQ.isError.value"
+        :has-data="(statusSummaryQ.data.value?.components.length ?? 0) > 0"
+        :resolved="statusSummaryQ.isSuccess.value"
+        :show-progress="false"
+        @retry="statusSummaryQ.refetch()"
       >
-        <DkSkeleton v-for="n in 6" :key="n" variant="rect" height="54px" />
-      </div>
-      <div v-else class="dk-components-grid">
-        <DkTonalRow v-for="comp in statusSummaryQ.data.value?.components ?? []" :key="comp.component">
-          <div class="dk-col">
-            <code class="dk-code">{{ comp.component }}</code>
-            <span class="dk-muted dk-tabular">
-              24h {{ comp.uptime24hPercent.toFixed(2) }}% · {{ comp.latestLatencyMs }} ms
-            </span>
-          </div>
-          <DkBadge :tone="healthTone(comp.status)" size="sm">{{ comp.status }}</DkBadge>
-        </DkTonalRow>
-      </div>
-    </DkElevatedCard>
+        <template #skeleton>
+          <DkGrid cols="auto" min-item-width="220px" gap="sm">
+            <DkSkeleton v-for="n in 6" :key="n" variant="rect" height="54px" />
+          </DkGrid>
+        </template>
+
+        <DkGrid cols="auto" min-item-width="220px" gap="sm">
+          <DkTonalRow v-for="comp in statusSummaryQ.data.value?.components ?? []" :key="comp.component">
+            <DkStack gap="xs">
+              <DkText as="code" variant="mono">{{ comp.component }}</DkText>
+              <DkText variant="caption" tone="muted" tabular>
+                24h {{ comp.uptime24hPercent.toFixed(2) }}% · {{ comp.latestLatencyMs }} ms
+              </DkText>
+            </DkStack>
+            <DkBadge :tone="healthTone(comp.status)" size="sm">{{ comp.status }}</DkBadge>
+          </DkTonalRow>
+        </DkGrid>
+      </DkAsyncBoundary>
+    </DkSection>
 
     <!-- Incidents Table -->
     <DkDataTable
@@ -297,20 +303,20 @@ async function submitIncidentUpdate() {
         <DkBadge :tone="row.status === 'resolved' ? 'success' : 'warning'" size="sm">{{ row.status }}</DkBadge>
       </template>
       <template #cell-affectedComponents="{ row }">
-        <span class="dk-muted">{{ row.affectedComponents.join(', ') }}</span>
+        <DkText variant="caption" tone="muted" truncate>{{ row.affectedComponents.join(', ') }}</DkText>
       </template>
       <template #cell-updatedAt="{ row }">
-        <span class="dk-tabular">{{ formatDateTime(row.updatedAt) }}</span>
+        <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.updatedAt) }}</DkText>
       </template>
       <template #cell-actions="{ row }">
-        <div class="dk-row-actions" @click.stop>
+        <DkStack direction="row" align="center" justify="end" gap="xs" @click.stop>
           <DkButton variant="tonal" size="sm" icon="message-square" @click="openAddUpdate(row)">
             {{ t('site.ops.status.addUpdateButton') }}
           </DkButton>
           <DkButton variant="text" size="sm" icon="sliders" @click="openEditIncident(row)">
             {{ t('site.common.edit') }}
           </DkButton>
-        </div>
+        </DkStack>
       </template>
     </DkDataTable>
 
@@ -320,12 +326,12 @@ async function submitIncidentUpdate() {
       :title="editingIncidentId ? t('site.ops.status.editIncidentTitle') : t('site.ops.status.createIncidentButton')"
       size="md"
     >
-      <div class="dk-form-stack">
+      <DkStack gap="md">
         <DkField v-model="incidentForm.title" :label="t('site.ops.status.colTitle')" :required="true" />
-        <div class="dk-form-row">
+        <DkGrid cols="auto" min-item-width="160px" gap="md">
           <DkSelect v-model="incidentForm.severity" :label="t('site.ops.status.colSeverity')" :options="severityOptions" />
           <DkSelect v-model="incidentForm.status" :label="t('site.ops.status.colStatus')" :options="incidentStatusOptions" />
-        </div>
+        </DkGrid>
         <DkFilterChips
           v-model="incidentForm.affectedComponents"
           :label="t('site.ops.status.colComponents')"
@@ -339,7 +345,7 @@ async function submitIncidentUpdate() {
           :label="t('site.ops.status.fieldInitialMessage')"
           :required="true"
         />
-      </div>
+      </DkStack>
       <template #footer>
         <DkButton variant="text" @click="incidentDialogOpen = false">{{ t('site.common.cancel') }}</DkButton>
         <DkButton
@@ -361,7 +367,7 @@ async function submitIncidentUpdate() {
       :description="updateTarget?.title"
       size="md"
     >
-      <div class="dk-form-stack">
+      <DkStack gap="md">
         <DkSelect v-model="updateForm.status" :label="t('site.ops.status.colStatus')" :options="incidentStatusOptions" />
         <DkField
           v-model="updateForm.message"
@@ -370,7 +376,7 @@ async function submitIncidentUpdate() {
           :label="t('site.ops.status.fieldUpdateMessage')"
           :required="true"
         />
-      </div>
+      </DkStack>
       <template #footer>
         <DkButton variant="text" @click="updateDialogOpen = false">{{ t('site.common.cancel') }}</DkButton>
         <DkButton
@@ -384,81 +390,5 @@ async function submitIncidentUpdate() {
         </DkButton>
       </template>
     </DkDialog>
-  </div>
+  </DkStack>
 </template>
-
-<style scoped>
-.dk-progress-card {
-  position: relative;
-  overflow: hidden;
-}
-
-.dk-tab-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dk-section-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 14px;
-}
-
-.dk-section-title {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.dk-components-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 10px;
-}
-
-.dk-col {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.dk-inline {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.dk-row-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.dk-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.dk-form-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 10px;
-}
-
-.dk-code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.dk-muted {
-  font-size: 12px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-</style>

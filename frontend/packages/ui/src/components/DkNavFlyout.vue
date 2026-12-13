@@ -93,8 +93,8 @@ function onLinkClick(event: MouseEvent) {
 .dk-nav-flyout__heading {
   padding: 8px 10px 6px;
   color: var(--md-sys-color-on-surface-variant);
-  font-size: 12px;
-  font-weight: 650;
+  font-size: var(--dk-text-xs);
+  font-weight: var(--dk-weight-semibold);
   overflow-wrap: anywhere;
 }
 .dk-nav-flyout__links {
@@ -111,7 +111,7 @@ function onLinkClick(event: MouseEvent) {
   box-sizing: border-box;
   border-radius: var(--dk-radius-md);
   color: inherit;
-  font-size: 13px;
+  font-size: var(--dk-text-body);
   text-decoration: none;
   overflow-wrap: anywhere;
 }

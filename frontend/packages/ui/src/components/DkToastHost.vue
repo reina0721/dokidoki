@@ -175,12 +175,12 @@ async function copyRequestId(requestId: string) {
 }
 
 .dk-toast__title {
-  font-size: 13.5px;
-  font-weight: 600;
+  font-size: var(--dk-text-base);
+  font-weight: var(--dk-weight-semibold);
 }
 
 .dk-toast__detail {
-  font-size: 12.5px;
+  font-size: var(--dk-text-sm);
   color: var(--md-sys-color-on-surface-variant);
   word-break: break-word;
 }

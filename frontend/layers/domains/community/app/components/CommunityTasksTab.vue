@@ -5,14 +5,18 @@ import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkBadge,
   DkButton,
-  DkIconButton,
+  DkCellMeta,
   DkConfirmDangerDialog,
   DkDataTable,
   DkDialog,
   DkField,
   DkFilterBar,
+  DkGrid,
+  DkIconButton,
   DkSelect,
+  DkStack,
   DkSwitch,
+  DkText,
   useToast,
   type DkSelectOption,
   type DkTableColumn,
@@ -175,17 +179,17 @@ async function confirmDelete() {
 </script>
 
 <template>
-  <div class="dk-tab-pane">
+  <DkStack gap="md">
     <DkDataTable
       :rows="filteredRows"
       :columns="columns"
       row-key="taskId"
       :failed="tasksQ.isError.value"
-      @retry="tasksQ.refetch()"
       :loading="tasksQ.isFetching.value"
       :stale="tasksQ.isPlaceholderData.value"
       :empty-title="t('community.tasks.emptyTitle')"
       :row-action-label="t('community.common.edit')"
+      @retry="tasksQ.refetch()"
       @row-click="openEdit"
     >
       <template #toolbar>
@@ -207,33 +211,40 @@ async function confirmDelete() {
           </template>
         </DkFilterBar>
       </template>
+
       <template #cell-title="{ row }">
-        <div class="dk-cell-stack">
-          <strong>{{ row.title }}</strong>
-          <span class="dk-muted-copy">{{ row.taskId }}</span>
-        </div>
+        <DkCellMeta :primary="row.title" :secondary="row.taskId" mono-secondary />
       </template>
+
       <template #cell-kind="{ row }">
         <DkBadge :tone="row.kind === 'novice' ? 'primary' : 'info'" size="sm">{{ row.kind }}</DkBadge>
       </template>
+
+      <template #cell-actionKey="{ row }">
+        <DkText as="code" variant="mono" tone="muted" truncate>{{ row.actionKey }}</DkText>
+      </template>
+
       <template #cell-targetCount="{ row }">
-        <span class="dk-tabular">{{ formatNumber(row.targetCount) }}</span>
+        <DkText variant="body" tabular>{{ formatNumber(row.targetCount) }}</DkText>
       </template>
+
       <template #cell-rewards="{ row }">
-        <span class="dk-tabular">{{ row.expReward }} EXP / {{ row.coinReward }} C</span>
+        <DkText variant="body" tabular>{{ row.expReward }} EXP / {{ row.coinReward }} C</DkText>
       </template>
+
       <template #cell-active="{ row }">
         <DkBadge :tone="row.active ? 'success' : 'neutral'" size="sm">
           {{ row.active ? t('community.common.enabled') : t('community.common.disabled') }}
         </DkBadge>
       </template>
+
       <template #cell-actions="{ row }">
-        <div v-if="canManage" class="dk-row-actions" @click.stop>
+        <DkStack v-if="canManage" direction="row" gap="xs" align="center" justify="end" @click.stop>
           <DkButton variant="tonal" size="sm" icon="sliders" @click="openEdit(row)">
             {{ t('community.common.edit') }}
           </DkButton>
           <DkIconButton icon="trash" :label="t('community.common.delete')" @click="() => { deleteTarget = row; deleteOpen = true }" />
-        </div>
+        </DkStack>
       </template>
     </DkDataTable>
 
@@ -242,21 +253,21 @@ async function confirmDelete() {
       :title="editingId ? t('community.tasks.editTitle') : t('community.tasks.createBtn')"
       size="md"
     >
-      <div class="dk-form-stack">
-        <div class="dk-form-row">
+      <DkStack gap="md">
+        <DkGrid min-item-width="150px" gap="md">
           <DkField v-model="form.taskId" :label="t('community.tasks.taskIdOptional')" :disabled="Boolean(editingId)" />
           <DkSelect v-model="form.kind" :label="t('community.tasks.colKind')" :options="kindFormOptions" :disabled="Boolean(editingId)" />
-        </div>
+        </DkGrid>
         <DkField v-model="form.title" :label="t('community.common.title')" :required="true" :maxlength="100" />
         <DkField v-model="form.description" :label="t('community.common.description')" :maxlength="300" />
         <DkField v-model="form.actionKey" :label="t('community.tasks.colActionKey')" :required="true" placeholder="watch_video" />
-        <div class="dk-form-row">
+        <DkGrid min-item-width="150px" gap="md">
           <DkField v-model="form.targetCount" type="number" :label="t('community.tasks.colTarget')" :required="true" />
           <DkField v-model="form.expReward" type="number" :label="t('community.tasks.expRewardLabel')" />
           <DkField v-model="form.coinReward" type="number" :label="t('community.tasks.coinRewardLabel')" />
-        </div>
+        </DkGrid>
         <DkSwitch v-model="form.active" :label="t('community.common.enabled')" />
-      </div>
+      </DkStack>
       <template #footer>
         <DkButton variant="text" @click="dialogOpen = false">{{ t('community.common.cancel') }}</DkButton>
         <DkButton variant="filled" icon="check" :loading="saving" @click="saveTask">
@@ -275,43 +286,5 @@ async function confirmDelete() {
       :loading="deleting"
       @confirm="confirmDelete"
     />
-  </div>
+  </DkStack>
 </template>
-
-<style scoped>
-.dk-tab-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dk-cell-stack {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.3;
-}
-
-.dk-muted-copy {
-  font-size: 12px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-row-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.dk-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.dk-form-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 10px;
-}
-</style>

@@ -6,18 +6,27 @@
   --md-ref-typeface-plain: 'Inter', -apple-system, 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', 'Noto Sans CJK SC', system-ui, sans-serif;
   --dk-font-mono: ui-monospace, 'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, monospace;
 
+  --dk-text-3xs: 10px;
   --dk-text-2xs: 11px;
   --dk-text-xs: 12px;
   --dk-text-sm: 12.5px;
+  --dk-text-body: 13px;
   --dk-text-base: 13.5px;
+  --dk-text-subhead: 14px;
   --dk-text-md: 15px;
-  --dk-text-lg: 17.5px;
+  --dk-text-lg: 17px;
+  --dk-text-stat: 28px;
   --dk-text-display: clamp(1.52rem, 1.24rem + 0.68vw, 1.98rem);
 
+  --dk-leading-none: 1;
   --dk-leading-tight: 1.2;
   --dk-leading-snug: 1.35;
   --dk-leading-normal: 1.48;
   --dk-leading-relaxed: 1.62;
+
+  --dk-tracking-tight: -0.02em;
+  --dk-tracking-display: -0.032em;
+  --dk-tracking-caps: 0.06em;
 
   --dk-weight-regular: 450;
   --dk-weight-medium: 550;
@@ -43,16 +52,22 @@
   /* Density & control geometry (ready for compact Console vs comfortable Web profiles) */
   --dk-control-height: 36px;
   --dk-compact-height: 34px;
-  --dk-row-height: 40px;
+  --dk-row-height: 46px;
+  --dk-table-cell-py: 6px;
+
+  --dk-card-pad-sm: 12px 14px;
+  --dk-card-pad-md: 16px 18px;
+  --dk-card-pad-lg: 20px 22px;
 
   --dk-radius-scale: 1;
+  --dk-radius-xs: calc(5px * var(--dk-radius-scale));
   --dk-radius-sm: calc(7px * var(--dk-radius-scale));
   --dk-radius-md: calc(10px * var(--dk-radius-scale));
   --dk-radius-lg: calc(14px * var(--dk-radius-scale));
   --dk-radius-xl: calc(18px * var(--dk-radius-scale));
   --dk-radius-pill: calc(999px * var(--dk-radius-scale));
 
-  /* Tactile & spatial motion physics (synchronized with KIRAKIRA-Cerasus _eases.scss) */
+  /* Tactile & bidirectional spatial motion physics (synchronized with KIRAKIRA-Cerasus _eases.scss) */
   --dk-ease-out-max: cubic-bezier(0, 0, 0, 1);
   --dk-ease-out-smooth: cubic-bezier(0.1, 0.9, 0.2, 1);
   --dk-ease-out-spring: cubic-bezier(0.16, 1, 0.3, 1);
@@ -60,11 +75,14 @@
   --dk-ease-in-out-smooth: cubic-bezier(0.4, 0, 0.2, 1);
   --dk-ease-exit: cubic-bezier(0.3, 0, 1, 1);
 
+  --dk-duration-exit-fast: 75ms;
+  --dk-duration-exit: 90ms;
   --dk-duration-micro: 110ms;
-  --dk-duration-fast: 150ms;
+  --dk-duration-fast: 155ms;
   --dk-duration-base: 185ms;
   --dk-duration-spatial: 230ms;
   --dk-duration-shimmer: 1450ms;
+  --dk-dwell-progress-min: 260ms;
 
   --dk-motion-shift-xs: 3px;
   --dk-motion-shift-sm: 6px;

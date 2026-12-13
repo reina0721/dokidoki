@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { isReducedMotionActive } from '../motion-ripple/directive.ts'
 
 const props = withDefaults(
   defineProps<{
@@ -19,6 +20,7 @@ const props = withDefaults(
 const direction = ref<'initial' | 'forward' | 'backward' | 'neutral'>(
   props.appear ? 'neutral' : 'initial',
 )
+const lockedMinHeight = ref(0)
 
 watch(
   () => props.stageKey,
@@ -36,17 +38,48 @@ watch(
   },
   { flush: 'sync' },
 )
+
+const transitionName = computed(() => {
+  if (isReducedMotionActive()) return ''
+  if (direction.value === 'forward') return 'dk-stage-forward'
+  if (direction.value === 'backward') return 'dk-stage-backward'
+  return 'dk-stage-neutral'
+})
+
+function onBeforeLeave(el: Element) {
+  if (isReducedMotionActive()) return
+  if (el instanceof HTMLElement && el.offsetHeight > 0) {
+    lockedMinHeight.value = el.offsetHeight
+  }
+}
+
+function clearHeightLock() {
+  lockedMinHeight.value = 0
+}
 </script>
 
 <template>
   <component
     :is="tag"
-    :key="stageKey"
     class="dk-stage"
     :class="`dk-stage--${layout}`"
     :data-dk-stage-dir="direction"
+    :style="lockedMinHeight > 0 ? { minBlockSize: `${lockedMinHeight}px` } : undefined"
   >
-    <slot />
+    <Transition
+      :name="transitionName"
+      :appear="appear && !isReducedMotionActive()"
+      type="transition"
+      mode="out-in"
+      @before-leave="onBeforeLeave"
+      @after-enter="clearHeightLock"
+      @enter-cancelled="clearHeightLock"
+      @leave-cancelled="clearHeightLock"
+    >
+      <div :key="stageKey" class="dk-stage__frame" :class="`dk-stage__frame--${layout}`">
+        <slot />
+      </div>
+    </Transition>
   </component>
 </template>
 
@@ -55,22 +88,16 @@ watch(
   min-inline-size: 0;
 }
 
-.dk-stage--stack {
+.dk-stage--stack,
+.dk-stage__frame--stack {
   display: flex;
   flex-direction: column;
   flex: 1 0 auto;
+  min-inline-size: 0;
   gap: var(--dk-stage-gap, var(--dk-layout-gap, 18px));
 }
 
-.dk-stage[data-dk-stage-dir='forward'] {
-  animation: dk-stage-forward var(--dk-duration-fast, 150ms) var(--dk-ease-out-smooth);
-}
-
-.dk-stage[data-dk-stage-dir='backward'] {
-  animation: dk-stage-backward var(--dk-duration-fast, 150ms) var(--dk-ease-out-smooth);
-}
-
-.dk-stage[data-dk-stage-dir='neutral'] {
-  animation: dk-stage-neutral var(--dk-duration-fast, 150ms) var(--dk-ease-out-smooth);
+.dk-stage__frame--block {
+  min-inline-size: 0;
 }
 </style>

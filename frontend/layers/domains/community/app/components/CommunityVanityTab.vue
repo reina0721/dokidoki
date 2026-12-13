@@ -3,19 +3,20 @@ import { usePermission } from '@dokidoki/platform-auth'
 import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
+  DkAsyncBoundary,
   DkBadge,
   DkButton,
-  DkIconButton,
   DkConfirmDangerDialog,
   DkDataTable,
   DkDialog,
-  DkElevatedCard,
   DkField,
-  DkLinearProgress,
-  DkQueryError,
+  DkGrid,
+  DkIconButton,
+  DkSection,
   DkSelect,
-  DkSkeleton,
+  DkStack,
   DkSwitch,
+  DkText,
   DkTonalRow,
   useToast,
   type DkSelectOption,
@@ -280,70 +281,75 @@ async function submitVoucher() {
 </script>
 
 <template>
-  <div class="dk-tab-pane">
+  <DkStack gap="lg">
     <!-- Skip Rules Card -->
-    <DkElevatedCard class="dk-progress-card" padding="md" :aria-busy="skipRulesQ.isFetching.value || undefined">
-      <DkLinearProgress v-if="skipRulesQ.isFetching.value && !skipRulesQ.isLoading.value" attached="top" />
-      <div class="dk-section-header">
-        <div>
-          <h3 class="dk-card-heading">{{ t('community.vanity.skipTitle') }}</h3>
-          <p class="dk-muted-copy">{{ t('community.vanity.skipDesc') }}</p>
-        </div>
-        <div class="dk-inline-actions">
-          <DkSelect v-model="skipKind" :options="kindOptions" />
-          <template v-if="canManage">
-            <DkButton variant="tonal" size="sm" icon="plus" @click="addSkipRow">
-              {{ t('community.vanity.addRule') }}
-            </DkButton>
-            <DkButton variant="filled" size="sm" icon="check" :loading="savingSkip" @click="saveSkipRules">
-              {{ t('community.common.save') }}
-            </DkButton>
-          </template>
-        </div>
-      </div>
+    <DkSection
+      :title="t('community.vanity.skipTitle')"
+      :description="t('community.vanity.skipDesc')"
+      :busy="skipRulesQ.isFetching.value && skipRulesQ.data.value !== undefined"
+    >
+      <template #actions>
+        <DkSelect v-model="skipKind" :options="kindOptions" />
+        <template v-if="canManage">
+          <DkButton variant="tonal" size="sm" icon="plus" @click="addSkipRow">
+            {{ t('community.vanity.addRule') }}
+          </DkButton>
+          <DkButton variant="filled" size="sm" icon="check" :loading="savingSkip" @click="saveSkipRules">
+            {{ t('community.common.save') }}
+          </DkButton>
+        </template>
+      </template>
 
-      <DkSkeleton v-if="skipRulesQ.isLoading.value" variant="queue" :lines="2" />
-      <DkQueryError v-else-if="skipRulesQ.isError.value" @retry="skipRulesQ.refetch()" />
-      <div v-else-if="skipRows.length === 0" class="dk-muted-copy">{{ t('community.vanity.emptySkipRules') }}</div>
-      <div v-else class="dk-tonal-list">
-        <DkTonalRow v-for="(rule, idx) in skipRows" :key="idx">
-          <div class="dk-rule-grid">
-            <DkSelect v-model="rule.patternType" :label="t('community.vanity.patternType')" :options="patternOptions" />
-            <DkField v-if="rule.patternType === 'range'" v-model="rule.start" type="number" :label="t('community.vanity.startNum')" />
-            <DkField v-if="rule.patternType === 'range'" v-model="rule.end" type="number" :label="t('community.vanity.endNum')" />
-            <DkField v-if="rule.patternType === 'suffix'" v-model="rule.suffix" :label="t('community.vanity.suffix')" />
-            <DkField v-if="rule.patternType === 'memorial'" v-model="rule.numbersCsv" :label="t('community.vanity.numbersCsv')" />
-            <DkField v-model="rule.note" :label="t('community.vanity.colNote')" />
-            <DkSwitch v-model="rule.enabled" :label="t('community.common.enabled')" />
-          </div>
-          <DkIconButton v-if="canManage" icon="trash" :label="t('community.common.delete')" @click="removeSkipRow(idx)" />
-        </DkTonalRow>
-      </div>
-    </DkElevatedCard>
+      <DkAsyncBoundary
+        :loading="skipRulesQ.isFetching.value"
+        :failed="skipRulesQ.isError.value"
+        :resolved="skipRulesQ.data.value !== undefined"
+        :has-data="skipRows.length > 0"
+        :empty="skipRows.length === 0"
+        :scope-key="skipKind"
+        :show-progress="false"
+        skeleton-variant="queue"
+        :skeleton-lines="2"
+        empty-icon="key-round"
+        :empty-title="t('community.vanity.emptySkipRules')"
+        @retry="skipRulesQ.refetch()"
+      >
+        <DkStack gap="sm">
+          <DkTonalRow v-for="(rule, idx) in skipRows" :key="idx">
+            <DkGrid min-item-width="140px" gap="sm" class="dk-flex-fill">
+              <DkSelect v-model="rule.patternType" :label="t('community.vanity.patternType')" :options="patternOptions" />
+              <DkField v-if="rule.patternType === 'range'" v-model="rule.start" type="number" :label="t('community.vanity.startNum')" />
+              <DkField v-if="rule.patternType === 'range'" v-model="rule.end" type="number" :label="t('community.vanity.endNum')" />
+              <DkField v-if="rule.patternType === 'suffix'" v-model="rule.suffix" :label="t('community.vanity.suffix')" />
+              <DkField v-if="rule.patternType === 'memorial'" v-model="rule.numbersCsv" :label="t('community.vanity.numbersCsv')" />
+              <DkField v-model="rule.note" :label="t('community.vanity.colNote')" />
+              <DkSwitch v-model="rule.enabled" :label="t('community.common.enabled')" />
+            </DkGrid>
+            <DkIconButton v-if="canManage" icon="trash" :label="t('community.common.delete')" @click="removeSkipRow(idx)" />
+          </DkTonalRow>
+        </DkStack>
+      </DkAsyncBoundary>
+    </DkSection>
 
     <!-- Vault Card -->
-    <DkElevatedCard padding="md">
-      <div class="dk-section-header">
-        <div>
-          <h3 class="dk-card-heading">{{ t('community.vanity.vaultTitle') }}</h3>
-          <p class="dk-muted-copy">{{ t('community.vanity.vaultDesc') }}</p>
-        </div>
-        <div class="dk-inline-actions">
-          <DkButton variant="tonal" size="sm" icon="refresh" :loading="vaultQ.isFetching.value" @click="vaultQ.refetch()">
-            {{ t('community.common.refresh') }}
-          </DkButton>
-          <DkButton v-if="canManage" variant="filled" size="sm" icon="plus" @click="createVaultOpen = true">
-            {{ t('community.vanity.addVaultBtn') }}
-          </DkButton>
-        </div>
-      </div>
+    <DkSection
+      :title="t('community.vanity.vaultTitle')"
+      :description="t('community.vanity.vaultDesc')"
+    >
+      <template #actions>
+        <DkButton variant="tonal" size="sm" icon="refresh" :loading="vaultQ.isFetching.value" @click="vaultQ.refetch()">
+          {{ t('community.common.refresh') }}
+        </DkButton>
+        <DkButton v-if="canManage" variant="filled" size="sm" icon="plus" @click="createVaultOpen = true">
+          {{ t('community.vanity.addVaultBtn') }}
+        </DkButton>
+      </template>
 
       <DkDataTable
         :rows="[...(vaultQ.data.value?.items ?? [])]"
         :columns="vaultColumns"
         row-key="entryId"
         :failed="vaultQ.isError.value"
-        @retry="vaultQ.refetch()"
         :loading="vaultQ.isFetching.value"
         :stale="vaultQ.isPlaceholderData.value"
         :page="vaultPage"
@@ -359,10 +365,11 @@ async function submitVoucher() {
             : null
         "
         :empty-title="t('community.vanity.emptyVault')"
+        @retry="vaultQ.refetch()"
         @update:page="p => { vaultPage = p }"
       >
         <template #cell-number="{ row }">
-          <strong class="dk-tabular">#{{ row.number }}</strong>
+          <DkText variant="body-strong" tabular>#{{ row.number }}</DkText>
         </template>
         <template #cell-tier="{ row }">
           <DkBadge tone="primary" size="sm">{{ row.tier }}</DkBadge>
@@ -373,7 +380,7 @@ async function submitVoucher() {
           </DkBadge>
         </template>
         <template #cell-createdAt="{ row }">
-          <span class="dk-muted-copy dk-tabular">{{ formatDateTime(row.createdAt) }}</span>
+          <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.createdAt) }}</DkText>
         </template>
         <template #cell-actions="{ row }">
           <DkIconButton
@@ -384,48 +391,50 @@ async function submitVoucher() {
           />
         </template>
       </DkDataTable>
-    </DkElevatedCard>
+    </DkSection>
 
     <!-- Issue Voucher Card -->
-    <DkElevatedCard v-if="canManage" padding="md">
-      <h3 class="dk-card-heading">{{ t('community.vanity.voucherTitle') }}</h3>
-      <p class="dk-muted-copy">{{ t('community.vanity.voucherDesc') }}</p>
-      <div class="dk-form-stack">
-        <div class="dk-form-row">
+    <DkSection
+      v-if="canManage"
+      :title="t('community.vanity.voucherTitle')"
+      :description="t('community.vanity.voucherDesc')"
+    >
+      <DkStack gap="md">
+        <DkGrid min-item-width="160px" gap="md">
           <DkField v-model="voucherForm.voucherCode" :label="t('community.vanity.voucherCodeOptional')" />
           <DkField v-model="voucherForm.targetUid" type="number" :label="t('community.vanity.targetVanityUid')" />
           <DkField v-model="voucherForm.ownerUid" type="number" :label="t('community.vanity.ownerUidOptional')" />
-        </div>
-        <div class="dk-form-row">
+        </DkGrid>
+        <DkGrid min-item-width="160px" gap="md">
           <DkSelect v-model="voucherForm.tier" :label="t('community.vanity.colTier')" :options="tierOptions" />
           <DkField v-model="voucherForm.expiresInDays" type="number" :label="t('community.vanity.expiresDays')" />
           <DkField v-model="voucherForm.note" :label="t('community.vanity.colNote')" />
-        </div>
-        <div class="dk-actions-end">
+        </DkGrid>
+        <DkStack direction="row" justify="end">
           <DkButton variant="filled" size="sm" icon="ticket" :loading="issuingVoucher" @click="submitVoucher">
             {{ t('community.vanity.issueVoucherBtn') }}
           </DkButton>
-        </div>
-      </div>
+        </DkStack>
+      </DkStack>
 
-      <DkTonalRow v-if="issuedVoucher" class="dk-mt-sm">
-        <code>{{ issuedVoucher.voucherCode }}</code>
+      <DkTonalRow v-if="issuedVoucher">
+        <DkText as="code" variant="mono">{{ issuedVoucher.voucherCode }}</DkText>
         <DkBadge tone="success" size="sm">{{ issuedVoucher.status }}</DkBadge>
       </DkTonalRow>
-    </DkElevatedCard>
+    </DkSection>
 
     <DkDialog v-model:open="createVaultOpen" :title="t('community.vanity.addVaultBtn')" size="md">
-      <div class="dk-form-stack">
-        <div class="dk-form-row">
+      <DkStack gap="md">
+        <DkGrid min-item-width="160px" gap="md">
           <DkSelect v-model="vaultForm.kind" :label="t('community.vanity.colKind')" :options="kindOptions" />
           <DkField v-model="vaultForm.number" type="number" :label="t('community.vanity.colNumber')" :required="true" />
-        </div>
-        <div class="dk-form-row">
+        </DkGrid>
+        <DkGrid min-item-width="160px" gap="md">
           <DkSelect v-model="vaultForm.tier" :label="t('community.vanity.colTier')" :options="tierOptions" />
           <DkSelect v-model="vaultForm.status" :label="t('community.common.status')" :options="vaultStatusOptions" />
-        </div>
+        </DkGrid>
         <DkField v-model="vaultForm.note" :label="t('community.vanity.colNote')" />
-      </div>
+      </DkStack>
       <template #footer>
         <DkButton variant="text" @click="createVaultOpen = false">{{ t('community.common.cancel') }}</DkButton>
         <DkButton variant="filled" icon="check" :loading="vaultSaving" :disabled="!vaultForm.number.trim()" @click="saveVaultEntry">
@@ -444,81 +453,11 @@ async function submitVoucher() {
       :loading="vaultDeleting"
       @confirm="confirmDeleteVault"
     />
-  </div>
+  </DkStack>
 </template>
 
 <style scoped>
-.dk-tab-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.dk-section-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-
-.dk-progress-card {
-  position: relative;
-  overflow: hidden;
-}
-
-.dk-card-heading {
-  margin: 0 0 4px;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.dk-muted-copy {
-  margin: 0 0 8px;
-  font-size: 12.5px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-inline-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.dk-tonal-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.dk-rule-grid {
-  display: grid;
+.dk-flex-fill {
   flex: 1 1 auto;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 8px;
-  align-items: center;
-}
-
-.dk-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.dk-form-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 10px;
-}
-
-.dk-actions-end {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.dk-mt-sm {
-  margin-top: 12px;
 }
 </style>

@@ -490,7 +490,7 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
         :lines="6"
       />
       <DkElevatedCard v-else padding="none" style="overflow: hidden">
-        <DkLinearProgress v-if="allRolesQ.isFetching.value || allPermsQ.isFetching.value" attached="top" />
+        <DkLinearProgress :active="allRolesQ.isFetching.value || allPermsQ.isFetching.value" attached="top" />
         <DkEmptyState
           v-if="matrixRoles.length === 0 || matrixPermissions.length === 0"
           icon="sliders"
@@ -878,7 +878,7 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
 .dk-matrix-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: var(--dk-text-body);
 }
 
 .dk-matrix-table th,
@@ -935,9 +935,9 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
 }
 
 .dk-matrix-perm-code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12.5px;
-  font-weight: 600;
+  font-family: var(--dk-font-mono);
+  font-size: var(--dk-text-sm);
+  font-weight: var(--dk-weight-semibold);
 }
 
 .dk-matrix-perm-meta {
@@ -945,7 +945,7 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: var(--dk-text-xs);
   color: var(--md-sys-color-on-surface-variant);
 }
 
@@ -970,11 +970,12 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
   padding: 2px 7px;
   border-radius: var(--dk-radius-sm);
   background: var(--md-sys-color-surface-container-low);
-  font-size: 12px;
+  font-family: var(--dk-font-mono);
+  font-size: var(--dk-text-xs);
 }
 
 .dk-muted-copy {
-  font-size: 12px;
+  font-size: var(--dk-text-xs);
   color: var(--md-sys-color-on-surface-variant);
 }
 

@@ -5,13 +5,15 @@ import { useEntityNavigator } from '@dokidoki/platform-shell'
 import {
   DkBadge,
   DkButton,
-  DkIconButton,
-  DkElevatedCard,
+  DkCellMeta,
   DkEmptyState,
   DkIcon,
-  DkLinearProgress,
+  DkIconButton,
   DkMediaThumb,
+  DkSection,
   DkSkeleton,
+  DkStack,
+  DkText,
   DkTonalRow,
   useToast,
 } from '@dokidoki/ui'
@@ -77,19 +79,20 @@ async function copyVideoUuid(videoUuid: string) {
 </script>
 
 <template>
-  <DkElevatedCard padding="md" class="dk-user-uploads-card">
-    <DkLinearProgress
-      v-if="uploadsQuery.isFetching.value && videos.length > 0"
-      attached="top"
-    />
-    <div class="dk-user-uploads__head">
-      <div class="dk-user-uploads__title-group">
+  <DkSection
+    class="dk-user-uploads-card"
+    :busy="uploadsQuery.isFetching.value && uploadsQuery.data.value !== undefined"
+  >
+    <template #header>
+      <DkStack direction="row" gap="sm" align="center">
         <DkIcon name="video" :size="17" />
-        <h3 class="dk-user-uploads__title">{{ t('video.slot.userUploadsTitle') }}</h3>
+        <DkText as="h3" variant="card-title">{{ t('video.slot.userUploadsTitle') }}</DkText>
         <DkBadge tone="neutral" size="sm" class="dk-tabular">
           {{ formatNumber(totalCount) }}
         </DkBadge>
-      </div>
+      </DkStack>
+    </template>
+    <template #actions>
       <DkButton
         variant="text"
         size="sm"
@@ -99,10 +102,10 @@ async function copyVideoUuid(videoUuid: string) {
       >
         {{ t('video.common.refresh') }}
       </DkButton>
-    </div>
+    </template>
 
     <DkSkeleton
-      v-if="uploadsQuery.isLoading.value && videos.length === 0"
+      v-if="uploadsQuery.isPending.value && uploadsQuery.data.value === undefined"
       variant="queue"
       :lines="3"
     />
@@ -122,7 +125,7 @@ async function copyVideoUuid(videoUuid: string) {
       :description="t('video.slot.userUploadsEmptyDesc')"
     />
 
-    <div v-else class="dk-user-uploads__list">
+    <DkStack v-else gap="sm" class="dk-user-uploads__list">
       <DkTonalRow
         v-for="item in videos"
         :key="item.videoUuid"
@@ -130,17 +133,18 @@ async function copyVideoUuid(videoUuid: string) {
         :action-label="item.title"
         @click="openVideoInConsole(item)"
       >
-        <div class="dk-user-uploads__row-left">
-          <DkMediaThumb
-            :src="item.cover"
-            :alt="item.title"
-            :width="72"
-            :height="42"
-            rounded="sm"
-          />
-          <div class="dk-user-uploads__meta">
-            <span class="dk-user-uploads__video-title">{{ item.title }}</span>
-            <div class="dk-user-uploads__sub">
+        <DkCellMeta :primary="item.title">
+          <template #leading>
+            <DkMediaThumb
+              :src="item.cover"
+              :alt="item.title"
+              :width="72"
+              :height="42"
+              rounded="sm"
+            />
+          </template>
+          <template #secondary>
+            <DkStack direction="row" gap="sm" align="center" wrap>
               <span v-if="item.shortCode" class="dk-tabular">{{ item.shortCode }}</span>
               <span v-else-if="item.videoId" class="dk-tabular">#{{ item.videoId }}</span>
               <span class="dk-tabular">{{ formatVideoDuration(item.duration) }}</span>
@@ -148,12 +152,12 @@ async function copyVideoUuid(videoUuid: string) {
                 {{ t('video.slot.viewsCount', { count: formatNumber(item.watchedCount) }) }}
               </span>
               <span v-if="item.uploadedAt">{{ formatDateTime(item.uploadedAt) }}</span>
-            </div>
-          </div>
-        </div>
+            </DkStack>
+          </template>
+        </DkCellMeta>
 
         <template #actions>
-          <div class="dk-user-uploads__row-right">
+          <DkStack direction="row" gap="xs" align="center">
             <DkBadge
               v-if="item.format && item.format !== 'standard'"
               tone="info"
@@ -177,12 +181,12 @@ async function copyVideoUuid(videoUuid: string) {
             >
               {{ t('video.slot.inspectVideo') }}
             </DkButton>
-          </div>
+          </DkStack>
         </template>
       </DkTonalRow>
-    </div>
+    </DkStack>
 
-    <div v-if="page > 1 || hasMore" class="dk-user-uploads__pager">
+    <template v-if="page > 1 || hasMore" #footer>
       <DkIconButton
         variant="tonal"
         icon="chevron-left"
@@ -198,95 +202,16 @@ async function copyVideoUuid(videoUuid: string) {
         :disabled="!hasMore || uploadsQuery.isFetching.value"
         @click="page = page + 1"
       />
-    </div>
-  </DkElevatedCard>
+    </template>
+  </DkSection>
 </template>
 
 <style scoped>
-.dk-user-uploads-card {
-  position: relative;
-  overflow: hidden;
-}
-
-.dk-user-uploads__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-
-.dk-user-uploads__title-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.dk-user-uploads__title {
-  margin: 0;
-  font-size: 14.5px;
-  font-weight: 600;
-}
-
-.dk-user-uploads__list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.dk-user-uploads__row-left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.dk-user-uploads__meta {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
-.dk-user-uploads__video-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--md-sys-color-on-surface);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dk-user-uploads__sub {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  font-size: 11.5px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-user-uploads__row-right {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.dk-user-uploads__pager {
-  margin-top: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
 .dk-user-uploads__page-num {
   min-width: 28px;
   text-align: center;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--dk-text-xs);
+  font-weight: var(--dk-weight-semibold);
   color: var(--md-sys-color-on-surface-variant);
 }
 </style>

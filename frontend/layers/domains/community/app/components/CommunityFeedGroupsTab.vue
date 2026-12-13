@@ -5,10 +5,13 @@ import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkBadge,
   DkButton,
-  DkIconButton,
+  DkCellMeta,
   DkConfirmDangerDialog,
   DkDataTable,
   DkFilterBar,
+  DkIconButton,
+  DkStack,
+  DkText,
   useToast,
   type DkTableColumn,
 } from '@dokidoki/ui'
@@ -86,13 +89,12 @@ async function confirmDelete() {
 </script>
 
 <template>
-  <div class="dk-tab-pane">
+  <DkStack gap="md">
     <DkDataTable
       :rows="filteredRows"
       :columns="columns"
       row-key="groupId"
       :failed="pendingQ.isError.value"
-      @retry="pendingQ.refetch()"
       :loading="pendingQ.isFetching.value"
       :stale="pendingQ.isPlaceholderData.value"
       :page="page"
@@ -109,6 +111,7 @@ async function confirmDelete() {
       "
       :empty-title="t('community.feedGroups.emptyTitle')"
       :empty-description="t('community.feedGroups.emptyDesc')"
+      @retry="pendingQ.refetch()"
       @update:page="p => { page = p }"
       @update:page-size="s => { pageSize = s; page = 1 }"
     >
@@ -124,15 +127,13 @@ async function confirmDelete() {
           @refresh="pendingQ.refetch()"
         />
       </template>
+
       <template #cell-name="{ row }">
-        <div class="dk-cell-stack">
-          <strong>{{ row.name }}</strong>
-          <span class="dk-muted-copy">{{ row.groupId }}</span>
-        </div>
+        <DkCellMeta :primary="row.name" :secondary="row.groupId" mono-secondary />
       </template>
 
       <template #cell-members="{ row }">
-        <span class="dk-tabular">{{ row.memberIds.length }}</span>
+        <DkText variant="body" tabular>{{ row.memberIds.length }}</DkText>
       </template>
 
       <template #cell-pendingReview="{ row }">
@@ -142,16 +143,16 @@ async function confirmDelete() {
       </template>
 
       <template #cell-updatedAt="{ row }">
-        <span class="dk-muted-copy dk-tabular">{{ formatDateTime(row.updatedAt) }}</span>
+        <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.updatedAt) }}</DkText>
       </template>
 
       <template #cell-actions="{ row }">
-        <div v-if="canWrite" class="dk-row-actions" @click.stop>
+        <DkStack v-if="canWrite" direction="row" gap="xs" align="center" justify="end" @click.stop>
           <DkButton variant="filled" size="sm" icon="check" :loading="actionPending" @click="approveRow(row)">
             {{ t('community.common.approve') }}
           </DkButton>
           <DkIconButton icon="trash" :label="t('community.common.delete')" @click="() => { deleteTarget = row; deleteOpen = true }" />
-        </div>
+        </DkStack>
       </template>
     </DkDataTable>
 
@@ -165,31 +166,5 @@ async function confirmDelete() {
       :loading="deleting"
       @confirm="confirmDelete"
     />
-  </div>
+  </DkStack>
 </template>
-
-<style scoped>
-.dk-tab-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dk-cell-stack {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.3;
-}
-
-.dk-muted-copy {
-  font-size: 12px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-row-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-</style>

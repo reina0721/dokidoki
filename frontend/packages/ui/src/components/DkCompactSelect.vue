@@ -94,8 +94,8 @@ function onCloseAutoFocus(event: Event) {
   border: 0;
   border-radius: var(--dk-radius-pill);
   font: inherit;
-  font-size: 12.5px;
-  font-weight: 580;
+  font-size: var(--dk-text-sm);
+  font-weight: var(--dk-weight-medium);
   color: var(--md-sys-color-on-surface-variant);
   background: transparent;
   cursor: pointer;

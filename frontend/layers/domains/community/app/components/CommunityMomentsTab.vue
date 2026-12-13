@@ -6,17 +6,22 @@ import { useEntityNavigator } from '@dokidoki/platform-shell'
 import {
   DkBadge,
   DkButton,
-  DkIconButton,
+  DkCellMeta,
   DkConfirmDangerDialog,
   DkDataTable,
   DkDrawer,
-  DkElevatedCard,
   DkField,
   DkFilterBar,
+  DkGrid,
+  DkIconButton,
+  DkKeyValue,
+  DkSection,
   DkSelect,
+  DkStack,
   DkSwitch,
-  DkTonalRow,
+  DkText,
   useToast,
+  type DkKeyValueItem,
   type DkSelectOption,
   type DkTableColumn,
 } from '@dokidoki/ui'
@@ -87,6 +92,21 @@ const reviewForm = reactive({
   ageRating: 'all' as CommunityAgeRating,
   youthPoolApproved: true,
   rejectReason: '',
+})
+
+const momentMetaItems = computed<DkKeyValueItem[]>(() => {
+  const m = activeMoment.value
+  if (!m) return []
+  const items: DkKeyValueItem[] = [
+    { key: 'kind', label: t('community.moments.colKind'), value: m.kind },
+    { key: 'visibility', label: t('community.common.visibility'), value: m.visibility },
+    { key: 'status', label: t('community.common.status'), value: m.status },
+  ]
+  if (m.topics.length > 0) {
+    items.push({ key: 'topics', label: t('community.common.topics'), value: m.topics.join(', ') })
+  }
+  items.push({ key: 'media', label: t('community.moments.colMedia'), value: m.media.length, tabular: true })
+  return items
 })
 
 function openReview(item: MomentsMoment) {
@@ -165,13 +185,12 @@ async function confirmDelete() {
 </script>
 
 <template>
-  <div class="dk-tab-pane">
+  <DkStack gap="md">
     <DkDataTable
       :rows="filteredRows"
       :columns="columns"
       row-key="momentId"
       :failed="pendingQ.isError.value"
-      @retry="pendingQ.refetch()"
       :loading="pendingQ.isFetching.value"
       :stale="pendingQ.isPlaceholderData.value"
       :active-key="activeMoment?.momentId ?? null"
@@ -181,6 +200,7 @@ async function confirmDelete() {
       :empty-title="t('community.moments.emptyTitle')"
       :empty-description="t('community.moments.emptyDesc')"
       :row-action-label="t('community.common.review')"
+      @retry="pendingQ.refetch()"
       @row-click="openReview"
       @update:page="p => { page = p }"
       @update:page-size="s => { pageSize = s; page = 1 }"
@@ -197,8 +217,9 @@ async function confirmDelete() {
           @refresh="pendingQ.refetch()"
         />
       </template>
+
       <template #cell-authorUid="{ row }">
-        <span class="dk-tabular dk-uid-accent">#{{ row.authorUid }}</span>
+        <DkText variant="body-strong" tone="primary" tabular>#{{ row.authorUid }}</DkText>
       </template>
 
       <template #cell-kind="{ row }">
@@ -206,14 +227,12 @@ async function confirmDelete() {
       </template>
 
       <template #cell-content="{ row }">
-        <div class="dk-cell-stack">
-          <strong v-if="row.title" class="dk-truncate">{{ row.title }}</strong>
-          <span class="dk-muted-copy dk-truncate">{{ row.body || row.momentId }}</span>
-        </div>
+        <DkCellMeta v-if="row.title" :primary="row.title" :secondary="row.body || row.momentId" />
+        <DkText v-else variant="caption" tone="muted" truncate>{{ row.body || row.momentId }}</DkText>
       </template>
 
       <template #cell-media="{ row }">
-        <span class="dk-tabular">{{ row.media.length }}</span>
+        <DkText variant="body" tabular>{{ row.media.length }}</DkText>
       </template>
 
       <template #cell-ageRating="{ row }">
@@ -223,16 +242,16 @@ async function confirmDelete() {
       </template>
 
       <template #cell-createdAt="{ row }">
-        <span class="dk-muted-copy dk-tabular">{{ formatDateTime(row.createdAt) }}</span>
+        <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.createdAt) }}</DkText>
       </template>
 
       <template #cell-actions="{ row }">
-        <div class="dk-row-actions" @click.stop>
+        <DkStack direction="row" gap="xs" align="center" justify="end" @click.stop>
           <DkButton variant="tonal" size="sm" icon="eye" @click="openReview(row)">
             {{ t('community.common.review') }}
           </DkButton>
           <DkIconButton v-if="canModerate" icon="trash" :label="t('community.common.delete')" @click="openDelete(row)" />
-        </div>
+        </DkStack>
       </template>
     </DkDataTable>
 
@@ -254,41 +273,25 @@ async function confirmDelete() {
         </DkButton>
       </template>
 
-      <div v-if="activeMoment" class="dk-drawer-stack">
-        <DkElevatedCard padding="md" tone="low">
-          <div class="dk-tonal-list">
-            <DkTonalRow>
-              <span>{{ t('community.moments.colKind') }}</span>
+      <DkStack v-if="activeMoment" gap="md">
+        <DkSection surface="low">
+          <DkKeyValue :items="momentMetaItems">
+            <template #value-kind>
               <DkBadge tone="info" size="sm">{{ activeMoment.kind }}</DkBadge>
-            </DkTonalRow>
-            <DkTonalRow>
-              <span>{{ t('community.common.visibility') }}</span>
-              <span>{{ activeMoment.visibility }}</span>
-            </DkTonalRow>
-            <DkTonalRow>
-              <span>{{ t('community.common.status') }}</span>
+            </template>
+            <template #value-status>
               <DkBadge tone="warning" size="sm">{{ activeMoment.status }}</DkBadge>
-            </DkTonalRow>
-            <DkTonalRow v-if="activeMoment.topics.length > 0">
-              <span>{{ t('community.common.topics') }}</span>
-              <span>{{ activeMoment.topics.join(', ') }}</span>
-            </DkTonalRow>
-            <DkTonalRow>
-              <span>{{ t('community.moments.colMedia') }}</span>
-              <span class="dk-tabular">{{ activeMoment.media.length }}</span>
-            </DkTonalRow>
-          </div>
-        </DkElevatedCard>
+            </template>
+          </DkKeyValue>
+        </DkSection>
 
-        <DkElevatedCard padding="md">
-          <h3 class="dk-card-heading">{{ t('community.moments.bodyHeading') }}</h3>
-          <p class="dk-pre-wrap">{{ activeMoment.body || '—' }}</p>
-        </DkElevatedCard>
+        <DkSection :title="t('community.moments.bodyHeading')">
+          <DkText as="p" variant="body" class="dk-prose-pre">{{ activeMoment.body || '—' }}</DkText>
+        </DkSection>
 
-        <DkElevatedCard v-if="canModerate" padding="md">
-          <h3 class="dk-card-heading">{{ t('community.common.moderationDecision') }}</h3>
-          <div class="dk-form-stack">
-            <div class="dk-form-row">
+        <DkSection v-if="canModerate" :title="t('community.common.moderationDecision')">
+          <DkStack gap="md">
+            <DkGrid min-item-width="170px" gap="md">
               <DkSelect
                 v-model="reviewForm.ageRating"
                 :label="t('community.common.ageRating')"
@@ -298,7 +301,7 @@ async function confirmDelete() {
                 v-model="reviewForm.youthPoolApproved"
                 :label="t('community.common.youthPoolApproved')"
               />
-            </div>
+            </DkGrid>
             <DkField
               v-model="reviewForm.rejectReason"
               type="textarea"
@@ -307,22 +310,23 @@ async function confirmDelete() {
               :placeholder="t('community.common.rejectReasonPlaceholder')"
               :maxlength="500"
             />
-          </div>
-          <div class="dk-action-row">
+          </DkStack>
+
+          <DkStack direction="row" align="center" justify="between" wrap gap="sm">
             <DkButton variant="text" icon="trash" :disabled="submitting" @click="openDelete(activeMoment)">
               {{ t('community.common.delete') }}
             </DkButton>
-            <div class="dk-action-row__right">
+            <DkStack direction="row" align="center" gap="sm" wrap>
               <DkButton variant="danger" icon="x" :loading="submitting" @click="rejectActive">
                 {{ t('community.common.reject') }}
               </DkButton>
               <DkButton variant="filled" icon="check" :loading="submitting" @click="approveActive">
                 {{ t('community.common.approve') }}
               </DkButton>
-            </div>
-          </div>
-        </DkElevatedCard>
-      </div>
+            </DkStack>
+          </DkStack>
+        </DkSection>
+      </DkStack>
     </DkDrawer>
 
     <DkConfirmDangerDialog
@@ -335,95 +339,12 @@ async function confirmDelete() {
       :loading="deleting"
       @confirm="confirmDelete"
     />
-  </div>
+  </DkStack>
 </template>
 
 <style scoped>
-.dk-tab-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dk-cell-stack {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.3;
-}
-
-.dk-truncate {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dk-uid-accent {
-  font-weight: 600;
-  color: var(--md-sys-color-primary);
-}
-
-.dk-muted-copy {
-  font-size: 12px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-row-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.dk-drawer-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dk-tonal-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.dk-card-heading {
-  margin: 0 0 10px;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.dk-pre-wrap {
-  margin: 0;
-  font-size: 13.5px;
-  line-height: 1.6;
+.dk-prose-pre {
   white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.dk-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.dk-form-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 12px;
-  align-items: center;
-}
-
-.dk-action-row {
-  margin-top: 14px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.dk-action-row__right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  overflow-wrap: anywhere;
 }
 </style>

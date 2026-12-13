@@ -4,16 +4,20 @@ import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkBadge,
+  DkBanner,
   DkButton,
-  DkIconButton,
+  DkCellMeta,
   DkConfirmDangerDialog,
   DkDataTable,
   DkDialog,
-  DkElevatedCard,
   DkField,
+  DkGrid,
+  DkIconButton,
+  DkSection,
   DkSelect,
+  DkStack,
   DkSwitch,
-  DkTonalRow,
+  DkText,
   useToast,
   type DkSelectOption,
   type DkTableColumn,
@@ -186,50 +190,40 @@ async function submitFeedItem() {
 </script>
 
 <template>
-  <div class="dk-tab-pane">
+  <DkStack gap="lg">
     <!-- Bots Card -->
-    <DkElevatedCard padding="md">
-      <div class="dk-section-header">
-        <div>
-          <h3 class="dk-card-heading">{{ t('community.bots.title') }}</h3>
-          <p class="dk-muted-copy">{{ t('community.bots.desc') }}</p>
-        </div>
-        <div class="dk-inline-actions">
-          <DkButton variant="tonal" size="sm" icon="refresh" :loading="botsQ.isFetching.value" @click="botsQ.refetch()">
-            {{ t('community.common.refresh') }}
-          </DkButton>
-          <DkButton v-if="canManage" variant="filled" size="sm" icon="plus" @click="openCreateBot">
-            {{ t('community.bots.createBtn') }}
-          </DkButton>
-        </div>
-      </div>
+    <DkSection :title="t('community.bots.title')" :description="t('community.bots.desc')">
+      <template #actions>
+        <DkButton variant="tonal" size="sm" icon="refresh" :loading="botsQ.isFetching.value" @click="botsQ.refetch()">
+          {{ t('community.common.refresh') }}
+        </DkButton>
+        <DkButton v-if="canManage" variant="filled" size="sm" icon="plus" @click="openCreateBot">
+          {{ t('community.bots.createBtn') }}
+        </DkButton>
+      </template>
 
-      <DkTonalRow v-if="revealedSecret" class="dk-mb-sm">
-        <span>{{ t('community.bots.secretOnceHint') }}</span>
-        <code>{{ revealedSecret }}</code>
-      </DkTonalRow>
+      <DkBanner v-if="revealedSecret" tone="warning" icon="key-round" :title="t('community.bots.secretOnceHint')">
+        <DkText as="code" variant="mono">{{ revealedSecret }}</DkText>
+      </DkBanner>
 
       <DkDataTable
         :rows="[...(botsQ.data.value?.items ?? [])]"
         :columns="botColumns"
         row-key="id"
         :failed="botsQ.isError.value"
-        @retry="botsQ.refetch()"
         :loading="botsQ.isFetching.value"
         :stale="botsQ.isPlaceholderData.value"
         :max-height="320"
         :empty-title="t('community.bots.emptyTitle')"
         :row-action-label="t('community.common.edit')"
+        @retry="botsQ.refetch()"
         @row-click="openEditBot"
       >
         <template #cell-name="{ row }">
-          <div class="dk-cell-stack">
-            <strong>{{ row.name || row.handle }}</strong>
-            <span class="dk-muted-copy">@{{ row.handle }}</span>
-          </div>
+          <DkCellMeta :primary="row.name || row.handle" :secondary="`@${row.handle}`" mono-secondary />
         </template>
         <template #cell-allowedCommands="{ row }">
-          <span>{{ row.allowedCommands.map(c => `/${c}`).join(', ') }}</span>
+          <DkText as="code" variant="mono">{{ row.allowedCommands.map(c => `/${c}`).join(', ') }}</DkText>
         </template>
         <template #cell-active="{ row }">
           <DkBadge :tone="row.active ? 'success' : 'neutral'" size="sm">
@@ -237,60 +231,62 @@ async function submitFeedItem() {
           </DkBadge>
         </template>
         <template #cell-updatedAt="{ row }">
-          <span class="dk-muted-copy dk-tabular">{{ formatDateTime(row.updatedAt) }}</span>
+          <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.updatedAt) }}</DkText>
         </template>
         <template #cell-actions="{ row }">
-          <div v-if="canManage" class="dk-row-actions" @click.stop>
+          <DkStack v-if="canManage" direction="row" gap="xs" align="center" justify="end" @click.stop>
             <DkButton variant="tonal" size="sm" icon="sliders" @click="openEditBot(row)">
               {{ t('community.common.edit') }}
             </DkButton>
             <DkIconButton icon="trash" :label="t('community.common.delete')" @click="() => { deleteBotTarget = row; deleteBotOpen = true }" />
-          </div>
+          </DkStack>
         </template>
       </DkDataTable>
-    </DkElevatedCard>
+    </DkSection>
 
     <!-- Syndication Feed Seed Card -->
-    <DkElevatedCard v-if="canManage" padding="md">
-      <h3 class="dk-card-heading">{{ t('community.bots.feedSeedTitle') }}</h3>
-      <p class="dk-muted-copy">{{ t('community.bots.feedSeedDesc') }}</p>
-      <div class="dk-form-stack">
-        <div class="dk-form-row">
+    <DkSection
+      v-if="canManage"
+      :title="t('community.bots.feedSeedTitle')"
+      :description="t('community.bots.feedSeedDesc')"
+    >
+      <DkStack gap="md">
+        <DkGrid min-item-width="170px" gap="md">
           <DkSelect v-model="feedForm.scope" :label="t('community.bots.feedScopeLabel')" :options="scopeOptions" />
           <DkField v-model="feedForm.scopeRef" :label="t('community.bots.feedScopeRefLabel')" :required="true" />
           <DkField v-model="feedForm.authorName" :label="t('community.common.author')" />
-        </div>
+        </DkGrid>
         <DkField v-model="feedForm.title" :label="t('community.common.title')" :required="true" />
         <DkField v-model="feedForm.summary" type="textarea" :rows="2" :label="t('community.common.summary')" />
-        <div class="dk-form-row">
+        <DkGrid min-item-width="170px" gap="md">
           <DkField v-model="feedForm.linkPath" :label="t('community.broadcasts.linkPathLabel')" />
           <DkField v-model="feedForm.videoRef" :label="t('community.bots.videoRefOptional')" />
-        </div>
-        <div class="dk-actions-end">
-          <DkButton
-            variant="filled"
-            size="sm"
-            icon="upload"
-            :loading="seedingFeed"
-            :disabled="!feedForm.scopeRef.trim() || !feedForm.title.trim()"
-            @click="submitFeedItem"
-          >
-            {{ t('community.bots.feedSeedBtn') }}
-          </DkButton>
-        </div>
-      </div>
-    </DkElevatedCard>
+        </DkGrid>
+      </DkStack>
+      <template #footer>
+        <DkButton
+          variant="filled"
+          size="sm"
+          icon="upload"
+          :loading="seedingFeed"
+          :disabled="!feedForm.scopeRef.trim() || !feedForm.title.trim()"
+          @click="submitFeedItem"
+        >
+          {{ t('community.bots.feedSeedBtn') }}
+        </DkButton>
+      </template>
+    </DkSection>
 
     <DkDialog
       v-model:open="botDialogOpen"
       :title="editingBotId ? t('community.bots.editTitle') : t('community.bots.createBtn')"
       size="md"
     >
-      <div class="dk-form-stack">
-        <div class="dk-form-row">
+      <DkStack gap="md">
+        <DkGrid min-item-width="170px" gap="md">
           <DkField v-model="botForm.handle" :label="t('community.bots.handleLabel')" :disabled="Boolean(editingBotId)" :required="true" />
           <DkField v-model="botForm.name" :label="t('community.bots.nameLabel')" :maxlength="100" />
-        </div>
+        </DkGrid>
         <DkField v-model="botForm.description" :label="t('community.common.description')" :maxlength="500" />
         <DkField v-model="botForm.callbackUrl" type="url" :label="t('community.bots.callbackUrlLabel')" />
         <DkField v-if="!editingBotId" v-model="botForm.signingSecret" :label="t('community.bots.signingSecretOptional')" />
@@ -301,7 +297,7 @@ async function submitFeedItem() {
           :required="true"
         />
         <DkSwitch v-model="botForm.active" :label="t('community.common.enabled')" />
-      </div>
+      </DkStack>
       <template #footer>
         <DkButton variant="text" @click="botDialogOpen = false">{{ t('community.common.cancel') }}</DkButton>
         <DkButton variant="filled" icon="check" :loading="botSaving" @click="saveBot">
@@ -320,74 +316,5 @@ async function submitFeedItem() {
       :loading="botDeleting"
       @confirm="confirmDeleteBot"
     />
-  </div>
+  </DkStack>
 </template>
-
-<style scoped>
-.dk-tab-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.dk-section-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-
-.dk-card-heading {
-  margin: 0 0 4px;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.dk-muted-copy {
-  margin: 0 0 8px;
-  font-size: 12.5px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-inline-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.dk-mb-sm {
-  margin-bottom: 10px;
-}
-
-.dk-cell-stack {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.3;
-}
-
-.dk-row-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.dk-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.dk-form-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 10px;
-}
-
-.dk-actions-end {
-  display: flex;
-  justify-content: flex-end;
-}
-</style>

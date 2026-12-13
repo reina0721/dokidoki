@@ -112,6 +112,7 @@ function refresh() { if (valid.value && can(biRead)) void query.value.refetch() 
           />
         </div>
         <DkElevatedCard v-if="!displayData || query.isPending.value || !view.rows.length" class="bi-state">
+          <DkLinearProgress :active="query.isFetching.value && !query.isPending.value" attached="top" />
           <DkEmptyState
             v-if="tooLong" icon="calendar" :title="t('overview.report.invalidRange')"
             :description="t(policyDays ? 'overview.report.maxDays' : 'overview.report.hardMax', { count: maxDays })"
@@ -126,7 +127,7 @@ function refresh() { if (valid.value && can(biRead)) void query.value.refetch() 
           <DkEmptyState v-else icon="calendar" :title="t('overview.report.empty')" :description="t('overview.report.emptyHint')" />
         </DkElevatedCard>
         <div v-if="displayData && view.rows.length" class="bi-details-wrap">
-          <DkLinearProgress v-if="query.isFetching.value" attached="top" />
+          <DkLinearProgress :active="query.isFetching.value" attached="top" />
           <BiReportDetails :view="view" :cohort="selected === 'retention'" />
         </div>
       </DkStageTransition>
@@ -139,7 +140,7 @@ function refresh() { if (valid.value && can(biRead)) void query.value.refetch() 
 .bi-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; min-width: 0; --dk-button-height: var(--dk-control-height); }
 .bi-body { display: grid; min-width: 0; align-content: start; gap: var(--dk-layout-gap, 1rem); }
 .bi-metrics { --dk-stat-grid-row: span 3; --dk-stat-grid-tracks: subgrid; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(.55rem, 1.2vw, 1rem); }
-.bi-state { display: grid; align-content: center; min-height: clamp(13rem, 28vh, 20rem); }
+.bi-state { position: relative; overflow: hidden; display: grid; align-content: center; min-height: clamp(13rem, 28vh, 20rem); }
 .bi-loading { display: flex; flex-direction: column; gap: 12px; padding: 8px 4px; }
 .bi-loading__label { font-size: var(--dk-text-sm, 12.5px); font-weight: var(--dk-weight-medium, 550); color: var(--md-sys-color-on-surface-variant); }
 .bi-details-wrap { position: relative; overflow: hidden; border-radius: var(--dk-radius-lg); display: flex; flex-direction: column; gap: var(--dk-layout-gap, 1rem); }

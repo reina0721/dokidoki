@@ -5,14 +5,18 @@ import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkBadge,
   DkButton,
-  DkIconButton,
+  DkCellMeta,
   DkConfirmDangerDialog,
   DkDataTable,
   DkDialog,
   DkField,
   DkFilterBar,
+  DkGrid,
+  DkIconButton,
   DkSelect,
+  DkStack,
   DkSwitch,
+  DkText,
   useToast,
   type DkSelectOption,
   type DkTableColumn,
@@ -218,17 +222,17 @@ async function confirmDelete() {
 </script>
 
 <template>
-  <div class="dk-tab-pane">
+  <DkStack gap="md">
     <DkDataTable
       :rows="filteredRows"
       :columns="columns"
       row-key="achievementId"
       :failed="achievementsQ.isError.value"
-      @retry="achievementsQ.refetch()"
       :loading="achievementsQ.isFetching.value"
       :stale="achievementsQ.isPlaceholderData.value"
       :empty-title="t('community.achievements.emptyTitle')"
       :row-action-label="t('community.common.edit')"
+      @retry="achievementsQ.refetch()"
       @row-click="openEdit"
     >
       <template #toolbar>
@@ -249,31 +253,33 @@ async function confirmDelete() {
           </template>
         </DkFilterBar>
       </template>
+
       <template #cell-title="{ row }">
-        <div class="dk-cell-stack">
-          <strong>{{ row.title }}</strong>
-          <span class="dk-muted-copy">{{ row.achievementId }}</span>
-        </div>
+        <DkCellMeta :primary="row.title" :secondary="row.achievementId" mono-secondary />
       </template>
+
       <template #cell-criteriaType="{ row }">
         <DkBadge tone="info" size="sm">{{ row.criteriaType }}</DkBadge>
       </template>
+
       <template #cell-unlockCount="{ row }">
-        <span class="dk-tabular">{{ formatNumber(row.unlockCount) }}</span>
+        <DkText variant="body" tabular>{{ formatNumber(row.unlockCount) }}</DkText>
       </template>
+
       <template #cell-enabled="{ row }">
         <DkBadge :tone="row.enabled ? 'success' : 'neutral'" size="sm">
           {{ row.enabled ? t('community.common.enabled') : t('community.common.disabled') }}
         </DkBadge>
       </template>
+
       <template #cell-actions="{ row }">
-        <div v-if="canManage" class="dk-row-actions" @click.stop>
+        <DkStack v-if="canManage" direction="row" gap="xs" align="center" justify="end" @click.stop>
           <DkButton variant="tonal" size="sm" icon="award" @click="openGrant(row)">
             {{ t('community.achievements.grantBtn') }}
           </DkButton>
           <DkIconButton icon="sliders" :label="t('community.common.edit')" @click="openEdit(row)" />
           <DkIconButton icon="trash" :label="t('community.common.delete')" @click="() => { deleteTarget = row; deleteOpen = true }" />
-        </div>
+        </DkStack>
       </template>
     </DkDataTable>
 
@@ -282,27 +288,27 @@ async function confirmDelete() {
       :title="editingId ? t('community.achievements.editTitle') : t('community.achievements.createBtn')"
       size="lg"
     >
-      <div class="dk-form-stack">
-        <div class="dk-form-row">
+      <DkStack gap="md">
+        <DkGrid min-item-width="160px" gap="md">
           <DkField v-model="form.achievementId" :label="t('community.achievements.idLabel')" :disabled="Boolean(editingId)" :required="true" />
           <DkField v-model="form.title" :label="t('community.common.title')" :required="true" />
-        </div>
+        </DkGrid>
         <DkField v-model="form.description" :label="t('community.common.description')" />
-        <div class="dk-form-row">
+        <DkGrid min-item-width="160px" gap="md">
           <DkSelect v-model="form.criteriaType" :label="t('community.achievements.colCriteria')" :options="criteriaOptions" />
           <DkField v-model="form.certPrefix" :label="t('community.achievements.certPrefixLabel')" />
           <DkField v-model="form.maxSupply" type="number" :label="t('community.achievements.maxSupplyLabel')" />
-        </div>
-        <div class="dk-form-row">
+        </DkGrid>
+        <DkGrid min-item-width="160px" gap="md">
           <DkField v-model="form.category" :label="t('community.common.category')" />
           <DkField v-model="form.minAccountAgeDays" type="number" :label="t('community.achievements.minAgeLabel')" />
           <DkField v-model="form.claimCode" :label="t('community.achievements.claimCodeLabel')" />
-        </div>
-        <div class="dk-switch-row">
+        </DkGrid>
+        <DkStack direction="row" gap="lg" align="center" wrap>
           <DkSwitch v-model="form.enabled" :label="t('community.common.enabled')" />
           <DkSwitch v-model="form.hidden" :label="t('community.achievements.hiddenLabel')" />
-        </div>
-      </div>
+        </DkStack>
+      </DkStack>
       <template #footer>
         <DkButton variant="text" @click="dialogOpen = false">{{ t('community.common.cancel') }}</DkButton>
         <DkButton variant="filled" icon="check" :loading="saving" @click="saveAchievement">
@@ -317,10 +323,10 @@ async function confirmDelete() {
       :description="grantTarget?.title"
       size="sm"
     >
-      <div class="dk-form-stack">
+      <DkStack gap="md">
         <DkField v-model="grantUid" type="number" :label="t('community.common.targetUid')" :required="true" />
         <DkField v-model="grantReason" :label="t('community.common.reason')" />
-      </div>
+      </DkStack>
       <template #footer>
         <DkButton variant="text" @click="grantOpen = false">{{ t('community.common.cancel') }}</DkButton>
         <DkButton variant="filled" icon="award" :loading="granting" :disabled="!grantUid.trim()" @click="submitGrant">
@@ -339,49 +345,5 @@ async function confirmDelete() {
       :loading="deleting"
       @confirm="confirmDelete"
     />
-  </div>
+  </DkStack>
 </template>
-
-<style scoped>
-.dk-tab-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dk-cell-stack {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.3;
-}
-
-.dk-muted-copy {
-  font-size: 12px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-row-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.dk-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.dk-form-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 10px;
-}
-
-.dk-switch-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-}
-</style>

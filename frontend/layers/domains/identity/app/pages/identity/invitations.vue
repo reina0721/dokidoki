@@ -5,7 +5,8 @@ import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { useEntityNavigator } from '@dokidoki/platform-shell'
 import {
-  DkWorkPage,
+  DkAnimatedList,
+  DkAsyncBoundary,
   DkBadge,
   DkButton,
   DkConfirmDangerDialog,
@@ -13,7 +14,11 @@ import {
   DkEmptyState,
   DkField,
   DkIcon,
+  DkSection,
+  DkStack,
+  DkText,
   DkTonalRow,
+  DkWorkPage,
   useToast,
 } from '@dokidoki/ui'
 import { computed, ref } from 'vue'
@@ -39,6 +44,7 @@ const canWrite = computed(() => can({ allOf: ['admin.invitations.write'] }))
 
 const codeInput = ref('')
 const lookingUp = ref(false)
+const hasLookedUp = ref(false)
 const result = ref<LookupResult | null>(null)
 const recentCodes = ref<string[]>([])
 
@@ -65,7 +71,6 @@ async function runLookup(rawCode?: string) {
   }
 
   const revision = ++lookupRevision
-  result.value = null
   lookingUp.value = true
   try {
     const availPromise = api
@@ -80,6 +85,7 @@ async function runLookup(rawCode?: string) {
       ])
       if (revision !== lookupRevision) return
       result.value = { kind: 'claimed', data: assignee, available }
+      hasLookedUp.value = true
       recordRecent(code)
     } catch (err) {
       if (revision !== lookupRevision) return
@@ -87,11 +93,13 @@ async function runLookup(rawCode?: string) {
         const available = await availPromise
         if (revision !== lookupRevision) return
         result.value = { kind: 'unclaimed', code, available }
+        hasLookedUp.value = true
         recordRecent(code)
         return
       }
       if (isApiError(err) && err.status === 404) {
         result.value = { kind: 'not_found', code }
+        hasLookedUp.value = true
         return
       }
       reportApiErrorToast(err, t('identity.invitations.lookupFailed'))
@@ -138,136 +146,143 @@ async function confirmRevoke() {
 <template>
   <DkWorkPage class="dk-invitations-page" :title="t('identity.invitations.title')" :description="t('identity.invitations.subtitle')">
     <DkElevatedCard padding="lg">
-      <div class="dk-lookup-bar">
-        <DkField
-          v-model="codeInput"
-          :label="t('identity.invitations.codeLabel')"
-          placeholder="ABCD-EFGH-JKLM"
-          :supporting-text="t('identity.invitations.codeFormatHint')"
-          :error="codeInput.trim() && !inputValid ? t('identity.invitations.invalidCodeHint') : undefined"
-          @enter="runLookup()"
-        />
-        <div class="dk-lookup-actions">
-          <DkButton
-            v-if="canRead"
-            variant="filled"
-            icon="search"
-            :disabled="!inputValid"
-            :loading="lookingUp"
-            @click="runLookup()"
-          >
-            {{ t('identity.invitations.lookupAction') }}
-          </DkButton>
-          <DkButton
-            v-if="canWrite"
-            variant="danger"
-            icon="trash"
-            :disabled="!inputValid"
-            @click="promptRevoke(normalizedInput)"
-          >
-            {{ t('identity.invitations.revokeAction') }}
-          </DkButton>
-        </div>
-      </div>
-
-      <div v-if="recentCodes.length > 0" class="dk-recent-strip">
-        <span class="dk-muted-copy">{{ t('identity.invitations.recentLookups') }}</span>
-        <div class="dk-recent-pills">
-          <DkButton
-            v-for="code in recentCodes"
-            :key="code"
-            variant="tonal"
-            size="sm"
-            icon="ticket"
-            @click="runLookup(code)"
-          >
-            {{ code }}
-          </DkButton>
-        </div>
-      </div>
-    </DkElevatedCard>
-
-    <DkElevatedCard padding="lg">
-      <DkEmptyState
-        v-if="!result"
-        icon="ticket"
-        :title="t('identity.invitations.emptyTitle')"
-        :description="t('identity.invitations.emptyDesc')"
-      />
-
-      <DkEmptyState
-        v-else-if="result.kind === 'not_found'"
-        icon="alert-triangle"
-        :title="t('identity.invitations.notFoundTitle')"
-        :description="t('identity.invitations.notFoundDesc', { code: result.code })"
-      />
-
-      <div v-else-if="result.kind === 'unclaimed'" class="dk-result-stack">
-        <div class="dk-result-head">
-          <div class="dk-result-title">
-            <DkIcon name="ticket" :size="18" />
-            <code class="dk-result-code">{{ result.code }}</code>
-          </div>
-          <DkBadge :tone="result.available ? 'success' : 'neutral'" size="md">
-            {{ result.available === null ? t('identity.invitations.stateUnknown') : result.available ? t('identity.invitations.stateAvailable') : t('identity.invitations.stateDisabled') }}
-          </DkBadge>
-        </div>
-
-        <DkTonalRow>
-          <span>{{ t('identity.invitations.claimStatus') }}</span>
-          <DkBadge tone="info" size="sm">{{ t('identity.invitations.unclaimedBadge') }}</DkBadge>
-        </DkTonalRow>
-
-        <div v-if="canWrite && result.available" class="dk-result-footer">
-          <DkButton variant="danger" icon="trash" @click="promptRevoke(result.code)">
-            {{ t('identity.invitations.revokeAction') }}
-          </DkButton>
-        </div>
-      </div>
-
-      <div v-else class="dk-result-stack">
-        <div class="dk-result-head">
-          <div class="dk-result-title">
-            <DkIcon name="ticket" :size="18" />
-            <code class="dk-result-code">{{ result.data.code }}</code>
-          </div>
-          <DkBadge tone="primary" icon="user-check" size="md">
-            {{ t('identity.invitations.claimedBadge') }}
-          </DkBadge>
-        </div>
-
-        <DkTonalRow>
-          <span>{{ t('identity.invitations.assigneeUid') }}</span>
-          <div class="dk-inline-actions">
-            <strong class="dk-tabular">#{{ result.data.assigneeUid }}</strong>
+      <DkStack gap="md">
+        <div class="dk-lookup-bar">
+          <DkField
+            v-model="codeInput"
+            :label="t('identity.invitations.codeLabel')"
+            placeholder="ABCD-EFGH-JKLM"
+            :supporting-text="t('identity.invitations.codeFormatHint')"
+            :error="codeInput.trim() && !inputValid ? t('identity.invitations.invalidCodeHint') : undefined"
+            @enter="runLookup()"
+          />
+          <div class="dk-lookup-actions">
             <DkButton
-              variant="tonal"
-              size="sm"
-              icon="external-link"
-              @click="navigateToEntity({ kind: 'account', uid: result.data.assigneeUid, accountId: result.data.assigneeAccountId })"
+              v-if="canRead"
+              variant="filled"
+              icon="search"
+              :disabled="!inputValid"
+              :loading="lookingUp"
+              @click="runLookup()"
             >
-              {{ t('identity.rbac.openUserDrawer') }}
+              {{ t('identity.invitations.lookupAction') }}
+            </DkButton>
+            <DkButton
+              v-if="canWrite"
+              variant="danger"
+              icon="trash"
+              :disabled="!inputValid"
+              @click="promptRevoke(normalizedInput)"
+            >
+              {{ t('identity.invitations.revokeAction') }}
             </DkButton>
           </div>
-        </DkTonalRow>
-
-        <DkTonalRow>
-          <span>{{ t('identity.invitations.assigneeAccountId') }}</span>
-          <code class="dk-mono-val">{{ result.data.assigneeAccountId }}</code>
-        </DkTonalRow>
-
-        <DkTonalRow v-if="result.data.usedAt">
-          <span>{{ t('identity.invitations.usedAt') }}</span>
-          <span>{{ formatDateTime(result.data.usedAt) }}</span>
-        </DkTonalRow>
-
-        <div v-if="canWrite" class="dk-result-footer">
-          <DkButton variant="danger" icon="trash" @click="promptRevoke(result.data.code)">
-            {{ t('identity.invitations.revokeAction') }}
-          </DkButton>
         </div>
-      </div>
+
+        <DkStack v-if="recentCodes.length > 0" gap="sm">
+          <DkText variant="caption" tone="muted">{{ t('identity.invitations.recentLookups') }}</DkText>
+          <DkAnimatedList gap="sm">
+            <DkButton
+              v-for="code in recentCodes"
+              :key="code"
+              variant="tonal"
+              size="sm"
+              icon="ticket"
+              @click="runLookup(code)"
+            >
+              {{ code }}
+            </DkButton>
+          </DkAnimatedList>
+        </DkStack>
+      </DkStack>
     </DkElevatedCard>
+
+    <DkSection padding="lg">
+      <DkAsyncBoundary
+        :loading="lookingUp"
+        :resolved="hasLookedUp"
+        :has-data="Boolean(result)"
+        :empty="!result"
+        skeleton-variant="detail"
+        :skeleton-lines="4"
+        empty-icon="ticket"
+        :empty-title="t('identity.invitations.emptyTitle')"
+        :empty-description="t('identity.invitations.emptyDesc')"
+      >
+        <DkEmptyState
+          v-if="result?.kind === 'not_found'"
+          icon="alert-triangle"
+          :title="t('identity.invitations.notFoundTitle')"
+          :description="t('identity.invitations.notFoundDesc', { code: result.code })"
+        />
+
+        <DkStack v-else-if="result?.kind === 'unclaimed'" gap="sm">
+          <DkStack direction="row" justify="between" align="center" wrap>
+            <DkStack direction="row" gap="sm" align="center">
+              <DkIcon name="ticket" :size="18" />
+              <code class="dk-result-code">{{ result.code }}</code>
+            </DkStack>
+            <DkBadge :tone="result.available ? 'success' : 'neutral'" size="md">
+              {{ result.available === null ? t('identity.invitations.stateUnknown') : result.available ? t('identity.invitations.stateAvailable') : t('identity.invitations.stateDisabled') }}
+            </DkBadge>
+          </DkStack>
+
+          <DkTonalRow>
+            <span>{{ t('identity.invitations.claimStatus') }}</span>
+            <DkBadge tone="info" size="sm">{{ t('identity.invitations.unclaimedBadge') }}</DkBadge>
+          </DkTonalRow>
+
+          <DkStack v-if="canWrite && result.available" direction="row" justify="end">
+            <DkButton variant="danger" icon="trash" @click="promptRevoke(result.code)">
+              {{ t('identity.invitations.revokeAction') }}
+            </DkButton>
+          </DkStack>
+        </DkStack>
+
+        <DkStack v-else-if="result?.kind === 'claimed'" gap="sm">
+          <DkStack direction="row" justify="between" align="center" wrap>
+            <DkStack direction="row" gap="sm" align="center">
+              <DkIcon name="ticket" :size="18" />
+              <code class="dk-result-code">{{ result.data.code }}</code>
+            </DkStack>
+            <DkBadge tone="primary" icon="user-check" size="md">
+              {{ t('identity.invitations.claimedBadge') }}
+            </DkBadge>
+          </DkStack>
+
+          <DkTonalRow>
+            <span>{{ t('identity.invitations.assigneeUid') }}</span>
+            <DkStack direction="row" gap="sm" align="center">
+              <strong class="dk-tabular">#{{ result.data.assigneeUid }}</strong>
+              <DkButton
+                variant="tonal"
+                size="sm"
+                icon="external-link"
+                @click="navigateToEntity({ kind: 'account', uid: result.data.assigneeUid, accountId: result.data.assigneeAccountId })"
+              >
+                {{ t('identity.rbac.openUserDrawer') }}
+              </DkButton>
+            </DkStack>
+          </DkTonalRow>
+
+          <DkTonalRow>
+            <span>{{ t('identity.invitations.assigneeAccountId') }}</span>
+            <DkText as="code" variant="mono">{{ result.data.assigneeAccountId }}</DkText>
+          </DkTonalRow>
+
+          <DkTonalRow v-if="result.data.usedAt">
+            <span>{{ t('identity.invitations.usedAt') }}</span>
+            <DkText tabular>{{ formatDateTime(result.data.usedAt) }}</DkText>
+          </DkTonalRow>
+
+          <DkStack v-if="canWrite" direction="row" justify="end">
+            <DkButton variant="danger" icon="trash" @click="promptRevoke(result.data.code)">
+              {{ t('identity.invitations.revokeAction') }}
+            </DkButton>
+          </DkStack>
+        </DkStack>
+      </DkAsyncBoundary>
+    </DkSection>
 
     <DkConfirmDangerDialog
       v-model:open="revokeDialogOpen"
@@ -285,12 +300,11 @@ async function confirmRevoke() {
 </template>
 
 <style scoped>
-
 .dk-lookup-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: 12px;
+  gap: var(--dk-space-3, 12px);
 }
 
 .dk-lookup-bar > :first-child {
@@ -301,69 +315,14 @@ async function confirmRevoke() {
 .dk-lookup-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding-top: 4px;
-}
-
-.dk-recent-strip {
-  margin-top: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.dk-recent-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.dk-muted-copy {
-  font-size: 12px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-result-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.dk-result-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 6px;
-}
-
-.dk-result-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  gap: var(--dk-space-2, 8px);
+  padding-top: 21px;
 }
 
 .dk-result-code {
-  font-size: 16px;
-  font-weight: 700;
+  font-family: var(--dk-font-mono);
+  font-size: var(--dk-text-md);
+  font-weight: var(--dk-weight-bold);
   letter-spacing: 0.04em;
-}
-
-.dk-inline-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.dk-mono-val {
-  font-size: 12px;
-  word-break: break-all;
-}
-
-.dk-result-footer {
-  margin-top: 8px;
-  display: flex;
-  justify-content: flex-end;
 }
 </style>

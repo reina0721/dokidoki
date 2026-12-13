@@ -1,8 +1,10 @@
 <script setup lang="ts" generic="T extends Record<string, unknown>">
 import { DEFAULT_MAX_OFFSET_WINDOW, type PageMeta } from '@dokidoki/contracts'
-import { computed, nextTick, ref, watch, type ComponentPublicInstance } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch, type ComponentPublicInstance } from 'vue'
 import { vRipple } from '../motion-ripple/directive.ts'
 import { isNestedAction } from '../motion-ripple/press.ts'
+import DkStateTransition from '../motion/DkStateTransition.vue'
+import { useAsyncVisualState } from '../motion/useAsyncVisualState.ts'
 import {
   defaultRangeExtractor,
   getCoreRowModel,
@@ -69,7 +71,7 @@ const props = withDefaults(
     pageSize: 20,
     pageSizeOptions: () => [20, 50, 100],
     maxHeight: 560,
-    rowHeight: 42,
+    rowHeight: 46,
     emptyTitle: 'No records found',
   },
 )
@@ -85,24 +87,31 @@ const emit = defineEmits<{
 }>()
 
 const labels = useTableLabels()
-const showColumns = computed(() => props.loading || (!props.failed && props.rows.length > 0))
+const asyncState = useAsyncVisualState({
+  loading: () => props.loading,
+  failed: () => Boolean(props.failed),
+  hasData: () => props.rows.length > 0,
+  resolvedHint: () => props.pageMeta !== undefined && props.pageMeta !== null,
+})
+const isColdLoading = asyncState.isColdLoading
+const isWarmRefreshing = asyncState.isWarmRefreshing
+const showColumns = computed(() => isColdLoading.value || (!props.failed && props.rows.length > 0))
 const SKELETON_COL_WIDTHS = ['68%', '82%', '54%', '74%'] as const
-const wasColdLoading = ref(false)
-const arrivedFromCold = ref(false)
+const refreshSettling = ref(false)
+let settleTimer: ReturnType<typeof setTimeout> | undefined
 
-watch(
-  [() => props.loading, () => props.rows.length],
-  ([isLoading, len]) => {
-    if (isLoading && len === 0) {
-      wasColdLoading.value = true
-      arrivedFromCold.value = false
-    } else if (wasColdLoading.value && len > 0) {
-      wasColdLoading.value = false
-      arrivedFromCold.value = true
-    }
-  },
-  { immediate: true },
-)
+watch(asyncState.settleCount, () => {
+  if (settleTimer) clearTimeout(settleTimer)
+  refreshSettling.value = true
+  settleTimer = setTimeout(() => {
+    refreshSettling.value = false
+    settleTimer = undefined
+  }, 320)
+})
+
+onBeforeUnmount(() => {
+  if (settleTimer) clearTimeout(settleTimer)
+})
 
 function resolveRowId(row: T, index: number): string {
   if (typeof props.rowKey === 'function') return props.rowKey(row)
@@ -291,6 +300,8 @@ function formatCellValue(val: unknown): string {
       :aria-rowcount="showColumns ? rows.length + 1 : undefined"
       :style="{ maxHeight: `${maxHeight}px` }"
     >
+      <DkLinearProgress :active="isWarmRefreshing && !showColumns" attached="top" />
+
       <div v-if="showColumns" class="dk-table__header" role="row" aria-rowindex="1">
         <div v-if="rowActionLabel" class="dk-table__th dk-table__action-cell" role="columnheader" :aria-label="rowActionLabel" />
         <div v-if="selectable" class="dk-table__th dk-table__th--check" role="columnheader">
@@ -331,127 +342,131 @@ function formatCellValue(val: unknown): string {
           </DkButton>
           <span v-else>{{ col.label }}</span>
         </div>
-        <DkLinearProgress v-if="loading && rows.length > 0" attached="bottom" />
+        <DkLinearProgress :active="isWarmRefreshing" attached="bottom" />
       </div>
 
-      <DkQueryError v-if="failed && !loading" @retry="emit('retry')" />
-      <div v-else-if="loading && rows.length === 0" class="dk-table__skeletons" aria-hidden="true">
-        <div
-          v-for="rowIdx in 6"
-          :key="rowIdx"
-          class="dk-table__skeleton-row"
-          :style="{ minHeight: `${rowHeight}px` }"
-        >
-          <div v-if="rowActionLabel" class="dk-table__td dk-table__action-cell">
-            <DkSkeleton variant="circle" width="20px" height="20px" />
-          </div>
-          <div v-if="selectable" class="dk-table__td dk-table__td--check">
-            <DkSkeleton variant="rect" width="16px" height="16px" />
-          </div>
+      <DkStateTransition @after-enter="() => virtualizer.measure()">
+        <DkQueryError v-if="failed && !loading && rows.length === 0" key="error" @retry="emit('retry')" />
+        <div v-else-if="isColdLoading" key="skeleton" class="dk-table__skeletons" aria-hidden="true">
           <div
-            v-for="(col, colIdx) in columns"
-            :key="col.key"
-            class="dk-table__td"
-            :class="`dk-table__align-${col.align ?? 'left'}`"
-            :style="{
-              width: col.width,
-              minWidth: col.minWidth ?? col.width ?? '110px',
-              flex: col.width ? '0 0 auto' : '1 1 0',
-            }"
+            v-for="rowIdx in 6"
+            :key="rowIdx"
+            class="dk-table__skeleton-row"
+            :style="{ minHeight: `${rowHeight}px` }"
           >
-            <DkSkeleton
-              variant="line"
-              :width="SKELETON_COL_WIDTHS[(rowIdx + colIdx) % SKELETON_COL_WIDTHS.length]"
-              height="13px"
-            />
-          </div>
-        </div>
-      </div>
-
-      <DkEmptyState
-        v-else-if="rows.length === 0"
-        :title="emptyTitle"
-        :description="emptyDescription"
-      />
-
-      <div
-        v-else
-        class="dk-table__body"
-        :class="{
-          'dk-table__body--stale': stale && loading,
-          'dk-table__body--arriving': arrivedFromCold,
-        }"
-        :inert="(stale && loading) || undefined"
-        :style="{ height: `${totalSize}px` }"
-        role="rowgroup"
-      >
-        <div
-          v-for="vRow in virtualRows"
-          :key="modelRows[vRow.index]!.id"
-          :ref="measureRow"
-          :data-index="vRow.index"
-          v-ripple="Boolean(rowActionLabel)"
-          class="dk-table__row"
-          :class="{
-            'dk-action-surface': rowActionLabel,
-            'dk-table__row--selected': selectedSet.has(modelRows[vRow.index]!.id),
-            'dk-table__row--active': activeKey === modelRows[vRow.index]!.id,
-          }"
-          :style="{
-            minHeight: `${rowHeight}px`,
-            transform: `translateY(${vRow.start}px)`,
-          }"
-          role="row"
-          :aria-rowindex="vRow.index + 2"
-          @focusin="focusedRowId = modelRows[vRow.index]!.id"
-          @click="clickRow($event, modelRows[vRow.index]!.original)"
-        >
-          <div v-if="rowActionLabel" class="dk-table__td dk-table__action-cell" role="cell">
-            <DkIconButton
-              class="dk-table__primary-action"
-              icon="chevron-right"
-              :label="rowActionLabel + ' ' + modelRows[vRow.index]!.id"
-              @click.stop="emit('row-click', modelRows[vRow.index]!.original)"
-            />
-          </div>
-          <div
-            v-if="selectable"
-            class="dk-table__td dk-table__td--check"
-            role="cell"
-            @click.stop
-          >
-            <DkCheckbox
-              :aria-label="(selectRowLabel ?? labels.selectRow) + ' ' + modelRows[vRow.index]!.id"
-              :model-value="selectedSet.has(modelRows[vRow.index]!.id)"
-              @update:model-value="checked => toggleRow(modelRows[vRow.index]!.id, checked)"
-            />
-          </div>
-
-          <div
-            v-for="(col, colIdx) in columns"
-            :key="col.key"
-            class="dk-table__td"
-            role="cell"
-            :class="`dk-table__align-${col.align ?? 'left'}`"
-            :style="{
-              width: col.width,
-              minWidth: col.minWidth ?? col.width ?? '110px',
-              flex: col.width ? '0 0 auto' : '1 1 0',
-            }"
-          >
-            <slot
-              :name="`cell-${col.key}`"
-              :row="modelRows[vRow.index]!.original"
-              :value="modelRows[vRow.index]!.getVisibleCells()[colIdx]?.getValue()"
-              :index="vRow.index"
+            <div v-if="rowActionLabel" class="dk-table__td dk-table__action-cell">
+              <DkSkeleton variant="circle" width="20px" height="20px" />
+            </div>
+            <div v-if="selectable" class="dk-table__td dk-table__td--check">
+              <DkSkeleton variant="rect" width="16px" height="16px" />
+            </div>
+            <div
+              v-for="(col, colIdx) in columns"
+              :key="col.key"
+              class="dk-table__td"
+              :class="`dk-table__align-${col.align ?? 'left'}`"
+              :style="{
+                width: col.width,
+                minWidth: col.minWidth ?? col.width ?? '110px',
+                flex: col.width ? '0 0 auto' : '1 1 0',
+              }"
             >
-              <span class="dk-table__cell-text">
-                {{ formatCellValue(modelRows[vRow.index]!.getVisibleCells()[colIdx]?.getValue()) }}
-              </span>
-            </slot>
+              <DkSkeleton
+                variant="line"
+                :width="SKELETON_COL_WIDTHS[(rowIdx + colIdx) % SKELETON_COL_WIDTHS.length]"
+                height="13px"
+              />
+            </div>
           </div>
         </div>
-      </div>
+
+        <DkEmptyState
+          v-else-if="rows.length === 0"
+          key="empty"
+          :title="emptyTitle"
+          :description="emptyDescription"
+        />
+
+        <div
+          v-else
+          key="rows"
+          class="dk-table__body"
+          :class="{
+            'dk-table__body--stale': stale && loading,
+            'dk-table__body--settled': refreshSettling,
+          }"
+          :inert="(stale && loading) || undefined"
+          :style="{ height: `${totalSize}px` }"
+          role="rowgroup"
+        >
+          <div
+            v-for="vRow in virtualRows"
+            :key="modelRows[vRow.index]!.id"
+            :ref="measureRow"
+            :data-index="vRow.index"
+            v-ripple="Boolean(rowActionLabel)"
+            class="dk-table__row"
+            :class="{
+              'dk-action-surface': rowActionLabel,
+              'dk-table__row--selected': selectedSet.has(modelRows[vRow.index]!.id),
+              'dk-table__row--active': activeKey === modelRows[vRow.index]!.id,
+            }"
+            :style="{
+              minHeight: `${rowHeight}px`,
+              transform: `translateY(${vRow.start}px)`,
+            }"
+            role="row"
+            :aria-rowindex="vRow.index + 2"
+            @focusin="focusedRowId = modelRows[vRow.index]!.id"
+            @click="clickRow($event, modelRows[vRow.index]!.original)"
+          >
+            <div v-if="rowActionLabel" class="dk-table__td dk-table__action-cell" role="cell">
+              <DkIconButton
+                class="dk-table__primary-action"
+                icon="chevron-right"
+                :label="rowActionLabel + ' ' + modelRows[vRow.index]!.id"
+                @click.stop="emit('row-click', modelRows[vRow.index]!.original)"
+              />
+            </div>
+            <div
+              v-if="selectable"
+              class="dk-table__td dk-table__td--check"
+              role="cell"
+              @click.stop
+            >
+              <DkCheckbox
+                :aria-label="(selectRowLabel ?? labels.selectRow) + ' ' + modelRows[vRow.index]!.id"
+                :model-value="selectedSet.has(modelRows[vRow.index]!.id)"
+                @update:model-value="checked => toggleRow(modelRows[vRow.index]!.id, checked)"
+              />
+            </div>
+
+            <div
+              v-for="(col, colIdx) in columns"
+              :key="col.key"
+              class="dk-table__td"
+              role="cell"
+              :class="`dk-table__align-${col.align ?? 'left'}`"
+              :style="{
+                width: col.width,
+                minWidth: col.minWidth ?? col.width ?? '110px',
+                flex: col.width ? '0 0 auto' : '1 1 0',
+              }"
+            >
+              <slot
+                :name="`cell-${col.key}`"
+                :row="modelRows[vRow.index]!.original"
+                :value="modelRows[vRow.index]!.getVisibleCells()[colIdx]?.getValue()"
+                :index="vRow.index"
+              >
+                <span class="dk-table__cell-text">
+                  {{ formatCellValue(modelRows[vRow.index]!.getVisibleCells()[colIdx]?.getValue()) }}
+                </span>
+              </slot>
+            </div>
+          </div>
+        </div>
+      </DkStateTransition>
     </div>
 
     <footer v-if="pageMeta" class="dk-table__footer">
@@ -555,12 +570,12 @@ function formatCellValue(val: unknown): string {
 }
 
 .dk-table__body--stale {
-  opacity: 0.48;
+  opacity: 0.54;
   pointer-events: none;
 }
 
-.dk-table__body--arriving {
-  animation: dk-content-settle var(--dk-duration-fast, 150ms) var(--dk-ease-out-smooth);
+.dk-table__body--settled {
+  animation: dk-refresh-settle 320ms var(--dk-ease-out-smooth);
 }
 
 .dk-table__row {
@@ -570,9 +585,9 @@ function formatCellValue(val: unknown): string {
   width: 100%;
   display: flex;
   align-items: center;
-  padding: 0 12px;
+  padding: var(--dk-table-cell-py, 6px) 12px;
   border-radius: var(--dk-radius-sm);
-  transition: background-color 140ms var(--dk-ease-out-smooth);
+  transition: background-color var(--dk-duration-fast) var(--dk-ease-out-smooth);
 }
 
 .dk-table__row--selected {
@@ -588,7 +603,7 @@ function formatCellValue(val: unknown): string {
   align-items: center;
   padding: 0 8px;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--dk-text-body);
   color: var(--md-sys-color-on-surface);
 }
 
@@ -622,7 +637,7 @@ function formatCellValue(val: unknown): string {
   display: flex;
   align-items: center;
   width: 100%;
-  padding: 0 12px;
+  padding: var(--dk-table-cell-py, 6px) 12px;
 }
 
 .dk-table__footer {
@@ -639,7 +654,7 @@ function formatCellValue(val: unknown): string {
   display: flex;
   align-items: center;
   gap: 12px;
-  font-size: 12px;
+  font-size: var(--dk-text-xs);
   color: var(--md-sys-color-on-surface-variant);
 }
 

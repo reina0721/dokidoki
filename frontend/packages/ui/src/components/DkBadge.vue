@@ -27,23 +27,26 @@ withDefaults(
   align-items: center;
   gap: 5px;
   border-radius: var(--dk-radius-pill);
-  font-weight: 610;
+  font-weight: var(--dk-weight-semibold);
   font-variant-numeric: tabular-nums;
   vertical-align: middle;
   white-space: nowrap;
   border: none;
+  transition:
+    background-color var(--dk-duration-fast) var(--dk-ease-out-smooth),
+    color var(--dk-duration-fast) var(--dk-ease-out-smooth);
 }
 
 .dk-badge--sm {
   padding: 2px 8px;
-  font-size: 11px;
+  font-size: var(--dk-text-2xs);
   line-height: 1.4;
 }
 
 .dk-badge--md {
   padding: 3px 9px;
-  font-size: 12px;
-  line-height: 1.35;
+  font-size: var(--dk-text-xs);
+  line-height: var(--dk-leading-snug);
 }
 
 .dk-badge--neutral {

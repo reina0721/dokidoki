@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useBatchTasksStore } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
-import { DkBadge, DkButton, DkDialog, DkStageTransition, DkTabs, DkTonalRow } from '@dokidoki/ui'
+import { DkBadge, DkButton, DkDialog, DkStack, DkStageTransition, DkTabs, DkText, DkTonalRow } from '@dokidoki/ui'
 import { computed, ref } from 'vue'
 import { useConsoleKernel } from '../composables/useConsoleKernel.ts'
 import { useShellUiStore } from '../stores/shellUi.ts'
@@ -31,8 +31,8 @@ const tabs = computed(() => [
     :description="t('shell.diagDesc')"
     size="lg"
   >
-    <div class="dk-diag">
-      <div class="dk-diag__summary">
+    <DkStack gap="md">
+      <DkStack direction="row" gap="sm" wrap>
         <DkBadge tone="primary">profile: {{ snapshot.hostProfile }}</DkBadge>
         <DkBadge :tone="snapshot.state === 'ready' ? 'success' : 'warning'">
           state: {{ snapshot.state }}
@@ -40,53 +40,53 @@ const tabs = computed(() => [
         <DkBadge v-if="snapshot.degradedSlots.length > 0" tone="warning">
           degraded slots: {{ snapshot.degradedSlots.length }}
         </DkBadge>
-      </div>
+      </DkStack>
 
       <DkTabs v-model="activeTab" :items="tabs" />
 
       <DkStageTransition :stage-key="activeTab" :order="['extensions', 'slots', 'errors']">
-      <div v-if="activeTab === 'extensions'" class="dk-diag__list">
-        <DkTonalRow
-          v-for="ext in snapshot.extensions"
-          :key="ext.id"
-          :label="`${ext.id} (${ext.version})`"
-          :description="ext.errorSummary || `provides: ${ext.provides.join(', ') || '—'}`"
-          icon="layers"
-        >
-          <DkBadge :tone="ext.state === 'ready' ? 'success' : ext.state === 'degraded' ? 'danger' : 'neutral'">
-            {{ ext.state }}
-          </DkBadge>
-        </DkTonalRow>
-      </div>
-
-      <div v-else-if="activeTab === 'slots'" class="dk-diag__list">
-        <DkTonalRow
-          v-for="pt in snapshot.extensionPoints"
-          :key="pt.id"
-          :label="pt.id"
-          :description="`owner: ${pt.owner}`"
-          icon="zap"
-        >
-          <DkBadge tone="info">{{ pt.contributionCount }} contributions</DkBadge>
-        </DkTonalRow>
-      </div>
-
-      <div v-else class="dk-diag__list">
-        <div v-if="batchStore.recentErrors.length === 0" class="dk-diag__empty">
-          {{ t('shell.diagNoErrors') }}
+        <div v-if="activeTab === 'extensions'" class="dk-diag__list">
+          <DkTonalRow
+            v-for="ext in snapshot.extensions"
+            :key="ext.id"
+            :label="`${ext.id} (${ext.version})`"
+            :description="ext.errorSummary || `provides: ${ext.provides.join(', ') || '—'}`"
+            icon="layers"
+          >
+            <DkBadge :tone="ext.state === 'ready' ? 'success' : ext.state === 'degraded' ? 'danger' : 'neutral'">
+              {{ ext.state }}
+            </DkBadge>
+          </DkTonalRow>
         </div>
-        <DkTonalRow
-          v-for="err in batchStore.recentErrors"
-          :key="err.id"
-          :label="`[${err.status}] ${err.code}`"
-          :description="`${err.message}${err.requestId ? ` · req:${err.requestId}` : ''}`"
-          icon="shield-alert"
-        >
-          <span class="dk-diag__time dk-tabular">{{ err.timestamp.slice(11, 19) }}</span>
-        </DkTonalRow>
-      </div>
+
+        <div v-else-if="activeTab === 'slots'" class="dk-diag__list">
+          <DkTonalRow
+            v-for="pt in snapshot.extensionPoints"
+            :key="pt.id"
+            :label="pt.id"
+            :description="`owner: ${pt.owner}`"
+            icon="zap"
+          >
+            <DkBadge tone="info">{{ pt.contributionCount }} contributions</DkBadge>
+          </DkTonalRow>
+        </div>
+
+        <div v-else class="dk-diag__list">
+          <div v-if="batchStore.recentErrors.length === 0" class="dk-diag__empty">
+            <DkText tone="muted">{{ t('shell.diagNoErrors') }}</DkText>
+          </div>
+          <DkTonalRow
+            v-for="err in batchStore.recentErrors"
+            :key="err.id"
+            :label="`[${err.status}] ${err.code}`"
+            :description="`${err.message}${err.requestId ? ` · req:${err.requestId}` : ''}`"
+            icon="shield-alert"
+          >
+            <DkText variant="caption" tone="muted" tabular>{{ err.timestamp.slice(11, 19) }}</DkText>
+          </DkTonalRow>
+        </div>
       </DkStageTransition>
-    </div>
+    </DkStack>
 
     <template #footer>
       <DkButton v-if="activeTab === 'errors' && batchStore.recentErrors.length > 0" variant="text" @click="batchStore.clearErrors()">
@@ -100,22 +100,10 @@ const tabs = computed(() => [
 </template>
 
 <style scoped>
-.dk-diag {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dk-diag__summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 .dk-diag__list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--dk-space-2, 8px);
   max-height: 360px;
   overflow-y: auto;
 }
@@ -123,12 +111,5 @@ const tabs = computed(() => [
 .dk-diag__empty {
   padding: 24px;
   text-align: center;
-  font-size: 13px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-diag__time {
-  font-size: 11.5px;
-  color: var(--md-sys-color-on-surface-variant);
 }
 </style>

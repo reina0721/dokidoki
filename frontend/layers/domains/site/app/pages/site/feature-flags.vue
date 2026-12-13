@@ -3,16 +3,19 @@ import { usePermission } from '@dokidoki/platform-auth'
 import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
-  DkWorkPage,
   DkBadge,
   DkButton,
-  DkIconButton,
   DkConfirmDangerDialog,
   DkDataTable,
   DkDialog,
   DkField,
   DkFilterBar,
+  DkGrid,
+  DkIconButton,
+  DkStack,
   DkSwitch,
+  DkText,
+  DkWorkPage,
   useToast,
   type DkTableColumn,
 } from '@dokidoki/ui'
@@ -270,29 +273,31 @@ async function confirmDelete() {
         />
       </template>
       <template #cell-key="{ row }">
-        <div class="dk-flag-key-cell">
-          <code class="dk-code">{{ row.key }}</code>
-          <span v-if="row.description" class="dk-muted">{{ row.description }}</span>
-        </div>
+        <DkStack gap="xs">
+          <DkText as="code" variant="mono">{{ row.key }}</DkText>
+          <DkText v-if="row.description" variant="caption" tone="muted" truncate>
+            {{ row.description }}
+          </DkText>
+        </DkStack>
       </template>
 
       <template #cell-status="{ row }">
-        <div class="dk-inline-badges">
+        <DkStack direction="row" align="center" gap="xs">
           <DkBadge v-if="row.killSwitch" tone="danger" icon="shield-alert" size="sm">
             {{ t('site.featureFlags.killed') }}
           </DkBadge>
           <DkBadge v-else :tone="row.enabled ? 'success' : 'neutral'" size="sm">
             {{ row.enabled ? t('site.common.enabled') : t('site.common.disabled') }}
           </DkBadge>
-        </div>
+        </DkStack>
       </template>
 
       <template #cell-rolloutPercent="{ row }">
-        <span class="dk-tabular dk-strong">{{ row.rolloutPercent }}%</span>
+        <DkText variant="body-strong" tabular>{{ row.rolloutPercent }}%</DkText>
       </template>
 
       <template #cell-targeting="{ row }">
-        <span class="dk-muted">
+        <DkText variant="caption" tone="muted" truncate>
           {{
             [
               row.allowRoles?.length ? `roles:${row.allowRoles.length}` : '',
@@ -303,15 +308,15 @@ async function confirmDelete() {
               .filter(Boolean)
               .join(' · ') || '—'
           }}
-        </span>
+        </DkText>
       </template>
 
       <template #cell-updatedAt="{ row }">
-        <span class="dk-tabular">{{ formatDateTime(row.updatedAt) }}</span>
+        <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.updatedAt) }}</DkText>
       </template>
 
       <template #cell-actions="{ row }">
-        <div v-if="canWrite" class="dk-row-actions" @click.stop>
+        <DkStack v-if="canWrite" direction="row" align="center" justify="end" gap="xs" @click.stop>
           <DkButton
             :variant="row.killSwitch ? 'tonal' : 'danger'"
             size="sm"
@@ -324,7 +329,7 @@ async function confirmDelete() {
             {{ t('site.common.edit') }}
           </DkButton>
           <DkIconButton icon="trash" :label="t('site.common.delete')" @click="openDelete(row)" />
-        </div>
+        </DkStack>
       </template>
     </DkDataTable>
 
@@ -334,7 +339,7 @@ async function confirmDelete() {
       :title="editingKey ? t('site.featureFlags.editFlagTitle', { key: editingKey }) : t('site.featureFlags.createFlag')"
       size="md"
     >
-      <div class="dk-form-stack">
+      <DkStack gap="md">
         <DkField
           v-model="form.key"
           :label="t('site.featureFlags.fieldKey')"
@@ -343,20 +348,20 @@ async function confirmDelete() {
           :required="true"
         />
         <DkField v-model="form.description" :label="t('site.featureFlags.fieldDescription')" />
-        <div class="dk-form-row">
+        <DkGrid cols="auto" min-item-width="170px" gap="md">
           <DkSwitch v-model="form.enabled" :label="t('site.featureFlags.fieldEnabled')" />
           <DkField
             v-model="form.rolloutPercent"
             type="number"
             :label="t('site.featureFlags.fieldRollout')"
           />
-        </div>
+        </DkGrid>
         <DkField
           v-model="form.allowRoles"
           :label="t('site.featureFlags.fieldAllowRoles')"
           placeholder="admin, beta_tester"
         />
-        <div class="dk-form-row">
+        <DkGrid cols="auto" min-item-width="170px" gap="md">
           <DkField
             v-model="form.allowUids"
             :label="t('site.featureFlags.fieldAllowUids')"
@@ -367,10 +372,10 @@ async function confirmDelete() {
             :label="t('site.featureFlags.fieldDenyUids')"
             placeholder="99999"
           />
-        </div>
+        </DkGrid>
         <DkField v-model="form.variant" :label="t('site.featureFlags.fieldVariant')" placeholder="v2" />
         <DkField v-model="form.reason" :label="t('site.common.auditReason')" />
-      </div>
+      </DkStack>
 
       <template #footer>
         <DkButton variant="text" @click="editorOpen = false">{{ t('site.common.cancel') }}</DkButton>
@@ -424,55 +429,3 @@ async function confirmDelete() {
     />
   </DkWorkPage>
 </template>
-
-<style scoped>
-
-.dk-flag-key-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.dk-inline-badges {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.dk-row-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.dk-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.dk-form-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 12px;
-  align-items: center;
-}
-
-.dk-code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.dk-muted {
-  font-size: 12px;
-  color: var(--md-sys-color-on-surface-variant);
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.dk-strong {
-  font-weight: 600;
-}
-</style>

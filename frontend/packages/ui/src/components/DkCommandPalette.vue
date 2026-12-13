@@ -304,8 +304,8 @@ function choose(cmd: DkPaletteCommand) {
   border-radius: var(--dk-radius-sm);
   background: var(--md-sys-color-surface-container-high);
   color: var(--md-sys-color-on-surface-variant);
-  font-size: 11px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: var(--dk-text-2xs);
+  font-family: var(--dk-font-mono);
 }
 
 .dk-palette__list {
@@ -330,7 +330,7 @@ function choose(cmd: DkPaletteCommand) {
   background: var(--md-sys-color-surface-container-low);
   color: var(--md-sys-color-on-surface-variant);
 }
-.dk-palette__syntax { font-size: 12px; }
+.dk-palette__syntax { font-size: var(--dk-text-xs); }
 .dk-palette__syntax summary { cursor: pointer; }
 .dk-palette__syntax summary:focus-visible { outline: 2px solid var(--md-sys-color-primary); outline-offset: 3px; }
 .dk-palette__syntax dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 10px 0 0; }
@@ -361,19 +361,19 @@ function choose(cmd: DkPaletteCommand) {
 .dk-palette__item-icon { display: grid; place-items: center; inline-size: 30px; block-size: 30px; color: var(--md-sys-color-on-surface-variant); }
 .dk-palette__item--active .dk-palette__item-icon { color: var(--md-sys-color-primary); }
 .dk-palette__item-copy { min-inline-size: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
-.dk-palette__item-label { font-size: 13.5px; line-height: 1.35; font-weight: 600; }
+.dk-palette__item-label { font-size: var(--dk-text-base); line-height: var(--dk-leading-snug); font-weight: var(--dk-weight-semibold); }
 .dk-palette__item-meta { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
 
 .dk-palette__item-group {
-  font-size: 11.5px;
-  line-height: 1.35;
+  font-size: var(--dk-text-xs);
+  line-height: var(--dk-leading-snug);
   color: var(--md-sys-color-on-surface-variant);
 }
 
 .dk-palette__empty {
   padding: 26px 16px;
   text-align: start;
-  font-size: 13px;
+  font-size: var(--dk-text-body);
   color: var(--md-sys-color-on-surface-variant);
 }
 @media (max-width: 440px) {

@@ -5,14 +5,17 @@ import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkBadge,
   DkButton,
-  DkIconButton,
   DkConfirmDangerDialog,
   DkDataTable,
   DkDialog,
-  DkElevatedCard,
   DkField,
+  DkGrid,
+  DkIconButton,
+  DkSection,
   DkSelect,
+  DkStack,
   DkSwitch,
+  DkText,
   useToast,
   type DkSelectOption,
   type DkTableColumn,
@@ -210,7 +213,7 @@ const pickSaving = ref(false)
 const MAX_PICK_ITEMS = 100
 const MAX_BLURB_RUNES = 600
 let nextPickRowId = 0
-type PickRow = { rowId: number; kind: string; targetId: string; editorialBlurb: string; badge: string; sortOrder: string }
+interface PickRow { rowId: number; kind: string; targetId: string; editorialBlurb: string; badge: string; sortOrder: string }
 const pickForm = reactive({
   issueNumber: '1',
   title: '',
@@ -238,7 +241,7 @@ const pickItemsValid = computed(() => pickForm.items.length <= MAX_PICK_ITEMS &&
   validKind(row.kind) && row.targetId.trim() && Array.from(row.editorialBlurb.trim()).length <= MAX_BLURB_RUNES
   && (!row.sortOrder.trim() || Number.isSafeInteger(Number(row.sortOrder))),
 ))
-const canSavePick = computed(() => canCurate.value && pickItemsValid.value && !!pickForm.title.trim()
+const canSavePick = computed(() => canCurate.value && pickItemsValid.value && Boolean(pickForm.title.trim())
   && Number.isSafeInteger(Number(pickForm.issueNumber)) && Number(pickForm.issueNumber) >= 1)
 
 function openCreatePick() {
@@ -393,43 +396,46 @@ async function submitDiscoveryItemUpsert() {
 </script>
 
 <template>
-  <div class="dk-tab-pane">
+  <DkStack gap="lg">
     <!-- Partitions Section -->
-    <DkElevatedCard v-if="canWritePartitions" padding="md">
-      <div class="dk-section-header">
-        <div>
-          <h3 class="dk-card-heading">{{ t('community.discovery.partitionsTitle') }}</h3>
-          <p class="dk-muted-copy">{{ t('community.discovery.partitionsDesc') }}</p>
-        </div>
-        <div class="dk-header-actions">
-          <DkButton variant="tonal" size="sm" icon="refresh" :loading="partitionsQ.isFetching.value" @click="partitionsQ.refetch()">
-            {{ t('community.common.refresh') }}
-          </DkButton>
-          <DkButton v-if="canWritePartitions" variant="filled" size="sm" icon="plus" @click="openCreatePartition">
-            {{ t('community.discovery.createPartition') }}
-          </DkButton>
-        </div>
-      </div>
+    <DkSection
+      v-if="canWritePartitions"
+      :title="t('community.discovery.partitionsTitle')"
+      :description="t('community.discovery.partitionsDesc')"
+    >
+      <template #actions>
+        <DkButton variant="tonal" size="sm" icon="refresh" :loading="partitionsQ.isFetching.value" @click="partitionsQ.refetch()">
+          {{ t('community.common.refresh') }}
+        </DkButton>
+        <DkButton v-if="canWritePartitions" variant="filled" size="sm" icon="plus" @click="openCreatePartition">
+          {{ t('community.discovery.createPartition') }}
+        </DkButton>
+      </template>
 
       <DkDataTable
         :rows="flatPartitions"
         :columns="partitionColumns"
         row-key="slug"
         :failed="partitionsQ.isError.value"
-        @retry="partitionsQ.refetch()"
         :loading="partitionsQ.isFetching.value"
         :stale="partitionsQ.isPlaceholderData.value"
         :max-height="300"
         :empty-title="t('community.discovery.emptyPartitions')"
+        @retry="partitionsQ.refetch()"
       >
         <template #cell-slug="{ row }">
-          <span :class="{ 'dk-indent': row.level === 2 }">{{ row.slug }}</span>
+          <DkText as="code" variant="mono" :tone="row.level === 2 ? 'muted' : 'default'" :class="{ 'dk-indent': row.level === 2 }">
+            {{ row.slug }}
+          </DkText>
         </template>
         <template #cell-titles="{ row }">
-          <span>{{ row.titles['zh-Hans'] || row.titles.en || Object.values(row.titles)[0] || '—' }}</span>
+          <DkText variant="body">{{ row.titles['zh-Hans'] || row.titles.en || Object.values(row.titles)[0] || '—' }}</DkText>
         </template>
         <template #cell-level="{ row }">
           <DkBadge :tone="row.level === 1 ? 'primary' : 'neutral'" size="sm">L{{ row.level }}</DkBadge>
+        </template>
+        <template #cell-sortOrder="{ row }">
+          <DkText variant="body" tabular>{{ row.sortOrder }}</DkText>
         </template>
         <template #cell-visible="{ row }">
           <DkBadge :tone="row.visible ? 'success' : 'neutral'" size="sm">
@@ -437,39 +443,36 @@ async function submitDiscoveryItemUpsert() {
           </DkBadge>
         </template>
         <template #cell-actions="{ row }">
-          <div v-if="canWritePartitions" class="dk-row-actions" @click.stop>
+          <DkStack v-if="canWritePartitions" direction="row" gap="xs" align="center" justify="end" @click.stop>
             <DkButton variant="tonal" size="sm" icon="sliders" @click="openEditPartition(row)">
               {{ t('community.common.edit') }}
             </DkButton>
             <DkIconButton icon="trash" :label="t('community.common.delete')" @click="() => { deletePartTarget = row; deletePartOpen = true }" />
-          </div>
+          </DkStack>
         </template>
       </DkDataTable>
-    </DkElevatedCard>
+    </DkSection>
 
     <!-- Weekly Picks Section -->
-    <DkElevatedCard v-if="canCurate" padding="md">
-      <div class="dk-section-header">
-        <div>
-          <h3 class="dk-card-heading">{{ t('community.discovery.weeklyPicksTitle') }}</h3>
-          <p class="dk-muted-copy">{{ t('community.discovery.weeklyPicksDesc') }}</p>
-        </div>
-        <div class="dk-header-actions">
-          <DkButton variant="tonal" size="sm" icon="refresh" :loading="picksQ.isFetching.value" @click="picksQ.refetch()">
-            {{ t('community.common.refresh') }}
-          </DkButton>
-          <DkButton v-if="canCurate" variant="filled" size="sm" icon="plus" @click="openCreatePick">
-            {{ t('community.discovery.createPick') }}
-          </DkButton>
-        </div>
-      </div>
+    <DkSection
+      v-if="canCurate"
+      :title="t('community.discovery.weeklyPicksTitle')"
+      :description="t('community.discovery.weeklyPicksDesc')"
+    >
+      <template #actions>
+        <DkButton variant="tonal" size="sm" icon="refresh" :loading="picksQ.isFetching.value" @click="picksQ.refetch()">
+          {{ t('community.common.refresh') }}
+        </DkButton>
+        <DkButton v-if="canCurate" variant="filled" size="sm" icon="plus" @click="openCreatePick">
+          {{ t('community.discovery.createPick') }}
+        </DkButton>
+      </template>
 
       <DkDataTable
         :rows="[...(picksQ.data.value?.items ?? [])]"
         :columns="picksColumns"
         row-key="issueNumber"
         :failed="picksQ.isError.value"
-        @retry="picksQ.refetch()"
         :loading="picksQ.isFetching.value"
         :stale="picksQ.isPlaceholderData.value"
         :page="picksPage"
@@ -485,53 +488,56 @@ async function submitDiscoveryItemUpsert() {
             : null
         "
         :empty-title="t('community.discovery.emptyPicks')"
+        @retry="picksQ.refetch()"
         @update:page="p => { picksPage = p }"
       >
         <template #cell-issueNumber="{ row }">
-          <span class="dk-tabular">#{{ row.issueNumber }}</span>
+          <DkText variant="body-strong" tabular>#{{ row.issueNumber }}</DkText>
         </template>
         <template #cell-status="{ row }">
           <DkBadge :tone="row.status === 'published' ? 'success' : 'warning'" size="sm">{{ row.status }}</DkBadge>
         </template>
         <template #cell-itemsCount="{ row }">
-          <span class="dk-tabular">{{ row.items.length }}</span>
+          <DkText variant="body" tabular>{{ row.items.length }}</DkText>
         </template>
         <template #cell-updatedAt="{ row }">
-          <span class="dk-muted-copy dk-tabular">{{ formatDateTime(row.updatedAt) }}</span>
+          <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.updatedAt) }}</DkText>
         </template>
         <template #cell-actions="{ row }">
-          <div v-if="canCurate" class="dk-row-actions" @click.stop>
+          <DkStack v-if="canCurate" direction="row" gap="xs" align="center" justify="end" @click.stop>
             <DkButton variant="tonal" size="sm" icon="sliders" @click="openEditPick(row)">
               {{ t('community.common.edit') }}
             </DkButton>
             <DkIconButton icon="trash" :label="t('community.common.delete')" @click="() => { deletePickTarget = row; deletePickOpen = true }" />
-          </div>
+          </DkStack>
         </template>
       </DkDataTable>
-    </DkElevatedCard>
+    </DkSection>
 
     <!-- Candidate Item Upsert Section -->
-    <DkElevatedCard v-if="canCurate" padding="md">
-      <h3 class="dk-card-heading">{{ t('community.discovery.upsertItemTitle') }}</h3>
-      <p class="dk-muted-copy">{{ t('community.discovery.upsertItemDesc') }}</p>
-      <div class="dk-form-stack">
-        <div class="dk-form-row">
+    <DkSection
+      v-if="canCurate"
+      :title="t('community.discovery.upsertItemTitle')"
+      :description="t('community.discovery.upsertItemDesc')"
+    >
+      <DkStack gap="md">
+        <DkGrid min-item-width="170px" gap="md">
           <DkSelect v-model="upsertForm.kind" :label="t('community.discovery.itemKind')" :options="kindOptions" />
           <DkField v-model="upsertForm.targetId" :label="t('community.discovery.targetId')" :required="true" />
           <DkSelect v-model="upsertForm.status" :label="t('community.common.status')" :options="itemStatusOptions" />
-        </div>
-        <div class="dk-form-row">
+        </DkGrid>
+        <DkGrid min-item-width="170px" gap="md">
           <DkField v-model="upsertForm.title" :label="t('community.common.title')" :required="true" :maxlength="200" />
           <DkField v-model="upsertForm.partition" :label="t('community.discovery.partitionSlug')" />
           <DkField v-model="upsertForm.subPartition" :label="t('community.discovery.subPartitionSlug')" />
-        </div>
-        <div class="dk-form-row">
+        </DkGrid>
+        <DkGrid min-item-width="170px" gap="md">
           <DkField v-model="upsertForm.authorUid" type="number" :label="t('community.common.authorUid')" />
           <DkField v-model="upsertForm.tagsCsv" :label="t('community.common.tagsCsv')" />
           <DkSelect v-model="upsertForm.ageRating" :label="t('community.common.ageRating')" :options="ageRatingOptions" />
-        </div>
+        </DkGrid>
         <DkField v-model="upsertForm.summary" :label="t('community.common.summary')" />
-        <div class="dk-footer-inline">
+        <DkStack direction="row" align="center" justify="between" wrap gap="sm">
           <DkSwitch v-model="upsertForm.youthApproved" :label="t('community.common.youthPoolApproved')" />
           <DkButton
             variant="filled"
@@ -543,9 +549,9 @@ async function submitDiscoveryItemUpsert() {
           >
             {{ t('community.discovery.upsertAction') }}
           </DkButton>
-        </div>
-      </div>
-    </DkElevatedCard>
+        </DkStack>
+      </DkStack>
+    </DkSection>
 
     <!-- Partition Dialog -->
     <DkDialog
@@ -553,8 +559,8 @@ async function submitDiscoveryItemUpsert() {
       :title="editingPartSlug ? t('community.discovery.editPartition') : t('community.discovery.createPartition')"
       size="md"
     >
-      <div class="dk-form-stack">
-        <div class="dk-form-row">
+      <DkStack gap="md">
+        <DkGrid min-item-width="170px" gap="md">
           <DkField
             v-model="partForm.slug"
             :label="t('community.discovery.colSlug')"
@@ -562,19 +568,19 @@ async function submitDiscoveryItemUpsert() {
             :required="true"
           />
           <DkField v-model="partForm.parentSlug" :label="t('community.discovery.parentSlugOptional')" />
-        </div>
-        <div class="dk-form-row">
+        </DkGrid>
+        <DkGrid min-item-width="170px" gap="md">
           <DkField v-model="partForm.titleEn" :label="t('community.discovery.titleEn')" :required="true" />
           <DkField v-model="partForm.titleZhHans" :label="t('community.discovery.titleZh')" />
-        </div>
+        </DkGrid>
         <DkField v-model="partForm.description" :label="t('community.common.description')" :maxlength="500" />
-        <div class="dk-form-row">
+        <DkGrid min-item-width="170px" gap="md">
           <DkField v-model="partForm.icon" :label="t('community.discovery.iconField')" />
           <DkField v-model="partForm.sortOrder" type="number" :label="t('community.common.sortOrder')" />
           <DkSelect v-model="partForm.ageRating" :label="t('community.common.ageRating')" :options="ageRatingOptions" />
-        </div>
+        </DkGrid>
         <DkSwitch v-model="partForm.visible" :label="t('community.common.visible')" />
-      </div>
+      </DkStack>
       <template #footer>
         <DkButton variant="text" @click="partDialogOpen = false">{{ t('community.common.cancel') }}</DkButton>
         <DkButton variant="filled" icon="check" :loading="partSaving" @click="savePartition">
@@ -589,8 +595,8 @@ async function submitDiscoveryItemUpsert() {
       :title="editingIssueNum !== null ? t('community.discovery.editPick') : t('community.discovery.createPick')"
       size="lg"
     >
-      <div class="dk-form-stack">
-        <div class="dk-form-row">
+      <DkStack gap="md">
+        <DkGrid min-item-width="170px" gap="md">
           <DkField
             v-model="pickForm.issueNumber"
             type="number"
@@ -599,34 +605,49 @@ async function submitDiscoveryItemUpsert() {
             :required="true"
           />
           <DkSelect v-model="pickForm.status" :label="t('community.common.status')" :options="pickStatusOptions" />
-        </div>
+        </DkGrid>
         <DkField v-model="pickForm.title" :label="t('community.common.title')" :required="true" :maxlength="200" />
         <DkField v-model="pickForm.subtitle" :label="t('community.discovery.pickSubtitle')" :maxlength="500" />
         <DkField v-model="pickForm.coverUrl" type="url" :label="t('community.discovery.coverUrl')" />
-        <section class="dk-pick-items" :aria-label="t('community.discovery.pickItems')">
-          <header class="dk-section-header">
-            <div>
-              <h3 class="dk-card-heading">{{ t('community.discovery.pickItems') }}</h3>
-              <p class="dk-muted-copy">{{ t('community.discovery.pickCount', { count: pickForm.items.length, max: MAX_PICK_ITEMS }) }}</p>
-            </div>
-            <DkButton variant="tonal" icon="plus" :disabled="!canCurate || pickForm.items.length >= MAX_PICK_ITEMS" @click="addPickItem">{{ t('community.discovery.addPickItem') }}</DkButton>
-          </header>
-          <p v-if="!pickForm.items.length" class="dk-muted-copy">{{ t('community.discovery.emptyPickItems') }}</p>
+        <DkSection
+          surface="plain"
+          padding="none"
+          :aria-label="t('community.discovery.pickItems')"
+          :title="t('community.discovery.pickItems')"
+          :description="t('community.discovery.pickCount', { count: pickForm.items.length, max: MAX_PICK_ITEMS })"
+        >
+          <template #actions>
+            <DkButton variant="tonal" icon="plus" :disabled="!canCurate || pickForm.items.length >= MAX_PICK_ITEMS" @click="addPickItem">
+              {{ t('community.discovery.addPickItem') }}
+            </DkButton>
+          </template>
+
+          <DkText v-if="!pickForm.items.length" as="p" variant="caption" tone="muted">
+            {{ t('community.discovery.emptyPickItems') }}
+          </DkText>
           <fieldset v-for="(row, index) in pickForm.items" :key="row.rowId" class="dk-pick-row">
-            <legend>{{ t('community.discovery.pickRow', { number: index + 1 }) }}</legend>
-            <div class="dk-form-row">
+            <legend class="dk-pick-legend">{{ t('community.discovery.pickRow', { number: index + 1 }) }}</legend>
+            <DkGrid min-item-width="170px" gap="md">
               <DkSelect v-model="row.kind" :label="t('community.discovery.itemKind')" :options="kindOptions" />
               <DkField v-model="row.targetId" :label="t('community.discovery.targetId')" required />
               <DkField v-model="row.sortOrder" type="number" step="1" :label="t('community.common.sortOrder')" />
-            </div>
-            <div class="dk-form-row">
-              <DkField v-model="row.editorialBlurb" :label="t('community.discovery.editNote')" :error="Array.from(row.editorialBlurb.trim()).length > MAX_BLURB_RUNES ? t('community.discovery.noteTooLong', { max: MAX_BLURB_RUNES }) : undefined" />
+            </DkGrid>
+            <DkGrid min-item-width="170px" gap="md">
+              <DkField
+                v-model="row.editorialBlurb"
+                :label="t('community.discovery.editNote')"
+                :error="Array.from(row.editorialBlurb.trim()).length > MAX_BLURB_RUNES ? t('community.discovery.noteTooLong', { max: MAX_BLURB_RUNES }) : undefined"
+              />
               <DkField v-model="row.badge" :label="t('community.discovery.pickBadge')" />
-            </div>
-            <DkButton variant="text" size="sm" icon="trash" @click="pickForm.items.splice(index, 1)">{{ t('community.discovery.removePickItem') }}</DkButton>
+            </DkGrid>
+            <DkStack direction="row" justify="end">
+              <DkButton variant="text" size="sm" icon="trash" @click="pickForm.items.splice(index, 1)">
+                {{ t('community.discovery.removePickItem') }}
+              </DkButton>
+            </DkStack>
           </fieldset>
-        </section>
-      </div>
+        </DkSection>
+      </DkStack>
       <template #footer>
         <DkButton variant="text" @click="pickDialogOpen = false">{{ t('community.common.cancel') }}</DkButton>
         <DkButton variant="filled" icon="check" :loading="pickSaving" :disabled="!canSavePick" @click="saveWeeklyPick">
@@ -658,78 +679,28 @@ async function submitDiscoveryItemUpsert() {
       :loading="pickDeleting"
       @confirm="confirmDeletePick"
     />
-  </div>
+  </DkStack>
 </template>
 
 <style scoped>
-.dk-pick-items, .dk-pick-row { min-inline-size: 0; display: grid; gap: 12px; }
-.dk-pick-items .dk-section-header, .dk-pick-items .dk-muted-copy { margin: 0; }
-.dk-pick-row { margin: 0; padding: 10px 12px 12px; border: 0; border-radius: var(--dk-radius-md); background: var(--md-sys-color-surface-container-low); }
-.dk-pick-row legend { padding-inline: 4px; font-size: .8125rem; font-weight: 650; }
-.dk-pick-row > :last-child { justify-self: end; }
-
-.dk-tab-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.dk-section-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-
-.dk-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.dk-card-heading {
-  margin: 0 0 4px;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.dk-muted-copy {
-  margin: 0 0 10px;
-  font-size: 12.5px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
 .dk-indent {
-  padding-left: 16px;
-  color: var(--md-sys-color-on-surface-variant);
+  padding-inline-start: var(--dk-space-4);
 }
 
-.dk-row-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.dk-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.dk-form-row {
+.dk-pick-row {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 10px 12px 12px;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
-  gap: 10px;
-  align-items: center;
+  gap: var(--dk-space-3);
+  border: 0;
+  border-radius: var(--dk-radius-md);
+  background: var(--md-sys-color-surface-container-low);
 }
 
-.dk-footer-inline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+.dk-pick-legend {
+  padding-inline: var(--dk-space-1);
+  font-size: var(--dk-text-body);
+  font-weight: var(--dk-weight-semibold);
 }
 </style>

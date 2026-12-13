@@ -4,25 +4,26 @@ import { usePermission } from '@dokidoki/platform-auth'
 import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
-  DkWorkPage,
-  DkRadio,
+  DkAsyncBoundary,
   DkBadge,
+  DkBanner,
   DkButton,
-  DkIconButton,
   DkConfirmDangerDialog,
   DkDataTable,
-  DkElevatedCard,
   DkEmptyState,
-  DkQueryError,
   DkField,
-  DkIcon,
-  DkLinearProgress,
+  DkIconButton,
+  DkQueryError,
+  DkRadio,
+  DkSection,
   DkSelect,
   DkSkeleton,
+  DkStack,
   DkStageTransition,
   DkSwitch,
   DkTabs,
-  DkTonalRow,
+  DkText,
+  DkWorkPage,
   useToast,
   type DkTabItem,
   type DkTableColumn,
@@ -335,46 +336,47 @@ async function triggerClusterReload() {
       </DkButton>
     </template>
 
-    <DkTonalRow v-if="lastClusterStatus">
-      <div class="dk-cluster-meta">
-        <DkIcon name="server" :size="15" />
-        <span>
+    <DkBanner
+      v-if="lastClusterStatus"
+      :tone="lastClusterStatus.restartRequired ? 'warning' : 'success'"
+      icon="server"
+    >
+      {{
+        t('site.runtimeConfig.clusterWatermark', {
+          seq: lastClusterStatus.appliedSeq,
+          storeId: lastClusterStatus.storeId,
+          driver: lastClusterStatus.driver,
+        })
+      }}
+      <template #actions>
+        <DkBadge :tone="lastClusterStatus.restartRequired ? 'warning' : 'success'" size="sm">
           {{
-            t('site.runtimeConfig.clusterWatermark', {
-              seq: lastClusterStatus.appliedSeq,
-              storeId: lastClusterStatus.storeId,
-              driver: lastClusterStatus.driver,
-            })
+            lastClusterStatus.restartRequired
+              ? t('site.runtimeConfig.restartRequired')
+              : t('site.runtimeConfig.clusterSynced')
           }}
-        </span>
-      </div>
-      <DkBadge :tone="lastClusterStatus.restartRequired ? 'warning' : 'success'" size="sm">
-        {{
-          lastClusterStatus.restartRequired
-            ? t('site.runtimeConfig.restartRequired')
-            : t('site.runtimeConfig.clusterSynced')
-        }}
-      </DkBadge>
-    </DkTonalRow>
+        </DkBadge>
+      </template>
+    </DkBanner>
 
     <div class="dk-rc-layout">
       <!-- Namespace Sidebar -->
-      <DkElevatedCard padding="md" class="dk-rc-sidebar">
-        <DkLinearProgress
-          v-if="schemasQ.isFetching.value && Boolean(schemasQ.data.value)"
-          attached="top"
-        />
-        <div class="dk-rc-sidebar__head">
-          <span class="dk-rc-sidebar__title">
+      <DkSection
+        padding="md"
+        :busy="schemasQ.isFetching.value && schemasQ.isFetched.value"
+        class="dk-rc-sidebar"
+      >
+        <DkStack direction="row" align="center" justify="between" gap="sm">
+          <DkText variant="body-strong" tone="muted">
             {{ t('site.runtimeConfig.namespacesCount', { count: filteredSchemas.length }) }}
-          </span>
+          </DkText>
           <DkIconButton
             icon="refresh"
             :label="t('site.common.refresh')"
             :loading="schemasQ.isFetching.value"
             @click="schemasQ.refetch()"
           />
-        </div>
+        </DkStack>
 
         <DkField
           v-model="namespaceSearch"
@@ -383,51 +385,53 @@ async function triggerClusterReload() {
         />
 
         <div class="dk-rc-list">
-          <DkQueryError v-if="schemasQ.isError.value" @retry="schemasQ.refetch()" />
-          <DkSkeleton
-            v-else-if="schemasQ.isPending.value && !schemasQ.data.value"
-            variant="queue"
-            :lines="6"
-          />
-          <template v-else>
-            <DkRadio
-              v-for="schema in filteredSchemas"
-              :key="schema.namespace"
-              name="runtime-config-namespace"
-              :value="schema.namespace"
-              v-model="selectedNamespace"
-            >
-              <span class="dk-rc-copy">
-                <span class="dk-rc-item__top">
-                  <span class="dk-rc-item__ns">{{ schema.namespace }}</span>
-                  <DkBadge
-                    v-if="hasLockedLocalFields(schema)"
-                    tone="warning"
-                    icon="lock"
-                    size="sm"
-                  >
-                    lockedLocal
-                  </DkBadge>
+          <DkAsyncBoundary
+            :loading="schemasQ.isFetching.value"
+            :failed="schemasQ.isError.value"
+            :has-data="(schemasQ.data.value?.length ?? 0) > 0"
+            :resolved="schemasQ.isSuccess.value"
+            :empty="filteredSchemas.length === 0"
+            skeleton-variant="queue"
+            :skeleton-lines="6"
+            empty-icon="search"
+            :empty-title="t('site.runtimeConfig.noNamespaces')"
+            :show-progress="false"
+            @retry="schemasQ.refetch()"
+          >
+            <DkStack gap="xs">
+              <DkRadio
+                v-for="schema in filteredSchemas"
+                :key="schema.namespace"
+                name="runtime-config-namespace"
+                :value="schema.namespace"
+                v-model="selectedNamespace"
+              >
+                <span class="dk-rc-copy">
+                  <span class="dk-rc-item__top">
+                    <DkText variant="body-strong" truncate>{{ schema.namespace }}</DkText>
+                    <DkBadge
+                      v-if="hasLockedLocalFields(schema)"
+                      tone="warning"
+                      icon="lock"
+                      size="sm"
+                    >
+                      lockedLocal
+                    </DkBadge>
+                  </span>
+                  <DkText variant="caption" tone="muted">
+                    {{ schema.owner }} · {{ t('site.runtimeConfig.fieldCount', { count: schema.fields.length }) }}
+                  </DkText>
                 </span>
-                <span class="dk-rc-item__meta">
-                  {{ schema.owner }} · {{ t('site.runtimeConfig.fieldCount', { count: schema.fields.length }) }}
-                </span>
-              </span>
-            </DkRadio>
-
-            <DkEmptyState
-              v-if="filteredSchemas.length === 0"
-              icon="search"
-              :title="t('site.runtimeConfig.noNamespaces')"
-            />
-          </template>
+              </DkRadio>
+            </DkStack>
+          </DkAsyncBoundary>
         </div>
-      </DkElevatedCard>
+      </DkSection>
 
       <!-- Active Namespace Workspace -->
       <div class="dk-rc-main">
         <DkSkeleton
-          v-if="schemasQ.isPending.value && !schemasQ.data.value"
+          v-if="schemasQ.isPending.value && !schemasQ.isFetched.value"
           variant="detail"
           :lines="5"
         />
@@ -436,17 +440,21 @@ async function triggerClusterReload() {
           :stage-key="selectedNamespace || 'empty'"
           :order="filteredSchemas.map(s => s.namespace)"
         >
-          <DkQueryError v-if="namespaceQ.isError.value" @retry="namespaceQ.refetch()" />
+          <DkQueryError v-if="namespaceQ.isError.value && !namespaceQ.data.value" @retry="namespaceQ.refetch()" />
           <DkSkeleton
-            v-else-if="Boolean(selectedNamespace) && namespaceQ.isPending.value && !namespaceQ.data.value"
+            v-else-if="Boolean(selectedNamespace) && namespaceQ.isPending.value && !namespaceQ.isFetched.value"
             variant="detail"
             :lines="5"
           />
-          <DkElevatedCard v-else-if="namespaceQ.data.value" padding="lg" class="dk-rc-workspace-card">
-            <DkLinearProgress v-if="namespaceQ.isFetching.value" attached="top" />
+          <DkSection
+            v-else-if="namespaceQ.data.value"
+            padding="lg"
+            gap="lg"
+            :busy="namespaceQ.isFetching.value && namespaceQ.isFetched.value"
+          >
             <div class="dk-rc-main__header">
-              <div class="dk-rc-main__intro">
-                <div class="dk-rc-main__title-row">
+              <DkStack gap="xs">
+                <DkStack direction="row" align="center" gap="sm" wrap>
                   <h2 class="dk-rc-main__title">{{ namespaceQ.data.value.namespace }}</h2>
                   <DkBadge tone="primary" size="sm">
                     v{{ namespaceQ.data.value.version }}
@@ -454,16 +462,16 @@ async function triggerClusterReload() {
                   <DkBadge tone="neutral" size="sm">
                     {{ namespaceQ.data.value.schema.owner }}
                   </DkBadge>
-                </div>
-                <p v-if="namespaceQ.data.value.updatedAt" class="dk-rc-main__meta">
+                </DkStack>
+                <DkText v-if="namespaceQ.data.value.updatedAt" as="p" variant="caption" tone="muted">
                   {{
                     t('site.runtimeConfig.lastUpdated', {
                       time: formatDateTime(namespaceQ.data.value.updatedAt),
                       actor: namespaceQ.data.value.updatedBy || 'system',
                     })
                   }}
-                </p>
-              </div>
+                </DkText>
+              </DkStack>
 
               <div class="dk-rc-main__tools">
                 <DkTabs v-model="activeViewTab" :items="viewTabs" />
@@ -471,26 +479,25 @@ async function triggerClusterReload() {
             </div>
 
             <!-- Managed topology notice -->
-            <DkTonalRow v-if="isTopologyManaged" class="dk-rc-topology-callout">
-              <div class="dk-cluster-meta">
-                <DkIcon name="info" :size="16" />
-                <span>{{ t('site.runtimeConfig.topologyManagedHint') }}</span>
-              </div>
-              <DkButton
-                variant="filled"
-                size="sm"
-                icon="arrow-right"
-                @click="router.push('/site/storage-topology')"
-              >
-                {{ t('site.nav.storageTopology') }}
-              </DkButton>
-            </DkTonalRow>
+            <DkBanner v-if="isTopologyManaged" tone="info">
+              {{ t('site.runtimeConfig.topologyManagedHint') }}
+              <template #actions>
+                <DkButton
+                  variant="filled"
+                  size="sm"
+                  icon="arrow-right"
+                  @click="router.push('/site/storage-topology')"
+                >
+                  {{ t('site.nav.storageTopology') }}
+                </DkButton>
+              </template>
+            </DkBanner>
 
             <DkStageTransition :stage-key="activeViewTab" :order="viewTabs.map(t => t.id)" layout="block">
               <!-- Schema-driven Editor / JSON Editor -->
-              <div v-if="activeViewTab === 'editor'" class="dk-rc-editor">
+              <DkStack v-if="activeViewTab === 'editor'" gap="lg">
                 <template v-if="rawJsonMode && !isTopologyManaged">
-                  <div v-if="canWrite" class="dk-rc-editor__mode-bar">
+                  <DkStack v-if="canWrite" direction="row" justify="end">
                     <DkButton
                       variant="tonal"
                       size="sm"
@@ -499,7 +506,7 @@ async function triggerClusterReload() {
                     >
                       {{ t('site.runtimeConfig.formMode') }}
                     </DkButton>
-                  </div>
+                  </DkStack>
                   <DkField
                     v-model="rawJsonText"
                     type="textarea"
@@ -509,9 +516,10 @@ async function triggerClusterReload() {
                 </template>
 
                 <div v-else class="dk-rc-fields">
-                  <div
+                  <DkStack
                     v-if="fieldGroups.length === 0 && canWrite && !isTopologyManaged"
-                    class="dk-rc-editor__mode-bar"
+                    direction="row"
+                    justify="end"
                   >
                     <DkButton
                       variant="tonal"
@@ -521,10 +529,10 @@ async function triggerClusterReload() {
                     >
                       {{ t('site.runtimeConfig.jsonMode') }}
                     </DkButton>
-                  </div>
+                  </DkStack>
                   <section v-for="(group, groupIndex) in fieldGroups" :key="group.name" class="dk-rc-field-group" :aria-label="group.name">
                     <div class="dk-rc-field-group__head">
-                      <h3>{{ group.name }}</h3>
+                      <DkText as="h3" variant="card-title" tone="muted">{{ group.name }}</DkText>
                       <DkButton
                         v-if="groupIndex === 0 && canWrite && !isTopologyManaged"
                         variant="tonal"
@@ -540,9 +548,9 @@ async function triggerClusterReload() {
                       :key="field.key"
                       class="dk-rc-field-card"
                     >
-                      <div class="dk-rc-field-card__head">
-                        <code class="dk-code">{{ field.key }}</code>
-                        <div class="dk-rc-field-card__name">
+                      <DkStack align="start" gap="xs">
+                        <DkText as="code" variant="mono" class="dk-rc-code">{{ field.key }}</DkText>
+                        <DkStack direction="row" align="center" gap="xs" wrap>
                           <DkBadge tone="neutral" size="sm">{{ field.type }}</DkBadge>
                           <DkBadge v-if="field.lockedLocal" tone="warning" icon="lock" size="sm">
                             {{ t('site.runtimeConfig.localOnly') }}
@@ -557,11 +565,16 @@ async function triggerClusterReload() {
                           >
                             {{ reloadLabels[field.reloadMode] ? t(reloadLabels[field.reloadMode]) : field.reloadMode }}
                           </DkBadge>
-                        </div>
-                        <span v-if="field.default !== undefined && !field.sensitive" class="dk-rc-field-card__default">
+                        </DkStack>
+                        <DkText
+                          v-if="field.default !== undefined && !field.sensitive"
+                          variant="caption"
+                          tone="muted"
+                          class="dk-rc-code"
+                        >
                           {{ t('site.runtimeConfig.defaultValue', { value: String(field.default) }) }}
-                        </span>
-                      </div>
+                        </DkText>
+                      </DkStack>
 
                       <div class="dk-rc-field-card__control">
                         <DkSwitch
@@ -621,14 +634,14 @@ async function triggerClusterReload() {
                   </section>
                 </div>
 
-                <div v-if="canWrite && !isTopologyManaged" class="dk-rc-save-bar">
+                <DkSection v-if="canWrite && !isTopologyManaged" surface="low" padding="md">
                   <DkField
                     v-model="changeNote"
                     :label="t('site.runtimeConfig.changeNoteLabel')"
                     :placeholder="t('site.runtimeConfig.changeNotePlaceholder')"
                     :maxlength="300"
                   />
-                  <div class="dk-rc-save-bar__actions">
+                  <template #footer>
                     <DkButton
                       variant="tonal"
                       icon="refresh"
@@ -645,12 +658,12 @@ async function triggerClusterReload() {
                     >
                       {{ t('site.runtimeConfig.saveChanges') }}
                     </DkButton>
-                  </div>
-                </div>
-              </div>
+                  </template>
+                </DkSection>
+              </DkStack>
 
               <!-- Revisions Table -->
-              <div v-else class="dk-rc-revisions">
+              <div v-else>
                 <DkDataTable
                   :rows="[...(revisionsQ.data.value?.items ?? [])]"
                   :columns="revisionColumns"
@@ -676,7 +689,7 @@ async function triggerClusterReload() {
                   @update:page-size="s => { revisionPageSize = s; revisionPage = 1 }"
                 >
                   <template #cell-version="{ row }">
-                    <span class="dk-tabular dk-strong">v{{ row.version }}</span>
+                    <DkText variant="body-strong" tabular>v{{ row.version }}</DkText>
                   </template>
                   <template #cell-action="{ row }">
                     <DkBadge :tone="row.action === 'rollback' ? 'warning' : 'primary'" size="sm">
@@ -684,7 +697,7 @@ async function triggerClusterReload() {
                     </DkBadge>
                   </template>
                   <template #cell-createdAt="{ row }">
-                    <span class="dk-tabular">{{ formatDateTime(row.createdAt) }}</span>
+                    <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.createdAt) }}</DkText>
                   </template>
                   <template #cell-actions="{ row }">
                     <DkButton
@@ -700,14 +713,14 @@ async function triggerClusterReload() {
                 </DkDataTable>
               </div>
             </DkStageTransition>
-          </DkElevatedCard>
+          </DkSection>
 
-          <DkElevatedCard v-else padding="lg">
+          <DkSection v-else padding="lg">
             <DkEmptyState
               icon="sliders"
               :title="t('site.runtimeConfig.selectNamespace')"
             />
-          </DkElevatedCard>
+          </DkSection>
         </DkStageTransition>
       </div>
     </div>
@@ -733,69 +746,18 @@ async function triggerClusterReload() {
 </template>
 
 <style scoped>
-.dk-rc-field-group { min-inline-size: 0; }
-.dk-rc-field-group__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  margin: 12px 0 8px;
-  padding-inline-start: 12px;
-}
-.dk-rc-field-group:first-child .dk-rc-field-group__head { margin-top: 0; }
-.dk-rc-field-group h3 { margin: 0; font-size: .875rem; font-weight: 650; color: var(--md-sys-color-on-surface-variant); }
-.dk-rc-editor__mode-bar {
-  display: flex;
-  justify-content: flex-end;
-}
-
-
-.dk-cluster-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--md-sys-color-on-surface);
-}
-
 .dk-rc-layout {
   display: grid;
   grid-template-columns: 300px minmax(0, 1fr);
-  gap: 18px;
+  gap: var(--dk-layout-gap);
   align-items: start;
 }
 
 .dk-rc-sidebar {
-  position: relative;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
   max-height: 76vh;
 }
 
-.dk-rc-workspace-card {
-  position: relative;
-  overflow: hidden;
-}
-
-.dk-rc-sidebar__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.dk-rc-sidebar__title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
 .dk-rc-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
   overflow-y: auto;
   max-height: 60vh;
 }
@@ -804,7 +766,7 @@ async function triggerClusterReload() {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--dk-space-1);
   min-width: 0;
 }
 
@@ -812,19 +774,7 @@ async function triggerClusterReload() {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-}
-
-.dk-rc-item__ns {
-  font-size: 13px;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.dk-rc-item__meta {
-  font-size: 11.5px;
-  color: var(--md-sys-color-on-surface-variant);
+  gap: var(--dk-space-2);
 }
 
 .dk-rc-main {
@@ -836,66 +786,56 @@ async function triggerClusterReload() {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 18px;
-}
-
-.dk-rc-main__intro {
-  min-width: 0;
-}
-
-.dk-rc-main__title-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+  gap: var(--dk-space-3);
 }
 
 .dk-rc-main__title {
   margin: 0;
-  font-size: 17px;
-  font-weight: 700;
-}
-
-.dk-rc-main__meta {
-  margin: 5px 0 0;
-  font-size: 12px;
-  color: var(--md-sys-color-on-surface-variant);
+  font-size: var(--dk-text-lg);
+  font-weight: var(--dk-weight-bold);
 }
 
 .dk-rc-main__tools {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: var(--dk-toolbar-gap);
   min-width: 0;
   max-width: 100%;
   --dk-button-height: var(--dk-control-height);
-}
-
-.dk-rc-topology-callout {
-  margin-bottom: 16px;
-}
-
-.dk-rc-editor {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
 }
 
 .dk-rc-fields {
   container-type: inline-size;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--dk-space-2);
+}
+
+.dk-rc-field-group {
+  min-inline-size: 0;
+}
+
+.dk-rc-field-group__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dk-space-2) var(--dk-space-3);
+  margin: var(--dk-space-3) 0 var(--dk-space-2);
+  padding-inline-start: var(--dk-space-3);
+}
+
+.dk-rc-field-group:first-child .dk-rc-field-group__head {
+  margin-top: 0;
 }
 
 .dk-rc-field-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  gap: 8px 18px;
-  padding: 12px;
+  gap: var(--dk-space-2) var(--dk-space-4);
+  padding: var(--dk-space-3);
   border-radius: var(--dk-radius-md);
 }
 
@@ -909,52 +849,8 @@ async function triggerClusterReload() {
   }
 }
 
-.dk-rc-field-card__head {
-  display: flex;
-  flex-direction: column;
-  align-items: start;
-  gap: 4px;
-  min-width: 0;
-}
-
-.dk-rc-field-card__name {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.dk-code {
+.dk-rc-code {
   overflow-wrap: anywhere;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.dk-rc-field-card__default {
-  max-width: 100%;
-  overflow-wrap: anywhere;
-  font-size: 11.5px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-rc-save-bar {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px;
-  border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
-}
-
-.dk-rc-save-bar__actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.dk-strong {
-  font-weight: 600;
 }
 
 @media (max-width: 980px) {

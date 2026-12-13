@@ -62,6 +62,7 @@
   --dk-surface-field: var(--md-sys-color-surface-container);
   --dk-surface-overlay: var(--md-sys-color-surface-container-lowest);
   --dk-surface-topbar-scrolled: color-mix(in srgb, var(--dk-surface-card) 84%, var(--dk-surface-canvas));
+  --dk-surface-refresh-pulse: color-mix(in srgb, var(--md-sys-color-primary) 5%, transparent);
 
   --dk-skeleton-base: var(--md-sys-color-surface-container);
   --dk-skeleton-highlight: var(--md-sys-color-surface-container-lowest);
@@ -147,6 +148,7 @@
   --dk-surface-field: var(--md-sys-color-surface-container-highest);
   --dk-surface-overlay: var(--md-sys-color-surface-container-highest);
   --dk-surface-topbar-scrolled: color-mix(in srgb, var(--dk-surface-card) 82%, var(--dk-surface-canvas));
+  --dk-surface-refresh-pulse: color-mix(in srgb, var(--md-sys-color-primary) 9%, transparent);
 
   --dk-skeleton-base: var(--md-sys-color-surface-container);
   --dk-skeleton-highlight: var(--md-sys-color-surface-container-highest);
@@ -217,6 +219,10 @@
   .dk-login-page,
   .dk-setup-page,
   .dk-elevated-card,
+  .dk-section,
+  .dk-banner,
+  .dk-code-block,
+  .dk-kbd,
   .dk-table,
   .dk-table__header,
   .dk-table__footer,

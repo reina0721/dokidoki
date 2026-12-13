@@ -58,14 +58,14 @@ defineEmits<{
 
 .dk-empty__title {
   margin: 4px 0 0;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--dk-text-subhead);
+  font-weight: var(--dk-weight-semibold);
   color: var(--md-sys-color-on-surface);
 }
 
 .dk-empty__desc {
   margin: 0 0 6px;
-  font-size: 12.5px;
+  font-size: var(--dk-text-sm);
   color: var(--md-sys-color-on-surface-variant);
   max-width: 48ch;
   text-wrap: pretty;

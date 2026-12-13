@@ -9,7 +9,9 @@ import {
   DkField,
   DkFilterBar,
   DkSelect,
+  DkStack,
   DkStatCard,
+  DkText,
   useToast,
   type DkSelectOption,
   type DkTableColumn,
@@ -251,7 +253,7 @@ async function submitReview() {
         </DkFilterBar>
       </template>
       <template #cell-target="{ row }">
-        <span class="dk-qa-mono">{{ row.targetType }}:{{ row.targetId }}</span>
+        <DkText variant="mono">{{ row.targetType }}:{{ row.targetId }}</DkText>
       </template>
       <template #cell-originalDecision="{ row }">
         <DkBadge tone="neutral" size="sm">{{ row.originalDecision }}</DkBadge>
@@ -275,7 +277,7 @@ async function submitReview() {
         <span class="dk-tabular">{{ formatDateTime(row.drawnAt) }}</span>
       </template>
       <template #cell-actions="{ row }">
-        <div class="dk-qa-actions">
+        <DkStack direction="row" gap="xs" align="center" justify="end">
           <DkButton
             v-if="canInspectCases"
             variant="text"
@@ -294,7 +296,7 @@ async function submitReview() {
           >
             {{ t('moderation.qa.review') }}
           </DkButton>
-        </div>
+        </DkStack>
       </template>
     </DkDataTable>
 
@@ -305,7 +307,7 @@ async function submitReview() {
       :description="t('moderation.qa.drawDialogDesc')"
       size="sm"
     >
-      <div class="dk-qa-form">
+      <DkStack gap="md">
         <DkField
           v-model="drawForm.reviewerAccountId"
           :label="t('moderation.qa.reviewerAccountLabel')"
@@ -323,7 +325,7 @@ async function submitReview() {
           :label="t('moderation.qa.limitLabel')"
           placeholder="10"
         />
-      </div>
+      </DkStack>
       <template #footer>
         <DkButton variant="text" @click="drawOpen = false">{{ t('moderation.common.cancel') }}</DkButton>
         <DkButton variant="filled" :loading="drawMut.isPending.value" @click="submitDraw">
@@ -339,7 +341,7 @@ async function submitReview() {
       :description="reviewTarget ? `${reviewTarget.sampleId} · ${reviewTarget.caseId}` : undefined"
       size="sm"
     >
-      <div class="dk-qa-form">
+      <DkStack gap="md">
         <DkSelect
           v-model="reviewForm.verdict"
           :label="t('moderation.qa.verdictLabel')"
@@ -352,7 +354,7 @@ async function submitReview() {
           :label="t('moderation.qa.noteLabel')"
           :placeholder="t('moderation.qa.notePlaceholder')"
         />
-      </div>
+      </DkStack>
       <template #footer>
         <DkButton variant="text" @click="reviewOpen = false">{{ t('moderation.common.cancel') }}</DkButton>
         <DkButton variant="filled" :loading="reviewMut.isPending.value" @click="submitReview">
@@ -375,24 +377,6 @@ async function submitReview() {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
-}
-
-.dk-qa-mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-}
-
-.dk-qa-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-}
-
-.dk-qa-form {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
 }
 
 .dk-qa-filters :deep(.dk-filter-bar__search) {

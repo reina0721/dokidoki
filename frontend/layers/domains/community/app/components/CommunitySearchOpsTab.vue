@@ -3,17 +3,18 @@ import { usePermission } from '@dokidoki/platform-auth'
 import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
+  DkAsyncBoundary,
   DkBadge,
   DkButton,
-  DkIconButton,
   DkConfirmDangerDialog,
-  DkLinearProgress,
-  DkQueryError,
-  DkElevatedCard,
   DkField,
+  DkGrid,
+  DkIconButton,
+  DkSection,
   DkSelect,
-  DkSkeleton,
+  DkStack,
   DkSwitch,
+  DkText,
   DkTonalRow,
   useToast,
   type DkSelectOption,
@@ -126,6 +127,8 @@ const hotQ = useQuery({
   queryFn: ({ signal }) => api.getHotSearchBoard(50, signal),
 })
 
+const hotItems = computed(() => hotQ.data.value?.items ?? [])
+
 const hotMutation = reactive({
   query: '',
   pinned: false,
@@ -222,84 +225,102 @@ async function confirmDeleteDocument() {
 </script>
 
 <template>
-  <div class="dk-tab-pane">
+  <DkStack gap="lg">
     <!-- Schema Sync Card -->
-    <DkElevatedCard padding="md">
-      <div class="dk-section-header">
-        <div>
-          <h3 class="dk-card-heading">{{ t('community.searchOps.schemaSyncTitle') }}</h3>
-          <p class="dk-muted-copy">{{ t('community.searchOps.schemaSyncDesc') }}</p>
-        </div>
-        <div class="dk-inline-actions">
-          <DkBadge v-if="lastSyncCount !== null" tone="success" size="sm">
-            {{ t('community.searchOps.syncedRulesBadge', { count: lastSyncCount }) }}
-          </DkBadge>
-          <DkButton v-if="canManage" variant="filled" size="sm" icon="refresh" :loading="syncing" @click="runSchemaSync">
-            {{ t('community.searchOps.syncSchemaBtn') }}
-          </DkButton>
-        </div>
-      </div>
-    </DkElevatedCard>
+    <DkSection
+      :title="t('community.searchOps.schemaSyncTitle')"
+      :description="t('community.searchOps.schemaSyncDesc')"
+    >
+      <template #actions>
+        <DkBadge v-if="lastSyncCount !== null" tone="success" size="sm">
+          {{ t('community.searchOps.syncedRulesBadge', { count: lastSyncCount }) }}
+        </DkBadge>
+        <DkButton v-if="canManage" variant="filled" size="sm" icon="refresh" :loading="syncing" @click="runSchemaSync">
+          {{ t('community.searchOps.syncSchemaBtn') }}
+        </DkButton>
+      </template>
+    </DkSection>
 
     <!-- Synonyms Editor -->
-    <DkElevatedCard class="dk-progress-card" padding="md" :aria-busy="synonymsQ.isFetching.value || undefined">
-      <DkLinearProgress v-if="synonymsQ.isFetching.value && !synonymsQ.isLoading.value" attached="top" />
-      <div class="dk-section-header">
-        <div>
-          <h3 class="dk-card-heading">{{ t('community.searchOps.synonymsTitle') }}</h3>
-          <p class="dk-muted-copy">{{ t('community.searchOps.synonymsDesc') }}</p>
-        </div>
-        <div v-if="canManage" class="dk-inline-actions">
-          <DkButton variant="tonal" size="sm" icon="plus" :disabled="!synonymsQ.isSuccess.value" @click="addSynonymRow">
-            {{ t('community.searchOps.addSynonymGroup') }}
-          </DkButton>
-          <DkButton variant="filled" size="sm" icon="check" :disabled="!synonymsQ.isSuccess.value || !localEdits" :loading="savingSynonyms" @click="confirmSynonyms = true">
-            {{ t('community.common.save') }}
-          </DkButton>
-        </div>
-      </div>
+    <DkSection
+      :title="t('community.searchOps.synonymsTitle')"
+      :description="t('community.searchOps.synonymsDesc')"
+      :busy="synonymsQ.isFetching.value && synonymsQ.data.value !== undefined"
+    >
+      <template v-if="canManage" #actions>
+        <DkButton variant="tonal" size="sm" icon="plus" :disabled="!synonymsQ.isSuccess.value" @click="addSynonymRow">
+          {{ t('community.searchOps.addSynonymGroup') }}
+        </DkButton>
+        <DkButton
+          variant="filled"
+          size="sm"
+          icon="check"
+          :disabled="!synonymsQ.isSuccess.value || !localEdits"
+          :loading="savingSynonyms"
+          @click="confirmSynonyms = true"
+        >
+          {{ t('community.common.save') }}
+        </DkButton>
+      </template>
 
-      <DkSkeleton v-if="synonymsQ.isLoading.value" variant="queue" :lines="3" />
-      <DkQueryError v-else-if="synonymsQ.isError.value" @retry="synonymsQ.refetch()" />
-      <div v-else-if="synonymsQ.isSuccess.value && synonymRows.length === 0" class="dk-muted-copy">
-        {{ t('community.searchOps.emptySynonyms') }}
-      </div>
-      <div v-else class="dk-tonal-list">
-        <DkTonalRow v-for="(row, idx) in synonymRows" :key="row.groupId || idx" class="dk-synonym-row">
-          <div class="dk-synonym-fields">
-            <DkField v-model="row.termsCsv" @update:model-value="localEdits = true" :label="t('community.searchOps.termsLabel')" placeholder="anime, 动画, 番剧" />
-            <DkSwitch v-model="row.enabled" @update:model-value="localEdits = true" :label="t('community.common.enabled')" />
-          </div>
-          <DkIconButton v-if="canManage" icon="trash" :label="t('community.common.delete')" @click="removeSynonymRow(idx)" />
-        </DkTonalRow>
-      </div>
-    </DkElevatedCard>
+      <DkAsyncBoundary
+        :loading="synonymsQ.isFetching.value"
+        :failed="synonymsQ.isError.value"
+        :resolved="synonymsQ.data.value !== undefined"
+        :has-data="synonymRows.length > 0"
+        :empty="synonymRows.length === 0"
+        :show-progress="false"
+        skeleton-variant="queue"
+        :skeleton-lines="3"
+        empty-icon="search"
+        :empty-title="t('community.searchOps.emptySynonyms')"
+        @retry="synonymsQ.refetch()"
+      >
+        <DkStack gap="sm">
+          <DkTonalRow v-for="(row, idx) in synonymRows" :key="row.groupId || idx">
+            <DkGrid min-item-width="200px" gap="md" class="dk-flex-fill">
+              <DkField
+                v-model="row.termsCsv"
+                :label="t('community.searchOps.termsLabel')"
+                placeholder="anime, 动画, 番剧"
+                @update:model-value="localEdits = true"
+              />
+              <DkSwitch
+                v-model="row.enabled"
+                :label="t('community.common.enabled')"
+                @update:model-value="localEdits = true"
+              />
+            </DkGrid>
+            <DkIconButton v-if="canManage" icon="trash" :label="t('community.common.delete')" @click="removeSynonymRow(idx)" />
+          </DkTonalRow>
+        </DkStack>
+      </DkAsyncBoundary>
+    </DkSection>
 
     <!-- Hot Search Terms Curation -->
-    <DkElevatedCard class="dk-progress-card" padding="md" :aria-busy="hotQ.isFetching.value || undefined">
-      <DkLinearProgress v-if="hotQ.isFetching.value && !hotQ.isLoading.value" attached="top" />
-      <div class="dk-section-header">
-        <div>
-          <h3 class="dk-card-heading">{{ t('community.searchOps.hotTermsTitle') }}</h3>
-          <p class="dk-muted-copy">{{ t('community.searchOps.hotTermsDesc') }}</p>
-        </div>
+    <DkSection
+      :title="t('community.searchOps.hotTermsTitle')"
+      :description="t('community.searchOps.hotTermsDesc')"
+      :busy="hotQ.isFetching.value && hotQ.data.value !== undefined"
+    >
+      <template #actions>
         <DkButton variant="tonal" size="sm" icon="refresh" :loading="hotQ.isFetching.value" @click="hotQ.refetch()">
           {{ t('community.common.refresh') }}
         </DkButton>
-      </div>
+      </template>
 
-      <div v-if="canManage" class="dk-form-stack">
-        <div class="dk-form-row">
+      <DkStack v-if="canManage" gap="md">
+        <DkGrid min-item-width="170px" gap="md">
           <DkField v-model="hotMutation.query" :label="t('community.searchOps.hotQueryLabel')" :required="true" />
           <DkField v-model="hotMutation.pinOrder" type="number" :label="t('community.searchOps.pinOrderLabel')" />
           <DkField v-model="hotMutation.boost" type="number" :label="t('community.searchOps.boostLabel')" />
-        </div>
-        <div class="dk-footer-inline">
-          <div class="dk-switch-cluster">
+        </DkGrid>
+        <DkStack direction="row" align="center" justify="between" wrap gap="sm">
+          <DkStack direction="row" gap="md" align="center" wrap>
             <DkSwitch v-model="hotMutation.pinned" :label="t('community.searchOps.pinnedLabel')" />
             <DkSwitch v-model="hotMutation.blocked" :label="t('community.searchOps.blockedLabel')" />
             <DkSwitch v-model="hotMutation.remove" :label="t('community.searchOps.removeLabel')" />
-          </div>
+          </DkStack>
           <DkButton
             variant="filled"
             size="sm"
@@ -310,42 +331,55 @@ async function confirmDeleteDocument() {
           >
             {{ t('community.searchOps.applyHotTermBtn') }}
           </DkButton>
-        </div>
-      </div>
+        </DkStack>
+      </DkStack>
 
-      <DkSkeleton v-if="hotQ.isLoading.value" class="dk-mt-md" variant="queue" :lines="3" />
-      <DkQueryError v-else-if="hotQ.isError.value" class="dk-mt-md" @retry="hotQ.refetch()" />
-      <div v-else-if="(hotQ.data.value?.items ?? []).length > 0" class="dk-tonal-list dk-mt-md">
-        <DkTonalRow v-for="term in hotQ.data.value!.items" :key="term.normalizedQuery">
-          <div class="dk-inline-actions">
-            <span class="dk-tabular">#{{ term.rank }}</span>
-            <strong>{{ term.query }}</strong>
-            <DkBadge v-if="term.pinned" tone="primary" size="sm">{{ t('community.searchOps.pinnedLabel') }}</DkBadge>
-            <DkBadge v-if="term.blocked" tone="danger" size="sm">{{ t('community.searchOps.blockedLabel') }}</DkBadge>
-          </div>
-          <span class="dk-muted-copy dk-tabular">
-            {{ formatNumber(Math.round(term.score)) }} · {{ formatNumber(term.uniqueActors) }}
-          </span>
-        </DkTonalRow>
-      </div>
-    </DkElevatedCard>
+      <DkAsyncBoundary
+        :loading="hotQ.isFetching.value"
+        :failed="hotQ.isError.value"
+        :resolved="hotQ.data.value !== undefined"
+        :has-data="hotItems.length > 0"
+        :empty="hotItems.length === 0"
+        :show-progress="false"
+        skeleton-variant="queue"
+        :skeleton-lines="3"
+        @retry="hotQ.refetch()"
+      >
+        <template #empty>
+          <span />
+        </template>
+
+        <DkStack gap="sm">
+          <DkTonalRow v-for="term in hotItems" :key="term.normalizedQuery">
+            <DkStack direction="row" gap="sm" align="center" wrap>
+              <DkText variant="body" tabular>#{{ term.rank }}</DkText>
+              <DkText variant="body-strong">{{ term.query }}</DkText>
+              <DkBadge v-if="term.pinned" tone="primary" size="sm">{{ t('community.searchOps.pinnedLabel') }}</DkBadge>
+              <DkBadge v-if="term.blocked" tone="danger" size="sm">{{ t('community.searchOps.blockedLabel') }}</DkBadge>
+            </DkStack>
+            <DkText variant="caption" tone="muted" tabular>
+              {{ formatNumber(Math.round(term.score)) }} · {{ formatNumber(term.uniqueActors) }}
+            </DkText>
+          </DkTonalRow>
+        </DkStack>
+      </DkAsyncBoundary>
+    </DkSection>
 
     <!-- Index Document Upsert & Delete -->
-    <div v-if="canManage" class="dk-two-col">
-      <DkElevatedCard padding="md">
-        <h3 class="dk-card-heading">{{ t('community.searchOps.docUpsertTitle') }}</h3>
-        <div class="dk-form-stack">
-          <div class="dk-form-row">
+    <DkGrid v-if="canManage" min-item-width="300px" gap="lg">
+      <DkSection :title="t('community.searchOps.docUpsertTitle')">
+        <DkStack gap="md">
+          <DkGrid min-item-width="170px" gap="md">
             <DkSelect v-model="docUpsert.kind" :label="t('community.searchOps.docKindLabel')" :options="kindOptions" />
             <DkField v-model="docUpsert.id" :label="t('community.searchOps.docIdLabel')" :required="true" />
-          </div>
+          </DkGrid>
           <DkField v-model="docUpsert.title" :label="t('community.common.title')" :required="true" />
           <DkField v-model="docUpsert.body" type="textarea" :rows="3" :label="t('community.searchOps.docBodyLabel')" />
-          <div class="dk-form-row">
+          <DkGrid min-item-width="170px" gap="md">
             <DkField v-model="docUpsert.tagsCsv" :label="t('community.common.tagsCsv')" />
             <DkField v-model="docUpsert.partition" :label="t('community.discovery.partitionSlug')" />
-          </div>
-          <div class="dk-footer-inline">
+          </DkGrid>
+          <DkStack direction="row" align="center" justify="between" wrap gap="sm">
             <DkSwitch v-model="docUpsert.async" :label="t('community.searchOps.asyncIndexLabel')" />
             <DkButton
               variant="filled"
@@ -357,35 +391,41 @@ async function confirmDeleteDocument() {
             >
               {{ t('community.searchOps.upsertDocBtn') }}
             </DkButton>
-          </div>
-        </div>
-      </DkElevatedCard>
+          </DkStack>
+        </DkStack>
+      </DkSection>
 
-      <DkElevatedCard padding="md">
-        <h3 class="dk-card-heading">{{ t('community.searchOps.docDeleteTitle') }}</h3>
-        <p class="dk-muted-copy">{{ t('community.searchOps.docDeleteDesc') }}</p>
-        <div class="dk-form-stack">
+      <DkSection
+        :title="t('community.searchOps.docDeleteTitle')"
+        :description="t('community.searchOps.docDeleteDesc')"
+      >
+        <DkStack gap="md">
           <DkSelect v-model="docDelete.kind" :label="t('community.searchOps.docKindLabel')" :options="kindOptions" />
           <DkField v-model="docDelete.id" :label="t('community.searchOps.docIdLabel')" :required="true" />
-          <div class="dk-inline-actions">
-            <DkButton
-              variant="danger"
-              size="sm"
-              icon="trash"
-              :disabled="!docDelete.id.trim()"
-              @click="deleteDocConfirmOpen = true"
-            >
-              {{ t('community.searchOps.deleteDocBtn') }}
-            </DkButton>
-          </div>
-        </div>
-      </DkElevatedCard>
-    </div>
+        </DkStack>
+        <template #footer>
+          <DkButton
+            variant="danger"
+            size="sm"
+            icon="trash"
+            :disabled="!docDelete.id.trim()"
+            @click="deleteDocConfirmOpen = true"
+          >
+            {{ t('community.searchOps.deleteDocBtn') }}
+          </DkButton>
+        </template>
+      </DkSection>
+    </DkGrid>
 
     <DkConfirmDangerDialog
-      v-model:open="confirmSynonyms" :title="t('community.searchOps.synonymsTitle')"
-      :impact-summary="t('community.searchOps.replaceGroups', { count: synonymRows.length })" :require-reason="false"
-      :confirm-label="t('community.common.save')" :cancel-label="t('community.common.cancel')" :loading="savingSynonyms" @confirm="saveSynonyms"
+      v-model:open="confirmSynonyms"
+      :title="t('community.searchOps.synonymsTitle')"
+      :impact-summary="t('community.searchOps.replaceGroups', { count: synonymRows.length })"
+      :require-reason="false"
+      :confirm-label="t('community.common.save')"
+      :cancel-label="t('community.common.cancel')"
+      :loading="savingSynonyms"
+      @confirm="saveSynonyms"
     />
     <DkConfirmDangerDialog
       v-model:open="deleteDocConfirmOpen"
@@ -397,96 +437,11 @@ async function confirmDeleteDocument() {
       :loading="deletingDoc"
       @confirm="confirmDeleteDocument"
     />
-  </div>
+  </DkStack>
 </template>
 
 <style scoped>
-.dk-tab-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.dk-section-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 10px;
-}
-
-.dk-progress-card {
-  position: relative;
-  overflow: hidden;
-}
-
-.dk-card-heading {
-  margin: 0 0 4px;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.dk-muted-copy {
-  margin: 0 0 8px;
-  font-size: 12.5px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-inline-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.dk-tonal-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.dk-synonym-fields {
-  display: flex;
+.dk-flex-fill {
   flex: 1 1 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-
-.dk-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.dk-form-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 10px;
-  align-items: center;
-}
-
-.dk-footer-inline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.dk-switch-cluster {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14px;
-}
-
-.dk-mt-md {
-  margin-top: 14px;
-}
-
-.dk-two-col {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 16px;
 }
 </style>

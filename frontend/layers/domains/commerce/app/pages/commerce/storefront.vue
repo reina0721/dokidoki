@@ -3,20 +3,24 @@ import { usePermission } from '@dokidoki/platform-auth'
 import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
-  DkWorkPage,
   DkBadge,
   DkButton,
-  DkIconButton,
+  DkCellMeta,
   DkConfirmDangerDialog,
   DkDataTable,
   DkDialog,
   DkField,
   DkFilterBar,
+  DkGrid,
+  DkIconButton,
   DkSelect,
+  DkStack,
   DkStageTransition,
   DkStatCard,
   DkSwitch,
   DkTabs,
+  DkText,
+  DkWorkPage,
   useToast,
   type DkSelectOption,
   type DkTabItem,
@@ -511,7 +515,7 @@ const tabs = computed<DkTabItem[]>(() => [
     icon: 'sparkles',
     badge: mallSkusQ.isSuccess.value ? mallTotalCount.value : undefined,
   },
-].filter(tab => tab.id === 'vip' ? canManageVip.value : canManageMall.value))
+].filter(tab => (tab.id === 'vip' ? canManageVip.value : canManageMall.value)))
 watch(tabs, list => {
   if (list.length && !list.some(tab => tab.id === activeTab.value)) activeTab.value = list[0]!.id as 'vip' | 'mall'
 }, { immediate: true })
@@ -540,7 +544,7 @@ watch(tabs, list => {
       </DkButton>
     </template>
 
-    <div class="dk-kpi-grid">
+    <DkGrid cols="auto" min-item-width="210px" gap="md">
       <DkStatCard
         :label="t('commerce.storefront.kpiActiveVip')"
         v-if="canManageVip"
@@ -548,16 +552,16 @@ watch(tabs, list => {
         :hint="t('commerce.storefront.kpiTotalHint', { count: vipPlans.length })"
         icon="award"
         tone="primary"
-        :loading="vipPlansQ.isPending.value && !vipPlansQ.data.value"
-        :refreshing="vipPlansQ.isFetching.value && Boolean(vipPlansQ.data.value)"
+        :loading="vipPlansQ.isPending.value && !vipPlansQ.isFetched.value"
+        :refreshing="vipPlansQ.isFetching.value && vipPlansQ.isFetched.value"
       />
       <DkStatCard
         :label="t('commerce.storefront.kpiTotalVip')"
         v-if="canManageVip"
         :value="vipPlansQ.isSuccess.value ? formatNumber(vipPlans.length) : '—'"
         icon="layers"
-        :loading="vipPlansQ.isPending.value && !vipPlansQ.data.value"
-        :refreshing="vipPlansQ.isFetching.value && Boolean(vipPlansQ.data.value)"
+        :loading="vipPlansQ.isPending.value && !vipPlansQ.isFetched.value"
+        :refreshing="vipPlansQ.isFetching.value && vipPlansQ.isFetched.value"
       />
       <DkStatCard
         :label="t('commerce.storefront.kpiMallSkus')"
@@ -565,8 +569,8 @@ watch(tabs, list => {
         :value="mallSkusQ.isSuccess.value ? formatNumber(mallTotalCount) : '—'"
         icon="shopping-bag"
         tone="success"
-        :loading="mallSkusQ.isPending.value && !mallSkusQ.data.value"
-        :refreshing="mallSkusQ.isFetching.value && Boolean(mallSkusQ.data.value)"
+        :loading="mallSkusQ.isPending.value && !mallSkusQ.isFetched.value"
+        :refreshing="mallSkusQ.isFetching.value && mallSkusQ.isFetched.value"
       />
       <DkStatCard
         :label="t('commerce.storefront.kpiCoBrandSkus')"
@@ -574,10 +578,10 @@ watch(tabs, list => {
         :value="mallSkusQ.isSuccess.value ? formatNumber(coBrandedSkuCount) : '—'"
         :hint="t('commerce.storefront.kpiPageScopeHint')"
         icon="sparkles"
-        :loading="mallSkusQ.isPending.value && !mallSkusQ.data.value"
-        :refreshing="mallSkusQ.isFetching.value && Boolean(mallSkusQ.data.value)"
+        :loading="mallSkusQ.isPending.value && !mallSkusQ.isFetched.value"
+        :refreshing="mallSkusQ.isFetching.value && mallSkusQ.isFetched.value"
       />
-    </div>
+    </DkGrid>
 
     <DkTabs
       :model-value="activeTab"
@@ -620,35 +624,37 @@ watch(tabs, list => {
             </DkFilterBar>
           </template>
           <template #cell-planId="{ row }">
-            <code class="dk-code-pill">{{ row.planId }}</code>
+            <DkText as="code" variant="mono">{{ row.planId }}</DkText>
           </template>
 
           <template #cell-name="{ row }">
-            <strong class="dk-cell-strong">{{ row.name }}</strong>
+            <DkText as="strong" variant="body-strong" truncate>{{ row.name }}</DkText>
           </template>
 
           <template #cell-billingMonths="{ row }">
-            <span class="dk-tabular">
+            <DkText tabular>
               {{ t('commerce.storefront.vip.monthsValue', { months: row.billingMonths }) }}
-            </span>
+            </DkText>
           </template>
 
           <template #cell-priceCents="{ row }">
-            <div class="dk-cell-right">
-              <strong class="dk-tabular">{{ formatMoneyCents(row.priceCents, row.currency) }}</strong>
-              <span class="dk-muted-xs dk-tabular">{{ row.priceCents }}¢</span>
-            </div>
+            <DkStack align="end" gap="xs">
+              <DkText as="strong" variant="body-strong" tabular>
+                {{ formatMoneyCents(row.priceCents, row.currency) }}
+              </DkText>
+              <DkText variant="caption" tone="muted" tabular>{{ row.priceCents }}¢</DkText>
+            </DkStack>
           </template>
 
           <template #cell-perks="{ row }">
-            <div class="dk-chip-group">
+            <DkStack direction="row" align="center" gap="xs" wrap>
               <DkBadge tone="info" size="sm" icon="coins">
                 {{ t('commerce.storefront.vip.coinsPerk', { coins: formatNumber(row.monthlyCoins) }) }}
               </DkBadge>
               <DkBadge v-if="row.monthlyCouponCents > 0" tone="primary" size="sm">
                 {{ formatMoneyCents(row.monthlyCouponCents, row.currency) }}
               </DkBadge>
-            </div>
+            </DkStack>
           </template>
 
           <template #cell-active="{ row }">
@@ -658,11 +664,11 @@ watch(tabs, list => {
           </template>
 
           <template #cell-updatedAt="{ row }">
-            <span class="dk-muted-copy dk-tabular">{{ formatDateTime(row.updatedAt) }}</span>
+            <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.updatedAt) }}</DkText>
           </template>
 
           <template #cell-actions="{ row }">
-            <div v-if="canManageVip" class="dk-row-actions">
+            <DkStack v-if="canManageVip" direction="row" align="center" justify="end" gap="xs">
               <DkButton
                 variant="text"
                 size="sm"
@@ -675,7 +681,7 @@ watch(tabs, list => {
                 {{ t('commerce.common.edit') }}
               </DkButton>
               <DkIconButton icon="trash" :label="t('commerce.common.delete')" @click.stop="promptDeleteVip(row)" />
-            </div>
+            </DkStack>
           </template>
         </DkDataTable>
       </template>
@@ -728,14 +734,11 @@ watch(tabs, list => {
             </DkFilterBar>
           </template>
           <template #cell-skuId="{ row }">
-            <code class="dk-code-pill">{{ row.skuId }}</code>
+            <DkText as="code" variant="mono">{{ row.skuId }}</DkText>
           </template>
 
           <template #cell-title="{ row }">
-            <div class="dk-cell-col">
-              <strong class="dk-cell-strong">{{ row.title }}</strong>
-              <span v-if="row.description" class="dk-muted-copy">{{ row.description }}</span>
-            </div>
+            <DkCellMeta :primary="row.title" :secondary="row.description" />
           </template>
 
           <template #cell-bundleType="{ row }">
@@ -745,48 +748,50 @@ watch(tabs, list => {
           </template>
 
           <template #cell-items="{ row }">
-            <div class="dk-cell-col">
-              <span class="dk-tabular">
+            <DkStack gap="xs">
+              <DkText tabular>
                 {{ t('commerce.storefront.mall.itemsCount', { count: row.decorationItemIds.length }) }}
-              </span>
-              <span class="dk-muted-xs">
+              </DkText>
+              <DkText variant="caption" tone="muted">
                 {{
                   row.grantDurationDays > 0
                     ? t('commerce.storefront.mall.durationDays', { days: row.grantDurationDays })
                     : t('commerce.storefront.mall.permanent')
                 }}
-              </span>
-            </div>
+              </DkText>
+            </DkStack>
           </template>
 
           <template #cell-pricing="{ row }">
-            <div class="dk-cell-right">
-              <strong class="dk-tabular">{{ formatMoneyCents(row.priceCents, row.currency) }}</strong>
-              <span v-if="row.vipPriceCents > 0" class="dk-muted-xs dk-tabular">
+            <DkStack align="end" gap="xs">
+              <DkText as="strong" variant="body-strong" tabular>
+                {{ formatMoneyCents(row.priceCents, row.currency) }}
+              </DkText>
+              <DkText v-if="row.vipPriceCents > 0" variant="caption" tone="muted" tabular>
                 VIP {{ formatMoneyCents(row.vipPriceCents, row.currency) }}
-              </span>
-            </div>
+              </DkText>
+            </DkStack>
           </template>
 
           <template #cell-stock="{ row }">
-            <div class="dk-chip-group">
-              <span v-if="row.stockLimit === 0" class="dk-muted-copy">
+            <DkStack direction="row" align="center" gap="xs" wrap>
+              <DkText v-if="row.stockLimit === 0" variant="caption" tone="muted">
                 {{ t('commerce.storefront.mall.unlimitedStock', { sold: formatNumber(row.stockSold) }) }}
-              </span>
-              <span v-else class="dk-tabular">
+              </DkText>
+              <DkText v-else tabular>
                 {{ formatNumber(row.stockSold) }} / {{ formatNumber(row.stockLimit) }}
-              </span>
+              </DkText>
               <DkBadge v-if="row.soldOut" tone="danger" size="sm">
                 {{ t('commerce.storefront.mall.soldOut') }}
               </DkBadge>
-            </div>
+            </DkStack>
           </template>
 
           <template #cell-coBrand="{ row }">
             <DkBadge v-if="row.coBrandSplitBps > 0" tone="info" size="sm">
               {{ formatBpsPercent(row.coBrandSplitBps) }}
             </DkBadge>
-            <span v-else class="dk-muted-copy">—</span>
+            <DkText v-else variant="caption" tone="muted">—</DkText>
           </template>
 
           <template #cell-active="{ row }">
@@ -796,7 +801,7 @@ watch(tabs, list => {
           </template>
 
           <template #cell-actions="{ row }">
-            <div v-if="canManageMall" class="dk-row-actions">
+            <DkStack v-if="canManageMall" direction="row" align="center" justify="end" gap="xs">
               <DkButton
                 variant="text"
                 size="sm"
@@ -809,7 +814,7 @@ watch(tabs, list => {
                 {{ t('commerce.common.edit') }}
               </DkButton>
               <DkIconButton icon="trash" :label="t('commerce.common.delete')" @click.stop="promptDeleteMall(row)" />
-            </div>
+            </DkStack>
           </template>
         </DkDataTable>
       </template>
@@ -825,7 +830,7 @@ watch(tabs, list => {
       "
       size="md"
     >
-      <div class="dk-form-stack">
+      <DkStack gap="md">
         <DkField
           v-model="vipForm.planId"
           :label="t('commerce.storefront.vip.colPlanId')"
@@ -837,7 +842,7 @@ watch(tabs, list => {
           :label="t('commerce.storefront.vip.colName')"
           :required="true"
         />
-        <div class="dk-form-grid">
+        <DkGrid :cols="2" gap="md">
           <DkField
             v-model="vipForm.billingMonths"
             type="number"
@@ -852,7 +857,7 @@ watch(tabs, list => {
             :maxlength="3"
             :required="true"
           />
-        </div>
+        </DkGrid>
         <DkField
           v-model="vipForm.priceCents"
           type="number"
@@ -860,7 +865,7 @@ watch(tabs, list => {
           :supporting-text="t('commerce.common.formattedPreview', { value: vipPreviewPrice })"
           :required="true"
         />
-        <div class="dk-form-grid">
+        <DkGrid :cols="2" gap="md">
           <DkField
             v-model="vipForm.monthlyCoins"
             type="number"
@@ -871,9 +876,9 @@ watch(tabs, list => {
             type="number"
             :label="t('commerce.storefront.vip.fieldMonthlyCouponCents')"
           />
-        </div>
+        </DkGrid>
         <DkSwitch v-model="vipForm.active" :label="t('commerce.common.active')" />
-      </div>
+      </DkStack>
 
       <template #footer>
         <DkButton variant="text" @click="vipDialogOpen = false">
@@ -917,8 +922,8 @@ watch(tabs, list => {
       "
       size="lg"
     >
-      <div class="dk-form-stack">
-        <div class="dk-form-grid">
+      <DkStack gap="md">
+        <DkGrid :cols="2" gap="md">
           <DkField
             v-model="mallForm.skuId"
             :label="t('commerce.storefront.mall.colSkuId')"
@@ -930,7 +935,7 @@ watch(tabs, list => {
             :label="t('commerce.storefront.mall.colBundleType')"
             :options="bundleTypeOptions"
           />
-        </div>
+        </DkGrid>
         <DkField
           v-model="mallForm.title"
           :label="t('commerce.storefront.mall.colTitle')"
@@ -958,13 +963,13 @@ watch(tabs, list => {
           "
           :required="true"
         />
-        <div v-if="parsedDecorationIds.length > 0" class="dk-chip-group dk-chip-wrap">
+        <DkStack v-if="parsedDecorationIds.length > 0" direction="row" align="center" gap="xs" wrap>
           <DkBadge v-for="itemId in parsedDecorationIds" :key="itemId" tone="neutral" size="sm">
             {{ itemId }}
           </DkBadge>
-        </div>
+        </DkStack>
 
-        <div class="dk-form-grid dk-form-grid--3">
+        <DkGrid :cols="3" gap="md">
           <DkField
             v-model="mallForm.priceCents"
             type="number"
@@ -985,9 +990,9 @@ watch(tabs, list => {
             :maxlength="3"
             :required="true"
           />
-        </div>
+        </DkGrid>
 
-        <div class="dk-form-grid">
+        <DkGrid :cols="2" gap="md">
           <DkField
             v-model="mallForm.grantDurationDays"
             type="number"
@@ -1000,9 +1005,9 @@ watch(tabs, list => {
             :label="t('commerce.storefront.mall.fieldStockLimit')"
             :supporting-text="t('commerce.storefront.mall.stockHint')"
           />
-        </div>
+        </DkGrid>
 
-        <div class="dk-form-grid">
+        <DkGrid :cols="2" gap="md">
           <DkField
             v-model="mallForm.coBrandCreatorAccountId"
             :label="t('commerce.storefront.mall.fieldCoBrandCreator')"
@@ -1014,10 +1019,10 @@ watch(tabs, list => {
             :label="t('commerce.storefront.mall.fieldCoBrandSplitBps')"
             :supporting-text="t('commerce.storefront.mall.splitBpsHint', { percent: mallSplitPreview })"
           />
-        </div>
+        </DkGrid>
 
         <DkSwitch v-model="mallForm.active" :label="t('commerce.common.active')" />
-      </div>
+      </DkStack>
 
       <template #footer>
         <DkButton variant="text" @click="mallDialogOpen = false">
@@ -1052,94 +1057,3 @@ watch(tabs, list => {
     />
   </DkWorkPage>
 </template>
-
-<style scoped>
-
-.dk-kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.dk-code-pill {
-  padding: 2px 7px;
-  border-radius: var(--dk-radius-sm);
-  background: var(--md-sys-color-surface-container-low);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-}
-
-.dk-cell-col {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.dk-cell-right {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  min-width: 0;
-}
-
-.dk-cell-strong {
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dk-muted-copy {
-  font-size: 12px;
-  color: var(--md-sys-color-on-surface-variant);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dk-muted-xs {
-  font-size: 11px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-chip-group,
-.dk-row-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.dk-chip-wrap {
-  flex-wrap: wrap;
-}
-
-.dk-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.dk-form-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.dk-form-grid--3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-@media (max-width: 1100px) {
-  .dk-kpi-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 680px) {
-  .dk-kpi-grid,
-  .dk-form-grid,
-  .dk-form-grid--3 {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-</style>

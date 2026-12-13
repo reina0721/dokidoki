@@ -513,7 +513,7 @@ async function confirmDirectRevoke() {
 }
 
 .dk-muted-copy {
-  font-size: 12px;
+  font-size: var(--dk-text-xs);
   color: var(--md-sys-color-on-surface-variant);
 }
 
@@ -531,14 +531,14 @@ async function confirmDirectRevoke() {
 
 .dk-sub-title {
   margin: 0 0 10px;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--dk-text-subhead);
+  font-weight: var(--dk-weight-semibold);
 }
 
 .dk-evidence-note {
   margin: 0;
-  font-size: 13.5px;
-  line-height: 1.6;
+  font-size: var(--dk-text-base);
+  line-height: var(--dk-leading-relaxed);
   white-space: pre-wrap;
 }
 
@@ -550,7 +550,8 @@ async function confirmDirectRevoke() {
 }
 
 .dk-asset-code {
-  font-size: 12px;
+  font-family: var(--dk-font-mono);
+  font-size: var(--dk-text-xs);
   word-break: break-all;
 }
 

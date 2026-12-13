@@ -4,15 +4,18 @@ import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { useEntityNavigator } from '@dokidoki/platform-shell'
 import {
+  DkAsyncBoundary,
   DkBadge,
   DkButton,
+  DkCodeBlock,
   DkDataTable,
   DkDialog,
-  DkElevatedCard,
   DkField,
   DkFilterBar,
-  DkLinearProgress,
-  DkSkeleton,
+  DkGrid,
+  DkSection,
+  DkStack,
+  DkText,
   DkTonalRow,
   useToast,
   type DkTableColumn,
@@ -35,14 +38,17 @@ const directAnswerId = ref('')
 const directCollapseReason = ref('')
 const directAnswer = ref<QAAnswer | null>(null)
 const directLoading = ref(false)
+const directLookupFailed = ref(false)
 
 async function lookupAnswer() {
   const id = directAnswerId.value.trim()
   if (!id) return
   directLoading.value = true
+  directLookupFailed.value = false
   try {
     directAnswer.value = await api.getAnswerDetail(id)
   } catch (err) {
+    directLookupFailed.value = true
     reportApiErrorToast(err, t('community.qa.lookupFailed'))
   } finally {
     directLoading.value = false
@@ -63,6 +69,7 @@ async function runDirectUncollapse() {
   directLoading.value = true
   try {
     directAnswer.value = await api.uncollapseAnswer(id)
+    directLookupFailed.value = false
     toast.success(t('community.qa.uncollapseSuccess'))
     if (selectedQuestion.value) void answersQ.refetch()
   } catch (err) {
@@ -159,12 +166,13 @@ async function uncollapseRow(ans: QAAnswer) {
 </script>
 
 <template>
-  <div class="dk-tab-pane">
-    <DkElevatedCard class="dk-progress-card" padding="md" :aria-busy="directLoading || undefined">
-      <DkLinearProgress v-if="directLoading && Boolean(directAnswer)" attached="top" />
-      <h3 class="dk-card-heading">{{ t('community.qa.directCardTitle') }}</h3>
-      <p class="dk-muted-copy">{{ t('community.qa.directCardDesc') }}</p>
-      <div class="dk-direct-grid">
+  <DkStack gap="md">
+    <DkSection
+      :title="t('community.qa.directCardTitle')"
+      :description="t('community.qa.directCardDesc')"
+      :busy="directLoading && directAnswer !== null"
+    >
+      <DkGrid min-item-width="220px" gap="md">
         <DkField
           v-model="directAnswerId"
           :label="t('community.qa.answerIdLabel')"
@@ -177,8 +185,9 @@ async function uncollapseRow(ans: QAAnswer) {
           :placeholder="t('community.qa.collapseReasonPlaceholder')"
           :maxlength="200"
         />
-      </div>
-      <div class="dk-direct-actions">
+      </DkGrid>
+
+      <DkStack direction="row" gap="sm" align="center" wrap>
         <DkButton variant="tonal" size="sm" icon="search" :loading="directLoading" :disabled="!directAnswerId.trim()" @click="lookupAnswer">
           {{ t('community.qa.inspectAnswer') }}
         </DkButton>
@@ -204,26 +213,37 @@ async function uncollapseRow(ans: QAAnswer) {
         >
           {{ t('community.qa.uncollapseAction') }}
         </DkButton>
-      </div>
+      </DkStack>
 
-      <DkSkeleton v-if="directLoading && !directAnswer" class="dk-inspected-box" variant="detail" :lines="3" />
-      <div v-else-if="directAnswer" class="dk-inspected-box">
-        <DkTonalRow>
-          <span>{{ directAnswer.answerId }} (UID #{{ directAnswer.authorUid }})</span>
-          <DkBadge :tone="directAnswer.collapsed ? 'danger' : 'success'" size="sm">
-            {{ directAnswer.collapsed ? t('community.qa.stateCollapsed') : t('community.qa.stateVisible') }}
-          </DkBadge>
-        </DkTonalRow>
-        <p class="dk-pre-wrap">{{ directAnswer.bodyMarkdown }}</p>
-      </div>
-    </DkElevatedCard>
+      <DkAsyncBoundary
+        v-if="directLoading || directLookupFailed || directAnswer !== null"
+        :loading="directLoading"
+        :failed="directLookupFailed"
+        :resolved="directAnswer !== null"
+        :has-data="directAnswer !== null"
+        :empty="false"
+        :show-progress="false"
+        skeleton-variant="detail"
+        :skeleton-lines="3"
+        @retry="lookupAnswer"
+      >
+        <DkStack v-if="directAnswer" gap="sm">
+          <DkTonalRow>
+            <DkText variant="body" tabular>{{ directAnswer.answerId }} (UID #{{ directAnswer.authorUid }})</DkText>
+            <DkBadge :tone="directAnswer.collapsed ? 'danger' : 'success'" size="sm">
+              {{ directAnswer.collapsed ? t('community.qa.stateCollapsed') : t('community.qa.stateVisible') }}
+            </DkBadge>
+          </DkTonalRow>
+          <DkCodeBlock :code="directAnswer.bodyMarkdown" max-height="220px" />
+        </DkStack>
+      </DkAsyncBoundary>
+    </DkSection>
 
     <DkDataTable
       :rows="[...(questionsQ.data.value?.items ?? [])]"
       :columns="questionColumns"
       row-key="questionId"
       :failed="questionsQ.isError.value"
-      @retry="questionsQ.refetch()"
       :loading="questionsQ.isFetching.value"
       :stale="questionsQ.isPlaceholderData.value"
       :active-key="selectedQuestion?.questionId ?? null"
@@ -242,6 +262,7 @@ async function uncollapseRow(ans: QAAnswer) {
       "
       :empty-title="t('community.qa.emptyQuestionsTitle')"
       :row-action-label="t('community.common.review')"
+      @retry="questionsQ.refetch()"
       @row-click="q => { selectedQuestion = q; aPage = 1 }"
       @update:page="p => { qPage = p }"
       @update:page-size="s => { qPageSize = s; qPage = 1 }"
@@ -253,31 +274,40 @@ async function uncollapseRow(ans: QAAnswer) {
           :refresh-label="t('community.common.refresh')"
           @refresh="questionsQ.refetch()"
         >
-          <span class="dk-section-label">{{ t('community.qa.browseQuestionsHint') }}</span>
+          <DkText variant="label" tone="muted">{{ t('community.qa.browseQuestionsHint') }}</DkText>
         </DkFilterBar>
       </template>
+
       <template #cell-status="{ row }">
         <DkBadge :tone="row.status === 'resolved' ? 'success' : 'info'" size="sm">{{ row.status }}</DkBadge>
       </template>
+
+      <template #cell-answerCount="{ row }">
+        <DkText variant="body" tabular>{{ row.answerCount }}</DkText>
+      </template>
+
+      <template #cell-bountyCoins="{ row }">
+        <DkText variant="body" tabular>{{ row.bountyCoins }}</DkText>
+      </template>
+
       <template #cell-createdAt="{ row }">
-        <span class="dk-muted-copy dk-tabular">{{ formatDateTime(row.createdAt) }}</span>
+        <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.createdAt) }}</DkText>
       </template>
     </DkDataTable>
 
-    <template v-if="selectedQuestion">
-      <div class="dk-answers-header">
-        <h3 class="dk-card-heading">{{ t('community.qa.answersForQuestion', { title: selectedQuestion.title }) }}</h3>
+    <DkStack v-if="selectedQuestion" gap="sm">
+      <DkStack direction="row" align="center" justify="between" gap="sm" wrap>
+        <DkText as="h3" variant="card-title">{{ t('community.qa.answersForQuestion', { title: selectedQuestion.title }) }}</DkText>
         <DkButton variant="text" size="sm" icon="refresh" :loading="answersQ.isFetching.value" @click="answersQ.refetch()">
           {{ t('community.common.refresh') }}
         </DkButton>
-      </div>
+      </DkStack>
 
       <DkDataTable
         :rows="[...(answersQ.data.value?.items ?? [])]"
         :columns="answerColumns"
         row-key="answerId"
         :failed="answersQ.isError.value"
-        @retry="answersQ.refetch()"
         :loading="answersQ.isFetching.value"
         :stale="answersQ.isPlaceholderData.value"
         :page="aPage"
@@ -293,6 +323,7 @@ async function uncollapseRow(ans: QAAnswer) {
             : null
         "
         :empty-title="t('community.qa.emptyAnswersTitle')"
+        @retry="answersQ.refetch()"
         @update:page="p => { aPage = p }"
         @update:page-size="s => { aPageSize = s; aPage = 1 }"
       >
@@ -307,11 +338,11 @@ async function uncollapseRow(ans: QAAnswer) {
         </template>
 
         <template #cell-body="{ row }">
-          <span class="dk-truncate">{{ row.bodyMarkdown }}</span>
+          <DkText variant="body" truncate>{{ row.bodyMarkdown }}</DkText>
         </template>
 
         <template #cell-netVotes="{ row }">
-          <span class="dk-tabular">{{ row.netVotes }}</span>
+          <DkText variant="body" tabular>{{ row.netVotes }}</DkText>
         </template>
 
         <template #cell-collapsed="{ row }">
@@ -321,7 +352,7 @@ async function uncollapseRow(ans: QAAnswer) {
         </template>
 
         <template #cell-actions="{ row }">
-          <div v-if="canModerate" class="dk-row-actions" @click.stop>
+          <DkStack v-if="canModerate" direction="row" gap="xs" align="center" justify="end" @click.stop>
             <DkButton
               v-if="!row.collapsed"
               variant="danger"
@@ -342,10 +373,10 @@ async function uncollapseRow(ans: QAAnswer) {
             >
               {{ t('community.qa.uncollapseAction') }}
             </DkButton>
-          </div>
+          </DkStack>
         </template>
       </DkDataTable>
-    </template>
+    </DkStack>
 
     <DkDialog v-model:open="collapseDialogOpen" :title="t('community.qa.collapseDialogTitle')" :description="collapseTargetId" size="sm">
       <DkField
@@ -363,85 +394,5 @@ async function uncollapseRow(ans: QAAnswer) {
         </DkButton>
       </template>
     </DkDialog>
-  </div>
+  </DkStack>
 </template>
-
-<style scoped>
-.dk-tab-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dk-progress-card {
-  position: relative;
-  overflow: hidden;
-}
-
-.dk-card-heading {
-  margin: 0 0 6px;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.dk-muted-copy {
-  margin: 0 0 12px;
-  font-size: 12.5px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-section-label {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-direct-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 10px;
-}
-
-.dk-direct-actions {
-  margin-top: 12px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.dk-inspected-box {
-  margin-top: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.dk-pre-wrap {
-  margin: 0;
-  padding: 10px 12px;
-  border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
-  font-size: 13px;
-  line-height: 1.55;
-  white-space: pre-wrap;
-}
-
-.dk-answers-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.dk-truncate {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dk-row-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-</style>

@@ -214,9 +214,9 @@ function blockWhenLocked(event: Event) {
 .dk-dialog__title {
   margin: 0;
   min-inline-size: 0;
-  font-size: 17.5px;
-  font-weight: 650;
-  line-height: 1.3;
+  font-size: var(--dk-text-lg);
+  font-weight: var(--dk-weight-semibold);
+  line-height: var(--dk-leading-snug);
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
@@ -239,8 +239,8 @@ function blockWhenLocked(event: Event) {
 
 .dk-dialog__description {
   margin: 0 0 14px;
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--dk-text-body);
+  line-height: var(--dk-leading-normal);
   color: var(--md-sys-color-on-surface-variant);
 }
 

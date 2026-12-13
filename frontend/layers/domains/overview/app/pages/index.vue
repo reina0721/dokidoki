@@ -74,13 +74,13 @@ function refreshAll() {
     <BiRefreshNotice v-if="showBi && showCached" :fetched-at="biOverview.dataUpdatedAt.value" :busy="biOverview.isFetching.value" @retry="biOverview.refetch()" />
     <DkSkeleton v-if="showBi && biOverview.isPending.value && !biOverview.data.value" variant="detail" :lines="4" />
     <DkElevatedCard v-else-if="showBi && report.trend && report.rows.length && report.range" padding="lg" class="dk-overview-trend-card">
-      <DkLinearProgress v-if="biOverview.isFetching.value" attached="top" />
+      <DkLinearProgress :active="biOverview.isFetching.value" attached="top" />
       <BiTrend :trend="report.trend" :range="report.range" />
     </DkElevatedCard>
 
     <div class="dk-overview-panels">
       <DkElevatedCard padding="lg" :level="1" class="dk-overview-probes-card">
-        <DkLinearProgress v-if="probes.isFetching.value && Boolean(probes.data.value)" attached="top" />
+        <DkLinearProgress :active="probes.isFetching.value && Boolean(probes.data.value)" attached="top" />
         <div class="dk-card-heading">
           <DkIcon name="activity" :size="18" class="dk-card-heading__icon" />
           <h2 class="dk-card-heading__title">{{ t('overview.probes.title') }}</h2>
@@ -179,8 +179,8 @@ function refreshAll() {
 
 .dk-card-heading__title {
   margin: 0;
-  font-size: 15.5px;
-  font-weight: 600;
+  font-size: var(--dk-text-md);
+  font-weight: var(--dk-weight-semibold);
 }
 
 .dk-overview-trend-card,
@@ -206,8 +206,8 @@ function refreshAll() {
   gap: 8px;
   padding: 8px 10px;
   text-decoration: none;
-  font-weight: 550;
-  font-size: 13px;
+  font-weight: var(--dk-weight-medium);
+  font-size: var(--dk-text-body);
   color: var(--md-sys-color-on-surface);
   background: var(--dk-surface-subtle);
   border-radius: var(--dk-radius-md);

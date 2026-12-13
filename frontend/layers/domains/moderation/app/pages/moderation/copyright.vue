@@ -9,13 +9,16 @@ import {
   DkButton,
   DkDataTable,
   DkDrawer,
-  DkElevatedCard,
   DkField,
   DkFilterBar,
   DkIcon,
+  DkKeyValue,
+  DkSection,
   DkSelect,
+  DkStack,
   DkStageTransition,
   DkTabs,
+  DkText,
   DkTonalRow,
   sanitizePreviewHtml,
   useToast,
@@ -284,7 +287,7 @@ function replacementTone(status: SourceReplacementStatus): 'warning' | 'success'
             </DkFilterBar>
           </template>
           <template #cell-target="{ row }">
-            <span class="dk-cr-mono">{{ row.targetWorkKind }}:{{ row.targetWorkRef }}</span>
+            <DkText variant="mono">{{ row.targetWorkKind }}:{{ row.targetWorkRef }}</DkText>
           </template>
           <template #cell-status="{ row }">
             <DkBadge :tone="dmcaTone(row.status)" size="sm">
@@ -345,9 +348,9 @@ function replacementTone(status: SourceReplacementStatus): 'warning' | 'success'
             </DkFilterBar>
           </template>
           <template #cell-video="{ row }">
-            <span class="dk-cr-mono">
+            <DkText variant="mono">
               {{ row.shortCode || (row.videoId ? `av${row.videoId}` : row.videoUuid) }}
-            </span>
+            </DkText>
           </template>
           <template #cell-authorUid="{ row }">
             <span class="dk-tabular">uid:{{ row.authorUid }}</span>
@@ -379,8 +382,8 @@ function replacementTone(status: SourceReplacementStatus): 'warning' | 'success'
       :subtitle="selectedClaim?.claimId"
       width="lg"
     >
-      <div v-if="selectedClaim" class="dk-drawer-stack">
-        <div class="dk-drawer-badges">
+      <DkStack v-if="selectedClaim" gap="md">
+        <DkStack direction="row" gap="sm" align="center" wrap>
           <DkBadge :tone="dmcaTone(selectedClaim.status)">
             {{ t(`moderation.copyright.dmca_${selectedClaim.status}`) }}
           </DkBadge>
@@ -396,32 +399,36 @@ function replacementTone(status: SourceReplacementStatus): 'warning' | 'success'
           >
             {{ t('moderation.copyright.openVideo') }}
           </DkButton>
-        </div>
+        </DkStack>
 
-        <DkElevatedCard padding="md" tone="low">
-          <div class="dk-kv-list">
-            <DkTonalRow>
-              <span class="dk-kv-label">{{ t('moderation.copyright.colClaimant') }}</span>
-              <span>{{ selectedClaim.claimantName }} (uid:{{ selectedClaim.claimantUid }})</span>
-            </DkTonalRow>
-            <DkTonalRow>
-              <span class="dk-kv-label">{{ t('moderation.copyright.claimantContact') }}</span>
-              <span>{{ selectedClaim.claimantContact }}</span>
-            </DkTonalRow>
-            <DkTonalRow>
-              <span class="dk-kv-label">{{ t('moderation.copyright.colBasis') }}</span>
-              <span>{{ selectedClaim.claimBasis }}</span>
-            </DkTonalRow>
-          </div>
-        </DkElevatedCard>
+        <DkSection surface="low">
+          <DkKeyValue
+            :items="[
+              {
+                key: 'claimant',
+                label: t('moderation.copyright.colClaimant'),
+                value: `${selectedClaim.claimantName} (uid:${selectedClaim.claimantUid})`,
+              },
+              {
+                key: 'contact',
+                label: t('moderation.copyright.claimantContact'),
+                value: selectedClaim.claimantContact,
+              },
+              {
+                key: 'basis',
+                label: t('moderation.copyright.colBasis'),
+                value: selectedClaim.claimBasis,
+              },
+            ]"
+          />
+        </DkSection>
 
-        <DkElevatedCard padding="md" tone="low">
-          <h3 class="dk-subhead">{{ t('moderation.copyright.evidenceSnapshot') }}</h3>
+        <DkSection :title="t('moderation.copyright.evidenceSnapshot')" surface="low">
           <!-- eslint-disable-next-line vue/no-v-html -->
           <div v-if="sanitizedClaimEvidence" class="dk-evidence-html" v-html="sanitizedClaimEvidence" />
-          <p v-else class="dk-muted">—</p>
+          <DkText v-else as="p" variant="caption" tone="muted">—</DkText>
 
-          <div v-if="selectedClaim.attachmentKeys.length > 0" class="dk-chip-row">
+          <DkStack v-if="selectedClaim.attachmentKeys.length > 0" direction="row" gap="xs" wrap>
             <DkBadge
               v-for="att in selectedClaim.attachmentKeys"
               :key="att"
@@ -431,12 +438,11 @@ function replacementTone(status: SourceReplacementStatus): 'warning' | 'success'
             >
               {{ att }}
             </DkBadge>
-          </div>
-        </DkElevatedCard>
+          </DkStack>
+        </DkSection>
 
-        <DkElevatedCard v-if="selectedClaim.status === 'open'" padding="md">
-          <h3 class="dk-subhead">{{ t('moderation.copyright.resolveClaimHeading') }}</h3>
-          <div class="dk-form-stack">
+        <DkSection v-if="selectedClaim.status === 'open'" :title="t('moderation.copyright.resolveClaimHeading')">
+          <DkStack gap="md">
             <DkSelect
               v-model="claimDecisionStatus"
               :label="t('moderation.copyright.resolutionStatusLabel')"
@@ -449,7 +455,7 @@ function replacementTone(status: SourceReplacementStatus): 'warning' | 'success'
               :label="t('moderation.copyright.reviewNoteLabel')"
               :placeholder="t('moderation.copyright.reviewNotePlaceholder')"
             />
-            <div class="dk-form-submit">
+            <DkStack direction="row" justify="end">
               <DkButton
                 :variant="claimDecisionStatus === 'upheld' ? 'danger' : 'filled'"
                 icon="check"
@@ -458,16 +464,15 @@ function replacementTone(status: SourceReplacementStatus): 'warning' | 'success'
               >
                 {{ t('moderation.copyright.submitClaimResolve') }}
               </DkButton>
-            </div>
-          </div>
-        </DkElevatedCard>
+            </DkStack>
+          </DkStack>
+        </DkSection>
 
-        <DkElevatedCard v-else padding="md" tone="low">
-          <h3 class="dk-subhead">{{ t('moderation.copyright.resolutionOutcome') }}</h3>
-          <p class="dk-body-text">{{ selectedClaim.resolutionNote || '—' }}</p>
-          <p class="dk-muted dk-tabular">{{ formatDateTime(selectedClaim.resolvedAt) }}</p>
-        </DkElevatedCard>
-      </div>
+        <DkSection v-else :title="t('moderation.copyright.resolutionOutcome')" surface="low">
+          <DkText as="p" variant="body" class="dk-prewrap">{{ selectedClaim.resolutionNote || '—' }}</DkText>
+          <DkText as="p" variant="caption" tone="muted" tabular>{{ formatDateTime(selectedClaim.resolvedAt) }}</DkText>
+        </DkSection>
+      </DkStack>
     </DkDrawer>
 
     <!-- Studio Source Replacement Drawer -->
@@ -477,8 +482,8 @@ function replacementTone(status: SourceReplacementStatus): 'warning' | 'success'
       :subtitle="selectedReplacement?.replacementId"
       width="lg"
     >
-      <div v-if="selectedReplacement" class="dk-drawer-stack">
-        <div class="dk-drawer-badges">
+      <DkStack v-if="selectedReplacement" gap="md">
+        <DkStack direction="row" gap="sm" align="center" wrap>
           <DkBadge :tone="replacementTone(selectedReplacement.status)">
             {{ t(`moderation.copyright.rep_${selectedReplacement.status}`) }}
           </DkBadge>
@@ -505,34 +510,36 @@ function replacementTone(status: SourceReplacementStatus): 'warning' | 'success'
           >
             uid:{{ selectedReplacement.authorUid }}
           </DkButton>
-        </div>
+        </DkStack>
 
-        <DkElevatedCard padding="md" tone="low">
-          <h3 class="dk-subhead">{{ t('moderation.copyright.creatorReason') }}</h3>
-          <p class="dk-body-text">{{ selectedReplacement.reason || '—' }}</p>
-        </DkElevatedCard>
+        <DkSection :title="t('moderation.copyright.creatorReason')" surface="low">
+          <DkText as="p" variant="body" class="dk-prewrap">{{ selectedReplacement.reason || '—' }}</DkText>
+        </DkSection>
 
-        <DkElevatedCard padding="md" tone="low">
-          <h3 class="dk-subhead">
-            {{ t('moderation.copyright.proposedParts', { count: selectedReplacement.parts.length }) }}
-          </h3>
-          <div class="dk-kv-list">
+        <DkSection
+          :title="t('moderation.copyright.proposedParts', { count: selectedReplacement.parts.length })"
+          surface="low"
+        >
+          <DkStack gap="sm">
             <DkTonalRow v-for="(part, idx) in selectedReplacement.parts" :key="`${idx}-${part.link}`">
-              <div class="dk-part-row">
-                <div class="dk-part-top">
+              <DkStack gap="xs">
+                <DkStack direction="row" gap="xs" align="center">
                   <DkIcon name="film" :size="14" />
-                  <strong>{{ part.title || `Part ${part.partId ?? idx + 1}` }}</strong>
-                  <span v-if="part.duration" class="dk-tabular dk-muted">{{ part.duration.toFixed(1) }}s</span>
-                </div>
-                <span class="dk-cr-mono dk-part-link">{{ part.link }}</span>
-              </div>
+                  <DkText as="strong" variant="body-strong">
+                    {{ part.title || `Part ${part.partId ?? idx + 1}` }}
+                  </DkText>
+                  <DkText v-if="part.duration" variant="caption" tone="muted" tabular>
+                    {{ part.duration.toFixed(1) }}s
+                  </DkText>
+                </DkStack>
+                <DkText variant="mono" tone="muted" class="dk-break-all">{{ part.link }}</DkText>
+              </DkStack>
             </DkTonalRow>
-          </div>
-        </DkElevatedCard>
+          </DkStack>
+        </DkSection>
 
-        <DkElevatedCard v-if="selectedReplacement.status === 'pending'" padding="md">
-          <h3 class="dk-subhead">{{ t('moderation.copyright.repReviewHeading') }}</h3>
-          <div class="dk-form-stack">
+        <DkSection v-if="selectedReplacement.status === 'pending'" :title="t('moderation.copyright.repReviewHeading')">
+          <DkStack gap="md">
             <DkField
               v-model="replacementNote"
               type="textarea"
@@ -540,7 +547,7 @@ function replacementTone(status: SourceReplacementStatus): 'warning' | 'success'
               :label="t('moderation.copyright.reviewNoteLabel')"
               :placeholder="t('moderation.copyright.repNotePlaceholder')"
             />
-            <div class="dk-rep-actions">
+            <DkStack direction="row" gap="sm" justify="end">
               <DkButton
                 variant="danger"
                 icon="x"
@@ -557,116 +564,36 @@ function replacementTone(status: SourceReplacementStatus): 'warning' | 'success'
               >
                 {{ t('moderation.copyright.approveReplacement') }}
               </DkButton>
-            </div>
-          </div>
-        </DkElevatedCard>
+            </DkStack>
+          </DkStack>
+        </DkSection>
 
-        <DkElevatedCard v-else padding="md" tone="low">
-          <h3 class="dk-subhead">{{ t('moderation.copyright.resolutionOutcome') }}</h3>
-          <p class="dk-body-text">{{ selectedReplacement.reviewNote || '—' }}</p>
-          <p class="dk-muted dk-tabular">{{ formatDateTime(selectedReplacement.reviewedAt) }}</p>
-        </DkElevatedCard>
-      </div>
+        <DkSection v-else :title="t('moderation.copyright.resolutionOutcome')" surface="low">
+          <DkText as="p" variant="body" class="dk-prewrap">{{ selectedReplacement.reviewNote || '—' }}</DkText>
+          <DkText as="p" variant="caption" tone="muted" tabular>
+            {{ formatDateTime(selectedReplacement.reviewedAt) }}
+          </DkText>
+        </DkSection>
+      </DkStack>
     </DkDrawer>
   </DkWorkPage>
 </template>
 
 <style scoped>
-
-.dk-cr-mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-}
-
-.dk-drawer-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dk-drawer-badges {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.dk-kv-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.dk-kv-label {
-  font-size: 12.5px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-subhead {
-  margin: 0 0 8px;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.dk-body-text {
-  margin: 0;
-  font-size: 13.5px;
-  line-height: 1.5;
+.dk-prewrap {
   white-space: pre-wrap;
+}
+
+.dk-break-all {
+  word-break: break-all;
 }
 
 .dk-evidence-html {
   padding: 12px 14px;
   border-radius: var(--dk-radius-md);
   background: var(--md-sys-color-surface-container-lowest);
-  font-size: 13px;
-  line-height: 1.55;
+  font-size: var(--dk-text-body);
+  line-height: var(--dk-leading-relaxed);
   word-break: break-word;
-}
-
-.dk-chip-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 10px;
-}
-
-.dk-part-row {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  width: 100%;
-}
-
-.dk-part-top {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-}
-
-.dk-part-link {
-  color: var(--md-sys-color-on-surface-variant);
-  word-break: break-all;
-}
-
-.dk-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.dk-form-submit,
-.dk-rep-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.dk-muted {
-  margin: 6px 0 0;
-  font-size: 12px;
-  color: var(--md-sys-color-on-surface-variant);
 }
 </style>

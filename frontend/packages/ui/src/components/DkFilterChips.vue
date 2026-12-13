@@ -55,7 +55,7 @@ function toggleOption(option: T) {
 }
 
 .dk-filter-chips__label {
-  font-size: 12px;
+  font-size: var(--dk-text-xs);
   color: var(--md-sys-color-on-surface-variant);
 }
 
@@ -76,9 +76,13 @@ function toggleOption(option: T) {
   background-color: var(--dk-surface-card);
   color: var(--md-sys-color-on-surface-variant);
   font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 550;
+  font-size: var(--dk-text-sm);
+  font-weight: var(--dk-weight-medium);
   cursor: pointer;
+  transition:
+    background-color var(--dk-duration-fast) var(--dk-ease-out-smooth),
+    color var(--dk-duration-fast) var(--dk-ease-out-smooth),
+    border-color var(--dk-duration-fast) var(--dk-ease-out-smooth);
 }
 
 .dk-filter-chip--selected {

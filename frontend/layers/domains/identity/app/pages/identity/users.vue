@@ -2,13 +2,16 @@
 import { useUrlTableState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
+  DkAvatar,
   DkWorkPage,
   DkBadge,
   DkButton,
+  DkCellMeta,
   DkDataTable,
   DkFilterBar,
   DkSwitch,
   DkTabs,
+  DkText,
   type DkTabItem,
   type DkTableColumn,
 } from '@dokidoki/ui'
@@ -229,10 +232,11 @@ function handleMutated() {
       </template>
 
       <template #cell-username="{ row }">
-        <div class="dk-user-cell">
-          <span class="dk-user-cell__primary">{{ row.nickname || row.username }}</span>
-          <span class="dk-user-cell__secondary">@{{ row.username }}</span>
-        </div>
+        <DkCellMeta :primary="row.nickname || row.username" :secondary="`@${row.username}`">
+          <template #leading>
+            <DkAvatar :name="row.nickname || row.username" :src="row.avatar" size="xs" />
+          </template>
+        </DkCellMeta>
       </template>
 
       <template #cell-roles="{ row }">
@@ -252,7 +256,7 @@ function handleMutated() {
           >
             +{{ (row.roles?.length ?? 0) - 2 }}
           </DkBadge>
-          <span v-if="!row.roles || row.roles.length === 0" class="dk-muted-dash">—</span>
+          <DkText v-if="!row.roles || row.roles.length === 0" variant="caption" tone="muted">—</DkText>
         </div>
       </template>
 
@@ -278,7 +282,7 @@ function handleMutated() {
       </template>
 
       <template #cell-updatedAt="{ row }">
-        <span class="dk-muted-date">{{ formatDateTime(row.updatedAt || row.createdAt) }}</span>
+        <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.updatedAt || row.createdAt) }}</DkText>
       </template>
 
       <template #cell-actions="{ row }">
@@ -306,30 +310,8 @@ function handleMutated() {
 <style scoped>
 
 .dk-uid-cell {
-  font-weight: 600;
+  font-weight: var(--dk-weight-semibold);
   color: var(--md-sys-color-primary);
-}
-
-.dk-user-cell {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.25;
-}
-
-.dk-user-cell__primary {
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dk-user-cell__secondary {
-  font-size: 11.5px;
-  color: var(--md-sys-color-on-surface-variant);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .dk-chip-group {
@@ -345,11 +327,5 @@ function handleMutated() {
   max-inline-size: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
-}
-
-.dk-muted-dash,
-.dk-muted-date {
-  font-size: 12px;
-  color: var(--md-sys-color-on-surface-variant);
 }
 </style>

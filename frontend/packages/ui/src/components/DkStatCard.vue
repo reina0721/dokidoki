@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import DkLinearProgress from '../feedback/DkLinearProgress.vue'
 import DkSkeleton from '../feedback/DkSkeleton.vue'
+import DkStateTransition from '../motion/DkStateTransition.vue'
 import DkElevatedCard from './DkElevatedCard.vue'
 import DkIcon from './DkIcon.vue'
 
@@ -31,7 +32,7 @@ defineEmits<{
     :aria-busy="loading || refreshing || undefined"
     @click="$emit('click', $event)"
   >
-    <DkLinearProgress v-if="refreshing && !loading" attached="top" />
+    <DkLinearProgress :active="Boolean(refreshing && !loading)" attached="top" />
     <div class="dk-stat-card__top">
       <span class="dk-stat-card__label">{{ label }}</span>
       <span v-if="icon" class="dk-stat-card__icon">
@@ -39,12 +40,16 @@ defineEmits<{
       </span>
     </div>
     <div class="dk-stat-card__value dk-tabular">
-      <DkSkeleton v-if="loading" variant="heading" width="56%" height="26px" />
-      <span v-else class="dk-stat-card__num">{{ value }}</span>
+      <DkStateTransition>
+        <DkSkeleton v-if="loading" key="sk" variant="heading" width="56%" height="26px" />
+        <span v-else key="val" class="dk-stat-card__num">{{ value }}</span>
+      </DkStateTransition>
     </div>
     <div v-if="hint || loading" class="dk-stat-card__hint">
-      <DkSkeleton v-if="loading" variant="line" width="68%" height="12px" />
-      <template v-else>{{ hint }}</template>
+      <DkStateTransition>
+        <DkSkeleton v-if="loading" key="sk-hint" variant="line" width="68%" height="12px" />
+        <span v-else key="hint-val">{{ hint }}</span>
+      </DkStateTransition>
     </div>
   </DkElevatedCard>
 </template>
@@ -63,11 +68,6 @@ defineEmits<{
 
 .dk-stat-card__num {
   display: inline-block;
-  animation: dk-content-settle var(--dk-duration-fast, 150ms) var(--dk-ease-out-smooth);
-}
-
-:global(:root[data-booting='true']) .dk-stat-card__num {
-  animation: none;
 }
 
 .dk-stat-card__top {
@@ -78,8 +78,8 @@ defineEmits<{
 }
 
 .dk-stat-card__label {
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--dk-text-body);
+  font-weight: var(--dk-weight-medium);
   color: var(--md-sys-color-on-surface-variant);
 }
 
@@ -100,10 +100,10 @@ defineEmits<{
 }
 
 .dk-stat-card__value {
-  font-size: 28px;
-  font-weight: 700;
+  font-size: var(--dk-text-stat);
+  font-weight: var(--dk-weight-bold);
   line-height: 1.15;
-  letter-spacing: -0.02em;
+  letter-spacing: var(--dk-tracking-tight);
   color: var(--md-sys-color-on-surface);
 }
 
@@ -124,7 +124,7 @@ defineEmits<{
 }
 
 .dk-stat-card__hint {
-  font-size: 12px;
+  font-size: var(--dk-text-xs);
   color: var(--md-sys-color-on-surface-variant);
 }
 </style>

@@ -1,43 +1,114 @@
-/* Layer 2: Spatial Continuity, Page Arrival & Content Settle Keyframes
+/* Layer 4: Bidirectional Spatial Continuity, Page/Stage/State Transitions & Refresh Settle Physics
    All resting states return to transform: none so fixed/sticky descendants and popper anchors never shift. */
 
+/* 1. Bidirectional Cross-Route Page Transition (<NuxtPage> out-in) */
+.dk-page-transition-leave-active {
+  transition:
+    opacity var(--dk-duration-exit, 90ms) var(--dk-ease-exit),
+    transform var(--dk-duration-exit, 90ms) var(--dk-ease-exit);
+}
+.dk-page-transition-leave-to {
+  opacity: 0;
+  transform: translate3d(0, calc(-1 * var(--dk-motion-shift-xs, 3px)), 0);
+}
+.dk-page-transition-enter-active {
+  transition:
+    opacity var(--dk-duration-base, 185ms) var(--dk-ease-out-smooth),
+    transform var(--dk-duration-base, 185ms) var(--dk-ease-out-smooth);
+}
+.dk-page-transition-enter-from {
+  opacity: 0;
+  transform: translate3d(0, var(--dk-motion-shift-sm, 6px), 0);
+}
+
+/* 2. Bidirectional Directional Stage Transitions (DkStageTransition out-in) */
+.dk-stage-forward-leave-active,
+.dk-stage-backward-leave-active,
+.dk-stage-neutral-leave-active {
+  transition:
+    opacity var(--dk-duration-exit-fast, 75ms) var(--dk-ease-exit),
+    transform var(--dk-duration-exit-fast, 75ms) var(--dk-ease-exit);
+}
+.dk-stage-forward-enter-active,
+.dk-stage-backward-enter-active,
+.dk-stage-neutral-enter-active {
+  transition:
+    opacity var(--dk-duration-fast, 155ms) var(--dk-ease-out-smooth),
+    transform var(--dk-duration-fast, 155ms) var(--dk-ease-out-smooth);
+}
+
+.dk-stage-forward-leave-to {
+  opacity: 0;
+  transform: translate3d(calc(-1 * var(--dk-motion-shift-sm, 6px)), 0, 0);
+}
+.dk-stage-forward-enter-from {
+  opacity: 0;
+  transform: translate3d(var(--dk-motion-shift-sm, 6px), 0, 0);
+}
+
+.dk-stage-backward-leave-to {
+  opacity: 0;
+  transform: translate3d(var(--dk-motion-shift-sm, 6px), 0, 0);
+}
+.dk-stage-backward-enter-from {
+  opacity: 0;
+  transform: translate3d(calc(-1 * var(--dk-motion-shift-sm, 6px)), 0, 0);
+}
+
+.dk-stage-neutral-leave-to {
+  opacity: 0;
+  transform: translate3d(0, calc(-1 * var(--dk-motion-shift-xs, 3px)), 0);
+}
+.dk-stage-neutral-enter-from {
+  opacity: 0;
+  transform: translate3d(0, var(--dk-motion-shift-xs, 3px), 0);
+}
+
+/* 3. Bidirectional Async State Cross-Dissolve (Skeleton <-> Data <-> Empty <-> Error, out-in) */
+.dk-state-fade-leave-active {
+  transition:
+    opacity var(--dk-duration-exit-fast, 75ms) var(--dk-ease-exit),
+    transform var(--dk-duration-exit-fast, 75ms) var(--dk-ease-exit);
+}
+.dk-state-fade-leave-to {
+  opacity: 0;
+  transform: translate3d(0, calc(-1 * var(--dk-motion-shift-xs, 3px)), 0);
+}
+.dk-state-fade-enter-active {
+  transition:
+    opacity var(--dk-duration-fast, 155ms) var(--dk-ease-out-smooth),
+    transform var(--dk-duration-fast, 155ms) var(--dk-ease-out-smooth);
+}
+.dk-state-fade-enter-from {
+  opacity: 0;
+  transform: translate3d(0, var(--dk-motion-shift-xs, 3px), 0);
+}
+
+/* 4. Dynamic Collection & Pill FLIP Choreography (DkAnimatedList) */
+.dk-list-motion-enter-active {
+  transition:
+    opacity var(--dk-duration-fast, 155ms) var(--dk-ease-out-smooth),
+    transform var(--dk-duration-fast, 155ms) var(--dk-ease-out-smooth);
+}
+.dk-list-motion-leave-active {
+  transition:
+    opacity var(--dk-duration-exit, 90ms) var(--dk-ease-exit),
+    transform var(--dk-duration-exit, 90ms) var(--dk-ease-exit);
+}
+.dk-list-motion-enter-from,
+.dk-list-motion-leave-to {
+  opacity: 0;
+  transform: scale(0.96);
+}
+.dk-list-motion-move {
+  transition: transform var(--dk-duration-fast, 155ms) var(--dk-ease-out-smooth);
+}
+
+/* 5. Keyframes for standalone arrival, subtle refresh luminosity pulse & skeleton shimmer */
 @keyframes dk-page-arrive {
   from {
     opacity: 0;
     transform: translate3d(0, var(--dk-motion-shift-sm, 6px), 0);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes dk-stage-forward {
-  from {
-    opacity: 0;
-    transform: translate3d(var(--dk-motion-shift-sm, 6px), 0, 0);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes dk-stage-backward {
-  from {
-    opacity: 0;
-    transform: translate3d(calc(-1 * var(--dk-motion-shift-sm, 6px)), 0, 0);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes dk-stage-neutral {
-  from {
-    opacity: 0;
-    transform: translate3d(0, var(--dk-motion-shift-xs, 3px), 0);
   }
   to {
     opacity: 1;
@@ -53,6 +124,15 @@
   to {
     opacity: 1;
     transform: none;
+  }
+}
+
+@keyframes dk-refresh-settle {
+  0% {
+    background-color: var(--dk-surface-refresh-pulse, color-mix(in srgb, var(--md-sys-color-primary) 5%, transparent));
+  }
+  100% {
+    background-color: transparent;
   }
 }
 

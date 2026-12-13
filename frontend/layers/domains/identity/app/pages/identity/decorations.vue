@@ -544,7 +544,8 @@ async function confirmRevokeUserDecoration() {
   padding: 2px 7px;
   border-radius: var(--dk-radius-sm);
   background: var(--md-sys-color-surface-container-low);
-  font-size: 12px;
+  font-family: var(--dk-font-mono);
+  font-size: var(--dk-text-xs);
 }
 
 .dk-name-swatch {
@@ -568,7 +569,7 @@ async function confirmRevokeUserDecoration() {
 }
 
 .dk-muted-copy {
-  font-size: 12px;
+  font-size: var(--dk-text-xs);
   color: var(--md-sys-color-on-surface-variant);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -597,8 +598,8 @@ async function confirmRevokeUserDecoration() {
 
 .dk-card-head h2 {
   margin: 0;
-  font-size: 15.5px;
-  font-weight: 600;
+  font-size: var(--dk-text-md);
+  font-weight: var(--dk-weight-semibold);
 }
 
 .dk-dialog-form {

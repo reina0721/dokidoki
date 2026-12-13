@@ -263,7 +263,7 @@ defineExpose({
 
 .dk-video-player__fallback-text {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--dk-text-sm);
   color: var(--md-sys-color-on-surface-variant);
 }
 
@@ -276,7 +276,8 @@ defineExpose({
   border-radius: var(--dk-radius-sm);
   background: var(--md-sys-color-surface-container-low);
   color: var(--md-sys-color-on-surface-variant);
-  font-size: 11.5px;
+  font-family: var(--dk-font-mono);
+  font-size: var(--dk-text-2xs);
 }
 
 .dk-video-player__toolbar {
@@ -303,8 +304,8 @@ defineExpose({
   border-radius: var(--dk-radius-md);
   background: var(--md-sys-color-surface-container-low);
   color: var(--md-sys-color-primary);
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--dk-text-xs);
+  font-weight: var(--dk-weight-medium);
   text-decoration: none;
   transition: background-color 160ms var(--dk-ease-out-smooth);
 }
@@ -326,7 +327,7 @@ defineExpose({
 }
 
 .dk-video-player__part-dur {
-  font-size: 11px;
+  font-size: var(--dk-text-2xs);
   opacity: 0.78;
 }
 </style>

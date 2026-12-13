@@ -125,12 +125,12 @@ watch(() => props.disabled, disabled => { if (disabled) setOpen(false) })
 <style scoped>
 .dk-range-trigger {
   display: inline-flex; align-items: center; gap: 8px; min-block-size: var(--dk-control-height); max-inline-size: 100%;
-  padding: 4px 12px; border: 0; border-radius: var(--dk-radius-md); font: inherit; font-size: 13px; font-weight: 550;
+  padding: 4px 12px; border: 0; border-radius: var(--dk-radius-md); font: inherit; font-size: var(--dk-text-body); font-weight: var(--dk-weight-medium);
   font-variant-numeric: tabular-nums; background: var(--dk-surface-field); color: var(--md-sys-color-on-surface); cursor: pointer;
 }
 .dk-range-trigger:disabled { cursor: default; opacity: .55; }
 .dk-range-trigger[data-state='open'] { box-shadow: inset 0 0 0 2px var(--md-sys-color-primary); }
-.dk-range-hint { margin: 8px 4px 0; color: var(--md-sys-color-on-surface-variant); font-size: 12px; }
+.dk-range-hint { margin: 8px 4px 0; color: var(--md-sys-color-on-surface-variant); font-size: var(--dk-text-xs); }
 .dk-range-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
 .dk-range-field { display: grid; gap: 3px; padding: 6px 8px; background: var(--dk-surface-field); border-radius: var(--dk-radius-md); }
 .dk-range-calendar .dk-date-day:is([data-selected],[data-highlighted]) {

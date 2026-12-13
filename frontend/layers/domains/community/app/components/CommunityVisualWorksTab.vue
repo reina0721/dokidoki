@@ -6,15 +6,21 @@ import { useEntityNavigator } from '@dokidoki/platform-shell'
 import {
   DkBadge,
   DkButton,
+  DkCellMeta,
   DkDataTable,
   DkDrawer,
-  DkElevatedCard,
   DkField,
   DkFilterBar,
+  DkGrid,
+  DkKeyValue,
+  DkSection,
   DkSelect,
+  DkStack,
   DkSwitch,
+  DkText,
   DkTonalRow,
   useToast,
+  type DkKeyValueItem,
   type DkSelectOption,
   type DkTableColumn,
 } from '@dokidoki/ui'
@@ -123,6 +129,25 @@ const reviewForm = reactive({
   rejectReason: '',
 })
 
+const workMetaItems = computed<DkKeyValueItem[]>(() => {
+  const w = activeWork.value
+  if (!w) return []
+  const items: DkKeyValueItem[] = [
+    { key: 'kind', label: t('community.visualWorks.colKind'), value: w.kind },
+    { key: 'sensitivity', label: t('community.visualWorks.colSensitivity'), value: w.sensitivityRating },
+    {
+      key: 'aigc',
+      label: t('community.visualWorks.aigcLabel'),
+      value: w.aigcModelNote ? `${w.aigcDeclaration} (${w.aigcModelNote})` : w.aigcDeclaration,
+    },
+    { key: 'pages', label: t('community.visualWorks.pagesCount'), value: w.pageCount, tabular: true },
+  ]
+  if (w.dominantColors.length > 0) {
+    items.push({ key: 'palette', label: t('community.visualWorks.palette') })
+  }
+  return items
+})
+
 function openReview(item: VisualWorksWork) {
   activeWork.value = item
   reviewForm.ageRating = item.ageRating || 'all'
@@ -188,13 +213,12 @@ function resetFilters() {
 </script>
 
 <template>
-  <div class="dk-tab-pane">
+  <DkStack gap="md">
     <DkDataTable
       :rows="filteredRows"
       :columns="columns"
       row-key="workId"
       :failed="worksQ.isError.value"
-      @retry="worksQ.refetch()"
       :loading="worksQ.isFetching.value"
       :stale="worksQ.isPlaceholderData.value"
       :active-key="activeWork?.workId ?? null"
@@ -204,6 +228,7 @@ function resetFilters() {
       :empty-title="t('community.visualWorks.emptyTitle')"
       :empty-description="t('community.visualWorks.emptyDesc')"
       :row-action-label="t('community.common.review')"
+      @retry="worksQ.refetch()"
       @row-click="openReview"
       @update:page="p => { page = p }"
       @update:page-size="s => { pageSize = s; page = 1 }"
@@ -239,11 +264,9 @@ function resetFilters() {
           />
         </DkFilterBar>
       </template>
+
       <template #cell-title="{ row }">
-        <div class="dk-cell-stack">
-          <strong class="dk-truncate">{{ row.title }}</strong>
-          <span class="dk-muted-copy dk-tabular">{{ row.pageCount }}p · {{ row.aigcDeclaration }}</span>
-        </div>
+        <DkCellMeta :primary="row.title" :secondary="`${row.pageCount}p · ${row.aigcDeclaration}`" tabular />
       </template>
 
       <template #cell-kind="{ row }">
@@ -251,7 +274,7 @@ function resetFilters() {
       </template>
 
       <template #cell-authorUid="{ row }">
-        <span class="dk-tabular dk-uid-accent">#{{ row.authorUid }}</span>
+        <DkText variant="body-strong" tone="primary" tabular>#{{ row.authorUid }}</DkText>
       </template>
 
       <template #cell-sensitivityRating="{ row }">
@@ -265,7 +288,7 @@ function resetFilters() {
       </template>
 
       <template #cell-createdAt="{ row }">
-        <span class="dk-muted-copy dk-tabular">{{ formatDateTime(row.createdAt) }}</span>
+        <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.createdAt) }}</DkText>
       </template>
 
       <template #cell-actions="{ row }">
@@ -293,28 +316,14 @@ function resetFilters() {
         </DkButton>
       </template>
 
-      <div v-if="activeWork" class="dk-drawer-stack">
-        <DkElevatedCard padding="md" tone="low">
-          <div class="dk-tonal-list">
-            <DkTonalRow>
-              <span>{{ t('community.visualWorks.colKind') }}</span>
+      <DkStack v-if="activeWork" gap="md">
+        <DkSection surface="low">
+          <DkKeyValue :items="workMetaItems">
+            <template #value-kind>
               <DkBadge tone="info" size="sm">{{ activeWork.kind }}</DkBadge>
-            </DkTonalRow>
-            <DkTonalRow>
-              <span>{{ t('community.visualWorks.colSensitivity') }}</span>
-              <span>{{ activeWork.sensitivityRating }}</span>
-            </DkTonalRow>
-            <DkTonalRow>
-              <span>{{ t('community.visualWorks.aigcLabel') }}</span>
-              <span>{{ activeWork.aigcDeclaration }} {{ activeWork.aigcModelNote ? `(${activeWork.aigcModelNote})` : '' }}</span>
-            </DkTonalRow>
-            <DkTonalRow>
-              <span>{{ t('community.visualWorks.pagesCount') }}</span>
-              <span class="dk-tabular">{{ activeWork.pageCount }}</span>
-            </DkTonalRow>
-            <DkTonalRow v-if="activeWork.dominantColors.length > 0">
-              <span>{{ t('community.visualWorks.palette') }}</span>
-              <div class="dk-swatch-row">
+            </template>
+            <template #value-palette>
+              <DkStack direction="row" gap="xs" align="center" wrap>
                 <span
                   v-for="hex in activeWork.dominantColors"
                   :key="hex"
@@ -322,30 +331,27 @@ function resetFilters() {
                   :style="{ backgroundColor: hex }"
                   :title="hex"
                 />
-              </div>
-            </DkTonalRow>
-          </div>
-        </DkElevatedCard>
+              </DkStack>
+            </template>
+          </DkKeyValue>
+        </DkSection>
 
-        <DkElevatedCard v-if="activeWork.description" padding="md">
-          <h3 class="dk-card-heading">{{ t('community.common.description') }}</h3>
-          <p class="dk-pre-wrap">{{ activeWork.description }}</p>
-        </DkElevatedCard>
+        <DkSection v-if="activeWork.description" :title="t('community.common.description')">
+          <DkText as="p" variant="body" class="dk-prose-pre">{{ activeWork.description }}</DkText>
+        </DkSection>
 
-        <DkElevatedCard v-if="activeWork.pages.length > 0" padding="md">
-          <h3 class="dk-card-heading">{{ t('community.visualWorks.assetsHeading') }}</h3>
-          <div class="dk-tonal-list">
+        <DkSection v-if="activeWork.pages.length > 0" :title="t('community.visualWorks.assetsHeading')">
+          <DkStack gap="sm">
             <DkTonalRow v-for="pg in activeWork.pages" :key="pg.pageId">
-              <span class="dk-tabular">#{{ pg.pageOrder }}</span>
-              <code class="dk-code-clip">{{ pg.assetKey }}</code>
+              <DkText variant="body" tabular>#{{ pg.pageOrder }}</DkText>
+              <DkText as="code" variant="mono" truncate>{{ pg.assetKey }}</DkText>
             </DkTonalRow>
-          </div>
-        </DkElevatedCard>
+          </DkStack>
+        </DkSection>
 
-        <DkElevatedCard v-if="canModerate" padding="md">
-          <h3 class="dk-card-heading">{{ t('community.common.moderationDecision') }}</h3>
-          <div class="dk-form-stack">
-            <div class="dk-form-row">
+        <DkSection v-if="canModerate" :title="t('community.common.moderationDecision')">
+          <DkStack gap="md">
+            <DkGrid min-item-width="170px" gap="md">
               <DkSelect
                 v-model="reviewForm.ageRating"
                 :label="t('community.common.ageRating')"
@@ -355,7 +361,7 @@ function resetFilters() {
                 v-model="reviewForm.youthPoolApproved"
                 :label="t('community.common.youthPoolApproved')"
               />
-            </div>
+            </DkGrid>
             <DkField
               v-model="reviewForm.rejectReason"
               type="textarea"
@@ -364,8 +370,9 @@ function resetFilters() {
               :placeholder="t('community.visualWorks.rejectReasonPlaceholder')"
               :maxlength="500"
             />
-          </div>
-          <div class="dk-decision-actions">
+          </DkStack>
+
+          <template #footer>
             <DkButton
               variant="danger"
               icon="x"
@@ -378,105 +385,23 @@ function resetFilters() {
             <DkButton variant="filled" icon="check" :loading="submitting" @click="approveActive">
               {{ t('community.common.approve') }}
             </DkButton>
-          </div>
-        </DkElevatedCard>
-      </div>
+          </template>
+        </DkSection>
+      </DkStack>
     </DkDrawer>
-  </div>
+  </DkStack>
 </template>
 
 <style scoped>
-.dk-tab-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dk-cell-stack {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.3;
-}
-
-.dk-truncate {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dk-uid-accent {
-  font-weight: 600;
-  color: var(--md-sys-color-primary);
-}
-
-.dk-muted-copy {
-  font-size: 12px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-drawer-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dk-tonal-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.dk-card-heading {
-  margin: 0 0 10px;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.dk-pre-wrap {
-  margin: 0;
-  font-size: 13.5px;
-  line-height: 1.6;
+.dk-prose-pre {
   white-space: pre-wrap;
-}
-
-.dk-swatch-row {
-  display: inline-flex;
-  gap: 6px;
+  overflow-wrap: anywhere;
 }
 
 .dk-swatch {
-  width: 18px;
-  height: 18px;
+  inline-size: 18px;
+  block-size: 18px;
   border-radius: var(--dk-radius-pill);
   box-shadow: var(--dk-shadow-card);
-}
-
-.dk-code-clip {
-  font-size: 12px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 75%;
-}
-
-.dk-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.dk-form-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 12px;
-  align-items: center;
-}
-
-.dk-decision-actions {
-  margin-top: 14px;
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
 }
 </style>

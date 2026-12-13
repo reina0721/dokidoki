@@ -5,13 +5,15 @@ import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkBadge,
   DkButton,
-  DkIconButton,
   DkConfirmDangerDialog,
   DkDataTable,
   DkDialog,
   DkField,
   DkFilterBar,
+  DkIconButton,
   DkSelect,
+  DkStack,
+  DkText,
   useToast,
   type DkSelectOption,
   type DkTableColumn,
@@ -131,18 +133,18 @@ async function confirmDelete() {
 </script>
 
 <template>
-  <div class="dk-tab-pane">
+  <DkStack gap="md">
     <DkDataTable
       :rows="filteredRows"
       :columns="columns"
       row-key="domain"
       :failed="domainsQ.isError.value"
-      @retry="domainsQ.refetch()"
       :loading="domainsQ.isFetching.value"
       :stale="domainsQ.isPlaceholderData.value"
       :empty-title="t('community.federation.emptyTitle')"
       :empty-description="t('community.federation.emptyDesc')"
       :row-action-label="t('community.common.edit')"
+      @retry="domainsQ.refetch()"
       @row-click="openEdit"
     >
       <template #toolbar>
@@ -163,22 +165,26 @@ async function confirmDelete() {
           </template>
         </DkFilterBar>
       </template>
+
       <template #cell-domain="{ row }">
-        <strong>{{ row.domain }}</strong>
+        <DkText variant="body-strong">{{ row.domain }}</DkText>
       </template>
+
       <template #cell-action="{ row }">
         <DkBadge :tone="actionTone(row.action)" size="sm">{{ row.action }}</DkBadge>
       </template>
+
       <template #cell-updatedAt="{ row }">
-        <span class="dk-muted-copy dk-tabular">{{ formatDateTime(row.updatedAt) }}</span>
+        <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.updatedAt) }}</DkText>
       </template>
+
       <template #cell-actions="{ row }">
-        <div v-if="canManage" class="dk-row-actions" @click.stop>
+        <DkStack v-if="canManage" direction="row" gap="xs" align="center" justify="end" @click.stop>
           <DkButton variant="tonal" size="sm" icon="sliders" @click="openEdit(row)">
             {{ t('community.common.edit') }}
           </DkButton>
           <DkIconButton icon="trash" :label="t('community.common.delete')" @click="() => { deleteTarget = row; deleteOpen = true }" />
-        </div>
+        </DkStack>
       </template>
     </DkDataTable>
 
@@ -187,7 +193,7 @@ async function confirmDelete() {
       :title="editingDomain ? t('community.federation.editTitle') : t('community.federation.upsertBtn')"
       size="md"
     >
-      <div class="dk-form-stack">
+      <DkStack gap="md">
         <DkField
           v-model="form.domain"
           :label="t('community.federation.colDomain')"
@@ -197,7 +203,7 @@ async function confirmDelete() {
         />
         <DkSelect v-model="form.action" :label="t('community.federation.colPolicy')" :options="actionOptions" />
         <DkField v-model="form.reason" type="textarea" :rows="3" :label="t('community.common.reason')" :maxlength="500" />
-      </div>
+      </DkStack>
       <template #footer>
         <DkButton variant="text" @click="dialogOpen = false">{{ t('community.common.cancel') }}</DkButton>
         <DkButton
@@ -222,30 +228,5 @@ async function confirmDelete() {
       :loading="deleting"
       @confirm="confirmDelete"
     />
-  </div>
+  </DkStack>
 </template>
-
-<style scoped>
-.dk-tab-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dk-muted-copy {
-  font-size: 12px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-row-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.dk-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-</style>

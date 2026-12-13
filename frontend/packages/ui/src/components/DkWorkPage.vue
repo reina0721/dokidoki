@@ -23,9 +23,6 @@ defineProps<{ title: string; description: string }>()
   min-inline-size: 0;
   gap: var(--dk-layout-gap, 18px);
 }
-:global(:root[data-dk-navigated='true']:not([data-booting='true'])) .dk-work-page {
-  animation: dk-page-arrive var(--dk-duration-base, 185ms) var(--dk-ease-out-smooth);
-}
 .dk-work-page__heading {
   display: flex;
   align-items: center;

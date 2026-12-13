@@ -5,14 +5,17 @@ import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkBadge,
   DkButton,
-  DkIconButton,
   DkConfirmDangerDialog,
   DkDataTable,
   DkDialog,
   DkField,
   DkFilterBar,
+  DkGrid,
+  DkIconButton,
   DkSelect,
+  DkStack,
   DkSwitch,
+  DkText,
   useToast,
   type DkSelectOption,
   type DkTableColumn,
@@ -164,13 +167,12 @@ async function confirmDelete() {
 </script>
 
 <template>
-  <div class="dk-tab-pane">
+  <DkStack gap="md">
     <DkDataTable
       :rows="[...(questionsQ.data.value?.items ?? [])]"
       :columns="columns"
       row-key="questionId"
       :failed="questionsQ.isError.value"
-      @retry="questionsQ.refetch()"
       :loading="questionsQ.isFetching.value"
       :stale="questionsQ.isPlaceholderData.value"
       :page="page"
@@ -187,6 +189,7 @@ async function confirmDelete() {
       "
       :empty-title="t('community.quizzes.emptyTitle')"
       :row-action-label="t('community.common.edit')"
+      @retry="questionsQ.refetch()"
       @row-click="openEdit"
       @update:page="p => { page = p }"
       @update:page-size="s => { pageSize = s; page = 1 }"
@@ -210,32 +213,38 @@ async function confirmDelete() {
           </template>
         </DkFilterBar>
       </template>
+
       <template #cell-category="{ row }">
         <DkBadge tone="info" size="sm">{{ row.category }}</DkBadge>
       </template>
+
       <template #cell-prompt="{ row }">
-        <span class="dk-truncate">{{ row.prompt }}</span>
+        <DkText variant="body" truncate>{{ row.prompt }}</DkText>
       </template>
+
       <template #cell-difficulty="{ row }">
         <DkBadge :tone="row.difficulty === 'hard' ? 'danger' : row.difficulty === 'medium' ? 'warning' : 'success'" size="sm">
           {{ row.difficulty }}
         </DkBadge>
       </template>
+
       <template #cell-active="{ row }">
         <DkBadge :tone="row.active ? 'success' : 'neutral'" size="sm">
           {{ row.active ? t('community.common.enabled') : t('community.common.disabled') }}
         </DkBadge>
       </template>
+
       <template #cell-updatedAt="{ row }">
-        <span class="dk-muted-copy dk-tabular">{{ formatDateTime(row.updatedAt) }}</span>
+        <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.updatedAt) }}</DkText>
       </template>
+
       <template #cell-actions="{ row }">
-        <div v-if="canManage" class="dk-row-actions" @click.stop>
+        <DkStack v-if="canManage" direction="row" gap="xs" align="center" justify="end" @click.stop>
           <DkButton variant="tonal" size="sm" icon="sliders" @click="openEdit(row)">
             {{ t('community.common.edit') }}
           </DkButton>
           <DkIconButton icon="trash" :label="t('community.common.delete')" @click="() => { deleteTarget = row; deleteOpen = true }" />
-        </div>
+        </DkStack>
       </template>
     </DkDataTable>
 
@@ -244,12 +253,12 @@ async function confirmDelete() {
       :title="editingId ? t('community.quizzes.editTitle') : t('community.quizzes.createBtn')"
       size="lg"
     >
-      <div class="dk-form-stack">
-        <div class="dk-form-row">
+      <DkStack gap="md">
+        <DkGrid min-item-width="160px" gap="md">
           <DkField v-model="form.category" :label="t('community.common.category')" :required="true" placeholder="formal_member" />
           <DkSelect v-model="form.difficulty" :label="t('community.quizzes.colDifficulty')" :options="difficultyOptions" />
           <DkField v-model="form.correctIndex" type="number" :label="t('community.quizzes.correctIndexLabel')" />
-        </div>
+        </DkGrid>
         <DkField v-model="form.prompt" type="textarea" :rows="2" :label="t('community.quizzes.colPrompt')" :required="true" :maxlength="500" />
         <DkField
           v-model="form.optionsLines"
@@ -260,7 +269,7 @@ async function confirmDelete() {
           :required="true"
         />
         <DkSwitch v-model="form.active" :label="t('community.common.enabled')" />
-      </div>
+      </DkStack>
       <template #footer>
         <DkButton variant="text" @click="dialogOpen = false">{{ t('community.common.cancel') }}</DkButton>
         <DkButton variant="filled" icon="check" :loading="saving" @click="saveQuestion">
@@ -279,42 +288,5 @@ async function confirmDelete() {
       :loading="deleting"
       @confirm="confirmDelete"
     />
-  </div>
+  </DkStack>
 </template>
-
-<style scoped>
-.dk-tab-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dk-truncate {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dk-muted-copy {
-  font-size: 12px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-row-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.dk-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.dk-form-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 10px;
-}
-</style>

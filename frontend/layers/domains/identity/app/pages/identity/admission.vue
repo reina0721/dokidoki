@@ -3,6 +3,7 @@ import { usePermission } from '@dokidoki/platform-auth'
 import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
+  DkBanner,
   DkWorkPage,
   DkRadio,
   DkBadge,
@@ -14,7 +15,9 @@ import {
   DkField,
   DkIcon,
   DkIconButton,
+  DkLinearProgress,
   DkSkeleton,
+  DkStateTransition,
   DkSwitch,
   useToast,
 } from '@dokidoki/ui'
@@ -239,10 +242,12 @@ async function saveEntranceQuiz() {
       </DkButton>
     </template>
 
-    <DkQueryError v-if="policyQ.isError.value || (policyQ.isSuccess.value && !policyQ.data.value?.mode)" @retry="policyQ.refetch()" />
-    <DkSkeleton v-else-if="policyQ.isPending.value && !policyQ.data.value?.mode" variant="detail" :lines="3" />
-    <DkElevatedCard v-else-if="policyQ.data.value?.mode" padding="lg">
-      <div class="dk-card-head">
+    <DkStateTransition>
+      <DkQueryError v-if="policyQ.isError.value || (policyQ.isSuccess.value && !policyQ.data.value?.mode)" key="pol-err" @retry="policyQ.refetch()" />
+      <DkSkeleton v-else-if="policyQ.isPending.value && !policyQ.data.value?.mode" key="pol-sk" variant="detail" :lines="3" />
+      <DkElevatedCard v-else-if="policyQ.data.value?.mode" key="pol-ready" padding="lg" class="dk-admission-card">
+        <DkLinearProgress :active="policyQ.isFetching.value" attached="top" />
+        <div class="dk-card-head">
         <div class="dk-card-head__title">
           <DkIcon name="key-round" :size="18" />
           <h2>{{ t('identity.admission.policyCardTitle') }}</h2>
@@ -285,12 +290,15 @@ async function saveEntranceQuiz() {
           {{ t('identity.admission.savePolicy') }}
         </DkButton>
       </div>
-    </DkElevatedCard>
+      </DkElevatedCard>
+    </DkStateTransition>
 
-    <DkQueryError v-if="quizQ.isError.value || (quizQ.isSuccess.value && !Array.isArray(quizQ.data.value?.questions))" @retry="quizQ.refetch()" />
-    <DkSkeleton v-else-if="quizQ.isPending.value && !Array.isArray(quizQ.data.value?.questions)" variant="detail" :lines="5" />
-    <DkElevatedCard v-else-if="Array.isArray(quizQ.data.value?.questions)" padding="lg">
-      <div class="dk-card-head">
+    <DkStateTransition>
+      <DkQueryError v-if="quizQ.isError.value || (quizQ.isSuccess.value && !Array.isArray(quizQ.data.value?.questions))" key="quiz-err" @retry="quizQ.refetch()" />
+      <DkSkeleton v-else-if="quizQ.isPending.value && !Array.isArray(quizQ.data.value?.questions)" key="quiz-sk" variant="detail" :lines="5" />
+      <DkElevatedCard v-else-if="Array.isArray(quizQ.data.value?.questions)" key="quiz-ready" padding="lg" class="dk-admission-card">
+        <DkLinearProgress :active="quizQ.isFetching.value" attached="top" />
+        <div class="dk-card-head">
         <div class="dk-card-head__title">
           <DkIcon name="list-checks" :size="18" />
           <h2>{{ t('identity.admission.quizCardTitle') }}</h2>
@@ -321,15 +329,13 @@ async function saveEntranceQuiz() {
         </div>
       </div>
 
-      <div v-if="hydratedFromPublic" class="dk-info-callout">
-        <DkIcon name="info" :size="16" />
-        <span>{{ t('identity.admission.publicHydrationNotice') }}</span>
-      </div>
+      <DkBanner v-if="hydratedFromPublic" tone="info" class="dk-admission-banner">
+        {{ t('identity.admission.publicHydrationNotice') }}
+      </DkBanner>
 
-      <div v-if="quizValidationError && questions.length > 0" class="dk-warn-callout">
-        <DkIcon name="alert-triangle" :size="16" />
-        <span>{{ quizValidationError }}</span>
-      </div>
+      <DkBanner v-if="quizValidationError && questions.length > 0" tone="warning" class="dk-admission-banner">
+        {{ quizValidationError }}
+      </DkBanner>
 
       <DkEmptyState
         v-if="questions.length === 0"
@@ -441,7 +447,8 @@ async function saveEntranceQuiz() {
           </div>
         </DkElevatedCard>
       </div>
-    </DkElevatedCard>
+      </DkElevatedCard>
+    </DkStateTransition>
     <DkConfirmDangerDialog
       v-model:open="confirmQuizOpen" :title="t('identity.admission.saveQuiz')" :impact-summary="t('identity.admission.replaceImpact', { count: questions.length })"
       :confirm-label="t('identity.admission.saveQuiz')" :cancel-label="t('identity.common.cancel')" :require-reason="false" :loading="quizSaving" @confirm="saveEntranceQuiz"
@@ -450,6 +457,14 @@ async function saveEntranceQuiz() {
 </template>
 
 <style scoped>
+
+.dk-admission-card {
+  overflow: hidden;
+}
+
+.dk-admission-banner {
+  margin-bottom: 14px;
+}
 
 .dk-card-head {
   display: flex;
@@ -468,12 +483,12 @@ async function saveEntranceQuiz() {
 
 .dk-card-head__title h2 {
   margin: 0;
-  font-size: 15.5px;
-  font-weight: 600;
+  font-size: var(--dk-text-md);
+  font-weight: var(--dk-weight-semibold);
 }
 
 .dk-muted-copy {
-  font-size: 12px;
+  font-size: var(--dk-text-xs);
   color: var(--md-sys-color-on-surface-variant);
 }
 
@@ -499,15 +514,15 @@ async function saveEntranceQuiz() {
 }
 
 .dk-mode-tile__name {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--dk-text-subhead);
+  font-weight: var(--dk-weight-semibold);
   margin-right: auto;
 }
 
 .dk-mode-tile__desc {
   margin: 0;
-  font-size: 12.5px;
-  line-height: 1.45;
+  font-size: var(--dk-text-sm);
+  line-height: var(--dk-leading-normal);
   color: var(--md-sys-color-on-surface-variant);
 }
 
@@ -515,27 +530,6 @@ async function saveEntranceQuiz() {
   margin-top: 16px;
   display: flex;
   justify-content: flex-end;
-}
-
-.dk-info-callout,
-.dk-warn-callout {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  border-radius: var(--dk-radius-md);
-  font-size: 12.5px;
-  margin-bottom: 14px;
-}
-
-.dk-info-callout {
-  background: var(--dk-color-info-container);
-  color: var(--dk-color-info);
-}
-
-.dk-warn-callout {
-  background: var(--dk-color-warning-container);
-  color: var(--dk-color-warning);
 }
 
 .dk-quiz-list {
@@ -585,8 +579,8 @@ async function saveEntranceQuiz() {
 }
 
 .dk-options-label {
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--dk-text-sm);
+  font-weight: var(--dk-weight-semibold);
   color: var(--md-sys-color-on-surface-variant);
 }
 

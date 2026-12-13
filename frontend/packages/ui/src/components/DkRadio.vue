@@ -183,14 +183,14 @@ async function onChange() {
   border-radius: calc(var(--dk-radius-md) - 2px);
   background: transparent;
   color: var(--md-sys-color-on-surface-variant);
-  font-size: 12.5px;
-  font-weight: 540;
-  line-height: 1.25;
+  font-size: var(--dk-text-sm);
+  font-weight: var(--dk-weight-medium);
+  line-height: var(--dk-leading-tight);
   text-align: center;
   transition:
-    background-color 140ms var(--dk-ease-out-smooth),
-    color 140ms var(--dk-ease-out-smooth),
-    box-shadow 140ms var(--dk-ease-out-smooth);
+    background-color var(--dk-duration-fast) var(--dk-ease-out-smooth),
+    color var(--dk-duration-fast) var(--dk-ease-out-smooth),
+    box-shadow var(--dk-duration-fast) var(--dk-ease-out-smooth);
 }
 
 .dk-radio__segment-input {

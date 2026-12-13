@@ -4,18 +4,20 @@ import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { useEntityNavigator } from '@dokidoki/platform-shell'
 import {
+  DkAsyncBoundary,
   DkBadge,
   DkButton,
+  DkCellMeta,
   DkDataTable,
   DkDrawer,
-  DkElevatedCard,
   DkField,
   DkFilterBar,
-  DkLinearProgress,
-  DkQueryError,
-  DkSkeleton,
-  DkTonalRow,
+  DkKeyValue,
+  DkSection,
+  DkStack,
+  DkText,
   useToast,
+  type DkKeyValueItem,
   type DkTableColumn,
 } from '@dokidoki/ui'
 import { keepPreviousData, useQuery } from '@tanstack/vue-query'
@@ -110,6 +112,22 @@ const activeSummary = computed<CirclesSummary | null>(() => {
   return pendingQ.data.value?.items.find(c => c.circleId === activeCircleId.value) ?? null
 })
 
+const circleMetaItems = computed<DkKeyValueItem[]>(() => {
+  const summary = activeSummary.value
+  if (!summary) return []
+  return [
+    { key: 'status', label: t('community.common.status'), value: summary.status },
+    { key: 'category', label: t('community.common.category'), value: summary.category },
+    { key: 'joinMode', label: t('community.circles.colJoinMode'), value: summary.joinMode },
+    {
+      key: 'membersPosts',
+      label: t('community.circles.membersPosts'),
+      value: `${summary.memberCount} / ${summary.postCount}`,
+      tabular: true,
+    },
+  ]
+})
+
 async function approveActive() {
   if (!activeCircleId.value) return
   submitting.value = true
@@ -144,13 +162,12 @@ async function rejectActive() {
 </script>
 
 <template>
-  <div class="dk-tab-pane">
+  <DkStack gap="md">
     <DkDataTable
       :rows="filteredRows"
       :columns="columns"
       row-key="circleId"
       :failed="pendingQ.isError.value"
-      @retry="pendingQ.refetch()"
       :loading="pendingQ.isFetching.value"
       :stale="pendingQ.isPlaceholderData.value"
       :active-key="activeCircleId || null"
@@ -169,6 +186,7 @@ async function rejectActive() {
       :empty-title="t('community.circles.emptyTitle')"
       :empty-description="t('community.circles.emptyDesc')"
       :row-action-label="t('community.common.review')"
+      @retry="pendingQ.refetch()"
       @row-click="openCircle"
       @update:page="p => { page = p }"
       @update:page-size="s => { pageSize = s; page = 1 }"
@@ -185,11 +203,9 @@ async function rejectActive() {
           @refresh="pendingQ.refetch()"
         />
       </template>
+
       <template #cell-name="{ row }">
-        <div class="dk-cell-stack">
-          <strong>{{ row.name }}</strong>
-          <span class="dk-muted-copy">/{{ row.slug }}</span>
-        </div>
+        <DkCellMeta :primary="row.name" :secondary="`/${row.slug}`" mono-secondary />
       </template>
 
       <template #cell-joinMode="{ row }">
@@ -197,11 +213,11 @@ async function rejectActive() {
       </template>
 
       <template #cell-ownerUid="{ row }">
-        <span class="dk-tabular dk-uid-accent">#{{ row.ownerUid }}</span>
+        <DkText variant="body-strong" tone="primary" tabular>#{{ row.ownerUid }}</DkText>
       </template>
 
       <template #cell-createdAt="{ row }">
-        <span class="dk-muted-copy dk-tabular">{{ formatDateTime(row.createdAt) }}</span>
+        <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.createdAt) }}</DkText>
       </template>
 
       <template #cell-actions="{ row }">
@@ -229,129 +245,64 @@ async function rejectActive() {
         </DkButton>
       </template>
 
-      <div v-if="detailQ.isLoading.value && !activeSummary" class="dk-drawer-stack">
-        <DkSkeleton variant="detail" :lines="4" />
-      </div>
-      <div v-else-if="detailQ.isError.value && !activeSummary" class="dk-drawer-stack">
-        <DkQueryError @retry="detailQ.refetch()" />
-      </div>
-      <div v-else-if="activeSummary" class="dk-drawer-stack">
-        <DkElevatedCard padding="md" tone="low">
-          <div class="dk-tonal-list">
-            <DkTonalRow>
-              <span>{{ t('community.common.status') }}</span>
-              <DkBadge :tone="activeSummary.status === 'active' ? 'success' : 'warning'" size="sm">
-                {{ activeSummary.status }}
-              </DkBadge>
-            </DkTonalRow>
-            <DkTonalRow>
-              <span>{{ t('community.common.category') }}</span>
-              <span>{{ activeSummary.category }}</span>
-            </DkTonalRow>
-            <DkTonalRow>
-              <span>{{ t('community.circles.colJoinMode') }}</span>
-              <span>{{ activeSummary.joinMode }}</span>
-            </DkTonalRow>
-            <DkTonalRow>
-              <span>{{ t('community.circles.membersPosts') }}</span>
-              <span class="dk-tabular">{{ activeSummary.memberCount }} / {{ activeSummary.postCount }}</span>
-            </DkTonalRow>
-          </div>
-        </DkElevatedCard>
+      <DkAsyncBoundary
+        :loading="detailQ.isFetching.value"
+        :failed="detailQ.isError.value"
+        :resolved="activeSummary !== null"
+        :has-data="activeSummary !== null"
+        :empty="false"
+        :scope-key="activeCircleId"
+        :show-progress="false"
+        skeleton-variant="detail"
+        :skeleton-lines="4"
+        @retry="detailQ.refetch()"
+      >
+        <DkStack v-if="activeSummary" gap="md">
+          <DkSection surface="low">
+            <DkKeyValue :items="circleMetaItems">
+              <template #value-status>
+                <DkBadge :tone="activeSummary.status === 'active' ? 'success' : 'warning'" size="sm">
+                  {{ activeSummary.status }}
+                </DkBadge>
+              </template>
+            </DkKeyValue>
+          </DkSection>
 
-        <DkElevatedCard class="dk-progress-card" padding="md" :aria-busy="detailQ.isFetching.value || undefined">
-          <DkLinearProgress v-if="detailQ.isFetching.value" attached="top" />
-          <h3 class="dk-card-heading">{{ t('community.common.description') }}</h3>
-          <p class="dk-pre-wrap">{{ activeSummary.description || '—' }}</p>
-        </DkElevatedCard>
+          <DkSection :title="t('community.common.description')" :busy="detailQ.isFetching.value">
+            <DkText as="p" variant="body" class="dk-prose-pre">{{ activeSummary.description || '—' }}</DkText>
+          </DkSection>
 
-        <DkElevatedCard v-if="detailQ.data.value?.rules" padding="md">
-          <h3 class="dk-card-heading">{{ t('community.circles.rulesHeading') }}</h3>
-          <p class="dk-pre-wrap">{{ detailQ.data.value.rules }}</p>
-        </DkElevatedCard>
+          <DkSection v-if="detailQ.data.value?.rules" :title="t('community.circles.rulesHeading')">
+            <DkText as="p" variant="body" class="dk-prose-pre">{{ detailQ.data.value.rules }}</DkText>
+          </DkSection>
 
-        <DkElevatedCard v-if="canModerate" padding="md">
-          <h3 class="dk-card-heading">{{ t('community.common.moderationDecision') }}</h3>
-          <DkField
-            v-model="rejectReason"
-            type="textarea"
-            :rows="3"
-            :label="t('community.common.rejectReason')"
-            :placeholder="t('community.common.rejectReasonPlaceholder')"
-            :maxlength="500"
-          />
-          <div class="dk-decision-actions">
-            <DkButton variant="danger" icon="x" :loading="submitting" @click="rejectActive">
-              {{ t('community.common.reject') }}
-            </DkButton>
-            <DkButton variant="filled" icon="check" :loading="submitting" @click="approveActive">
-              {{ t('community.common.approve') }}
-            </DkButton>
-          </div>
-        </DkElevatedCard>
-      </div>
+          <DkSection v-if="canModerate" :title="t('community.common.moderationDecision')">
+            <DkField
+              v-model="rejectReason"
+              type="textarea"
+              :rows="3"
+              :label="t('community.common.rejectReason')"
+              :placeholder="t('community.common.rejectReasonPlaceholder')"
+              :maxlength="500"
+            />
+            <template #footer>
+              <DkButton variant="danger" icon="x" :loading="submitting" @click="rejectActive">
+                {{ t('community.common.reject') }}
+              </DkButton>
+              <DkButton variant="filled" icon="check" :loading="submitting" @click="approveActive">
+                {{ t('community.common.approve') }}
+              </DkButton>
+            </template>
+          </DkSection>
+        </DkStack>
+      </DkAsyncBoundary>
     </DkDrawer>
-  </div>
+  </DkStack>
 </template>
 
 <style scoped>
-.dk-tab-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dk-cell-stack {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.3;
-}
-
-.dk-uid-accent {
-  font-weight: 600;
-  color: var(--md-sys-color-primary);
-}
-
-.dk-muted-copy {
-  font-size: 12px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-drawer-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dk-tonal-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.dk-progress-card {
-  position: relative;
-  overflow: hidden;
-}
-
-.dk-card-heading {
-  margin: 0 0 10px;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.dk-pre-wrap {
-  margin: 0;
-  font-size: 13.5px;
-  line-height: 1.6;
+.dk-prose-pre {
   white-space: pre-wrap;
-}
-
-.dk-decision-actions {
-  margin-top: 14px;
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
+  overflow-wrap: anywhere;
 }
 </style>

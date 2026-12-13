@@ -3,18 +3,22 @@ import { usePermission } from '@dokidoki/platform-auth'
 import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
+  DkAsyncBoundary,
   DkBadge,
   DkButton,
+  DkCellMeta,
+  DkCodeBlock,
   DkDataTable,
   DkDialog,
   DkDrawer,
-  DkElevatedCard,
   DkField,
   DkFilterBar,
-  DkLinearProgress,
-  DkQueryError,
-  DkSkeleton,
+  DkGrid,
+  DkIconButton,
+  DkSection,
+  DkStack,
   DkSwitch,
+  DkText,
   DkTonalRow,
   useToast,
   type DkTableColumn,
@@ -72,6 +76,9 @@ const revisionsQ = useQuery({
   queryFn: ({ signal }) =>
     api.listWikiRevisions(activeEntry.value!.entryId, { page: 1, pageSize: 30 }, signal),
 })
+
+const revisionItems = computed(() => revisionsQ.data.value?.items ?? [])
+const proposalItems = computed(() => proposalsQ.data.value?.items ?? [])
 
 function openEntryDrawer(entry: WikiEntrySummary) {
   activeEntry.value = entry
@@ -195,13 +202,12 @@ async function rejectProposal() {
 </script>
 
 <template>
-  <div class="dk-tab-pane">
+  <DkStack gap="md">
     <DkDataTable
       :rows="[...(entriesQ.data.value?.items ?? [])]"
       :columns="entryColumns"
       row-key="entryId"
       :failed="entriesQ.isError.value"
-      @retry="entriesQ.refetch()"
       :loading="entriesQ.isFetching.value"
       :stale="entriesQ.isPlaceholderData.value"
       :active-key="activeEntry?.entryId ?? null"
@@ -220,6 +226,7 @@ async function rejectProposal() {
       :empty-title="t('community.wiki.emptyTitle')"
       :empty-description="t('community.wiki.emptyDesc')"
       :row-action-label="t('community.wiki.manageEntry')"
+      @retry="entriesQ.refetch()"
       @row-click="openEntryDrawer"
       @update:page="p => { page = p }"
       @update:page-size="s => { pageSize = s; page = 1 }"
@@ -236,15 +243,17 @@ async function rejectProposal() {
           @refresh="entriesQ.refetch()"
         />
       </template>
+
       <template #cell-title="{ row }">
-        <div class="dk-cell-stack">
-          <strong class="dk-truncate">{{ row.title }}</strong>
-          <span class="dk-muted-copy dk-truncate">{{ row.summary || row.entryId }}</span>
-        </div>
+        <DkCellMeta :primary="row.title" :secondary="row.summary || row.entryId" />
+      </template>
+
+      <template #cell-slug="{ row }">
+        <DkText as="code" variant="mono" tone="muted" truncate>{{ row.slug }}</DkText>
       </template>
 
       <template #cell-currentRevision="{ row }">
-        <span class="dk-tabular">r{{ row.currentRevision }}</span>
+        <DkText variant="body" tabular>r{{ row.currentRevision }}</DkText>
       </template>
 
       <template #cell-locked="{ row }">
@@ -254,7 +263,7 @@ async function rejectProposal() {
       </template>
 
       <template #cell-updatedAt="{ row }">
-        <span class="dk-muted-copy dk-tabular">{{ formatDateTime(row.updatedAt) }}</span>
+        <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.updatedAt) }}</DkText>
       </template>
 
       <template #cell-actions="{ row }">
@@ -270,99 +279,153 @@ async function rejectProposal() {
       :subtitle="activeEntry ? `${activeEntry.slug} · r${activeEntry.currentRevision}` : undefined"
       width="xl"
     >
-      <div v-if="activeEntry" class="dk-drawer-stack">
-        <DkElevatedCard v-if="canModerate" padding="md">
-          <h3 class="dk-card-heading">{{ t('community.wiki.lockControlTitle') }}</h3>
-          <div class="dk-form-stack">
-            <DkField
-              v-model="lockReason"
-              :label="t('community.wiki.lockReasonLabel')"
-              :placeholder="t('community.wiki.lockReasonPlaceholder')"
-              :maxlength="300"
-            />
-            <div class="dk-inline-actions">
-              <DkButton
-                v-if="!activeEntry.locked"
-                variant="danger"
-                size="sm"
-                icon="lock"
-                :loading="submitting"
-                @click="lockEntry"
-              >
-                {{ t('community.wiki.lockAction') }}
-              </DkButton>
-              <DkButton
-                v-else
-                variant="filled"
-                size="sm"
-                icon="unlock"
-                :loading="submitting"
-                @click="unlockEntry"
-              >
-                {{ t('community.wiki.unlockAction') }}
-              </DkButton>
-            </div>
-          </div>
-        </DkElevatedCard>
+      <DkStack v-if="activeEntry" gap="md">
+        <DkSection
+          v-if="canModerate"
+          :title="t('community.wiki.lockControlTitle')"
+          :surface="activeEntry.locked ? 'low' : 'card'"
+        >
+          <template #actions>
+            <DkBadge :tone="activeEntry.locked ? 'warning' : 'success'" :icon="activeEntry.locked ? 'lock' : 'unlock'" size="sm">
+              {{ activeEntry.locked ? t('community.wiki.locked') : t('community.wiki.unlocked') }}
+            </DkBadge>
+          </template>
 
-        <DkElevatedCard v-if="canModerate" class="dk-progress-card" padding="md" :aria-busy="revisionsQ.isFetching.value || undefined">
-          <DkLinearProgress v-if="revisionsQ.isFetching.value && !revisionsQ.isLoading.value" attached="top" />
-          <h3 class="dk-card-heading">{{ t('community.wiki.rollbackTitle') }}</h3>
-          <div class="dk-form-row">
+          <DkField
+            v-model="lockReason"
+            :label="t('community.wiki.lockReasonLabel')"
+            :placeholder="t('community.wiki.lockReasonPlaceholder')"
+            :maxlength="300"
+          />
+
+          <template #footer>
+            <DkButton
+              v-if="!activeEntry.locked"
+              variant="danger"
+              size="sm"
+              icon="lock"
+              :loading="submitting"
+              @click="lockEntry"
+            >
+              {{ t('community.wiki.lockAction') }}
+            </DkButton>
+            <DkButton
+              v-else
+              variant="filled"
+              size="sm"
+              icon="unlock"
+              :loading="submitting"
+              @click="unlockEntry"
+            >
+              {{ t('community.wiki.unlockAction') }}
+            </DkButton>
+          </template>
+        </DkSection>
+
+        <DkSection
+          v-if="canModerate"
+          :title="t('community.wiki.rollbackTitle')"
+          :busy="revisionsQ.isFetching.value && revisionsQ.data.value !== undefined"
+        >
+          <template #actions>
+            <DkIconButton
+              icon="refresh"
+              :label="t('community.common.refresh')"
+              :disabled="revisionsQ.isFetching.value"
+              @click="revisionsQ.refetch()"
+            />
+          </template>
+
+          <DkGrid min-item-width="180px" gap="md">
             <DkField v-model="rollbackTargetRev" type="number" :label="t('community.wiki.targetRevisionLabel')" />
             <DkField v-model="rollbackReason" :label="t('community.wiki.rollbackReasonLabel')" :maxlength="300" />
-          </div>
-          <div class="dk-inline-actions">
+          </DkGrid>
+
+          <DkStack direction="row" justify="end">
             <DkButton variant="tonal" size="sm" icon="rotate-ccw" :loading="submitting" @click="rollbackEntry">
               {{ t('community.wiki.rollbackAction') }}
             </DkButton>
-          </div>
-          <DkSkeleton v-if="revisionsQ.isLoading.value" class="dk-mt-sm" variant="queue" :lines="3" />
-          <DkQueryError v-else-if="revisionsQ.isError.value" class="dk-mt-sm" @retry="revisionsQ.refetch()" />
-          <div v-else-if="(revisionsQ.data.value?.items ?? []).length > 0" class="dk-tonal-list dk-mt-sm">
-            <DkTonalRow v-for="rev in revisionsQ.data.value!.items" :key="rev.revisionNumber">
-              <span>r{{ rev.revisionNumber }} · {{ rev.changeSummary || rev.title }}</span>
-              <span class="dk-muted-copy dk-tabular">{{ formatDateTime(rev.createdAt) }}</span>
-            </DkTonalRow>
-          </div>
-        </DkElevatedCard>
+          </DkStack>
 
-        <DkElevatedCard class="dk-progress-card" padding="md" :aria-busy="proposalsQ.isFetching.value || undefined">
-          <DkLinearProgress v-if="proposalsQ.isFetching.value && !proposalsQ.isLoading.value" attached="top" />
-          <h3 class="dk-card-heading">{{ t('community.wiki.proposalsTitle') }}</h3>
-          <DkSkeleton v-if="proposalsQ.isLoading.value" variant="queue" :lines="3" />
-          <DkQueryError v-else-if="proposalsQ.isError.value" @retry="proposalsQ.refetch()" />
-          <div v-else-if="(proposalsQ.data.value?.items ?? []).length === 0" class="dk-muted-copy">
-            {{ t('community.wiki.noProposals') }}
-          </div>
-          <div v-else class="dk-tonal-list">
-            <DkTonalRow
-              v-for="prop in proposalsQ.data.value!.items"
-              :key="prop.proposalId"
-              interactive
-              :action-label="prop.proposedTitle"
-              @click="openProposalReview(prop)"
-            >
-              <div class="dk-cell-stack">
-                <strong>{{ prop.proposedTitle }}</strong>
-                <span class="dk-muted-copy">
-                  #{{ prop.proposerUid }} · base r{{ prop.baseRevision }} · {{ prop.changeSummary || prop.proposalId }}
-                </span>
-              </div>
-              <template #actions>
-                <div class="dk-row-actions">
-                  <DkBadge :tone="prop.status === 'pending' ? 'warning' : prop.status === 'approved' ? 'success' : 'neutral'" size="sm">
-                    {{ prop.status }}
-                  </DkBadge>
-                  <DkButton variant="tonal" size="sm" icon="eye" @click="openProposalReview(prop)">
-                    {{ t('community.common.review') }}
-                  </DkButton>
-                </div>
-              </template>
-            </DkTonalRow>
-          </div>
-        </DkElevatedCard>
-      </div>
+          <DkAsyncBoundary
+            :loading="revisionsQ.isFetching.value"
+            :failed="revisionsQ.isError.value"
+            :resolved="revisionsQ.data.value !== undefined"
+            :has-data="revisionItems.length > 0"
+            :empty="revisionItems.length === 0"
+            :scope-key="activeEntry.entryId"
+            :show-progress="false"
+            skeleton-variant="queue"
+            :skeleton-lines="3"
+            @retry="revisionsQ.refetch()"
+          >
+            <template #empty>
+              <span />
+            </template>
+
+            <DkStack gap="sm">
+              <DkTonalRow v-for="rev in revisionItems" :key="rev.revisionNumber">
+                <DkText variant="body" tabular>r{{ rev.revisionNumber }} · {{ rev.changeSummary || rev.title }}</DkText>
+                <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(rev.createdAt) }}</DkText>
+              </DkTonalRow>
+            </DkStack>
+          </DkAsyncBoundary>
+        </DkSection>
+
+        <DkSection
+          :title="t('community.wiki.proposalsTitle')"
+          :busy="proposalsQ.isFetching.value && proposalsQ.data.value !== undefined"
+        >
+          <template #actions>
+            <DkIconButton
+              icon="refresh"
+              :label="t('community.common.refresh')"
+              :disabled="proposalsQ.isFetching.value"
+              @click="proposalsQ.refetch()"
+            />
+          </template>
+
+          <DkAsyncBoundary
+            :loading="proposalsQ.isFetching.value"
+            :failed="proposalsQ.isError.value"
+            :resolved="proposalsQ.data.value !== undefined"
+            :has-data="proposalItems.length > 0"
+            :empty="proposalItems.length === 0"
+            :scope-key="activeEntry.entryId"
+            :show-progress="false"
+            skeleton-variant="queue"
+            :skeleton-lines="3"
+            empty-icon="book-open"
+            :empty-title="t('community.wiki.noProposals')"
+            @retry="proposalsQ.refetch()"
+          >
+            <DkStack gap="sm">
+              <DkTonalRow
+                v-for="prop in proposalItems"
+                :key="prop.proposalId"
+                interactive
+                :action-label="prop.proposedTitle"
+                @click="openProposalReview(prop)"
+              >
+                <DkCellMeta
+                  :primary="prop.proposedTitle"
+                  :secondary="`#${prop.proposerUid} · base r${prop.baseRevision} · ${prop.changeSummary || prop.proposalId}`"
+                />
+                <template #actions>
+                  <DkStack direction="row" gap="sm" align="center">
+                    <DkBadge :tone="prop.status === 'pending' ? 'warning' : prop.status === 'approved' ? 'success' : 'neutral'" size="sm">
+                      {{ prop.status }}
+                    </DkBadge>
+                    <DkButton variant="tonal" size="sm" icon="eye" @click.stop="openProposalReview(prop)">
+                      {{ t('community.common.review') }}
+                    </DkButton>
+                  </DkStack>
+                </template>
+              </DkTonalRow>
+            </DkStack>
+          </DkAsyncBoundary>
+        </DkSection>
+      </DkStack>
     </DkDrawer>
 
     <DkDialog
@@ -371,25 +434,34 @@ async function rejectProposal() {
       :description="activeProposal?.proposalId"
       size="lg"
     >
-      <div v-if="activeProposal" class="dk-form-stack">
-        <DkSkeleton v-if="proposalDetailQ.isLoading.value" variant="detail" :lines="4" />
-        <DkQueryError v-else-if="proposalDetailQ.isError.value" @retry="proposalDetailQ.refetch()" />
-        <div v-else-if="proposalDetailQ.data.value" class="dk-proposal-preview" :aria-busy="proposalDetailQ.isFetching.value || undefined">
-          <DkLinearProgress v-if="proposalDetailQ.isFetching.value && !proposalDetailQ.isLoading.value" attached="top" />
-          <DkTonalRow>
-            <span>
-              {{ t('community.wiki.diffStats', {
-                added: proposalDetailQ.data.value.diffFromCurrent.summary.addedLines,
-                removed: proposalDetailQ.data.value.diffFromCurrent.summary.removedLines,
-              }) }}
-            </span>
-            <DkBadge :tone="proposalDetailQ.data.value.isStale ? 'warning' : 'success'" size="sm">
-              {{ proposalDetailQ.data.value.isStale ? t('community.wiki.staleBase') : t('community.wiki.cleanBase') }}
-            </DkBadge>
-          </DkTonalRow>
+      <DkStack v-if="activeProposal" gap="md">
+        <DkAsyncBoundary
+          :loading="proposalDetailQ.isFetching.value"
+          :failed="proposalDetailQ.isError.value"
+          :resolved="proposalDetailQ.data.value !== undefined"
+          :has-data="proposalDetailQ.data.value !== undefined"
+          :empty="false"
+          :scope-key="activeProposal.proposalId"
+          skeleton-variant="detail"
+          :skeleton-lines="4"
+          @retry="proposalDetailQ.refetch()"
+        >
+          <DkStack v-if="proposalDetailQ.data.value" gap="sm">
+            <DkTonalRow>
+              <DkText variant="body" tabular>
+                {{ t('community.wiki.diffStats', {
+                  added: proposalDetailQ.data.value.diffFromCurrent.summary.addedLines,
+                  removed: proposalDetailQ.data.value.diffFromCurrent.summary.removedLines,
+                }) }}
+              </DkText>
+              <DkBadge :tone="proposalDetailQ.data.value.isStale ? 'warning' : 'success'" size="sm">
+                {{ proposalDetailQ.data.value.isStale ? t('community.wiki.staleBase') : t('community.wiki.cleanBase') }}
+              </DkBadge>
+            </DkTonalRow>
 
-          <pre class="dk-diff-box">{{ proposalDetailQ.data.value.proposedBodyMarkdown }}</pre>
-        </div>
+            <DkCodeBlock :code="proposalDetailQ.data.value.proposedBodyMarkdown" max-height="280px" />
+          </DkStack>
+        </DkAsyncBoundary>
 
         <template v-if="canModerate && activeProposal.status === 'pending'">
           <DkField
@@ -404,7 +476,7 @@ async function rejectProposal() {
             :label="t('community.wiki.forceMergeLabel')"
           />
         </template>
-      </div>
+      </DkStack>
 
       <template #footer>
         <DkButton variant="text" @click="proposalDialogOpen = false">{{ t('community.common.cancel') }}</DkButton>
@@ -418,103 +490,5 @@ async function rejectProposal() {
         </template>
       </template>
     </DkDialog>
-  </div>
+  </DkStack>
 </template>
-
-<style scoped>
-.dk-tab-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dk-cell-stack {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.3;
-}
-
-.dk-truncate {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dk-muted-copy {
-  font-size: 12px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-drawer-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dk-progress-card {
-  position: relative;
-  overflow: hidden;
-}
-
-.dk-proposal-preview {
-  position: relative;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.dk-card-heading {
-  margin: 0 0 10px;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.dk-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.dk-form-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 10px;
-}
-
-.dk-inline-actions {
-  margin-top: 8px;
-  display: flex;
-  gap: 8px;
-}
-
-.dk-tonal-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.dk-mt-sm {
-  margin-top: 10px;
-}
-
-.dk-row-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.dk-diff-box {
-  margin: 0;
-  padding: 12px 14px;
-  border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
-  font-family: inherit;
-  font-size: 12.5px;
-  line-height: 1.55;
-  white-space: pre-wrap;
-  max-height: 280px;
-  overflow: auto;
-}
-</style>

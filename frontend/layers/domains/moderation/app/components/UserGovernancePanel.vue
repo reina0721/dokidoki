@@ -3,17 +3,21 @@ import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkBadge,
+  DkBanner,
   DkButton,
   DkConfirmDangerDialog,
   DkElevatedCard,
   DkEmptyState,
+  DkField,
+  DkGrid,
+  DkIcon,
   DkLinearProgress,
   DkQueryError,
-  DkField,
-  DkIcon,
   DkSelect,
   DkSkeleton,
+  DkStack,
   DkSwitch,
+  DkText,
   DkTonalRow,
   useToast,
   type DkSelectOption,
@@ -200,94 +204,97 @@ async function submitCreditAdjust() {
 </script>
 
 <template>
-  <div class="dk-user-gov" :class="{ 'dk-user-gov--compact': compact }">
+  <DkStack class="dk-user-gov" :class="{ 'dk-user-gov--compact': compact }" gap="lg">
     <!-- Active & Historical Capability Restrictions -->
     <DkElevatedCard :padding="compact ? 'sm' : 'md'" :tone="compact ? 'low' : 'surface'" class="dk-ug-restrictions-card">
       <DkLinearProgress
-        v-if="restrictionsQ.isFetching.value && (restrictionsQ.data.value?.length ?? 0) > 0"
+        :active="restrictionsQ.isFetching.value && restrictionsQ.data.value !== undefined"
         attached="top"
       />
-      <div class="dk-ug-header">
-        <div class="dk-ug-heading">
-          <DkIcon name="lock" :size="16" class="dk-ug-icon" />
-          <h3 class="dk-ug-title">{{ t('moderation.userGov.restrictionsTitle') }}</h3>
-          <DkBadge tone="primary" size="sm">uid:{{ uid }}</DkBadge>
-        </div>
-        <div class="dk-ug-tools">
-          <DkSwitch
-            v-model="includeExpired"
-            :label="t('moderation.userGov.includeExpired')"
-          />
-          <DkButton
-            variant="tonal"
-            size="sm"
-            icon="refresh"
-            :loading="restrictionsQ.isFetching.value"
-            @click="restrictionsQ.refetch()"
-          >
-            {{ t('moderation.common.refresh') }}
-          </DkButton>
-        </div>
-      </div>
+      <DkStack gap="md">
+        <DkStack direction="row" gap="sm" align="center" justify="between" wrap>
+          <DkStack direction="row" gap="sm" align="center">
+            <DkIcon name="lock" :size="16" class="dk-ug-icon" />
+            <DkText as="h3" variant="card-title">{{ t('moderation.userGov.restrictionsTitle') }}</DkText>
+            <DkBadge tone="primary" size="sm">uid:{{ uid }}</DkBadge>
+          </DkStack>
+          <DkStack direction="row" gap="md" align="center">
+            <DkSwitch
+              v-model="includeExpired"
+              :label="t('moderation.userGov.includeExpired')"
+            />
+            <DkButton
+              variant="tonal"
+              size="sm"
+              icon="refresh"
+              :loading="restrictionsQ.isFetching.value"
+              @click="restrictionsQ.refetch()"
+            >
+              {{ t('moderation.common.refresh') }}
+            </DkButton>
+          </DkStack>
+        </DkStack>
 
-      <DkQueryError v-if="restrictionsQ.isError.value" @retry="restrictionsQ.refetch()" />
-      <DkSkeleton
-        v-else-if="restrictionsQ.isPending.value && !restrictionsQ.data.value"
-        variant="queue"
-        :lines="2"
-      />
-      <div v-else-if="restrictionsQ.isSuccess.value && (restrictionsQ.data.value ?? []).length === 0" class="dk-ug-empty">
+        <DkQueryError v-if="restrictionsQ.isError.value" @retry="restrictionsQ.refetch()" />
+        <DkSkeleton
+          v-else-if="restrictionsQ.isPending.value && restrictionsQ.data.value === undefined"
+          variant="queue"
+          :lines="2"
+        />
         <DkEmptyState
+          v-else-if="(restrictionsQ.data.value ?? []).length === 0"
           icon="shield-check"
           :title="t('moderation.userGov.noRestrictionsTitle')"
           :description="t('moderation.userGov.noRestrictionsDesc')"
         />
-      </div>
 
-      <div v-else class="dk-ug-list">
-        <DkTonalRow v-for="item in restrictionsQ.data.value ?? []" :key="item.restrictionId">
-          <div class="dk-ug-row-main">
-            <div class="dk-ug-row-top">
-              <DkBadge :tone="isRestrictionActive(item) ? 'danger' : 'neutral'" size="sm">
-                {{ t(`moderation.capabilities.${item.capability}`) }}
-              </DkBadge>
-              <DkBadge :tone="item.permanent ? 'warning' : 'info'" size="sm">
-                {{ item.permanent ? t('moderation.duration.permanent') : formatDateTime(item.expiresAt) }}
-              </DkBadge>
-              <DkBadge v-if="item.revokedAt" tone="success" size="sm">
-                {{ t('moderation.userGov.revoked') }}
-              </DkBadge>
-            </div>
-            <p class="dk-ug-row-reason">{{ item.reason }}</p>
-            <div class="dk-ug-row-meta dk-tabular">
-              <span v-if="item.violationClause">{{ item.violationClause }}</span>
-              <span>{{ formatDateTime(item.issuedAt) }}</span>
-            </div>
-          </div>
+        <DkStack v-else gap="sm">
+          <DkTonalRow v-for="item in restrictionsQ.data.value ?? []" :key="item.restrictionId">
+            <DkStack gap="xs">
+              <DkStack direction="row" gap="xs" align="center" wrap>
+                <DkBadge :tone="isRestrictionActive(item) ? 'danger' : 'neutral'" size="sm">
+                  {{ t(`moderation.capabilities.${item.capability}`) }}
+                </DkBadge>
+                <DkBadge :tone="item.permanent ? 'warning' : 'info'" size="sm">
+                  {{ item.permanent ? t('moderation.duration.permanent') : formatDateTime(item.expiresAt) }}
+                </DkBadge>
+                <DkBadge v-if="item.revokedAt" tone="success" size="sm">
+                  {{ t('moderation.userGov.revoked') }}
+                </DkBadge>
+              </DkStack>
+              <DkText as="p" variant="body">{{ item.reason }}</DkText>
+              <DkStack direction="row" gap="sm" wrap>
+                <DkText v-if="item.violationClause" variant="caption" tone="muted" tabular>
+                  {{ item.violationClause }}
+                </DkText>
+                <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(item.issuedAt) }}</DkText>
+              </DkStack>
+            </DkStack>
 
-          <DkButton
-            v-if="isRestrictionActive(item)"
-            variant="text"
-            size="sm"
-            icon="unlock"
-            @click="promptRevoke(item)"
-          >
-            {{ t('moderation.userGov.revoke') }}
-          </DkButton>
-        </DkTonalRow>
-      </div>
+            <DkButton
+              v-if="isRestrictionActive(item)"
+              variant="text"
+              size="sm"
+              icon="unlock"
+              @click="promptRevoke(item)"
+            >
+              {{ t('moderation.userGov.revoke') }}
+            </DkButton>
+          </DkTonalRow>
+        </DkStack>
+      </DkStack>
     </DkElevatedCard>
 
-    <div class="dk-ug-forms" :class="{ 'dk-ug-forms--stack': compact }">
+    <DkGrid :cols="compact ? 1 : 2" gap="lg">
       <!-- Issue Single-Capability Restriction -->
       <DkElevatedCard :padding="compact ? 'sm' : 'md'">
-        <div class="dk-ug-heading dk-ug-heading--mb">
-          <DkIcon name="shield-alert" :size="16" class="dk-ug-icon" />
-          <h3 class="dk-ug-title">{{ t('moderation.userGov.issueRestrictionTitle') }}</h3>
-        </div>
+        <DkStack gap="md">
+          <DkStack direction="row" gap="sm" align="center">
+            <DkIcon name="shield-alert" :size="16" class="dk-ug-icon" />
+            <DkText as="h3" variant="card-title">{{ t('moderation.userGov.issueRestrictionTitle') }}</DkText>
+          </DkStack>
 
-        <div class="dk-ug-fields">
-          <div class="dk-ug-field-row">
+          <DkGrid :cols="2" gap="sm">
             <DkSelect
               v-model="restrictionForm.capability"
               :label="t('moderation.userGov.capabilityLabel')"
@@ -298,7 +305,7 @@ async function submitCreditAdjust() {
               :label="t('moderation.userGov.durationLabel')"
               :options="durationPresetOptions"
             />
-          </div>
+          </DkGrid>
 
           <DkField
             v-if="restrictionForm.durationPreset === 'custom'"
@@ -316,7 +323,7 @@ async function submitCreditAdjust() {
             required
           />
 
-          <div class="dk-ug-field-row">
+          <DkGrid :cols="2" gap="sm">
             <DkField
               v-model="restrictionForm.violationClause"
               :label="t('moderation.userGov.clauseLabel')"
@@ -328,9 +335,9 @@ async function submitCreditAdjust() {
               :label="t('moderation.userGov.optionalCreditDelta')"
               placeholder="0"
             />
-          </div>
+          </DkGrid>
 
-          <div class="dk-ug-submit">
+          <DkStack direction="row" justify="end">
             <DkButton
               variant="danger"
               size="sm"
@@ -341,19 +348,19 @@ async function submitCreditAdjust() {
             >
               {{ t('moderation.userGov.applyRestriction') }}
             </DkButton>
-          </div>
-        </div>
+          </DkStack>
+        </DkStack>
       </DkElevatedCard>
 
       <!-- Adjust Community Credit Score -->
       <DkElevatedCard :padding="compact ? 'sm' : 'md'">
-        <div class="dk-ug-heading dk-ug-heading--mb">
-          <DkIcon name="award" :size="16" class="dk-ug-icon" />
-          <h3 class="dk-ug-title">{{ t('moderation.userGov.creditTitle') }}</h3>
-        </div>
+        <DkStack gap="md">
+          <DkStack direction="row" gap="sm" align="center">
+            <DkIcon name="award" :size="16" class="dk-ug-icon" />
+            <DkText as="h3" variant="card-title">{{ t('moderation.userGov.creditTitle') }}</DkText>
+          </DkStack>
 
-        <div class="dk-ug-fields">
-          <div class="dk-ug-field-row">
+          <DkGrid :cols="2" gap="sm">
             <DkField
               v-model="creditForm.delta"
               type="number"
@@ -366,7 +373,7 @@ async function submitCreditAdjust() {
               :label="t('moderation.userGov.clauseLabel')"
               :placeholder="t('moderation.userGov.clausePlaceholder')"
             />
-          </div>
+          </DkGrid>
 
           <DkField
             v-model="creditForm.reason"
@@ -380,7 +387,7 @@ async function submitCreditAdjust() {
             :label="t('moderation.userGov.issuePenaltyNotice')"
           />
 
-          <div class="dk-ug-submit">
+          <DkStack direction="row" justify="end">
             <DkButton
               variant="filled"
               size="sm"
@@ -391,19 +398,20 @@ async function submitCreditAdjust() {
             >
               {{ t('moderation.userGov.submitCreditAdjust') }}
             </DkButton>
-          </div>
+          </DkStack>
 
-          <div v-if="lastCreditResult" class="dk-ug-receipt">
-            <DkBadge tone="success" size="sm">
-              {{ t('moderation.userGov.newCreditScore', { score: lastCreditResult.score }) }}
-            </DkBadge>
-            <span class="dk-ug-receipt__meta dk-tabular">
+          <DkBanner
+            v-if="lastCreditResult"
+            tone="success"
+            :title="t('moderation.userGov.newCreditScore', { score: lastCreditResult.score })"
+          >
+            <DkText variant="mono" tabular>
               {{ lastCreditResult.ledger.ledgerId }} ({{ lastCreditResult.ledger.delta > 0 ? `+${lastCreditResult.ledger.delta}` : lastCreditResult.ledger.delta }})
-            </span>
-          </div>
-        </div>
+            </DkText>
+          </DkBanner>
+        </DkStack>
       </DkElevatedCard>
-    </div>
+    </DkGrid>
 
     <DkConfirmDangerDialog
       v-model:open="decisionOpen" :title="decisionLabel" :impact-summary="decisionImpact" :require-reason="false"
@@ -427,140 +435,16 @@ async function submitCreditAdjust() {
       :loading="revokeRestrictionMut.isPending.value"
       @confirm="confirmRevoke"
     />
-  </div>
+  </DkStack>
 </template>
 
 <style scoped>
-.dk-user-gov {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
 .dk-ug-restrictions-card {
   position: relative;
   overflow: hidden;
 }
 
-.dk-ug-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-
-.dk-ug-heading {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.dk-ug-heading--mb {
-  margin-bottom: 12px;
-}
-
 .dk-ug-icon {
   color: var(--md-sys-color-primary);
-}
-
-.dk-ug-title {
-  margin: 0;
-  font-size: 14.5px;
-  font-weight: 600;
-}
-
-.dk-ug-tools {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.dk-ug-empty {
-  padding: 6px 0;
-}
-
-.dk-ug-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.dk-ug-row-main {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.dk-ug-row-top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.dk-ug-row-reason {
-  margin: 0;
-  font-size: 13px;
-  color: var(--md-sys-color-on-surface);
-}
-
-.dk-ug-row-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  font-size: 11.5px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-ug-forms {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.dk-ug-forms--stack {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.dk-ug-fields {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.dk-ug-field-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.dk-ug-submit {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.dk-ug-receipt {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
-}
-
-.dk-ug-receipt__meta {
-  font-size: 12px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-@media (max-width: 900px) {
-  .dk-ug-forms,
-  .dk-ug-field-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 </style>

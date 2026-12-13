@@ -14,12 +14,16 @@ import {
   DkElevatedCard,
   DkEmptyState,
   DkField,
+  DkGrid,
   DkIcon,
+  DkSection,
   DkSelect,
   DkSkeleton,
+  DkStack,
   DkStageTransition,
   DkStatCard,
   DkTabs,
+  DkText,
   DkTonalRow,
   useToast,
   type DkSelectOption,
@@ -427,17 +431,17 @@ function danmakuColorStyle(item: DanmakuItem): string {
       <!-- TAB 1: Comments Patrol -->
       <template v-if="activeTab === 'comments'">
         <div class="dk-patrol-grid">
-          <DkReviewPanel :busy="commentsQuery.isFetching.value">
+          <DkReviewPanel :busy="commentsQuery.isFetching.value && commentsQuery.data.value !== undefined">
             <template #heading>
-              <div class="dk-section-head">
-                <div class="dk-section-head__title">
+              <DkStack direction="row" gap="sm" align="center" justify="between" wrap>
+                <DkStack direction="row" gap="sm" align="center">
                   <DkIcon name="search" :size="17" />
-                  <h2 class="dk-section-title">{{ t('video.patrol.videoCommentsTitle') }}</h2>
-                </div>
+                  <DkText as="h2" variant="section-title">{{ t('video.patrol.videoCommentsTitle') }}</DkText>
+                </DkStack>
                 <DkBadge v-if="commentsQuery.data.value" tone="neutral" size="sm" class="dk-tabular">
                   {{ formatNumber(commentsQuery.data.value.total ?? commentsQuery.data.value.items.length) }}
                 </DkBadge>
-              </div>
+              </DkStack>
             </template>
             <template #tools>
               <div class="dk-lookup-controls">
@@ -481,12 +485,12 @@ function danmakuColorStyle(item: DanmakuItem): string {
               :title="t('video.patrol.loadFailed')" :action-label="t('video.common.refresh')" @action="commentsQuery.refetch()"
             />
             <DkSkeleton
-              v-else-if="commentsQuery.isFetching.value && (commentsQuery.data.value?.items ?? []).length === 0"
+              v-else-if="commentsQuery.isFetching.value && commentsQuery.data.value === undefined"
               variant="queue"
               :lines="4"
             />
             <DkEmptyState
-              v-else-if="(commentsQuery.data.value?.items ?? []).length === 0 && !commentsQuery.isLoading.value"
+              v-else-if="(commentsQuery.data.value?.items ?? []).length === 0"
               icon="message-square"
               :title="t('video.patrol.commentsEmpty')"
             />
@@ -503,8 +507,8 @@ function danmakuColorStyle(item: DanmakuItem): string {
                 class="dk-comment-row"
               >
                 <div class="dk-comment-row__body">
-                  <div class="dk-comment-row__meta">
-                    <span v-if="item.floor" class="dk-tabular dk-floor-tag">#{{ item.floor }}</span>
+                  <DkStack direction="row" gap="xs" align="center" wrap>
+                    <DkText v-if="item.floor" variant="label" tone="primary" tabular>#{{ item.floor }}</DkText>
                     <DkButton variant="text" size="sm" @click="openAuthor(item.author.uid)">
                       {{ commentAuthorLabel(item) }} (UID {{ item.author.uid }})
                     </DkButton>
@@ -513,13 +517,13 @@ function danmakuColorStyle(item: DanmakuItem): string {
                     <DkBadge v-if="item.replyCount" tone="neutral" size="sm" class="dk-tabular">
                       {{ t('video.patrol.repliesCount', { count: item.replyCount }) }}
                     </DkBadge>
-                    <span v-if="item.createdAt" class="dk-muted-line">{{ formatDateTime(item.createdAt) }}</span>
-                  </div>
-                  <p class="dk-comment-row__text">{{ item.text || '—' }}</p>
-                  <code class="dk-mono-code">{{ item.commentId }}</code>
+                    <DkText v-if="item.createdAt" variant="caption" tone="muted">{{ formatDateTime(item.createdAt) }}</DkText>
+                  </DkStack>
+                  <DkText as="p" variant="body" class="dk-comment-row__text">{{ item.text || '—' }}</DkText>
+                  <DkText as="code" variant="mono" tone="muted" class="dk-break-all">{{ item.commentId }}</DkText>
                 </div>
 
-                <div class="dk-comment-row__actions">
+                <DkStack direction="row" gap="xs" align="center">
                   <DkButton
                     variant="text"
                     size="sm"
@@ -537,7 +541,7 @@ function danmakuColorStyle(item: DanmakuItem): string {
                   >
                     {{ t('video.common.delete') }}
                   </DkButton>
-                </div>
+                </DkStack>
               </DkTonalRow>
             </div>
 
@@ -560,15 +564,15 @@ function danmakuColorStyle(item: DanmakuItem): string {
             </div>
           </DkReviewPanel>
 
-          <DkReviewPanel :busy="loadingThread">
+          <DkReviewPanel :busy="loadingThread && inspectedThread !== null">
             <template #heading>
-              <div class="dk-section-head">
-                <div class="dk-section-head__title">
+              <DkStack gap="xs">
+                <DkStack direction="row" gap="sm" align="center">
                   <DkIcon name="trash" :size="17" />
-                  <h2 class="dk-section-title">{{ t('video.patrol.directCommentTitle') }}</h2>
-                </div>
-              </div>
-              <p class="dk-muted-copy">{{ t('video.patrol.directCommentDesc') }}</p>
+                  <DkText as="h2" variant="section-title">{{ t('video.patrol.directCommentTitle') }}</DkText>
+                </DkStack>
+                <DkText as="p" variant="caption" tone="muted">{{ t('video.patrol.directCommentDesc') }}</DkText>
+              </DkStack>
             </template>
             <template #tools>
               <DkField
@@ -579,7 +583,7 @@ function danmakuColorStyle(item: DanmakuItem): string {
                 @enter="inspectCommentThread()"
               />
 
-              <div class="dk-btn-row">
+              <DkStack direction="row" gap="sm" align="center" justify="end" wrap>
                 <DkButton
                   variant="tonal"
                   size="sm"
@@ -599,24 +603,24 @@ function danmakuColorStyle(item: DanmakuItem): string {
                 >
                   {{ t('video.patrol.deleteCommentAction') }}
                 </DkButton>
-              </div>
+              </DkStack>
             </template>
             <div v-if="inspectedThread" class="dk-thread-box">
-              <div class="dk-thread-box__head">
-                <span class="dk-meta-label">
+              <DkStack direction="row" gap="sm" align="center" justify="between">
+                <DkText variant="label" tone="muted">
                   {{ t('video.patrol.threadChainTitle', { count: inspectedThread.comments.length }) }}
-                </span>
+                </DkText>
                 <DkButton variant="text" size="sm" icon="x" @click="inspectedThread = null">
                   {{ t('video.common.close') }}
                 </DkButton>
-              </div>
+              </DkStack>
               <DkTonalRow
                 v-for="node in inspectedThread.comments"
                 :key="node.commentId"
                 :class="{ 'dk-row--focus': node.commentId === inspectedThread.focusCommentId }"
               >
                 <div class="dk-comment-row__body">
-                  <div class="dk-comment-row__meta">
+                  <DkStack direction="row" gap="xs" align="center" wrap>
                     <DkButton variant="text" size="sm" @click="openAuthor(node.author.uid)">
                       {{ commentAuthorLabel(node) }}
                     </DkButton>
@@ -626,9 +630,9 @@ function danmakuColorStyle(item: DanmakuItem): string {
                     <DkBadge v-if="node.tombstoned" tone="warning" size="sm">
                       {{ t('video.patrol.tombstonedBadge') }}
                     </DkBadge>
-                    <span v-if="node.createdAt" class="dk-muted-line">{{ formatDateTime(node.createdAt) }}</span>
-                  </div>
-                  <p class="dk-comment-row__text">{{ node.text || '—' }}</p>
+                    <DkText v-if="node.createdAt" variant="caption" tone="muted">{{ formatDateTime(node.createdAt) }}</DkText>
+                  </DkStack>
+                  <DkText as="p" variant="body" class="dk-comment-row__text">{{ node.text || '—' }}</DkText>
                 </div>
                 <DkButton
                   v-if="canModerateComments && !node.tombstoned"
@@ -658,17 +662,17 @@ function danmakuColorStyle(item: DanmakuItem): string {
       <!-- TAB 2: Danmaku Patrol -->
       <template v-else-if="activeTab === 'danmaku'">
         <div class="dk-patrol-grid">
-          <DkReviewPanel :busy="danmakuQuery.isFetching.value">
+          <DkReviewPanel :busy="danmakuQuery.isFetching.value && danmakuQuery.data.value !== undefined">
             <template #heading>
-              <div class="dk-section-head">
-                <div class="dk-section-head__title">
+              <DkStack direction="row" gap="sm" align="center" justify="between" wrap>
+                <DkStack direction="row" gap="sm" align="center">
                   <DkIcon name="zap" :size="17" />
-                  <h2 class="dk-section-title">{{ t('video.patrol.videoDanmakuTitle') }}</h2>
-                </div>
+                  <DkText as="h2" variant="section-title">{{ t('video.patrol.videoDanmakuTitle') }}</DkText>
+                </DkStack>
                 <DkBadge v-if="danmakuQuery.data.value" tone="neutral" size="sm" class="dk-tabular">
                   {{ formatNumber(danmakuQuery.data.value.length) }}
                 </DkBadge>
-              </div>
+              </DkStack>
             </template>
             <template #tools>
               <div class="dk-danmaku-filters">
@@ -734,12 +738,12 @@ function danmakuColorStyle(item: DanmakuItem): string {
               :title="t('video.patrol.loadFailed')" :action-label="t('video.common.refresh')" @action="danmakuQuery.refetch()"
             />
             <DkSkeleton
-              v-else-if="danmakuQuery.isFetching.value && !danmakuQuery.data.value"
+              v-else-if="danmakuQuery.isFetching.value && danmakuQuery.data.value === undefined"
               variant="queue"
               :lines="4"
             />
             <DkEmptyState
-              v-else-if="(danmakuQuery.data.value ?? []).length === 0 && !danmakuQuery.isLoading.value"
+              v-else-if="(danmakuQuery.data.value ?? []).length === 0"
               icon="zap"
               :title="t('video.patrol.danmakuEmpty')"
             />
@@ -751,14 +755,14 @@ function danmakuColorStyle(item: DanmakuItem): string {
                 class="dk-comment-row"
               >
                 <div class="dk-comment-row__body">
-                  <div class="dk-comment-row__meta">
+                  <DkStack direction="row" gap="xs" align="center" wrap>
                     <span
                       class="dk-color-dot"
                       :style="{ backgroundColor: danmakuColorStyle(dm) }"
                     />
-                    <span class="dk-tabular dk-floor-tag">
+                    <DkText variant="label" tone="primary" tabular>
                       P{{ dm.partId }} · {{ formatDanmakuTime(dm.timeSeconds) }}
-                    </span>
+                    </DkText>
                     <DkBadge tone="neutral" size="sm">{{ dm.mode }}</DkBadge>
                     <DkBadge :tone="dm.pool === 'standard' ? 'neutral' : 'info'" size="sm">
                       {{ dm.pool }}
@@ -766,12 +770,12 @@ function danmakuColorStyle(item: DanmakuItem): string {
                     <DkBadge v-if="dm.highWeight" tone="primary" size="sm">
                       +{{ dm.upvoteCount }}
                     </DkBadge>
-                  </div>
-                  <p class="dk-comment-row__text">{{ dm.text }}</p>
-                  <code class="dk-mono-code">{{ dm.danmakuId }}</code>
+                  </DkStack>
+                  <DkText as="p" variant="body" class="dk-comment-row__text">{{ dm.text }}</DkText>
+                  <DkText as="code" variant="mono" tone="muted" class="dk-break-all">{{ dm.danmakuId }}</DkText>
                 </div>
 
-                <div class="dk-comment-row__actions">
+                <DkStack direction="row" gap="xs" align="center">
                   <DkButton
                     v-if="canModerateDanmaku"
                     variant="danger"
@@ -781,20 +785,20 @@ function danmakuColorStyle(item: DanmakuItem): string {
                   >
                     {{ t('video.common.delete') }}
                   </DkButton>
-                </div>
+                </DkStack>
               </DkTonalRow>
             </div>
           </DkReviewPanel>
 
           <DkReviewPanel>
             <template #heading>
-              <div class="dk-section-head">
-                <div class="dk-section-head__title">
+              <DkStack gap="xs">
+                <DkStack direction="row" gap="sm" align="center">
                   <DkIcon name="trash" :size="17" />
-                  <h2 class="dk-section-title">{{ t('video.patrol.directDanmakuTitle') }}</h2>
-                </div>
-              </div>
-              <p class="dk-muted-copy">{{ t('video.patrol.directDanmakuDesc') }}</p>
+                  <DkText as="h2" variant="section-title">{{ t('video.patrol.directDanmakuTitle') }}</DkText>
+                </DkStack>
+                <DkText as="p" variant="caption" tone="muted">{{ t('video.patrol.directDanmakuDesc') }}</DkText>
+              </DkStack>
             </template>
             <template #tools>
               <DkField
@@ -805,7 +809,7 @@ function danmakuColorStyle(item: DanmakuItem): string {
                 @enter="openDeleteDanmakuDialog(directDanmakuIdInput)"
               />
 
-              <div class="dk-btn-row">
+              <DkStack direction="row" gap="sm" align="center" justify="end" wrap>
                 <DkButton
                   variant="danger"
                   size="sm"
@@ -815,7 +819,7 @@ function danmakuColorStyle(item: DanmakuItem): string {
                 >
                   {{ t('video.patrol.deleteDanmakuAction') }}
                 </DkButton>
-              </div>
+              </DkStack>
             </template>
             <DkEmptyState icon="shield-check" :title="t('video.patrol.reviewFirst')" :description="t('video.patrol.reviewFirstHint')" />
           </DkReviewPanel>
@@ -824,20 +828,20 @@ function danmakuColorStyle(item: DanmakuItem): string {
 
       <!-- TAB 3: Danmaku Multi-Part Legacy Backfill Migration -->
       <template v-else>
-        <DkElevatedCard padding="lg" class="dk-card-stack">
-          <div class="dk-section-head">
-            <div class="dk-section-head__title">
+        <DkSection :description="t('video.patrol.migrateDesc')" padding="lg" :busy="migratingParts">
+          <template #header>
+            <DkStack direction="row" gap="sm" align="center">
               <DkIcon name="layers" :size="18" />
-              <h2 class="dk-section-title">{{ t('video.patrol.migrateTitle') }}</h2>
-            </div>
+              <DkText as="h2" variant="section-title">{{ t('video.patrol.migrateTitle') }}</DkText>
+            </DkStack>
+          </template>
+          <template #actions>
             <DkBadge tone="info" size="sm">POST /api/v1/admin/danmaku/migrate-parts</DkBadge>
-          </div>
+          </template>
 
-          <p class="dk-muted-copy">{{ t('video.patrol.migrateDesc') }}</p>
-
-          <div class="dk-migrate-presets">
-            <span class="dk-meta-label">{{ t('video.patrol.migratePresetsLabel') }}</span>
-            <div class="dk-chip-list">
+          <DkStack gap="xs">
+            <DkText variant="label" tone="muted">{{ t('video.patrol.migratePresetsLabel') }}</DkText>
+            <DkStack direction="row" gap="sm" wrap>
               <DkRadio
                 v-for="preset in migrateBatchPresets"
                 :key="preset"
@@ -846,8 +850,8 @@ function danmakuColorStyle(item: DanmakuItem): string {
                 v-model="migrateLimitInput"
                 :label="formatNumber(preset)"
               />
-            </div>
-          </div>
+            </DkStack>
+          </DkStack>
 
           <div class="dk-migrate-form">
             <DkField
@@ -864,14 +868,13 @@ function danmakuColorStyle(item: DanmakuItem): string {
               icon="play"
               :loading="migratingParts"
               :disabled="!canModerateDanmaku || parsedMigrateLimit === null"
-              class="dk-lookup-btn"
               @click="requestMigration"
             >
               {{ t('video.patrol.migrateRunAction') }}
             </DkButton>
           </div>
 
-          <div v-if="lastMigrateResult || migratingParts" class="dk-migrate-stats">
+          <DkGrid v-if="lastMigrateResult || migratingParts" :cols="3" gap="md">
             <DkStatCard
               :label="t('video.patrol.migrateMatched')"
               :value="lastMigrateResult ? formatNumber(lastMigrateResult.matchedCount) : '—'"
@@ -896,9 +899,9 @@ function danmakuColorStyle(item: DanmakuItem): string {
               :tone="lastMigrateResult && lastMigrateResult.remainingCount > 0 ? 'warning' : 'success'"
               icon="layers"
             />
-          </div>
+          </DkGrid>
 
-          <div v-if="lastMigrateResult && lastMigrateResult.remainingCount > 0" class="dk-btn-row">
+          <DkStack v-if="lastMigrateResult && lastMigrateResult.remainingCount > 0" direction="row" justify="end">
             <DkButton
               variant="maintenance"
               icon="arrow-right"
@@ -908,38 +911,41 @@ function danmakuColorStyle(item: DanmakuItem): string {
             >
               {{ t('video.patrol.migrateNextBatch') }}
             </DkButton>
-          </div>
-        </DkElevatedCard>
+          </DkStack>
+        </DkSection>
       </template>
     </DkStageTransition>
 
     <!-- Ephemeral Session Patrol Activity Log -->
-    <DkElevatedCard v-if="patrolLog.length > 0" padding="md" class="dk-card-stack">
-      <div class="dk-section-head">
-        <div class="dk-section-head__title">
+    <DkSection v-if="patrolLog.length > 0">
+      <template #header>
+        <DkStack direction="row" gap="sm" align="center">
           <DkIcon name="list-checks" :size="17" />
-          <h2 class="dk-section-title">{{ t('video.patrol.sessionLogTitle') }}</h2>
-        </div>
+          <DkText as="h2" variant="section-title">{{ t('video.patrol.sessionLogTitle') }}</DkText>
+        </DkStack>
+      </template>
+      <template #actions>
         <DkButton variant="text" size="sm" @click="patrolLog = []">
           {{ t('video.common.clear') }}
         </DkButton>
-      </div>
-      <div class="dk-item-list">
+      </template>
+
+      <DkStack gap="sm">
         <DkTonalRow v-for="entry in patrolLog" :key="entry.id">
-          <div class="dk-log-row__left">
+          <DkStack direction="row" gap="sm" align="center" wrap>
             <DkBadge
               :tone="entry.action === 'migrate_parts' ? 'info' : 'danger'"
               size="sm"
             >
               {{ entry.action }}
             </DkBadge>
-            <code class="dk-mono-code">{{ entry.target }}</code>
-            <span class="dk-muted-line">{{ entry.reason }}</span>
-          </div>
-          <span class="dk-muted-line">{{ formatDateTime(entry.at) }}</span>
+            <DkText as="code" variant="mono" class="dk-break-all">{{ entry.target }}</DkText>
+            <DkText variant="caption" tone="muted">{{ entry.reason }}</DkText>
+          </DkStack>
+          <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(entry.at) }}</DkText>
         </DkTonalRow>
-      </div>
-    </DkElevatedCard>
+      </DkStack>
+    </DkSection>
 
     <DkConfirmDangerDialog
       v-model:open="migrationOpen"
@@ -986,54 +992,12 @@ function danmakuColorStyle(item: DanmakuItem): string {
 </template>
 
 <style scoped>
-
 .dk-patrol-grid {
   display: grid;
   flex: 1 0 auto;
   grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
   gap: 16px;
   align-items: stretch;
-}
-
-.dk-card-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dk-section-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.dk-section-head__title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.dk-section-title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.dk-muted-copy {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-btn-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
 }
 
 .dk-lookup-controls,
@@ -1048,14 +1012,12 @@ function danmakuColorStyle(item: DanmakuItem): string {
 .dk-lookup-controls > *, .dk-danmaku-filters > * { min-width: 0; flex: 1 1 8.5rem; }
 .dk-lookup-controls > :first-child, .dk-danmaku-filters > :first-child { flex: 2 1 12rem; }
 .dk-lookup-controls > :last-child, .dk-danmaku-filters > :last-child { flex: 0 0 auto; }
-.dk-section-head + .dk-muted-copy { margin-block-start: 6px; }
-
 
 .dk-item-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  transition: opacity var(--dk-duration-fast, 150ms) var(--dk-ease-out-smooth);
+  transition: opacity var(--dk-duration-fast, 155ms) var(--dk-ease-out-smooth);
 }
 
 .dk-item-list--stale {
@@ -1075,44 +1037,13 @@ function danmakuColorStyle(item: DanmakuItem): string {
   flex: 1 1 12rem;
 }
 
-.dk-comment-row__meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
 .dk-comment-row__text {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-word;
 }
 
-.dk-comment-row__actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.dk-floor-tag {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--md-sys-color-primary);
-}
-
-.dk-mono-code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 11px;
-  color: var(--md-sys-color-on-surface-variant);
+.dk-break-all {
   word-break: break-all;
-}
-
-.dk-muted-line {
-  font-size: 11.5px;
-  color: var(--md-sys-color-on-surface-variant);
 }
 
 .dk-thread-box {
@@ -1121,13 +1052,6 @@ function danmakuColorStyle(item: DanmakuItem): string {
   gap: 8px;
   padding: 12px;
   border-radius: var(--dk-radius-md);
-}
-
-.dk-thread-box__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
 }
 
 .dk-row--focus {
@@ -1151,26 +1075,8 @@ function danmakuColorStyle(item: DanmakuItem): string {
 .dk-pager-num {
   min-width: 28px;
   text-align: center;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.dk-meta-label {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-migrate-presets {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.dk-chip-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  font-size: var(--dk-text-xs);
+  font-weight: var(--dk-weight-semibold);
 }
 
 .dk-migrate-form {
@@ -1185,27 +1091,9 @@ function danmakuColorStyle(item: DanmakuItem): string {
   flex: 1 1 260px;
 }
 
-.dk-migrate-stats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.dk-log-row__left {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
 @media (max-width: 1080px) {
   .dk-patrol-grid {
     flex: none;
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .dk-migrate-stats {
     grid-template-columns: minmax(0, 1fr);
   }
 }

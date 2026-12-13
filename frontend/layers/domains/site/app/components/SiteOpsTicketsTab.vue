@@ -2,18 +2,20 @@
 import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
+  DkAsyncBoundary,
   DkBadge,
   DkButton,
   DkDataTable,
   DkDrawer,
-  DkElevatedCard,
   DkField,
   DkFilterBar,
-  DkLinearProgress,
-  DkQueryError,
+  DkGrid,
+  DkSection,
   DkSelect,
   DkSkeleton,
+  DkStack,
   DkSwitch,
+  DkText,
   useToast,
   type DkSelectOption,
   type DkTableColumn,
@@ -202,7 +204,7 @@ function statusTone(s: TicketStatus): 'success' | 'warning' | 'info' | 'neutral'
 </script>
 
 <template>
-  <div class="dk-tab-pane">
+  <DkStack gap="md">
     <DkDataTable
       :rows="[...(ticketsQ.data.value?.items ?? [])]"
       :columns="columns"
@@ -253,7 +255,7 @@ function statusTone(s: TicketStatus): 'success' | 'warning' | 'info' | 'neutral'
         <DkBadge :tone="statusTone(row.status)" size="sm">{{ row.status }}</DkBadge>
       </template>
       <template #cell-lastReplyAt="{ row }">
-        <span class="dk-tabular">{{ formatDateTime(row.lastReplyAt) }}</span>
+        <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.lastReplyAt) }}</DkText>
       </template>
     </DkDataTable>
 
@@ -263,54 +265,64 @@ function statusTone(s: TicketStatus): 'success' | 'warning' | 'info' | 'neutral'
       :subtitle="detailQ.data.value ? `#${detailQ.data.value.ticket.id} · uid:${detailQ.data.value.ticket.uid ?? '—'}` : undefined"
       width="xl"
     >
-      <DkQueryError v-if="detailQ.isError.value" @retry="detailQ.refetch()" />
-      <div v-else-if="detailQ.isPending.value && !detailQ.data.value" class="dk-stack-md">
-        <DkSkeleton variant="detail" :lines="3" />
-        <DkSkeleton variant="queue" :lines="3" />
-      </div>
-      <div v-else-if="detailQ.data.value" class="dk-stack-md">
-        <DkLinearProgress v-if="detailQ.isFetching.value" />
-        <!-- Triage Metadata Controls -->
-        <DkElevatedCard padding="md" tone="low">
-          <div class="dk-form-row">
-            <DkSelect v-model="editMeta.status" :label="t('site.ops.tickets.colStatus')" :options="statusOptions" />
-            <DkSelect v-model="editMeta.priority" :label="t('site.ops.tickets.colPriority')" :options="priorityOptions" />
-            <DkField v-model="editMeta.assignee" :label="t('site.ops.tickets.colAssignee')" />
-          </div>
-          <div class="dk-align-end">
-            <DkButton variant="tonal" size="sm" icon="check" :loading="updatingTicket" @click="saveTicketMeta">
-              {{ t('site.ops.tickets.updateMetaButton') }}
-            </DkButton>
-          </div>
-        </DkElevatedCard>
+      <DkAsyncBoundary
+        :loading="detailQ.isFetching.value"
+        :failed="detailQ.isError.value"
+        :has-data="Boolean(detailQ.data.value)"
+        :resolved="detailQ.isSuccess.value"
+        :scope-key="selectedTicketId ?? ''"
+        @retry="detailQ.refetch()"
+      >
+        <template #skeleton>
+          <DkStack gap="lg">
+            <DkSkeleton variant="detail" :lines="3" />
+            <DkSkeleton variant="queue" :lines="3" />
+          </DkStack>
+        </template>
 
-        <!-- Conversation Thread -->
-        <div class="dk-messages">
-          <div
-            v-for="msg in detailQ.data.value.messages"
-            :key="msg.id"
-            class="dk-msg"
-            :class="{
-              'dk-msg--staff': msg.authorRole === 'staff',
-              'dk-msg--internal': Boolean(msg.internalNote),
-            }"
-          >
-            <div class="dk-msg__head">
-              <div class="dk-inline">
-                <DkBadge :tone="msg.internalNote ? 'warning' : msg.authorRole === 'staff' ? 'primary' : 'neutral'" size="sm">
-                  {{ msg.internalNote ? t('site.ops.tickets.internalNote') : msg.authorRole }}
-                </DkBadge>
-                <span class="dk-muted">{{ msg.authorAccountId || (msg.authorUid ? `uid:${msg.authorUid}` : '') }}</span>
-              </div>
-              <span class="dk-muted dk-tabular">{{ formatDateTime(msg.createdAt) }}</span>
+        <DkStack v-if="detailQ.data.value" gap="lg">
+          <!-- Triage Metadata Controls -->
+          <DkSection surface="low" padding="md">
+            <DkGrid cols="auto" min-item-width="150px" gap="md">
+              <DkSelect v-model="editMeta.status" :label="t('site.ops.tickets.colStatus')" :options="statusOptions" />
+              <DkSelect v-model="editMeta.priority" :label="t('site.ops.tickets.colPriority')" :options="priorityOptions" />
+              <DkField v-model="editMeta.assignee" :label="t('site.ops.tickets.colAssignee')" />
+            </DkGrid>
+            <template #footer>
+              <DkButton variant="tonal" size="sm" icon="check" :loading="updatingTicket" @click="saveTicketMeta">
+                {{ t('site.ops.tickets.updateMetaButton') }}
+              </DkButton>
+            </template>
+          </DkSection>
+
+          <!-- Conversation Thread -->
+          <DkStack gap="sm">
+            <div
+              v-for="msg in detailQ.data.value.messages"
+              :key="msg.id"
+              class="dk-msg"
+              :class="{
+                'dk-msg--staff': msg.authorRole === 'staff',
+                'dk-msg--internal': Boolean(msg.internalNote),
+              }"
+            >
+              <DkStack direction="row" align="center" justify="between" gap="sm" wrap>
+                <DkStack direction="row" align="center" gap="xs">
+                  <DkBadge :tone="msg.internalNote ? 'warning' : msg.authorRole === 'staff' ? 'primary' : 'neutral'" size="sm">
+                    {{ msg.internalNote ? t('site.ops.tickets.internalNote') : msg.authorRole }}
+                  </DkBadge>
+                  <DkText variant="caption" tone="muted">
+                    {{ msg.authorAccountId || (msg.authorUid ? `uid:${msg.authorUid}` : '') }}
+                  </DkText>
+                </DkStack>
+                <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(msg.createdAt) }}</DkText>
+              </DkStack>
+              <p class="dk-msg__body">{{ msg.body }}</p>
             </div>
-            <p class="dk-msg__body">{{ msg.body }}</p>
-          </div>
-        </div>
+          </DkStack>
 
-        <!-- Staff Reply / Internal Note Composer -->
-        <DkElevatedCard padding="md" tone="low">
-          <div class="dk-form-stack">
+          <!-- Staff Reply / Internal Note Composer -->
+          <DkSection surface="low" padding="md">
             <DkField
               v-model="replyForm.body"
               type="textarea"
@@ -318,15 +330,15 @@ function statusTone(s: TicketStatus): 'success' | 'warning' | 'info' | 'neutral'
               :label="t('site.ops.tickets.replyLabel')"
               :placeholder="t('site.ops.tickets.replyPlaceholder')"
             />
-            <div class="dk-form-row">
+            <DkGrid cols="auto" min-item-width="150px" gap="md">
               <DkSwitch v-model="replyForm.internalNote" :label="t('site.ops.tickets.internalNote')" />
               <DkSelect
                 v-model="replyForm.status"
                 :label="t('site.ops.tickets.nextStatusLabel')"
                 :options="statusFilterOptions"
               />
-            </div>
-            <div class="dk-align-end">
+            </DkGrid>
+            <template #footer>
               <DkButton
                 variant="filled"
                 icon="message-square"
@@ -336,57 +348,20 @@ function statusTone(s: TicketStatus): 'success' | 'warning' | 'info' | 'neutral'
               >
                 {{ t('site.ops.tickets.sendReplyButton') }}
               </DkButton>
-            </div>
-          </div>
-        </DkElevatedCard>
-      </div>
+            </template>
+          </DkSection>
+        </DkStack>
+      </DkAsyncBoundary>
     </DkDrawer>
-  </div>
+  </DkStack>
 </template>
 
 <style scoped>
-.dk-tab-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dk-stack-md {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.dk-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.dk-form-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 10px;
-  align-items: center;
-}
-
-.dk-align-end {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 10px;
-}
-
-.dk-messages {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
 .dk-msg {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 12px 14px;
+  gap: var(--dk-space-2);
+  padding: var(--dk-card-pad-sm);
   border-radius: var(--dk-radius-md);
   background: var(--md-sys-color-surface-container-low);
 }
@@ -399,28 +374,10 @@ function statusTone(s: TicketStatus): 'success' | 'warning' | 'info' | 'neutral'
   background: var(--dk-color-warning-container);
 }
 
-.dk-msg__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
 .dk-msg__body {
   margin: 0;
-  font-size: 13px;
-  line-height: 1.55;
+  font-size: var(--dk-text-body);
+  line-height: var(--dk-leading-relaxed);
   white-space: pre-wrap;
-}
-
-.dk-inline {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.dk-muted {
-  font-size: 12px;
-  color: var(--md-sys-color-on-surface-variant);
 }
 </style>

@@ -9,11 +9,14 @@ import {
   DkDataTable,
   DkDialog,
   DkDrawer,
-  DkElevatedCard,
   DkField,
   DkFilterBar,
+  DkGrid,
+  DkSection,
   DkSelect,
+  DkStack,
   DkSwitch,
+  DkText,
   DkTonalRow,
   useToast,
   type DkSelectOption,
@@ -312,7 +315,7 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
 </script>
 
 <template>
-  <div class="dk-tab-pane">
+  <DkStack gap="md">
     <DkDataTable
       :rows="[...(contestsQ.data.value?.items ?? [])]"
       :columns="contestColumns"
@@ -358,7 +361,7 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
         </DkFilterBar>
       </template>
       <template #cell-slug="{ row }">
-        <code class="dk-code-sm">{{ row.slug }}</code>
+        <DkText as="code" variant="mono">{{ row.slug }}</DkText>
       </template>
       <template #cell-status="{ row }">
         <DkBadge :tone="row.status === 'open' ? 'success' : row.status === 'settled' ? 'primary' : 'neutral'" size="sm">
@@ -366,20 +369,20 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
         </DkBadge>
       </template>
       <template #cell-entryCount="{ row }">
-        <span class="dk-tabular">{{ formatNumber(row.entryCount) }}</span>
+        <DkText tabular>{{ formatNumber(row.entryCount) }}</DkText>
       </template>
       <template #cell-prizePoolCoins="{ row }">
-        <span class="dk-tabular">{{ formatNumber(row.prizePoolCoins) }}</span>
+        <DkText tabular>{{ formatNumber(row.prizePoolCoins) }}</DkText>
       </template>
       <template #cell-actions="{ row }">
-        <div class="dk-row-actions" @click.stop>
+        <DkStack direction="row" align="center" justify="end" gap="xs" @click.stop>
           <DkButton variant="tonal" size="sm" icon="award" @click="openWorkspace(row)">
             {{ t('site.ops.contests.manageButton') }}
           </DkButton>
           <DkButton variant="text" size="sm" icon="sliders" @click="openEditContest(row)">
             {{ t('site.common.edit') }}
           </DkButton>
-        </div>
+        </DkStack>
       </template>
     </DkDataTable>
 
@@ -389,8 +392,8 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
       :title="editingId ? t('site.ops.contests.editTitle') : t('site.ops.contests.createButton')"
       size="lg"
     >
-      <div class="dk-form-stack">
-        <div class="dk-form-row">
+      <DkStack gap="md">
+        <DkGrid cols="auto" min-item-width="160px" gap="md">
           <DkField
             v-model="contestForm.slug"
             :label="t('site.ops.contests.colSlug')"
@@ -399,16 +402,16 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
             :required="true"
           />
           <DkSelect v-model="contestForm.status" :label="t('site.ops.contests.colStatus')" :options="statusFormOptions" />
-        </div>
+        </DkGrid>
         <DkField v-model="contestForm.title" :label="t('site.ops.contests.colTitle')" :required="true" />
         <DkField v-model="contestForm.description" type="textarea" :rows="3" :label="t('site.ops.contests.fieldDesc')" />
-        <div class="dk-form-row">
+        <DkGrid cols="auto" min-item-width="160px" gap="md">
           <DkField v-model="contestForm.tagNames" :label="t('site.ops.contests.fieldTags')" placeholder="spring, mad" />
           <DkField v-model="contestForm.judgeWeightPercent" type="number" :label="t('site.ops.contests.fieldJudgeWeight')" />
           <DkField v-model="contestForm.prizePoolCoins" type="number" :label="t('site.ops.contests.colPrizePool')" />
-        </div>
-        <section class="dk-form-stack">
-          <h3>{{ t('site.ops.contests.fieldRewardTiers') }}</h3>
+        </DkGrid>
+        <DkStack as="section" gap="md">
+          <DkText as="h3" variant="card-title">{{ t('site.ops.contests.fieldRewardTiers') }}</DkText>
           <div v-for="(tier, index) in contestForm.rewardTiers" :key="index" class="dk-tier">
             <DkField :model-value="tier.rankFrom" type="number" :min="1" :label="t('site.ops.contests.fromRank')" @update:model-value="v => tier.rankFrom = Number(v)" />
             <DkField :model-value="tier.rankTo" type="number" :min="tier.rankFrom" :label="t('site.ops.contests.toRank')" @update:model-value="v => tier.rankTo = Number(v)" />
@@ -417,10 +420,12 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
             <DkField v-model="tier.badgeCode" :label="t('site.ops.contests.badgeCode')" />
             <DkButton variant="text" icon="trash" @click="contestForm.rewardTiers.splice(index, 1)">{{ t('site.common.delete') }}</DkButton>
           </div>
-          <p v-if="!validTiers" role="alert">{{ t('site.ops.contests.invalidTiers') }}</p>
+          <DkText v-if="!validTiers" as="p" variant="caption" tone="danger" role="alert">
+            {{ t('site.ops.contests.invalidTiers') }}
+          </DkText>
           <DkButton variant="tonal" icon="plus" @click="addTier">{{ t('site.ops.contests.addTier') }}</DkButton>
-        </section>
-      </div>
+        </DkStack>
+      </DkStack>
 
       <template #footer>
         <DkButton variant="text" @click="editorOpen = false">{{ t('site.common.cancel') }}</DkButton>
@@ -458,9 +463,8 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
         </DkButton>
       </template>
 
-      <div class="dk-stack-md">
-        <DkElevatedCard padding="md" tone="low">
-          <h3 class="dk-sub-title">{{ t('site.ops.contests.entriesTitle') }}</h3>
+      <DkStack gap="lg">
+        <DkSection surface="low" padding="md" :title="t('site.ops.contests.entriesTitle')">
           <DkDataTable
             :rows="[...(entriesQ.data.value?.items ?? [])]"
             :columns="entryColumns"
@@ -473,7 +477,7 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
             :empty-title="t('site.ops.contests.noEntries')"
           >
             <template #cell-workRef="{ row }">
-              <span>{{ row.workTitle || row.workRef }}</span>
+              <DkText>{{ row.workTitle || row.workRef }}</DkText>
             </template>
             <template #cell-actions="{ row }">
               <DkButton variant="tonal" size="sm" icon="award" @click.stop="openScoreEntry(row)">
@@ -481,15 +485,14 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
               </DkButton>
             </template>
           </DkDataTable>
-        </DkElevatedCard>
+        </DkSection>
 
-        <DkElevatedCard padding="md" tone="low">
-          <div class="dk-inline-between">
-            <h3 class="dk-sub-title">{{ t('site.ops.contests.rewardsTitle') }}</h3>
+        <DkSection surface="low" padding="md" :title="t('site.ops.contests.rewardsTitle')">
+          <template #actions>
             <DkButton variant="text" size="sm" icon="refresh" @click="rewardsQ.refetch()">
               {{ t('site.common.refresh') }}
             </DkButton>
-          </div>
+          </template>
           <DkDataTable
             :rows="[...(rewardsQ.data.value ?? [])]"
             :columns="rewardColumns"
@@ -507,27 +510,27 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
               </DkBadge>
             </template>
             <template #cell-issuedAt="{ row }">
-              <span class="dk-tabular">{{ formatDateTime(row.issuedAt) }}</span>
+              <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.issuedAt) }}</DkText>
             </template>
           </DkDataTable>
-        </DkElevatedCard>
-      </div>
+        </DkSection>
+      </DkStack>
     </DkDrawer>
 
     <!-- Sync Entries Dialog -->
     <DkDialog v-model:open="syncOpen" :title="t('site.ops.contests.syncEntriesButton')" size="lg">
-      <div class="dk-form-stack">
+      <DkStack gap="md">
         <DkField
           v-model="syncJson"
           type="textarea"
           :rows="7"
           :label="t('site.ops.contests.syncCandidatesLabel')"
         />
-        <div class="dk-form-row">
+        <DkGrid cols="auto" min-item-width="160px" gap="md">
           <DkSwitch v-model="syncRequireTagMatch" :label="t('site.ops.contests.requireTagMatch')" />
           <DkSwitch v-model="syncUpdatePopularity" :label="t('site.ops.contests.updatePopularity')" />
-        </div>
-      </div>
+        </DkGrid>
+      </DkStack>
       <template #footer>
         <DkButton variant="text" @click="syncOpen = false">{{ t('site.common.cancel') }}</DkButton>
         <DkButton variant="filled" icon="upload" :loading="syncingEntries" @click="submitSyncEntries">
@@ -538,14 +541,14 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
 
     <!-- Score Entry Dialog -->
     <DkDialog v-model:open="scoreOpen" :title="t('site.ops.contests.scoreTitle')" size="sm">
-      <div class="dk-form-stack">
+      <DkStack gap="md">
         <DkTonalRow v-if="scoreEntryTarget">
-          <span class="dk-muted">{{ t('site.ops.contests.colWork') }}</span>
-          <code class="dk-code-sm">{{ scoreEntryTarget.workTitle || scoreEntryTarget.workRef }}</code>
+          <DkText variant="caption" tone="muted">{{ t('site.ops.contests.colWork') }}</DkText>
+          <DkText as="code" variant="mono">{{ scoreEntryTarget.workTitle || scoreEntryTarget.workRef }}</DkText>
         </DkTonalRow>
         <DkField v-model="scoreJudge" type="number" :label="t('site.ops.contests.colJudge')" />
         <DkField v-model="scorePopularity" type="number" :label="t('site.ops.contests.fieldPopularity')" />
-      </div>
+      </DkStack>
       <template #footer>
         <DkButton variant="text" @click="scoreOpen = false">{{ t('site.common.cancel') }}</DkButton>
         <DkButton variant="filled" icon="check" :loading="scoringEntry" @click="submitScoreEntry">
@@ -568,62 +571,17 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
       :loading="settling"
       @confirm="confirmSettle"
     />
-  </div>
+  </DkStack>
 </template>
 
 <style scoped>
-.dk-tier { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); align-items: end; gap: 8px; padding: 12px; background: var(--md-sys-color-surface-container-low); border-radius: var(--dk-radius-md); }
-.dk-tab-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dk-row-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.dk-stack-md {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.dk-inline-between {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 10px;
-}
-
-.dk-sub-title {
-  margin: 0 0 10px;
-  font-size: 14.5px;
-  font-weight: 600;
-}
-
-.dk-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.dk-form-row {
+.dk-tier {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 10px;
-  align-items: center;
-}
-
-.dk-code-sm {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-}
-
-.dk-muted {
-  font-size: 12px;
-  color: var(--md-sys-color-on-surface-variant);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  align-items: end;
+  gap: var(--dk-space-2);
+  padding: var(--dk-space-3);
+  background: var(--md-sys-color-surface-container-low);
+  border-radius: var(--dk-radius-md);
 }
 </style>

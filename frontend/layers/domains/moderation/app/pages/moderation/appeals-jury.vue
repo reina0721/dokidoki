@@ -13,10 +13,14 @@ import {
   DkEmptyState,
   DkField,
   DkFilterBar,
+  DkGrid,
   DkIcon,
+  DkSection,
   DkSelect,
+  DkStack,
   DkStageTransition,
   DkTabs,
+  DkText,
   DkTonalRow,
   useToast,
   type DkSelectOption,
@@ -306,22 +310,23 @@ const tabs = computed<DkTabItem[]>(() => [
       </template>
 
       <!-- Tab 2: Community Jury Dispatch -->
-      <div v-else-if="activeTab === 'jury'" class="dk-jury-grid">
-        <DkElevatedCard padding="lg">
-          <div class="dk-card-heading">
-            <DkIcon name="scale" :size="17" />
-            <h2>{{ t('moderation.jury.dispatchTitle') }}</h2>
-          </div>
-          <p class="dk-card-desc">{{ t('moderation.jury.dispatchDesc') }}</p>
+      <DkGrid v-else-if="activeTab === 'jury'" :cols="2" gap="lg">
+        <DkSection :description="t('moderation.jury.dispatchDesc')" padding="lg">
+          <template #header>
+            <DkStack direction="row" gap="sm" align="center">
+              <DkIcon name="scale" :size="17" />
+              <DkText as="h2" variant="section-title">{{ t('moderation.jury.dispatchTitle') }}</DkText>
+            </DkStack>
+          </template>
 
-          <div class="dk-form-stack">
+          <DkStack gap="md">
             <DkField
               v-model="juryForm.caseId"
               :label="t('moderation.jury.caseIdLabel')"
               :placeholder="t('moderation.jury.caseIdPlaceholder')"
             />
 
-            <div class="dk-form-row">
+            <DkGrid :cols="2" gap="sm">
               <DkSelect
                 v-model="juryForm.targetType"
                 :label="t('moderation.jury.targetTypeLabel')"
@@ -332,7 +337,7 @@ const tabs = computed<DkTabItem[]>(() => [
                 :label="t('moderation.jury.targetIdLabel')"
                 :placeholder="t('moderation.jury.targetIdPlaceholder')"
               />
-            </div>
+            </DkGrid>
 
             <DkSelect
               v-model="juryForm.reasonCategory"
@@ -362,7 +367,7 @@ const tabs = computed<DkTabItem[]>(() => [
               :placeholder="t('moderation.jury.contextPlaceholder')"
             />
 
-            <div class="dk-form-submit">
+            <DkStack direction="row" justify="end">
               <DkButton
                 variant="filled"
                 icon="scale"
@@ -371,15 +376,17 @@ const tabs = computed<DkTabItem[]>(() => [
               >
                 {{ t('moderation.jury.dispatchSubmit') }}
               </DkButton>
-            </div>
-          </div>
-        </DkElevatedCard>
+            </DkStack>
+          </DkStack>
+        </DkSection>
 
-        <DkElevatedCard padding="lg">
-          <div class="dk-card-heading">
-            <DkIcon name="list-checks" :size="17" />
-            <h2>{{ t('moderation.jury.recentTitle') }}</h2>
-          </div>
+        <DkSection padding="lg">
+          <template #header>
+            <DkStack direction="row" gap="sm" align="center">
+              <DkIcon name="list-checks" :size="17" />
+              <DkText as="h2" variant="section-title">{{ t('moderation.jury.recentTitle') }}</DkText>
+            </DkStack>
+          </template>
 
           <DkEmptyState
             v-if="dispatchedCases.length === 0"
@@ -388,30 +395,36 @@ const tabs = computed<DkTabItem[]>(() => [
             :description="t('moderation.jury.recentEmptyDesc')"
           />
 
-          <div v-else class="dk-jury-list">
+          <DkStack v-else gap="sm">
             <DkTonalRow v-for="jc in dispatchedCases" :key="jc.juryCaseId">
-              <div class="dk-jury-item">
-                <div class="dk-jury-item-top">
+              <DkStack gap="xs">
+                <DkStack direction="row" gap="xs" align="center" wrap>
                   <DkBadge tone="primary" size="sm">{{ jc.juryCaseId }}</DkBadge>
                   <DkBadge tone="info" size="sm">{{ jc.targetType }}</DkBadge>
                   <DkBadge tone="warning" size="sm">{{ jc.reasonCategory }}</DkBadge>
-                  <span class="dk-tabular dk-muted">{{ formatDateTime(jc.createdAt) }}</span>
-                </div>
-                <p v-if="jc.scrubbedTitle" class="dk-jury-item-title">{{ jc.scrubbedTitle }}</p>
-                <p class="dk-jury-item-body">{{ jc.scrubbedBody }}</p>
-                <div class="dk-jury-votes dk-tabular">
-                  <span>{{ t('moderation.jury.votesViolation', { count: jc.violationVotes }) }}</span>
-                  <span>{{ t('moderation.jury.votesNoViolation', { count: jc.noViolationVotes }) }}</span>
-                  <span>{{ t('moderation.jury.votesAbstain', { count: jc.abstainVotes }) }}</span>
-                </div>
-              </div>
+                  <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(jc.createdAt) }}</DkText>
+                </DkStack>
+                <DkText v-if="jc.scrubbedTitle" as="p" variant="body-strong">{{ jc.scrubbedTitle }}</DkText>
+                <DkText as="p" variant="body" class="dk-prewrap">{{ jc.scrubbedBody }}</DkText>
+                <DkStack direction="row" gap="md" wrap>
+                  <DkText variant="caption" tone="muted" tabular>
+                    {{ t('moderation.jury.votesViolation', { count: jc.violationVotes }) }}
+                  </DkText>
+                  <DkText variant="caption" tone="muted" tabular>
+                    {{ t('moderation.jury.votesNoViolation', { count: jc.noViolationVotes }) }}
+                  </DkText>
+                  <DkText variant="caption" tone="muted" tabular>
+                    {{ t('moderation.jury.votesAbstain', { count: jc.abstainVotes }) }}
+                  </DkText>
+                </DkStack>
+              </DkStack>
             </DkTonalRow>
-          </div>
-        </DkElevatedCard>
-      </div>
+          </DkStack>
+        </DkSection>
+      </DkGrid>
 
       <!-- Tab 3: User Governance (Capability Restrictions + Credit Score) -->
-      <div v-else-if="activeTab === 'governance'" class="dk-gov-wrap">
+      <DkStack v-else-if="activeTab === 'governance'" gap="lg">
         <DkElevatedCard padding="md">
           <div class="dk-gov-lookup">
             <div class="dk-gov-lookup-fields">
@@ -431,7 +444,7 @@ const tabs = computed<DkTabItem[]>(() => [
                 @enter="loadGovernanceUser"
               />
             </div>
-            <div class="dk-gov-lookup-actions">
+            <DkStack direction="row" gap="sm" wrap>
               <DkButton variant="filled" icon="search" :disabled="!inputUid" @click="loadGovernanceUser">
                 {{ t('moderation.userGov.loadUser') }}
               </DkButton>
@@ -443,7 +456,7 @@ const tabs = computed<DkTabItem[]>(() => [
               >
                 {{ t('moderation.userGov.openAccountProfile') }}
               </DkButton>
-            </div>
+            </DkStack>
           </div>
         </DkElevatedCard>
 
@@ -461,7 +474,7 @@ const tabs = computed<DkTabItem[]>(() => [
             :description="t('moderation.userGov.enterUidDesc')"
           />
         </DkElevatedCard>
-      </div>
+      </DkStack>
     </DkStageTransition>
 
     <!-- Appeal Inspection & Resolution Drawer -->
@@ -471,8 +484,8 @@ const tabs = computed<DkTabItem[]>(() => [
       :subtitle="selectedAppeal ? `${selectedAppeal.appealId} · ${selectedAppeal.penaltyId}` : undefined"
       width="lg"
     >
-      <div v-if="selectedAppeal" class="dk-drawer-stack">
-        <div class="dk-drawer-badges">
+      <DkStack v-if="selectedAppeal" gap="md">
+        <DkStack direction="row" gap="sm" align="center" wrap>
           <DkBadge :tone="appealStatusTone(selectedAppeal.status)">
             {{ t(`moderation.appeals.status_${selectedAppeal.status}`) }}
           </DkBadge>
@@ -488,13 +501,12 @@ const tabs = computed<DkTabItem[]>(() => [
           >
             {{ t('moderation.appeals.openUserGovernance') }}
           </DkButton>
-        </div>
+        </DkStack>
 
-        <DkElevatedCard padding="md" tone="low">
-          <h3 class="dk-subhead">{{ t('moderation.appeals.statementHeading') }}</h3>
-          <p class="dk-statement-body">{{ selectedAppeal.statement }}</p>
+        <DkSection :title="t('moderation.appeals.statementHeading')" surface="low">
+          <DkText as="p" variant="body" class="dk-prewrap">{{ selectedAppeal.statement }}</DkText>
 
-          <div v-if="selectedAppeal.evidenceAssetKeys.length > 0" class="dk-chip-row">
+          <DkStack v-if="selectedAppeal.evidenceAssetKeys.length > 0" direction="row" gap="xs" wrap>
             <DkBadge
               v-for="asset in selectedAppeal.evidenceAssetKeys"
               :key="asset"
@@ -504,12 +516,11 @@ const tabs = computed<DkTabItem[]>(() => [
             >
               {{ asset }}
             </DkBadge>
-          </div>
-        </DkElevatedCard>
+          </DkStack>
+        </DkSection>
 
-        <DkElevatedCard v-if="selectedAppeal.status === 'pending'" padding="md">
-          <h3 class="dk-subhead">{{ t('moderation.appeals.resolveHeading') }}</h3>
-          <div class="dk-form-stack">
+        <DkSection v-if="selectedAppeal.status === 'pending'" :title="t('moderation.appeals.resolveHeading')">
+          <DkStack gap="md">
             <DkSelect
               v-model="appealDecision"
               :label="t('moderation.appeals.decisionLabel')"
@@ -522,7 +533,7 @@ const tabs = computed<DkTabItem[]>(() => [
               :label="t('moderation.appeals.resolutionNoteLabel')"
               :placeholder="t('moderation.appeals.resolutionNotePlaceholder')"
             />
-            <div class="dk-form-submit">
+            <DkStack direction="row" justify="end">
               <DkButton
                 :variant="appealDecision === 'approve' ? 'filled' : 'danger'"
                 icon="check"
@@ -531,112 +542,24 @@ const tabs = computed<DkTabItem[]>(() => [
               >
                 {{ t('moderation.appeals.submitResolution') }}
               </DkButton>
-            </div>
-          </div>
-        </DkElevatedCard>
+            </DkStack>
+          </DkStack>
+        </DkSection>
 
-        <DkElevatedCard v-else padding="md" tone="low">
-          <h3 class="dk-subhead">{{ t('moderation.appeals.outcomeHeading') }}</h3>
-          <p class="dk-statement-body">{{ selectedAppeal.resolutionNote || '—' }}</p>
-          <p class="dk-muted dk-tabular">
+        <DkSection v-else :title="t('moderation.appeals.outcomeHeading')" surface="low">
+          <DkText as="p" variant="body" class="dk-prewrap">{{ selectedAppeal.resolutionNote || '—' }}</DkText>
+          <DkText as="p" variant="caption" tone="muted" tabular>
             {{ selectedAppeal.reviewerId || '—' }} · {{ formatDateTime(selectedAppeal.reviewedAt) }}
-          </p>
-        </DkElevatedCard>
-      </div>
+          </DkText>
+        </DkSection>
+      </DkStack>
     </DkDrawer>
   </DkWorkPage>
 </template>
 
 <style scoped>
-
-.dk-jury-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  align-items: stretch;
-}
-
-.dk-card-heading {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 6px;
-}
-
-.dk-card-heading h2 {
-  margin: 0;
-  font-size: 15.5px;
-  font-weight: 600;
-}
-
-.dk-card-desc {
-  margin: 0 0 14px;
-  font-size: 12.5px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.dk-form-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.dk-form-submit {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.dk-jury-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.dk-jury-item {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  width: 100%;
-}
-
-.dk-jury-item-top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.dk-jury-item-title {
-  margin: 0;
-  font-size: 13.5px;
-  font-weight: 600;
-}
-
-.dk-jury-item-body {
-  margin: 0;
-  font-size: 13px;
-  color: var(--md-sys-color-on-surface);
+.dk-prewrap {
   white-space: pre-wrap;
-}
-
-.dk-jury-votes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  font-size: 11.5px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-gov-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
 }
 
 .dk-gov-lookup {
@@ -653,54 +576,7 @@ const tabs = computed<DkTabItem[]>(() => [
   gap: 10px;
 }
 
-.dk-gov-lookup-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.dk-drawer-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dk-drawer-badges {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.dk-subhead {
-  margin: 0 0 8px;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.dk-statement-body {
-  margin: 0;
-  font-size: 13.5px;
-  line-height: 1.55;
-  white-space: pre-wrap;
-}
-
-.dk-chip-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 10px;
-}
-
-.dk-muted {
-  margin: 6px 0 0;
-  font-size: 12px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
 @media (max-width: 960px) {
-  .dk-jury-grid,
-  .dk-form-row,
   .dk-gov-lookup-fields {
     grid-template-columns: minmax(0, 1fr);
   }

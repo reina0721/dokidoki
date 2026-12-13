@@ -1,29 +1,32 @@
 <script setup lang="ts">
-import { useHighSec } from '@dokidoki/platform-auth'
+import { HighSecSessionBanner, useHighSec } from '@dokidoki/platform-auth'
 import { reportApiErrorToast, useUrlTableState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
-  DkWorkPage,
   DkBadge,
+  DkBanner,
   DkButton,
   DkDataTable,
   DkDialog,
   DkDrawer,
-  DkElevatedCard,
   DkEmptyState,
   DkField,
   DkFilterBar,
-  DkIcon,
+  DkGrid,
+  DkKeyValue,
+  DkSection,
   DkSelect,
-  DkTonalRow,
+  DkStack,
+  DkText,
+  DkWorkPage,
   useToast,
+  type DkKeyValueItem,
   type DkSelectOption,
   type DkTableColumn,
 } from '@dokidoki/ui'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { HighSecSessionBanner } from '@dokidoki/platform-auth'
 import { HighSecCancelledError, useSiteApi } from '../../composables/useSiteApi.ts'
 import type { AuditOutcome, AuditQueryFactRecord } from '../../types/site.ts'
 
@@ -127,6 +130,20 @@ function outcomeTone(outcome: AuditOutcome): 'success' | 'danger' | 'warning' | 
 // Detail inspection drawer
 const selectedRecord = ref<AuditQueryFactRecord | null>(null)
 const detailDrawerOpen = ref(false)
+
+const detailItems = computed<DkKeyValueItem[]>(() => {
+  const rec = selectedRecord.value
+  if (!rec) return []
+  return [
+    { key: 'id', label: 'ID', value: rec.id, mono: true },
+    { key: 'correlationId', label: t('site.audit.colCorrelation'), value: rec.correlationId, mono: true },
+    { key: 'action', label: t('site.audit.colAction'), value: rec.action, mono: true },
+    { key: 'outcome', label: t('site.audit.colOutcome'), value: rec.outcome },
+    { key: 'occurredAt', label: t('site.audit.colOccurredAt'), value: formatDateTime(rec.occurredAt), tabular: true },
+    { key: 'actor', label: t('site.audit.colActor'), value: rec.actor, mono: true },
+    { key: 'object', label: t('site.audit.colObject'), value: rec.object, mono: true },
+  ]
+})
 
 function openDetail(row: AuditQueryFactRecord) {
   selectedRecord.value = row
@@ -245,40 +262,41 @@ async function copyText(text: string) {
     />
 
     <!-- Verified SHA-256 export receipt -->
-    <DkElevatedCard v-if="lastVerifiedExport" padding="md">
-      <div class="dk-export-receipt">
-        <div class="dk-export-receipt__head">
-          <div class="dk-export-receipt__title">
-            <DkIcon name="shield-check" :size="17" />
-            <span>{{ t('site.audit.exportReceiptTitle') }}</span>
-            <DkBadge
-              :tone="lastVerifiedExport.sha256Verified ? 'success' : 'danger'"
-              size="sm"
-            >
-              {{
-                lastVerifiedExport.sha256Verified
-                  ? t('site.audit.shaVerified')
-                  : t('site.audit.shaUnverified')
-              }}
-            </DkBadge>
-          </div>
-          <DkButton
-            v-if="lastVerifiedExport.sha256"
-            variant="text"
+    <DkBanner
+      v-if="lastVerifiedExport"
+      :tone="lastVerifiedExport.sha256Verified ? 'success' : 'danger'"
+      icon="shield-check"
+      :title="t('site.audit.exportReceiptTitle')"
+    >
+      <DkStack gap="xs">
+        <DkStack direction="row" align="center" gap="sm" wrap>
+          <DkBadge
+            :tone="lastVerifiedExport.sha256Verified ? 'success' : 'danger'"
             size="sm"
-            icon="copy"
-            @click="copyText(lastVerifiedExport.sha256)"
           >
-            {{ t('site.audit.copySha256') }}
-          </DkButton>
-        </div>
-
-        <DkTonalRow>
-          <span class="dk-muted">{{ lastVerifiedExport.filename }} · {{ lastVerifiedExport.count ?? 0 }} rows</span>
-          <code class="dk-code-sm">{{ lastVerifiedExport.sha256 || '—' }}</code>
-        </DkTonalRow>
-      </div>
-    </DkElevatedCard>
+            {{
+              lastVerifiedExport.sha256Verified
+                ? t('site.audit.shaVerified')
+                : t('site.audit.shaUnverified')
+            }}
+          </DkBadge>
+          <DkText variant="caption" tone="muted" tabular>
+            {{ lastVerifiedExport.filename }} · {{ lastVerifiedExport.count ?? 0 }} rows
+          </DkText>
+        </DkStack>
+        <DkText as="code" variant="mono">{{ lastVerifiedExport.sha256 || '—' }}</DkText>
+      </DkStack>
+      <template v-if="lastVerifiedExport.sha256" #actions>
+        <DkButton
+          variant="text"
+          size="sm"
+          icon="copy"
+          @click="copyText(lastVerifiedExport.sha256)"
+        >
+          {{ t('site.audit.copySha256') }}
+        </DkButton>
+      </template>
+    </DkBanner>
 
     <DkFilterBar
       :show-search="false"
@@ -289,7 +307,7 @@ async function copyText(text: string) {
       @reset="resetFilters"
       @refresh="() => { if (highSec.elevated.value) void auditQ.refetch(); else void highSec.ensureElevated() }"
     >
-      <div class="dk-audit-filters">
+      <DkGrid cols="auto" min-item-width="165px" gap="sm" style="width: 100%">
         <DkField
           v-model="tableState.filters.action"
           :label="t('site.audit.filterAction')"
@@ -320,20 +338,19 @@ async function copyText(text: string) {
           type="datetime-local"
           :label="t('site.audit.filterTo')"
         />
-      </div>
+      </DkGrid>
     </DkFilterBar>
 
-    <DkTonalRow v-if="tableState.filters.id">
-      <div class="dk-inline">
-        <DkIcon name="filter" :size="14" />
-        <span>{{ t('site.audit.deepLinkFilter', { id: tableState.filters.id }) }}</span>
-      </div>
-      <DkButton variant="text" size="sm" icon="x" @click="tableState.filters.id = ''">
-        {{ t('site.common.clear') }}
-      </DkButton>
-    </DkTonalRow>
+    <DkBanner v-if="tableState.filters.id" tone="info" icon="filter">
+      {{ t('site.audit.deepLinkFilter', { id: tableState.filters.id }) }}
+      <template #actions>
+        <DkButton variant="text" size="sm" icon="x" @click="tableState.filters.id = ''">
+          {{ t('site.common.clear') }}
+        </DkButton>
+      </template>
+    </DkBanner>
 
-    <DkElevatedCard v-if="!highSec.elevated.value" padding="lg">
+    <DkSection v-if="!highSec.elevated.value" padding="lg">
       <DkEmptyState
         icon="lock"
         :title="t('site.audit.lockedEmptyTitle')"
@@ -341,7 +358,7 @@ async function copyText(text: string) {
         :action-label="t('site.highSec.unlockButton')"
         @action="highSec.ensureElevated()"
       />
-    </DkElevatedCard>
+    </DkSection>
 
     <DkDataTable
       v-else
@@ -373,22 +390,22 @@ async function copyText(text: string) {
       @row-click="openDetail"
     >
       <template #cell-occurredAt="{ row }">
-        <span class="dk-tabular">{{ formatDateTime(row.occurredAt) }}</span>
+        <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.occurredAt) }}</DkText>
       </template>
       <template #cell-action="{ row }">
-        <code class="dk-code-sm">{{ row.action }}</code>
+        <DkText as="code" variant="mono" truncate>{{ row.action }}</DkText>
       </template>
       <template #cell-outcome="{ row }">
         <DkBadge :tone="outcomeTone(row.outcome)" size="sm">{{ row.outcome }}</DkBadge>
       </template>
       <template #cell-actor="{ row }">
-        <code class="dk-code-sm dk-truncate">{{ row.actor }}</code>
+        <DkText as="code" variant="mono" truncate>{{ row.actor }}</DkText>
       </template>
       <template #cell-object="{ row }">
-        <code class="dk-code-sm dk-truncate">{{ row.object }}</code>
+        <DkText as="code" variant="mono" truncate>{{ row.object }}</DkText>
       </template>
       <template #cell-correlationId="{ row }">
-        <code class="dk-code-sm dk-truncate">{{ row.correlationId }}</code>
+        <DkText as="code" variant="mono" truncate>{{ row.correlationId }}</DkText>
       </template>
     </DkDataTable>
 
@@ -399,38 +416,13 @@ async function copyText(text: string) {
       :subtitle="selectedRecord?.id"
       width="md"
     >
-      <div v-if="selectedRecord" class="dk-stack-sm">
-        <DkTonalRow>
-          <span class="dk-muted">ID</span>
-          <code class="dk-code-sm">{{ selectedRecord.id }}</code>
-        </DkTonalRow>
-        <DkTonalRow>
-          <span class="dk-muted">{{ t('site.audit.colCorrelation') }}</span>
-          <code class="dk-code-sm">{{ selectedRecord.correlationId }}</code>
-        </DkTonalRow>
-        <DkTonalRow>
-          <span class="dk-muted">{{ t('site.audit.colAction') }}</span>
-          <code class="dk-code-sm">{{ selectedRecord.action }}</code>
-        </DkTonalRow>
-        <DkTonalRow>
-          <span class="dk-muted">{{ t('site.audit.colOutcome') }}</span>
+      <DkKeyValue v-if="selectedRecord" :items="detailItems">
+        <template #value-outcome>
           <DkBadge :tone="outcomeTone(selectedRecord.outcome)" size="sm">
             {{ selectedRecord.outcome }}
           </DkBadge>
-        </DkTonalRow>
-        <DkTonalRow>
-          <span class="dk-muted">{{ t('site.audit.colOccurredAt') }}</span>
-          <span class="dk-tabular">{{ formatDateTime(selectedRecord.occurredAt) }}</span>
-        </DkTonalRow>
-        <DkTonalRow>
-          <span class="dk-muted">{{ t('site.audit.colActor') }}</span>
-          <code class="dk-code-sm dk-break">{{ selectedRecord.actor }}</code>
-        </DkTonalRow>
-        <DkTonalRow>
-          <span class="dk-muted">{{ t('site.audit.colObject') }}</span>
-          <code class="dk-code-sm dk-break">{{ selectedRecord.object }}</code>
-        </DkTonalRow>
-      </div>
+        </template>
+      </DkKeyValue>
     </DkDrawer>
 
     <!-- Verified Stream Export Dialog -->
@@ -440,7 +432,7 @@ async function copyText(text: string) {
       :description="t('site.audit.exportDialogDesc')"
       size="md"
     >
-      <div class="dk-form-stack">
+      <DkStack gap="md">
         <DkSelect
           v-model="exportForm.format"
           :label="t('site.audit.exportFormat')"
@@ -459,7 +451,7 @@ async function copyText(text: string) {
           :placeholder="t('site.audit.exportReasonPlaceholder')"
           :maxlength="500"
         />
-      </div>
+      </DkStack>
 
       <template #footer>
         <DkButton variant="text" @click="exportDialogOpen = false">
@@ -477,74 +469,3 @@ async function copyText(text: string) {
     </DkDialog>
   </DkWorkPage>
 </template>
-
-<style scoped>
-
-.dk-audit-filters {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
-  gap: 10px;
-  width: 100%;
-}
-
-.dk-export-receipt {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.dk-export-receipt__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.dk-export-receipt__title {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13.5px;
-  font-weight: 600;
-}
-
-.dk-inline {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-}
-
-.dk-stack-sm {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.dk-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.dk-code-sm {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-}
-
-.dk-truncate {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dk-break {
-  word-break: break-all;
-}
-
-.dk-muted {
-  font-size: 12px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-</style>

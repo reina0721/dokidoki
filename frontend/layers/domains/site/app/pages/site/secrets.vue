@@ -1,22 +1,23 @@
 <script setup lang="ts">
-import { useHighSec } from '@dokidoki/platform-auth'
+import { HighSecSessionBanner, useHighSec } from '@dokidoki/platform-auth'
 import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
-  DkWorkPage,
   DkBadge,
   DkButton,
-  DkElevatedCard,
   DkEmptyState,
   DkField,
   DkIcon,
+  DkSection,
   DkSkeleton,
+  DkStack,
   DkStageTransition,
+  DkText,
   DkTonalRow,
+  DkWorkPage,
   useToast,
 } from '@dokidoki/ui'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { HighSecSessionBanner } from '@dokidoki/platform-auth'
 import { HighSecCancelledError, useSiteApi } from '../../composables/useSiteApi.ts'
 import type { AdminSecretResource } from '../../types/site.ts'
 
@@ -135,7 +136,7 @@ async function copySecretValue(val: string) {
       @locked="clearMemory"
     />
 
-    <DkElevatedCard padding="lg">
+    <DkSection padding="lg" :busy="loading">
       <div class="dk-secret-lookup">
         <DkField
           v-model="resourceInput"
@@ -155,18 +156,20 @@ async function copySecretValue(val: string) {
         </DkButton>
       </div>
 
-      <div class="dk-preset-pills">
-        <span class="dk-muted">{{ t('site.secrets.quickResources') }}</span>
+      <DkStack direction="row" align="center" gap="sm" wrap>
+        <DkText variant="caption" tone="muted">{{ t('site.secrets.quickResources') }}</DkText>
         <DkButton
           v-for="res in PRESET_RESOURCES"
           :key="res"
-          variant="tonal" size="sm" icon="key"
+          variant="tonal"
+          size="sm"
+          icon="key"
           @click="inspectResource(res)"
         >
           <span>{{ res }}</span>
         </DkButton>
-      </div>
-    </DkElevatedCard>
+      </DkStack>
+    </DkSection>
 
     <DkSkeleton v-if="loading && !inspectedSecret" variant="detail" :lines="4" />
 
@@ -175,29 +178,31 @@ async function copySecretValue(val: string) {
       :stage-key="inspectedSecret.resource"
       layout="block"
     >
-      <DkElevatedCard padding="lg">
-        <div class="dk-section-head">
-          <div class="dk-inline">
+      <DkSection padding="lg">
+        <template #header>
+          <DkStack direction="row" align="center" gap="sm" wrap>
             <DkIcon name="shield-check" :size="17" />
-            <h2 class="dk-section-title">{{ inspectedSecret.resource }}</h2>
+            <DkText as="h2" variant="section-title">{{ inspectedSecret.resource }}</DkText>
             <DkBadge tone="warning" icon="eye-off" size="sm">
               {{ t('site.secrets.readOnlyBadge') }}
             </DkBadge>
-          </div>
-          <span class="dk-muted">
+          </DkStack>
+        </template>
+        <template #actions>
+          <DkText variant="caption" tone="muted">
             {{ t('site.secrets.entryCount', { count: resourceEntries.length }) }}
-          </span>
-        </div>
+          </DkText>
+        </template>
 
-        <div v-if="resourceEntries.length > 0" class="dk-stack-sm">
+        <DkStack v-if="resourceEntries.length > 0" gap="sm">
           <DkTonalRow v-for="entry in resourceEntries" :key="entry.key">
-            <div class="dk-secret-kv">
-              <code class="dk-code">{{ entry.key }}</code>
-              <code class="dk-secret-val">
+            <DkStack gap="xs">
+              <DkText as="code" variant="mono">{{ entry.key }}</DkText>
+              <DkText as="code" variant="mono" tone="muted" class="dk-secret-val">
                 {{ revealedKeys.has(entry.key) ? entry.rawValue : '••••••••••••••••' }}
-              </code>
-            </div>
-            <div class="dk-inline">
+              </DkText>
+            </DkStack>
+            <DkStack direction="row" align="center" gap="sm" wrap>
               <DkButton
                 variant="text"
                 size="sm"
@@ -214,95 +219,37 @@ async function copySecretValue(val: string) {
               >
                 {{ t('site.common.copy') }}
               </DkButton>
-            </div>
+            </DkStack>
           </DkTonalRow>
-        </div>
+        </DkStack>
 
         <DkEmptyState v-else icon="key-round" :title="t('site.secrets.emptyResource')" />
-      </DkElevatedCard>
+      </DkSection>
     </DkStageTransition>
 
-    <DkElevatedCard v-else padding="lg">
+    <DkSection v-else padding="lg">
       <DkEmptyState
         icon="key-round"
         :title="t('site.secrets.emptyTitle')"
         :description="t('site.secrets.emptyDesc')"
       />
-    </DkElevatedCard>
+    </DkSection>
   </DkWorkPage>
 </template>
 
 <style scoped>
-
 .dk-secret-lookup {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: 12px;
+  gap: var(--dk-space-3);
 }
 
 .dk-secret-lookup > :first-child {
   flex: 1 1 280px;
 }
 
-.dk-preset-pills {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 14px;
-}
-
-.dk-section-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 14px;
-}
-
-.dk-section-title {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.dk-inline {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.dk-stack-sm {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.dk-secret-kv {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
-.dk-code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
 .dk-secret-val {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12.5px;
-  color: var(--md-sys-color-on-surface-variant);
   word-break: break-all;
-}
-
-.dk-muted {
-  font-size: 12px;
-  color: var(--md-sys-color-on-surface-variant);
 }
 </style>

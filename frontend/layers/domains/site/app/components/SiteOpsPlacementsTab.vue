@@ -4,14 +4,17 @@ import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkBadge,
   DkButton,
-  DkIconButton,
   DkConfirmDangerDialog,
   DkDataTable,
   DkDialog,
   DkField,
   DkFilterBar,
+  DkGrid,
+  DkIconButton,
   DkSelect,
+  DkStack,
   DkSwitch,
+  DkText,
   useToast,
   type DkSelectOption,
   type DkTableColumn,
@@ -206,7 +209,7 @@ async function confirmDelete() {
 </script>
 
 <template>
-  <div class="dk-tab-pane">
+  <DkStack gap="md">
     <DkDataTable
       :rows="[...(placementsQ.data.value?.items ?? [])]"
       :columns="columns"
@@ -262,15 +265,15 @@ async function confirmDelete() {
         </DkBadge>
       </template>
       <template #cell-updatedAt="{ row }">
-        <span class="dk-tabular">{{ formatDateTime(row.updatedAt) }}</span>
+        <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.updatedAt) }}</DkText>
       </template>
       <template #cell-actions="{ row }">
-        <div class="dk-row-actions" @click.stop>
+        <DkStack direction="row" align="center" justify="end" gap="xs" @click.stop>
           <DkButton variant="tonal" size="sm" icon="sliders" @click="openEdit(row)">
             {{ t('site.common.edit') }}
           </DkButton>
           <DkIconButton icon="trash" :label="t('site.common.delete')" @click="openDelete(row)" />
-        </div>
+        </DkStack>
       </template>
     </DkDataTable>
 
@@ -279,31 +282,31 @@ async function confirmDelete() {
       :title="editingId ? t('site.ops.placements.editTitle') : t('site.ops.placements.createButton')"
       size="lg"
     >
-      <div class="dk-form-stack">
-        <div class="dk-form-row">
+      <DkStack gap="md">
+        <DkGrid cols="auto" min-item-width="170px" gap="md">
           <DkSelect v-model="form.kind" :label="t('site.ops.placements.colKind')" :options="kindFormOptions" />
           <DkField v-model="form.locale" :label="t('site.ops.placements.colLocale')" placeholder="zh-Hans" />
           <DkField v-model="form.priority" type="number" :label="t('site.ops.placements.colPriority')" />
-        </div>
+        </DkGrid>
         <DkField v-model="form.title" :label="t('site.ops.placements.colTitle')" :required="true" />
         <DkField v-model="form.subtitle" :label="t('site.ops.placements.fieldSubtitle')" />
-        <div class="dk-form-row">
+        <DkGrid cols="auto" min-item-width="170px" gap="md">
           <DkField v-model="form.imageUrl" type="url" :label="t('site.ops.placements.fieldImageUrl')" />
           <DkField v-model="form.linkUrl" type="url" :label="t('site.ops.placements.fieldLinkUrl')" />
-        </div>
-        <div class="dk-form-row">
+        </DkGrid>
+        <DkGrid cols="auto" min-item-width="170px" gap="md">
           <DkField v-model="form.partitionId" :label="t('site.ops.placements.fieldPartitionId')" />
           <DkField v-model="form.frequencyCapHours" type="number" :label="t('site.ops.placements.fieldFreqCap')" />
-        </div>
-        <div class="dk-form-row">
+        </DkGrid>
+        <DkGrid cols="auto" min-item-width="170px" gap="md">
           <DkField v-model="form.startAt" type="datetime-local" :label="t('site.ops.placements.fieldStartAt')" />
           <DkField v-model="form.endAt" type="datetime-local" :label="t('site.ops.placements.fieldEndAt')" />
-        </div>
-        <div class="dk-form-row">
+        </DkGrid>
+        <DkGrid cols="auto" min-item-width="170px" gap="md">
           <DkSwitch v-model="form.enabled" :label="t('site.common.enabled')" />
           <DkSwitch v-model="form.dismissible" :label="t('site.ops.placements.fieldDismissible')" />
-        </div>
-      </div>
+        </DkGrid>
+      </DkStack>
 
       <template #footer>
         <DkButton variant="text" @click="editorOpen = false">{{ t('site.common.cancel') }}</DkButton>
@@ -331,32 +334,5 @@ async function confirmDelete() {
       :loading="deleting"
       @confirm="confirmDelete"
     />
-  </div>
+  </DkStack>
 </template>
-
-<style scoped>
-.dk-tab-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dk-row-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.dk-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.dk-form-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 10px;
-  align-items: center;
-}
-</style>

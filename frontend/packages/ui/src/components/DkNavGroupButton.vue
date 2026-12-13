@@ -26,7 +26,7 @@ defineProps<{ label: string; icon: string; current?: boolean; compact?: boolean 
 .dk-nav-group__toggle {
   display: flex; align-items: center; inline-size: 100%; min-block-size: 38px; gap: 10px;
   padding: 6px 10px; border: 0; border-radius: var(--dk-radius-md); background: transparent;
-  text-align: start; font: inherit; font-size: 13px; font-weight: 600; line-height: 1.3; cursor: pointer;
+  text-align: start; font: inherit; font-size: var(--dk-text-body); font-weight: var(--dk-weight-semibold); line-height: var(--dk-leading-snug); cursor: pointer;
 }
 .dk-nav-group__toggle > .dk-icon { flex: none; }
 .dk-nav-group__toggle > span { flex: 1; overflow-wrap: anywhere; }

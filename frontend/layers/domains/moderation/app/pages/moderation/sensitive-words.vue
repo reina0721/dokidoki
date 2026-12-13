@@ -8,12 +8,15 @@ import {
   DkConfirmDangerDialog,
   DkDataTable,
   DkDialog,
-  DkElevatedCard,
   DkField,
   DkFilterBar,
+  DkGrid,
   DkIcon,
+  DkSection,
   DkSelect,
+  DkStack,
   DkSwitch,
+  DkText,
   useToast,
   type DkSelectOption,
   type DkTableColumn,
@@ -278,23 +281,25 @@ function tierTone(tier: EffectiveSensitiveTier): 'success' | 'danger' | 'warning
 <template>
   <DkWorkPage class="dk-sw-page" :title="t('moderation.sensitiveWords.title')" :description="t('moderation.sensitiveWords.subtitle')">
     <template #actions>
-      <div class="dk-sw-header-actions">
+      <DkStack direction="row" gap="sm" align="center">
         <DkButton variant="tonal" size="sm" icon="upload" @click="importOpen = true">
           {{ t('moderation.sensitiveWords.bulkImport') }}
         </DkButton>
         <DkButton variant="filled" size="sm" icon="plus" @click="openCreateDialog">
           {{ t('moderation.sensitiveWords.addRule') }}
         </DkButton>
-      </div>
+      </DkStack>
     </template>
 
     <!-- Live Hit-Testing Sandbox -->
-    <DkElevatedCard padding="md">
-      <div class="dk-sw-sandbox-head">
-        <div class="dk-sw-sandbox-title">
+    <DkSection :busy="testMut.isPending.value">
+      <template #header>
+        <DkStack direction="row" gap="sm" align="center">
           <DkIcon name="terminal" :size="16" />
-          <h2>{{ t('moderation.sensitiveWords.sandboxTitle') }}</h2>
-        </div>
+          <DkText as="h2" variant="section-title">{{ t('moderation.sensitiveWords.sandboxTitle') }}</DkText>
+        </DkStack>
+      </template>
+      <template #actions>
         <DkButton
           variant="filled"
           size="sm"
@@ -304,9 +309,9 @@ function tierTone(tier: EffectiveSensitiveTier): 'success' | 'danger' | 'warning
         >
           {{ t('moderation.sensitiveWords.sandboxRun') }}
         </DkButton>
-      </div>
+      </template>
 
-      <div class="dk-sw-sandbox-grid">
+      <DkGrid :cols="2" gap="md">
         <DkField
           v-model="sandboxInput"
           type="textarea"
@@ -317,21 +322,21 @@ function tierTone(tier: EffectiveSensitiveTier): 'success' | 'danger' | 'warning
 
         <div class="dk-sw-sandbox-output">
           <template v-if="sandboxResult">
-            <div class="dk-sw-sandbox-row">
-              <span class="dk-sw-label">{{ t('moderation.sensitiveWords.effectiveTier') }}</span>
+            <DkStack direction="row" gap="sm" align="center" wrap>
+              <DkText variant="label" tone="muted">{{ t('moderation.sensitiveWords.effectiveTier') }}</DkText>
               <DkBadge :tone="tierTone(sandboxResult.effectiveTier)">
                 {{ t(`moderation.tier.${sandboxResult.effectiveTier}`) }}
               </DkBadge>
-            </div>
-            <div class="dk-sw-sandbox-row">
-              <span class="dk-sw-label">{{ t('moderation.sensitiveWords.normalized') }}</span>
+            </DkStack>
+            <DkStack direction="row" gap="sm" align="center" wrap>
+              <DkText variant="label" tone="muted">{{ t('moderation.sensitiveWords.normalized') }}</DkText>
               <code class="dk-sw-code">{{ sandboxResult.normalized || '—' }}</code>
-            </div>
-            <div class="dk-sw-sandbox-row">
-              <span class="dk-sw-label">{{ t('moderation.sensitiveWords.sanitizedPreview') }}</span>
-              <span class="dk-sw-sanitized">{{ sandboxResult.sanitized }}</span>
-            </div>
-            <div class="dk-sw-sandbox-chips">
+            </DkStack>
+            <DkStack direction="row" gap="sm" align="center" wrap>
+              <DkText variant="label" tone="muted">{{ t('moderation.sensitiveWords.sanitizedPreview') }}</DkText>
+              <DkText variant="body" class="dk-sw-sanitized">{{ sandboxResult.sanitized }}</DkText>
+            </DkStack>
+            <DkStack direction="row" gap="xs" wrap>
               <DkBadge
                 v-for="w in sandboxResult.matchedWords"
                 :key="w"
@@ -348,14 +353,14 @@ function tierTone(tier: EffectiveSensitiveTier): 'success' | 'danger' | 'warning
               >
                 #{{ cat }}
               </DkBadge>
-            </div>
+            </DkStack>
           </template>
-          <p v-else class="dk-sw-sandbox-placeholder">
+          <DkText v-else as="p" variant="caption" tone="muted">
             {{ t('moderation.sensitiveWords.sandboxHint') }}
-          </p>
+          </DkText>
         </div>
-      </div>
-    </DkElevatedCard>
+      </DkGrid>
+    </DkSection>
 
     <!-- Filter Bar & Sensitive Words Table -->
     <DkDataTable
@@ -410,7 +415,7 @@ function tierTone(tier: EffectiveSensitiveTier): 'success' | 'danger' | 'warning
         </DkFilterBar>
       </template>
       <template #cell-word="{ row }">
-        <span class="dk-sw-word">{{ row.word }}</span>
+        <DkText variant="body-strong">{{ row.word }}</DkText>
       </template>
       <template #cell-tier="{ row }">
         <DkBadge :tone="tierTone(row.tier)" size="sm">
@@ -433,14 +438,14 @@ function tierTone(tier: EffectiveSensitiveTier): 'success' | 'danger' | 'warning
         <span class="dk-tabular">{{ formatDateTime(row.updatedAt) }}</span>
       </template>
       <template #cell-actions="{ row }">
-        <div class="dk-sw-row-actions">
+        <DkStack direction="row" gap="xs" align="center" justify="end">
           <DkButton variant="text" size="sm" icon="sliders" @click.stop="openEditDialog(row)">
             {{ t('moderation.common.edit') }}
           </DkButton>
           <DkButton variant="text" size="sm" icon="trash" @click.stop="promptDelete(row)">
             {{ t('moderation.common.delete') }}
           </DkButton>
-        </div>
+        </DkStack>
       </template>
     </DkDataTable>
 
@@ -454,7 +459,7 @@ function tierTone(tier: EffectiveSensitiveTier): 'success' | 'danger' | 'warning
       "
       size="sm"
     >
-      <div class="dk-sw-dialog-form">
+      <DkStack gap="md">
         <DkField
           v-model="editorForm.word"
           :label="t('moderation.sensitiveWords.colWord')"
@@ -479,7 +484,7 @@ function tierTone(tier: EffectiveSensitiveTier): 'success' | 'danger' | 'warning
           v-model="editorForm.enabled"
           :label="t('moderation.sensitiveWords.colEnabled')"
         />
-      </div>
+      </DkStack>
       <template #footer>
         <DkButton variant="text" @click="editorOpen = false">{{ t('moderation.common.cancel') }}</DkButton>
         <DkButton
@@ -499,8 +504,8 @@ function tierTone(tier: EffectiveSensitiveTier): 'success' | 'danger' | 'warning
       :description="t('moderation.sensitiveWords.importDialogDesc')"
       size="md"
     >
-      <div class="dk-sw-dialog-form">
-        <div class="dk-sw-import-defaults">
+      <DkStack gap="md">
+        <DkGrid :cols="2" gap="sm">
           <DkSelect
             v-model="importDefaultTier"
             :label="t('moderation.sensitiveWords.defaultTier')"
@@ -511,7 +516,7 @@ function tierTone(tier: EffectiveSensitiveTier): 'success' | 'danger' | 'warning
             :label="t('moderation.sensitiveWords.defaultCategory')"
             placeholder="general"
           />
-        </div>
+        </DkGrid>
         <DkField
           v-model="importRaw"
           type="textarea"
@@ -521,7 +526,7 @@ function tierTone(tier: EffectiveSensitiveTier): 'success' | 'danger' | 'warning
           :error="importParseError || undefined"
           :supporting-text="t('moderation.sensitiveWords.importParsedCount', { count: parsedImportPreview.length })"
         />
-      </div>
+      </DkStack>
       <template #footer>
         <DkButton variant="text" @click="importOpen = false">{{ t('moderation.common.cancel') }}</DkButton>
         <DkButton
@@ -554,40 +559,6 @@ function tierTone(tier: EffectiveSensitiveTier): 'success' | 'danger' | 'warning
 </template>
 
 <style scoped>
-
-.dk-sw-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.dk-sw-sandbox-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-
-.dk-sw-sandbox-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.dk-sw-sandbox-title h2 {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.dk-sw-sandbox-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  align-items: stretch;
-}
-
 .dk-sw-sandbox-output {
   display: flex;
   flex-direction: column;
@@ -598,75 +569,19 @@ function tierTone(tier: EffectiveSensitiveTier): 'success' | 'danger' | 'warning
   background: var(--md-sys-color-surface-container-low);
 }
 
-.dk-sw-sandbox-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  font-size: 12.5px;
-}
-
-.dk-sw-label {
-  font-weight: 600;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
 .dk-sw-code {
   padding: 2px 7px;
   border-radius: var(--dk-radius-sm);
   background: var(--md-sys-color-surface-container-lowest);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
+  font-family: var(--dk-font-mono);
+  font-size: var(--dk-text-xs);
 }
 
 .dk-sw-sanitized {
-  font-size: 13px;
   word-break: break-word;
-}
-
-.dk-sw-sandbox-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.dk-sw-sandbox-placeholder {
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--md-sys-color-on-surface-variant);
 }
 
 .dk-sw-cat-input {
   width: 150px;
-}
-
-.dk-sw-word {
-  font-weight: 600;
-}
-
-.dk-sw-row-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-}
-
-.dk-sw-dialog-form {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.dk-sw-import-defaults {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-@media (max-width: 900px) {
-  .dk-sw-sandbox-grid,
-  .dk-sw-import-defaults {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 </style>

@@ -136,8 +136,8 @@ async function onChange(event: Event) {
 }
 
 .dk-checkbox__label {
-  font-size: 13px;
-  line-height: 1.35;
+  font-size: var(--dk-text-body);
+  line-height: var(--dk-leading-snug);
   color: var(--md-sys-color-on-surface);
 }
 

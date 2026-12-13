@@ -5,6 +5,7 @@ import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkWorkPage,
   DkBadge,
+  DkBanner,
   DkButton,
   DkIconButton,
   DkConfirmDangerDialog,
@@ -13,12 +14,16 @@ import {
   DkEmptyState,
   DkField,
   DkFilterBar,
+  DkGrid,
   DkIcon,
   DkLinearProgress,
+  DkSection,
   DkSelect,
   DkSkeleton,
   DkSplitReviewPane,
+  DkStack,
   DkStageTransition,
+  DkText,
   DkTonalRow,
   useToast,
   type DkSelectOption,
@@ -463,18 +468,18 @@ async function confirmDeleteTag() {
       <template #list>
         <DkElevatedCard padding="sm" class="dk-list-card">
           <DkLinearProgress
-            v-if="tagsSearchQuery.isFetching.value && tagList.length > 0"
+            :active="tagsSearchQuery.isFetching.value && tagsSearchQuery.data.value !== undefined"
             attached="top"
           />
           <div class="dk-list-card__head">
-            <span class="dk-meta-label dk-tabular">
+            <DkText variant="label" tone="muted" tabular>
               {{ t('video.tags.listCount', { shown: tagList.length, total: totalTags }) }}
-            </span>
+            </DkText>
           </div>
 
           <DkQueryError v-if="tagsSearchQuery.isError.value" @retry="tagsSearchQuery.refetch()" />
           <DkSkeleton
-            v-else-if="tagsSearchQuery.isLoading.value && tagList.length === 0"
+            v-else-if="tagsSearchQuery.isPending.value && tagsSearchQuery.data.value === undefined"
             variant="queue"
             :lines="6"
           />
@@ -577,13 +582,12 @@ async function confirmDeleteTag() {
           :appear="hasSwitchedTag"
           layout="block"
         >
-          <div class="dk-tag-detail">
+          <DkStack gap="md" class="dk-tag-detail">
             <!-- Overview & Multilingual Names -->
-            <DkElevatedCard padding="md" class="dk-card-stack dk-progress-card">
-              <DkLinearProgress v-if="tagWikiQuery.isFetching.value" attached="top" />
-              <div class="dk-section-head">
-                <div class="dk-detail-title-wrap">
-                  <div class="dk-chip-list">
+            <DkSection :busy="tagWikiQuery.isFetching.value">
+              <template #header>
+                <DkStack gap="xs">
+                  <DkStack direction="row" gap="xs" align="center" wrap>
                     <DkBadge tone="primary" size="sm" class="dk-tabular">#{{ activeTagWiki?.tagId ?? directTagItemFallback?.tagId }}</DkBadge>
                     <DkBadge tone="neutral" size="sm">{{ activeTagWiki?.defaultLocale ?? directTagItemFallback?.defaultLocale }}</DkBadge>
                     <DkBadge v-if="activeTagWiki?.manualLocked" tone="warning" icon="lock" size="sm">
@@ -595,14 +599,14 @@ async function confirmDeleteTag() {
                     <DkBadge v-if="activeTagWiki?.mergedIntoTagId" tone="info" icon="link" size="sm" class="dk-tabular">
                       {{ t('video.tags.mergedIntoBadge', { target: activeTagWiki.mergedIntoTagId }) }}
                     </DkBadge>
-                  </div>
+                  </DkStack>
                   <h2 class="dk-detail-title">
                     {{ activeTagWiki?.displayName ?? directTagItemFallback?.displayName }}
                   </h2>
-                </div>
-
+                </DkStack>
+              </template>
+              <template v-if="canModerateTags" #actions>
                 <DkButton
-                  v-if="canModerateTags"
                   variant="danger"
                   size="sm"
                   icon="trash"
@@ -610,68 +614,70 @@ async function confirmDeleteTag() {
                 >
                   {{ t('video.tags.deleteTagAction') }}
                 </DkButton>
-              </div>
+              </template>
 
               <p v-if="activeTagWiki?.wikiSummary" class="dk-wiki-summary">
                 {{ activeTagWiki.wikiSummary }}
               </p>
 
-              <div class="dk-stats-strip">
+              <DkGrid :cols="2" gap="sm">
                 <DkTonalRow>
-                  <span class="dk-meta-label">{{ t('video.tags.usageLabel') }}</span>
+                  <DkText variant="label" tone="muted">{{ t('video.tags.usageLabel') }}</DkText>
                   <strong class="dk-tabular">{{ formatNumber(activeTagWiki?.usageCount ?? directTagItemFallback?.usageCount ?? 0) }}</strong>
                 </DkTonalRow>
                 <DkTonalRow>
-                  <span class="dk-meta-label">{{ t('video.tags.subscribersLabel') }}</span>
+                  <DkText variant="label" tone="muted">{{ t('video.tags.subscribersLabel') }}</DkText>
                   <strong class="dk-tabular">{{ formatNumber(activeTagWiki?.subscriberCount ?? directTagItemFallback?.subscriberCount ?? 0) }}</strong>
                 </DkTonalRow>
                 <DkTonalRow>
-                  <span class="dk-meta-label">{{ t('video.tags.featuredCountLabel') }}</span>
+                  <DkText variant="label" tone="muted">{{ t('video.tags.featuredCountLabel') }}</DkText>
                   <strong class="dk-tabular">{{ formatNumber(activeTagWiki?.featuredCount ?? draftFeaturedWorks.length) }}</strong>
                 </DkTonalRow>
                 <DkTonalRow>
-                  <span class="dk-meta-label">{{ t('video.tags.updatedLabel') }}</span>
+                  <DkText variant="label" tone="muted">{{ t('video.tags.updatedLabel') }}</DkText>
                   <span>{{ formatDateTime(activeTagWiki?.updatedAt ?? directTagItemFallback?.updatedAt) }}</span>
                 </DkTonalRow>
-              </div>
+              </DkGrid>
 
-              <div class="dk-names-section">
-                <span class="dk-meta-label">{{ t('video.tags.localizedNamesLabel') }}</span>
-                <div class="dk-names-list">
+              <DkStack gap="sm">
+                <DkText variant="label" tone="muted">{{ t('video.tags.localizedNamesLabel') }}</DkText>
+                <DkStack gap="sm">
                   <DkTonalRow
                     v-for="entry in (activeTagWiki?.names ?? directTagItemFallback?.names ?? [])"
                     :key="entry.locale"
                   >
-                    <div class="dk-name-entry">
+                    <DkStack direction="row" gap="sm" align="center">
                       <DkBadge tone="neutral" size="sm">{{ entry.locale }}</DkBadge>
-                      <strong class="dk-name-entry__primary">{{ entry.primaryName }}</strong>
-                    </div>
-                    <div v-if="entry.aliases && entry.aliases.length > 0" class="dk-chip-list">
+                      <DkText as="strong" variant="body-strong">{{ entry.primaryName }}</DkText>
+                    </DkStack>
+                    <DkStack v-if="entry.aliases && entry.aliases.length > 0" direction="row" gap="xs" align="center" wrap>
                       <DkBadge v-for="alias in entry.aliases" :key="alias" tone="neutral" size="sm">
                         {{ alias }}
                       </DkBadge>
-                    </div>
+                    </DkStack>
                   </DkTonalRow>
-                </div>
-              </div>
-            </DkElevatedCard>
+                </DkStack>
+              </DkStack>
+            </DkSection>
 
-            <div class="dk-gov-grid">
+            <DkGrid :cols="2" gap="lg">
               <!-- 1. Lock / Unlock Governance -->
-              <DkElevatedCard padding="md" class="dk-card-stack">
-                <div class="dk-section-head">
-                  <div class="dk-section-head__title">
+              <DkSection :busy="lockBusy">
+                <template #header>
+                  <DkStack direction="row" gap="sm" align="center">
                     <DkIcon :name="activeTagWiki?.locked ? 'lock' : 'unlock'" :size="17" />
-                    <h3 class="dk-section-title">{{ t('video.tags.lockSectionTitle') }}</h3>
-                  </div>
+                    <DkText as="h3" variant="section-title">{{ t('video.tags.lockSectionTitle') }}</DkText>
+                  </DkStack>
+                </template>
+                <template #actions>
                   <DkBadge :tone="activeTagWiki?.locked ? 'warning' : 'success'" size="sm">
                     {{ activeTagWiki?.locked ? t('video.tags.lockedBadge') : t('video.tags.unlockedBadge') }}
                   </DkBadge>
-                </div>
+                </template>
 
-                <p v-if="activeTagWiki?.lockReason" class="dk-muted-copy">
+                <DkText v-if="activeTagWiki?.lockReason" as="p" variant="caption" tone="muted">
                   {{ t('video.tags.lockReasonCurrent', { reason: activeTagWiki.lockReason }) }}
-                </p>
+                </DkText>
 
                 <DkField
                   v-model="lockReasonInput"
@@ -683,7 +689,7 @@ async function confirmDeleteTag() {
                   :error="lockReasonRunes > 200 ? `${lockReasonRunes} / 200` : undefined"
                 />
 
-                <div class="dk-btn-row">
+                <DkStack direction="row" gap="sm" justify="end" wrap>
                   <DkButton
                     v-if="activeTagWiki?.locked"
                     variant="tonal"
@@ -705,23 +711,21 @@ async function confirmDeleteTag() {
                   >
                     {{ t('video.tags.lockAction') }}
                   </DkButton>
-                </div>
-              </DkElevatedCard>
+                </DkStack>
+              </DkSection>
 
               <!-- 2. Alias Merge / Unmerge -->
-              <DkElevatedCard padding="md" class="dk-card-stack">
-                <div class="dk-section-head">
-                  <div class="dk-section-head__title">
+              <DkSection :busy="mergeBusy">
+                <template #header>
+                  <DkStack direction="row" gap="sm" align="center">
                     <DkIcon name="link" :size="17" />
-                    <h3 class="dk-section-title">{{ t('video.tags.mergeSectionTitle') }}</h3>
-                  </div>
-                </div>
+                    <DkText as="h3" variant="section-title">{{ t('video.tags.mergeSectionTitle') }}</DkText>
+                  </DkStack>
+                </template>
 
-                <div v-if="activeTagWiki?.mergedIntoTagId" class="dk-merge-banner">
-                  <span>
-                    {{ t('video.tags.mergedRedirectHint', { target: activeTagWiki.mergedIntoTagId }) }}
-                  </span>
-                  <div class="dk-btn-row">
+                <DkBanner v-if="activeTagWiki?.mergedIntoTagId" tone="info" icon="link">
+                  {{ t('video.tags.mergedRedirectHint', { target: activeTagWiki.mergedIntoTagId }) }}
+                  <template #actions>
                     <DkButton
                       variant="text"
                       size="sm"
@@ -740,8 +744,8 @@ async function confirmDeleteTag() {
                     >
                       {{ t('video.tags.unmergeAction') }}
                     </DkButton>
-                  </div>
-                </div>
+                  </template>
+                </DkBanner>
 
                 <div class="dk-inline-form">
                   <DkField
@@ -765,7 +769,7 @@ async function confirmDeleteTag() {
                   </DkButton>
                 </div>
 
-                <p v-if="lastMergeResult" class="dk-success-note">
+                <DkBanner v-if="lastMergeResult" tone="success">
                   {{
                     t('video.tags.mergeResultNote', {
                       source: lastMergeResult.sourceTagId,
@@ -774,11 +778,11 @@ async function confirmDeleteTag() {
                       subscribers: lastMergeResult.movedSubscribers,
                     })
                   }}
-                </p>
+                </DkBanner>
 
-                <div v-if="(activeTagWiki?.synonyms?.length ?? 0) > 0" class="dk-sub-section">
-                  <span class="dk-meta-label">{{ t('video.tags.synonymsLabel') }}</span>
-                  <div class="dk-item-list">
+                <DkStack v-if="(activeTagWiki?.synonyms?.length ?? 0) > 0" gap="sm">
+                  <DkText variant="label" tone="muted">{{ t('video.tags.synonymsLabel') }}</DkText>
+                  <DkStack gap="sm">
                     <DkTonalRow v-for="syn in activeTagWiki!.synonyms" :key="syn.tagId">
                       <DkButton variant="text" size="sm" @click="selectTag(syn.tagId)">
                         #{{ syn.tagId }} · {{ syn.displayName }}
@@ -794,22 +798,24 @@ async function confirmDeleteTag() {
                         {{ t('video.tags.unmergeAction') }}
                       </DkButton>
                     </DkTonalRow>
-                  </div>
-                </div>
-              </DkElevatedCard>
-            </div>
+                  </DkStack>
+                </DkStack>
+              </DkSection>
+            </DkGrid>
 
             <!-- 3. Parent Hierarchy DAG Editor -->
-            <DkElevatedCard padding="md" class="dk-card-stack">
-              <div class="dk-section-head">
-                <div class="dk-section-head__title">
+            <DkSection :busy="parentBusy">
+              <template #header>
+                <DkStack direction="row" gap="sm" align="center">
                   <DkIcon name="layers" :size="17" />
-                  <h3 class="dk-section-title">{{ t('video.tags.hierarchyTitle') }}</h3>
-                </div>
+                  <DkText as="h3" variant="section-title">{{ t('video.tags.hierarchyTitle') }}</DkText>
+                </DkStack>
+              </template>
+              <template #actions>
                 <DkBadge tone="neutral" size="sm" class="dk-tabular">
                   {{ t('video.tags.hierarchySummary', { parents: activeTagWiki?.parents.length ?? 0, children: activeTagWiki?.children.length ?? 0 }) }}
                 </DkBadge>
-              </div>
+              </template>
 
               <div class="dk-inline-form">
                 <DkField
@@ -833,13 +839,13 @@ async function confirmDeleteTag() {
                 </DkButton>
               </div>
 
-              <div class="dk-hierarchy-cols">
-                <div class="dk-sub-section">
-                  <span class="dk-meta-label">{{ t('video.tags.parentsLabel') }}</span>
-                  <p v-if="(activeTagWiki?.parents.length ?? 0) === 0" class="dk-muted-copy">
+              <DkGrid :cols="2" gap="lg">
+                <DkStack gap="sm">
+                  <DkText variant="label" tone="muted">{{ t('video.tags.parentsLabel') }}</DkText>
+                  <DkText v-if="(activeTagWiki?.parents.length ?? 0) === 0" as="p" variant="caption" tone="muted">
                     {{ t('video.tags.noParents') }}
-                  </p>
-                  <div v-else class="dk-item-list">
+                  </DkText>
+                  <DkStack v-else gap="sm">
                     <DkTonalRow v-for="parent in activeTagWiki!.parents" :key="parent.tagId">
                       <DkButton variant="text" size="sm" @click="selectTag(parent.tagId)">
                         #{{ parent.tagId }} · {{ parent.displayName }}
@@ -855,15 +861,15 @@ async function confirmDeleteTag() {
                         {{ t('video.tags.detachParentAction') }}
                       </DkButton>
                     </DkTonalRow>
-                  </div>
-                </div>
+                  </DkStack>
+                </DkStack>
 
-                <div class="dk-sub-section">
-                  <span class="dk-meta-label">{{ t('video.tags.childrenLabel') }}</span>
-                  <p v-if="(activeTagWiki?.children.length ?? 0) === 0" class="dk-muted-copy">
+                <DkStack gap="sm">
+                  <DkText variant="label" tone="muted">{{ t('video.tags.childrenLabel') }}</DkText>
+                  <DkText v-if="(activeTagWiki?.children.length ?? 0) === 0" as="p" variant="caption" tone="muted">
                     {{ t('video.tags.noChildren') }}
-                  </p>
-                  <div v-else class="dk-chip-list">
+                  </DkText>
+                  <DkStack v-else direction="row" gap="xs" align="center" wrap>
                     <DkButton
                       v-for="child in activeTagWiki!.children"
                       :key="child.tagId"
@@ -873,24 +879,24 @@ async function confirmDeleteTag() {
                       <span class="dk-tabular">#{{ child.tagId }}</span>
                       <span>{{ child.displayName }}</span>
                     </DkButton>
-                  </div>
-                </div>
-              </div>
-            </DkElevatedCard>
+                  </DkStack>
+                </DkStack>
+              </DkGrid>
+            </DkSection>
 
             <!-- 4. Featured Works Curation -->
-            <DkElevatedCard padding="md" class="dk-card-stack dk-progress-card">
-              <DkLinearProgress
-                v-if="tagFeaturedWorksQuery.isFetching.value && draftFeaturedWorks.length > 0"
-                attached="top"
-              />
-              <div class="dk-section-head">
-                <div class="dk-section-head__title">
+            <DkSection
+              :description="t('video.tags.featuredDesc')"
+              :busy="tagFeaturedWorksQuery.isFetching.value && tagFeaturedWorksQuery.data.value !== undefined"
+            >
+              <template #header>
+                <DkStack direction="row" gap="sm" align="center">
                   <DkIcon name="sparkles" :size="17" />
-                  <h3 class="dk-section-title">{{ t('video.tags.featuredTitle') }}</h3>
-                </div>
+                  <DkText as="h3" variant="section-title">{{ t('video.tags.featuredTitle') }}</DkText>
+                </DkStack>
+              </template>
+              <template v-if="canModerateTags" #actions>
                 <DkButton
-                  v-if="canModerateTags"
                   variant="filled"
                   size="sm"
                   icon="check"
@@ -900,9 +906,7 @@ async function confirmDeleteTag() {
                 >
                   {{ t('video.tags.saveFeaturedAction') }}
                 </DkButton>
-              </div>
-
-              <p class="dk-muted-copy">{{ t('video.tags.featuredDesc') }}</p>
+              </template>
 
               <div class="dk-featured-add-row">
                 <DkSelect
@@ -939,17 +943,17 @@ async function confirmDeleteTag() {
 
               <DkQueryError v-if="tagFeaturedWorksQuery.isError.value" @retry="tagFeaturedWorksQuery.refetch()" />
               <DkSkeleton
-                v-else-if="tagFeaturedWorksQuery.isPending.value && draftFeaturedWorks.length === 0"
+                v-else-if="tagFeaturedWorksQuery.isPending.value && tagFeaturedWorksQuery.data.value === undefined"
                 variant="queue"
                 :lines="2"
               />
               <DkEmptyState
-                v-else-if="draftFeaturedWorks.length === 0 && !tagFeaturedWorksQuery.isPending.value"
+                v-else-if="draftFeaturedWorks.length === 0"
                 icon="sparkles"
                 :title="t('video.tags.featuredEmpty')"
               />
 
-              <div v-else class="dk-item-list">
+              <DkStack v-else gap="sm">
                 <DkTonalRow
                   v-for="(work, idx) in draftFeaturedWorks"
                   :key="`${work.kind}:${work.id}`"
@@ -957,12 +961,12 @@ async function confirmDeleteTag() {
                   <div class="dk-featured-row__left">
                     <DkBadge tone="primary" size="sm" class="dk-tabular">#{{ work.order }}</DkBadge>
                     <DkBadge tone="neutral" size="sm">{{ work.kind }}</DkBadge>
-                    <div class="dk-featured-row__meta">
-                      <code class="dk-mono-code">{{ work.id }}</code>
-                      <span v-if="work.title" class="dk-muted-line">{{ work.title }}</span>
-                    </div>
+                    <DkStack gap="xs">
+                      <DkText as="code" variant="mono" class="dk-break-all">{{ work.id }}</DkText>
+                      <DkText v-if="work.title" variant="caption" tone="muted" truncate>{{ work.title }}</DkText>
+                    </DkStack>
                   </div>
-                  <div v-if="canModerateTags" class="dk-featured-row__actions">
+                  <DkStack v-if="canModerateTags" direction="row" gap="xs" align="center">
                     <DkIconButton
                       icon="chevron-left"
                       :label="t('video.tags.moveEarlier')"
@@ -984,11 +988,11 @@ async function confirmDeleteTag() {
                     >
                       {{ t('video.common.delete') }}
                     </DkButton>
-                  </div>
+                  </DkStack>
                 </DkTonalRow>
-              </div>
-            </DkElevatedCard>
-          </div>
+              </DkStack>
+            </DkSection>
+          </DkStack>
         </DkStageTransition>
       </template>
     </DkSplitReviewPane>
@@ -1029,7 +1033,6 @@ async function confirmDeleteTag() {
 </template>
 
 <style scoped>
-
 .dk-jump-box {
   display: flex;
   align-items: center;
@@ -1037,18 +1040,12 @@ async function confirmDeleteTag() {
   width: 240px;
 }
 
-.dk-list-card,
-.dk-card-stack,
-.dk-tag-detail {
+.dk-list-card {
+  position: relative;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 14px;
-}
-
-.dk-list-card,
-.dk-progress-card {
-  position: relative;
-  overflow: hidden;
 }
 
 .dk-list-card__head {
@@ -1083,14 +1080,14 @@ async function confirmDeleteTag() {
 }
 
 .dk-tag-id {
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: var(--dk-text-2xs);
+  font-weight: var(--dk-weight-semibold);
   color: var(--md-sys-color-primary);
 }
 
 .dk-tag-name {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--dk-text-body);
+  font-weight: var(--dk-weight-semibold);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1100,7 +1097,7 @@ async function confirmDeleteTag() {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  font-size: 11.5px;
+  font-size: var(--dk-text-2xs);
   color: var(--md-sys-color-on-surface-variant);
 }
 
@@ -1122,40 +1119,14 @@ async function confirmDeleteTag() {
 .dk-pager-num {
   min-width: 28px;
   text-align: center;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.dk-section-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.dk-section-head__title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.dk-section-title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.dk-detail-title-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  font-size: var(--dk-text-xs);
+  font-weight: var(--dk-weight-semibold);
 }
 
 .dk-detail-title {
   margin: 0;
-  font-size: 18px;
-  font-weight: 700;
+  font-size: var(--dk-text-lg);
+  font-weight: var(--dk-weight-bold);
 }
 
 .dk-wiki-summary {
@@ -1163,45 +1134,8 @@ async function confirmDeleteTag() {
   padding: 12px 14px;
   border-radius: var(--dk-radius-md);
   background: var(--md-sys-color-surface-container-low);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.dk-stats-strip {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.dk-names-section,
-.dk-sub-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.dk-names-list,
-.dk-item-list {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.dk-name-entry {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.dk-name-entry__primary {
-  font-size: 13px;
-}
-
-.dk-gov-grid,
-.dk-hierarchy-cols {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  font-size: var(--dk-text-body);
+  line-height: var(--dk-leading-normal);
 }
 
 .dk-inline-form {
@@ -1219,43 +1153,6 @@ async function confirmDeleteTag() {
   margin-top: 6px;
 }
 
-.dk-btn-row {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.dk-merge-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 10px 12px;
-  border-radius: var(--dk-radius-md);
-  background: var(--dk-color-info-container);
-  color: var(--dk-color-info);
-  font-size: 12.5px;
-  font-weight: 500;
-}
-
-.dk-success-note {
-  margin: 0;
-  padding: 10px 12px;
-  border-radius: var(--dk-radius-md);
-  background: var(--dk-color-success-container);
-  color: var(--dk-color-success);
-  font-size: 12.5px;
-}
-
-.dk-chip-list {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
 .dk-featured-add-row {
   display: grid;
   grid-template-columns: 150px minmax(180px, 1fr) 92px auto;
@@ -1271,52 +1168,11 @@ async function confirmDeleteTag() {
   flex: 1 1 auto;
 }
 
-.dk-featured-row__meta {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.dk-featured-row__actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
-.dk-meta-label {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-muted-copy {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-muted-line {
-  font-size: 11.5px;
-  color: var(--md-sys-color-on-surface-variant);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dk-mono-code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 11.5px;
-  color: var(--md-sys-color-on-surface);
+.dk-break-all {
   word-break: break-all;
 }
 
 @media (max-width: 1080px) {
-  .dk-gov-grid,
-  .dk-hierarchy-cols,
-  .dk-stats-strip,
   .dk-featured-add-row {
     grid-template-columns: minmax(0, 1fr);
   }

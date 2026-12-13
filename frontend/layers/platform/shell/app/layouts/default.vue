@@ -10,8 +10,10 @@ import {
 import { getBatchController, reportApiErrorToast, useBatchTasksStore } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
+  DkAvatar,
   DkButton,
   DkActionMenu,
+  DkKbd,
   DkSelect,
   DkBatchTaskBar,
   DkCommandPalette,
@@ -191,11 +193,6 @@ function paletteJumpLabel(query: string) {
   return t('shell.paletteJump', { query })
 }
 
-const operatorInitial = computed(() => {
-  const name = auth.profile.value?.nickname || auth.profile.value?.username || 'A'
-  return name.slice(0, 1).toUpperCase()
-})
-
 const highSecMinutes = computed(() => Math.max(1, Math.ceil(highSec.remainingSeconds.value / 60)))
 
 const communitySiteUrl = computed(() => String(runtimeConfig.public?.communitySiteUrl || ''))
@@ -299,9 +296,11 @@ function onBatchRetryFailed(taskId: string) {
 
         <div class="dk-sidebar__operator">
           <DkTooltip :label="auth.profile.value?.nickname || auth.profile.value?.username || 'Operator'" :disabled="!sidebarCollapsed" side="right">
-            <div class="dk-sidebar__avatar">
-              {{ operatorInitial }}
-            </div>
+            <DkAvatar
+              :name="auth.profile.value?.nickname || auth.profile.value?.username || 'A'"
+              size="sm"
+              tone="sidebar"
+            />
           </DkTooltip>
           <div v-if="!sidebarCollapsed" class="dk-sidebar__op-meta">
             <div class="dk-sidebar__op-name">
@@ -346,7 +345,7 @@ function onBatchRetryFailed(taskId: string) {
             @click="shellUi.setPaletteOpen(true)"
           >
             <span class="dk-search-trigger__placeholder">{{ t('shell.searchPlaceholder') }}</span>
-            <kbd aria-hidden="true" class="dk-search-trigger__kbd">{{ searchShortcut }}</kbd>
+            <DkKbd size="xs" aria-hidden="true" class="dk-search-trigger__kbd">{{ searchShortcut }}</DkKbd>
           </DkButton>
 
           <DkTooltip v-if="highSec.elevated.value" :label="t('shell.clickToLockHighSec')">
@@ -571,34 +570,21 @@ function onBatchRetryFailed(taskId: string) {
   padding: 6px 0;
 }
 
-.dk-sidebar__avatar {
-  width: 30px;
-  height: 30px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: var(--dk-sidebar-avatar-bg);
-  color: var(--dk-sidebar-avatar-fg);
-  font-size: 12.5px;
-  font-weight: 700;
-}
-
 .dk-sidebar__op-meta {
   flex: 1 1 auto;
   min-width: 0;
 }
 
 .dk-sidebar__op-name {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--dk-text-body);
+  font-weight: var(--dk-weight-semibold);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .dk-sidebar__op-uid {
-  font-size: 11px;
+  font-size: var(--dk-text-2xs);
   color: var(--dk-sidebar-muted);
 }
 
@@ -654,9 +640,7 @@ function onBatchRetryFailed(taskId: string) {
   --dk-btn-fg: var(--md-sys-color-on-surface-variant);
 }
 .dk-search-trigger__kbd {
-  margin-inline-start: 8px;
-  color: var(--md-sys-color-on-surface-variant);
-  font: 10px/1.5 ui-monospace, monospace;
+  margin-inline-start: 6px;
 }
 .dk-nav-backdrop { display: none; }
 

@@ -6,8 +6,11 @@ import {
   DkBadge,
   DkButton,
   DkConfirmDangerDialog,
-  DkElevatedCard,
   DkField,
+  DkGrid,
+  DkSection,
+  DkStack,
+  DkText,
   DkTonalRow,
   useToast,
 } from '@dokidoki/ui'
@@ -25,7 +28,12 @@ const toast = useToast()
 const api = useCommunityApi()
 
 const reviewing = ref<'exp' | 'coins' | 'report' | null>(null)
-const confirming = computed({ get: () => reviewing.value !== null, set: open => { if (!open) reviewing.value = null } })
+const confirming = computed({
+  get: () => reviewing.value !== null,
+  set: (open) => {
+    if (!open) reviewing.value = null
+  },
+})
 const canGrowth = computed(() => can({ allOf: ['admin.growth.manage'] }))
 const canGrantCoins = computed(() => can({ allOf: ['admin.users.write'] }))
 
@@ -46,7 +54,10 @@ async function submitExpAdjust(confirmed = false) {
     toast.warning(t('community.economy.invalidExpDelta'))
     return
   }
-  if (!confirmed) { reviewing.value = 'exp'; return }
+  if (!confirmed) {
+    reviewing.value = 'exp'
+    return
+  }
   expSubmitting.value = true
   try {
     lastExpResult.value = await api.adjustUserExp(uid, {
@@ -80,7 +91,10 @@ async function submitCoinsGrant(confirmed = false) {
     toast.warning(t('community.economy.invalidCoinAmount'))
     return
   }
-  if (!confirmed) { reviewing.value = 'coins'; return }
+  if (!confirmed) {
+    reviewing.value = 'coins'
+    return
+  }
   coinsSubmitting.value = true
   try {
     lastCoinsResult.value = await api.grantUserCoins(uid, {
@@ -118,7 +132,10 @@ async function submitAnnualReport(confirmed = false) {
     toast.warning(t('community.common.invalidUid'))
     return
   }
-  if (!confirmed) { reviewing.value = 'report'; return }
+  if (!confirmed) {
+    reviewing.value = 'report'
+    return
+  }
   reportSubmitting.value = true
   try {
     lastReportResult.value = await api.generateAnnualReports(year, {
@@ -133,13 +150,23 @@ async function submitAnnualReport(confirmed = false) {
     reportSubmitting.value = false
   }
 }
-const reviewAction = computed(() => t(reviewing.value === 'coins' ? 'community.economy.coinsSubmitBtn' : reviewing.value === 'exp' ? 'community.economy.expSubmitBtn' : 'community.economy.reportSubmitBtn'))
+
+const reviewAction = computed(() =>
+  t(
+    reviewing.value === 'coins'
+      ? 'community.economy.coinsSubmitBtn'
+      : reviewing.value === 'exp'
+        ? 'community.economy.expSubmitBtn'
+        : 'community.economy.reportSubmitBtn',
+  ),
+)
 const reviewSummary = computed(() => {
   if (reviewing.value === 'exp') return `UID #${expForm.uid} · ${t('community.economy.expDeltaLabel')} ${expForm.delta}`
   if (reviewing.value === 'coins') return `UID #${coinsForm.uid} · ${t('community.economy.coinsAmountLabel')} ${coinsForm.amount}`
-  const scope = [reportForm.uid && 'UID #' + reportForm.uid, reportForm.accountId.trim()].filter(Boolean).join(' · ')
+  const scope = [reportForm.uid && `UID #${reportForm.uid}`, reportForm.accountId.trim()].filter(Boolean).join(' · ')
   return `${reportForm.year} · ${scope || t('community.economy.allAccounts')}`
 })
+
 function confirmReview() {
   if (reviewing.value === 'exp') void submitExpAdjust(true)
   if (reviewing.value === 'coins') void submitCoinsGrant(true)
@@ -148,12 +175,14 @@ function confirmReview() {
 </script>
 
 <template>
-  <div class="dk-cards-grid">
+  <DkGrid min-item-width="290px" gap="lg">
     <!-- EXP Adjust -->
-    <DkElevatedCard v-if="canGrowth" padding="md">
-      <h3 class="dk-card-heading">{{ t('community.economy.expTitle') }}</h3>
-      <p class="dk-muted-copy">{{ t('community.economy.expDesc') }}</p>
-      <div class="dk-form-stack">
+    <DkSection
+      v-if="canGrowth"
+      :title="t('community.economy.expTitle')"
+      :description="t('community.economy.expDesc')"
+    >
+      <DkStack gap="sm">
         <DkField v-model="expForm.uid" type="number" :label="t('community.common.targetUid')" :required="true" />
         <DkField v-model="expForm.delta" type="number" :label="t('community.economy.expDeltaLabel')" :required="true" />
         <DkField v-model="expForm.reason" :label="t('community.common.reason')" :maxlength="200" />
@@ -168,18 +197,23 @@ function confirmReview() {
         >
           {{ t('community.economy.expSubmitBtn') }}
         </DkButton>
-      </div>
-      <DkTonalRow v-if="lastExpResult" class="dk-mt-sm">
-        <span>UID #{{ lastExpResult.uid }} · LV{{ lastExpResult.previousLevel }} → LV{{ lastExpResult.level }}</span>
+      </DkStack>
+
+      <DkTonalRow v-if="lastExpResult">
+        <DkText variant="body" tabular>
+          UID #{{ lastExpResult.uid }} · LV{{ lastExpResult.previousLevel }} → LV{{ lastExpResult.level }}
+        </DkText>
         <DkBadge tone="primary" size="sm">{{ formatNumber(lastExpResult.totalExp) }} EXP</DkBadge>
       </DkTonalRow>
-    </DkElevatedCard>
+    </DkSection>
 
     <!-- Coins Grant -->
-    <DkElevatedCard v-if="canGrantCoins" padding="md">
-      <h3 class="dk-card-heading">{{ t('community.economy.coinsTitle') }}</h3>
-      <p class="dk-muted-copy">{{ t('community.economy.coinsDesc') }}</p>
-      <div class="dk-form-stack">
+    <DkSection
+      v-if="canGrantCoins"
+      :title="t('community.economy.coinsTitle')"
+      :description="t('community.economy.coinsDesc')"
+    >
+      <DkStack gap="sm">
         <DkField v-model="coinsForm.uid" type="number" :label="t('community.common.targetUid')" :required="true" />
         <DkField v-model="coinsForm.amount" type="number" :label="t('community.economy.coinsAmountLabel')" :required="true" />
         <DkField v-model="coinsForm.reason" :label="t('community.common.reason')" :maxlength="200" />
@@ -194,18 +228,23 @@ function confirmReview() {
         >
           {{ t('community.economy.coinsSubmitBtn') }}
         </DkButton>
-      </div>
-      <DkTonalRow v-if="lastCoinsResult" class="dk-mt-sm">
-        <span>UID #{{ lastCoinsResult.uid }} (+{{ formatNumber(lastCoinsResult.amount) }})</span>
+      </DkStack>
+
+      <DkTonalRow v-if="lastCoinsResult">
+        <DkText variant="body" tabular>
+          UID #{{ lastCoinsResult.uid }} (+{{ formatNumber(lastCoinsResult.amount) }})
+        </DkText>
         <DkBadge tone="success" size="sm">{{ formatNumber(lastCoinsResult.balance) }}</DkBadge>
       </DkTonalRow>
-    </DkElevatedCard>
+    </DkSection>
 
     <!-- Annual Report Batch Generation -->
-    <DkElevatedCard v-if="canGrowth" padding="md">
-      <h3 class="dk-card-heading">{{ t('community.economy.reportTitle') }}</h3>
-      <p class="dk-muted-copy">{{ t('community.economy.reportDesc') }}</p>
-      <div class="dk-form-stack">
+    <DkSection
+      v-if="canGrowth"
+      :title="t('community.economy.reportTitle')"
+      :description="t('community.economy.reportDesc')"
+    >
+      <DkStack gap="sm">
         <DkField v-model="reportForm.year" type="number" :label="t('community.economy.yearLabel')" :required="true" />
         <DkField v-model="reportForm.uid" type="number" :label="t('community.economy.optionalUidLabel')" />
         <DkField v-model="reportForm.accountId" :label="t('community.economy.optionalAccountIdLabel')" />
@@ -220,45 +259,23 @@ function confirmReview() {
         >
           {{ t('community.economy.reportSubmitBtn') }}
         </DkButton>
-      </div>
-      <DkTonalRow v-if="lastReportResult" class="dk-mt-sm">
-        <span>{{ lastReportResult.year }} · {{ lastReportResult.jobId }}</span>
+      </DkStack>
+
+      <DkTonalRow v-if="lastReportResult">
+        <DkText variant="body" tabular>{{ lastReportResult.year }} · {{ lastReportResult.jobId }}</DkText>
         <DkBadge tone="info" size="sm">{{ lastReportResult.status }}</DkBadge>
       </DkTonalRow>
-    </DkElevatedCard>
+    </DkSection>
+
     <DkConfirmDangerDialog
-      v-model:open="confirming" :title="reviewAction" :impact-summary="reviewSummary" :require-reason="false"
-      :confirm-label="reviewAction" :cancel-label="t('community.common.cancel')" :loading="expSubmitting || coinsSubmitting || reportSubmitting" @confirm="confirmReview"
+      v-model:open="confirming"
+      :title="reviewAction"
+      :impact-summary="reviewSummary"
+      :require-reason="false"
+      :confirm-label="reviewAction"
+      :cancel-label="t('community.common.cancel')"
+      :loading="expSubmitting || coinsSubmitting || reportSubmitting"
+      @confirm="confirmReview"
     />
-  </div>
+  </DkGrid>
 </template>
-
-<style scoped>
-.dk-cards-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
-  gap: 16px;
-}
-
-.dk-card-heading {
-  margin: 0 0 4px;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.dk-muted-copy {
-  margin: 0 0 12px;
-  font-size: 12.5px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.dk-mt-sm {
-  margin-top: 12px;
-}
-</style>

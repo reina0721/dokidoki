@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import DkSpinner from '../feedback/DkSpinner.vue'
 import { vRipple } from '../motion-ripple/directive.ts'
+import { isReducedMotionActive } from '../motion-ripple/directive.ts'
 import DkIcon from './DkIcon.vue'
 
 const props = withDefaults(
@@ -25,6 +28,49 @@ const emit = defineEmits<{
   click: [event: MouseEvent]
 }>()
 
+const iconPx = computed(() => (props.size === 'sm' ? 14 : 15))
+const refreshSpinning = ref(false)
+let spinStartedAt = 0
+let spinTimer: ReturnType<typeof setTimeout> | undefined
+
+watch(
+  () => props.loading,
+  (isLoading) => {
+    if (props.icon !== 'refresh') {
+      refreshSpinning.value = false
+      return
+    }
+    if (spinTimer) {
+      clearTimeout(spinTimer)
+      spinTimer = undefined
+    }
+    if (isLoading) {
+      spinStartedAt = Date.now()
+      refreshSpinning.value = true
+      return
+    }
+    if (!refreshSpinning.value || isReducedMotionActive()) {
+      refreshSpinning.value = false
+      return
+    }
+    const elapsed = Date.now() - spinStartedAt
+    const remaining = Math.max(0, 360 - elapsed)
+    if (remaining > 0) {
+      spinTimer = setTimeout(() => {
+        refreshSpinning.value = false
+        spinTimer = undefined
+      }, remaining)
+    } else {
+      refreshSpinning.value = false
+    }
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(() => {
+  if (spinTimer) clearTimeout(spinTimer)
+})
+
 function onClick(ev: MouseEvent) {
   if (props.disabled || props.loading) {
     ev.preventDefault()
@@ -45,11 +91,22 @@ function onClick(ev: MouseEvent) {
     :aria-disabled="href && (disabled || loading) ? 'true' : undefined"
     :aria-busy="loading || undefined"
     class="dk-btn dk-action-surface"
-    :class="[`dk-btn--${variant}`, `dk-btn--${size}`]"
+    :class="[
+      `dk-btn--${variant}`,
+      `dk-btn--${size}`,
+      { 'dk-btn--loading': loading },
+    ]"
     @click="onClick"
   >
-    <DkIcon v-if="loading" name="refresh" :size="14" class="dk-btn__icon dk-btn__spin" />
-    <DkIcon v-else-if="icon" :name="icon" :size="15" class="dk-btn__icon" />
+    <DkIcon
+      v-if="icon === 'refresh'"
+      name="refresh"
+      :size="iconPx"
+      class="dk-btn__icon"
+      :class="{ 'dk-btn__spin': loading || refreshSpinning }"
+    />
+    <DkSpinner v-else-if="loading" :size="iconPx" class="dk-btn__icon" />
+    <DkIcon v-else-if="icon" :name="icon" :size="iconPx" class="dk-btn__icon" />
     <slot />
   </component>
 </template>
@@ -76,26 +133,27 @@ function onClick(ev: MouseEvent) {
   color: var(--dk-btn-fg);
   box-shadow: var(--dk-btn-shadow);
   font-family: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.2;
+  font-size: var(--dk-text-body);
+  font-weight: var(--dk-weight-semibold);
+  line-height: var(--dk-leading-tight);
   white-space: nowrap;
   text-decoration: none;
   cursor: pointer;
   user-select: none;
   transition:
-    background-color 150ms var(--dk-ease-out-smooth),
-    color 150ms var(--dk-ease-out-smooth),
-    border-color 150ms var(--dk-ease-out-smooth),
-    box-shadow 150ms var(--dk-ease-out-smooth),
-    scale 120ms var(--dk-ease-out-smooth);
+    background-color var(--dk-duration-fast) var(--dk-ease-out-smooth),
+    color var(--dk-duration-fast) var(--dk-ease-out-smooth),
+    border-color var(--dk-duration-fast) var(--dk-ease-out-smooth),
+    box-shadow var(--dk-duration-fast) var(--dk-ease-out-smooth),
+    opacity var(--dk-duration-fast) var(--dk-ease-out-smooth),
+    scale var(--dk-duration-micro) var(--dk-ease-out-smooth);
 }
 
 .dk-btn--sm {
   --dk-btn-px: 12px;
   min-block-size: var(--dk-button-height, var(--dk-compact-height, 34px));
   gap: 6px;
-  font-size: 12.5px;
+  font-size: var(--dk-text-sm);
 }
 
 .dk-btn--filled {
@@ -103,7 +161,6 @@ function onClick(ev: MouseEvent) {
   --dk-btn-fg: var(--md-sys-color-on-primary);
   --dk-btn-shadow: var(--dk-shadow-primary);
   --dk-btn-hover-shadow: var(--dk-shadow-primary-hover);
-  font-weight: 620;
 }
 
 .dk-btn--elevated {
@@ -128,13 +185,11 @@ function onClick(ev: MouseEvent) {
 .dk-btn--danger {
   --dk-btn-bg: var(--md-sys-color-error);
   --dk-btn-fg: var(--md-sys-color-on-error);
-  font-weight: 620;
 }
 
 .dk-btn--success {
   --dk-btn-bg: var(--dk-color-success);
   --dk-btn-fg: var(--dk-color-on-success);
-  font-weight: 620;
 }
 
 .dk-btn--security {
@@ -171,10 +226,15 @@ function onClick(ev: MouseEvent) {
   box-shadow: none;
 }
 
-.dk-btn:is(:disabled, [aria-disabled="true"]) {
-  opacity: 0.58;
+.dk-btn:is(:disabled, [aria-disabled="true"]):not(.dk-btn--loading) {
+  opacity: 0.56;
   box-shadow: none;
   cursor: default;
+}
+
+.dk-btn--loading {
+  opacity: 0.86;
+  cursor: progress;
 }
 
 .dk-btn__icon {
@@ -182,7 +242,7 @@ function onClick(ev: MouseEvent) {
 }
 
 .dk-btn__spin {
-  animation: dk-spin 0.9s linear infinite;
+  animation: dk-spin 0.72s linear infinite;
 }
 
 @keyframes dk-spin {

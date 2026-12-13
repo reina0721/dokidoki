@@ -220,9 +220,6 @@ async function submit() {
   flex-direction: column;
   gap: 20px;
 }
-:global(:root[data-dk-navigated='true']:not([data-booting='true'])) .dk-login-card {
-  animation: dk-page-arrive var(--dk-duration-base, 185ms) var(--dk-ease-out-smooth);
-}
 
 .dk-login-brand {
   display: flex;

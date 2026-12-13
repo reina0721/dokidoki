@@ -10,7 +10,7 @@ defineProps<{ busy?: boolean }>()
     <header class="dk-review-panel__heading"><slot name="heading" /></header>
     <div class="dk-review-panel__tools"><slot name="tools" /></div>
     <div class="dk-review-panel__results" :aria-busy="busy || undefined">
-      <DkLinearProgress v-if="busy" attached="top" />
+      <DkLinearProgress :active="Boolean(busy)" attached="top" />
       <slot />
     </div>
   </DkElevatedCard>

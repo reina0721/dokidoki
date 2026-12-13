@@ -4,6 +4,7 @@ import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { DkExtensionSlot } from '@dokidoki/platform-shell'
 import {
+  DkAvatar,
   DkBadge,
   DkButton,
   DkCheckbox,
@@ -18,6 +19,7 @@ import {
   DkSelect,
   DkSkeleton,
   DkStageTransition,
+  DkStateTransition,
   DkTabs,
   DkTonalRow,
   useToast,
@@ -490,25 +492,33 @@ async function copyAccountId() {
       </DkButton>
     </template>
 
-    <div v-if="userQuery.isLoading.value && !selectedUser" class="dk-drawer-loading">
-      <DkSkeleton variant="detail" :lines="3" />
-      <DkSkeleton variant="card" />
-    </div>
+    <DkStateTransition>
+      <div v-if="userQuery.isLoading.value && !selectedUser" key="loading" class="dk-drawer-loading">
+        <DkSkeleton variant="detail" :lines="3" />
+        <DkSkeleton variant="card" />
+      </div>
 
-    <DkQueryError v-else-if="userQuery.isError.value && !selectedUser" @retry="userQuery.refetch()" />
-    <DkEmptyState
-      v-else-if="!selectedUser"
-      icon="user-x"
-      :title="t('identity.drawer.userNotFound')"
-      :description="t('identity.drawer.userNotFoundDesc')"
-    />
+      <DkQueryError v-else-if="userQuery.isError.value && !selectedUser" key="error" @retry="userQuery.refetch()" />
+      <DkEmptyState
+        v-else-if="!selectedUser"
+        key="empty"
+        icon="user-x"
+        :title="t('identity.drawer.userNotFound')"
+        :description="t('identity.drawer.userNotFoundDesc')"
+      />
 
-    <div v-else class="dk-user-drawer">
-      <!-- Summary strip -->
-      <DkElevatedCard padding="md" tone="low" class="dk-user-summary-card">
-        <DkLinearProgress v-if="userQuery.isFetching.value" attached="top" />
-        <div class="dk-user-summary">
-          <div class="dk-user-summary__meta">
+      <div v-else key="ready" class="dk-user-drawer">
+        <!-- Summary strip -->
+        <DkElevatedCard padding="md" tone="low" class="dk-user-summary-card">
+          <DkLinearProgress :active="userQuery.isFetching.value" attached="top" />
+          <div class="dk-user-summary">
+            <div class="dk-user-summary__lead">
+              <DkAvatar
+                :name="selectedUser.nickname || selectedUser.username"
+                :src="selectedUser.avatar"
+                size="md"
+              />
+              <div class="dk-user-summary__meta">
             <div class="dk-user-summary__name-row">
               <span class="dk-user-summary__username">@{{ selectedUser.username }}</span>
               <DkBadge v-if="selectedUser.pendingReview" tone="warning" icon="clock" size="sm">
@@ -536,6 +546,7 @@ async function copyAccountId() {
               <template v-if="selectedUser.email"> · {{ selectedUser.email }}</template>
               <template v-if="selectedUser.ipRegion?.display"> · {{ selectedUser.ipRegion.display }}</template>
             </p>
+          </div>
           </div>
           <div class="dk-user-summary__dates">
             <span v-if="selectedUser.createdAt">
@@ -846,7 +857,8 @@ async function copyAccountId() {
         :context="{ accountId: selectedUser.accountId ?? '', uid: selectedUser.uid, username: selectedUser.username }"
         layout="stack"
       />
-    </div>
+      </div>
+    </DkStateTransition>
 
     <!-- Clear Profile Danger Dialog -->
     <DkConfirmDangerDialog
@@ -952,10 +964,18 @@ async function copyAccountId() {
   gap: 12px;
 }
 
+.dk-user-summary__lead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
 .dk-user-summary__meta {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
 }
 
 .dk-user-summary__name-row {
@@ -966,13 +986,13 @@ async function copyAccountId() {
 }
 
 .dk-user-summary__username {
-  font-size: 15px;
-  font-weight: 600;
+  font-size: var(--dk-text-md);
+  font-weight: var(--dk-weight-semibold);
 }
 
 .dk-user-summary__sub {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--dk-text-sm);
   color: var(--md-sys-color-on-surface-variant);
 }
 
@@ -981,7 +1001,7 @@ async function copyAccountId() {
   flex-direction: column;
   align-items: flex-end;
   gap: 2px;
-  font-size: 11.5px;
+  font-size: var(--dk-text-xs);
   color: var(--md-sys-color-on-surface-variant);
 }
 
@@ -1008,8 +1028,8 @@ async function copyAccountId() {
 
 .dk-section-title {
   margin: 0;
-  font-size: 14.5px;
-  font-weight: 600;
+  font-size: var(--dk-text-subhead);
+  font-weight: var(--dk-weight-semibold);
 }
 
 .dk-section-actions {
@@ -1048,8 +1068,8 @@ async function copyAccountId() {
 
 .dk-muted-copy {
   margin: 0 0 12px;
-  font-size: 12.5px;
-  line-height: 1.5;
+  font-size: var(--dk-text-sm);
+  line-height: var(--dk-leading-normal);
   color: var(--md-sys-color-on-surface-variant);
 }
 
@@ -1066,7 +1086,7 @@ async function copyAccountId() {
 }
 
 .dk-role-row__desc {
-  font-size: 12px;
+  font-size: var(--dk-text-xs);
   color: var(--md-sys-color-on-surface-variant);
   padding-left: 28px;
 }

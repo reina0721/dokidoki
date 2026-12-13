@@ -4,22 +4,27 @@ import { reportApiErrorToast, useUrlTableState } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { useEntityNavigator } from '@dokidoki/platform-shell'
 import {
-  DkWorkPage,
   DkBadge,
+  DkBanner,
   DkButton,
+  DkCellMeta,
   DkConfirmDangerDialog,
   DkDataTable,
   DkDialog,
   DkDrawer,
-  DkElevatedCard,
   DkField,
   DkFilterBar,
+  DkGrid,
   DkIcon,
+  DkSection,
   DkSelect,
+  DkStack,
   DkStageTransition,
   DkStatCard,
   DkTabs,
+  DkText,
   DkTonalRow,
+  DkWorkPage,
   useToast,
   type DkSelectOption,
   type DkTabItem,
@@ -321,13 +326,13 @@ function jumpToUser(uid: number) {
     <DkStageTransition :stage-key="activeTab" :order="tabs.map(t => t.id)">
       <!-- TAB 1: Native Ad Campaigns -->
       <template v-if="activeTab === 'campaigns'">
-        <div class="dk-kpi-grid">
+        <DkGrid cols="auto" min-item-width="210px" gap="md">
           <DkStatCard
             :label="t('commerce.promotions.kpiTotal')"
             :value="campaignsQ.isSuccess.value ? formatNumber(totalCampaigns) : '—'"
             icon="zap"
-            :loading="canManagePromotions && campaignsQ.isPending.value && !campaignsQ.data.value"
-            :refreshing="canManagePromotions && campaignsQ.isFetching.value && Boolean(campaignsQ.data.value)"
+            :loading="canManagePromotions && campaignsQ.isPending.value && !campaignsQ.isFetched.value"
+            :refreshing="canManagePromotions && campaignsQ.isFetching.value && campaignsQ.isFetched.value"
           />
           <DkStatCard
             :label="t('commerce.promotions.kpiPending')"
@@ -335,8 +340,8 @@ function jumpToUser(uid: number) {
             :hint="t('commerce.storefront.kpiPageScopeHint')"
             icon="clock"
             :tone="pendingReviewCount > 0 ? 'warning' : 'default'"
-            :loading="canManagePromotions && campaignsQ.isPending.value && !campaignsQ.data.value"
-            :refreshing="canManagePromotions && campaignsQ.isFetching.value && Boolean(campaignsQ.data.value)"
+            :loading="canManagePromotions && campaignsQ.isPending.value && !campaignsQ.isFetched.value"
+            :refreshing="canManagePromotions && campaignsQ.isFetching.value && campaignsQ.isFetched.value"
           />
           <DkStatCard
             :label="t('commerce.promotions.kpiActive')"
@@ -344,8 +349,8 @@ function jumpToUser(uid: number) {
             :hint="t('commerce.storefront.kpiPageScopeHint')"
             icon="check-circle"
             tone="success"
-            :loading="canManagePromotions && campaignsQ.isPending.value && !campaignsQ.data.value"
-            :refreshing="canManagePromotions && campaignsQ.isFetching.value && Boolean(campaignsQ.data.value)"
+            :loading="canManagePromotions && campaignsQ.isPending.value && !campaignsQ.isFetched.value"
+            :refreshing="canManagePromotions && campaignsQ.isFetching.value && campaignsQ.isFetched.value"
           />
           <DkStatCard
             :label="t('commerce.promotions.kpiRemainingBudget')"
@@ -353,40 +358,39 @@ function jumpToUser(uid: number) {
             :hint="t('commerce.storefront.kpiPageScopeHint')"
             icon="coins"
             tone="primary"
-            :loading="canManagePromotions && campaignsQ.isPending.value && !campaignsQ.data.value"
-            :refreshing="canManagePromotions && campaignsQ.isFetching.value && Boolean(campaignsQ.data.value)"
+            :loading="canManagePromotions && campaignsQ.isPending.value && !campaignsQ.isFetched.value"
+            :refreshing="canManagePromotions && campaignsQ.isFetching.value && campaignsQ.isFetched.value"
           />
-        </div>
+        </DkGrid>
 
-        <DkElevatedCard v-if="lastRejectReceipt" padding="md">
-          <div class="dk-receipt-stack">
-            <div class="dk-receipt-head">
-              <div class="dk-inline">
-                <DkIcon name="check-circle" :size="17" />
-                <strong>{{ t('commerce.promotions.campaigns.refundReceiptTitle') }}</strong>
-                <DkBadge tone="danger" size="sm">{{ lastRejectReceipt.campaign.status }}</DkBadge>
-              </div>
-              <DkButton variant="text" size="sm" icon="x" @click="lastRejectReceipt = null">
-                {{ t('commerce.common.dismiss') }}
-              </DkButton>
-            </div>
-            <DkTonalRow>
-              <span class="dk-muted-copy">
-                {{ lastRejectReceipt.campaign.campaignId }} · {{ lastRejectReceipt.campaign.title }}
-              </span>
-              <strong class="dk-tabular">
-                {{
-                  t('commerce.promotions.campaigns.refundedAmount', {
-                    amount: formatMoneyCents(
-                      lastRejectReceipt.refundedCents,
-                      lastRejectReceipt.campaign.currency,
-                    ),
-                  })
-                }}
-              </strong>
-            </DkTonalRow>
-          </div>
-        </DkElevatedCard>
+        <DkBanner
+          v-if="lastRejectReceipt"
+          tone="info"
+          icon="check-circle"
+          :title="t('commerce.promotions.campaigns.refundReceiptTitle')"
+        >
+          <DkStack direction="row" align="center" gap="sm" wrap>
+            <DkBadge tone="danger" size="sm">{{ lastRejectReceipt.campaign.status }}</DkBadge>
+            <DkText variant="caption" tone="muted">
+              {{ lastRejectReceipt.campaign.campaignId }} · {{ lastRejectReceipt.campaign.title }}
+            </DkText>
+            <DkText as="strong" variant="body-strong" tabular>
+              {{
+                t('commerce.promotions.campaigns.refundedAmount', {
+                  amount: formatMoneyCents(
+                    lastRejectReceipt.refundedCents,
+                    lastRejectReceipt.campaign.currency,
+                  ),
+                })
+              }}
+            </DkText>
+          </DkStack>
+          <template #actions>
+            <DkButton variant="text" size="sm" icon="x" @click="lastRejectReceipt = null">
+              {{ t('commerce.common.dismiss') }}
+            </DkButton>
+          </template>
+        </DkBanner>
 
         <DkDataTable
           :rows="campaigns"
@@ -426,7 +430,7 @@ function jumpToUser(uid: number) {
               @reset="resetFilters"
               @refresh="campaignsQ.refetch()"
             >
-              <div class="dk-filter-inline">
+              <DkStack direction="row" align="end" gap="sm" wrap>
                 <DkSelect
                   v-model="tableState.filters.status"
                   :label="t('commerce.common.status')"
@@ -438,19 +442,18 @@ function jumpToUser(uid: number) {
                   :label="t('commerce.promotions.campaigns.filterAdvertiserUid')"
                   placeholder="1001"
                 />
-              </div>
+              </DkStack>
             </DkFilterBar>
           </template>
           <template #cell-title="{ row }">
-            <div class="dk-cell-col">
-              <strong class="dk-cell-strong">{{ row.title }}</strong>
-              <span class="dk-muted-copy">{{ row.creativeTitle }} · {{ row.campaignId }}</span>
-            </div>
+            <DkCellMeta :primary="row.title" :secondary="`${row.creativeTitle} · ${row.campaignId}`" />
           </template>
 
           <template #cell-advertiser="{ row }">
             <DkButton
-              variant="text" size="sm" class="dk-tabular"
+              variant="text"
+              size="sm"
+              class="dk-tabular"
               @click.stop="jumpToUser(row.advertiserUid)"
             >
               <DkIcon name="user" :size="13" />
@@ -461,31 +464,33 @@ function jumpToUser(uid: number) {
           </template>
 
           <template #cell-billing="{ row }">
-            <div class="dk-chip-group">
+            <DkStack direction="row" align="center" gap="xs" wrap>
               <DkBadge tone="primary" size="sm">{{ row.billingModel.toUpperCase() }}</DkBadge>
-              <span class="dk-tabular">{{ formatMoneyCents(row.bidCents, row.currency) }}</span>
-            </div>
+              <DkText tabular>{{ formatMoneyCents(row.bidCents, row.currency) }}</DkText>
+            </DkStack>
           </template>
 
           <template #cell-budget="{ row }">
-            <div class="dk-cell-right">
-              <strong class="dk-tabular">{{ formatMoneyCents(row.budgetCents, row.currency) }}</strong>
-              <span class="dk-muted-xs dk-tabular">
+            <DkStack align="end" gap="xs">
+              <DkText as="strong" variant="body-strong" tabular>
+                {{ formatMoneyCents(row.budgetCents, row.currency) }}
+              </DkText>
+              <DkText variant="caption" tone="muted" tabular>
                 {{
                   t('commerce.promotions.campaigns.spentRemaining', {
                     spent: formatMoneyCents(row.spentCents, row.currency),
                     remaining: formatMoneyCents(row.remainingBudgetCents, row.currency),
                   })
                 }}
-              </span>
-            </div>
+              </DkText>
+            </DkStack>
           </template>
 
           <template #cell-delivery="{ row }">
-            <div class="dk-cell-right dk-tabular">
-              <span>{{ formatNumber(row.impressions) }} / {{ formatNumber(row.clicks) }}</span>
-              <span class="dk-muted-xs">CTR {{ formatCtr(row.impressions, row.clicks) }}</span>
-            </div>
+            <DkStack align="end" gap="xs">
+              <DkText tabular>{{ formatNumber(row.impressions) }} / {{ formatNumber(row.clicks) }}</DkText>
+              <DkText variant="caption" tone="muted" tabular>CTR {{ formatCtr(row.impressions, row.clicks) }}</DkText>
+            </DkStack>
           </template>
 
           <template #cell-status="{ row }">
@@ -495,7 +500,7 @@ function jumpToUser(uid: number) {
           </template>
 
           <template #cell-actions="{ row }">
-            <div class="dk-row-actions">
+            <DkStack direction="row" align="center" justify="end" gap="xs">
               <template v-if="canManagePromotions && row.status === 'pending_review'">
                 <DkButton
                   variant="tonal"
@@ -522,47 +527,43 @@ function jumpToUser(uid: number) {
               >
                 {{ t('commerce.common.inspect') }}
               </DkButton>
-            </div>
+            </DkStack>
           </template>
         </DkDataTable>
       </template>
 
       <!-- TAB 2: Disputed Brand Deal Escrow Arbitration -->
       <template v-else>
-        <DkTonalRow>
-          <div class="dk-inline">
-            <DkIcon name="info" :size="16" />
-            <span>{{ t('commerce.promotions.brandDeals.scopeNotice') }}</span>
-          </div>
-        </DkTonalRow>
+        <DkBanner tone="info">
+          {{ t('commerce.promotions.brandDeals.scopeNotice') }}
+        </DkBanner>
 
-        <div class="dk-two-col">
-          <DkElevatedCard padding="lg">
-            <div class="dk-card-head">
-              <DkIcon name="scale" :size="18" />
-              <div>
-                <h2>{{ t('commerce.promotions.brandDeals.workbenchTitle') }}</h2>
-                <p class="dk-card-sub">{{ t('commerce.promotions.brandDeals.workbenchDesc') }}</p>
-              </div>
-            </div>
+        <DkGrid :cols="2" gap="lg">
+          <DkSection padding="lg" :busy="resolvingDeal">
+            <template #header>
+              <DkStack direction="row" align="start" gap="sm">
+                <DkIcon name="scale" :size="18" />
+                <DkStack gap="xs">
+                  <DkText as="h2" variant="section-title">{{ t('commerce.promotions.brandDeals.workbenchTitle') }}</DkText>
+                  <DkText as="p" variant="caption" tone="muted">{{ t('commerce.promotions.brandDeals.workbenchDesc') }}</DkText>
+                </DkStack>
+              </DkStack>
+            </template>
 
-            <div class="dk-form-stack">
-              <DkField
-                v-model="dealForm.dealId"
-                :label="t('commerce.promotions.brandDeals.fieldDealId')"
-                :placeholder="t('commerce.promotions.brandDeals.dealIdPlaceholder')"
-                :required="true"
-              />
-              <DkSelect
-                v-model="dealForm.action"
-                :label="t('commerce.promotions.brandDeals.fieldAction')"
-                :options="dealActionOptions"
-              />
-            </div>
+            <DkField
+              v-model="dealForm.dealId"
+              :label="t('commerce.promotions.brandDeals.fieldDealId')"
+              :placeholder="t('commerce.promotions.brandDeals.dealIdPlaceholder')"
+              :required="true"
+            />
+            <DkSelect
+              v-model="dealForm.action"
+              :label="t('commerce.promotions.brandDeals.fieldAction')"
+              :options="dealActionOptions"
+            />
 
-            <div class="dk-card-footer">
+            <template v-if="canManagePromotions" #footer>
               <DkButton
-                v-if="canManagePromotions"
                 :variant="dealForm.action === 'refund' ? 'danger' : 'filled'"
                 icon="scale"
                 :disabled="!dealForm.dealId.trim()"
@@ -570,53 +571,57 @@ function jumpToUser(uid: number) {
               >
                 {{ t('commerce.promotions.brandDeals.resolveAction') }}
               </DkButton>
-            </div>
-          </DkElevatedCard>
+            </template>
+          </DkSection>
 
-          <DkElevatedCard padding="lg">
-            <div class="dk-card-head">
-              <DkIcon name="shield-check" :size="18" />
-              <div>
-                <h2>{{ t('commerce.promotions.brandDeals.receiptTitle') }}</h2>
-                <p class="dk-card-sub">{{ t('commerce.promotions.brandDeals.receiptSubtitle') }}</p>
-              </div>
-            </div>
+          <DkSection padding="lg">
+            <template #header>
+              <DkStack direction="row" align="start" gap="sm">
+                <DkIcon name="shield-check" :size="18" />
+                <DkStack gap="xs">
+                  <DkText as="h2" variant="section-title">{{ t('commerce.promotions.brandDeals.receiptTitle') }}</DkText>
+                  <DkText as="p" variant="caption" tone="muted">{{ t('commerce.promotions.brandDeals.receiptSubtitle') }}</DkText>
+                </DkStack>
+              </DkStack>
+            </template>
 
-            <div v-if="lastDealResolution" class="dk-stack-sm">
+            <DkStack v-if="lastDealResolution" gap="sm">
               <DkTonalRow>
-                <span class="dk-muted-copy">{{ t('commerce.promotions.brandDeals.fieldDealId') }}</span>
-                <code class="dk-code-pill">{{ lastDealResolution.deal.dealId }}</code>
+                <DkText variant="caption" tone="muted">{{ t('commerce.promotions.brandDeals.fieldDealId') }}</DkText>
+                <DkText as="code" variant="mono">{{ lastDealResolution.deal.dealId }}</DkText>
               </DkTonalRow>
               <DkTonalRow>
-                <span class="dk-muted-copy">{{ t('commerce.common.status') }}</span>
-                <div class="dk-chip-group">
+                <DkText variant="caption" tone="muted">{{ t('commerce.common.status') }}</DkText>
+                <DkStack direction="row" align="center" gap="xs" wrap>
                   <DkBadge tone="success" size="sm">{{ lastDealResolution.deal.status }}</DkBadge>
                   <DkBadge v-if="lastDealResolution.idempotent" tone="info" size="sm">
                     {{ t('commerce.common.idempotentReplay') }}
                   </DkBadge>
-                </div>
+                </DkStack>
               </DkTonalRow>
               <DkTonalRow>
-                <span class="dk-muted-copy">{{ t('commerce.promotions.brandDeals.brandAndCreator') }}</span>
-                <div class="dk-chip-group">
-                  <span>{{ lastDealResolution.deal.brandName }}</span>
+                <DkText variant="caption" tone="muted">{{ t('commerce.promotions.brandDeals.brandAndCreator') }}</DkText>
+                <DkStack direction="row" align="center" gap="xs" wrap>
+                  <DkText>{{ lastDealResolution.deal.brandName }}</DkText>
                   <DkButton
-                    variant="text" size="sm" class="dk-tabular"
+                    variant="text"
+                    size="sm"
+                    class="dk-tabular"
                     @click="jumpToUser(lastDealResolution.deal.creatorUid)"
                   >
                     uid:{{ lastDealResolution.deal.creatorUid }}
                   </DkButton>
-                </div>
+                </DkStack>
               </DkTonalRow>
               <DkTonalRow>
-                <span class="dk-muted-copy">{{ t('commerce.promotions.brandDeals.quotedAmount') }}</span>
-                <strong class="dk-tabular">
+                <DkText variant="caption" tone="muted">{{ t('commerce.promotions.brandDeals.quotedAmount') }}</DkText>
+                <DkText as="strong" variant="body-strong" tabular>
                   {{ formatMoneyCents(lastDealResolution.deal.quotedCents, lastDealResolution.deal.currency) }}
-                </strong>
+                </DkText>
               </DkTonalRow>
               <DkTonalRow v-if="lastDealResolution.settlement">
-                <span class="dk-muted-copy">{{ t('commerce.promotions.brandDeals.settlementBreakdown') }}</span>
-                <span class="dk-tabular">
+                <DkText variant="caption" tone="muted">{{ t('commerce.promotions.brandDeals.settlementBreakdown') }}</DkText>
+                <DkText tabular>
                   {{
                     t('commerce.promotions.brandDeals.netAndFee', {
                       net: formatMoneyCents(
@@ -629,41 +634,42 @@ function jumpToUser(uid: number) {
                       ),
                     })
                   }}
-                </span>
+                </DkText>
               </DkTonalRow>
               <DkTonalRow v-if="lastDealResolution.settlement?.txId">
-                <span class="dk-muted-copy">{{ t('commerce.common.txId') }}</span>
-                <code class="dk-code-pill">{{ lastDealResolution.settlement.txId }}</code>
+                <DkText variant="caption" tone="muted">{{ t('commerce.common.txId') }}</DkText>
+                <DkText as="code" variant="mono">{{ lastDealResolution.settlement.txId }}</DkText>
               </DkTonalRow>
               <DkTonalRow v-if="lastDealResolution.deal.resolutionNote">
-                <span class="dk-muted-copy">{{ t('commerce.promotions.brandDeals.resolutionNote') }}</span>
-                <span>{{ lastDealResolution.deal.resolutionNote }}</span>
+                <DkText variant="caption" tone="muted">{{ t('commerce.promotions.brandDeals.resolutionNote') }}</DkText>
+                <DkText>{{ lastDealResolution.deal.resolutionNote }}</DkText>
               </DkTonalRow>
-            </div>
+            </DkStack>
 
-            <p v-else class="dk-muted-block">
+            <DkText v-else as="p" variant="caption" tone="muted">
               {{ t('commerce.promotions.brandDeals.noReceiptYet') }}
-            </p>
-          </DkElevatedCard>
-        </div>
+            </DkText>
+          </DkSection>
+        </DkGrid>
 
-        <DkElevatedCard v-if="sessionResolvedDeals.length > 0" padding="md">
-          <div class="dk-stack-sm">
-            <strong class="dk-section-heading">
-              {{ t('commerce.promotions.brandDeals.sessionLogTitle') }}
-            </strong>
+        <DkSection
+          v-if="sessionResolvedDeals.length > 0"
+          padding="md"
+          :title="t('commerce.promotions.brandDeals.sessionLogTitle')"
+        >
+          <DkStack gap="sm">
             <DkTonalRow v-for="entry in sessionResolvedDeals" :key="entry.deal.dealId + String(entry.deal.updatedAt)">
-              <div class="dk-chip-group">
-                <code class="dk-code-pill">{{ entry.deal.dealId }}</code>
-                <span>{{ entry.deal.brandName }}</span>
+              <DkStack direction="row" align="center" gap="xs" wrap>
+                <DkText as="code" variant="mono">{{ entry.deal.dealId }}</DkText>
+                <DkText>{{ entry.deal.brandName }}</DkText>
                 <DkBadge tone="info" size="sm">{{ entry.deal.status }}</DkBadge>
-              </div>
-              <span class="dk-tabular">
+              </DkStack>
+              <DkText tabular>
                 {{ formatMoneyCents(entry.deal.quotedCents, entry.deal.currency) }}
-              </span>
+              </DkText>
             </DkTonalRow>
-          </div>
-        </DkElevatedCard>
+          </DkStack>
+        </DkSection>
       </template>
     </DkStageTransition>
 
@@ -674,17 +680,19 @@ function jumpToUser(uid: number) {
       :subtitle="selectedCampaign?.campaignId"
       width="lg"
     >
-      <div v-if="selectedCampaign" class="dk-stack-sm">
+      <DkStack v-if="selectedCampaign" gap="sm">
         <DkTonalRow>
-          <span class="dk-muted-copy">{{ t('commerce.common.status') }}</span>
+          <DkText variant="caption" tone="muted">{{ t('commerce.common.status') }}</DkText>
           <DkBadge :tone="campaignStatusTone(selectedCampaign.status)" size="sm">
             {{ t(`commerce.promotions.status_${selectedCampaign.status}`) }}
           </DkBadge>
         </DkTonalRow>
         <DkTonalRow>
-          <span class="dk-muted-copy">{{ t('commerce.promotions.campaigns.colAdvertiser') }}</span>
+          <DkText variant="caption" tone="muted">{{ t('commerce.promotions.campaigns.colAdvertiser') }}</DkText>
           <DkButton
-            variant="text" size="sm" class="dk-tabular"
+            variant="text"
+            size="sm"
+            class="dk-tabular"
             @click="jumpToUser(selectedCampaign.advertiserUid)"
           >
             uid:{{ selectedCampaign.advertiserUid }}
@@ -694,31 +702,31 @@ function jumpToUser(uid: number) {
           </DkButton>
         </DkTonalRow>
         <DkTonalRow>
-          <span class="dk-muted-copy">{{ t('commerce.promotions.campaigns.creativeTitle') }}</span>
-          <strong>{{ selectedCampaign.creativeTitle }}</strong>
+          <DkText variant="caption" tone="muted">{{ t('commerce.promotions.campaigns.creativeTitle') }}</DkText>
+          <DkText as="strong" variant="body-strong">{{ selectedCampaign.creativeTitle }}</DkText>
         </DkTonalRow>
         <DkTonalRow v-if="selectedCampaign.creativeSummary">
-          <span class="dk-muted-copy">{{ t('commerce.promotions.campaigns.creativeSummary') }}</span>
-          <span class="dk-break">{{ selectedCampaign.creativeSummary }}</span>
+          <DkText variant="caption" tone="muted">{{ t('commerce.promotions.campaigns.creativeSummary') }}</DkText>
+          <DkText class="dk-break">{{ selectedCampaign.creativeSummary }}</DkText>
         </DkTonalRow>
         <DkTonalRow v-if="selectedCampaign.landingUrl">
-          <span class="dk-muted-copy">{{ t('commerce.promotions.campaigns.landingUrl') }}</span>
-          <code class="dk-code-pill dk-break">{{ selectedCampaign.landingUrl }}</code>
+          <DkText variant="caption" tone="muted">{{ t('commerce.promotions.campaigns.landingUrl') }}</DkText>
+          <DkText as="code" variant="mono" class="dk-break">{{ selectedCampaign.landingUrl }}</DkText>
         </DkTonalRow>
         <DkTonalRow v-if="selectedCampaign.coverKey">
-          <span class="dk-muted-copy">{{ t('commerce.storefront.mall.fieldCoverKey') }}</span>
-          <code class="dk-code-pill dk-break">{{ selectedCampaign.coverKey }}</code>
+          <DkText variant="caption" tone="muted">{{ t('commerce.storefront.mall.fieldCoverKey') }}</DkText>
+          <DkText as="code" variant="mono" class="dk-break">{{ selectedCampaign.coverKey }}</DkText>
         </DkTonalRow>
         <DkTonalRow>
-          <span class="dk-muted-copy">{{ t('commerce.promotions.campaigns.colBilling') }}</span>
-          <span class="dk-tabular">
+          <DkText variant="caption" tone="muted">{{ t('commerce.promotions.campaigns.colBilling') }}</DkText>
+          <DkText tabular>
             {{ selectedCampaign.billingModel.toUpperCase() }} ·
             {{ formatMoneyCents(selectedCampaign.bidCents, selectedCampaign.currency) }}
-          </span>
+          </DkText>
         </DkTonalRow>
         <DkTonalRow>
-          <span class="dk-muted-copy">{{ t('commerce.promotions.campaigns.colBudget') }}</span>
-          <span class="dk-tabular">
+          <DkText variant="caption" tone="muted">{{ t('commerce.promotions.campaigns.colBudget') }}</DkText>
+          <DkText tabular>
             {{ formatMoneyCents(selectedCampaign.budgetCents, selectedCampaign.currency) }}
             ({{
               t('commerce.promotions.campaigns.spentRemaining', {
@@ -729,15 +737,15 @@ function jumpToUser(uid: number) {
                 ),
               })
             }})
-          </span>
+          </DkText>
         </DkTonalRow>
         <DkTonalRow v-if="selectedCampaign.escrowId">
-          <span class="dk-muted-copy">{{ t('commerce.promotions.campaigns.escrowId') }}</span>
-          <code class="dk-code-pill">{{ selectedCampaign.escrowId }}</code>
+          <DkText variant="caption" tone="muted">{{ t('commerce.promotions.campaigns.escrowId') }}</DkText>
+          <DkText as="code" variant="mono">{{ selectedCampaign.escrowId }}</DkText>
         </DkTonalRow>
         <DkTonalRow>
-          <span class="dk-muted-copy">{{ t('commerce.promotions.campaigns.targeting') }}</span>
-          <div class="dk-chip-group dk-chip-wrap">
+          <DkText variant="caption" tone="muted">{{ t('commerce.promotions.campaigns.targeting') }}</DkText>
+          <DkStack direction="row" align="center" gap="xs" wrap>
             <DkBadge
               v-for="p in selectedCampaign.targetPartitions"
               :key="`p-${p}`"
@@ -754,26 +762,27 @@ function jumpToUser(uid: number) {
             >
               #{{ tag }}
             </DkBadge>
-            <span
+            <DkText
               v-if="selectedCampaign.targetPartitions.length === 0 && selectedCampaign.targetTags.length === 0"
-              class="dk-muted-copy"
+              variant="caption"
+              tone="muted"
             >
               {{ t('commerce.promotions.campaigns.broadTargeting') }}
-            </span>
-          </div>
+            </DkText>
+          </DkStack>
         </DkTonalRow>
         <DkTonalRow>
-          <span class="dk-muted-copy">{{ t('commerce.promotions.campaigns.scheduleWindow') }}</span>
-          <span class="dk-tabular">
+          <DkText variant="caption" tone="muted">{{ t('commerce.promotions.campaigns.scheduleWindow') }}</DkText>
+          <DkText tabular>
             {{ formatDateTime(selectedCampaign.startAt) }} →
             {{ selectedCampaign.endAt ? formatDateTime(selectedCampaign.endAt) : '∞' }}
-          </span>
+          </DkText>
         </DkTonalRow>
         <DkTonalRow v-if="selectedCampaign.rejectionReason">
-          <span class="dk-muted-copy">{{ t('commerce.promotions.campaigns.rejectionReason') }}</span>
-          <span class="dk-break">{{ selectedCampaign.rejectionReason }}</span>
+          <DkText variant="caption" tone="muted">{{ t('commerce.promotions.campaigns.rejectionReason') }}</DkText>
+          <DkText class="dk-break">{{ selectedCampaign.rejectionReason }}</DkText>
         </DkTonalRow>
-      </div>
+      </DkStack>
 
       <template
         v-if="selectedCampaign && canManagePromotions && selectedCampaign.status === 'pending_review'"
@@ -803,18 +812,18 @@ function jumpToUser(uid: number) {
       :description="t('commerce.promotions.campaigns.approveDialogDesc')"
       size="sm"
     >
-      <div v-if="approveTarget" class="dk-stack-sm">
+      <DkStack v-if="approveTarget" gap="sm">
         <DkTonalRow>
-          <span class="dk-muted-copy">{{ t('commerce.promotions.campaigns.colCampaign') }}</span>
-          <strong>{{ approveTarget.title }}</strong>
+          <DkText variant="caption" tone="muted">{{ t('commerce.promotions.campaigns.colCampaign') }}</DkText>
+          <DkText as="strong" variant="body-strong">{{ approveTarget.title }}</DkText>
         </DkTonalRow>
         <DkTonalRow>
-          <span class="dk-muted-copy">{{ t('commerce.promotions.campaigns.colBudget') }}</span>
-          <strong class="dk-tabular">
+          <DkText variant="caption" tone="muted">{{ t('commerce.promotions.campaigns.colBudget') }}</DkText>
+          <DkText as="strong" variant="body-strong" tabular>
             {{ formatMoneyCents(approveTarget.budgetCents, approveTarget.currency) }}
-          </strong>
+          </DkText>
         </DkTonalRow>
-      </div>
+      </DkStack>
 
       <template #footer>
         <DkButton variant="text" :disabled="approving" @click="approveDialogOpen = false">
@@ -881,160 +890,7 @@ function jumpToUser(uid: number) {
 </template>
 
 <style scoped>
-
-.dk-kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.dk-filter-inline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 10px;
-}
-
-.dk-two-col {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.dk-card-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin-bottom: 14px;
-}
-
-.dk-card-head h2 {
-  margin: 0;
-  font-size: 15.5px;
-  font-weight: 600;
-}
-
-.dk-card-sub {
-  margin: 3px 0 0;
-  font-size: 12.5px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-card-footer {
-  margin-top: 16px;
-  display: flex;
-  justify-content: flex-end;
-}
-
-.dk-receipt-stack,
-.dk-stack-sm {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.dk-receipt-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.dk-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.dk-inline {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-}
-
-.dk-code-pill {
-  padding: 2px 7px;
-  border-radius: var(--dk-radius-sm);
-  background: var(--md-sys-color-surface-container-low);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-}
-
-.dk-cell-col {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.dk-cell-right {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  min-width: 0;
-}
-
-.dk-cell-strong {
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dk-muted-copy {
-  font-size: 12px;
-  color: var(--md-sys-color-on-surface-variant);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dk-muted-xs {
-  font-size: 11px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-muted-block {
-  margin: 8px 0 0;
-  font-size: 12.5px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-section-heading {
-  font-size: 13.5px;
-  font-weight: 600;
-}
-
-.dk-chip-group,
-.dk-row-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.dk-chip-wrap {
-  flex-wrap: wrap;
-}
-
 .dk-break {
-  word-break: break-all;
-}
-
-@media (max-width: 1100px) {
-  .dk-kpi-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 860px) {
-  .dk-two-col {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (max-width: 640px) {
-  .dk-kpi-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  overflow-wrap: anywhere;
 }
 </style>

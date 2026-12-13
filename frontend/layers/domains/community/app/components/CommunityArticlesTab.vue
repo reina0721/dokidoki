@@ -4,22 +4,25 @@ import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { useEntityNavigator } from '@dokidoki/platform-shell'
 import {
+  DkAsyncBoundary,
   DkBadge,
   DkButton,
-  DkIconButton,
+  DkCellMeta,
+  DkCodeBlock,
   DkConfirmDangerDialog,
   DkDataTable,
   DkDrawer,
-  DkElevatedCard,
   DkField,
   DkFilterBar,
-  DkLinearProgress,
-  DkQueryError,
-  DkSkeleton,
-  sanitizePreviewHtml,
+  DkIconButton,
+  DkKeyValue,
+  DkSection,
+  DkStack,
   DkSwitch,
-  DkTonalRow,
+  DkText,
+  sanitizePreviewHtml,
   useToast,
+  type DkKeyValueItem,
   type DkTableColumn,
 } from '@dokidoki/ui'
 import { keepPreviousData, useQuery } from '@tanstack/vue-query'
@@ -92,8 +95,23 @@ const selectedDetail = computed(() => {
   return detail?.articleId === activeArticle.value?.articleId && detail?.status === 'pending' ? detail : undefined
 })
 const previewHtml = computed(() => sanitizePreviewHtml(selectedDetail.value?.sanitizedHtml ?? ''))
+const hasPreviewBody = computed(() => Boolean(previewHtml.value.trim() || selectedDetail.value?.markdown?.trim()))
 const canDecide = computed(() => canModerate.value && !detailQ.isFetching.value && !detailQ.isError.value
-  && !submitting.value && Boolean(previewHtml.value.trim() || selectedDetail.value?.markdown?.trim()))
+  && !submitting.value && hasPreviewBody.value)
+
+const articleMetaItems = computed<DkKeyValueItem[]>(() => {
+  const item = activeArticle.value
+  if (!item) return []
+  const out: DkKeyValueItem[] = [
+    { key: 'status', label: t('community.common.status'), value: item.status },
+    { key: 'words', label: t('community.articles.colWords'), value: formatNumber(item.wordCount), tabular: true },
+    { key: 'revision', label: t('community.articles.revision'), value: `v${item.currentRevision}`, tabular: true },
+  ]
+  if (item.tags.length > 0) {
+    out.push({ key: 'tags', label: t('community.common.tags'), value: item.tags.join(', ') })
+  }
+  return out
+})
 
 function openReview(item: ArticlesSummary) {
   activeArticle.value = item
@@ -169,13 +187,12 @@ async function confirmDelete() {
 </script>
 
 <template>
-  <div class="dk-tab-pane">
+  <DkStack gap="md">
     <DkDataTable
       :rows="filteredRows"
       :columns="columns"
       row-key="articleId"
       :failed="pendingQ.isError.value"
-      @retry="pendingQ.refetch()"
       :loading="pendingQ.isFetching.value"
       :stale="pendingQ.isPlaceholderData.value"
       :active-key="activeArticle?.articleId ?? null"
@@ -185,6 +202,7 @@ async function confirmDelete() {
       :empty-title="t('community.articles.emptyTitle')"
       :empty-description="t('community.articles.emptyDesc')"
       :row-action-label="t('community.common.review')"
+      @retry="pendingQ.refetch()"
       @row-click="openReview"
       @update:page="p => { page = p }"
       @update:page-size="s => { pageSize = s; page = 1 }"
@@ -201,19 +219,17 @@ async function confirmDelete() {
           @refresh="pendingQ.refetch()"
         />
       </template>
+
       <template #cell-title="{ row }">
-        <div class="dk-cell-stack">
-          <strong class="dk-truncate">{{ row.title }}</strong>
-          <span class="dk-muted-copy dk-truncate">{{ row.summary || row.articleId }}</span>
-        </div>
+        <DkCellMeta :primary="row.title" :secondary="row.summary || row.articleId" />
       </template>
 
       <template #cell-authorUid="{ row }">
-        <span class="dk-tabular dk-uid-accent">#{{ row.authorUid }}</span>
+        <DkText variant="body-strong" tone="primary" tabular>#{{ row.authorUid }}</DkText>
       </template>
 
       <template #cell-wordCount="{ row }">
-        <span class="dk-tabular">{{ formatNumber(row.wordCount) }}</span>
+        <DkText variant="body" tabular>{{ formatNumber(row.wordCount) }}</DkText>
       </template>
 
       <template #cell-ageRating="{ row }">
@@ -223,16 +239,16 @@ async function confirmDelete() {
       </template>
 
       <template #cell-createdAt="{ row }">
-        <span class="dk-muted-copy dk-tabular">{{ formatDateTime(row.createdAt) }}</span>
+        <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.createdAt) }}</DkText>
       </template>
 
       <template #cell-actions="{ row }">
-        <div class="dk-row-actions" @click.stop>
+        <DkStack direction="row" gap="xs" align="center" justify="end" @click.stop>
           <DkButton variant="tonal" size="sm" icon="eye" @click="openReview(row)">
             {{ t('community.common.review') }}
           </DkButton>
           <DkIconButton v-if="canModerate" icon="trash" :label="t('community.common.delete')" @click="openDelete(row)" />
-        </div>
+        </DkStack>
       </template>
     </DkDataTable>
 
@@ -254,42 +270,41 @@ async function confirmDelete() {
         </DkButton>
       </template>
 
-      <div v-if="activeArticle" class="dk-drawer-stack">
-        <DkElevatedCard padding="md" tone="low">
-          <div class="dk-tonal-list">
-            <DkTonalRow>
-              <span>{{ t('community.common.status') }}</span>
+      <DkStack v-if="activeArticle" gap="md">
+        <DkSection surface="low">
+          <DkKeyValue :items="articleMetaItems">
+            <template #value-status>
               <DkBadge tone="warning" size="sm">{{ activeArticle.status }}</DkBadge>
-            </DkTonalRow>
-            <DkTonalRow>
-              <span>{{ t('community.articles.colWords') }}</span>
-              <span class="dk-tabular">{{ formatNumber(activeArticle.wordCount) }}</span>
-            </DkTonalRow>
-            <DkTonalRow>
-              <span>{{ t('community.articles.revision') }}</span>
-              <span class="dk-tabular">v{{ activeArticle.currentRevision }}</span>
-            </DkTonalRow>
-            <DkTonalRow v-if="activeArticle.tags.length > 0">
-              <span>{{ t('community.common.tags') }}</span>
-              <span>{{ activeArticle.tags.join(', ') }}</span>
-            </DkTonalRow>
-          </div>
-        </DkElevatedCard>
+            </template>
+          </DkKeyValue>
+        </DkSection>
 
-        <DkElevatedCard class="dk-preview-card" padding="md" :aria-busy="detailQ.isFetching.value || undefined">
-          <DkLinearProgress v-if="detailQ.isFetching.value && !detailQ.isLoading.value" attached="top" />
-          <h3 class="dk-card-heading">{{ t('community.articles.contentPreview') }}</h3>
-          <DkSkeleton v-if="detailQ.isLoading.value" variant="detail" :lines="4" />
-          <DkQueryError v-else-if="detailQ.isError.value" @retry="detailQ.refetch()" />
-          <!-- eslint-disable-next-line vue/no-v-html -->
-          <div v-else-if="previewHtml" class="dk-article-preview" v-html="previewHtml" />
-          <pre v-else-if="selectedDetail?.markdown" class="dk-markdown-preview">{{ selectedDetail.markdown }}</pre>
-          <p v-else class="dk-muted-copy">{{ t('community.articles.noBody') }}</p>
-        </DkElevatedCard>
+        <DkSection
+          :title="t('community.articles.contentPreview')"
+          :busy="detailQ.isFetching.value && detailQ.data.value !== undefined"
+        >
+          <DkAsyncBoundary
+            :loading="detailQ.isFetching.value"
+            :failed="detailQ.isError.value"
+            :resolved="detailQ.data.value !== undefined"
+            :has-data="hasPreviewBody"
+            :empty="detailQ.data.value !== undefined && !hasPreviewBody"
+            :scope-key="activeArticle.articleId"
+            :show-progress="false"
+            skeleton-variant="detail"
+            :skeleton-lines="4"
+            empty-icon="file-text"
+            :empty-title="t('community.articles.noBody')"
+            @retry="detailQ.refetch()"
+          >
+            <!-- eslint-disable-next-line vue/no-v-html -->
+            <div v-if="previewHtml" class="dk-article-preview" v-html="previewHtml" />
+            <DkCodeBlock v-else-if="selectedDetail?.markdown" :code="selectedDetail.markdown" max-height="360px" />
+          </DkAsyncBoundary>
+        </DkSection>
 
-        <DkElevatedCard v-if="canModerate" padding="md">
-          <h3 class="dk-card-heading">{{ t('community.common.moderationDecision') }}</h3>
-          <div class="dk-form-stack">
+        <DkSection v-if="canModerate" :title="t('community.common.moderationDecision')">
+          <DkStack gap="md">
             <DkSwitch
               v-model="reviewForm.youthPoolApproved"
               :label="t('community.common.youthPoolApproved')"
@@ -302,22 +317,23 @@ async function confirmDelete() {
               :placeholder="t('community.common.rejectReasonPlaceholder')"
               :maxlength="500"
             />
-          </div>
-          <div class="dk-action-row">
+          </DkStack>
+
+          <DkStack direction="row" align="center" justify="between" wrap gap="sm">
             <DkButton variant="text" icon="trash" :disabled="submitting" @click="openDelete(activeArticle)">
               {{ t('community.common.delete') }}
             </DkButton>
-            <div class="dk-action-row__right">
+            <DkStack direction="row" align="center" gap="sm" wrap>
               <DkButton variant="danger" icon="x" :loading="submitting" :disabled="!canDecide" @click="rejectActive">
                 {{ t('community.common.reject') }}
               </DkButton>
               <DkButton variant="filled" icon="check" :loading="submitting" :disabled="!canDecide" @click="approveActive">
                 {{ t('community.common.approve') }}
               </DkButton>
-            </div>
-          </div>
-        </DkElevatedCard>
-      </div>
+            </DkStack>
+          </DkStack>
+        </DkSection>
+      </DkStack>
     </DkDrawer>
 
     <DkConfirmDangerDialog
@@ -330,107 +346,24 @@ async function confirmDelete() {
       :loading="deleting"
       @confirm="confirmDelete"
     />
-  </div>
+  </DkStack>
 </template>
 
 <style scoped>
-.dk-tab-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dk-cell-stack {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.3;
-}
-
-.dk-truncate {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dk-uid-accent {
-  font-weight: 600;
-  color: var(--md-sys-color-primary);
-}
-
-.dk-muted-copy {
-  font-size: 12px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-row-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.dk-drawer-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dk-tonal-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.dk-preview-card {
-  position: relative;
-  overflow: hidden;
-}
-
-.dk-card-heading {
-  margin: 0 0 10px;
-  font-size: 14px;
-  font-weight: 600;
-}
-
 .dk-article-preview {
+  font-size: var(--dk-text-base);
+  line-height: var(--dk-leading-relaxed);
   overflow-wrap: anywhere;
-  line-height: 1.65;
 }
-.dk-article-preview :deep(img) { max-inline-size: 100%; height: auto; }
-.dk-article-preview :deep(pre) { white-space: pre-wrap; }
-.dk-article-preview :deep(table) { display: block; overflow: auto; }
-
-.dk-markdown-preview {
-  margin: 0;
-  padding: 12px 14px;
-  border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
-  font-family: inherit;
-  font-size: 13px;
-  line-height: 1.6;
+.dk-article-preview :deep(img) {
+  max-inline-size: 100%;
+  height: auto;
+}
+.dk-article-preview :deep(pre) {
   white-space: pre-wrap;
-  word-break: break-word;
-  max-height: 360px;
+}
+.dk-article-preview :deep(table) {
+  display: block;
   overflow: auto;
-}
-
-.dk-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.dk-action-row {
-  margin-top: 14px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.dk-action-row__right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 </style>

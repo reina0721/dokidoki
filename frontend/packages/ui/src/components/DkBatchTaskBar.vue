@@ -159,12 +159,12 @@ const percent = computed(() => {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--dk-text-body);
+  font-weight: var(--dk-weight-semibold);
 }
 
 .dk-batch-bar__count {
-  font-size: 12px;
+  font-size: var(--dk-text-xs);
   color: var(--md-sys-color-on-surface-variant);
 }
 

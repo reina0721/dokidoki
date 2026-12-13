@@ -6,10 +6,13 @@ import {
   DkBadge,
   DkButton,
   DkConfirmDangerDialog,
-  DkElevatedCard,
   DkField,
+  DkGrid,
+  DkSection,
   DkSelect,
+  DkStack,
   DkSwitch,
+  DkText,
   DkTonalRow,
   useToast,
   type DkSelectOption,
@@ -102,28 +105,25 @@ async function executeSend() {
 </script>
 
 <template>
-  <div class="dk-tab-pane">
-    <DkElevatedCard padding="md">
-      <h3 class="dk-card-heading">{{ t('community.broadcasts.title') }}</h3>
-      <p class="dk-muted-copy">{{ t('community.broadcasts.desc') }}</p>
-
-      <div class="dk-form-stack">
-        <div class="dk-form-row">
+  <DkStack gap="lg">
+    <DkSection :title="t('community.broadcasts.title')" :description="t('community.broadcasts.desc')">
+      <DkStack gap="md">
+        <DkGrid min-item-width="210px" gap="md">
           <DkSelect v-model="form.eventType" :label="t('community.broadcasts.eventTypeLabel')" :options="eventTypeOptions" />
           <DkField v-model="form.linkPath" :label="t('community.broadcasts.linkPathLabel')" placeholder="/announcements/..." :maxlength="512" />
-        </div>
+        </DkGrid>
 
         <DkField v-model="form.title" :label="t('community.common.title')" :required="true" :maxlength="200" />
         <DkField v-model="form.summary" type="textarea" :rows="4" :label="t('community.common.summary')" :maxlength="1000" />
 
-        <div class="dk-form-row">
+        <DkGrid min-item-width="210px" gap="md">
           <DkField v-model="form.targetKind" :label="t('community.broadcasts.targetKindLabel')" />
           <DkField v-model="form.targetId" :label="t('community.broadcasts.targetIdLabel')" />
-        </div>
+        </DkGrid>
 
         <DkSwitch v-model="form.broadcast" :label="t('community.broadcasts.broadcastSwitchLabel')" />
 
-        <div v-if="!form.broadcast" class="dk-form-row">
+        <DkGrid v-if="!form.broadcast" min-item-width="210px" gap="md">
           <DkField
             v-model="form.recipientUidsCsv"
             :label="t('community.broadcasts.recipientUidsLabel')"
@@ -133,9 +133,9 @@ async function executeSend() {
             v-model="form.recipientAccountIdsCsv"
             :label="t('community.broadcasts.recipientAccountIdsLabel')"
           />
-        </div>
+        </DkGrid>
 
-        <div v-if="canSend" class="dk-actions-end">
+        <DkStack v-if="canSend" direction="row" justify="end">
           <DkButton
             :variant="form.broadcast ? 'danger' : 'filled'"
             icon="bell"
@@ -145,19 +145,19 @@ async function executeSend() {
           >
             {{ form.broadcast ? t('community.broadcasts.sendBroadcastBtn') : t('community.broadcasts.sendTargetedBtn') }}
           </DkButton>
-        </div>
-      </div>
+        </DkStack>
+      </DkStack>
 
-      <DkTonalRow v-if="lastResult" class="dk-mt-md">
-        <span>{{ t('community.broadcasts.lastReceipt') }}</span>
-        <div class="dk-receipt-badges">
+      <DkTonalRow v-if="lastResult">
+        <DkText variant="body">{{ t('community.broadcasts.lastReceipt') }}</DkText>
+        <DkStack direction="row" gap="xs" align="center">
           <DkBadge tone="success" size="sm">{{ formatNumber(lastResult.delivered) }}</DkBadge>
           <DkBadge :tone="lastResult.broadcast ? 'warning' : 'info'" size="sm">
             {{ lastResult.broadcast ? t('community.broadcasts.modeBroadcast') : t('community.broadcasts.modeTargeted') }}
           </DkBadge>
-        </div>
+        </DkStack>
       </DkTonalRow>
-    </DkElevatedCard>
+    </DkSection>
 
     <DkConfirmDangerDialog
       v-model:open="confirmOpen"
@@ -170,51 +170,5 @@ async function executeSend() {
       :loading="sending"
       @confirm="executeSend"
     />
-  </div>
+  </DkStack>
 </template>
-
-<style scoped>
-.dk-tab-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.dk-card-heading {
-  margin: 0 0 4px;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.dk-muted-copy {
-  margin: 0 0 14px;
-  font-size: 12.5px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.dk-form-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 10px;
-}
-
-.dk-actions-end {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.dk-mt-md {
-  margin-top: 14px;
-}
-
-.dk-receipt-badges {
-  display: inline-flex;
-  gap: 6px;
-}
-</style>

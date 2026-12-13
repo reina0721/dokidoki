@@ -5,13 +5,17 @@ import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkBadge,
   DkButton,
-  DkIconButton,
+  DkCellMeta,
   DkConfirmDangerDialog,
   DkDataTable,
   DkDialog,
-  DkElevatedCard,
   DkField,
+  DkGrid,
+  DkIconButton,
+  DkSection,
+  DkStack,
   DkSwitch,
+  DkText,
   useToast,
   type DkTableColumn,
 } from '@dokidoki/ui'
@@ -306,45 +310,42 @@ async function confirmDeleteTheme() {
 </script>
 
 <template>
-  <div class="dk-tab-pane">
+  <DkStack gap="lg">
     <!-- Airdrops Section -->
-    <DkElevatedCard padding="md">
-      <div class="dk-section-header">
-        <div>
-          <h3 class="dk-card-heading">{{ t('community.campaigns.airdropsTitle') }}</h3>
-          <p class="dk-muted-copy">{{ t('community.campaigns.airdropsDesc') }}</p>
-        </div>
-        <div class="dk-inline-actions">
-          <DkButton variant="tonal" size="sm" icon="refresh" :loading="airdropsQ.isFetching.value" @click="airdropsQ.refetch()">
-            {{ t('community.common.refresh') }}
-          </DkButton>
-          <DkButton v-if="canManage" variant="filled" size="sm" icon="plus" @click="openCreateAirdrop">
-            {{ t('community.campaigns.createAirdropBtn') }}
-          </DkButton>
-        </div>
-      </div>
+    <DkSection
+      :title="t('community.campaigns.airdropsTitle')"
+      :description="t('community.campaigns.airdropsDesc')"
+    >
+      <template #actions>
+        <DkButton variant="tonal" size="sm" icon="refresh" :loading="airdropsQ.isFetching.value" @click="airdropsQ.refetch()">
+          {{ t('community.common.refresh') }}
+        </DkButton>
+        <DkButton v-if="canManage" variant="filled" size="sm" icon="plus" @click="openCreateAirdrop">
+          {{ t('community.campaigns.createAirdropBtn') }}
+        </DkButton>
+      </template>
 
       <DkDataTable
         :rows="[...(airdropsQ.data.value ?? [])]"
         :columns="airdropColumns"
         row-key="airdropId"
         :failed="airdropsQ.isError.value"
-        @retry="airdropsQ.refetch()"
         :loading="airdropsQ.isFetching.value"
         :stale="airdropsQ.isPlaceholderData.value"
         :max-height="280"
         :empty-title="t('community.campaigns.emptyAirdrops')"
         :row-action-label="t('community.common.edit')"
+        @retry="airdropsQ.refetch()"
         @row-click="openEditAirdrop"
       >
         <template #cell-rewardType="{ row }">
-          <span>{{ row.rewardType }} · {{ row.rewardRef }}</span>
+          <DkText variant="body">{{ row.rewardType }} · {{ row.rewardRef }}</DkText>
         </template>
         <template #cell-quota="{ row }">
-          <span class="dk-tabular">{{ formatNumber(row.remainingQuota) }} / {{ formatNumber(row.totalQuota) }}</span>
+          <DkText variant="body" tabular>{{ formatNumber(row.remainingQuota) }} / {{ formatNumber(row.totalQuota) }}</DkText>
         </template>
         <template #cell-window="{ row }">
-          <span class="dk-muted-copy dk-tabular">{{ formatDateTime(row.startAt) }} → {{ formatDateTime(row.endAt) }}</span>
+          <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.startAt) }} → {{ formatDateTime(row.endAt) }}</DkText>
         </template>
         <template #cell-enabled="{ row }">
           <DkBadge :tone="row.enabled ? 'success' : 'neutral'" size="sm">
@@ -352,78 +353,75 @@ async function confirmDeleteTheme() {
           </DkBadge>
         </template>
         <template #cell-actions="{ row }">
-          <div v-if="canManage" class="dk-row-actions" @click.stop>
+          <DkStack v-if="canManage" direction="row" gap="xs" align="center" justify="end" @click.stop>
             <DkButton variant="tonal" size="sm" icon="sliders" @click="openEditAirdrop(row)">
               {{ t('community.common.edit') }}
             </DkButton>
             <DkIconButton icon="trash" :label="t('community.common.delete')" @click="() => { deleteAirdropTarget = row; deleteAirdropOpen = true }" />
-          </div>
+          </DkStack>
         </template>
       </DkDataTable>
-    </DkElevatedCard>
+    </DkSection>
 
     <!-- Festival Themes Section -->
-    <DkElevatedCard padding="md">
-      <div class="dk-section-header">
-        <div>
-          <h3 class="dk-card-heading">{{ t('community.campaigns.themesTitle') }}</h3>
-          <p class="dk-muted-copy">{{ t('community.campaigns.themesDesc') }}</p>
-        </div>
-        <div class="dk-inline-actions">
-          <DkButton variant="tonal" size="sm" icon="refresh" :loading="themesQ.isFetching.value" @click="themesQ.refetch()">
-            {{ t('community.common.refresh') }}
-          </DkButton>
-          <DkButton v-if="canManage" variant="filled" size="sm" icon="plus" @click="openCreateTheme">
-            {{ t('community.campaigns.createThemeBtn') }}
-          </DkButton>
-        </div>
-      </div>
+    <DkSection
+      :title="t('community.campaigns.themesTitle')"
+      :description="t('community.campaigns.themesDesc')"
+    >
+      <template #actions>
+        <DkButton variant="tonal" size="sm" icon="refresh" :loading="themesQ.isFetching.value" @click="themesQ.refetch()">
+          {{ t('community.common.refresh') }}
+        </DkButton>
+        <DkButton v-if="canManage" variant="filled" size="sm" icon="plus" @click="openCreateTheme">
+          {{ t('community.campaigns.createThemeBtn') }}
+        </DkButton>
+      </template>
 
       <DkDataTable
         :rows="[...(themesQ.data.value ?? [])]"
         :columns="themeColumns"
         row-key="themeId"
         :failed="themesQ.isError.value"
-        @retry="themesQ.refetch()"
         :loading="themesQ.isFetching.value"
         :stale="themesQ.isPlaceholderData.value"
         :max-height="280"
         :empty-title="t('community.campaigns.emptyThemes')"
         :row-action-label="t('community.common.edit')"
+        @retry="themesQ.refetch()"
         @row-click="openEditTheme"
       >
         <template #cell-name="{ row }">
-          <div class="dk-cell-stack">
-            <strong>{{ row.name }}</strong>
-            <span class="dk-muted-copy">{{ row.themeId }}</span>
-          </div>
+          <DkCellMeta :primary="row.name" :secondary="row.themeId" mono-secondary />
+        </template>
+        <template #cell-priority="{ row }">
+          <DkText variant="body" tabular>{{ row.priority }}</DkText>
         </template>
         <template #cell-accentColor="{ row }">
-          <div v-if="row.accentColor" class="dk-accent-cell">
+          <DkStack v-if="row.accentColor" direction="row" gap="xs" align="center">
             <span class="dk-swatch" :style="{ backgroundColor: row.accentColor }" />
-            <code class="dk-muted-copy">{{ row.accentColor }}</code>
-          </div>
-          <span v-else>—</span>
+            <DkText as="code" variant="mono" tone="muted">{{ row.accentColor }}</DkText>
+          </DkStack>
+          <DkText v-else variant="caption" tone="muted">—</DkText>
         </template>
         <template #cell-flags="{ row }">
-          <div class="dk-inline-actions">
+          <DkStack direction="row" gap="xs" align="center" wrap>
             <DkBadge v-if="row.killSwitch" tone="danger" size="sm">{{ t('community.campaigns.killSwitch') }}</DkBadge>
             <DkBadge v-else-if="row.previewOnly" tone="warning" size="sm">{{ t('community.campaigns.previewOnly') }}</DkBadge>
             <DkBadge :tone="row.enabled ? 'success' : 'neutral'" size="sm">
               {{ row.enabled ? t('community.common.enabled') : t('community.common.disabled') }}
             </DkBadge>
-          </div>
+          </DkStack>
         </template>
         <template #cell-actions="{ row }">
-          <div v-if="canManage" class="dk-row-actions" @click.stop>
+          <DkStack v-if="canManage" direction="row" gap="xs" align="center" justify="end" @click.stop>
             <DkButton variant="tonal" size="sm" icon="sliders" @click="openEditTheme(row)">
               {{ t('community.common.edit') }}
             </DkButton>
             <DkIconButton icon="trash" :label="t('community.common.delete')" @click="() => { deleteThemeTarget = row; deleteThemeOpen = true }" />
-          </div>
+          </DkStack>
         </template>
       </DkDataTable>
-    </DkElevatedCard>
+    </DkSection>
 
     <!-- Airdrop Dialog -->
     <DkDialog
@@ -431,17 +429,17 @@ async function confirmDeleteTheme() {
       :title="editingAirdropId ? t('community.campaigns.editAirdropTitle') : t('community.campaigns.createAirdropBtn')"
       size="lg"
     >
-      <div class="dk-form-stack">
+      <DkStack gap="md">
         <DkField v-model="airdropForm.title" :label="t('community.common.title')" :required="true" />
-        <div class="dk-form-row">
+        <DkGrid min-item-width="160px" gap="md">
           <DkField
             v-model="airdropForm.passphrase"
             :label="t('community.campaigns.passphraseLabel')"
             :required="!editingAirdropId"
           />
           <DkField v-model="airdropForm.passphraseHint" :label="t('community.campaigns.passphraseHintLabel')" />
-        </div>
-        <div class="dk-form-row">
+        </DkGrid>
+        <DkGrid min-item-width="160px" gap="md">
           <DkField v-model="airdropForm.rewardType" :label="t('community.campaigns.rewardTypeLabel')" :required="true" />
           <DkField v-model="airdropForm.rewardRef" :label="t('community.campaigns.rewardRefLabel')" />
           <DkField
@@ -457,14 +455,14 @@ async function confirmDeleteTheme() {
             type="number"
             :label="t('community.campaigns.remainingQuotaLabel')"
           />
-        </div>
-        <div class="dk-form-row">
+        </DkGrid>
+        <DkGrid min-item-width="160px" gap="md">
           <DkField v-model="airdropForm.startAt" type="datetime-local" :label="t('community.campaigns.startAtLabel')" :required="true" />
           <DkField v-model="airdropForm.endAt" type="datetime-local" :label="t('community.campaigns.endAtLabel')" :required="true" />
           <DkField v-model="airdropForm.minAccountAgeDays" type="number" :label="t('community.achievements.minAgeLabel')" />
-        </div>
+        </DkGrid>
         <DkSwitch v-model="airdropForm.enabled" :label="t('community.common.enabled')" />
-      </div>
+      </DkStack>
       <template #footer>
         <DkButton variant="text" @click="airdropDialogOpen = false">{{ t('community.common.cancel') }}</DkButton>
         <DkButton variant="filled" icon="check" :loading="airdropSaving" @click="saveAirdrop">
@@ -479,29 +477,29 @@ async function confirmDeleteTheme() {
       :title="editingThemeId ? t('community.campaigns.editThemeTitle') : t('community.campaigns.createThemeBtn')"
       size="lg"
     >
-      <div class="dk-form-stack">
-        <div class="dk-form-row">
+      <DkStack gap="md">
+        <DkGrid min-item-width="160px" gap="md">
           <DkField v-model="themeForm.themeId" :label="t('community.campaigns.themeIdLabel')" :disabled="Boolean(editingThemeId)" :required="true" />
           <DkField v-model="themeForm.name" :label="t('community.campaigns.colThemeName')" :required="true" />
           <DkField v-model="themeForm.priority" type="number" :label="t('community.campaigns.colPriority')" />
-        </div>
-        <div class="dk-form-row">
+        </DkGrid>
+        <DkGrid min-item-width="160px" gap="md">
           <DkField v-model="themeForm.accentColor" :label="t('community.campaigns.colAccent')" placeholder="#F06E9C" />
           <DkField v-model="themeForm.skinKey" :label="t('community.campaigns.skinKeyLabel')" />
           <DkField v-model="themeForm.particlePreset" :label="t('community.campaigns.particlePresetLabel')" />
-        </div>
+        </DkGrid>
         <DkField v-model="themeForm.bannerText" :label="t('community.campaigns.bannerTextLabel')" />
-        <div class="dk-form-row">
+        <DkGrid min-item-width="160px" gap="md">
           <DkField v-model="themeForm.startAt" type="datetime-local" :label="t('community.campaigns.startAtLabel')" :required="true" />
           <DkField v-model="themeForm.endAt" type="datetime-local" :label="t('community.campaigns.endAtLabel')" :required="true" />
-        </div>
+        </DkGrid>
         <DkField v-model="themeForm.previewAllowUidsCsv" :label="t('community.campaigns.previewUidsLabel')" placeholder="1001, 1002" />
-        <div class="dk-switch-row">
+        <DkStack direction="row" gap="lg" align="center" wrap>
           <DkSwitch v-model="themeForm.enabled" :label="t('community.common.enabled')" />
           <DkSwitch v-model="themeForm.previewOnly" :label="t('community.campaigns.previewOnly')" />
           <DkSwitch v-model="themeForm.killSwitch" :label="t('community.campaigns.killSwitch')" />
-        </div>
-      </div>
+        </DkStack>
+      </DkStack>
       <template #footer>
         <DkButton variant="text" @click="themeDialogOpen = false">{{ t('community.common.cancel') }}</DkButton>
         <DkButton variant="filled" icon="check" :loading="themeSaving" @click="saveTheme">
@@ -531,84 +529,13 @@ async function confirmDeleteTheme() {
       :loading="themeDeleting"
       @confirm="confirmDeleteTheme"
     />
-  </div>
+  </DkStack>
 </template>
 
 <style scoped>
-.dk-tab-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.dk-section-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-
-.dk-card-heading {
-  margin: 0 0 4px;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.dk-muted-copy {
-  margin: 0;
-  font-size: 12px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-inline-actions {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.dk-cell-stack {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.3;
-}
-
-.dk-accent-cell {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .dk-swatch {
-  width: 14px;
-  height: 14px;
+  inline-size: 14px;
+  block-size: 14px;
   border-radius: var(--dk-radius-pill);
-}
-
-.dk-row-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.dk-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.dk-form-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 10px;
-}
-
-.dk-switch-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
 }
 </style>

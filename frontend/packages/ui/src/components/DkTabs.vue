@@ -254,13 +254,13 @@ function onValueChange(next: string | number) {
   background: transparent;
   color: var(--md-sys-color-on-surface-variant);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--dk-text-body);
   font-weight: 540;
   line-height: 1.25;
   white-space: nowrap;
   cursor: pointer;
   user-select: none;
-  transition: color 140ms var(--dk-ease-out-smooth);
+  transition: color var(--dk-duration-fast) var(--dk-ease-out-smooth);
 }
 @media (hover: hover) {
   .dk-tabs__trigger:hover {
@@ -309,7 +309,7 @@ function onValueChange(next: string | number) {
   border-radius: var(--dk-radius-pill);
   background: var(--md-sys-color-primary-container);
   color: var(--md-sys-color-on-primary-container);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--dk-text-2xs);
+  font-weight: var(--dk-weight-semibold);
 }
 </style>

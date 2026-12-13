@@ -1,24 +1,28 @@
 <script setup lang="ts">
-import { usePermission } from '@dokidoki/platform-auth'
+import { HighSecSessionBanner, usePermission } from '@dokidoki/platform-auth'
 import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
-  DkWorkPage,
+  DkAsyncBoundary,
   DkBadge,
+  DkBanner,
   DkButton,
   DkConfirmDangerDialog,
   DkDataTable,
-  DkElevatedCard,
   DkEmptyState,
-  DkQueryError,
   DkField,
-  DkLinearProgress,
+  DkGrid,
+  DkQueryError,
+  DkSection,
   DkSelect,
   DkSkeleton,
+  DkStack,
   DkStageTransition,
   DkStatCard,
   DkTabs,
+  DkText,
   DkTonalRow,
+  DkWorkPage,
   useToast,
   type DkSelectOption,
   type DkTabItem,
@@ -26,7 +30,6 @@ import {
 } from '@dokidoki/ui'
 import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref, watch } from 'vue'
-import { HighSecSessionBanner } from '@dokidoki/platform-auth'
 import { HighSecCancelledError, useSiteApi } from '../../composables/useSiteApi.ts'
 import type {
   SystemUpdateAuthMode,
@@ -284,15 +287,15 @@ function opTone(status: string): 'success' | 'danger' | 'warning' | 'info' {
 
     <HighSecSessionBanner :description="t('site.systemUpdate.highSecDesc')" />
 
-    <DkQueryError v-if="statusQ.isError.value" @retry="statusQ.refetch()" />
-    <div v-else class="dk-kpi-grid">
+    <DkQueryError v-if="statusQ.isError.value && !statusQ.data.value" @retry="statusQ.refetch()" />
+    <DkGrid v-else cols="auto" min-item-width="210px" gap="md">
       <DkStatCard
         :label="t('site.systemUpdate.statMode')"
         :value="statusQ.data.value?.mode ?? '—'"
         icon="server"
         :tone="statusQ.data.value?.mode === 'managed' ? 'success' : 'default'"
-        :loading="statusQ.isPending.value && !statusQ.data.value"
-        :refreshing="statusQ.isFetching.value && Boolean(statusQ.data.value)"
+        :loading="statusQ.isPending.value && !statusQ.isFetched.value"
+        :refreshing="statusQ.isFetching.value && statusQ.isFetched.value"
       />
       <DkStatCard
         :label="t('site.systemUpdate.statActiveVersion')"
@@ -303,76 +306,71 @@ function opTone(status: string): 'success' | 'danger' | 'warning' | 'info' {
             ? `${statusQ.data.value.stamp.os}/${statusQ.data.value.stamp.arch} · ${statusQ.data.value.stamp.goVersion}`
             : undefined
         "
-        :loading="statusQ.isPending.value && !statusQ.data.value"
-        :refreshing="statusQ.isFetching.value && Boolean(statusQ.data.value)"
+        :loading="statusQ.isPending.value && !statusQ.isFetched.value"
+        :refreshing="statusQ.isFetching.value && statusQ.isFetched.value"
       />
       <DkStatCard
         :label="t('site.systemUpdate.statPhase')"
         :value="statusQ.data.value?.phase ?? '—'"
         icon="activity"
         :hint="statusQ.data.value?.pendingVersion ? `pending: ${statusQ.data.value.pendingVersion}` : undefined"
-        :loading="statusQ.isPending.value && !statusQ.data.value"
-        :refreshing="statusQ.isFetching.value && Boolean(statusQ.data.value)"
+        :loading="statusQ.isPending.value && !statusQ.isFetched.value"
+        :refreshing="statusQ.isFetching.value && statusQ.isFetched.value"
       />
       <DkStatCard
         :label="t('site.systemUpdate.statCached')"
         :value="statusQ.data.value?.cachedVersions ? formatNumber(statusQ.data.value.cachedVersions.length) : '—'"
         icon="hard-drive"
         :hint="statusQ.data.value?.previousVersion ? `prev: ${statusQ.data.value.previousVersion}` : undefined"
-        :loading="statusQ.isPending.value && !statusQ.data.value"
-        :refreshing="statusQ.isFetching.value && Boolean(statusQ.data.value)"
+        :loading="statusQ.isPending.value && !statusQ.isFetched.value"
+        :refreshing="statusQ.isFetching.value && statusQ.isFetched.value"
       />
-    </div>
+    </DkGrid>
 
     <DkTabs v-model="activeTab" :items="tabs" />
 
     <DkStageTransition :stage-key="activeTab" :order="tabs.map(t => t.id)">
       <!-- Tab 1: Compatibility Matrix + Stage + Apply -->
       <template v-if="activeTab === 'releases'">
-        <DkElevatedCard v-if="lastStaged" padding="md">
-          <DkTonalRow>
-            <div class="dk-col">
-              <span class="dk-strong">
-                {{ t('site.systemUpdate.stagedBannerTitle', { version: lastStaged.version }) }}
-              </span>
-              <code class="dk-code-sm">
-                sha256: {{ lastStaged.archiveSha256 }} · {{ formatBytes(lastStaged.archiveBytes) }} · {{ lastStaged.binaryCount }} binaries
-              </code>
-            </div>
+        <DkBanner
+          v-if="lastStaged"
+          tone="success"
+          :title="t('site.systemUpdate.stagedBannerTitle', { version: lastStaged.version })"
+        >
+          <DkText as="code" variant="mono">
+            sha256: {{ lastStaged.archiveSha256 }} · {{ formatBytes(lastStaged.archiveBytes) }} · {{ lastStaged.binaryCount }} binaries
+          </DkText>
+          <template #actions>
             <DkBadge tone="success" icon="check-circle">{{ lastStaged.targetPlatform }}</DkBadge>
-          </DkTonalRow>
-        </DkElevatedCard>
+          </template>
+        </DkBanner>
 
-        <DkElevatedCard padding="lg">
-          <div class="dk-section-head">
-            <div>
-              <h2 class="dk-section-title">{{ t('site.systemUpdate.candidatesTitle') }}</h2>
-              <p class="dk-section-desc">
-                <template v-if="checkResult">
-                  {{
-                    t('site.systemUpdate.candidatesMeta', {
-                      channel: checkResult.channel,
-                      platform: checkResult.targetPlatform,
-                      latest: checkResult.latestVersion,
-                    })
-                  }}
-                </template>
-                <template v-else>
-                  {{ t('site.systemUpdate.candidatesPrompt') }}
-                </template>
-              </p>
-            </div>
+        <DkSection
+          padding="lg"
+          :title="t('site.systemUpdate.candidatesTitle')"
+          :description="
+            checkResult
+              ? t('site.systemUpdate.candidatesMeta', {
+                channel: checkResult.channel,
+                platform: checkResult.targetPlatform,
+                latest: checkResult.latestVersion,
+              })
+              : t('site.systemUpdate.candidatesPrompt')
+          "
+          :busy="checking && Boolean(checkResult)"
+        >
+          <template #actions>
             <DkButton variant="tonal" size="sm" icon="refresh" :loading="checking" @click="runCheckReleases">
               {{ t('site.systemUpdate.checkReleases') }}
             </DkButton>
-          </div>
+          </template>
 
           <DkSkeleton v-if="checking && !checkResult" variant="queue" :lines="3" />
-          <div v-else-if="checkResult && checkResult.releases.length > 0" class="dk-stack-sm">
+          <DkStack v-else-if="checkResult && checkResult.releases.length > 0" gap="sm">
             <DkTonalRow v-for="rel in checkResult.releases" :key="rel.version">
-              <div class="dk-col">
-                <div class="dk-inline">
-                  <code class="dk-code">{{ rel.version }}</code>
+              <DkStack gap="xs">
+                <DkStack direction="row" align="center" gap="sm" wrap>
+                  <DkText as="code" variant="mono">{{ rel.version }}</DkText>
                   <DkBadge
                     :tone="rel.action === 'upgrade' ? 'primary' : rel.action === 'rollback' ? 'warning' : 'neutral'"
                     size="sm"
@@ -385,15 +383,15 @@ function opTone(status: string): 'success' | 'danger' | 'warning' | 'info' {
                   <DkBadge v-if="!rel.allowed && rel.blockReason" tone="danger" size="sm">
                     {{ rel.blockReason }}
                   </DkBadge>
-                </div>
-                <span class="dk-muted">
+                </DkStack>
+                <DkText variant="caption" tone="muted">
                   {{ formatDateTime(rel.publishedAt) }}
                   <template v-if="rel.releaseNote"> · {{ rel.releaseNote }}</template>
                   <template v-if="rel.migrationNotice"> · {{ rel.migrationNotice }}</template>
-                </span>
-              </div>
+                </DkText>
+              </DkStack>
 
-              <div class="dk-inline">
+              <DkStack direction="row" align="center" gap="sm" wrap>
                 <DkButton
                   v-if="canWrite && rel.targetAvailable && !rel.locallyCached"
                   variant="tonal"
@@ -417,9 +415,9 @@ function opTone(status: string): 'success' | 'danger' | 'warning' | 'info' {
                       : t('site.systemUpdate.applyButton')
                   }}
                 </DkButton>
-              </div>
+              </DkStack>
             </DkTonalRow>
-          </div>
+          </DkStack>
 
           <DkEmptyState
             v-else
@@ -429,33 +427,39 @@ function opTone(status: string): 'success' | 'danger' | 'warning' | 'info' {
             :action-label="t('site.systemUpdate.checkReleases')"
             @action="runCheckReleases"
           />
-        </DkElevatedCard>
+        </DkSection>
       </template>
 
       <!-- Tab 2: High-Sec Update Feed Source Configuration -->
       <template v-else-if="activeTab === 'source'">
-        <DkQueryError v-if="sourceQ.isError.value" @retry="sourceQ.refetch()" />
-        <DkSkeleton v-else-if="sourceQ.isPending.value && !sourceQ.data.value" variant="detail" :lines="5" />
-        <DkElevatedCard v-else-if="sourceQ.data.value?.mode" padding="lg" class="dk-progress-card">
-          <DkLinearProgress v-if="sourceQ.isFetching.value" attached="top" />
-          <div class="dk-section-head">
-            <div>
-              <h2 class="dk-section-title">{{ t('site.systemUpdate.sourceTitle') }}</h2>
-              <p class="dk-section-desc">
-                {{
-                  sourceQ.data.value?.effectiveUrl
-                    ? t('site.systemUpdate.effectiveUrl', { url: sourceQ.data.value.effectiveUrl })
-                    : t('site.systemUpdate.sourceSubtitle')
-                }}
-              </p>
-            </div>
-            <DkBadge v-if="sourceQ.data.value" tone="info" size="sm">
-              seq #{{ sourceQ.data.value.lastSequence }}
-            </DkBadge>
-          </div>
+        <DkAsyncBoundary
+          :loading="sourceQ.isFetching.value"
+          :failed="sourceQ.isError.value"
+          :has-data="Boolean(sourceQ.data.value?.mode)"
+          :resolved="sourceQ.isSuccess.value"
+          skeleton-variant="detail"
+          :skeleton-lines="5"
+          :show-progress="false"
+          @retry="sourceQ.refetch()"
+        >
+          <DkSection
+            v-if="sourceQ.data.value?.mode"
+            padding="lg"
+            :title="t('site.systemUpdate.sourceTitle')"
+            :description="
+              sourceQ.data.value?.effectiveUrl
+                ? t('site.systemUpdate.effectiveUrl', { url: sourceQ.data.value.effectiveUrl })
+                : t('site.systemUpdate.sourceSubtitle')
+            "
+            :busy="sourceQ.isFetching.value && sourceQ.isFetched.value"
+          >
+            <template #actions>
+              <DkBadge tone="info" size="sm">
+                seq #{{ sourceQ.data.value.lastSequence }}
+              </DkBadge>
+            </template>
 
-          <div class="dk-form-stack">
-            <div class="dk-form-row">
+            <DkGrid cols="auto" min-item-width="170px" gap="md">
               <DkSelect
                 :disabled="!canWrite"
                 v-model="sourceForm.mode"
@@ -474,7 +478,7 @@ function opTone(status: string): 'success' | 'danger' | 'warning' | 'info' {
                 :label="t('site.systemUpdate.fieldAuthMode')"
                 :options="authModeOptions"
               />
-            </div>
+            </DkGrid>
 
             <DkField
               v-if="sourceForm.mode === 'custom'"
@@ -504,33 +508,31 @@ function opTone(status: string): 'success' | 'danger' | 'warning' | 'info' {
             />
 
             <DkTonalRow v-if="sourceQ.data.value?.trustedKeyIds?.length">
-              <span class="dk-muted">{{ t('site.systemUpdate.trustedKeys') }}</span>
-              <div class="dk-inline">
+              <DkText variant="caption" tone="muted">{{ t('site.systemUpdate.trustedKeys') }}</DkText>
+              <DkStack direction="row" align="center" gap="xs" wrap>
                 <DkBadge v-for="kid in sourceQ.data.value.trustedKeyIds" :key="kid" tone="neutral" size="sm">
                   {{ kid }}
                 </DkBadge>
-              </div>
+              </DkStack>
             </DkTonalRow>
 
-            <DkTonalRow v-if="verificationResult">
-              <div class="dk-col">
-                <span class="dk-strong">
-                  {{ t('site.systemUpdate.verifyPassedTitle', { keyId: verificationResult.matchedKeyId }) }}
-                </span>
-                <span class="dk-muted">
-                  {{ verificationResult.channel }} · seq #{{ verificationResult.sequence }} · latest {{ verificationResult.latestVersion }} · {{ verificationResult.releaseCount }} releases
-                </span>
-              </div>
-              <DkBadge :tone="verificationResult.targetPresent ? 'success' : 'warning'" size="sm">
-                {{ verificationResult.targetPlatform }}
-              </DkBadge>
-            </DkTonalRow>
+            <DkBanner
+              v-if="verificationResult"
+              tone="success"
+              :title="t('site.systemUpdate.verifyPassedTitle', { keyId: verificationResult.matchedKeyId })"
+            >
+              {{ verificationResult.channel }} · seq #{{ verificationResult.sequence }} · latest {{ verificationResult.latestVersion }} · {{ verificationResult.releaseCount }} releases
+              <template #actions>
+                <DkBadge :tone="verificationResult.targetPresent ? 'success' : 'warning'" size="sm">
+                  {{ verificationResult.targetPlatform }}
+                </DkBadge>
+              </template>
+            </DkBanner>
 
-            <div class="dk-form-actions">
+            <template v-if="canWrite" #footer>
               <DkButton
                 variant="tonal"
                 icon="shield-check"
-                v-if="canWrite"
                 :loading="verifyingSource"
                 @click="runVerifySource"
               >
@@ -539,15 +541,14 @@ function opTone(status: string): 'success' | 'danger' | 'warning' | 'info' {
               <DkButton
                 variant="filled"
                 icon="check"
-                v-if="canWrite"
                 :loading="savingSource"
                 @click="runSaveSource"
               >
                 {{ t('site.systemUpdate.saveSourceButton') }}
               </DkButton>
-            </div>
-          </div>
-        </DkElevatedCard>
+            </template>
+          </DkSection>
+        </DkAsyncBoundary>
       </template>
 
       <!-- Tab 3: Operations History -->
@@ -577,7 +578,7 @@ function opTone(status: string): 'success' | 'danger' | 'warning' | 'info' {
           @update:page-size="s => { opsPageSize = s; opsPage = 1 }"
         >
           <template #cell-operationId="{ row }">
-            <code class="dk-code-sm">{{ row.operationId }}</code>
+            <DkText as="code" variant="mono">{{ row.operationId }}</DkText>
           </template>
           <template #cell-action="{ row }">
             <DkBadge :tone="row.action === 'rollback' ? 'warning' : 'primary'" size="sm">
@@ -585,13 +586,13 @@ function opTone(status: string): 'success' | 'danger' | 'warning' | 'info' {
             </DkBadge>
           </template>
           <template #cell-fromVersion="{ row }">
-            <code class="dk-code-sm">{{ row.fromVersion }} → {{ row.targetVersion }}</code>
+            <DkText as="code" variant="mono">{{ row.fromVersion }} → {{ row.targetVersion }}</DkText>
           </template>
           <template #cell-status="{ row }">
             <DkBadge :tone="opTone(row.status)" size="sm">{{ row.status }}</DkBadge>
           </template>
           <template #cell-createdAt="{ row }">
-            <span class="dk-tabular">{{ formatDateTime(row.createdAt) }}</span>
+            <DkText variant="caption" tone="muted" tabular>{{ formatDateTime(row.createdAt) }}</DkText>
           </template>
         </DkDataTable>
       </template>
@@ -619,101 +620,3 @@ function opTone(status: string): 'success' | 'danger' | 'warning' | 'info' {
     />
   </DkWorkPage>
 </template>
-
-<style scoped>
-.dk-progress-card {
-  position: relative;
-  overflow: hidden;
-}
-
-.dk-kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.dk-section-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.dk-section-title {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.dk-section-desc {
-  margin: 3px 0 0;
-  font-size: 12.5px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-stack-sm {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.dk-col {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
-.dk-inline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.dk-form-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.dk-form-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 12px;
-}
-
-.dk-form-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.dk-code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.dk-code-sm {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-}
-
-.dk-muted {
-  font-size: 12px;
-  color: var(--md-sys-color-on-surface-variant);
-}
-
-.dk-strong {
-  font-weight: 600;
-}
-
-@media (max-width: 1080px) {
-  .dk-kpi-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-</style>
