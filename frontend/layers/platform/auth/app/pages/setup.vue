@@ -10,6 +10,8 @@ import {
   DkIcon,
   DkIconButton,
   DkSelect,
+  DkSkeleton,
+  DkStageTransition,
   useToast,
 } from '@dokidoki/ui'
 import { computed, onMounted, reactive, ref } from 'vue'
@@ -520,11 +522,8 @@ const registrationPolicyLabel = computed(() =>
       </div>
 
       <!-- Loading state -->
-      <DkElevatedCard v-if="loadingStatus" padding="lg" :level="2" class="dk-setup-state-card">
-        <div class="dk-setup-loading">
-          <DkIcon name="refresh" :size="20" class="dk-setup-spin" />
-          <span>{{ t('auth.setup.loading') }}</span>
-        </div>
+      <DkElevatedCard v-if="loadingStatus" padding="lg" :level="2" class="dk-setup-state-card" aria-busy="true">
+        <DkSkeleton variant="detail" :lines="4" />
       </DkElevatedCard>
 
       <!-- Backend unreachable fallback -->
@@ -563,6 +562,7 @@ const registrationPolicyLabel = computed(() =>
         </nav>
 
         <DkElevatedCard padding="lg" :level="2" class="dk-setup-card">
+          <DkStageTransition :stage-key="currentStep" :order="[0, 1, 2, 3]">
           <!-- Step 0: Database -->
           <section v-if="currentStep === 0" class="dk-setup-step-body">
             <div class="dk-setup-section-head">
@@ -916,6 +916,7 @@ const registrationPolicyLabel = computed(() =>
               </div>
             </div>
           </section>
+          </DkStageTransition>
 
           <!-- Footer navigation -->
           <footer class="dk-setup-footer">

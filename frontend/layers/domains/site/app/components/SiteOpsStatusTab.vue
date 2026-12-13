@@ -10,13 +10,15 @@ import {
   DkElevatedCard,
   DkField,
   DkFilterChips,
+  DkLinearProgress,
   DkSelect,
+  DkSkeleton,
   DkTonalRow,
   useToast,
   type DkSelectOption,
   type DkTableColumn,
 } from '@dokidoki/ui'
-import { useQuery } from '@tanstack/vue-query'
+import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref } from 'vue'
 import { useSiteApi } from '../composables/useSiteApi.ts'
 import type {
@@ -42,6 +44,7 @@ const statusSummaryQ = useQuery({
 
 const incidentsQ = useQuery({
   queryKey: ['site', 'ops', 'status-incidents', incidentPage, incidentPageSize, filterIncidentStatus],
+  placeholderData: keepPreviousData,
   queryFn: ({ signal }) =>
     api.listStatusIncidents(
       {
@@ -214,11 +217,21 @@ async function submitIncidentUpdate() {
 <template>
   <div class="dk-tab-pane">
     <!-- Live Subsystem Health Summary -->
-    <DkElevatedCard padding="lg">
+    <DkElevatedCard padding="lg" class="dk-progress-card">
+      <DkLinearProgress
+        v-if="statusSummaryQ.isFetching.value && Boolean(statusSummaryQ.data.value)"
+        attached="top"
+      />
       <div class="dk-section-head">
         <div class="dk-inline">
           <h2 class="dk-section-title">{{ t('site.ops.status.summaryTitle') }}</h2>
-          <DkBadge :tone="healthTone(statusSummaryQ.data.value?.overallStatus)">
+          <DkSkeleton
+            v-if="statusSummaryQ.isPending.value && !statusSummaryQ.data.value"
+            variant="pill"
+            width="76px"
+            height="22px"
+          />
+          <DkBadge v-else :tone="healthTone(statusSummaryQ.data.value?.overallStatus)">
             {{ statusSummaryQ.data.value?.overallStatus ?? '—' }}
           </DkBadge>
         </div>
@@ -233,6 +246,12 @@ async function submitIncidentUpdate() {
       </div>
 
       <DkQueryError v-if="statusSummaryQ.isError.value" @retry="statusSummaryQ.refetch()" />
+      <div
+        v-else-if="statusSummaryQ.isPending.value && !statusSummaryQ.data.value"
+        class="dk-components-grid"
+      >
+        <DkSkeleton v-for="n in 6" :key="n" variant="rect" height="54px" />
+      </div>
       <div v-else class="dk-components-grid">
         <DkTonalRow v-for="comp in statusSummaryQ.data.value?.components ?? []" :key="comp.component">
           <div class="dk-col">
@@ -252,6 +271,7 @@ async function submitIncidentUpdate() {
       :columns="incidentColumns"
       row-key="id"
       :loading="incidentsQ.isFetching.value"
+      :stale="incidentsQ.isPlaceholderData.value"
       :failed="incidentsQ.isError.value"
       @retry="incidentsQ.refetch()"
       :page="incidentPage"
@@ -368,6 +388,11 @@ async function submitIncidentUpdate() {
 </template>
 
 <style scoped>
+.dk-progress-card {
+  position: relative;
+  overflow: hidden;
+}
+
 .dk-tab-pane {
   display: flex;
   flex-direction: column;

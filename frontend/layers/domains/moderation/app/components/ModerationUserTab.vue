@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { UserDetailSlotContext } from '@dokidoki/contracts'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
-import { DkEmptyState } from '@dokidoki/ui'
+import { DkEmptyState, DkStageTransition } from '@dokidoki/ui'
 import { computed } from 'vue'
 import UserGovernancePanel from './UserGovernancePanel.vue'
 
@@ -24,13 +24,17 @@ const resolvedAccountId = computed(() =>
 
 <template>
   <div class="dk-mod-user-tab">
-    <UserGovernancePanel
+    <DkStageTransition
       v-if="resolvedUid > 0"
-      :key="`${resolvedUid}/${resolvedAccountId ?? ''}`"
-      :uid="resolvedUid"
-      :account-id="resolvedAccountId"
-      compact
-    />
+      :stage-key="`${resolvedUid}/${resolvedAccountId ?? ''}`"
+      layout="block"
+    >
+      <UserGovernancePanel
+        :uid="resolvedUid"
+        :account-id="resolvedAccountId"
+        compact
+      />
+    </DkStageTransition>
     <DkEmptyState
       v-else
       icon="user"

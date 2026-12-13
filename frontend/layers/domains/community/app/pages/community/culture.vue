@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
-import { DkWorkPage, DkTabs, type DkTabItem } from '@dokidoki/ui'
+import { DkStageTransition, DkTabs, DkWorkPage, type DkTabItem } from '@dokidoki/ui'
 import { computed } from 'vue'
 import { usePermittedTabs } from '@dokidoki/platform-shell'
 import CommunityAchievementsTab from '../../components/CommunityAchievementsTab.vue'
@@ -34,11 +34,13 @@ const tabs = computed<DkTabItem[]>(() => [
   <DkWorkPage class="dk-community-page" :title="t('community.culture.title')" :description="t('community.culture.subtitle')">
     <DkTabs v-model="activeTab" :items="tabs" />
 
-    <CommunityQuizzesTab v-if="activeTab === 'quizzes'" />
-    <CommunityTasksTab v-else-if="activeTab === 'tasks'" />
-    <CommunityEconomyTab v-else-if="activeTab === 'economy'" />
-    <CommunityVanityTab v-else-if="activeTab === 'vanity'" />
-    <CommunityAchievementsTab v-else-if="activeTab === 'achievements'" />
-    <CommunityCampaignsTab v-else-if="activeTab === 'campaigns'" />
+    <DkStageTransition :stage-key="activeTab" :order="tabs.map(tab => tab.id)">
+      <CommunityQuizzesTab v-if="activeTab === 'quizzes'" />
+      <CommunityTasksTab v-else-if="activeTab === 'tasks'" />
+      <CommunityEconomyTab v-else-if="activeTab === 'economy'" />
+      <CommunityVanityTab v-else-if="activeTab === 'vanity'" />
+      <CommunityAchievementsTab v-else-if="activeTab === 'achievements'" />
+      <CommunityCampaignsTab v-else-if="activeTab === 'campaigns'" />
+    </DkStageTransition>
   </DkWorkPage>
 </template>

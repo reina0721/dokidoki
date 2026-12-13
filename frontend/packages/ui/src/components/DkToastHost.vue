@@ -135,7 +135,7 @@ async function copyRequestId(requestId: string) {
   position: fixed;
   top: 18px;
   right: 18px;
-  z-index: 980;
+  z-index: var(--dk-z-toast, 980);
   display: flex;
   flex-direction: column;
   gap: 10px;

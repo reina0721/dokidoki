@@ -94,10 +94,10 @@ function onUpdateOpen(next: boolean) {
 .dk-drawer__overlay {
   position: fixed;
   inset: 0;
-  z-index: 860;
+  z-index: var(--dk-z-drawer-backdrop, 860);
   background: color-mix(in srgb, var(--md-sys-color-scrim, black) 28%, transparent);
   backdrop-filter: blur(2px);
-  animation: dk-drawer-fade 180ms var(--dk-ease-out-smooth);
+  animation: dk-drawer-fade var(--dk-duration-base, 185ms) var(--dk-ease-out-smooth);
 }
 
 .dk-drawer__panel {
@@ -105,7 +105,7 @@ function onUpdateOpen(next: boolean) {
   top: 12px;
   right: 12px;
   bottom: 12px;
-  z-index: 870;
+  z-index: var(--dk-z-drawer, 870);
   display: flex;
   flex-direction: column;
   width: calc(100vw - 24px);
@@ -114,7 +114,7 @@ function onUpdateOpen(next: boolean) {
   color: var(--md-sys-color-on-surface);
   box-shadow: var(--dk-shadow-overlay);
   overflow: hidden;
-  animation: dk-drawer-slide 240ms var(--dk-ease-out-smooth);
+  animation: dk-drawer-slide var(--dk-duration-spatial, 230ms) var(--dk-ease-out-smooth);
 }
 
 .dk-drawer__panel[data-state='closed'] { animation: dk-drawer-slide 140ms var(--dk-ease-exit) reverse; }

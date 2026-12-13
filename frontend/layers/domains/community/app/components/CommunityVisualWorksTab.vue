@@ -18,7 +18,7 @@ import {
   type DkSelectOption,
   type DkTableColumn,
 } from '@dokidoki/ui'
-import { useQuery } from '@tanstack/vue-query'
+import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref } from 'vue'
 import type {
   CommunityAgeRating,
@@ -45,6 +45,7 @@ const search = ref('')
 
 const worksQ = useQuery({
   queryKey: ['community', 'visual-works', filterStatus, filterKind, filterSensitivity, page, pageSize],
+  placeholderData: keepPreviousData,
   queryFn: ({ signal }) =>
     api.listAdminVisualWorks(
       {
@@ -195,6 +196,7 @@ function resetFilters() {
       :failed="worksQ.isError.value"
       @retry="worksQ.refetch()"
       :loading="worksQ.isFetching.value"
+      :stale="worksQ.isPlaceholderData.value"
       :active-key="activeWork?.workId ?? null"
       :page="page"
       :page-size="pageSize"

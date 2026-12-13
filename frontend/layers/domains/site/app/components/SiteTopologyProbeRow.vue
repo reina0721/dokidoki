@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
-import { DkBadge, DkIcon, DkTonalRow } from '@dokidoki/ui'
+import { DkBadge, DkIcon, DkSkeleton, DkTonalRow } from '@dokidoki/ui'
 import { useQuery } from '@tanstack/vue-query'
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -42,12 +42,16 @@ const badgeTone = computed<'success' | 'warning' | 'danger' | 'neutral'>(() => {
           <template v-else-if="topologyQ.isError.value || !topologyQ.isFetching.value">
             {{ t('site.widget.topologyUnavailable') }}
           </template>
-          <template v-else>
-            {{ t('site.common.loading') }}
-          </template>
+          <DkSkeleton v-else variant="line" width="148px" height="12px" />
         </span>
       </div>
-      <DkBadge :tone="badgeTone" :icon="restartRequired ? 'alert-triangle' : 'database'" size="sm">
+      <DkSkeleton
+        v-if="topologyQ.isPending.value && !topologyQ.data.value"
+        variant="pill"
+        width="72px"
+        height="20px"
+      />
+      <DkBadge v-else :tone="badgeTone" :icon="restartRequired ? 'alert-triangle' : 'database'" size="sm">
         <template v-if="topologyQ.isError.value">{{ t('site.widget.topologyError') }}</template>
         <template v-else-if="restartRequired">{{ t('site.runtimeConfig.restartRequired') }}</template>
         <template v-else>{{ clusterMode ?? '—' }}</template>

@@ -59,23 +59,23 @@ type RgbTuple = readonly [number, number, number]
 type OklabTuple = readonly [number, number, number]
 
 const LIGHT_ACHROMATIC_SURFACES: Readonly<Record<string, string>> = {
-  '--md-sys-color-background': '#f8f8f8',
+  '--md-sys-color-background': '#f6f6f6',
   '--md-sys-color-on-background': '#1a1a1a',
-  '--md-sys-color-surface': '#f8f8f8',
+  '--md-sys-color-surface': '#f6f6f6',
   '--md-sys-color-on-surface': '#1a1a1a',
-  '--md-sys-color-surface-variant': '#efefef',
+  '--md-sys-color-surface-variant': '#ededed',
   '--md-sys-color-on-surface-variant': '#595959',
   '--md-sys-color-surface-container-lowest': '#ffffff',
-  '--md-sys-color-surface-container-low': '#f8f8f8',
-  '--md-sys-color-surface-container': '#f2f2f2',
-  '--md-sys-color-surface-container-high': '#ececec',
-  '--md-sys-color-surface-container-highest': '#e4e4e4',
+  '--md-sys-color-surface-container-low': '#f6f6f6',
+  '--md-sys-color-surface-container': '#f0f0f0',
+  '--md-sys-color-surface-container-high': '#e8e8e8',
+  '--md-sys-color-surface-container-highest': '#e0e0e0',
   '--md-sys-color-secondary': '#595959',
   '--md-sys-color-on-secondary': '#ffffff',
-  '--md-sys-color-secondary-container': '#f2f2f2',
+  '--md-sys-color-secondary-container': '#f0f0f0',
   '--md-sys-color-on-secondary-container': '#262626',
   '--md-sys-color-outline': '#9e9e9e',
-  '--md-sys-color-outline-variant': '#e5e5e5',
+  '--md-sys-color-outline-variant': '#e3e3e3',
   '--md-sys-color-inverse-surface': '#212121',
   '--md-sys-color-inverse-on-surface': '#fafafa',
   '--md-sys-color-error': '#dc2626',
@@ -87,17 +87,17 @@ const LIGHT_ACHROMATIC_SURFACES: Readonly<Record<string, string>> = {
 }
 
 const DARK_ACHROMATIC_SURFACES: Readonly<Record<string, string>> = {
-  '--md-sys-color-background': '#161616',
+  '--md-sys-color-background': '#151515',
   '--md-sys-color-on-background': '#f5f5f5',
-  '--md-sys-color-surface': '#161616',
+  '--md-sys-color-surface': '#151515',
   '--md-sys-color-on-surface': '#f5f5f5',
   '--md-sys-color-surface-variant': '#262626',
   '--md-sys-color-on-surface-variant': '#a3a3a3',
-  '--md-sys-color-surface-container-lowest': '#111111',
-  '--md-sys-color-surface-container-low': '#161616',
-  '--md-sys-color-surface-container': '#1e1e1e',
-  '--md-sys-color-surface-container-high': '#232323',
-  '--md-sys-color-surface-container-highest': '#2c2c2c',
+  '--md-sys-color-surface-container-lowest': '#101010',
+  '--md-sys-color-surface-container-low': '#151515',
+  '--md-sys-color-surface-container': '#1c1c1c',
+  '--md-sys-color-surface-container-high': '#222222',
+  '--md-sys-color-surface-container-highest': '#2b2b2b',
   '--md-sys-color-secondary': '#a3a3a3',
   '--md-sys-color-on-secondary': '#1a1a1a',
   '--md-sys-color-secondary-container': '#2a2a2a',
@@ -632,7 +632,10 @@ export interface ApplyVisualSettingsOptions {
   explicitGuestFields?: readonly VisualSettingKey[]
   updateGuest?: boolean
   guestValues?: Partial<UserVisualSettings>
+  animateTheme?: boolean
 }
+
+let themeTransitionTimer: ReturnType<typeof setTimeout> | undefined
 
 export function applyVisualSettingsToDocument(
   settings: Partial<UserVisualSettings>,
@@ -643,6 +646,7 @@ export function applyVisualSettingsToDocument(
     explicitGuestFields,
     updateGuest = false,
     guestValues,
+    animateTheme = true,
   }: ApplyVisualSettingsOptions = {},
 ): void {
   const themeType = settings.themeType ?? 'system'
@@ -650,18 +654,48 @@ export function applyVisualSettingsToDocument(
   const effectiveReducedMotion = Boolean(settings.reducedMotion) || (systemReducedMotion ?? resolveSystemReducedMotion())
   const seed = normalizeHexColor(settings.themeColorCustom || settings.themeColor, '#f06e8e')
   const tokens = schemeTokens(seed, isDark)
+  const nextTheme = isDark ? 'dark' : 'light'
+  const nextColoredSidebar = settings.coloredSidebar ? 'true' : 'false'
 
   if (typeof document !== 'undefined') {
     const root = document.documentElement
+    const prevTheme = root.dataset.theme
+    const prevPrimary = root.style.getPropertyValue('--md-sys-color-primary').trim().toLowerCase()
+    const prevColoredSidebar = root.dataset.coloredSidebar
+    const paletteChanged =
+      Boolean(prevTheme)
+      && (prevTheme !== nextTheme
+        || (prevPrimary !== '' && prevPrimary !== tokens['--md-sys-color-primary']?.toLowerCase())
+        || (prevColoredSidebar !== undefined && prevColoredSidebar !== nextColoredSidebar))
+
+    if (effectiveReducedMotion || root.dataset.booting === 'true' || !animateTheme) {
+      if (themeTransitionTimer !== undefined) {
+        clearTimeout(themeTransitionTimer)
+        themeTransitionTimer = undefined
+      }
+      delete root.dataset.themeTransitioning
+    } else if (paletteChanged) {
+      root.dataset.themeTransitioning = 'true'
+      if (themeTransitionTimer !== undefined) {
+        clearTimeout(themeTransitionTimer)
+      }
+      themeTransitionTimer = setTimeout(() => {
+        themeTransitionTimer = undefined
+        if (typeof document !== 'undefined') {
+          delete document.documentElement.dataset.themeTransitioning
+        }
+      }, 220)
+    }
+
     for (const [k, v] of Object.entries(tokens)) {
       root.style.setProperty(k, v)
     }
-    root.dataset.theme = isDark ? 'dark' : 'light'
+    root.dataset.theme = nextTheme
     root.dataset.sharp = settings.sharpAppearanceMode ? 'true' : 'false'
     root.dataset.flat = settings.flatAppearanceMode ? 'true' : 'false'
-    root.dataset.coloredSidebar = settings.coloredSidebar ? 'true' : 'false'
+    root.dataset.coloredSidebar = nextColoredSidebar
     root.dataset.reducedMotion = effectiveReducedMotion ? 'true' : 'false'
-    root.style.colorScheme = isDark ? 'dark' : 'light'
+    root.style.colorScheme = nextTheme
   }
 
   if (!persist) return

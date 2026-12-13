@@ -163,19 +163,20 @@ function blockWhenLocked(event: Event) {
 .dk-dialog__overlay {
   position: fixed;
   inset: 0;
-  z-index: 900;
+  z-index: var(--dk-z-dialog-backdrop, 900);
   background: color-mix(in srgb, var(--md-sys-color-scrim, #000000) 36%, transparent);
-  animation: dk-dialog-scrim-in 150ms var(--dk-ease-out-smooth);
+  backdrop-filter: blur(2px);
+  animation: dk-dialog-scrim-in var(--dk-duration-fast, 150ms) var(--dk-ease-out-smooth);
 }
 
 .dk-dialog__overlay[data-state='closed'] {
-  animation: dk-dialog-scrim-in 110ms var(--dk-ease-exit) reverse;
+  animation: dk-dialog-scrim-in var(--dk-duration-micro, 110ms) var(--dk-ease-exit) reverse;
 }
 
 .dk-dialog {
   position: fixed;
   inset: 0;
-  z-index: 910;
+  z-index: var(--dk-z-dialog, 910);
   margin: auto;
   display: flex;
   flex-direction: column;
@@ -187,11 +188,11 @@ function blockWhenLocked(event: Event) {
   background: var(--dk-surface-overlay);
   color: var(--md-sys-color-on-surface);
   box-shadow: var(--dk-shadow-overlay);
-  animation: dk-dialog-panel-in 160ms var(--dk-ease-out-smooth);
+  animation: dk-dialog-panel-in var(--dk-duration-base, 185ms) var(--dk-ease-out-smooth);
 }
 
 .dk-dialog[data-state='closed'] {
-  animation: dk-dialog-panel-in 110ms var(--dk-ease-exit) reverse;
+  animation: dk-dialog-panel-in var(--dk-duration-micro, 110ms) var(--dk-ease-exit) reverse;
 }
 
 .dk-dialog--sm { max-width: 420px; }
@@ -262,8 +263,14 @@ function blockWhenLocked(event: Event) {
 }
 
 @keyframes dk-dialog-panel-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+    transform: translate3d(0, var(--dk-motion-shift-sm, 6px), 0) scale(var(--dk-motion-scale-overlay, 0.976));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 @media (forced-colors: active) {

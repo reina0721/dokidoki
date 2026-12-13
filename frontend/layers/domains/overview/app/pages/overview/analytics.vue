@@ -1,7 +1,18 @@
 <script setup lang="ts">
 import { usePermission } from '@dokidoki/platform-auth'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
-import { DkButton, DkDateRangePicker, DkElevatedCard, DkEmptyState, DkStatCard, DkTabs, DkWorkPage } from '@dokidoki/ui'
+import {
+  DkButton,
+  DkDateRangePicker,
+  DkElevatedCard,
+  DkEmptyState,
+  DkLinearProgress,
+  DkSkeleton,
+  DkStageTransition,
+  DkStatCard,
+  DkTabs,
+  DkWorkPage,
+} from '@dokidoki/ui'
 import { computed, ref, watch } from 'vue'
 import { biRead } from '../../../access.ts'
 import BiMaintenance from '../../components/BiMaintenance.vue'
@@ -22,6 +33,7 @@ const definitions = [
   ['content-flow', 'tabContentFlow', 'film'], ['moderation-sla', 'tabModerationSla', 'shield'], ['revenue', 'tabRevenue', 'coins'],
 ] as const
 const tabs = computed(() => definitions.map(([id, name, icon]) => ({ id, label: t('overview.bi.' + name), icon })))
+const tabIds = definitions.map(([id]) => id)
 const rejected = ref<{ from: string; to: string; limit: number }>()
 const policyDays = computed(() => rejected.value?.from === from.value && rejected.value.to === to.value ? rejected.value.limit : undefined)
 const maxDays = computed(() => policyDays.value ?? MAX_BI_DAYS)
@@ -81,9 +93,24 @@ function refresh() { if (valid.value && can(biRead)) void query.value.refetch() 
         <DkButton size="sm" variant="tonal" icon="refresh" :disabled="!valid" :loading="query.isFetching.value" @click="refresh">{{ t('overview.common.refresh') }}</DkButton>
       </div>
       <DkTabs :model-value="selected" :items="tabs" @update:model-value="select" />
-      <div class="bi-body" role="region" :aria-label="tabs.find(tab => tab.id === selected)?.label" :aria-busy="query.isFetching.value">
+      <DkStageTransition
+        :stage-key="selected"
+        :order="tabIds"
+        class="bi-body"
+        role="region"
+        :aria-label="tabs.find(tab => tab.id === selected)?.label"
+        :aria-busy="query.isFetching.value"
+      >
         <BiRefreshNotice v-if="cached" :fetched-at="query.dataUpdatedAt.value" :busy="query.isFetching.value" @retry="refresh" />
-        <div v-if="displayData" class="bi-metrics"><DkStatCard v-for="item in view.metrics" :key="item.label" v-bind="item" /></div>
+        <div v-if="displayData" class="bi-metrics">
+          <DkStatCard
+            v-for="item in view.metrics"
+            :key="item.label"
+            v-bind="item"
+            :loading="query.isPending.value && !query.data.value"
+            :refreshing="query.isFetching.value && Boolean(query.data.value)"
+          />
+        </div>
         <DkElevatedCard v-if="!displayData || query.isPending.value || !view.rows.length" class="bi-state">
           <DkEmptyState
             v-if="tooLong" icon="calendar" :title="t('overview.report.invalidRange')"
@@ -92,11 +119,17 @@ function refresh() { if (valid.value && can(biRead)) void query.value.refetch() 
           />
           <DkEmptyState v-else-if="!valid" icon="calendar" :title="t('overview.report.invalidRange')" />
           <DkEmptyState v-else-if="query.isError.value && !cached" icon="alert-triangle" :title="t('overview.report.error')" :description="errorHint" :action-label="t('overview.report.retry')" @action="refresh" />
-          <DkEmptyState v-else-if="query.isPending.value" icon="clock" :title="t('overview.report.loading')" />
+          <div v-else-if="query.isPending.value" class="bi-loading" role="status">
+            <span class="bi-loading__label">{{ t('overview.report.loading') }}</span>
+            <DkSkeleton variant="line" :lines="5" />
+          </div>
           <DkEmptyState v-else icon="calendar" :title="t('overview.report.empty')" :description="t('overview.report.emptyHint')" />
         </DkElevatedCard>
-        <BiReportDetails v-if="displayData && view.rows.length" :view="view" :cohort="selected === 'retention'" />
-      </div>
+        <div v-if="displayData && view.rows.length" class="bi-details-wrap">
+          <DkLinearProgress v-if="query.isFetching.value" attached="top" />
+          <BiReportDetails :view="view" :cohort="selected === 'retention'" />
+        </div>
+      </DkStageTransition>
     </template>
   </DkWorkPage>
 </template>
@@ -107,6 +140,9 @@ function refresh() { if (valid.value && can(biRead)) void query.value.refetch() 
 .bi-body { display: grid; min-width: 0; align-content: start; gap: var(--dk-layout-gap, 1rem); }
 .bi-metrics { --dk-stat-grid-row: span 3; --dk-stat-grid-tracks: subgrid; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(.55rem, 1.2vw, 1rem); }
 .bi-state { display: grid; align-content: center; min-height: clamp(13rem, 28vh, 20rem); }
+.bi-loading { display: flex; flex-direction: column; gap: 12px; padding: 8px 4px; }
+.bi-loading__label { font-size: var(--dk-text-sm, 12.5px); font-weight: var(--dk-weight-medium, 550); color: var(--md-sys-color-on-surface-variant); }
+.bi-details-wrap { position: relative; overflow: hidden; border-radius: var(--dk-radius-lg); display: flex; flex-direction: column; gap: var(--dk-layout-gap, 1rem); }
 @container (max-width: 46rem) { .bi-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container (max-width: 19rem) { .bi-metrics { grid-template-columns: minmax(0, 1fr); } }
 </style>

@@ -52,6 +52,11 @@ const { navigateQuickJump } = useEntityNavigator()
 
 const localeOptions = supportedLocales.map(value => ({ value, label: localeLabels[value] }))
 const appearanceOpen = ref(false)
+const topbarScrolled = ref(false)
+function syncTopbarScroll() {
+  if (typeof window === 'undefined') return
+  topbarScrolled.value = window.scrollY > 6
+}
 const narrowViewport = import.meta.client ? window.matchMedia('(max-width: 1024px)') : undefined
 const phoneViewport = import.meta.client ? window.matchMedia('(max-width: 700px)') : undefined
 const phone = ref(phoneViewport?.matches ?? false)
@@ -113,15 +118,18 @@ function onViewportChange(event: MediaQueryListEvent) {
 
 onMounted(() => {
   if (/Mac|iPhone|iPad/i.test(navigator.platform)) searchShortcut.value = '⌘ K'
+  syncTopbarScroll()
   phoneViewport?.addEventListener('change', onPhoneChange)
   narrowViewport?.addEventListener('change', onViewportChange)
   window.addEventListener('keydown', onEscape)
+  window.addEventListener('scroll', syncTopbarScroll, { passive: true })
   void highSec.refresh()
 })
 onBeforeUnmount(() => {
   phoneViewport?.removeEventListener('change', onPhoneChange)
   narrowViewport?.removeEventListener('change', onViewportChange)
   window.removeEventListener('keydown', onEscape)
+  window.removeEventListener('scroll', syncTopbarScroll)
 })
 
 const NAV_GROUP_ORDER: readonly NavGroup[] = [
@@ -244,7 +252,13 @@ function onBatchRetryFailed(taskId: string) {
 
 <template>
   <div class="dk-shell" :class="{ 'dk-shell--collapsed': sidebarCollapsed }">
-    <aside id="dk-console-sidebar" ref="sidebar" class="dk-sidebar" :aria-label="t('shell.navigation')">
+    <aside
+      id="dk-console-sidebar"
+      ref="sidebar"
+      class="dk-sidebar"
+      :aria-label="t('shell.navigation')"
+      :inert="(phone && sidebarCollapsed) || undefined"
+    >
       <DkTooltip label="DokiDoki Console" :disabled="!sidebarCollapsed" side="right">
         <NuxtLink
           to="/"
@@ -308,7 +322,7 @@ function onBatchRetryFailed(taskId: string) {
     </aside>
 
     <div class="dk-workspace">
-      <header class="dk-topbar">
+      <header class="dk-topbar" :data-scrolled="topbarScrolled ? 'true' : undefined">
         <div class="dk-topbar__left">
           <DkIconButton
             ref="sidebarToggle"
@@ -391,7 +405,9 @@ function onBatchRetryFailed(taskId: string) {
         <slot v-else />
       </DkInsetCanvas>
     </div>
-    <div v-if="mobilePanelOpen && phone" aria-hidden="true" class="dk-nav-backdrop" @click.self="closeNavigation" />
+    <Transition name="dk-backdrop-fade">
+      <div v-if="mobilePanelOpen && phone" aria-hidden="true" class="dk-nav-backdrop" @click.self="closeNavigation" />
+    </Transition>
 
     <DkBatchTaskBar
       :task="batchStore.activeTask"
@@ -446,7 +462,7 @@ function onBatchRetryFailed(taskId: string) {
   background: var(--dk-sidebar-surface);
   color: var(--dk-sidebar-on-surface);
   box-shadow: var(--dk-sidebar-shadow);
-  z-index: 9;
+  z-index: var(--dk-z-sidebar, 30);
   display: flex;
   flex-direction: column;
   padding: 16px 12px 12px;
@@ -597,7 +613,7 @@ function onBatchRetryFailed(taskId: string) {
 .dk-topbar {
   position: sticky;
   top: 0;
-  z-index: 8;
+  z-index: var(--dk-z-topbar, 20);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -605,6 +621,14 @@ function onBatchRetryFailed(taskId: string) {
   min-height: 54px;
   padding: 8px var(--dk-workspace-gutter);
   background: var(--dk-surface-canvas);
+  transition:
+    background-color var(--dk-duration-base, 185ms) var(--dk-ease-out-smooth),
+    box-shadow var(--dk-duration-base, 185ms) var(--dk-ease-out-smooth);
+}
+.dk-topbar[data-scrolled='true'] {
+  background: var(--dk-surface-topbar-scrolled);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--dk-shadow-topbar);
 }
 .dk-topbar__left, .dk-topbar__right {
   display: flex;
@@ -652,12 +676,28 @@ function onBatchRetryFailed(taskId: string) {
     inset: 56px auto 0 0;
     height: calc(100dvh - 56px);
     width: min(280px, 85vw);
-    z-index: 11;
+    z-index: 31;
     border-start-end-radius: var(--dk-radius-lg);
     box-shadow: var(--dk-shadow-overlay);
+    transform: translateX(0);
+    opacity: 1;
+    visibility: visible;
+    transition:
+      transform var(--dk-duration-spatial, 230ms) var(--dk-ease-out-smooth),
+      opacity var(--dk-duration-fast, 150ms) var(--dk-ease-out-smooth),
+      visibility 0s linear 0s;
   }
-  .dk-shell--collapsed .dk-sidebar { display: none; }
-  .dk-topbar { min-height: 56px; padding: 8px; gap: 2px; z-index: 12; }
+  .dk-shell--collapsed .dk-sidebar {
+    transform: translateX(-104%);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      transform var(--dk-duration-fast, 150ms) var(--dk-ease-exit),
+      opacity var(--dk-duration-micro, 110ms) var(--dk-ease-exit),
+      visibility 0s linear var(--dk-duration-fast, 150ms);
+  }
+  .dk-topbar { min-height: 56px; padding: 8px; gap: 2px; z-index: 32; }
   .dk-topbar__right { gap: 1px; }
   .dk-search-trigger__kbd, .dk-search-trigger__placeholder, .dk-security span { display: none; }
   .dk-search-trigger, .dk-security {
@@ -668,10 +708,21 @@ function onBatchRetryFailed(taskId: string) {
     display: block;
     position: fixed;
     inset: 56px 0 0;
-    z-index: 10;
+    z-index: 30;
     padding: 0;
     border: 0;
-    background: color-mix(in srgb, var(--md-sys-color-on-surface) 22%, transparent);
+    background: color-mix(in srgb, var(--md-sys-color-on-surface) 24%, transparent);
+    backdrop-filter: blur(2px);
+  }
+  .dk-backdrop-fade-enter-active {
+    transition: opacity var(--dk-duration-fast, 150ms) var(--dk-ease-out-smooth);
+  }
+  .dk-backdrop-fade-leave-active {
+    transition: opacity var(--dk-duration-micro, 110ms) var(--dk-ease-exit);
+  }
+  .dk-backdrop-fade-enter-from,
+  .dk-backdrop-fade-leave-to {
+    opacity: 0;
   }
 }
 </style>

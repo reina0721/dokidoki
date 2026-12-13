@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DkLinearProgress from '../feedback/DkLinearProgress.vue'
 import DkElevatedCard from './DkElevatedCard.vue'
 
 defineProps<{ busy?: boolean }>()
@@ -9,6 +10,7 @@ defineProps<{ busy?: boolean }>()
     <header class="dk-review-panel__heading"><slot name="heading" /></header>
     <div class="dk-review-panel__tools"><slot name="tools" /></div>
     <div class="dk-review-panel__results" :aria-busy="busy || undefined">
+      <DkLinearProgress v-if="busy" attached="top" />
       <slot />
     </div>
   </DkElevatedCard>
@@ -33,6 +35,7 @@ defineProps<{ busy?: boolean }>()
 .dk-review-panel__tools :slotted(.dk-field) { flex: 1 1 12rem; min-width: 0; }
 .dk-review-panel__results {
   position: relative;
+  overflow: hidden;
   flex: 1 0 auto;
   min-width: 0;
   min-height: 10rem;
@@ -44,17 +47,4 @@ defineProps<{ busy?: boolean }>()
   background: var(--dk-surface-inset);
 }
 .dk-review-panel__results :slotted(.dk-empty) { flex: 1; }
-.dk-review-panel__results[aria-busy="true"]::before {
-  content: "";
-  position: absolute;
-  inset: 0 12% auto;
-  height: 2px;
-  border-radius: var(--dk-radius-pill);
-  background: var(--md-sys-color-primary);
-  animation: dk-review-progress 1s ease-in-out infinite alternate;
-}
-@keyframes dk-review-progress {
-  from { opacity: .4; transform: scaleX(.15); }
-  to { opacity: .85; transform: scaleX(.8); }
-}
 </style>

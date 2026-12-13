@@ -7,10 +7,12 @@ import {
   DkConfirmDangerDialog,
   DkElevatedCard,
   DkEmptyState,
+  DkLinearProgress,
   DkQueryError,
   DkField,
   DkIcon,
   DkSelect,
+  DkSkeleton,
   DkSwitch,
   DkTonalRow,
   useToast,
@@ -200,7 +202,11 @@ async function submitCreditAdjust() {
 <template>
   <div class="dk-user-gov" :class="{ 'dk-user-gov--compact': compact }">
     <!-- Active & Historical Capability Restrictions -->
-    <DkElevatedCard :padding="compact ? 'sm' : 'md'" :tone="compact ? 'low' : 'surface'">
+    <DkElevatedCard :padding="compact ? 'sm' : 'md'" :tone="compact ? 'low' : 'surface'" class="dk-ug-restrictions-card">
+      <DkLinearProgress
+        v-if="restrictionsQ.isFetching.value && (restrictionsQ.data.value?.length ?? 0) > 0"
+        attached="top"
+      />
       <div class="dk-ug-header">
         <div class="dk-ug-heading">
           <DkIcon name="lock" :size="16" class="dk-ug-icon" />
@@ -225,6 +231,11 @@ async function submitCreditAdjust() {
       </div>
 
       <DkQueryError v-if="restrictionsQ.isError.value" @retry="restrictionsQ.refetch()" />
+      <DkSkeleton
+        v-else-if="restrictionsQ.isPending.value && !restrictionsQ.data.value"
+        variant="queue"
+        :lines="2"
+      />
       <div v-else-if="restrictionsQ.isSuccess.value && (restrictionsQ.data.value ?? []).length === 0" class="dk-ug-empty">
         <DkEmptyState
           icon="shield-check"
@@ -424,6 +435,11 @@ async function submitCreditAdjust() {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.dk-ug-restrictions-card {
+  position: relative;
+  overflow: hidden;
 }
 
 .dk-ug-header {

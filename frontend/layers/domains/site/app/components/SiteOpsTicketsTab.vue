@@ -9,13 +9,16 @@ import {
   DkElevatedCard,
   DkField,
   DkFilterBar,
+  DkLinearProgress,
+  DkQueryError,
   DkSelect,
+  DkSkeleton,
   DkSwitch,
   useToast,
   type DkSelectOption,
   type DkTableColumn,
 } from '@dokidoki/ui'
-import { useQuery } from '@tanstack/vue-query'
+import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref, watch } from 'vue'
 import { useSiteApi } from '../composables/useSiteApi.ts'
 import type {
@@ -37,6 +40,7 @@ const filterAssignee = ref('')
 
 const ticketsQ = useQuery({
   queryKey: ['site', 'ops', 'tickets', page, pageSize, filterStatus, filterCategory, filterPriority, filterAssignee],
+  placeholderData: keepPreviousData,
   queryFn: ({ signal }) =>
     api.listSupportTickets(
       {
@@ -205,6 +209,7 @@ function statusTone(s: TicketStatus): 'success' | 'warning' | 'info' | 'neutral'
       row-key="id"
       :active-key="selectedTicketId"
       :loading="ticketsQ.isFetching.value"
+      :stale="ticketsQ.isPlaceholderData.value"
       :failed="ticketsQ.isError.value"
       @retry="ticketsQ.refetch()"
       :page="page"
@@ -258,7 +263,13 @@ function statusTone(s: TicketStatus): 'success' | 'warning' | 'info' | 'neutral'
       :subtitle="detailQ.data.value ? `#${detailQ.data.value.ticket.id} · uid:${detailQ.data.value.ticket.uid ?? '—'}` : undefined"
       width="xl"
     >
-      <div v-if="detailQ.data.value" class="dk-stack-md">
+      <DkQueryError v-if="detailQ.isError.value" @retry="detailQ.refetch()" />
+      <div v-else-if="detailQ.isPending.value && !detailQ.data.value" class="dk-stack-md">
+        <DkSkeleton variant="detail" :lines="3" />
+        <DkSkeleton variant="queue" :lines="3" />
+      </div>
+      <div v-else-if="detailQ.data.value" class="dk-stack-md">
+        <DkLinearProgress v-if="detailQ.isFetching.value" />
         <!-- Triage Metadata Controls -->
         <DkElevatedCard padding="md" tone="low">
           <div class="dk-form-row">

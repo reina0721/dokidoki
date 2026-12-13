@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useBatchTasksStore } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
-import { DkBadge, DkButton, DkDialog, DkTabs, DkTonalRow } from '@dokidoki/ui'
+import { DkBadge, DkButton, DkDialog, DkStageTransition, DkTabs, DkTonalRow } from '@dokidoki/ui'
 import { computed, ref } from 'vue'
 import { useConsoleKernel } from '../composables/useConsoleKernel.ts'
 import { useShellUiStore } from '../stores/shellUi.ts'
@@ -44,6 +44,7 @@ const tabs = computed(() => [
 
       <DkTabs v-model="activeTab" :items="tabs" />
 
+      <DkStageTransition :stage-key="activeTab" :order="['extensions', 'slots', 'errors']">
       <div v-if="activeTab === 'extensions'" class="dk-diag__list">
         <DkTonalRow
           v-for="ext in snapshot.extensions"
@@ -84,6 +85,7 @@ const tabs = computed(() => [
           <span class="dk-diag__time dk-tabular">{{ err.timestamp.slice(11, 19) }}</span>
         </DkTonalRow>
       </div>
+      </DkStageTransition>
     </div>
 
     <template #footer>

@@ -17,7 +17,7 @@ import {
   type DkSelectOption,
   type DkTableColumn,
 } from '@dokidoki/ui'
-import { useQuery } from '@tanstack/vue-query'
+import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref } from 'vue'
 import type {
   CommunityAgeRating,
@@ -191,6 +191,7 @@ const picksPage = ref(1)
 const picksQ = useQuery({
   enabled: canCurate,
   queryKey: ['community', 'discovery', 'weekly-picks', picksPage],
+  placeholderData: keepPreviousData,
   queryFn: ({ signal }) => api.listWeeklyPicks({ includeDraft: true, page: picksPage.value, pageSize: 20 }, signal),
 })
 
@@ -417,6 +418,7 @@ async function submitDiscoveryItemUpsert() {
         :failed="partitionsQ.isError.value"
         @retry="partitionsQ.refetch()"
         :loading="partitionsQ.isFetching.value"
+        :stale="partitionsQ.isPlaceholderData.value"
         :max-height="300"
         :empty-title="t('community.discovery.emptyPartitions')"
       >
@@ -469,6 +471,7 @@ async function submitDiscoveryItemUpsert() {
         :failed="picksQ.isError.value"
         @retry="picksQ.refetch()"
         :loading="picksQ.isFetching.value"
+        :stale="picksQ.isPlaceholderData.value"
         :page="picksPage"
         :max-height="300"
         :page-meta="

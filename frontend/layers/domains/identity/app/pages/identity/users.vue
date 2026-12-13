@@ -186,10 +186,11 @@ function handleMutated() {
     </template>
 
     <DkDataTable
-      :rows="usersQuery.isPlaceholderData.value ? [] : displayedRows"
+      :rows="displayedRows"
       :columns="columns"
       row-key="uid"
       :loading="usersQuery.isFetching.value"
+      :stale="usersQuery.isPlaceholderData.value"
       :failed="usersQuery.isError.value"
       @retry="usersQuery.refetch()"
       :active-key="selectedUid !== null ? String(selectedUid) : null"

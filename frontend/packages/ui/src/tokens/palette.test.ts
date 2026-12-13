@@ -1,3 +1,6 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   PREFERENCE_COOKIE_KEY,
@@ -58,6 +61,24 @@ describe('zero-chroma neutral surfaces and OKLab brand accent fidelity', () => {
     expect(generateMd3Tokens('#f06e8e', false)['--md-sys-color-primary']).not.toBe('#a63555')
     expect(generateMd3Tokens('#ffffff', false)['--md-sys-color-primary']).not.toBe('#ffffff')
     expect(generateMd3Tokens('#000000', true)['--md-sys-color-primary']).not.toBe('#000000')
+  })
+
+  it('keeps static surfaces.css fallback tokens 1:1 aligned with generateMd3Tokens(#f06e8e) in light and dark modes', () => {
+    const surfacesPath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'surfaces.css')
+    const css = fs.readFileSync(surfacesPath, 'utf8')
+    const rootBlock = /:root\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? ''
+    const darkBlock = /:root\[data-theme='dark'\]\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? ''
+
+    const parseDecls = (block: string) => {
+      const map: Record<string, string> = {}
+      for (const m of block.matchAll(/(--(?:md-sys-color|dk-color-primary)-[a-z-]+)\s*:\s*(#[0-9a-f]{6})\s*;/gi)) {
+        map[m[1]!] = m[2]!.toLowerCase()
+      }
+      return map
+    }
+
+    expect(parseDecls(rootBlock)).toEqual(generateMd3Tokens('#f06e8e', false))
+    expect(parseDecls(darkBlock)).toEqual(generateMd3Tokens('#f06e8e', true))
   })
 })
 
@@ -193,5 +214,27 @@ describe('first paint appearance and v2 preference storage', () => {
     expect(document.documentElement.lang).toBe('zh-Hans')
     expect(document.documentElement.dataset.theme).toBe('dark')
     expect(document.documentElement.dataset.booting).toBe('true')
+  })
+
+  it('activates data-theme-transitioning only on interactive palette changes outside booting and reduced motion', () => {
+    vi.useFakeTimers()
+    try {
+      document.documentElement.removeAttribute('data-booting')
+      document.documentElement.removeAttribute('data-theme-transitioning')
+      applyVisualSettingsToDocument({ themeType: 'light', reducedMotion: false })
+      expect(document.documentElement.dataset.themeTransitioning).toBeUndefined()
+
+      applyVisualSettingsToDocument({ themeType: 'dark', reducedMotion: false })
+      expect(document.documentElement.dataset.themeTransitioning).toBe('true')
+
+      vi.advanceTimersByTime(240)
+      expect(document.documentElement.dataset.themeTransitioning).toBeUndefined()
+
+      // Reduced motion suppresses transient theme transition marker immediately
+      applyVisualSettingsToDocument({ themeType: 'light', reducedMotion: true })
+      expect(document.documentElement.dataset.themeTransitioning).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

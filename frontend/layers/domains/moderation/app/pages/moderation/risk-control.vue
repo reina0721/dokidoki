@@ -14,6 +14,7 @@ import {
   DkField,
   DkFilterBar,
   DkSelect,
+  DkStageTransition,
   DkStatCard,
   DkTabs,
   DkTonalRow,
@@ -250,191 +251,201 @@ const totalFakeDeltaOnPage = computed(() =>
       <DkStatCard
         :label="t('moderation.risk.kpiIncidents')"
         :value="incidentsQ.data.value?.total == null ? '—' : formatNumber(incidentsQ.data.value.total)"
+        :loading="allowed('incidents') && incidentsQ.isPending.value && !incidentsQ.data.value"
+        :refreshing="incidentsQ.isFetching.value && !incidentsQ.isPending.value"
         icon="shield-alert"
         :tone="(incidentsQ.data.value?.total ?? 0) > 0 ? 'warning' : 'default'"
       />
       <DkStatCard
         :label="t('moderation.risk.kpiFakeDelta')"
         :value="incidentsQ.data.value ? formatNumber(totalFakeDeltaOnPage) : '—'"
+        :loading="allowed('incidents') && incidentsQ.isPending.value && !incidentsQ.data.value"
+        :refreshing="incidentsQ.isFetching.value && !incidentsQ.isPending.value"
         icon="trending-up"
         tone="danger"
       />
       <DkStatCard
         :label="t('moderation.risk.kpiQuarantined')"
         :value="quarantinedQ.data.value?.total == null ? '—' : formatNumber(quarantinedQ.data.value.total)"
+        :loading="activeTab === 'quarantined' && quarantinedQ.isPending.value && !quarantinedQ.data.value"
+        :refreshing="quarantinedQ.isFetching.value && !quarantinedQ.isPending.value"
         icon="lock"
         tone="primary"
       />
     </div>
 
-    <!-- Tab 1: Anti-Fraud Incidents -->
-    <template v-if="activeTab === 'incidents'">
-      <DkDataTable
-        :rows="[...(incidentsQ.data.value?.items ?? [])]"
-        :columns="incidentColumns"
-        row-key="incidentId"
-        :failed="incidentsQ.isError.value"
-        @retry="incidentsQ.refetch()"
-        :loading="incidentsQ.isFetching.value"
-        :page-meta="incidentsQ.data.value ? {
-          page: incidentsQ.data.value.page,
-          pageSize: incidentsQ.data.value.pageSize,
-          total: incidentsQ.data.value.total,
-          hasMore: incidentsQ.data.value.hasMore,
-        } : null"
-        :page="incidentTable.page"
-        :page-size="incidentTable.pageSize"
-        :empty-title="t('moderation.risk.incidentsEmptyTitle')"
-        :empty-description="t('moderation.risk.incidentsEmptyDesc')"
-        :row-action-label="t('moderation.common.inspect')"
-        @row-click="openIncidentDrawer"
-        @update:page="p => { incidentTable.page = p }"
-        @update:page-size="s => { incidentTable.pageSize = s; incidentTable.page = 1 }"
-      >
-        <template #toolbar>
-          <DkFilterBar
-            :show-search="false"
-            :show-reset="hasActiveFilters"
-            :loading="incidentsQ.isFetching.value"
-            :reset-label="t('moderation.common.reset')"
-            :refresh-label="t('moderation.common.refresh')"
-            @reset="resetIncidents"
-            @refresh="incidentsQ.refetch()"
-          >
-            <DkSelect
-              v-model="incidentTable.filters.status"
-              :options="incidentStatusOptions"
-              @update:model-value="incidentTable.page = 1"
-            />
-            <DkSelect
-              v-model="incidentTable.filters.kind"
-              :options="incidentKindOptions"
-              @update:model-value="incidentTable.page = 1"
-            />
-          </DkFilterBar>
-        </template>
-        <template #cell-kind="{ row }">
-          <DkBadge tone="warning" size="sm">
-            {{ t(`moderation.risk.kind_${row.kind}`) }}
-          </DkBadge>
-        </template>
-        <template #cell-target="{ row }">
-          <span class="dk-risk-mono">{{ row.targetKind }}:{{ row.targetId }}</span>
-        </template>
-        <template #cell-estimatedFakeDelta="{ row }">
-          <span class="dk-tabular dk-risk-delta">-{{ formatNumber(row.estimatedFakeDelta) }}</span>
-        </template>
-        <template #cell-confidence="{ row }">
-          <span class="dk-tabular">{{ (row.confidence * 100).toFixed(0) }}%</span>
-        </template>
-        <template #cell-status="{ row }">
-          <DkBadge :tone="incidentStatusTone(row.status)" size="sm">
-            {{ t(`moderation.risk.status_${row.status}`) }}
-          </DkBadge>
-        </template>
-        <template #cell-detectedAt="{ row }">
-          <span class="dk-tabular">{{ formatDateTime(row.detectedAt) }}</span>
-        </template>
-        <template #cell-actions="{ row }">
-          <div class="dk-risk-actions">
-            <DkButton
-              v-if="allowed('quarantined') && row.status === 'detected'"
-              variant="text"
-              size="sm"
-              @click.stop="promptDismiss(row)"
+    <DkStageTransition :stage-key="activeTab" :order="tabs.map(t => t.id)">
+      <!-- Tab 1: Anti-Fraud Incidents -->
+      <template v-if="activeTab === 'incidents'">
+        <DkDataTable
+          :rows="[...(incidentsQ.data.value?.items ?? [])]"
+          :columns="incidentColumns"
+          row-key="incidentId"
+          :failed="incidentsQ.isError.value"
+          @retry="incidentsQ.refetch()"
+          :loading="incidentsQ.isFetching.value"
+          :stale="incidentsQ.isPlaceholderData.value"
+          :page-meta="incidentsQ.data.value ? {
+            page: incidentsQ.data.value.page,
+            pageSize: incidentsQ.data.value.pageSize,
+            total: incidentsQ.data.value.total,
+            hasMore: incidentsQ.data.value.hasMore,
+          } : null"
+          :page="incidentTable.page"
+          :page-size="incidentTable.pageSize"
+          :empty-title="t('moderation.risk.incidentsEmptyTitle')"
+          :empty-description="t('moderation.risk.incidentsEmptyDesc')"
+          :row-action-label="t('moderation.common.inspect')"
+          @row-click="openIncidentDrawer"
+          @update:page="p => { incidentTable.page = p }"
+          @update:page-size="s => { incidentTable.pageSize = s; incidentTable.page = 1 }"
+        >
+          <template #toolbar>
+            <DkFilterBar
+              :show-search="false"
+              :show-reset="hasActiveFilters"
+              :loading="incidentsQ.isFetching.value"
+              :reset-label="t('moderation.common.reset')"
+              :refresh-label="t('moderation.common.refresh')"
+              @reset="resetIncidents"
+              @refresh="incidentsQ.refetch()"
             >
-              {{ t('moderation.risk.dismiss') }}
-            </DkButton>
-            <DkButton
-              v-if="allowed('quarantined') && row.status === 'detected'"
-              variant="danger"
-              size="sm"
-              icon="rotate-ccw"
-              @click.stop="promptRollback(row)"
-            >
-              {{ t('moderation.risk.rollback') }}
-            </DkButton>
-            <DkButton
-              v-else
-              variant="text"
-              size="sm"
-              icon="eye"
-              @click.stop="openIncidentDrawer(row)"
-            >
-              {{ t('moderation.common.inspect') }}
-            </DkButton>
-          </div>
-        </template>
-      </DkDataTable>
-    </template>
+              <DkSelect
+                v-model="incidentTable.filters.status"
+                :options="incidentStatusOptions"
+                @update:model-value="incidentTable.page = 1"
+              />
+              <DkSelect
+                v-model="incidentTable.filters.kind"
+                :options="incidentKindOptions"
+                @update:model-value="incidentTable.page = 1"
+              />
+            </DkFilterBar>
+          </template>
+          <template #cell-kind="{ row }">
+            <DkBadge tone="warning" size="sm">
+              {{ t(`moderation.risk.kind_${row.kind}`) }}
+            </DkBadge>
+          </template>
+          <template #cell-target="{ row }">
+            <span class="dk-risk-mono">{{ row.targetKind }}:{{ row.targetId }}</span>
+          </template>
+          <template #cell-estimatedFakeDelta="{ row }">
+            <span class="dk-tabular dk-risk-delta">-{{ formatNumber(row.estimatedFakeDelta) }}</span>
+          </template>
+          <template #cell-confidence="{ row }">
+            <span class="dk-tabular">{{ (row.confidence * 100).toFixed(0) }}%</span>
+          </template>
+          <template #cell-status="{ row }">
+            <DkBadge :tone="incidentStatusTone(row.status)" size="sm">
+              {{ t(`moderation.risk.status_${row.status}`) }}
+            </DkBadge>
+          </template>
+          <template #cell-detectedAt="{ row }">
+            <span class="dk-tabular">{{ formatDateTime(row.detectedAt) }}</span>
+          </template>
+          <template #cell-actions="{ row }">
+            <div class="dk-risk-actions">
+              <DkButton
+                v-if="allowed('quarantined') && row.status === 'detected'"
+                variant="text"
+                size="sm"
+                @click.stop="promptDismiss(row)"
+              >
+                {{ t('moderation.risk.dismiss') }}
+              </DkButton>
+              <DkButton
+                v-if="allowed('quarantined') && row.status === 'detected'"
+                variant="danger"
+                size="sm"
+                icon="rotate-ccw"
+                @click.stop="promptRollback(row)"
+              >
+                {{ t('moderation.risk.rollback') }}
+              </DkButton>
+              <DkButton
+                v-else
+                variant="text"
+                size="sm"
+                icon="eye"
+                @click.stop="openIncidentDrawer(row)"
+              >
+                {{ t('moderation.common.inspect') }}
+              </DkButton>
+            </div>
+          </template>
+        </DkDataTable>
+      </template>
 
-    <!-- Tab 2: Quarantined Actors -->
-    <template v-else-if="activeTab === 'quarantined'">
-      <DkDataTable
-        :rows="[...(quarantinedQ.data.value?.items ?? [])]"
-        :columns="quarantinedColumns"
-        row-key="actorKey"
-        :failed="quarantinedQ.isError.value"
-        @retry="quarantinedQ.refetch()"
-        :loading="quarantinedQ.isFetching.value"
-        :page-meta="quarantinedQ.data.value ? {
-          page: quarantinedQ.data.value.page,
-          pageSize: quarantinedQ.data.value.pageSize,
-          total: quarantinedQ.data.value.total,
-          hasMore: quarantinedQ.data.value.hasMore,
-        } : null"
-        :page="quarantinedState.page"
-        :page-size="quarantinedState.pageSize"
-        :empty-title="t('moderation.risk.quarantinedEmptyTitle')"
-        :empty-description="t('moderation.risk.quarantinedEmptyDesc')"
-        @update:page="p => { quarantinedState.page = p }"
-        @update:page-size="s => { quarantinedState.pageSize = s; quarantinedState.page = 1 }"
-      >
-        <template #toolbar>
-          <DkFilterBar
-            :show-search="false"
-            :show-reset="Boolean(quarantinedState.actorKind)"
-            :loading="quarantinedQ.isFetching.value"
-            :reset-label="t('moderation.common.reset')"
-            :refresh-label="t('moderation.common.refresh')"
-            @reset="() => { quarantinedState.actorKind = ''; quarantinedState.page = 1 }"
-            @refresh="quarantinedQ.refetch()"
-          >
-            <DkSelect
-              v-model="quarantinedState.actorKind"
-              :options="actorKindOptions"
-              @update:model-value="quarantinedState.page = 1"
-            />
-          </DkFilterBar>
-        </template>
-        <template #cell-actorKey="{ row }">
-          <span class="dk-risk-mono">{{ row.actorKey }}</span>
-        </template>
-        <template #cell-actorKind="{ row }">
-          <DkBadge tone="info" size="sm">
-            {{ t(`moderation.risk.actor_${row.actorKind}`) }}
-          </DkBadge>
-        </template>
-        <template #cell-riskScore="{ row }">
-          <DkBadge :tone="row.riskScore >= 0.8 ? 'danger' : 'warning'" size="sm">
-            {{ row.riskScore.toFixed(2) }}
-          </DkBadge>
-        </template>
-        <template #cell-expiresAt="{ row }">
-          <span class="dk-tabular">{{ row.expiresAt ? formatDateTime(row.expiresAt) : '—' }}</span>
-        </template>
-        <template #cell-actions="{ row }">
-          <DkButton
-            variant="tonal"
-            size="sm"
-            icon="unlock"
-            @click.stop="promptReleaseActor(row)"
-          >
-            {{ t('moderation.risk.release') }}
-          </DkButton>
-        </template>
-      </DkDataTable>
-    </template>
+      <!-- Tab 2: Quarantined Actors -->
+      <template v-else-if="activeTab === 'quarantined'">
+        <DkDataTable
+          :rows="[...(quarantinedQ.data.value?.items ?? [])]"
+          :columns="quarantinedColumns"
+          row-key="actorKey"
+          :failed="quarantinedQ.isError.value"
+          @retry="quarantinedQ.refetch()"
+          :loading="quarantinedQ.isFetching.value"
+          :stale="quarantinedQ.isPlaceholderData.value"
+          :page-meta="quarantinedQ.data.value ? {
+            page: quarantinedQ.data.value.page,
+            pageSize: quarantinedQ.data.value.pageSize,
+            total: quarantinedQ.data.value.total,
+            hasMore: quarantinedQ.data.value.hasMore,
+          } : null"
+          :page="quarantinedState.page"
+          :page-size="quarantinedState.pageSize"
+          :empty-title="t('moderation.risk.quarantinedEmptyTitle')"
+          :empty-description="t('moderation.risk.quarantinedEmptyDesc')"
+          @update:page="p => { quarantinedState.page = p }"
+          @update:page-size="s => { quarantinedState.pageSize = s; quarantinedState.page = 1 }"
+        >
+          <template #toolbar>
+            <DkFilterBar
+              :show-search="false"
+              :show-reset="Boolean(quarantinedState.actorKind)"
+              :loading="quarantinedQ.isFetching.value"
+              :reset-label="t('moderation.common.reset')"
+              :refresh-label="t('moderation.common.refresh')"
+              @reset="() => { quarantinedState.actorKind = ''; quarantinedState.page = 1 }"
+              @refresh="quarantinedQ.refetch()"
+            >
+              <DkSelect
+                v-model="quarantinedState.actorKind"
+                :options="actorKindOptions"
+                @update:model-value="quarantinedState.page = 1"
+              />
+            </DkFilterBar>
+          </template>
+          <template #cell-actorKey="{ row }">
+            <span class="dk-risk-mono">{{ row.actorKey }}</span>
+          </template>
+          <template #cell-actorKind="{ row }">
+            <DkBadge tone="info" size="sm">
+              {{ t(`moderation.risk.actor_${row.actorKind}`) }}
+            </DkBadge>
+          </template>
+          <template #cell-riskScore="{ row }">
+            <DkBadge :tone="row.riskScore >= 0.8 ? 'danger' : 'warning'" size="sm">
+              {{ row.riskScore.toFixed(2) }}
+            </DkBadge>
+          </template>
+          <template #cell-expiresAt="{ row }">
+            <span class="dk-tabular">{{ row.expiresAt ? formatDateTime(row.expiresAt) : '—' }}</span>
+          </template>
+          <template #cell-actions="{ row }">
+            <DkButton
+              variant="tonal"
+              size="sm"
+              icon="unlock"
+              @click.stop="promptReleaseActor(row)"
+            >
+              {{ t('moderation.risk.release') }}
+            </DkButton>
+          </template>
+        </DkDataTable>
+      </template>
+    </DkStageTransition>
 
     <!-- Incident Detail Drawer -->
     <DkDrawer

@@ -8,6 +8,8 @@ import {
   DkButton,
   DkElevatedCard,
   DkIcon,
+  DkLinearProgress,
+  DkSkeleton,
   DkTonalRow,
   vRipple,
 } from '@dokidoki/ui'
@@ -70,12 +72,15 @@ function refreshAll() {
     <DkExtensionSlot point-id="overview.kpi.cards@1" layout="grid" />
 
     <BiRefreshNotice v-if="showBi && showCached" :fetched-at="biOverview.dataUpdatedAt.value" :busy="biOverview.isFetching.value" @retry="biOverview.refetch()" />
-    <DkElevatedCard v-if="showBi && report.trend && report.rows.length && report.range" padding="lg">
+    <DkSkeleton v-if="showBi && biOverview.isPending.value && !biOverview.data.value" variant="detail" :lines="4" />
+    <DkElevatedCard v-else-if="showBi && report.trend && report.rows.length && report.range" padding="lg" class="dk-overview-trend-card">
+      <DkLinearProgress v-if="biOverview.isFetching.value" attached="top" />
       <BiTrend :trend="report.trend" :range="report.range" />
     </DkElevatedCard>
 
     <div class="dk-overview-panels">
-      <DkElevatedCard padding="lg" :level="1">
+      <DkElevatedCard padding="lg" :level="1" class="dk-overview-probes-card">
+        <DkLinearProgress v-if="probes.isFetching.value && Boolean(probes.data.value)" attached="top" />
         <div class="dk-card-heading">
           <DkIcon name="activity" :size="18" class="dk-card-heading__icon" />
           <h2 class="dk-card-heading__title">{{ t('overview.probes.title') }}</h2>
@@ -86,7 +91,7 @@ function refreshAll() {
             :label="t('overview.probes.liveness')"
             :description="probes.data.value ? `${probes.data.value.healthzMs} ms` : undefined"
           >
-            <span v-if="!probes.data.value" class="dk-probe-pending" aria-hidden="true" />
+            <DkSkeleton v-if="!probes.data.value" variant="pill" width="5rem" height="1.4rem" />
             <DkBadge
               v-else
               :tone="probes.data.value?.healthzOk ? 'success' : 'danger'"
@@ -100,7 +105,7 @@ function refreshAll() {
             :label="t('overview.probes.readiness')"
             :description="probes.data.value ? `${probes.data.value.readyzMs} ms` : undefined"
           >
-            <span v-if="!probes.data.value" class="dk-probe-pending" aria-hidden="true" />
+            <DkSkeleton v-if="!probes.data.value" variant="pill" width="5rem" height="1.4rem" />
             <DkBadge
               v-else
               :tone="probes.data.value?.readyzOk ? 'success' : 'warning'"
@@ -114,7 +119,7 @@ function refreshAll() {
             :label="t('overview.probes.bff')"
             description="/_console/healthz"
           >
-            <span v-if="!probes.data.value" class="dk-probe-pending" aria-hidden="true" />
+            <DkSkeleton v-if="!probes.data.value" variant="pill" width="5rem" height="1.4rem" />
             <DkBadge
               v-else
               :tone="probes.data.value?.bffOk ? 'success' : 'warning'"
@@ -178,17 +183,15 @@ function refreshAll() {
   font-weight: 600;
 }
 
+.dk-overview-trend-card,
+.dk-overview-probes-card {
+  overflow: hidden;
+}
+
 .dk-probe-rows {
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-
-.dk-probe-pending {
-  block-size: 1.4rem;
-  inline-size: 5rem;
-  border-radius: var(--dk-radius-pill);
-  background: var(--md-sys-color-surface-container-high);
 }
 .dk-quick-links {
   display: grid;

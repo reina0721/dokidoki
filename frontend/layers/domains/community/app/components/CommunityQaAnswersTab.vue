@@ -11,11 +11,13 @@ import {
   DkElevatedCard,
   DkField,
   DkFilterBar,
+  DkLinearProgress,
+  DkSkeleton,
   DkTonalRow,
   useToast,
   type DkTableColumn,
 } from '@dokidoki/ui'
-import { useQuery } from '@tanstack/vue-query'
+import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, ref } from 'vue'
 import type { QAAnswer, QAQuestionSummary } from '../api/communityApi.ts'
 import { useCommunityApi } from '../composables/useCommunityApi.ts'
@@ -75,6 +77,7 @@ const qPage = ref(1)
 const qPageSize = ref(10)
 const questionsQ = useQuery({
   queryKey: ['community', 'qa', 'questions', qPage, qPageSize],
+  placeholderData: keepPreviousData,
   queryFn: ({ signal }) => api.listQuestions({ sort: 'latest', page: qPage.value, pageSize: qPageSize.value }, signal),
 })
 
@@ -82,9 +85,11 @@ const selectedQuestion = ref<QAQuestionSummary | null>(null)
 const aPage = ref(1)
 const aPageSize = ref(20)
 
-const answersQ = useQuery({
+const answersQ = useQuery<Awaited<ReturnType<typeof api.listQuestionAnswers>>>({
   queryKey: computed(() => ['community', 'qa', 'answers', selectedQuestion.value?.questionId ?? '', aPage.value, aPageSize.value]),
   enabled: () => Boolean(selectedQuestion.value?.questionId),
+  placeholderData: (previousData, previousQuery) =>
+    previousQuery?.queryKey[3] === selectedQuestion.value?.questionId ? previousData : undefined,
   queryFn: ({ signal }) =>
     api.listQuestionAnswers(
       selectedQuestion.value!.questionId,
@@ -155,7 +160,8 @@ async function uncollapseRow(ans: QAAnswer) {
 
 <template>
   <div class="dk-tab-pane">
-    <DkElevatedCard padding="md">
+    <DkElevatedCard class="dk-progress-card" padding="md" :aria-busy="directLoading || undefined">
+      <DkLinearProgress v-if="directLoading && Boolean(directAnswer)" attached="top" />
       <h3 class="dk-card-heading">{{ t('community.qa.directCardTitle') }}</h3>
       <p class="dk-muted-copy">{{ t('community.qa.directCardDesc') }}</p>
       <div class="dk-direct-grid">
@@ -200,7 +206,8 @@ async function uncollapseRow(ans: QAAnswer) {
         </DkButton>
       </div>
 
-      <div v-if="directAnswer" class="dk-inspected-box">
+      <DkSkeleton v-if="directLoading && !directAnswer" class="dk-inspected-box" variant="detail" :lines="3" />
+      <div v-else-if="directAnswer" class="dk-inspected-box">
         <DkTonalRow>
           <span>{{ directAnswer.answerId }} (UID #{{ directAnswer.authorUid }})</span>
           <DkBadge :tone="directAnswer.collapsed ? 'danger' : 'success'" size="sm">
@@ -218,6 +225,7 @@ async function uncollapseRow(ans: QAAnswer) {
       :failed="questionsQ.isError.value"
       @retry="questionsQ.refetch()"
       :loading="questionsQ.isFetching.value"
+      :stale="questionsQ.isPlaceholderData.value"
       :active-key="selectedQuestion?.questionId ?? null"
       :page="qPage"
       :page-size="qPageSize"
@@ -271,6 +279,7 @@ async function uncollapseRow(ans: QAAnswer) {
         :failed="answersQ.isError.value"
         @retry="answersQ.refetch()"
         :loading="answersQ.isFetching.value"
+        :stale="answersQ.isPlaceholderData.value"
         :page="aPage"
         :page-size="aPageSize"
         :page-meta="
@@ -362,6 +371,11 @@ async function uncollapseRow(ans: QAAnswer) {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.dk-progress-card {
+  position: relative;
+  overflow: hidden;
 }
 
 .dk-card-heading {

@@ -1,6 +1,6 @@
 /* Reka positions a wrapper around each menu, select, or tooltip. These classes belong to its portaled content. */
 .dk-select-menu, .dk-action-menu {
-  z-index: 970;
+  z-index: var(--dk-z-floating, 970);
   box-sizing: border-box;
   min-inline-size: min(
     var(--reka-select-content-available-width, var(--reka-dropdown-menu-content-available-width, 100vw)),
@@ -83,7 +83,7 @@
 }
 
 .dk-tooltip {
-  z-index: 1000;
+  z-index: var(--dk-z-tooltip, 1000);
   max-inline-size: min(260px, calc(100vw - 16px));
   padding: 5px 9px;
   border-radius: var(--dk-radius-sm);

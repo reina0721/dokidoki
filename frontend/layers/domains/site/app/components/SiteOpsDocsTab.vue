@@ -16,7 +16,7 @@ import {
   type DkSelectOption,
   type DkTableColumn,
 } from '@dokidoki/ui'
-import { useQuery } from '@tanstack/vue-query'
+import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref } from 'vue'
 import { useSiteApi } from '../composables/useSiteApi.ts'
 import type { EditorialDocType, SiteOperationsEditorialDoc } from '../types/site.ts'
@@ -34,6 +34,7 @@ const filterLocale = ref('')
 
 const docsQ = useQuery({
   queryKey: ['site', 'ops', 'docs', page, pageSize, searchQuery, filterDocType, filterPublished, filterLocale],
+  placeholderData: keepPreviousData,
   queryFn: ({ signal }) =>
     api.listSiteDocs(
       {
@@ -187,6 +188,7 @@ async function confirmDelete() {
       :columns="columns"
       row-key="id"
       :loading="docsQ.isFetching.value"
+      :stale="docsQ.isPlaceholderData.value"
       :failed="docsQ.isError.value"
       @retry="docsQ.refetch()"
       :page="page"

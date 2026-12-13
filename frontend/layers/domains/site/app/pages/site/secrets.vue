@@ -10,6 +10,8 @@ import {
   DkEmptyState,
   DkField,
   DkIcon,
+  DkSkeleton,
+  DkStageTransition,
   DkTonalRow,
   useToast,
 } from '@dokidoki/ui'
@@ -166,51 +168,59 @@ async function copySecretValue(val: string) {
       </div>
     </DkElevatedCard>
 
-    <DkElevatedCard v-if="highSec.elevated.value && inspectedSecret" padding="lg">
-      <div class="dk-section-head">
-        <div class="dk-inline">
-          <DkIcon name="shield-check" :size="17" />
-          <h2 class="dk-section-title">{{ inspectedSecret.resource }}</h2>
-          <DkBadge tone="warning" icon="eye-off" size="sm">
-            {{ t('site.secrets.readOnlyBadge') }}
-          </DkBadge>
-        </div>
-        <span class="dk-muted">
-          {{ t('site.secrets.entryCount', { count: resourceEntries.length }) }}
-        </span>
-      </div>
+    <DkSkeleton v-if="loading && !inspectedSecret" variant="detail" :lines="4" />
 
-      <div v-if="resourceEntries.length > 0" class="dk-stack-sm">
-        <DkTonalRow v-for="entry in resourceEntries" :key="entry.key">
-          <div class="dk-secret-kv">
-            <code class="dk-code">{{ entry.key }}</code>
-            <code class="dk-secret-val">
-              {{ revealedKeys.has(entry.key) ? entry.rawValue : '••••••••••••••••' }}
-            </code>
-          </div>
+    <DkStageTransition
+      v-else-if="highSec.elevated.value && inspectedSecret"
+      :stage-key="inspectedSecret.resource"
+      layout="block"
+    >
+      <DkElevatedCard padding="lg">
+        <div class="dk-section-head">
           <div class="dk-inline">
-            <DkButton
-              variant="text"
-              size="sm"
-              :icon="revealedKeys.has(entry.key) ? 'eye-off' : 'eye'"
-              @click="toggleReveal(entry.key)"
-            >
-              {{ revealedKeys.has(entry.key) ? t('site.secrets.hide') : t('site.secrets.reveal') }}
-            </DkButton>
-            <DkButton
-              variant="tonal"
-              size="sm"
-              icon="copy"
-              @click="copySecretValue(entry.rawValue)"
-            >
-              {{ t('site.common.copy') }}
-            </DkButton>
+            <DkIcon name="shield-check" :size="17" />
+            <h2 class="dk-section-title">{{ inspectedSecret.resource }}</h2>
+            <DkBadge tone="warning" icon="eye-off" size="sm">
+              {{ t('site.secrets.readOnlyBadge') }}
+            </DkBadge>
           </div>
-        </DkTonalRow>
-      </div>
+          <span class="dk-muted">
+            {{ t('site.secrets.entryCount', { count: resourceEntries.length }) }}
+          </span>
+        </div>
 
-      <DkEmptyState v-else icon="key-round" :title="t('site.secrets.emptyResource')" />
-    </DkElevatedCard>
+        <div v-if="resourceEntries.length > 0" class="dk-stack-sm">
+          <DkTonalRow v-for="entry in resourceEntries" :key="entry.key">
+            <div class="dk-secret-kv">
+              <code class="dk-code">{{ entry.key }}</code>
+              <code class="dk-secret-val">
+                {{ revealedKeys.has(entry.key) ? entry.rawValue : '••••••••••••••••' }}
+              </code>
+            </div>
+            <div class="dk-inline">
+              <DkButton
+                variant="text"
+                size="sm"
+                :icon="revealedKeys.has(entry.key) ? 'eye-off' : 'eye'"
+                @click="toggleReveal(entry.key)"
+              >
+                {{ revealedKeys.has(entry.key) ? t('site.secrets.hide') : t('site.secrets.reveal') }}
+              </DkButton>
+              <DkButton
+                variant="tonal"
+                size="sm"
+                icon="copy"
+                @click="copySecretValue(entry.rawValue)"
+              >
+                {{ t('site.common.copy') }}
+              </DkButton>
+            </div>
+          </DkTonalRow>
+        </div>
+
+        <DkEmptyState v-else icon="key-round" :title="t('site.secrets.emptyResource')" />
+      </DkElevatedCard>
+    </DkStageTransition>
 
     <DkElevatedCard v-else padding="lg">
       <DkEmptyState

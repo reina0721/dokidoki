@@ -19,8 +19,11 @@ import {
   DkField,
   DkFilterBar,
   DkIcon,
+  DkLinearProgress,
   DkSelect,
+  DkSkeleton,
   DkSplitReviewPane,
+  DkStageTransition,
   DkTabs,
   DkTonalRow,
   sanitizePreviewHtml,
@@ -164,7 +167,12 @@ function toggleSelectCase(caseId: string, checked: boolean) {
   selectedCaseIds.value = Array.from(next)
 }
 
+const hasSwitchedCase = ref(false)
+
 function selectCase(caseId: string) {
+  if (tableState.filters.caseId && tableState.filters.caseId !== caseId) {
+    hasSwitchedCase.value = true
+  }
   tableState.filters.caseId = caseId
 }
 
@@ -491,436 +499,449 @@ onBeforeUnmount(() => {
       <DkTabs v-model="activeTab" :items="tabs" />
     </template>
 
-    <!-- Review Queue Tab -->
-    <template v-if="activeTab === 'queue'">
-      <DkFilterBar
-        class="dk-queue-filters"
-        :show-search="false"
-        :show-reset="hasActiveFilters"
-        :loading="casesQ.isFetching.value"
-        :reset-label="t('moderation.common.reset')"
-        :refresh-label="t('moderation.common.refresh')"
-        @reset="resetTable"
-        @refresh="casesQ.refetch()"
-      >
-        <DkSelect
-          v-model="tableState.filters.status"
-          :label="t('moderation.qa.colStatus')"
-          :options="statusOptions"
-          @update:model-value="tableState.page = 1"
-        />
-        <DkSelect
-          v-model="tableState.sort"
-          :label="t('moderation.workbench.sortLabel')"
-          :options="sortOptions"
-          @update:model-value="tableState.page = 1"
-        />
-        <DkField
-          v-model="tableState.filters.targetType"
-          :label="t('moderation.jury.targetTypeLabel')"
-          :placeholder="t('moderation.workbench.targetTypePlaceholder')"
-          @enter="tableState.page = 1"
-        />
-        <DkField
-          v-model="tableState.filters.minPriority"
-          type="number"
-          :label="t('moderation.workbench.minPriorityPlaceholder')"
-          @enter="tableState.page = 1"
-        />
-        <template #actions>
-          <DkButton
-            v-if="selectedCaseIds.length > 0"
-            variant="filled"
-            size="sm"
-            icon="list-checks"
-            @click="openBatchDialog"
-          >
-            {{ t('moderation.workbench.batchResolveBtn', { count: selectedCaseIds.length }) }}
-          </DkButton>
-        </template>
-      </DkFilterBar>
+    <DkStageTransition :stage-key="activeTab" :order="tabs.map(t => t.id)">
+      <!-- Review Queue Tab -->
+      <template v-if="activeTab === 'queue'">
+        <DkFilterBar
+          class="dk-queue-filters"
+          :show-search="false"
+          :show-reset="hasActiveFilters"
+          :loading="casesQ.isFetching.value"
+          :reset-label="t('moderation.common.reset')"
+          :refresh-label="t('moderation.common.refresh')"
+          @reset="resetTable"
+          @refresh="casesQ.refetch()"
+        >
+          <DkSelect
+            v-model="tableState.filters.status"
+            :label="t('moderation.qa.colStatus')"
+            :options="statusOptions"
+            @update:model-value="tableState.page = 1"
+          />
+          <DkSelect
+            v-model="tableState.sort"
+            :label="t('moderation.workbench.sortLabel')"
+            :options="sortOptions"
+            @update:model-value="tableState.page = 1"
+          />
+          <DkField
+            v-model="tableState.filters.targetType"
+            :label="t('moderation.jury.targetTypeLabel')"
+            :placeholder="t('moderation.workbench.targetTypePlaceholder')"
+            @enter="tableState.page = 1"
+          />
+          <DkField
+            v-model="tableState.filters.minPriority"
+            type="number"
+            :label="t('moderation.workbench.minPriorityPlaceholder')"
+            @enter="tableState.page = 1"
+          />
+          <template #actions>
+            <DkButton
+              v-if="selectedCaseIds.length > 0"
+              variant="filled"
+              size="sm"
+              icon="list-checks"
+              @click="openBatchDialog"
+            >
+              {{ t('moderation.workbench.batchResolveBtn', { count: selectedCaseIds.length }) }}
+            </DkButton>
+          </template>
+        </DkFilterBar>
 
-      <DkSplitReviewPane
-        class="dk-case-workspace"
-        :class="{ 'dk-case-workspace--list-only': !activeCaseId && casesList.length === 0 }"
-        list-width="420px"
-        min-height="0px"
-      >
-        <template #list>
-          <DkElevatedCard padding="sm" class="dk-queue-card">
-            <div v-if="casesList.length" class="dk-queue-toolbar">
-              <DkCheckbox
-                :model-value="allPageSelected"
-                :indeterminate="selectedCaseIds.length > 0 && !allPageSelected"
-                :label="t('moderation.workbench.selectPage')"
-                @update:model-value="toggleSelectAll"
-              />
-              <span class="dk-queue-total dk-tabular">
-                {{ t('moderation.common.totalCount', { count: casesQ.data.value?.total ?? 0 }) }}
-              </span>
-            </div>
-
-            <DkQueryError v-if="casesQ.isError.value" @retry="casesQ.refetch()" />
-            <div v-else-if="casesQ.isFetching.value && casesList.length === 0" class="dk-queue-skeletons">
-              <div v-for="n in 5" :key="n" class="dk-queue-skeleton" />
-            </div>
-
-            <DkEmptyState
-              v-else-if="casesList.length === 0"
-              icon="shield-check"
-              :title="t('moderation.workbench.emptyQueueTitle')"
-              :description="t('moderation.workbench.emptyQueueDesc')"
-            />
-
-            <div v-else class="dk-queue-list">
-              <div
-                v-for="item in casesList"
-                :key="item.caseId"
-                class="dk-queue-item"
-                :class="{ 'dk-queue-item--active': item.caseId === activeCaseId }"
-              >
-                <div class="dk-queue-item__check">
-                  <DkCheckbox
-                    :aria-label="`${t('moderation.workbench.caseIdLabel')} ${item.caseId} · ${queueItemTitle(item)}`"
-                    :model-value="selectedSet.has(item.caseId)"
-                    @update:model-value="checked => toggleSelectCase(item.caseId, checked)"
-                  />
-                </div>
-                <DkRadio
-                  name="moderation-queue"
-                  :value="item.caseId"
-                  :model-value="activeCaseId"
-                  @update:model-value="selectCase"
-                >
-                  <span class="dk-queue-item__body">
-                    <span class="dk-queue-item__top">
-                      <DkBadge :tone="statusTone(item.status)" size="sm">
-                        {{ t(`moderation.status.${item.status}`) }}
-                      </DkBadge>
-                      <DkBadge :tone="item.escalated ? 'danger' : 'primary'" size="sm">
-                        P{{ item.priorityScore }}
-                      </DkBadge>
-                      <DkBadge v-if="item.escalated" tone="danger" size="sm" icon="alert-triangle">
-                        {{ t('moderation.workbench.escalated') }}
-                      </DkBadge>
-                      <span class="dk-queue-item__reports dk-tabular">
-                        {{ t('moderation.workbench.reportsBadge', { count: item.reportCount }) }}
-                      </span>
-                    </span>
-                    <span class="dk-queue-item__title">
-                      {{ queueItemTitle(item) }}
-                    </span>
-                    <span class="dk-queue-item__meta dk-tabular">
-                      <span>{{ item.targetType }}:{{ item.targetId }}</span>
-                      <span v-if="item.leasedBy" class="dk-queue-item__lease">
-                        <DkIcon name="lock" :size="11" /> {{ item.leasedBy }}
-                      </span>
-                    </span>
-                  </span>
-                </DkRadio>
+        <DkSplitReviewPane
+          class="dk-case-workspace"
+          :class="{ 'dk-case-workspace--list-only': !activeCaseId && casesList.length === 0 }"
+          list-width="420px"
+          min-height="0px"
+        >
+          <template #list>
+            <DkElevatedCard padding="sm" class="dk-queue-card">
+              <DkLinearProgress v-if="casesQ.isFetching.value && casesList.length > 0" attached="top" />
+              <div v-if="casesList.length" class="dk-queue-toolbar">
+                <DkCheckbox
+                  :model-value="allPageSelected"
+                  :indeterminate="selectedCaseIds.length > 0 && !allPageSelected"
+                  :label="t('moderation.workbench.selectPage')"
+                  @update:model-value="toggleSelectAll"
+                />
+                <span class="dk-queue-total dk-tabular">
+                  {{ t('moderation.common.totalCount', { count: casesQ.data.value?.total ?? 0 }) }}
+                </span>
               </div>
-            </div>
 
-            <footer v-if="casesList.length || tableState.page > 1" class="dk-queue-pager">
-              <span v-if="casesList.length" class="dk-kbd-chip dk-queue-nav-hint">
-                <kbd>J</kbd>/<kbd>K</kbd> {{ t('moderation.workbench.kbdNav') }}
-              </span>
-              <DkIconButton
-                variant="tonal"
-                icon="chevron-left"
-                :label="t('moderation.common.previousPage')"
-                :disabled="tableState.page <= 1 || casesQ.isFetching.value"
-                @click="tableState.page = Math.max(1, tableState.page - 1)"
+              <DkQueryError v-if="casesQ.isError.value" @retry="casesQ.refetch()" />
+              <DkSkeleton
+                v-else-if="casesQ.isFetching.value && casesList.length === 0"
+                variant="queue"
+                :lines="5"
               />
-              <span class="dk-tabular dk-queue-pager__num">#{{ tableState.page }}</span>
-              <DkIconButton
-                variant="tonal"
-                icon="chevron-right"
-                :label="t('moderation.common.nextPage')"
-                :disabled="!casesQ.data.value?.hasMore || casesQ.isFetching.value"
-                @click="tableState.page += 1"
-              />
-            </footer>
-          </DkElevatedCard>
-        </template>
 
-        <template #detail>
-          <DkElevatedCard v-if="!activeCaseId" padding="lg">
-            <DkEmptyState
-              icon="shield"
-              :title="t('moderation.workbench.selectCaseTitle')"
-              :description="t('moderation.workbench.selectCaseDesc')"
+              <DkEmptyState
+                v-else-if="casesList.length === 0"
+                icon="shield-check"
+                :title="t('moderation.workbench.emptyQueueTitle')"
+                :description="t('moderation.workbench.emptyQueueDesc')"
+              />
+
+              <div v-else class="dk-queue-list">
+                <div
+                  v-for="item in casesList"
+                  :key="item.caseId"
+                  class="dk-queue-item"
+                  :class="{ 'dk-queue-item--active': item.caseId === activeCaseId }"
+                >
+                  <div class="dk-queue-item__check">
+                    <DkCheckbox
+                      :aria-label="`${t('moderation.workbench.caseIdLabel')} ${item.caseId} · ${queueItemTitle(item)}`"
+                      :model-value="selectedSet.has(item.caseId)"
+                      @update:model-value="checked => toggleSelectCase(item.caseId, checked)"
+                    />
+                  </div>
+                  <DkRadio
+                    name="moderation-queue"
+                    :value="item.caseId"
+                    :model-value="activeCaseId"
+                    @update:model-value="selectCase"
+                  >
+                    <span class="dk-queue-item__body">
+                      <span class="dk-queue-item__top">
+                        <DkBadge :tone="statusTone(item.status)" size="sm">
+                          {{ t(`moderation.status.${item.status}`) }}
+                        </DkBadge>
+                        <DkBadge :tone="item.escalated ? 'danger' : 'primary'" size="sm">
+                          P{{ item.priorityScore }}
+                        </DkBadge>
+                        <DkBadge v-if="item.escalated" tone="danger" size="sm" icon="alert-triangle">
+                          {{ t('moderation.workbench.escalated') }}
+                        </DkBadge>
+                        <span class="dk-queue-item__reports dk-tabular">
+                          {{ t('moderation.workbench.reportsBadge', { count: item.reportCount }) }}
+                        </span>
+                      </span>
+                      <span class="dk-queue-item__title">
+                        {{ queueItemTitle(item) }}
+                      </span>
+                      <span class="dk-queue-item__meta dk-tabular">
+                        <span>{{ item.targetType }}:{{ item.targetId }}</span>
+                        <span v-if="item.leasedBy" class="dk-queue-item__lease">
+                          <DkIcon name="lock" :size="11" /> {{ item.leasedBy }}
+                        </span>
+                      </span>
+                    </span>
+                  </DkRadio>
+                </div>
+              </div>
+
+              <footer v-if="casesList.length || tableState.page > 1" class="dk-queue-pager">
+                <span v-if="casesList.length" class="dk-kbd-chip dk-queue-nav-hint">
+                  <kbd>J</kbd>/<kbd>K</kbd> {{ t('moderation.workbench.kbdNav') }}
+                </span>
+                <DkIconButton
+                  variant="tonal"
+                  icon="chevron-left"
+                  :label="t('moderation.common.previousPage')"
+                  :disabled="tableState.page <= 1 || casesQ.isFetching.value"
+                  @click="tableState.page = Math.max(1, tableState.page - 1)"
+                />
+                <span class="dk-tabular dk-queue-pager__num">#{{ tableState.page }}</span>
+                <DkIconButton
+                  variant="tonal"
+                  icon="chevron-right"
+                  :label="t('moderation.common.nextPage')"
+                  :disabled="!casesQ.data.value?.hasMore || casesQ.isFetching.value"
+                  @click="tableState.page += 1"
+                />
+              </footer>
+            </DkElevatedCard>
+          </template>
+
+          <template #detail>
+            <DkElevatedCard v-if="!activeCaseId" padding="lg">
+              <DkEmptyState
+                icon="shield"
+                :title="t('moderation.workbench.selectCaseTitle')"
+                :description="t('moderation.workbench.selectCaseDesc')"
+              />
+            </DkElevatedCard>
+
+            <DkSkeleton
+              v-else-if="caseDetailQ.isPending.value && !activeCase"
+              variant="detail"
+              :lines="5"
             />
-          </DkElevatedCard>
 
-          <DkElevatedCard v-else-if="caseDetailQ.isError.value || (caseDetailQ.isSuccess.value && !activeCase)" padding="lg">
-            <DkQueryError @retry="caseDetailQ.refetch()" />
-          </DkElevatedCard>
-          <div v-else-if="activeCase" class="dk-detail-stack">
-            <!-- Case Header & Lease Lock Card -->
-            <DkElevatedCard padding="md">
-              <div class="dk-detail-top">
-                <div class="dk-detail-id-wrap">
-                  <div class="dk-detail-badges">
-                    <DkBadge :tone="statusTone(activeCase.status)">
-                      {{ t(`moderation.status.${activeCase.status}`) }}
-                    </DkBadge>
-                    <DkBadge :tone="activeCase.escalated ? 'danger' : 'primary'">
-                      {{ t('moderation.workbench.priorityLabel', { score: activeCase.priorityScore }) }}
-                    </DkBadge>
-                    <DkBadge v-if="activeCase.decision" tone="info">
-                      {{ t(`moderation.decision.${activeCase.decision}`) }}
+            <DkElevatedCard v-else-if="caseDetailQ.isError.value || !activeCase" padding="lg">
+              <DkQueryError @retry="caseDetailQ.refetch()" />
+            </DkElevatedCard>
+
+            <DkStageTransition
+              v-else
+              :stage-key="activeCase.caseId"
+              :appear="hasSwitchedCase"
+              layout="block"
+            >
+              <div class="dk-detail-stack">
+                <!-- Case Header & Lease Lock Card -->
+                <DkElevatedCard padding="md" class="dk-detail-header-card">
+                  <DkLinearProgress v-if="caseDetailQ.isFetching.value" attached="top" />
+                  <div class="dk-detail-top">
+                    <div class="dk-detail-id-wrap">
+                      <div class="dk-detail-badges">
+                        <DkBadge :tone="statusTone(activeCase.status)">
+                          {{ t(`moderation.status.${activeCase.status}`) }}
+                        </DkBadge>
+                        <DkBadge :tone="activeCase.escalated ? 'danger' : 'primary'">
+                          {{ t('moderation.workbench.priorityLabel', { score: activeCase.priorityScore }) }}
+                        </DkBadge>
+                        <DkBadge v-if="activeCase.decision" tone="info">
+                          {{ t(`moderation.decision.${activeCase.decision}`) }}
+                        </DkBadge>
+                      </div>
+                      <h2 class="dk-detail-title">
+                        {{ activeCase.snapshot?.title || `${activeCase.targetType} / ${activeCase.targetId}` }}
+                      </h2>
+                      <div class="dk-detail-meta dk-tabular">
+                        <span>{{ t('moderation.workbench.caseIdLabel') }}: {{ activeCase.caseId }}</span>
+                        <span>{{ activeCase.targetType }}:{{ activeCase.targetId }}</span>
+                        <DkButton
+                          v-if="activeCase.subjectUid"
+                          variant="text" size="sm"
+                          @click="navigateToEntity({ kind: 'account', uid: activeCase.subjectUid })"
+                        >
+                          <DkIcon name="user" :size="13" />
+                          uid:{{ activeCase.subjectUid }}
+                        </DkButton>
+                      </div>
+                    </div>
+
+                    <div class="dk-detail-actions">
+                      <DkButton
+                        v-if="canAdjudicateActive && !isLeasedByMe"
+                        variant="filled"
+                        size="sm"
+                        icon="lock"
+                        :loading="claimMut.isPending.value"
+                        @click="handleClaim()"
+                      >
+                        {{ t('moderation.workbench.claimLease') }}
+                      </DkButton>
+                      <DkButton
+                        v-if="canAdjudicateActive && isLeasedByMe"
+                        variant="tonal"
+                        size="sm"
+                        icon="unlock"
+                        :loading="releaseMut.isPending.value"
+                        @click="handleRelease()"
+                      >
+                        {{ t('moderation.workbench.releaseLease') }}
+                      </DkButton>
+                      <DkButton
+                        v-if="canAdjudicateActive"
+                        variant="tonal"
+                        size="sm"
+                        icon="scale"
+                        @click="juryDialogOpen = true"
+                      >
+                        {{ t('moderation.workbench.escalateJury') }}
+                      </DkButton>
+                    </div>
+                  </div>
+
+                  <!-- Lease Lock Countdown Strip -->
+                  <div
+                    class="dk-lease-strip"
+                    :class="{ 'dk-lease-strip--active': leaseInfo.active }"
+                  >
+                    <DkIcon :name="leaseInfo.active ? 'clock' : 'unlock'" :size="15" />
+                    <span v-if="activeCase.leasedBy && leaseInfo.active" class="dk-tabular">
+                      {{
+                        t('moderation.workbench.leaseOwnerCountdown', {
+                          owner: activeCase.leasedBy,
+                          remaining: leaseInfo.label,
+                        })
+                      }}
+                    </span>
+                    <span v-else-if="activeCase.leasedBy">
+                      {{ t('moderation.workbench.leaseExpired', { owner: activeCase.leasedBy }) }}
+                    </span>
+                    <span v-else>
+                      {{ t('moderation.workbench.leaseUnclaimed') }}
+                    </span>
+                  </div>
+                </DkElevatedCard>
+
+                <!-- Frozen Evidence Snapshot (XSS-safe via sanitizePreviewHtml) -->
+                <DkElevatedCard padding="md">
+                  <div class="dk-section-heading">
+                    <DkIcon name="eye" :size="16" />
+                    <h3>{{ t('moderation.workbench.snapshotTitle') }}</h3>
+                    <span class="dk-section-sub dk-tabular">
+                      {{ formatDateTime(activeCase.snapshot?.createdAt || activeCase.createdAt) }}
+                    </span>
+                  </div>
+
+                  <!-- eslint-disable-next-line vue/no-v-html -->
+                  <div v-if="sanitizedSnapshotBody" class="dk-snapshot-html" v-html="sanitizedSnapshotBody" />
+                  <p v-else class="dk-muted">{{ t('moderation.workbench.emptySnapshotBody') }}</p>
+
+                  <div v-if="(activeCase.snapshot?.mediaKeys ?? []).length > 0" class="dk-chip-row">
+                    <DkBadge
+                      v-for="key in activeCase.snapshot.mediaKeys"
+                      :key="key"
+                      tone="neutral"
+                      size="sm"
+                      icon="image"
+                    >
+                      {{ key }}
                     </DkBadge>
                   </div>
-                  <h2 class="dk-detail-title">
-                    {{ activeCase.snapshot?.title || `${activeCase.targetType} / ${activeCase.targetId}` }}
-                  </h2>
-                  <div class="dk-detail-meta dk-tabular">
-                    <span>{{ t('moderation.workbench.caseIdLabel') }}: {{ activeCase.caseId }}</span>
-                    <span>{{ activeCase.targetType }}:{{ activeCase.targetId }}</span>
-                    <DkButton
-                      v-if="activeCase.subjectUid"
-                      variant="text" size="sm"
-                      @click="navigateToEntity({ kind: 'account', uid: activeCase.subjectUid })"
+
+                  <div v-if="Object.keys(activeCase.reasonCounts ?? {}).length > 0" class="dk-chip-row">
+                    <DkBadge
+                      v-for="(cnt, reason) in activeCase.reasonCounts"
+                      :key="reason"
+                      tone="warning"
+                      size="sm"
+                      icon="flag"
                     >
-                      <DkIcon name="user" :size="13" />
-                      uid:{{ activeCase.subjectUid }}
+                      {{ reason }}: {{ cnt }}
+                    </DkBadge>
+                  </div>
+                </DkElevatedCard>
+
+                <!-- Adjudication Form -->
+                <DkElevatedCard v-if="canAdjudicateActive" padding="md">
+                  <div class="dk-section-heading">
+                    <DkIcon name="shield-check" :size="16" />
+                    <h3>{{ t('moderation.workbench.adjudicateTitle') }}</h3>
+                    <div class="dk-kbd-hints">
+                      <span v-if="!isLeasedByMe" class="dk-kbd-chip"><kbd>Enter</kbd> {{ t('moderation.workbench.kbdClaim') }}</span>
+                      <span class="dk-kbd-chip"><kbd>A</kbd> {{ t('moderation.workbench.kbdApprove') }}</span>
+                      <span class="dk-kbd-chip"><kbd>R</kbd> {{ t('moderation.workbench.kbdRemove') }}</span>
+                    </div>
+                  </div>
+
+                  <div class="dk-adjudicate-grid">
+                    <DkSelect
+                      v-model="resolveForm.decision"
+                      :label="t('moderation.workbench.decisionLabel')"
+                      :options="decisionOptions"
+                    />
+                    <DkField
+                      v-model="resolveForm.violationClause"
+                      :label="t('moderation.userGov.clauseLabel')"
+                      :placeholder="t('moderation.userGov.clausePlaceholder')"
+                    />
+                    <DkSelect
+                      v-if="resolveForm.decision === 'restrict_capability'"
+                      v-model="resolveForm.capability"
+                      :label="t('moderation.userGov.capabilityLabel')"
+                      :options="capabilityOptions"
+                    />
+                    <DkSelect
+                      v-if="resolveForm.decision === 'restrict_capability'"
+                      v-model="resolveForm.durationSeconds"
+                      :label="t('moderation.userGov.durationLabel')"
+                      :options="durationOptions"
+                    />
+                    <DkField
+                      v-if="resolveForm.decision === 'deduct_credit' || resolveForm.decision === 'restrict_capability'"
+                      v-model="resolveForm.creditDelta"
+                      type="number"
+                      :label="t('moderation.userGov.creditDeltaLabel')"
+                    />
+                  </div>
+
+                  <div class="dk-adjudicate-reason">
+                    <DkField
+                      v-model="resolveForm.reason"
+                      type="textarea"
+                      :rows="2"
+                      :label="t('moderation.workbench.resolutionReasonLabel')"
+                      :placeholder="t('moderation.workbench.resolutionReasonPlaceholder')"
+                    />
+                  </div>
+
+                  <div class="dk-adjudicate-footer">
+                    <DkButton
+                      :variant="resolveForm.decision === 'dismiss' ? 'filled' : 'danger'"
+                      icon="check"
+                      :loading="resolveMut.isPending.value"
+                      @click="singleConfirm = true"
+                    >
+                      {{ t('moderation.workbench.submitResolve') }}
                     </DkButton>
                   </div>
-                </div>
+                </DkElevatedCard>
 
-                <div class="dk-detail-actions">
-                  <DkButton
-                    v-if="canAdjudicateActive && !isLeasedByMe"
-                    variant="filled"
-                    size="sm"
-                    icon="lock"
-                    :loading="claimMut.isPending.value"
-                    @click="handleClaim()"
-                  >
-                    {{ t('moderation.workbench.claimLease') }}
-                  </DkButton>
-                  <DkButton
-                    v-if="canAdjudicateActive && isLeasedByMe"
-                    variant="tonal"
-                    size="sm"
-                    icon="unlock"
-                    :loading="releaseMut.isPending.value"
-                    @click="handleRelease()"
-                  >
-                    {{ t('moderation.workbench.releaseLease') }}
-                  </DkButton>
-                  <DkButton
-                    v-if="canAdjudicateActive"
-                    variant="tonal"
-                    size="sm"
-                    icon="scale"
-                    @click="juryDialogOpen = true"
-                  >
-                    {{ t('moderation.workbench.escalateJury') }}
-                  </DkButton>
-                </div>
-              </div>
-
-              <!-- Lease Lock Countdown Strip -->
-              <div
-                class="dk-lease-strip"
-                :class="{ 'dk-lease-strip--active': leaseInfo.active }"
-              >
-                <DkIcon :name="leaseInfo.active ? 'clock' : 'unlock'" :size="15" />
-                <span v-if="activeCase.leasedBy && leaseInfo.active" class="dk-tabular">
-                  {{
-                    t('moderation.workbench.leaseOwnerCountdown', {
-                      owner: activeCase.leasedBy,
-                      remaining: leaseInfo.label,
-                    })
-                  }}
-                </span>
-                <span v-else-if="activeCase.leasedBy">
-                  {{ t('moderation.workbench.leaseExpired', { owner: activeCase.leasedBy }) }}
-                </span>
-                <span v-else>
-                  {{ t('moderation.workbench.leaseUnclaimed') }}
-                </span>
-              </div>
-            </DkElevatedCard>
-
-            <!-- Frozen Evidence Snapshot (XSS-safe via sanitizePreviewHtml) -->
-            <DkElevatedCard padding="md">
-              <div class="dk-section-heading">
-                <DkIcon name="eye" :size="16" />
-                <h3>{{ t('moderation.workbench.snapshotTitle') }}</h3>
-                <span class="dk-section-sub dk-tabular">
-                  {{ formatDateTime(activeCase.snapshot?.createdAt || activeCase.createdAt) }}
-                </span>
-              </div>
-
-              <!-- eslint-disable-next-line vue/no-v-html -->
-              <div v-if="sanitizedSnapshotBody" class="dk-snapshot-html" v-html="sanitizedSnapshotBody" />
-              <p v-else class="dk-muted">{{ t('moderation.workbench.emptySnapshotBody') }}</p>
-
-              <div v-if="(activeCase.snapshot?.mediaKeys ?? []).length > 0" class="dk-chip-row">
-                <DkBadge
-                  v-for="key in activeCase.snapshot.mediaKeys"
-                  :key="key"
-                  tone="neutral"
-                  size="sm"
-                  icon="image"
-                >
-                  {{ key }}
-                </DkBadge>
-              </div>
-
-              <div v-if="Object.keys(activeCase.reasonCounts ?? {}).length > 0" class="dk-chip-row">
-                <DkBadge
-                  v-for="(cnt, reason) in activeCase.reasonCounts"
-                  :key="reason"
-                  tone="warning"
-                  size="sm"
-                  icon="flag"
-                >
-                  {{ reason }}: {{ cnt }}
-                </DkBadge>
-              </div>
-            </DkElevatedCard>
-
-            <!-- Adjudication Form -->
-            <DkElevatedCard v-if="canAdjudicateActive" padding="md">
-              <div class="dk-section-heading">
-                <DkIcon name="shield-check" :size="16" />
-                <h3>{{ t('moderation.workbench.adjudicateTitle') }}</h3>
-                <div class="dk-kbd-hints">
-                  <span v-if="!isLeasedByMe" class="dk-kbd-chip"><kbd>Enter</kbd> {{ t('moderation.workbench.kbdClaim') }}</span>
-                  <span class="dk-kbd-chip"><kbd>A</kbd> {{ t('moderation.workbench.kbdApprove') }}</span>
-                  <span class="dk-kbd-chip"><kbd>R</kbd> {{ t('moderation.workbench.kbdRemove') }}</span>
-                </div>
-              </div>
-
-              <div class="dk-adjudicate-grid">
-                <DkSelect
-                  v-model="resolveForm.decision"
-                  :label="t('moderation.workbench.decisionLabel')"
-                  :options="decisionOptions"
-                />
-                <DkField
-                  v-model="resolveForm.violationClause"
-                  :label="t('moderation.userGov.clauseLabel')"
-                  :placeholder="t('moderation.userGov.clausePlaceholder')"
-                />
-                <DkSelect
-                  v-if="resolveForm.decision === 'restrict_capability'"
-                  v-model="resolveForm.capability"
-                  :label="t('moderation.userGov.capabilityLabel')"
-                  :options="capabilityOptions"
-                />
-                <DkSelect
-                  v-if="resolveForm.decision === 'restrict_capability'"
-                  v-model="resolveForm.durationSeconds"
-                  :label="t('moderation.userGov.durationLabel')"
-                  :options="durationOptions"
-                />
-                <DkField
-                  v-if="resolveForm.decision === 'deduct_credit' || resolveForm.decision === 'restrict_capability'"
-                  v-model="resolveForm.creditDelta"
-                  type="number"
-                  :label="t('moderation.userGov.creditDeltaLabel')"
-                />
-              </div>
-
-              <div class="dk-adjudicate-reason">
-                <DkField
-                  v-model="resolveForm.reason"
-                  type="textarea"
-                  :rows="2"
-                  :label="t('moderation.workbench.resolutionReasonLabel')"
-                  :placeholder="t('moderation.workbench.resolutionReasonPlaceholder')"
-                />
-              </div>
-
-              <div class="dk-adjudicate-footer">
-                <DkButton
-                  :variant="resolveForm.decision === 'dismiss' ? 'filled' : 'danger'"
-                  icon="check"
-                  :loading="resolveMut.isPending.value"
-                  @click="singleConfirm = true"
-                >
-                  {{ t('moderation.workbench.submitResolve') }}
-                </DkButton>
-              </div>
-            </DkElevatedCard>
-
-            <!-- Merged User Reports -->
-            <DkElevatedCard padding="md">
-              <div class="dk-section-heading">
-                <DkIcon name="flag" :size="16" />
-                <h3>
-                  {{ t('moderation.workbench.reportsTitle', { count: caseDetailQ.data.value?.reports.length ?? 0 }) }}
-                </h3>
-              </div>
-
-              <div v-if="(caseDetailQ.data.value?.reports ?? []).length === 0" class="dk-muted">
-                {{ t('moderation.workbench.noReports') }}
-              </div>
-              <div v-else class="dk-sublist">
-                <DkTonalRow v-for="rep in caseDetailQ.data.value?.reports ?? []" :key="rep.reportId">
-                  <div class="dk-sublist-item">
-                    <div class="dk-sublist-top">
-                      <DkBadge tone="warning" size="sm">{{ rep.reasonCategory }}</DkBadge>
-                      <span v-if="rep.reporterUid" class="dk-tabular dk-muted">uid:{{ rep.reporterUid }}</span>
-                      <span class="dk-tabular dk-muted">{{ formatDateTime(rep.createdAt) }}</span>
-                    </div>
-                    <p v-if="rep.description" class="dk-sublist-text">{{ rep.description }}</p>
+                <!-- Merged User Reports -->
+                <DkElevatedCard padding="md">
+                  <div class="dk-section-heading">
+                    <DkIcon name="flag" :size="16" />
+                    <h3>
+                      {{ t('moderation.workbench.reportsTitle', { count: caseDetailQ.data.value?.reports.length ?? 0 }) }}
+                    </h3>
                   </div>
-                </DkTonalRow>
-              </div>
-            </DkElevatedCard>
 
-            <!-- Immutable Action History -->
-            <DkElevatedCard padding="md">
-              <div class="dk-section-heading">
-                <DkIcon name="activity" :size="16" />
-                <h3>
-                  {{ t('moderation.workbench.actionsTitle', { count: caseDetailQ.data.value?.actions.length ?? 0 }) }}
-                </h3>
-              </div>
-
-              <div v-if="(caseDetailQ.data.value?.actions ?? []).length === 0" class="dk-muted">
-                {{ t('moderation.workbench.noActions') }}
-              </div>
-              <div v-else class="dk-sublist">
-                <DkTonalRow v-for="act in caseDetailQ.data.value?.actions ?? []" :key="act.actionId">
-                  <div class="dk-sublist-item">
-                    <div class="dk-sublist-top">
-                      <DkBadge tone="info" size="sm">{{ act.decision }}</DkBadge>
-                      <span class="dk-muted">{{ act.actorAccountId }}</span>
-                      <span v-if="act.capability" class="dk-muted">{{ act.capability }}</span>
-                      <span v-if="act.creditDelta" class="dk-tabular dk-muted">{{ act.creditDelta }}</span>
-                      <span class="dk-tabular dk-muted">{{ formatDateTime(act.createdAt) }}</span>
-                    </div>
-                    <p v-if="act.reason" class="dk-sublist-text">{{ act.reason }}</p>
+                  <div v-if="(caseDetailQ.data.value?.reports ?? []).length === 0" class="dk-muted">
+                    {{ t('moderation.workbench.noReports') }}
                   </div>
-                </DkTonalRow>
+                  <div v-else class="dk-sublist">
+                    <DkTonalRow v-for="rep in caseDetailQ.data.value?.reports ?? []" :key="rep.reportId">
+                      <div class="dk-sublist-item">
+                        <div class="dk-sublist-top">
+                          <DkBadge tone="warning" size="sm">{{ rep.reasonCategory }}</DkBadge>
+                          <span v-if="rep.reporterUid" class="dk-tabular dk-muted">uid:{{ rep.reporterUid }}</span>
+                          <span class="dk-tabular dk-muted">{{ formatDateTime(rep.createdAt) }}</span>
+                        </div>
+                        <p v-if="rep.description" class="dk-sublist-text">{{ rep.description }}</p>
+                      </div>
+                    </DkTonalRow>
+                  </div>
+                </DkElevatedCard>
+
+                <!-- Immutable Action History -->
+                <DkElevatedCard padding="md">
+                  <div class="dk-section-heading">
+                    <DkIcon name="activity" :size="16" />
+                    <h3>
+                      {{ t('moderation.workbench.actionsTitle', { count: caseDetailQ.data.value?.actions.length ?? 0 }) }}
+                    </h3>
+                  </div>
+
+                  <div v-if="(caseDetailQ.data.value?.actions ?? []).length === 0" class="dk-muted">
+                    {{ t('moderation.workbench.noActions') }}
+                  </div>
+                  <div v-else class="dk-sublist">
+                    <DkTonalRow v-for="act in caseDetailQ.data.value?.actions ?? []" :key="act.actionId">
+                      <div class="dk-sublist-item">
+                        <div class="dk-sublist-top">
+                          <DkBadge tone="info" size="sm">{{ act.decision }}</DkBadge>
+                          <span class="dk-muted">{{ act.actorAccountId }}</span>
+                          <span v-if="act.capability" class="dk-muted">{{ act.capability }}</span>
+                          <span v-if="act.creditDelta" class="dk-tabular dk-muted">{{ act.creditDelta }}</span>
+                          <span class="dk-tabular dk-muted">{{ formatDateTime(act.createdAt) }}</span>
+                        </div>
+                        <p v-if="act.reason" class="dk-sublist-text">{{ act.reason }}</p>
+                      </div>
+                    </DkTonalRow>
+                  </div>
+                </DkElevatedCard>
               </div>
-            </DkElevatedCard>
-          </div>
+            </DkStageTransition>
+          </template>
+        </DkSplitReviewPane>
+      </template>
 
-          <DkElevatedCard v-else padding="lg">
-            <DkEmptyState
-              icon="refresh"
-              :title="t('moderation.common.loading')"
-            />
-          </DkElevatedCard>
-        </template>
-      </DkSplitReviewPane>
-    </template>
-
-    <!-- QA Sampling Tab -->
-    <WorkbenchQaPanel
-      v-else-if="activeTab === 'qa'"
-      :active="activeTab === 'qa'"
-      :can-inspect-cases="allowed('queue')"
-      @inspect-case="inspectCaseFromQa"
-    />
+      <!-- QA Sampling Tab -->
+      <WorkbenchQaPanel
+        v-else-if="activeTab === 'qa'"
+        :active="activeTab === 'qa'"
+        :can-inspect-cases="allowed('queue')"
+        @inspect-case="inspectCaseFromQa"
+      />
+    </DkStageTransition>
 
     <!-- Quick Keyboard Resolve Dialog (A / R) -->
     <DkConfirmDangerDialog
@@ -1111,9 +1132,16 @@ onBeforeUnmount(() => {
 .dk-case-workspace--list-only :deep(.dk-split-pane__right) { display: none; }
 
 .dk-queue-card {
+  position: relative;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.dk-detail-header-card {
+  position: relative;
+  overflow: hidden;
 }
 
 .dk-queue-toolbar {
@@ -1196,18 +1224,6 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 3px;
   color: var(--md-sys-color-primary);
-}
-
-.dk-queue-skeletons {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.dk-queue-skeleton {
-  height: 68px;
-  border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
 }
 
 .dk-queue-pager {

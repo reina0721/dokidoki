@@ -20,7 +20,7 @@ import {
   type DkSelectOption,
   type DkTableColumn,
 } from '@dokidoki/ui'
-import { useQuery } from '@tanstack/vue-query'
+import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref } from 'vue'
 import type { CommunityAgeRating, MomentsMoment } from '../api/communityApi.ts'
 import { useCommunityApi } from '../composables/useCommunityApi.ts'
@@ -39,6 +39,7 @@ const search = ref('')
 
 const pendingQ = useQuery({
   queryKey: ['community', 'moments', 'pending', page, pageSize],
+  placeholderData: keepPreviousData,
   queryFn: ({ signal }) => api.listPendingMoments({ page: page.value, pageSize: pageSize.value }, signal),
 })
 
@@ -172,6 +173,7 @@ async function confirmDelete() {
       :failed="pendingQ.isError.value"
       @retry="pendingQ.refetch()"
       :loading="pendingQ.isFetching.value"
+      :stale="pendingQ.isPlaceholderData.value"
       :active-key="activeMoment?.momentId ?? null"
       :page="page"
       :page-size="pageSize"

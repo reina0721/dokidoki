@@ -6,6 +6,7 @@ import {
   DkButton,
   DkConfirmDangerDialog,
   DkElevatedCard,
+  DkQueryError,
   DkStatCard,
   useToast,
 } from '@dokidoki/ui'
@@ -55,28 +56,38 @@ async function confirmPurge() {
     <div class="dk-stats-grid">
       <DkStatCard
         :label="t('community.translation.totalEntries')"
-        :value="formatNumber(statsQ.data.value?.totalEntries ?? 0)"
+        :value="statsQ.data.value ? formatNumber(statsQ.data.value.totalEntries) : '—'"
+        :loading="statsQ.isLoading.value"
+        :refreshing="statsQ.isFetching.value && !statsQ.isLoading.value"
         icon="database"
       />
       <DkStatCard
         :label="t('community.translation.activeEntries')"
-        :value="formatNumber(statsQ.data.value?.activeEntries ?? 0)"
+        :value="statsQ.data.value ? formatNumber(statsQ.data.value.activeEntries) : '—'"
+        :loading="statsQ.isLoading.value"
+        :refreshing="statsQ.isFetching.value && !statsQ.isLoading.value"
         icon="check-circle"
         tone="success"
       />
       <DkStatCard
         :label="t('community.translation.expiredEntries')"
-        :value="formatNumber(statsQ.data.value?.expiredEntries ?? 0)"
+        :value="statsQ.data.value ? formatNumber(statsQ.data.value.expiredEntries) : '—'"
+        :loading="statsQ.isLoading.value"
+        :refreshing="statsQ.isFetching.value && !statsQ.isLoading.value"
         icon="clock"
         tone="warning"
       />
       <DkStatCard
         :label="t('community.translation.totalHits')"
-        :value="formatNumber(statsQ.data.value?.totalHits ?? 0)"
+        :value="statsQ.data.value ? formatNumber(statsQ.data.value.totalHits) : '—'"
+        :loading="statsQ.isLoading.value"
+        :refreshing="statsQ.isFetching.value && !statsQ.isLoading.value"
         icon="zap"
         tone="primary"
       />
     </div>
+
+    <DkQueryError v-if="statsQ.isError.value && !statsQ.isLoading.value" @retry="statsQ.refetch()" />
 
     <DkElevatedCard padding="md">
       <div class="dk-section-header">

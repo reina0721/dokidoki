@@ -139,6 +139,7 @@ async function confirmDelete() {
       :failed="domainsQ.isError.value"
       @retry="domainsQ.refetch()"
       :loading="domainsQ.isFetching.value"
+      :stale="domainsQ.isPlaceholderData.value"
       :empty-title="t('community.federation.emptyTitle')"
       :empty-description="t('community.federation.emptyDesc')"
       :row-action-label="t('community.common.edit')"

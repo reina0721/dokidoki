@@ -14,7 +14,10 @@ import {
   DkQueryError,
   DkField,
   DkIcon,
+  DkLinearProgress,
   DkSelect,
+  DkSkeleton,
+  DkStageTransition,
   DkTabs,
   DkTonalRow,
   useToast,
@@ -488,8 +491,8 @@ async function copyAccountId() {
     </template>
 
     <div v-if="userQuery.isLoading.value && !selectedUser" class="dk-drawer-loading">
-      <div class="dk-skeleton-block" />
-      <div class="dk-skeleton-block" />
+      <DkSkeleton variant="detail" :lines="3" />
+      <DkSkeleton variant="card" />
     </div>
 
     <DkQueryError v-else-if="userQuery.isError.value && !selectedUser" @retry="userQuery.refetch()" />
@@ -502,7 +505,8 @@ async function copyAccountId() {
 
     <div v-else class="dk-user-drawer">
       <!-- Summary strip -->
-      <DkElevatedCard padding="md" tone="low">
+      <DkElevatedCard padding="md" tone="low" class="dk-user-summary-card">
+        <DkLinearProgress v-if="userQuery.isFetching.value" attached="top" />
         <div class="dk-user-summary">
           <div class="dk-user-summary__meta">
             <div class="dk-user-summary__name-row">
@@ -546,6 +550,7 @@ async function copyAccountId() {
 
       <DkTabs v-model="activeTab" :items="drawerTabs" />
 
+      <DkStageTransition :stage-key="activeTab" :order="drawerTabs.map(tab => tab.id)">
       <!-- TAB 1: Profile & Moderation -->
       <div v-if="activeTab === 'profile'" class="dk-drawer-section">
         <DkElevatedCard padding="md">
@@ -793,7 +798,7 @@ async function copyAccountId() {
           <div v-if="!canReadUserRoles" class="dk-muted-copy">
             {{ t('identity.common.noPermission') }}
           </div>
-          <div v-else-if="userRolesQuery.isLoading.value || allRolesQuery.isLoading.value" class="dk-skeleton-block" />
+          <DkSkeleton v-else-if="userRolesQuery.isLoading.value || allRolesQuery.isLoading.value" variant="queue" :lines="3" />
           <div v-else class="dk-role-checklist">
             <DkTonalRow
               v-for="role in (allRolesQuery.data.value?.items ?? [])"
@@ -833,6 +838,7 @@ async function copyAccountId() {
           </div>
         </DkElevatedCard>
       </div>
+      </DkStageTransition>
 
       <!-- Cross-domain user detail extension slot (video, moderation, etc.) -->
       <DkExtensionSlot
@@ -934,10 +940,8 @@ async function copyAccountId() {
   gap: 12px;
 }
 
-.dk-skeleton-block {
-  height: 92px;
-  border-radius: var(--dk-radius-lg);
-  background: var(--md-sys-color-surface-container-low);
+.dk-user-summary-card {
+  overflow: hidden;
 }
 
 .dk-user-summary {

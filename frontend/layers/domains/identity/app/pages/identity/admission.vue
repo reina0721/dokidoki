@@ -14,6 +14,7 @@ import {
   DkField,
   DkIcon,
   DkIconButton,
+  DkSkeleton,
   DkSwitch,
   useToast,
 } from '@dokidoki/ui'
@@ -239,6 +240,7 @@ async function saveEntranceQuiz() {
     </template>
 
     <DkQueryError v-if="policyQ.isError.value || (policyQ.isSuccess.value && !policyQ.data.value?.mode)" @retry="policyQ.refetch()" />
+    <DkSkeleton v-else-if="policyQ.isPending.value && !policyQ.data.value?.mode" variant="detail" :lines="3" />
     <DkElevatedCard v-else-if="policyQ.data.value?.mode" padding="lg">
       <div class="dk-card-head">
         <div class="dk-card-head__title">
@@ -286,6 +288,7 @@ async function saveEntranceQuiz() {
     </DkElevatedCard>
 
     <DkQueryError v-if="quizQ.isError.value || (quizQ.isSuccess.value && !Array.isArray(quizQ.data.value?.questions))" @retry="quizQ.refetch()" />
+    <DkSkeleton v-else-if="quizQ.isPending.value && !Array.isArray(quizQ.data.value?.questions)" variant="detail" :lines="5" />
     <DkElevatedCard v-else-if="Array.isArray(quizQ.data.value?.questions)" padding="lg">
       <div class="dk-card-head">
         <div class="dk-card-head__title">

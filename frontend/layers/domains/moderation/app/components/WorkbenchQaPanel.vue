@@ -106,6 +106,8 @@ const columns = computed<DkTableColumn<ModerationQASample>[]>(() => [
 ])
 
 const stats = computed(() => qaQ.isError.value ? undefined : qaQ.data.value?.stats)
+const statsLoading = computed(() => props.active && qaQ.isPending.value && !qaQ.data.value)
+const statsRefreshing = computed(() => qaQ.isFetching.value && !qaQ.isPending.value)
 const accuracyDisplay = computed(() => {
   const audit = stats.value
   if (!audit || !audit.reviewedCount || !Number.isFinite(audit.accuracyRate)) return '—'
@@ -171,23 +173,31 @@ async function submitReview() {
       <DkStatCard
         :label="t('moderation.qa.statTotal')"
         :value="stats?.totalSamples != null ? formatNumber(stats.totalSamples) : '—'"
+        :loading="statsLoading"
+        :refreshing="statsRefreshing"
         icon="list-checks"
       />
       <DkStatCard
         :label="t('moderation.qa.statReviewed')"
         :value="stats?.reviewedCount != null ? formatNumber(stats.reviewedCount) : '—'"
+        :loading="statsLoading"
+        :refreshing="statsRefreshing"
         icon="check-circle"
         tone="primary"
       />
       <DkStatCard
         :label="t('moderation.qa.statOverturned')"
         :value="stats?.overturnedCount != null ? formatNumber(stats.overturnedCount) : '—'"
+        :loading="statsLoading"
+        :refreshing="statsRefreshing"
         icon="alert-triangle"
         :tone="(stats?.overturnedCount ?? 0) > 0 ? 'warning' : 'default'"
       />
       <DkStatCard
         :label="t('moderation.qa.statAccuracy')"
         :value="accuracyDisplay"
+        :loading="statsLoading"
+        :refreshing="statsRefreshing"
         icon="award"
         :tone="accuracyDisplay === '—' ? 'default' : 'success'"
       />
@@ -200,6 +210,7 @@ async function submitReview() {
       :failed="qaQ.isError.value"
       @retry="qaQ.refetch()"
       :loading="qaQ.isFetching.value"
+      :stale="qaQ.isPlaceholderData.value"
       :page-meta="qaQ.data.value?.pageMeta"
       :page="queryState.page"
       :page-size="queryState.pageSize"

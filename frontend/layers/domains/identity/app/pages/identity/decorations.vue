@@ -267,7 +267,7 @@ async function confirmRevokeUserDecoration() {
       :rows="filteredItems"
       :columns="columns"
       row-key="itemId"
-      :loading="catalogQ.isLoading.value"
+      :loading="catalogQ.isFetching.value"
       :failed="catalogQ.isError.value"
       @retry="catalogQ.refetch()"
       :empty-title="t('identity.decorations.emptyCatalog')"

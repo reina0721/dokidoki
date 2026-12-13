@@ -11,11 +11,14 @@ import {
   DkElevatedCard,
   DkField,
   DkFilterBar,
+  DkLinearProgress,
+  DkQueryError,
+  DkSkeleton,
   DkTonalRow,
   useToast,
   type DkTableColumn,
 } from '@dokidoki/ui'
-import { useQuery } from '@tanstack/vue-query'
+import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, ref } from 'vue'
 import type { TopicsSummary } from '../api/communityApi.ts'
 import { useCommunityApi } from '../composables/useCommunityApi.ts'
@@ -34,6 +37,7 @@ const pageSize = ref(20)
 
 const topicsQ = useQuery({
   queryKey: ['community', 'topics', 'list', search, page, pageSize],
+  placeholderData: keepPreviousData,
   queryFn: ({ signal }) =>
     api.listTopics({ q: search.value.trim() || undefined, sort: 'hot', page: page.value, pageSize: pageSize.value }, signal),
 })
@@ -186,6 +190,7 @@ async function revokeDrawerHost(uid: number) {
       :failed="topicsQ.isError.value"
       @retry="topicsQ.refetch()"
       :loading="topicsQ.isFetching.value"
+      :stale="topicsQ.isPlaceholderData.value"
       :active-key="activeTopic?.topicId ?? null"
       :page="page"
       :page-size="pageSize"
@@ -269,9 +274,12 @@ async function revokeDrawerHost(uid: number) {
           </div>
         </DkElevatedCard>
 
-        <DkElevatedCard padding="md">
+        <DkElevatedCard class="dk-progress-card" padding="md" :aria-busy="detailQ.isFetching.value || undefined">
+          <DkLinearProgress v-if="detailQ.isFetching.value && !detailQ.isLoading.value" attached="top" />
           <h3 class="dk-card-heading">{{ t('community.topics.currentHosts') }}</h3>
-          <div v-if="(detailQ.data.value?.hosts ?? []).length === 0" class="dk-muted-copy">
+          <DkSkeleton v-if="detailQ.isLoading.value" variant="detail" :lines="3" />
+          <DkQueryError v-else-if="detailQ.isError.value" @retry="detailQ.refetch()" />
+          <div v-else-if="(detailQ.data.value?.hosts ?? []).length === 0" class="dk-muted-copy">
             {{ t('community.topics.noHosts') }}
           </div>
           <div v-else class="dk-tonal-list">
@@ -309,6 +317,11 @@ async function revokeDrawerHost(uid: number) {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.dk-progress-card {
+  position: relative;
+  overflow: hidden;
 }
 
 .dk-card-heading {

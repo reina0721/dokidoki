@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
-import { DkWorkPage, DkTabs, type DkTabItem } from '@dokidoki/ui'
+import { DkStageTransition, DkTabs, DkWorkPage, type DkTabItem } from '@dokidoki/ui'
 import { computed } from 'vue'
 import { usePermittedTabs } from '@dokidoki/platform-shell'
 import CommunityArticlesTab from '../../components/CommunityArticlesTab.vue'
@@ -31,10 +31,12 @@ const tabs = computed<DkTabItem[]>(() => [
   <DkWorkPage class="dk-community-page" :title="t('community.content.title')" :description="t('community.content.subtitle')">
     <DkTabs v-model="activeTab" :items="tabs" />
 
-    <CommunityMomentsTab v-if="activeTab === 'moments'" />
-    <CommunityArticlesTab v-else-if="activeTab === 'articles'" />
-    <CommunityVisualWorksTab v-else-if="activeTab === 'visual-works'" />
-    <CommunityQaAnswersTab v-else-if="activeTab === 'qa'" />
-    <CommunityWikiTab v-else-if="activeTab === 'wiki'" />
+    <DkStageTransition :stage-key="activeTab" :order="tabs.map(tab => tab.id)">
+      <CommunityMomentsTab v-if="activeTab === 'moments'" />
+      <CommunityArticlesTab v-else-if="activeTab === 'articles'" />
+      <CommunityVisualWorksTab v-else-if="activeTab === 'visual-works'" />
+      <CommunityQaAnswersTab v-else-if="activeTab === 'qa'" />
+      <CommunityWikiTab v-else-if="activeTab === 'wiki'" />
+    </DkStageTransition>
   </DkWorkPage>
 </template>

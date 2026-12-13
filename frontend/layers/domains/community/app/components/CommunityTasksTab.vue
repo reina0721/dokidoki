@@ -17,7 +17,7 @@ import {
   type DkSelectOption,
   type DkTableColumn,
 } from '@dokidoki/ui'
-import { useQuery } from '@tanstack/vue-query'
+import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref } from 'vue'
 import type { GrowthTaskDefData, GrowthTaskKind } from '../api/communityApi.ts'
 import { useCommunityApi } from '../composables/useCommunityApi.ts'
@@ -34,6 +34,7 @@ const search = ref('')
 
 const tasksQ = useQuery({
   queryKey: ['community', 'growth', 'tasks', filterKind],
+  placeholderData: keepPreviousData,
   queryFn: ({ signal }) => api.listTasks(filterKind.value, signal),
 })
 
@@ -182,6 +183,7 @@ async function confirmDelete() {
       :failed="tasksQ.isError.value"
       @retry="tasksQ.refetch()"
       :loading="tasksQ.isFetching.value"
+      :stale="tasksQ.isPlaceholderData.value"
       :empty-title="t('community.tasks.emptyTitle')"
       :row-action-label="t('community.common.edit')"
       @row-click="openEdit"

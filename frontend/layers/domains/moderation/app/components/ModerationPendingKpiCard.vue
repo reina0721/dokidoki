@@ -30,6 +30,8 @@ const cardTone = computed<'default' | 'warning' | 'danger'>(() => {
       :value="displayValue"
       :hint="t('moderation.widget.pendingCasesHint')"
       :tone="cardTone"
+      :loading="openCasesQ.isPending.value && !openCasesQ.data.value"
+      :refreshing="openCasesQ.isFetching.value && !openCasesQ.isPending.value"
       icon="shield-check"
       :href="href"
       @click="navigate"

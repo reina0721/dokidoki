@@ -14,6 +14,7 @@ import {
   DkFilterBar,
   DkIcon,
   DkSelect,
+  DkStageTransition,
   DkTabs,
   DkTonalRow,
   sanitizePreviewHtml,
@@ -239,133 +240,137 @@ function replacementTone(status: SourceReplacementStatus): 'warning' | 'success'
       <DkTabs v-model="activeTab" :items="tabs" />
     </template>
 
-    <!-- Tab 1: DMCA Claims -->
-    <template v-if="activeTab === 'dmca'">
-      <DkDataTable
-        :rows="[...(claimsQ.data.value?.items ?? [])]"
-        :columns="dmcaColumns"
-        row-key="claimId"
-        :failed="claimsQ.isError.value"
-        @retry="claimsQ.refetch()"
-        :loading="claimsQ.isFetching.value"
-        :page-meta="claimsQ.data.value ? {
-          page: claimsQ.data.value.page,
-          pageSize: claimsQ.data.value.pageSize,
-          total: claimsQ.data.value.total,
-          hasMore: claimsQ.data.value.hasMore,
-        } : null"
-        :page="dmcaTable.page"
-        :page-size="dmcaTable.pageSize"
-        :empty-title="t('moderation.copyright.dmcaEmptyTitle')"
-        :empty-description="t('moderation.copyright.dmcaEmptyDesc')"
-        :row-action-label="t('moderation.common.inspect')"
-        @row-click="openClaimDrawer"
-        @update:page="p => { dmcaTable.page = p }"
-        @update:page-size="s => { dmcaTable.pageSize = s; dmcaTable.page = 1 }"
-      >
-        <template #toolbar>
-          <DkFilterBar
-            :show-search="false"
-            :show-reset="hasActiveFilters"
-            :loading="claimsQ.isFetching.value"
-            :reset-label="t('moderation.common.reset')"
-            :refresh-label="t('moderation.common.refresh')"
-            @reset="resetDmca"
-            @refresh="claimsQ.refetch()"
-          >
-            <DkSelect
-              v-model="dmcaTable.filters.status"
-              :options="dmcaStatusOptions"
-              @update:model-value="dmcaTable.page = 1"
-            />
-          </DkFilterBar>
-        </template>
-        <template #cell-target="{ row }">
-          <span class="dk-cr-mono">{{ row.targetWorkKind }}:{{ row.targetWorkRef }}</span>
-        </template>
-        <template #cell-status="{ row }">
-          <DkBadge :tone="dmcaTone(row.status)" size="sm">
-            {{ t(`moderation.copyright.dmca_${row.status}`) }}
-          </DkBadge>
-        </template>
-        <template #cell-createdAt="{ row }">
-          <span class="dk-tabular">{{ formatDateTime(row.createdAt) }}</span>
-        </template>
-        <template #cell-actions="{ row }">
-          <DkButton variant="tonal" size="sm" icon="eye" @click.stop="openClaimDrawer(row)">
-            {{ t('moderation.common.inspect') }}
-          </DkButton>
-        </template>
-      </DkDataTable>
-    </template>
+    <DkStageTransition :stage-key="activeTab" :order="tabs.map(t => t.id)">
+      <!-- Tab 1: DMCA Claims -->
+      <template v-if="activeTab === 'dmca'">
+        <DkDataTable
+          :rows="[...(claimsQ.data.value?.items ?? [])]"
+          :columns="dmcaColumns"
+          row-key="claimId"
+          :failed="claimsQ.isError.value"
+          @retry="claimsQ.refetch()"
+          :loading="claimsQ.isFetching.value"
+          :stale="claimsQ.isPlaceholderData.value"
+          :page-meta="claimsQ.data.value ? {
+            page: claimsQ.data.value.page,
+            pageSize: claimsQ.data.value.pageSize,
+            total: claimsQ.data.value.total,
+            hasMore: claimsQ.data.value.hasMore,
+          } : null"
+          :page="dmcaTable.page"
+          :page-size="dmcaTable.pageSize"
+          :empty-title="t('moderation.copyright.dmcaEmptyTitle')"
+          :empty-description="t('moderation.copyright.dmcaEmptyDesc')"
+          :row-action-label="t('moderation.common.inspect')"
+          @row-click="openClaimDrawer"
+          @update:page="p => { dmcaTable.page = p }"
+          @update:page-size="s => { dmcaTable.pageSize = s; dmcaTable.page = 1 }"
+        >
+          <template #toolbar>
+            <DkFilterBar
+              :show-search="false"
+              :show-reset="hasActiveFilters"
+              :loading="claimsQ.isFetching.value"
+              :reset-label="t('moderation.common.reset')"
+              :refresh-label="t('moderation.common.refresh')"
+              @reset="resetDmca"
+              @refresh="claimsQ.refetch()"
+            >
+              <DkSelect
+                v-model="dmcaTable.filters.status"
+                :options="dmcaStatusOptions"
+                @update:model-value="dmcaTable.page = 1"
+              />
+            </DkFilterBar>
+          </template>
+          <template #cell-target="{ row }">
+            <span class="dk-cr-mono">{{ row.targetWorkKind }}:{{ row.targetWorkRef }}</span>
+          </template>
+          <template #cell-status="{ row }">
+            <DkBadge :tone="dmcaTone(row.status)" size="sm">
+              {{ t(`moderation.copyright.dmca_${row.status}`) }}
+            </DkBadge>
+          </template>
+          <template #cell-createdAt="{ row }">
+            <span class="dk-tabular">{{ formatDateTime(row.createdAt) }}</span>
+          </template>
+          <template #cell-actions="{ row }">
+            <DkButton variant="tonal" size="sm" icon="eye" @click.stop="openClaimDrawer(row)">
+              {{ t('moderation.common.inspect') }}
+            </DkButton>
+          </template>
+        </DkDataTable>
+      </template>
 
-    <!-- Tab 2: Studio Source Replacements -->
-    <template v-else-if="activeTab === 'replacements'">
-      <DkDataTable
-        :rows="[...(replacementsQ.data.value?.items ?? [])]"
-        :columns="replacementColumns"
-        row-key="replacementId"
-        :failed="replacementsQ.isError.value"
-        @retry="replacementsQ.refetch()"
-        :loading="replacementsQ.isFetching.value"
-        :page-meta="replacementsQ.data.value ? {
-          page: replacementsQ.data.value.page,
-          pageSize: replacementsQ.data.value.pageSize,
-          total: replacementsQ.data.value.total,
-          hasMore: replacementsQ.data.value.hasMore,
-        } : null"
-        :page="replacementState.page"
-        :page-size="replacementState.pageSize"
-        :empty-title="t('moderation.copyright.repEmptyTitle')"
-        :empty-description="t('moderation.copyright.repEmptyDesc')"
-        :row-action-label="t('moderation.common.inspect')"
-        @row-click="openReplacementDrawer"
-        @update:page="p => { replacementState.page = p }"
-        @update:page-size="s => { replacementState.pageSize = s; replacementState.page = 1 }"
-      >
-        <template #toolbar>
-          <DkFilterBar
-            :show-search="false"
-            :show-reset="replacementState.status !== 'pending'"
-            :loading="replacementsQ.isFetching.value"
-            :reset-label="t('moderation.common.reset')"
-            :refresh-label="t('moderation.common.refresh')"
-            @reset="() => { replacementState.status = 'pending'; replacementState.page = 1 }"
-            @refresh="replacementsQ.refetch()"
-          >
-            <DkSelect
-              v-model="replacementState.status"
-              :options="replacementStatusOptions"
-              @update:model-value="replacementState.page = 1"
-            />
-          </DkFilterBar>
-        </template>
-        <template #cell-video="{ row }">
-          <span class="dk-cr-mono">
-            {{ row.shortCode || (row.videoId ? `av${row.videoId}` : row.videoUuid) }}
-          </span>
-        </template>
-        <template #cell-authorUid="{ row }">
-          <span class="dk-tabular">uid:{{ row.authorUid }}</span>
-        </template>
-        <template #cell-parts="{ row }">
-          <DkBadge tone="info" size="sm">{{ row.parts.length }}</DkBadge>
-        </template>
-        <template #cell-status="{ row }">
-          <DkBadge :tone="replacementTone(row.status)" size="sm">
-            {{ t(`moderation.copyright.rep_${row.status}`) }}
-          </DkBadge>
-        </template>
-        <template #cell-createdAt="{ row }">
-          <span class="dk-tabular">{{ formatDateTime(row.createdAt) }}</span>
-        </template>
-        <template #cell-actions="{ row }">
-          <DkButton variant="tonal" size="sm" icon="eye" @click.stop="openReplacementDrawer(row)">
-            {{ t('moderation.common.inspect') }}
-          </DkButton>
-        </template>
-      </DkDataTable>
-    </template>
+      <!-- Tab 2: Studio Source Replacements -->
+      <template v-else-if="activeTab === 'replacements'">
+        <DkDataTable
+          :rows="[...(replacementsQ.data.value?.items ?? [])]"
+          :columns="replacementColumns"
+          row-key="replacementId"
+          :failed="replacementsQ.isError.value"
+          @retry="replacementsQ.refetch()"
+          :loading="replacementsQ.isFetching.value"
+          :stale="replacementsQ.isPlaceholderData.value"
+          :page-meta="replacementsQ.data.value ? {
+            page: replacementsQ.data.value.page,
+            pageSize: replacementsQ.data.value.pageSize,
+            total: replacementsQ.data.value.total,
+            hasMore: replacementsQ.data.value.hasMore,
+          } : null"
+          :page="replacementState.page"
+          :page-size="replacementState.pageSize"
+          :empty-title="t('moderation.copyright.repEmptyTitle')"
+          :empty-description="t('moderation.copyright.repEmptyDesc')"
+          :row-action-label="t('moderation.common.inspect')"
+          @row-click="openReplacementDrawer"
+          @update:page="p => { replacementState.page = p }"
+          @update:page-size="s => { replacementState.pageSize = s; replacementState.page = 1 }"
+        >
+          <template #toolbar>
+            <DkFilterBar
+              :show-search="false"
+              :show-reset="replacementState.status !== 'pending'"
+              :loading="replacementsQ.isFetching.value"
+              :reset-label="t('moderation.common.reset')"
+              :refresh-label="t('moderation.common.refresh')"
+              @reset="() => { replacementState.status = 'pending'; replacementState.page = 1 }"
+              @refresh="replacementsQ.refetch()"
+            >
+              <DkSelect
+                v-model="replacementState.status"
+                :options="replacementStatusOptions"
+                @update:model-value="replacementState.page = 1"
+              />
+            </DkFilterBar>
+          </template>
+          <template #cell-video="{ row }">
+            <span class="dk-cr-mono">
+              {{ row.shortCode || (row.videoId ? `av${row.videoId}` : row.videoUuid) }}
+            </span>
+          </template>
+          <template #cell-authorUid="{ row }">
+            <span class="dk-tabular">uid:{{ row.authorUid }}</span>
+          </template>
+          <template #cell-parts="{ row }">
+            <DkBadge tone="info" size="sm">{{ row.parts.length }}</DkBadge>
+          </template>
+          <template #cell-status="{ row }">
+            <DkBadge :tone="replacementTone(row.status)" size="sm">
+              {{ t(`moderation.copyright.rep_${row.status}`) }}
+            </DkBadge>
+          </template>
+          <template #cell-createdAt="{ row }">
+            <span class="dk-tabular">{{ formatDateTime(row.createdAt) }}</span>
+          </template>
+          <template #cell-actions="{ row }">
+            <DkButton variant="tonal" size="sm" icon="eye" @click.stop="openReplacementDrawer(row)">
+              {{ t('moderation.common.inspect') }}
+            </DkButton>
+          </template>
+        </DkDataTable>
+      </template>
+    </DkStageTransition>
 
     <!-- DMCA Claim Detail & Adjudication Drawer -->
     <DkDrawer

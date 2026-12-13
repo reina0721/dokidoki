@@ -11,12 +11,15 @@ import {
   DkElevatedCard,
   DkField,
   DkFilterBar,
+  DkLinearProgress,
+  DkQueryError,
+  DkSkeleton,
   DkSwitch,
   DkTonalRow,
   useToast,
   type DkTableColumn,
 } from '@dokidoki/ui'
-import { useQuery } from '@tanstack/vue-query'
+import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref } from 'vue'
 import type { WikiEntrySummary, WikiProposalSummary } from '../api/communityApi.ts'
 import { useCommunityApi } from '../composables/useCommunityApi.ts'
@@ -34,6 +37,7 @@ const pageSize = ref(20)
 
 const entriesQ = useQuery({
   queryKey: ['community', 'wiki', 'entries', search, page, pageSize],
+  placeholderData: keepPreviousData,
   queryFn: ({ signal }) =>
     api.listWikiEntries({ q: search.value.trim() || undefined, page: page.value, pageSize: pageSize.value }, signal),
 })
@@ -199,6 +203,7 @@ async function rejectProposal() {
       :failed="entriesQ.isError.value"
       @retry="entriesQ.refetch()"
       :loading="entriesQ.isFetching.value"
+      :stale="entriesQ.isPlaceholderData.value"
       :active-key="activeEntry?.entryId ?? null"
       :page="page"
       :page-size="pageSize"
@@ -300,7 +305,8 @@ async function rejectProposal() {
           </div>
         </DkElevatedCard>
 
-        <DkElevatedCard v-if="canModerate" padding="md">
+        <DkElevatedCard v-if="canModerate" class="dk-progress-card" padding="md" :aria-busy="revisionsQ.isFetching.value || undefined">
+          <DkLinearProgress v-if="revisionsQ.isFetching.value && !revisionsQ.isLoading.value" attached="top" />
           <h3 class="dk-card-heading">{{ t('community.wiki.rollbackTitle') }}</h3>
           <div class="dk-form-row">
             <DkField v-model="rollbackTargetRev" type="number" :label="t('community.wiki.targetRevisionLabel')" />
@@ -311,7 +317,9 @@ async function rejectProposal() {
               {{ t('community.wiki.rollbackAction') }}
             </DkButton>
           </div>
-          <div v-if="(revisionsQ.data.value?.items ?? []).length > 0" class="dk-tonal-list dk-mt-sm">
+          <DkSkeleton v-if="revisionsQ.isLoading.value" class="dk-mt-sm" variant="queue" :lines="3" />
+          <DkQueryError v-else-if="revisionsQ.isError.value" class="dk-mt-sm" @retry="revisionsQ.refetch()" />
+          <div v-else-if="(revisionsQ.data.value?.items ?? []).length > 0" class="dk-tonal-list dk-mt-sm">
             <DkTonalRow v-for="rev in revisionsQ.data.value!.items" :key="rev.revisionNumber">
               <span>r{{ rev.revisionNumber }} · {{ rev.changeSummary || rev.title }}</span>
               <span class="dk-muted-copy dk-tabular">{{ formatDateTime(rev.createdAt) }}</span>
@@ -319,9 +327,12 @@ async function rejectProposal() {
           </div>
         </DkElevatedCard>
 
-        <DkElevatedCard padding="md">
+        <DkElevatedCard class="dk-progress-card" padding="md" :aria-busy="proposalsQ.isFetching.value || undefined">
+          <DkLinearProgress v-if="proposalsQ.isFetching.value && !proposalsQ.isLoading.value" attached="top" />
           <h3 class="dk-card-heading">{{ t('community.wiki.proposalsTitle') }}</h3>
-          <div v-if="(proposalsQ.data.value?.items ?? []).length === 0" class="dk-muted-copy">
+          <DkSkeleton v-if="proposalsQ.isLoading.value" variant="queue" :lines="3" />
+          <DkQueryError v-else-if="proposalsQ.isError.value" @retry="proposalsQ.refetch()" />
+          <div v-else-if="(proposalsQ.data.value?.items ?? []).length === 0" class="dk-muted-copy">
             {{ t('community.wiki.noProposals') }}
           </div>
           <div v-else class="dk-tonal-list">
@@ -361,19 +372,24 @@ async function rejectProposal() {
       size="lg"
     >
       <div v-if="activeProposal" class="dk-form-stack">
-        <DkTonalRow v-if="proposalDetailQ.data.value">
-          <span>
-            {{ t('community.wiki.diffStats', {
-              added: proposalDetailQ.data.value.diffFromCurrent.summary.addedLines,
-              removed: proposalDetailQ.data.value.diffFromCurrent.summary.removedLines,
-            }) }}
-          </span>
-          <DkBadge :tone="proposalDetailQ.data.value.isStale ? 'warning' : 'success'" size="sm">
-            {{ proposalDetailQ.data.value.isStale ? t('community.wiki.staleBase') : t('community.wiki.cleanBase') }}
-          </DkBadge>
-        </DkTonalRow>
+        <DkSkeleton v-if="proposalDetailQ.isLoading.value" variant="detail" :lines="4" />
+        <DkQueryError v-else-if="proposalDetailQ.isError.value" @retry="proposalDetailQ.refetch()" />
+        <div v-else-if="proposalDetailQ.data.value" class="dk-proposal-preview" :aria-busy="proposalDetailQ.isFetching.value || undefined">
+          <DkLinearProgress v-if="proposalDetailQ.isFetching.value && !proposalDetailQ.isLoading.value" attached="top" />
+          <DkTonalRow>
+            <span>
+              {{ t('community.wiki.diffStats', {
+                added: proposalDetailQ.data.value.diffFromCurrent.summary.addedLines,
+                removed: proposalDetailQ.data.value.diffFromCurrent.summary.removedLines,
+              }) }}
+            </span>
+            <DkBadge :tone="proposalDetailQ.data.value.isStale ? 'warning' : 'success'" size="sm">
+              {{ proposalDetailQ.data.value.isStale ? t('community.wiki.staleBase') : t('community.wiki.cleanBase') }}
+            </DkBadge>
+          </DkTonalRow>
 
-        <pre v-if="proposalDetailQ.data.value" class="dk-diff-box">{{ proposalDetailQ.data.value.proposedBodyMarkdown }}</pre>
+          <pre class="dk-diff-box">{{ proposalDetailQ.data.value.proposedBodyMarkdown }}</pre>
+        </div>
 
         <template v-if="canModerate && activeProposal.status === 'pending'">
           <DkField
@@ -434,6 +450,19 @@ async function rejectProposal() {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.dk-progress-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.dk-proposal-preview {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .dk-card-heading {

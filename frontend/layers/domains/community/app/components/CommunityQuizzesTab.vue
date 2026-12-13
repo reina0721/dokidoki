@@ -17,7 +17,7 @@ import {
   type DkSelectOption,
   type DkTableColumn,
 } from '@dokidoki/ui'
-import { useQuery } from '@tanstack/vue-query'
+import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref } from 'vue'
 import type { GrowthAdminQuizQuestionData, GrowthQuizDifficulty } from '../api/communityApi.ts'
 import { useCommunityApi } from '../composables/useCommunityApi.ts'
@@ -36,6 +36,7 @@ const filterActive = ref('')
 
 const questionsQ = useQuery({
   queryKey: ['community', 'growth', 'quizzes', filterCategory, filterActive, page, pageSize],
+  placeholderData: keepPreviousData,
   queryFn: ({ signal }) =>
     api.listQuizQuestions(
       {
@@ -171,6 +172,7 @@ async function confirmDelete() {
       :failed="questionsQ.isError.value"
       @retry="questionsQ.refetch()"
       :loading="questionsQ.isFetching.value"
+      :stale="questionsQ.isPlaceholderData.value"
       :page="page"
       :page-size="pageSize"
       :page-meta="

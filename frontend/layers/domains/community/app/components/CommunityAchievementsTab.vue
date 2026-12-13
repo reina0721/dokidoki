@@ -226,6 +226,7 @@ async function confirmDelete() {
       :failed="achievementsQ.isError.value"
       @retry="achievementsQ.refetch()"
       :loading="achievementsQ.isFetching.value"
+      :stale="achievementsQ.isPlaceholderData.value"
       :empty-title="t('community.achievements.emptyTitle')"
       :row-action-label="t('community.common.edit')"
       @row-click="openEdit"

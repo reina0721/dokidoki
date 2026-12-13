@@ -7,10 +7,12 @@ import {
   DkButton,
   DkIconButton,
   DkConfirmDangerDialog,
+  DkLinearProgress,
   DkQueryError,
   DkElevatedCard,
   DkField,
   DkSelect,
+  DkSkeleton,
   DkSwitch,
   DkTonalRow,
   useToast,
@@ -240,7 +242,8 @@ async function confirmDeleteDocument() {
     </DkElevatedCard>
 
     <!-- Synonyms Editor -->
-    <DkElevatedCard padding="md">
+    <DkElevatedCard class="dk-progress-card" padding="md" :aria-busy="synonymsQ.isFetching.value || undefined">
+      <DkLinearProgress v-if="synonymsQ.isFetching.value && !synonymsQ.isLoading.value" attached="top" />
       <div class="dk-section-header">
         <div>
           <h3 class="dk-card-heading">{{ t('community.searchOps.synonymsTitle') }}</h3>
@@ -256,7 +259,8 @@ async function confirmDeleteDocument() {
         </div>
       </div>
 
-      <DkQueryError v-if="synonymsQ.isError.value" @retry="synonymsQ.refetch()" />
+      <DkSkeleton v-if="synonymsQ.isLoading.value" variant="queue" :lines="3" />
+      <DkQueryError v-else-if="synonymsQ.isError.value" @retry="synonymsQ.refetch()" />
       <div v-else-if="synonymsQ.isSuccess.value && synonymRows.length === 0" class="dk-muted-copy">
         {{ t('community.searchOps.emptySynonyms') }}
       </div>
@@ -272,7 +276,8 @@ async function confirmDeleteDocument() {
     </DkElevatedCard>
 
     <!-- Hot Search Terms Curation -->
-    <DkElevatedCard padding="md">
+    <DkElevatedCard class="dk-progress-card" padding="md" :aria-busy="hotQ.isFetching.value || undefined">
+      <DkLinearProgress v-if="hotQ.isFetching.value && !hotQ.isLoading.value" attached="top" />
       <div class="dk-section-header">
         <div>
           <h3 class="dk-card-heading">{{ t('community.searchOps.hotTermsTitle') }}</h3>
@@ -308,7 +313,9 @@ async function confirmDeleteDocument() {
         </div>
       </div>
 
-      <div v-if="(hotQ.data.value?.items ?? []).length > 0" class="dk-tonal-list dk-mt-md">
+      <DkSkeleton v-if="hotQ.isLoading.value" class="dk-mt-md" variant="queue" :lines="3" />
+      <DkQueryError v-else-if="hotQ.isError.value" class="dk-mt-md" @retry="hotQ.refetch()" />
+      <div v-else-if="(hotQ.data.value?.items ?? []).length > 0" class="dk-tonal-list dk-mt-md">
         <DkTonalRow v-for="term in hotQ.data.value!.items" :key="term.normalizedQuery">
           <div class="dk-inline-actions">
             <span class="dk-tabular">#{{ term.rank }}</span>
@@ -407,6 +414,11 @@ async function confirmDeleteDocument() {
   justify-content: space-between;
   gap: 10px;
   margin-bottom: 10px;
+}
+
+.dk-progress-card {
+  position: relative;
+  overflow: hidden;
 }
 
 .dk-card-heading {

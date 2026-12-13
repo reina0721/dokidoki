@@ -18,6 +18,8 @@ import DkIconButton from './DkIconButton.vue'
 import DkQueryError from './DkQueryError.vue'
 import { useTableLabels } from './table-labels.ts'
 import DkSelect from './DkSelect.vue'
+import DkLinearProgress from '../feedback/DkLinearProgress.vue'
+import DkSkeleton from '../feedback/DkSkeleton.vue'
 
 export interface DkTableColumn<TRow = Record<string, unknown>> {
   key: string
@@ -36,6 +38,7 @@ const props = withDefaults(
     rowKey?: string | ((row: T) => string)
     failed?: boolean
     loading?: boolean
+    stale?: boolean
     rowActionLabel?: string
     selectable?: boolean
     selectAllLabel?: string
@@ -57,6 +60,7 @@ const props = withDefaults(
   {
     rowKey: 'id',
     loading: false,
+    stale: false,
     selectable: false,
     selectedKeys: () => [],
     activeKey: null,
@@ -82,6 +86,23 @@ const emit = defineEmits<{
 
 const labels = useTableLabels()
 const showColumns = computed(() => props.loading || (!props.failed && props.rows.length > 0))
+const SKELETON_COL_WIDTHS = ['68%', '82%', '54%', '74%'] as const
+const wasColdLoading = ref(false)
+const arrivedFromCold = ref(false)
+
+watch(
+  [() => props.loading, () => props.rows.length],
+  ([isLoading, len]) => {
+    if (isLoading && len === 0) {
+      wasColdLoading.value = true
+      arrivedFromCold.value = false
+    } else if (wasColdLoading.value && len > 0) {
+      wasColdLoading.value = false
+      arrivedFromCold.value = true
+    }
+  },
+  { immediate: true },
+)
 
 function resolveRowId(row: T, index: number): string {
   if (typeof props.rowKey === 'function') return props.rowKey(row)
@@ -310,11 +331,41 @@ function formatCellValue(val: unknown): string {
           </DkButton>
           <span v-else>{{ col.label }}</span>
         </div>
+        <DkLinearProgress v-if="loading && rows.length > 0" attached="bottom" />
       </div>
 
       <DkQueryError v-if="failed && !loading" @retry="emit('retry')" />
-      <div v-else-if="loading && rows.length === 0" class="dk-table__skeletons">
-        <div v-for="n in 6" :key="n" class="dk-table__skeleton-row" />
+      <div v-else-if="loading && rows.length === 0" class="dk-table__skeletons" aria-hidden="true">
+        <div
+          v-for="rowIdx in 6"
+          :key="rowIdx"
+          class="dk-table__skeleton-row"
+          :style="{ minHeight: `${rowHeight}px` }"
+        >
+          <div v-if="rowActionLabel" class="dk-table__td dk-table__action-cell">
+            <DkSkeleton variant="circle" width="20px" height="20px" />
+          </div>
+          <div v-if="selectable" class="dk-table__td dk-table__td--check">
+            <DkSkeleton variant="rect" width="16px" height="16px" />
+          </div>
+          <div
+            v-for="(col, colIdx) in columns"
+            :key="col.key"
+            class="dk-table__td"
+            :class="`dk-table__align-${col.align ?? 'left'}`"
+            :style="{
+              width: col.width,
+              minWidth: col.minWidth ?? col.width ?? '110px',
+              flex: col.width ? '0 0 auto' : '1 1 0',
+            }"
+          >
+            <DkSkeleton
+              variant="line"
+              :width="SKELETON_COL_WIDTHS[(rowIdx + colIdx) % SKELETON_COL_WIDTHS.length]"
+              height="13px"
+            />
+          </div>
+        </div>
       </div>
 
       <DkEmptyState
@@ -326,6 +377,11 @@ function formatCellValue(val: unknown): string {
       <div
         v-else
         class="dk-table__body"
+        :class="{
+          'dk-table__body--stale': stale && loading,
+          'dk-table__body--arriving': arrivedFromCold,
+        }"
+        :inert="(stale && loading) || undefined"
         :style="{ height: `${totalSize}px` }"
         role="rowgroup"
       >
@@ -461,6 +517,7 @@ function formatCellValue(val: unknown): string {
   position: sticky;
   top: 0;
   z-index: 2;
+  overflow: hidden;
   display: flex;
   align-items: center;
   min-width: var(--dk-table-min);
@@ -469,8 +526,8 @@ function formatCellValue(val: unknown): string {
   padding: 0 12px;
   background: var(--dk-surface-inset);
   color: var(--md-sys-color-on-surface-variant);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--dk-text-xs, 12px);
+  font-weight: var(--dk-weight-semibold, 630);
 }
 
 .dk-table__th {
@@ -494,6 +551,16 @@ function formatCellValue(val: unknown): string {
   position: relative;
   width: 100%;
   min-width: var(--dk-table-min);
+  transition: opacity var(--dk-duration-fast, 150ms) var(--dk-ease-out-smooth);
+}
+
+.dk-table__body--stale {
+  opacity: 0.48;
+  pointer-events: none;
+}
+
+.dk-table__body--arriving {
+  animation: dk-content-settle var(--dk-duration-fast, 150ms) var(--dk-ease-out-smooth);
 }
 
 .dk-table__row {
@@ -547,15 +614,15 @@ function formatCellValue(val: unknown): string {
 .dk-table__skeletons {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 14px;
+  width: 100%;
+  min-width: var(--dk-table-min);
 }
 
 .dk-table__skeleton-row {
-  height: 36px;
-  border-radius: var(--dk-radius-md);
-  background: var(--dk-surface-inset);
-  animation: dk-pulse 1.2s ease-in-out infinite;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 0 12px;
 }
 
 .dk-table__footer {
@@ -590,12 +657,7 @@ function formatCellValue(val: unknown): string {
 .dk-table__page-num {
   min-width: 28px;
   text-align: center;
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-@keyframes dk-pulse {
-  0%, 100% { opacity: 0.55; }
-  50% { opacity: 0.9; }
+  font-size: var(--dk-text-sm, 12.5px);
+  font-weight: var(--dk-weight-semibold, 630);
 }
 </style>

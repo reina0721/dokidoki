@@ -23,8 +23,19 @@ const hint = computed(() => {
 </script>
 
 <template>
-  <DkStatCard v-if="denied" v-bind="metric" :hint="hint" />
+  <DkStatCard
+    v-if="denied"
+    v-bind="metric"
+    :hint="hint"
+  />
   <RouterLink v-else to="/overview/analytics" custom v-slot="{ href, navigate }">
-    <DkStatCard v-bind="metric" :hint="hint" :href="href" @click="navigate" />
+    <DkStatCard
+      v-bind="metric"
+      :hint="hint"
+      :href="href"
+      :loading="query.isPending.value && !query.data.value"
+      :refreshing="query.isFetching.value && Boolean(query.data.value)"
+      @click="navigate"
+    />
   </RouterLink>
 </template>

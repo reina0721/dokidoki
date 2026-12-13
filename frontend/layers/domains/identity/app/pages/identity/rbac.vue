@@ -17,6 +17,9 @@ import {
   DkQueryError,
   DkField,
   DkFilterBar,
+  DkLinearProgress,
+  DkSkeleton,
+  DkStageTransition,
   DkTabs,
   DkTonalRow,
   useToast,
@@ -448,6 +451,7 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
 
     <DkTabs v-model="activeTab" :items="tabs" />
 
+    <DkStageTransition :stage-key="activeTab" :order="tabs.map(tab => tab.id)">
     <!-- TAB 1: Role-Permission Matrix -->
     <template v-if="activeTab === 'matrix'">
       <DkFilterBar
@@ -480,7 +484,13 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
       </DkFilterBar>
 
       <DkQueryError v-if="allRolesQ.isError.value || allPermsQ.isError.value" @retry="() => { void allRolesQ.refetch(); void allPermsQ.refetch() }" />
-      <DkElevatedCard v-else padding="none">
+      <DkSkeleton
+        v-else-if="(allRolesQ.isPending.value || allPermsQ.isPending.value) && (matrixRoles.length === 0 || matrixPermissions.length === 0)"
+        variant="detail"
+        :lines="6"
+      />
+      <DkElevatedCard v-else padding="none" style="overflow: hidden">
+        <DkLinearProgress v-if="allRolesQ.isFetching.value || allPermsQ.isFetching.value" attached="top" />
         <DkEmptyState
           v-if="matrixRoles.length === 0 || matrixPermissions.length === 0"
           icon="sliders"
@@ -562,7 +572,8 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
         :rows="[...(rolesTableQ.data.value?.items ?? [])]"
         :columns="roleColumns"
         row-key="roleId"
-        :loading="rolesTableQ.isLoading.value"
+        :loading="rolesTableQ.isFetching.value"
+        :stale="rolesTableQ.isPlaceholderData.value"
         :failed="rolesTableQ.isError.value"
         @retry="rolesTableQ.refetch()"
         :page-meta="rolesTableQ.data.value ? { page: rolesTableQ.data.value.page, pageSize: rolesTableQ.data.value.pageSize, total: rolesTableQ.data.value.total, hasMore: rolesTableQ.data.value.hasMore } : null"
@@ -624,7 +635,8 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
         :rows="[...(permsTableQ.data.value?.items ?? [])]"
         :columns="permColumns"
         row-key="permissionId"
-        :loading="permsTableQ.isLoading.value"
+        :loading="permsTableQ.isFetching.value"
+        :stale="permsTableQ.isPlaceholderData.value"
         :failed="permsTableQ.isError.value"
         @retry="permsTableQ.refetch()"
         :page-meta="permsTableQ.data.value ? { page: permsTableQ.data.value.page, pageSize: permsTableQ.data.value.pageSize, total: permsTableQ.data.value.total, hasMore: permsTableQ.data.value.hasMore } : null"
@@ -709,6 +721,7 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
           :description="t('identity.rbac.lookupPromptDesc')"
         />
 
+        <DkSkeleton v-else-if="lookedUpUserRolesQ.isPending.value && !lookedUpUserRolesQ.data.value" variant="detail" :lines="4" />
         <div v-else-if="lookedUpUserRolesQ.data.value" class="dk-assignment-body">
           <DkTonalRow>
             <div class="dk-assignment-user">
@@ -760,6 +773,7 @@ const permColumns = computed<DkTableColumn<RbacPermission>[]>(() => [
         </div>
       </DkElevatedCard>
     </template>
+    </DkStageTransition>
 
     <!-- Create Role Dialog -->
     <DkDialog v-model:open="createRoleOpen" :title="t('identity.rbac.newRole')" size="md">

@@ -54,26 +54,30 @@ test('a pointer selection never paints a second tab-shaped surface ahead of the 
   await expect(target).toBeVisible()
   const box = (await target.boundingBox())!
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-  const frames = page.evaluate(async () => {
+  const sampler = await page.evaluateHandle(() => {
     const track = document.querySelector('.dk-tabs-shell')!
     const to = track.querySelector<HTMLElement>('[role="tab"][data-id="content-flow"]')!
-    await new Promise(resolve => to.addEventListener('click', resolve, { once: true }))
-    const samples: Array<{ gap: number; bgAlpha: number }> = []
-    for (let i = 0; i < 15; i++) {
-      await new Promise(requestAnimationFrame)
-      const indicator = track.querySelector('.dk-tabs__indicator')!
-      const bg = getComputedStyle(to).backgroundColor
-      const bgAlpha = bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent' ? 0 : 1
-      samples.push({
-        gap: Math.abs(indicator.getBoundingClientRect().left - to.getBoundingClientRect().left),
-        bgAlpha,
-      })
-    }
-    return samples
+    const promise = (async () => {
+      await new Promise(resolve => to.addEventListener('click', resolve, { once: true }))
+      const samples: Array<{ gap: number; bgAlpha: number }> = []
+      for (let i = 0; i < 15; i++) {
+        await new Promise(requestAnimationFrame)
+        const indicator = track.querySelector('.dk-tabs__indicator')!
+        const bg = getComputedStyle(to).backgroundColor
+        const bgAlpha = bg === 'rgba(0, 0, 0, 0)' || bg === 'transparent' ? 0 : 1
+        samples.push({
+          gap: Math.abs(indicator.getBoundingClientRect().left - to.getBoundingClientRect().left),
+          bgAlpha,
+        })
+      }
+      return samples
+    })()
+    return { promise }
   })
   await page.mouse.down()
   await page.mouse.up()
-  const observed = await frames
+  const observed = await sampler.evaluate(state => state.promise)
+  await sampler.dispose()
   expect(observed.filter(frame => frame.gap > 12 && frame.bgAlpha > 0), JSON.stringify(observed)).toHaveLength(0)
 })
 

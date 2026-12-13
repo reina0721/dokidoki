@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import DkLinearProgress from '../feedback/DkLinearProgress.vue'
+import DkSkeleton from '../feedback/DkSkeleton.vue'
 import DkElevatedCard from './DkElevatedCard.vue'
 import DkIcon from './DkIcon.vue'
 
@@ -9,6 +11,8 @@ defineProps<{
   hint?: string
   href?: string
   interactive?: boolean
+  loading?: boolean
+  refreshing?: boolean
   tone?: 'default' | 'primary' | 'warning' | 'danger' | 'success'
 }>()
 
@@ -24,8 +28,10 @@ defineEmits<{
     padding="md"
     class="dk-stat-card"
     :class="tone ? `dk-stat-card--${tone}` : ''"
+    :aria-busy="loading || refreshing || undefined"
     @click="$emit('click', $event)"
   >
+    <DkLinearProgress v-if="refreshing && !loading" attached="top" />
     <div class="dk-stat-card__top">
       <span class="dk-stat-card__label">{{ label }}</span>
       <span v-if="icon" class="dk-stat-card__icon">
@@ -33,10 +39,12 @@ defineEmits<{
       </span>
     </div>
     <div class="dk-stat-card__value dk-tabular">
-      {{ value }}
+      <DkSkeleton v-if="loading" variant="heading" width="56%" height="26px" />
+      <span v-else class="dk-stat-card__num">{{ value }}</span>
     </div>
-    <div v-if="hint" class="dk-stat-card__hint">
-      {{ hint }}
+    <div v-if="hint || loading" class="dk-stat-card__hint">
+      <DkSkeleton v-if="loading" variant="line" width="68%" height="12px" />
+      <template v-else>{{ hint }}</template>
     </div>
   </DkElevatedCard>
 </template>
@@ -44,12 +52,22 @@ defineEmits<{
 <style scoped>
 .dk-stat-card {
   display: grid;
+  overflow: hidden;
   grid-row: var(--dk-stat-grid-row, auto);
   grid-template-rows: var(--dk-stat-grid-tracks, auto auto auto);
   align-content: start;
   min-height: 108px;
   min-width: 0;
   row-gap: 7px;
+}
+
+.dk-stat-card__num {
+  display: inline-block;
+  animation: dk-content-settle var(--dk-duration-fast, 150ms) var(--dk-ease-out-smooth);
+}
+
+:global(:root[data-booting='true']) .dk-stat-card__num {
+  animation: none;
 }
 
 .dk-stat-card__top {

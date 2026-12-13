@@ -216,6 +216,7 @@ async function submitFeedItem() {
         :failed="botsQ.isError.value"
         @retry="botsQ.refetch()"
         :loading="botsQ.isFetching.value"
+        :stale="botsQ.isPlaceholderData.value"
         :max-height="320"
         :empty-title="t('community.bots.emptyTitle')"
         :row-action-label="t('community.common.edit')"

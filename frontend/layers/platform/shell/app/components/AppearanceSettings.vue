@@ -9,6 +9,7 @@ import {
   DkField,
   DkRadio,
   DkSelect,
+  DkStageTransition,
   DkSwitch,
   DkTabs,
   normalizeHexColor,
@@ -129,7 +130,8 @@ function onTabChange(next: string) {
         @update:model-value="onTabChange"
       />
 
-      <div v-if="activeTab === 'visual'" class="appearance-settings__panel">
+      <DkStageTransition :stage-key="activeTab" :order="['visual', 'regional']">
+        <div v-if="activeTab === 'visual'" class="appearance-settings__panel">
         <fieldset class="appearance-settings__group">
           <legend class="appearance-settings__legend">{{ t('shell.appearance.mode') }}</legend>
           <div class="appearance-settings__segmented">
@@ -247,6 +249,7 @@ function onTabChange(next: string) {
           />
         </div>
       </div>
+      </DkStageTransition>
 
       <p v-if="saveFailed" class="appearance-settings__error" role="alert">
         {{ t('shell.appearance.saveFailed') }}

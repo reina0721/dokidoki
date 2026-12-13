@@ -69,10 +69,12 @@ test('page changes clear stale row actions, preserve the selected column and sta
   await request
   try {
     await expect(page.locator('.dk-table')).toHaveAttribute('aria-busy', 'true')
-    await expect(table.locator('[role=rowgroup] button')).toHaveCount(0)
-    await expect(table.getByRole('button', { name: 'Inspect 100', exact: true })).toHaveCount(0)
+    await expect(page.locator('.dk-table__header .dk-linear-progress')).toBeVisible()
+    await expect(table.locator('[role=rowgroup]')).toHaveAttribute('inert', '')
+    await expect(table.locator('[role=rowgroup]')).toHaveClass(/dk-table__body--stale/)
     await expect(next).toBeDisabled()
   } finally { release() }
+  await expect(table.locator('[role=rowgroup]')).not.toHaveAttribute('inert')
   await expect(table.getByRole('button', { name: 'Inspect 101', exact: true })).toBeAttached()
   await expect.poll(() => table.evaluate(el => el.scrollTop)).toBe(0)
   await expect.poll(() => table.evaluate(el => el.scrollLeft)).toBe(x)

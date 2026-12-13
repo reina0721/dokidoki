@@ -13,14 +13,16 @@ import {
   DkElevatedCard,
   DkField,
   DkFilterBar,
+  DkLinearProgress,
   DkQueryError,
+  DkSkeleton,
   sanitizePreviewHtml,
   DkSwitch,
   DkTonalRow,
   useToast,
   type DkTableColumn,
 } from '@dokidoki/ui'
-import { useQuery } from '@tanstack/vue-query'
+import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref } from 'vue'
 import type { ArticlesSummary } from '../api/communityApi.ts'
 import { useCommunityApi } from '../composables/useCommunityApi.ts'
@@ -39,6 +41,7 @@ const search = ref('')
 
 const pendingQ = useQuery({
   queryKey: ['community', 'articles', 'pending', page, pageSize],
+  placeholderData: keepPreviousData,
   queryFn: ({ signal }) => api.listPendingArticles({ page: page.value, pageSize: pageSize.value }, signal),
 })
 
@@ -174,6 +177,7 @@ async function confirmDelete() {
       :failed="pendingQ.isError.value"
       @retry="pendingQ.refetch()"
       :loading="pendingQ.isFetching.value"
+      :stale="pendingQ.isPlaceholderData.value"
       :active-key="activeArticle?.articleId ?? null"
       :page="page"
       :page-size="pageSize"
@@ -272,9 +276,10 @@ async function confirmDelete() {
           </div>
         </DkElevatedCard>
 
-        <DkElevatedCard padding="md" :aria-busy="detailQ.isFetching.value">
+        <DkElevatedCard class="dk-preview-card" padding="md" :aria-busy="detailQ.isFetching.value || undefined">
+          <DkLinearProgress v-if="detailQ.isFetching.value && !detailQ.isLoading.value" attached="top" />
           <h3 class="dk-card-heading">{{ t('community.articles.contentPreview') }}</h3>
-          <p v-if="detailQ.isLoading.value" class="dk-muted-copy">{{ t('community.common.loading') }}</p>
+          <DkSkeleton v-if="detailQ.isLoading.value" variant="detail" :lines="4" />
           <DkQueryError v-else-if="detailQ.isError.value" @retry="detailQ.refetch()" />
           <!-- eslint-disable-next-line vue/no-v-html -->
           <div v-else-if="previewHtml" class="dk-article-preview" v-html="previewHtml" />
@@ -374,6 +379,11 @@ async function confirmDelete() {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.dk-preview-card {
+  position: relative;
+  overflow: hidden;
 }
 
 .dk-card-heading {

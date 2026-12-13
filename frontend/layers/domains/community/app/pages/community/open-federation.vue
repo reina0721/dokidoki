@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
-import { DkWorkPage, DkTabs, type DkTabItem } from '@dokidoki/ui'
+import { DkStageTransition, DkTabs, DkWorkPage, type DkTabItem } from '@dokidoki/ui'
 import { computed } from 'vue'
 import { usePermittedTabs } from '@dokidoki/platform-shell'
 import CommunityBotsFeedsTab from '../../components/CommunityBotsFeedsTab.vue'
@@ -22,7 +22,9 @@ const tabs = computed<DkTabItem[]>(() => [
   <DkWorkPage class="dk-community-page" :title="t('community.openFederation.title')" :description="t('community.openFederation.subtitle')">
     <DkTabs v-model="activeTab" :items="tabs" />
 
-    <CommunityBotsFeedsTab v-if="activeTab === 'bots-feeds'" />
-    <CommunityFederationTab v-else-if="activeTab === 'federation'" />
+    <DkStageTransition :stage-key="activeTab" :order="tabs.map(tab => tab.id)">
+      <CommunityBotsFeedsTab v-if="activeTab === 'bots-feeds'" />
+      <CommunityFederationTab v-else-if="activeTab === 'federation'" />
+    </DkStageTransition>
   </DkWorkPage>
 </template>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
-import { DkWorkPage, DkTabs, type DkTabItem } from '@dokidoki/ui'
+import { DkStageTransition, DkTabs, DkWorkPage, type DkTabItem } from '@dokidoki/ui'
 import { computed } from 'vue'
 import { usePermittedTabs } from '@dokidoki/platform-shell'
 import CommunityCirclesTab from '../../components/CommunityCirclesTab.vue'
@@ -28,9 +28,11 @@ const tabs = computed<DkTabItem[]>(() => [
   <DkWorkPage class="dk-community-page" :title="t('community.structure.title')" :description="t('community.structure.subtitle')">
     <DkTabs v-model="activeTab" :items="tabs" />
 
-    <CommunityDiscoveryTab v-if="activeTab === 'discovery'" />
-    <CommunityFeedGroupsTab v-else-if="activeTab === 'feed-groups'" />
-    <CommunityCirclesTab v-else-if="activeTab === 'circles'" />
-    <CommunityTopicsHostsTab v-else-if="activeTab === 'topics'" />
+    <DkStageTransition :stage-key="activeTab" :order="tabs.map(tab => tab.id)">
+      <CommunityDiscoveryTab v-if="activeTab === 'discovery'" />
+      <CommunityFeedGroupsTab v-else-if="activeTab === 'feed-groups'" />
+      <CommunityCirclesTab v-else-if="activeTab === 'circles'" />
+      <CommunityTopicsHostsTab v-else-if="activeTab === 'topics'" />
+    </DkStageTransition>
   </DkWorkPage>
 </template>

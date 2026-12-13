@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
-import { DkWorkPage, DkTabs, type DkTabItem } from '@dokidoki/ui'
+import { DkStageTransition, DkTabs, DkWorkPage, type DkTabItem } from '@dokidoki/ui'
 import { computed } from 'vue'
 import { usePermittedTabs } from '@dokidoki/platform-shell'
 import CommunityBroadcastsTab from '../../components/CommunityBroadcastsTab.vue'
@@ -25,8 +25,10 @@ const tabs = computed<DkTabItem[]>(() => [
   <DkWorkPage class="dk-community-page" :title="t('community.searchOps.title')" :description="t('community.searchOps.subtitle')">
     <DkTabs v-model="activeTab" :items="tabs" />
 
-    <CommunitySearchOpsTab v-if="activeTab === 'search'" />
-    <CommunityTranslationTab v-else-if="activeTab === 'translation'" />
-    <CommunityBroadcastsTab v-else-if="activeTab === 'broadcasts'" />
+    <DkStageTransition :stage-key="activeTab" :order="tabs.map(tab => tab.id)">
+      <CommunitySearchOpsTab v-if="activeTab === 'search'" />
+      <CommunityTranslationTab v-else-if="activeTab === 'translation'" />
+      <CommunityBroadcastsTab v-else-if="activeTab === 'broadcasts'" />
+    </DkStageTransition>
   </DkWorkPage>
 </template>

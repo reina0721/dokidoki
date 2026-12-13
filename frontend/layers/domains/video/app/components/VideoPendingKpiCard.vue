@@ -26,6 +26,8 @@ const hintText = computed(() => {
       :value="displayValue"
       :hint="hintText"
       :tone="cardTone"
+      :loading="pendingCountQuery.isPending.value && !pendingCountQuery.data.value"
+      :refreshing="pendingCountQuery.isFetching.value && !pendingCountQuery.isPending.value"
       icon="video"
       :href="href"
       @click="navigate"

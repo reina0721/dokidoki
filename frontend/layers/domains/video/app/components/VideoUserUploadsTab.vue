@@ -9,7 +9,9 @@ import {
   DkElevatedCard,
   DkEmptyState,
   DkIcon,
+  DkLinearProgress,
   DkMediaThumb,
+  DkSkeleton,
   DkTonalRow,
   useToast,
 } from '@dokidoki/ui'
@@ -76,6 +78,10 @@ async function copyVideoUuid(videoUuid: string) {
 
 <template>
   <DkElevatedCard padding="md" class="dk-user-uploads-card">
+    <DkLinearProgress
+      v-if="uploadsQuery.isFetching.value && videos.length > 0"
+      attached="top"
+    />
     <div class="dk-user-uploads__head">
       <div class="dk-user-uploads__title-group">
         <DkIcon name="video" :size="17" />
@@ -95,9 +101,11 @@ async function copyVideoUuid(videoUuid: string) {
       </DkButton>
     </div>
 
-    <div v-if="uploadsQuery.isLoading.value && videos.length === 0" class="dk-user-uploads__skeletons">
-      <div v-for="n in 3" :key="n" class="dk-user-uploads__skeleton" />
-    </div>
+    <DkSkeleton
+      v-if="uploadsQuery.isLoading.value && videos.length === 0"
+      variant="queue"
+      :lines="3"
+    />
 
     <DkEmptyState
       v-else-if="uploadsQuery.isError.value"
@@ -195,6 +203,11 @@ async function copyVideoUuid(videoUuid: string) {
 </template>
 
 <style scoped>
+.dk-user-uploads-card {
+  position: relative;
+  overflow: hidden;
+}
+
 .dk-user-uploads__head {
   display: flex;
   align-items: center;
@@ -213,18 +226,6 @@ async function copyVideoUuid(videoUuid: string) {
   margin: 0;
   font-size: 14.5px;
   font-weight: 600;
-}
-
-.dk-user-uploads__skeletons {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.dk-user-uploads__skeleton {
-  height: 58px;
-  border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
 }
 
 .dk-user-uploads__list {

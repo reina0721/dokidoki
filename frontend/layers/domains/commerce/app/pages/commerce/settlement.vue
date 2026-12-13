@@ -16,6 +16,7 @@ import {
   DkField,
   DkIcon,
   DkSelect,
+  DkStageTransition,
   DkStatCard,
   DkSwitch,
   DkTabs,
@@ -25,7 +26,7 @@ import {
   type DkTabItem,
   type DkTableColumn,
 } from '@dokidoki/ui'
-import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, reactive, ref, watch } from 'vue'
 import { HighSecSessionBanner } from '@dokidoki/platform-auth'
 import { HighSecCancelledError, useCommerceApi } from '../../composables/useCommerceApi.ts'
@@ -79,6 +80,7 @@ const refundsQ = useQuery({
     refundPageSize,
   ],
   enabled: () => highSec.elevated.value && canWalletWrite.value,
+  placeholderData: keepPreviousData,
   queryFn: ({ signal }) =>
     api.listRefundDisputes({ page: refundPage.value, pageSize: refundPageSize.value }, signal),
 })
@@ -239,6 +241,7 @@ const runsQ = useQuery({
     runsPageSize,
   ],
   enabled: () => highSec.elevated.value && canIncentivesRead.value,
+  placeholderData: keepPreviousData,
   queryFn: ({ signal }) =>
     api.listIncentiveRuns({ page: runsPage.value, pageSize: runsPageSize.value }, signal),
 })
@@ -578,6 +581,8 @@ watch(tabs, list => {
         "
         icon="shield-alert"
         :tone="highSec.elevated.value && openRefundDisputeCount > 0 ? 'danger' : 'default'"
+        :loading="highSec.elevated.value && refundsQ.isPending.value && !refundsQ.data.value"
+        :refreshing="highSec.elevated.value && refundsQ.isFetching.value && Boolean(refundsQ.data.value)"
       />
       <DkStatCard
         v-if="canIncentivesRead"
@@ -585,6 +590,8 @@ watch(tabs, list => {
         :value="highSec.elevated.value && runsQ.isSuccess.value ? formatNumber(totalRunsCount) : '—'"
         icon="coins"
         tone="primary"
+        :loading="highSec.elevated.value && runsQ.isPending.value && !runsQ.data.value"
+        :refreshing="highSec.elevated.value && runsQ.isFetching.value && Boolean(runsQ.data.value)"
       />
       <DkStatCard
         v-if="canIncentivesRead"
@@ -597,6 +604,8 @@ watch(tabs, list => {
         :hint="latestRun ? latestRun.periodKey : undefined"
         icon="trending-up"
         tone="success"
+        :loading="highSec.elevated.value && runsQ.isPending.value && !runsQ.data.value"
+        :refreshing="highSec.elevated.value && runsQ.isFetching.value && Boolean(runsQ.data.value)"
       />
       <DkStatCard
         v-if="canWalletWrite"
@@ -604,6 +613,8 @@ watch(tabs, list => {
         :value="formatNumber(sessionCredits.length)"
         :hint="t('commerce.settlement.kpiSessionCreditsHint')"
         icon="wallet"
+        :loading="false"
+        :refreshing="crediting"
       />
     </div>
 
@@ -613,564 +624,568 @@ watch(tabs, list => {
       @update:model-value="v => { activeTab = v as 'refunds' | 'wallet' | 'incentives' }"
     />
 
-    <!-- TAB 1: Refund Disputes -->
-    <template v-if="canWalletWrite && activeTab === 'refunds'">
-      <DkElevatedCard v-if="lastRefundResolution" padding="md">
-        <div class="dk-stack-sm">
-          <div class="dk-section-row">
-            <div class="dk-inline">
-              <DkIcon name="check-circle" :size="17" />
-              <strong>{{ t('commerce.settlement.refunds.receiptTitle') }}</strong>
-              <DkBadge tone="success" size="sm">{{ lastRefundResolution.status }}</DkBadge>
+    <DkStageTransition :stage-key="activeTab" :order="tabs.map(t => t.id)">
+      <!-- TAB 1: Refund Disputes -->
+      <template v-if="canWalletWrite && activeTab === 'refunds'">
+        <DkElevatedCard v-if="lastRefundResolution" padding="md">
+          <div class="dk-stack-sm">
+            <div class="dk-section-row">
+              <div class="dk-inline">
+                <DkIcon name="check-circle" :size="17" />
+                <strong>{{ t('commerce.settlement.refunds.receiptTitle') }}</strong>
+                <DkBadge tone="success" size="sm">{{ lastRefundResolution.status }}</DkBadge>
+              </div>
+              <DkButton variant="text" size="sm" icon="x" @click="lastRefundResolution = null">
+                {{ t('commerce.common.dismiss') }}
+              </DkButton>
             </div>
-            <DkButton variant="text" size="sm" icon="x" @click="lastRefundResolution = null">
-              {{ t('commerce.common.dismiss') }}
-            </DkButton>
-          </div>
-          <DkTonalRow>
-            <code class="dk-code-pill">{{ lastRefundResolution.orderId }}</code>
-            <span class="dk-tabular">
-              {{ formatMoneyCents(lastRefundResolution.grossCents, lastRefundResolution.currency) }}
-              · {{ t('commerce.settlement.refunds.netLabel') }}
-              {{ formatMoneyCents(lastRefundResolution.netCents, lastRefundResolution.currency) }}
-            </span>
-          </DkTonalRow>
-        </div>
-      </DkElevatedCard>
-
-      <DkElevatedCard v-if="!highSec.elevated.value" padding="lg">
-        <DkEmptyState
-          icon="lock"
-          :title="t('commerce.settlement.lockedEmptyTitle')"
-          :description="t('commerce.settlement.refunds.lockedDesc')"
-          :action-label="t('commerce.highSec.unlockButton')"
-          @action="highSec.ensureElevated()"
-        />
-      </DkElevatedCard>
-
-      <template v-else>
-        <div class="dk-section-row">
-          <span class="dk-muted-copy">{{ t('commerce.settlement.refunds.tableHint') }}</span>
-          <DkButton
-            variant="tonal"
-            size="sm"
-            icon="refresh"
-            :loading="refundsQ.isFetching.value"
-            @click="refundsQ.refetch()"
-          >
-            {{ t('commerce.common.refresh') }}
-          </DkButton>
-        </div>
-
-        <DkDataTable
-          :rows="refundRows"
-          :columns="refundColumns"
-          row-key="orderId"
-          :active-key="selectedRefund?.orderId ?? null"
-          :loading="refundsQ.isLoading.value"
-          :failed="refundsQ.isError.value"
-          @retry="refundsQ.refetch()"
-          :page="refundPage"
-          :page-size="refundPageSize"
-          :page-meta="
-            refundsQ.data.value
-              ? {
-                page: refundsQ.data.value.page,
-                pageSize: refundsQ.data.value.pageSize,
-                total: refundsQ.data.value.total,
-                hasMore: refundsQ.data.value.hasMore,
-              }
-              : null
-          "
-          :empty-title="t('commerce.settlement.refunds.emptyTitle')"
-          :empty-description="t('commerce.settlement.refunds.emptyDesc')"
-          @update:page="p => { refundPage = p }"
-          @update:page-size="s => { refundPageSize = s; refundPage = 1 }"
-          :row-action-label="t('commerce.common.inspect')"
-          @row-click="openRefundDrawer"
-        >
-          <template #cell-orderId="{ row }">
-            <code class="dk-code-pill">{{ row.orderId }}</code>
-          </template>
-
-          <template #cell-category="{ row }">
-            <DkBadge tone="warning" size="sm">{{ row.category }}</DkBadge>
-          </template>
-
-          <template #cell-amounts="{ row }">
-            <div class="dk-cell-right dk-tabular">
-              <strong>{{ formatMoneyCents(row.grossCents, row.currency) }}</strong>
-              <span class="dk-muted-xs">
-                {{ t('commerce.settlement.refunds.netLabel') }}
-                {{ formatMoneyCents(row.netCents, row.currency) }}
+            <DkTonalRow>
+              <code class="dk-code-pill">{{ lastRefundResolution.orderId }}</code>
+              <span class="dk-tabular">
+                {{ formatMoneyCents(lastRefundResolution.grossCents, lastRefundResolution.currency) }}
+                · {{ t('commerce.settlement.refunds.netLabel') }}
+                {{ formatMoneyCents(lastRefundResolution.netCents, lastRefundResolution.currency) }}
               </span>
-            </div>
-          </template>
-
-          <template #cell-provider="{ row }">
-            <div class="dk-cell-col">
-              <span>{{ row.refundProvider || '—' }}</span>
-              <span v-if="row.refundEventId" class="dk-muted-xs">{{ row.refundEventId }}</span>
-            </div>
-          </template>
-
-          <template #cell-disputeReason="{ row }">
-            <span class="dk-muted-copy">{{ row.disputeReason || '—' }}</span>
-          </template>
-
-          <template #cell-updatedAt="{ row }">
-            <span class="dk-muted-copy dk-tabular">{{ formatDateTime(row.updatedAt) }}</span>
-          </template>
-
-          <template #cell-actions="{ row }">
-            <div v-if="canWalletWrite" class="dk-row-actions">
-              <DkButton
-                variant="danger"
-                size="sm"
-                @click.stop="promptResolveRefund(row, 'complete_refund')"
-              >
-                {{ t('commerce.settlement.refunds.completeRefund') }}
-              </DkButton>
-              <DkButton
-                variant="tonal"
-                size="sm"
-                @click.stop="promptResolveRefund(row, 'dismiss')"
-              >
-                {{ t('commerce.settlement.refunds.dismissDispute') }}
-              </DkButton>
-            </div>
-          </template>
-        </DkDataTable>
-      </template>
-    </template>
-
-    <!-- TAB 2: Manual Wallet Credit Adjustment (High-Sec + Keyword CREDIT + Audit Reason) -->
-    <template v-else-if="canWalletWrite && activeTab === 'wallet'">
-      <div class="dk-two-col">
-        <DkElevatedCard padding="lg">
-          <div class="dk-card-head">
-            <DkIcon name="wallet" :size="18" />
-            <div>
-              <h2>{{ t('commerce.settlement.wallet.title') }}</h2>
-              <p class="dk-card-sub">{{ t('commerce.settlement.wallet.subtitle') }}</p>
-            </div>
+            </DkTonalRow>
           </div>
+        </DkElevatedCard>
 
-          <div class="dk-form-stack">
-            <DkField
-              v-model="creditForm.uid"
-              type="number"
-              :label="t('commerce.settlement.wallet.fieldUid')"
-              placeholder="1001"
-              :required="true"
-            />
-            <div class="dk-form-grid">
-              <DkField
-                v-model="creditForm.amountCents"
-                type="number"
-                :label="t('commerce.settlement.wallet.fieldAmountCents')"
-                placeholder="1000"
-                :supporting-text="
-                  t('commerce.common.formattedPreview', { value: creditPreviewAmount })
-                "
-                :required="true"
-              />
-              <DkField
-                v-model="creditForm.currency"
-                :label="t('commerce.common.currency')"
-                placeholder="CNY"
-                :maxlength="3"
-                :required="true"
-              />
-            </div>
-            <div class="dk-idem-row">
-              <DkField
-                v-model="creditForm.idempotencyKey"
-                :label="t('commerce.settlement.wallet.fieldIdempotencyKey')"
-                :supporting-text="t('commerce.settlement.wallet.idempotencyHint')"
-                :required="true"
-              />
-              <DkButton
-                variant="tonal"
-                size="sm"
-                icon="refresh"
-                @click="regenerateCreditKey"
-              >
-                {{ t('commerce.settlement.wallet.newKey') }}
-              </DkButton>
-            </div>
-          </div>
+        <DkElevatedCard v-if="!highSec.elevated.value" padding="lg">
+          <DkEmptyState
+            icon="lock"
+            :title="t('commerce.settlement.lockedEmptyTitle')"
+            :description="t('commerce.settlement.refunds.lockedDesc')"
+            :action-label="t('commerce.highSec.unlockButton')"
+            @action="highSec.ensureElevated()"
+          />
+        </DkElevatedCard>
 
-          <div class="dk-card-footer">
+        <template v-else>
+          <div class="dk-section-row">
+            <span class="dk-muted-copy">{{ t('commerce.settlement.refunds.tableHint') }}</span>
             <DkButton
-              v-if="canWalletWrite"
-              variant="danger"
-              icon="shield-alert"
-              :disabled="!creditFormValid"
-              @click="promptCreditWallet"
+              variant="tonal"
+              size="sm"
+              icon="refresh"
+              :loading="refundsQ.isFetching.value"
+              @click="refundsQ.refetch()"
             >
-              {{ t('commerce.settlement.wallet.creditAction') }}
+              {{ t('commerce.common.refresh') }}
             </DkButton>
           </div>
-        </DkElevatedCard>
 
-        <DkElevatedCard padding="lg">
-          <div class="dk-card-head">
-            <DkIcon name="shield-check" :size="18" />
-            <div>
-              <h2>{{ t('commerce.settlement.wallet.receiptTitle') }}</h2>
-              <p class="dk-card-sub">{{ t('commerce.settlement.wallet.receiptSubtitle') }}</p>
-            </div>
-          </div>
+          <DkDataTable
+            :rows="refundRows"
+            :columns="refundColumns"
+            row-key="orderId"
+            :active-key="selectedRefund?.orderId ?? null"
+            :loading="refundsQ.isFetching.value"
+            :stale="refundsQ.isPlaceholderData.value"
+            :failed="refundsQ.isError.value"
+            @retry="refundsQ.refetch()"
+            :page="refundPage"
+            :page-size="refundPageSize"
+            :page-meta="
+              refundsQ.data.value
+                ? {
+                  page: refundsQ.data.value.page,
+                  pageSize: refundsQ.data.value.pageSize,
+                  total: refundsQ.data.value.total,
+                  hasMore: refundsQ.data.value.hasMore,
+                }
+                : null
+            "
+            :empty-title="t('commerce.settlement.refunds.emptyTitle')"
+            :empty-description="t('commerce.settlement.refunds.emptyDesc')"
+            @update:page="p => { refundPage = p }"
+            @update:page-size="s => { refundPageSize = s; refundPage = 1 }"
+            :row-action-label="t('commerce.common.inspect')"
+            @row-click="openRefundDrawer"
+          >
+            <template #cell-orderId="{ row }">
+              <code class="dk-code-pill">{{ row.orderId }}</code>
+            </template>
 
-          <div v-if="lastCreditReceipt" class="dk-stack-sm">
-            <DkTonalRow>
-              <span class="dk-muted-copy">{{ t('commerce.settlement.wallet.fieldUid') }}</span>
-              <DkButton
-                variant="text" size="sm" class="dk-tabular"
-                @click="jumpToUser(lastCreditReceipt.uid)"
-              >
-                uid:{{ lastCreditReceipt.uid }}
-              </DkButton>
-            </DkTonalRow>
-            <DkTonalRow>
-              <span class="dk-muted-copy">{{ t('commerce.settlement.wallet.creditedAmount') }}</span>
-              <div class="dk-chip-group">
-                <strong class="dk-tabular">
-                  {{ formatMoneyCents(lastCreditReceipt.amountCents, lastCreditReceipt.currency) }}
-                </strong>
-                <DkBadge v-if="lastCreditReceipt.idempotent" tone="info" size="sm">
-                  {{ t('commerce.common.idempotentReplay') }}
-                </DkBadge>
-              </div>
-            </DkTonalRow>
-            <DkTonalRow>
-              <span class="dk-muted-copy">{{ t('commerce.settlement.wallet.balanceAfter') }}</span>
-              <strong class="dk-tabular">
-                {{ formatMoneyCents(lastCreditReceipt.balanceAfter, lastCreditReceipt.currency) }}
-              </strong>
-            </DkTonalRow>
-            <DkTonalRow>
-              <span class="dk-muted-copy">{{ t('commerce.common.txId') }}</span>
-              <div class="dk-chip-group">
-                <code class="dk-code-pill">{{ lastCreditReceipt.txId }}</code>
-                <DkIconButton
-                  icon="copy"
-                  :label="t('commerce.settlement.copyTransactionId')"
-                  @click="copyText(lastCreditReceipt.txId)"
-                />
-              </div>
-            </DkTonalRow>
-            <DkTonalRow>
-              <span class="dk-muted-copy">{{ t('commerce.settlement.refunds.colOrderId') }}</span>
-              <code class="dk-code-pill">{{ lastCreditReceipt.orderId }}</code>
-            </DkTonalRow>
-            <DkTonalRow>
-              <span class="dk-muted-copy">{{ t('commerce.common.createdAt') }}</span>
-              <span class="dk-tabular">{{ formatDateTime(lastCreditReceipt.createdAt) }}</span>
-            </DkTonalRow>
-          </div>
+            <template #cell-category="{ row }">
+              <DkBadge tone="warning" size="sm">{{ row.category }}</DkBadge>
+            </template>
 
-          <p v-else class="dk-muted-block">
-            {{ t('commerce.settlement.wallet.noReceiptYet') }}
-          </p>
-        </DkElevatedCard>
-      </div>
-
-      <DkElevatedCard v-if="sessionCredits.length > 0" padding="md">
-        <div class="dk-stack-sm">
-          <strong class="dk-section-heading">
-            {{ t('commerce.settlement.wallet.sessionLogTitle') }}
-          </strong>
-          <DkTonalRow v-for="rec in sessionCredits" :key="rec.txId">
-            <div class="dk-chip-group">
-              <code class="dk-code-pill">{{ rec.txId }}</code>
-              <span class="dk-tabular">uid:{{ rec.uid }}</span>
-            </div>
-            <strong class="dk-tabular">
-              +{{ formatMoneyCents(rec.amountCents, rec.currency) }}
-            </strong>
-          </DkTonalRow>
-        </div>
-      </DkElevatedCard>
-    </template>
-
-    <!-- TAB 3: Creator Incentives (Telemetry + Settlement Runs) -->
-    <template v-else>
-      <div class="dk-two-col">
-        <!-- Trigger Periodic Settlement Run -->
-        <DkElevatedCard padding="lg">
-          <div class="dk-card-head">
-            <DkIcon name="play" :size="18" />
-            <div>
-              <h2>{{ t('commerce.settlement.incentives.triggerTitle') }}</h2>
-              <p class="dk-card-sub">{{ t('commerce.settlement.incentives.triggerDesc') }}</p>
-            </div>
-          </div>
-
-          <div class="dk-form-stack">
-            <DkField
-              v-model="runPeriodKey"
-              :label="t('commerce.settlement.incentives.fieldPeriodKey')"
-              placeholder="2026-11"
-              :supporting-text="t('commerce.settlement.incentives.periodKeyOptionalHint')"
-              :error="!runPeriodValid ? t('commerce.settlement.incentives.invalidPeriod') : undefined"
-            />
-
-            <DkTonalRow v-if="lastTriggeredRun">
-              <div class="dk-cell-col">
-                <strong>{{ lastTriggeredRun.periodKey }} · {{ lastTriggeredRun.status }}</strong>
+            <template #cell-amounts="{ row }">
+              <div class="dk-cell-right dk-tabular">
+                <strong>{{ formatMoneyCents(row.grossCents, row.currency) }}</strong>
                 <span class="dk-muted-xs">
-                  {{ lastTriggeredRun.runId }} ·
-                  {{
-                    t('commerce.settlement.incentives.creatorsSettled', {
-                      count: lastTriggeredRun.settledCreatorCount,
-                    })
-                  }}
+                  {{ t('commerce.settlement.refunds.netLabel') }}
+                  {{ formatMoneyCents(row.netCents, row.currency) }}
                 </span>
               </div>
-              <strong class="dk-tabular">
-                {{ formatMoneyCents(lastTriggeredRun.distributedCents, lastTriggeredRun.currency) }}
-              </strong>
-            </DkTonalRow>
-          </div>
+            </template>
 
-          <div class="dk-card-footer">
-            <DkButton
-              v-if="canIncentivesWrite"
-              variant="filled"
-              icon="play"
-              :disabled="!runPeriodValid"
-              @click="promptTriggerRun"
-            >
-              {{ t('commerce.settlement.incentives.triggerAction') }}
-            </DkButton>
-          </div>
-        </DkElevatedCard>
+            <template #cell-provider="{ row }">
+              <div class="dk-cell-col">
+                <span>{{ row.refundProvider || '—' }}</span>
+                <span v-if="row.refundEventId" class="dk-muted-xs">{{ row.refundEventId }}</span>
+              </div>
+            </template>
 
-        <!-- Ingest Creator Telemetry Batch -->
-        <DkElevatedCard padding="lg">
-          <div class="dk-card-head">
-            <DkIcon name="upload" :size="18" />
-            <div>
-              <h2>{{ t('commerce.settlement.incentives.telemetryTitle') }}</h2>
-              <p class="dk-card-sub">{{ t('commerce.settlement.incentives.telemetryDesc') }}</p>
+            <template #cell-disputeReason="{ row }">
+              <span class="dk-muted-copy">{{ row.disputeReason || '—' }}</span>
+            </template>
+
+            <template #cell-updatedAt="{ row }">
+              <span class="dk-muted-copy dk-tabular">{{ formatDateTime(row.updatedAt) }}</span>
+            </template>
+
+            <template #cell-actions="{ row }">
+              <div v-if="canWalletWrite" class="dk-row-actions">
+                <DkButton
+                  variant="danger"
+                  size="sm"
+                  @click.stop="promptResolveRefund(row, 'complete_refund')"
+                >
+                  {{ t('commerce.settlement.refunds.completeRefund') }}
+                </DkButton>
+                <DkButton
+                  variant="tonal"
+                  size="sm"
+                  @click.stop="promptResolveRefund(row, 'dismiss')"
+                >
+                  {{ t('commerce.settlement.refunds.dismissDispute') }}
+                </DkButton>
+              </div>
+            </template>
+          </DkDataTable>
+        </template>
+      </template>
+
+      <!-- TAB 2: Manual Wallet Credit Adjustment (High-Sec + Keyword CREDIT + Audit Reason) -->
+      <template v-else-if="canWalletWrite && activeTab === 'wallet'">
+        <div class="dk-two-col">
+          <DkElevatedCard padding="lg">
+            <div class="dk-card-head">
+              <DkIcon name="wallet" :size="18" />
+              <div>
+                <h2>{{ t('commerce.settlement.wallet.title') }}</h2>
+                <p class="dk-card-sub">{{ t('commerce.settlement.wallet.subtitle') }}</p>
+              </div>
             </div>
-          </div>
 
-          <div class="dk-form-stack">
-            <div class="dk-form-grid">
+            <div class="dk-form-stack">
               <DkField
-                v-model="telemetryPeriodKey"
-                :label="t('commerce.settlement.incentives.fieldPeriodKey')"
-                placeholder="2026-11"
+                v-model="creditForm.uid"
+                type="number"
+                :label="t('commerce.settlement.wallet.fieldUid')"
+                placeholder="1001"
                 :required="true"
               />
-              <DkSelect
-                v-model="telemetryMode"
-                :label="t('commerce.settlement.incentives.fieldMode')"
-                :options="telemetryModeOptions"
-              />
-            </div>
-
-            <DkSwitch
-              v-model="telemetryJsonMode"
-              :label="t('commerce.settlement.incentives.jsonBatchMode')"
-            />
-
-            <DkField
-              v-if="telemetryJsonMode"
-              v-model="telemetryJsonText"
-              type="textarea"
-              :rows="5"
-              :label="t('commerce.settlement.incentives.jsonBatchLabel')"
-              :placeholder="telemetryJsonPlaceholder"
-            />
-
-            <div v-else class="dk-stack-sm">
-              <div
-                v-for="row in telemetryRows"
-                :key="row.key"
-                class="dk-telemetry-row"
-              >
-                <div class="dk-form-grid">
-                  <DkSelect
-                    v-model="row.workKind"
-                    :label="t('commerce.settlement.incentives.fieldWorkKind')"
-                    :options="workKindOptions"
-                  />
-                  <DkField
-                    v-model="row.workId"
-                    :label="t('commerce.settlement.incentives.fieldWorkId')"
-                    placeholder="vid-001"
-                    :required="true"
-                  />
-                </div>
-                <div class="dk-form-grid">
-                  <DkField
-                    v-model="row.creatorUid"
-                    type="number"
-                    :label="t('commerce.settlement.incentives.fieldCreatorUid')"
-                    placeholder="1001"
-                  />
-                  <DkField
-                    v-model="row.creatorAccountId"
-                    :label="t('commerce.settlement.incentives.fieldCreatorAccountId')"
-                    placeholder="acct-uuid (optional)"
-                  />
-                </div>
-                <div class="dk-form-grid">
-                  <DkField
-                    v-model="row.effectiveCompletionSeconds"
-                    type="number"
-                    :label="t('commerce.settlement.incentives.fieldCompletionSeconds')"
-                    :required="true"
-                  />
-                  <DkField
-                    v-model="row.weightedInteractions"
-                    type="number"
-                    :label="t('commerce.settlement.incentives.fieldWeightedInteractions')"
-                    :required="true"
-                  />
-                </div>
-                <div v-if="telemetryRows.length > 1" class="dk-row-end">
-                  <DkButton
-                    variant="text"
-                    size="sm"
-                    icon="trash"
-                    @click="removeTelemetryRow(row.key)"
-                  >
-                    {{ t('commerce.common.remove') }}
-                  </DkButton>
-                </div>
+              <div class="dk-form-grid">
+                <DkField
+                  v-model="creditForm.amountCents"
+                  type="number"
+                  :label="t('commerce.settlement.wallet.fieldAmountCents')"
+                  placeholder="1000"
+                  :supporting-text="
+                    t('commerce.common.formattedPreview', { value: creditPreviewAmount })
+                  "
+                  :required="true"
+                />
+                <DkField
+                  v-model="creditForm.currency"
+                  :label="t('commerce.common.currency')"
+                  placeholder="CNY"
+                  :maxlength="3"
+                  :required="true"
+                />
               </div>
-
-              <div>
-                <DkButton variant="tonal" size="sm" icon="plus" @click="addTelemetryRow">
-                  {{ t('commerce.settlement.incentives.addWorkRow') }}
+              <div class="dk-idem-row">
+                <DkField
+                  v-model="creditForm.idempotencyKey"
+                  :label="t('commerce.settlement.wallet.fieldIdempotencyKey')"
+                  :supporting-text="t('commerce.settlement.wallet.idempotencyHint')"
+                  :required="true"
+                />
+                <DkButton
+                  variant="tonal"
+                  size="sm"
+                  icon="refresh"
+                  @click="regenerateCreditKey"
+                >
+                  {{ t('commerce.settlement.wallet.newKey') }}
                 </DkButton>
               </div>
             </div>
 
-            <DkTonalRow v-if="lastTelemetryReceipt">
-              <span>{{ lastTelemetryReceipt.periodKey }}</span>
-              <DkBadge tone="success" size="sm">
-                {{
-                  t('commerce.settlement.incentives.upsertedBadge', {
-                    count: lastTelemetryReceipt.upserted,
-                  })
-                }}
-              </DkBadge>
-            </DkTonalRow>
-          </div>
+            <div class="dk-card-footer">
+              <DkButton
+                v-if="canWalletWrite"
+                variant="danger"
+                icon="shield-alert"
+                :disabled="!creditFormValid"
+                @click="promptCreditWallet"
+              >
+                {{ t('commerce.settlement.wallet.creditAction') }}
+              </DkButton>
+            </div>
+          </DkElevatedCard>
 
-          <div class="dk-card-footer">
-            <DkButton
-              v-if="canIncentivesWrite"
-              variant="filled"
-              icon="upload"
-              :loading="ingestingTelemetry"
-              @click="submitTelemetryBatch"
-            >
-              {{ t('commerce.settlement.incentives.ingestAction') }}
-            </DkButton>
-          </div>
-        </DkElevatedCard>
-      </div>
+          <DkElevatedCard padding="lg">
+            <div class="dk-card-head">
+              <DkIcon name="shield-check" :size="18" />
+              <div>
+                <h2>{{ t('commerce.settlement.wallet.receiptTitle') }}</h2>
+                <p class="dk-card-sub">{{ t('commerce.settlement.wallet.receiptSubtitle') }}</p>
+              </div>
+            </div>
 
-      <!-- Incentive Settlement Runs History -->
-      <DkElevatedCard v-if="!highSec.elevated.value" padding="lg">
-        <DkEmptyState
-          icon="lock"
-          :title="t('commerce.settlement.lockedEmptyTitle')"
-          :description="t('commerce.settlement.incentives.lockedDesc')"
-          :action-label="t('commerce.highSec.unlockButton')"
-          @action="highSec.ensureElevated()"
-        />
-      </DkElevatedCard>
+            <div v-if="lastCreditReceipt" class="dk-stack-sm">
+              <DkTonalRow>
+                <span class="dk-muted-copy">{{ t('commerce.settlement.wallet.fieldUid') }}</span>
+                <DkButton
+                  variant="text" size="sm" class="dk-tabular"
+                  @click="jumpToUser(lastCreditReceipt.uid)"
+                >
+                  uid:{{ lastCreditReceipt.uid }}
+                </DkButton>
+              </DkTonalRow>
+              <DkTonalRow>
+                <span class="dk-muted-copy">{{ t('commerce.settlement.wallet.creditedAmount') }}</span>
+                <div class="dk-chip-group">
+                  <strong class="dk-tabular">
+                    {{ formatMoneyCents(lastCreditReceipt.amountCents, lastCreditReceipt.currency) }}
+                  </strong>
+                  <DkBadge v-if="lastCreditReceipt.idempotent" tone="info" size="sm">
+                    {{ t('commerce.common.idempotentReplay') }}
+                  </DkBadge>
+                </div>
+              </DkTonalRow>
+              <DkTonalRow>
+                <span class="dk-muted-copy">{{ t('commerce.settlement.wallet.balanceAfter') }}</span>
+                <strong class="dk-tabular">
+                  {{ formatMoneyCents(lastCreditReceipt.balanceAfter, lastCreditReceipt.currency) }}
+                </strong>
+              </DkTonalRow>
+              <DkTonalRow>
+                <span class="dk-muted-copy">{{ t('commerce.common.txId') }}</span>
+                <div class="dk-chip-group">
+                  <code class="dk-code-pill">{{ lastCreditReceipt.txId }}</code>
+                  <DkIconButton
+                    icon="copy"
+                    :label="t('commerce.settlement.copyTransactionId')"
+                    @click="copyText(lastCreditReceipt.txId)"
+                  />
+                </div>
+              </DkTonalRow>
+              <DkTonalRow>
+                <span class="dk-muted-copy">{{ t('commerce.settlement.refunds.colOrderId') }}</span>
+                <code class="dk-code-pill">{{ lastCreditReceipt.orderId }}</code>
+              </DkTonalRow>
+              <DkTonalRow>
+                <span class="dk-muted-copy">{{ t('commerce.common.createdAt') }}</span>
+                <span class="dk-tabular">{{ formatDateTime(lastCreditReceipt.createdAt) }}</span>
+              </DkTonalRow>
+            </div>
 
-      <template v-else>
-        <div class="dk-section-row">
-          <strong class="dk-section-heading">
-            {{ t('commerce.settlement.incentives.runsHistoryTitle') }}
-          </strong>
-          <DkButton
-            variant="tonal"
-            size="sm"
-            icon="refresh"
-            :loading="runsQ.isFetching.value"
-            @click="runsQ.refetch()"
-          >
-            {{ t('commerce.common.refresh') }}
-          </DkButton>
+            <p v-else class="dk-muted-block">
+              {{ t('commerce.settlement.wallet.noReceiptYet') }}
+            </p>
+          </DkElevatedCard>
         </div>
 
-        <DkDataTable
-          :rows="incentiveRuns"
-          :columns="runsColumns"
-          row-key="runId"
-          :active-key="selectedRun?.runId ?? null"
-          :loading="runsQ.isLoading.value"
-          :failed="runsQ.isError.value"
-          @retry="runsQ.refetch()"
-          :page="runsPage"
-          :page-size="runsPageSize"
-          :page-meta="
-            runsQ.data.value
-              ? {
-                page: runsQ.data.value.page,
-                pageSize: runsQ.data.value.pageSize,
-                total: runsQ.data.value.total,
-                hasMore: runsQ.data.value.hasMore,
-              }
-              : null
-          "
-          :empty-title="t('commerce.settlement.incentives.emptyRunsTitle')"
-          :empty-description="t('commerce.settlement.incentives.emptyRunsDesc')"
-          @update:page="p => { runsPage = p }"
-          @update:page-size="s => { runsPageSize = s; runsPage = 1 }"
-          :row-action-label="t('commerce.common.inspect')"
-          @row-click="openRunDrawer"
-        >
-          <template #cell-runId="{ row }">
-            <code class="dk-code-pill">{{ row.runId }}</code>
-          </template>
-
-          <template #cell-periodKey="{ row }">
-            <DkBadge tone="primary" size="sm">{{ row.periodKey }}</DkBadge>
-          </template>
-
-          <template #cell-budget="{ row }">
-            <div class="dk-cell-right dk-tabular">
-              <strong>{{ formatMoneyCents(row.distributedCents, row.currency) }}</strong>
-              <span class="dk-muted-xs">
-                / {{ formatMoneyCents(row.poolBudgetCents, row.currency) }}
-              </span>
-            </div>
-          </template>
-
-          <template #cell-works="{ row }">
-            <span class="dk-tabular">
-              {{ formatNumber(row.eligibleWorkCount) }} / -{{ formatNumber(row.excludedWorkCount) }}
-            </span>
-          </template>
-
-          <template #cell-settledCreatorCount="{ row }">
-            <strong class="dk-tabular">{{ formatNumber(row.settledCreatorCount) }}</strong>
-          </template>
-
-          <template #cell-status="{ row }">
-            <DkBadge :tone="row.status === 'completed' ? 'success' : 'info'" size="sm">
-              {{ row.status }}
-            </DkBadge>
-          </template>
-
-          <template #cell-startedAt="{ row }">
-            <span class="dk-muted-copy dk-tabular">{{ formatDateTime(row.startedAt) }}</span>
-          </template>
-        </DkDataTable>
+        <DkElevatedCard v-if="sessionCredits.length > 0" padding="md">
+          <div class="dk-stack-sm">
+            <strong class="dk-section-heading">
+              {{ t('commerce.settlement.wallet.sessionLogTitle') }}
+            </strong>
+            <DkTonalRow v-for="rec in sessionCredits" :key="rec.txId">
+              <div class="dk-chip-group">
+                <code class="dk-code-pill">{{ rec.txId }}</code>
+                <span class="dk-tabular">uid:{{ rec.uid }}</span>
+              </div>
+              <strong class="dk-tabular">
+                +{{ formatMoneyCents(rec.amountCents, rec.currency) }}
+              </strong>
+            </DkTonalRow>
+          </div>
+        </DkElevatedCard>
       </template>
-    </template>
+
+      <!-- TAB 3: Creator Incentives (Telemetry + Settlement Runs) -->
+      <template v-else>
+        <div class="dk-two-col">
+          <!-- Trigger Periodic Settlement Run -->
+          <DkElevatedCard padding="lg">
+            <div class="dk-card-head">
+              <DkIcon name="play" :size="18" />
+              <div>
+                <h2>{{ t('commerce.settlement.incentives.triggerTitle') }}</h2>
+                <p class="dk-card-sub">{{ t('commerce.settlement.incentives.triggerDesc') }}</p>
+              </div>
+            </div>
+
+            <div class="dk-form-stack">
+              <DkField
+                v-model="runPeriodKey"
+                :label="t('commerce.settlement.incentives.fieldPeriodKey')"
+                placeholder="2026-11"
+                :supporting-text="t('commerce.settlement.incentives.periodKeyOptionalHint')"
+                :error="!runPeriodValid ? t('commerce.settlement.incentives.invalidPeriod') : undefined"
+              />
+
+              <DkTonalRow v-if="lastTriggeredRun">
+                <div class="dk-cell-col">
+                  <strong>{{ lastTriggeredRun.periodKey }} · {{ lastTriggeredRun.status }}</strong>
+                  <span class="dk-muted-xs">
+                    {{ lastTriggeredRun.runId }} ·
+                    {{
+                      t('commerce.settlement.incentives.creatorsSettled', {
+                        count: lastTriggeredRun.settledCreatorCount,
+                      })
+                    }}
+                  </span>
+                </div>
+                <strong class="dk-tabular">
+                  {{ formatMoneyCents(lastTriggeredRun.distributedCents, lastTriggeredRun.currency) }}
+                </strong>
+              </DkTonalRow>
+            </div>
+
+            <div class="dk-card-footer">
+              <DkButton
+                v-if="canIncentivesWrite"
+                variant="filled"
+                icon="play"
+                :disabled="!runPeriodValid"
+                @click="promptTriggerRun"
+              >
+                {{ t('commerce.settlement.incentives.triggerAction') }}
+              </DkButton>
+            </div>
+          </DkElevatedCard>
+
+          <!-- Ingest Creator Telemetry Batch -->
+          <DkElevatedCard padding="lg">
+            <div class="dk-card-head">
+              <DkIcon name="upload" :size="18" />
+              <div>
+                <h2>{{ t('commerce.settlement.incentives.telemetryTitle') }}</h2>
+                <p class="dk-card-sub">{{ t('commerce.settlement.incentives.telemetryDesc') }}</p>
+              </div>
+            </div>
+
+            <div class="dk-form-stack">
+              <div class="dk-form-grid">
+                <DkField
+                  v-model="telemetryPeriodKey"
+                  :label="t('commerce.settlement.incentives.fieldPeriodKey')"
+                  placeholder="2026-11"
+                  :required="true"
+                />
+                <DkSelect
+                  v-model="telemetryMode"
+                  :label="t('commerce.settlement.incentives.fieldMode')"
+                  :options="telemetryModeOptions"
+                />
+              </div>
+
+              <DkSwitch
+                v-model="telemetryJsonMode"
+                :label="t('commerce.settlement.incentives.jsonBatchMode')"
+              />
+
+              <DkField
+                v-if="telemetryJsonMode"
+                v-model="telemetryJsonText"
+                type="textarea"
+                :rows="5"
+                :label="t('commerce.settlement.incentives.jsonBatchLabel')"
+                :placeholder="telemetryJsonPlaceholder"
+              />
+
+              <div v-else class="dk-stack-sm">
+                <div
+                  v-for="row in telemetryRows"
+                  :key="row.key"
+                  class="dk-telemetry-row"
+                >
+                  <div class="dk-form-grid">
+                    <DkSelect
+                      v-model="row.workKind"
+                      :label="t('commerce.settlement.incentives.fieldWorkKind')"
+                      :options="workKindOptions"
+                    />
+                    <DkField
+                      v-model="row.workId"
+                      :label="t('commerce.settlement.incentives.fieldWorkId')"
+                      placeholder="vid-001"
+                      :required="true"
+                    />
+                  </div>
+                  <div class="dk-form-grid">
+                    <DkField
+                      v-model="row.creatorUid"
+                      type="number"
+                      :label="t('commerce.settlement.incentives.fieldCreatorUid')"
+                      placeholder="1001"
+                    />
+                    <DkField
+                      v-model="row.creatorAccountId"
+                      :label="t('commerce.settlement.incentives.fieldCreatorAccountId')"
+                      placeholder="acct-uuid (optional)"
+                    />
+                  </div>
+                  <div class="dk-form-grid">
+                    <DkField
+                      v-model="row.effectiveCompletionSeconds"
+                      type="number"
+                      :label="t('commerce.settlement.incentives.fieldCompletionSeconds')"
+                      :required="true"
+                    />
+                    <DkField
+                      v-model="row.weightedInteractions"
+                      type="number"
+                      :label="t('commerce.settlement.incentives.fieldWeightedInteractions')"
+                      :required="true"
+                    />
+                  </div>
+                  <div v-if="telemetryRows.length > 1" class="dk-row-end">
+                    <DkButton
+                      variant="text"
+                      size="sm"
+                      icon="trash"
+                      @click="removeTelemetryRow(row.key)"
+                    >
+                      {{ t('commerce.common.remove') }}
+                    </DkButton>
+                  </div>
+                </div>
+
+                <div>
+                  <DkButton variant="tonal" size="sm" icon="plus" @click="addTelemetryRow">
+                    {{ t('commerce.settlement.incentives.addWorkRow') }}
+                  </DkButton>
+                </div>
+              </div>
+
+              <DkTonalRow v-if="lastTelemetryReceipt">
+                <span>{{ lastTelemetryReceipt.periodKey }}</span>
+                <DkBadge tone="success" size="sm">
+                  {{
+                    t('commerce.settlement.incentives.upsertedBadge', {
+                      count: lastTelemetryReceipt.upserted,
+                    })
+                  }}
+                </DkBadge>
+              </DkTonalRow>
+            </div>
+
+            <div class="dk-card-footer">
+              <DkButton
+                v-if="canIncentivesWrite"
+                variant="filled"
+                icon="upload"
+                :loading="ingestingTelemetry"
+                @click="submitTelemetryBatch"
+              >
+                {{ t('commerce.settlement.incentives.ingestAction') }}
+              </DkButton>
+            </div>
+          </DkElevatedCard>
+        </div>
+
+        <!-- Incentive Settlement Runs History -->
+        <DkElevatedCard v-if="!highSec.elevated.value" padding="lg">
+          <DkEmptyState
+            icon="lock"
+            :title="t('commerce.settlement.lockedEmptyTitle')"
+            :description="t('commerce.settlement.incentives.lockedDesc')"
+            :action-label="t('commerce.highSec.unlockButton')"
+            @action="highSec.ensureElevated()"
+          />
+        </DkElevatedCard>
+
+        <template v-else>
+          <div class="dk-section-row">
+            <strong class="dk-section-heading">
+              {{ t('commerce.settlement.incentives.runsHistoryTitle') }}
+            </strong>
+            <DkButton
+              variant="tonal"
+              size="sm"
+              icon="refresh"
+              :loading="runsQ.isFetching.value"
+              @click="runsQ.refetch()"
+            >
+              {{ t('commerce.common.refresh') }}
+            </DkButton>
+          </div>
+
+          <DkDataTable
+            :rows="incentiveRuns"
+            :columns="runsColumns"
+            row-key="runId"
+            :active-key="selectedRun?.runId ?? null"
+            :loading="runsQ.isFetching.value"
+            :stale="runsQ.isPlaceholderData.value"
+            :failed="runsQ.isError.value"
+            @retry="runsQ.refetch()"
+            :page="runsPage"
+            :page-size="runsPageSize"
+            :page-meta="
+              runsQ.data.value
+                ? {
+                  page: runsQ.data.value.page,
+                  pageSize: runsQ.data.value.pageSize,
+                  total: runsQ.data.value.total,
+                  hasMore: runsQ.data.value.hasMore,
+                }
+                : null
+            "
+            :empty-title="t('commerce.settlement.incentives.emptyRunsTitle')"
+            :empty-description="t('commerce.settlement.incentives.emptyRunsDesc')"
+            @update:page="p => { runsPage = p }"
+            @update:page-size="s => { runsPageSize = s; runsPage = 1 }"
+            :row-action-label="t('commerce.common.inspect')"
+            @row-click="openRunDrawer"
+          >
+            <template #cell-runId="{ row }">
+              <code class="dk-code-pill">{{ row.runId }}</code>
+            </template>
+
+            <template #cell-periodKey="{ row }">
+              <DkBadge tone="primary" size="sm">{{ row.periodKey }}</DkBadge>
+            </template>
+
+            <template #cell-budget="{ row }">
+              <div class="dk-cell-right dk-tabular">
+                <strong>{{ formatMoneyCents(row.distributedCents, row.currency) }}</strong>
+                <span class="dk-muted-xs">
+                  / {{ formatMoneyCents(row.poolBudgetCents, row.currency) }}
+                </span>
+              </div>
+            </template>
+
+            <template #cell-works="{ row }">
+              <span class="dk-tabular">
+                {{ formatNumber(row.eligibleWorkCount) }} / -{{ formatNumber(row.excludedWorkCount) }}
+              </span>
+            </template>
+
+            <template #cell-settledCreatorCount="{ row }">
+              <strong class="dk-tabular">{{ formatNumber(row.settledCreatorCount) }}</strong>
+            </template>
+
+            <template #cell-status="{ row }">
+              <DkBadge :tone="row.status === 'completed' ? 'success' : 'info'" size="sm">
+                {{ row.status }}
+              </DkBadge>
+            </template>
+
+            <template #cell-startedAt="{ row }">
+              <span class="dk-muted-copy dk-tabular">{{ formatDateTime(row.startedAt) }}</span>
+            </template>
+          </DkDataTable>
+        </template>
+      </template>
+    </DkStageTransition>
 
     <!-- Refund Dispute Detail Drawer -->
     <DkDrawer

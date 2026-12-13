@@ -24,22 +24,55 @@ const props = withDefaults(
 const uiPrefs = useUiPreferences()
 const effectiveDataSaver = computed(() => props.dataSaver ?? uiPrefs.dataSaver.value)
 const failed = ref(false)
-watch(() => props.src, () => { failed.value = false })
+const loaded = ref(false)
+const cachedOnMount = ref(false)
+const imgEl = ref<HTMLImageElement | null>(null)
+
+function syncCachedState() {
+  const el = imgEl.value
+  if (el && el.complete && el.naturalWidth > 0) {
+    loaded.value = true
+    cachedOnMount.value = true
+  }
+}
+
+watch(
+  () => props.src,
+  () => {
+    failed.value = false
+    loaded.value = false
+    cachedOnMount.value = false
+  },
+)
+
+function onImgLoad() {
+  loaded.value = true
+}
 </script>
 
 <template>
   <div
     class="dk-thumb"
-    :class="`dk-thumb--${rounded}`"
+    :class="[
+      `dk-thumb--${rounded}`,
+      { 'dk-thumb--pending': Boolean(src && !failed && !effectiveDataSaver && !loaded) },
+    ]"
     :style="{ width: `${width}px`, height: `${height}px` }"
   >
     <img
       v-if="src && !failed && !effectiveDataSaver"
+      ref="imgEl"
       :src="src"
       :alt="alt"
       loading="lazy"
       decoding="async"
       class="dk-thumb__img"
+      :class="{
+        'dk-thumb__img--pending': !loaded,
+        'dk-thumb__img--revealed': loaded && !cachedOnMount,
+      }"
+      @vue:mounted="syncCachedState"
+      @load="onImgLoad"
       @error="failed = true"
     />
     <DkIcon v-else name="image" :size="16" class="dk-thumb__fallback" />
@@ -53,7 +86,29 @@ watch(() => props.src, () => { failed.value = false })
   justify-content: center;
   overflow: hidden;
   flex-shrink: 0;
-  background: var(--md-sys-color-surface-container);
+  background-color: var(--md-sys-color-surface-container);
+}
+
+.dk-thumb--pending {
+  background-color: var(--dk-skeleton-base, var(--md-sys-color-surface-container));
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--dk-skeleton-highlight, #ffffff) 52%, transparent) 50%,
+    transparent 100%
+  );
+  background-size: 220% 100%;
+  animation: dk-shimmer-wave var(--dk-duration-shimmer, 1450ms) var(--dk-ease-in-out-smooth) infinite;
+}
+
+:root[data-reduced-motion='true'] .dk-thumb--pending {
+  background-image: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dk-thumb--pending {
+    background-image: none;
+  }
 }
 
 .dk-thumb--sm {
@@ -75,8 +130,25 @@ watch(() => props.src, () => { failed.value = false })
   display: block;
 }
 
+.dk-thumb__img--pending {
+  opacity: 0;
+}
+
+.dk-thumb__img--revealed {
+  animation: dk-thumb-reveal var(--dk-duration-fast, 150ms) var(--dk-ease-out-smooth);
+}
+
 .dk-thumb__fallback {
   color: var(--md-sys-color-on-surface-variant);
   opacity: 0.65;
+}
+
+@keyframes dk-thumb-reveal {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 </style>

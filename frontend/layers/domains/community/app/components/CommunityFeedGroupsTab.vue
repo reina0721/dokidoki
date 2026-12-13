@@ -12,7 +12,7 @@ import {
   useToast,
   type DkTableColumn,
 } from '@dokidoki/ui'
-import { useQuery } from '@tanstack/vue-query'
+import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, ref } from 'vue'
 import type { FeedGroupsGroup } from '../api/communityApi.ts'
 import { useCommunityApi } from '../composables/useCommunityApi.ts'
@@ -30,6 +30,7 @@ const search = ref('')
 
 const pendingQ = useQuery({
   queryKey: ['community', 'feed-groups', 'pending', page, pageSize],
+  placeholderData: keepPreviousData,
   queryFn: ({ signal }) => api.listPendingFeedGroups({ page: page.value, pageSize: pageSize.value }, signal),
 })
 
@@ -93,6 +94,7 @@ async function confirmDelete() {
       :failed="pendingQ.isError.value"
       @retry="pendingQ.refetch()"
       :loading="pendingQ.isFetching.value"
+      :stale="pendingQ.isPlaceholderData.value"
       :page="page"
       :page-size="pageSize"
       :page-meta="

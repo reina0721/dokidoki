@@ -256,16 +256,18 @@ function choose(cmd: DkPaletteCommand) {
 .dk-palette__overlay {
   position: fixed;
   inset: 0;
-  z-index: 940;
-  background: rgba(15, 23, 42, 0.36);
+  z-index: var(--dk-z-palette-backdrop, 940);
+  background: color-mix(in srgb, var(--md-sys-color-scrim, #000000) 36%, transparent);
   backdrop-filter: blur(4px);
 }
+.dk-palette__overlay[data-state='open'] { animation: dk-palette-scrim var(--dk-duration-fast, 150ms) var(--dk-ease-out-smooth); }
+.dk-palette__overlay[data-state='closed'] { animation: dk-palette-scrim var(--dk-duration-micro, 110ms) var(--dk-ease-exit) reverse; }
 
 .dk-palette__content {
   position: fixed;
   top: clamp(14px, 11dvh, 104px);
   left: 50%;
-  z-index: 950;
+  z-index: var(--dk-z-palette, 950);
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
@@ -278,9 +280,17 @@ function choose(cmd: DkPaletteCommand) {
   overflow: hidden;
 }
 
-.dk-palette__content[data-state='open'] { animation: dk-palette-appear 180ms var(--dk-ease-out-smooth); }
-.dk-palette__content[data-state='closed'] { animation: dk-palette-appear 100ms var(--dk-ease-exit) reverse; }
-@keyframes dk-palette-appear { from { opacity: 0; } }
+.dk-palette__content[data-state='open'] { animation: dk-palette-appear var(--dk-duration-base, 185ms) var(--dk-ease-out-smooth); }
+.dk-palette__content[data-state='closed'] { animation: dk-palette-appear var(--dk-duration-micro, 110ms) var(--dk-ease-exit) reverse; }
+@keyframes dk-palette-scrim { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dk-palette-appear {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
 
 .dk-palette__input-wrap {
   flex: none;

@@ -23,6 +23,9 @@ defineProps<{ title: string; description: string }>()
   min-inline-size: 0;
   gap: var(--dk-layout-gap, 18px);
 }
+:global(:root[data-dk-navigated='true']:not([data-booting='true'])) .dk-work-page {
+  animation: dk-page-arrive var(--dk-duration-base, 185ms) var(--dk-ease-out-smooth);
+}
 .dk-work-page__heading {
   display: flex;
   align-items: center;
@@ -34,10 +37,10 @@ defineProps<{ title: string; description: string }>()
 .dk-work-page__intro { min-width: 0; flex: 1 1 20rem; }
 .dk-work-page__intro h1 {
   margin: 0;
-  font-size: clamp(1.55rem, 1.25rem + 0.7vw, 2.05rem);
-  letter-spacing: -.035em;
-  line-height: 1.18;
-  font-weight: 680;
+  font-size: var(--dk-text-display, clamp(1.52rem, 1.24rem + 0.68vw, 1.98rem));
+  letter-spacing: -.032em;
+  line-height: var(--dk-leading-tight, 1.2);
+  font-weight: var(--dk-weight-bold, 700);
   text-wrap: balance;
 }
 .dk-work-page__intro p {

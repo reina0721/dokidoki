@@ -15,6 +15,7 @@ import {
   DkFilterBar,
   DkIcon,
   DkSelect,
+  DkStageTransition,
   DkTabs,
   DkTonalRow,
   useToast,
@@ -242,223 +243,226 @@ const tabs = computed<DkTabItem[]>(() => [
       <DkTabs v-model="activeTab" :items="tabs" />
     </template>
 
-    <!-- Tab 1: Appeals Queue -->
-    <template v-if="activeTab === 'appeals'">
-      <DkDataTable
-        :rows="[...(appealsQ.data.value?.items ?? [])]"
-        :columns="appealColumns"
-        row-key="appealId"
-        :failed="appealsQ.isError.value"
-        @retry="appealsQ.refetch()"
-        :loading="appealsQ.isFetching.value"
-        :page-meta="appealsQ.data.value ? {
-          page: appealsQ.data.value.page,
-          pageSize: appealsQ.data.value.pageSize,
-          total: appealsQ.data.value.total,
-          hasMore: appealsQ.data.value.hasMore,
-        } : null"
-        :page="appealTable.page"
-        :page-size="appealTable.pageSize"
-        :empty-title="t('moderation.appeals.emptyTitle')"
-        :empty-description="t('moderation.appeals.emptyDesc')"
-        :row-action-label="t('moderation.common.inspect')"
-        @row-click="openAppealDrawer"
-        @update:page="p => { appealTable.page = p }"
-        @update:page-size="s => { appealTable.pageSize = s; appealTable.page = 1 }"
-      >
-        <template #toolbar>
-          <DkFilterBar
-            :show-search="false"
-            :show-reset="hasActiveFilters"
-            :loading="appealsQ.isFetching.value"
-            :reset-label="t('moderation.common.reset')"
-            :refresh-label="t('moderation.common.refresh')"
-            @reset="resetAppeals"
-            @refresh="appealsQ.refetch()"
-          >
-            <DkSelect
-              v-model="appealTable.filters.status"
-              :options="appealStatusOptions"
-              @update:model-value="appealTable.page = 1"
-            />
-          </DkFilterBar>
-        </template>
-        <template #cell-uid="{ row }">
-          <span class="dk-tabular">{{ row.uid ? `uid:${row.uid}` : '—' }}</span>
-        </template>
-        <template #cell-status="{ row }">
-          <DkBadge :tone="appealStatusTone(row.status)" size="sm">
-            {{ t(`moderation.appeals.status_${row.status}`) }}
-          </DkBadge>
-        </template>
-        <template #cell-createdAt="{ row }">
-          <span class="dk-tabular">{{ formatDateTime(row.createdAt) }}</span>
-        </template>
-        <template #cell-actions="{ row }">
-          <DkButton variant="tonal" size="sm" icon="eye" @click.stop="openAppealDrawer(row)">
-            {{ t('moderation.common.inspect') }}
-          </DkButton>
-        </template>
-      </DkDataTable>
-    </template>
-
-    <!-- Tab 2: Community Jury Dispatch -->
-    <div v-else-if="activeTab === 'jury'" class="dk-jury-grid">
-      <DkElevatedCard padding="lg">
-        <div class="dk-card-heading">
-          <DkIcon name="scale" :size="17" />
-          <h2>{{ t('moderation.jury.dispatchTitle') }}</h2>
-        </div>
-        <p class="dk-card-desc">{{ t('moderation.jury.dispatchDesc') }}</p>
-
-        <div class="dk-form-stack">
-          <DkField
-            v-model="juryForm.caseId"
-            :label="t('moderation.jury.caseIdLabel')"
-            :placeholder="t('moderation.jury.caseIdPlaceholder')"
-          />
-
-          <div class="dk-form-row">
-            <DkSelect
-              v-model="juryForm.targetType"
-              :label="t('moderation.jury.targetTypeLabel')"
-              :options="juryTargetTypeOptions"
-            />
-            <DkField
-              v-model="juryForm.targetId"
-              :label="t('moderation.jury.targetIdLabel')"
-              :placeholder="t('moderation.jury.targetIdPlaceholder')"
-            />
-          </div>
-
-          <DkSelect
-            v-model="juryForm.reasonCategory"
-            :label="t('moderation.jury.reasonCategoryLabel')"
-            :options="reasonCategoryOptions"
-          />
-
-          <DkField
-            v-model="juryForm.title"
-            :label="t('moderation.jury.titleLabel')"
-            :placeholder="t('moderation.jury.titlePlaceholder')"
-          />
-
-          <DkField
-            v-model="juryForm.body"
-            type="textarea"
-            :rows="4"
-            :label="t('moderation.jury.bodyLabel')"
-            :placeholder="t('moderation.jury.bodyPlaceholder')"
-          />
-
-          <DkField
-            v-model="juryForm.contextText"
-            type="textarea"
-            :rows="3"
-            :label="t('moderation.jury.contextLabel')"
-            :placeholder="t('moderation.jury.contextPlaceholder')"
-          />
-
-          <div class="dk-form-submit">
-            <DkButton
-              variant="filled"
-              icon="scale"
-              :loading="createJuryMut.isPending.value"
-              @click="submitJuryDispatch"
+    <DkStageTransition :stage-key="activeTab" :order="tabs.map(t => t.id)">
+      <!-- Tab 1: Appeals Queue -->
+      <template v-if="activeTab === 'appeals'">
+        <DkDataTable
+          :rows="[...(appealsQ.data.value?.items ?? [])]"
+          :columns="appealColumns"
+          row-key="appealId"
+          :failed="appealsQ.isError.value"
+          @retry="appealsQ.refetch()"
+          :loading="appealsQ.isFetching.value"
+          :stale="appealsQ.isPlaceholderData.value"
+          :page-meta="appealsQ.data.value ? {
+            page: appealsQ.data.value.page,
+            pageSize: appealsQ.data.value.pageSize,
+            total: appealsQ.data.value.total,
+            hasMore: appealsQ.data.value.hasMore,
+          } : null"
+          :page="appealTable.page"
+          :page-size="appealTable.pageSize"
+          :empty-title="t('moderation.appeals.emptyTitle')"
+          :empty-description="t('moderation.appeals.emptyDesc')"
+          :row-action-label="t('moderation.common.inspect')"
+          @row-click="openAppealDrawer"
+          @update:page="p => { appealTable.page = p }"
+          @update:page-size="s => { appealTable.pageSize = s; appealTable.page = 1 }"
+        >
+          <template #toolbar>
+            <DkFilterBar
+              :show-search="false"
+              :show-reset="hasActiveFilters"
+              :loading="appealsQ.isFetching.value"
+              :reset-label="t('moderation.common.reset')"
+              :refresh-label="t('moderation.common.refresh')"
+              @reset="resetAppeals"
+              @refresh="appealsQ.refetch()"
             >
-              {{ t('moderation.jury.dispatchSubmit') }}
+              <DkSelect
+                v-model="appealTable.filters.status"
+                :options="appealStatusOptions"
+                @update:model-value="appealTable.page = 1"
+              />
+            </DkFilterBar>
+          </template>
+          <template #cell-uid="{ row }">
+            <span class="dk-tabular">{{ row.uid ? `uid:${row.uid}` : '—' }}</span>
+          </template>
+          <template #cell-status="{ row }">
+            <DkBadge :tone="appealStatusTone(row.status)" size="sm">
+              {{ t(`moderation.appeals.status_${row.status}`) }}
+            </DkBadge>
+          </template>
+          <template #cell-createdAt="{ row }">
+            <span class="dk-tabular">{{ formatDateTime(row.createdAt) }}</span>
+          </template>
+          <template #cell-actions="{ row }">
+            <DkButton variant="tonal" size="sm" icon="eye" @click.stop="openAppealDrawer(row)">
+              {{ t('moderation.common.inspect') }}
             </DkButton>
+          </template>
+        </DkDataTable>
+      </template>
+
+      <!-- Tab 2: Community Jury Dispatch -->
+      <div v-else-if="activeTab === 'jury'" class="dk-jury-grid">
+        <DkElevatedCard padding="lg">
+          <div class="dk-card-heading">
+            <DkIcon name="scale" :size="17" />
+            <h2>{{ t('moderation.jury.dispatchTitle') }}</h2>
           </div>
-        </div>
-      </DkElevatedCard>
+          <p class="dk-card-desc">{{ t('moderation.jury.dispatchDesc') }}</p>
 
-      <DkElevatedCard padding="lg">
-        <div class="dk-card-heading">
-          <DkIcon name="list-checks" :size="17" />
-          <h2>{{ t('moderation.jury.recentTitle') }}</h2>
-        </div>
+          <div class="dk-form-stack">
+            <DkField
+              v-model="juryForm.caseId"
+              :label="t('moderation.jury.caseIdLabel')"
+              :placeholder="t('moderation.jury.caseIdPlaceholder')"
+            />
 
-        <DkEmptyState
-          v-if="dispatchedCases.length === 0"
-          icon="scale"
-          :title="t('moderation.jury.recentEmptyTitle')"
-          :description="t('moderation.jury.recentEmptyDesc')"
-        />
-
-        <div v-else class="dk-jury-list">
-          <DkTonalRow v-for="jc in dispatchedCases" :key="jc.juryCaseId">
-            <div class="dk-jury-item">
-              <div class="dk-jury-item-top">
-                <DkBadge tone="primary" size="sm">{{ jc.juryCaseId }}</DkBadge>
-                <DkBadge tone="info" size="sm">{{ jc.targetType }}</DkBadge>
-                <DkBadge tone="warning" size="sm">{{ jc.reasonCategory }}</DkBadge>
-                <span class="dk-tabular dk-muted">{{ formatDateTime(jc.createdAt) }}</span>
-              </div>
-              <p v-if="jc.scrubbedTitle" class="dk-jury-item-title">{{ jc.scrubbedTitle }}</p>
-              <p class="dk-jury-item-body">{{ jc.scrubbedBody }}</p>
-              <div class="dk-jury-votes dk-tabular">
-                <span>{{ t('moderation.jury.votesViolation', { count: jc.violationVotes }) }}</span>
-                <span>{{ t('moderation.jury.votesNoViolation', { count: jc.noViolationVotes }) }}</span>
-                <span>{{ t('moderation.jury.votesAbstain', { count: jc.abstainVotes }) }}</span>
-              </div>
+            <div class="dk-form-row">
+              <DkSelect
+                v-model="juryForm.targetType"
+                :label="t('moderation.jury.targetTypeLabel')"
+                :options="juryTargetTypeOptions"
+              />
+              <DkField
+                v-model="juryForm.targetId"
+                :label="t('moderation.jury.targetIdLabel')"
+                :placeholder="t('moderation.jury.targetIdPlaceholder')"
+              />
             </div>
-          </DkTonalRow>
-        </div>
-      </DkElevatedCard>
-    </div>
 
-    <!-- Tab 3: User Governance (Capability Restrictions + Credit Score) -->
-    <div v-else-if="activeTab === 'governance'" class="dk-gov-wrap">
-      <DkElevatedCard padding="md">
-        <div class="dk-gov-lookup">
-          <div class="dk-gov-lookup-fields">
-            <DkField
-              v-model="governanceUidInput"
-              type="number"
-              :min="1" :step="1"
-              :error="governanceUidInput && !inputUid ? t('moderation.userGov.invalidUid') : undefined"
-              :label="t('moderation.userGov.uidLookupLabel')"
-              placeholder="10001"
-              @enter="loadGovernanceUser"
+            <DkSelect
+              v-model="juryForm.reasonCategory"
+              :label="t('moderation.jury.reasonCategoryLabel')"
+              :options="reasonCategoryOptions"
             />
-            <DkField
-              v-model="governanceAccountIdInput"
-              :label="t('moderation.userGov.accountIdOptional')"
-              :placeholder="t('moderation.userGov.accountIdPlaceholder')"
-              @enter="loadGovernanceUser"
-            />
-          </div>
-          <div class="dk-gov-lookup-actions">
-            <DkButton variant="filled" icon="search" :disabled="!inputUid" @click="loadGovernanceUser">
-              {{ t('moderation.userGov.loadUser') }}
-            </DkButton>
-            <DkButton
-              v-if="showingGovernanceUser"
-              variant="tonal"
-              icon="user"
-              @click="navigateToEntity({ kind: 'account', uid: activeGovernanceUid })"
-            >
-              {{ t('moderation.userGov.openAccountProfile') }}
-            </DkButton>
-          </div>
-        </div>
-      </DkElevatedCard>
 
-      <UserGovernancePanel
-        v-if="activeGovernanceUid > 0"
-        v-show="showingGovernanceUser"
-        :key="`${activeGovernanceUid}/${activeGovernanceAccountId}`"
-        :uid="activeGovernanceUid"
-        :account-id="activeGovernanceAccountId || undefined"
-      />
-      <DkElevatedCard v-if="!showingGovernanceUser" padding="lg">
-        <DkEmptyState
-          icon="user-cog"
-          :title="t('moderation.userGov.enterUidTitle')"
-          :description="t('moderation.userGov.enterUidDesc')"
+            <DkField
+              v-model="juryForm.title"
+              :label="t('moderation.jury.titleLabel')"
+              :placeholder="t('moderation.jury.titlePlaceholder')"
+            />
+
+            <DkField
+              v-model="juryForm.body"
+              type="textarea"
+              :rows="4"
+              :label="t('moderation.jury.bodyLabel')"
+              :placeholder="t('moderation.jury.bodyPlaceholder')"
+            />
+
+            <DkField
+              v-model="juryForm.contextText"
+              type="textarea"
+              :rows="3"
+              :label="t('moderation.jury.contextLabel')"
+              :placeholder="t('moderation.jury.contextPlaceholder')"
+            />
+
+            <div class="dk-form-submit">
+              <DkButton
+                variant="filled"
+                icon="scale"
+                :loading="createJuryMut.isPending.value"
+                @click="submitJuryDispatch"
+              >
+                {{ t('moderation.jury.dispatchSubmit') }}
+              </DkButton>
+            </div>
+          </div>
+        </DkElevatedCard>
+
+        <DkElevatedCard padding="lg">
+          <div class="dk-card-heading">
+            <DkIcon name="list-checks" :size="17" />
+            <h2>{{ t('moderation.jury.recentTitle') }}</h2>
+          </div>
+
+          <DkEmptyState
+            v-if="dispatchedCases.length === 0"
+            icon="scale"
+            :title="t('moderation.jury.recentEmptyTitle')"
+            :description="t('moderation.jury.recentEmptyDesc')"
+          />
+
+          <div v-else class="dk-jury-list">
+            <DkTonalRow v-for="jc in dispatchedCases" :key="jc.juryCaseId">
+              <div class="dk-jury-item">
+                <div class="dk-jury-item-top">
+                  <DkBadge tone="primary" size="sm">{{ jc.juryCaseId }}</DkBadge>
+                  <DkBadge tone="info" size="sm">{{ jc.targetType }}</DkBadge>
+                  <DkBadge tone="warning" size="sm">{{ jc.reasonCategory }}</DkBadge>
+                  <span class="dk-tabular dk-muted">{{ formatDateTime(jc.createdAt) }}</span>
+                </div>
+                <p v-if="jc.scrubbedTitle" class="dk-jury-item-title">{{ jc.scrubbedTitle }}</p>
+                <p class="dk-jury-item-body">{{ jc.scrubbedBody }}</p>
+                <div class="dk-jury-votes dk-tabular">
+                  <span>{{ t('moderation.jury.votesViolation', { count: jc.violationVotes }) }}</span>
+                  <span>{{ t('moderation.jury.votesNoViolation', { count: jc.noViolationVotes }) }}</span>
+                  <span>{{ t('moderation.jury.votesAbstain', { count: jc.abstainVotes }) }}</span>
+                </div>
+              </div>
+            </DkTonalRow>
+          </div>
+        </DkElevatedCard>
+      </div>
+
+      <!-- Tab 3: User Governance (Capability Restrictions + Credit Score) -->
+      <div v-else-if="activeTab === 'governance'" class="dk-gov-wrap">
+        <DkElevatedCard padding="md">
+          <div class="dk-gov-lookup">
+            <div class="dk-gov-lookup-fields">
+              <DkField
+                v-model="governanceUidInput"
+                type="number"
+                :min="1" :step="1"
+                :error="governanceUidInput && !inputUid ? t('moderation.userGov.invalidUid') : undefined"
+                :label="t('moderation.userGov.uidLookupLabel')"
+                placeholder="10001"
+                @enter="loadGovernanceUser"
+              />
+              <DkField
+                v-model="governanceAccountIdInput"
+                :label="t('moderation.userGov.accountIdOptional')"
+                :placeholder="t('moderation.userGov.accountIdPlaceholder')"
+                @enter="loadGovernanceUser"
+              />
+            </div>
+            <div class="dk-gov-lookup-actions">
+              <DkButton variant="filled" icon="search" :disabled="!inputUid" @click="loadGovernanceUser">
+                {{ t('moderation.userGov.loadUser') }}
+              </DkButton>
+              <DkButton
+                v-if="showingGovernanceUser"
+                variant="tonal"
+                icon="user"
+                @click="navigateToEntity({ kind: 'account', uid: activeGovernanceUid })"
+              >
+                {{ t('moderation.userGov.openAccountProfile') }}
+              </DkButton>
+            </div>
+          </div>
+        </DkElevatedCard>
+
+        <UserGovernancePanel
+          v-if="activeGovernanceUid > 0"
+          v-show="showingGovernanceUser"
+          :key="`${activeGovernanceUid}/${activeGovernanceAccountId}`"
+          :uid="activeGovernanceUid"
+          :account-id="activeGovernanceAccountId || undefined"
         />
-      </DkElevatedCard>
-    </div>
+        <DkElevatedCard v-if="!showingGovernanceUser" padding="lg">
+          <DkEmptyState
+            icon="user-cog"
+            :title="t('moderation.userGov.enterUidTitle')"
+            :description="t('moderation.userGov.enterUidDesc')"
+          />
+        </DkElevatedCard>
+      </div>
+    </DkStageTransition>
 
     <!-- Appeal Inspection & Resolution Drawer -->
     <DkDrawer

@@ -15,9 +15,12 @@ import {
   DkField,
   DkFilterBar,
   DkIcon,
+  DkLinearProgress,
   DkMediaThumb,
   DkSelect,
+  DkSkeleton,
   DkSplitReviewPane,
+  DkStageTransition,
   DkTabs,
   DkTonalRow,
   disposeMediaElement,
@@ -434,569 +437,588 @@ onBeforeUnmount(() => {
       />
     </DkElevatedCard>
 
-    <!-- TAB 1: Pending Review Split Workspace -->
-    <template v-else-if="activeTab === 'queue'">
-      <DkFilterBar
-        v-model:search="table.state.q"
-        :search-placeholder="t('video.pending.searchPlaceholder')"
-        :show-reset="table.hasActiveFilters.value"
-        :loading="pendingQuery.isFetching.value"
-        :reset-label="t('video.common.reset')"
-        :refresh-label="t('video.common.refresh')"
-        @reset="table.reset()"
-        @refresh="pendingQuery.refetch()"
-      >
-        <DkSelect
-          v-model="table.state.filters.format"
-          :options="formatOptions"
-        />
-        <DkSelect
-          v-model="table.state.filters.ageRating"
-          :options="ageRatingOptions"
-        />
-        <template #actions>
-          <DkBadge tone="neutral" icon="command" size="sm">
-            {{ t('video.pending.keyboardHint') }}
-          </DkBadge>
-        </template>
-      </DkFilterBar>
+    <DkStageTransition v-else :stage-key="activeTab" :order="headerTabs.map(t => t.id)">
+      <!-- TAB 1: Pending Review Split Workspace -->
+      <template v-if="activeTab === 'queue'">
+        <DkFilterBar
+          v-model:search="table.state.q"
+          :search-placeholder="t('video.pending.searchPlaceholder')"
+          :show-reset="table.hasActiveFilters.value"
+          :loading="pendingQuery.isFetching.value"
+          :reset-label="t('video.common.reset')"
+          :refresh-label="t('video.common.refresh')"
+          @reset="table.reset()"
+          @refresh="pendingQuery.refetch()"
+        >
+          <DkSelect
+            v-model="table.state.filters.format"
+            :options="formatOptions"
+          />
+          <DkSelect
+            v-model="table.state.filters.ageRating"
+            :options="ageRatingOptions"
+          />
+          <template #actions>
+            <DkBadge tone="neutral" icon="command" size="sm">
+              {{ t('video.pending.keyboardHint') }}
+            </DkBadge>
+          </template>
+        </DkFilterBar>
 
-      <DkSplitReviewPane list-width="400px" min-height="600px">
-        <template #list>
-          <DkElevatedCard padding="sm" class="dk-queue-panel">
-            <div class="dk-queue-panel__head">
-              <span class="dk-queue-panel__count dk-tabular">
-                {{ t('video.pending.queueCount', { shown: filteredItems.length, total: totalPending }) }}
-              </span>
-              <div class="dk-queue-panel__nav">
-                <DkButton
-                  variant="text"
-                  size="sm"
-                  icon="chevron-left"
-                  :disabled="filteredItems.length <= 1"
-                  @click="stepSelection(-1)"
-                >
-                  K
-                </DkButton>
-                <DkButton
-                  variant="text"
-                  size="sm"
-                  icon="chevron-right"
-                  :disabled="filteredItems.length <= 1"
-                  @click="stepSelection(1)"
-                >
-                  J
-                </DkButton>
-              </div>
-            </div>
-
-            <DkQueryError v-if="pendingQuery.isError.value" @retry="pendingQuery.refetch()" />
-            <div v-else-if="pendingQuery.isLoading.value && filteredItems.length === 0" class="dk-queue-skeletons">
-              <div v-for="n in 5" :key="n" class="dk-queue-skeleton" />
-            </div>
-
-            <div v-else-if="filteredItems.length === 0" class="dk-queue-empty">
-              <DkEmptyState
-                icon="check-circle"
-                :title="table.state.q.trim() ? t('video.pending.noFilterMatch') : t('video.pending.emptyTitle')"
-                :description="table.state.q.trim() ? t('video.pending.noFilterMatchDesc') : t('video.pending.emptyDesc')"
+        <DkSplitReviewPane list-width="400px" min-height="600px">
+          <template #list>
+            <DkElevatedCard padding="sm" class="dk-queue-panel">
+              <DkLinearProgress
+                v-if="pendingQuery.isFetching.value && filteredItems.length > 0"
+                attached="top"
               />
-              <div v-if="table.state.q.trim()" class="dk-queue-empty__jump">
-                <DkButton
-                  variant="tonal"
-                  size="sm"
-                  icon="search"
-                  @click="jumpQueryToArchive"
-                >
-                  {{ t('video.pending.inspectInArchive', { q: table.state.q.trim() }) }}
-                </DkButton>
-              </div>
-            </div>
-
-            <div v-else class="dk-queue-list">
-              <DkTonalRow
-                v-for="item in filteredItems"
-                :key="item.videoUuid"
-                interactive
-                :action-label="item.title"
-                :pressed="activeVideo?.videoUuid === item.videoUuid"
-                class="dk-queue-row"
-                :class="{ 'dk-queue-row--active': activeVideo?.videoUuid === item.videoUuid }"
-                @click="selectVideo(item)"
-              >
-                <div class="dk-queue-row__inner">
-                  <DkMediaThumb
-                    :src="item.cover"
-                    :alt="item.title"
-                    :width="84"
-                    :height="48"
-                    rounded="sm"
-                  />
-                  <div class="dk-queue-row__body">
-                    <span class="dk-queue-row__title">{{ item.title }}</span>
-                    <span class="dk-queue-row__author">
-                      {{ item.author.nickname || item.author.username || `UID ${item.author.uid}` }}
-                      · {{ formatVideoDuration(item.duration) }}
-                    </span>
-                    <div class="dk-queue-row__tags">
-                      <DkBadge v-if="item.format && item.format !== 'standard'" tone="info" size="sm">
-                        {{ item.format }}
-                      </DkBadge>
-                      <DkBadge v-if="item.ageRating && item.ageRating !== 'all'" tone="warning" size="sm">
-                        {{ item.ageRating }}
-                      </DkBadge>
-                      <span v-if="item.uploadedAt" class="dk-queue-row__time">
-                        {{ formatDateTime(item.uploadedAt) }}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </DkTonalRow>
-            </div>
-
-            <footer class="dk-queue-pager">
-              <DkSelect
-                :model-value="String(table.state.pageSize)"
-                :label="t('video.common.perPage')"
-                :options="pageSizeOptions"
-                @update:model-value="value => { table.state.pageSize = Number(value); table.state.page = 1 }"
-              />
-              <div class="dk-queue-pager__btns">
-                <DkIconButton
-                  variant="tonal"
-                  icon="chevron-left"
-                  :label="t('video.common.previousPage')"
-                  :disabled="table.state.page <= 1 || pendingQuery.isFetching.value"
-                  @click="table.state.page = Math.max(1, table.state.page - 1)"
-                />
-                <span class="dk-pager-num dk-tabular">#{{ table.state.page }}</span>
-                <DkIconButton
-                  variant="tonal"
-                  icon="chevron-right"
-                  :label="t('video.common.nextPage')"
-                  :disabled="!hasMorePending || pendingQuery.isFetching.value"
-                  @click="table.state.page = table.state.page + 1"
-                />
-              </div>
-            </footer>
-          </DkElevatedCard>
-        </template>
-
-        <template #detail>
-          <DkElevatedCard v-if="!activeVideo" padding="lg">
-            <DkEmptyState
-              icon="video"
-              :title="t('video.pending.selectPromptTitle')"
-              :description="t('video.pending.selectPromptDesc')"
-            />
-          </DkElevatedCard>
-
-          <div v-else class="dk-review-detail">
-            <!-- Preview & Metadata Card -->
-            <DkElevatedCard padding="md" class="dk-detail-card">
-              <div class="dk-detail-head">
-                <div class="dk-detail-head__left">
-                  <div class="dk-detail-head__badges">
-                    <DkBadge tone="warning" icon="clock" size="sm">{{ activeVideo.status }}</DkBadge>
-                    <DkBadge v-if="activeVideo.visibility" tone="neutral" size="sm">
-                      {{ activeVideo.visibility }}
-                    </DkBadge>
-                    <DkBadge v-if="activeVideo.ageRating" tone="info" size="sm">
-                      {{ activeVideo.ageRating }}
-                    </DkBadge>
-                    <DkBadge v-if="activeVideo.commercialDisclosure?.containsCommercialPromotion" tone="warning" icon="flag" size="sm">
-                      {{ activeVideo.commercialDisclosure.disclosureLabel || t('video.pending.commercialBadge') }}
-                    </DkBadge>
-                  </div>
-                  <h2 class="dk-detail-title">{{ activeVideo.title }}</h2>
-                </div>
-
-                <div class="dk-detail-head__actions">
+              <div class="dk-queue-panel__head">
+                <span class="dk-queue-panel__count dk-tabular">
+                  {{ t('video.pending.queueCount', { shown: filteredItems.length, total: totalPending }) }}
+                </span>
+                <div class="dk-queue-panel__nav">
                   <DkButton
                     variant="text"
                     size="sm"
-                    icon="copy"
-                    @click="copyText(activeVideo.videoUuid)"
+                    icon="chevron-left"
+                    :disabled="filteredItems.length <= 1"
+                    @click="stepSelection(-1)"
                   >
-                    {{ t('video.pending.copyUuid') }}
+                    K
                   </DkButton>
                   <DkButton
-                    variant="tonal"
+                    variant="text"
                     size="sm"
-                    icon="user"
-                    @click="openAuthorProfile(activeVideo.author.uid)"
+                    icon="chevron-right"
+                    :disabled="filteredItems.length <= 1"
+                    @click="stepSelection(1)"
                   >
-                    UID {{ activeVideo.author.uid }}
-                  </DkButton>
-                  <DkButton
-                    variant="tonal"
-                    size="sm"
-                    icon="message-square"
-                    @click="openInPatrol(activeVideo)"
-                  >
-                    {{ t('video.pending.openPatrol') }}
+                    J
                   </DkButton>
                 </div>
               </div>
 
-              <VideoPreviewPlayer
-                ref="playerRef"
-                :video="activeVideo"
-                :labels="playerLabels"
+              <DkQueryError v-if="pendingQuery.isError.value" @retry="pendingQuery.refetch()" />
+              <DkSkeleton
+                v-else-if="pendingQuery.isLoading.value && filteredItems.length === 0"
+                variant="queue"
+                :lines="5"
               />
 
-              <div v-if="activeVideo.description" class="dk-description-box">
-                <span class="dk-meta-label">{{ t('video.pending.descriptionLabel') }}</span>
-                <p class="dk-description-text">{{ activeVideo.description }}</p>
-              </div>
-
-              <div class="dk-meta-grid">
-                <DkTonalRow>
-                  <span class="dk-meta-label">UUID</span>
-                  <code class="dk-mono-code">{{ activeVideo.videoUuid }}</code>
-                </DkTonalRow>
-                <DkTonalRow>
-                  <span class="dk-meta-label">{{ t('video.pending.authorLabel') }}</span>
+              <div v-else-if="filteredItems.length === 0" class="dk-queue-empty">
+                <DkEmptyState
+                  icon="check-circle"
+                  :title="table.state.q.trim() ? t('video.pending.noFilterMatch') : t('video.pending.emptyTitle')"
+                  :description="table.state.q.trim() ? t('video.pending.noFilterMatchDesc') : t('video.pending.emptyDesc')"
+                />
+                <div v-if="table.state.q.trim()" class="dk-queue-empty__jump">
                   <DkButton
-                    variant="text" size="sm"
-                    @click="openAuthorProfile(activeVideo.author.uid)"
+                    variant="tonal"
+                    size="sm"
+                    icon="search"
+                    @click="jumpQueryToArchive"
                   >
-                    {{ activeVideo.author.nickname || activeVideo.author.username || `UID ${activeVideo.author.uid}` }}
-                    (UID {{ activeVideo.author.uid }})
-                  </DkButton>
-                </DkTonalRow>
-                <DkTonalRow>
-                  <span class="dk-meta-label">{{ t('video.pending.categoryLabel') }}</span>
-                  <span>
-                    {{ [activeVideo.partition, activeVideo.subPartition, activeVideo.category].filter(Boolean).join(' / ') || '—' }}
-                  </span>
-                </DkTonalRow>
-                <DkTonalRow>
-                  <span class="dk-meta-label">{{ t('video.pending.copyrightLabel') }}</span>
-                  <span>
-                    {{ activeVideo.copyright || '—' }}
-                    <template v-if="activeVideo.originalAuthor"> · {{ activeVideo.originalAuthor }}</template>
-                  </span>
-                </DkTonalRow>
-                <DkTonalRow v-if="activeVideo.scheduledPublishAt">
-                  <span class="dk-meta-label">{{ t('video.pending.scheduledAt') }}</span>
-                  <span>{{ formatDateTime(activeVideo.scheduledPublishAt) }}</span>
-                </DkTonalRow>
-                <DkTonalRow v-if="activeVideo.commentPolicy">
-                  <span class="dk-meta-label">{{ t('video.pending.commentPolicy') }}</span>
-                  <DkBadge tone="neutral" size="sm">{{ activeVideo.commentPolicy.mode }}</DkBadge>
-                </DkTonalRow>
-              </div>
-
-              <div v-if="activeVideo.tagIds.length > 0" class="dk-tag-strip">
-                <span class="dk-meta-label">{{ t('video.pending.tagsLabel') }}</span>
-                <div class="dk-chip-list">
-                  <DkButton
-                    v-for="tagId in activeVideo.tagIds"
-                    :key="tagId"
-                    variant="tonal" size="sm" icon="tag"
-                    @click="openTagDetail(tagId)"
-                  >
-                    <span class="dk-tabular">#{{ tagId }}</span>
+                    {{ t('video.pending.inspectInArchive', { q: table.state.q.trim() }) }}
                   </DkButton>
                 </div>
               </div>
+
+              <div v-else class="dk-queue-list">
+                <DkTonalRow
+                  v-for="item in filteredItems"
+                  :key="item.videoUuid"
+                  interactive
+                  :action-label="item.title"
+                  :pressed="activeVideo?.videoUuid === item.videoUuid"
+                  class="dk-queue-row"
+                  :class="{ 'dk-queue-row--active': activeVideo?.videoUuid === item.videoUuid }"
+                  @click="selectVideo(item)"
+                >
+                  <div class="dk-queue-row__inner">
+                    <DkMediaThumb
+                      :src="item.cover"
+                      :alt="item.title"
+                      :width="84"
+                      :height="48"
+                      rounded="sm"
+                    />
+                    <div class="dk-queue-row__body">
+                      <span class="dk-queue-row__title">{{ item.title }}</span>
+                      <span class="dk-queue-row__author">
+                        {{ item.author.nickname || item.author.username || `UID ${item.author.uid}` }}
+                        · {{ formatVideoDuration(item.duration) }}
+                      </span>
+                      <div class="dk-queue-row__tags">
+                        <DkBadge v-if="item.format && item.format !== 'standard'" tone="info" size="sm">
+                          {{ item.format }}
+                        </DkBadge>
+                        <DkBadge v-if="item.ageRating && item.ageRating !== 'all'" tone="warning" size="sm">
+                          {{ item.ageRating }}
+                        </DkBadge>
+                        <span v-if="item.uploadedAt" class="dk-queue-row__time">
+                          {{ formatDateTime(item.uploadedAt) }}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </DkTonalRow>
+              </div>
+
+              <footer class="dk-queue-pager">
+                <DkSelect
+                  :model-value="String(table.state.pageSize)"
+                  :label="t('video.common.perPage')"
+                  :options="pageSizeOptions"
+                  @update:model-value="value => { table.state.pageSize = Number(value); table.state.page = 1 }"
+                />
+                <div class="dk-queue-pager__btns">
+                  <DkIconButton
+                    variant="tonal"
+                    icon="chevron-left"
+                    :label="t('video.common.previousPage')"
+                    :disabled="table.state.page <= 1 || pendingQuery.isFetching.value"
+                    @click="table.state.page = Math.max(1, table.state.page - 1)"
+                  />
+                  <span class="dk-pager-num dk-tabular">#{{ table.state.page }}</span>
+                  <DkIconButton
+                    variant="tonal"
+                    icon="chevron-right"
+                    :label="t('video.common.nextPage')"
+                    :disabled="!hasMorePending || pendingQuery.isFetching.value"
+                    @click="table.state.page = table.state.page + 1"
+                  />
+                </div>
+              </footer>
+            </DkElevatedCard>
+          </template>
+
+          <template #detail>
+            <DkElevatedCard v-if="!activeVideo" padding="lg">
+              <DkEmptyState
+                icon="video"
+                :title="t('video.pending.selectPromptTitle')"
+                :description="t('video.pending.selectPromptDesc')"
+              />
             </DkElevatedCard>
 
-            <!-- Review Decision Card -->
-            <DkElevatedCard padding="md" class="dk-decision-card">
-              <div class="dk-section-head">
-                <div class="dk-section-head__title">
-                  <DkIcon name="shield-check" :size="17" />
-                  <h3 class="dk-section-title">{{ t('video.pending.decisionTitle') }}</h3>
+            <DkStageTransition v-else :stage-key="activeVideo.videoUuid" layout="block">
+              <div class="dk-review-detail">
+                <!-- Preview & Metadata Card -->
+                <DkElevatedCard padding="md" class="dk-detail-card">
+                  <div class="dk-detail-head">
+                    <div class="dk-detail-head__left">
+                      <div class="dk-detail-head__badges">
+                        <DkBadge tone="warning" icon="clock" size="sm">{{ activeVideo.status }}</DkBadge>
+                        <DkBadge v-if="activeVideo.visibility" tone="neutral" size="sm">
+                          {{ activeVideo.visibility }}
+                        </DkBadge>
+                        <DkBadge v-if="activeVideo.ageRating" tone="info" size="sm">
+                          {{ activeVideo.ageRating }}
+                        </DkBadge>
+                        <DkBadge v-if="activeVideo.commercialDisclosure?.containsCommercialPromotion" tone="warning" icon="flag" size="sm">
+                          {{ activeVideo.commercialDisclosure.disclosureLabel || t('video.pending.commercialBadge') }}
+                        </DkBadge>
+                      </div>
+                      <h2 class="dk-detail-title">{{ activeVideo.title }}</h2>
+                    </div>
+
+                    <div class="dk-detail-head__actions">
+                      <DkButton
+                        variant="text"
+                        size="sm"
+                        icon="copy"
+                        @click="copyText(activeVideo.videoUuid)"
+                      >
+                        {{ t('video.pending.copyUuid') }}
+                      </DkButton>
+                      <DkButton
+                        variant="tonal"
+                        size="sm"
+                        icon="user"
+                        @click="openAuthorProfile(activeVideo.author.uid)"
+                      >
+                        UID {{ activeVideo.author.uid }}
+                      </DkButton>
+                      <DkButton
+                        variant="tonal"
+                        size="sm"
+                        icon="message-square"
+                        @click="openInPatrol(activeVideo)"
+                      >
+                        {{ t('video.pending.openPatrol') }}
+                      </DkButton>
+                    </div>
+                  </div>
+
+                  <VideoPreviewPlayer
+                    ref="playerRef"
+                    :video="activeVideo"
+                    :labels="playerLabels"
+                  />
+
+                  <div v-if="activeVideo.description" class="dk-description-box">
+                    <span class="dk-meta-label">{{ t('video.pending.descriptionLabel') }}</span>
+                    <p class="dk-description-text">{{ activeVideo.description }}</p>
+                  </div>
+
+                  <div class="dk-meta-grid">
+                    <DkTonalRow>
+                      <span class="dk-meta-label">UUID</span>
+                      <code class="dk-mono-code">{{ activeVideo.videoUuid }}</code>
+                    </DkTonalRow>
+                    <DkTonalRow>
+                      <span class="dk-meta-label">{{ t('video.pending.authorLabel') }}</span>
+                      <DkButton
+                        variant="text" size="sm"
+                        @click="openAuthorProfile(activeVideo.author.uid)"
+                      >
+                        {{ activeVideo.author.nickname || activeVideo.author.username || `UID ${activeVideo.author.uid}` }}
+                        (UID {{ activeVideo.author.uid }})
+                      </DkButton>
+                    </DkTonalRow>
+                    <DkTonalRow>
+                      <span class="dk-meta-label">{{ t('video.pending.categoryLabel') }}</span>
+                      <span>
+                        {{ [activeVideo.partition, activeVideo.subPartition, activeVideo.category].filter(Boolean).join(' / ') || '—' }}
+                      </span>
+                    </DkTonalRow>
+                    <DkTonalRow>
+                      <span class="dk-meta-label">{{ t('video.pending.copyrightLabel') }}</span>
+                      <span>
+                        {{ activeVideo.copyright || '—' }}
+                        <template v-if="activeVideo.originalAuthor"> · {{ activeVideo.originalAuthor }}</template>
+                      </span>
+                    </DkTonalRow>
+                    <DkTonalRow v-if="activeVideo.scheduledPublishAt">
+                      <span class="dk-meta-label">{{ t('video.pending.scheduledAt') }}</span>
+                      <span>{{ formatDateTime(activeVideo.scheduledPublishAt) }}</span>
+                    </DkTonalRow>
+                    <DkTonalRow v-if="activeVideo.commentPolicy">
+                      <span class="dk-meta-label">{{ t('video.pending.commentPolicy') }}</span>
+                      <DkBadge tone="neutral" size="sm">{{ activeVideo.commentPolicy.mode }}</DkBadge>
+                    </DkTonalRow>
+                  </div>
+
+                  <div v-if="activeVideo.tagIds.length > 0" class="dk-tag-strip">
+                    <span class="dk-meta-label">{{ t('video.pending.tagsLabel') }}</span>
+                    <div class="dk-chip-list">
+                      <DkButton
+                        v-for="tagId in activeVideo.tagIds"
+                        :key="tagId"
+                        variant="tonal" size="sm" icon="tag"
+                        @click="openTagDetail(tagId)"
+                      >
+                        <span class="dk-tabular">#{{ tagId }}</span>
+                      </DkButton>
+                    </div>
+                  </div>
+                </DkElevatedCard>
+
+                <!-- Review Decision Card -->
+                <DkElevatedCard padding="md" class="dk-decision-card">
+                  <div class="dk-section-head">
+                    <div class="dk-section-head__title">
+                      <DkIcon name="shield-check" :size="17" />
+                      <h3 class="dk-section-title">{{ t('video.pending.decisionTitle') }}</h3>
+                    </div>
+                    <DkButton
+                      variant="danger"
+                      size="sm"
+                      icon="trash"
+                      @click="openDeleteDialog(activeVideo.videoUuid, activeVideo.title)"
+                    >
+                      {{ t('video.pending.forceDeleteAction') }}
+                    </DkButton>
+                  </div>
+
+                  <!-- Approve block -->
+                  <div class="dk-decision-block">
+                    <div class="dk-approve-row">
+                      <DkField
+                        v-model="assignVideoIdInput"
+                        type="number"
+                        :label="t('video.pending.assignVideoIdLabel')"
+                        :placeholder="t('video.pending.assignVideoIdPlaceholder')"
+                        :supporting-text="t('video.pending.assignVideoIdHint')"
+                      />
+                      <DkButton
+                        variant="filled"
+                        icon="check-circle"
+                        :loading="approving"
+                        class="dk-approve-btn"
+                        @click="handleApprove"
+                      >
+                        {{ t('video.pending.approveAction') }}
+                      </DkButton>
+                    </div>
+                  </div>
+
+                  <!-- Reject block -->
+                  <div class="dk-decision-block">
+                    <span class="dk-meta-label">{{ t('video.pending.rejectTemplatesLabel') }}</span>
+                    <div class="dk-chip-list">
+                      <DkButton
+                        v-for="tpl in rejectTemplates"
+                        :key="tpl"
+                        variant="tonal" size="sm" icon="plus"
+                        @click="applyRejectTemplate(tpl)"
+                      >
+                        <span>{{ tpl }}</span>
+                      </DkButton>
+                    </div>
+
+                    <DkField
+                      v-model="rejectReason"
+                      type="textarea"
+                      :rows="3"
+                      :label="t('video.pending.rejectReasonLabel')"
+                      :placeholder="t('video.pending.rejectReasonPlaceholder')"
+                      :maxlength="500"
+                      :supporting-text="`${rejectReasonRunes} / 500`"
+                      :error="rejectReasonRunes > 500 ? `${rejectReasonRunes} / 500` : undefined"
+                    />
+
+                    <div class="dk-decision-footer">
+                      <DkButton
+                        variant="warning"
+                        icon="x"
+                        :loading="rejecting"
+                        :disabled="rejectReasonRunes > 500"
+                        @click="requestReject"
+                      >
+                        {{ t('video.pending.rejectAction') }}
+                      </DkButton>
+                    </div>
+                  </div>
+                </DkElevatedCard>
+              </div>
+            </DkStageTransition>
+          </template>
+        </DkSplitReviewPane>
+      </template>
+
+      <!-- TAB 2: Archive Lookup & Force Deletion -->
+      <template v-else>
+        <div class="dk-archive-grid">
+          <DkElevatedCard padding="md" class="dk-archive-card">
+            <div class="dk-section-head">
+              <div class="dk-section-head__title">
+                <DkIcon name="search" :size="17" />
+                <h2 class="dk-section-title">{{ t('video.archive.lookupTitle') }}</h2>
+              </div>
+            </div>
+            <p class="dk-muted-copy">{{ t('video.archive.lookupDesc') }}</p>
+
+            <div class="dk-inline-form">
+              <DkField
+                v-model="archiveLookupInput"
+                :label="t('video.archive.refLabel')"
+                :placeholder="t('video.archive.refPlaceholder')"
+                @enter="runArchiveLookup()"
+              />
+              <DkButton
+                variant="filled"
+                icon="search"
+                :loading="archiveLookingUp"
+                @click="runArchiveLookup()"
+              >
+                {{ t('video.archive.lookupAction') }}
+              </DkButton>
+            </div>
+
+            <p v-if="archiveLookupError" class="dk-error-note">{{ archiveLookupError }}</p>
+
+            <div v-if="inspectedArchiveVideo" class="dk-inspected-box">
+              <div class="dk-inspected-box__top">
+                <DkMediaThumb
+                  :src="inspectedArchiveVideo.cover"
+                  :alt="inspectedArchiveVideo.title"
+                  :width="112"
+                  :height="64"
+                  rounded="sm"
+                />
+                <div class="dk-inspected-box__meta">
+                  <h3 class="dk-inspected-box__title">{{ inspectedArchiveVideo.title }}</h3>
+                  <div class="dk-chip-list">
+                    <DkBadge tone="primary" size="sm">{{ inspectedArchiveVideo.status }}</DkBadge>
+                    <DkBadge v-if="inspectedArchiveVideo.shortCode" tone="neutral" size="sm" class="dk-tabular">
+                      {{ inspectedArchiveVideo.shortCode }}
+                    </DkBadge>
+                    <DkBadge v-if="inspectedArchiveVideo.videoId" tone="neutral" size="sm" class="dk-tabular">
+                      #{{ inspectedArchiveVideo.videoId }}
+                    </DkBadge>
+                    <DkBadge tone="neutral" icon="clock" size="sm" class="dk-tabular">
+                      {{ formatVideoDuration(inspectedArchiveVideo.duration) }}
+                    </DkBadge>
+                  </div>
+                  <span class="dk-muted-line">
+                    UUID: {{ inspectedArchiveVideo.videoUuid }} · UID {{ inspectedArchiveVideo.author.uid }}
+                    · {{ formatNumber(inspectedArchiveVideo.watchedCount) }}
+                  </span>
                 </div>
+              </div>
+
+              <div class="dk-decision-footer">
+                <DkButton
+                  variant="tonal"
+                  size="sm"
+                  icon="user"
+                  @click="openAuthorProfile(inspectedArchiveVideo.author.uid)"
+                >
+                  UID {{ inspectedArchiveVideo.author.uid }}
+                </DkButton>
+                <DkButton
+                  variant="tonal"
+                  size="sm"
+                  icon="message-square"
+                  @click="openInPatrol(inspectedArchiveVideo)"
+                >
+                  {{ t('video.pending.openPatrol') }}
+                </DkButton>
                 <DkButton
                   variant="danger"
                   size="sm"
                   icon="trash"
-                  @click="openDeleteDialog(activeVideo.videoUuid, activeVideo.title)"
+                  @click="openDeleteDialog(inspectedArchiveVideo.videoUuid, inspectedArchiveVideo.title)"
                 >
                   {{ t('video.pending.forceDeleteAction') }}
                 </DkButton>
               </div>
-
-              <!-- Approve block -->
-              <div class="dk-decision-block">
-                <div class="dk-approve-row">
-                  <DkField
-                    v-model="assignVideoIdInput"
-                    type="number"
-                    :label="t('video.pending.assignVideoIdLabel')"
-                    :placeholder="t('video.pending.assignVideoIdPlaceholder')"
-                    :supporting-text="t('video.pending.assignVideoIdHint')"
-                  />
-                  <DkButton
-                    variant="filled"
-                    icon="check-circle"
-                    :loading="approving"
-                    class="dk-approve-btn"
-                    @click="handleApprove"
-                  >
-                    {{ t('video.pending.approveAction') }}
-                  </DkButton>
-                </div>
-              </div>
-
-              <!-- Reject block -->
-              <div class="dk-decision-block">
-                <span class="dk-meta-label">{{ t('video.pending.rejectTemplatesLabel') }}</span>
-                <div class="dk-chip-list">
-                  <DkButton
-                    v-for="tpl in rejectTemplates"
-                    :key="tpl"
-                    variant="tonal" size="sm" icon="plus"
-                    @click="applyRejectTemplate(tpl)"
-                  >
-                    <span>{{ tpl }}</span>
-                  </DkButton>
-                </div>
-
-                <DkField
-                  v-model="rejectReason"
-                  type="textarea"
-                  :rows="3"
-                  :label="t('video.pending.rejectReasonLabel')"
-                  :placeholder="t('video.pending.rejectReasonPlaceholder')"
-                  :maxlength="500"
-                  :supporting-text="`${rejectReasonRunes} / 500`"
-                  :error="rejectReasonRunes > 500 ? `${rejectReasonRunes} / 500` : undefined"
-                />
-
-                <div class="dk-decision-footer">
-                  <DkButton
-                    variant="warning"
-                    icon="x"
-                    :loading="rejecting"
-                    :disabled="rejectReasonRunes > 500"
-                    @click="requestReject"
-                  >
-                    {{ t('video.pending.rejectAction') }}
-                  </DkButton>
-                </div>
-              </div>
-            </DkElevatedCard>
-          </div>
-        </template>
-      </DkSplitReviewPane>
-    </template>
-
-    <!-- TAB 2: Archive Lookup & Force Deletion -->
-    <template v-else>
-      <div class="dk-archive-grid">
-        <DkElevatedCard padding="md" class="dk-archive-card">
-          <div class="dk-section-head">
-            <div class="dk-section-head__title">
-              <DkIcon name="search" :size="17" />
-              <h2 class="dk-section-title">{{ t('video.archive.lookupTitle') }}</h2>
             </div>
-          </div>
-          <p class="dk-muted-copy">{{ t('video.archive.lookupDesc') }}</p>
+          </DkElevatedCard>
 
-          <div class="dk-inline-form">
-            <DkField
-              v-model="archiveLookupInput"
-              :label="t('video.archive.refLabel')"
-              :placeholder="t('video.archive.refPlaceholder')"
-              @enter="runArchiveLookup()"
-            />
-            <DkButton
-              variant="filled"
-              icon="search"
-              :loading="archiveLookingUp"
-              @click="runArchiveLookup()"
-            >
-              {{ t('video.archive.lookupAction') }}
-            </DkButton>
-          </div>
+          <DkElevatedCard padding="md" class="dk-archive-card">
+            <div class="dk-section-head">
+              <div class="dk-section-head__title">
+                <DkIcon name="trash" :size="17" />
+                <h2 class="dk-section-title">{{ t('video.archive.directDeleteTitle') }}</h2>
+              </div>
+              <DkBadge tone="danger" size="sm">DELETE</DkBadge>
+            </div>
+            <p class="dk-muted-copy">{{ t('video.archive.directDeleteDesc') }}</p>
 
-          <p v-if="archiveLookupError" class="dk-error-note">{{ archiveLookupError }}</p>
-
-          <div v-if="inspectedArchiveVideo" class="dk-inspected-box">
-            <div class="dk-inspected-box__top">
-              <DkMediaThumb
-                :src="inspectedArchiveVideo.cover"
-                :alt="inspectedArchiveVideo.title"
-                :width="112"
-                :height="64"
-                rounded="sm"
+            <div class="dk-inline-form">
+              <DkField
+                v-model="directDeleteUuidInput"
+                :label="t('video.archive.uuidLabel')"
+                :placeholder="t('video.archive.uuidPlaceholder')"
+                @enter="requestDirectUuidDelete"
               />
-              <div class="dk-inspected-box__meta">
-                <h3 class="dk-inspected-box__title">{{ inspectedArchiveVideo.title }}</h3>
-                <div class="dk-chip-list">
-                  <DkBadge tone="primary" size="sm">{{ inspectedArchiveVideo.status }}</DkBadge>
-                  <DkBadge v-if="inspectedArchiveVideo.shortCode" tone="neutral" size="sm" class="dk-tabular">
-                    {{ inspectedArchiveVideo.shortCode }}
-                  </DkBadge>
-                  <DkBadge v-if="inspectedArchiveVideo.videoId" tone="neutral" size="sm" class="dk-tabular">
-                    #{{ inspectedArchiveVideo.videoId }}
-                  </DkBadge>
-                  <DkBadge tone="neutral" icon="clock" size="sm" class="dk-tabular">
-                    {{ formatVideoDuration(inspectedArchiveVideo.duration) }}
-                  </DkBadge>
-                </div>
-                <span class="dk-muted-line">
-                  UUID: {{ inspectedArchiveVideo.videoUuid }} · UID {{ inspectedArchiveVideo.author.uid }}
-                  · {{ formatNumber(inspectedArchiveVideo.watchedCount) }}
-                </span>
-              </div>
-            </div>
-
-            <div class="dk-decision-footer">
-              <DkButton
-                variant="tonal"
-                size="sm"
-                icon="user"
-                @click="openAuthorProfile(inspectedArchiveVideo.author.uid)"
-              >
-                UID {{ inspectedArchiveVideo.author.uid }}
-              </DkButton>
-              <DkButton
-                variant="tonal"
-                size="sm"
-                icon="message-square"
-                @click="openInPatrol(inspectedArchiveVideo)"
-              >
-                {{ t('video.pending.openPatrol') }}
-              </DkButton>
               <DkButton
                 variant="danger"
-                size="sm"
                 icon="trash"
-                @click="openDeleteDialog(inspectedArchiveVideo.videoUuid, inspectedArchiveVideo.title)"
+                :disabled="!directDeleteUuidInput.trim()"
+                @click="requestDirectUuidDelete"
               >
                 {{ t('video.pending.forceDeleteAction') }}
               </DkButton>
             </div>
-          </div>
-        </DkElevatedCard>
+          </DkElevatedCard>
+        </div>
 
-        <DkElevatedCard padding="md" class="dk-archive-card">
+        <!-- Published Archive Catalog Search -->
+        <DkElevatedCard padding="md" class="dk-catalog-card">
+          <DkLinearProgress
+            v-if="archiveCatalogQuery.isFetching.value && (archiveCatalogQuery.data.value?.items.length ?? 0) > 0"
+            attached="top"
+          />
           <div class="dk-section-head">
             <div class="dk-section-head__title">
-              <DkIcon name="trash" :size="17" />
-              <h2 class="dk-section-title">{{ t('video.archive.directDeleteTitle') }}</h2>
+              <DkIcon name="film" :size="17" />
+              <h2 class="dk-section-title">{{ t('video.archive.catalogTitle') }}</h2>
             </div>
-            <DkBadge tone="danger" size="sm">DELETE</DkBadge>
+            <DkBadge tone="neutral" size="sm" class="dk-tabular">
+              {{ formatNumber(archiveCatalogQuery.data.value?.total ?? 0) }}
+            </DkBadge>
           </div>
-          <p class="dk-muted-copy">{{ t('video.archive.directDeleteDesc') }}</p>
 
-          <div class="dk-inline-form">
-            <DkField
-              v-model="directDeleteUuidInput"
-              :label="t('video.archive.uuidLabel')"
-              :placeholder="t('video.archive.uuidPlaceholder')"
-              @enter="requestDirectUuidDelete"
+          <DkFilterBar
+            v-model:search="archiveSearchQuery"
+            :search-placeholder="t('video.archive.catalogSearchPlaceholder')"
+            :show-reset="Boolean(archiveSearchQuery.trim())"
+            :loading="archiveCatalogQuery.isFetching.value"
+            :reset-label="t('video.common.reset')"
+            :refresh-label="t('video.common.refresh')"
+            @reset="archiveSearchQuery = ''; archiveCatalogPage = 1"
+            @refresh="archiveCatalogQuery.refetch()"
+          />
+
+          <div class="dk-catalog-list">
+            <DkQueryError v-if="archiveCatalogQuery.isError.value" @retry="archiveCatalogQuery.refetch()" />
+            <DkSkeleton
+              v-else-if="archiveCatalogQuery.isLoading.value && (archiveCatalogQuery.data.value?.items ?? []).length === 0"
+              variant="queue"
+              :lines="4"
             />
-            <DkButton
-              variant="danger"
-              icon="trash"
-              :disabled="!directDeleteUuidInput.trim()"
-              @click="requestDirectUuidDelete"
+            <DkEmptyState
+              v-else-if="(archiveCatalogQuery.data.value?.items ?? []).length === 0 && !archiveCatalogQuery.isLoading.value"
+              icon="film"
+              :title="t('video.archive.catalogEmpty')"
+            />
+            <DkTonalRow
+              v-for="vid in (archiveCatalogQuery.data.value?.items ?? [])"
+              :key="vid.videoUuid"
             >
-              {{ t('video.pending.forceDeleteAction') }}
-            </DkButton>
+              <div class="dk-catalog-row__left">
+                <DkMediaThumb
+                  :src="vid.cover"
+                  :alt="vid.title"
+                  :width="76"
+                  :height="44"
+                  rounded="sm"
+                />
+                <div class="dk-catalog-row__meta">
+                  <span class="dk-catalog-row__title">{{ vid.title }}</span>
+                  <span class="dk-muted-line">
+                    {{ vid.shortCode || vid.videoUuid }} · UID {{ vid.author.uid }}
+                    · {{ formatVideoDuration(vid.duration) }}
+                    <template v-if="vid.uploadedAt"> · {{ formatDateTime(vid.uploadedAt) }}</template>
+                  </span>
+                </div>
+              </div>
+              <div class="dk-catalog-row__actions">
+                <DkButton
+                  variant="text"
+                  size="sm"
+                  icon="eye"
+                  @click="runArchiveLookup(vid.shortCode || vid.videoUuid)"
+                >
+                  {{ t('video.archive.inspectAction') }}
+                </DkButton>
+                <DkButton
+                  variant="danger"
+                  size="sm"
+                  icon="trash"
+                  @click="openDeleteDialog(vid.videoUuid, vid.title)"
+                >
+                  {{ t('video.common.delete') }}
+                </DkButton>
+              </div>
+            </DkTonalRow>
+          </div>
+
+          <div v-if="archiveCatalogPage > 1 || archiveCatalogQuery.data.value?.hasMore" class="dk-queue-pager">
+            <div class="dk-queue-pager__btns">
+              <DkIconButton
+                variant="tonal"
+                icon="chevron-left"
+                :label="t('video.common.previousPage')"
+                :disabled="archiveCatalogPage <= 1 || archiveCatalogQuery.isFetching.value"
+                @click="archiveCatalogPage = Math.max(1, archiveCatalogPage - 1)"
+              />
+              <span class="dk-pager-num dk-tabular">#{{ archiveCatalogPage }}</span>
+              <DkIconButton
+                variant="tonal"
+                icon="chevron-right"
+                :label="t('video.common.nextPage')"
+                :disabled="!archiveCatalogQuery.data.value?.hasMore || archiveCatalogQuery.isFetching.value"
+                @click="archiveCatalogPage = archiveCatalogPage + 1"
+              />
+            </div>
           </div>
         </DkElevatedCard>
-      </div>
-
-      <!-- Published Archive Catalog Search -->
-      <DkElevatedCard padding="md" class="dk-catalog-card">
-        <div class="dk-section-head">
-          <div class="dk-section-head__title">
-            <DkIcon name="film" :size="17" />
-            <h2 class="dk-section-title">{{ t('video.archive.catalogTitle') }}</h2>
-          </div>
-          <DkBadge tone="neutral" size="sm" class="dk-tabular">
-            {{ formatNumber(archiveCatalogQuery.data.value?.total ?? 0) }}
-          </DkBadge>
-        </div>
-
-        <DkFilterBar
-          v-model:search="archiveSearchQuery"
-          :search-placeholder="t('video.archive.catalogSearchPlaceholder')"
-          :show-reset="Boolean(archiveSearchQuery.trim())"
-          :loading="archiveCatalogQuery.isFetching.value"
-          :reset-label="t('video.common.reset')"
-          :refresh-label="t('video.common.refresh')"
-          @reset="archiveSearchQuery = ''; archiveCatalogPage = 1"
-          @refresh="archiveCatalogQuery.refetch()"
-        />
-
-        <div class="dk-catalog-list">
-          <DkQueryError v-if="archiveCatalogQuery.isError.value" @retry="archiveCatalogQuery.refetch()" />
-          <DkEmptyState
-            v-else-if="(archiveCatalogQuery.data.value?.items ?? []).length === 0 && !archiveCatalogQuery.isLoading.value"
-            icon="film"
-            :title="t('video.archive.catalogEmpty')"
-          />
-          <DkTonalRow
-            v-for="vid in (archiveCatalogQuery.data.value?.items ?? [])"
-            :key="vid.videoUuid"
-          >
-            <div class="dk-catalog-row__left">
-              <DkMediaThumb
-                :src="vid.cover"
-                :alt="vid.title"
-                :width="76"
-                :height="44"
-                rounded="sm"
-              />
-              <div class="dk-catalog-row__meta">
-                <span class="dk-catalog-row__title">{{ vid.title }}</span>
-                <span class="dk-muted-line">
-                  {{ vid.shortCode || vid.videoUuid }} · UID {{ vid.author.uid }}
-                  · {{ formatVideoDuration(vid.duration) }}
-                  <template v-if="vid.uploadedAt"> · {{ formatDateTime(vid.uploadedAt) }}</template>
-                </span>
-              </div>
-            </div>
-            <div class="dk-catalog-row__actions">
-              <DkButton
-                variant="text"
-                size="sm"
-                icon="eye"
-                @click="runArchiveLookup(vid.shortCode || vid.videoUuid)"
-              >
-                {{ t('video.archive.inspectAction') }}
-              </DkButton>
-              <DkButton
-                variant="danger"
-                size="sm"
-                icon="trash"
-                @click="openDeleteDialog(vid.videoUuid, vid.title)"
-              >
-                {{ t('video.common.delete') }}
-              </DkButton>
-            </div>
-          </DkTonalRow>
-        </div>
-
-        <div v-if="archiveCatalogPage > 1 || archiveCatalogQuery.data.value?.hasMore" class="dk-queue-pager">
-          <div class="dk-queue-pager__btns">
-            <DkIconButton
-              variant="tonal"
-              icon="chevron-left"
-              :label="t('video.common.previousPage')"
-              :disabled="archiveCatalogPage <= 1 || archiveCatalogQuery.isFetching.value"
-              @click="archiveCatalogPage = Math.max(1, archiveCatalogPage - 1)"
-            />
-            <span class="dk-pager-num dk-tabular">#{{ archiveCatalogPage }}</span>
-            <DkIconButton
-              variant="tonal"
-              icon="chevron-right"
-              :label="t('video.common.nextPage')"
-              :disabled="!archiveCatalogQuery.data.value?.hasMore || archiveCatalogQuery.isFetching.value"
-              @click="archiveCatalogPage = archiveCatalogPage + 1"
-            />
-          </div>
-        </div>
-      </DkElevatedCard>
-    </template>
+      </template>
+    </DkStageTransition>
 
     <DkConfirmDangerDialog
       v-model:open="rejectOpen"
@@ -1029,6 +1051,8 @@ onBeforeUnmount(() => {
 <style scoped>
 
 .dk-queue-panel {
+  position: relative;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1051,18 +1075,6 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 2px;
-}
-
-.dk-queue-skeletons {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.dk-queue-skeleton {
-  height: 68px;
-  border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
 }
 
 .dk-queue-empty__jump {
@@ -1167,6 +1179,11 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.dk-catalog-card {
+  position: relative;
+  overflow: hidden;
 }
 
 .dk-detail-head {

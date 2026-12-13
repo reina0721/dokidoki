@@ -123,7 +123,7 @@ const percent = computed(() => {
   position: fixed;
   left: 50%;
   bottom: 18px;
-  z-index: 840;
+  z-index: var(--dk-z-batch-bar, 840);
   transform: translateX(-50%);
   width: min(760px, calc(100vw - 32px));
   display: flex;

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { usePermission } from '@dokidoki/platform-auth'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
-import { DkWorkPage, DkTabs, type DkTabItem } from '@dokidoki/ui'
+import { DkWorkPage, DkStageTransition, DkTabs, type DkTabItem } from '@dokidoki/ui'
 import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import SiteOpsCliRunbookTab from '../../components/SiteOpsCliRunbookTab.vue'
@@ -49,11 +49,13 @@ watch([() => route.query.tab, activeTab], ([requested, available]) => {
   <DkWorkPage class="dk-site-page" :title="t('site.ops.title')" :description="t('site.ops.subtitle')">
     <DkTabs v-model="activeTab" :items="tabs" />
 
-    <SiteOpsPlacementsTab v-if="activeTab === 'placements'" />
-    <SiteOpsDocsTab v-else-if="activeTab === 'docs'" />
-    <SiteOpsContestsTab v-else-if="activeTab === 'contests'" />
-    <SiteOpsTicketsTab v-else-if="activeTab === 'tickets'" />
-    <SiteOpsStatusTab v-else-if="activeTab === 'status'" />
-    <SiteOpsCliRunbookTab v-else-if="activeTab === 'cli-runbook'" />
+    <DkStageTransition :stage-key="activeTab" :order="tabs.map(t => t.id)">
+      <SiteOpsPlacementsTab v-if="activeTab === 'placements'" />
+      <SiteOpsDocsTab v-else-if="activeTab === 'docs'" />
+      <SiteOpsContestsTab v-else-if="activeTab === 'contests'" />
+      <SiteOpsTicketsTab v-else-if="activeTab === 'tickets'" />
+      <SiteOpsStatusTab v-else-if="activeTab === 'status'" />
+      <SiteOpsCliRunbookTab v-else-if="activeTab === 'cli-runbook'" />
+    </DkStageTransition>
   </DkWorkPage>
 </template>

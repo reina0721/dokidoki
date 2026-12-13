@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { NormalizedPage } from '@dokidoki/contracts'
 import { reportApiErrorToast } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
@@ -18,7 +19,7 @@ import {
   type DkSelectOption,
   type DkTableColumn,
 } from '@dokidoki/ui'
-import { useQuery } from '@tanstack/vue-query'
+import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref } from 'vue'
 import { useSiteApi } from '../composables/useSiteApi.ts'
 import type {
@@ -40,6 +41,7 @@ const filterStatus = ref('')
 
 const contestsQ = useQuery({
   queryKey: ['site', 'ops', 'contests', page, pageSize, filterStatus],
+  placeholderData: keepPreviousData,
   queryFn: ({ signal }) =>
     api.listContests({ status: filterStatus.value || undefined, page: page.value, pageSize: pageSize.value }, signal),
 })
@@ -176,9 +178,11 @@ const selectedContest = ref<SiteOperationsContest | null>(null)
 const workspaceDrawerOpen = ref(false)
 const entryPage = ref(1)
 
-const entriesQ = useQuery({
+const entriesQ = useQuery<NormalizedPage<SiteOperationsContestEntry>>({
   queryKey: ['site', 'ops', 'contest-entries', () => selectedContest.value?.id ?? '', entryPage],
   enabled: () => Boolean(selectedContest.value?.id) && workspaceDrawerOpen.value,
+  placeholderData: (prev, prevQuery) =>
+    prevQuery?.queryKey[3] === (selectedContest.value?.id ?? '') ? prev : undefined,
   queryFn: ({ signal }) =>
     api.listContestEntries(selectedContest.value!.id, { page: entryPage.value, pageSize: 20 }, signal),
 })
@@ -314,6 +318,7 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
       :columns="contestColumns"
       row-key="id"
       :loading="contestsQ.isFetching.value"
+      :stale="contestsQ.isPlaceholderData.value"
       :failed="contestsQ.isError.value"
       @retry="contestsQ.refetch()"
       :page="page"
@@ -461,6 +466,7 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
             :columns="entryColumns"
             row-key="id"
             :loading="entriesQ.isFetching.value"
+            :stale="entriesQ.isPlaceholderData.value"
             :failed="entriesQ.isError.value"
             @retry="entriesQ.refetch()"
             :max-height="320"
@@ -489,6 +495,7 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
             :columns="rewardColumns"
             row-key="id"
             :loading="rewardsQ.isFetching.value"
+            :stale="rewardsQ.isPlaceholderData.value"
             :failed="rewardsQ.isError.value"
             @retry="rewardsQ.refetch()"
             :max-height="260"

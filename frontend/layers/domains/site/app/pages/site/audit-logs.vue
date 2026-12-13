@@ -20,7 +20,7 @@ import {
   type DkSelectOption,
   type DkTableColumn,
 } from '@dokidoki/ui'
-import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { HighSecSessionBanner } from '@dokidoki/platform-auth'
@@ -74,6 +74,7 @@ const auditQ = useQuery({
     () => tableState.filters.to,
   ],
   enabled: () => highSec.elevated.value,
+  placeholderData: keepPreviousData,
   queryFn: ({ signal }) =>
     api.listAuditLogs(
       {
@@ -349,6 +350,7 @@ async function copyText(text: string) {
       row-key="id"
       :active-key="tableState.filters.id || selectedRecord?.id || null"
       :loading="auditQ.isFetching.value"
+      :stale="auditQ.isPlaceholderData.value"
       :failed="auditQ.isError.value"
       @retry="auditQ.refetch()"
       :page="tableState.page"

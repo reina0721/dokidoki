@@ -16,7 +16,7 @@ import {
   type DkSelectOption,
   type DkTableColumn,
 } from '@dokidoki/ui'
-import { useQuery } from '@tanstack/vue-query'
+import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref } from 'vue'
 import { useSiteApi } from '../composables/useSiteApi.ts'
 import type { PlacementKind, SiteOperationsPlacement } from '../types/site.ts'
@@ -33,6 +33,7 @@ const filterEnabled = ref('')
 
 const placementsQ = useQuery({
   queryKey: ['site', 'ops', 'placements', page, pageSize, filterKind, filterLocale, filterEnabled],
+  placeholderData: keepPreviousData,
   queryFn: ({ signal }) =>
     api.listPlacements(
       {
@@ -211,6 +212,7 @@ async function confirmDelete() {
       :columns="columns"
       row-key="id"
       :loading="placementsQ.isFetching.value"
+      :stale="placementsQ.isPlaceholderData.value"
       :failed="placementsQ.isError.value"
       @retry="placementsQ.refetch()"
       :page="page"

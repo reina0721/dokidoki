@@ -11,14 +11,17 @@ import {
   DkDialog,
   DkElevatedCard,
   DkField,
+  DkLinearProgress,
+  DkQueryError,
   DkSelect,
+  DkSkeleton,
   DkSwitch,
   DkTonalRow,
   useToast,
   type DkSelectOption,
   type DkTableColumn,
 } from '@dokidoki/ui'
-import { useQuery } from '@tanstack/vue-query'
+import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref, watch } from 'vue'
 import type {
   VanityKind,
@@ -154,6 +157,7 @@ const vaultPage = ref(1)
 
 const vaultQ = useQuery({
   queryKey: ['community', 'vanity', 'vault', vaultKind, vaultStatus, vaultTier, vaultPage],
+  placeholderData: keepPreviousData,
   queryFn: ({ signal }) =>
     api.listVanityVault(
       {
@@ -278,7 +282,8 @@ async function submitVoucher() {
 <template>
   <div class="dk-tab-pane">
     <!-- Skip Rules Card -->
-    <DkElevatedCard padding="md">
+    <DkElevatedCard class="dk-progress-card" padding="md" :aria-busy="skipRulesQ.isFetching.value || undefined">
+      <DkLinearProgress v-if="skipRulesQ.isFetching.value && !skipRulesQ.isLoading.value" attached="top" />
       <div class="dk-section-header">
         <div>
           <h3 class="dk-card-heading">{{ t('community.vanity.skipTitle') }}</h3>
@@ -297,7 +302,9 @@ async function submitVoucher() {
         </div>
       </div>
 
-      <div v-if="skipRows.length === 0" class="dk-muted-copy">{{ t('community.vanity.emptySkipRules') }}</div>
+      <DkSkeleton v-if="skipRulesQ.isLoading.value" variant="queue" :lines="2" />
+      <DkQueryError v-else-if="skipRulesQ.isError.value" @retry="skipRulesQ.refetch()" />
+      <div v-else-if="skipRows.length === 0" class="dk-muted-copy">{{ t('community.vanity.emptySkipRules') }}</div>
       <div v-else class="dk-tonal-list">
         <DkTonalRow v-for="(rule, idx) in skipRows" :key="idx">
           <div class="dk-rule-grid">
@@ -338,6 +345,7 @@ async function submitVoucher() {
         :failed="vaultQ.isError.value"
         @retry="vaultQ.refetch()"
         :loading="vaultQ.isFetching.value"
+        :stale="vaultQ.isPlaceholderData.value"
         :page="vaultPage"
         :max-height="300"
         :page-meta="
@@ -453,6 +461,11 @@ async function submitVoucher() {
   justify-content: space-between;
   gap: 10px;
   margin-bottom: 12px;
+}
+
+.dk-progress-card {
+  position: relative;
+  overflow: hidden;
 }
 
 .dk-card-heading {

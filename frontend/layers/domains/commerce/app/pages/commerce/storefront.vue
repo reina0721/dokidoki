@@ -13,6 +13,7 @@ import {
   DkField,
   DkFilterBar,
   DkSelect,
+  DkStageTransition,
   DkStatCard,
   DkSwitch,
   DkTabs,
@@ -21,7 +22,7 @@ import {
   type DkTabItem,
   type DkTableColumn,
 } from '@dokidoki/ui'
-import { useQuery } from '@tanstack/vue-query'
+import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref, watch } from 'vue'
 import { useCommerceApi } from '../../composables/useCommerceApi.ts'
 import {
@@ -255,6 +256,7 @@ const mallSearch = ref('')
 const mallSkusQ = useQuery({
   queryKey: ['commerce', 'storefront', 'mall-skus', mallBundleFilter, mallPage, mallPageSize],
   enabled: () => canManageMall.value,
+  placeholderData: keepPreviousData,
   queryFn: ({ signal }) =>
     api.listAdminMallSKUs(
       {
@@ -546,12 +548,16 @@ watch(tabs, list => {
         :hint="t('commerce.storefront.kpiTotalHint', { count: vipPlans.length })"
         icon="award"
         tone="primary"
+        :loading="vipPlansQ.isPending.value && !vipPlansQ.data.value"
+        :refreshing="vipPlansQ.isFetching.value && Boolean(vipPlansQ.data.value)"
       />
       <DkStatCard
         :label="t('commerce.storefront.kpiTotalVip')"
         v-if="canManageVip"
         :value="vipPlansQ.isSuccess.value ? formatNumber(vipPlans.length) : '—'"
         icon="layers"
+        :loading="vipPlansQ.isPending.value && !vipPlansQ.data.value"
+        :refreshing="vipPlansQ.isFetching.value && Boolean(vipPlansQ.data.value)"
       />
       <DkStatCard
         :label="t('commerce.storefront.kpiMallSkus')"
@@ -559,6 +565,8 @@ watch(tabs, list => {
         :value="mallSkusQ.isSuccess.value ? formatNumber(mallTotalCount) : '—'"
         icon="shopping-bag"
         tone="success"
+        :loading="mallSkusQ.isPending.value && !mallSkusQ.data.value"
+        :refreshing="mallSkusQ.isFetching.value && Boolean(mallSkusQ.data.value)"
       />
       <DkStatCard
         :label="t('commerce.storefront.kpiCoBrandSkus')"
@@ -566,6 +574,8 @@ watch(tabs, list => {
         :value="mallSkusQ.isSuccess.value ? formatNumber(coBrandedSkuCount) : '—'"
         :hint="t('commerce.storefront.kpiPageScopeHint')"
         icon="sparkles"
+        :loading="mallSkusQ.isPending.value && !mallSkusQ.data.value"
+        :refreshing="mallSkusQ.isFetching.value && Boolean(mallSkusQ.data.value)"
       />
     </div>
 
@@ -575,231 +585,235 @@ watch(tabs, list => {
       @update:model-value="v => { activeTab = v as 'vip' | 'mall' }"
     />
 
-    <!-- TAB 1: VIP Subscription Plans -->
-    <template v-if="canManageVip && activeTab === 'vip'">
-      <DkDataTable
-        :rows="filteredVipPlans"
-        :columns="vipColumns"
-        row-key="planId"
-        :loading="vipPlansQ.isLoading.value"
-        :failed="vipPlansQ.isError.value"
-        @retry="vipPlansQ.refetch()"
-        :empty-title="t('commerce.storefront.vip.emptyTitle')"
-        :empty-description="t('commerce.storefront.vip.emptyDesc')"
-        :row-action-label="canManageVip ? t('commerce.common.edit') : undefined"
-        @row-click="row => { if (canManageVip) openEditVipDialog(row) }"
-      >
-        <template #toolbar>
-          <DkFilterBar
-            v-model:search="vipSearch"
-            :search-placeholder="t('commerce.storefront.vip.searchPlaceholder')"
-            :show-reset="Boolean(vipSearch || vipStatusFilter !== 'all')"
-            :loading="vipPlansQ.isFetching.value"
-            :reset-label="t('commerce.common.reset')"
-            :refresh-label="t('commerce.common.refresh')"
-            @reset="() => { vipSearch = ''; vipStatusFilter = 'all' }"
-            @refresh="vipPlansQ.refetch()"
-          >
-            <DkSelect
-              :model-value="vipStatusFilter"
-              :options="vipStatusOptions"
-              @update:model-value="v => { vipStatusFilter = v as 'all' | 'active' | 'inactive' }"
-            />
-          </DkFilterBar>
-        </template>
-        <template #cell-planId="{ row }">
-          <code class="dk-code-pill">{{ row.planId }}</code>
-        </template>
-
-        <template #cell-name="{ row }">
-          <strong class="dk-cell-strong">{{ row.name }}</strong>
-        </template>
-
-        <template #cell-billingMonths="{ row }">
-          <span class="dk-tabular">
-            {{ t('commerce.storefront.vip.monthsValue', { months: row.billingMonths }) }}
-          </span>
-        </template>
-
-        <template #cell-priceCents="{ row }">
-          <div class="dk-cell-right">
-            <strong class="dk-tabular">{{ formatMoneyCents(row.priceCents, row.currency) }}</strong>
-            <span class="dk-muted-xs dk-tabular">{{ row.priceCents }}¢</span>
-          </div>
-        </template>
-
-        <template #cell-perks="{ row }">
-          <div class="dk-chip-group">
-            <DkBadge tone="info" size="sm" icon="coins">
-              {{ t('commerce.storefront.vip.coinsPerk', { coins: formatNumber(row.monthlyCoins) }) }}
-            </DkBadge>
-            <DkBadge v-if="row.monthlyCouponCents > 0" tone="primary" size="sm">
-              {{ formatMoneyCents(row.monthlyCouponCents, row.currency) }}
-            </DkBadge>
-          </div>
-        </template>
-
-        <template #cell-active="{ row }">
-          <DkBadge :tone="row.active ? 'success' : 'neutral'" size="sm">
-            {{ row.active ? t('commerce.common.active') : t('commerce.common.inactive') }}
-          </DkBadge>
-        </template>
-
-        <template #cell-updatedAt="{ row }">
-          <span class="dk-muted-copy dk-tabular">{{ formatDateTime(row.updatedAt) }}</span>
-        </template>
-
-        <template #cell-actions="{ row }">
-          <div v-if="canManageVip" class="dk-row-actions">
-            <DkButton
-              variant="text"
-              size="sm"
-              :loading="togglingVipId === row.planId"
-              @click.stop="toggleVipPlanActive(row)"
+    <DkStageTransition :stage-key="activeTab" :order="tabs.map(t => t.id)">
+      <!-- TAB 1: VIP Subscription Plans -->
+      <template v-if="canManageVip && activeTab === 'vip'">
+        <DkDataTable
+          :rows="filteredVipPlans"
+          :columns="vipColumns"
+          row-key="planId"
+          :loading="vipPlansQ.isFetching.value"
+          :stale="vipPlansQ.isPlaceholderData.value"
+          :failed="vipPlansQ.isError.value"
+          @retry="vipPlansQ.refetch()"
+          :empty-title="t('commerce.storefront.vip.emptyTitle')"
+          :empty-description="t('commerce.storefront.vip.emptyDesc')"
+          :row-action-label="canManageVip ? t('commerce.common.edit') : undefined"
+          @row-click="row => { if (canManageVip) openEditVipDialog(row) }"
+        >
+          <template #toolbar>
+            <DkFilterBar
+              v-model:search="vipSearch"
+              :search-placeholder="t('commerce.storefront.vip.searchPlaceholder')"
+              :show-reset="Boolean(vipSearch || vipStatusFilter !== 'all')"
+              :loading="vipPlansQ.isFetching.value"
+              :reset-label="t('commerce.common.reset')"
+              :refresh-label="t('commerce.common.refresh')"
+              @reset="() => { vipSearch = ''; vipStatusFilter = 'all' }"
+              @refresh="vipPlansQ.refetch()"
             >
-              {{ row.active ? t('commerce.common.deactivate') : t('commerce.common.activate') }}
-            </DkButton>
-            <DkButton variant="text" size="sm" @click.stop="openEditVipDialog(row)">
-              {{ t('commerce.common.edit') }}
-            </DkButton>
-            <DkIconButton icon="trash" :label="t('commerce.common.delete')" @click.stop="promptDeleteVip(row)" />
-          </div>
-        </template>
-      </DkDataTable>
-    </template>
+              <DkSelect
+                :model-value="vipStatusFilter"
+                :options="vipStatusOptions"
+                @update:model-value="v => { vipStatusFilter = v as 'all' | 'active' | 'inactive' }"
+              />
+            </DkFilterBar>
+          </template>
+          <template #cell-planId="{ row }">
+            <code class="dk-code-pill">{{ row.planId }}</code>
+          </template>
 
-    <!-- TAB 2: Mall Decorations SKUs -->
-    <template v-else-if="canManageMall">
-      <DkDataTable
-        :rows="filteredMallItems"
-        :columns="mallColumns"
-        row-key="skuId"
-        :loading="mallSkusQ.isLoading.value"
-        :failed="mallSkusQ.isError.value"
-        @retry="mallSkusQ.refetch()"
-        :page="mallPage"
-        :page-size="mallPageSize"
-        :page-meta="
-          mallSkusQ.data.value
-            ? {
-              page: mallSkusQ.data.value.page,
-              pageSize: mallSkusQ.data.value.pageSize,
-              total: mallSkusQ.data.value.total,
-              hasMore: mallSkusQ.data.value.hasMore,
-            }
-            : null
-        "
-        :empty-title="t('commerce.storefront.mall.emptyTitle')"
-        :empty-description="t('commerce.storefront.mall.emptyDesc')"
-        @update:page="p => { mallPage = p }"
-        @update:page-size="s => { mallPageSize = s; mallPage = 1 }"
-        :row-action-label="canManageMall ? t('commerce.common.edit') : undefined"
-        @row-click="row => { if (canManageMall) openEditMallDialog(row) }"
-      >
-        <template #toolbar>
-          <DkFilterBar
-            v-model:search="mallSearch"
-            :search-placeholder="t('commerce.storefront.mall.searchPlaceholder')"
-            :show-reset="Boolean(mallSearch || mallBundleFilter)"
-            :loading="mallSkusQ.isFetching.value"
-            :reset-label="t('commerce.common.reset')"
-            :refresh-label="t('commerce.common.refresh')"
-            @reset="() => { mallSearch = ''; mallBundleFilter = ''; mallPage = 1 }"
-            @refresh="mallSkusQ.refetch()"
-          >
-            <DkSelect
-              :model-value="mallBundleFilter"
-              :options="bundleFilterOptions"
-              @update:model-value="v => { mallBundleFilter = v as MallBundleType | ''; mallPage = 1 }"
-            />
-          </DkFilterBar>
-        </template>
-        <template #cell-skuId="{ row }">
-          <code class="dk-code-pill">{{ row.skuId }}</code>
-        </template>
+          <template #cell-name="{ row }">
+            <strong class="dk-cell-strong">{{ row.name }}</strong>
+          </template>
 
-        <template #cell-title="{ row }">
-          <div class="dk-cell-col">
-            <strong class="dk-cell-strong">{{ row.title }}</strong>
-            <span v-if="row.description" class="dk-muted-copy">{{ row.description }}</span>
-          </div>
-        </template>
-
-        <template #cell-bundleType="{ row }">
-          <DkBadge tone="primary" size="sm">
-            {{ t(`commerce.storefront.mall.bundle_${row.bundleType}`) }}
-          </DkBadge>
-        </template>
-
-        <template #cell-items="{ row }">
-          <div class="dk-cell-col">
+          <template #cell-billingMonths="{ row }">
             <span class="dk-tabular">
-              {{ t('commerce.storefront.mall.itemsCount', { count: row.decorationItemIds.length }) }}
+              {{ t('commerce.storefront.vip.monthsValue', { months: row.billingMonths }) }}
             </span>
-            <span class="dk-muted-xs">
-              {{
-                row.grantDurationDays > 0
-                  ? t('commerce.storefront.mall.durationDays', { days: row.grantDurationDays })
-                  : t('commerce.storefront.mall.permanent')
-              }}
-            </span>
-          </div>
-        </template>
+          </template>
 
-        <template #cell-pricing="{ row }">
-          <div class="dk-cell-right">
-            <strong class="dk-tabular">{{ formatMoneyCents(row.priceCents, row.currency) }}</strong>
-            <span v-if="row.vipPriceCents > 0" class="dk-muted-xs dk-tabular">
-              VIP {{ formatMoneyCents(row.vipPriceCents, row.currency) }}
-            </span>
-          </div>
-        </template>
+          <template #cell-priceCents="{ row }">
+            <div class="dk-cell-right">
+              <strong class="dk-tabular">{{ formatMoneyCents(row.priceCents, row.currency) }}</strong>
+              <span class="dk-muted-xs dk-tabular">{{ row.priceCents }}¢</span>
+            </div>
+          </template>
 
-        <template #cell-stock="{ row }">
-          <div class="dk-chip-group">
-            <span v-if="row.stockLimit === 0" class="dk-muted-copy">
-              {{ t('commerce.storefront.mall.unlimitedStock', { sold: formatNumber(row.stockSold) }) }}
-            </span>
-            <span v-else class="dk-tabular">
-              {{ formatNumber(row.stockSold) }} / {{ formatNumber(row.stockLimit) }}
-            </span>
-            <DkBadge v-if="row.soldOut" tone="danger" size="sm">
-              {{ t('commerce.storefront.mall.soldOut') }}
+          <template #cell-perks="{ row }">
+            <div class="dk-chip-group">
+              <DkBadge tone="info" size="sm" icon="coins">
+                {{ t('commerce.storefront.vip.coinsPerk', { coins: formatNumber(row.monthlyCoins) }) }}
+              </DkBadge>
+              <DkBadge v-if="row.monthlyCouponCents > 0" tone="primary" size="sm">
+                {{ formatMoneyCents(row.monthlyCouponCents, row.currency) }}
+              </DkBadge>
+            </div>
+          </template>
+
+          <template #cell-active="{ row }">
+            <DkBadge :tone="row.active ? 'success' : 'neutral'" size="sm">
+              {{ row.active ? t('commerce.common.active') : t('commerce.common.inactive') }}
             </DkBadge>
-          </div>
-        </template>
+          </template>
 
-        <template #cell-coBrand="{ row }">
-          <DkBadge v-if="row.coBrandSplitBps > 0" tone="info" size="sm">
-            {{ formatBpsPercent(row.coBrandSplitBps) }}
-          </DkBadge>
-          <span v-else class="dk-muted-copy">—</span>
-        </template>
+          <template #cell-updatedAt="{ row }">
+            <span class="dk-muted-copy dk-tabular">{{ formatDateTime(row.updatedAt) }}</span>
+          </template>
 
-        <template #cell-active="{ row }">
-          <DkBadge :tone="row.active ? 'success' : 'neutral'" size="sm">
-            {{ row.active ? t('commerce.common.active') : t('commerce.common.inactive') }}
-          </DkBadge>
-        </template>
+          <template #cell-actions="{ row }">
+            <div v-if="canManageVip" class="dk-row-actions">
+              <DkButton
+                variant="text"
+                size="sm"
+                :loading="togglingVipId === row.planId"
+                @click.stop="toggleVipPlanActive(row)"
+              >
+                {{ row.active ? t('commerce.common.deactivate') : t('commerce.common.activate') }}
+              </DkButton>
+              <DkButton variant="text" size="sm" @click.stop="openEditVipDialog(row)">
+                {{ t('commerce.common.edit') }}
+              </DkButton>
+              <DkIconButton icon="trash" :label="t('commerce.common.delete')" @click.stop="promptDeleteVip(row)" />
+            </div>
+          </template>
+        </DkDataTable>
+      </template>
 
-        <template #cell-actions="{ row }">
-          <div v-if="canManageMall" class="dk-row-actions">
-            <DkButton
-              variant="text"
-              size="sm"
-              :loading="togglingMallId === row.skuId"
-              @click.stop="toggleMallSkuActive(row)"
+      <!-- TAB 2: Mall Decorations SKUs -->
+      <template v-else-if="canManageMall">
+        <DkDataTable
+          :rows="filteredMallItems"
+          :columns="mallColumns"
+          row-key="skuId"
+          :loading="mallSkusQ.isFetching.value"
+          :stale="mallSkusQ.isPlaceholderData.value"
+          :failed="mallSkusQ.isError.value"
+          @retry="mallSkusQ.refetch()"
+          :page="mallPage"
+          :page-size="mallPageSize"
+          :page-meta="
+            mallSkusQ.data.value
+              ? {
+                page: mallSkusQ.data.value.page,
+                pageSize: mallSkusQ.data.value.pageSize,
+                total: mallSkusQ.data.value.total,
+                hasMore: mallSkusQ.data.value.hasMore,
+              }
+              : null
+          "
+          :empty-title="t('commerce.storefront.mall.emptyTitle')"
+          :empty-description="t('commerce.storefront.mall.emptyDesc')"
+          @update:page="p => { mallPage = p }"
+          @update:page-size="s => { mallPageSize = s; mallPage = 1 }"
+          :row-action-label="canManageMall ? t('commerce.common.edit') : undefined"
+          @row-click="row => { if (canManageMall) openEditMallDialog(row) }"
+        >
+          <template #toolbar>
+            <DkFilterBar
+              v-model:search="mallSearch"
+              :search-placeholder="t('commerce.storefront.mall.searchPlaceholder')"
+              :show-reset="Boolean(mallSearch || mallBundleFilter)"
+              :loading="mallSkusQ.isFetching.value"
+              :reset-label="t('commerce.common.reset')"
+              :refresh-label="t('commerce.common.refresh')"
+              @reset="() => { mallSearch = ''; mallBundleFilter = ''; mallPage = 1 }"
+              @refresh="mallSkusQ.refetch()"
             >
-              {{ row.active ? t('commerce.common.deactivate') : t('commerce.common.activate') }}
-            </DkButton>
-            <DkButton variant="text" size="sm" @click.stop="openEditMallDialog(row)">
-              {{ t('commerce.common.edit') }}
-            </DkButton>
-            <DkIconButton icon="trash" :label="t('commerce.common.delete')" @click.stop="promptDeleteMall(row)" />
-          </div>
-        </template>
-      </DkDataTable>
-    </template>
+              <DkSelect
+                :model-value="mallBundleFilter"
+                :options="bundleFilterOptions"
+                @update:model-value="v => { mallBundleFilter = v as MallBundleType | ''; mallPage = 1 }"
+              />
+            </DkFilterBar>
+          </template>
+          <template #cell-skuId="{ row }">
+            <code class="dk-code-pill">{{ row.skuId }}</code>
+          </template>
+
+          <template #cell-title="{ row }">
+            <div class="dk-cell-col">
+              <strong class="dk-cell-strong">{{ row.title }}</strong>
+              <span v-if="row.description" class="dk-muted-copy">{{ row.description }}</span>
+            </div>
+          </template>
+
+          <template #cell-bundleType="{ row }">
+            <DkBadge tone="primary" size="sm">
+              {{ t(`commerce.storefront.mall.bundle_${row.bundleType}`) }}
+            </DkBadge>
+          </template>
+
+          <template #cell-items="{ row }">
+            <div class="dk-cell-col">
+              <span class="dk-tabular">
+                {{ t('commerce.storefront.mall.itemsCount', { count: row.decorationItemIds.length }) }}
+              </span>
+              <span class="dk-muted-xs">
+                {{
+                  row.grantDurationDays > 0
+                    ? t('commerce.storefront.mall.durationDays', { days: row.grantDurationDays })
+                    : t('commerce.storefront.mall.permanent')
+                }}
+              </span>
+            </div>
+          </template>
+
+          <template #cell-pricing="{ row }">
+            <div class="dk-cell-right">
+              <strong class="dk-tabular">{{ formatMoneyCents(row.priceCents, row.currency) }}</strong>
+              <span v-if="row.vipPriceCents > 0" class="dk-muted-xs dk-tabular">
+                VIP {{ formatMoneyCents(row.vipPriceCents, row.currency) }}
+              </span>
+            </div>
+          </template>
+
+          <template #cell-stock="{ row }">
+            <div class="dk-chip-group">
+              <span v-if="row.stockLimit === 0" class="dk-muted-copy">
+                {{ t('commerce.storefront.mall.unlimitedStock', { sold: formatNumber(row.stockSold) }) }}
+              </span>
+              <span v-else class="dk-tabular">
+                {{ formatNumber(row.stockSold) }} / {{ formatNumber(row.stockLimit) }}
+              </span>
+              <DkBadge v-if="row.soldOut" tone="danger" size="sm">
+                {{ t('commerce.storefront.mall.soldOut') }}
+              </DkBadge>
+            </div>
+          </template>
+
+          <template #cell-coBrand="{ row }">
+            <DkBadge v-if="row.coBrandSplitBps > 0" tone="info" size="sm">
+              {{ formatBpsPercent(row.coBrandSplitBps) }}
+            </DkBadge>
+            <span v-else class="dk-muted-copy">—</span>
+          </template>
+
+          <template #cell-active="{ row }">
+            <DkBadge :tone="row.active ? 'success' : 'neutral'" size="sm">
+              {{ row.active ? t('commerce.common.active') : t('commerce.common.inactive') }}
+            </DkBadge>
+          </template>
+
+          <template #cell-actions="{ row }">
+            <div v-if="canManageMall" class="dk-row-actions">
+              <DkButton
+                variant="text"
+                size="sm"
+                :loading="togglingMallId === row.skuId"
+                @click.stop="toggleMallSkuActive(row)"
+              >
+                {{ row.active ? t('commerce.common.deactivate') : t('commerce.common.activate') }}
+              </DkButton>
+              <DkButton variant="text" size="sm" @click.stop="openEditMallDialog(row)">
+                {{ t('commerce.common.edit') }}
+              </DkButton>
+              <DkIconButton icon="trash" :label="t('commerce.common.delete')" @click.stop="promptDeleteMall(row)" />
+            </div>
+          </template>
+        </DkDataTable>
+      </template>
+    </DkStageTransition>
 
     <!-- VIP Create / Edit Dialog -->
     <DkDialog

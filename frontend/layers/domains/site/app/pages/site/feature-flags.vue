@@ -16,7 +16,7 @@ import {
   useToast,
   type DkTableColumn,
 } from '@dokidoki/ui'
-import { useQuery } from '@tanstack/vue-query'
+import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref } from 'vue'
 import { useSiteApi } from '../../composables/useSiteApi.ts'
 import type { RuntimeConfigFeatureFlag } from '../../types/site.ts'
@@ -33,6 +33,7 @@ const searchQuery = ref('')
 
 const flagsQ = useQuery({
   queryKey: ['site', 'feature-flags', page, pageSize],
+  placeholderData: keepPreviousData,
   queryFn: ({ signal }) => api.listFeatureFlags({ page: page.value, pageSize: pageSize.value }, signal),
 })
 
@@ -235,6 +236,7 @@ async function confirmDelete() {
       :columns="columns"
       row-key="key"
       :loading="flagsQ.isFetching.value"
+      :stale="flagsQ.isPlaceholderData.value"
       :failed="flagsQ.isError.value"
       @retry="flagsQ.refetch()"
       :page="page"

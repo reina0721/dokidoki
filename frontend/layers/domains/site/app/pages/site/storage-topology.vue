@@ -16,7 +16,10 @@ import {
   DkEmptyState,
   DkField,
   DkIcon,
+  DkLinearProgress,
   DkSelect,
+  DkSkeleton,
+  DkStageTransition,
   DkStatCard,
   DkSwitch,
   DkTabs,
@@ -509,16 +512,22 @@ const scopeKindOptions: readonly DkSelectOption[] = [
         :value="clusterMode ?? '—'"
         icon="server"
         :tone="clusterMode === 'stateless_ha' ? 'primary' : 'default'"
+        :loading="topologyQ.isPending.value && !topology"
+        :refreshing="topologyQ.isFetching.value && Boolean(topology)"
       />
       <DkStatCard
         :label="t('site.topology.statStoreCount')"
         :value="topology ? formatNumber(stores.length) : '—'"
         icon="hard-drive"
+        :loading="topologyQ.isPending.value && !topology"
+        :refreshing="topologyQ.isFetching.value && Boolean(topology)"
       />
       <DkStatCard
         :label="t('site.topology.statTopologyVersion')"
         :value="topology ? `v${topology.version}` : '—'"
         icon="layers"
+        :loading="topologyQ.isPending.value && !topology"
+        :refreshing="topologyQ.isFetching.value && Boolean(topology)"
       />
       <DkStatCard
         :label="t('site.topology.statAppliedSeq')"
@@ -526,271 +535,296 @@ const scopeKindOptions: readonly DkSelectOption[] = [
         icon="activity"
         :tone="cluster ? (cluster.restartRequired ? 'warning' : 'success') : 'default'"
         :hint="cluster?.driver ? `${cluster.storeId} (${cluster.driver})` : undefined"
+        :loading="topologyQ.isPending.value && !topology"
+        :refreshing="topologyQ.isFetching.value && Boolean(topology)"
       />
     </div>
 
     <DkTabs v-model="activeTab" :items="tabs" />
-    <DkEmptyState v-if="!topology && !topologyQ.isFetching.value" icon="database" :title="t('site.widget.topologyUnavailable')" :action-label="t('site.common.refresh')" @action="topologyQ.refetch()" />
 
-    <!-- Tab 1: 8-Role Bindings Matrix & Overrides -->
-    <template v-if="activeTab === 'bindings' && topology">
-      <DkElevatedCard padding="lg">
-        <div class="dk-section-head">
-          <div>
-            <h2 class="dk-section-title">{{ t('site.topology.rolesMatrixTitle') }}</h2>
-            <p class="dk-section-desc">{{ t('site.topology.rolesMatrixDesc') }}</p>
-          </div>
-          <DkBadge v-if="clusterMode === 'stateless_ha'" tone="warning" icon="shield-alert">
-            {{ t('site.topology.haNoLocalBadge') }}
-          </DkBadge>
-        </div>
-
-        <div class="dk-role-grid">
-          <div v-for="role in STORAGE_BINDING_ROLES" :key="role" class="dk-role-card">
-            <div class="dk-role-card__top">
-              <code class="dk-code">{{ role }}</code>
-              <DkBadge v-if="role === 'config'" tone="primary" size="sm">
-                {{ t('site.topology.requiredRole') }}
+    <DkStageTransition :stage-key="activeTab" :order="tabs.map(t => t.id)">
+      <!-- Tab 1: 8-Role Bindings Matrix & Overrides -->
+      <template v-if="activeTab === 'bindings'">
+        <DkSkeleton v-if="topologyQ.isPending.value && !topology" variant="detail" :lines="5" />
+        <DkEmptyState
+          v-else-if="!topology && !topologyQ.isFetching.value"
+          icon="database"
+          :title="t('site.widget.topologyUnavailable')"
+          :action-label="t('site.common.refresh')"
+          @action="topologyQ.refetch()"
+        />
+        <template v-else-if="topology">
+          <DkElevatedCard padding="lg" class="dk-progress-card">
+            <DkLinearProgress v-if="topologyQ.isFetching.value" attached="top" />
+            <div class="dk-section-head">
+              <div>
+                <h2 class="dk-section-title">{{ t('site.topology.rolesMatrixTitle') }}</h2>
+                <p class="dk-section-desc">{{ t('site.topology.rolesMatrixDesc') }}</p>
+              </div>
+              <DkBadge v-if="clusterMode === 'stateless_ha'" tone="warning" icon="shield-alert">
+                {{ t('site.topology.haNoLocalBadge') }}
               </DkBadge>
             </div>
-            <DkSelect
-              :model-value="bindingDraft[role]"
-              :disabled="!canWrite || role === 'config'"
-              :aria-label="role"
-              :options="role === 'config' ? storeOptions(role) : [{ label: t('site.topology.unassigned'), value: '' }, ...storeOptions(role)]"
-              :placeholder="t('site.topology.unassigned')"
-              @update:model-value="v => { bindingDraft[role] = v }"
-            />
+
+            <div class="dk-role-grid">
+              <div v-for="role in STORAGE_BINDING_ROLES" :key="role" class="dk-role-card">
+                <div class="dk-role-card__top">
+                  <code class="dk-code">{{ role }}</code>
+                  <DkBadge v-if="role === 'config'" tone="primary" size="sm">
+                    {{ t('site.topology.requiredRole') }}
+                  </DkBadge>
+                </div>
+                <DkSelect
+                  :model-value="bindingDraft[role]"
+                  :disabled="!canWrite || role === 'config'"
+                  :aria-label="role"
+                  :options="role === 'config' ? storeOptions(role) : [{ label: t('site.topology.unassigned'), value: '' }, ...storeOptions(role)]"
+                  :placeholder="t('site.topology.unassigned')"
+                  @update:model-value="v => { bindingDraft[role] = v }"
+                />
+              </div>
+            </div>
+
+            <div class="dk-overrides-grid">
+              <SiteMappingEditor
+                v-for="key in overrideKeys" :key="key" v-model="overrides[key]"
+                :label="t(overrideLabels[key])" :readonly="!canWrite" :options="storeOptions(key)"
+              />
+              <p v-if="!overridesValid" role="alert">{{ t('site.topology.mappingInvalid') }}</p>
+            </div>
+
+            <div v-if="canWrite" class="dk-save-panel">
+              <div class="dk-save-panel__inputs">
+                <DkField
+                  v-model="bindingsChangeNote"
+                  :label="t('site.common.auditReason')"
+                  :placeholder="t('site.topology.bindingsNotePlaceholder')"
+                  :maxlength="300"
+                />
+                <DkSwitch
+                  v-model="forceNonEmpty"
+                  :label="t('site.topology.forceNonEmptyLabel')"
+                />
+              </div>
+              <DkButton variant="filled" icon="check" :disabled="!overridesValid || !bindingChanges.length" @click="reviewBindingsOpen = true">
+                {{ t('site.topology.saveBindings') }}
+              </DkButton>
+            </div>
+          </DkElevatedCard>
+
+          <!-- Active Slot Generations -->
+          <DkElevatedCard v-if="slots.length > 0" padding="lg">
+            <h2 class="dk-section-title">{{ t('site.topology.liveSlotsTitle') }}</h2>
+            <div class="dk-stack-sm">
+              <DkTonalRow v-for="slot in slots" :key="`${slot.slot}:${slot.scope ?? ''}`">
+                <div class="dk-slot-info">
+                  <span class="dk-code">{{ slot.slot }}<template v-if="slot.scope"> · {{ slot.scope }}</template></span>
+                  <span class="dk-muted">{{ slot.storeId }} ({{ slot.driver }})</span>
+                </div>
+                <div class="dk-slot-badges">
+                  <DkBadge tone="primary" size="sm">gen {{ slot.activeGeneration }}</DkBadge>
+                  <DkBadge
+                    v-if="slot.drainingGenerations > 0"
+                    tone="warning"
+                    size="sm"
+                  >
+                    draining {{ slot.drainingGenerations }}
+                  </DkBadge>
+                  <DkBadge v-if="slot.lastSwapError" tone="danger" size="sm">
+                    {{ slot.lastSwapError }}
+                  </DkBadge>
+                </div>
+              </DkTonalRow>
+            </div>
+          </DkElevatedCard>
+        </template>
+      </template>
+
+      <!-- Tab 2: Physical Stores -->
+      <template v-else-if="activeTab === 'stores'">
+        <header class="dk-section-head">
+          <h2 class="dk-section-title">{{ t('site.topology.tabStores') }}</h2>
+          <DkButton v-if="canWrite && topology" variant="maintenance" icon="plus" size="sm" @click="openCreateStore">{{ t('site.topology.addStore') }}</DkButton>
+        </header>
+        <DkSkeleton v-if="topologyQ.isPending.value && !topology" variant="detail" :lines="4" />
+        <DkEmptyState
+          v-else-if="!topology && !topologyQ.isFetching.value"
+          icon="database"
+          :title="t('site.widget.topologyUnavailable')"
+          :action-label="t('site.common.refresh')"
+          @action="topologyQ.refetch()"
+        />
+        <template v-else>
+          <div v-if="stores.length > 0" class="dk-store-grid">
+            <DkElevatedCard v-for="store in stores" :key="store.id" padding="md" class="dk-store-card">
+              <div class="dk-store-card__head">
+                <div class="dk-store-card__id">
+                  <DkIcon name="database" :size="16" />
+                  <span class="dk-code">{{ store.id }}</span>
+                </div>
+                <div class="dk-store-card__badges">
+                  <DkBadge tone="primary" size="sm">{{ store.driver }}</DkBadge>
+                  <DkBadge tone="neutral" size="sm">{{ store.kind }}</DkBadge>
+                  <DkBadge
+                    :tone="store.locality === 'embedded_local' ? 'warning' : 'success'"
+                    size="sm"
+                  >
+                    {{ store.locality }}
+                  </DkBadge>
+                </div>
+              </div>
+
+              <div class="dk-store-card__details">
+                <div v-if="store.target" class="dk-kv">
+                  <span class="dk-muted">{{ t('site.topology.fieldTarget') }}</span>
+                  <code class="dk-code-sm">{{ store.target }}</code>
+                </div>
+                <div v-if="store.database" class="dk-kv">
+                  <span class="dk-muted">{{ t('site.topology.fieldDatabase') }}</span>
+                  <code class="dk-code-sm">{{ store.database }}</code>
+                </div>
+                <div class="dk-kv">
+                  <span class="dk-muted">{{ t('site.topology.fieldUsedBy') }}</span>
+                  <span>{{ store.usedBy?.length ? store.usedBy.join(', ') : t('site.topology.unused') }}</span>
+                </div>
+              </div>
+
+              <div v-if="canWrite && store.id !== topology?.bindings.config" class="dk-store-card__actions">
+                <DkButton variant="tonal" size="sm" icon="sliders" @click="openEditStore(store)">
+                  {{ t('site.common.edit') }}
+                </DkButton>
+                <DkButton
+                  variant="text"
+                  size="sm"
+                  icon="trash"
+                  :disabled="Boolean(store.usedBy && store.usedBy.length > 0)"
+                  @click="openDeleteStore(store)"
+                >
+                  {{ t('site.common.delete') }}
+                </DkButton>
+              </div>
+            </DkElevatedCard>
           </div>
-        </div>
 
-        <div class="dk-overrides-grid">
-          <SiteMappingEditor
-            v-for="key in overrideKeys" :key="key" v-model="overrides[key]"
-            :label="t(overrideLabels[key])" :readonly="!canWrite" :options="storeOptions(key)"
-          />
-          <p v-if="!overridesValid" role="alert">{{ t('site.topology.mappingInvalid') }}</p>
-        </div>
+          <DkElevatedCard v-else-if="topology" padding="lg">
+            <DkEmptyState icon="hard-drive" :title="t('site.topology.noStores')" />
+          </DkElevatedCard>
+        </template>
+      </template>
 
-        <div v-if="canWrite" class="dk-save-panel">
-          <div class="dk-save-panel__inputs">
-            <DkField
-              v-model="bindingsChangeNote"
-              :label="t('site.common.auditReason')"
-              :placeholder="t('site.topology.bindingsNotePlaceholder')"
-              :maxlength="300"
-            />
-            <DkSwitch
-              v-model="forceNonEmpty"
-              :label="t('site.topology.forceNonEmptyLabel')"
-            />
-          </div>
-          <DkButton variant="filled" icon="check" :disabled="!overridesValid || !bindingChanges.length" @click="reviewBindingsOpen = true">
-            {{ t('site.topology.saveBindings') }}
-          </DkButton>
-        </div>
-      </DkElevatedCard>
-
-      <!-- Active Slot Generations -->
-      <DkElevatedCard v-if="slots.length > 0" padding="lg">
-        <h2 class="dk-section-title">{{ t('site.topology.liveSlotsTitle') }}</h2>
-        <div class="dk-stack-sm">
-          <DkTonalRow v-for="slot in slots" :key="`${slot.slot}:${slot.scope ?? ''}`">
-            <div class="dk-slot-info">
-              <span class="dk-code">{{ slot.slot }}<template v-if="slot.scope"> · {{ slot.scope }}</template></span>
-              <span class="dk-muted">{{ slot.storeId }} ({{ slot.driver }})</span>
-            </div>
-            <div class="dk-slot-badges">
-              <DkBadge tone="primary" size="sm">gen {{ slot.activeGeneration }}</DkBadge>
-              <DkBadge
-                v-if="slot.drainingGenerations > 0"
-                tone="warning"
-                size="sm"
-              >
-                draining {{ slot.drainingGenerations }}
-              </DkBadge>
-              <DkBadge v-if="slot.lastSwapError" tone="danger" size="sm">
-                {{ slot.lastSwapError }}
-              </DkBadge>
-            </div>
-          </DkTonalRow>
-        </div>
-      </DkElevatedCard>
-    </template>
-
-    <!-- Tab 2: Physical Stores -->
-    <template v-else-if="activeTab === 'stores'">
-      <header class="dk-section-head">
-        <h2 class="dk-section-title">{{ t('site.topology.tabStores') }}</h2>
-        <DkButton v-if="canWrite && topology" variant="maintenance" icon="plus" size="sm" @click="openCreateStore">{{ t('site.topology.addStore') }}</DkButton>
-      </header>
-      <div class="dk-store-grid">
-        <DkElevatedCard v-for="store in stores" :key="store.id" padding="md" class="dk-store-card">
-          <div class="dk-store-card__head">
-            <div class="dk-store-card__id">
-              <DkIcon name="database" :size="16" />
-              <span class="dk-code">{{ store.id }}</span>
-            </div>
-            <div class="dk-store-card__badges">
-              <DkBadge tone="primary" size="sm">{{ store.driver }}</DkBadge>
-              <DkBadge tone="neutral" size="sm">{{ store.kind }}</DkBadge>
-              <DkBadge
-                :tone="store.locality === 'embedded_local' ? 'warning' : 'success'"
-                size="sm"
-              >
-                {{ store.locality }}
-              </DkBadge>
-            </div>
-          </div>
-
-          <div class="dk-store-card__details">
-            <div v-if="store.target" class="dk-kv">
-              <span class="dk-muted">{{ t('site.topology.fieldTarget') }}</span>
-              <code class="dk-code-sm">{{ store.target }}</code>
-            </div>
-            <div v-if="store.database" class="dk-kv">
-              <span class="dk-muted">{{ t('site.topology.fieldDatabase') }}</span>
-              <code class="dk-code-sm">{{ store.database }}</code>
-            </div>
-            <div class="dk-kv">
-              <span class="dk-muted">{{ t('site.topology.fieldUsedBy') }}</span>
-              <span>{{ store.usedBy?.length ? store.usedBy.join(', ') : t('site.topology.unused') }}</span>
-            </div>
-          </div>
-
-          <div v-if="canWrite && store.id !== topology?.bindings.config" class="dk-store-card__actions">
-            <DkButton variant="tonal" size="sm" icon="sliders" @click="openEditStore(store)">
-              {{ t('site.common.edit') }}
-            </DkButton>
-            <DkButton
-              variant="text"
-              size="sm"
-              icon="trash"
-              :disabled="Boolean(store.usedBy && store.usedBy.length > 0)"
-              @click="openDeleteStore(store)"
-            >
-              {{ t('site.common.delete') }}
-            </DkButton>
-          </div>
-        </DkElevatedCard>
-      </div>
-
-      <DkElevatedCard v-if="topology && stores.length === 0" padding="lg">
-        <DkEmptyState icon="hard-drive" :title="t('site.topology.noStores')" />
-      </DkElevatedCard>
-    </template>
-
-    <!-- Tab 3: Cross-Engine Migrations -->
-    <template v-else-if="activeTab === 'migrations'">
-      <header class="dk-section-head">
-        <h2 class="dk-section-title">{{ t('site.topology.tabMigrations') }}</h2>
-        <DkButton
-          v-if="canWrite && topology" variant="maintenance" icon="arrow-right-left" size="sm"
-          :disabled="clusterMode === 'stateless_ha'" @click="startMigrationOpen = true"
-        >
-          {{ t('site.topology.startMigration') }}
-        </DkButton>
-      </header>
-      <DkTonalRow v-if="clusterMode === 'stateless_ha'">
-        <div class="dk-slot-info">
-          <span class="dk-strong">{{ t('site.topology.migrationHaBlockedTitle') }}</span>
-          <span class="dk-muted">{{ t('site.topology.migrationHaBlockedDesc') }}</span>
-        </div>
-        <DkBadge tone="warning" icon="shield-alert">stateless_ha</DkBadge>
-      </DkTonalRow>
-
-      <!-- Live inspected migration progress card -->
-      <DkElevatedCard v-if="inspectedMigration" padding="lg">
-        <div class="dk-section-head">
-          <div class="dk-store-card__id">
-            <DkIcon name="activity" :size="17" />
-            <h2 class="dk-section-title">
-              {{ t('site.topology.liveMigrationTitle', { id: inspectedMigration.id }) }}
-            </h2>
-            <DkBadge :tone="migrationTone(inspectedMigration.state)">
-              {{ t(`site.topology.stage.${inspectedMigration.state}`) }}
-            </DkBadge>
-            <DkBadge v-if="inspectedMigration.copyOnly" tone="info" size="sm">{{ t('site.topology.copyOnlyBadge') }}</DkBadge>
-          </div>
+      <!-- Tab 3: Cross-Engine Migrations -->
+      <template v-else-if="activeTab === 'migrations'">
+        <header class="dk-section-head">
+          <h2 class="dk-section-title">{{ t('site.topology.tabMigrations') }}</h2>
           <DkButton
-            variant="tonal"
-            size="sm"
-            icon="refresh"
-            @click="refreshInspectedMigration(inspectedMigration.id)"
+            v-if="canWrite && topology" variant="maintenance" icon="arrow-right-left" size="sm"
+            :disabled="clusterMode === 'stateless_ha'" @click="startMigrationOpen = true"
           >
-            {{ t('site.common.refresh') }}
+            {{ t('site.topology.startMigration') }}
           </DkButton>
-        </div>
+        </header>
+        <DkTonalRow v-if="clusterMode === 'stateless_ha'">
+          <div class="dk-slot-info">
+            <span class="dk-strong">{{ t('site.topology.migrationHaBlockedTitle') }}</span>
+            <span class="dk-muted">{{ t('site.topology.migrationHaBlockedDesc') }}</span>
+          </div>
+          <DkBadge tone="warning" icon="shield-alert">stateless_ha</DkBadge>
+        </DkTonalRow>
 
-        <ol v-if="migrationStages.length" class="dk-migration-stages" :aria-label="t('site.topology.colProgress')">
-          <li v-for="stage in migrationStages" :key="stage.key" :aria-current="stage.active ? 'step' : undefined" :class="{ complete: stage.complete }">
-            <DkIcon :name="stage.complete ? 'check' : stage.active ? 'activity' : 'circle'" :size="13" />
-            {{ t(`site.topology.stage.${stage.key}`) }}
-          </li>
-        </ol>
-        <div class="dk-mig-grid">
-          <DkTonalRow>
-            <span class="dk-muted">{{ t('site.topology.colScope') }}</span>
-            <code class="dk-code">{{ inspectedMigration.scopeKind }}:{{ inspectedMigration.target }}</code>
+        <!-- Live inspected migration progress card -->
+        <DkElevatedCard v-if="inspectedMigration" padding="lg">
+          <div class="dk-section-head">
+            <div class="dk-store-card__id">
+              <DkIcon name="activity" :size="17" />
+              <h2 class="dk-section-title">
+                {{ t('site.topology.liveMigrationTitle', { id: inspectedMigration.id }) }}
+              </h2>
+              <DkBadge :tone="migrationTone(inspectedMigration.state)">
+                {{ t(`site.topology.stage.${inspectedMigration.state}`) }}
+              </DkBadge>
+              <DkBadge v-if="inspectedMigration.copyOnly" tone="info" size="sm">{{ t('site.topology.copyOnlyBadge') }}</DkBadge>
+            </div>
+            <DkButton
+              variant="tonal"
+              size="sm"
+              icon="refresh"
+              @click="refreshInspectedMigration(inspectedMigration.id)"
+            >
+              {{ t('site.common.refresh') }}
+            </DkButton>
+          </div>
+
+          <ol v-if="migrationStages.length" class="dk-migration-stages" :aria-label="t('site.topology.colProgress')">
+            <li v-for="stage in migrationStages" :key="stage.key" :aria-current="stage.active ? 'step' : undefined" :class="{ complete: stage.complete }">
+              <DkIcon :name="stage.complete ? 'check' : stage.active ? 'activity' : 'circle'" :size="13" />
+              {{ t(`site.topology.stage.${stage.key}`) }}
+            </li>
+          </ol>
+          <div class="dk-mig-grid">
+            <DkTonalRow>
+              <span class="dk-muted">{{ t('site.topology.colScope') }}</span>
+              <code class="dk-code">{{ inspectedMigration.scopeKind }}:{{ inspectedMigration.target }}</code>
+            </DkTonalRow>
+            <DkTonalRow>
+              <span class="dk-muted">{{ t('site.topology.colFlow') }}</span>
+              <code class="dk-code">{{ inspectedMigration.sourceStoreId }} → {{ inspectedMigration.targetStoreId }}</code>
+            </DkTonalRow>
+            <DkTonalRow>
+              <span class="dk-muted">{{ t('site.topology.colCollections') }}</span>
+              <span class="dk-tabular dk-strong">
+                {{ inspectedMigration.completedCollections }} / {{ inspectedMigration.totalCollections }}
+              </span>
+            </DkTonalRow>
+            <DkTonalRow>
+              <span class="dk-muted">{{ t('site.topology.colCopiedDocs') }}</span>
+              <span class="dk-tabular dk-strong">{{ formatNumber(inspectedMigration.copiedDocuments) }}</span>
+            </DkTonalRow>
+          </div>
+
+          <DkTonalRow v-if="inspectedMigration.verifiedChecksum" class="dk-mt-sm">
+            <span class="dk-muted">SHA-256</span>
+            <code class="dk-code-sm">{{ inspectedMigration.verifiedChecksum }}</code>
           </DkTonalRow>
-          <DkTonalRow>
-            <span class="dk-muted">{{ t('site.topology.colFlow') }}</span>
-            <code class="dk-code">{{ inspectedMigration.sourceStoreId }} → {{ inspectedMigration.targetStoreId }}</code>
+
+          <DkTonalRow v-if="inspectedMigration.error" class="dk-mt-sm">
+            <span class="dk-muted">{{ t('site.common.error') }}</span>
+            <DkBadge tone="danger">{{ inspectedMigration.error }}</DkBadge>
           </DkTonalRow>
-          <DkTonalRow>
-            <span class="dk-muted">{{ t('site.topology.colCollections') }}</span>
-            <span class="dk-tabular dk-strong">
-              {{ inspectedMigration.completedCollections }} / {{ inspectedMigration.totalCollections }}
+        </DkElevatedCard>
+
+        <DkDataTable
+          :rows="[...(migrationsQ.data.value ?? [])]"
+          :columns="migrationColumns"
+          row-key="id"
+          :active-key="inspectedMigrationId"
+          :loading="migrationsQ.isFetching.value"
+          :stale="migrationsQ.isPlaceholderData.value"
+          :failed="migrationsQ.isError.value"
+          @retry="migrationsQ.refetch()"
+          :empty-title="t('site.topology.noMigrations')"
+          :row-action-label="t('site.common.inspect')"
+          @row-click="inspectMigration"
+        >
+          <template #cell-scopeKind="{ row }">
+            <code class="dk-code-sm">{{ row.scopeKind }}:{{ row.target }}</code>
+          </template>
+          <template #cell-sourceStoreId="{ row }">
+            <span class="dk-code-sm">{{ row.sourceStoreId }} → {{ row.targetStoreId }}</span>
+          </template>
+          <template #cell-state="{ row }">
+            <DkBadge :tone="migrationTone(row.state)" size="sm">{{ t(`site.topology.stage.${row.state}`) }}</DkBadge>
+          </template>
+          <template #cell-copiedDocuments="{ row }">
+            <span class="dk-tabular">
+              {{ row.completedCollections }}/{{ row.totalCollections }} ({{ formatNumber(row.copiedDocuments) }})
             </span>
-          </DkTonalRow>
-          <DkTonalRow>
-            <span class="dk-muted">{{ t('site.topology.colCopiedDocs') }}</span>
-            <span class="dk-tabular dk-strong">{{ formatNumber(inspectedMigration.copiedDocuments) }}</span>
-          </DkTonalRow>
-        </div>
-
-        <DkTonalRow v-if="inspectedMigration.verifiedChecksum" class="dk-mt-sm">
-          <span class="dk-muted">SHA-256</span>
-          <code class="dk-code-sm">{{ inspectedMigration.verifiedChecksum }}</code>
-        </DkTonalRow>
-
-        <DkTonalRow v-if="inspectedMigration.error" class="dk-mt-sm">
-          <span class="dk-muted">{{ t('site.common.error') }}</span>
-          <DkBadge tone="danger">{{ inspectedMigration.error }}</DkBadge>
-        </DkTonalRow>
-      </DkElevatedCard>
-
-      <DkDataTable
-        :rows="[...(migrationsQ.data.value ?? [])]"
-        :columns="migrationColumns"
-        row-key="id"
-        :active-key="inspectedMigrationId"
-        :loading="migrationsQ.isFetching.value"
-        :failed="migrationsQ.isError.value"
-        @retry="migrationsQ.refetch()"
-        :empty-title="t('site.topology.noMigrations')"
-        :row-action-label="t('site.common.inspect')"
-        @row-click="inspectMigration"
-      >
-        <template #cell-scopeKind="{ row }">
-          <code class="dk-code-sm">{{ row.scopeKind }}:{{ row.target }}</code>
-        </template>
-        <template #cell-sourceStoreId="{ row }">
-          <span class="dk-code-sm">{{ row.sourceStoreId }} → {{ row.targetStoreId }}</span>
-        </template>
-        <template #cell-state="{ row }">
-          <DkBadge :tone="migrationTone(row.state)" size="sm">{{ t(`site.topology.stage.${row.state}`) }}</DkBadge>
-        </template>
-        <template #cell-copiedDocuments="{ row }">
-          <span class="dk-tabular">
-            {{ row.completedCollections }}/{{ row.totalCollections }} ({{ formatNumber(row.copiedDocuments) }})
-          </span>
-        </template>
-        <template #cell-startedAt="{ row }">
-          <span class="dk-tabular">{{ formatDateTime(row.startedAt) }}</span>
-        </template>
-      </DkDataTable>
-    </template>
+          </template>
+          <template #cell-startedAt="{ row }">
+            <span class="dk-tabular">{{ formatDateTime(row.startedAt) }}</span>
+          </template>
+        </DkDataTable>
+      </template>
+    </DkStageTransition>
 
     <!-- Upsert Store Drawer with Live Connectivity Probe -->
     <DkDrawer
@@ -954,6 +988,7 @@ const scopeKindOptions: readonly DkSelectOption[] = [
 </template>
 
 <style scoped>
+.dk-progress-card { position: relative; overflow: hidden; }
 .dk-binding-changes { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
 .dk-binding-changes li { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; overflow-wrap: anywhere; padding: 8px; background: var(--md-sys-color-surface-container-low); border-radius: var(--dk-radius-md); }
 

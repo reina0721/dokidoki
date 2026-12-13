@@ -11,11 +11,14 @@ import {
   DkElevatedCard,
   DkField,
   DkFilterBar,
+  DkLinearProgress,
+  DkQueryError,
+  DkSkeleton,
   DkTonalRow,
   useToast,
   type DkTableColumn,
 } from '@dokidoki/ui'
-import { useQuery } from '@tanstack/vue-query'
+import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { CirclesSummary } from '../api/communityApi.ts'
@@ -37,6 +40,7 @@ const search = ref('')
 
 const pendingQ = useQuery({
   queryKey: ['community', 'circles', 'pending', page, pageSize],
+  placeholderData: keepPreviousData,
   queryFn: ({ signal }) => api.listPendingCircles({ page: page.value, pageSize: pageSize.value }, signal),
 })
 
@@ -148,6 +152,7 @@ async function rejectActive() {
       :failed="pendingQ.isError.value"
       @retry="pendingQ.refetch()"
       :loading="pendingQ.isFetching.value"
+      :stale="pendingQ.isPlaceholderData.value"
       :active-key="activeCircleId || null"
       :page="page"
       :page-size="pageSize"
@@ -224,7 +229,13 @@ async function rejectActive() {
         </DkButton>
       </template>
 
-      <div v-if="activeSummary" class="dk-drawer-stack">
+      <div v-if="detailQ.isLoading.value && !activeSummary" class="dk-drawer-stack">
+        <DkSkeleton variant="detail" :lines="4" />
+      </div>
+      <div v-else-if="detailQ.isError.value && !activeSummary" class="dk-drawer-stack">
+        <DkQueryError @retry="detailQ.refetch()" />
+      </div>
+      <div v-else-if="activeSummary" class="dk-drawer-stack">
         <DkElevatedCard padding="md" tone="low">
           <div class="dk-tonal-list">
             <DkTonalRow>
@@ -248,7 +259,8 @@ async function rejectActive() {
           </div>
         </DkElevatedCard>
 
-        <DkElevatedCard padding="md">
+        <DkElevatedCard class="dk-progress-card" padding="md" :aria-busy="detailQ.isFetching.value || undefined">
+          <DkLinearProgress v-if="detailQ.isFetching.value" attached="top" />
           <h3 class="dk-card-heading">{{ t('community.common.description') }}</h3>
           <p class="dk-pre-wrap">{{ activeSummary.description || '—' }}</p>
         </DkElevatedCard>
@@ -316,6 +328,11 @@ async function rejectActive() {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.dk-progress-card {
+  position: relative;
+  overflow: hidden;
 }
 
 .dk-card-heading {

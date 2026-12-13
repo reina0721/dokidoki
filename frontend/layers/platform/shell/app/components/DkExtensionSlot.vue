@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { RegisteredSlotContribution } from '@dokidoki/kernel'
 import { usePermission } from '@dokidoki/platform-auth'
-import { DkBadge } from '@dokidoki/ui'
+import { DkBadge, DkSkeleton } from '@dokidoki/ui'
 import { computed, defineAsyncComponent, defineComponent, h, onErrorCaptured, ref, type Component } from 'vue'
 import { useConsoleKernel } from '../composables/useConsoleKernel.ts'
 
@@ -102,7 +102,7 @@ defineExpose({
       <Suspense>
         <SlotFaultBoundary :contribution="item" :context="context" />
         <template #fallback>
-          <div class="dk-slot-skeleton" />
+          <DkSkeleton :variant="layout === 'grid' ? 'stat' : 'card'" />
         </template>
       </Suspense>
     </template>
@@ -130,12 +130,6 @@ defineExpose({
   display: flex;
   flex-direction: column;
   gap: 12px;
-}
-
-.dk-slot-skeleton {
-  min-height: 88px;
-  border-radius: var(--dk-radius-lg);
-  background: var(--md-sys-color-surface-container-low);
 }
 
 .dk-slot-degraded {
