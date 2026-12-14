@@ -35,13 +35,19 @@ function toggleOption(option: T) {
         :key="option"
         v-ripple="!isOptionDisabled(option)"
         type="button"
-        class="dk-filter-chip dk-action-surface"
+        class="dk-filter-chip dk-press-actuator"
         :class="{ 'dk-filter-chip--selected': modelValue.includes(option) }"
         :aria-pressed="modelValue.includes(option)"
         :disabled="isOptionDisabled(option)"
         @click="toggleOption(option)"
       >
-        <DkIcon v-if="modelValue.includes(option)" name="check" :size="14" />
+        <DkIcon
+          v-if="modelValue.includes(option)"
+          name="check"
+          :size="13"
+          :stroke-width="2.5"
+          class="dk-filter-chip__icon"
+        />
         <span>{{ option }}</span>
       </button>
     </div>
@@ -65,28 +71,39 @@ function toggleOption(option: T) {
   gap: 8px;
 }
 
+/* Balanced zero-CLS geometry:
+   - Unselected: 18px + text + 18px = text + 36px (perfectly centered, zero decorative clutter)
+   - Selected:   9px + 13px icon + 5px gap + text + 9px = text + 36px (0px width shift on toggle) */
 .dk-filter-chip {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  gap: 5px;
   min-block-size: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--md-sys-color-outline-variant);
+  padding: 0 18px;
+  border: 0;
   border-radius: var(--dk-radius-sm);
-  background-color: var(--dk-surface-card);
+  background-color: var(--dk-surface-inset);
   color: var(--md-sys-color-on-surface-variant);
   font-family: inherit;
   font-size: var(--dk-text-sm);
   font-weight: var(--dk-weight-medium);
   cursor: pointer;
+  user-select: none;
   transition:
     background-color var(--dk-duration-fast) var(--dk-ease-out-smooth),
     color var(--dk-duration-fast) var(--dk-ease-out-smooth),
-    border-color var(--dk-duration-fast) var(--dk-ease-out-smooth);
+    scale var(--dk-duration-micro) var(--dk-ease-out-max);
+}
+
+.dk-filter-chip__icon {
+  flex-shrink: 0;
 }
 
 .dk-filter-chip--selected {
-  border-color: color-mix(in srgb, var(--md-sys-color-primary) 26%, transparent);
+  --ripple: color-mix(in srgb, var(--md-sys-color-primary) 18%, transparent);
+  padding-inline: 9px;
   background-color: var(--md-sys-color-primary-container);
   color: var(--md-sys-color-on-primary-container);
 }
@@ -96,8 +113,8 @@ function toggleOption(option: T) {
 }
 
 @media (hover: hover) {
-  .dk-filter-chip:not(:disabled):hover {
-    border-color: color-mix(in srgb, var(--md-sys-color-primary) 34%, var(--md-sys-color-outline-variant));
+  .dk-filter-chip:not(:disabled, .dk-filter-chip--selected):hover {
+    background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 6%, var(--dk-surface-inset));
     color: var(--md-sys-color-on-surface);
   }
   .dk-filter-chip--selected:not(:disabled):hover {
@@ -109,5 +126,15 @@ function toggleOption(option: T) {
 .dk-filter-chip:disabled {
   opacity: 0.48;
   cursor: default;
+}
+
+@media (forced-colors: active) {
+  .dk-filter-chip {
+    border: 1px solid CanvasText;
+  }
+  .dk-filter-chip--selected {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 </style>

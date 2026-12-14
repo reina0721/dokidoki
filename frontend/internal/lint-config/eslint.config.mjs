@@ -127,6 +127,54 @@ const dokidokiArchPlugin = {
         }
       },
     },
+    'no-raw-ripple-in-consumers': {
+      meta: {
+        type: 'problem',
+        docs: {
+          description: 'Disallow raw v-ripple directives and internal press/surface classes outside @dokidoki/ui.',
+        },
+        schema: [],
+      },
+      create(context) {
+        const scriptVisitor = {
+          ImportDeclaration(node) {
+            if (String(node.source.value) !== '@dokidoki/ui') return
+            for (const spec of node.specifiers) {
+              if (spec.type === 'ImportSpecifier' && spec.imported.type === 'Identifier' && spec.imported.name === 'vRipple') {
+                context.report({
+                  node: spec,
+                  message: 'Do not import vRipple in apps/ or layers/; consume governed interactive primitives (DkButton, DkNavItem, DkVerticalTabs, DkQueueItem, DkOptionCard) from @dokidoki/ui.',
+                })
+              }
+            }
+          },
+        }
+        const services = context.sourceCode.parserServices
+        if (!services || typeof services.defineTemplateBodyVisitor !== 'function') {
+          return scriptVisitor
+        }
+        const rawPhysicsClassRe = /\b(dk-action-surface|dk-press-actuator|dk-press-row|dk-press-nav|dk-nav-surface)\b/
+        return services.defineTemplateBodyVisitor(
+          {
+            VAttribute(node) {
+              if (node.directive && node.key.name.name === 'ripple') {
+                context.report({
+                  node,
+                  message: 'Raw v-ripple in apps/ or layers/ is forbidden; consume governed @dokidoki/ui interactive components.',
+                })
+              }
+              if (!node.directive && node.key.name === 'class' && node.value?.value && rawPhysicsClassRe.test(node.value.value)) {
+                context.report({
+                  node,
+                  message: 'Internal tactile physics class in apps/ or layers/ is forbidden; consume governed @dokidoki/ui interactive components.',
+                })
+              }
+            },
+          },
+          scriptVisitor,
+        )
+      },
+    },
   },
 }
 
@@ -188,11 +236,13 @@ export default tseslint.config(
     rules: {
       'dokidoki-arch/no-native-controls': 'error',
       'dokidoki-arch/interactive-surface': 'error',
+      'dokidoki-arch/no-raw-ripple-in-consumers': 'error',
     },
   },
   {
     files: ['apps/**/*.{ts,vue}', 'layers/**/*.{ts,vue}'],
     rules: {
+      'dokidoki-arch/no-raw-ripple-in-consumers': 'error',
       'no-restricted-imports': [
         'error',
         {

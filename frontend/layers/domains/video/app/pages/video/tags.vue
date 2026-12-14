@@ -16,13 +16,14 @@ import {
   DkFilterBar,
   DkGrid,
   DkIcon,
+  DkMasterDetailLayout,
+  DkQueueItem,
   DkRefreshVeil,
   DkSection,
   DkSelect,
   DkSkeleton,
   DkSkeletonForm,
   DkSkeletonKeyValue,
-  DkSplitReviewPane,
   DkStack,
   DkStageTransition,
   DkText,
@@ -466,8 +467,14 @@ async function confirmDeleteTag() {
       @refresh="refreshSelectedTag()"
     />
 
-    <DkSplitReviewPane list-width="360px" min-height="600px">
-      <template #list>
+    <DkMasterDetailLayout
+      rail-sizing="fluid"
+      master-variant="plain"
+      master-width="360px"
+      min-height="600px"
+      :master-aria-label="t('video.tags.title')"
+    >
+      <template #master>
         <DkElevatedCard padding="sm" class="dk-list-card">
           <div class="dk-list-card__head">
             <DkText variant="label" tone="muted" tabular>
@@ -491,15 +498,12 @@ async function confirmDeleteTag() {
             />
 
             <div v-else class="dk-tag-list">
-              <DkTonalRow
+              <DkQueueItem
                 v-for="tag in tagList"
                 :key="tag.tagId"
-                interactive
+                :active="selectedTagId === tag.tagId"
                 :action-label="tag.displayName"
-                :pressed="selectedTagId === tag.tagId"
-                class="dk-tag-list-row"
-                :class="{ 'dk-tag-list-row--active': selectedTagId === tag.tagId }"
-                @click="selectTag(tag.tagId)"
+                @select="selectTag(tag.tagId)"
               >
                 <div class="dk-tag-list-row__main">
                   <div class="dk-tag-list-row__title-line">
@@ -516,15 +520,17 @@ async function confirmDeleteTag() {
                     </span>
                   </div>
                 </div>
-                <div class="dk-tag-list-row__badges">
-                  <DkBadge v-if="tag.locked" tone="warning" icon="lock" size="sm">
-                    {{ t('video.tags.lockedBadge') }}
-                  </DkBadge>
-                  <DkBadge v-if="tag.mergedIntoTagId" tone="info" size="sm" class="dk-tabular">
-                    → #{{ tag.mergedIntoTagId }}
-                  </DkBadge>
-                </div>
-              </DkTonalRow>
+                <template v-if="tag.locked || tag.mergedIntoTagId" #trailing>
+                  <div class="dk-tag-list-row__badges">
+                    <DkBadge v-if="tag.locked" tone="warning" icon="lock" size="sm">
+                      {{ t('video.tags.lockedBadge') }}
+                    </DkBadge>
+                    <DkBadge v-if="tag.mergedIntoTagId" tone="info" size="sm" class="dk-tabular">
+                      → #{{ tag.mergedIntoTagId }}
+                    </DkBadge>
+                  </div>
+                </template>
+              </DkQueueItem>
             </div>
           </DkRefreshVeil>
 
@@ -1002,7 +1008,7 @@ async function confirmDeleteTag() {
           </DkStack>
         </DkStageTransition>
       </template>
-    </DkSplitReviewPane>
+    </DkMasterDetailLayout>
 
     <DkConfirmDangerDialog
       v-model:open="mergeOpen"
@@ -1065,10 +1071,6 @@ async function confirmDeleteTag() {
   gap: 7px;
   max-height: 620px;
   overflow-y: auto;
-}
-
-.dk-tag-list-row--active {
-  background: color-mix(in srgb, var(--md-sys-color-primary-container) 62%, var(--md-sys-color-surface-container-low));
 }
 
 .dk-tag-list-row__main {
@@ -1140,7 +1142,7 @@ async function confirmDeleteTag() {
   margin: 0;
   padding: 12px 14px;
   border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-subtle);
   font-size: var(--dk-text-body);
   line-height: var(--dk-leading-normal);
 }

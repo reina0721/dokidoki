@@ -4,11 +4,9 @@ import {
   DkRadio,
   DkBadge,
   DkButton,
-  DkIcon,
   DkMediaThumb,
   disposeMediaElement,
   useUiPreferences,
-  vRipple,
 } from '@dokidoki/ui'
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import {
@@ -191,17 +189,17 @@ defineExpose({
         >
           {{ posterOnly ? (labels.posterModeOff || 'Load Stream') : (labels.posterModeOn || 'Poster Only') }}
         </DkButton>
-        <a
+        <DkButton
           v-if="currentPartUrl"
+          variant="tonal"
+          size="sm"
+          icon="external-link"
           :href="currentPartUrl"
           target="_blank"
           rel="noopener noreferrer"
-          v-ripple
-          class="dk-video-player__ext-link dk-action-surface"
         >
-          <DkIcon name="external-link" :size="13" />
-          <span>{{ labels.openExternal || 'Open Stream' }}</span>
-        </a>
+          {{ labels.openExternal || 'Open Stream' }}
+        </DkButton>
       </div>
     </div>
 
@@ -276,7 +274,7 @@ defineExpose({
   white-space: nowrap;
   padding: 4px 10px;
   border-radius: var(--dk-radius-sm);
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-subtle);
   color: var(--md-sys-color-on-surface-variant);
   font-family: var(--dk-font-mono);
   font-size: var(--dk-text-2xs);
@@ -296,24 +294,6 @@ defineExpose({
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-}
-
-.dk-video-player__ext-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
-  color: var(--md-sys-color-primary);
-  font-size: var(--dk-text-xs);
-  font-weight: var(--dk-weight-medium);
-  text-decoration: none;
-  transition: background-color 160ms var(--dk-ease-out-smooth);
-}
-
-.dk-video-player__ext-link:hover {
-  background: var(--md-sys-color-surface-container);
 }
 
 .dk-video-player__parts {

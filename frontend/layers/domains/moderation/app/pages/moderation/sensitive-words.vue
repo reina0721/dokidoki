@@ -566,13 +566,13 @@ function tierTone(tier: EffectiveSensitiveTier): 'success' | 'danger' | 'warning
   gap: 8px;
   padding: 12px 14px;
   border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-subtle);
 }
 
 .dk-sw-code {
   padding: 2px 7px;
   border-radius: var(--dk-radius-sm);
-  background: var(--md-sys-color-surface-container-lowest);
+  background: var(--dk-surface-inset);
   font-family: var(--dk-font-mono);
   font-size: var(--dk-text-xs);
 }

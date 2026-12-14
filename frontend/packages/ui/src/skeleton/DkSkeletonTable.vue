@@ -109,7 +109,7 @@ const resolvedCols = computed<DkSkeletonColumnSpec[]>(() => {
   align-items: center;
   min-block-size: 40px;
   padding-inline: 8px;
-  background: var(--dk-surface-table-head, var(--md-sys-color-surface-container-low));
+  background: var(--dk-surface-table-head, var(--dk-surface-inset));
 }
 
 .dk-skeleton-table__row {
@@ -119,7 +119,7 @@ const resolvedCols = computed<DkSkeletonColumnSpec[]>(() => {
 }
 
 .dk-skeleton-table__row:nth-child(even) {
-  background: color-mix(in srgb, var(--md-sys-color-surface-container-low) 45%, transparent);
+  background: color-mix(in srgb, var(--dk-surface-subtle) 65%, transparent);
 }
 
 .dk-skeleton-table__cell {

@@ -7,7 +7,7 @@ import { useEntityNavigator } from '@dokidoki/platform-shell'
 import {
   DkWorkPage,
   DkQueryError,
-  DkRadio,
+  DkQueueItem,
   DkBadge,
   DkBanner,
   DkButton,
@@ -22,12 +22,12 @@ import {
   DkGrid,
   DkIcon,
   DkKbd,
+  DkMasterDetailLayout,
   DkRefreshVeil,
   DkSelect,
   DkSkeleton,
   DkSkeletonForm,
   DkSkeletonKeyValue,
-  DkSplitReviewPane,
   DkStack,
   DkStageTransition,
   DkTabs,
@@ -556,13 +556,14 @@ onBeforeUnmount(() => {
           </template>
         </DkFilterBar>
 
-        <DkSplitReviewPane
-          class="dk-case-workspace"
-          :class="{ 'dk-case-workspace--list-only': !activeCaseId && casesList.length === 0 }"
-          list-width="420px"
-          min-height="0px"
+        <DkMasterDetailLayout
+          rail-sizing="fluid"
+          master-variant="plain"
+          master-width="420px"
+          :detail-hidden="!activeCaseId && casesList.length === 0"
+          :master-aria-label="t('moderation.workbench.tabQueue')"
         >
-          <template #list>
+          <template #master>
             <DkElevatedCard padding="sm" class="dk-queue-card">
               <div v-if="casesList.length" class="dk-queue-toolbar">
                 <DkCheckbox
@@ -591,53 +592,48 @@ onBeforeUnmount(() => {
                   :description="t('moderation.workbench.emptyQueueDesc')"
                 />
 
-                <div v-else class="dk-queue-list">
-                  <div
+                <div
+                  v-else
+                  class="dk-queue-list"
+                  role="radiogroup"
+                  :aria-label="t('moderation.workbench.tabQueue')"
+                >
+                  <DkQueueItem
                     v-for="item in casesList"
                     :key="item.caseId"
-                    class="dk-queue-item"
-                    :class="{ 'dk-queue-item--active': item.caseId === activeCaseId }"
+                    selectable
+                    selection-role="radio"
+                    :active="item.caseId === activeCaseId"
+                    :selected="selectedSet.has(item.caseId)"
+                    :title="queueItemTitle(item)"
+                    :action-label="queueItemTitle(item)"
+                    :select-label="`${t('moderation.workbench.caseIdLabel')} ${item.caseId} · ${queueItemTitle(item)}`"
+                    @select="selectCase(item.caseId)"
+                    @update:selected="checked => toggleSelectCase(item.caseId, checked)"
                   >
-                    <div class="dk-queue-item__check">
-                      <DkCheckbox
-                        :aria-label="`${t('moderation.workbench.caseIdLabel')} ${item.caseId} · ${queueItemTitle(item)}`"
-                        :model-value="selectedSet.has(item.caseId)"
-                        @update:model-value="checked => toggleSelectCase(item.caseId, checked)"
-                      />
-                    </div>
-                    <DkRadio
-                      name="moderation-queue"
-                      :value="item.caseId"
-                      :model-value="activeCaseId"
-                      @update:model-value="selectCase"
-                    >
-                      <span class="dk-queue-item__body">
-                        <span class="dk-queue-item__top">
-                          <DkBadge :tone="statusTone(item.status)" size="sm">
-                            {{ t(`moderation.status.${item.status}`) }}
-                          </DkBadge>
-                          <DkBadge :tone="item.escalated ? 'danger' : 'primary'" size="sm">
-                            P{{ item.priorityScore }}
-                          </DkBadge>
-                          <DkBadge v-if="item.escalated" tone="danger" size="sm" icon="alert-triangle">
-                            {{ t('moderation.workbench.escalated') }}
-                          </DkBadge>
-                          <span class="dk-queue-item__reports dk-tabular">
-                            {{ t('moderation.workbench.reportsBadge', { count: item.reportCount }) }}
-                          </span>
-                        </span>
-                        <span class="dk-queue-item__title">
-                          {{ queueItemTitle(item) }}
-                        </span>
-                        <span class="dk-queue-item__meta dk-tabular">
-                          <span>{{ item.targetType }}:{{ item.targetId }}</span>
-                          <span v-if="item.leasedBy" class="dk-queue-item__lease">
-                            <DkIcon name="lock" :size="11" /> {{ item.leasedBy }}
-                          </span>
+                    <template #badges>
+                      <DkBadge :tone="statusTone(item.status)" size="sm">
+                        {{ t(`moderation.status.${item.status}`) }}
+                      </DkBadge>
+                      <DkBadge :tone="item.escalated ? 'danger' : 'primary'" size="sm">
+                        P{{ item.priorityScore }}
+                      </DkBadge>
+                      <DkBadge v-if="item.escalated" tone="danger" size="sm" icon="alert-triangle">
+                        {{ t('moderation.workbench.escalated') }}
+                      </DkBadge>
+                      <span class="dk-queue-item__reports dk-tabular">
+                        {{ t('moderation.workbench.reportsBadge', { count: item.reportCount }) }}
+                      </span>
+                    </template>
+                    <template #meta>
+                      <span class="dk-queue-item__meta-line dk-tabular">
+                        <span>{{ item.targetType }}:{{ item.targetId }}</span>
+                        <span v-if="item.leasedBy" class="dk-queue-item__lease">
+                          <DkIcon name="lock" :size="11" /> {{ item.leasedBy }}
                         </span>
                       </span>
-                    </DkRadio>
-                  </div>
+                    </template>
+                  </DkQueueItem>
                 </div>
               </DkRefreshVeil>
 
@@ -969,7 +965,7 @@ onBeforeUnmount(() => {
               </DkRefreshVeil>
             </DkStageTransition>
           </template>
-        </DkSplitReviewPane>
+        </DkMasterDetailLayout>
       </template>
 
       <!-- QA Sampling Tab -->
@@ -1163,10 +1159,6 @@ onBeforeUnmount(() => {
   .dk-queue-filters :deep(.dk-filter-bar__controls) { grid-template-columns: minmax(0, 1fr); }
 }
 
-.dk-case-workspace :deep(.dk-split-pane__left) { align-self: start; }
-.dk-case-workspace--list-only { grid-template-columns: minmax(0, 1fr); }
-.dk-case-workspace--list-only :deep(.dk-split-pane__right) { display: none; }
-
 .dk-queue-card {
   position: relative;
   overflow: hidden;
@@ -1200,53 +1192,13 @@ onBeforeUnmount(() => {
   overflow-y: auto;
 }
 
-.dk-queue-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 10px;
-  border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
-}
-
-.dk-queue-item--active {
-  background: color-mix(in srgb, var(--md-sys-color-primary-container) 54%, var(--md-sys-color-surface-container-low));
-}
-
-.dk-queue-item__check {
-  padding-top: 2px;
-}
-
-.dk-queue-item__body {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
-  flex: 1;
-}
-
-.dk-queue-item__top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px;
-}
-
 .dk-queue-item__reports {
   margin-left: auto;
   font-size: var(--dk-text-2xs);
   color: var(--md-sys-color-on-surface-variant);
 }
 
-.dk-queue-item__title {
-  font-size: var(--dk-text-body);
-  font-weight: var(--dk-weight-semibold);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dk-queue-item__meta {
+.dk-queue-item__meta-line {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1301,7 +1253,7 @@ onBeforeUnmount(() => {
 .dk-snapshot-html {
   padding: 14px 16px;
   border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-subtle);
   font-size: var(--dk-text-base);
   line-height: var(--dk-leading-relaxed);
   word-break: break-word;

@@ -21,11 +21,11 @@ import {
   DkIcon,
   DkIconButton,
   DkInsetCanvas,
+  DkNavItem,
   DkTooltip,
   DkWorkPage,
   DkElevatedCard,
   DkEmptyState,
-  vRipple,
   type DkBreadcrumbItem,
   type DkPaletteCommand,
 } from '@dokidoki/ui'
@@ -316,22 +316,22 @@ function onBatchRetryFailed(taskId: string) {
       :aria-label="t('shell.navigation')"
       :inert="(phone && sidebarCollapsed) || undefined"
     >
-      <DkTooltip label="DokiDoki Console" :disabled="!sidebarCollapsed" side="right">
-        <NuxtLink
-          to="/"
-          v-ripple
-          class="dk-sidebar__brand dk-action-surface"
-          aria-label="DokiDoki Console"
-        >
-          <span class="dk-sidebar__logo">
-            <DkIcon name="sparkles" :size="20" />
-          </span>
-          <div v-if="!sidebarCollapsed" class="dk-sidebar__brand-text">
-            <span class="dk-sidebar__brand-title">DokiDoki <small>Console</small></span>
-            <span class="dk-sidebar__brand-sub">{{ t('shell.brandSubtitle') }}</span>
-          </div>
-        </NuxtLink>
-      </DkTooltip>
+      <DkNavItem
+        tone="brand"
+        href="/"
+        label="DokiDoki Console"
+        :compact="sidebarCollapsed"
+        class="dk-sidebar__brand"
+        @navigate="() => router.push('/')"
+      >
+        <span class="dk-sidebar__logo">
+          <DkIcon name="sparkles" :size="20" />
+        </span>
+        <div v-if="!sidebarCollapsed" class="dk-sidebar__brand-text">
+          <span class="dk-sidebar__brand-title">DokiDoki <small>Console</small></span>
+          <span class="dk-sidebar__brand-sub">{{ t('shell.brandSubtitle') }}</span>
+        </div>
+      </DkNavItem>
 
       <SidebarNavigation
         :label="t('shell.navigation')" :groups="groupedNav" :active-group="activeGroup?.group"
@@ -340,19 +340,16 @@ function onBatchRetryFailed(taskId: string) {
       />
 
       <div class="dk-sidebar__footer">
-        <DkTooltip v-if="communitySiteUrl" :label="t('shell.openCommunity')" :disabled="!sidebarCollapsed" side="right">
-          <a
-            :href="communitySiteUrl"
-            :aria-label="t('shell.openCommunity')"
-            target="_blank"
-            rel="noopener noreferrer"
-            v-ripple
-            class="dk-sidebar__ext-link dk-action-surface dk-nav-surface"
-          >
-            <DkIcon name="external-link" :size="14" />
-            <span v-if="!sidebarCollapsed">{{ t('shell.openCommunity') }}</span>
-          </a>
-        </DkTooltip>
+        <DkNavItem
+          v-if="communitySiteUrl"
+          tone="sidebar"
+          external
+          :href="communitySiteUrl"
+          :label="t('shell.openCommunity')"
+          icon="external-link"
+          :compact="sidebarCollapsed"
+          class="dk-sidebar__ext-link"
+        />
 
         <div class="dk-sidebar__operator">
           <DkTooltip :label="auth.profile.value?.nickname || auth.profile.value?.username || 'Operator'" :disabled="!sidebarCollapsed" side="right">
@@ -576,13 +573,13 @@ function onBatchRetryFailed(taskId: string) {
   display: flex;
   align-items: baseline;
   gap: 6px;
-  font-size: 17px;
+  font-size: var(--dk-text-lg);
   font-weight: 700;
   letter-spacing: -0.01em;
 }
 
 .dk-sidebar__brand-title small {
-  font-size: 10px;
+  font-size: var(--dk-text-3xs);
   font-weight: 650;
   letter-spacing: .08em;
   text-transform: uppercase;
@@ -590,7 +587,7 @@ function onBatchRetryFailed(taskId: string) {
 }
 
 .dk-sidebar__brand-sub {
-  font-size: 11px;
+  font-size: var(--dk-text-2xs);
   color: var(--dk-sidebar-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -605,13 +602,8 @@ function onBatchRetryFailed(taskId: string) {
 }
 
 .dk-sidebar__ext-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
   border-radius: var(--dk-radius-md);
-  text-decoration: none;
-  font-size: 12.5px;
+  font-size: var(--dk-text-sm);
 }
 
 .dk-sidebar__operator {
@@ -697,7 +689,7 @@ function onBatchRetryFailed(taskId: string) {
 .dk-topbar__left { gap: 12px; }
 .dk-topbar__location {
   color: var(--md-sys-color-on-surface-variant);
-  font-size: 12px;
+  font-size: var(--dk-text-xs);
   font-weight: 550;
 }
 .dk-search-trigger {

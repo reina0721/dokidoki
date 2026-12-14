@@ -17,6 +17,7 @@ test('KIRAKIRA Settings Center supports cross-category live search, dynamic Desi
   const center = page.locator('[data-dk-settings-center]')
   await expect(center).toBeVisible()
   await expect(page).toHaveURL(/\/settings\/appearance/)
+  await expect(center.locator('.dk-vtabs__indicator')).toBeVisible()
 
   // 1. Dynamic corner radius preset updates root data-radius and computed --dk-radius-scale
   await center.getByRole('radio', { name: '温润圆融 (1.35x)', exact: true }).click()
@@ -150,7 +151,7 @@ test('Runtime Config localizes namespaces & fields in 5-locale catalog, keeps le
   await expect(page.getByText(/已修改 1 项配置/)).toBeVisible()
 
   await page.evaluate(() => window.scrollTo(0, 0))
-  await page.getByRole('radio', { name: /花火商单与信息流推广/ }).click()
+  await page.getByRole('tab', { name: /花火商单与信息流推广/ }).click()
   await expect(page).toHaveURL(/ns=promotions/)
   await expect(page.getByRole('heading', { name: '花火商单与信息流推广' })).toBeVisible()
   await expect(page.getByRole('heading', { name: '花火商单撮合与托管' })).toBeVisible()

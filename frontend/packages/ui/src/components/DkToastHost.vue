@@ -119,7 +119,7 @@ async function copyRequestId(requestId: string) {
         </DkButton>
       </div>
       <ToastClose as-child>
-        <button v-ripple type="button" class="dk-toast__close dk-action-surface" :aria-label="labels.close">
+        <button v-ripple type="button" class="dk-toast__close dk-press-actuator" :aria-label="labels.close">
           <DkIcon name="x" :size="16" />
         </button>
       </ToastClose>
@@ -151,7 +151,7 @@ async function copyRequestId(requestId: string) {
   gap: 10px;
   padding: 12px 14px;
   border-radius: var(--dk-radius-lg);
-  background: var(--md-sys-color-surface-container-lowest);
+  background: var(--dk-surface-overlay);
   color: var(--md-sys-color-on-surface);
   box-shadow: var(--dk-shadow-overlay);
 }

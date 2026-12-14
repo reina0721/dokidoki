@@ -22,9 +22,12 @@
 .dk-date-action:disabled, .dk-date-day[data-disabled] { opacity: .45; cursor: default; }
 .dk-date-calendar {
   z-index: var(--dk-z-floating, 970); width: min(306px, calc(100vw - 16px)); max-height: var(--reka-popover-content-available-height); overflow: auto;
-  box-sizing: border-box; padding: 10px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--dk-radius-lg);
+  box-sizing: border-box; padding: 10px; border: 0; border-radius: var(--dk-radius-lg);
   background: var(--dk-surface-overlay); color: var(--md-sys-color-on-surface);
   box-shadow: var(--dk-shadow-overlay); font: inherit;
+}
+@media (forced-colors: active) {
+  .dk-date-calendar { border: 1px solid CanvasText; }
 }
 .dk-date-calendar { transform-origin: var(--reka-popover-content-transform-origin); }
 .dk-date-calendar[data-state='open'] { animation: dk-calendar-appear var(--dk-duration-fast, 155ms) var(--dk-ease-out-smooth); }

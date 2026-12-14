@@ -114,11 +114,16 @@ defineExpose({ focus })
         :aria-describedby="error || supportingText ? id + '-hint' : undefined"
       >
         <DkDateSegments ref="segments" :segments="parts" @enter="emit('enter')" />
-        <DatePickerTrigger
-          v-ripple class="dk-date-action dk-action-surface" :disabled="disabled || readonly"
-          :aria-label="[labels.open, ariaLabel || label].filter(Boolean).join(' · ')"
-        >
-          <DkIcon name="calendar-days" :size="18" />
+        <DatePickerTrigger as-child>
+          <button
+            v-ripple="!(disabled || readonly)"
+            type="button"
+            class="dk-date-action dk-press-actuator"
+            :disabled="(disabled || readonly) || undefined"
+            :aria-label="[labels.open, ariaLabel || label].filter(Boolean).join(' · ')"
+          >
+            <DkIcon name="calendar-days" :size="18" />
+          </button>
         </DatePickerTrigger>
       </DatePickerField>
       <DatePickerContent
@@ -128,10 +133,10 @@ defineExpose({ focus })
         <DatePickerCalendar v-slot="{ grid, weekDays }">
           <div class="dk-date-header">
             <DatePickerHeading class="dk-date-heading" aria-live="polite" />
-            <DatePickerPrev v-ripple class="dk-date-action dk-action-surface" :aria-label="labels.previous">
+            <DatePickerPrev v-ripple class="dk-date-action dk-press-actuator" :aria-label="labels.previous">
               <DkIcon name="chevron-left" :size="18" />
             </DatePickerPrev>
-            <DatePickerNext v-ripple class="dk-date-action dk-action-surface" :aria-label="labels.next">
+            <DatePickerNext v-ripple class="dk-date-action dk-press-actuator" :aria-label="labels.next">
               <DkIcon name="chevron-right" :size="18" />
             </DatePickerNext>
           </div>
@@ -145,7 +150,7 @@ defineExpose({ focus })
               <DatePickerGridRow v-for="week in month.rows" :key="week[0]!.toString()">
                 <DatePickerCell v-for="day in week" :key="day.toString()" :date="day">
                   <DatePickerCellTrigger
-                    v-slot="{ dayValue }" v-ripple :day="day" :month="month.value" class="dk-date-day dk-action-surface"
+                    v-slot="{ dayValue }" v-ripple :day="day" :month="month.value" class="dk-date-day dk-press-actuator"
                   >
                     {{ dayValue }}
                   </DatePickerCellTrigger>

@@ -70,8 +70,16 @@ watch(() => props.disabled, disabled => { if (disabled) setOpen(false) })
       :min-value="minimum" :max-value="maximum" granularity="day" prevent-deselect
       @update:open="setOpen" @update:model-value="draft = $event"
     >
-      <DateRangePickerTrigger v-ripple class="dk-range-trigger dk-action-surface" :aria-label="[label, caption].filter((s, i, a) => a.indexOf(s) === i).join(' · ')">
-        <DkIcon name="calendar-days" :size="17" /><span>{{ caption }}</span><DkIcon name="chevron-down" :size="14" />
+      <DateRangePickerTrigger as-child>
+        <button
+          v-ripple="!disabled"
+          type="button"
+          class="dk-range-trigger dk-press-row"
+          :disabled="disabled || undefined"
+          :aria-label="[label, caption].filter((s, i, a) => a.indexOf(s) === i).join(' · ')"
+        >
+          <DkIcon name="calendar-days" :size="17" /><span>{{ caption }}</span><DkIcon name="chevron-down" :size="14" />
+        </button>
       </DateRangePickerTrigger>
       <DateRangePickerContent
         class="dk-date-calendar dk-range-calendar" :portal="{ to: portal }" align="start" :side-offset="6" :collision-padding="8"
@@ -90,8 +98,8 @@ watch(() => props.disabled, disabled => { if (disabled) setOpen(false) })
         <DateRangePickerCalendar v-slot="{ grid, weekDays }">
           <div class="dk-date-header">
             <DateRangePickerHeading class="dk-date-heading" aria-live="polite" />
-            <DateRangePickerPrev v-ripple class="dk-date-action dk-action-surface" :aria-label="labels.previous"><DkIcon name="chevron-left" :size="17" /></DateRangePickerPrev>
-            <DateRangePickerNext v-ripple class="dk-date-action dk-action-surface" :aria-label="labels.next"><DkIcon name="chevron-right" :size="17" /></DateRangePickerNext>
+            <DateRangePickerPrev v-ripple class="dk-date-action dk-press-actuator" :aria-label="labels.previous"><DkIcon name="chevron-left" :size="17" /></DateRangePickerPrev>
+            <DateRangePickerNext v-ripple class="dk-date-action dk-press-actuator" :aria-label="labels.next"><DkIcon name="chevron-right" :size="17" /></DateRangePickerNext>
           </div>
           <DateRangePickerGrid v-for="month in grid" :key="month.value.toString()" class="dk-date-grid">
             <DateRangePickerGridHead>
@@ -102,7 +110,7 @@ watch(() => props.disabled, disabled => { if (disabled) setOpen(false) })
             <DateRangePickerGridBody>
               <DateRangePickerGridRow v-for="week in month.rows" :key="week[0]!.toString()">
                 <DateRangePickerCell v-for="day in week" :key="day.toString()" :date="day">
-                  <DateRangePickerCellTrigger v-slot="{ dayValue }" v-ripple :day="day" :month="month.value" class="dk-date-day dk-action-surface">
+                  <DateRangePickerCellTrigger v-slot="{ dayValue }" v-ripple :day="day" :month="month.value" class="dk-date-day dk-press-actuator">
                     {{ dayValue }}
                   </DateRangePickerCellTrigger>
                 </DateRangePickerCell>

@@ -28,10 +28,10 @@ defineProps<{
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
-const trigger = ref<{ $el: HTMLElement }>()
+const trigger = ref<HTMLButtonElement | null>(null)
 const portal = ref<HTMLElement | string>('body')
 function opening(open: boolean) {
-  if (open) portal.value = overlayPortalTarget(trigger.value?.$el)
+  if (open) portal.value = overlayPortalTarget(trigger.value)
   else markOverlayFocusRestorationWindow()
 }
 
@@ -41,7 +41,7 @@ function select(value: unknown) {
 
 function onCloseAutoFocus(event: Event) {
   event.preventDefault()
-  const el = trigger.value?.$el
+  const el = trigger.value
   if (el instanceof HTMLElement && el.isConnected) {
     restoreOverlayFocus(el)
   }
@@ -50,18 +50,25 @@ function onCloseAutoFocus(event: Event) {
 
 <template>
   <DropdownMenuRoot :modal="false" @update:open="opening">
-    <DropdownMenuTrigger
-      ref="trigger" v-bind="$attrs" v-ripple class="dk-select-tool dk-action-surface" type="button" :disabled="disabled"
-      :class="{ 'dk-select-tool--section': showLabel }"
-      :aria-label="[label, selectedLabel].filter(Boolean).join(' · ')"
-    >
-      <DkIcon :name="icon || 'sliders'" :size="16" />
-      <span v-if="showLabel" class="dk-select-tool__text dk-select-tool__section-label">
-        <span>{{ selectedLabel }}</span>
-        <span v-for="option in options" :key="option.value" class="dk-select-tool__measure" :data-label="option.label" aria-hidden="true" />
-      </span>
-      <span v-else class="dk-select-tool__text">{{ selectedLabel }}</span>
-      <DkIcon class="dk-select-tool__chevron" name="chevron-down" :size="13" />
+    <DropdownMenuTrigger as-child>
+      <button
+        ref="trigger"
+        v-bind="$attrs"
+        v-ripple="!disabled"
+        class="dk-select-tool dk-press-actuator"
+        type="button"
+        :disabled="disabled || undefined"
+        :class="{ 'dk-select-tool--section': showLabel }"
+        :aria-label="[label, selectedLabel].filter(Boolean).join(' · ')"
+      >
+        <DkIcon :name="icon || 'sliders'" :size="16" />
+        <span v-if="showLabel" class="dk-select-tool__text dk-select-tool__section-label">
+          <span>{{ selectedLabel }}</span>
+          <span v-for="option in options" :key="option.value" class="dk-select-tool__measure" :data-label="option.label" aria-hidden="true" />
+        </span>
+        <span v-else class="dk-select-tool__text">{{ selectedLabel }}</span>
+        <DkIcon class="dk-select-tool__chevron" name="chevron-down" :size="13" />
+      </button>
     </DropdownMenuTrigger>
     <DropdownMenuPortal :to="portal">
       <DropdownMenuContent
@@ -70,7 +77,7 @@ function onCloseAutoFocus(event: Event) {
       >
         <DropdownMenuRadioGroup :model-value="modelValue" @update:model-value="select">
           <DropdownMenuRadioItem
-            v-for="option in options" :key="option.value" v-ripple class="dk-select-menu__option dk-action-surface"
+            v-for="option in options" :key="option.value" v-ripple class="dk-select-menu__option dk-press-row"
             :value="option.value" :disabled="option.disabled" :text-value="option.label"
           >
             {{ option.label }}

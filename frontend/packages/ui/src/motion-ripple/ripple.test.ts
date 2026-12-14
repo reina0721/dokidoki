@@ -118,4 +118,55 @@ describe('@dokidoki/ui KIRAKIRA vue-directive-ripple integration', () => {
     expect(el.hasAttribute('data-dk-ripple-host')).toBe(false)
     wrapper.unmount()
   })
+
+  it('allows a <label v-ripple> host to ripple when its own associated <input> is clicked', () => {
+    const wrapper = mount(
+      {
+        template: `
+          <label v-ripple class="option-label">
+            <input type="radio" name="sample" value="a" />
+            <span>Option A</span>
+          </label>
+        `,
+      },
+      { attachTo: document.body, global: { directives: { ripple: vRipple } } },
+    )
+    const label = wrapper.element as HTMLLabelElement
+    const input = label.querySelector('input') as HTMLInputElement
+    stubRect(label, 200, 48)
+    stubRect(input, 200, 48)
+
+    input.dispatchEvent(new PointerEvent('pointerdown', { button: 0, pointerId: 1, clientX: 100, clientY: 24, bubbles: true, composed: true }))
+    expect(label.querySelectorAll('.ripple-circle')).toHaveLength(1)
+    expect(label.hasAttribute('data-dk-pressed')).toBe(true)
+    document.dispatchEvent(new PointerEvent('pointerup', { button: 0, pointerId: 1, bubbles: true }))
+    expect(label.hasAttribute('data-dk-pressed')).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('projects v-ripple.overlay waves into a top-plane .ripple-wrapper for opaque media cards', () => {
+    const wrapper = mount(
+      {
+        template: `
+          <button v-ripple.overlay type="button" class="media-card">
+            <span class="opaque-media">Illustration</span>
+          </button>
+        `,
+      },
+      { attachTo: document.body, global: { directives: { ripple: vRipple } } },
+    )
+    const card = wrapper.element as HTMLButtonElement
+    const media = card.querySelector('.opaque-media') as HTMLElement
+    stubRect(card, 240, 150)
+
+    expect(card.getAttribute('data-dk-ripple-plane')).toBe('overlay')
+    expect(card.classList.contains('ripple-button-cut')).toBe(false)
+
+    media.dispatchEvent(new PointerEvent('pointerdown', { button: 0, pointerId: 1, clientX: 120, clientY: 75, bubbles: true, composed: true }))
+    expect(card.querySelectorAll(':scope > .ripple-wrapper > .ripple-circle')).toHaveLength(1)
+    expect(card.hasAttribute('data-dk-pressed')).toBe(true)
+
+    wrapper.unmount()
+    expect(card.querySelectorAll('.ripple-wrapper')).toHaveLength(0)
+  })
 })

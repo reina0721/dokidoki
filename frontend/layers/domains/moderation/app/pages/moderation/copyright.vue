@@ -591,7 +591,7 @@ function replacementTone(status: SourceReplacementStatus): 'warning' | 'success'
 .dk-evidence-html {
   padding: 12px 14px;
   border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-lowest);
+  background: var(--dk-surface-subtle);
   font-size: var(--dk-text-body);
   line-height: var(--dk-leading-relaxed);
   word-break: break-word;

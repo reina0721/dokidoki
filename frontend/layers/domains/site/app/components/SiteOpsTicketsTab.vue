@@ -363,7 +363,7 @@ function statusTone(s: TicketStatus): 'success' | 'warning' | 'info' | 'neutral'
   gap: var(--dk-space-2);
   padding: var(--dk-card-pad-sm);
   border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-subtle);
 }
 
 .dk-msg--staff {

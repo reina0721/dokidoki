@@ -1058,7 +1058,7 @@ function danmakuColorStyle(item: DanmakuItem): string {
 }
 
 .dk-row--focus {
-  background: color-mix(in srgb, var(--md-sys-color-primary-container) 50%, var(--md-sys-color-surface-container-low));
+  background: color-mix(in srgb, var(--md-sys-color-primary-container) 50%, var(--dk-surface-card));
 }
 
 .dk-color-dot {

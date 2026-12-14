@@ -109,11 +109,9 @@ services:
         - action: sync+restart
           path: ../frontend/apps/console/nuxt.config.ts
           target: /workspace/frontend/apps/console/nuxt.config.ts
-          initial_sync: true
         - action: sync+restart
           path: ../frontend/packages/nuxt-kit
           target: /workspace/frontend/packages/nuxt-kit
-          initial_sync: true
           ignore:
             - "**/node_modules/"
         - action: rebuild
@@ -210,7 +208,6 @@ services:
         - action: sync+exec
           path: ../console/examples
           target: /workspace/console/examples
-          initial_sync: true
           ignore:
             - "**/node_modules/"
             - src/routeTree.gen.ts

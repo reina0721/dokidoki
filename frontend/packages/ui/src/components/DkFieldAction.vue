@@ -7,7 +7,7 @@ withDefaults(defineProps<{ icon: string; label: string; disabled?: boolean; prim
 
 <template>
   <button
-    v-ripple class="dk-field-action" :class="{ 'dk-field-action--primary': primary }"
+    v-ripple class="dk-field-action dk-press-actuator" :class="{ 'dk-field-action--primary': primary }"
     type="button" :aria-label="label" :disabled="disabled"
   >
     <DkIcon :name="icon" :size="primary ? 20 : 16" />

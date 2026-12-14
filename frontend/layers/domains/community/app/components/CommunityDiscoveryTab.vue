@@ -701,7 +701,7 @@ async function submitDiscoveryItemUpsert() {
   display: grid;
   gap: var(--dk-space-3);
   border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-subtle);
 }
 
 .dk-pick-row__title {

@@ -95,13 +95,17 @@ test.describe('DokiDoki Console E2E & Nitro BFF Security Contracts', () => {
   })
 
   test('confirmation inside the user drawer returns focus to its trigger', async ({ page }) => {
-    await mockConsole(page, 'authenticated')
+    const targetUser = { accountId: 'target-account', uid: 108, username: 'member108', roles: ['user'] }
+    await mockConsole(page, 'authenticated', {
+      '/api/v1/admin/users': [targetUser],
+      '/api/v1/admin/users/108': targetUser,
+    })
     await page.goto('/identity/users')
     await page.locator('.dk-topbar').waitFor()
     await page.keyboard.press('Control+k')
     const command = page.locator('.dk-palette__content').getByRole('searchbox')
     await expect(command).toBeFocused()
-    await command.fill('uid:42')
+    await command.fill('uid:108')
     await command.press('Enter')
     const drawer = page.locator('.dk-user-drawer')
     await expect(drawer.getByRole('textbox', { name: 'Username', exact: true })).toHaveJSProperty('maxLength', 20)

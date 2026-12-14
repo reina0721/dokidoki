@@ -3,13 +3,13 @@
 [← 上一篇：大体量承载与平台工程底座](scale-and-platform.md) · [架构设计总索引](overview.md) · [下一篇：架构守卫与分阶段实施路线 →](guards-and-roadmap.md)
 
 控制台通过 `@dokidoki/ui` 提供十层统一的桌面级设计系统：
-- **令牌与多维偏好水合（`tokens/`）**：`scales.css` 统一字阶（`--dk-text-3xs` 至 `--dk-text-display` 及动态字阶倍率 `--dk-font-scale`）、字重、间距（`4px`～`40px`）、紧凑/舒展/宽适三档界面密度（`data-density`）、四档圆角预设（`data-radius` / `--dk-radius-scale`）、三档动效速率倍率（`--dk-motion-scale`）、双向进退场时长缓动与 `z-index` 海拔；`surfaces.css` 与 `palette.ts` 保持 1:1 零色度中性灰阶与 OKLab 8 预设种子色衍生对齐，并经 `boot-script.ts` 在首帧前同步水合主题、圆角、字阶、密度、动效速率、页面切换风格、水波纹开关、加载过渡偏好、骨架动效风格与减弱动效状态。
-- **排版、富文本与微复制（`typography/`）**：通过 `DkText`、`DkCellMeta`、`DkKeyValue`、`DkCodeBlock`、`DkKbd`、`DkCopyable`（内联一键复制与勾选过渡）与 `DkProse` 统一全站阅读层级与等宽数值对齐。
-- **空间布局与独立滚动分栏（`layout/`）**：通过 `DkStack`、`DkGrid`、`DkSection`、`DkDivider`、`DkQueueItem`、`DkWorkPage`、`DkMasterDetailLayout`、`DkSplitReviewPane`、`DkSettingGroup`、`DkSettingRow` 与 `DkStickyActionBar` 统一页面、视口粘性独立滚动主从工作区、桌面级设置行与脏改粘性底栏的空间节奏。
-- **双向过渡与柔光换帧物理（`motion-ripple/`、`motion/`）**：全部可交互表面由 `vue-directive-ripple` 提供 KIRAKIRA 同源多波水波纹（支持独立开关 `data-ripple`）；跨路由导航由 `DkRouteProgress` 与 `<NuxtPage>` 双向 `out-in`（`type="transition"`，支持 `slide` / `fade` / `scale` / `none` 四档 `data-page-transition`）承接；页签面板、向导与分栏切单通过高度瞬态锚定的 `DkStageTransition` 实现无重叠方向滑移；异步视图通过 `DkStateTransition`、`DkRefreshVeil` 与 `useAsyncVisualState` 协调。
+- **令牌与多维偏好水合（`tokens/`）**：`scales.css` 统一字阶（`--dk-text-3xs` 至 `--dk-text-display` 及动态字阶倍率 `--dk-font-scale`）、字重、间距（`4px`～`40px`）、紧凑/舒展/宽适三档界面密度（`data-density`）、四档圆角预设（`data-radius` / `--dk-radius-scale`）、三档动效速率倍率（`--dk-motion-scale`）、双向进退场与弹性滑块缓动及 `z-index` 海拔；`surfaces.css` 与 `palette.ts` 保持 1:1 零色度中性灰阶、深浅对称语义表面阶梯（`--dk-surface-{canvas,card,subtle,inset,field,overlay}`）与 OKLab 8 预设种子色衍生对齐，并经 `boot-script.ts` 在首帧前同步水合主题、圆角、字阶、密度、动效速率、页面切换风格、水波纹开关、加载过渡偏好、骨架动效风格与减弱动效状态。
+- **排版与微复制（`typography/`）**：通过 `DkText`、`DkCellMeta`、`DkKeyValue`、`DkCodeBlock`、`DkKbd` 与 `DkCopyable`（内联一键复制与勾选过渡）统一全站阅读层级与等宽数值对齐。
+- **空间布局、受管导航与独立滚动分栏（`layout/`）**：通过 `DkStack`、`DkGrid`、`DkSection`、`DkNavItem`、`DkQueueItem`、`DkWorkPage`、`DkMasterDetailLayout`、`DkSettingGroup`、`DkSettingRow` 与 `DkStickyActionBar` 统一页面、侧栏及列表导航、视口粘性独立滚动主从工作区、多模态审单队列项、桌面级设置行与脏改粘性底栏的空间节奏。
+- **双向过渡、双平面水波纹与触觉物理（`motion-ripple/`、`motion/`）**：全部可交互表面由 `vue-directive-ripple` 提供 KIRAKIRA 同源多波水波纹（普通控件采用 `z-index: -1` 前景下层涟漪，不透明图文预览选卡采用 `v-ripple.overlay` 上层状态波纹投影，支持独立开关 `data-ripple`）；触觉形变按组件拓扑分流为紧凑控件微缩（`0.98`）与通栏列表/表格行零位移色面响应；跨路由导航由 `DkRouteProgress` 与 `<NuxtPage>` 双向 `out-in`（`type="transition"`，支持 `slide` / `fade` / `scale` / `none` 四档 `data-page-transition`）承接；页签面板、向导与分栏切单通过高度瞬态锚定的 `DkStageTransition` 实现无重叠方向滑移；异步视图通过 `DkStateTransition`、`DkRefreshVeil` 与 `useAsyncVisualState` 协调。
 - **可组合 DIY 骨架屏与结构蓝图（`skeleton/`）**：提供原子骨块（`DkSkeletonGroup`、`DkSkeletonBone`、`DkSkeletonAvatar`、`DkSkeletonText`、`DkSkeletonControl`、`DkSkeletonCell`）与 6 套可插槽复合蓝图（`DkSkeletonStatGrid`、`DkSkeletonChart`、`DkSkeletonTable`、`DkSkeletonForm`、`DkSkeletonKeyValue`、`DkSkeletonSplitView`），支持 `shimmer` 流光、`pulse` 脉动与 `static` 静态三种渲染风格。
 - **单一焦点异步状态边界与反馈（`feedback/`）**：遵循单一异步反馈焦点原则，禁止在 `DkStatCard` 或多张同源子卡片顶部并发堆叠进度条；通过 `DkAsyncBoundary`、`DkRefreshVeil` 与 `DkDataTable` 同时支持三种用户可配置加载策略——默认 **柔光过渡（`veil`）**（首载展示 1:1 结构骨架，热刷新由触发控件旋转并对整块画布施加柔和降噪幕布与最小驻留回升）、可选 **骨架重绘（`skeleton`）**（首载与手动刷新均经双向淡出淡入切换至对应版式的 DIY 结构骨架）与 **极简静默（`minimal` / `reducedMotion`）**。
-- **表单选卡、向导寻路、矩阵表与浮层（`components/`、`overlays-adapter/`）**：涵盖 `DkButton`（配 `DkSpinner` 光学等尺寸加载）、`DkSegmentedControl`、`DkOptionCard`（含图文预览卡 `variant="media"`）、`DkStepper`、`DkBreadcrumbs`、`DkPagination`、列级骨架感知 `DkDataTable`、语义粘性矩阵表 `DkSimpleTable`、`DkMeter`、`DkAvatar`、紧凑操作者标识 `DkActorBadge` 及 Reka UI 无头无障碍模态框、抽屉与提示框。
+- **表单选卡、弹性纵横标签、矩阵表与浮层（`components/`、`overlays-adapter/`）**：涵盖 `DkButton`（配 `DkSpinner` 光学等尺寸加载）、共享滑块 `DkSegmentedControl`、纯按钮单选卡 `DkOptionCard`（含图文预览卡 `variant="media"`）、KIRAKIRA 弹性滑动竖杠侧栏 `DkVerticalTabs`、横向胶囊滑块 `DkTabs`、`DkStepper`、`DkBreadcrumbs`、等高内联 `DkPagination`、列级骨架感知 `DkDataTable`、语义粘性矩阵表 `DkSimpleTable`、`DkMeter`、`DkAvatar`、紧凑操作者标识 `DkActorBadge` 及 Reka UI 无头无障碍模态框、抽屉与提示框。
 
 ## 控件与交互
 
@@ -17,13 +17,13 @@
 |---|---|---|
 | 操作与表单 | `DkButton`、`DkIconButton`、`DkField` | 按钮区分主操作、次要操作、提权、维护与高危写入。图标按钮接入全局共享 `DkTooltipProvider`，随容器悬停或真实键盘聚焦即时响应。表单文本框采用外置紧凑标签与圆角裁剪焦点线；筛选栏内自动切换为单行等高内联态；搜索框支持清空并恢复焦点。 |
 | 日期 | `DkField`、`DkDateRangePicker` | 日期与本地日期时间使用分段输入和日历。范围选择支持编辑两端，点击应用才提交整段日期，关闭日历保留原选区。 |
-| 选择与筛选 | `DkSelect`、`DkRadio`、`DkFilterChips`、`DkCheckbox`、`DkSwitch` | 表单选择框与顶栏 `DkSelect appearance="compact"` 统一由 Reka UI 管理菜单定位、键盘导航与焦点归还，支持色卡预览圆点与空字符串“全部”选项值。`DkRadio` 支持标准单选与桌面分段胶囊（`variant="segment"`）；`DkSwitch` 支持行内与两端对齐桌面设置行。 |
-| 标签页 | `DkTabs` | 标签页基于 Reka UI 手动键盘激活模式按业务 ID 切换，轨道共用单一胶囊滑块指示器。标签为选中字重预留宽度，徽标宽度变化时指示器自动重测对齐；窄屏溢出时自动折叠为紧凑选择菜单并保持焦点。 |
+| 选择与筛选 | `DkSelect`、`DkSegmentedControl`、`DkOptionCard`、`DkRadio`、`DkFilterChips`、`DkCheckbox`、`DkSwitch` | 表单选择框与顶栏 `DkSelect appearance="compact"` 统一由 Reka UI 管理菜单定位、键盘导航与焦点归还，支持色卡预览圆点与空字符串“全部”选项值。`DkSegmentedControl` 提供带滑动底块的分段筛选；`DkOptionCard` 承载纯按钮单选卡片与主题预览卡；`DkRadio` 专注标准圆形表单单选；`DkFilterChips` 预留固定勾选槽位以保持零宽度抖动；`DkSwitch` 支持按压拇指微拉伸与桌面两端对齐设置行。 |
+| 纵横标签页 | `DkVerticalTabs`、`DkTabs` | 页内双栏工作区（设置中心 `/settings/[section]` 与运行时配置 `/site/runtime-config`）统一采用 `DkVerticalTabs`，共用单根 `3px × 16px` 圆头弹性竖杠指示器，切换时前缘先行拉伸探出、尾端随后收拢落位，悬停内容轻移 `+3px`，按住当前项时竖杠微缩反馈。横向 `DkTabs` 共用胶囊滑块指示器并为选中字重预留宽度，窄屏溢出时自动折叠为紧凑选择菜单。 |
 | 模态对话框 | `DkDialog`、`DkConfirmDangerDialog` | 基于 Reka UI `DialogRoot` 构建，全屏单层遮罩覆盖侧栏、顶栏和粘性表头并锁定背景滚动。嵌套菜单或日历优先响应 `Esc` 逐层退栈；关闭后经输入模态感知焦点归还机制恢复原触发控件焦点，鼠标关闭零残留键盘焦点环与粘留提示框。 |
 | 提示与通知 | `DkTooltip`、`DkToastHost` | 全局共享 `220ms` 悬停触发与 `250ms` 相邻零延迟滑移窗口，指针移出容器即刻收起，弹层焦点归还期间自动抑制误弹。通知支持悬停或聚焦暂停计时，可在当前对话框内聚焦读取和关闭。 |
 | 批量任务 | `DkBatchTaskBar` | Reka UI 进度条实时展示批量任务完成占比与退避状态。 |
-| 复合工作区 | `DkDrawer`、`DkCommandPalette`、`DkDataTable` | Reka UI 管理抽屉和命令面板焦点，TanStack 管理表格与虚拟滚动。表格首载渲染列对齐骨架行，翻页与重查挂载粘性表头进度条并对跨页旧行启用 `inert` 锁定。 |
-| 排版、布局与反馈 | `DkText`、`DkCellMeta`、`DkKeyValue`、`DkCodeBlock`、`DkKbd`、`DkStack`、`DkGrid`、`DkSection`、`DkDivider`、`DkAsyncBoundary`、`DkStageTransition`、`DkStateTransition`、`DkAnimatedList`、`DkCollapse`、`DkRouteProgress`、`DkSkeleton`、`DkLinearProgress`、`DkBanner` | 统一全站阅读层级、双行实体单元格、区块节奏与四态异步边界；页签、向导与审单详情面板按序执行高度锚定的双向 `out-in` 过渡；热刷新进度条完成最短驻留与满格淡出收尾，减弱动效开启时自动降级为 `0ms` 静态色面。 |
+| 复合工作区 | `DkDrawer`、`DkCommandPalette`、`DkDataTable`、`DkQueueItem` | Reka UI 管理抽屉和命令面板焦点，TanStack 管理表格与虚拟滚动。表格行按压保持零横向缩放偏移以严守列头对齐，首载渲染列对齐骨架行，翻页与重查挂载粘性表头进度条并对跨页旧行启用 `inert` 锁定；分栏审单队列统一通过 `DkQueueItem` 隔离批量复选框与主预览触发区。 |
+| 排版、布局与反馈 | `DkText`、`DkCellMeta`、`DkKeyValue`、`DkCodeBlock`、`DkKbd`、`DkStack`、`DkGrid`、`DkSection`、`DkNavItem`、`DkAsyncBoundary`、`DkStageTransition`、`DkStateTransition`、`DkAnimatedList`、`DkCollapse`、`DkRouteProgress`、`DkSkeleton`、`DkLinearProgress`、`DkBanner` | 统一全站阅读层级、双行实体单元格、受管导航项、区块节奏与四态异步边界；页签、向导与审单详情面板按序执行高度锚定的双向 `out-in` 过渡；热刷新进度条完成最短驻留与满格淡出收尾，减弱动效开启时自动降级为 `0ms` 静态色面。 |
 
 应用与业务层仅从 `@dokidoki/ui` 导入语义组件。所有按钮、纯图标按钮、筛选芯片、菜单项、选择项、导航链接与可交互表面统一使用 `packages/ui/src/motion-ripple/directive.ts` 封装的 `v-ripple`（直接复用 `KIRAKIRA-Cerasus` 官方采用的 `vue-directive-ripple`）。
 

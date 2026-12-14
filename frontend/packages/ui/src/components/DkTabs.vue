@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { TabsList, TabsRoot, TabsTrigger } from '../overlays-adapter/index.ts'
+import { computed, ref } from 'vue'
+import { vRipple } from '../motion-ripple/directive.ts'
+import { useSlidingIndicator } from '../motion/useSlidingIndicator.ts'
 import { useControlLabels } from '../overlays-adapter/control-labels.ts'
+import { TabsList, TabsRoot, TabsTrigger } from '../overlays-adapter/index.ts'
 import DkCompactSelect from './DkCompactSelect.vue'
 import DkIcon from './DkIcon.vue'
 
@@ -30,114 +32,16 @@ const labels = useControlLabels()
 const options = computed(() => props.items.map(item => ({ value: item.id, label: item.label })))
 const current = computed(() => props.items[activeIndex.value] ?? props.items[0])
 
-let observer: ResizeObserver | undefined
-let mounted = false
-let last: { id: string; x: number; y: number; width: number; height: number } | undefined
-const observedTabs = new Set<HTMLElement>()
-
-function resolveStripEl(): HTMLElement | null {
-  const raw = strip.value
-  if (raw instanceof HTMLElement) return raw
-  return raw?.$el instanceof HTMLElement ? raw.$el : null
-}
-
-function measure() {
-  const container = shell.value
-  const tabs = resolveStripEl()
-  const rail = track.value
-  const pill = indicator.value
-  if (!mounted || !container || !tabs || !rail || !pill) return
-
-  const items = [...tabs.querySelectorAll<HTMLElement>('[role="tab"]')]
-  for (const item of observedTabs) {
-    if (!items.includes(item)) {
-      observer?.unobserve(item)
-      observedTabs.delete(item)
-    }
-  }
-  for (const item of items) {
-    if (!observedTabs.has(item)) {
-      observer?.observe(item)
-      observedTabs.add(item)
-    }
-  }
-
-  const box = rail.getBoundingClientRect()
-  const narrow = box.width > container.getBoundingClientRect().width + 1
-  if (narrow !== folded.value) {
-    const doc = container.ownerDocument
-    const menuId = container.querySelector('[aria-expanded="true"][aria-controls]')?.getAttribute('aria-controls')
-    const hadFocus =
-      container.contains(doc.activeElement)
-      || Boolean(menuId && doc.getElementById(menuId)?.contains(doc.activeElement))
-    folded.value = narrow
-    if (hadFocus) {
-      void nextTick(() => {
-        const target = narrow
-          ? container.querySelector<HTMLElement>('.dk-select-tool')
-          : (container.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
-            ?? container.querySelector<HTMLElement>('[role="tab"]'))
-        target?.focus()
-      })
-    }
-  }
-
-  const item = items[activeIndex.value]
-  if (narrow || !item || !box.width || !box.height) {
-    pill.style.visibility = 'hidden'
-    last = undefined
-    return
-  }
-
-  const rect = item.getBoundingClientRect()
-  const sx = rail.offsetWidth / box.width
-  const sy = rail.offsetHeight / box.height
-  const next = {
-    id: props.modelValue,
-    x: (rect.left - box.left) * sx,
-    y: (rect.top - box.top) * sy,
-    width: rect.width * sx,
-    height: rect.height * sy,
-  }
-  if (
-    last
-    && last.id === next.id
-    && last.x === next.x
-    && last.y === next.y
-    && last.width === next.width
-    && last.height === next.height
-  ) {
-    return
-  }
-
-  const sliding = typeof pill.getAnimations === 'function' && pill.getAnimations().some(a => a.playState === 'running')
-  pill.toggleAttribute('data-moving', Boolean(last && (last.id !== next.id || sliding)))
-  pill.style.transform = `translate(${next.x}px, ${next.y}px)`
-  pill.style.width = `${next.width}px`
-  pill.style.height = `${next.height}px`
-  pill.style.visibility = 'visible'
-  last = next
-}
-
-onMounted(() => {
-  const container = shell.value
-  const tabs = resolveStripEl()
-  if (!container || !tabs) return
-  mounted = true
-  if (typeof ResizeObserver !== 'undefined') {
-    observer = new ResizeObserver(measure)
-    observer.observe(container)
-    observer.observe(tabs)
-  }
-  measure()
-})
-
-watch([() => props.modelValue, () => props.items], measure, { flush: 'post', deep: true })
-
-onBeforeUnmount(() => {
-  mounted = false
-  observer?.disconnect()
-  observedTabs.clear()
+useSlidingIndicator({
+  shellRef: shell,
+  trackRef: track,
+  listRef: strip,
+  indicatorRef: indicator,
+  itemSelector: '[role="tab"]',
+  activeIndex: () => activeIndex.value,
+  activeKey: () => props.modelValue,
+  watchDeps: () => props.items,
+  folded,
 })
 
 function onValueChange(next: string | number) {
@@ -158,6 +62,7 @@ function onValueChange(next: string | number) {
             <TabsTrigger
               v-for="item in items"
               :key="item.id"
+              v-ripple
               :value="item.id"
               :data-id="item.id"
               class="dk-tabs__trigger"
@@ -242,6 +147,7 @@ function onValueChange(next: string | number) {
   background: transparent;
 }
 .dk-tabs__trigger {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -268,6 +174,7 @@ function onValueChange(next: string | number) {
   }
 }
 .dk-tabs__trigger[aria-selected='true'] {
+  --ripple: color-mix(in srgb, var(--md-sys-color-primary) 20%, transparent);
   color: var(--dk-color-primary-strong, var(--md-sys-color-primary));
   font-weight: 650;
 }

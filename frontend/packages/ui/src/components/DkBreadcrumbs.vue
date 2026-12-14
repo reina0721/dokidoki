@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { vRipple } from '../motion-ripple/directive.ts'
+import { useControlLabels } from '../overlays-adapter/control-labels.ts'
 import DkIcon from './DkIcon.vue'
 
 export interface DkBreadcrumbItem {
@@ -8,15 +9,12 @@ export interface DkBreadcrumbItem {
   readonly icon?: string
 }
 
-withDefaults(
-  defineProps<{
-    items: readonly DkBreadcrumbItem[]
-    label?: string
-  }>(),
-  {
-    label: 'Breadcrumb',
-  },
-)
+defineProps<{
+  items: readonly DkBreadcrumbItem[]
+  label?: string
+}>()
+
+const labels = useControlLabels()
 
 const emit = defineEmits<{
   navigate: [to: string]
@@ -30,7 +28,7 @@ function onLinkClick(ev: MouseEvent, to: string) {
 </script>
 
 <template>
-  <nav v-if="items.length > 0" class="dk-breadcrumbs" :aria-label="label">
+  <nav v-if="items.length > 0" class="dk-breadcrumbs" :aria-label="label ?? labels.breadcrumb">
     <ol class="dk-breadcrumbs__list">
       <li
         v-for="(item, idx) in items"
@@ -48,7 +46,7 @@ function onLinkClick(ev: MouseEvent, to: string) {
           v-if="item.to && idx < items.length - 1"
           v-ripple
           :href="item.to"
-          class="dk-breadcrumbs__link dk-action-surface"
+          class="dk-breadcrumbs__link dk-press-actuator"
           @click="onLinkClick($event, item.to)"
         >
           <DkIcon v-if="item.icon" :name="item.icon" :size="14" />

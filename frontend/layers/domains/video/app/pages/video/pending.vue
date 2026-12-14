@@ -17,16 +17,18 @@ import {
   DkFilterBar,
   DkGrid,
   DkIcon,
+  DkMasterDetailLayout,
   DkMediaThumb,
   DkPagination,
+  DkQueueItem,
   DkRefreshVeil,
   DkSection,
   DkSelect,
   DkSkeleton,
   DkSkeletonForm,
   DkSkeletonKeyValue,
+  DkSkeletonSplitView,
   DkSkeletonTable,
-  DkSplitReviewPane,
   DkStack,
   DkStageTransition,
   DkTabs,
@@ -472,8 +474,22 @@ onBeforeUnmount(() => {
           </template>
         </DkFilterBar>
 
-        <DkSplitReviewPane list-width="400px" min-height="600px">
-          <template #list>
+        <DkSkeletonSplitView
+          v-if="pendingQuery.isPending.value && pendingQuery.data.value === undefined"
+          with-media
+          :queue-rows="5"
+          :form-fields="2"
+        />
+
+        <DkMasterDetailLayout
+          v-else
+          rail-sizing="fluid"
+          master-variant="plain"
+          master-width="400px"
+          min-height="600px"
+          :master-aria-label="t('video.pending.tabQueue')"
+        >
+          <template #master>
             <DkElevatedCard padding="sm" class="dk-queue-panel">
               <div class="dk-queue-panel__head">
                 <span class="dk-queue-panel__count dk-tabular">
@@ -528,17 +544,17 @@ onBeforeUnmount(() => {
                 </div>
 
                 <div v-else class="dk-queue-list">
-                  <DkTonalRow
+                  <DkQueueItem
                     v-for="item in filteredItems"
                     :key="item.videoUuid"
-                    interactive
+                    :active="activeVideo?.videoUuid === item.videoUuid"
+                    :title="item.title"
                     :action-label="item.title"
-                    :pressed="activeVideo?.videoUuid === item.videoUuid"
                     class="dk-queue-row"
                     :class="{ 'dk-queue-row--active': activeVideo?.videoUuid === item.videoUuid }"
-                    @click="selectVideo(item)"
+                    @select="selectVideo(item)"
                   >
-                    <div class="dk-queue-row__inner">
+                    <template #media>
                       <DkMediaThumb
                         :src="item.cover"
                         :alt="item.title"
@@ -546,26 +562,25 @@ onBeforeUnmount(() => {
                         :height="48"
                         rounded="sm"
                       />
-                      <div class="dk-queue-row__body">
-                        <span class="dk-queue-row__title">{{ item.title }}</span>
-                        <span class="dk-queue-row__author">
-                          {{ item.author.nickname || item.author.username || `UID ${item.author.uid}` }}
-                          · {{ formatVideoDuration(item.duration) }}
+                    </template>
+                    <template #meta>
+                      <span class="dk-queue-row__author">
+                        {{ item.author.nickname || item.author.username || `UID ${item.author.uid}` }}
+                        · {{ formatVideoDuration(item.duration) }}
+                      </span>
+                      <span class="dk-queue-row__tags">
+                        <DkBadge v-if="item.format && item.format !== 'standard'" tone="info" size="sm">
+                          {{ te(null, item.format) }}
+                        </DkBadge>
+                        <DkBadge v-if="item.ageRating && item.ageRating !== 'all'" tone="warning" size="sm">
+                          {{ te(null, item.ageRating) }}
+                        </DkBadge>
+                        <span v-if="item.uploadedAt" class="dk-queue-row__time">
+                          {{ formatDateTime(item.uploadedAt) }}
                         </span>
-                        <div class="dk-queue-row__tags">
-                          <DkBadge v-if="item.format && item.format !== 'standard'" tone="info" size="sm">
-                            {{ te(null, item.format) }}
-                          </DkBadge>
-                          <DkBadge v-if="item.ageRating && item.ageRating !== 'all'" tone="warning" size="sm">
-                            {{ te(null, item.ageRating) }}
-                          </DkBadge>
-                          <span v-if="item.uploadedAt" class="dk-queue-row__time">
-                            {{ formatDateTime(item.uploadedAt) }}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </DkTonalRow>
+                      </span>
+                    </template>
+                  </DkQueueItem>
                 </div>
               </DkRefreshVeil>
 
@@ -797,7 +812,7 @@ onBeforeUnmount(() => {
               </DkStack>
             </DkStageTransition>
           </template>
-        </DkSplitReviewPane>
+        </DkMasterDetailLayout>
       </template>
 
       <!-- TAB 2: Archive Lookup & Force Deletion -->
@@ -1089,40 +1104,8 @@ onBeforeUnmount(() => {
   overflow-y: auto;
 }
 
-.dk-queue-row {
-  padding: 9px 10px;
-}
-
-.dk-queue-row--active {
-  background: color-mix(in srgb, var(--md-sys-color-primary-container) 62%, var(--md-sys-color-surface-container-low));
-}
-
-.dk-queue-row__inner {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-width: 0;
-}
-
-.dk-queue-row__body {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.dk-queue-row__title {
-  font-size: var(--dk-text-body);
-  font-weight: var(--dk-weight-semibold);
-  color: var(--md-sys-color-on-surface);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .dk-queue-row__author {
+  display: block;
   font-size: var(--dk-text-2xs);
   color: var(--md-sys-color-on-surface-variant);
   overflow: hidden;
@@ -1135,6 +1118,7 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 5px;
+  margin-top: 2px;
 }
 
 .dk-queue-row__time {
@@ -1177,7 +1161,7 @@ onBeforeUnmount(() => {
   gap: 4px;
   padding: 12px 14px;
   border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-subtle);
 }
 
 .dk-description-text {
@@ -1195,7 +1179,7 @@ onBeforeUnmount(() => {
   gap: 10px;
   padding: 14px;
   border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-subtle);
 }
 
 .dk-approve-row {
@@ -1230,7 +1214,7 @@ onBeforeUnmount(() => {
   gap: 12px;
   padding: 14px;
   border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-subtle);
 }
 
 .dk-inspected-box__top {

@@ -10,10 +10,53 @@ const docStates = new WeakMap<Document, DocModalityState>()
 
 const POINTER_RESTORED_ATTR = 'data-dk-pointer-restored'
 const FOCUS_RESTORED_ATTR = 'data-dk-focus-restored'
+const POINTER_FOCUS_ATTR = 'data-dk-pointer-focus'
+
+const NON_NAVIGATION_KEYS = new Set([
+  'Shift',
+  'Control',
+  'Alt',
+  'Meta',
+  'AltGraph',
+  'OS',
+  'CapsLock',
+  'NumLock',
+  'ScrollLock',
+  'PrintScreen',
+  'Pause',
+  'Insert',
+  'ContextMenu',
+])
+
+const NON_TEXT_INPUT_TYPES = new Set([
+  'button',
+  'checkbox',
+  'radio',
+  'submit',
+  'reset',
+  'range',
+  'file',
+  'color',
+])
+
+function isEditableTextTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  if (target instanceof HTMLTextAreaElement || target.isContentEditable) return true
+  if (target instanceof HTMLInputElement) {
+    return !NON_TEXT_INPUT_TYPES.has(target.type)
+  }
+  return false
+}
 
 function isKeyboardModalityEvent(event: KeyboardEvent): boolean {
+  if (NON_NAVIGATION_KEYS.has(event.key)) {
+    return false
+  }
   if (event.metaKey || event.altKey || event.ctrlKey) {
     return event.key === 'Tab' || event.key === 'Escape' || event.key === 'F8'
+  }
+  if (isEditableTextTarget(event.target)) {
+    return event.key === 'Tab' || event.key === 'Escape'
   }
   return true
 }
@@ -24,6 +67,16 @@ function clearPendingRestore(state: DocModalityState): void {
     clearTimeout(state.pendingClearTimer)
     state.pendingClearTimer = undefined
   }
+}
+
+function stampPointerFocusedElement(target: HTMLElement): void {
+  if (target.hasAttribute(POINTER_FOCUS_ATTR)) return
+  target.setAttribute(POINTER_FOCUS_ATTR, '')
+  const clearOnBlur = () => {
+    target.removeAttribute(POINTER_FOCUS_ATTR)
+    target.removeEventListener('blur', clearOnBlur)
+  }
+  target.addEventListener('blur', clearOnBlur, { once: true })
 }
 
 function ensureDocState(doc: Document): DocModalityState {
@@ -38,6 +91,9 @@ function ensureDocState(doc: Document): DocModalityState {
 
   const setPointer = () => {
     state.modality = 'pointer'
+    if (doc.documentElement) {
+      doc.documentElement.dataset.inputModality = 'pointer'
+    }
   }
 
   doc.addEventListener('pointerdown', setPointer, { capture: true, passive: true })
@@ -49,9 +105,13 @@ function ensureDocState(doc: Document): DocModalityState {
     (event: KeyboardEvent) => {
       if (!isKeyboardModalityEvent(event)) return
       state.modality = 'keyboard'
+      if (doc.documentElement) {
+        doc.documentElement.dataset.inputModality = 'keyboard'
+      }
       const active = doc.activeElement
-      if (active instanceof HTMLElement && active.hasAttribute(POINTER_RESTORED_ATTR)) {
+      if (active instanceof HTMLElement) {
         active.removeAttribute(POINTER_RESTORED_ATTR)
+        active.removeAttribute(POINTER_FOCUS_ATTR)
       }
     },
     { capture: true },
@@ -65,6 +125,10 @@ function ensureDocState(doc: Document): DocModalityState {
       if (state.pendingOverlayRestore || target.hasAttribute(FOCUS_RESTORED_ATTR)) {
         clearPendingRestore(state)
         stampRestoredElement(target, state.modality === 'pointer')
+        return
+      }
+      if (state.modality === 'pointer' && !isEditableTextTarget(target)) {
+        stampPointerFocusedElement(target)
       }
     },
     { capture: true },
@@ -77,6 +141,7 @@ function stampRestoredElement(target: HTMLElement, suppressFocusRing: boolean): 
   target.setAttribute(FOCUS_RESTORED_ATTR, '')
   if (suppressFocusRing) {
     target.setAttribute(POINTER_RESTORED_ATTR, '')
+    stampPointerFocusedElement(target)
   }
 
   const clearPointerAttr = () => {

@@ -13,10 +13,13 @@ import DkField from './DkField.vue'
 import DkFilterBar from './DkFilterBar.vue'
 import DkFilterChips from './DkFilterChips.vue'
 import DkIconButton from './DkIconButton.vue'
+import DkOptionCard from './DkOptionCard.vue'
 import DkRadio from './DkRadio.vue'
+import DkSegmentedControl from './DkSegmentedControl.vue'
 import DkSelect from './DkSelect.vue'
 import DkSwitch from './DkSwitch.vue'
 import DkTabs from './DkTabs.vue'
+import DkVerticalTabs from './DkVerticalTabs.vue'
 
 describe('@dokidoki/ui unified Vue & Reka control semantics', () => {
   it('syncs boolean attributes and external/inline labels on DkField', async () => {
@@ -114,12 +117,61 @@ describe('@dokidoki/ui unified Vue & Reka control semantics', () => {
     expect(swBtn.attributes('aria-checked')).toBe('true')
 
     const radio = mount(DkRadio, {
-      props: { name: 'theme', value: 'dark', modelValue: 'light', label: 'Dark', variant: 'segment', icon: 'moon' },
+      props: { name: 'theme', value: 'dark', modelValue: 'light', label: 'Dark' },
     })
     const radioInput = radio.find('input[type="radio"]').element as HTMLInputElement
     expect(radioInput.checked).toBe(false)
     await radio.setProps({ modelValue: 'dark' })
     expect(radioInput.checked).toBe(true)
+
+    const seg = mount(DkSegmentedControl, {
+      props: {
+        modelValue: 'all',
+        label: 'Category',
+        options: [
+          { value: 'all', label: 'All' },
+          { value: 'domains', label: 'Domains', icon: 'layers' },
+        ],
+      },
+    })
+    const segItems = seg.findAll('[role="radio"]')
+    expect(segItems).toHaveLength(2)
+    expect(segItems[0]!.attributes('aria-checked')).toBe('true')
+    expect(segItems[1]!.element.classList.contains('ripple')).toBe(true)
+    await segItems[1]!.trigger('click')
+    expect(seg.emitted('update:modelValue')).toEqual([['domains']])
+
+    const card = mount(DkOptionCard, {
+      props: {
+        name: 'mode',
+        value: 'light',
+        modelValue: 'dark',
+        title: 'Light',
+        variant: 'media',
+      },
+      slots: { media: '<span>Preview</span>' },
+    })
+    const cardBtn = card.find('button[role="radio"]')
+    expect(cardBtn.attributes('aria-checked')).toBe('false')
+    expect(cardBtn.attributes('data-dk-ripple-plane')).toBe('overlay')
+    await cardBtn.trigger('click')
+    expect(card.emitted('update:modelValue')).toEqual([['light']])
+
+    const vtabs = mount(DkVerticalTabs, {
+      props: {
+        modelValue: 'appearance',
+        label: 'Settings',
+        items: [
+          { id: 'appearance', label: 'Appearance', icon: 'palette' },
+          { id: 'motion', label: 'Motion', icon: 'sparkles' },
+        ],
+      },
+    })
+    const vtabItems = vtabs.findAll('[role="tab"]')
+    expect(vtabItems[0]!.attributes('aria-selected')).toBe('true')
+    expect(vtabItems[1]!.element.classList.contains('ripple')).toBe(true)
+    await vtabItems[1]!.trigger('click')
+    expect(vtabs.emitted('update:modelValue')).toEqual([['motion']])
   })
 
   it('preserves empty-string select options, swatches, and live localized labels', async () => {
@@ -136,6 +188,7 @@ describe('@dokidoki/ui unified Vue & Reka control semantics', () => {
       },
     })
     expect(wrapper.find('.dk-select__label').text()).toBe('Filter')
+    expect(wrapper.find('.dk-select__trigger').classes()).toContain('ripple')
     expect(wrapper.find('.dk-select__value').text()).toBe('Apple')
     expect(wrapper.find('.dk-select__swatch').exists()).toBe(true)
 
@@ -156,6 +209,7 @@ describe('@dokidoki/ui unified Vue & Reka control semantics', () => {
     const wrapper = mount(DkTabs, { props: { items: [a, b], modelValue: 'b' } })
     const tabs = wrapper.findAll('[role="tab"]')
     expect(tabs[1]!.attributes('aria-selected')).toBe('true')
+    expect(tabs[1]!.classes()).toContain('ripple')
     expect(tabs[1]!.text()).toContain('0')
 
     await wrapper.setProps({ items: [b, a] })
@@ -188,10 +242,23 @@ describe('@dokidoki/ui unified Vue & Reka control semantics', () => {
     // Tooltip must NOT open on overlay focus restoration
     expect(document.body.querySelector('.dk-tooltip')).toBeNull()
 
-    // Pressing Tab switches back to keyboard modality and clears pointer-restored ring suppression
+    // Pressing screenshot / modifier keys or typing inside a search input does NOT flip a pointer-focused button into keyboard ring mode
+    document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    btn.focus()
+    expect(btn.hasAttribute('data-dk-pointer-focus')).toBe(true)
+    expect(document.documentElement.dataset.inputModality).toBe('pointer')
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', bubbles: true }))
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'PrintScreen', bubbles: true }))
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, shiftKey: true, bubbles: true }))
+    expect(document.documentElement.dataset.inputModality).toBe('pointer')
+    expect(btn.hasAttribute('data-dk-pointer-focus')).toBe(true)
+
+    // Pressing Tab switches back to keyboard modality and clears pointer focus suppression
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
     expect(getInputModality(document)).toBe('keyboard')
+    expect(document.documentElement.dataset.inputModality).toBe('keyboard')
     expect(btn.hasAttribute('data-dk-pointer-restored')).toBe(false)
+    expect(btn.hasAttribute('data-dk-pointer-focus')).toBe(false)
 
     wrapper.unmount()
   })

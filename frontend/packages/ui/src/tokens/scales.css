@@ -16,6 +16,8 @@
   --dk-text-subhead: calc(14px * var(--dk-font-scale));
   --dk-text-md: calc(15px * var(--dk-font-scale));
   --dk-text-lg: calc(17px * var(--dk-font-scale));
+  --dk-text-xl: calc(18px * var(--dk-font-scale));
+  --dk-text-2xl: calc(24px * var(--dk-font-scale));
   --dk-text-stat: calc(28px * var(--dk-font-scale));
   --dk-text-display: clamp(
     calc(1.52rem * var(--dk-font-scale)),
@@ -76,9 +78,16 @@
   /* Tactile & bidirectional spatial motion physics (synchronized with KIRAKIRA-Cerasus _eases.scss) */
   --dk-ease-out-max: cubic-bezier(0, 0, 0, 1);
   --dk-ease-out-smooth: cubic-bezier(0.1, 0.9, 0.2, 1);
+  --dk-ease-out-expo: cubic-bezier(0.19, 1, 0.22, 1);
+  --dk-ease-out-circ: cubic-bezier(0.075, 0.82, 0.165, 1);
   --dk-ease-out-spring: cubic-bezier(0.16, 1, 0.3, 1);
   --dk-ease-out-back: cubic-bezier(0.175, 0.885, 0.32, 1.275);
   --dk-ease-in-out-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+  --dk-ease-emphasized: linear(
+    0, 0.002, 0.01 3.6%, 0.034, 0.074 9.1%, 0.128 11.4%, 0.194 13.4%, 0.271 15%,
+    0.344 16.1%, 0.544, 0.66 20.6%, 0.717 22.4%, 0.765 24.6%, 0.808 27.3%, 0.845 30.4%,
+    0.883 35.1%, 0.916 40.6%, 0.942 47.2%, 0.963 55%, 0.979 64%, 0.991 74.4%, 0.998 86.4%, 1
+  );
   --dk-ease-exit: cubic-bezier(0.3, 0, 1, 1);
 
   --dk-motion-scale: 1;

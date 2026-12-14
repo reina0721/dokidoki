@@ -91,7 +91,7 @@ const veiled = computed(
 
 .dk-section--low {
   border-radius: var(--dk-radius-lg);
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-subtle);
 }
 
 .dk-section--subtle {

@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, useId } from 'vue'
+import { computed, ref, useId } from 'vue'
 import { vRipple } from '../motion-ripple/directive.ts'
 import DkBadge from './DkBadge.vue'
 import DkIcon from './DkIcon.vue'
 
 const props = withDefaults(
   defineProps<{
-    name: string
+    name?: string
     value: string
     modelValue: string
     title: string
@@ -17,6 +17,7 @@ const props = withDefaults(
     disabled?: boolean
   }>(),
   {
+    name: undefined,
     description: undefined,
     icon: undefined,
     badge: undefined,
@@ -29,20 +30,67 @@ const emit = defineEmits<{
   'update:modelValue': [value: string]
 }>()
 
+const btnEl = ref<HTMLButtonElement>()
 const titleId = useId()
 const descId = useId()
 const checked = computed(() => props.modelValue === props.value)
 
-function onChange() {
+const rippleBinding = computed(() => ({
+  disabled: props.disabled,
+  overlay: props.variant === 'media',
+}))
+
+function onSelect() {
   if (props.disabled) return
-  emit('update:modelValue', props.value)
+  if (!checked.value) {
+    emit('update:modelValue', props.value)
+  }
+}
+
+function onKeydown(ev: KeyboardEvent) {
+  if (props.disabled) return
+  if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'].includes(ev.key)) return
+  const self = btnEl.value
+  const container = self?.closest('[role="radiogroup"]') ?? self?.parentElement
+  if (!self || !container) return
+
+  const peers = [...container.querySelectorAll<HTMLButtonElement>('[role="radio"]:not(:disabled)')]
+  if (peers.length <= 1) return
+  const idx = peers.indexOf(self)
+  if (idx === -1) return
+
+  let nextIdx = idx
+  if (ev.key === 'Home') {
+    nextIdx = 0
+  } else if (ev.key === 'End') {
+    nextIdx = peers.length - 1
+  } else if (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') {
+    nextIdx = (idx + 1) % peers.length
+  } else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') {
+    nextIdx = (idx - 1 + peers.length) % peers.length
+  }
+
+  const target = peers[nextIdx]
+  if (!target) return
+  ev.preventDefault()
+  target.focus()
+  target.click()
 }
 </script>
 
 <template>
-  <label
-    v-ripple="!disabled"
-    class="dk-option-card dk-action-surface"
+  <button
+    ref="btnEl"
+    v-ripple="rippleBinding"
+    type="button"
+    role="radio"
+    :data-name="name"
+    :data-value="value"
+    :aria-checked="checked"
+    :aria-labelledby="titleId"
+    :aria-describedby="description ? descId : undefined"
+    :disabled="disabled || undefined"
+    class="dk-option-card dk-press-row"
     :class="[
       `dk-option-card--${variant}`,
       {
@@ -50,19 +98,9 @@ function onChange() {
         'dk-option-card--disabled': disabled,
       },
     ]"
+    @click="onSelect"
+    @keydown="onKeydown"
   >
-    <input
-      type="radio"
-      class="dk-option-card__input"
-      :name="name"
-      :value="value"
-      :checked="checked"
-      :disabled="disabled || undefined"
-      :aria-labelledby="titleId"
-      :aria-describedby="description ? descId : undefined"
-      @change="onChange"
-    />
-
     <template v-if="variant === 'media'">
       <span class="dk-option-card__media">
         <slot name="media" />
@@ -102,20 +140,26 @@ function onChange() {
         </span>
       </span>
     </template>
-  </label>
+  </button>
 </template>
 
 <style scoped>
 .dk-option-card {
   position: relative;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  text-align: start;
   cursor: pointer;
   user-select: none;
   min-inline-size: 0;
 }
 
 .dk-option-card--row {
+  --ripple: color-mix(in srgb, var(--md-sys-color-primary) 16%, transparent);
   display: flex;
   align-items: flex-start;
+  inline-size: 100%;
   gap: 11px;
   padding: 12px 14px;
   border-radius: var(--dk-radius-md);
@@ -127,7 +171,7 @@ function onChange() {
 
 @media (hover: hover) {
   .dk-option-card--row:not(.dk-option-card--disabled, .dk-option-card--checked):hover {
-    background: var(--md-sys-color-surface-container);
+    background: var(--dk-surface-inset);
   }
 }
 
@@ -137,8 +181,11 @@ function onChange() {
 }
 
 .dk-option-card--media {
+  --ripple: color-mix(in srgb, var(--md-sys-color-primary) 22%, transparent);
   display: flex;
   flex-direction: column;
+  align-items: stretch;
+  inline-size: 100%;
   gap: 7px;
   padding: 4px;
   border-radius: var(--dk-radius-lg);
@@ -148,13 +195,12 @@ function onChange() {
 .dk-option-card__media {
   position: relative;
   display: block;
+  inline-size: 100%;
   overflow: hidden;
   border-radius: var(--dk-radius-md);
   background: var(--dk-surface-subtle);
   box-shadow: var(--dk-shadow-card);
-  transition:
-    box-shadow var(--dk-duration-fast, 155ms) var(--dk-ease-out-smooth),
-    transform var(--dk-duration-fast, 155ms) var(--dk-ease-out-smooth);
+  transition: box-shadow var(--dk-duration-fast, 155ms) var(--dk-ease-out-smooth);
 }
 
 @media (hover: hover) {
@@ -208,16 +254,7 @@ function onChange() {
   cursor: default;
 }
 
-.dk-option-card__input {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  opacity: 0;
-  cursor: inherit;
-  z-index: 1;
-}
-
-.dk-option-card:has(.dk-option-card__input:focus-visible) {
+.dk-option-card:focus-visible:not([data-dk-pointer-restored]) {
   outline: 2px solid var(--md-sys-color-primary);
   outline-offset: 2px;
 }

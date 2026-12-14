@@ -113,7 +113,7 @@ flowchart LR
 | 控制台前端架构与模块自治规范 | `frontend/` Monorepo + `packages/{kernel,contracts,nuxt-kit}` + `layers/{platform,domains}` 显式选集与自动导入隔离 |
 | OpenAPI 3.1 自动类型生成与双轨安全请求层 | `packages/api-sdk`（`openapi-typescript` + `ofetch` 信封/429/单飞）+ `apps/console/server/` Nitro BFF High-Sec 隔离通道 |
 | 动态 RBAC 菜单、路由与操作按钮级权限守卫 | `layers/platform/auth` + `ExtensionManifest.permissions` 声明式门控 + `DkConfirmDangerDialog` 原因必填校验 |
-| 高密度中后台设计系统与审单效率基建 | `packages/ui`（单核 Vue + Reka UI 组件体系 + 无边框表面卡片 + `vue-directive-ripple` 单轨多波水波纹 + 虚拟滚动 `DkDataTable` + `DkFilterBar` + `DkSplitReviewPane` + `⌘K` 快捷键框架） |
+| 高密度中后台设计系统与审单效率基建 | `packages/ui`（单核 Vue + Reka UI 组件体系 + 无边框表面卡片 + `vue-directive-ripple` 单轨多波水波纹 + 虚拟滚动 `DkDataTable` + `DkFilterBar` + `DkMasterDetailLayout` + `⌘K` 快捷键框架） |
 | 控制台静态架构与测试门禁 | `frontend/tests/arch/*`（11 类负向对照守卫含物理删域冷验收与偏好/首帧脚本主权）+ `internal/lint-config` + `.github/workflows/frontend.yml` |
 
 ## 工作台验收

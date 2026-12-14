@@ -39,7 +39,7 @@ const switchId = useId()
 
     <SwitchRoot
       :id="switchId"
-      class="dk-switch__track dk-action-surface"
+      class="dk-switch__track"
       :model-value="modelValue"
       :disabled="disabled || undefined"
       :aria-label="ariaLabel ?? label"
@@ -128,11 +128,12 @@ const switchId = useId()
   width: 16px;
   height: 16px;
   border-radius: var(--dk-radius-pill);
-  background: #ffffff;
+  background: var(--md-sys-color-on-primary);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
   pointer-events: none;
   transition:
     transform 160ms var(--dk-ease-out-smooth),
+    width 130ms var(--dk-ease-out-expo),
     background-color 150ms var(--dk-ease-out-smooth);
 }
 
@@ -143,6 +144,14 @@ const switchId = useId()
 .dk-switch__track[data-state='checked'] .dk-switch__thumb {
   transform: translateX(16px);
   background: var(--md-sys-color-on-primary);
+}
+
+.dk-switch__track:not(:disabled):active .dk-switch__thumb {
+  width: 19px;
+}
+
+.dk-switch__track[data-state='checked']:not(:disabled):active .dk-switch__thumb {
+  transform: translateX(13px);
 }
 
 .dk-switch__label {

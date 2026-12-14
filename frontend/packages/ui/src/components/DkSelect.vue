@@ -133,25 +133,29 @@ function onValueChange(encoded: unknown) {
     >
       <SelectTrigger
         :id="controlId"
-        ref="trigger"
-        v-ripple="!disabled"
-        type="button"
-        class="dk-select__trigger dk-action-surface"
+        as-child
         :aria-label="ariaLabel || (showTopLabel ? undefined : (label || placeholder || selectedLabel || undefined))"
         :aria-labelledby="showTopLabel && !ariaLabel ? `${controlId}-label` : undefined"
       >
-        <span class="dk-select__content">
-          <span v-if="inlineLayout && label" class="dk-select__prefix">{{ label }}:</span>
-          <span
-            v-if="selectedOption?.swatch"
-            class="dk-select__swatch"
-            :style="{ backgroundColor: selectedOption.swatch }"
-            aria-hidden="true"
-          />
-          <span class="dk-select__value">{{ selectedLabel }}</span>
-        </span>
-        <DkIcon name="chevron-down" :size="14" class="dk-select__chevron" />
-        <span class="dk-select__indicator" aria-hidden="true" />
+        <button
+          ref="trigger"
+          v-ripple="!disabled"
+          type="button"
+          class="dk-select__trigger dk-press-row"
+        >
+          <span class="dk-select__content">
+            <span v-if="inlineLayout && label" class="dk-select__prefix">{{ label }}:</span>
+            <span
+              v-if="selectedOption?.swatch"
+              class="dk-select__swatch"
+              :style="{ backgroundColor: selectedOption.swatch }"
+              aria-hidden="true"
+            />
+            <span class="dk-select__value">{{ selectedLabel }}</span>
+          </span>
+          <DkIcon name="chevron-down" :size="14" class="dk-select__chevron" />
+          <span class="dk-select__indicator" aria-hidden="true" />
+        </button>
       </SelectTrigger>
 
       <SelectPortal :to="portal">
@@ -167,25 +171,26 @@ function onValueChange(encoded: unknown) {
             <SelectItem
               v-for="opt in normalizedOptions"
               :key="encodeOptionValue(opt.value)"
-              v-ripple="!opt.disabled"
-              class="dk-select-menu__option dk-action-surface"
+              as-child
               :value="encodeOptionValue(opt.value)"
               :data-value="opt.value"
               :disabled="opt.disabled || undefined"
               :text-value="opt.label"
             >
-              <span class="dk-select__option-main">
-                <span
-                  v-if="opt.swatch"
-                  class="dk-select__swatch"
-                  :style="{ backgroundColor: opt.swatch }"
-                  aria-hidden="true"
-                />
-                <SelectItemText>{{ opt.label }}</SelectItemText>
-              </span>
-              <SelectItemIndicator>
-                <DkIcon name="check" :size="15" />
-              </SelectItemIndicator>
+              <div v-ripple="!opt.disabled" class="dk-select-menu__option dk-press-row">
+                <span class="dk-select__option-main">
+                  <span
+                    v-if="opt.swatch"
+                    class="dk-select__swatch"
+                    :style="{ backgroundColor: opt.swatch }"
+                    aria-hidden="true"
+                  />
+                  <SelectItemText>{{ opt.label }}</SelectItemText>
+                </span>
+                <SelectItemIndicator>
+                  <DkIcon name="check" :size="15" />
+                </SelectItemIndicator>
+              </div>
             </SelectItem>
           </SelectViewport>
         </SelectContent>
@@ -322,7 +327,7 @@ function onValueChange(encoded: unknown) {
   transition: transform 200ms cubic-bezier(0.19, 1, 0.22, 1);
 }
 
-.dk-select__trigger:is(:focus-visible:not([data-dk-pointer-restored]), [data-state='open']) .dk-select__indicator::after {
+.dk-select__trigger:is(:focus-visible:not([data-dk-pointer-restored], [data-dk-pointer-focus]), [data-state='open']) .dk-select__indicator::after {
   transform: scaleX(1);
 }
 

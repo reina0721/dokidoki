@@ -38,30 +38,112 @@ function extractTemplateBlocks(source: string): string[] {
   return [source.slice(idx, lastIdx + '</template>'.length)]
 }
 
-export function detectUngovernedUiFontSizes(relPath: string, source: string): string[] {
-  if (relPath.replaceAll('\\', '/').endsWith('tokens/scales.css')) return []
-  const styleBlocks: string[] = []
+function extractStyleBlocks(relPath: string, source: string): string[] {
   if (relPath.endsWith('.vue')) {
+    const blocks: string[] = []
     const re = /<style\b[^>]*>([\s\S]*?)<\/style>/gi
     let m: RegExpExecArray | null
     while ((m = re.exec(source)) !== null) {
-      styleBlocks.push(m[1] ?? '')
+      blocks.push(m[1] ?? '')
     }
-  } else {
-    styleBlocks.push(source)
+    return blocks
   }
+  return [source]
+}
+
+export function detectUngovernedUiFontSizes(relPath: string, source: string): string[] {
+  if (relPath.replaceAll('\\', '/').endsWith('tokens/scales.css')) return []
+  const styleBlocks = extractStyleBlocks(relPath, source)
 
   const violations: string[] = []
-  const rawPxFontSizeRe = /font-size\s*:\s*\d+(?:\.\d+)?px\b/g
+  const rawFontSizeRe = /font-size\s*:\s*\d*\.?\d+(?:px|rem)\b/g
   for (const block of styleBlocks) {
     let match: RegExpExecArray | null
-    while ((match = rawPxFontSizeRe.exec(block)) !== null) {
+    while ((match = rawFontSizeRe.exec(block)) !== null) {
       violations.push(
-        `${relPath}: ungoverned raw pixel typography "${match[0]}" (consume --dk-text-* token from tokens/scales.css)`,
+        `${relPath}: ungoverned raw typography "${match[0]}" (consume --dk-text-* token from tokens/scales.css so --dk-font-scale applies uniformly)`,
       )
     }
   }
   return violations
+}
+
+export function detectRawInvertedSurfaceTokens(relPath: string, source: string): string[] {
+  const normalized = relPath.replaceAll('\\', '/')
+  if (normalized.endsWith('tokens/surfaces.css') || normalized.endsWith('tokens/palette.ts')) {
+    return []
+  }
+  const violations: string[] = []
+  const invertedSurfaceRe = /--md-sys-color-surface-container-low(?:est)?\b/g
+  for (const block of extractStyleBlocks(relPath, source)) {
+    let match: RegExpExecArray | null
+    while ((match = invertedSurfaceRe.exec(block)) !== null) {
+      violations.push(
+        `${relPath}: raw "${match[0]}" inverts dark-mode luminance (#101010/#151515); consume semantic --dk-surface-{canvas,card,subtle,inset,field,overlay}`,
+      )
+    }
+  }
+  return violations
+}
+
+export function detectTransitionAllAntiPattern(relPath: string, source: string): string[] {
+  const violations: string[] = []
+  const transitionAllRe = /transition\s*:\s*all\b/g
+  for (const block of extractStyleBlocks(relPath, source)) {
+    let match: RegExpExecArray | null
+    while ((match = transitionAllRe.exec(block)) !== null) {
+      violations.push(
+        `${relPath}: forbidden "${match[0]}" (declare explicit animated properties and tokens)`,
+      )
+    }
+  }
+  return violations
+}
+
+export function detectConsumerRippleOrPhysicsBypass(relPath: string, source: string): string[] {
+  const violations: string[] = []
+  const bypassRe = /\b(v-ripple|vRipple|dk-action-surface|dk-press-actuator|dk-press-row|dk-press-nav|dk-nav-surface)\b/g
+  let match: RegExpExecArray | null
+  while ((match = bypassRe.exec(source)) !== null) {
+    violations.push(
+      `${relPath}: raw tactile directive/class "${match[1]}" in consumer layer (consume governed primitives such as DkButton, DkNavItem, DkVerticalTabs, DkQueueItem, or DkOptionCard from @dokidoki/ui)`,
+    )
+  }
+  return violations
+}
+
+export function detectRetiredUiSurfaceClasses(relPath: string, source: string): string[] {
+  const violations: string[] = []
+  const retiredRe = /\b(dk-action-surface|dk-nav-surface)\b/g
+  let match: RegExpExecArray | null
+  while ((match = retiredRe.exec(source)) !== null) {
+    violations.push(
+      `${relPath}: retired legacy dual-track surface class "${match[1]}" inside @dokidoki/ui (migrate to .dk-press-actuator, .dk-press-row, or .dk-press-nav)`,
+    )
+  }
+  return violations
+}
+
+export function detectZeroConsumerUiExports(
+  indexSource: string,
+  consumerCorpus: string,
+  internalFiles: readonly { path: string; content: string }[],
+): string[] {
+  const exportedComponents = [...indexSource.matchAll(/export\s+\{\s*default\s+as\s+(Dk\w+)\s*\}/g)].map(
+    m => m[1]!,
+  )
+  const deadExports: string[] = []
+  for (const comp of exportedComponents) {
+    const re = new RegExp(`\\b${comp}\\b`)
+    const usedInConsumers = re.test(consumerCorpus)
+    const usedInternally = internalFiles.some(
+      f => !f.path.endsWith(`/${comp}.vue`) && re.test(f.content),
+    )
+    if (!usedInConsumers && !usedInternally) {
+      deadExports.push(comp)
+    }
+  }
+  return deadExports
 }
 
 export function detectWildSemanticMarkupInConsumer(relPath: string, source: string): string[] {
@@ -71,7 +153,7 @@ export function detectWildSemanticMarkupInConsumer(relPath: string, source: stri
     let m: RegExpExecArray | null
     while ((m = forbiddenTagRe.exec(tpl)) !== null) {
       violations.push(
-        `${relPath}: wild <${m[1]}> in consumer template (consume DkSimpleTable, DkDataTable, DkSegmentedControl, DkDivider, or DkKbd from @dokidoki/ui)`,
+        `${relPath}: wild <${m[1]}> in consumer template (consume DkSimpleTable, DkDataTable, DkSegmentedControl, DkSection, or DkKbd from @dokidoki/ui)`,
       )
     }
   }
@@ -133,26 +215,24 @@ describe('Arch Guard 09: 10-Layer Design System completeness, DIY skeleton kit &
       'subscribeWorkbenchPreferences',
       'DkLocaleProvider',
       'useUiPreferences',
-      // L2 Typography, Prose & Copyable
+      // L2 Typography & Copyable
       'DkText',
       'DkCellMeta',
       'DkKeyValue',
       'DkCodeBlock',
       'DkKbd',
       'DkCopyable',
-      'DkProse',
-      // L3 Spatial Layout & Queue Rhythm
+      // L3 Spatial Layout, Governed Nav & Queue Rhythm
       'DkStack',
       'DkGrid',
       'DkSection',
-      'DkDivider',
+      'DkNavItem',
       'DkQueueItem',
       'DkMasterDetailLayout',
       'DkSettingGroup',
       'DkSettingRow',
       'DkStickyActionBar',
       'DkWorkPage',
-      'DkSplitReviewPane',
       // L4 Bidirectional Motion & Refresh Veil
       'vRipple',
       'isRippleMuted',
@@ -187,8 +267,9 @@ describe('Arch Guard 09: 10-Layer Design System completeness, DIY skeleton kit &
       'DkButton',
       'DkSegmentedControl',
       'DkOptionCard',
-      // L8 Wayfinding, Wizard Steppers & Pagination
+      // L8 Wayfinding, Vertical Sliding Tabs, Wizard Steppers & Pagination
       'DkTabs',
+      'DkVerticalTabs',
       'DkStepper',
       'DkBreadcrumbs',
       'DkPagination',
@@ -209,13 +290,13 @@ describe('Arch Guard 09: 10-Layer Design System completeness, DIY skeleton kit &
     }
   })
 
-  it('enforces semantic --dk-text-* scale tokens across all @dokidoki/ui styles (with red-light negative control)', () => {
+  it('enforces semantic --dk-text-* scale tokens across @dokidoki/ui, apps/, and layers/ (with red-light negative control)', () => {
     expect(
       detectUngovernedUiFontSizes(
         'packages/ui/src/components/Sample.vue',
-        '<template><span /></template><style scoped>.x { font-size: 13.5px; }</style>',
+        '<template><span /></template><style scoped>.x { font-size: 13.5px; } .y { font-size: .95rem; }</style>',
       ),
-    ).toHaveLength(1)
+    ).toHaveLength(2)
     expect(
       detectUngovernedUiFontSizes(
         'packages/ui/src/components/Sample.vue',
@@ -230,11 +311,129 @@ describe('Arch Guard 09: 10-Layer Design System completeness, DIY skeleton kit &
     ).toEqual([])
 
     const violations: string[] = []
-    for (const file of walkFiles(uiSrcDir, ['.vue', '.css'])) {
+    const styleTargets = [
+      ...walkFiles(uiSrcDir, ['.vue', '.css']),
+      ...walkFiles(appsDir, ['.vue', '.css']),
+      ...walkFiles(layersDir, ['.vue', '.css']),
+    ]
+    for (const file of styleTargets) {
       const rel = path.relative(frontendDir, file).replaceAll('\\', '/')
       violations.push(...detectUngovernedUiFontSizes(rel, fs.readFileSync(file, 'utf8')))
     }
     expect(violations).toEqual([])
+  })
+
+  it('forbids raw dark-mode-inverting surface-container-low/lowest tokens, transition: all, consumer v-ripple bypasses, and 0-consumer dead UI exports (with red-light negative controls)', () => {
+    // 1. Dark-mode surface inversion guard negative control
+    expect(
+      detectRawInvertedSurfaceTokens(
+        'packages/ui/src/components/SampleOverlay.vue',
+        '<style scoped>.box { background: var(--md-sys-color-surface-container-lowest); } .sub { background: var(--md-sys-color-surface-container-low); }</style>',
+      ),
+    ).toHaveLength(2)
+    expect(
+      detectRawInvertedSurfaceTokens(
+        'packages/ui/src/tokens/surfaces.css',
+        ':root { --dk-surface-card: var(--md-sys-color-surface-container-lowest); }',
+      ),
+    ).toEqual([])
+
+    // 2. transition: all guard negative control
+    expect(
+      detectTransitionAllAntiPattern(
+        'packages/ui/src/components/SampleBar.vue',
+        '<style scoped>.bar { transition: all 180ms ease; }</style>',
+      ),
+    ).toHaveLength(1)
+    expect(
+      detectTransitionAllAntiPattern(
+        'packages/ui/src/components/SampleBar.vue',
+        '<style scoped>.bar { transition: opacity 180ms var(--dk-ease-out-smooth); }</style>',
+      ),
+    ).toEqual([])
+
+    // 3. Consumer raw v-ripple / physics class bypass negative control
+    expect(
+      detectConsumerRippleOrPhysicsBypass(
+        'layers/domains/sample/Page.vue',
+        '<template><a v-ripple class="dk-action-surface">Go</a></template>',
+      ),
+    ).toHaveLength(2)
+    expect(
+      detectConsumerRippleOrPhysicsBypass(
+        'layers/domains/sample/Page.vue',
+        '<template><DkNavItem tone="list" href="/x" label="Go" /></template>',
+      ),
+    ).toEqual([])
+
+    // 4. Dead 0-consumer @dokidoki/ui export negative control
+    expect(
+      detectZeroConsumerUiExports(
+        `export { default as DkLive } from './DkLive.vue'\nexport { default as DkGhostShell } from './DkGhostShell.vue'`,
+        '<template><DkLive /></template>',
+        [],
+      ),
+    ).toEqual(['DkGhostShell'])
+
+    // 5. Retired legacy dual-track surface classes inside @dokidoki/ui negative control
+    expect(
+      detectRetiredUiSurfaceClasses(
+        'packages/ui/src/components/Sample.vue',
+        '<template><button class="dk-btn dk-action-surface dk-nav-surface" /></template>',
+      ),
+    ).toHaveLength(2)
+    expect(
+      detectRetiredUiSurfaceClasses(
+        'packages/ui/src/components/Sample.vue',
+        '<template><button class="dk-btn dk-press-actuator" /></template>',
+      ),
+    ).toEqual([])
+
+    const styleTargets = [
+      ...walkFiles(uiSrcDir, ['.vue', '.css']),
+      ...walkFiles(appsDir, ['.vue', '.css']),
+      ...walkFiles(layersDir, ['.vue', '.css']),
+    ]
+    const surfaceViolations: string[] = []
+    const transitionViolations: string[] = []
+    for (const file of styleTargets) {
+      const rel = path.relative(frontendDir, file).replaceAll('\\', '/')
+      const content = fs.readFileSync(file, 'utf8')
+      surfaceViolations.push(...detectRawInvertedSurfaceTokens(rel, content))
+      transitionViolations.push(...detectTransitionAllAntiPattern(rel, content))
+    }
+    expect(surfaceViolations).toEqual([])
+    expect(transitionViolations).toEqual([])
+
+    const retiredUiViolations: string[] = []
+    for (const file of walkFiles(uiSrcDir, ['.vue', '.css', '.ts']).filter(f => !f.endsWith('.test.ts'))) {
+      const rel = path.relative(frontendDir, file).replaceAll('\\', '/')
+      retiredUiViolations.push(...detectRetiredUiSurfaceClasses(rel, fs.readFileSync(file, 'utf8')))
+    }
+    expect(retiredUiViolations).toEqual([])
+
+    const consumerFiles = [
+      ...walkFiles(appsDir, ['.vue', '.ts']),
+      ...walkFiles(layersDir, ['.vue', '.ts']),
+    ].filter(f => !f.endsWith('.test.ts') && !f.endsWith('.spec.ts'))
+    const bypassViolations: string[] = []
+    const consumerChunks: string[] = []
+    for (const file of consumerFiles) {
+      const rel = path.relative(frontendDir, file).replaceAll('\\', '/')
+      const content = fs.readFileSync(file, 'utf8')
+      consumerChunks.push(content)
+      bypassViolations.push(...detectConsumerRippleOrPhysicsBypass(rel, content))
+    }
+    expect(bypassViolations).toEqual([])
+
+    const indexSource = fs.readFileSync(path.join(uiSrcDir, 'index.ts'), 'utf8')
+    const internalFiles = walkFiles(uiSrcDir, ['.vue', '.ts'])
+      .filter(f => !f.endsWith('.test.ts') && !f.endsWith('/index.ts'))
+      .map(f => ({
+        path: f.replaceAll('\\', '/'),
+        content: fs.readFileSync(f, 'utf8'),
+      }))
+    expect(detectZeroConsumerUiExports(indexSource, consumerChunks.join('\n'), internalFiles)).toEqual([])
   })
 
   it('forbids wild <table>, <fieldset>, <hr>, and <kbd> markup in apps/ and layers/ (with red-light negative control)', () => {
@@ -317,14 +516,14 @@ describe('Arch Guard 09: 10-Layer Design System completeness, DIY skeleton kit &
     expect(fs.existsSync(path.join(shellDir, 'components', 'AppearanceSettings.vue'))).toBe(false)
     expect(fs.existsSync(path.join(shellDir, 'components', 'DiagnosticsModal.vue'))).toBe(false)
 
-    const splitComponents = [
-      ['layout', 'DkMasterDetailLayout.vue'],
-      ['components', 'DkSplitReviewPane.vue'],
-    ] as const
-    for (const [subDir, splitComponent] of splitComponents) {
-      const css = fs.readFileSync(path.join(uiSrcDir, subDir, splitComponent), 'utf8')
-      expect(css, `${splitComponent} must anchor master rail with position: sticky`).toContain('position: sticky')
-    }
+    const masterDetailCss = fs.readFileSync(
+      path.join(uiSrcDir, 'layout', 'DkMasterDetailLayout.vue'),
+      'utf8',
+    )
+    expect(masterDetailCss, 'DkMasterDetailLayout.vue must anchor master rail with position: sticky').toContain(
+      'position: sticky',
+    )
+    expect(fs.existsSync(path.join(uiSrcDir, 'components', 'DkSplitReviewPane.vue'))).toBe(false)
 
     expect(
       detectRawEnumBadgeInterpolation(

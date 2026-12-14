@@ -16,6 +16,7 @@ import DkBadge from './DkBadge.vue'
 import DkField from './DkField.vue'
 import DkFieldAction from './DkFieldAction.vue'
 import DkIcon from './DkIcon.vue'
+import DkKbd from '../typography/DkKbd.vue'
 
 export interface DkPaletteCommand {
   id: string
@@ -42,12 +43,12 @@ const props = withDefaults(
     emptyText?: string
   }>(),
   {
-    label: 'Search commands',
-    executeLabel: 'Run selected result',
-    clearLabel: 'Clear search',
-    syntaxLabel: 'Search syntax',
-    highSecLabel: 'High-Sec',
-    emptyText: 'No matching commands',
+    label: undefined,
+    executeLabel: undefined,
+    clearLabel: undefined,
+    syntaxLabel: undefined,
+    highSecLabel: undefined,
+    emptyText: undefined,
   },
 )
 
@@ -171,7 +172,7 @@ function choose(cmd: DkPaletteCommand) {
         @open-auto-focus="event => { event.preventDefault(); nextTick(focusSearch) }"
         @close-auto-focus="markOverlayFocusRestorationWindow()"
       >
-        <DialogTitle class="sr-only">{{ label }}</DialogTitle>
+        <DialogTitle class="sr-only">{{ label ?? labels.paletteSearch }}</DialogTitle>
         <div class="dk-palette__input-wrap">
           <DkField
             ref="inputRef"
@@ -179,9 +180,9 @@ function choose(cmd: DkPaletteCommand) {
             type="search"
             appearance="search"
             class="dk-palette__input"
-            :label="label"
+            :label="label ?? labels.paletteSearch"
             :placeholder="placeholder"
-            :clear-label="clearLabel"
+            :clear-label="clearLabel ?? labels.paletteClear"
             @keydown.down="moveSelection($event, 1)"
             @keydown.up="moveSelection($event, -1)"
             @compositionstart="composing = true"
@@ -190,7 +191,7 @@ function choose(cmd: DkPaletteCommand) {
           >
             <template #trailing>
               <DkFieldAction
-                class="dk-palette__execute" primary icon="search" :label="executeLabel"
+                class="dk-palette__execute" primary icon="search" :label="executeLabel ?? labels.paletteExecute"
                 :disabled="optionCount === 0" @click="chooseResult()"
               />
             </template>
@@ -204,7 +205,7 @@ function choose(cmd: DkPaletteCommand) {
           <div v-for="(cmd, idx) in results" :key="cmd.id" role="listitem">
             <button
               v-ripple type="button"
-              class="dk-palette__item"
+              class="dk-palette__item dk-press-row"
               :class="{ 'dk-palette__item--active': activeIdx === idx }"
               :aria-current="activeIdx === idx ? 'true' : undefined"
               :tabindex="activeIdx === idx ? 0 : -1"
@@ -218,16 +219,16 @@ function choose(cmd: DkPaletteCommand) {
                 <span v-if="cmd.group && cmd.group !== cmd.label" class="dk-palette__item-group">{{ cmd.group }}</span>
               </span>
               <span v-if="cmd.highSec || cmd.shortcut" class="dk-palette__item-meta">
-                <DkBadge v-if="cmd.highSec" tone="warning" icon="lock" size="sm">{{ highSecLabel }}</DkBadge>
-                <kbd v-if="cmd.shortcut" class="dk-palette__kbd">{{ cmd.shortcut }}</kbd>
+                <DkBadge v-if="cmd.highSec" tone="warning" icon="lock" size="sm">{{ highSecLabel ?? labels.paletteHighSec }}</DkBadge>
+                <DkKbd v-if="cmd.shortcut" size="xs">{{ cmd.shortcut }}</DkKbd>
               </span>
             </button>
           </div>
         </div>
-        <div v-if="optionCount === 0" role="status" class="dk-palette__empty">{{ emptyText }}</div>
+        <div v-if="optionCount === 0" role="status" class="dk-palette__empty">{{ emptyText ?? labels.paletteEmpty }}</div>
         <footer class="dk-palette__footer">
           <details v-if="syntaxExamples?.length" class="dk-palette__syntax">
-            <summary>{{ syntaxLabel }}</summary>
+            <summary>{{ syntaxLabel ?? labels.paletteSyntax }}</summary>
             <dl>
               <template v-for="example in syntaxExamples" :key="example.query">
                 <dt><code>{{ example.query }}</code></dt>
@@ -235,8 +236,8 @@ function choose(cmd: DkPaletteCommand) {
               </template>
             </dl>
           </details>
-          <button v-ripple type="button" class="dk-palette__dismiss dk-action-surface" :aria-label="labels.close" @click="emit('update:open', false)">
-            <kbd class="dk-palette__kbd">Esc</kbd>
+          <button v-ripple type="button" class="dk-palette__dismiss dk-press-actuator" :aria-label="labels.close" @click="emit('update:open', false)">
+            <DkKbd size="xs">Esc</DkKbd>
           </button>
         </footer>
       </DialogContent>
@@ -266,9 +267,9 @@ function choose(cmd: DkPaletteCommand) {
 .dk-palette__content {
   position: fixed;
   top: clamp(14px, 11dvh, 104px);
-  left: 50%;
+  inset-inline: 0;
+  margin-inline: auto;
   z-index: var(--dk-z-palette, 950);
-  transform: translateX(-50%);
   display: flex;
   flex-direction: column;
   width: min(600px, calc(100vw - 24px));
@@ -299,15 +300,6 @@ function choose(cmd: DkPaletteCommand) {
 
 .dk-palette__input { inline-size: 100%; min-inline-size: 0; }
 
-.dk-palette__kbd {
-  padding: 2px 7px;
-  border-radius: var(--dk-radius-sm);
-  background: var(--md-sys-color-surface-container-high);
-  color: var(--md-sys-color-on-surface-variant);
-  font-size: var(--dk-text-2xs);
-  font-family: var(--dk-font-mono);
-}
-
 .dk-palette__list {
   max-height: min(54dvh, 440px);
   min-height: 0;
@@ -327,7 +319,7 @@ function choose(cmd: DkPaletteCommand) {
   padding: 8px 14px;
   overflow: auto;
   max-block-size: min(36dvh, 15rem);
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-subtle);
   color: var(--md-sys-color-on-surface-variant);
 }
 .dk-palette__syntax { font-size: var(--dk-text-xs); }

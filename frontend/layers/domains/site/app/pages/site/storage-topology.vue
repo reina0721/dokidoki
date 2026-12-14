@@ -1061,7 +1061,7 @@ const scopeKindOptions: readonly DkSelectOption[] = [
   flex-wrap: wrap;
   overflow-wrap: anywhere;
   padding: var(--dk-space-2) var(--dk-space-3);
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-subtle);
   border-radius: var(--dk-radius-md);
 }
 
@@ -1081,7 +1081,7 @@ const scopeKindOptions: readonly DkSelectOption[] = [
   padding: 5px 8px;
   border-radius: var(--dk-radius-md);
   font-size: var(--dk-text-xs);
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-subtle);
   color: var(--md-sys-color-on-surface-variant);
 }
 
@@ -1101,7 +1101,7 @@ const scopeKindOptions: readonly DkSelectOption[] = [
   gap: var(--dk-space-3);
   padding: var(--dk-card-pad-sm);
   border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-subtle);
 }
 
 .dk-save-panel {
@@ -1112,7 +1112,7 @@ const scopeKindOptions: readonly DkSelectOption[] = [
   gap: var(--dk-space-4);
   padding: var(--dk-card-pad-md);
   border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-subtle);
 }
 
 .dk-save-panel__inputs {

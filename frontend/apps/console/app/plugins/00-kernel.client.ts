@@ -12,11 +12,8 @@ import {
 import { bindApiClientHooks } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { bootConsoleKernel, useShellUiStore } from '@dokidoki/platform-shell'
-import { vRipple } from '@dokidoki/ui'
 
 export default defineNuxtPlugin(async (nuxtApp) => {
-  nuxtApp.vueApp.directive('ripple', vRipple)
-
   const runtimeConfig = useRuntimeConfig()
   await initConsolePreferences(String(runtimeConfig.public?.defaultLocale || 'zh-Hans'))
   nuxtApp.vueApp.onUnmount(initSystemAppearance())

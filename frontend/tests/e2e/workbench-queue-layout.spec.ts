@@ -7,8 +7,8 @@ test('queue filter hints fit their actual input and an empty queue has a single 
   await page.goto('/moderation/workbench')
   const queue = page.locator('.dk-queue-card')
   await expect(queue.locator('.dk-empty__title')).toBeVisible()
-  const split = page.locator('.dk-split-pane')
-  const detail = split.locator('.dk-split-pane__right')
+  const split = page.locator('.dk-master-detail')
+  const detail = split.locator('.dk-master-detail__detail')
   for (const width of [1440, 1040, 768, 400]) {
     await page.setViewportSize({ width, height: 900 })
     if (width === 768) await selectConsoleLocale(page, 'zh-Hans')

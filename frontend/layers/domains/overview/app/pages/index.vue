@@ -8,11 +8,11 @@ import {
   DkButton,
   DkElevatedCard,
   DkIcon,
+  DkNavItem,
   DkRefreshVeil,
   DkSkeleton,
   DkSkeletonChart,
   DkTonalRow,
-  vRipple,
 } from '@dokidoki/ui'
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
@@ -143,17 +143,16 @@ function refreshAll() {
         </div>
 
         <nav class="dk-quick-links" :aria-label="t('overview.quickActions.title')">
-          <NuxtLink
+          <DkNavItem
             v-for="item in quickLinks"
             :key="item.id"
-            v-ripple
-            :to="item.to"
-            class="dk-quick-link dk-action-surface"
-          >
-            <DkIcon :name="item.icon" :size="17" />
-            <span>{{ t(item.labelKey) }}</span>
-            <DkIcon :name="item.permissions?.requiresHighSec ? 'lock' : 'chevron-right'" :size="14" />
-          </NuxtLink>
+            tone="list"
+            :href="router.resolve(item.to).href"
+            :label="t(item.labelKey)"
+            :icon="item.icon"
+            :trailing-icon="item.permissions?.requiresHighSec ? 'lock' : 'chevron-right'"
+            @navigate="() => router.push(item.to)"
+          />
         </nav>
         <DkExtensionSlot point-id="overview.quick-actions@1" layout="row" />
       </DkElevatedCard>
@@ -200,31 +199,6 @@ function refreshAll() {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   gap: 6px;
-}
-.dk-quick-link {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  min-height: 42px;
-  gap: 8px;
-  padding: 8px 10px;
-  text-decoration: none;
-  font-weight: var(--dk-weight-medium);
-  font-size: var(--dk-text-body);
-  color: var(--md-sys-color-on-surface);
-  background: var(--dk-surface-subtle);
-  border-radius: var(--dk-radius-md);
-}
-.dk-quick-link .dk-icon:first-child { color: var(--md-sys-color-primary); }
-.dk-quick-link .dk-icon:last-child { color: var(--md-sys-color-on-surface-variant); }
-@media (hover: hover) {
-  .dk-quick-link:hover {
-    background: var(--md-sys-color-primary-container);
-    color: var(--md-sys-color-on-primary-container);
-  }
-  .dk-quick-link:hover .dk-icon:last-child {
-    color: var(--md-sys-color-primary);
-  }
 }
 
 @media (max-width: 980px) {

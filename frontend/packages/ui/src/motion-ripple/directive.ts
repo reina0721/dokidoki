@@ -1,5 +1,6 @@
 import type { App, DirectiveBinding, ObjectDirective } from 'vue'
 import ripplePlugin, { type VRipplePluginOptions } from 'vue-directive-ripple'
+import { installFocusModalityTracker } from '../overlays-adapter/focus-modality.ts'
 import { observePreference } from './motion-preference.ts'
 import { isNestedAction, trackPress } from './press.ts'
 
@@ -17,6 +18,7 @@ export const DK_EASINGS = {
 export interface RippleOptions {
   disabled?: boolean
   color?: string
+  overlay?: boolean
 }
 
 export type RippleDirectiveBindingValue = boolean | RippleOptions | undefined
@@ -133,12 +135,21 @@ interface HostState {
 
 const hosts = new WeakMap<HTMLElement, HostState>()
 
+function isOverlayBinding(binding: DirectiveBinding<RippleDirectiveBindingValue>): boolean {
+  return Boolean(
+    binding.modifiers?.overlay
+    || (typeof binding.value === 'object' && binding.value?.overlay),
+  )
+}
+
 function toUpstreamBinding(
   binding: DirectiveBinding<RippleDirectiveBindingValue>,
   active: boolean,
 ): DirectiveBinding<boolean | undefined> {
+  const overlay = isOverlayBinding(binding)
   return {
     ...binding,
+    modifiers: overlay ? { ...binding.modifiers, overlay: true } : binding.modifiers,
     value: active,
     oldValue: undefined,
     dir: (upstreamDirective ?? binding.dir) as ObjectDirective<any, boolean | undefined>,
@@ -157,6 +168,7 @@ function syncUpstreamBinding(state: HostState, el: HTMLElement, active: boolean)
 }
 
 function mountOrUpdate(el: HTMLElement, binding: DirectiveBinding<RippleDirectiveBindingValue>): void {
+  installFocusModalityTracker(el.ownerDocument)
   const enabled = isBindingEnabled(binding.value)
   applyCustomColor(el, binding.value)
 
@@ -174,16 +186,25 @@ function mountOrUpdate(el: HTMLElement, binding: DirectiveBinding<RippleDirectiv
       sync() {
         if (created.enabled) {
           el.setAttribute('data-dk-ripple-host', '')
+          syncUpstreamBinding(created, el, !created.reduced)
+          if (isOverlayBinding(created.binding)) {
+            el.setAttribute('data-dk-ripple-plane', 'overlay')
+            el.classList.remove('ripple-button-cut')
+          } else {
+            el.removeAttribute('data-dk-ripple-plane')
+          }
         } else {
           el.removeAttribute('data-dk-ripple-host')
+          el.removeAttribute('data-dk-ripple-plane')
           el.removeAttribute('data-dk-pressed')
+          syncUpstreamBinding(created, el, false)
         }
-        syncUpstreamBinding(created, el, created.enabled && !created.reduced)
       },
       dispose() {
         for (const fn of cleanups) fn()
         settleAndClearCircles(el)
         el.removeAttribute('data-dk-ripple-host')
+        el.removeAttribute('data-dk-ripple-plane')
         el.removeAttribute('data-dk-pressed')
         if (created.mountedUpstream) {
           upstreamDirective?.unmounted?.(el, toUpstreamBinding(created.binding, false), null as never, null as never)

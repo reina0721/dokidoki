@@ -23,7 +23,7 @@ const rowId = useId()
       :is="href ? 'a' : 'button'"
       v-if="href || interactive"
       v-ripple
-      class="dk-tonal-row__action dk-action-surface"
+      class="dk-tonal-row__action dk-press-row"
       :type="href ? undefined : 'button'"
       :href="href"
       :aria-label="actionLabel"
@@ -83,7 +83,7 @@ const rowId = useId()
   pointer-events: none;
 }
 
-.dk-tonal-row:has(> .dk-tonal-row__action) :deep(:is(a[href], :enabled, :disabled, label, summary, [tabindex], [contenteditable="true"], [role="button"], [role="link"], .dk-action-surface, .dk-btn, .dk-icon-btn)) {
+.dk-tonal-row:has(> .dk-tonal-row__action) :deep(:is(a[href], :enabled, :disabled, label, summary, [tabindex], [contenteditable="true"], [role="button"], [role="link"], [data-dk-ripple-host], .dk-press-actuator, .dk-press-row, .dk-press-nav, .dk-btn, .dk-icon-btn)) {
   pointer-events: auto;
 }
 
@@ -94,15 +94,11 @@ const rowId = useId()
 }
 
 .dk-tonal-row:has(> .dk-tonal-row__action) {
-  transition: translate 150ms var(--dk-ease-out-smooth), scale 100ms var(--dk-ease-out-max);
+  transition: background-color var(--dk-duration-fast, 155ms) var(--dk-ease-out-smooth);
 }
 @media (hover: hover) {
-  .dk-tonal-row:has(> .dk-tonal-row__action:hover:not([data-dk-pressed])) {
-    translate: 0 var(--dk-action-hover-offset);
+  .dk-tonal-row:has(> .dk-tonal-row__action:hover) {
+    background: var(--dk-surface-inset);
   }
 }
-.dk-tonal-row:has(> .dk-tonal-row__action[data-dk-pressed]) {
-  scale: var(--dk-action-pressed-scale);
-}
-.dk-tonal-row__action[data-dk-pressed] { scale: none; }
 </style>

@@ -19,7 +19,7 @@ import DkIcon from './DkIcon.vue'
 import DkIconButton from './DkIconButton.vue'
 import DkQueryError from './DkQueryError.vue'
 import { useTableLabels } from './table-labels.ts'
-import DkSelect from './DkSelect.vue'
+import DkPagination from './DkPagination.vue'
 import DkLinearProgress from '../feedback/DkLinearProgress.vue'
 import DkSkeleton from '../feedback/DkSkeleton.vue'
 import DkSkeletonCell, { type DkColumnSkeletonKind } from '../skeleton/DkSkeletonCell.vue'
@@ -86,7 +86,7 @@ const props = withDefaults(
     pageSizeOptions: () => [20, 50, 100],
     maxHeight: 560,
     rowHeight: 46,
-    emptyTitle: 'No records found',
+    emptyTitle: undefined,
   },
 )
 
@@ -274,11 +274,6 @@ const nextOffsetExceedsLimit = computed(() => {
   return (props.page + 1) * props.pageSize > DEFAULT_MAX_OFFSET_WINDOW
 })
 
-const pageSizes = computed(() =>
-  props.pageSizeOptions.map(size => ({ value: String(size), label: String(size) })),
-)
-
-const canGoPrev = computed(() => props.page > 1)
 const canGoNext = computed(() => {
   if (props.pageMeta?.nextCursor) return Boolean(props.pageMeta.hasMore)
   if (props.pageMeta) {
@@ -314,7 +309,7 @@ function formatCellValue(val: unknown): string {
       ref="scrollContainerRef"
       class="dk-table__viewport"
       :role="showColumns ? 'table' : 'region'"
-      :aria-label="showColumns ? undefined : failed ? labels.error : emptyTitle"
+      :aria-label="showColumns ? undefined : failed ? labels.error : (emptyTitle ?? labels.empty)"
       tabindex="-1"
       :aria-rowcount="showColumns ? rows.length + 1 : undefined"
       :style="{ maxHeight: `${maxHeight}px` }"
@@ -409,7 +404,7 @@ function formatCellValue(val: unknown): string {
           :class="{ 'dk-table__body--veiled': isVeiled, 'dk-table__body--settled': refreshSettling }"
         >
           <DkEmptyState
-            :title="emptyTitle"
+            :title="emptyTitle ?? labels.empty"
             :description="emptyDescription"
           />
         </div>
@@ -435,7 +430,7 @@ function formatCellValue(val: unknown): string {
             v-ripple="Boolean(rowActionLabel)"
             class="dk-table__row"
             :class="{
-              'dk-action-surface': rowActionLabel,
+              'dk-press-row': rowActionLabel,
               'dk-table__row--selected': selectedSet.has(modelRows[vRow.index]!.id),
               'dk-table__row--active': activeKey === modelRows[vRow.index]!.id,
             }"
@@ -497,43 +492,37 @@ function formatCellValue(val: unknown): string {
       </DkStateTransition>
     </div>
 
-    <footer v-if="pageMeta" class="dk-table__footer">
-      <div class="dk-table__footer-meta dk-tabular">
-        <span v-if="pageMeta.total !== undefined">
-          {{ labels.total }} · {{ pageMeta.total.toLocaleString() }}
-        </span>
-        <span v-else>
-          {{ labels.rows }} · {{ rows.length }}
-        </span>
-        <span v-if="nextOffsetExceedsLimit" class="dk-table__offset-warn">
-          {{ offsetLimitHint ?? labels.offsetHint }}
-        </span>
-      </div>
-
-      <div class="dk-table__footer-controls">
-        <DkSelect
-          inline
-          :aria-label="labels.perPage" :disabled="loading"
-          :model-value="String(pageSize)"
-          :options="pageSizes"
-          @update:model-value="value => emit('update:pageSize', Number(value))"
-        />
-
-        <DkIconButton
-          :label="labels.previous"
-          icon="chevron-left"
-          :disabled="!canGoPrev || loading"
-          @click="emit('update:page', Math.max(1, page - 1))"
-        />
-        <span class="dk-table__page-num dk-tabular">#{{ page }}</span>
-        <DkIconButton
-          :label="labels.next"
-          icon="chevron-right"
-          :disabled="!canGoNext || loading"
-          @click="onNextPage"
-        />
-      </div>
-    </footer>
+    <DkPagination
+      v-if="pageMeta"
+      surface="inset"
+      class="dk-table__footer"
+      :page="page"
+      :page-size="pageSize"
+      :page-size-options="pageSizeOptions"
+      :has-more="canGoNext"
+      :busy="loading"
+      :reset-page-on-size-change="false"
+      :per-page-label="labels.perPage"
+      :previous-label="labels.previous"
+      :next-label="labels.next"
+      @update:page="emit('update:page', $event)"
+      @update:page-size="emit('update:pageSize', $event)"
+      @next="onNextPage"
+    >
+      <template #leading>
+        <div class="dk-table__footer-meta dk-tabular">
+          <span v-if="pageMeta.total !== undefined">
+            {{ labels.total }} · {{ pageMeta.total.toLocaleString() }}
+          </span>
+          <span v-else>
+            {{ labels.rows }} · {{ rows.length }}
+          </span>
+          <span v-if="nextOffsetExceedsLimit" class="dk-table__offset-warn">
+            {{ offsetLimitHint ?? labels.offsetHint }}
+          </span>
+        </div>
+      </template>
+    </DkPagination>
   </div>
 </template>
 
@@ -554,6 +543,10 @@ function formatCellValue(val: unknown): string {
   position: relative;
   min-height: 11rem;
   scrollbar-width: thin;
+}
+
+.dk-table__viewport:focus {
+  outline: none;
 }
 
 .dk-table__header {
@@ -680,16 +673,6 @@ function formatCellValue(val: unknown): string {
   padding: var(--dk-table-cell-py, 6px) 12px;
 }
 
-.dk-table__footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 16px;
-  background: var(--dk-surface-inset);
-}
-
 .dk-table__footer-meta {
   display: flex;
   align-items: center;
@@ -701,18 +684,5 @@ function formatCellValue(val: unknown): string {
 .dk-table__offset-warn {
   color: var(--dk-color-warning);
   font-weight: 500;
-}
-
-.dk-table__footer-controls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.dk-table__page-num {
-  min-width: 28px;
-  text-align: center;
-  font-size: var(--dk-text-sm, 12.5px);
-  font-weight: var(--dk-weight-semibold, 630);
 }
 </style>

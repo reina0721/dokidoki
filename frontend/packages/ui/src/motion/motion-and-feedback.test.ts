@@ -18,9 +18,11 @@ import DkBanner from '../feedback/DkBanner.vue'
 import DkLinearProgress from '../feedback/DkLinearProgress.vue'
 import DkSkeleton from '../feedback/DkSkeleton.vue'
 import DkGrid from '../layout/DkGrid.vue'
+import DkNavItem from '../layout/DkNavItem.vue'
 import DkQueueItem from '../layout/DkQueueItem.vue'
 import DkSection from '../layout/DkSection.vue'
 import DkStack from '../layout/DkStack.vue'
+import DkVerticalTabs from '../components/DkVerticalTabs.vue'
 import DkSkeletonChart from '../skeleton/DkSkeletonChart.vue'
 import DkSkeletonForm from '../skeleton/DkSkeletonForm.vue'
 import DkSkeletonGroup from '../skeleton/DkSkeletonGroup.vue'
@@ -33,7 +35,6 @@ import DkCodeBlock from '../typography/DkCodeBlock.vue'
 import DkCopyable from '../typography/DkCopyable.vue'
 import DkKbd from '../typography/DkKbd.vue'
 import DkKeyValue from '../typography/DkKeyValue.vue'
-import DkProse from '../typography/DkProse.vue'
 import DkText from '../typography/DkText.vue'
 import DkRefreshVeil from './DkRefreshVeil.vue'
 import DkRouteProgress from './DkRouteProgress.vue'
@@ -228,7 +229,8 @@ describe('7-Layer Design System typography, layout, motion, and async feedback p
     expect(mount(DkBanner, { props: { tone: 'warning', title: 'Stale base' } }).text()).toContain('Stale base')
     expect(mount(DkAvatar, { props: { name: 'Sakura' } }).text()).toBe('S')
     expect(mount(DkCopyable, { props: { value: 'uid:1001' } }).text()).toContain('uid:1001')
-    expect(mount(DkProse, { props: { html: '<p>Clean copy</p>' } }).text()).toContain('Clean copy')
+    expect(mount(DkNavItem, { props: { href: '/overview', label: 'Overview', icon: 'layout-dashboard', current: true } }).find('a').classes()).toContain('ripple')
+    expect(mount(DkVerticalTabs, { props: { modelValue: 'appearance', items: [{ id: 'appearance', label: 'Appearance' }] } }).find('[role="tab"]').classes()).toContain('ripple')
     expect(mount(DkQueueItem, { props: { title: 'Case #12', active: true } }).classes()).toContain('dk-queue-item--active')
     expect(mount(DkSegmentedControl, { props: { modelValue: 'veil', options: [{ value: 'veil', label: 'Soft veil' }] } }).text()).toContain('Soft veil')
     expect(mount(DkOptionCard, { props: { name: 'mode', value: 'veil', modelValue: 'veil', title: 'Soft veil' } }).classes()).toContain('dk-option-card--checked')

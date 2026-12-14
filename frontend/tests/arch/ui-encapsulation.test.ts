@@ -96,6 +96,15 @@ describe('Arch Guard 03: UI deep-module encapsulation & unified single-engine ph
     expect(result.messages.filter(m => m.messageId === 'iconName').map(m => m.line)).toEqual([3])
   })
 
+  it('forbids raw v-ripple directives and tactile physics classes in consumer apps/ and layers/ (with red-light negative control)', async () => {
+    const [neg] = await eslint.lintText(
+      `<script setup lang="ts">\nimport { vRipple } from '@dokidoki/ui'\n</script>\n<template>\n  <a v-ripple class="dk-action-surface" href="/x">Go</a>\n</template>`,
+      { filePath: 'layers/platform/shell/RawLink.vue' },
+    )
+    const rippleViolations = neg.messages.filter(m => m.ruleId === 'dokidoki-arch/no-raw-ripple-in-consumers')
+    expect(rippleViolations).toHaveLength(3)
+  })
+
   it('forbids direct imports of any @dokidoki/ui encapsulated dependency outside packages/ui', () => {
     const roots = [
       path.join(frontendDir, 'apps'),

@@ -324,7 +324,7 @@ async function submit(cancelDeactivation = false) {
   display: flex;
   flex-direction: column;
   padding: 16px 24px 32px;
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-canvas);
 }
 
 .dk-login-topbar {
@@ -341,7 +341,7 @@ async function submit(cancelDeactivation = false) {
   gap: 8px;
   padding: 4px 8px 4px 12px;
   border-radius: var(--dk-radius-pill);
-  background: var(--md-sys-color-surface-container-lowest);
+  background: var(--dk-surface-card);
   box-shadow: var(--dk-shadow-card);
 }
 
@@ -388,13 +388,13 @@ async function submit(cancelDeactivation = false) {
 
 .dk-login-brand__title {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--dk-text-xl);
   font-weight: 700;
 }
 
 .dk-login-brand__sub {
   margin: 2px 0 0;
-  font-size: 12.5px;
+  font-size: var(--dk-text-sm);
   color: var(--md-sys-color-on-surface-variant);
 }
 

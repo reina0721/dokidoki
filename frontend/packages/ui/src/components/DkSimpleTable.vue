@@ -47,6 +47,15 @@ withDefaults(
   scrollbar-width: thin;
 }
 
+.dk-simple-table-wrap:focus {
+  outline: none;
+}
+
+.dk-simple-table-wrap:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: -2px;
+}
+
 .dk-simple-table {
   width: 100%;
   border-spacing: 0;
@@ -93,11 +102,11 @@ withDefaults(
 }
 
 .dk-simple-table-wrap--striped :deep(tbody tr:nth-child(even)) {
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-subtle);
 }
 
 .dk-simple-table-wrap--striped.dk-simple-table-wrap--sticky-first :deep(tbody tr:nth-child(even) > :first-child) {
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-subtle);
 }
 
 .dk-simple-table :deep(.dk-cell-num) {

@@ -936,7 +936,7 @@ const registrationPolicyLabel = computed(() =>
   display: flex;
   flex-direction: column;
   padding: 16px 24px 48px;
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-canvas);
   color: var(--md-sys-color-on-surface);
 }
 
@@ -954,7 +954,7 @@ const registrationPolicyLabel = computed(() =>
   gap: 8px;
   padding: 4px 8px 4px 12px;
   border-radius: var(--dk-radius-pill);
-  background: var(--md-sys-color-surface-container-lowest);
+  background: var(--dk-surface-card);
   box-shadow: var(--dk-shadow-card);
 }
 
@@ -998,14 +998,14 @@ const registrationPolicyLabel = computed(() =>
 
 .dk-setup-hero__title {
   margin: 4px 0 0;
-  font-size: 24px;
+  font-size: var(--dk-text-2xl);
   font-weight: 700;
   letter-spacing: -0.015em;
 }
 
 .dk-setup-hero__sub {
   margin: 0;
-  font-size: 13.5px;
+  font-size: var(--dk-text-base);
   color: var(--md-sys-color-on-surface-variant);
   max-width: 600px;
 }
@@ -1036,13 +1036,13 @@ const registrationPolicyLabel = computed(() =>
 
 .dk-setup-section-title {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--dk-text-xl);
   font-weight: 700;
 }
 
 .dk-setup-section-desc {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--dk-text-body);
   color: var(--md-sys-color-on-surface-variant);
 }
 
@@ -1058,7 +1058,7 @@ const registrationPolicyLabel = computed(() =>
   gap: 14px;
   padding: 16px 18px;
   border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-subtle);
 }
 
 .dk-setup-inset-panel__head {
@@ -1071,7 +1071,7 @@ const registrationPolicyLabel = computed(() =>
 
 .dk-setup-inset-panel__title {
   margin: 0;
-  font-size: 13.5px;
+  font-size: var(--dk-text-base);
   font-weight: 600;
 }
 
@@ -1091,7 +1091,7 @@ const registrationPolicyLabel = computed(() =>
   gap: 6px;
   padding: 12px 14px;
   border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-lowest);
+  background: var(--dk-surface-card);
   box-shadow: var(--dk-shadow-card);
 }
 
@@ -1103,12 +1103,12 @@ const registrationPolicyLabel = computed(() =>
 }
 
 .dk-setup-store-tile__name {
-  font-size: 13px;
+  font-size: var(--dk-text-body);
   font-weight: 600;
 }
 
 .dk-setup-store-tile__path {
-  font-size: 12px;
+  font-size: var(--dk-text-xs);
   color: var(--md-sys-color-on-surface-variant);
   word-break: break-all;
 }
@@ -1139,12 +1139,12 @@ const registrationPolicyLabel = computed(() =>
   align-items: center;
   gap: 8px;
   color: var(--md-sys-color-on-surface);
-  font-size: 13.5px;
+  font-size: var(--dk-text-base);
 }
 
 .dk-setup-tier0-banner__desc {
   margin: 4px 0 0;
-  font-size: 12px;
+  font-size: var(--dk-text-xs);
   line-height: 1.5;
 }
 
@@ -1166,7 +1166,7 @@ const registrationPolicyLabel = computed(() =>
   gap: 10px;
   padding: 14px 16px;
   border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-subtle);
 }
 
 .dk-setup-summary-block__head {
@@ -1180,7 +1180,7 @@ const registrationPolicyLabel = computed(() =>
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 13.5px;
+  font-size: var(--dk-text-base);
 }
 
 .dk-setup-summary-rows {
@@ -1195,10 +1195,10 @@ const registrationPolicyLabel = computed(() =>
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: var(--dk-text-sm);
   padding: 6px 10px;
   border-radius: var(--dk-radius-sm);
-  background: var(--md-sys-color-surface-container-lowest);
+  background: var(--dk-surface-card);
 }
 
 .dk-setup-summary-row__val {
@@ -1215,7 +1215,7 @@ const registrationPolicyLabel = computed(() =>
   border-radius: var(--dk-radius-md);
   background: var(--dk-color-info-container);
   color: var(--dk-color-info);
-  font-size: 12.5px;
+  font-size: var(--dk-text-sm);
 }
 
 .dk-setup-footer {
@@ -1237,7 +1237,7 @@ const registrationPolicyLabel = computed(() =>
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  font-size: 14px;
+  font-size: var(--dk-text-subhead);
   color: var(--md-sys-color-on-surface-variant);
   padding: 20px 0;
 }
@@ -1263,7 +1263,7 @@ const registrationPolicyLabel = computed(() =>
 .dk-setup-unreachable__desc,
 .dk-setup-unreachable__hint {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--dk-text-body);
   color: var(--md-sys-color-on-surface-variant);
 }
 
@@ -1273,7 +1273,7 @@ const registrationPolicyLabel = computed(() =>
   border-radius: var(--dk-radius-sm);
   background: var(--md-sys-color-error-container);
   color: var(--md-sys-color-on-error-container);
-  font-size: 12px;
+  font-size: var(--dk-text-xs);
   word-break: break-all;
 }
 
@@ -1284,7 +1284,7 @@ const registrationPolicyLabel = computed(() =>
   padding: 10px 16px;
   border-radius: var(--dk-radius-md);
   background: var(--md-sys-color-surface-container);
-  font-size: 13px;
+  font-size: var(--dk-text-body);
   word-break: break-all;
 }
 

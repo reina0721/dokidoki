@@ -65,7 +65,7 @@ function onClick(ev: MouseEvent) {
       :disabled="props.disabled || props.loading"
       :aria-busy="loading || undefined"
       :style="resolvedTargetSize ? { '--dk-icon-target': resolvedTargetSize } : undefined"
-      class="dk-icon-btn dk-action-surface"
+      class="dk-icon-btn dk-press-actuator"
       :class="`dk-icon-btn--${variant}`"
       @click="onClick"
     >

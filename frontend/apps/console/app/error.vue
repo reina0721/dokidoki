@@ -62,7 +62,7 @@ function goHome() {
   display: grid;
   place-items: center;
   padding: 24px;
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-canvas);
 }
 
 .dk-err-card {
@@ -81,12 +81,12 @@ function goHome() {
 
 .dk-err-head h1 {
   margin: 0;
-  font-size: 24px;
+  font-size: var(--dk-text-2xl);
 }
 
 .dk-err-msg {
   margin: 0;
-  font-size: 13.5px;
+  font-size: var(--dk-text-base);
   color: var(--md-sys-color-on-surface-variant);
 }
 </style>

@@ -130,7 +130,7 @@ function onUpdateOpen(next: boolean) {
   justify-content: space-between;
   gap: 12px;
   padding: 20px 22px 14px;
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-subtle);
 }
 
 .dk-drawer__heading {
@@ -173,7 +173,7 @@ function onUpdateOpen(next: boolean) {
   justify-content: flex-end;
   gap: 10px;
   padding: 14px 22px;
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-subtle);
 }
 
 @keyframes dk-drawer-fade {

@@ -126,7 +126,7 @@ async function onChange(event: Event) {
   }
 }
 
-.dk-checkbox__input:focus-visible + .dk-checkbox__visual {
+.dk-checkbox__input:focus-visible:not([data-dk-pointer-focus]) + .dk-checkbox__visual {
   outline: 2px solid var(--md-sys-color-primary);
   outline-offset: 2px;
 }

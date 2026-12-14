@@ -581,7 +581,7 @@ const rewardColumns = computed<DkTableColumn<SiteOperationsContestReward>[]>(() 
   align-items: end;
   gap: var(--dk-space-2);
   padding: var(--dk-space-3);
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-subtle);
   border-radius: var(--dk-radius-md);
 }
 </style>

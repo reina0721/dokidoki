@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useControlLabels } from '../overlays-adapter/control-labels.ts'
 import DkButton from './DkButton.vue'
 
 export interface DkStepItem {
@@ -16,9 +17,11 @@ withDefaults(
   }>(),
   {
     maxVisitedStep: undefined,
-    label: 'Steps',
+    label: undefined,
   },
 )
+
+const labels = useControlLabels()
 
 const emit = defineEmits<{
   'update:currentStep': [stepIndex: number]
@@ -26,7 +29,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <nav class="dk-stepper" :aria-label="label">
+  <nav class="dk-stepper" :aria-label="label ?? labels.steps">
     <DkButton
       v-for="(step, idx) in steps"
       :key="step.key"

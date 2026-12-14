@@ -40,7 +40,7 @@ function finishSelection(event: Event) {
   <DropdownMenuRoot :open="menuOpen" :modal="false" @update:open="onOpenChange">
     <DkTooltip :label="label" :disabled="menuOpen">
       <DropdownMenuTrigger as-child>
-        <button ref="trigger" v-bind="$attrs" v-ripple type="button" class="dk-action-menu-trigger dk-action-surface" :aria-label="label">
+        <button ref="trigger" v-bind="$attrs" v-ripple type="button" class="dk-action-menu-trigger dk-press-actuator" :aria-label="label">
           <DkIcon name="more" :size="18" />
         </button>
       </DropdownMenuTrigger>
@@ -48,7 +48,7 @@ function finishSelection(event: Event) {
     <DropdownMenuPortal>
       <DropdownMenuContent class="dk-action-menu" align="end" :side-offset="6" :collision-padding="8" :aria-label="label" @close-auto-focus="finishSelection">
         <DropdownMenuItem
-          v-for="item in items" :key="item.id" v-ripple class="dk-action-menu-item dk-action-surface"
+          v-for="item in items" :key="item.id" v-ripple class="dk-action-menu-item dk-press-row"
           :text-value="item.label" @select="selected = item.id"
         >
           <DkIcon :name="item.icon" :size="16" />{{ item.label }}

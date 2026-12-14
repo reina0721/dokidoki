@@ -16,7 +16,6 @@ import {
   DkIconButton,
   DkMasterDetailLayout,
   DkQueryError,
-  DkRadio,
   DkSection,
   DkSegmentedControl,
   DkSelect,
@@ -29,12 +28,14 @@ import {
   DkSwitch,
   DkTabs,
   DkText,
+  DkVerticalTabs,
   DkWorkPage,
   useToast,
   type DkSegmentOption,
   type DkSelectOption,
   type DkTabItem,
   type DkTableColumn,
+  type DkVerticalTabItem,
 } from '@dokidoki/ui'
 import { useQuery } from '@tanstack/vue-query'
 import { computed, ref, watch } from 'vue'
@@ -208,6 +209,22 @@ const isTopologyManaged = computed(() => selectedNamespace.value === 'system.top
 
 const hasLockedLocalFields = (schema: RuntimeConfigSchema): boolean =>
   schema.fields.some(f => Boolean(f.lockedLocal))
+
+const namespaceTabItems = computed<DkVerticalTabItem[]>(() =>
+  filteredSchemas.value.map((schema) => {
+    const locked = hasLockedLocalFields(schema)
+    return {
+      id: schema.namespace,
+      label: resolveNamespaceTitle(schema.namespace, locale.value),
+      code: schema.namespace,
+      subtitle: t('site.runtimeConfig.fieldCount', { count: schema.fields.length }),
+      icon: resolveNamespaceIcon(schema.namespace),
+      badge: locked ? t('site.runtimeConfig.localReadOnly') : undefined,
+      badgeTone: locked ? 'warning' : undefined,
+      badgeIcon: locked ? 'lock' : undefined,
+    }
+  }),
+)
 
 const viewTabs = computed<DkTabItem[]>(() => [
   { id: 'editor', label: t('site.runtimeConfig.tabEditor'), icon: 'sliders' },
@@ -541,23 +558,21 @@ async function triggerClusterReload() {
     <DkMasterDetailLayout
       master-width="320px"
       :master-aria-label="t('site.runtimeConfig.title')"
+      :master-title="t('site.runtimeConfig.namespacesCount', { count: filteredSchemas.length })"
       :master-busy="schemasQ.isFetching.value && schemasQ.isFetched.value"
     >
       <!-- Sticky Left Namespace Rail -->
-      <template #master-header>
-        <DkStack direction="row" align="center" justify="between" gap="sm">
-          <DkText variant="body-strong" tone="muted">
-            {{ t('site.runtimeConfig.namespacesCount', { count: filteredSchemas.length }) }}
-          </DkText>
-          <DkIconButton
-            icon="refresh"
-            size="sm"
-            :label="t('site.common.refresh')"
-            :loading="schemasQ.isFetching.value"
-            @click="schemasQ.refetch()"
-          />
-        </DkStack>
+      <template #master-actions>
+        <DkIconButton
+          icon="refresh"
+          size="sm"
+          :label="t('site.common.refresh')"
+          :loading="schemasQ.isFetching.value"
+          @click="schemasQ.refetch()"
+        />
+      </template>
 
+      <template #master-header>
         <DkField
           v-model="namespaceSearch"
           data-dk-search
@@ -589,40 +604,11 @@ async function triggerClusterReload() {
           :show-progress="false"
           @retry="schemasQ.refetch()"
         >
-          <div
-            class="dk-rc-nav-list"
-            role="radiogroup"
-            :aria-label="t('site.runtimeConfig.title')"
-          >
-            <DkRadio
-              v-for="schema in filteredSchemas"
-              :key="schema.namespace"
-              v-model="selectedNamespace"
-              variant="nav"
-              name="runtime-config-namespace"
-              :value="schema.namespace"
-              :icon="resolveNamespaceIcon(schema.namespace)"
-            >
-              <span class="dk-rc-copy">
-                <span class="dk-rc-item__top">
-                  <span class="dk-rc-item__title">{{ resolveNamespaceTitle(schema.namespace, locale) }}</span>
-                  <DkBadge
-                    v-if="hasLockedLocalFields(schema)"
-                    tone="warning"
-                    icon="lock"
-                    size="sm"
-                  >
-                    {{ t('site.runtimeConfig.localReadOnly') }}
-                  </DkBadge>
-                </span>
-                <span class="dk-rc-item__sub">
-                  <code class="dk-rc-item__code">{{ schema.namespace }}</code>
-                  <span>·</span>
-                  <span>{{ t('site.runtimeConfig.fieldCount', { count: schema.fields.length }) }}</span>
-                </span>
-              </span>
-            </DkRadio>
-          </div>
+          <DkVerticalTabs
+            v-model="selectedNamespace"
+            :items="namespaceTabItems"
+            :label="t('site.runtimeConfig.title')"
+          />
         </DkAsyncBoundary>
       </template>
 
@@ -978,53 +964,6 @@ async function triggerClusterReload() {
 </template>
 
 <style scoped>
-.dk-rc-nav-list {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.dk-rc-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-inline-size: 0;
-}
-
-.dk-rc-item__top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  min-inline-size: 0;
-}
-
-.dk-rc-item__title {
-  font-size: var(--dk-text-base);
-  font-weight: var(--dk-weight-semibold);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dk-rc-item__sub {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: var(--dk-text-2xs);
-  color: var(--md-sys-color-on-surface-variant);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dk-rc-item__code {
-  font-family: var(--dk-font-mono);
-  font-size: var(--dk-text-3xs);
-  color: inherit;
-  opacity: 0.9;
-}
-
 .dk-rc-workspace,
 .dk-rc-editor-stack {
   display: flex;

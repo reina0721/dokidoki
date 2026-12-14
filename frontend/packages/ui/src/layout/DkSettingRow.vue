@@ -69,16 +69,12 @@ const emit = defineEmits<{ reset: [] }>()
   align-items: center;
   justify-content: space-between;
   gap: 14px 24px;
-  padding-block: 14px;
+  padding-block: 12px;
   min-inline-size: 0;
 }
 
-.dk-setting-row + .dk-setting-row {
-  border-block-start: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 48%, transparent);
-}
-
 .dk-setting-row:first-child {
-  padding-block-start: 6px;
+  padding-block-start: 4px;
 }
 
 .dk-setting-row:last-child {

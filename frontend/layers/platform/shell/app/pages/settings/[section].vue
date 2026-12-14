@@ -6,17 +6,17 @@ import {
   DkBanner,
   DkEmptyState,
   DkField,
-  DkIcon,
   DkIconButton,
   DkMasterDetailLayout,
   DkStageTransition,
+  DkVerticalTabs,
   markOverlayFocusRestorationWindow,
   readWorkbenchPreferences,
   resetWorkbenchPreferences,
   restoreOverlayFocus,
   subscribeWorkbenchPreferences,
   updateWorkbenchPreferences,
-  vRipple,
+  type DkVerticalTabItem,
 } from '@dokidoki/ui'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -63,6 +63,22 @@ const activeSection = computed<SettingsSectionId>(() => {
 })
 
 const isSearching = computed(() => searchQuery.value.trim().length > 0)
+
+const navItems = computed<DkVerticalTabItem[]>(() =>
+  SECTION_META.map(item => ({
+    id: item.id,
+    label: t(`shell.settings.nav.${item.id}`),
+    icon: item.icon,
+    href: `/settings/${item.id}`,
+  })),
+)
+
+function onNavigateSection(item: DkVerticalTabItem) {
+  searchQuery.value = ''
+  if (item.href) {
+    void router.push(item.href)
+  }
+}
 
 const currentHeading = computed(() =>
   isSearching.value
@@ -144,40 +160,28 @@ async function closeSettings() {
 <template>
   <div class="dk-settings-center" data-dk-settings-center>
     <DkMasterDetailLayout
-      master-width="262px"
+      master-width="268px"
       :master-aria-label="t('shell.settings.title')"
+      :master-title="t('shell.settings.title')"
+      :master-group-label="t('shell.settings.groupConsole')"
+      master-group-icon="layout-grid"
     >
       <template #master-header>
-        <div class="dk-settings-rail__head">
-          <h2 class="dk-settings-rail__title">{{ t('shell.settings.title') }}</h2>
-          <DkField
-            v-model="searchQuery"
-            data-dk-search
-            type="search"
-            :placeholder="t('shell.settings.searchPlaceholder')"
-          />
-          <div class="dk-settings-rail__group">
-            <DkIcon name="layout-grid" :size="13" />
-            <span>{{ t('shell.settings.groupConsole') }}</span>
-          </div>
-        </div>
+        <DkField
+          v-model="searchQuery"
+          data-dk-search
+          type="search"
+          :placeholder="t('shell.settings.searchPlaceholder')"
+        />
       </template>
 
       <template #master>
-        <nav class="dk-settings-rail__nav" :aria-label="t('shell.settings.groupConsole')">
-          <NuxtLink
-            v-for="item in SECTION_META"
-            :key="item.id"
-            v-ripple
-            :to="`/settings/${item.id}`"
-            class="dk-settings-rail__link dk-action-surface"
-            :class="{ 'dk-settings-rail__link--active': !isSearching && activeSection === item.id }"
-            @click="searchQuery = ''"
-          >
-            <DkIcon :name="item.icon" :size="16" class="dk-settings-rail__icon" />
-            <span class="dk-settings-rail__label">{{ t(`shell.settings.nav.${item.id}`) }}</span>
-          </NuxtLink>
-        </nav>
+        <DkVerticalTabs
+          :model-value="isSearching ? '' : activeSection"
+          :items="navItems"
+          :label="t('shell.settings.groupConsole')"
+          @navigate="onNavigateSection"
+        />
       </template>
 
       <template #detail>
@@ -316,102 +320,6 @@ async function closeSettings() {
   flex-direction: column;
   flex: 1 0 auto;
   min-inline-size: 0;
-}
-
-.dk-settings-rail__head {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.dk-settings-rail__title {
-  margin: 0;
-  font-size: var(--dk-text-lg);
-  font-weight: var(--dk-weight-bold);
-  color: var(--md-sys-color-primary);
-  letter-spacing: var(--dk-tracking-tight);
-}
-
-.dk-settings-rail__group {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding-inline: 4px;
-  padding-block-start: 2px;
-  font-size: var(--dk-text-xs);
-  font-weight: var(--dk-weight-semibold);
-  color: var(--md-sys-color-primary);
-}
-
-.dk-settings-rail__nav {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.dk-settings-rail__link {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  min-block-size: 38px;
-  padding: 8px 12px 8px 14px;
-  border-radius: var(--dk-radius-md);
-  text-decoration: none;
-  font-size: var(--dk-text-base);
-  font-weight: var(--dk-weight-medium);
-  color: var(--md-sys-color-on-surface-variant);
-  transition:
-    background-color var(--dk-duration-fast, 155ms) var(--dk-ease-out-smooth),
-    color var(--dk-duration-fast, 155ms) var(--dk-ease-out-smooth);
-}
-
-@media (hover: hover) {
-  .dk-settings-rail__link:not(.dk-settings-rail__link--active):hover {
-    background: var(--dk-surface-subtle);
-    color: var(--md-sys-color-on-surface);
-  }
-}
-
-.dk-settings-rail__link--active {
-  background: color-mix(in srgb, var(--md-sys-color-primary-container) 78%, var(--dk-surface-card));
-  color: var(--dk-color-primary-strong, var(--md-sys-color-primary));
-  font-weight: var(--dk-weight-semibold);
-}
-
-.dk-settings-rail__link::before {
-  content: '';
-  position: absolute;
-  inset-inline-start: 3px;
-  inset-block: 8px;
-  width: 3px;
-  border-radius: 999px;
-  background: var(--md-sys-color-primary);
-  opacity: 0;
-  transform: scaleY(0.35);
-  pointer-events: none;
-  transition:
-    opacity var(--dk-duration-fast, 155ms) var(--dk-ease-out-smooth),
-    transform var(--dk-duration-fast, 155ms) var(--dk-ease-out-back);
-}
-
-.dk-settings-rail__link--active::before {
-  opacity: 1;
-  transform: scaleY(1);
-}
-
-.dk-settings-rail__icon {
-  flex-shrink: 0;
-}
-
-.dk-settings-rail__link--active .dk-settings-rail__icon {
-  color: var(--md-sys-color-primary);
-}
-
-.dk-settings-rail__label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .dk-settings-detail__header {

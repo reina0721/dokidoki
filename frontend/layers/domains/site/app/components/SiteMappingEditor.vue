@@ -51,7 +51,7 @@ function add() {
   min-inline-size: 0;
   padding: var(--dk-space-3);
   border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-subtle);
 }
 
 .dk-mapping__row {

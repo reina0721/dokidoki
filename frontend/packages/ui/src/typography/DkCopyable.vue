@@ -3,6 +3,9 @@ import { onBeforeUnmount, ref } from 'vue'
 import DkIcon from '../components/DkIcon.vue'
 import { pushToast } from '../components/toast.ts'
 import { vRipple } from '../motion-ripple/directive.ts'
+import { useControlLabels } from '../overlays-adapter/control-labels.ts'
+
+const labels = useControlLabels()
 
 const props = withDefaults(
   defineProps<{
@@ -16,7 +19,7 @@ const props = withDefaults(
   }>(),
   {
     displayText: undefined,
-    label: 'Copy',
+    label: undefined,
     copiedToast: undefined,
     mono: true,
     size: 'xs',
@@ -65,9 +68,9 @@ onBeforeUnmount(() => {
     <button
       v-ripple
       type="button"
-      class="dk-copyable__btn dk-action-surface"
+      class="dk-copyable__btn dk-press-actuator"
       :class="{ 'dk-copyable__btn--copied': copied }"
-      :aria-label="`${label}: ${displayText ?? value}`"
+      :aria-label="`${label ?? labels.copy}: ${displayText ?? value}`"
       @click="handleCopy"
     >
       <DkIcon :name="copied ? 'check' : 'copy'" :size="12" />

@@ -100,10 +100,10 @@ async function ingest() {
 
 <style scoped>
 .bi-maintenance { display: grid; gap: 1.5rem; }
-.bi-maintenance section { display: grid; gap: .75rem; padding: 1rem; border-radius: var(--dk-radius-lg); background: var(--md-sys-color-surface-container-low); }
+.bi-maintenance section { display: grid; gap: .75rem; padding: 1rem; border-radius: var(--dk-radius-lg); background: var(--dk-surface-subtle); }
 .bi-maintenance section > :last-child { justify-self: start; }
 h3, p { margin: 0; }
-h3 { font-size: .95rem; }
-p { line-height: 1.5; font-size: .86rem; color: var(--md-sys-color-on-surface-variant); }
+h3 { font-size: var(--dk-text-md); }
+p { line-height: 1.5; font-size: var(--dk-text-base); color: var(--md-sys-color-on-surface-variant); }
 .bi-range { font-variant-numeric: tabular-nums; }
 </style>

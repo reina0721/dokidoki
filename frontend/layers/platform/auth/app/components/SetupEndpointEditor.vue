@@ -206,7 +206,7 @@ const uriPlaceholder = computed(() => {
   gap: 12px;
   padding: 16px 18px;
   border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-subtle);
   border: none;
 }
 
@@ -226,14 +226,14 @@ const uriPlaceholder = computed(() => {
 
 .dk-endpoint-editor__title {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--dk-text-subhead);
   font-weight: 600;
   color: var(--md-sys-color-on-surface);
 }
 
 .dk-endpoint-editor__sub {
   margin: 2px 0 0;
-  font-size: 12px;
+  font-size: var(--dk-text-xs);
   color: var(--md-sys-color-on-surface-variant);
 }
 

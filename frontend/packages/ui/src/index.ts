@@ -25,27 +25,25 @@ export {
 export { default as DkLocaleProvider } from './components/DkLocaleProvider.vue'
 export { provideUiPreferences, useUiPreferences, type UiPreferenceContext } from './components/preference-context.ts'
 
-// Layer 2: Typography, Prose, Micro-Copy & Structured Data Display
+// Layer 2: Typography, Micro-Copy & Structured Data Display
 export { default as DkText } from './typography/DkText.vue'
 export { default as DkCellMeta } from './typography/DkCellMeta.vue'
 export { default as DkKeyValue, type DkKeyValueItem } from './typography/DkKeyValue.vue'
 export { default as DkCodeBlock } from './typography/DkCodeBlock.vue'
 export { default as DkKbd } from './typography/DkKbd.vue'
 export { default as DkCopyable } from './typography/DkCopyable.vue'
-export { default as DkProse } from './typography/DkProse.vue'
 
 // Layer 3: Spatial Layout, Section Rhythm & Split Queue Containers
 export { default as DkStack } from './layout/DkStack.vue'
 export { default as DkGrid } from './layout/DkGrid.vue'
 export { default as DkSection } from './layout/DkSection.vue'
-export { default as DkDivider } from './layout/DkDivider.vue'
+export { default as DkNavItem } from './layout/DkNavItem.vue'
 export { default as DkQueueItem } from './layout/DkQueueItem.vue'
 export { default as DkMasterDetailLayout } from './layout/DkMasterDetailLayout.vue'
 export { default as DkSettingGroup } from './layout/DkSettingGroup.vue'
 export { default as DkSettingRow } from './layout/DkSettingRow.vue'
 export { default as DkStickyActionBar } from './layout/DkStickyActionBar.vue'
 export { default as DkWorkPage } from './components/DkWorkPage.vue'
-export { default as DkSplitReviewPane } from './components/DkSplitReviewPane.vue'
 export { default as DkElevatedCard } from './components/DkElevatedCard.vue'
 export { default as DkInsetCanvas } from './components/DkInsetCanvas.vue'
 export { default as DkTonalRow } from './components/DkTonalRow.vue'
@@ -114,6 +112,7 @@ export { default as DkDateRangePicker } from './components/DkDateRangePicker.vue
 
 // Layer 8: Wayfinding, Wizard Steppers & Pagination
 export { default as DkTabs, type DkTabItem } from './components/DkTabs.vue'
+export { default as DkVerticalTabs, type DkVerticalTabItem } from './components/DkVerticalTabs.vue'
 export { default as DkStepper, type DkStepItem } from './components/DkStepper.vue'
 export { default as DkBreadcrumbs, type DkBreadcrumbItem } from './components/DkBreadcrumbs.vue'
 export { default as DkPagination } from './components/DkPagination.vue'

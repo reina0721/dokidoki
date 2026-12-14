@@ -146,13 +146,13 @@ async function onLock() {
 }
 
 .dk-highsec-banner__title {
-  font-size: 13.5px;
+  font-size: var(--dk-text-base);
   font-weight: 600;
 }
 
 .dk-highsec-banner__desc {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--dk-text-sm);
   color: var(--md-sys-color-on-surface-variant);
 }
 

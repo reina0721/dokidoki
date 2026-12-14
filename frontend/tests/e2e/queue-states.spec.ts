@@ -34,8 +34,10 @@ test('annual report generation identifies an all-account run before enqueueing',
 })
 
 test('blank custom duration cannot submit a permanent restriction', async ({ page }) => {
-  await mockConsole(page, 'authenticated')
-  await page.goto('/moderation/appeals-jury?tab=governance&uid=42')
+  await mockConsole(page, 'authenticated', {
+    '/api/v1/admin/users/108': { accountId: 'target-account', uid: 108, username: 'member108', roles: ['user'] },
+  })
+  await page.goto('/moderation/appeals-jury?tab=governance&uid=108')
   const apply = page.getByRole('button', { name: 'Apply Restriction', exact: true })
   const governance = page.getByRole('tab', { name: 'User Governance' })
   if (await governance.getAttribute('aria-selected') !== 'true') await governance.click()
@@ -48,7 +50,7 @@ test('blank custom duration cannot submit a permanent restriction', async ({ pag
   await expect(apply).toBeEnabled()
   await apply.click()
   await expect(page.getByRole('alertdialog')).toBeVisible()
-  await expect(page.getByText(/UID #42.*90.*Policy review/)).toBeVisible()
+  await expect(page.getByText(/UID #108.*90.*Policy review/)).toBeVisible()
 })
 
 test('narrow data tables keep column headers and cells aligned while scrolling', async ({ page }) => {

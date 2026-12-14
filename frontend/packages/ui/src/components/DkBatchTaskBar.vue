@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useControlLabels } from '../overlays-adapter/control-labels.ts'
 import { ProgressIndicator, ProgressRoot } from '../overlays-adapter/index.ts'
 import DkBadge from './DkBadge.vue'
 import DkButton from './DkButton.vue'
@@ -28,6 +29,8 @@ const emit = defineEmits<{
   'retry-failed': [taskId: string]
   dismiss: [taskId: string]
 }>()
+
+const labels = useControlLabels()
 
 const doneCount = computed(() =>
   props.task ? props.task.succeeded + props.task.failed : 0,
@@ -66,10 +69,10 @@ const percent = computed(() => {
 
       <div class="dk-batch-bar__actions">
         <DkBadge v-if="task.failed > 0" tone="danger">
-          {{ task.failed }} failed
+          {{ labels.batchFailedCount(task.failed) }}
         </DkBadge>
         <DkBadge v-if="task.retryAfterSeconds && task.retryAfterSeconds > 0" tone="warning">
-          429 backoff {{ task.retryAfterSeconds }}s
+          {{ labels.batchBackoffSeconds(task.retryAfterSeconds) }}
         </DkBadge>
 
         <DkButton
@@ -79,7 +82,7 @@ const percent = computed(() => {
           icon="pause"
           @click="emit('pause', task.id)"
         >
-          Pause
+          {{ labels.batchPause }}
         </DkButton>
         <DkButton
           v-if="task.status === 'paused'"
@@ -88,7 +91,7 @@ const percent = computed(() => {
           icon="play"
           @click="emit('resume', task.id)"
         >
-          Resume
+          {{ labels.batchResume }}
         </DkButton>
         <DkButton
           v-if="task.status === 'running' || task.status === 'paused'"
@@ -96,7 +99,7 @@ const percent = computed(() => {
           size="sm"
           @click="emit('cancel', task.id)"
         >
-          Cancel
+          {{ labels.batchCancel }}
         </DkButton>
         <DkButton
           v-if="(task.status === 'completed' || task.status === 'cancelled') && task.failed > 0"
@@ -105,12 +108,12 @@ const percent = computed(() => {
           icon="rotate-ccw"
           @click="emit('retry-failed', task.id)"
         >
-          Retry Failed
+          {{ labels.batchRetryFailed }}
         </DkButton>
         <DkIconButton
           v-if="task.status === 'completed' || task.status === 'cancelled'"
           icon="x"
-          :label="dismissLabel ?? 'Close'"
+          :label="dismissLabel ?? labels.close"
           @click="emit('dismiss', task.id)"
         />
       </div>
@@ -133,7 +136,7 @@ const percent = computed(() => {
   gap: 14px;
   padding: 12px 16px;
   border-radius: var(--dk-radius-xl);
-  background: var(--md-sys-color-surface-container-lowest);
+  background: var(--dk-surface-overlay);
   color: var(--md-sys-color-on-surface);
   box-shadow: var(--dk-shadow-overlay);
 }
@@ -174,7 +177,7 @@ const percent = computed(() => {
   width: 100%;
   height: 5px;
   border-radius: var(--dk-radius-pill);
-  background: var(--md-sys-color-surface-container-high);
+  background: var(--dk-surface-inset);
 }
 
 .dk-batch-bar__progress-fill {
@@ -200,9 +203,16 @@ const percent = computed(() => {
   to { transform: rotate(360deg); }
 }
 
-.dk-batch-bar-enter-active,
+.dk-batch-bar-enter-active {
+  transition:
+    opacity var(--dk-duration-base, 185ms) var(--dk-ease-out-smooth),
+    transform var(--dk-duration-base, 185ms) var(--dk-ease-out-smooth);
+}
+
 .dk-batch-bar-leave-active {
-  transition: all 220ms var(--dk-ease-out-smooth);
+  transition:
+    opacity var(--dk-duration-exit, 90ms) var(--dk-ease-exit),
+    transform var(--dk-duration-exit, 90ms) var(--dk-ease-exit);
 }
 
 .dk-batch-bar-enter-from,

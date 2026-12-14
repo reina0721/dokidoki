@@ -51,7 +51,7 @@ function onShellClick(event: MouseEvent) {
         :is="href ? 'a' : 'button'"
         v-bind="actionAttrs()"
         v-ripple
-        class="dk-elevated-card__action dk-action-surface"
+        class="dk-elevated-card__action dk-press-row"
         :href="href"
         :type="href ? undefined : 'button'"
         :aria-labelledby="attrs['aria-labelledby'] ?? (attrs['aria-label'] ? undefined : contentId)"
@@ -82,7 +82,7 @@ function onShellClick(event: MouseEvent) {
 }
 
 .dk-elevated-card--tone-low {
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-subtle);
 }
 
 .dk-elevated-card--pad-none {
@@ -125,7 +125,7 @@ function onShellClick(event: MouseEvent) {
   display: contents;
   pointer-events: none;
 }
-.dk-elevated-card__content :deep(:is(a[href], :enabled, :disabled, label, summary, [tabindex], [contenteditable="true"], [role="button"], [role="link"], [role="switch"], [role="checkbox"], [role="radio"], [role="combobox"], audio[controls], video[controls], .dk-action-surface, .dk-btn, .dk-icon-btn)) {
+.dk-elevated-card__content :deep(:is(a[href], :enabled, :disabled, label, summary, [tabindex], [contenteditable="true"], [role="button"], [role="link"], [role="switch"], [role="checkbox"], [role="radio"], [role="combobox"], audio[controls], video[controls], [data-dk-ripple-host], .dk-press-actuator, .dk-press-row, .dk-press-nav, .dk-btn, .dk-icon-btn)) {
   pointer-events: auto;
 }
 .dk-elevated-card:has(> .dk-elevated-card__action:focus-visible) {

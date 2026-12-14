@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { useControlLabels } from '../overlays-adapter/control-labels.ts'
 import DkButton from './DkButton.vue'
 import DkField from './DkField.vue'
 import { provideInlineToolbar } from './toolbar-context.ts'
 
 provideInlineToolbar()
+const labels = useControlLabels()
 
 withDefaults(
   defineProps<{
@@ -17,12 +19,12 @@ withDefaults(
   }>(),
   {
     search: '',
-    searchPlaceholder: 'Search...',
+    searchPlaceholder: undefined,
     showSearch: true,
     showReset: false,
     loading: false,
-    resetLabel: 'Reset',
-    refreshLabel: 'Refresh',
+    resetLabel: undefined,
+    refreshLabel: undefined,
   },
 )
 
@@ -40,8 +42,8 @@ const emit = defineEmits<{
       type="search"
       class="dk-filter-bar__search"
       :model-value="search"
-      :placeholder="searchPlaceholder"
-      :aria-label="searchPlaceholder"
+      :placeholder="searchPlaceholder ?? labels.searchPlaceholder"
+      :aria-label="searchPlaceholder ?? labels.searchPlaceholder"
       @enter="!loading && emit('refresh')"
       @update:model-value="value => emit('update:search', value)"
     />
@@ -52,10 +54,10 @@ const emit = defineEmits<{
 
     <div class="dk-filter-bar__actions">
       <DkButton v-if="showReset" variant="text" size="sm" icon="rotate-ccw" @click="emit('reset')">
-        {{ resetLabel }}
+        {{ resetLabel ?? labels.reset }}
       </DkButton>
       <DkButton variant="tonal" size="sm" icon="refresh" :loading="loading" @click="emit('refresh')">
-        {{ refreshLabel }}
+        {{ refreshLabel ?? labels.refresh }}
       </DkButton>
       <slot name="actions" />
     </div>

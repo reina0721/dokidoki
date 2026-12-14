@@ -90,7 +90,7 @@ function onClick(ev: MouseEvent) {
     :disabled="href ? undefined : (disabled || loading)"
     :aria-disabled="href && (disabled || loading) ? 'true' : undefined"
     :aria-busy="loading || undefined"
-    class="dk-btn dk-action-surface"
+    class="dk-btn dk-press-actuator"
     :class="[
       `dk-btn--${variant}`,
       `dk-btn--${size}`,

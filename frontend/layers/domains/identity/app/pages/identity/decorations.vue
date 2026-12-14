@@ -543,7 +543,7 @@ async function confirmRevokeUserDecoration() {
 .dk-code-pill {
   padding: 2px 7px;
   border-radius: var(--dk-radius-sm);
-  background: var(--md-sys-color-surface-container-low);
+  background: var(--dk-surface-subtle);
   font-family: var(--dk-font-mono);
   font-size: var(--dk-text-xs);
 }

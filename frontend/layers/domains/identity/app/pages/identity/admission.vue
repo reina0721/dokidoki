@@ -5,6 +5,7 @@ import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkBanner,
   DkWorkPage,
+  DkOptionCard,
   DkRadio,
   DkBadge,
   DkButton,
@@ -15,12 +16,14 @@ import {
   DkField,
   DkIcon,
   DkIconButton,
+  DkMasterDetailLayout,
   DkRefreshVeil,
   DkSkeletonForm,
   DkStateTransition,
   DkSwitch,
-  DkTonalRow,
+  DkVerticalTabs,
   useToast,
+  type DkVerticalTabItem,
 } from '@dokidoki/ui'
 import { computed, nextTick, ref, watch } from 'vue'
 import type { EntranceQuizQuestionInput, RegistrationPolicyMode } from '../../api/identityApi.ts'
@@ -111,6 +114,16 @@ watch(
       activeQuestionIndex.value = len - 1
     }
   },
+)
+
+const quizTabItems = computed<DkVerticalTabItem[]>(() =>
+  questions.value.map((navQ, navIdx) => ({
+    id: String(navIdx),
+    label: `#${navIdx + 1} ${navQ.prompt.trim() || navQ.questionId}`,
+    code: navQ.questionId,
+    badge: !navQ.active ? t('identity.admission.questionInactive') : undefined,
+    badgeTone: 'neutral',
+  })),
 )
 
 function focusQuestion(index: number) {
@@ -289,27 +302,24 @@ async function saveEntranceQuiz() {
             </span>
           </div>
 
-          <div class="dk-mode-grid">
-            <DkRadio
+          <div
+            class="dk-mode-grid"
+            role="radiogroup"
+            :aria-label="t('identity.admission.policyCardTitle')"
+          >
+            <DkOptionCard
               v-for="opt in modeOptions"
               :key="opt.mode"
               name="registration-policy"
               :value="opt.mode"
               :model-value="selectedMode"
+              :icon="opt.icon"
+              :title="opt.title"
+              :badge="selectedMode === opt.mode ? t('identity.admission.activeMode') : undefined"
+              :description="opt.desc"
               :disabled="!canModerate"
               @update:model-value="selectedMode = opt.mode"
-            >
-              <span class="dk-mode-copy">
-                <span class="dk-mode-tile__top">
-                  <DkIcon :name="opt.icon" :size="18" />
-                  <span class="dk-mode-tile__name">{{ opt.title }}</span>
-                  <DkBadge v-if="selectedMode === opt.mode" tone="primary" size="sm">
-                    {{ t('identity.admission.activeMode') }}
-                  </DkBadge>
-                </span>
-                <span class="dk-mode-tile__desc">{{ opt.desc }}</span>
-              </span>
-            </DkRadio>
+            />
           </div>
 
           <div v-if="canModerate" class="dk-card-footer">
@@ -379,33 +389,23 @@ async function saveEntranceQuiz() {
             @action="addQuestion"
           />
 
-          <div v-else class="dk-quiz-workspace">
-            <nav class="dk-quiz-rail" :aria-label="t('identity.admission.quizCardTitle')">
-              <DkTonalRow
-                v-for="(navQ, navIdx) in questions"
-                :key="navIdx"
-                interactive
-                :pressed="activeQuestionIndex === navIdx"
-                :action-label="`#${navIdx + 1} ${navQ.prompt.trim() || navQ.questionId}`"
-                class="dk-quiz-rail__item"
-                :class="{ 'dk-quiz-rail__item--active': activeQuestionIndex === navIdx }"
-                @click="focusQuestion(navIdx)"
-              >
-                <div class="dk-quiz-rail__main">
-                  <div class="dk-quiz-rail__top">
-                    <DkBadge :tone="activeQuestionIndex === navIdx ? 'primary' : 'neutral'" size="sm" class="dk-tabular">
-                      #{{ navIdx + 1 }}
-                    </DkBadge>
-                    <DkBadge v-if="!navQ.active" tone="neutral" size="sm">
-                      {{ t('identity.admission.questionInactive') }}
-                    </DkBadge>
-                  </div>
-                  <span class="dk-quiz-rail__prompt">{{ navQ.prompt.trim() || navQ.questionId }}</span>
-                </div>
-              </DkTonalRow>
-            </nav>
+          <DkMasterDetailLayout
+            v-else
+            master-width="236px"
+            master-variant="subtle"
+            :master-aria-label="t('identity.admission.quizCardTitle')"
+          >
+            <template #master>
+              <DkVerticalTabs
+                :model-value="String(activeQuestionIndex)"
+                :items="quizTabItems"
+                :label="t('identity.admission.quizCardTitle')"
+                @update:model-value="idx => focusQuestion(Number(idx))"
+              />
+            </template>
 
-            <div ref="quizListEl" class="dk-quiz-list">
+            <template #detail>
+              <div ref="quizListEl" class="dk-quiz-list">
               <DkElevatedCard
                 v-for="(q, qIdx) in questions"
                 :key="qIdx"
@@ -508,8 +508,9 @@ async function saveEntranceQuiz() {
                   </div>
                 </div>
               </DkElevatedCard>
-            </div>
-          </div>
+              </div>
+            </template>
+          </DkMasterDetailLayout>
         </DkRefreshVeil>
       </DkElevatedCard>
     </DkStateTransition>
@@ -558,83 +559,10 @@ async function saveEntranceQuiz() {
   gap: 12px;
 }
 
-.dk-mode-copy {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.dk-mode-tile__top {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-}
-
-.dk-mode-tile__name {
-  font-size: var(--dk-text-subhead);
-  font-weight: var(--dk-weight-semibold);
-  margin-right: auto;
-}
-
-.dk-mode-tile__desc {
-  margin: 0;
-  font-size: var(--dk-text-sm);
-  line-height: var(--dk-leading-normal);
-  color: var(--md-sys-color-on-surface-variant);
-}
-
 .dk-card-footer {
   margin-top: 16px;
   display: flex;
   justify-content: flex-end;
-}
-
-.dk-quiz-workspace {
-  display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-
-.dk-quiz-rail {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  align-self: start;
-  position: sticky;
-  top: calc(var(--dk-topbar-height, 56px) + var(--dk-layout-gap, 16px));
-  max-block-size: calc(100dvh - var(--dk-topbar-height, 56px) - 2 * var(--dk-layout-gap, 16px));
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.dk-quiz-rail__item--active {
-  background: color-mix(in srgb, var(--md-sys-color-primary-container) 56%, var(--md-sys-color-surface-container-low));
-}
-
-.dk-quiz-rail__main {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  width: 100%;
-}
-
-.dk-quiz-rail__top {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.dk-quiz-rail__prompt {
-  font-size: var(--dk-text-xs);
-  color: var(--md-sys-color-on-surface);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .dk-quiz-list {
@@ -706,24 +634,17 @@ async function saveEntranceQuiz() {
   gap: 10px;
   padding: 6px 10px;
   border-radius: var(--dk-radius-md);
-  background: var(--md-sys-color-surface-container-lowest);
+  background: var(--dk-surface-card);
 }
 
 .dk-option-row--correct {
-  background: color-mix(in srgb, var(--md-sys-color-primary-container) 38%, var(--md-sys-color-surface-container-lowest));
+  background: color-mix(in srgb, var(--md-sys-color-primary-container) 38%, var(--dk-surface-card));
 }
 
 @media (max-width: 900px) {
   .dk-mode-grid,
-  .dk-quiz-workspace,
   .dk-quiz-fields {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .dk-quiz-rail {
-    position: static;
-    max-block-size: none;
-    overflow-y: visible;
   }
 }
 </style>
