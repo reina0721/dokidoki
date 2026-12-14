@@ -144,7 +144,7 @@ func TestWebPolicyRuntimeCfgLiveHotReload(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("BindAdmission: %v", err)
 	}
-	if len(schemas.specs) != 1 || schemas.specs[0].Namespace != "platform.webpolicy" {
+	if len(schemas.specs) != 2 || schemas.specs[0].Namespace != "platform.webpolicy" || schemas.specs[1].Namespace != "platform.upload.policy" {
 		t.Fatalf("unexpected schemas: %+v", schemas.specs)
 	}
 	expectedKeys := map[string]bool{

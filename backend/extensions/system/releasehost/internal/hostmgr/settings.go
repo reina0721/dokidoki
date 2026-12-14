@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -25,6 +26,8 @@ const (
 type AgentSettings struct {
 	Mode              string
 	RootDir           string
+	BundleRootDir     string
+	ScriptsDir        string
 	TrustedKeys       []release.PublicKey
 	RetainGenerations int
 }
@@ -32,6 +35,12 @@ type AgentSettings struct {
 func LoadAgent(ctx context.Context, s configport.Section) (AgentSettings, error) {
 	if err := ctx.Err(); err != nil {
 		return AgentSettings{}, err
+	}
+	if s == nil {
+		return AgentSettings{
+			Mode:              "auto",
+			RetainGenerations: DefaultRetainGenerations,
+		}, nil
 	}
 	mode, _ := s.Lookup("UPDATE_RUNTIME_MODE")
 	mode = strings.ToLower(strings.TrimSpace(mode))
@@ -53,6 +62,24 @@ func LoadAgent(ctx context.Context, s configport.Section) (AgentSettings, error)
 		return AgentSettings{}, &configport.FieldError{Field: "UPDATE_ROOT_DIR"}
 	}
 
+	bundleRoot, _ := s.Lookup("UPDATE_BUNDLE_ROOT_DIR")
+	bundleRoot = strings.TrimSpace(bundleRoot)
+	if bundleRoot != "" {
+		bundleRoot = filepath.Clean(bundleRoot)
+	} else if rootDir != "" {
+		bundleRoot = filepath.Join(rootDir, "bundles")
+	} else if dataDir, _ := s.Lookup("DATA_DIR"); strings.TrimSpace(dataDir) != "" {
+		bundleRoot = filepath.Join(filepath.Clean(strings.TrimSpace(dataDir)), "hosted-bundles")
+	}
+
+	scriptsDir, _ := s.Lookup("UPDATE_SCRIPTS_DIR")
+	scriptsDir = strings.TrimSpace(scriptsDir)
+	if scriptsDir != "" {
+		scriptsDir = filepath.Clean(scriptsDir)
+	} else if rootDir != "" {
+		scriptsDir = filepath.Join(rootDir, "scripts")
+	}
+
 	rawKeys, _ := s.Lookup("UPDATE_TRUSTED_PUBLIC_KEYS")
 	keys, err := release.ParseTrustedKeys(rawKeys)
 	if err != nil {
@@ -66,6 +93,8 @@ func LoadAgent(ctx context.Context, s configport.Section) (AgentSettings, error)
 	return AgentSettings{
 		Mode:              mode,
 		RootDir:           rootDir,
+		BundleRootDir:     bundleRoot,
+		ScriptsDir:        scriptsDir,
 		TrustedKeys:       keys,
 		RetainGenerations: retain,
 	}, nil
@@ -73,12 +102,14 @@ func LoadAgent(ctx context.Context, s configport.Section) (AgentSettings, error)
 
 type SupervisorSettings struct {
 	RootDir             string
+	ScriptsDir          string
 	TrustedKeys         []release.PublicKey
 	ReadyURL            string
 	HealthTimeout       time.Duration
 	DrainTimeout        time.Duration
 	PollInterval        time.Duration
 	RetainGenerations   int
+	ManagedDaemons      []string
 	EnableIndexWorker   bool
 	TLSInsecureLoopback bool
 }
@@ -99,6 +130,14 @@ func LoadSupervisor(ctx context.Context, s configport.Section) (SupervisorSettin
 		return SupervisorSettings{}, &configport.FieldError{Field: "UPDATE_ROOT_DIR"}
 	}
 	rootDir = filepath.Clean(rootDir)
+
+	scriptsDir, _ := s.Lookup("UPDATE_SCRIPTS_DIR")
+	scriptsDir = strings.TrimSpace(scriptsDir)
+	if scriptsDir != "" {
+		scriptsDir = filepath.Clean(scriptsDir)
+	} else {
+		scriptsDir = filepath.Join(rootDir, "scripts")
+	}
 
 	if err != nil || len(keys) == 0 {
 		return SupervisorSettings{}, &configport.FieldError{Field: "UPDATE_TRUSTED_PUBLIC_KEYS"}
@@ -134,6 +173,10 @@ func LoadSupervisor(ctx context.Context, s configport.Section) (SupervisorSettin
 	if err != nil {
 		return SupervisorSettings{}, err
 	}
+	daemons, err := parseManagedDaemons(s, enableWorker)
+	if err != nil {
+		return SupervisorSettings{}, err
+	}
 	tlsLoopback, err := parseBoolOrDefault(s, "UPDATE_TLS_INSECURE_LOOPBACK", false)
 	if err != nil {
 		return SupervisorSettings{}, err
@@ -141,15 +184,60 @@ func LoadSupervisor(ctx context.Context, s configport.Section) (SupervisorSettin
 
 	return SupervisorSettings{
 		RootDir:             rootDir,
+		ScriptsDir:          scriptsDir,
 		TrustedKeys:         keys,
 		ReadyURL:            readyURL,
 		HealthTimeout:       healthTimeout,
 		DrainTimeout:        drainTimeout,
 		PollInterval:        pollInterval,
 		RetainGenerations:   retain,
+		ManagedDaemons:      daemons,
 		EnableIndexWorker:   enableWorker,
 		TLSInsecureLoopback: tlsLoopback,
 	}, nil
+}
+
+func parseManagedDaemons(s configport.Section, enableIndexWorker bool) ([]string, error) {
+	raw, ok := s.Lookup("UPDATE_MANAGED_DAEMONS")
+	var out []string
+	if ok && strings.TrimSpace(raw) != "" {
+		for tok := range strings.FieldsFuncSeq(raw, func(r rune) bool { return r == ',' || r == ';' || r == ' ' }) {
+			d := strings.TrimSpace(tok)
+			if d == "" {
+				continue
+			}
+			if !release.ValidComponentIdentifier(d) {
+				return nil, &configport.FieldError{Field: "UPDATE_MANAGED_DAEMONS"}
+			}
+			if !slices.Contains(out, d) {
+				out = append(out, d)
+			}
+		}
+	}
+	if len(out) == 0 {
+		out = []string{"server"}
+	}
+	if enableIndexWorker && !slices.Contains(out, "video-index-worker") {
+		out = append(out, "video-index-worker")
+	}
+	return out, nil
+}
+
+func normalizeDaemonList(daemons []string, fallback []string) []string {
+	var out []string
+	for _, raw := range daemons {
+		d := strings.TrimSpace(raw)
+		if release.ValidComponentIdentifier(d) && !slices.Contains(out, d) {
+			out = append(out, d)
+		}
+	}
+	if len(out) > 0 {
+		return out
+	}
+	if len(fallback) > 0 {
+		return slices.Clone(fallback)
+	}
+	return []string{"server"}
 }
 
 func parseRetainGenerations(s configport.Section) (int, error) {

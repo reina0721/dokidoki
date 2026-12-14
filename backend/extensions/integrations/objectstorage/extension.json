@@ -101,6 +101,22 @@
             "objectstorage"
           ],
           "to": "in.SlotReporters"
+        },
+        {
+          "slot": "storage.object-stores",
+          "major": 1,
+          "ids": [
+            "default"
+          ],
+          "to": "in.ObjectStores"
+        },
+        {
+          "slot": "storage.blob-migrators",
+          "major": 1,
+          "ids": [
+            "objectstorage"
+          ],
+          "to": "in.BlobMigrators"
         }
       ]
     }

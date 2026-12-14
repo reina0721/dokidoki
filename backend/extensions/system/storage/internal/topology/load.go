@@ -51,12 +51,14 @@ type rawTopologyDoc struct {
 		Timeout     string            `json:"timeout"`
 		Options     map[string]string `json:"options"`
 	} `json:"stores"`
+	Pools    map[string]storageport.StoragePool `json:"pools"`
 	Bindings struct {
 		Config       string            `json:"config"`
 		Audit        string            `json:"audit"`
 		Jobs         string            `json:"jobs"`
 		Blob         string            `json:"blob"`
 		Cache        string            `json:"cache"`
+		RateLimit    string            `json:"ratelimit"`
 		PubSub       string            `json:"pubsub"`
 		Search       string            `json:"search"`
 		Default      string            `json:"default"`
@@ -136,11 +138,22 @@ func Parse(ctx context.Context, section configport.Section) (Settings, error) {
 			}
 			top.Stores[id] = ep
 		}
+		if len(doc.Pools) > 0 {
+			top.Pools = make(map[string]storageport.StoragePool, len(doc.Pools))
+			for pid, p := range doc.Pools {
+				cp := p.Clone()
+				if strings.TrimSpace(cp.ID) == "" {
+					cp.ID = pid
+				}
+				top.Pools[pid] = cp
+			}
+		}
 		top.Bindings.Config = strings.TrimSpace(doc.Bindings.Config)
 		top.Bindings.Audit = strings.TrimSpace(doc.Bindings.Audit)
 		top.Bindings.Jobs = strings.TrimSpace(doc.Bindings.Jobs)
 		top.Bindings.Blob = strings.TrimSpace(doc.Bindings.Blob)
 		top.Bindings.Cache = strings.TrimSpace(doc.Bindings.Cache)
+		top.Bindings.RateLimit = strings.TrimSpace(doc.Bindings.RateLimit)
 		top.Bindings.PubSub = strings.TrimSpace(doc.Bindings.PubSub)
 		top.Bindings.Search = strings.TrimSpace(doc.Bindings.Search)
 		top.Bindings.Default = strings.TrimSpace(doc.Bindings.Default)
@@ -196,6 +209,29 @@ func Parse(ctx context.Context, section configport.Section) (Settings, error) {
 		top.Bindings.Config = storeID
 	}
 
+	// Consult cross-process <DATA_DIR>/bootstrap.json beacon when no explicit env/JSON override bound storage.config.
+	if top.Bindings.Config == "" {
+		if beacon, ok, bErr := ReadBeacon(dataDir); bErr == nil && ok {
+			ep := beacon.ControlEndpoint.Clone()
+			if kind, loc, canonical, valid := ClassifyDriver(ep.Driver); valid {
+				ep.Driver = canonical
+				ep.Kind = kind
+				ep.Locality = loc
+				if ep.ID == "" {
+					ep.ID = "control_beacon"
+				}
+				if canonical == "sqlite" && ep.Path == "" {
+					ep.Path = filepath.Join(dataDir, "control.db")
+				}
+				top.Stores[ep.ID] = ep
+				top.Bindings.Config = ep.ID
+				if lookup("CLUSTER_MODE") == "" && !hasTopologyJSON && beacon.ClusterMode != "" {
+					top.ClusterMode = beacon.ClusterMode
+				}
+			}
+		}
+	}
+
 	// Zero-dependency default: storage.config always isolates onto embedded SQLite if unbound.
 	if top.Bindings.Config == "" {
 		top.Stores[DefaultControlStoreID] = storageport.Endpoint{
@@ -204,6 +240,7 @@ func Parse(ctx context.Context, section configport.Section) (Settings, error) {
 			Kind:     storageport.KindRelational,
 			Locality: storageport.LocalityEmbeddedLocal,
 			Path:     filepath.Join(dataDir, "control.db"),
+			Options:  map[string]string{"busy_timeout": "10000"},
 		}
 		top.Bindings.Config = DefaultControlStoreID
 	}
@@ -267,6 +304,7 @@ func Parse(ctx context.Context, section configport.Section) (Settings, error) {
 				Kind:     storageport.KindRelational,
 				Locality: storageport.LocalityEmbeddedLocal,
 				Path:     filepath.Join(dataDir, "data.db"),
+				Options:  map[string]string{"busy_timeout": "10000"},
 			}
 			top.Bindings.Default = DefaultDataStoreID
 		}
@@ -277,6 +315,7 @@ func Parse(ctx context.Context, section configport.Section) (Settings, error) {
 				Kind:     storageport.KindRelational,
 				Locality: storageport.LocalityEmbeddedLocal,
 				Path:     filepath.Join(dataDir, "jobs.db"),
+				Options:  map[string]string{"busy_timeout": "10000"},
 			}
 			top.Bindings.Jobs = DefaultJobsStoreID
 		}
@@ -287,6 +326,7 @@ func Parse(ctx context.Context, section configport.Section) (Settings, error) {
 				Kind:     storageport.KindRelational,
 				Locality: storageport.LocalityEmbeddedLocal,
 				Path:     filepath.Join(dataDir, "audit.db"),
+				Options:  map[string]string{"busy_timeout": "10000"},
 			}
 			top.Bindings.Audit = DefaultAuditLocalID
 		}
@@ -309,6 +349,9 @@ func Parse(ctx context.Context, section configport.Section) (Settings, error) {
 			}
 			top.Bindings.Cache = DefaultCacheStoreID
 		}
+		if top.Bindings.RateLimit == "" {
+			top.Bindings.RateLimit = top.Bindings.Cache
+		}
 		if top.Bindings.PubSub == "" {
 			top.Stores[DefaultPubSubStoreID] = storageport.Endpoint{
 				ID:       DefaultPubSubStoreID,
@@ -324,6 +367,7 @@ func Parse(ctx context.Context, section configport.Section) (Settings, error) {
 				Driver:   "embedded",
 				Kind:     storageport.KindSearch,
 				Locality: storageport.LocalityEmbeddedLocal,
+				Path:     filepath.Join(dataDir, "search"),
 			}
 			top.Bindings.Search = DefaultSearchStoreID
 		}

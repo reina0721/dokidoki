@@ -840,8 +840,8 @@ func insertDocTx(ctx context.Context, tx *sql.Tx, meta *collectionMeta, doc data
 		return err
 	}
 	exp := computeExpiresAt(doc, meta)
-	stmt := fmt.Sprintf(`INSERT INTO %s (_id, _doc, _expires_at) VALUES (?, ?, ?)`, quoteIdent(meta.TableName))
-	if _, err := tx.ExecContext(ctx, stmt, id, string(raw), exp); err != nil {
+	stmt, args := buildSQLiteInsertSQL(meta, id, string(raw), exp, doc)
+	if _, err := tx.ExecContext(ctx, stmt, args...); err != nil {
 		return mapSQLiteErr(err)
 	}
 	return nil
@@ -854,14 +854,14 @@ func updateDocTx(ctx context.Context, tx *sql.Tx, meta *collectionMeta, oldID st
 		return err
 	}
 	exp := computeExpiresAt(doc, meta)
-	stmt := fmt.Sprintf(`UPDATE %s SET _id = ?, _doc = ?, _expires_at = ? WHERE _id = ?`, quoteIdent(meta.TableName))
-	if _, err := tx.ExecContext(ctx, stmt, newID, string(raw), exp, oldID); err != nil {
+	stmt, args := buildSQLiteUpdateSQL(meta, oldID, newID, string(raw), exp, doc)
+	if _, err := tx.ExecContext(ctx, stmt, args...); err != nil {
 		mapped := mapSQLiteErr(err)
 		if errors.Is(mapped, datastore.ErrDuplicateKey) && meta.hasTTL() {
 			if pErr := purgeExpiredTx(ctx, tx, meta.TableName, time.Now().UTC().UnixMilli()); pErr != nil {
 				return pErr
 			}
-			if _, retryErr := tx.ExecContext(ctx, stmt, newID, string(raw), exp, oldID); retryErr != nil {
+			if _, retryErr := tx.ExecContext(ctx, stmt, args...); retryErr != nil {
 				return mapSQLiteErr(retryErr)
 			}
 			return nil

@@ -291,6 +291,62 @@ func resolveScope(top storageport.Topology, scope spi.ConsumerScope) (storagepor
 	return ep, "datastore", nil
 }
 
+// resolveScopePool resolves a ConsumerScope to its full ResolvedPool (primary + read replicas)
+// when bound to a StoragePool, or a single-primary ResolvedPool otherwise.
+func resolveScopePool(top storageport.Topology, scope spi.ConsumerScope) (storageport.ResolvedPool, string, error) {
+	ep, slotName, err := resolveScope(top, scope)
+	if err != nil {
+		return storageport.ResolvedPool{}, slotName, err
+	}
+	manifestID := strings.TrimSpace(scope.ManifestID)
+	group := strings.TrimSpace(scope.Group)
+	var targetID string
+	switch manifestID {
+	case "system.jobs":
+		targetID = top.Bindings.Jobs
+		if targetID == "" {
+			targetID = top.Bindings.Default
+		}
+	case "system.auditstore":
+		targetID = top.Bindings.Audit
+		if targetID == "" {
+			targetID = top.Bindings.Default
+		}
+	case "system.eventbus":
+		targetID = top.Bindings.Jobs
+		if targetID == "" {
+			targetID = top.Bindings.Default
+		}
+	default:
+		if manifestID != "" && top.Bindings.Extensions != nil && top.Bindings.Extensions[manifestID] != "" {
+			targetID = top.Bindings.Extensions[manifestID]
+		} else if group != "" && top.Bindings.Groups != nil && top.Bindings.Groups[group] != "" {
+			targetID = top.Bindings.Groups[group]
+		} else {
+			targetID = top.Bindings.Default
+		}
+	}
+	if rp, ok := top.ResolvePool(targetID); ok && rp.Primary.ID == ep.ID {
+		return rp, slotName, nil
+	}
+	return storageport.ResolvedPool{
+		PoolID:  ep.ID,
+		Primary: ep,
+	}, slotName, nil
+}
+
+func resolvedPoolEqual(a, b storageport.ResolvedPool) bool {
+	if a.PoolID != b.PoolID || !endpointEqual(a.Primary, b.Primary) || len(a.ReadReplicas) != len(b.ReadReplicas) {
+		return false
+	}
+	for i := range a.ReadReplicas {
+		if !endpointEqual(a.ReadReplicas[i], b.ReadReplicas[i]) {
+			return false
+		}
+	}
+	return true
+}
+
 // endpointEqual reports whether two Endpoints have identical connection and pool parameters.
 func endpointEqual(a, b storageport.Endpoint) bool {
 	return a.ID == b.ID &&

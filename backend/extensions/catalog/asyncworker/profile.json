@@ -79,6 +79,7 @@
     "system.eventbus.schema",
     "system.eventbus.relay",
     "system.hotcache.factory",
+    "system.hotcache.policy",
     "system.jobs.enqueuer",
     "system.jobs.heavy-worker",
     "system.jobs.schema",

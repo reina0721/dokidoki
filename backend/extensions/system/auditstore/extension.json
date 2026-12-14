@@ -38,6 +38,20 @@
           "to": "in.Store"
         },
         {
+          "name": "storage.object-store-registry",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Objects"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
           "name": "telemetry.logger",
           "range": "1.0",
           "optional": true,

@@ -1,4 +1,5 @@
-// Package systemupdate exposes RBAC- and Bearer-guarded admin self-update, source customization, and rollback endpoints.
+// Package systemupdate exposes RBAC- and Bearer-guarded admin update orchestration,
+// dynamic multi-target driver configuration, custom script hooks, and live lifecycle receipt streams.
 package systemupdate
 
 import (
@@ -9,7 +10,10 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/release"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	secretport "github.com/reina0721/dokidoki/backend/contracts/infra/secrets"
+	storageport "github.com/reina0721/dokidoki/backend/contracts/infra/storage"
+	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/systemupdate/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/systemupdate/internal/control"
@@ -31,16 +35,20 @@ func BindStore(in StoreInputs) (out api.Store, err error) {
 }
 
 type Inputs struct {
-	Routes    transport.Routes
-	Store     api.Store
-	Feed      release.FeedClient
-	Host      release.HostAgent
-	Secrets   secretport.Reader
-	Guard     Guard
-	Responder transport.Responder
-	Audit     audit.Recorder
-	Clock     clock.Source
-	Random    io.Reader
+	Units      spi.UnitSink
+	Routes     transport.Routes
+	Store      api.Store
+	Feed       release.FeedClient
+	Host       release.HostAgent
+	Secrets    secretport.Reader
+	RuntimeCfg runtimecfg.Reader
+	StorageGov storageport.GovernanceManager
+	SafeHTTP   SafeHTTPClient
+	Guard      Guard
+	Responder  transport.Responder
+	Audit      audit.Recorder
+	Clock      clock.Source
+	Random     io.Reader
 }
 
 func Register(in Inputs) error {
@@ -48,13 +56,22 @@ func Register(in Inputs) error {
 		return errors.New("domains.systemupdate.http requires routes, store, feed client, host agent, guard, responder, and audit recorder")
 	}
 	svc := &control.Service{
-		Store:   in.Store,
-		Feed:    in.Feed,
-		Host:    in.Host,
-		Secrets: in.Secrets,
-		Audit:   in.Audit,
-		Clock:   in.Clock,
-		Random:  in.Random,
+		Store:        in.Store,
+		Feed:         in.Feed,
+		Host:         in.Host,
+		Secrets:      in.Secrets,
+		RuntimeCfg:   in.RuntimeCfg,
+		StorageGov:   in.StorageGov,
+		OutboundPost: adaptSafeHTTPPoster(in.SafeHTTP),
+		OutboundGet:  adaptSafeHTTPGetter(in.SafeHTTP),
+		Audit:        in.Audit,
+		Clock:        in.Clock,
+		Random:       in.Random,
+	}
+	if in.Units != nil {
+		if err := in.Units.Add(svc.HostUnit()); err != nil {
+			return err
+		}
 	}
 	return httpapi.Register(in.Routes, svc, in.Guard, in.Responder)
 }

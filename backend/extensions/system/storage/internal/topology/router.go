@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -18,11 +19,16 @@ type RouterMutator interface {
 	ApplyContext(ctx context.Context, next storageport.Topology) error
 	PersistAndApply(ctx context.Context, next storageport.Topology, persist func() (bool, error)) error
 	BootstrapConfigStoreID() string
+	RebindBootstrapConfig(ep storageport.Endpoint) error
+	DataDir() string
 }
 
 // DynamicRouter is a thread-safe, lock-free-read implementation of storage.Router
 // and RouterMutator backed by atomic.Pointer[storage.Topology].
 type DynamicRouter struct {
+	dataDir string
+
+	bootMu               sync.RWMutex
 	bootstrapClusterMode storageport.ClusterMode
 	bootstrapConfigID    string
 	bootstrapConfigEP    storageport.Endpoint
@@ -48,6 +54,11 @@ var (
 // NewDynamicRouter constructs a DynamicRouter pinned to initial's Tier-0 bootstrap
 // cluster mode and ConfigStore endpoint.
 func NewDynamicRouter(initial storageport.Topology) *DynamicRouter {
+	return NewDynamicRouterWithDataDir(initial, DefaultDataDir)
+}
+
+// NewDynamicRouterWithDataDir constructs a DynamicRouter bound to dataDir for bootstrap beacon files.
+func NewDynamicRouterWithDataDir(initial storageport.Topology, dataDir string) *DynamicRouter {
 	cp := initial.Clone()
 	cp.Bindings = normalizeBindings(cp.Bindings)
 	if cp.ClusterMode == "" {
@@ -56,7 +67,12 @@ func NewDynamicRouter(initial storageport.Topology) *DynamicRouter {
 	if cp.Stores == nil {
 		cp.Stores = map[string]storageport.Endpoint{}
 	}
+	trimmedDir := strings.TrimSpace(dataDir)
+	if trimmedDir == "" {
+		trimmedDir = DefaultDataDir
+	}
 	r := &DynamicRouter{
+		dataDir:              trimmedDir,
 		bootstrapClusterMode: cp.ClusterMode,
 		bootstrapConfigID:    cp.Bindings.Config,
 		subscribers:          map[uint64]func(storageport.Topology){},
@@ -84,12 +100,58 @@ func (r *DynamicRouter) load() *storageport.Topology {
 	return r.current.Load()
 }
 
-// BootstrapConfigStoreID returns the immutable Tier-0 bootstrap ConfigStore ID.
+// DataDir returns the local filesystem root directory configured for bootstrap artifacts.
+func (r *DynamicRouter) DataDir() string {
+	if r == nil || r.dataDir == "" {
+		return DefaultDataDir
+	}
+	return r.dataDir
+}
+
+// BootstrapConfigStoreID returns the active Tier-0 bootstrap ConfigStore ID.
 func (r *DynamicRouter) BootstrapConfigStoreID() string {
 	if r == nil {
 		return ""
 	}
-	return r.bootstrapConfigID
+	r.bootMu.RLock()
+	id := r.bootstrapConfigID
+	r.bootMu.RUnlock()
+	return id
+}
+
+// RebindBootstrapConfig updates the pinned ConfigStore endpoint during a controlled
+// control-plane store migration after data transfer and bootstrap.json beacon writeback succeed.
+func (r *DynamicRouter) RebindBootstrapConfig(ep storageport.Endpoint) error {
+	if r == nil || strings.TrimSpace(ep.ID) == "" || strings.TrimSpace(ep.Driver) == "" {
+		return storageport.ErrInvalidStorageState
+	}
+	r.applyMu.Lock()
+	defer r.applyMu.Unlock()
+
+	r.bootMu.Lock()
+	oldID := r.bootstrapConfigID
+	r.bootstrapConfigID = ep.ID
+	r.bootstrapConfigEP = ep.Clone()
+	r.hasBootstrapConfig = true
+	r.bootMu.Unlock()
+
+	cur := r.current.Load()
+	if cur != nil {
+		next := cur.Clone()
+		if next.Stores == nil {
+			next.Stores = map[string]storageport.Endpoint{}
+		}
+		if oldID != "" && oldID != ep.ID {
+			refs := next.ReferencedStoreIDs()
+			if len(refs[oldID]) <= 1 {
+				delete(next.Stores, oldID)
+			}
+		}
+		next.Stores[ep.ID] = ep.Clone()
+		next.Bindings.Config = ep.ID
+		r.current.Store(&next)
+	}
+	return nil
 }
 
 // ClusterMode returns the immutable Tier-0 process cluster mode.
@@ -223,19 +285,25 @@ func (r *DynamicRouter) PersistAndApply(ctx context.Context, next storageport.To
 		return fmt.Errorf("%w: clusterMode %q cannot replace bootstrap mode %q",
 			storageport.ErrBootstrapStoreLock, candidate.ClusterMode, r.bootstrapClusterMode)
 	}
-	if r.hasBootstrapConfig {
-		if candidate.Bindings.Config != r.bootstrapConfigID {
+	r.bootMu.RLock()
+	hasBootCfg := r.hasBootstrapConfig
+	bootCfgID := r.bootstrapConfigID
+	bootCfgEP := r.bootstrapConfigEP
+	r.bootMu.RUnlock()
+
+	if hasBootCfg {
+		if candidate.Bindings.Config != bootCfgID {
 			return fmt.Errorf("%w: config binding %q cannot replace tier-0 store %q",
-				storageport.ErrBootstrapStoreLock, candidate.Bindings.Config, r.bootstrapConfigID)
+				storageport.ErrBootstrapStoreLock, candidate.Bindings.Config, bootCfgID)
 		}
-		ep, ok := candidate.Stores[r.bootstrapConfigID]
+		ep, ok := candidate.Stores[bootCfgID]
 		if !ok {
 			return fmt.Errorf("%w: tier-0 config store %q cannot be removed",
-				storageport.ErrBootstrapStoreLock, r.bootstrapConfigID)
+				storageport.ErrBootstrapStoreLock, bootCfgID)
 		}
-		if !endpointsEqual(ep, r.bootstrapConfigEP) {
+		if !endpointsEqual(ep, bootCfgEP) {
 			return fmt.Errorf("%w: tier-0 config store %q endpoint cannot be modified",
-				storageport.ErrBootstrapStoreLock, r.bootstrapConfigID)
+				storageport.ErrBootstrapStoreLock, bootCfgID)
 		}
 	}
 
@@ -350,6 +418,7 @@ func bindingsEqual(a, b storageport.Bindings) bool {
 		a.Jobs == b.Jobs &&
 		a.Blob == b.Blob &&
 		a.Cache == b.Cache &&
+		a.RateLimit == b.RateLimit &&
 		a.PubSub == b.PubSub &&
 		a.Search == b.Search &&
 		a.Default == b.Default &&
@@ -359,11 +428,26 @@ func bindingsEqual(a, b storageport.Bindings) bool {
 		maps.Equal(a.DomainSearch, b.DomainSearch)
 }
 
+func poolsEqual(a, b map[string]storageport.StoragePool) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for id, pa := range a {
+		pb, ok := b[id]
+		if !ok || pa.ID != pb.ID || pa.Kind != pb.Kind || pa.Primary != pb.Primary ||
+			pa.ColdStoreID != pb.ColdStoreID || pa.FallbackReadStoreID != pb.FallbackReadStoreID ||
+			!slices.Equal(pa.ReadReplicas, pb.ReadReplicas) || !slices.Equal(pa.Standbys, pb.Standbys) {
+			return false
+		}
+	}
+	return true
+}
+
 func topologiesEqual(a, b storageport.Topology) bool {
 	if a.Version != b.Version || a.ClusterMode != b.ClusterMode || len(a.Stores) != len(b.Stores) {
 		return false
 	}
-	if !bindingsEqual(a.Bindings, b.Bindings) {
+	if !bindingsEqual(a.Bindings, b.Bindings) || !poolsEqual(a.Pools, b.Pools) {
 		return false
 	}
 	for id, epA := range a.Stores {

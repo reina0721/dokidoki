@@ -8,6 +8,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -102,12 +103,30 @@ func mongoDepsInClosure(deps []string) []string {
 func lockedInfraKeyViolations(patterns []string) []string {
 	policy := config.LocalKeyPolicy{Patterns: patterns}
 	var bad []string
-	for _, probe := range []string{"store.main.uri", "storage.bindings.default", "integrations.maildelivery.host"} {
+	for _, probe := range []string{
+		"store.main.uri",
+		"storage.bindings.default",
+		"integrations.maildelivery.host",
+		"system.cache.policy",
+		"platform.upload.policy",
+		"system.async.policy",
+		"system.backup.policy",
+	} {
 		if policy.IsLocked("", probe) {
 			bad = append(bad, probe)
 		}
 	}
 	return bad
+}
+
+func epochPoolConvergenceViolations(depsByHost map[string][]string, poolImport string) []string {
+	var missing []string
+	for _, host := range slices.Sorted(maps.Keys(depsByHost)) {
+		if !slices.Contains(depsByHost[host], poolImport) {
+			missing = append(missing, host+" does not converge on "+poolImport)
+		}
+	}
+	return missing
 }
 
 // TestStorageOrchestratorIsEngineAgnostic enforces that storage/datastore/eventbus
@@ -285,9 +304,9 @@ func TestCrossLeafTransactionDecouplingGuard(t *testing.T) {
 func TestPureSQLCoreControlPlaneResolvesWithoutDocstore(t *testing.T) {
 	root := projectRoot(t)
 
-	// Negative control: verify lockedInfraKeyViolations catches locking store.* or storage.*.
-	if bad := lockedInfraKeyViolations([]string{"store.*", "storage.*"}); len(bad) != 2 {
-		t.Fatalf("negative control failed: expected 2 locked infra keys caught, got %v", bad)
+	// Negative control: verify lockedInfraKeyViolations catches locking store.*, storage.*, or dynamic quota policies.
+	if bad := lockedInfraKeyViolations([]string{"store.*", "storage.*", "system.cache.*"}); len(bad) != 3 {
+		t.Fatalf("negative control failed: expected 3 locked infra keys caught, got %v", bad)
 	}
 	if bad := lockedInfraKeyViolations(config.DefaultLocalKeyPatterns()); len(bad) != 0 {
 		t.Fatalf("DefaultLocalKeyPatterns must NOT lock dynamic infrastructure keys, got locked: %v", bad)
@@ -371,5 +390,39 @@ func TestPureSQLCoreControlPlaneResolvesWithoutDocstore(t *testing.T) {
 	}
 	if !slices.Contains(res.Order, "system.controlconfig.store") || !slices.Contains(res.Order, "system.datastore.coordinator") {
 		t.Fatalf("unexpected resolution order: %v", res.Order)
+	}
+}
+
+// TestAllSevenDynamicStorageHostsConvergeOnEpochPool enforces that all 7 hot-swappable
+// storage and search hosts share contracts/infra/pool rather than maintaining bespoke generation locks.
+func TestAllSevenDynamicStorageHostsConvergeOnEpochPool(t *testing.T) {
+	root := projectRoot(t)
+	poolPkg := product + "/contracts/infra/pool"
+
+	// Negative control: verify a host omitting contracts/infra/pool is flagged.
+	neg := epochPoolConvergenceViolations(map[string][]string{
+		"extensions/system/datastore":        {poolPkg},
+		"extensions/integrations/cachestore": {"context", "sync"},
+	}, poolPkg)
+	if len(neg) != 1 {
+		t.Fatalf("negative control failed: expected 1 missing EpochPool host, got %v", neg)
+	}
+
+	hosts := []string{
+		"extensions/system/datastore",
+		"extensions/integrations/objectstorage",
+		"extensions/integrations/cachestore",
+		"extensions/integrations/ratestore",
+		"extensions/integrations/pubsub",
+		"extensions/integrations/searchindex",
+		"extensions/integrations/videosearch",
+	}
+	depsByHost := make(map[string][]string, len(hosts))
+	for _, host := range hosts {
+		out := goOutput(t, root, "list", "-mod=readonly", "-deps", "./"+host+"/...")
+		depsByHost[host] = strings.Fields(string(out))
+	}
+	for _, issue := range epochPoolConvergenceViolations(depsByHost, poolPkg) {
+		t.Error(issue)
 	}
 }

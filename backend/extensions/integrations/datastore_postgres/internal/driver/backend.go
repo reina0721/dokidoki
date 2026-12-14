@@ -40,6 +40,7 @@ type collectionMeta struct {
 	tableName  string
 	primaryKey string
 	ttlRules   []ttlRule
+	columns    []persistedColumnMeta
 	indexes    map[string]datastore.IndexInfo
 }
 
@@ -385,23 +386,41 @@ func (b *Backend) EnsureCollection(ctx context.Context, spec datastore.Collectio
 		return err
 	}
 
+	projCols, _, err := compileProjectedColumnsDDL(tableName, spec.Columns)
+	if err != nil {
+		return err
+	}
+	if prev, ok := b.metas[spec.Name]; ok && len(prev.columns) > 0 && len(projCols) == 0 {
+		projCols = prev.columns
+	}
+	projJSON, err := json.Marshal(projCols)
+	if err != nil {
+		return err
+	}
+
 	for _, ddl := range stmts {
 		if _, err := b.pool.Exec(ctx, ddl); err != nil {
 			return fmt.Errorf("ensure collection %q ddl: %w", spec.Name, MapPgError(err))
 		}
 	}
+	if len(projCols) > 0 {
+		if err := b.backfillPGProjectedColumns(ctx, tableName, projCols); err != nil {
+			return fmt.Errorf("backfill projected columns %q: %w", spec.Name, err)
+		}
+	}
 
-	const upsertMetaSQL = `INSERT INTO "` + metaCollectionsTable + `" ("name", "table_name", "primary_key", "retention_at", "ttl_rules", "index_directory", "updated_at") ` +
-		`VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, NOW()) ` +
+	const upsertMetaSQL = `INSERT INTO "` + metaCollectionsTable + `" ("name", "table_name", "primary_key", "retention_at", "ttl_rules", "index_directory", "projected_columns", "updated_at") ` +
+		`VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::jsonb, NOW()) ` +
 		`ON CONFLICT ("name") DO UPDATE SET ` +
 		`"table_name" = EXCLUDED."table_name", ` +
 		`"primary_key" = EXCLUDED."primary_key", ` +
 		`"retention_at" = EXCLUDED."retention_at", ` +
 		`"ttl_rules" = EXCLUDED."ttl_rules", ` +
 		`"index_directory" = EXCLUDED."index_directory", ` +
+		`"projected_columns" = EXCLUDED."projected_columns", ` +
 		`"updated_at" = NOW()`
 
-	if _, err := b.pool.Exec(ctx, upsertMetaSQL, spec.Name, tableName, pk, spec.RetentionAt, string(rulesJSON), string(indexJSON)); err != nil {
+	if _, err := b.pool.Exec(ctx, upsertMetaSQL, spec.Name, tableName, pk, spec.RetentionAt, string(rulesJSON), string(indexJSON), string(projJSON)); err != nil {
 		return fmt.Errorf("record collection metadata %q: %w", spec.Name, MapPgError(err))
 	}
 
@@ -410,6 +429,7 @@ func (b *Backend) EnsureCollection(ctx context.Context, spec datastore.Collectio
 		tableName:  tableName,
 		primaryKey: pk,
 		ttlRules:   rules,
+		columns:    projCols,
 		indexes:    indexes,
 	}
 	b.mu.Lock()
@@ -442,9 +462,9 @@ func (b *Backend) getCollectionMeta(ctx context.Context, name string) (*collecti
 	}
 
 	var storedTable, pk string
-	var rulesRaw, indexRaw []byte
-	const q = `SELECT "table_name", "primary_key", "ttl_rules", "index_directory" FROM "` + metaCollectionsTable + `" WHERE "name" = $1`
-	err = b.pool.QueryRow(ctx, q, name).Scan(&storedTable, &pk, &rulesRaw, &indexRaw)
+	var rulesRaw, indexRaw, colsRaw []byte
+	const q = `SELECT "table_name", "primary_key", "ttl_rules", "index_directory", "projected_columns" FROM "` + metaCollectionsTable + `" WHERE "name" = $1`
+	err = b.pool.QueryRow(ctx, q, name).Scan(&storedTable, &pk, &rulesRaw, &indexRaw, &colsRaw)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return &collectionMeta{
@@ -466,11 +486,16 @@ func (b *Backend) getCollectionMeta(ctx context.Context, name string) (*collecti
 	if len(rulesRaw) > 0 {
 		_ = json.Unmarshal(rulesRaw, &rules)
 	}
+	var cols []persistedColumnMeta
+	if len(colsRaw) > 0 {
+		_ = json.Unmarshal(colsRaw, &cols)
+	}
 	meta := &collectionMeta{
 		name:       name,
 		tableName:  storedTable,
 		primaryKey: pk,
 		ttlRules:   rules,
+		columns:    cols,
 		indexes:    indexes,
 	}
 	b.mu.Lock()
@@ -904,9 +929,7 @@ func (b *Backend) UpsertRawBatch(ctx context.Context, name string, batch []datas
 	}
 
 	type preparedRow struct {
-		id        string
-		rawJSON   string
-		expiresAt *time.Time
+		args []any
 	}
 	rows := make([]preparedRow, 0, len(batch))
 	for _, item := range batch {
@@ -934,22 +957,16 @@ func (b *Backend) UpsertRawBatch(ctx context.Context, name string, batch []datas
 			exp = meta.computeExpiresAt(doc)
 		}
 		rows = append(rows, preparedRow{
-			id:        id,
-			rawJSON:   string(raw),
-			expiresAt: exp,
+			args: buildPGRowArgs(meta.columns, id, string(raw), exp, doc),
 		})
 	}
 
-	upsertSQL := fmt.Sprintf(
-		`INSERT INTO %s ("_id", "_doc", "_expires_at") VALUES ($1, $2::jsonb, $3) `+
-			`ON CONFLICT ("_id") DO UPDATE SET "_doc" = EXCLUDED."_doc", "_expires_at" = EXCLUDED."_expires_at"`,
-		QuoteIdent(meta.tableName),
-	)
+	upsertSQL := buildPGUpsertStmt(meta.tableName, meta.columns)
 
 	_, err = b.runInTx(ctx, "", func(tx pgx.Tx) error {
 		var pgBatch pgx.Batch
 		for _, row := range rows {
-			pgBatch.Queue(upsertSQL, row.id, row.rawJSON, row.expiresAt)
+			pgBatch.Queue(upsertSQL, row.args...)
 		}
 		br := tx.SendBatch(ctx, &pgBatch)
 		for range rows {

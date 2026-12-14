@@ -12,6 +12,8 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/quota"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 )
 
@@ -47,6 +49,8 @@ type Store struct {
 	enabled       atomic.Bool
 	primary       destination
 	journal       *journal
+	objects       objectstore.Store
+	asyncPolicy   func() quota.AsyncPolicy
 	wake          chan struct{}
 	problem       atomic.Uint32
 	replayProblem atomic.Bool
@@ -69,6 +73,13 @@ func NewWithClock(cfg Settings, log *slog.Logger, observer telemetry.Observer, s
 	}
 }
 
+// WithArchiver attaches optional object storage and dynamic ILM policy for .jsonl.zst cold archiving.
+func (s *Store) WithArchiver(objects objectstore.Store, policy func() quota.AsyncPolicy) *Store {
+	s.objects = objects
+	s.asyncPolicy = policy
+	return s
+}
+
 // Enable marks the store active for engine-agnostic DataStore audit persistence.
 func (s *Store) Enable() { s.enabled.Store(true) }
 
@@ -82,6 +93,8 @@ func (s *Store) Open(_ context.Context, ds datastore.Store) error {
 	if err != nil {
 		return err
 	}
+	dest.objects = s.objects
+	dest.asyncPolicy = s.asyncPolicy
 	var j *journal
 	if s.settings.Journal != "" {
 		cfg := s.settings

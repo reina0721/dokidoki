@@ -118,6 +118,26 @@ type IndexSpec struct {
 	ExpireAfter   time.Duration
 }
 
+// ColumnType classifies a native projected SQL physical column alongside _doc JSON/JSONB.
+type ColumnType string
+
+const (
+	ColText        ColumnType = "text"
+	ColInt64       ColumnType = "int64"
+	ColFloat64     ColumnType = "float64"
+	ColBool        ColumnType = "bool"
+	ColTimestampMs ColumnType = "timestamp_ms"
+)
+
+// ProjectedColumn declares a high-frequency scalar field materialized as a native
+// typed physical column in relational engines (SQLite / PostgreSQL) to eliminate
+// full-JSON row rewrite amplification and Go in-memory fallback filtering/sorting.
+type ProjectedColumn struct {
+	Field  string
+	Column string // optional explicit SQL column identifier; derived deterministically when empty
+	Type   ColumnType
+}
+
 // CollectionSpec declares one logical collection/table and its declarative indexes.
 type CollectionSpec struct {
 	// OwnerField partitions a shared collection by manifest ID. Such tables
@@ -125,6 +145,7 @@ type CollectionSpec struct {
 	OwnerField  string
 	Name        string
 	PrimaryKey  string // defaults to "_id"
+	Columns     []ProjectedColumn
 	Indexes     []IndexSpec
 	RetentionAt string // optional timestamp field used for TTL expiry cleanup
 }
@@ -171,6 +192,12 @@ type SequenceScanner interface {
 // returning. Already prepared collections remain safe to retry.
 type CollectionBatchPreparer interface {
 	EnsureCollections(ctx context.Context, specs []CollectionSpec) error
+}
+
+// OnlineSnapshotter is an optional engine capability for non-blocking hot backups
+// (e.g., SQLite online VACUUM INTO / WAL checkpoint snapshot).
+type OnlineSnapshotter interface {
+	ExportSnapshot(ctx context.Context, destPath string) error
 }
 
 // Backend is the low-level engine implementation instantiated by a pluggable Driver

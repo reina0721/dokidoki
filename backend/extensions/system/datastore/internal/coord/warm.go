@@ -11,9 +11,9 @@ import (
 )
 
 type warmBinding struct {
-	slot    *scopeSlot
-	storeID string
-	name    string
+	slot   *scopeSlot
+	poolID string
+	name   string
 }
 
 type warmBatch struct {
@@ -65,24 +65,26 @@ func (b *warmBatch) prepare(ctx context.Context, top storageport.Topology) error
 	active := maps.Clone(c.activeByStore)
 	c.mu.RUnlock()
 	targets := map[string][]*scopeSlot{}
+	targetPools := map[string]storageport.ResolvedPool{}
 	for _, slot := range slots {
-		ep, name, err := resolveScope(top, slot.snapshotScope())
+		rp, name, err := resolveScopePool(top, slot.snapshotScope())
 		if err != nil {
 			slot.recordSwapError(err, c.now().UnixMilli())
 			return fmt.Errorf("resolve datastore scope %q: %w", slot.owner, err)
 		}
-		b.bindings = append(b.bindings, warmBinding{slot, ep.ID, name})
-		if cur := slot.active.Load(); cur != nil && endpointEqual(cur.endpoint, ep) {
-			b.next[ep.ID] = cur
+		b.bindings = append(b.bindings, warmBinding{slot, rp.PoolID, name})
+		if cur := slot.active.Load(); cur != nil && resolvedPoolEqual(cur.poolSpec, rp) {
+			b.next[rp.PoolID] = cur
 			continue
 		}
-		targets[ep.ID] = append(targets[ep.ID], slot)
+		targets[rp.PoolID] = append(targets[rp.PoolID], slot)
+		targetPools[rp.PoolID] = rp
 	}
 	for _, id := range slices.Sorted(maps.Keys(targets)) {
-		ep := top.Stores[id]
+		rp := targetPools[id]
 		members := targets[id]
-		warmCtx, cancel := c.warmupContext(ctx, ep)
-		gen, err := c.ensureGenerationLocked(warmCtx, ep, members)
+		warmCtx, cancel := c.warmupContext(ctx, rp.Primary)
+		gen, err := c.ensureGenerationLocked(warmCtx, rp, members)
 		if err == nil {
 			if gen != active[id] {
 				b.opened = append(b.opened, gen)
@@ -111,7 +113,7 @@ func (b *warmBatch) commit() {
 	c.mu.Lock()
 	for _, item := range b.bindings {
 		slot := item.slot
-		next := b.next[item.storeID]
+		next := b.next[item.poolID]
 		old := slot.active.Swap(next)
 		if old != next {
 			slot.recordSwapSuccess(item.name, now)
@@ -120,7 +122,7 @@ func (b *warmBatch) commit() {
 			slot.slotName = item.name
 			slot.mu.Unlock()
 		}
-		if old != nil && b.next[old.endpoint.ID] != old {
+		if old != nil && b.next[old.poolSpec.PoolID] != old {
 			slot.addDraining(old.gen)
 		}
 	}

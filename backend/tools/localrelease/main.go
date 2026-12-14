@@ -1,4 +1,4 @@
-// Command localrelease builds and inspects local command binaries.
+// Command localrelease builds, audits, and packages Universal Update Source Schema v2 feeds.
 package main
 
 import (
@@ -23,14 +23,18 @@ const stampPkg = modulePath + "/contracts/infra/release"
 
 var buildFlags = []string{"-mod=readonly", "-trimpath", "-buildvcs=false", "-ldflags=-w"}
 
-func buildFlagsWithStamp(version, channel, revision string) []string {
+func buildFlagsWithStamp(version, channel, revision, component string) []string {
 	if version == "" {
 		return slices.Clone(buildFlags)
+	}
+	if component == "" {
+		component = "dokidoki-server"
 	}
 	ldflags := "-w" +
 		" -X " + stampPkg + ".stampedVersion=" + version +
 		" -X " + stampPkg + ".stampedChannel=" + channel +
-		" -X " + stampPkg + ".stampedRevision=" + revision
+		" -X " + stampPkg + ".stampedRevision=" + revision +
+		" -X " + stampPkg + ".stampedComponent=" + component
 	return []string{"-mod=readonly", "-trimpath", "-buildvcs=false", "-ldflags=" + ldflags}
 }
 
@@ -67,12 +71,23 @@ type manifest struct {
 	Binaries   []artifact
 }
 
+type stringListFlag []string
+
+func (f *stringListFlag) String() string { return strings.Join(*f, ",") }
+func (f *stringListFlag) Set(v string) error {
+	*f = append(*f, v)
+	return nil
+}
+
 func digest(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", err
 	}
-	defer f.Close()
+	defer func() {
+		// Closing read-only input file after SHA-256 hashing requires no extra handling.
+		_ = f.Close()
+	}()
 	h := sha256.New()
 	if _, err = io.Copy(h, f); err != nil {
 		return "", err
@@ -89,7 +104,6 @@ func writeJSON(path string, value any) error {
 }
 
 func versionControl() (source, error) {
-	// Builds from exported source trees can still identify every product input.
 	gitRoot := exec.Command("git", "rev-parse", "--show-toplevel")
 	root, err := gitRoot.Output()
 	if err != nil {
@@ -144,7 +158,10 @@ func build(t target, version, channel string) error {
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(stage)
+	defer func() {
+		// Temporary build staging directory is removed on exit once artifacts move into dist/.
+		_ = os.RemoveAll(stage)
+	}()
 	inputs, err := inventory(env)
 	if err != nil {
 		return err
@@ -153,8 +170,7 @@ func build(t target, version, channel string) error {
 	if err != nil {
 		return err
 	}
-	activeFlags := buildFlagsWithStamp(version, channel, origin.Revision)
-	// Give Go a directory so every actual command is built in one invocation.
+	activeFlags := buildFlagsWithStamp(version, channel, origin.Revision, "dokidoki-server")
 	args := append([]string{"build"}, activeFlags...)
 	args = append(args, "-o", stage+string(os.PathSeparator), "./cmd/...")
 	if err = run(goTool(env, args...)); err != nil {
@@ -245,13 +261,20 @@ func execute() error {
 	selector := flag.String("target", "all", "local binary target")
 	check := flag.Bool("audit", false, "inspect existing local releases and run the vulnerability gate")
 	keygen := flag.Bool("keygen", false, "generate an Ed25519 release signing keypair as JSON")
-	publish := flag.Bool("publish-feed", false, "package signed Update Feed v1 directory from built dist artifacts")
-	version := flag.String("version", "", "semantic release version (e.g. 1.3.0)")
+	publish := flag.Bool("publish-feed", false, "package signed Universal Update Schema v2 index and artifacts from dist")
+	version := flag.String("version", "", "semantic release version (e.g. 1.5.0)")
 	channel := flag.String("channel", "stable", "release channel name")
+	component := flag.String("component", "dokidoki-server", "primary server component identifier in UpdateIndex resources")
+	archiveFormat := flag.String("archive-format", "tar.zst", "archive format for server binaries (tar.zst, tar.gz, or zip)")
+	baseURL := flag.String("base-url", "", "optional schema baseUrl override for relative resource paths")
+	rolloutPct := flag.Int("rollout", 100, "rollout percentage [0..100] in release policy")
+	splitManifests := flag.Bool("split-manifests", false, "emit delegated per-channel manifestUrl documents alongside index.json")
 	minUpgrade := flag.String("min-upgrade-from", "", "minimum version allowed to upgrade directly")
 	minRollback := flag.String("min-rollback-version", "", "minimum version safe to roll back to")
-	feedDir := flag.String("feed-dir", filepath.Join("dist", "feed"), "output directory for static Update Feed v1")
+	feedDir := flag.String("feed-dir", filepath.Join("dist", "feed"), "output directory for Universal Update Schema v2 files")
 	signingKeyEnv := flag.String("signing-key-env", "DOKIDOKI_RELEASE_SIGNING_KEY", "environment variable holding Ed25519 signing seed(s)")
+	var extraResources stringListFlag
+	flag.Var(&extraResources, "extra-resource", "additional resource spec <id>:<component>:<kind>:<format>:<fileOrUrl>[:<sha256>:<bytes>]")
 	flag.Parse()
 	if flag.NArg() != 0 {
 		return errors.New("unexpected release arguments")
@@ -275,8 +298,14 @@ func execute() error {
 			Dir:                *feedDir,
 			Version:            *version,
 			Channel:            *channel,
+			Component:          *component,
+			ArchiveFormat:      *archiveFormat,
+			BaseURL:            *baseURL,
+			RolloutPercentage:  *rolloutPct,
+			SplitManifests:     *splitManifests,
 			MinUpgradeFrom:     *minUpgrade,
 			MinRollbackVersion: *minRollback,
+			ExtraResources:     extraResources,
 		}, keys)
 	}
 	for _, t := range ts {

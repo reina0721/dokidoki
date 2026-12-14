@@ -10,6 +10,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	storageport "github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
@@ -23,10 +24,14 @@ type RouterMutator = topology.RouterMutator
 type Probes = readiness.Collection
 type Probers = topology.ProberCollection
 type SlotReporters = topology.SlotReporterCollection
+type ObjectStores = topology.ObjectStoreCollection
+type BlobMigrators = topology.BlobMigratorCollection
 
 func NewProbes() *Probes               { return readiness.NewCollection() }
 func NewProbers() *Probers             { return topology.NewProberCollection() }
 func NewSlotReporters() *SlotReporters { return topology.NewSlotReporterCollection() }
+func NewObjectStores() *ObjectStores   { return topology.NewObjectStoreCollection() }
+func NewBlobMigrators() *BlobMigrators { return topology.NewBlobMigratorCollection() }
 
 func LoadTopology(ctx context.Context, section configport.Section) (Settings, error) {
 	return topology.Parse(ctx, section)
@@ -44,7 +49,7 @@ type RouterOutputs struct {
 }
 
 func RegisterRouter(in RouterInputs) (result RouterOutputs, err error) {
-	router := topology.NewDynamicRouter(in.Settings.Topology)
+	router := topology.NewDynamicRouterWithDataDir(in.Settings.Topology, in.Settings.DataDir)
 	if in.Units != nil {
 		if err := in.Units.Add(host.Unit{
 			ID: "system.storage.router",
@@ -77,8 +82,14 @@ func RegisterSync(in SyncInputs) error {
 		return errors.New("system.storage.sync requires storage.topology, storage.router-mutator, and runtimecfg.reader")
 	}
 	if in.Schemas != nil {
-		if err := in.Schemas.AddSchema(topology.SchemaSpec()); err != nil {
-			return err
+		for _, spec := range []runtimecfg.SchemaSpec{
+			topology.SchemaSpec(),
+			topology.BackupPolicySchemaSpec(),
+			topology.MigrationsSchemaSpec(),
+		} {
+			if err := in.Schemas.AddSchema(spec); err != nil {
+				return err
+			}
 		}
 	}
 	syncer := topology.NewSyncer(topology.SyncOptions{
@@ -101,37 +112,59 @@ func RegisterSync(in SyncInputs) error {
 }
 
 type ManagerInputs struct {
-	Topology      storageport.Router
-	Mutator       RouterMutator
-	Admin         runtimecfg.AdminStore
-	Migrator      storageport.MigrationExecutor
-	Clock         clock.Source
-	Probers       *Probers
-	SlotReporters *SlotReporters
+	Topology       storageport.Router
+	Mutator        RouterMutator
+	Admin          runtimecfg.AdminStore
+	Migrator       storageport.MigrationExecutor
+	DataGovernance storageport.DataStoreGovernance
+	Objects        objectstore.Store
+	BlobMigrators  *BlobMigrators
+	Clock          clock.Source
+	Probers        *Probers
+	SlotReporters  *SlotReporters
 }
 
-func RegisterManager(in ManagerInputs) (manager storageport.Manager, err error) {
-	return topology.NewManager(topology.ManagerOptions{
-		Router:        in.Topology,
-		Mutator:       in.Mutator,
-		Admin:         in.Admin,
-		Migrator:      in.Migrator,
-		Clock:         in.Clock,
-		Probers:       in.Probers,
-		SlotReporters: in.SlotReporters,
+type ManagerOutputs struct {
+	Manager    storageport.Manager
+	Governance storageport.GovernanceManager
+}
+
+func RegisterManager(in ManagerInputs) (result ManagerOutputs, err error) {
+	mgr, err := topology.NewManager(topology.ManagerOptions{
+		Router:         in.Topology,
+		Mutator:        in.Mutator,
+		Admin:          in.Admin,
+		Migrator:       in.Migrator,
+		DataGovernance: in.DataGovernance,
+		Objects:        in.Objects,
+		BlobMigrators:  in.BlobMigrators,
+		Clock:          in.Clock,
+		Probers:        in.Probers,
+		SlotReporters:  in.SlotReporters,
 	})
+	if err != nil {
+		return ManagerOutputs{}, err
+	}
+	return ManagerOutputs{
+		Manager:    mgr,
+		Governance: mgr,
+	}, nil
 }
 
 type ReadinessInputs struct {
 	Probes        *Probes
 	Probers       *Probers
 	SlotReporters *SlotReporters
+	ObjectStores  *ObjectStores
+	BlobMigrators *BlobMigrators
 }
 
 type ReadinessOutputs struct {
 	Check         func(context.Context) error
 	Probers       *Probers
 	SlotReporters *SlotReporters
+	ObjectStores  objectstore.Store
+	BlobMigrators *BlobMigrators
 }
 
 func RegisterReadiness(in ReadinessInputs) (result ReadinessOutputs, err error) {
@@ -146,9 +179,19 @@ func RegisterReadiness(in ReadinessInputs) (result ReadinessOutputs, err error) 
 	if reporters == nil {
 		reporters = NewSlotReporters()
 	}
+	objStores := in.ObjectStores
+	if objStores == nil {
+		objStores = NewObjectStores()
+	}
+	blobMigs := in.BlobMigrators
+	if blobMigs == nil {
+		blobMigs = NewBlobMigrators()
+	}
 	return ReadinessOutputs{
 		Check:         in.Probes.CheckAll,
 		Probers:       probers,
 		SlotReporters: reporters,
+		ObjectStores:  objStores,
+		BlobMigrators: blobMigs,
 	}, nil
 }

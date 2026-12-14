@@ -15,10 +15,13 @@ import (
 )
 
 const (
-	Namespace         = "system.topology"
-	FieldStoresJSON   = "stores_json"
-	FieldBindingsJSON = "bindings_json"
-	FieldClusterMode  = "cluster_mode"
+	Namespace             = "system.topology"
+	NamespaceBackupPolicy = "system.backup.policy"
+	NamespaceMigrations   = "system.migrations"
+	FieldStoresJSON       = "stores_json"
+	FieldPoolsJSON        = "pools_json"
+	FieldBindingsJSON     = "bindings_json"
+	FieldClusterMode      = "cluster_mode"
 )
 
 // SchemaSpec declares the runtimecfg.schemas@1 specification for namespace "system.topology".
@@ -38,6 +41,15 @@ func SchemaSpec() runtimecfg.SchemaSpec {
 				ReloadMode:     runtimecfg.ReloadHot,
 				Group:          "infrastructure",
 				DescriptionKey: "system.topology.stores_json",
+			},
+			{
+				Key:            FieldPoolsJSON,
+				Type:           runtimecfg.TypeString,
+				Default:        "{}",
+				HotReload:      true,
+				ReloadMode:     runtimecfg.ReloadHot,
+				Group:          "infrastructure",
+				DescriptionKey: "system.topology.pools_json",
 			},
 			{
 				Key:            FieldBindingsJSON,
@@ -62,8 +74,42 @@ func SchemaSpec() runtimecfg.SchemaSpec {
 	}
 }
 
+// BackupPolicySchemaSpec declares the runtimecfg.schemas@1 specification for "system.backup.policy".
+func BackupPolicySchemaSpec() runtimecfg.SchemaSpec {
+	return runtimecfg.SchemaSpec{
+		Namespace: NamespaceBackupPolicy,
+		Owner:     "system.storage",
+		Fields: []runtimecfg.FieldSpec{
+			{Key: "enabled", Type: runtimecfg.TypeBool, Default: false, HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "backup", DescriptionKey: "system.backup.policy.enabled"},
+			{Key: "cronSchedule", Type: runtimecfg.TypeString, Default: "0 3 * * *", HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "backup", DescriptionKey: "system.backup.policy.cronSchedule"},
+			{Key: "includeBlobs", Type: runtimecfg.TypeBool, Default: true, HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "backup", DescriptionKey: "system.backup.policy.includeBlobs"},
+			{Key: "verifyAfterBackup", Type: runtimecfg.TypeBool, Default: true, HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "backup", DescriptionKey: "system.backup.policy.verifyAfterBackup"},
+			{Key: "walStreamEnabled", Type: runtimecfg.TypeBool, Default: false, HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "backup", DescriptionKey: "system.backup.policy.walStreamEnabled"},
+			{Key: "walStreamIntervalMs", Type: runtimecfg.TypeInt, Default: int64(30000), HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "backup", DescriptionKey: "system.backup.policy.walStreamIntervalMs"},
+			{Key: "targetBlobStoreId", Type: runtimecfg.TypeString, Default: "", HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "backup", DescriptionKey: "system.backup.policy.targetBlobStoreId"},
+			{Key: "retainCount", Type: runtimecfg.TypeInt, Default: int64(14), HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "backup", DescriptionKey: "system.backup.policy.retainCount"},
+			{Key: "preUpdateHook", Type: runtimecfg.TypeBool, Default: true, HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "backup", DescriptionKey: "system.backup.policy.preUpdateHook"},
+		},
+	}
+}
+
+// MigrationsSchemaSpec declares the runtimecfg.schemas@1 specification for "system.migrations"
+// used by stateless_ha distributed migration fencing leases.
+func MigrationsSchemaSpec() runtimecfg.SchemaSpec {
+	return runtimecfg.SchemaSpec{
+		Namespace: NamespaceMigrations,
+		Owner:     "system.storage",
+		Fields: []runtimecfg.FieldSpec{
+			{Key: "activeFenceId", Type: runtimecfg.TypeString, Default: "", HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "migration", DescriptionKey: "system.migrations.activeFenceId"},
+			{Key: "fenceScope", Type: runtimecfg.TypeString, Default: "", HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "migration", DescriptionKey: "system.migrations.fenceScope"},
+			{Key: "fenceExpiresAt", Type: runtimecfg.TypeInt, Default: int64(0), HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "migration", DescriptionKey: "system.migrations.fenceExpiresAt"},
+		},
+	}
+}
+
 type persistedTopologyDoc struct {
 	StoresJSON   string `json:"stores_json"`
+	PoolsJSON    string `json:"pools_json,omitempty"`
 	BindingsJSON string `json:"bindings_json"`
 }
 
@@ -76,12 +122,21 @@ func encodeTopologyValues(top storageport.Topology) (map[string]any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("marshal topology stores: %w", err)
 	}
+	pools := top.Pools
+	if pools == nil {
+		pools = map[string]storageport.StoragePool{}
+	}
+	poolsRaw, err := json.Marshal(pools)
+	if err != nil {
+		return nil, fmt.Errorf("marshal topology pools: %w", err)
+	}
 	bindingsRaw, err := json.Marshal(top.Bindings)
 	if err != nil {
 		return nil, fmt.Errorf("marshal topology bindings: %w", err)
 	}
 	return map[string]any{
 		FieldStoresJSON:   string(storesRaw),
+		FieldPoolsJSON:    string(poolsRaw),
 		FieldBindingsJSON: string(bindingsRaw),
 	}, nil
 }
@@ -99,6 +154,14 @@ func overlayPersistedTopology(current storageport.Topology, bootstrapConfigID st
 		}
 	}
 
+	var pools map[string]storageport.StoragePool
+	if trimmed := strings.TrimSpace(doc.PoolsJSON); trimmed != "" && trimmed != "{}" {
+		pools = map[string]storageport.StoragePool{}
+		if err := json.Unmarshal([]byte(trimmed), &pools); err != nil {
+			return storageport.Topology{}, fmt.Errorf("decode %s.%s: %w", Namespace, FieldPoolsJSON, err)
+		}
+	}
+
 	var bindings storageport.Bindings
 	if trimmed := strings.TrimSpace(doc.BindingsJSON); trimmed != "" {
 		if err := json.Unmarshal([]byte(trimmed), &bindings); err != nil {
@@ -111,6 +174,20 @@ func overlayPersistedTopology(current storageport.Topology, bootstrapConfigID st
 		ClusterMode: current.ClusterMode,
 		Stores:      make(map[string]storageport.Endpoint, len(stores)+1),
 		Bindings:    normalizeBindings(bindings),
+	}
+	if len(pools) > 0 {
+		next.Pools = make(map[string]storageport.StoragePool, len(pools))
+		for pid, p := range pools {
+			key := strings.TrimSpace(pid)
+			if key == "" {
+				continue
+			}
+			cp := p.Clone()
+			if strings.TrimSpace(cp.ID) == "" {
+				cp.ID = key
+			}
+			next.Pools[key] = cp
+		}
 	}
 	if next.ClusterMode == "" {
 		next.ClusterMode = storageport.ClusterSingleNode

@@ -16,6 +16,27 @@ var (
 	ErrOwnershipMismatch = errors.New("object ownership mismatch")
 )
 
+// Upload transport routing modes across direct presigned PUT, same-origin server streaming relay,
+// and smart auto-fallback (direct-first with seamless CORS / mixed-content / private-host relay fallback).
+const (
+	TransportInherit = ""
+	TransportAuto    = "auto"
+	TransportProxy   = "proxy"
+	TransportDirect  = "direct"
+)
+
+// NormalizeTransportMode normalizes raw transport mode strings onto "auto", "proxy", or "direct".
+func NormalizeTransportMode(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case TransportProxy, "relay", "server":
+		return TransportProxy
+	case TransportDirect, "presigned":
+		return TransportDirect
+	default:
+		return TransportAuto
+	}
+}
+
 // ValidObjectKey rejects traversal segments, leading slashes, backslashes, query/fragment delimiters, and control bytes.
 func ValidObjectKey(key string) bool {
 	if key == "" || len(key) > 512 || strings.HasPrefix(key, "/") || strings.HasSuffix(key, "/") {
@@ -71,10 +92,12 @@ type PresignInput struct {
 }
 
 type PresignGrant struct {
-	URL       string
-	Method    string
-	Headers   map[string]string
-	ExpiresAt time.Time
+	URL           string
+	RelayURL      string
+	TransportMode string
+	Method        string
+	Headers       map[string]string
+	ExpiresAt     time.Time
 }
 
 type MultipartInit struct {
@@ -106,4 +129,56 @@ type Store interface {
 	PresignUploadPart(ctx context.Context, key, uploadID string, partNumber int32, expires time.Duration) (PresignGrant, error)
 	CompleteMultipart(ctx context.Context, key, uploadID string, parts []CompletedPart) (ObjectInfo, error)
 	AbortMultipart(ctx context.Context, key, uploadID string) error
+}
+
+// BatchPartPresigner is an optional fast-path capability allowing clients to sign
+// up to N multipart chunk URLs in a single control-plane round-trip.
+type BatchPartPresigner interface {
+	PresignUploadPartsBatch(ctx context.Context, key, uploadID string, partNumbers []int32, expires time.Duration) (map[int32]PresignGrant, error)
+}
+
+// PresignPartsBatch signs multiple part numbers in one batch, using BatchPartPresigner when supported.
+func PresignPartsBatch(ctx context.Context, st Store, key, uploadID string, partNumbers []int32, expires time.Duration) (map[int32]PresignGrant, error) {
+	if st == nil {
+		return nil, ErrUnavailable
+	}
+	if b, ok := st.(BatchPartPresigner); ok {
+		return b.PresignUploadPartsBatch(ctx, key, uploadID, partNumbers, expires)
+	}
+	out := make(map[int32]PresignGrant, len(partNumbers))
+	for _, pn := range partNumbers {
+		g, err := st.PresignUploadPart(ctx, key, uploadID, pn, expires)
+		if err != nil {
+			return nil, err
+		}
+		out[pn] = g
+	}
+	return out, nil
+}
+
+// ProviderEntry wraps an objectstore.Store contributed passively by an integration leaf
+// to slot "storage.object-stores@1" so Quadrant-0 system extensions (backup & cold audit archiving)
+// consume object storage without upward quadrant dependency edges.
+type ProviderEntry struct {
+	ID    string
+	Store Store
+}
+
+// ProviderSink collects passive object store contributions during assembly.
+type ProviderSink interface {
+	AddObjectStore(ProviderEntry) error
+}
+
+// MultipartUploader is an optional server-side streaming part-upload capability implemented by
+// both local and remote object stores to power zero-buffer same-origin relay ("proxy" / "auto" fallback).
+type MultipartUploader interface {
+	UploadPartStream(ctx context.Context, key, uploadID string, partNumber int32, body io.Reader, size int64) (etag string, err error)
+}
+
+// TransportInspector is an optional capability reporting the store's configured upload transport mode
+// and endpoint URL so HTTP edges can proactively switch to same-origin relay when HTTPS->HTTP mixed
+// content or non-public internal endpoints would block browser direct uploads.
+type TransportInspector interface {
+	ConfiguredTransportMode() string
+	RawEndpointURL() string
 }

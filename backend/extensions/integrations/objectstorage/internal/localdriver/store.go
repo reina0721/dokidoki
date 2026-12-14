@@ -27,6 +27,7 @@ const (
 	metaDir           = "meta"
 	tmpDir            = "tmp"
 	multipartDir      = "multipart"
+	signingKeyFile    = ".signing.key"
 	defaultPresignTTL = 15 * time.Minute
 	maxListKeys       = 1000
 	defaultMediaType  = "application/octet-stream"
@@ -108,14 +109,53 @@ func (s *Store) Open(ctx context.Context) error {
 
 	secret := s.configuredKey
 	if len(secret) == 0 {
-		secret = make([]byte, 32)
-		if _, err := io.ReadFull(entropy.Reader(s.random), secret); err != nil {
-			return errors.Join(fmt.Errorf("generate local signing key: %w", err), root.Close())
+		loaded, loadErr := loadOrCreateSigningKey(root, s.random)
+		if loadErr != nil {
+			return errors.Join(fmt.Errorf("initialize persistent local signing key: %w", loadErr), root.Close())
 		}
+		secret = loaded
 	}
 	s.root = root
 	s.signingKey = secret
 	return nil
+}
+
+func loadOrCreateSigningKey(root *os.Root, rnd io.Reader) ([]byte, error) {
+	if raw, err := root.ReadFile(signingKeyFile); err == nil {
+		if decoded, dErr := hex.DecodeString(strings.TrimSpace(string(raw))); dErr == nil && len(decoded) >= 32 {
+			return decoded, nil
+		}
+	}
+	secret := make([]byte, 32)
+	if _, err := io.ReadFull(entropy.Reader(rnd), secret); err != nil {
+		return nil, err
+	}
+	encoded := hex.EncodeToString(secret) + "\n"
+	f, err := root.OpenFile(signingKeyFile, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
+	if err != nil {
+		if errors.Is(err, os.ErrExist) {
+			if raw, rErr := root.ReadFile(signingKeyFile); rErr == nil {
+				if decoded, dErr := hex.DecodeString(strings.TrimSpace(string(raw))); dErr == nil && len(decoded) >= 32 {
+					return decoded, nil
+				}
+			}
+		}
+		return nil, err
+	}
+	if _, wErr := f.Write([]byte(encoded)); wErr != nil {
+		_ = f.Close()                  // Incomplete key file handle is closed prior to removing partial file.
+		_ = root.Remove(signingKeyFile) // Partial signing key file holds no usable secret and must not linger.
+		return nil, wErr
+	}
+	if sErr := f.Sync(); sErr != nil {
+		_ = f.Close()                  // Unsynced key file handle is closed prior to removing partial file.
+		_ = root.Remove(signingKeyFile) // Unsynced signing key file holds unverified state and is cleaned up.
+		return nil, sErr
+	}
+	if cErr := f.Close(); cErr != nil {
+		return nil, cErr
+	}
+	return secret, nil
 }
 
 // Close releases the underlying os.Root descriptor during host shutdown.
@@ -420,10 +460,12 @@ func (s *Store) PresignPut(ctx context.Context, in objectstore.PresignInput) (ob
 		headers["Content-Type"] = ct
 	}
 	return objectstore.PresignGrant{
-		URL:       s.directUploadURL(token),
-		Method:    http.MethodPut,
-		Headers:   headers,
-		ExpiresAt: expiresAt,
+		URL:           s.directUploadURL(token),
+		RelayURL:      s.directUploadURL(token),
+		TransportMode: objectstore.TransportProxy,
+		Method:        http.MethodPut,
+		Headers:       headers,
+		ExpiresAt:     expiresAt,
 	}, nil
 }
 

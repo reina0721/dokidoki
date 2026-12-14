@@ -170,11 +170,25 @@ func parseRedisOpts(cfg Settings) (*redis.Options, error) {
 	} else {
 		opts = &redis.Options{Addr: raw}
 	}
+	if cfg.Username != "" {
+		opts.Username = cfg.Username
+	}
 	if cfg.Password != "" {
 		opts.Password = cfg.Password
 	}
 	if cfg.DB != 0 {
 		opts.DB = cfg.DB
+	}
+	if cfg.MaxPoolSize > 0 {
+		opts.PoolSize = cfg.MaxPoolSize
+	}
+	if cfg.Timeout > 0 {
+		opts.DialTimeout = cfg.Timeout
+		opts.ReadTimeout = cfg.Timeout
+		opts.WriteTimeout = cfg.Timeout
+	}
+	if cfg.TLSConfig != nil {
+		opts.TLSConfig = cfg.TLSConfig
 	}
 	return opts, nil
 }

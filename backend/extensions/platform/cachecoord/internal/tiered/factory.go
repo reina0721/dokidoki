@@ -9,6 +9,7 @@ import (
 	"errors"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/cache"
@@ -16,12 +17,21 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/realtime"
 )
 
+const (
+	defaultAsyncQueueSize    = 2048
+	defaultL2WriteTimeout    = 1500 * time.Millisecond
+	l2CircuitFailureTrip     = 5
+	l2CircuitCooldownWindow  = 3 * time.Second
+)
+
 // Options configures a tiered cache Factory.
 type Options struct {
-	L1     hotcache.Factory
-	Remote cache.RemoteStore
-	Broker realtime.Broker
-	NodeID string
+	L1               hotcache.Factory
+	Remote           cache.RemoteStore
+	Broker           realtime.Broker
+	NodeID           string
+	AsyncL2Backfill  bool
+	AsyncL2QueueSize int
 }
 
 type invalidationMessage struct {
@@ -29,35 +39,124 @@ type invalidationMessage struct {
 	Keys       []string `json:"keys"`
 }
 
-// Factory implements contracts/infra/cache.TieredFactory.
+type backfillTask struct {
+	key   string
+	value []byte
+	ttl   time.Duration
+}
+
+// Factory implements contracts/infra/cache.TieredFactory with non-blocking asynchronous L2
+// backfill and fast consecutive-error L2 circuit bypass so multi-hop serial Redis RTTs
+// never stall foreground HTTP responses.
 type Factory struct {
-	nodeID string
-	l1     hotcache.Factory
-	remote cache.RemoteStore
-	broker realtime.Broker
+	nodeID    string
+	l1        hotcache.Factory
+	remote    cache.RemoteStore
+	broker    realtime.Broker
+	asyncMode bool
 
 	subCtx    context.Context
 	subCancel context.CancelFunc
+
+	backfillCh chan backfillTask
+	workerOnce sync.Once
+	workerWG   sync.WaitGroup
+
+	l2Failures      atomic.Int64
+	l2OpenUntilNano atomic.Int64
 
 	mu     sync.Mutex
 	closed bool
 	unsubs []func()
 }
 
-// NewFactory creates a new L1+L2+invalidation tiered cache factory.
+// NewFactory creates a new L1+L2+invalidation tiered cache factory without spawning goroutines.
 func NewFactory(opts Options) *Factory {
 	nodeID := opts.NodeID
 	if nodeID == "" {
 		nodeID = generateNodeID()
 	}
+	qSize := opts.AsyncL2QueueSize
+	if qSize <= 0 {
+		qSize = defaultAsyncQueueSize
+	}
 	subCtx, subCancel := context.WithCancel(context.Background())
+	var bCh chan backfillTask
+	if opts.AsyncL2Backfill {
+		bCh = make(chan backfillTask, qSize)
+	}
 	return &Factory{
-		nodeID:    nodeID,
-		l1:        opts.L1,
-		remote:    opts.Remote,
-		broker:    opts.Broker,
-		subCtx:    subCtx,
-		subCancel: subCancel,
+		nodeID:     nodeID,
+		l1:         opts.L1,
+		remote:     opts.Remote,
+		broker:     opts.Broker,
+		asyncMode:  opts.AsyncL2Backfill,
+		subCtx:     subCtx,
+		subCancel:  subCancel,
+		backfillCh: bCh,
+	}
+}
+
+// StartWorker launches the bounded background L2 backfill consumer during host lifecycle Init.
+func (f *Factory) StartWorker() {
+	if !f.asyncMode || f.backfillCh == nil || f.remote == nil {
+		return
+	}
+	f.workerOnce.Do(func() {
+		f.workerWG.Add(1)
+		go func() {
+			defer f.workerWG.Done()
+			for {
+				select {
+				case <-f.subCtx.Done():
+					f.drainPendingBackfills()
+					return
+				case task := <-f.backfillCh:
+					f.execRemoteSet(task)
+				}
+			}
+		}()
+	})
+}
+
+func (f *Factory) drainPendingBackfills() {
+	for {
+		select {
+		case task := <-f.backfillCh:
+			ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+			_ = f.remote.Set(ctx, task.key, task.value, task.ttl)
+			cancel()
+		default:
+			return
+		}
+	}
+}
+
+func (f *Factory) execRemoteSet(task backfillTask) {
+	if f.remote == nil || f.l2CircuitOpen() {
+		return
+	}
+	ctx, cancel := context.WithTimeout(f.subCtx, defaultL2WriteTimeout)
+	err := f.remote.Set(ctx, task.key, task.value, task.ttl)
+	cancel()
+	f.recordL2Outcome(err)
+}
+
+func (f *Factory) l2CircuitOpen() bool {
+	until := f.l2OpenUntilNano.Load()
+	return until > 0 && time.Now().UnixNano() < until
+}
+
+func (f *Factory) recordL2Outcome(err error) {
+	if err == nil || errors.Is(err, context.Canceled) {
+		if f.l2Failures.Load() != 0 {
+			f.l2Failures.Store(0)
+			f.l2OpenUntilNano.Store(0)
+		}
+		return
+	}
+	if f.l2Failures.Add(1) >= l2CircuitFailureTrip {
+		f.l2OpenUntilNano.Store(time.Now().Add(l2CircuitCooldownWindow).UnixNano())
 	}
 }
 
@@ -92,6 +191,7 @@ func (f *Factory) Namespace(name string, maxEntries int, defaultTTL time.Duratio
 	}
 
 	ns := &namespace{
+		factory:    f,
 		name:       name,
 		nodeID:     f.nodeID,
 		defaultTTL: defaultTTL,
@@ -121,8 +221,8 @@ func (f *Factory) Namespace(name string, maxEntries int, defaultTTL time.Duratio
 	return ns, nil
 }
 
-// Close unsubscribes all active cross-node invalidation channels.
-func (f *Factory) Close(_ context.Context) error {
+// Close unsubscribes all active cross-node invalidation channels and drains the async L2 backfill worker.
+func (f *Factory) Close(ctx context.Context) error {
 	f.subCancel()
 	f.mu.Lock()
 	f.closed = true
@@ -132,10 +232,26 @@ func (f *Factory) Close(_ context.Context) error {
 	for _, unsub := range unsubs {
 		unsub()
 	}
-	return nil
+
+	done := make(chan struct{})
+	go func() {
+		f.workerWG.Wait()
+		close(done)
+	}()
+	if ctx == nil {
+		<-done
+		return nil
+	}
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 type namespace struct {
+	factory    *Factory
 	name       string
 	nodeID     string
 	defaultTTL time.Duration
@@ -166,8 +282,13 @@ func (n *namespace) GetOrLoad(ctx context.Context, key string, load func(context
 }
 
 func (n *namespace) loadFromL2OrOrigin(ctx context.Context, key string, load func(context.Context) ([]byte, time.Duration, error)) ([]byte, time.Duration, error) {
-	if n.remote != nil {
-		if val, hit, err := n.remote.Get(ctx, n.remoteKey(key)); err == nil && hit {
+	l2GetFailed := false
+	if n.remote != nil && !n.factory.l2CircuitOpen() {
+		val, hit, err := n.remote.Get(ctx, n.remoteKey(key))
+		n.factory.recordL2Outcome(err)
+		if err != nil {
+			l2GetFailed = true
+		} else if hit {
 			return bytes.Clone(val), n.defaultTTL, nil
 		}
 	}
@@ -180,9 +301,19 @@ func (n *namespace) loadFromL2OrOrigin(ctx context.Context, key string, load fun
 	if effTTL == 0 {
 		effTTL = n.defaultTTL
 	}
-	if n.remote != nil && effTTL > 0 {
-		// Remote backfill failure is non-fatal; L1 and the current caller still succeed.
-		_ = n.remote.Set(ctx, n.remoteKey(key), cloned, effTTL)
+	if n.remote != nil && effTTL > 0 && !l2GetFailed && !n.factory.l2CircuitOpen() {
+		rKey := n.remoteKey(key)
+		if n.factory.asyncMode && n.factory.backfillCh != nil {
+			n.factory.StartWorker()
+			select {
+			case n.factory.backfillCh <- backfillTask{key: rKey, value: cloned, ttl: effTTL}:
+			default:
+				// Bounded non-blocking drop under extreme burst; L1 still serves locally.
+			}
+		} else {
+			setErr := n.remote.Set(ctx, rKey, cloned, effTTL)
+			n.factory.recordL2Outcome(setErr)
+		}
 	}
 	return cloned, ttl, nil
 }
@@ -196,28 +327,42 @@ func (n *namespace) Invalidate(ctx context.Context, keys ...string) error {
 			n.l1.Delete(k)
 		}
 	}
-	var errs []error
+
+	// Execute L2 deletion and cross-node pubsub invalidation concurrently in one RTT window.
+	var (
+		wg     sync.WaitGroup
+		delErr error
+		pubErr error
+	)
 	if n.remote != nil {
 		rKeys := make([]string, len(keys))
 		for i, k := range keys {
 			rKeys[i] = n.remoteKey(k)
 		}
-		if err := n.remote.Delete(ctx, rKeys...); err != nil {
-			errs = append(errs, err)
-		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			delErr = n.remote.Delete(ctx, rKeys...)
+			n.factory.recordL2Outcome(delErr)
+		}()
 	}
 	if n.broker != nil {
-		raw, err := json.Marshal(invalidationMessage{
-			OriginNode: n.nodeID,
-			Keys:       keys,
-		})
-		if err != nil {
-			errs = append(errs, err)
-		} else if err := n.broker.Publish(ctx, invalidationChannel(n.name), raw); err != nil {
-			errs = append(errs, err)
-		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			raw, mErr := json.Marshal(invalidationMessage{
+				OriginNode: n.nodeID,
+				Keys:       keys,
+			})
+			if mErr != nil {
+				pubErr = mErr
+				return
+			}
+			pubErr = n.broker.Publish(ctx, invalidationChannel(n.name), raw)
+		}()
 	}
-	return errors.Join(errs...)
+	wg.Wait()
+	return errors.Join(delErr, pubErr)
 }
 
 func (n *namespace) onInvalidation(_ context.Context, payload []byte) {

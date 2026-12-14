@@ -307,3 +307,52 @@ func TestDegradesGracefullyWithoutL1OrWhenRemoteFails(t *testing.T) {
 		t.Fatalf("fallback load = %q err=%v", v, err)
 	}
 }
+
+func TestAsyncL2BackfillDrainsOnCloseAndCircuitBypassesRepeatedL2Failures(t *testing.T) {
+	remote := newFakeRemoteStore()
+	fac := tiered.NewFactory(tiered.Options{
+		NodeID:           "node-async",
+		L1:               &fakeL1Factory{},
+		Remote:           remote,
+		AsyncL2Backfill:  true,
+		AsyncL2QueueSize: 64,
+	})
+	ns, err := fac.Namespace("feed-cards", 64, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := ns.GetOrLoad(t.Context(), "card-1", func(context.Context) ([]byte, time.Duration, error) {
+		return []byte("payload-1"), 30 * time.Second, nil
+	})
+	if err != nil || string(v) != "payload-1" {
+		t.Fatalf("async GetOrLoad = %q err=%v", v, err)
+	}
+	// Close drains all queued async L2 backfills deterministically without sleeping!
+	if err := fac.Close(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if remote.sets.Load() != 1 {
+		t.Fatalf("expected async L2 backfill drained on Close, sets=%d", remote.sets.Load())
+	}
+
+	// Verify consecutive L2 failures open the fast circuit breaker so subsequent misses bypass L2 RTTs!
+	brokenRemote := newFakeRemoteStore()
+	brokenRemote.failGets = true
+	cbFac := tiered.NewFactory(tiered.Options{Remote: brokenRemote})
+	defer func() { _ = cbFac.Close(context.Background()) }()
+	cbNS, err := cbFac.Namespace("broken-l2", 32, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 12 {
+		_, err := cbNS.GetOrLoad(t.Context(), "miss", func(context.Context) ([]byte, time.Duration, error) {
+			return []byte("origin"), 0, nil
+		})
+		if err != nil {
+			t.Fatalf("iter %d err=%v", i, err)
+		}
+	}
+	if gotGets := brokenRemote.gets.Load(); gotGets > 6 {
+		t.Fatalf("expected L2 circuit breaker to bypass remote Gets after 5 consecutive errors, got %d remote Gets", gotGets)
+	}
+}

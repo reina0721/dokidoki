@@ -3,7 +3,6 @@ package client
 import (
 	"context"
 	"net/netip"
-	"net/url"
 	"strconv"
 	"strings"
 
@@ -16,17 +15,20 @@ import (
 const (
 	Namespace = "integrations.releasefeed"
 
-	DefaultMaxBundleBytes int64 = 512 << 20 // 512 MiB
-	maxBundleBytesCeiling int64 = 4 << 30
+	DefaultMaxBundleBytes      int64 = 512 << 20 // 512 MiB
+	maxBundleBytesCeiling      int64 = 4 << 30
+	DefaultPerURLRetryAttempts int   = 2
+	maxPerURLRetryAttempts     int   = 5
 )
 
 type Settings struct {
-	Budget            dependency.Policy
-	DefaultFeedURL    string
-	TrustedKeys       []release.PublicKey
-	AllowedCIDRs      []netip.Prefix
-	AllowInsecureHTTP bool
-	MaxBundleBytes    int64
+	Budget              dependency.Policy
+	DefaultFeedURL      string
+	TrustedKeys         []release.PublicKey
+	AllowedCIDRs        []netip.Prefix
+	AllowInsecureHTTP   bool
+	MaxBundleBytes      int64
+	PerURLRetryAttempts int
 }
 
 type DynamicSettings struct {
@@ -35,6 +37,7 @@ type DynamicSettings struct {
 	AllowedPrivateCIDRs []string `json:"allowed_private_cidrs,omitempty"`
 	AllowInsecureHTTP   bool     `json:"allow_insecure_http"`
 	MaxBundleBytes      int64    `json:"max_bundle_bytes"`
+	PerURLRetryAttempts int      `json:"per_url_retry_attempts"`
 }
 
 func (s Settings) Dynamic() DynamicSettings {
@@ -42,10 +45,15 @@ func (s Settings) Dynamic() DynamicSettings {
 	if maxBytes <= 0 {
 		maxBytes = DefaultMaxBundleBytes
 	}
+	retries := s.PerURLRetryAttempts
+	if retries < 1 || retries > maxPerURLRetryAttempts {
+		retries = DefaultPerURLRetryAttempts
+	}
 	return DynamicSettings{
-		DefaultFeedURL:    s.DefaultFeedURL,
-		AllowInsecureHTTP: s.AllowInsecureHTTP,
-		MaxBundleBytes:    maxBytes,
+		DefaultFeedURL:      s.DefaultFeedURL,
+		AllowInsecureHTTP:   s.AllowInsecureHTTP,
+		MaxBundleBytes:      maxBytes,
+		PerURLRetryAttempts: retries,
 	}
 }
 
@@ -56,7 +64,7 @@ func applyDynamic(base Settings, d DynamicSettings) Settings {
 	defaultURL := strings.TrimSpace(d.DefaultFeedURL)
 	if defaultURL == "" {
 		out.DefaultFeedURL = ""
-	} else if _, err := normalizeFeedRoot(defaultURL, "stable", out.AllowInsecureHTTP); err == nil {
+	} else if _, err := release.ValidateEntryURL(defaultURL, out.AllowInsecureHTTP); err == nil {
 		out.DefaultFeedURL = defaultURL
 	}
 
@@ -91,12 +99,20 @@ func applyDynamic(base Settings, d DynamicSettings) Settings {
 	} else if out.MaxBundleBytes <= 0 {
 		out.MaxBundleBytes = DefaultMaxBundleBytes
 	}
+
+	if d.PerURLRetryAttempts >= 1 && d.PerURLRetryAttempts <= maxPerURLRetryAttempts {
+		out.PerURLRetryAttempts = d.PerURLRetryAttempts
+	} else if out.PerURLRetryAttempts < 1 || out.PerURLRetryAttempts > maxPerURLRetryAttempts {
+		out.PerURLRetryAttempts = DefaultPerURLRetryAttempts
+	}
 	return out
 }
 
 func SchemaSpec() runtimecfg.SchemaSpec {
 	minBytes := float64(1)
 	maxBytes := float64(maxBundleBytesCeiling)
+	minRetries := float64(1)
+	maxRetries := float64(maxPerURLRetryAttempts)
 	return runtimecfg.SchemaSpec{
 		Namespace: Namespace,
 		Owner:     Namespace,
@@ -148,6 +164,17 @@ func SchemaSpec() runtimecfg.SchemaSpec {
 				ReloadMode:     runtimecfg.ReloadHot,
 				DescriptionKey: "integrations.releasefeed.max_bundle_bytes",
 			},
+			{
+				Key:            "per_url_retry_attempts",
+				Type:           runtimecfg.TypeInt,
+				Default:        DefaultPerURLRetryAttempts,
+				Min:            &minRetries,
+				Max:            &maxRetries,
+				Group:          "releasefeed",
+				HotReload:      true,
+				ReloadMode:     runtimecfg.ReloadHot,
+				DescriptionKey: "integrations.releasefeed.per_url_retry_attempts",
+			},
 		},
 	}
 }
@@ -157,7 +184,10 @@ func Load(ctx context.Context, s configport.Section) (Settings, error) {
 		return Settings{}, err
 	}
 	if s == nil {
-		return Settings{MaxBundleBytes: DefaultMaxBundleBytes}, nil
+		return Settings{
+			MaxBundleBytes:      DefaultMaxBundleBytes,
+			PerURLRetryAttempts: DefaultPerURLRetryAttempts,
+		}, nil
 	}
 	budget, err := dependency.LoadPolicy(s, "UPDATE_FEED_DEPENDENCY_POLICY")
 	if err != nil {
@@ -176,7 +206,7 @@ func Load(ctx context.Context, s configport.Section) (Settings, error) {
 	defaultURL, _ := s.Lookup("UPDATE_DEFAULT_FEED_URL")
 	defaultURL = strings.TrimSpace(defaultURL)
 	if defaultURL != "" {
-		if _, err := normalizeFeedRoot(defaultURL, "stable", allowInsecure); err != nil {
+		if _, err := release.ValidateEntryURL(defaultURL, allowInsecure); err != nil {
 			return Settings{}, &configport.FieldError{Field: "UPDATE_DEFAULT_FEED_URL"}
 		}
 	}
@@ -201,52 +231,19 @@ func Load(ctx context.Context, s configport.Section) (Settings, error) {
 	maxBytes := DefaultMaxBundleBytes
 	if rawMax, ok := s.Lookup("UPDATE_MAX_BUNDLE_BYTES"); ok && strings.TrimSpace(rawMax) != "" {
 		n, err := strconv.ParseInt(strings.TrimSpace(rawMax), 10, 64)
-		if err != nil || n <= 0 || n > (4<<30) {
+		if err != nil || n <= 0 || n > maxBundleBytesCeiling {
 			return Settings{}, &configport.FieldError{Field: "UPDATE_MAX_BUNDLE_BYTES"}
 		}
 		maxBytes = n
 	}
 
 	return Settings{
-		Budget:            budget,
-		DefaultFeedURL:    defaultURL,
-		TrustedKeys:       keys,
-		AllowedCIDRs:      cidrs,
-		AllowInsecureHTTP: allowInsecure,
-		MaxBundleBytes:    maxBytes,
+		Budget:              budget,
+		DefaultFeedURL:      defaultURL,
+		TrustedKeys:         keys,
+		AllowedCIDRs:        cidrs,
+		AllowInsecureHTTP:   allowInsecure,
+		MaxBundleBytes:      maxBytes,
+		PerURLRetryAttempts: DefaultPerURLRetryAttempts,
 	}, nil
-}
-
-func normalizeFeedRoot(rawURL string, channel string, allowInsecureHTTP bool) (*url.URL, error) {
-	trimmed := strings.TrimSpace(rawURL)
-	if trimmed == "" || strings.ContainsAny(trimmed, " \\\r\n\t#") {
-		return nil, release.NewError(release.ErrInvalidEndpoint, "empty or malformed feed URL")
-	}
-	u, err := url.Parse(trimmed)
-	if err != nil || u.Opaque != "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Host == "" {
-		return nil, release.NewError(release.ErrInvalidEndpoint, "invalid feed URL structure")
-	}
-	if u.Scheme != "https" && !(allowInsecureHTTP && u.Scheme == "http") {
-		return nil, release.NewError(release.ErrInvalidEndpoint, "feed URL requires https scheme")
-	}
-	cleanPath := u.Path
-	if cleanPath == "" {
-		cleanPath = "/"
-	}
-	// Tolerate operators pasting the full .../channels/<channel>.json URL directly.
-	suffix := "/channels/" + channel + ".json"
-	if channel != "" && strings.HasSuffix(cleanPath, suffix) {
-		cleanPath = strings.TrimSuffix(cleanPath, suffix) + "/"
-	}
-	if !strings.HasSuffix(cleanPath, "/") {
-		cleanPath += "/"
-	}
-	for seg := range strings.SplitSeq(strings.Trim(cleanPath, "/"), "/") {
-		if seg == "." || seg == ".." {
-			return nil, release.NewError(release.ErrInvalidEndpoint, "dot segment in feed root URL")
-		}
-	}
-	u.Path = cleanPath
-	u.RawPath = ""
-	return u, nil
 }

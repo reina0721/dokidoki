@@ -46,13 +46,14 @@ type persistedIndexMeta struct {
 }
 
 type collectionMeta struct {
-	Name        string               `json:"name"`
-	TableName   string               `json:"tableName"`
-	PrimaryKey  string               `json:"primaryKey"`
-	RetentionAt string               `json:"retentionAt,omitempty"`
-	TTLRules    []ttlRule            `json:"ttlRules,omitempty"`
-	HasRawTTL   bool                 `json:"hasRawTTL,omitempty"`
-	Indexes     []persistedIndexMeta `json:"indexes,omitempty"`
+	Name        string                `json:"name"`
+	TableName   string                `json:"tableName"`
+	PrimaryKey  string                `json:"primaryKey"`
+	RetentionAt string                `json:"retentionAt,omitempty"`
+	TTLRules    []ttlRule             `json:"ttlRules,omitempty"`
+	HasRawTTL   bool                  `json:"hasRawTTL,omitempty"`
+	Columns     []persistedColumnMeta `json:"columns,omitempty"`
+	Indexes     []persistedIndexMeta  `json:"indexes,omitempty"`
 }
 
 func (m *collectionMeta) clone() *collectionMeta {
@@ -61,6 +62,7 @@ func (m *collectionMeta) clone() *collectionMeta {
 	}
 	cp := *m
 	cp.TTLRules = slices.Clone(m.TTLRules)
+	cp.Columns = slices.Clone(m.Columns)
 	cp.Indexes = make([]persistedIndexMeta, len(m.Indexes))
 	for i, idx := range m.Indexes {
 		cp.Indexes[i] = persistedIndexMeta{
@@ -125,7 +127,7 @@ func Open(ctx context.Context, ep storage.Endpoint) (datastore.Backend, error) {
 	}
 	configurePool(db, isMemory, ep.MaxPoolSize)
 
-	if err := applyInitPragmas(ctx, db, isMemory); err != nil {
+	if err := applyInitPragmas(ctx, db, isMemory, resolveSQLiteBusyTimeout(ep)); err != nil {
 		_ = db.Close() // best-effort handle cleanup on init pragma error
 		return nil, err
 	}
@@ -249,7 +251,7 @@ func buildSQLiteDSN(ep storage.Endpoint) (dsn string, filePath string, isMemory 
 		q.Set("_txlock", "immediate")
 	}
 	if q.Get("_busy_timeout") == "" && q.Get("_timeout") == "" {
-		q.Set("_busy_timeout", "5000")
+		q.Set("_busy_timeout", resolveSQLiteBusyTimeout(ep))
 	}
 	if q.Get("_synchronous") == "" && q.Get("_sync") == "" {
 		q.Set("_synchronous", "NORMAL")
@@ -283,9 +285,32 @@ func configurePool(db *sql.DB, isMemory bool, maxPoolSize uint64) {
 	db.SetMaxIdleConns(maxConns)
 }
 
-func applyInitPragmas(ctx context.Context, db *sql.DB, isMemory bool) error {
+func resolveSQLiteBusyTimeout(ep storage.Endpoint) string {
+	if ep.Options != nil {
+		for _, key := range []string{"busy_timeout", "_busy_timeout", "busyTimeout"} {
+			if raw := strings.TrimSpace(ep.Options[key]); raw != "" {
+				allDigits := true
+				for i := 0; i < len(raw); i++ {
+					if raw[i] < '0' || raw[i] > '9' {
+						allDigits = false
+						break
+					}
+				}
+				if allDigits {
+					return raw
+				}
+			}
+		}
+	}
+	return "10000"
+}
+
+func applyInitPragmas(ctx context.Context, db *sql.DB, isMemory bool, busyTimeout string) error {
+	if busyTimeout == "" {
+		busyTimeout = "10000"
+	}
 	pragmas := []string{
-		"PRAGMA busy_timeout=5000;",
+		"PRAGMA busy_timeout=" + busyTimeout + ";",
 		"PRAGMA synchronous=NORMAL;",
 		"PRAGMA foreign_keys=ON;",
 	}
@@ -610,6 +635,9 @@ func (b *sqliteBackend) ensureCollectionTx(ctx context.Context, tx *sql.Tx, stx 
 	if _, err := tx.ExecContext(ctx, createTableSQL); err != nil {
 		return nil, mapSQLiteErr(err)
 	}
+	if err := ensureProjectedColumnsTx(ctx, tx, meta, spec.Columns); err != nil {
+		return nil, err
+	}
 
 	existingIdx := make(map[string]persistedIndexMeta, len(meta.Indexes))
 	for _, item := range meta.Indexes {
@@ -868,7 +896,8 @@ func (b *sqliteBackend) Inspect(ctx context.Context, name string) (datastore.Col
 				hasTTLPhysical = true
 				continue
 			}
-			if strings.HasPrefix(physName, guardIndexPrefix(meta.TableName)) {
+			if strings.HasPrefix(physName, guardIndexPrefix(meta.TableName)) ||
+				strings.HasPrefix(physName, projIndexPrefix(meta.TableName)) {
 				continue
 			}
 			if origin == "pk" || strings.HasPrefix(physName, "sqlite_autoindex_") {
@@ -1039,11 +1068,7 @@ func (b *sqliteBackend) UpsertRawBatch(ctx context.Context, name string, batch [
 			}
 		}
 
-		stmt := fmt.Sprintf(
-			`INSERT INTO %s (_id, _doc, _expires_at) VALUES (?, ?, ?)
-			 ON CONFLICT (_id) DO UPDATE SET _doc = excluded._doc, _expires_at = excluded._expires_at`,
-			quoteIdent(meta.TableName),
-		)
+		stmt := buildSQLiteUpsertRawStmt(meta)
 		for _, item := range batch {
 			doc := datastore.CloneDoc(item.Doc)
 			if doc == nil {
@@ -1065,7 +1090,8 @@ func (b *sqliteBackend) UpsertRawBatch(ctx context.Context, name string, batch [
 			} else {
 				exp = computeExpiresAt(doc, meta)
 			}
-			if _, err := tx.ExecContext(ctx, stmt, id, string(rawJSON), exp); err != nil {
+			args := buildSQLiteUpsertRawArgs(meta, id, string(rawJSON), exp, doc)
+			if _, err := tx.ExecContext(ctx, stmt, args...); err != nil {
 				return mapSQLiteErr(err)
 			}
 		}

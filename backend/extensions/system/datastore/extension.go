@@ -84,9 +84,10 @@ type Inputs struct {
 
 // Outputs defines the capabilities provided by system.datastore.coordinator.
 type Outputs struct {
-	BindStore func(spi.ConsumerScope) (datastoreport.Store, error)
-	Migrator  storageport.MigrationExecutor
-	Registry  StoreRegistry
+	BindStore  func(spi.ConsumerScope) (datastoreport.Store, error)
+	Migrator   storageport.MigrationExecutor
+	Registry   StoreRegistry
+	Governance storageport.DataStoreGovernance
 }
 
 // Register binds the dynamic DataStore coordinator without executing I/O.
@@ -143,9 +144,10 @@ func Register(in Inputs) (result Outputs, err error) {
 	}
 
 	return Outputs{
-		BindStore: c.BindStore,
-		Migrator:  c.Migrator(),
-		Registry:  c,
+		BindStore:  c.BindStore,
+		Migrator:   c.Migrator(),
+		Registry:   c,
+		Governance: c,
 	}, nil
 }
 

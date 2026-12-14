@@ -22,7 +22,7 @@
 | `video-index-ops` | `videoindexops` | `status` / `manual` 用只读身份；`inventory` / `replay` 用受控写身份 | 单次运维命令退出；设 `VIDEO_INDEX_REPAIR_ACTION=status` 查积压、`manual` 查人工介入分页、`replay` 配合 `VIDEO_INDEX_REPAIR_ID` 重放指定条目。 |
 | `mail-delivery-ops` | `maildeliveryops` | 仅限访问邮件投递记录集合的受限身份（不挂载 SMTP 发信器） | 单次运维命令退出；分页核查状态为 `unknown` 或滞留的投递收据，人工核实后按指定收据 ID、版本与截止时间确认归档。 |
 | `account-ops` | `accountops` | 账号库与持久审计库受控读写身份（零 HTTP 暴露） | 单次运维命令退出；设 `ACCOUNTS_OPS_ACTION=inspect` 核查活跃 `super_admin` 水位或指定账号状态，设 `recover` 配合 `ACCOUNTS_OPS_UID` / `ACCOUNTS_OPS_EMAIL` 离线解除误纪念化/封禁/2FA 锁死并落盘 `accounts.ops.break_glass` 审计记录。 |
-| `system-updater` | `systemupdater` | 零数据库身份（仅持有宿主机 `UPDATE_ROOT_DIR` 目录写权限与受信任公钥） | 宿主机多代际监督守护进程；按 `intents/pending.json` 二次校验 Ed25519 签名与二进制哈希，向旧代际发优雅停机信号等待排空后拉起新代际，轮询环回 `/readyz` 未通过时自动切回上一代际。 |
+| `system-updater` | `systemupdater` | 零数据库身份（仅持有宿主机 `UPDATE_ROOT_DIR` 目录写权限、可选 `UPDATE_SCRIPTS_DIR` 白名单脚本目录与受信任公钥） | 宿主机多守护进程多代际监督进程；按 `intents/pending.json` 二次校验 Ed25519 签名证明与二进制哈希，执行可选白名单切换钩子，向受管守护进程组发优雅停机信号等待排空后拉起新代际，轮询环回 `/readyz` 未通过时自动切回上一代际并将各阶段 `PhaseReceipt` 追加写入 `operations/<opId>.ndjson`。 |
 
 ### 媒体资产离线盘点报表
 复用 `data-maintenance` 进程，设置 `MAINTENANCE_MODE=retention` 与 `MAINTENANCE_REPORT=assets`，使用只读账号扫描预留账本、引用账本及各业务域贡献的 `assets.uses@1` 引用槽（每页最多 128 槽分页拉取），输出仅含分类计数、最老未决签发秒数与已扫描槽数的脱敏 JSON 报表（验收参考 [`tools/retentionviews/asset_report_test.go`](../../tools/retentionviews/asset_report_test.go)）。
@@ -78,7 +78,7 @@
 ## 五、双架构构建、容器镜像与供应链审计
 
 1. **构建跨平台静态二进制与静态更新源**：
-   - 在 `backend/` 下运行 `make release`（或 `./tools/go release`），在 `backend/dist/` 生成本机、`linux/amd64` 与 `linux/arm64`（均以 `CGO_ENABLED=0` 静态编译，内嵌邮件与多语言资源）及 `release-<os>-<arch>.json` 清单；传入 `-version <semver> -channel <name>` 可注入运行期版本戳，配合 `-publish-feed` 与 `DOKIDOKI_RELEASE_SIGNING_KEY` 一键产出对齐 `Update Feed v1` 契约的 `dist/feed/` 静态目录。
+   - 在 `backend/` 下运行 `make release`（或 `./tools/go release`），在 `backend/dist/` 生成本机、`linux/amd64` 与 `linux/arm64`（均以 `CGO_ENABLED=0` 静态编译，内嵌邮件与多语言资源）及 `release-<os>-<arch>.json` 清单；传入 `-version <semver> -channel <name>` 可注入运行期版本与组件戳，配合 `-publish-feed` 与 `DOKIDOKI_RELEASE_SIGNING_KEY` 一键产出对齐 Universal Update Source Schema v2 契约的 `dist/feed/index.json`（默认 `tar.zst` 压缩归档与内联规范化 Ed25519 多签，支持 `-base-url` 与 `-extra-resource` 编排前端或外部资源）。
    - 目标机部署前使用 `sha256sum` 对照清单中的 `Binaries[].SHA256` 校验产物完整性；宿主机托管模式下由 `system-updater` 保留历史 `releases/<ver>/` 代际目录实现秒级排空回退与 `/readyz` 门禁自愈。
 2. **执行供应链漏洞、SBOM 与许可证核查**：
    - 运行 `make release-audit`（或 `./tools/go --task release-audit`），校验三模块 `go mod verify`、基于本地官方漏洞库快照扫描符号级调用图（`govulncheck`）、生成 CycloneDX 组件清单并输出 `dist/audit/summary.json`（工具实现说明见 [`tools/localrelease/README.md`](../../tools/localrelease/README.md)）。

@@ -3,10 +3,6 @@ package driver
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
-	"encoding/base64"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"math"
@@ -106,7 +102,12 @@ func parseEndpoint(ep storage.Endpoint, requireDatabase bool) (parsedEndpoint, e
 		return parsedEndpoint{}, fmt.Errorf("%w: mongodb endpoint %q requires database", datastore.ErrInvalidQuery, ep.ID)
 	}
 
-	if (ep.Username == "") != (ep.Password == "") {
+	authMech := ""
+	if ep.Options != nil {
+		authMech = strings.ToUpper(strings.TrimSpace(ep.Options["authMechanism"]))
+	}
+	isX509Auth := authMech == "MONGODB-X509" || (ep.Username != "" && ep.Password == "" && strings.TrimSpace(ep.TLSCert) != "" && strings.TrimSpace(ep.TLSKey) != "")
+	if !isX509Auth && !uriHasUserInfo(uri) && (ep.Username == "") != (ep.Password == "") {
 		return parsedEndpoint{}, fmt.Errorf("%w: mongodb endpoint %q requires both username and password", datastore.ErrInvalidQuery, ep.ID)
 	}
 
@@ -127,7 +128,12 @@ func parseEndpoint(ep storage.Endpoint, requireDatabase bool) (parsedEndpoint, e
 		return parsedEndpoint{}, fmt.Errorf("%w: maxPoolSize %d exceeds uint32 limit", datastore.ErrInvalidQuery, maxPool)
 	}
 
-	tlsCfg, err := buildTLSConfig(ep.TLSCA, ep.TLSCert, ep.TLSKey)
+	mode := storage.ResolveTLSMode(ep)
+	forceTLS := mode == storage.TLSModeInsecure || mode == storage.TLSModeVerifyFull || strings.HasPrefix(strings.ToLower(uri), "mongodb+srv://")
+	if mode == storage.TLSModeDisable {
+		forceTLS = false
+	}
+	tlsCfg, _, err := storage.BuildClientTLSConfig(ep, "", forceTLS)
 	if err != nil {
 		return parsedEndpoint{}, fmt.Errorf("%w: endpoint %q TLS config: %v", datastore.ErrInvalidQuery, ep.ID, err)
 	}
@@ -150,7 +156,12 @@ func parseEndpoint(ep storage.Endpoint, requireDatabase bool) (parsedEndpoint, e
 	}
 	opts.SetAppName(appName)
 
-	if ep.Username != "" {
+	if isX509Auth {
+		opts.SetAuth(options.Credential{
+			AuthMechanism: "MONGODB-X509",
+			Username:      ep.Username,
+		})
+	} else if ep.Username != "" && ep.Password != "" {
 		authSource := "admin"
 		if ep.Options != nil && strings.TrimSpace(ep.Options["authSource"]) != "" {
 			authSource = strings.TrimSpace(ep.Options["authSource"])
@@ -198,70 +209,9 @@ func resolveReadPref(opts map[string]string) *readpref.ReadPref {
 	}
 }
 
-func buildTLSConfig(ca, cert, key string) (*tls.Config, error) {
-	ca = strings.TrimSpace(ca)
-	cert = strings.TrimSpace(cert)
-	key = strings.TrimSpace(key)
-	if ca == "" && cert == "" && key == "" {
-		return nil, nil
-	}
-	if (cert == "") != (key == "") {
-		return nil, errors.New("both tlsCert and tlsKey must be provided together")
-	}
-
-	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
-	if ca != "" {
-		caPEM, err := decodePEMOrBase64(ca)
-		if err != nil {
-			return nil, fmt.Errorf("invalid tlsCa: %w", err)
-		}
-		roots := x509.NewCertPool()
-		if !roots.AppendCertsFromPEM(caPEM) {
-			return nil, errors.New("invalid tlsCa: no PEM certificates found")
-		}
-		cfg.RootCAs = roots
-	}
-	if cert != "" {
-		certPEM, err := decodePEMOrBase64(cert)
-		if err != nil {
-			return nil, fmt.Errorf("invalid tlsCert: %w", err)
-		}
-		keyPEM, err := decodePEMOrBase64(key)
-		if err != nil {
-			return nil, fmt.Errorf("invalid tlsKey: %w", err)
-		}
-		pair, err := tls.X509KeyPair(certPEM, keyPEM)
-		if err != nil {
-			return nil, fmt.Errorf("invalid client certificate/key pair: %w", err)
-		}
-		cfg.Certificates = []tls.Certificate{pair}
-	}
-	return cfg, nil
-}
-
-func decodePEMOrBase64(raw string) ([]byte, error) {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return nil, errors.New("empty PEM value")
-	}
-	var data []byte
-	if strings.Contains(trimmed, "-----BEGIN ") {
-		data = []byte(trimmed)
-	} else {
-		decoded, err := base64.StdEncoding.DecodeString(trimmed)
-		if err != nil {
-			decoded, err = base64.RawStdEncoding.DecodeString(trimmed)
-			if err != nil {
-				return nil, fmt.Errorf("base64 decode failed: %w", err)
-			}
-		}
-		data = decoded
-	}
-	block, _ := pem.Decode(data)
-	if block == nil {
-		return nil, errors.New("payload does not contain a valid PEM block")
-	}
-	return data, nil
+func uriHasUserInfo(rawURI string) bool {
+	u, err := url.Parse(rawURI)
+	return err == nil && u.User != nil && u.User.Username() != ""
 }
 
 // Open connects to a MongoDB endpoint, verifies primary reachability, and returns a Backend.
@@ -314,19 +264,26 @@ func Probe(ctx context.Context, ep storage.Endpoint) storage.ProbeResult {
 		StoreID: ep.ID,
 		Driver:  driverName,
 		Kind:    storage.KindDocument,
+		EffectiveOptions: map[string]string{
+			"tlsMode": string(storage.ResolveTLSMode(ep)),
+		},
 	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	cfg, err := parseEndpoint(ep, false)
 	if err != nil {
-		res.Error = err.Error()
+		res.Error = sanitizeMongoProbeError(err, ep.Password)
+		res.Stage = storage.ProbeStageAddress
+		res.HintCode = "mongodb_invalid_config"
+		res.Hint = "MongoDB 连接地址、认证参数或 TLS 证书格式无效，请检查 mongodb:// URI 与 PEM 证书。"
 		res.LatencyMs = time.Since(start).Milliseconds()
 		return res
 	}
 	client, err := mongo.Connect(cfg.clientOpts)
 	if err != nil {
-		res.Error = err.Error()
+		res.Error = sanitizeMongoProbeError(err, ep.Password)
+		res.Stage, res.HintCode, res.Hint = classifyMongoProbeError(err)
 		res.LatencyMs = time.Since(start).Milliseconds()
 		return res
 	}
@@ -334,14 +291,15 @@ func Probe(ctx context.Context, ep storage.Endpoint) storage.ProbeResult {
 		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 		defer cancel()
 		if discErr := client.Disconnect(closeCtx); discErr != nil && res.Error == "" {
-			res.Error = discErr.Error()
+			res.Error = sanitizeMongoProbeError(discErr, ep.Password)
 		}
 	}()
 
 	probeCtx, cancel := context.WithTimeout(ctx, cfg.timeout)
 	defer cancel()
 	if err := client.Ping(probeCtx, readpref.Primary()); err != nil {
-		res.Error = err.Error()
+		res.Error = sanitizeMongoProbeError(err, ep.Password)
+		res.Stage, res.HintCode, res.Hint = classifyMongoProbeError(err)
 		res.LatencyMs = time.Since(start).Milliseconds()
 		return res
 	}
@@ -366,11 +324,34 @@ func Probe(ctx context.Context, ep storage.Endpoint) storage.ProbeResult {
 	}
 
 	res.Reachable = true
+	res.Stage = storage.ProbeStageReady
 	res.LatencyMs = time.Since(start).Milliseconds()
 	if len(details) > 0 {
 		res.Details = details
 	}
 	return res
+}
+
+func sanitizeMongoProbeError(err error, secret string) string {
+	if err == nil {
+		return ""
+	}
+	msg := err.Error()
+	if secret != "" {
+		msg = strings.ReplaceAll(msg, secret, "********")
+	}
+	return msg
+}
+
+func classifyMongoProbeError(err error) (stage, code, hint string) {
+	if err == nil {
+		return storage.ProbeStageReady, "", ""
+	}
+	lower := strings.ToLower(err.Error())
+	if strings.Contains(lower, "authentication failed") || strings.Contains(lower, "auth error") || strings.Contains(lower, "unauthorized") {
+		return storage.ProbeStageAuth, "mongodb_auth_failed", "MongoDB 认证失败：请核对用户名、密码以及认证源数据库（authSource，默认为 admin）。"
+	}
+	return storage.ClassifyProbeTransportError(err)
 }
 
 func (b *Backend) DriverName() string { return driverID }

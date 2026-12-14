@@ -127,8 +127,8 @@ func TestLuaScriptSyntaxAndArguments(t *testing.T) {
 		t.Fatalf("hash mismatch: got %q want %q", hash, want)
 	}
 
-	// Verify essential Lua script tokens and balanced if/then/end blocks.
-	for _, token := range []string{"KEYS[1]", "ARGV[1]", "ARGV[2]", `"GET"`, `"PTTL"`, `"INCR"`, `"PEXPIRE"`, "return {1, 0}", "return {0, pttl}"} {
+	// Verify essential sliding-window Lua script tokens and balanced if/then/end blocks.
+	for _, token := range []string{"KEYS[1]", "ARGV[1]", "ARGV[2]", `"TIME"`, `"HMGET"`, `"HSET"`, `"PEXPIRE"`, "return {1, 0}", "return {0, retry_ms}"} {
 		if !strings.Contains(src, token) {
 			t.Errorf("Lua script missing expected token %q", token)
 		}

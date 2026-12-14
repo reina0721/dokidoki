@@ -14,8 +14,8 @@ import (
 
 func TestInitMetaTablesDDL(t *testing.T) {
 	ddls := InitMetaTablesDDL()
-	if len(ddls) != 3 || !strings.Contains(ddls[2], `ADD COLUMN IF NOT EXISTS "index_directory"`) {
-		t.Fatalf("expected index directory upgrade in metadata DDL statements, got %d", len(ddls))
+	if len(ddls) != 4 || !strings.Contains(ddls[2], `ADD COLUMN IF NOT EXISTS "index_directory"`) || !strings.Contains(ddls[3], `ADD COLUMN IF NOT EXISTS "projected_columns"`) {
+		t.Fatalf("expected index_directory and projected_columns upgrades in metadata DDL statements, got %d", len(ddls))
 	}
 	if !strings.Contains(ddls[0], `CREATE TABLE IF NOT EXISTS "_dokidoki_collections"`) {
 		t.Fatalf("unexpected collections meta DDL: %s", ddls[0])

@@ -49,14 +49,15 @@ const (
 
 // Logical infrastructure storage roles.
 const (
-	RoleConfig  = "config"
-	RoleAudit   = "audit"
-	RoleJobs    = "jobs"
-	RoleBlob    = "blob"
-	RoleCache   = "cache"
-	RolePubSub  = "pubsub"
-	RoleSearch  = "search"
-	RoleDefault = "default"
+	RoleConfig    = "config"
+	RoleAudit     = "audit"
+	RoleJobs      = "jobs"
+	RoleBlob      = "blob"
+	RoleCache     = "cache"
+	RoleRateLimit = "ratelimit"
+	RolePubSub    = "pubsub"
+	RoleSearch    = "search"
+	RoleDefault   = "default"
 )
 
 var (
@@ -102,13 +103,14 @@ func (e Endpoint) Clone() Endpoint {
 	return out
 }
 
-// Bindings maps logical roles, domain groups, and extension manifests to physical store IDs.
+// Bindings maps logical roles, domain groups, and extension manifests to physical store IDs or virtual pool IDs.
 type Bindings struct {
 	Config       string            `json:"config"`
 	Audit        string            `json:"audit,omitempty"`
 	Jobs         string            `json:"jobs,omitempty"`
 	Blob         string            `json:"blob,omitempty"`
 	Cache        string            `json:"cache,omitempty"`
+	RateLimit    string            `json:"ratelimit,omitempty"`
 	PubSub       string            `json:"pubsub,omitempty"`
 	Search       string            `json:"search,omitempty"`
 	Default      string            `json:"default,omitempty"`
@@ -136,12 +138,13 @@ func (b Bindings) Clone() Bindings {
 	return out
 }
 
-// Topology is the validated multi-store graph shared across engine hosts and synced across replicas.
+// Topology is the validated multi-store and virtual-pool graph shared across engine hosts and synced across replicas.
 type Topology struct {
-	Version     int64               `json:"version,omitempty"`
-	ClusterMode ClusterMode         `json:"clusterMode"`
-	Stores      map[string]Endpoint `json:"stores"`
-	Bindings    Bindings            `json:"bindings"`
+	Version     int64                  `json:"version,omitempty"`
+	ClusterMode ClusterMode            `json:"clusterMode"`
+	Stores      map[string]Endpoint    `json:"stores"`
+	Pools       map[string]StoragePool `json:"pools,omitempty"`
+	Bindings    Bindings               `json:"bindings"`
 }
 
 // Clone returns a deep isolated copy of t.
@@ -154,6 +157,12 @@ func (t Topology) Clone() Topology {
 	}
 	for id, ep := range t.Stores {
 		cp.Stores[id] = ep.Clone()
+	}
+	if len(t.Pools) > 0 {
+		cp.Pools = make(map[string]StoragePool, len(t.Pools))
+		for id, p := range t.Pools {
+			cp.Pools[id] = p.Clone()
+		}
 	}
 	return cp
 }
@@ -178,9 +187,20 @@ func (t Topology) Validate() error {
 			return fmt.Errorf("%w: store %q has invalid locality %q", ErrInvalidStorageState, id, ep.Locality)
 		}
 	}
+	for pid, pool := range t.Pools {
+		if strings.TrimSpace(pid) == "" || pid != pool.ID {
+			return fmt.Errorf("%w: pool key %q mismatches pool ID %q", ErrInvalidStorageState, pid, pool.ID)
+		}
+		if err := pool.Validate(t.Stores, mode); err != nil {
+			return err
+		}
+	}
 	checkRef := func(slot, storeID string) error {
 		if storeID == "" {
 			return nil
+		}
+		if pool, isPool := t.Pools[storeID]; isPool {
+			return pool.Validate(t.Stores, mode)
 		}
 		ep, ok := t.Stores[storeID]
 		if !ok {
@@ -197,6 +217,7 @@ func (t Topology) Validate() error {
 		{RoleJobs, t.Bindings.Jobs},
 		{RoleBlob, t.Bindings.Blob},
 		{RoleCache, t.Bindings.Cache},
+		{RoleRateLimit, t.Bindings.RateLimit},
 		{RolePubSub, t.Bindings.PubSub},
 		{RoleSearch, t.Bindings.Search},
 		{RoleDefault, t.Bindings.Default},
@@ -232,15 +253,23 @@ func (t Topology) Validate() error {
 func (t Topology) ReferencedStoreIDs() map[string][]string {
 	refs := map[string][]string{}
 	add := func(slot, id string) {
-		if id != "" {
-			refs[id] = append(refs[id], slot)
+		if id == "" {
+			return
 		}
+		if pool, isPool := t.Pools[id]; isPool {
+			for _, member := range pool.MemberStoreIDs() {
+				refs[member] = append(refs[member], slot+"(pool:"+id+")")
+			}
+			return
+		}
+		refs[id] = append(refs[id], slot)
 	}
 	add(RoleConfig, t.Bindings.Config)
 	add(RoleAudit, t.Bindings.Audit)
 	add(RoleJobs, t.Bindings.Jobs)
 	add(RoleBlob, t.Bindings.Blob)
 	add(RoleCache, t.Bindings.Cache)
+	add(RoleRateLimit, t.Bindings.RateLimit)
 	add(RolePubSub, t.Bindings.PubSub)
 	add(RoleSearch, t.Bindings.Search)
 	add(RoleDefault, t.Bindings.Default)
@@ -259,7 +288,7 @@ func (t Topology) ReferencedStoreIDs() map[string][]string {
 	return refs
 }
 
-// ResolveRole resolves a logical infrastructure role (config, audit, jobs, blob, cache, pubsub, search, default).
+// ResolveRole resolves a logical infrastructure role (config, audit, jobs, blob, cache, ratelimit, pubsub, search, default).
 func (t Topology) ResolveRole(role string) (Endpoint, bool) {
 	var id string
 	switch role {
@@ -279,6 +308,11 @@ func (t Topology) ResolveRole(role string) (Endpoint, bool) {
 		id = t.Bindings.Blob
 	case RoleCache:
 		id = t.Bindings.Cache
+	case RoleRateLimit:
+		id = t.Bindings.RateLimit
+		if id == "" {
+			id = t.Bindings.Cache
+		}
 	case RolePubSub:
 		id = t.Bindings.PubSub
 	case RoleSearch:
@@ -288,14 +322,7 @@ func (t Topology) ResolveRole(role string) (Endpoint, bool) {
 	default:
 		return Endpoint{}, false
 	}
-	if id == "" {
-		return Endpoint{}, false
-	}
-	ep, ok := t.Stores[id]
-	if !ok {
-		return Endpoint{}, false
-	}
-	return ep.Clone(), true
+	return t.resolveStoreOrPoolPrimary(id)
 }
 
 // ResolveExtension resolves an extension's bound physical endpoint using hierarchical fallback:
@@ -315,7 +342,7 @@ func (t Topology) ResolveExtension(manifestID, group string, supported ...Engine
 	if id == "" {
 		return Endpoint{}, fmt.Errorf("%w: extension %q (group %q)", ErrSlotUnbound, manifestID, group)
 	}
-	ep, ok := t.Stores[id]
+	ep, ok := t.resolveStoreOrPoolPrimary(id)
 	if !ok {
 		return Endpoint{}, fmt.Errorf("%w: extension %q references store %q", ErrStoreNotFound, manifestID, id)
 	}
@@ -345,10 +372,13 @@ type StoreSummary struct {
 	Kind        EngineKind        `json:"kind"`
 	Locality    Locality          `json:"locality"`
 	Database    string            `json:"database,omitempty"`
+	Username    string            `json:"username,omitempty"`
 	Target      string            `json:"target,omitempty"`
 	MaxPoolSize uint64            `json:"maxPoolSize,omitempty"`
 	Timeout     string            `json:"timeout,omitempty"`
 	HasSecret   bool              `json:"hasSecret,omitempty"`
+	HasTLS      bool              `json:"hasTls,omitempty"`
+	HasTLSKey   bool              `json:"hasTlsKey,omitempty"`
 	Options     map[string]string `json:"options,omitempty"`
 	UsedBy      []string          `json:"usedBy,omitempty"`
 }
@@ -367,11 +397,13 @@ type SlotStatus struct {
 
 // TopologyView is the credential-safe snapshot exposed by topology introspection APIs.
 type TopologyView struct {
-	Version     int64          `json:"version"`
-	ClusterMode ClusterMode    `json:"clusterMode"`
-	Stores      []StoreSummary `json:"stores"`
-	Bindings    Bindings       `json:"bindings"`
-	Slots       []SlotStatus   `json:"slots,omitempty"`
+	Version     int64            `json:"version"`
+	ClusterMode ClusterMode      `json:"clusterMode"`
+	Stores      []StoreSummary   `json:"stores"`
+	Pools       []StoragePool    `json:"pools,omitempty"`
+	NodeHealth  []NodeHealthView `json:"nodeHealth,omitempty"`
+	Bindings    Bindings         `json:"bindings"`
+	Slots       []SlotStatus     `json:"slots,omitempty"`
 }
 
 // RedactedView builds a deterministic, credential-free summary of t.
@@ -391,18 +423,29 @@ func (t Topology) RedactedView() TopologyView {
 			Kind:        ep.Kind,
 			Locality:    ep.Locality,
 			Database:    ep.Database,
+			Username:    ep.Username,
 			Target:      redactTarget(ep),
 			MaxPoolSize: ep.MaxPoolSize,
 			Timeout:     ep.Timeout,
 			HasSecret:   ep.Password != "" || ep.TLSKey != "" || hasSecretOption(ep.Options),
+			HasTLS:      ep.TLSCA != "" || ep.TLSCert != "" || ep.TLSKey != "",
+			HasTLSKey:   ep.TLSKey != "",
 			Options:     safeOpts,
 			UsedBy:      refs[id],
 		})
+	}
+	var pools []StoragePool
+	if len(t.Pools) > 0 {
+		pools = make([]StoragePool, 0, len(t.Pools))
+		for _, pid := range slices.Sorted(maps.Keys(t.Pools)) {
+			pools = append(pools, t.Pools[pid].Clone())
+		}
 	}
 	return TopologyView{
 		Version:     t.Version,
 		ClusterMode: mode,
 		Stores:      summaries,
+		Pools:       pools,
 		Bindings:    t.Bindings.Clone(),
 	}
 }
@@ -412,8 +455,7 @@ func hasSecretOption(opts map[string]string) bool {
 		if v == "" {
 			continue
 		}
-		lk := strings.ToLower(k)
-		if strings.Contains(lk, "secret") || strings.Contains(lk, "token") || strings.Contains(lk, "key") || strings.Contains(lk, "password") {
+		if IsSensitiveStorageOptionKey(k) {
 			return true
 		}
 	}
@@ -426,8 +468,7 @@ func redactOptions(opts map[string]string) map[string]string {
 	}
 	out := make(map[string]string, len(opts))
 	for k, v := range opts {
-		lk := strings.ToLower(k)
-		if v != "" && (strings.Contains(lk, "secret") || strings.Contains(lk, "token") || strings.Contains(lk, "key") || strings.Contains(lk, "password")) {
+		if v != "" && IsSensitiveStorageOptionKey(k) {
 			out[k] = "********"
 		} else {
 			out[k] = v
@@ -452,15 +493,19 @@ func redactTarget(ep Endpoint) string {
 	return u.String()
 }
 
-// ProbeResult captures live connectivity and latency diagnostics for a candidate endpoint.
+// ProbeResult captures live 5-stage connectivity, latency, and human-readable diagnostic hints for a candidate endpoint.
 type ProbeResult struct {
-	StoreID   string            `json:"storeId,omitempty"`
-	Driver    string            `json:"driver"`
-	Kind      EngineKind        `json:"kind"`
-	Reachable bool              `json:"reachable"`
-	LatencyMs int64             `json:"latencyMs"`
-	Error     string            `json:"error,omitempty"`
-	Details   map[string]string `json:"details,omitempty"`
+	StoreID          string            `json:"storeId,omitempty"`
+	Driver           string            `json:"driver"`
+	Kind             EngineKind        `json:"kind"`
+	Reachable        bool              `json:"reachable"`
+	LatencyMs        int64             `json:"latencyMs"`
+	Stage            string            `json:"stage,omitempty"`
+	HintCode         string            `json:"hintCode,omitempty"`
+	Hint             string            `json:"hint,omitempty"`
+	Error            string            `json:"error,omitempty"`
+	Details          map[string]string `json:"details,omitempty"`
+	EffectiveOptions map[string]string `json:"effectiveOptions,omitempty"`
 }
 
 // EndpointProber is contributed by engine drivers to passive slot "storage.probers@1"
@@ -490,10 +535,14 @@ type SlotReporterSink interface {
 
 // MigrationRequest specifies a controlled online cross-engine or cross-instance data migration.
 type MigrationRequest struct {
-	ScopeKind     string `json:"scopeKind"` // "extension" | "group" | "role"
-	Target        string `json:"target"`    // e.g. "domains.accounts", "community", "jobs", "audit", "default"
-	TargetStoreID string `json:"targetStoreId"`
-	CopyOnly      bool   `json:"copyOnly,omitempty"`
+	ScopeKind           string `json:"scopeKind"` // "extension" | "group" | "role"
+	Target              string `json:"target"`    // e.g. "domains.accounts", "community", "jobs", "audit", "default", "blob"
+	TargetStoreID       string `json:"targetStoreId"`
+	CopyOnly            bool   `json:"copyOnly,omitempty"`
+	ShadowVerify        bool   `json:"shadowVerify,omitempty"`
+	IncludeBlobs        bool   `json:"includeBlobs,omitempty"`
+	ThrottleBytesPerSec int64  `json:"throttleBytesPerSec,omitempty"`
+	ClusterFenceID      string `json:"-"`
 }
 
 // MigrationStatus tracks the deterministic state machine of one cross-engine live migration.
@@ -504,10 +553,19 @@ type MigrationStatus struct {
 	SourceStoreID        string `json:"sourceStoreId"`
 	TargetStoreID        string `json:"targetStoreId"`
 	CopyOnly             bool   `json:"copyOnly,omitempty"`
-	State                string `json:"state"` // pending | preparing | copying | freezing | verifying | cutting_over | completed | failed
+	ShadowVerify         bool   `json:"shadowVerify,omitempty"`
+	IncludeBlobs         bool   `json:"includeBlobs,omitempty"`
+	State                string `json:"state"` // pending | preparing | copying | catching_up | freezing | verifying | cutting_over | completed | paused | rolled_back | canceled | failed
 	TotalCollections     int    `json:"totalCollections"`
 	CompletedCollections int    `json:"completedCollections"`
 	CopiedDocuments      int64  `json:"copiedDocuments"`
+	IncrementalCaughtUp  int64  `json:"incrementalCaughtUp,omitempty"`
+	ShadowMismatches     int64  `json:"shadowMismatches,omitempty"`
+	BlobCopiedObjects    int64  `json:"blobCopiedObjects,omitempty"`
+	BlobCopiedBytes      int64  `json:"blobCopiedBytes,omitempty"`
+	ThrottleBytesPerSec  int64  `json:"throttleBytesPerSec,omitempty"`
+	CanRollback          bool   `json:"canRollback,omitempty"`
+	RollbackDeadline     int64  `json:"rollbackDeadline,omitempty"`
 	VerifiedChecksum     string `json:"verifiedChecksum,omitempty"`
 	Error                string `json:"error,omitempty"`
 	ActorAccountID       string `json:"actorAccountId,omitempty"`

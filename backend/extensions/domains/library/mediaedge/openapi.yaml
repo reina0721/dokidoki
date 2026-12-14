@@ -1,4 +1,28 @@
 paths:
+  /api/v1/media/upload-policy:
+    get:
+      operationId: mediaEdgeGetUploadPolicy
+      tags: [library, mediaedge]
+      summary: Resolve live upload size, MIME whitelist, chunk size, and batch presigning limits for the current user tier
+      responses:
+        "200":
+          description: Effective upload quota policy resolved for current principal tier
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MediaEdgeUploadPolicyData'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/media/multipart-uploads:
     post:
       operationId: mediaEdgeInitMultipartUpload
@@ -34,6 +58,8 @@ paths:
         "401":
           $ref: '#/components/responses/Error'
         "403":
+          $ref: '#/components/responses/Error'
+        "413":
           $ref: '#/components/responses/Error'
         "422":
           $ref: '#/components/responses/Error'
@@ -80,6 +106,57 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/MediaEdgePartGrantData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/media/multipart-uploads/{uploadId}/parts/batch:
+    post:
+      operationId: mediaEdgePresignMultipartPartsBatch
+      tags: [library, mediaedge]
+      summary: Issue presigned upload grants for multiple multipart chunks in a single round-trip
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: uploadId
+          in: path
+          required: true
+          description: Multipart upload session UUIDv7 returned by session initialization.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MediaEdgeBatchPresignPartsRequest'
+      responses:
+        "201":
+          description: Batch presigned part upload grants issued
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MediaEdgeBatchPartGrantsData'
         "400":
           $ref: '#/components/responses/Error'
         "401":
@@ -342,6 +419,18 @@ components:
             - studio-report
             - appeal-evidence
             - copyright-evidence
+            - illustration-image
+            - manga-page
+            - photo-original
+            - qa-image
+            - wiki-image
+            - poll-image
+            - form-attachment
+            - form-export
+            - commerce-cover
+            - commerce-asset
+            - merch-image
+            - promo-creative
         contentType:
           type: string
           description: Declared MIME type for the target object (for example video/mp4 or image/jpeg).
@@ -352,7 +441,7 @@ components:
           description: Total byte size of the object to be uploaded across all parts.
     MediaEdgeInitMultipartData:
       type: object
-      required: [uploadId, assetKey, purpose, expiresAt]
+      required: [uploadId, assetKey, purpose, partSizeBytes, maxBatchSignParts, expiresAt]
       properties:
         uploadId:
           type: string
@@ -361,9 +450,77 @@ components:
           type: string
         purpose:
           type: string
+        partSizeBytes:
+          type: integer
+          format: int64
+        maxBatchSignParts:
+          type: integer
         expiresAt:
           type: string
           format: date-time
+    MediaEdgeEffectivePurposeQuota:
+      type: object
+      required: [purpose, maxFileBytes, allowedMimes, partSizeBytes, dailyQuotaBytes]
+      properties:
+        purpose:
+          type: string
+        maxFileBytes:
+          type: integer
+          format: int64
+        allowedMimes:
+          type: array
+          items:
+            type: string
+        partSizeBytes:
+          type: integer
+          format: int64
+        dailyQuotaBytes:
+          type: integer
+          format: int64
+    MediaEdgeUploadPolicyData:
+      type: object
+      required: [tier, uploadTransportMode, defaultPartSizeBytes, maxBatchSignParts, streamIdleTimeoutSeconds, purposes]
+      properties:
+        tier:
+          type: string
+          enum: [member, creator, vip, admin]
+        uploadTransportMode:
+          type: string
+          enum: [auto, proxy, direct]
+          description: Effective upload transport strategy (auto direct-first with same-origin relay fallback, proxy same-origin server relay, or direct presigned PUT).
+        defaultPartSizeBytes:
+          type: integer
+          format: int64
+        maxBatchSignParts:
+          type: integer
+        streamIdleTimeoutSeconds:
+          type: integer
+        purposes:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/MediaEdgeEffectivePurposeQuota'
+    MediaEdgeBatchPresignPartsRequest:
+      type: object
+      required: [partNumbers]
+      additionalProperties: false
+      properties:
+        partNumbers:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 10000
+    MediaEdgeBatchPartGrantsData:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaEdgePartGrantData'
     MediaEdgePresignPartRequest:
       type: object
       required: [partNumber]
@@ -386,6 +543,13 @@ components:
         uploadUrl:
           type: string
           format: uri
+        relayUrl:
+          type: string
+          format: uri
+          description: Same-origin server streaming relay URL (/api/v1/media/direct/{token}) used automatically when CORS or network barriers block direct uploads.
+        transportMode:
+          type: string
+          enum: [auto, proxy, direct]
         method:
           type: string
         headers:

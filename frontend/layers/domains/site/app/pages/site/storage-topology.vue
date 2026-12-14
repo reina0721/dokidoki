@@ -34,7 +34,11 @@ import {
 } from '@dokidoki/ui'
 import { useQuery } from '@tanstack/vue-query'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import SiteDataExplorerTab from '../../components/SiteDataExplorerTab.vue'
+import SiteDataLifecycleTab from '../../components/SiteDataLifecycleTab.vue'
 import SiteMappingEditor from '../../components/SiteMappingEditor.vue'
+import SiteQuotaGovernanceTab from '../../components/SiteQuotaGovernanceTab.vue'
+import SiteStoragePoolsTab from '../../components/SiteStoragePoolsTab.vue'
 import { useSiteApi } from '../../composables/useSiteApi.ts'
 import { mappingRows, mappingValues, validMapping, type MappingRow } from '../../types/mapping.ts'
 import {
@@ -44,6 +48,7 @@ import {
   type StorageEndpointInput,
   type StorageKind,
   type StorageLocality,
+  type StorageMigrationAction,
   type StorageMigrationStatus,
   type StorageProbeResult,
   type StorageStoreSummary,
@@ -56,7 +61,7 @@ const api = useSiteApi()
 const { has } = usePermission()
 const canWrite = computed(() => has('admin.runtimeconfig.write'))
 const activeTab = useRouteQueryState('tab', 'bindings', {
-  allowed: ['bindings', 'stores', 'migrations'] as const,
+  allowed: ['bindings', 'stores', 'pools', 'quotas', 'migrations', 'lifecycle', 'explorer'] as const,
 })
 
 const topologyQ = useQuery({
@@ -72,18 +77,23 @@ const migrationsQ = useQuery({
 const topology = computed(() => topologyQ.data.value?.topology ?? null)
 const cluster = computed(() => topologyQ.data.value?.cluster ?? null)
 const stores = computed<StorageStoreSummary[]>(() => topology.value?.stores ?? [])
+const pools = computed(() => topology.value?.pools ?? [])
 const slots = computed(() => topology.value?.slots ?? [])
 const clusterMode = computed(() => topology.value?.clusterMode)
 
 const tabs = computed<DkTabItem[]>(() => [
   { id: 'bindings', label: t('site.topology.tabBindings'), icon: 'layers' },
   { id: 'stores', label: t('site.topology.tabStores'), icon: 'hard-drive', badge: stores.value.length },
+  { id: 'pools', label: t('site.topology.tabPools'), icon: 'server', badge: pools.value.length },
+  { id: 'quotas', label: t('site.topology.tabQuotas'), icon: 'sliders' },
   {
     id: 'migrations',
     label: t('site.topology.tabMigrations'),
     icon: 'refresh',
     badge: (migrationsQ.data.value ?? []).length,
   },
+  { id: 'lifecycle', label: t('site.topology.tabLifecycle'), icon: 'archive' },
+  { id: 'explorer', label: t('site.topology.tabExplorer'), icon: 'search' },
 ])
 
 // --- Bindings editor state ---
@@ -93,6 +103,7 @@ const bindingDraft = reactive<Record<string, string>>({
   jobs: '',
   blob: '',
   cache: '',
+  ratelimit: '',
   pubsub: '',
   search: '',
   default: '',
@@ -147,10 +158,26 @@ watch(
 )
 
 function storeOptions(scope: string): DkSelectOption[] {
-  const kind = ({ blob: 'blob', domainBlobs: 'blob', cache: 'ephemeral', pubsub: 'ephemeral', search: 'search', domainSearch: 'search' } as Record<string, string>)[scope]
-  return stores.value.filter(s => (kind ? s.kind === kind : ['document', 'relational'].includes(s.kind))
-    && !(clusterMode.value === 'stateless_ha' && s.locality === 'embedded_local'))
+  const kind = ({
+    blob: 'blob',
+    domainBlobs: 'blob',
+    cache: 'ephemeral',
+    ratelimit: 'ephemeral',
+    pubsub: 'ephemeral',
+    search: 'search',
+    domainSearch: 'search',
+  } as Record<string, string>)[scope]
+  const storeOpts = stores.value
+    .filter(
+      s =>
+        (kind ? s.kind === kind : ['document', 'relational'].includes(s.kind))
+        && !(clusterMode.value === 'stateless_ha' && s.locality === 'embedded_local'),
+    )
     .map(s => ({ label: `${s.id} (${s.driver} · ${s.kind})`, value: s.id }))
+  const poolOpts = pools.value
+    .filter(p => (kind ? p.kind === kind : ['document', 'relational'].includes(p.kind)))
+    .map(p => ({ label: `[Pool] ${p.id} (${p.kind})`, value: p.id }))
+  return [...poolOpts, ...storeOpts]
 }
 
 function storeDetailItems(store: StorageStoreSummary): DkKeyValueItem[] {
@@ -160,6 +187,20 @@ function storeDetailItems(store: StorageStoreSummary): DkKeyValueItem[] {
   }
   if (store.database) {
     items.push({ key: 'database', label: t('site.topology.fieldDatabase'), value: store.database, mono: true })
+  }
+  if (store.username || store.options?.accessKeyId) {
+    items.push({
+      key: 'username',
+      label: store.kind === 'blob' ? 'Access Key ID' : t('site.topology.fieldUsername'),
+      value: store.username || store.options?.accessKeyId || '—',
+      mono: true,
+    })
+  }
+  if (store.options?.pathStyle) {
+    items.push({ key: 'pathStyle', label: 'Path-Style', value: store.options.pathStyle, mono: true })
+  }
+  if (store.options?.uploadMode) {
+    items.push({ key: 'uploadMode', label: t('site.topology.fieldUploadMode'), value: store.options.uploadMode, mono: true })
   }
   items.push({
     key: 'usedBy',
@@ -179,6 +220,7 @@ async function saveBindings() {
       jobs: bindingDraft.jobs || undefined,
       blob: bindingDraft.blob || undefined,
       cache: bindingDraft.cache || undefined,
+      ratelimit: bindingDraft.ratelimit || undefined,
       pubsub: bindingDraft.pubsub || undefined,
       search: bindingDraft.search || undefined,
       default: bindingDraft.default || undefined,
@@ -206,23 +248,123 @@ async function saveBindings() {
 }
 
 // --- Store editor drawer + live connectivity probe ---
+type StoreCategoryKey = 'relational' | 'document' | 'blob' | 'ephemeral' | 'search'
+
+const MANAGED_OPTION_KEYS = new Set([
+  'label',
+  'bucket',
+  'region',
+  'accessKeyId',
+  'secretAccessKey',
+  'pathStyle',
+  'autoCreateBucket',
+  'uploadMode',
+  'publicBaseUrl',
+  'softQuotaGb',
+  'sse',
+  'tlsMode',
+])
+
+function inferSmartPathStyle(driver: string, rawEndpoint: string): boolean {
+  const drv = driver.trim().toLowerCase()
+  if (drv === 'minio' || drv === 'rustfs') return true
+  const trimmed = rawEndpoint.trim()
+  if (!trimmed) return false
+  try {
+    const parsed = new URL(trimmed.includes('://') ? trimmed : `http://${trimmed}`)
+    const host = parsed.hostname.toLowerCase()
+    if (!host) return false
+    if (parsed.port && parsed.port !== '80' && parsed.port !== '443') return true
+    if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || host.includes(':') || !host.includes('.')) return true
+    if (
+      host.endsWith('.amazonaws.com')
+      || host.endsWith('.amazonaws.com.cn')
+      || host.endsWith('.r2.cloudflarestorage.com')
+      || host.endsWith('.digitaloceanspaces.com')
+      || host.endsWith('.aliyuncs.com')
+      || host.endsWith('.myqcloud.com')
+    ) {
+      return false
+    }
+    return true
+  } catch {
+    return true
+  }
+}
+
+function classifyDriverMeta(rawDriver: string): { canonical: string; kind: StorageKind; locality: StorageLocality } {
+  switch (rawDriver.trim().toLowerCase()) {
+    case 'sqlite':
+      return { canonical: 'sqlite', kind: 'relational', locality: 'embedded_local' }
+    case 'postgres':
+    case 'postgresql':
+    case 'pg':
+      return { canonical: 'postgres', kind: 'relational', locality: 'network_shared' }
+    case 'mongodb':
+    case 'mongo':
+      return { canonical: 'mongodb', kind: 'document', locality: 'network_shared' }
+    case 'local':
+    case 'local_fs':
+    case 'filesystem':
+      return { canonical: 'local', kind: 'blob', locality: 'embedded_local' }
+    case 'r2':
+      return { canonical: 'r2', kind: 'blob', locality: 'network_shared' }
+    case 'minio':
+      return { canonical: 'minio', kind: 'blob', locality: 'network_shared' }
+    case 's3':
+    case 'rustfs':
+      return { canonical: 's3', kind: 'blob', locality: 'network_shared' }
+    case 'memory':
+    case 'inmemory':
+      return { canonical: 'memory', kind: 'ephemeral', locality: 'embedded_local' }
+    case 'valkey':
+      return { canonical: 'valkey', kind: 'ephemeral', locality: 'network_shared' }
+    case 'nats':
+      return { canonical: 'nats', kind: 'ephemeral', locality: 'network_shared' }
+    case 'redis':
+      return { canonical: 'redis', kind: 'ephemeral', locality: 'network_shared' }
+    case 'embedded':
+      return { canonical: 'embedded', kind: 'search', locality: 'embedded_local' }
+    case 'opensearch':
+    case 'elasticsearch':
+      return { canonical: 'opensearch', kind: 'search', locality: 'network_shared' }
+    case 'meilisearch':
+      return { canonical: 'meilisearch', kind: 'search', locality: 'network_shared' }
+    default:
+      return { canonical: rawDriver.trim().toLowerCase() || 'postgres', kind: 'relational', locality: 'network_shared' }
+  }
+}
+
 const storeDrawerOpen = ref(false)
 const storeEditingExisting = ref(false)
 const storeForm = reactive({
   id: '',
-  driver: 'sqlite',
-  kind: 'relational' as StorageKind,
-  locality: 'embedded_local' as StorageLocality,
+  label: '',
+  category: 'blob' as StoreCategoryKey,
+  driver: 's3',
+  kind: 'blob' as StorageKind,
+  locality: 'network_shared' as StorageLocality,
   uri: '',
   path: '',
   database: '',
+  region: 'auto',
   username: '',
   password: '',
+  hasSavedSecret: false,
+  hasSavedTlsKey: false,
+  pathStyle: true,
+  pathStyleTouched: false,
+  autoCreateBucket: true,
+  uploadMode: '' as '' | 'auto' | 'proxy' | 'direct',
+  publicBaseUrl: '',
+  softQuotaGb: '',
+  sse: '' as '' | 'AES256' | 'aws:kms',
+  tlsMode: 'auto' as 'auto' | 'disable' | 'insecure' | 'verify-full',
   tlsCa: '',
   tlsCert: '',
   tlsKey: '',
   maxPoolSize: '',
-  timeout: '',
+  timeout: '5s',
   options: [] as MappingRow[],
   changeNote: '',
 })
@@ -230,41 +372,118 @@ const probingStore = ref(false)
 const savingStore = ref(false)
 const probeResult = ref<StorageProbeResult | null>(null)
 
-const driverOptions: readonly DkSelectOption[] = [
-  { label: 'SQLite (sqlite)', value: 'sqlite' },
-  { label: 'PostgreSQL (postgres)', value: 'postgres' },
-  { label: 'MongoDB (mongo)', value: 'mongo' },
-  { label: 'Local Filesystem (local_fs)', value: 'local_fs' },
-  { label: 'S3 / Object Storage (s3)', value: 's3' },
-  { label: 'Redis (redis)', value: 'redis' },
-  { label: 'NATS (nats)', value: 'nats' },
-  { label: 'Meilisearch / OpenSearch (meilisearch)', value: 'meilisearch' },
-]
+const storeCategoryOptions = computed<DkSelectOption[]>(() => [
+  { label: t('site.topology.catBlob'), value: 'blob' },
+  { label: t('site.topology.catRelational'), value: 'relational' },
+  { label: t('site.topology.catDocument'), value: 'document' },
+  { label: t('site.topology.catEphemeral'), value: 'ephemeral' },
+  { label: t('site.topology.catSearch'), value: 'search' },
+])
 
-const kindOptions: readonly DkSelectOption[] = [
-  { label: 'relational', value: 'relational' },
-  { label: 'document', value: 'document' },
-  { label: 'blob', value: 'blob' },
-  { label: 'ephemeral', value: 'ephemeral' },
-  { label: 'search', value: 'search' },
-]
+const driversByCategory: Record<StoreCategoryKey, readonly DkSelectOption[]> = {
+  blob: [
+    { label: 'S3 / R2 / MinIO / RustFS (s3)', value: 's3' },
+    { label: 'Cloudflare R2 (r2)', value: 'r2' },
+    { label: 'MinIO / RustFS (minio)', value: 'minio' },
+    { label: 'Local Filesystem (local)', value: 'local' },
+  ],
+  relational: [
+    { label: 'PostgreSQL (postgres)', value: 'postgres' },
+    { label: 'SQLite Embedded (sqlite)', value: 'sqlite' },
+  ],
+  document: [
+    { label: 'MongoDB (mongodb)', value: 'mongodb' },
+  ],
+  ephemeral: [
+    { label: 'Redis (redis)', value: 'redis' },
+    { label: 'Valkey (valkey)', value: 'valkey' },
+    { label: 'NATS (nats)', value: 'nats' },
+    { label: 'In-Process Memory (memory)', value: 'memory' },
+  ],
+  search: [
+    { label: 'Meilisearch (meilisearch)', value: 'meilisearch' },
+    { label: 'OpenSearch / Elasticsearch (opensearch)', value: 'opensearch' },
+    { label: 'Embedded Index (embedded)', value: 'embedded' },
+  ],
+}
 
-const localityOptions: readonly DkSelectOption[] = [
-  { label: 'embedded_local', value: 'embedded_local' },
-  { label: 'network_shared', value: 'network_shared' },
-]
+const filteredDriverOptions = computed<readonly DkSelectOption[]>(() => driversByCategory[storeForm.category])
+
+const tlsModeOptions = computed<DkSelectOption[]>(() => [
+  { label: t('site.topology.tlsModeAuto'), value: 'auto' },
+  { label: t('site.topology.tlsModeDisable'), value: 'disable' },
+  { label: t('site.topology.tlsModeInsecure'), value: 'insecure' },
+  { label: t('site.topology.tlsModeVerifyFull'), value: 'verify-full' },
+])
+
+const storeUploadModeOptions = computed<DkSelectOption[]>(() => [
+  { label: t('site.topology.uploadModeInherit'), value: '' },
+  { label: t('site.topology.uploadModeAuto'), value: 'auto' },
+  { label: t('site.topology.uploadModeProxy'), value: 'proxy' },
+  { label: t('site.topology.uploadModeDirect'), value: 'direct' },
+])
+
+const storeSseOptions = computed<DkSelectOption[]>(() => [
+  { label: t('site.topology.sseNone'), value: '' },
+  { label: 'SSE-S3 (AES256)', value: 'AES256' },
+  { label: 'AWS KMS (aws:kms)', value: 'aws:kms' },
+])
+
+const isFormS3 = computed(() => ['s3', 'r2', 'minio'].includes(storeForm.driver))
+const isFormLocalPath = computed(() => ['sqlite', 'local', 'embedded'].includes(storeForm.driver))
+const isFormMemory = computed(() => storeForm.driver === 'memory')
+
+function applyCategorySelection(cat: StoreCategoryKey) {
+  storeForm.category = cat
+  const list = driversByCategory[cat]
+  const first = list[0]?.value ?? 's3'
+  if (!list.some(item => item.value === storeForm.driver)) {
+    applyDriverSelection(first)
+  }
+}
+
+function applyDriverSelection(drv: string) {
+  const meta = classifyDriverMeta(drv)
+  storeForm.driver = meta.canonical
+  storeForm.kind = meta.kind
+  storeForm.locality = meta.locality
+  storeForm.category = meta.kind
+  if (['s3', 'r2', 'minio'].includes(meta.canonical) && !storeForm.pathStyleTouched) {
+    storeForm.pathStyle = inferSmartPathStyle(meta.canonical, storeForm.uri)
+  }
+}
+
+function onStoreUriChanged(val: string) {
+  storeForm.uri = val
+  if (isFormS3.value && !storeForm.pathStyleTouched) {
+    storeForm.pathStyle = inferSmartPathStyle(storeForm.driver, val)
+  }
+}
 
 function openCreateStore() {
   storeEditingExisting.value = false
   storeForm.id = ''
-  storeForm.driver = 'postgres'
-  storeForm.kind = 'relational'
+  storeForm.label = ''
+  storeForm.category = 'blob'
+  storeForm.driver = 's3'
+  storeForm.kind = 'blob'
   storeForm.locality = 'network_shared'
   storeForm.uri = ''
   storeForm.path = ''
   storeForm.database = ''
+  storeForm.region = 'auto'
   storeForm.username = ''
   storeForm.password = ''
+  storeForm.hasSavedSecret = false
+  storeForm.hasSavedTlsKey = false
+  storeForm.pathStyle = true
+  storeForm.pathStyleTouched = false
+  storeForm.autoCreateBucket = true
+  storeForm.uploadMode = ''
+  storeForm.publicBaseUrl = ''
+  storeForm.softQuotaGb = ''
+  storeForm.sse = ''
+  storeForm.tlsMode = 'auto'
   storeForm.tlsCa = ''
   storeForm.tlsCert = ''
   storeForm.tlsKey = ''
@@ -278,46 +497,92 @@ function openCreateStore() {
 
 function openEditStore(store: StorageStoreSummary) {
   storeEditingExisting.value = true
+  const meta = classifyDriverMeta(store.driver)
+  const opts = store.options ?? {}
   storeForm.id = store.id
-  storeForm.driver = store.driver
+  storeForm.label = opts.label ?? ''
+  storeForm.category = store.kind
+  storeForm.driver = meta.canonical
   storeForm.kind = store.kind
   storeForm.locality = store.locality
-  const localPath = store.driver === 'sqlite' || store.driver === 'local_fs'
+  const localPath = ['sqlite', 'local', 'embedded'].includes(meta.canonical)
   storeForm.uri = !localPath && store.target !== '<redacted>' ? store.target ?? '' : ''
   storeForm.path = localPath ? store.target ?? '' : ''
-  storeForm.database = store.database ?? ''
-  storeForm.username = ''
+  storeForm.database = store.database || opts.bucket || ''
+  storeForm.region = opts.region || 'auto'
+  storeForm.username = store.username || opts.accessKeyId || ''
   storeForm.password = ''
+  storeForm.hasSavedSecret = Boolean(store.hasSecret)
+  storeForm.hasSavedTlsKey = Boolean(store.hasTlsKey)
+  storeForm.pathStyleTouched = typeof opts.pathStyle === 'string'
+  storeForm.pathStyle = opts.pathStyle
+    ? opts.pathStyle === 'true' || opts.pathStyle === '1'
+    : inferSmartPathStyle(meta.canonical, storeForm.uri)
+  storeForm.autoCreateBucket = opts.autoCreateBucket ? opts.autoCreateBucket === 'true' : false
+  const rawUploadMode = opts.uploadMode ?? ''
+  storeForm.uploadMode = rawUploadMode === 'auto' || rawUploadMode === 'proxy' || rawUploadMode === 'direct' ? rawUploadMode : ''
+  storeForm.publicBaseUrl = opts.publicBaseUrl ?? ''
+  storeForm.softQuotaGb = opts.softQuotaGb ?? ''
+  const rawSse = opts.sse ?? ''
+  storeForm.sse = rawSse === 'AES256' || rawSse === 'aws:kms' ? rawSse : ''
+  const rawTls = opts.tlsMode ?? 'auto'
+  storeForm.tlsMode = rawTls === 'disable' || rawTls === 'insecure' || rawTls === 'verify-full' ? rawTls : 'auto'
   storeForm.tlsCa = ''
   storeForm.tlsCert = ''
   storeForm.tlsKey = ''
   storeForm.maxPoolSize = store.maxPoolSize ? String(store.maxPoolSize) : ''
   storeForm.timeout = store.timeout ?? ''
-  storeForm.options = mappingRows(store.options)
+  const extraOpts: Record<string, string> = {}
+  for (const [k, v] of Object.entries(opts)) {
+    if (!MANAGED_OPTION_KEYS.has(k) && v !== '********') {
+      extraOpts[k] = v
+    }
+  }
+  storeForm.options = mappingRows(extraOpts)
   storeForm.changeNote = ''
   probeResult.value = null
   storeDrawerOpen.value = true
 }
 
 function buildEndpointPayload(): StorageEndpointInput {
-  const options = mappingValues(storeForm.options)
+  const extraOptions = mappingValues(storeForm.options) ?? {}
+  const options: Record<string, string> = { ...extraOptions }
+  if (storeForm.label.trim()) {
+    options.label = storeForm.label.trim()
+  }
+  if (!isFormLocalPath.value && !isFormMemory.value && storeForm.tlsMode !== 'auto') {
+    options.tlsMode = storeForm.tlsMode
+  }
+  if (isFormS3.value) {
+    const bucket = storeForm.database.trim()
+    const region = storeForm.region.trim() || 'auto'
+    if (bucket) options.bucket = bucket
+    if (region) options.region = region
+    if (storeForm.username.trim()) options.accessKeyId = storeForm.username.trim()
+    options.pathStyle = String(storeForm.pathStyle)
+    if (storeForm.autoCreateBucket) options.autoCreateBucket = 'true'
+    if (storeForm.uploadMode) options.uploadMode = storeForm.uploadMode
+    if (storeForm.publicBaseUrl.trim()) options.publicBaseUrl = storeForm.publicBaseUrl.trim()
+    if (storeForm.softQuotaGb.trim()) options.softQuotaGb = storeForm.softQuotaGb.trim()
+    if (storeForm.sse) options.sse = storeForm.sse
+  }
   const poolSize = storeForm.maxPoolSize.trim() ? Number.parseInt(storeForm.maxPoolSize, 10) : undefined
   return {
     id: storeForm.id.trim() || undefined,
     driver: storeForm.driver,
     kind: storeForm.kind,
     locality: storeForm.locality,
-    uri: storeForm.uri.trim() || undefined,
-    path: storeForm.path.trim() || undefined,
-    database: storeForm.database.trim() || undefined,
-    username: storeForm.username.trim() || undefined,
+    uri: !isFormLocalPath.value && !isFormMemory.value ? (storeForm.uri.trim() || undefined) : undefined,
+    path: isFormLocalPath.value ? (storeForm.path.trim() || undefined) : undefined,
+    database: !isFormLocalPath.value && !isFormMemory.value ? (storeForm.database.trim() || undefined) : undefined,
+    username: !isFormLocalPath.value && !isFormMemory.value ? (storeForm.username.trim() || undefined) : undefined,
     password: storeForm.password || undefined,
     tlsCa: storeForm.tlsCa.trim() || undefined,
     tlsCert: storeForm.tlsCert.trim() || undefined,
     tlsKey: storeForm.tlsKey.trim() || undefined,
     maxPoolSize: Number.isFinite(poolSize) ? poolSize : undefined,
     timeout: storeForm.timeout.trim() || undefined,
-    options,
+    options: Object.keys(options).length > 0 ? options : undefined,
   }
 }
 
@@ -408,18 +673,38 @@ const migrationForm = reactive({
   target: 'default',
   targetStoreId: '',
   copyOnly: true,
+  shadowVerify: true,
+  includeBlobs: false,
+  throttleMiBps: '',
 })
-const roleTargets = ['default', 'jobs', 'audit'].map(value => ({ value, label: value }))
-watch(() => migrationForm.scopeKind, kind => {
-  migrationForm.target = kind === 'role' ? 'default' : ''
+const roleTargets = ['default', 'jobs', 'audit', 'blob'].map(value => ({ value, label: value }))
+const isBlobMigrationScope = computed(() =>
+  (migrationForm.scopeKind === 'role' && migrationForm.target === 'blob')
+  || migrationForm.scopeKind === 'domain_blob',
+)
+watch(() => [migrationForm.scopeKind, migrationForm.target], ([kind, prevTarget], [oldKind]) => {
+  if (kind !== oldKind) {
+    migrationForm.target = kind === 'role' ? 'default' : ''
+  } else if (!prevTarget) {
+    return
+  }
   migrationForm.targetStoreId = ''
 })
 const startingMigration = ref(false)
+const controllingMigration = ref(false)
 const inspectedMigrationId = ref<string | null>(null)
 const inspectedMigration = ref<StorageMigrationStatus | null>(null)
 let pollTimer: ReturnType<typeof setTimeout> | undefined
 let migrationRead: AbortController | undefined
-const ACTIVE_MIGRATION_STATES = new Set(['pending', 'preparing', 'copying', 'freezing', 'verifying', 'cutting_over'])
+const ACTIVE_MIGRATION_STATES = new Set([
+  'pending',
+  'preparing',
+  'copying',
+  'catching_up',
+  'freezing',
+  'verifying',
+  'cutting_over',
+])
 
 function stopMigrationPoll() {
   clearTimeout(pollTimer)
@@ -465,14 +750,21 @@ function reviewMigration() {
 watch(startMigrationOpen, open => { if (!open) confirmCutover.value = false })
 
 async function submitStartMigration() {
-  if (!canWrite.value || !topology.value || clusterMode.value === 'stateless_ha' || !migrationForm.target.trim() || !migrationForm.targetStoreId) return
+  if (!canWrite.value || !topology.value || !migrationForm.target.trim() || !migrationForm.targetStoreId) return
   startingMigration.value = true
   try {
+    const throttleNum = migrationForm.throttleMiBps.trim() ? Number.parseFloat(migrationForm.throttleMiBps.trim()) : 0
+    const throttleBytesPerSec = Number.isFinite(throttleNum) && throttleNum > 0
+      ? Math.round(throttleNum * 1024 * 1024)
+      : undefined
     const created = await api.startStorageMigration({
       scopeKind: migrationForm.scopeKind,
       target: migrationForm.target.trim(),
       targetStoreId: migrationForm.targetStoreId,
       copyOnly: migrationForm.copyOnly,
+      shadowVerify: migrationForm.shadowVerify,
+      includeBlobs: migrationForm.includeBlobs,
+      throttleBytesPerSec,
     })
     toast.success(t('site.topology.migrationStarted', { id: created.id }))
     startMigrationOpen.value = false
@@ -487,10 +779,25 @@ async function submitStartMigration() {
   }
 }
 
+async function runMigrationControl(action: StorageMigrationAction) {
+  if (!canWrite.value || !inspectedMigration.value) return
+  controllingMigration.value = true
+  try {
+    const updated = await api.controlStorageMigration(inspectedMigration.value.id, { action })
+    inspectedMigration.value = updated
+    toast.success(t('site.topology.migrationControlSuccess', { action }))
+    await Promise.all([migrationsQ.refetch(), topologyQ.refetch()])
+  } catch (err) {
+    reportApiErrorToast(err, t('site.topology.migrationControlFailed'))
+  } finally {
+    controllingMigration.value = false
+  }
+}
+
 function migrationTone(state: string): 'success' | 'danger' | 'warning' | 'info' {
   if (state === 'completed') return 'success'
-  if (state === 'failed') return 'danger'
-  if (state === 'freezing' || state === 'cutting_over') return 'warning'
+  if (state === 'failed' || state === 'canceled') return 'danger'
+  if (state === 'freezing' || state === 'cutting_over' || state === 'paused' || state === 'rolled_back') return 'warning'
   return 'info'
 }
 
@@ -515,6 +822,7 @@ const scopeKindOptions: readonly DkSelectOption[] = [
   { label: 'role', value: 'role' },
   { label: 'group', value: 'group' },
   { label: 'extension', value: 'extension' },
+  { label: 'domain_blob', value: 'domain_blob' },
 ]
 </script>
 
@@ -749,7 +1057,22 @@ const scopeKindOptions: readonly DkSelectOption[] = [
         </DkAsyncBoundary>
       </template>
 
-      <!-- Tab 3: Cross-Engine Migrations -->
+      <!-- Tab 3: Autonomous Storage Pools, Node Health & Keyring -->
+      <template v-else-if="activeTab === 'pools'">
+        <SiteStoragePoolsTab
+          v-if="topology"
+          :topology="topology"
+          :can-write="canWrite"
+          @refreshed="topologyQ.refetch()"
+        />
+      </template>
+
+      <!-- Tab 4: Dynamic Cache, Upload & Async Quota Governance -->
+      <template v-else-if="activeTab === 'quotas'">
+        <SiteQuotaGovernanceTab :can-write="canWrite" />
+      </template>
+
+      <!-- Tab 5: Cross-Engine Migrations v2 -->
       <template v-else-if="activeTab === 'migrations'">
         <DkStack as="header" direction="row" align="center" justify="between" gap="sm" wrap>
           <DkText as="h2" variant="section-title">{{ t('site.topology.tabMigrations') }}</DkText>
@@ -758,7 +1081,6 @@ const scopeKindOptions: readonly DkSelectOption[] = [
             variant="maintenance"
             icon="arrow-right-left"
             size="sm"
-            :disabled="clusterMode === 'stateless_ha'"
             @click="startMigrationOpen = true"
           >
             {{ t('site.topology.startMigration') }}
@@ -767,13 +1089,13 @@ const scopeKindOptions: readonly DkSelectOption[] = [
 
         <DkBanner
           v-if="clusterMode === 'stateless_ha'"
-          tone="warning"
-          icon="shield-alert"
-          :title="t('site.topology.migrationHaBlockedTitle')"
+          tone="info"
+          icon="shield-check"
+          :title="t('site.topology.migrationHaFencedTitle')"
         >
-          {{ t('site.topology.migrationHaBlockedDesc') }}
+          {{ t('site.topology.migrationHaFencedDesc') }}
           <template #actions>
-            <DkBadge tone="warning" icon="shield-alert">{{ te(null, 'stateless_ha') }}</DkBadge>
+            <DkBadge tone="primary" icon="shield-check">{{ te(null, 'stateless_ha') }}</DkBadge>
           </template>
         </DkBanner>
 
@@ -794,6 +1116,43 @@ const scopeKindOptions: readonly DkSelectOption[] = [
             </DkStack>
           </template>
           <template #actions>
+            <DkButton
+              v-if="canWrite && ACTIVE_MIGRATION_STATES.has(inspectedMigration.state)"
+              variant="tonal"
+              size="sm"
+              :loading="controllingMigration"
+              @click="runMigrationControl('pause')"
+            >
+              {{ t('site.topology.actionPause') }}
+            </DkButton>
+            <DkButton
+              v-if="canWrite && inspectedMigration.state === 'paused'"
+              variant="filled"
+              size="sm"
+              :loading="controllingMigration"
+              @click="runMigrationControl('resume')"
+            >
+              {{ t('site.topology.actionResume') }}
+            </DkButton>
+            <DkButton
+              v-if="canWrite && (ACTIVE_MIGRATION_STATES.has(inspectedMigration.state) || inspectedMigration.state === 'paused')"
+              variant="text"
+              size="sm"
+              :loading="controllingMigration"
+              @click="runMigrationControl('cancel')"
+            >
+              {{ t('site.topology.actionCancel') }}
+            </DkButton>
+            <DkButton
+              v-if="canWrite && inspectedMigration.canRollback"
+              variant="warning"
+              size="sm"
+              icon="rotate-ccw"
+              :loading="controllingMigration"
+              @click="runMigrationControl('rollback')"
+            >
+              {{ t('site.topology.actionRollback') }}
+            </DkButton>
             <DkButton
               variant="tonal"
               size="sm"
@@ -874,52 +1233,228 @@ const scopeKindOptions: readonly DkSelectOption[] = [
           </template>
         </DkDataTable>
       </template>
+
+      <!-- Tab 6: Panoramic Backups & Sanitized Environment Cloning -->
+      <template v-else-if="activeTab === 'lifecycle'">
+        <SiteDataLifecycleTab
+          v-if="topology"
+          :topology="topology"
+          :can-write="canWrite"
+          @refreshed="topologyQ.refetch()"
+        />
+      </template>
+
+      <!-- Tab 7: High-Sec Read-Only Data Explorer -->
+      <template v-else-if="activeTab === 'explorer'">
+        <SiteDataExplorerTab />
+      </template>
     </DkStageTransition>
 
-    <!-- Upsert Store Drawer with Live Connectivity Probe -->
+    <!-- Upsert Store Drawer with Smart Driver Form & 5-Stage Diagnostic Probe -->
     <DkDrawer
       v-model:open="storeDrawerOpen"
       :title="storeEditingExisting ? t('site.topology.editStoreTitle', { id: storeForm.id }) : t('site.topology.addStore')"
       width="lg"
     >
       <DkStack gap="md">
-        <DkField
-          v-model="storeForm.id"
-          :label="t('site.topology.fieldStoreId')"
-          :disabled="storeEditingExisting"
-          placeholder="pg_primary"
-          :required="true"
-        />
-
-        <DkGrid cols="auto" min-item-width="150px" gap="md">
-          <DkSelect v-model="storeForm.driver" :label="t('site.topology.fieldDriver')" :options="driverOptions" />
-          <DkSelect v-model="storeForm.kind" :label="t('site.topology.fieldKind')" :options="kindOptions" />
-          <DkSelect v-model="storeForm.locality" :label="t('site.topology.fieldLocality')" :options="localityOptions" />
+        <DkGrid cols="auto" min-item-width="180px" gap="md">
+          <DkField
+            v-model="storeForm.id"
+            :label="t('site.topology.fieldStoreId')"
+            :disabled="storeEditingExisting"
+            placeholder="ml-rustfs-s3"
+            :required="true"
+          />
+          <DkField
+            v-model="storeForm.label"
+            :label="t('site.topology.fieldDisplayName')"
+            :placeholder="t('site.topology.fieldDisplayNamePlaceholder')"
+          />
         </DkGrid>
 
-        <DkField v-model="storeForm.uri" :label="t('site.topology.fieldUri')" placeholder="postgres://host:5432/dokidoki" />
-        <DkField v-model="storeForm.path" :label="t('site.topology.fieldPath')" placeholder="/var/lib/dokidoki/data.db" />
-
-        <DkGrid cols="auto" min-item-width="150px" gap="md">
-          <DkField v-model="storeForm.database" :label="t('site.topology.fieldDatabase')" />
-          <DkField v-model="storeForm.maxPoolSize" type="number" :label="t('site.topology.fieldMaxPoolSize')" />
-          <DkField v-model="storeForm.timeout" :label="t('site.topology.fieldTimeout')" placeholder="5s" />
+        <DkGrid cols="auto" min-item-width="180px" gap="md">
+          <DkSelect
+            :model-value="storeForm.category"
+            :label="t('site.topology.fieldKind')"
+            :options="storeCategoryOptions"
+            @update:model-value="v => applyCategorySelection(v as StoreCategoryKey)"
+          />
+          <DkSelect
+            :model-value="storeForm.driver"
+            :label="t('site.topology.fieldDriver')"
+            :options="[...filteredDriverOptions]"
+            @update:model-value="v => applyDriverSelection(v)"
+          />
         </DkGrid>
 
-        <DkGrid cols="auto" min-item-width="150px" gap="md">
-          <DkField v-model="storeForm.username" :label="t('site.topology.fieldUsername')" />
-          <DkField v-model="storeForm.password" type="password" :label="t('site.topology.fieldPassword')" />
-        </DkGrid>
+        <!-- Local Filesystem / SQLite / Embedded Search -->
+        <template v-if="isFormLocalPath">
+          <DkField
+            v-model="storeForm.path"
+            :label="t('site.topology.fieldPath')"
+            placeholder="/data/blobs"
+          />
+        </template>
+
+        <!-- S3 / R2 / MinIO / RustFS Dedicated Smart Panel -->
+        <template v-else-if="isFormS3">
+          <DkField
+            :model-value="storeForm.uri"
+            :label="t('site.topology.fieldS3Endpoint')"
+            placeholder="http://nat1.materiallib.com:9000"
+            @update:model-value="onStoreUriChanged"
+          />
+          <DkGrid cols="auto" min-item-width="160px" gap="md">
+            <DkField
+              v-model="storeForm.database"
+              :label="t('site.topology.fieldBucket')"
+              placeholder="dokidoki"
+              :required="true"
+            />
+            <DkField
+              v-model="storeForm.region"
+              :label="t('site.topology.fieldRegion')"
+              placeholder="auto"
+            />
+          </DkGrid>
+          <DkGrid cols="auto" min-item-width="180px" gap="md">
+            <DkField
+              v-model="storeForm.username"
+              label="Access Key ID"
+              :required="true"
+            />
+            <DkStack gap="xs">
+              <DkField
+                v-model="storeForm.password"
+                type="password"
+                label="Secret Access Key"
+                :placeholder="storeForm.hasSavedSecret ? t('site.topology.savedSecretPlaceholder') : ''"
+              />
+              <DkBadge v-if="storeForm.hasSavedSecret" tone="success" icon="lock" size="sm">
+                {{ t('site.topology.savedSecretBadge') }}
+              </DkBadge>
+            </DkStack>
+          </DkGrid>
+
+          <DkSwitch
+            :model-value="storeForm.pathStyle"
+            :label="t('site.topology.fieldPathStyle')"
+            @update:model-value="v => { storeForm.pathStyle = v; storeForm.pathStyleTouched = true }"
+          />
+          <DkSwitch
+            v-model="storeForm.autoCreateBucket"
+            :label="t('site.topology.fieldAutoCreateBucket')"
+          />
+
+          <DkSelect
+            :model-value="storeForm.uploadMode"
+            :label="t('site.topology.fieldUploadMode')"
+            :options="storeUploadModeOptions"
+            @update:model-value="v => { storeForm.uploadMode = (v === 'auto' || v === 'proxy' || v === 'direct' ? v : '') }"
+          />
+          <DkText as="p" variant="caption" tone="muted">
+            {{ t('site.topology.uploadModeHelper') }}
+          </DkText>
+
+          <DkGrid cols="auto" min-item-width="160px" gap="md">
+            <DkField
+              v-model="storeForm.softQuotaGb"
+              type="number"
+              :label="t('site.topology.fieldSoftQuotaGb')"
+              placeholder="500"
+            />
+            <DkField
+              v-model="storeForm.publicBaseUrl"
+              :label="t('site.topology.fieldPublicBaseUrl')"
+              placeholder="https://cdn.example.com"
+            />
+            <DkSelect
+              :model-value="storeForm.sse"
+              :label="t('site.topology.fieldSse')"
+              :options="storeSseOptions"
+              @update:model-value="v => { storeForm.sse = (v === 'AES256' || v === 'aws:kms' ? v : '') }"
+            />
+          </DkGrid>
+        </template>
+
+        <!-- Network Databases, Cache, Event Bus & Search Engines -->
+        <template v-else-if="!isFormMemory">
+          <DkField
+            v-model="storeForm.uri"
+            :label="t('site.topology.fieldUri')"
+            placeholder="postgres://host:5432/dokidoki"
+          />
+          <DkGrid cols="auto" min-item-width="160px" gap="md">
+            <DkField
+              v-if="storeForm.driver !== 'nats'"
+              v-model="storeForm.database"
+              :label="t('site.topology.fieldDatabase')"
+            />
+            <DkField
+              v-if="storeForm.driver !== 'meilisearch'"
+              v-model="storeForm.username"
+              :label="t('site.topology.fieldUsername')"
+            />
+            <DkStack gap="xs">
+              <DkField
+                v-model="storeForm.password"
+                type="password"
+                :label="t('site.topology.fieldPassword')"
+                :placeholder="storeForm.hasSavedSecret ? t('site.topology.savedSecretPlaceholder') : ''"
+              />
+              <DkBadge v-if="storeForm.hasSavedSecret" tone="success" icon="lock" size="sm">
+                {{ t('site.topology.savedSecretBadge') }}
+              </DkBadge>
+            </DkStack>
+          </DkGrid>
+        </template>
+
+        <!-- Flexible 4-Tier TLS & Connection Pool -->
+        <template v-if="!isFormMemory">
+          <DkGrid cols="auto" min-item-width="160px" gap="md">
+            <DkSelect
+              v-if="!isFormLocalPath"
+              :model-value="storeForm.tlsMode"
+              :label="t('site.topology.fieldTlsMode')"
+              :options="tlsModeOptions"
+              @update:model-value="v => { storeForm.tlsMode = (v === 'disable' || v === 'insecure' || v === 'verify-full' ? v : 'auto') }"
+            />
+            <DkField
+              v-if="!isFormLocalPath"
+              v-model="storeForm.maxPoolSize"
+              type="number"
+              :label="t('site.topology.fieldMaxPoolSize')"
+              placeholder="32"
+            />
+            <DkField
+              v-model="storeForm.timeout"
+              :label="t('site.topology.fieldTimeout')"
+              placeholder="5s"
+            />
+          </DkGrid>
+
+          <details v-if="!isFormLocalPath" class="dk-tls-fields">
+            <summary>{{ t('site.topology.tls') }}</summary>
+            <DkStack gap="md" class="dk-tls-fields__body">
+              <DkField v-model="storeForm.tlsCa" type="textarea" :rows="3" :label="t('site.topology.tlsCa')" />
+              <DkField v-model="storeForm.tlsCert" type="textarea" :rows="3" :label="t('site.topology.tlsCert')" />
+              <DkField
+                v-model="storeForm.tlsKey"
+                type="password"
+                :label="t('site.topology.tlsKey')"
+                :placeholder="storeForm.hasSavedTlsKey ? t('site.topology.savedSecretPlaceholder') : ''"
+                autocomplete="off"
+              />
+            </DkStack>
+          </details>
+        </template>
 
         <details class="dk-tls-fields">
-          <summary>{{ t('site.topology.tls') }}</summary>
-          <DkStack gap="md" class="dk-tls-fields__body">
-            <DkField v-model="storeForm.tlsCa" type="textarea" :rows="3" :label="t('site.topology.tlsCa')" />
-            <DkField v-model="storeForm.tlsCert" type="textarea" :rows="3" :label="t('site.topology.tlsCert')" />
-            <DkField v-model="storeForm.tlsKey" type="password" :label="t('site.topology.tlsKey')" autocomplete="off" />
+          <summary>{{ t('site.topology.fieldOptionsJson') }}</summary>
+          <DkStack gap="sm" class="dk-tls-fields__body">
+            <SiteMappingEditor v-model="storeForm.options" :label="t('site.topology.fieldOptionsJson')" />
           </DkStack>
         </details>
-        <SiteMappingEditor v-model="storeForm.options" :label="t('site.topology.fieldOptionsJson')" />
         <DkText v-if="!validMapping(storeForm.options)" as="p" variant="caption" tone="danger" role="alert">
           {{ t('site.topology.mappingInvalid') }}
         </DkText>
@@ -930,17 +1465,18 @@ const scopeKindOptions: readonly DkSelectOption[] = [
           :maxlength="300"
         />
 
-        <!-- Live Connectivity Probe Result -->
+        <!-- 5-Stage Human-Readable Connectivity Probe Result -->
         <DkBanner
           v-if="probeResult"
           :tone="probeResult.reachable ? 'success' : 'danger'"
           :title="probeResult.reachable ? t('site.topology.probeOk') : t('site.topology.probeFail')"
         >
-          {{ probeResult.driver }} · {{ probeResult.kind }} · {{ probeResult.latencyMs }} ms
-          <template v-if="probeResult.error"> · {{ probeResult.error }}</template>
+          {{ probeResult.driver }} · {{ probeResult.latencyMs }} ms
+          <template v-if="probeResult.hint"> — {{ probeResult.hint }}</template>
+          <template v-else-if="probeResult.error"> — {{ probeResult.error }}</template>
           <template #actions>
             <DkBadge :tone="probeResult.reachable ? 'success' : 'danger'" size="sm">
-              {{ probeResult.reachable ? 'OK' : 'FAIL' }}
+              {{ probeResult.reachable ? t('site.topology.probeOk') : t('site.topology.probeFail') }}
             </DkBadge>
           </template>
         </DkBanner>
@@ -1021,12 +1557,26 @@ const scopeKindOptions: readonly DkSelectOption[] = [
         <DkSelect
           v-model="migrationForm.targetStoreId"
           :label="t('site.topology.fieldTargetStore')"
-          :options="storeOptions('default')"
+          :options="storeOptions(isBlobMigrationScope ? 'blob' : 'default')"
           :placeholder="t('site.topology.selectStorePlaceholder')"
+        />
+        <DkField
+          v-model="migrationForm.throttleMiBps"
+          type="number"
+          :label="t('site.topology.fieldThrottleMiBps')"
+          placeholder="32 (optional)"
         />
         <DkSwitch
           v-model="migrationForm.copyOnly"
           :label="t('site.topology.fieldCopyOnly')"
+        />
+        <DkSwitch
+          v-model="migrationForm.shadowVerify"
+          :label="t('site.topology.fieldShadowVerify')"
+        />
+        <DkSwitch
+          v-model="migrationForm.includeBlobs"
+          :label="t('site.topology.fieldIncludeBlobs')"
         />
       </DkStack>
       <template #footer>

@@ -10,6 +10,9 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/quota"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/extensions/system/auditstore/internal/store"
@@ -28,12 +31,14 @@ func RegisterSchema(in SchemaInputs) error {
 }
 
 type Inputs struct {
-	Units    spi.UnitSink
-	Settings Settings
-	Store    datastore.Store
-	Logger   *slog.Logger
-	Observer telemetry.Observer
-	Clock    clock.Source
+	Units      spi.UnitSink
+	Settings   Settings
+	Store      datastore.Store
+	Objects    objectstore.Store
+	RuntimeCfg runtimecfg.Reader
+	Logger     *slog.Logger
+	Observer   telemetry.Observer
+	Clock      clock.Source
 }
 
 type SinkOutputs struct {
@@ -45,7 +50,8 @@ func BindClock(in Inputs) (out SinkOutputs, err error) {
 	if in.Units == nil {
 		return SinkOutputs{}, errors.New("system.auditstore.sink requires unit sink")
 	}
-	storage := store.NewWithClock(in.Settings, in.Logger, in.Observer, in.Clock)
+	storage := store.NewWithClock(in.Settings, in.Logger, in.Observer, in.Clock).
+		WithArchiver(in.Objects, quota.BindAsyncPolicy(in.RuntimeCfg))
 	unit := host.Unit{ID: "system.auditstore.sink"}
 	if in.Store != nil {
 		storage.Enable()

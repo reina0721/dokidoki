@@ -10,17 +10,27 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	datastoreport "github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	eventbusport "github.com/reina0721/dokidoki/backend/contracts/infra/eventbus"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/quota"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/realtime"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/extensions/system/eventbus/internal/relay"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 )
 
-type SchemaInputs struct{ Schemas datastoreport.SchemaSink }
+type SchemaInputs struct {
+	Schemas        datastoreport.SchemaSink
+	RuntimeSchemas runtimecfg.SchemaSink
+}
 
 func RegisterSchema(in SchemaInputs) error {
 	if in.Schemas == nil {
 		return errors.New("eventbus requires datastore schema receiver")
+	}
+	if in.RuntimeSchemas != nil {
+		if err := in.RuntimeSchemas.AddSchema(quota.AsyncPolicySchemaSpec()); err != nil {
+			return err
+		}
 	}
 	return in.Schemas.AddSchema(relay.Schema())
 }
@@ -93,6 +103,7 @@ type Inputs struct {
 	Registry      StoreRegistry
 	Subscribers   *Subscribers
 	WakeupBrokers *WakeupBrokers
+	RuntimeCfg    runtimecfg.Reader
 	Clock         clock.Source
 	Logger        *slog.Logger
 }
@@ -121,10 +132,16 @@ func Register(in Inputs) (result Outputs, err error) {
 		broker = in.WakeupBrokers.broker
 	}
 
+	var asyncPol func() quota.AsyncPolicy
+	if in.RuntimeCfg != nil {
+		asyncPol = quota.BindAsyncPolicy(in.RuntimeCfg)
+	}
+
 	r := relay.New(relay.Options{
 		Registry:    in.Registry,
 		Subscribers: subs,
 		Broker:      broker,
+		AsyncPolicy: asyncPol,
 		Clock:       in.Clock,
 		Logger:      in.Logger,
 	})

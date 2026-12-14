@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -12,6 +11,7 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/pool"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/realtime"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 )
@@ -25,73 +25,6 @@ const (
 )
 
 var _ realtime.Broker = (*DynamicBroker)(nil)
-
-type brokerGen struct {
-	gen         uint64
-	storeID     string
-	driver      string
-	fingerprint string
-	broker      *Broker
-
-	refs      atomic.Int64
-	draining  atomic.Bool
-	doneCh    chan struct{}
-	doneOnce  sync.Once
-	closeOnce sync.Once
-	closeErr  error
-}
-
-func newBrokerGen(gen uint64, storeID, driver, fp string, b *Broker) *brokerGen {
-	return &brokerGen{
-		gen:         gen,
-		storeID:     storeID,
-		driver:      driver,
-		fingerprint: fp,
-		broker:      b,
-		doneCh:      make(chan struct{}),
-	}
-}
-
-func (g *brokerGen) acquire() bool {
-	if g == nil || g.draining.Load() {
-		return false
-	}
-	g.refs.Add(1)
-	if g.draining.Load() {
-		g.release()
-		return false
-	}
-	return true
-}
-
-func (g *brokerGen) release() {
-	if g == nil {
-		return
-	}
-	if g.refs.Add(-1) == 0 && g.draining.Load() {
-		g.doneOnce.Do(func() { close(g.doneCh) })
-	}
-}
-
-func (g *brokerGen) startDrain() {
-	if g == nil {
-		return
-	}
-	g.draining.Store(true)
-	if g.refs.Load() == 0 {
-		g.doneOnce.Do(func() { close(g.doneCh) })
-	}
-}
-
-func (g *brokerGen) closeBroker(ctx context.Context) error {
-	if g == nil || g.broker == nil {
-		return nil
-	}
-	g.closeOnce.Do(func() {
-		g.closeErr = g.broker.Close(ctx)
-	})
-	return g.closeErr
-}
 
 type trackedSub struct {
 	id      uint64
@@ -111,15 +44,14 @@ func (ts *trackedSub) isClosed() bool {
 }
 
 // DynamicBroker manages live topology-driven hot-swapping across memory, Redis/Valkey,
-// and NATS brokers while transparently re-attaching active subscriptions before draining old generations.
+// and NATS brokers via contracts/infra/pool.EpochPool while transparently re-attaching
+// active subscriptions before draining old generations.
 type DynamicBroker struct {
 	baseCfg  Settings
 	gate     dependency.Gate
 	topology storage.Router
 
-	active    atomic.Pointer[brokerGen]
-	closed    atomic.Bool
-	quiescing atomic.Bool
+	pool *pool.EpochPool[*Broker]
 
 	swapMu     sync.Mutex
 	attachMu   sync.RWMutex
@@ -132,16 +64,6 @@ type DynamicBroker struct {
 	subMu     sync.Mutex
 	nextSubID uint64
 	subs      map[uint64]*trackedSub
-
-	statusMu      sync.RWMutex
-	nextGen       uint64
-	draining      map[uint64]*brokerGen
-	lastSwapError string
-	lastSwapAt    int64
-
-	drainWG  sync.WaitGroup
-	stopCh   chan struct{}
-	stopOnce sync.Once
 }
 
 // NewDynamic constructs a topology-aware DynamicBroker without performing I/O or spawning goroutines.
@@ -151,24 +73,36 @@ func NewDynamic(cfg Settings, gate dependency.Gate, topology storage.Router) *Dy
 	}
 	swapCtx, swapCancel := context.WithCancel(context.Background())
 	return &DynamicBroker{
-		baseCfg:    cfg,
-		gate:       gate,
-		topology:   topology,
+		baseCfg:  cfg,
+		gate:     gate,
+		topology: topology,
+		pool: pool.New[*Broker](pool.Options{
+			Slot:         storage.RolePubSub,
+			Scope:        "pubsub",
+			DrainTimeout: defaultDrainTimeout,
+		}),
 		swapCtx:    swapCtx,
 		swapCancel: swapCancel,
 		subs:       make(map[uint64]*trackedSub),
-		draining:   make(map[uint64]*brokerGen),
-		stopCh:     make(chan struct{}),
+	}
+}
+
+func closeBrokerFn(b *Broker) func(context.Context) error {
+	return func(ctx context.Context) error {
+		if b == nil {
+			return nil
+		}
+		return b.Close(ctx)
 	}
 }
 
 // Open activates the initial broker generation from storage.topology (or zero-config memory default)
-// and subscribes to RolePubSub updates (preferring pre-publication SubscribePrepare).
+// and subscribes to RolePubSub updates.
 func (d *DynamicBroker) Open(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if d.closed.Load() || d.quiescing.Load() {
+	if d.pool.Quiescing() {
 		return ErrClosed
 	}
 
@@ -201,7 +135,7 @@ func (d *DynamicBroker) Open(ctx context.Context) error {
 			unsub = d.topology.Subscribe(d.onTopologyChanged)
 		}
 		d.unsubMu.Lock()
-		if d.closed.Load() || d.quiescing.Load() {
+		if d.pool.Quiescing() {
 			d.unsubMu.Unlock()
 			unsub()
 		} else {
@@ -220,12 +154,12 @@ func (d *DynamicBroker) Publish(ctx context.Context, channel string, payload []b
 	if channel == "" {
 		return ErrInvalidChannel
 	}
-	g, err := d.acquire()
+	lease, err := d.acquire()
 	if err != nil {
 		return err
 	}
-	defer g.release()
-	return g.broker.Publish(ctx, channel, payload)
+	defer lease.Release()
+	return lease.Value().Publish(ctx, channel, payload)
 }
 
 // Subscribe registers handler on channel and tracks it for automatic re-attachment across broker hot-swaps.
@@ -241,16 +175,16 @@ func (d *DynamicBroker) Subscribe(ctx context.Context, channel string, handler f
 	}
 
 	d.attachMu.RLock()
-	if d.quiescing.Load() || d.closed.Load() {
+	if d.pool.Quiescing() {
 		d.attachMu.RUnlock()
 		return nil, ErrClosed
 	}
-	g := d.active.Load()
-	if g == nil {
+	curBroker, _, ok := d.pool.Peek()
+	if !ok || curBroker == nil {
 		d.attachMu.RUnlock()
 		return nil, ErrNotInitialized
 	}
-	rawUnsub, err := g.broker.Subscribe(ctx, channel, handler)
+	rawUnsub, err := curBroker.Subscribe(ctx, channel, handler)
 	if err != nil {
 		d.attachMu.RUnlock()
 		return nil, err
@@ -290,13 +224,12 @@ func (d *DynamicBroker) Subscribe(ctx context.Context, channel string, handler f
 // Quiesce unsubscribes from topology updates, stops new publishes/subscriptions,
 // cancels active subscribers, and waits for in-flight handlers and draining brokers to settle.
 func (d *DynamicBroker) Quiesce(ctx context.Context) error {
-	d.quiescing.Store(true)
 	d.unsubscribe()
 	d.swapCancel()
 
 	d.swapMu.Lock()
 	d.attachMu.Lock()
-	d.closed.Store(true)
+	curBroker, _, _ := d.pool.Peek()
 
 	d.subMu.Lock()
 	allSubs := make([]*trackedSub, 0, len(d.subs))
@@ -305,8 +238,6 @@ func (d *DynamicBroker) Quiesce(ctx context.Context) error {
 		delete(d.subs, id)
 	}
 	d.subMu.Unlock()
-
-	gens := d.snapshotGenerationsLocked()
 	d.attachMu.Unlock()
 	d.swapMu.Unlock()
 
@@ -321,23 +252,14 @@ func (d *DynamicBroker) Quiesce(ctx context.Context) error {
 		}
 	}
 
-	for _, g := range gens {
-		g.startDrain()
-	}
-
 	var errs []error
-	for _, g := range gens {
-		if err := g.broker.Quiesce(ctx); err != nil {
+	if err := d.pool.Quiesce(ctx); err != nil {
+		errs = append(errs, err)
+	}
+	if curBroker != nil {
+		if err := curBroker.Quiesce(ctx); err != nil {
 			errs = append(errs, err)
 		}
-		select {
-		case <-g.doneCh:
-		case <-ctx.Done():
-			errs = append(errs, ctx.Err())
-		}
-	}
-	if err := d.waitDrainWorkers(ctx); err != nil {
-		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
 }
@@ -345,80 +267,42 @@ func (d *DynamicBroker) Quiesce(ctx context.Context) error {
 // Close ensures quiescence and releases every active and draining broker connection.
 func (d *DynamicBroker) Close(ctx context.Context) error {
 	quiesceErr := d.Quiesce(ctx)
-
-	d.swapMu.Lock()
-	gens := d.snapshotGenerationsLocked()
-	d.active.Store(nil)
-	d.statusMu.Lock()
-	clear(d.draining)
-	d.statusMu.Unlock()
-	d.swapMu.Unlock()
-
-	d.stopOnce.Do(func() { close(d.stopCh) })
-	_ = d.waitDrainWorkers(ctx) // Drain workers exit on stopCh during shutdown.
-
 	closeCtx := ctx
 	if closeCtx == nil || closeCtx.Err() != nil {
 		var cancel context.CancelFunc
 		closeCtx, cancel = context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 	}
-
-	var errs []error
-	if quiesceErr != nil {
-		errs = append(errs, quiesceErr)
-	}
-	for _, g := range gens {
-		if err := g.closeBroker(closeCtx); err != nil {
-			errs = append(errs, err)
-		}
-	}
-	return errors.Join(errs...)
+	return errors.Join(quiesceErr, d.pool.Close(closeCtx))
 }
 
 // SlotStatuses reports live active generation and draining diagnostics for RolePubSub.
 func (d *DynamicBroker) SlotStatuses() []storage.SlotStatus {
-	cur := d.active.Load()
-	d.statusMu.RLock()
-	st := storage.SlotStatus{
-		Slot:                storage.RolePubSub,
-		Scope:               "pubsub",
-		DrainingGenerations: len(d.draining),
-		LastSwapError:       d.lastSwapError,
-		LastSwapAt:          d.lastSwapAt,
+	fallback := d.baseCfg.Driver
+	if fallback == "" {
+		fallback = DriverMemory
 	}
-	d.statusMu.RUnlock()
-	if cur != nil {
-		st.StoreID = cur.storeID
-		st.Driver = cur.driver
-		st.ActiveGeneration = cur.gen
-	} else {
-		st.Driver = d.baseCfg.Driver
-		if st.Driver == "" {
-			st.Driver = DriverMemory
-		}
-	}
-	return []storage.SlotStatus{st}
+	return []storage.SlotStatus{d.pool.Status(fallback)}
 }
 
 func (d *DynamicBroker) prepareTopology(ctx context.Context, top storage.Topology) (storage.PreparedTopology, error) {
-	if d.quiescing.Load() || d.closed.Load() {
+	if d.pool.Quiescing() {
 		return storage.PreparedTopology{}, ErrClosed
 	}
 	ep, ok := top.ResolveRole(storage.RolePubSub)
 	targetCfg, storeID, reportedDriver, err := d.resolveTarget(ep, ok)
 	if err != nil {
-		d.recordSwapError(err)
+		d.pool.RecordSwapError(err)
 		return storage.PreparedTopology{}, err
 	}
 	fp := brokerFingerprint(storeID, reportedDriver, targetCfg)
-	if cur := d.active.Load(); cur != nil && cur.fingerprint == fp {
+	if d.pool.MatchesFingerprint(fp) {
 		return storage.PreparedTopology{}, nil
 	}
 
 	nextBroker := New(targetCfg, d.gate)
 	if err := nextBroker.Open(ctx); err != nil {
-		d.recordSwapError(err)
+		d.pool.RecordSwapError(err)
 		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		return storage.PreparedTopology{}, errors.Join(err, nextBroker.Close(closeCtx))
@@ -429,77 +313,17 @@ func (d *DynamicBroker) prepareTopology(ctx context.Context, top storage.Topolog
 		Commit: func() {
 			d.swapMu.Lock()
 			defer d.swapMu.Unlock()
-			d.attachMu.Lock()
-			if d.quiescing.Load() || d.closed.Load() {
-				d.attachMu.Unlock()
-				return
-			}
-			d.subMu.Lock()
-			snapshot := make([]*trackedSub, 0, len(d.subs))
-			for _, ts := range d.subs {
-				if !ts.isClosed() {
-					snapshot = append(snapshot, ts)
-				}
-			}
-			d.subMu.Unlock()
-
 			attachCtx, cancel := context.WithTimeout(d.swapCtx, defaultSwapTimeout)
 			defer cancel()
-			type attachedPair struct {
-				ts       *trackedSub
-				newUnsub func()
-			}
-			attached := make([]attachedPair, 0, len(snapshot))
-			for _, ts := range snapshot {
-				newUnsub, subErr := nextBroker.Subscribe(attachCtx, ts.channel, ts.handler)
-				if subErr != nil {
-					for _, pair := range attached {
-						pair.newUnsub()
-					}
-					d.attachMu.Unlock()
-					d.recordSwapError(subErr)
-					return
-				}
-				attached = append(attached, attachedPair{ts: ts, newUnsub: newUnsub})
-			}
-
-			d.statusMu.Lock()
-			d.nextGen++
-			genID := d.nextGen
-			d.lastSwapError = ""
-			d.lastSwapAt = time.Now().UnixMilli()
-			d.statusMu.Unlock()
-
-			nextGen := newBrokerGen(genID, storeID, reportedDriver, fp, nextBroker)
-			prev := d.active.Swap(nextGen)
-			committed.Store(true)
-
-			var toCancel []func()
-			for _, pair := range attached {
-				pair.ts.mu.Lock()
-				if pair.ts.closed {
-					toCancel = append(toCancel, pair.newUnsub)
-				} else {
-					if pair.ts.unsub != nil {
-						toCancel = append(toCancel, pair.ts.unsub)
-					}
-					pair.ts.unsub = pair.newUnsub
-				}
-				pair.ts.mu.Unlock()
-			}
-			d.attachMu.Unlock()
-
-			for _, fn := range toCancel {
-				fn()
-			}
-			if prev != nil {
-				d.scheduleDrain(prev)
+			if err := d.attachAndSwapLocked(attachCtx, storeID, reportedDriver, fp, nextBroker); err == nil {
+				committed.Store(true)
 			}
 		},
 		Release: func() {
 			if !committed.Load() {
 				closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-				_ = nextBroker.Close(closeCtx) // Aborted candidate topology; release warmed broker cleanly.
+				// Release uncommitted broker candidate on aborted prepare.
+				_ = nextBroker.Close(closeCtx)
 				cancel()
 			}
 		},
@@ -507,43 +331,49 @@ func (d *DynamicBroker) prepareTopology(ctx context.Context, top storage.Topolog
 }
 
 func (d *DynamicBroker) onTopologyChanged(top storage.Topology) {
-	if d.quiescing.Load() || d.closed.Load() {
+	if d.pool.Quiescing() {
 		return
 	}
 	ctx, cancel := context.WithTimeout(d.swapCtx, defaultSwapTimeout)
 	defer cancel()
 	ep, ok := top.ResolveRole(storage.RolePubSub)
-	_ = d.applyTarget(ctx, ep, ok) // Swap failures are recorded in SlotStatus while preserving the active generation.
+	// Swap errors are already recorded on d.pool via RecordSwapError inside applyTarget.
+	_ = d.applyTarget(ctx, ep, ok)
 }
 
 func (d *DynamicBroker) applyTarget(ctx context.Context, ep storage.Endpoint, fromTopology bool) error {
 	d.swapMu.Lock()
 	defer d.swapMu.Unlock()
-	if d.quiescing.Load() || d.closed.Load() {
+	if d.pool.Quiescing() {
 		return ErrClosed
 	}
 
 	targetCfg, storeID, reportedDriver, err := d.resolveTarget(ep, fromTopology)
 	if err != nil {
-		d.recordSwapError(err)
+		d.pool.RecordSwapError(err)
 		return err
 	}
 	fp := brokerFingerprint(storeID, reportedDriver, targetCfg)
-	if cur := d.active.Load(); cur != nil && cur.fingerprint == fp {
+	if d.pool.MatchesFingerprint(fp) {
 		return nil
 	}
 
 	nextBroker := New(targetCfg, d.gate)
 	if err := nextBroker.Open(ctx); err != nil {
-		d.recordSwapError(err)
+		d.pool.RecordSwapError(err)
 		return errors.Join(err, nextBroker.Close(context.Background()))
 	}
+	if err := d.attachAndSwapLocked(ctx, storeID, reportedDriver, fp, nextBroker); err != nil {
+		return errors.Join(err, nextBroker.Close(context.Background()))
+	}
+	return nil
+}
 
-	// Re-attach all live subscriptions onto the new broker BEFORE closing the old broker.
+func (d *DynamicBroker) attachAndSwapLocked(ctx context.Context, storeID, reportedDriver, fp string, nextBroker *Broker) error {
 	d.attachMu.Lock()
-	if d.quiescing.Load() || d.closed.Load() {
+	if d.pool.Quiescing() {
 		d.attachMu.Unlock()
-		return errors.Join(ErrClosed, nextBroker.Close(context.Background()))
+		return ErrClosed
 	}
 
 	d.subMu.Lock()
@@ -567,21 +397,19 @@ func (d *DynamicBroker) applyTarget(ctx context.Context, ep storage.Endpoint, fr
 				pair.newUnsub()
 			}
 			d.attachMu.Unlock()
-			d.recordSwapError(subErr)
-			return errors.Join(subErr, nextBroker.Close(context.Background()))
+			d.pool.RecordSwapError(subErr)
+			return subErr
 		}
 		attached = append(attached, attachedPair{ts: ts, newUnsub: newUnsub})
 	}
 
-	d.statusMu.Lock()
-	d.nextGen++
-	genID := d.nextGen
-	d.lastSwapError = ""
-	d.lastSwapAt = time.Now().UnixMilli()
-	d.statusMu.Unlock()
-
-	nextGen := newBrokerGen(genID, storeID, reportedDriver, fp, nextBroker)
-	prev := d.active.Swap(nextGen)
+	if _, swapErr := d.pool.Swap(storeID, reportedDriver, fp, nextBroker, closeBrokerFn(nextBroker)); swapErr != nil {
+		for _, pair := range attached {
+			pair.newUnsub()
+		}
+		d.attachMu.Unlock()
+		return swapErr
+	}
 
 	var toCancel []func()
 	for _, pair := range attached {
@@ -600,10 +428,6 @@ func (d *DynamicBroker) applyTarget(ctx context.Context, ep storage.Endpoint, fr
 
 	for _, fn := range toCancel {
 		fn()
-	}
-
-	if prev != nil {
-		d.scheduleDrain(prev)
 	}
 	return nil
 }
@@ -641,6 +465,14 @@ func resolveEndpointSettings(ep storage.Endpoint, base Settings) (Settings, stri
 		}
 	}
 
+	var timeout time.Duration
+	if strings.TrimSpace(ep.Timeout) != "" {
+		if d, err := time.ParseDuration(strings.TrimSpace(ep.Timeout)); err == nil && d > 0 {
+			timeout = d
+		}
+	}
+	maxPool := int(ep.MaxPoolSize)
+
 	switch driver {
 	case DriverMemory, "inmemory":
 		return Settings{
@@ -671,12 +503,35 @@ func resolveEndpointSettings(ep storage.Endpoint, base Settings) (Settings, stri
 		if pw == "" {
 			pw = base.Password
 		}
+		mode := storage.ResolveTLSMode(ep)
+		var (
+			tlsCfg    = base.TLSConfig
+			tlsDigest string
+		)
+		if mode != storage.TLSModeDisable {
+			lowerAddr := strings.ToLower(addr)
+			isTLSURI := strings.HasPrefix(lowerAddr, "rediss://") || strings.HasPrefix(lowerAddr, "valkeys://")
+			forceTLS := isTLSURI || mode == storage.TLSModeInsecure || mode == storage.TLSModeVerifyFull
+			built, _, tlsErr := storage.BuildClientTLSConfig(ep, extractNATSHost(addr), forceTLS)
+			if tlsErr != nil {
+				return Settings{}, "", "", fmt.Errorf("pubsub: redis tls config: %w", tlsErr)
+			}
+			tlsCfg = built
+		} else {
+			tlsCfg = nil
+		}
+		tlsDigest = string(mode) + "|" + ep.TLSCA + "|" + ep.TLSCert + "|" + strconv.FormatBool(tlsCfg != nil)
 		return Settings{
 			Driver:        DriverRedis,
 			Addr:          addr,
+			Username:      strings.TrimSpace(ep.Username),
 			Password:      pw,
 			DB:            db,
 			ChannelPrefix: prefix,
+			MaxPoolSize:   maxPool,
+			Timeout:       timeout,
+			TLSConfig:     tlsCfg,
+			TLSDigest:     tlsDigest,
 		}, storeID, driver, nil
 	case DriverNATS:
 		addr := strings.TrimSpace(ep.URI)
@@ -693,11 +548,33 @@ func resolveEndpointSettings(ep storage.Endpoint, base Settings) (Settings, stri
 		if pw == "" {
 			pw = base.Password
 		}
+		mode := storage.ResolveTLSMode(ep)
+		var (
+			tlsCfg    = base.TLSConfig
+			tlsDigest string
+		)
+		if mode != storage.TLSModeDisable {
+			lowerAddr := strings.ToLower(addr)
+			forceTLS := strings.HasPrefix(lowerAddr, "tls://") || strings.HasPrefix(lowerAddr, "nats+tls://") || mode == storage.TLSModeInsecure || mode == storage.TLSModeVerifyFull
+			built, _, tlsErr := storage.BuildClientTLSConfig(ep, extractNATSHost(addr), forceTLS)
+			if tlsErr != nil {
+				return Settings{}, "", "", fmt.Errorf("pubsub: nats tls config: %w", tlsErr)
+			}
+			tlsCfg = built
+		} else {
+			tlsCfg = nil
+		}
+		tlsDigest = string(mode) + "|" + ep.TLSCA + "|" + ep.TLSCert + "|" + strconv.FormatBool(tlsCfg != nil)
 		return Settings{
 			Driver:        DriverNATS,
 			Addr:          addr,
+			Username:      strings.TrimSpace(ep.Username),
 			Password:      pw,
 			ChannelPrefix: prefix,
+			MaxPoolSize:   maxPool,
+			Timeout:       timeout,
+			TLSConfig:     tlsCfg,
+			TLSDigest:     tlsDigest,
 		}, storeID, DriverNATS, nil
 	default:
 		return Settings{}, "", "", fmt.Errorf("%w: %q", ErrUnknownDriver, ep.Driver)
@@ -710,68 +587,14 @@ func brokerFingerprint(storeID, reportedDriver string, cfg Settings) string {
 		reportedDriver,
 		cfg.Driver,
 		cfg.Addr,
+		cfg.Username,
 		cfg.Password,
 		strconv.Itoa(cfg.DB),
 		cfg.ChannelPrefix,
+		strconv.Itoa(cfg.MaxPoolSize),
+		cfg.Timeout.String(),
+		cfg.TLSDigest,
 	}, "\x00")
-}
-
-func (d *DynamicBroker) scheduleDrain(old *brokerGen) {
-	old.startDrain()
-	if old.refs.Load() == 0 {
-		closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		_ = old.closeBroker(closeCtx) // Drained broker generation has zero active publishes; close immediately.
-		cancel()
-		return
-	}
-	d.statusMu.Lock()
-	d.draining[old.gen] = old
-	d.statusMu.Unlock()
-
-	d.drainWG.Add(1)
-	go func() {
-		defer d.drainWG.Done()
-		timer := time.NewTimer(defaultDrainTimeout)
-		defer timer.Stop()
-		select {
-		case <-old.doneCh:
-		case <-d.stopCh:
-		case <-timer.C:
-		}
-		closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		_ = old.closeBroker(closeCtx) // Drained broker generation closed after in-flight publishes settled.
-		cancel()
-		d.statusMu.Lock()
-		delete(d.draining, old.gen)
-		d.statusMu.Unlock()
-	}()
-}
-
-func (d *DynamicBroker) snapshotGenerationsLocked() []*brokerGen {
-	var gens []*brokerGen
-	if cur := d.active.Load(); cur != nil {
-		gens = append(gens, cur)
-	}
-	d.statusMu.RLock()
-	for _, g := range d.draining {
-		gens = append(gens, g)
-	}
-	d.statusMu.RUnlock()
-	return gens
-}
-
-func (d *DynamicBroker) waitDrainWorkers(ctx context.Context) error {
-	done := make(chan struct{})
-	go func() {
-		d.drainWG.Wait()
-		close(done)
-	}()
-	select {
-	case <-done:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
 }
 
 func (d *DynamicBroker) unsubscribe() {
@@ -784,25 +607,13 @@ func (d *DynamicBroker) unsubscribe() {
 	}
 }
 
-func (d *DynamicBroker) recordSwapError(err error) {
-	d.statusMu.Lock()
-	d.lastSwapError = err.Error()
-	d.lastSwapAt = time.Now().UnixMilli()
-	d.statusMu.Unlock()
-}
-
-func (d *DynamicBroker) acquire() (*brokerGen, error) {
-	for {
-		if d.closed.Load() || d.quiescing.Load() {
-			return nil, ErrClosed
-		}
-		g := d.active.Load()
-		if g == nil {
+func (d *DynamicBroker) acquire() (*pool.PinnedLease[*Broker], error) {
+	lease, err := d.pool.Acquire()
+	if err != nil {
+		if errors.Is(err, pool.ErrNotInitialized) {
 			return nil, ErrNotInitialized
 		}
-		if g.acquire() {
-			return g, nil
-		}
-		runtime.Gosched()
+		return nil, ErrClosed
 	}
+	return lease, nil
 }

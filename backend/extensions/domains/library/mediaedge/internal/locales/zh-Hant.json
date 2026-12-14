@@ -1,6 +1,8 @@
 {
   "mediaedge.signing_denied": "媒體上傳請求過於頻繁，請稍後再試。",
   "mediaedge.invalid_request": "媒體上傳請求參數無效。",
+  "mediaedge.file_too_large": "檔案大小超出目前帳號等級允許的上傳上限。",
+  "mediaedge.unsupported_media_type": "目前上傳用途不支援此檔案格式。",
   "mediaedge.not_found": "找不到對應的上傳工作階段或媒體資產。",
   "mediaedge.forbidden": "您沒有權限存取此上傳工作階段。",
   "mediaedge.invalid_token": "上傳或下載簽章權杖無效或已過期。",

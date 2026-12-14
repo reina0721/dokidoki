@@ -55,6 +55,8 @@ type Inputs struct {
 	RuntimeCfg    runtimecfg.Reader
 	Probers       storage.ProberSink
 	SlotReporters storage.SlotReporterSink
+	ObjectStores  objectstore.ProviderSink
+	BlobMigrators storage.BlobMigratorSink
 }
 
 type Outputs struct {
@@ -88,6 +90,19 @@ func Bind(in Inputs) (ports Outputs, err error) {
 			ID:     "objectstorage",
 			Report: proxy.SlotStatuses,
 		}); err != nil {
+			return Outputs{}, err
+		}
+	}
+	if in.ObjectStores != nil {
+		if err := in.ObjectStores.AddObjectStore(objectstore.ProviderEntry{
+			ID:    "default",
+			Store: proxy.Store(),
+		}); err != nil {
+			return Outputs{}, err
+		}
+	}
+	if in.BlobMigrators != nil {
+		if err := in.BlobMigrators.AddBlobMigrator(factory.NewBlobMigrator(in.Settings, in.HTTP, gate, in.Clock, in.Random)); err != nil {
 			return Outputs{}, err
 		}
 	}

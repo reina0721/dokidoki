@@ -33,7 +33,7 @@ function extractPlaceholders(str: string): string[] {
   return [...found].toSorted()
 }
 
-describe('@dokidoki/domain-site manifest, contributions & 52-route coverage', () => {
+describe('@dokidoki/domain-site manifest, contributions & 59-route coverage', () => {
   it('declares console host, capabilities, and audit_log entity route resolver', () => {
     expect(manifest.id).toBe('domain.site')
     expect(manifest.hosts).toContain('console')
@@ -93,24 +93,33 @@ describe('@dokidoki/domain-site manifest, contributions & 52-route coverage', ()
     expect(widgets[0]?.id).toBe('site.health.topology')
   })
 
-  it('declares and wires all 52 backend admin endpoints including all 7 High-Sec routes', () => {
-    expect(SITE_ADMIN_ROUTES).toHaveLength(52)
+  it('declares and wires all 75 backend admin endpoints including all 16 High-Sec routes', () => {
+    expect(SITE_ADMIN_ROUTES).toHaveLength(75)
 
-    // Verify exact unique (method + path) count = 52
+    // Verify exact unique (method + path) count = 75
     const uniqueSignatures = new Set(SITE_ADMIN_ROUTES.map(r => `${r.method} ${r.path}`))
-    expect(uniqueSignatures.size).toBe(52)
+    expect(uniqueSignatures.size).toBe(75)
 
-    // Verify exact 7 RequireBearerOnly High-Sec routes
+    // Verify exact 16 RequireBearerOnly High-Sec routes
     const highSecRoutes = SITE_ADMIN_ROUTES.filter(r => r.highSec)
-    expect(highSecRoutes).toHaveLength(7)
+    expect(highSecRoutes).toHaveLength(16)
     expect(highSecRoutes.map(r => `${r.method} ${r.path}`).toSorted()).toEqual([
+      'DELETE /api/v1/admin/system-update/targets/{targetId}',
       'GET /api/v1/admin/audit-logs',
+      'GET /api/v1/admin/runtime-config/explorer/collections',
       'GET /api/v1/admin/secrets/{resource}',
       'POST /api/v1/admin/audit-logs/export',
+      'POST /api/v1/admin/runtime-config/backups/{backupId}/restore',
+      'POST /api/v1/admin/runtime-config/clones',
+      'POST /api/v1/admin/runtime-config/control-store/migrate',
+      'POST /api/v1/admin/runtime-config/explorer/query',
+      'POST /api/v1/admin/runtime-config/keyring/rotate',
       'POST /api/v1/admin/system-update/apply',
+      'POST /api/v1/admin/system-update/operations/{operationId}/cancel',
       'POST /api/v1/admin/system-update/source/verify',
       'POST /api/v1/admin/system-update/stage',
       'PUT /api/v1/admin/system-update/source',
+      'PUT /api/v1/admin/system-update/targets/{targetId}',
     ])
 
     // Verify every single route path pattern is actually wired in useSiteApi.ts

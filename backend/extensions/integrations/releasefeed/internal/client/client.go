@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -20,9 +19,15 @@ import (
 )
 
 const (
-	maxMetadataBytes = 2 << 20 // 2 MiB ceiling for JSON manifests and .sig files
+	maxMetadataBytes = 4 << 20 // 4 MiB ceiling for JSON index/manifest and signature documents
 	maxRedirects     = 5
 )
+
+type resettableWriter interface {
+	io.Writer
+	Seek(offset int64, whence int) (int64, error)
+	Truncate(size int64) error
+}
 
 type compiledState struct {
 	settings Settings
@@ -32,6 +37,9 @@ type compiledState struct {
 func buildState(s Settings, borrowed *http.Client) *compiledState {
 	if s.MaxBundleBytes <= 0 {
 		s.MaxBundleBytes = DefaultMaxBundleBytes
+	}
+	if s.PerURLRetryAttempts < 1 {
+		s.PerURLRetryAttempts = DefaultPerURLRetryAttempts
 	}
 	var guarded *http.Client
 	if borrowed != nil {
@@ -46,6 +54,10 @@ func buildState(s Settings, borrowed *http.Client) *compiledState {
 				}
 				if req.URL.Scheme != "https" && !(allowInsecure && req.URL.Scheme == "http") {
 					return release.NewError(release.ErrInvalidEndpoint, "redirect downgraded scheme")
+				}
+				// Strip Authorization immediately whenever a redirect crosses out of the initial request origin.
+				if len(via) > 0 && !release.SameOrigin(via[0].URL.String(), req.URL.String()) {
+					req.Header.Del("Authorization")
 				}
 				return nil
 			},
@@ -71,6 +83,9 @@ type Client struct {
 func New(s Settings, borrowed *http.Client, clk clock.Source, gate dependency.Gate) *Client {
 	if s.MaxBundleBytes <= 0 {
 		s.MaxBundleBytes = DefaultMaxBundleBytes
+	}
+	if s.PerURLRetryAttempts < 1 {
+		s.PerURLRetryAttempts = DefaultPerURLRetryAttempts
 	}
 	c := &Client{
 		base:     s,
@@ -121,7 +136,7 @@ func (c *Client) TrustedKeyIDs() []string {
 	return ids
 }
 
-func (c *Client) DefaultBaseURL() string {
+func (c *Client) DefaultFeedURL() string {
 	return c.activeState(context.Background()).settings.DefaultFeedURL
 }
 
@@ -132,7 +147,12 @@ func (c *Client) now() time.Time {
 	return time.Now().UTC()
 }
 
-func (c *Client) FetchChannel(ctx context.Context, ep release.Endpoint) (out release.VerifiedChannel, opErr error) {
+func (c *Client) ResolveResourceURLs(ctx context.Context, effectiveDocURL, schemaBaseURL string, res release.ResourceSpec) ([]string, error) {
+	st := c.activeState(ctx)
+	return release.ResolveCandidateURIs(effectiveDocURL, schemaBaseURL, res.URL, res.URLs, st.settings.AllowInsecureHTTP)
+}
+
+func (c *Client) FetchIndex(ctx context.Context, ep release.Endpoint) (out release.VerifiedIndex, opErr error) {
 	if err := ctx.Err(); err != nil {
 		return out, err
 	}
@@ -140,11 +160,7 @@ func (c *Client) FetchChannel(ctx context.Context, ep release.Endpoint) (out rel
 		return out, release.NewError(release.ErrInvalidEndpoint, "invalid channel name")
 	}
 	st := c.activeState(ctx)
-	root, httpClient, err := c.prepareEndpoint(st, ep)
-	if err != nil {
-		return out, err
-	}
-	chURL, err := resolveUnderRoot(root, root, "channels/"+ep.Channel+".json")
+	entryURL, httpClient, err := c.prepareEndpoint(st, ep)
 	if err != nil {
 		return out, err
 	}
@@ -158,228 +174,355 @@ func (c *Client) FetchChannel(ctx context.Context, ep release.Endpoint) (out rel
 		finish(isUpstreamFailure(opErr, parent))
 	}()
 
-	rawJSON, err := c.fetchBoundedBytes(ctx, httpClient, ep, chURL.String(), maxMetadataBytes)
+	rawJSON, finalIndexURL, err := c.fetchBoundedBytes(ctx, httpClient, ep, entryURL, entryURL, maxMetadataBytes)
 	if err != nil {
 		return out, err
 	}
-	rawSig, err := c.fetchBoundedBytes(ctx, httpClient, ep, chURL.String()+".sig", maxMetadataBytes)
+	idx, err := release.ParseAndValidateUpdateIndex(rawJSON, ep.Channel, c.now(), ep.MinSequence, ep.RequireExpiry)
 	if err != nil {
-		if kind, _ := release.ClassifyError(err); kind == release.ErrArtifactNotFound {
-			return out, release.NewError(release.ErrUntrustedSignature, "missing channel signature file")
+		return out, err
+	}
+
+	var detachedSig []byte
+	if idx.Signature == nil && strings.TrimSpace(idx.SignatureURL) != "" {
+		sigURL, resolveErr := release.ResolveURI(finalIndexURL, idx.BaseURL, idx.SignatureURL, st.settings.AllowInsecureHTTP)
+		if resolveErr != nil {
+			return out, resolveErr
 		}
-		return out, err
-	}
-	matchedID, err := release.VerifyPayload(st.settings.TrustedKeys, rawJSON, rawSig)
-	if err != nil {
-		return out, err
-	}
-	idx, err := release.ParseAndValidateChannelIndex(rawJSON, ep.Channel, c.now(), ep.MinSequence)
-	if err != nil {
-		return out, err
-	}
-	return release.VerifiedChannel{
-		Index:        idx,
-		ChannelURL:   chURL.String(),
-		RawJSON:      rawJSON,
-		RawSig:       rawSig,
-		MatchedKeyID: matchedID,
-	}, nil
-}
-
-func (c *Client) FetchManifest(ctx context.Context, ep release.Endpoint, channelURL string, ref release.TargetRef, expectedVersion string, target release.TargetPlatform) (out release.VerifiedManifest, opErr error) {
-	if err := ctx.Err(); err != nil {
-		return out, err
-	}
-	if ref.Bytes <= 0 || ref.Bytes > maxMetadataBytes || !release.ValidSHA256Hex(ref.SHA256) {
-		return out, release.NewError(release.ErrInvalidContract, "invalid manifest target reference")
-	}
-	st := c.activeState(ctx)
-	root, httpClient, err := c.prepareEndpoint(st, ep)
-	if err != nil {
-		return out, err
-	}
-	base, err := url.Parse(channelURL)
-	if err != nil {
-		base = root
-	}
-	mURL, err := resolveUnderRoot(root, base, ref.ManifestPath)
-	if err != nil {
-		return out, err
-	}
-
-	parent := ctx
-	ctx, finish, err := dependency.Begin(ctx, c.gate)
-	if err != nil {
-		return out, classifyGateErr(err)
-	}
-	defer func() {
-		finish(isUpstreamFailure(opErr, parent))
-	}()
-
-	rawJSON, err := c.fetchBoundedBytes(ctx, httpClient, ep, mURL.String(), ref.Bytes)
-	if err != nil {
-		return out, err
-	}
-	if int64(len(rawJSON)) != ref.Bytes || sha256Hex(rawJSON) != ref.SHA256 {
-		return out, release.NewError(release.ErrInvalidContract, "release manifest size or SHA-256 mismatch")
-	}
-	rawSig, err := c.fetchBoundedBytes(ctx, httpClient, ep, mURL.String()+".sig", maxMetadataBytes)
-	if err != nil {
-		if kind, _ := release.ClassifyError(err); kind == release.ErrArtifactNotFound {
-			return out, release.NewError(release.ErrUntrustedSignature, "missing release manifest signature")
-		}
-		return out, err
-	}
-	matchedID, err := release.VerifyPayload(st.settings.TrustedKeys, rawJSON, rawSig)
-	if err != nil {
-		return out, err
-	}
-	m, err := release.ParseAndValidateReleaseManifest(rawJSON, expectedVersion, target)
-	if err != nil {
-		return out, err
-	}
-	return release.VerifiedManifest{
-		Manifest:     m,
-		ManifestURL:  mURL.String(),
-		RawJSON:      rawJSON,
-		RawSig:       rawSig,
-		MatchedKeyID: matchedID,
-	}, nil
-}
-
-func (c *Client) DownloadBundle(ctx context.Context, ep release.Endpoint, manifestURL string, archive release.ArchiveSpec, dst io.Writer) (opErr error) {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	st := c.activeState(ctx)
-	if archive.Bytes <= 0 || archive.Bytes > st.settings.MaxBundleBytes || !release.ValidSHA256Hex(archive.SHA256) || !release.SafeRelativeAssetName(archive.Path) {
-		return release.NewError(release.ErrInvalidContract, "archive exceeds limit or fails contract validation")
-	}
-	root, httpClient, err := c.prepareEndpoint(st, ep)
-	if err != nil {
-		return err
-	}
-	base, err := url.Parse(manifestURL)
-	if err != nil {
-		return release.NewError(release.ErrInvalidEndpoint, "invalid manifest base URL")
-	}
-	bundleURL, err := resolveUnderRoot(root, base, archive.Path)
-	if err != nil {
-		return err
-	}
-
-	parent := ctx
-	ctx, finish, err := dependency.Begin(ctx, c.gate)
-	if err != nil {
-		return classifyGateErr(err)
-	}
-	defer func() {
-		finish(isUpstreamFailure(opErr, parent))
-	}()
-
-	req, err := newGETRequest(ctx, ep, bundleURL.String())
-	if err != nil {
-		return err
-	}
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return mapTransportError(err)
-	}
-	defer resp.Body.Close()
-	if err := checkStatus(resp.StatusCode); err != nil {
-		return err
-	}
-
-	hasher := sha256.New()
-	limited := io.LimitReader(resp.Body, archive.Bytes+1)
-	written, err := io.Copy(io.MultiWriter(dst, hasher), limited)
-	if err != nil {
-		return mapTransportError(err)
-	}
-	if written != archive.Bytes {
-		return release.NewError(release.ErrInvalidContract, "downloaded bundle byte length mismatch")
-	}
-	if hex.EncodeToString(hasher.Sum(nil)) != archive.SHA256 {
-		return release.NewError(release.ErrInvalidContract, "downloaded bundle SHA-256 mismatch")
-	}
-	return nil
-}
-
-func (c *Client) prepareEndpoint(st *compiledState, ep release.Endpoint) (*url.URL, *http.Client, error) {
-	if st.http == nil {
-		return nil, nil, release.NewError(release.ErrUpstreamUnavailable, "outbound HTTP client not configured")
-	}
-	baseURL := strings.TrimSpace(ep.BaseURL)
-	if baseURL == "" {
-		baseURL = st.settings.DefaultFeedURL
-	}
-	root, err := normalizeFeedRoot(baseURL, ep.Channel, st.settings.AllowInsecureHTTP)
-	if err != nil {
-		return nil, nil, err
-	}
-	hc := st.http
-	if ep.Auth == release.AuthBearer {
-		if strings.TrimSpace(ep.BearerToken) == "" {
-			return nil, nil, release.NewError(release.ErrInvalidEndpoint, "bearer auth selected without token")
-		}
-		// Pin credentialed mirror traffic strictly to the configured origin so redirects cannot leak tokens.
-		pinned, err := transport.SameOriginClient(st.http, root.String())
+		detachedSig, _, err = c.fetchBoundedBytes(ctx, httpClient, ep, entryURL, sigURL, maxMetadataBytes)
 		if err != nil {
-			return nil, nil, release.NewError(release.ErrInvalidEndpoint, "invalid origin for bearer-authenticated feed")
+			if kind, _ := release.ClassifyError(err); kind == release.ErrArtifactNotFound {
+				return out, release.NewError(release.ErrUntrustedSignature, "missing external index signature")
+			}
+			return out, err
 		}
-		hc = pinned
 	}
-	return root, hc, nil
+	matchedID, err := release.VerifyUpdateIndex(st.settings.TrustedKeys, idx, rawJSON, detachedSig)
+	if err != nil {
+		return out, err
+	}
+
+	ch := idx.Channels[ep.Channel]
+	releases := ch.Releases
+	latestVer := ch.LatestVersion
+	effectiveDocURL := finalIndexURL
+	effectiveBase := idx.BaseURL
+
+	if len(releases) == 0 && strings.TrimSpace(ch.ManifestURL) != "" {
+		mURL, resolveErr := release.ResolveURI(finalIndexURL, idx.BaseURL, ch.ManifestURL, st.settings.AllowInsecureHTTP)
+		if resolveErr != nil {
+			return out, resolveErr
+		}
+		limit := int64(maxMetadataBytes)
+		if ch.Bytes > 0 {
+			if ch.Bytes > maxMetadataBytes {
+				return out, release.NewError(release.ErrInvalidContract, "channel manifest exceeds metadata byte ceiling")
+			}
+			limit = ch.Bytes
+		}
+		cmRaw, cmFinalURL, fetchErr := c.fetchBoundedBytes(ctx, httpClient, ep, entryURL, mURL, limit)
+		if fetchErr != nil {
+			return out, fetchErr
+		}
+		if ch.Bytes > 0 && int64(len(cmRaw)) != ch.Bytes {
+			return out, release.NewError(release.ErrInvalidContract, "channel manifest byte length mismatch")
+		}
+		if ch.SHA256 != "" {
+			wantHex, ok := release.ParseSHA256Digest(ch.SHA256)
+			if !ok || sha256Hex(cmRaw) != wantHex {
+				return out, release.NewError(release.ErrInvalidContract, "channel manifest SHA-256 mismatch")
+			}
+		}
+		cm, parseErr := release.ParseAndValidateChannelManifest(cmRaw, ep.Channel)
+		if parseErr != nil {
+			return out, parseErr
+		}
+		var cmDetachedSig []byte
+		sigRef := strings.TrimSpace(cm.SignatureURL)
+		if sigRef == "" {
+			sigRef = strings.TrimSpace(ch.SignatureURL)
+		}
+		cmBase := cm.BaseURL
+		if cmBase == "" {
+			cmBase = idx.BaseURL
+		}
+		if cm.Signature == nil && sigRef != "" {
+			cmSigURL, sigResErr := release.ResolveURI(cmFinalURL, cmBase, sigRef, st.settings.AllowInsecureHTTP)
+			if sigResErr != nil {
+				return out, sigResErr
+			}
+			cmDetachedSig, _, err = c.fetchBoundedBytes(ctx, httpClient, ep, entryURL, cmSigURL, maxMetadataBytes)
+			if err != nil {
+				if kind, _ := release.ClassifyError(err); kind == release.ErrArtifactNotFound {
+					return out, release.NewError(release.ErrUntrustedSignature, "missing external channel manifest signature")
+				}
+				return out, err
+			}
+		}
+		if _, err := release.VerifyChannelManifest(st.settings.TrustedKeys, cm, cmRaw, cmDetachedSig); err != nil {
+			return out, err
+		}
+		releases = cm.Releases
+		latestVer = cm.LatestVersion
+		effectiveDocURL = cmFinalURL
+		effectiveBase = cmBase
+	}
+
+	return release.VerifiedIndex{
+		Index:           idx,
+		Channel:         ep.Channel,
+		LatestVersion:   latestVer,
+		Releases:        releases,
+		EffectiveDocURL: effectiveDocURL,
+		EffectiveBase:   effectiveBase,
+		MatchedKeyID:    matchedID,
+		RawJSON:         rawJSON,
+	}, nil
 }
 
-func (c *Client) fetchBoundedBytes(ctx context.Context, hc *http.Client, ep release.Endpoint, targetURL string, maxBytes int64) ([]byte, error) {
-	req, err := newGETRequest(ctx, ep, targetURL)
+func (c *Client) FetchText(ctx context.Context, ep release.Endpoint, effectiveDocURL, schemaBaseURL, targetURI string, maxBytes int64) (out string, opErr error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	if maxBytes <= 0 || maxBytes > maxMetadataBytes {
+		maxBytes = 256 << 10
+	}
+	st := c.activeState(ctx)
+	entryURL, httpClient, err := c.prepareEndpoint(st, ep)
 	if err != nil {
-		return nil, err
+		return "", err
+	}
+	resolved, err := release.ResolveURI(effectiveDocURL, schemaBaseURL, targetURI, st.settings.AllowInsecureHTTP)
+	if err != nil {
+		return "", err
+	}
+
+	parent := ctx
+	ctx, finish, err := dependency.Begin(ctx, c.gate)
+	if err != nil {
+		return "", classifyGateErr(err)
+	}
+	defer func() {
+		finish(isUpstreamFailure(opErr, parent))
+	}()
+
+	data, _, err := c.fetchBoundedBytes(ctx, httpClient, ep, entryURL, resolved, maxBytes)
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
+}
+
+func (c *Client) DownloadResource(
+	ctx context.Context,
+	ep release.Endpoint,
+	effectiveDocURL, schemaBaseURL string,
+	res release.ResourceSpec,
+	dst io.Writer,
+	onProgress release.TransferProgressFunc,
+) (usedURL string, opErr error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	st := c.activeState(ctx)
+	wantSHA, ok := res.SHA256Hex()
+	if !ok || res.Size <= 0 || res.Size > st.settings.MaxBundleBytes {
+		return "", release.NewError(release.ErrInvalidContract, "resource exceeds byte ceiling or carries invalid digest")
+	}
+	entryURL, httpClient, err := c.prepareEndpoint(st, ep)
+	if err != nil {
+		return "", err
+	}
+	candidates, err := release.ResolveCandidateURIs(effectiveDocURL, schemaBaseURL, res.URL, res.URLs, st.settings.AllowInsecureHTTP)
+	if err != nil {
+		return "", err
+	}
+
+	parent := ctx
+	ctx, finish, err := dependency.Begin(ctx, c.gate)
+	if err != nil {
+		return "", classifyGateErr(err)
+	}
+	defer func() {
+		finish(isUpstreamFailure(opErr, parent))
+	}()
+
+	attemptsPerURL := st.settings.PerURLRetryAttempts
+	if attemptsPerURL < 1 {
+		attemptsPerURL = 1
+	}
+
+	var lastErr error
+	resetDst, canReset := dst.(resettableWriter)
+
+	for _, candidateURL := range candidates {
+		for attempt := 0; attempt < attemptsPerURL; attempt++ {
+			if err := ctx.Err(); err != nil {
+				return "", err
+			}
+			written, attemptErr := c.streamSingleURL(ctx, httpClient, ep, entryURL, candidateURL, res.Size, wantSHA, dst, onProgress)
+			if attemptErr == nil {
+				return candidateURL, nil
+			}
+			lastErr = attemptErr
+			// Security or contract mismatches (SSRF block, digest mismatch, size mismatch) fail fast on this URL.
+			if kind, classified := release.ClassifyError(attemptErr); classified && kind == release.ErrBlockedAddress {
+				break
+			}
+			if written > 0 {
+				if !canReset {
+					return "", attemptErr
+				}
+				if _, seekErr := resetDst.Seek(0, io.SeekStart); seekErr != nil {
+					return "", attemptErr
+				}
+				if truncErr := resetDst.Truncate(0); truncErr != nil {
+					return "", attemptErr
+				}
+			}
+			if kind, classified := release.ClassifyError(attemptErr); classified && (kind == release.ErrInvalidContract || kind == release.ErrArtifactNotFound) {
+				break
+			}
+		}
+	}
+	if lastErr != nil {
+		return "", lastErr
+	}
+	return "", release.NewError(release.ErrUpstreamUnavailable, "all candidate download URLs failed")
+}
+
+func (c *Client) streamSingleURL(
+	ctx context.Context,
+	hc *http.Client,
+	ep release.Endpoint,
+	entryOriginURL string,
+	targetURL string,
+	expectedBytes int64,
+	expectedSHA256 string,
+	dst io.Writer,
+	onProgress release.TransferProgressFunc,
+) (int64, error) {
+	req, err := newGETRequest(ctx, ep, entryOriginURL, targetURL)
+	if err != nil {
+		return 0, err
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return nil, mapTransportError(err)
+		return 0, mapTransportError(err)
 	}
 	defer resp.Body.Close()
 	if err := checkStatus(resp.StatusCode); err != nil {
-		return nil, err
+		return 0, err
+	}
+
+	hasher := sha256.New()
+	pw := &progressTapWriter{
+		dst:        io.MultiWriter(dst, hasher),
+		total:      expectedBytes,
+		activeURL:  targetURL,
+		onProgress: onProgress,
+		clock:      c.now,
+	}
+	limited := io.LimitReader(resp.Body, expectedBytes+1)
+	written, copyErr := io.Copy(pw, limited)
+	if copyErr != nil {
+		return written, mapTransportError(copyErr)
+	}
+	if written != expectedBytes {
+		return written, release.NewError(release.ErrInvalidContract, "downloaded resource byte length mismatch")
+	}
+	if hex.EncodeToString(hasher.Sum(nil)) != expectedSHA256 {
+		return written, release.NewError(release.ErrInvalidContract, "downloaded resource SHA-256 mismatch")
+	}
+	if onProgress != nil {
+		onProgress(written, expectedBytes, targetURL)
+	}
+	return written, nil
+}
+
+type progressTapWriter struct {
+	dst          io.Writer
+	total        int64
+	written      int64
+	lastReported int64
+	lastTick     time.Time
+	activeURL    string
+	onProgress   release.TransferProgressFunc
+	clock        func() time.Time
+}
+
+func (p *progressTapWriter) Write(buf []byte) (int, error) {
+	n, err := p.dst.Write(buf)
+	if n > 0 {
+		p.written += int64(n)
+		if p.onProgress != nil {
+			now := p.clock()
+			if p.lastTick.IsZero() || p.written-p.lastReported >= 64<<10 || now.Sub(p.lastTick) >= 120*time.Millisecond {
+				p.lastReported = p.written
+				p.lastTick = now
+				p.onProgress(p.written, p.total, p.activeURL)
+			}
+		}
+	}
+	return n, err
+}
+
+func (c *Client) prepareEndpoint(st *compiledState, ep release.Endpoint) (string, *http.Client, error) {
+	if st.http == nil {
+		return "", nil, release.NewError(release.ErrUpstreamUnavailable, "outbound HTTP client not configured")
+	}
+	entryRaw := strings.TrimSpace(ep.URL)
+	if entryRaw == "" {
+		entryRaw = st.settings.DefaultFeedURL
+	}
+	parsed, err := release.ValidateEntryURL(entryRaw, st.settings.AllowInsecureHTTP)
+	if err != nil {
+		return "", nil, err
+	}
+	if ep.Auth == release.AuthBearer && strings.TrimSpace(ep.BearerToken) == "" {
+		return "", nil, release.NewError(release.ErrInvalidEndpoint, "bearer auth selected without token")
+	}
+	return parsed.String(), st.http, nil
+}
+
+func (c *Client) fetchBoundedBytes(ctx context.Context, hc *http.Client, ep release.Endpoint, entryOriginURL, targetURL string, maxBytes int64) ([]byte, string, error) {
+	req, err := newGETRequest(ctx, ep, entryOriginURL, targetURL)
+	if err != nil {
+		return nil, "", err
+	}
+	resp, err := hc.Do(req)
+	if err != nil {
+		return nil, "", mapTransportError(err)
+	}
+	defer resp.Body.Close()
+	if err := checkStatus(resp.StatusCode); err != nil {
+		return nil, "", err
+	}
+	finalURL := targetURL
+	if resp.Request != nil && resp.Request.URL != nil {
+		finalURL = resp.Request.URL.String()
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
 	if err != nil {
-		return nil, mapTransportError(err)
+		return nil, "", mapTransportError(err)
 	}
 	if int64(len(data)) > maxBytes {
-		return nil, release.NewError(release.ErrInvalidContract, "upstream payload exceeded byte limit")
+		return nil, "", release.NewError(release.ErrInvalidContract, "upstream payload exceeded byte limit")
 	}
-	return data, nil
+	return data, finalURL, nil
 }
 
-func newGETRequest(ctx context.Context, ep release.Endpoint, targetURL string) (*http.Request, error) {
+func newGETRequest(ctx context.Context, ep release.Endpoint, entryOriginURL, targetURL string) (*http.Request, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
 	if err != nil {
 		return nil, release.NewError(release.ErrInvalidEndpoint, "invalid request URL")
 	}
-	req.Header.Set("Accept", "application/json, application/octet-stream")
-	if ep.Auth == release.AuthBearer && ep.BearerToken != "" {
+	req.Header.Set("Accept", "application/json, application/octet-stream, text/plain")
+	// Attach private feed credentials strictly when targeting the configured feed's own origin.
+	if ep.Auth == release.AuthBearer && ep.BearerToken != "" && release.SameOrigin(entryOriginURL, targetURL) {
 		req.Header.Set("Authorization", "Bearer "+ep.BearerToken)
 	}
 	return req, nil
-}
-
-func resolveUnderRoot(root *url.URL, base *url.URL, refPath string) (*url.URL, error) {
-	if strings.TrimSpace(refPath) == "" || strings.ContainsAny(refPath, " \\\r\n\t#?") {
-		return nil, release.NewError(release.ErrInvalidContract, "invalid relative path in feed")
-	}
-	rel, err := url.Parse(refPath)
-	if err != nil || rel.IsAbs() || rel.Host != "" || rel.Opaque != "" || rel.RawQuery != "" {
-		return nil, release.NewError(release.ErrInvalidContract, "feed reference must be a relative path")
-	}
-	resolved := base.ResolveReference(rel)
-	if resolved.Scheme != root.Scheme || resolved.Host != root.Host || !strings.HasPrefix(resolved.Path, root.Path) {
-		return nil, release.NewError(release.ErrInvalidContract, "feed reference escaped configured root path")
-	}
-	return resolved, nil
 }
 
 func checkStatus(code int) error {

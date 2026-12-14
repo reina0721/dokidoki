@@ -17,6 +17,7 @@
     "system.controlconfig.store",
     "system.datastore.coordinator",
     "system.hotcache.factory",
+    "system.hotcache.policy",
     "system.http.stream",
     "system.observability.runtime",
     "system.primitives.clock",

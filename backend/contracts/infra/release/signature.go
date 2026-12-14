@@ -17,7 +17,8 @@ import (
 const (
 	SignatureFormat    = 1
 	SignatureAlgorithm = "ed25519"
-	signatureDomain    = "dokidoki-release-v1\n"
+	signatureDomain    = "dokidoki-release-v2\n"
+	legacySigDomain    = "dokidoki-release-v1\n"
 )
 
 // PublicKey represents a pinned Ed25519 verification key and its 16-hex-char SHA-256 prefix ID.
@@ -26,13 +27,14 @@ type PublicKey struct {
 	Key ed25519.PublicKey
 }
 
-// SignatureEntry holds a single detached signature inside a .sig document.
+// SignatureEntry holds a single signature entry inside a SignatureSet.
 type SignatureEntry struct {
 	KeyID string `json:"keyId"`
 	Sig   string `json:"sig"`
 }
 
-// SignatureSet is the detached .sig JSON envelope accompanying channel and release manifests.
+// SignatureSet is the cryptographic signature envelope embedded inline in Schema v2 documents
+// or stored in an external signature document referenced via signatureUrl.
 type SignatureSet struct {
 	Format     int              `json:"format"`
 	Algorithm  string           `json:"algorithm"`
@@ -120,7 +122,7 @@ func SignPayload(priv ed25519.PrivateKey, payload []byte) (SignatureEntry, error
 		return SignatureEntry{}, errors.New("invalid ed25519 private key length")
 	}
 	pub := priv.Public().(ed25519.PublicKey)
-	msg := domainMessage(payload)
+	msg := domainMessage(signatureDomain, payload)
 	sig := ed25519.Sign(priv, msg)
 	return SignatureEntry{
 		KeyID: KeyID(pub),
@@ -128,33 +130,72 @@ func SignPayload(priv ed25519.PrivateKey, payload []byte) (SignatureEntry, error
 	}, nil
 }
 
-// SignPayloadSet wraps one or more private key signatures into a detached SignatureSet JSON document.
-func SignPayloadSet(keys []ed25519.PrivateKey, payload []byte) ([]byte, error) {
+// BuildSignatureSet signs payload with one or more private keys and returns a SignatureSet struct.
+func BuildSignatureSet(keys []ed25519.PrivateKey, payload []byte) (SignatureSet, error) {
 	if len(keys) == 0 {
-		return nil, errors.New("at least one signing key is required")
+		return SignatureSet{}, errors.New("at least one signing key is required")
 	}
 	entries := make([]SignatureEntry, 0, len(keys))
 	seen := make(map[string]bool, len(keys))
 	for _, k := range keys {
 		entry, err := SignPayload(k, payload)
 		if err != nil {
-			return nil, err
+			return SignatureSet{}, err
 		}
 		if !seen[entry.KeyID] {
 			seen[entry.KeyID] = true
 			entries = append(entries, entry)
 		}
 	}
-	set := SignatureSet{
+	return SignatureSet{
 		Format:     SignatureFormat,
 		Algorithm:  SignatureAlgorithm,
 		Signatures: entries,
+	}, nil
+}
+
+// SignPayloadSet wraps one or more private key signatures into a detached SignatureSet JSON document.
+func SignPayloadSet(keys []ed25519.PrivateKey, payload []byte) ([]byte, error) {
+	set, err := BuildSignatureSet(keys, payload)
+	if err != nil {
+		return nil, err
 	}
 	data, err := json.MarshalIndent(set, "", "  ")
 	if err != nil {
 		return nil, err
 	}
 	return append(data, '\n'), nil
+}
+
+// VerifySignatureSet checks that set contains at least one valid Ed25519 signature over payload from trusted.
+func VerifySignatureSet(trusted []PublicKey, payload []byte, set SignatureSet) (string, error) {
+	if len(trusted) == 0 {
+		return "", NewError(ErrUntrustedSignature, "no trusted release public keys configured")
+	}
+	if set.Format != SignatureFormat || set.Algorithm != SignatureAlgorithm || len(set.Signatures) == 0 {
+		return "", NewError(ErrUntrustedSignature, "unsupported signature envelope")
+	}
+	byID := make(map[string]ed25519.PublicKey, len(trusted))
+	for _, k := range trusted {
+		byID[k.ID] = k.Key
+	}
+	msgV2 := domainMessage(signatureDomain, payload)
+	msgV1 := domainMessage(legacySigDomain, payload)
+	for _, entry := range set.Signatures {
+		keyID := strings.ToLower(strings.TrimSpace(entry.KeyID))
+		pub, ok := byID[keyID]
+		if !ok {
+			continue
+		}
+		sigBytes, err := decodeBase64(strings.TrimSpace(entry.Sig))
+		if err != nil || len(sigBytes) != ed25519.SignatureSize {
+			continue
+		}
+		if ed25519.Verify(pub, msgV2, sigBytes) || ed25519.Verify(pub, msgV1, sigBytes) {
+			return keyID, nil
+		}
+	}
+	return "", NewError(ErrUntrustedSignature, "no valid signature from a trusted key")
 }
 
 // VerifyPayload checks that sigSetJSON contains at least one valid Ed25519 signature over payload from trusted.
@@ -168,34 +209,92 @@ func VerifyPayload(trusted []PublicKey, payload []byte, sigSetJSON []byte) (stri
 	if err := dec.Decode(&set); err != nil || dec.More() {
 		return "", NewError(ErrUntrustedSignature, "malformed signature set")
 	}
-	if set.Format != SignatureFormat || set.Algorithm != SignatureAlgorithm || len(set.Signatures) == 0 {
-		return "", NewError(ErrUntrustedSignature, "unsupported signature envelope")
-	}
-	byID := make(map[string]ed25519.PublicKey, len(trusted))
-	for _, k := range trusted {
-		byID[k.ID] = k.Key
-	}
-	msg := domainMessage(payload)
-	for _, entry := range set.Signatures {
-		pub, ok := byID[strings.ToLower(strings.TrimSpace(entry.KeyID))]
-		if !ok {
-			continue
-		}
-		sigBytes, err := decodeBase64(strings.TrimSpace(entry.Sig))
-		if err != nil || len(sigBytes) != ed25519.SignatureSize {
-			continue
-		}
-		if ed25519.Verify(pub, msg, sigBytes) {
-			return strings.ToLower(strings.TrimSpace(entry.KeyID)), nil
-		}
-	}
-	return "", NewError(ErrUntrustedSignature, "no valid signature from a trusted key")
+	return VerifySignatureSet(trusted, payload, set)
 }
 
-func domainMessage(payload []byte) []byte {
-	msg := make([]byte, len(signatureDomain)+len(payload))
-	copy(msg, signatureDomain)
-	copy(msg[len(signatureDomain):], payload)
+// CanonicalIndexPayload strips the inline signature field and marshals UpdateIndex into deterministic canonical JSON bytes.
+func CanonicalIndexPayload(idx UpdateIndex) ([]byte, error) {
+	clean := idx
+	clean.Signature = nil
+	return json.Marshal(clean)
+}
+
+// SignUpdateIndex signs idx canonically and embeds the resulting SignatureSet inline.
+func SignUpdateIndex(keys []ed25519.PrivateKey, idx *UpdateIndex) error {
+	if idx == nil {
+		return errors.New("nil update index")
+	}
+	payload, err := CanonicalIndexPayload(*idx)
+	if err != nil {
+		return err
+	}
+	set, err := BuildSignatureSet(keys, payload)
+	if err != nil {
+		return err
+	}
+	idx.Signature = &set
+	return nil
+}
+
+// VerifyUpdateIndex verifies either an external detached signature (when detachedSigJSON is provided)
+// or the inline canonical SignatureSet embedded in idx.
+func VerifyUpdateIndex(trusted []PublicKey, idx UpdateIndex, rawJSON []byte, detachedSigJSON []byte) (string, error) {
+	if len(detachedSigJSON) > 0 {
+		return VerifyPayload(trusted, rawJSON, detachedSigJSON)
+	}
+	if idx.Signature == nil {
+		return "", NewError(ErrUntrustedSignature, "update index lacks inline signature and detached signatureUrl")
+	}
+	payload, err := CanonicalIndexPayload(idx)
+	if err != nil {
+		return "", NewError(ErrInvalidContract, "failed canonicalizing update index payload")
+	}
+	return VerifySignatureSet(trusted, payload, *idx.Signature)
+}
+
+// CanonicalChannelManifestPayload strips the inline signature field and marshals ChannelManifest canonically.
+func CanonicalChannelManifestPayload(cm ChannelManifest) ([]byte, error) {
+	clean := cm
+	clean.Signature = nil
+	return json.Marshal(clean)
+}
+
+// SignChannelManifest signs cm canonically and embeds the resulting SignatureSet inline.
+func SignChannelManifest(keys []ed25519.PrivateKey, cm *ChannelManifest) error {
+	if cm == nil {
+		return errors.New("nil channel manifest")
+	}
+	payload, err := CanonicalChannelManifestPayload(*cm)
+	if err != nil {
+		return err
+	}
+	set, err := BuildSignatureSet(keys, payload)
+	if err != nil {
+		return err
+	}
+	cm.Signature = &set
+	return nil
+}
+
+// VerifyChannelManifest verifies either detachedSigJSON over rawJSON or the inline canonical signature in cm.
+func VerifyChannelManifest(trusted []PublicKey, cm ChannelManifest, rawJSON []byte, detachedSigJSON []byte) (string, error) {
+	if len(detachedSigJSON) > 0 {
+		return VerifyPayload(trusted, rawJSON, detachedSigJSON)
+	}
+	if cm.Signature == nil {
+		return "", NewError(ErrUntrustedSignature, "channel manifest lacks inline signature and detached signatureUrl")
+	}
+	payload, err := CanonicalChannelManifestPayload(cm)
+	if err != nil {
+		return "", NewError(ErrInvalidContract, "failed canonicalizing channel manifest payload")
+	}
+	return VerifySignatureSet(trusted, payload, *cm.Signature)
+}
+
+func domainMessage(domain string, payload []byte) []byte {
+	msg := make([]byte, len(domain)+len(payload))
+	copy(msg, domain)
+	copy(msg[len(domain):], payload)
 	return msg
 }
 

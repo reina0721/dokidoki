@@ -78,7 +78,23 @@
         {
           "to": "in.Adapter",
           "name": "media.image-upload",
-          "range": "1.0"
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "name": "storage.objects",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Objects"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
         },
         {
           "to": "in.Journal",
@@ -147,7 +163,23 @@
         {
           "to": "in.Adapter",
           "name": "media.image-upload",
-          "range": "1.0"
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "name": "storage.objects",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Objects"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
         },
         {
           "to": "in.Journal",
@@ -189,7 +221,23 @@
         {
           "name": "media.resumable-upload",
           "range": "2.0",
+          "optional": true,
+          "fallback": "empty",
           "to": "in.Adapter"
+        },
+        {
+          "name": "storage.objects",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Objects"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
         },
         {
           "name": "assets.journal",
@@ -250,6 +298,13 @@
           "to": "in.Enqueuer"
         },
         {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
           "name": "time.clock",
           "range": "1.0",
           "optional": true,
@@ -297,6 +352,13 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.Enqueuer"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
         },
         {
           "name": "time.clock",

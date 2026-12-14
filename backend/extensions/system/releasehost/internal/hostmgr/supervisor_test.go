@@ -3,7 +3,6 @@ package hostmgr
 import (
 	"archive/tar"
 	"bytes"
-	"compress/gzip"
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
@@ -15,11 +14,13 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/klauspost/compress/zstd"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/release"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 )
@@ -40,7 +41,6 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// The installed generation is the test binary itself, including on Windows.
 func serveGeneration(addr, ver string) int {
 	if ver == "1.2.0" {
 		return 1
@@ -68,7 +68,7 @@ func serveGeneration(addr, ver string) int {
 	return 0
 }
 
-func makeTestBundle(t *testing.T) (release.ReleaseManifest, []byte) {
+func makeZstdServerResource(t *testing.T) (release.ResourceSpec, []byte) {
 	t.Helper()
 	exe, err := os.Executable()
 	if err != nil {
@@ -87,13 +87,13 @@ func makeTestBundle(t *testing.T) (release.ReleaseManifest, []byte) {
 	binHash := hex.EncodeToString(binSum[:])
 
 	var archiveBuf bytes.Buffer
-	gz, err := gzip.NewWriterLevel(&archiveBuf, gzip.BestSpeed)
+	zw, err := zstd.NewWriter(&archiveBuf)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tw := tar.NewWriter(gz)
+	tw := tar.NewWriter(zw)
 	if err := tw.WriteHeader(&tar.Header{
-		Name:   binName,
+		Name:   "bin/" + binName,
 		Mode:   0755,
 		Size:   int64(len(binContent)),
 		Format: tar.FormatPAX,
@@ -106,7 +106,7 @@ func makeTestBundle(t *testing.T) (release.ReleaseManifest, []byte) {
 	if err := tw.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := gz.Close(); err != nil {
+	if err := zw.Close(); err != nil {
 		t.Fatal(err)
 	}
 
@@ -114,38 +114,186 @@ func makeTestBundle(t *testing.T) (release.ReleaseManifest, []byte) {
 	arcSum := sha256.Sum256(archiveBytes)
 	arcHash := hex.EncodeToString(arcSum[:])
 
-	rm := release.ReleaseManifest{
-		Format:             1,
-		Product:            "dokidoki",
-		Channel:            "stable",
-		PublishedAt:        time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC),
-		MinRollbackVersion: "1.0.0",
-		Target:             tg,
-		Archive: release.ArchiveSpec{
-			Path:   "bundle-" + tg.Name() + ".tar.gz",
-			Format: "tar.gz",
-			SHA256: arcHash,
-			Bytes:  int64(len(archiveBytes)),
-		},
-		Binaries: []release.BinarySpec{
-			{Command: "server", Profile: "serverfull", File: binName, Role: "daemon", SHA256: binHash, Bytes: int64(len(binContent)), GoVersion: "go1.27.4"},
+	res := release.ResourceSpec{
+		ID:        "server-" + tg.Name(),
+		Component: "server",
+		Kind:      "executable",
+		Match:     release.ResourceSelector{Profile: "serverfull", OS: tg.OS, Arch: tg.Arch},
+		URL:       "pkgs/server-" + tg.Name() + ".tar.zst",
+		Size:      int64(len(archiveBytes)),
+		Digest:    "sha256:" + arcHash,
+		Format:    "tar.zst",
+		Extract: release.ExtractSpec{
+			Mode: "multi_binary",
+			Binaries: []release.BinarySpec{
+				{
+					Command: "server",
+					Profile: "serverfull",
+					File:    binName,
+					Entry:   "bin/" + binName,
+					Role:    "daemon",
+					SHA256:  binHash,
+					Bytes:   int64(len(binContent)),
+				},
+			},
 		},
 	}
-	return rm, archiveBytes
+	return res, archiveBytes
 }
 
-func TestAgentAdvisoryModeAndSupervisorUpgradeAutoRollbackCycle(t *testing.T) {
-	// 1. Verify container/unmanaged auto mode defaults safely to ModeAdvisory.
-	advisory := NewAgent(AgentSettings{Mode: "auto"}, nil)
-	st, err := advisory.Status(t.Context())
-	if err != nil || st.Mode != release.ModeAdvisory {
-		t.Fatalf("expected ModeAdvisory, got %+v (%v)", st, err)
+func makeZstdDirectoryBundle(t *testing.T, indexContent string) (release.ResourceSpec, []byte) {
+	t.Helper()
+	var buf bytes.Buffer
+	zw, err := zstd.NewWriter(&buf)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err := advisory.RequestSwitch(t.Context(), release.SwitchIntent{TargetVersion: "1.0.0"}); err == nil {
-		t.Fatal("advisory agent allowed RequestSwitch")
+	tw := tar.NewWriter(zw)
+	body := []byte(indexContent)
+	if err := tw.WriteHeader(&tar.Header{
+		Name:   "dist/index.html",
+		Mode:   0644,
+		Size:   int64(len(body)),
+		Format: tar.FormatPAX,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tw.Write(body); err != nil {
+		t.Fatal(err)
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	raw := buf.Bytes()
+	sum := sha256.Sum256(raw)
+	return release.ResourceSpec{
+		ID:        "console-bundle",
+		Component: "console",
+		Kind:      "bundle",
+		Match:     release.ResourceSelector{OS: "*", Arch: "*"},
+		URL:       "https://cdn.example/console.tar.zst",
+		Size:      int64(len(raw)),
+		Digest:    "sha256:" + hex.EncodeToString(sum[:]),
+		Format:    "tar.zst",
+		Extract:   release.ExtractSpec{Mode: "directory", StripComponents: 1},
+	}, raw
+}
+
+func TestAdvisoryHostedBundleHotSwapAndCustomScriptPhaseReporting(t *testing.T) {
+	bundleRoot := t.TempDir()
+	scriptsDir := t.TempDir()
+
+	// Write a cross-platform allowlisted custom update script that streams NDJSON progress via DD_REPORT_FILE.
+	var scriptFile, scriptContent string
+	if runtime.GOOS == "windows" {
+		scriptFile = "deploy-web.ps1"
+		scriptContent = `param([string]$Phase)
+Add-Content -Path $env:DD_REPORT_FILE -Value '{"status":"running","percent":55,"summary":"syncing web container"}'
+Add-Content -Path $env:DD_REPORT_FILE -Value ('{"status":"running","percent":100,"observedVersion":"' + $env:DD_TARGET_VERSION + '","summary":"phase ' + $Phase + ' ready"}')
+exit 0
+`
+	} else {
+		scriptFile = "deploy-web.sh"
+		scriptContent = `#!/bin/sh
+printf '%s\n' '{"status":"running","percent":55,"summary":"syncing web container"}' >> "$DD_REPORT_FILE"
+printf '{"status":"running","percent":100,"observedVersion":"%s","summary":"phase %s ready"}\n' "$DD_TARGET_VERSION" "$1" >> "$DD_REPORT_FILE"
+exit 0
+`
+	}
+	if err := os.WriteFile(filepath.Join(scriptsDir, scriptFile), []byte(scriptContent), 0755); err != nil {
+		t.Fatal(err)
 	}
 
-	// 2. Allocate free loopback port for supervised child generations.
+	advisory := NewAgent(AgentSettings{
+		Mode:          "auto",
+		BundleRootDir: bundleRoot,
+		ScriptsDir:    scriptsDir,
+	}, nil)
+
+	st, err := advisory.Status(t.Context())
+	if err != nil || st.Mode != release.ModeAdvisory || !st.BundleHostingReady || st.ScriptsAvailable != 1 {
+		t.Fatalf("unexpected advisory status: %+v (%v)", st, err)
+	}
+	if err := advisory.RequestSwitch(t.Context(), release.SwitchIntent{TargetVersion: "1.0.0"}); err == nil {
+		t.Fatal("advisory agent allowed daemon RequestSwitch")
+	}
+
+	// Verify hosted_directory zero-restart generation hot-swap & instant rollback work even in ModeAdvisory!
+	b1, raw1 := makeZstdDirectoryBundle(t, "<h1>Console v1.4.0</h1>")
+	if _, err := advisory.StageHostedBundle(t.Context(), "console", "1.4.0", b1, func(dst io.Writer) error {
+		_, wErr := dst.Write(raw1)
+		return wErr
+	}); err != nil {
+		t.Fatalf("StageHostedBundle 1.4.0: %v", err)
+	}
+	if _, _, err := advisory.ActivateHostedBundle(t.Context(), "console", "1.4.0", 2); err != nil {
+		t.Fatalf("ActivateHostedBundle 1.4.0: %v", err)
+	}
+	b2, raw2 := makeZstdDirectoryBundle(t, "<h1>Console v1.5.0</h1>")
+	if _, err := advisory.StageHostedBundle(t.Context(), "console", "1.5.0", b2, func(dst io.Writer) error {
+		_, wErr := dst.Write(raw2)
+		return wErr
+	}); err != nil {
+		t.Fatalf("StageHostedBundle 1.5.0: %v", err)
+	}
+	prevVer, activeDir, err := advisory.ActivateHostedBundle(t.Context(), "console", "1.5.0", 2)
+	if err != nil || prevVer != "1.4.0" {
+		t.Fatalf("ActivateHostedBundle 1.5.0: prev=%q err=%v", prevVer, err)
+	}
+	htmlBytes, err := os.ReadFile(filepath.Join(activeDir, "index.html"))
+	if err != nil || string(htmlBytes) != "<h1>Console v1.5.0</h1>" {
+		t.Fatalf("unexpected active bundle content: %q (%v)", string(htmlBytes), err)
+	}
+	rbDir, err := advisory.RollbackHostedBundle(t.Context(), "console", "")
+	if err != nil {
+		t.Fatalf("RollbackHostedBundle: %v", err)
+	}
+	rbHTML, _ := os.ReadFile(filepath.Join(rbDir, "index.html"))
+	if string(rbHTML) != "<h1>Console v1.4.0</h1>" {
+		t.Fatalf("expected rollback to v1.4.0, got %q", string(rbHTML))
+	}
+
+	// Negative Control: unlisted or path-traversal script ID MUST be rejected with ErrScriptNotAllowed.
+	if _, err := advisory.ExecuteScript(t.Context(), release.ScriptExecRequest{
+		Binding: release.HookBinding{ScriptID: "../evil"},
+		Phase:   release.ExecPhaseSwitching,
+	}); err == nil {
+		t.Fatal("unlisted script ID was allowed")
+	} else if kind, _ := release.ClassifyError(err); kind != release.ErrScriptNotAllowed {
+		t.Fatalf("expected ErrScriptNotAllowed, got %v", kind)
+	}
+
+	// Positive Verification: registered script executes and streams structured PhaseReceipts via DD_REPORT_FILE.
+	var streamed []release.PhaseReceipt
+	execRes, err := advisory.ExecuteScript(t.Context(), release.ScriptExecRequest{
+		OperationID:   "op-script-001",
+		TargetID:      "web",
+		Component:     "web",
+		Action:        release.ActionUpgrade,
+		Phase:         release.ExecPhaseSwitching,
+		FromVersion:   "1.4.0",
+		TargetVersion: "1.5.0",
+		Binding: release.HookBinding{
+			ScriptID:       "deploy-web",
+			TimeoutSeconds: 15,
+			Env:            map[string]string{"compose_service": "web"},
+		},
+		OnPhaseReceipt: func(r release.PhaseReceipt) {
+			streamed = append(streamed, r)
+		},
+	})
+	if err != nil {
+		t.Fatalf("ExecuteScript deploy-web: %v (summary=%s)", err, execRes.Summary)
+	}
+	if execRes.ExitCode != 0 || execRes.ObservedVersion != "1.5.0" || len(streamed) < 2 {
+		t.Fatalf("unexpected script execution result: res=%+v streamed=%d", execRes, len(streamed))
+	}
+}
+
+func TestSupervisorUpgradeAutoRollbackAndLifecycleReceipts(t *testing.T) {
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -169,23 +317,49 @@ func TestAgentAdvisoryModeAndSupervisorUpgradeAutoRollbackCycle(t *testing.T) {
 		RetainGenerations: 3,
 	}, nil)
 
-	manifest, bundle := makeTestBundle(t)
+	resSpec, bundleBytes := makeZstdServerResource(t)
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+
 	stage := func(version string) {
 		t.Helper()
-		rm := manifest
-		rm.Version = version
-		raw, err := json.Marshal(rm)
+		idx := release.UpdateIndex{
+			SchemaVersion: release.FeedSchemaVersion,
+			Sequence:      1,
+			GeneratedAt:   now,
+			Channels: map[string]release.ChannelEntry{
+				"stable": {
+					LatestVersion: version,
+					Releases: []release.ReleaseEntry{
+						{
+							Version:     version,
+							PublishedAt: now,
+							Policy: release.ReleasePolicy{
+								Constraints: release.TransitionConstraints{MinRollbackVersion: "1.0.0"},
+							},
+							Resources: []release.ResourceSpec{resSpec},
+						},
+					},
+				},
+			},
+		}
+		if err := release.SignUpdateIndex([]ed25519.PrivateKey{priv}, &idx); err != nil {
+			t.Fatal(err)
+		}
+		rawIdx, err := json.Marshal(idx)
 		if err != nil {
 			t.Fatal(err)
 		}
-		sig, err := release.SignPayloadSet([]ed25519.PrivateKey{priv}, raw)
-		if err != nil {
-			t.Fatal(err)
+		commit := release.StageGenerationCommit{
+			Version:            version,
+			Channel:            "stable",
+			PublishedAt:        now,
+			MinRollbackVersion: "1.0.0",
+			Resource:           resSpec,
+			SignedIndexRaw:     rawIdx,
 		}
-		commit := release.StageCommit{Manifest: rm, RawManifest: raw, RawSig: sig}
-		if err := agent.StageBundle(t.Context(), commit, func(dst io.Writer) error {
-			_, err := dst.Write(bundle)
-			return err
+		if _, err := agent.StageGeneration(t.Context(), commit, func(dst io.Writer) error {
+			_, wErr := dst.Write(bundleBytes)
+			return wErr
 		}); err != nil {
 			t.Fatalf("stage %s: %v", version, err)
 		}
@@ -200,6 +374,7 @@ func TestAgentAdvisoryModeAndSupervisorUpgradeAutoRollbackCycle(t *testing.T) {
 		DrainTimeout:      3 * time.Second,
 		PollInterval:      80 * time.Millisecond,
 		RetainGenerations: 3,
+		ManagedDaemons:    []string{"server"},
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -224,34 +399,57 @@ func TestAgentAdvisoryModeAndSupervisorUpgradeAutoRollbackCycle(t *testing.T) {
 
 	waitForVersion(t, addr, "1.0.0")
 
-	// 3. Stage & upgrade to healthy 1.1.0.
+	// 1. Upgrade to healthy 1.1.0 and verify NDJSON PhaseReceipts across all handover stages!
 	stage("1.1.0")
 	if err := agent.RequestSwitch(t.Context(), release.SwitchIntent{
-		OperationID:   "op-upgrade-110",
-		Action:        release.ActionUpgrade,
-		TargetVersion: "1.1.0",
+		OperationID:    "op-upgrade-110",
+		TargetID:       "server",
+		Component:      "server",
+		Action:         release.ActionUpgrade,
+		TargetVersion:  "1.1.0",
+		ManagedDaemons: []string{"server"},
 	}); err != nil {
 		t.Fatalf("RequestSwitch 1.1.0: %v", err)
 	}
 	waitForPhase(t, agent, release.PhaseSucceeded, "1.1.0")
 	waitForVersion(t, addr, "1.1.0")
 
-	// 4. Negative Control: Stage & switch to crashing 1.2.0 -> Supervisor MUST auto-rollback to 1.1.0!
+	upReceipts, err := agent.ReadSwitchReceipts(t.Context(), "op-upgrade-110")
+	if err != nil || len(upReceipts) < 5 {
+		t.Fatalf("expected >=5 handover phase receipts for op-upgrade-110, got %d (%v)", len(upReceipts), err)
+	}
+	lastUp := upReceipts[len(upReceipts)-1]
+	if lastUp.Phase != release.ExecPhasePostSwitch || lastUp.Status != release.PhaseStatusSucceeded || lastUp.ObservedVersion != "1.1.0" {
+		t.Fatalf("unexpected final upgrade receipt: %+v", lastUp)
+	}
+
+	// 2. Negative Control: switch to crashing 1.2.0 -> Supervisor auto-rolls back to 1.1.0 and emits verifying_rollback succeeded!
 	stage("1.2.0")
 	if err := agent.RequestSwitch(t.Context(), release.SwitchIntent{
 		OperationID:   "op-broken-120",
+		TargetID:      "server",
+		Component:     "server",
 		Action:        release.ActionUpgrade,
 		TargetVersion: "1.2.0",
 	}); err != nil {
 		t.Fatalf("RequestSwitch 1.2.0: %v", err)
 	}
-	st = waitForPhase(t, agent, release.PhaseRolledBack, "1.1.0")
+	st := waitForPhase(t, agent, release.PhaseRolledBack, "1.1.0")
 	if st.LastRolledBackFrom != "1.2.0" || st.LastFailureReason != "candidate_exited_early" {
 		t.Fatalf("unexpected auto-rollback metadata: %+v", st)
 	}
 	waitForVersion(t, addr, "1.1.0")
 
-	// 5. Manual offline rollback to cached 1.0.0.
+	rbReceipts, err := agent.ReadSwitchReceipts(t.Context(), "op-broken-120")
+	if err != nil || len(rbReceipts) < 5 {
+		t.Fatalf("expected >=5 rollback phase receipts, got %d (%v)", len(rbReceipts), err)
+	}
+	lastRb := rbReceipts[len(rbReceipts)-1]
+	if lastRb.Phase != release.ExecPhaseVerifyingRollback || lastRb.Status != release.PhaseStatusSucceeded || lastRb.ObservedVersion != "1.1.0" {
+		t.Fatalf("expected verifying_rollback succeeded on 1.1.0, got %+v", lastRb)
+	}
+
+	// 3. Offline rollback to cached 1.0.0.
 	if err := agent.RequestSwitch(t.Context(), release.SwitchIntent{
 		OperationID:   "op-rollback-100",
 		Action:        release.ActionRollback,
@@ -271,7 +469,7 @@ func waitForVersion(t *testing.T, addr, want string) {
 		resp, err := hc.Get("http://" + addr + "/version")
 		if err == nil {
 			body, _ := io.ReadAll(resp.Body)
-			resp.Body.Close()
+			_ = resp.Body.Close() // Test poll body consumed before closing socket.
 			if resp.StatusCode == http.StatusOK && string(body) == want {
 				return
 			}

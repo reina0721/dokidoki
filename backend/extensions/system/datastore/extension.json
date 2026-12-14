@@ -83,6 +83,11 @@
           "name": "datastore.registry",
           "version": "1.0.0",
           "from": "result.Registry"
+        },
+        {
+          "name": "datastore.governance",
+          "version": "1.0.0",
+          "from": "result.Governance"
         }
       ],
       "contributes": [

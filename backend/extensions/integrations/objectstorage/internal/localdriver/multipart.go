@@ -118,10 +118,12 @@ func (s *Store) PresignUploadPart(ctx context.Context, key, uploadID string, par
 	}
 
 	return objectstore.PresignGrant{
-		URL:       s.directUploadURL(token),
-		Method:    http.MethodPut,
-		Headers:   map[string]string{},
-		ExpiresAt: expiresAt,
+		URL:           s.directUploadURL(token),
+		RelayURL:      s.directUploadURL(token),
+		TransportMode: objectstore.TransportProxy,
+		Method:        http.MethodPut,
+		Headers:       map[string]string{},
+		ExpiresAt:     expiresAt,
 	}, nil
 }
 

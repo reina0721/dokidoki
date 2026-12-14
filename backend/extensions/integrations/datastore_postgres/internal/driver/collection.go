@@ -160,11 +160,9 @@ func (c *collection) InsertOne(ctx context.Context, doc any) error {
 		return err
 	}
 
-	insertSQL := fmt.Sprintf(
-		`INSERT INTO %s ("_id", "_doc", "_expires_at") VALUES ($1, $2::jsonb, $3)`,
-		QuoteIdent(meta.tableName),
-	)
-	_, err = r.Exec(ctx, insertSQL, id, string(raw), exp)
+	insertSQL := buildPGInsertStmt(meta.tableName, meta.columns)
+	args := buildPGRowArgs(meta.columns, id, string(raw), exp, encoded)
+	_, err = r.Exec(ctx, insertSQL, args...)
 	return MapPgError(err)
 }
 
@@ -181,9 +179,7 @@ func (c *collection) InsertMany(ctx context.Context, docs []any, ordered bool) e
 	}
 
 	type preparedInsert struct {
-		id      string
-		rawJSON string
-		exp     any
+		args []any
 	}
 	items := make([]preparedInsert, 0, len(docs))
 	for _, d := range docs {
@@ -197,7 +193,7 @@ func (c *collection) InsertMany(ctx context.Context, docs []any, ordered bool) e
 		if err != nil {
 			return err
 		}
-		items = append(items, preparedInsert{id: id, rawJSON: string(raw), exp: exp})
+		items = append(items, preparedInsert{args: buildPGRowArgs(meta.columns, id, string(raw), exp, encoded)})
 	}
 
 	r, inTx, err := c.backend.runner(ctx, c.owner)
@@ -210,14 +206,11 @@ func (c *collection) InsertMany(ctx context.Context, docs []any, ordered bool) e
 		}
 	}
 
-	insertSQL := fmt.Sprintf(
-		`INSERT INTO %s ("_id", "_doc", "_expires_at") VALUES ($1, $2::jsonb, $3)`,
-		QuoteIdent(meta.tableName),
-	)
+	insertSQL := buildPGInsertStmt(meta.tableName, meta.columns)
 
 	if ordered {
 		for _, item := range items {
-			if _, err := r.Exec(ctx, insertSQL, item.id, item.rawJSON, item.exp); err != nil {
+			if _, err := r.Exec(ctx, insertSQL, item.args...); err != nil {
 				return MapPgError(err)
 			}
 		}
@@ -234,7 +227,7 @@ func (c *collection) InsertMany(ctx context.Context, docs []any, ordered bool) e
 			if err != nil {
 				return MapPgError(err)
 			}
-			if _, execErr := sp.Exec(ctx, insertSQL, item.id, item.rawJSON, item.exp); execErr != nil {
+			if _, execErr := sp.Exec(ctx, insertSQL, item.args...); execErr != nil {
 				_ = sp.Rollback(ctx)
 				errs = append(errs, MapPgError(execErr))
 				continue
@@ -247,7 +240,7 @@ func (c *collection) InsertMany(ctx context.Context, docs []any, ordered bool) e
 	}
 
 	for _, item := range items {
-		if _, execErr := r.Exec(ctx, insertSQL, item.id, item.rawJSON, item.exp); execErr != nil {
+		if _, execErr := r.Exec(ctx, insertSQL, item.args...); execErr != nil {
 			errs = append(errs, MapPgError(execErr))
 		}
 	}
@@ -370,11 +363,11 @@ func (c *collection) FindOne(ctx context.Context, filter datastore.Filter, opts 
 	if err := validateProjection(opts.Projection); err != nil {
 		return err
 	}
-	compiled, err := CompileFilterWithTTL(filter)
+	meta, err := c.backend.getCollectionMeta(ctx, c.name)
 	if err != nil {
 		return err
 	}
-	meta, err := c.backend.getCollectionMeta(ctx, c.name)
+	compiled, err := CompileFilterWithTTLMeta(filter, meta)
 	if err != nil {
 		return err
 	}
@@ -410,11 +403,11 @@ func (c *collection) Find(ctx context.Context, filter datastore.Filter, opts dat
 	if err := validateProjection(opts.Projection); err != nil {
 		return err
 	}
-	compiled, err := CompileFilterWithTTL(filter)
+	meta, err := c.backend.getCollectionMeta(ctx, c.name)
 	if err != nil {
 		return err
 	}
-	meta, err := c.backend.getCollectionMeta(ctx, c.name)
+	compiled, err := CompileFilterWithTTLMeta(filter, meta)
 	if err != nil {
 		return err
 	}
@@ -441,11 +434,11 @@ func (c *collection) Count(ctx context.Context, filter datastore.Filter) (int64,
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	compiled, err := CompileFilterWithTTL(filter)
+	meta, err := c.backend.getCollectionMeta(ctx, c.name)
 	if err != nil {
 		return 0, err
 	}
-	meta, err := c.backend.getCollectionMeta(ctx, c.name)
+	compiled, err := CompileFilterWithTTLMeta(filter, meta)
 	if err != nil {
 		return 0, err
 	}
@@ -476,13 +469,14 @@ func (c *collection) upsertRow(ctx context.Context, tx pgx.Tx, tableName, id str
 	if err != nil {
 		return err
 	}
+	var cols []persistedColumnMeta
+	if meta != nil {
+		cols = meta.columns
+	}
 	exp := meta.computeExpiresAt(doc)
-	q := fmt.Sprintf(
-		`INSERT INTO %s ("_id", "_doc", "_expires_at") VALUES ($1, $2::jsonb, $3) `+
-			`ON CONFLICT ("_id") DO UPDATE SET "_doc" = EXCLUDED."_doc", "_expires_at" = EXCLUDED."_expires_at"`,
-		QuoteIdent(tableName),
-	)
-	_, err = tx.Exec(ctx, q, id, string(raw), exp)
+	q := buildPGUpsertStmt(tableName, cols)
+	args := buildPGRowArgs(cols, id, string(raw), exp, doc)
+	_, err = tx.Exec(ctx, q, args...)
 	return MapPgError(err)
 }
 
@@ -516,12 +510,14 @@ func (c *collection) insertRow(ctx context.Context, tx pgx.Tx, tableName, id str
 	if err != nil {
 		return err
 	}
+	var cols []persistedColumnMeta
+	if meta != nil {
+		cols = meta.columns
+	}
 	exp := meta.computeExpiresAt(doc)
-	q := fmt.Sprintf(
-		`INSERT INTO %s ("_id", "_doc", "_expires_at") VALUES ($1, $2::jsonb, $3)`,
-		QuoteIdent(tableName),
-	)
-	_, err = tx.Exec(ctx, q, id, string(raw), exp)
+	q := buildPGInsertStmt(tableName, cols)
+	args := buildPGRowArgs(cols, id, string(raw), exp, doc)
+	_, err = tx.Exec(ctx, q, args...)
 	return MapPgError(err)
 }
 
@@ -751,11 +747,11 @@ func (c *collection) FindOneAndUpdate(ctx context.Context, filter datastore.Filt
 	if err := validateProjection(opts.Projection); err != nil {
 		return err
 	}
-	compiled, err := CompileFilterWithTTL(filter)
+	meta, err := c.backend.getCollectionMeta(ctx, c.name)
 	if err != nil {
 		return err
 	}
-	meta, err := c.backend.getCollectionMeta(ctx, c.name)
+	compiled, err := CompileFilterWithTTLMeta(filter, meta)
 	if err != nil {
 		return err
 	}
@@ -869,11 +865,11 @@ func (c *collection) FindOneAndReplace(ctx context.Context, filter datastore.Fil
 	if err := validateProjection(opts.Projection); err != nil {
 		return err
 	}
-	compiled, err := CompileFilterWithTTL(filter)
+	meta, err := c.backend.getCollectionMeta(ctx, c.name)
 	if err != nil {
 		return err
 	}
-	meta, err := c.backend.getCollectionMeta(ctx, c.name)
+	compiled, err := CompileFilterWithTTLMeta(filter, meta)
 	if err != nil {
 		return err
 	}
@@ -984,11 +980,11 @@ func (c *collection) FindOneAndDelete(ctx context.Context, filter datastore.Filt
 	if err := validateProjection(opts.Projection); err != nil {
 		return err
 	}
-	compiled, err := CompileFilterWithTTL(filter)
+	meta, err := c.backend.getCollectionMeta(ctx, c.name)
 	if err != nil {
 		return err
 	}
-	meta, err := c.backend.getCollectionMeta(ctx, c.name)
+	compiled, err := CompileFilterWithTTLMeta(filter, meta)
 	if err != nil {
 		return err
 	}
@@ -1044,11 +1040,11 @@ func (c *collection) DeleteOne(ctx context.Context, filter datastore.Filter) (in
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	compiled, err := CompileFilterWithTTL(filter)
+	meta, err := c.backend.getCollectionMeta(ctx, c.name)
 	if err != nil {
 		return 0, err
 	}
-	meta, err := c.backend.getCollectionMeta(ctx, c.name)
+	compiled, err := CompileFilterWithTTLMeta(filter, meta)
 	if err != nil {
 		return 0, err
 	}
@@ -1091,11 +1087,11 @@ func (c *collection) DeleteMany(ctx context.Context, filter datastore.Filter) (i
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	compiled, err := CompileFilterWithTTL(filter)
+	meta, err := c.backend.getCollectionMeta(ctx, c.name)
 	if err != nil {
 		return 0, err
 	}
-	meta, err := c.backend.getCollectionMeta(ctx, c.name)
+	compiled, err := CompileFilterWithTTLMeta(filter, meta)
 	if err != nil {
 		return 0, err
 	}

@@ -44,6 +44,11 @@ services:
       SERVER_PORT: ${BACKEND_INTERNAL_PORT:-30000}
       SERVER_TLS_MODE: ${BACKEND_TLS_MODE:-proxy}
       DATA_DIR: /data
+      CONTROL_STORE_DRIVER: ${CONTROL_STORE_DRIVER:-}
+      CONTROL_STORE_URI: ${CONTROL_STORE_URI:-}
+      CONTROL_STORE_DATABASE: ${CONTROL_STORE_DATABASE:-}
+      CONTROL_STORE_USERNAME: ${CONTROL_STORE_USERNAME:-}
+      CONTROL_STORE_PASSWORD: ${CONTROL_STORE_PASSWORD:-}
       DATABASE_URI: ${DATABASE_URI:-}
       DATABASE_NAME: ${DATABASE_NAME:-}
       CORS_ALLOWED_ORIGINS: ${ALLOWED_BROWSER_ORIGINS:-http://localhost:3100,http://127.0.0.1:3100,http://localhost:3101,http://127.0.0.1:3101}
@@ -140,6 +145,11 @@ services:
       REALTIME_LISTEN_PORT: ${REALTIME_INTERNAL_PORT:-30001}
       REALTIME_TLS_MODE: ${REALTIME_TLS_MODE:-proxy}
       DATA_DIR: /data
+      CONTROL_STORE_DRIVER: ${CONTROL_STORE_DRIVER:-}
+      CONTROL_STORE_URI: ${CONTROL_STORE_URI:-}
+      CONTROL_STORE_DATABASE: ${CONTROL_STORE_DATABASE:-}
+      CONTROL_STORE_USERNAME: ${CONTROL_STORE_USERNAME:-}
+      CONTROL_STORE_PASSWORD: ${CONTROL_STORE_PASSWORD:-}
       DATABASE_URI: ${DATABASE_URI:-}
       DATABASE_NAME: ${DATABASE_NAME:-}
       CORS_ALLOWED_ORIGINS: ${ALLOWED_BROWSER_ORIGINS:-http://localhost:3100,http://127.0.0.1:3100,http://localhost:3101,http://127.0.0.1:3101}
@@ -164,6 +174,11 @@ services:
       DOKIDOKI_CMD: async-worker
       SERVER_ENV: dev
       DATA_DIR: /data
+      CONTROL_STORE_DRIVER: ${CONTROL_STORE_DRIVER:-}
+      CONTROL_STORE_URI: ${CONTROL_STORE_URI:-}
+      CONTROL_STORE_DATABASE: ${CONTROL_STORE_DATABASE:-}
+      CONTROL_STORE_USERNAME: ${CONTROL_STORE_USERNAME:-}
+      CONTROL_STORE_PASSWORD: ${CONTROL_STORE_PASSWORD:-}
       DATABASE_URI: ${DATABASE_URI:-}
       DATABASE_NAME: ${DATABASE_NAME:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
@@ -244,6 +259,9 @@ services:
     profiles: ["mongodb", "full"]
     image: mongo:8.0.38@sha256:9441accde1ef1963cd2c03f8b375d0e68fd0eec1ee087fb5735a4a688023e4f4
     command: ["--bind_ip_all", "--replSet", "dokidoki-dev"]
+    environment:
+      MONGO_ADVERTISED_HOST: ${MONGO_ADVERTISED_HOST:-mongodb}
+      MONGO_ADVERTISED_PORT: ${MONGO_ADVERTISED_PORT:-27017}
     ports:
       - "${DOKIDOKI_BIND_ADDR:-127.0.0.1}:${MONGO_PORT:-27017}:27017"
     volumes:
@@ -257,12 +275,20 @@ services:
         - --quiet
         - --eval
         - |
+          const adv = (process.env.MONGO_ADVERTISED_HOST || "mongodb") + ":" + (process.env.MONGO_ADVERTISED_PORT || "27017");
           try {
-            if (!rs.status().ok) {
-              rs.initiate({_id: "dokidoki-dev", members: [{_id: 0, host: "mongodb:27017"}]});
+            const st = rs.status();
+            if (!st.ok) {
+              rs.initiate({_id: "dokidoki-dev", members: [{_id: 0, host: adv}]});
+            } else {
+              const cfg = rs.conf();
+              if (cfg && cfg.members && cfg.members[0] && cfg.members[0].host !== adv) {
+                cfg.members[0].host = adv;
+                rs.reconfig(cfg, {force: true});
+              }
             }
           } catch (e) {
-            rs.initiate({_id: "dokidoki-dev", members: [{_id: 0, host: "mongodb:27017"}]});
+            rs.initiate({_id: "dokidoki-dev", members: [{_id: 0, host: adv}]});
           }
           quit(db.hello().isWritablePrimary ? 0 : 1);
       interval: 2s

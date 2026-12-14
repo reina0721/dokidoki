@@ -82,7 +82,7 @@ backend/extensions/
     ├── videosearch/         # 视频搜索引擎候选检索与投影写入适配（支持内置零配置回退与运行期热切换）
     ├── maildelivery/        # STARTTLS 多段（HTML+纯文本）邮件投递适配
     ├── secretreader/        # 受控外部密钥管理系统只读适配
-    ├── releasefeed/         # 通用静态契约更新源（Update Feed v1）拉取、防 SSRF 与 Ed25519 验签适配
+    ├── releasefeed/         # 万能更新源（Universal Update Schema v2）双步 URI 解析、防 SSRF、跨域凭据剥离与 Ed25519 验签适配
     ├── pubsub/              # 跨节点实时消息背板（单机内存 / Redis PubSub / NATS Core，支持运行期热切换）
     ├── cachestore/          # 跨节点远端 L2 缓存（Redis，支持运行期热切换）
     ├── ratestore/           # 跨节点分布式滑动窗口限流（Redis Lua，支持运行期热切换）
@@ -99,7 +99,7 @@ backend/extensions/
 
 ## 三、十二份静态发行选集与十一个进程入口
 
-111 份扩展清单共声明 522 个单元。`serverfull` 选入 448 个，`serverlite` 选入 446 个。扩展树按依赖闭包组装出 **12 份静态发行选集（Profile）**，对应 `cmd/` 下的 **11 个独立可执行命令** 与 1 个空选集基准（`minimal`）：
+111 份扩展清单共声明 523 个单元。`serverfull` 选入 449 个，`serverlite` 选入 447 个。扩展树按依赖闭包组装出 **12 份静态发行选集（Profile）**，对应 `cmd/` 下的 **11 个独立可执行命令** 与 1 个空选集基准（`minimal`）：
 
 | 发行选集（`extensions/catalog/`） | 对应进程入口（`cmd/`） | 部署角色与最小闭包特征 |
 |---|---|---|

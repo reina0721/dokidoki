@@ -129,8 +129,8 @@ func TestThinRegistrationForRouterSyncAndReadiness(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("RegisterSync: %v", err)
 	}
-	if len(schemas.specs) != 1 || schemas.specs[0].Namespace != "system.topology" {
-		t.Fatalf("expected system.topology schema contribution, got %+v", schemas.specs)
+	if len(schemas.specs) != 3 || schemas.specs[0].Namespace != "system.topology" {
+		t.Fatalf("expected system.topology + backup/migration schema contributions, got %+v", schemas.specs)
 	}
 
 	probes := storageext.NewProbes()

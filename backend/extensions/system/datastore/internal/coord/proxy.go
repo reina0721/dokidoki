@@ -3,8 +3,10 @@ package coord
 import (
 	"context"
 	"errors"
+	"time"
 
 	datastoreport "github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	storageport "github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/transaction"
 )
 
@@ -96,7 +98,8 @@ func (s *proxyStore) WithinTx(ctx context.Context, fn func(txCtx context.Context
 	}
 	defer gen.release()
 
-	return gen.backend.WithinTx(ctx, s.owner, func(backendTxCtx context.Context) error {
+	started := time.Now()
+	txErr := gen.backend.WithinTx(ctx, s.owner, func(backendTxCtx context.Context) error {
 		nativeHandle, hasNative, handleErr := transaction.HandleFrom(backendTxCtx, s.owner)
 		if handleErr != nil {
 			return handleErr
@@ -111,6 +114,42 @@ func (s *proxyStore) WithinTx(ctx context.Context, fn func(txCtx context.Context
 		txCtx := transaction.WithHandle(backendTxCtx, s.owner, pin)
 		return fn(txCtx)
 	})
+	s.recordPrimary(gen.endpoint, time.Since(started), txErr, true)
+	return txErr
+}
+
+func (s *proxyStore) nowMs() int64 {
+	if s.slot != nil && s.slot.coord != nil {
+		return s.slot.coord.now().UnixMilli()
+	}
+	return time.Now().UTC().UnixMilli()
+}
+
+func (s *proxyStore) recordPrimary(ep storageport.Endpoint, elapsed time.Duration, err error, isWrite bool) {
+	nowMs := s.nowMs()
+	if isWrite && err == nil && s.slot != nil {
+		s.slot.lastWriteMs.Store(nowMs)
+	}
+	if s.slot != nil && s.slot.coord != nil && s.slot.coord.health != nil {
+		s.slot.coord.health.record(ep, elapsed, err, nowMs, false)
+	}
+}
+
+func (s *proxyStore) pickReadBackend(ctx context.Context, gen *poolGeneration, forcePrimary bool) (datastoreport.Backend, storageport.Endpoint, bool) {
+	if forcePrimary || len(gen.replicas) == 0 || s.slot == nil || s.slot.coord == nil || s.slot.coord.health == nil {
+		return gen.backend, gen.endpoint, false
+	}
+	if _, inTx, _ := transaction.HandleFrom(ctx, s.owner); inTx {
+		return gen.backend, gen.endpoint, false
+	}
+	nowMs := s.nowMs()
+	if lastW := s.slot.lastWriteMs.Load(); lastW > 0 && nowMs-lastW <= causalStickinessWindowMs {
+		return gen.backend, gen.endpoint, false
+	}
+	if rep, ok := s.slot.coord.health.pickReplica(gen.replicas, nowMs); ok {
+		return rep.backend, rep.endpoint, true
+	}
+	return gen.backend, gen.endpoint, false
 }
 
 func (s *proxyStore) acquireOp(ctx context.Context, isWrite bool) (*poolGeneration, context.Context, func(), error) {
@@ -150,6 +189,7 @@ func (s *proxyStore) acquireOp(ctx context.Context, isWrite bool) (*poolGenerati
 	release := func() {
 		gen.release()
 		if isWrite {
+			s.slot.lastWriteMs.Store(s.nowMs())
 			s.slot.endWrite()
 		}
 	}
@@ -254,7 +294,21 @@ func (c *proxyCollection) FindOne(ctx context.Context, filter datastoreport.Filt
 		return err
 	}
 	defer release()
-	return gen.backend.Collection(c.store.owner, c.name).FindOne(opCtx, filter, opts, out)
+
+	b, ep, isReplica := c.store.pickReadBackend(ctx, gen, opts.ReadPrimary)
+	started := time.Now()
+	opErr := b.Collection(c.store.owner, c.name).FindOne(opCtx, filter, opts, out)
+	if isReplica {
+		c.store.slot.coord.health.record(ep, time.Since(started), opErr, c.store.nowMs(), true)
+		if opErr != nil && !errors.Is(opErr, datastoreport.ErrNotFound) {
+			started = time.Now()
+			opErr = gen.backend.Collection(c.store.owner, c.name).FindOne(opCtx, filter, opts, out)
+			c.store.recordPrimary(gen.endpoint, time.Since(started), opErr, false)
+		}
+		return opErr
+	}
+	c.store.recordPrimary(ep, time.Since(started), opErr, false)
+	return opErr
 }
 
 func (c *proxyCollection) Find(ctx context.Context, filter datastoreport.Filter, opts datastoreport.FindOptions, outSlicePtr any) error {
@@ -263,7 +317,21 @@ func (c *proxyCollection) Find(ctx context.Context, filter datastoreport.Filter,
 		return err
 	}
 	defer release()
-	return gen.backend.Collection(c.store.owner, c.name).Find(opCtx, filter, opts, outSlicePtr)
+
+	b, ep, isReplica := c.store.pickReadBackend(ctx, gen, opts.ReadPrimary)
+	started := time.Now()
+	opErr := b.Collection(c.store.owner, c.name).Find(opCtx, filter, opts, outSlicePtr)
+	if isReplica {
+		c.store.slot.coord.health.record(ep, time.Since(started), opErr, c.store.nowMs(), true)
+		if opErr != nil && !errors.Is(opErr, datastoreport.ErrNotFound) {
+			started = time.Now()
+			opErr = gen.backend.Collection(c.store.owner, c.name).Find(opCtx, filter, opts, outSlicePtr)
+			c.store.recordPrimary(gen.endpoint, time.Since(started), opErr, false)
+		}
+		return opErr
+	}
+	c.store.recordPrimary(ep, time.Since(started), opErr, false)
+	return opErr
 }
 
 func (c *proxyCollection) Count(ctx context.Context, filter datastoreport.Filter) (int64, error) {
@@ -272,7 +340,21 @@ func (c *proxyCollection) Count(ctx context.Context, filter datastoreport.Filter
 		return 0, err
 	}
 	defer release()
-	return gen.backend.Collection(c.store.owner, c.name).Count(opCtx, filter)
+
+	b, ep, isReplica := c.store.pickReadBackend(ctx, gen, false)
+	started := time.Now()
+	n, opErr := b.Collection(c.store.owner, c.name).Count(opCtx, filter)
+	if isReplica {
+		c.store.slot.coord.health.record(ep, time.Since(started), opErr, c.store.nowMs(), true)
+		if opErr != nil {
+			started = time.Now()
+			n, opErr = gen.backend.Collection(c.store.owner, c.name).Count(opCtx, filter)
+			c.store.recordPrimary(gen.endpoint, time.Since(started), opErr, false)
+		}
+		return n, opErr
+	}
+	c.store.recordPrimary(ep, time.Since(started), opErr, false)
+	return n, opErr
 }
 
 func (c *proxyCollection) UpdateOne(ctx context.Context, filter datastoreport.Filter, mutation datastoreport.Mutation, upsert bool) (datastoreport.UpdateResult, error) {

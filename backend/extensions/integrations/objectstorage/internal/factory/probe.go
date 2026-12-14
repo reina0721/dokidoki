@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -23,7 +24,7 @@ func Probers(httpClient *http.Client) []storage.EndpointProber {
 	return []storage.EndpointProber{
 		{
 			ID:      "local",
-			Drivers: []string{"local", "fs", "filesystem"},
+			Drivers: []string{"local", "local_fs", "fs", "filesystem"},
 			Probe:   ProbeLocal,
 		},
 		{
@@ -56,6 +57,7 @@ func ProbeLocal(ctx context.Context, ep storage.Endpoint) storage.ProbeResult {
 		ctx = context.Background()
 	}
 	if err := ctx.Err(); err != nil {
+		res.Stage = storage.ProbeStageNetwork
 		res.Error = err.Error()
 		res.LatencyMs = time.Since(start).Milliseconds()
 		return res
@@ -64,12 +66,18 @@ func ProbeLocal(ctx context.Context, ep storage.Endpoint) storage.ProbeResult {
 	dir := firstNonEmpty(ep.Path, ep.Options["root"], ep.Options["localRoot"], ep.Options["local_root"], config.DefaultLocalRoot)
 	dir = filepath.Clean(dir)
 	if err := os.MkdirAll(dir, 0o750); err != nil {
+		res.Stage = storage.ProbeStageTarget
+		res.HintCode = "local_dir_unwritable"
+		res.Hint = "本地存储目录无法创建：请检查宿主机挂载路径与容器运行用户的读写权限。"
 		res.Error = err.Error()
 		res.LatencyMs = time.Since(start).Milliseconds()
 		return res
 	}
 	f, err := os.CreateTemp(dir, ".dokidoki-blob-probe-*")
 	if err != nil {
+		res.Stage = storage.ProbeStageTarget
+		res.HintCode = "local_dir_unwritable"
+		res.Hint = "本地存储目录无写入权限：请检查目录属主与文件系统只读挂载状态。"
 		res.Error = err.Error()
 		res.LatencyMs = time.Since(start).Milliseconds()
 		return res
@@ -78,29 +86,26 @@ func ProbeLocal(ctx context.Context, ep storage.Endpoint) storage.ProbeResult {
 	_, writeErr := f.Write([]byte("ok"))
 	closeErr := f.Close()
 	removeErr := os.Remove(probePath)
-	if writeErr != nil {
-		res.Error = writeErr.Error()
-		res.LatencyMs = time.Since(start).Milliseconds()
-		return res
-	}
-	if closeErr != nil {
-		res.Error = closeErr.Error()
-		res.LatencyMs = time.Since(start).Milliseconds()
-		return res
-	}
-	if removeErr != nil {
-		res.Error = removeErr.Error()
-		res.LatencyMs = time.Since(start).Milliseconds()
-		return res
+	for _, ioErr := range []error{writeErr, closeErr, removeErr} {
+		if ioErr != nil {
+			res.Stage = storage.ProbeStageTarget
+			res.HintCode = "local_io_failed"
+			res.Hint = "本地存储目录读写校验失败：请检查磁盘剩余空间与挂载权限。"
+			res.Error = ioErr.Error()
+			res.LatencyMs = time.Since(start).Milliseconds()
+			return res
+		}
 	}
 
 	res.Reachable = true
+	res.Stage = storage.ProbeStageReady
 	res.LatencyMs = time.Since(start).Milliseconds()
 	res.Details = map[string]string{"path": dir}
 	return res
 }
 
-// ProbeS3 executes a real HeadBucket request against an S3/R2/MinIO endpoint.
+// ProbeS3 executes a 5-stage administrator HeadBucket/CreateBucket probe against an S3/R2/MinIO/RustFS endpoint,
+// providing human-readable failure diagnostics and automatic Path-Style fallback detection.
 func ProbeS3(ctx context.Context, ep storage.Endpoint, httpClient *http.Client) storage.ProbeResult {
 	start := time.Now()
 	driver := firstNonEmpty(strings.ToLower(strings.TrimSpace(ep.Driver)), config.DriverS3)
@@ -117,16 +122,28 @@ func ProbeS3(ctx context.Context, ep storage.Endpoint, httpClient *http.Client) 
 
 	cfg, _, err := EndpointToSettings(ep, config.Settings{Driver: driver})
 	if err != nil {
+		res.Stage = storage.ProbeStageTLS
+		if !strings.Contains(strings.ToLower(err.Error()), "tls") && !strings.Contains(strings.ToLower(err.Error()), "cert") {
+			res.Stage = storage.ProbeStageAddress
+		}
+		res.HintCode = "invalid_endpoint_options"
+		res.Hint = "连接参数或证书格式有误：" + err.Error()
 		res.Error = err.Error()
 		res.LatencyMs = time.Since(start).Milliseconds()
 		return res
 	}
 	if cfg.Bucket == "" {
+		res.Stage = storage.ProbeStageTarget
+		res.HintCode = "missing_bucket"
+		res.Hint = "请填写对象存储桶名称（Bucket）。"
 		res.Error = "missing bucket"
 		res.LatencyMs = time.Since(start).Milliseconds()
 		return res
 	}
 	if cfg.AccessKeyID == "" || cfg.SecretAccessKey == "" {
+		res.Stage = storage.ProbeStageAuth
+		res.HintCode = "missing_credentials"
+		res.Hint = "请完整填写 Access Key ID 与 Secret Access Key。"
 		res.Error = "missing access key credentials"
 		res.LatencyMs = time.Since(start).Milliseconds()
 		return res
@@ -136,26 +153,66 @@ func ProbeS3(ctx context.Context, ep storage.Endpoint, httpClient *http.Client) 
 		hc = &http.Client{Timeout: defaultProbeTimeout}
 	}
 
-	st := s3driver.New(s3driver.Options{
-		Endpoint:        cfg.Endpoint,
-		Bucket:          cfg.Bucket,
-		Region:          cfg.Region,
-		AccessKeyID:     cfg.AccessKeyID,
-		SecretAccessKey: cfg.SecretAccessKey,
-		PathStyle:       cfg.PathStyle,
-		HTTPClient:      hc,
-	})
-	if err := st.HeadBucket(probeCtx); err != nil {
-		res.Error = err.Error()
-		res.LatencyMs = time.Since(start).Milliseconds()
+	buildProbeStore := func(usePathStyle bool) *s3driver.Store {
+		return s3driver.New(s3driver.Options{
+			Endpoint:         cfg.Endpoint,
+			Bucket:           cfg.Bucket,
+			Region:           cfg.Region,
+			AccessKeyID:      cfg.AccessKeyID,
+			SecretAccessKey:  cfg.SecretAccessKey,
+			PathStyle:        usePathStyle,
+			AutoCreateBucket: cfg.AutoCreateBucket,
+			UploadMode:       cfg.UploadMode,
+			PublicBaseURL:    cfg.PublicBaseURL,
+			SSE:              cfg.SSE,
+			SSEKMSKeyID:      cfg.SSEKMSKeyID,
+			MaxPoolSize:      cfg.MaxPoolSize,
+			Timeout:          cfg.Timeout,
+			TLSConfig:        cfg.TLSConfig,
+			HTTPClient:       hc,
+		})
+	}
+
+	diag := buildProbeStore(cfg.PathStyle).DiagnoseProbe(probeCtx)
+
+	// If the user explicitly turned off PathStyle on a custom/NAT endpoint and hit a DNS/gateway failure,
+	// test PathStyle=true automatically so we can tell them with certainty that Path-Style fixes it.
+	if !diag.Reachable && !cfg.PathStyle && cfg.Endpoint != "" &&
+		(diag.Stage == storage.ProbeStageAddress || diag.Stage == storage.ProbeStageNetwork) {
+		altCtx, altCancel := context.WithTimeout(ctx, 3*time.Second)
+		altDiag := buildProbeStore(true).DiagnoseProbe(altCtx)
+		altCancel()
+		if altDiag.Reachable || altDiag.Stage == storage.ProbeStageAuth || altDiag.Stage == storage.ProbeStageTarget {
+			res.Stage = storage.ProbeStageAddress
+			res.HintCode = "path_style_required"
+			res.Hint = "该对象存储网关不支持虚拟子域名模式（拼出子域名后被网关断开）；开启「Path-Style 路径寻址模式」后服务端已正常响应！请打开 Path-Style 开关后重新测试。"
+			res.Error = diag.Error
+			res.EffectiveOptions = map[string]string{"pathStyle": "true"}
+			res.LatencyMs = time.Since(start).Milliseconds()
+			return res
+		}
+	}
+
+	res.LatencyMs = time.Since(start).Milliseconds()
+	res.Stage = diag.Stage
+	res.HintCode = diag.HintCode
+	res.Hint = diag.Hint
+	res.EffectiveOptions = map[string]string{
+		"pathStyle": strconv.FormatBool(cfg.PathStyle),
+	}
+	if !diag.Reachable {
+		res.Error = diag.Error
 		return res
 	}
 
 	res.Reachable = true
-	res.LatencyMs = time.Since(start).Milliseconds()
 	res.Details = map[string]string{
-		"bucket":   cfg.Bucket,
-		"endpoint": cfg.Endpoint,
+		"bucket":    cfg.Bucket,
+		"endpoint":  cfg.Endpoint,
+		"pathStyle": strconv.FormatBool(cfg.PathStyle),
+	}
+	if diag.BucketCreated {
+		res.Details["bucketCreated"] = "true"
 	}
 	return res
 }

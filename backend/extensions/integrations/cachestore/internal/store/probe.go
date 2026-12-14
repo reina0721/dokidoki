@@ -21,12 +21,13 @@ const (
 )
 
 type resolvedTarget struct {
-	storeID   string
-	driver    string
-	isMemory  bool
-	redisOpts *redis.Options
-	keyPrefix string
-	addrLabel string
+	storeID      string
+	driver       string
+	isMemory     bool
+	redisOpts    *redis.Options
+	keyPrefix    string
+	addrLabel    string
+	tlsDigest    string
 }
 
 func resolveEndpointTarget(ep storage.Endpoint, base Settings) (resolvedTarget, error) {
@@ -56,7 +57,7 @@ func resolveEndpointTarget(ep storage.Endpoint, base Settings) (resolvedTarget, 
 			keyPrefix: prefix,
 		}, nil
 	case DriverRedis, DriverValkey:
-		opts, err := buildRedisOptions(ep, base)
+		opts, tlsDigest, err := buildRedisOptions(ep, base)
 		if err != nil {
 			return resolvedTarget{}, err
 		}
@@ -67,13 +68,14 @@ func resolveEndpointTarget(ep storage.Endpoint, base Settings) (resolvedTarget, 
 			redisOpts: opts,
 			keyPrefix: prefix,
 			addrLabel: opts.Addr,
+			tlsDigest: tlsDigest,
 		}, nil
 	default:
 		return resolvedTarget{}, fmt.Errorf("cachestore: unsupported driver %q", ep.Driver)
 	}
 }
 
-func buildRedisOptions(ep storage.Endpoint, base Settings) (*redis.Options, error) {
+func buildRedisOptions(ep storage.Endpoint, base Settings) (*redis.Options, string, error) {
 	rawURI := strings.TrimSpace(ep.URI)
 	if rawURI == "" && ep.Options != nil {
 		rawURI = strings.TrimSpace(ep.Options["addr"])
@@ -82,10 +84,13 @@ func buildRedisOptions(ep storage.Endpoint, base Settings) (*redis.Options, erro
 		rawURI = strings.TrimSpace(base.Addr)
 	}
 	if rawURI == "" {
-		return nil, fmt.Errorf("cachestore: missing redis/valkey endpoint address")
+		return nil, "", fmt.Errorf("cachestore: missing redis/valkey endpoint address")
 	}
 
-	var opts *redis.Options
+	var (
+		opts      *redis.Options
+		isTLSURI  bool
+	)
 	if strings.Contains(rawURI, "://") {
 		normalized := rawURI
 		lower := strings.ToLower(normalized)
@@ -95,12 +100,13 @@ func buildRedisOptions(ep storage.Endpoint, base Settings) (*redis.Options, erro
 		case strings.HasPrefix(lower, "valkeys://"):
 			normalized = "rediss://" + normalized[len("valkeys://"):]
 		}
+		isTLSURI = strings.HasPrefix(strings.ToLower(normalized), "rediss://")
 		parsed, err := redis.ParseURL(normalized)
 		if err != nil {
 			// Fallback to url.Parse host extraction if custom scheme params appear.
 			u, uErr := url.Parse(normalized)
 			if uErr != nil || u.Host == "" {
-				return nil, fmt.Errorf("cachestore: invalid redis uri: %w", err)
+				return nil, "", fmt.Errorf("cachestore: invalid redis uri: %w", err)
 			}
 			parsed = &redis.Options{Addr: u.Host}
 		}
@@ -126,7 +132,7 @@ func buildRedisOptions(ep storage.Endpoint, base Settings) (*redis.Options, erro
 	if dbRaw != "" {
 		dbNum, err := strconv.Atoi(dbRaw)
 		if err != nil || dbNum < 0 {
-			return nil, fmt.Errorf("cachestore: invalid redis db %q", dbRaw)
+			return nil, "", fmt.Errorf("cachestore: invalid redis db %q", dbRaw)
 		}
 		opts.DB = dbNum
 	}
@@ -140,7 +146,21 @@ func buildRedisOptions(ep storage.Endpoint, base Settings) (*redis.Options, erro
 			opts.WriteTimeout = d
 		}
 	}
-	return opts, nil
+	mode := storage.ResolveTLSMode(ep)
+	if mode == storage.TLSModeDisable {
+		opts.TLSConfig = nil
+	} else {
+		forceTLS := isTLSURI || mode == storage.TLSModeInsecure || mode == storage.TLSModeVerifyFull
+		tlsCfg, _, err := storage.BuildClientTLSConfig(ep, opts.Addr, forceTLS)
+		if err != nil {
+			return nil, "", fmt.Errorf("cachestore: tls config: %w", err)
+		}
+		if tlsCfg != nil {
+			opts.TLSConfig = tlsCfg
+		}
+	}
+	tlsDigest := string(mode) + "|" + ep.TLSCA + "|" + ep.TLSCert + "|" + strconv.FormatBool(opts.TLSConfig != nil)
+	return opts, tlsDigest, nil
 }
 
 // Probers returns the connectivity probers contributed by cachestore to storage.probers@1.
@@ -178,6 +198,7 @@ func ProbeMemory(ctx context.Context, ep storage.Endpoint) storage.ProbeResult {
 		return res
 	}
 	res.Reachable = true
+	res.Stage = storage.ProbeStageReady
 	res.LatencyMs = time.Since(start).Milliseconds()
 	res.Details = map[string]string{"mode": "in_process"}
 	return res
@@ -194,6 +215,9 @@ func ProbeRedis(ctx context.Context, ep storage.Endpoint) storage.ProbeResult {
 		StoreID: ep.ID,
 		Driver:  driver,
 		Kind:    storage.KindEphemeral,
+		EffectiveOptions: map[string]string{
+			"tlsMode": string(storage.ResolveTLSMode(ep)),
+		},
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -207,9 +231,12 @@ func ProbeRedis(ctx context.Context, ep storage.Endpoint) storage.ProbeResult {
 	probeCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	opts, err := buildRedisOptions(ep, Settings{})
+	opts, _, err := buildRedisOptions(ep, Settings{})
 	if err != nil {
 		res.Error = err.Error()
+		res.Stage = storage.ProbeStageAddress
+		res.HintCode = "redis_invalid_config"
+		res.Hint = "Redis/Valkey 地址或 TLS 证书配置无效，请检查 redis:// 或 rediss:// 地址与 PEM 内容。"
 		res.LatencyMs = time.Since(start).Milliseconds()
 		return res
 	}
@@ -220,9 +247,19 @@ func ProbeRedis(ctx context.Context, ep storage.Endpoint) storage.ProbeResult {
 	res.LatencyMs = time.Since(start).Milliseconds()
 	if err != nil {
 		res.Error = err.Error()
+		lower := strings.ToLower(err.Error())
+		switch {
+		case strings.Contains(lower, "wrongpass") || strings.Contains(lower, "noauth") || strings.Contains(lower, "invalid username-password") || strings.Contains(lower, "auth"):
+			res.Stage = storage.ProbeStageAuth
+			res.HintCode = "redis_auth_failed"
+			res.Hint = "Redis/Valkey 认证失败：请检查 ACL 用户名（默认 default 或留空）与密码是否正确。"
+		default:
+			res.Stage, res.HintCode, res.Hint = storage.ClassifyProbeTransportError(err)
+		}
 		return res
 	}
 	res.Reachable = true
+	res.Stage = storage.ProbeStageReady
 	res.Details = map[string]string{
 		"addr": opts.Addr,
 		"pong": pong,

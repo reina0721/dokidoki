@@ -48,6 +48,27 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.Admission"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
+        },
+        {
+          "name": "accounts.directory",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Accounts"
+        },
+        {
+          "name": "commerce.entitlements",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Entitlements"
         }
       ],
       "contributes": [
@@ -55,8 +76,10 @@
           "slot": "transport.http.routes",
           "major": 1,
           "ids": [
+            "GET /api/v1/media/upload-policy",
             "POST /api/v1/media/multipart-uploads",
             "POST /api/v1/media/multipart-uploads/{uploadId}/parts",
+            "POST /api/v1/media/multipart-uploads/{uploadId}/parts/batch",
             "POST /api/v1/media/multipart-uploads/{uploadId}/complete",
             "DELETE /api/v1/media/multipart-uploads/{uploadId}",
             "PUT /api/v1/media/direct/{token}",

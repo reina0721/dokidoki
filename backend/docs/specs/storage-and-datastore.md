@@ -15,15 +15,16 @@
 | 层次 | 模型字段 | 职责与解析顺序 |
 |---|---|---|
 | **命名存储实例（`Stores`）** | `ID`、`Driver`、`Kind`、`Locality`、`URI`/`Path`、`Database`、认证与 TLS 参数 | 描述一个物理存储端点。支持 `sqlite`、`postgresql`、`mongodb`（结构化数据）、`local`、`s3`（对象存储）、`memory`、`redis`（缓存/限流/发布订阅）、`nats`（发布订阅）、`embedded`、`elasticsearch`、`meilisearch`（检索）。 |
-| **系统逻辑角色（`Bindings`）** | `config`、`default`、`jobs`、`audit`、`cache`、`blob`、`pubsub`、`search` | 将控制面配置、默认业务数据、异步队列、安全审计、缓存协调、对象文件、消息背板与检索引擎分离至独立物理实例。 |
+| **自治存储池（`Pools`）** | `ID`、`Kind`、`Primary`、`ReadReplicas`、`Standbys`、`ColdStoreID`、`FallbackReadStoreID` | 将多个物理节点组合为一主多从读写分离数据库池（含写后 2 秒主库粘滞、EWMA 延迟/错误评分与异常副本自动隔离回退主库）或冷热分层/迁移双读懒回填对象存储池。 |
+| **系统逻辑角色（`Bindings`）** | `config`、`default`、`jobs`、`audit`、`cache`、`ratelimit`、`blob`、`pubsub`、`search` | 将控制面配置、默认业务数据、异步队列、安全审计、缓存协调、滑动窗口限流（未指定时回退 `cache`）、对象文件、消息背板与检索引擎绑定至物理实例或自治存储池。 |
 | **按域与按叶覆盖** | `groups[<group>]`、`extensions[<manifestID>]`（及 `domainBlobs`、`domainSearch`） | 结构化数据槽按 `extensions[manifestID] -> groups[group] -> default` 三级优先级解析；对象与检索槽同样支持按业务域独立拆库。 |
 
 ### 2. 单机零配置启动与无状态集群模式
 
 | 运行模式（`CLUSTER_MODE`） | 启动前置条件 | 物理隔离与安全约束 |
 |---|---|---|
-| `single_node`（默认） | **零环境变量、零外部服务** | 自动在 `DATA_DIR`（默认 `./data`）下创建四份物理隔离的 WAL 模式 SQLite 文件（`control.db`、`data.db`、`jobs.db`、`audit.db`）、`0600` 权限主密钥 `master.key` 与本地对象目录 `blobs/`，配合进程内存缓存/背板与内置检索运行全量业务与管理后台。 |
-| `stateless_ha` | 指定共享 `ConfigStore` 引导连接与显式 `CONFIG_MASTER_KEY` | 启动预检与运行期 Console API（`PUT /stores/{storeId}`、`PUT /bindings`）对全体角色、域组与扩展槽位执行 fail-closed 校验，拒绝注册或绑定任何 `locality: embedded_local` 端点（返回 `422 runtimeconfig.cluster_local_store_forbidden`）。 |
+| `single_node`（默认） | **零环境变量、零外部服务** | 自动在 `DATA_DIR`（默认 `./data`）下创建四份物理隔离的 WAL 模式 SQLite 文件（`control.db`、`data.db`、`jobs.db`、`audit.db`）、`0600` 权限密钥环 `keyring.json`（兼容单密钥 `master.key`）、持久检索目录 `search/` 与本地对象目录 `blobs/`（含持久签名密钥 `.signing.key`）；首次初始化向导或高安控制台切换远端 `config` 控制库时原子写入 `0600` `<DATA_DIR>/bootstrap.json` 信标供全部后端进程汇聚。 |
+| `stateless_ha` | 指定共享 `ConfigStore` 引导连接（或共享 `bootstrap.json`）与显式 `CONFIG_MASTER_KEY` | 启动预检与运行期 Console API（`PUT /stores/{storeId}`、`PUT /pools/{poolId}`、`PUT /bindings`）对全体角色、存储池、域组与扩展槽位执行 fail-closed 校验，拒绝注册或绑定任何 `locality: embedded_local` 端点（返回 `422 runtimeconfig.cluster_local_store_forbidden`）。 |
 
 ---
 
@@ -72,11 +73,12 @@
 管理端接口定义见 [`domains/site/runtimeconfig`](../../extensions/domains/site/runtimeconfig/README.md)（`/api/v1/admin/runtime-config/{topology,stores/probe,stores/{storeId},bindings,migrations*}`）：
 
 1. **连通性预探测（`POST /stores/probe`）**：按目标 `driver` 调度已注册的 `storage.probers@1` 执行真实握手、版本识别与延迟测量，不污染当前活跃连接池。
-2. **引用计数代际热切换（`EpochPool`）**：
-   - 管理端持久化新绑定前，结构化存储与六路动态基础设施宿主（对象存储、缓存、限流、发布订阅、全文检索、视频检索）均通过 `SubscribePrepare` 预打开并探测目标池。任一候选端点预热或探测失败时否决切换并保留旧池；其他节点应用已提交版本失败时保留旧代际并重试。
+2. **引用计数代际热切换（`contracts/infra/pool.EpochPool`）**：
+   - 管理端持久化新绑定前，结构化存储与六路动态基础设施宿主（对象存储、缓存、限流、发布订阅、全文检索、视频检索）统一基于 `contracts/infra/pool` 并通过 `SubscribePrepare` 预打开和探测目标池。任一候选端点预热或探测失败时否决切换并保留旧池；其他节点应用已提交版本失败时保留旧代际并重试。
    - 预热成功后原子替换活跃代际指针；新请求立即路由至新代际，旧代际进入 `draining` 状态直至所有已固定（Pinned）的在途请求与本地事务归零后异步关闭。
-3. **迁移与非空保护（`POST /migrations`）**
-   - 活跃作用域已有文档或序列水位且未启用 `forceNonEmpty` 时，直接改绑受 `409 runtimeconfig.migration_required` 保护。迁移仅允许单进程写入环境，需先停止访问同一源库的其他写入进程。`stateless_ha` 下所有迁移请求均被拒绝。
+3. **跨引擎迁移、全景快照、脱敏克隆与只读数据诊断**
+   - 活跃作用域已有文档或序列水位且未启用 `forceNonEmpty` 时，直接改绑受 `409 runtimeconfig.migration_required` 保护。`stateless_ha` 集群模式下通过 `system.migrations` CAS 分布式互斥租约保证同一时刻仅单节点执行迁移，支持后台带宽限速（`throttleBytesPerSec`）、暂停/续传/取消、切流前影子抽检（`shadowVerify`）与切流后 10 分钟一键回退（`rollback`）。
+   - 全景备份（`POST /backups`）对控制面配置、各持久化库（SQLite `VACUUM INTO` 在线快照或 `.jsonl.zst` 流）与内容寻址增量对象文件生成带 SHA-256 清单的一致性快照，支持自动演练恢复校验与系统升级前保护钩子；三档环境克隆（`POST /clones`：`skeleton`/`sliced`/`full`）拦截对线上活跃节点的覆盖写入，流式匿名化隐私字段并隔离外部通知与支付通道；只读数据诊断器（`/explorer/*`）强制 `RequireBearerOnly` 并在服务端递归遮蔽敏感字段为 `[REDACTED]`。
    - 同一协调器一次处理一个迁移。`copyOnly=true` 将源记录按主键覆盖到目标并补齐序列下限，保留目标独有记录，不冻结、清理或切流。并发写入期间的单遍复制不提供一致性快照。
    - 常规迁移先准备目标集合及索引，分批复制源数据。共享事件表只迁移所选生产者和消费方的记录。
    - 冻结期等待在途写入结束。迁移共享事件表时，屏障覆盖源端点上的全部写入槽位。迁移器比对每个集合的源端和目标端摘要。仅对摘要不一致的集合再次复制、分批清理所选分区的陈旧记录并复验。冻结时长随扫描量和差异量增加。
@@ -97,13 +99,13 @@
 
 ## 六、驱动查询与序列
 
-### SQLite 文档查询
+### SQLite 文档与混合投影列查询
 
-[查询实现](../../extensions/integrations/datastore_sqlite/internal/driver/page.go) · [回归测试与基准](../../extensions/integrations/datastore_sqlite/internal/driver/pushdown_test.go)
+[查询实现](../../extensions/integrations/datastore_sqlite/internal/driver/page.go) · [投影列生成](../../extensions/integrations/datastore_sqlite/internal/driver/projected.go) · [回归测试与基准](../../extensions/integrations/datastore_sqlite/internal/driver/pushdown_test.go)
 
-#### 分页与计数
+#### 物理投影列、分页与计数
 
-`Find` 将标量筛选、排序、跳过条数和页长交给 SQLite，并拒绝负数 `Skip`/`Limit`。排序键相同时沿用 `rowid` 插入顺序；UTC RFC3339 排序键去除末尾 `Z` 及多余小数零以与文档契约一致，`UNION ALL` 外层按行序号保持结果顺序。标量二级索引附带零行部分数组/浮点守卫索引以触发 `MULTI-INDEX OR`，复合 `And`/`Or` 条件内的 `_id` 查询沿用主键索引快路径。`FindOne` 和单行更新最多选中一条记录，非插入更新省略逐次过期清理并在唯一冲突时按需重试。`Count` 对可精确判断的条件执行 `COUNT(*)`。
+驱动根据声明式 `IndexSpec` 将单段标量索引字段自动投影为 `_p_<col>` 原生列并建立 B-Tree 索引，建表与升级期自动执行 `ALTER TABLE ADD COLUMN` 与存量回填。`Find` 将标量筛选（优先命中 `_p_*` 物理列）、排序、跳过条数和页长交给 SQLite，并拒绝负数 `Skip`/`Limit`。排序键相同时沿用 `rowid` 插入顺序；UTC RFC3339 排序键去除末尾 `Z` 及多余小数零以与文档契约一致，`UNION ALL` 外层按行序号保持结果顺序。标量二级索引附带零行部分数组/浮点守卫索引以触发 `MULTI-INDEX OR`，复合 `And`/`Or` 条件内的 `_id` 查询沿用主键索引快路径。`FindOne` 和单行更新最多选中一条记录，非插入更新省略逐次过期清理并在唯一冲突时按需重试。`Count` 对可精确判断的条件执行 `COUNT(*)`。
 
 数组路径、异构排序键、非规范时间或无法等价编译的条件可能需要逐条复核。分页查询在同一 SQL 快照中检测歧义，有歧义时重新读取候选并按文档契约先过滤和排序，再截取页面。计数回退时逐行累加。
 
@@ -115,13 +117,13 @@
 
 `_dokidoki_sequences` 以 `(owner, seq_key)` 为主键。[迁移扫描](../../extensions/integrations/datastore_sqlite/internal/driver/sequence_scan.go) 按归属和序列键每页读取至多 128 条，关闭游标后执行迁移回调。业务记录删除后，已分配的序列高水位仍随归属迁移。
 
-### PostgreSQL 文档存储
+### PostgreSQL 文档与混合投影列存储
 
-[过滤条件](../../extensions/integrations/datastore_postgres/internal/driver/predicates.go) · [分页](../../extensions/integrations/datastore_postgres/internal/driver/window.go) · [离线编译测试](../../extensions/integrations/datastore_postgres/internal/driver/window_test.go) · [实库测试与基准](../../extensions/integrations/datastore_postgres/internal/driver/window_postgres_test.go)
+[过滤条件](../../extensions/integrations/datastore_postgres/internal/driver/predicates.go) · [投影列生成](../../extensions/integrations/datastore_postgres/internal/driver/projected.go) · [分页](../../extensions/integrations/datastore_postgres/internal/driver/window.go) · [离线编译测试](../../extensions/integrations/datastore_postgres/internal/driver/window_test.go) · [实库测试与基准](../../extensions/integrations/datastore_postgres/internal/driver/window_postgres_test.go)
 
-#### 分页与计数
+#### 物理投影列、分页与计数
 
-顶层标量条件不包裹外层 `COALESCE`，每个标量二级索引伴生零行部分数组守卫索引（`_ga_idx_*`），供规划器以 `BitmapOr` / `Index Scan` 保留 B-Tree 表达式索引命中并维持直接数组成员匹配语义。时间比较保留纳秒精度并限定 `0..9999` 年、严格两位小时与 `1..9` 位小数及合法时区偏移；正则表达式、含数字段的路径（如 `items.0`）及跨数组嵌套路径回退至 Go 复核。
+与 SQLite 对称，PostgreSQL 驱动将声明式单段标量索引字段自动投影为 `_p_<col>` 物理列并建立原生 B-Tree 索引，与 `_doc` JSONB 列协同存储。顶层标量条件不包裹外层 `COALESCE`，每个标量二级索引伴生零行部分数组守卫索引（`_ga_idx_*`），供规划器以 `BitmapOr` / `Index Scan` 保留 B-Tree 索引命中并维持直接数组成员匹配语义。时间比较保留纳秒精度并限定 `0..9999` 年、严格两位小时与 `1..9` 位小数及合法时区偏移；正则表达式、含数字段的路径（如 `items.0`）及跨数组嵌套路径回退至 Go 复核。
 
 条件可精确判断时，`Find` 通过物化同质性探针与有界分页 CTE 在数据库中排序并截取页面，避免全表 `WindowAgg`；未排序或仅按 `_id` 排序时直出单句查询。`FindOne` 使用 `LIMIT 1`，`Count` 使用 `COUNT(*)`。非插入更新跳过无条件全表过期清理，仅在唯一键撞上过期行时经保存点清理并重试。排序字段含复合值、偏移时间或混合类型时，驱动回到文档比较器排序。复核计数按行累加。
 

@@ -26,14 +26,17 @@ type FactoryOutputs struct {
 
 func BindFactory(in FactoryInputs) (result FactoryOutputs, err error) {
 	f := tiered.NewFactory(tiered.Options{
-		L1:     in.HotCache,
-		Remote: in.Remote,
-		Broker: in.Broker,
+		L1:               in.HotCache,
+		Remote:           in.Remote,
+		Broker:           in.Broker,
+		AsyncL2Backfill:  true,
+		AsyncL2QueueSize: 2048,
 	})
 	if in.Units != nil {
 		if err := in.Units.Add(host.Unit{
 			ID: "platform.cachecoord.factory",
 			Init: func(_ context.Context, resources host.ResourceScope, _ host.TaskScope) error {
+				f.StartWorker()
 				return resources.Defer("cachecoord", f.Close)
 			},
 			Quiesce: f.Close,

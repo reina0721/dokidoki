@@ -37,7 +37,7 @@
 | [后端已实现功能清单](plans/backend-features-implemented.md) | `backend/` 已落地的服务端业务、商业化、风控治理、开放平台、动态多存储控制面与运维能力清单。 |
 | [后端待建功能勾选池](plans/backend-features-unimplemented.md) | 后端待建能力清单（剩余 36 项）。 |
 | [社区前端 `web` 待建功能勾选池](plans/web-features-unimplemented.md) | 面向用户与创作者的前端页面、播放器/阅读器与交互待建清单。 |
-| [管理控制台 `console` 已实现功能清单](plans/console-features-implemented.md) | `frontend/` 已落地的管理控制台架构底座与覆盖全部 235 个后端管理端点的 7 大业务域清单。 |
+| [管理控制台 `console` 已实现功能清单](plans/console-features-implemented.md) | `frontend/` 已落地的管理控制台架构底座与覆盖全部 242 个后端管理端点的 7 大业务域清单。 |
 | [管理控制台 `console` 待建功能勾选池](plans/console-features-unimplemented.md) | 管理控制台待建能力清单（剩余 4 项后端依赖扩展）。 |
 
 ## 演进与决策（`changelog/`）
@@ -47,12 +47,13 @@
 | [架构演进与决策记录](changelog/architecture-evolution.md) | 从初始契约迁移、微内核拆解、底座加固、现代 API、实时多副本扩容到零配置动态多存储架构的演进历程与核心 ADR。 |
 | [ADR：阶段一社区业务闭环与单机高并发底座](changelog/adr/2026-12-06-phase1-closed-loop-and-hot-concurrency.md) | `system/hotcache` 有界 L1 缓存、异步攒批播放量、双键限流、缓存化正则屏蔽、阶梯封控、无锁抢楼与预聚合计数决策记录。 |
 | [ADR：自研组件收敛与成熟开源库选型](changelog/adr/2026-12-06-mature-foundations-and-wheel-convergence.md) | 组件选型标准、`system/hotcache` 迁移至 `otter/v2 + singleflight`、`extcatalog`/`doccheck` AST 化与宽松 SPDX 许可证门禁记录。 |
-| [ADR：通用自我更新、多代际切换与健康门禁自动回退](changelog/adr/2026-12-06-generic-self-update-and-health-rollback.md) | `Update Feed v1` 静态更新源契约、离线 Ed25519 多签、`system-updater` 不可变代际目录 `/readyz` 自动回退与源凭据隔离记录。 |
+| [ADR：万能更新源 Schema v2、角色中立多目标驱动、白名单脚本钩子与统一生命周期回执](changelog/adr/2026-12-14-universal-schema-script-hooks-and-lifecycle-receipts.md) | 零路径硬编码 Schema v2 更新源、双步 URI 解析、6 类可插拔目标驱动、宿主机白名单脚本钩子、`system-updater` `/readyz` 自愈回退与 8 阶段 `PhaseReceipt` 实时回执记录。 |
 | [ADR：异步任务队列、独立媒体进程与多体裁社区底座](changelog/adr/2026-12-06-media-worker-jobs-and-polymorphic-community-foundations.md) | `system/jobs` 原子租约队列与 `cmd/media-worker` 算力隔离、`objectstorage` + `mediaedge` 流式边缘、跨体裁反转槽与多态互动模型记录。 |
 | [ADR：动态控制台配置、独立实时网关、多副本扩容与开放平台](changelog/adr/2026-12-07-realtime-scaling-growth-governance-and-openplatform.md) | `site/runtimeconfig` 动态配置与特性开关、`cmd/realtime-gateway` 流式监听、`cmd/async-worker` 与多副本适配、5 语种门禁、成长治理与开放平台记录。 |
 | [ADR：多库存储拓扑与无状态集群动态配置控制面](changelog/adr/2026-12-07-multi-store-topology-and-dynamic-control-plane.md) | 前序多库拓扑拆分、作用域化静态 SPI 与独立控制面演进记录（后续由 `2026-12-08-stalwart-zero-config-dynamic-datastore.md` 统一收口）。 |
 | [ADR：通行密钥、多元视觉与知识共创、跨体裁标签与商业化生态底座](changelog/adr/2026-12-08-passkeys-visualworks-knowledge-tags-and-commerce.md) | 跨叶会话签发、EXIF/色板与无损擦除管线、原子硬币托管、无环跨体裁标签联邦、`contracts/infra/{billing,entitlement}` 商业结算与权益聚合及孤儿回收资产守卫记录。 |
 | [ADR：零配置启动、动态基础设施控制面与引擎无关多存储架构](changelog/adr/2026-12-08-stalwart-zero-config-dynamic-datastore.md) | `contracts/infra/datastore` 统一持久抽象、三路对等可插拔驱动、`serverlite` 零 Mongo 选集、单机四库隔离 SQLite 零配置启动、Console 无停机热切与在线跨引擎迁移及事务发件箱决策记录。 |
+| [ADR：自治存储池、远端控制库引导信标、混合列投影、动态配额与数据生命周期治理](changelog/adr/2026-12-14-autonomous-storage-pool-and-data-governance.md) | 远端控制库热迁移与 `bootstrap.json` 共享引导信标、`keyring.json` 多密钥环、统一 `EpochPool[T]` 与四层自治存储池、SQLite/PostgreSQL `_p_*` 混合列投影、动态配额中心、全景备份、`stateless_ha` 租约迁移、三档脱敏克隆与高安数据诊断器记录。 |
 | [升级指南：多库存储拓扑与控制面配置](changelog/upgrades/v1-multi-store-and-control-plane.md) | 控制面独立配置库迁移与回切兼容说明。 |
 | [升级指南：引擎无关持久层与动态基础设施控制面](changelog/upgrades/v2-engine-agnostic-datastore.md) | 持久层切换至 `datastore` 与 `store:` 规范标签、审计/队列单元收口及跨引擎迁移兼容说明。 |
 | [访问控制与存储升级](changelog/upgrades/v3-access-and-storage.md) | 个人令牌与圈子订阅兼容边界、序列升级、事件状态和回切顺序。 |

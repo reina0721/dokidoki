@@ -40,7 +40,7 @@ func isAllowedProductRoutePath(p string) bool {
 	if p == "/healthz" || p == "/readyz" {
 		return true
 	}
-	for _, prefix := range []string{"/api/v1/", "/.well-known/", "/xrpc/", "/@{"} {
+	for _, prefix := range []string{"/api/v1/", "/.well-known/", "/xrpc/", "/@{", "/hosted-ui/"} {
 		if strings.HasPrefix(p, prefix) {
 			return true
 		}

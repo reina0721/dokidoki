@@ -8,11 +8,13 @@
 
 | 方法与路径 | 鉴权与前置守卫 | 幂等与频控 | 说明 |
 |---|---|---|---|
-| `POST /api/v1/media/multipart-uploads` | `RequireActiveSession`（非禁言；Cookie 写校验 `Origin`） | 非幂等 · `BeginSigningWithRetry` 账号级签名限流 · `Cache-Control: no-store` | 按用途与字节大小初始化分片上传会话，预留 `assetKey` 并分配会话 `uploadId`（`UUIDv7`） |
+| `GET /api/v1/media/upload-policy` | `Optional`（按当前登录角色解析 `member`/`creator`/`vip`/`admin` 等级） | 只读 · `Cache-Control: no-store` | 获取当前用户等级生效的全用途上传体积上限、MIME 白名单、推荐分片大小、单批最大预签名分片数与生效传输模式（`auto`/`proxy`/`direct`） |
+| `POST /api/v1/media/multipart-uploads` | `RequireActiveSession`（非禁言；Cookie 写校验 `Origin`） | 非幂等 · `BeginSigningWithRetry` 账号级签名限流 · `Cache-Control: no-store` | 校验等级上传配额与 MIME 白名单后初始化分片上传会话，预留 `assetKey` 并分配会话 `uploadId`（`UUIDv7`） |
 | `POST /api/v1/media/multipart-uploads/{uploadId}/parts` | `RequireActiveSession`（校验会话归属与 `Origin`） | 幂等签发 · `Cache-Control: no-store` | 为指定 `partNumber`（`1–10000`）签发单分片预签名上传地址与附加请求头 |
+| `POST /api/v1/media/multipart-uploads/{uploadId}/parts/batch` | `RequireActiveSession`（校验会话归属与 `Origin`） | 幂等签发 · `Cache-Control: no-store` | 单次往返批量签发最多 `maxBatchSignParts`（默认 `50`）个分片预签名上传授权，消除逐片串行网络往返 |
 | `POST /api/v1/media/multipart-uploads/{uploadId}/complete` | `RequireActiveSession`（校验会话归属与 `Origin`） | 非幂等（完结后会话转为 `completed`） | 提交各分片 `partNumber` 与 `etag` 合并对象；图片类用途自动入队异步衍生处理 |
 | `DELETE /api/v1/media/multipart-uploads/{uploadId}` | `RequireActiveSession`（校验会话归属与 `Origin`） | 非幂等（重复中止返回 `404`） | 中止仍处于 `open` 状态的分片会话并释放底层暂存分片 |
-| `PUT /api/v1/media/direct/{token}` | URL 路径签名上传令牌（无需会话凭据） | 幂等覆盖 · 流式 `5min` 读写超时扩展 | 本地存储驱动的单次直传或单分片二进制字节写入入口，返回 `ETag` 响应头与载荷 |
+| `PUT /api/v1/media/direct/{token}` | URL 路径签名上传令牌（无需会话凭据） | 幂等覆盖 · 流式空闲读写超时扩展 | 同源流式中继与本地存储驱动的单次直传或单分片二进制字节写入入口，返回 `ETag` 响应头与载荷 |
 | `GET /api/v1/media/objects/{token}` | URL 路径签名下载令牌（无需会话凭据） | 只读 · 流式 `5min` 写超时扩展 | 本地存储驱动的对象流与单段 `Range`（`206 Partial Content`）媒体下载入口 |
 | `GET /api/v1/media/assets/{assetKey}` | `Optional`（匿名或携带会话均可访问） | 只读 | 按 `assetKey` 查询异步图片处理产出的宽高、`blurhash` 与多规格衍生变体列表 |
 
@@ -191,7 +193,9 @@ Cookie: dokidoki_session=<opaque-session>
 
 | 错误码 | HTTP 状态码 | 触发条件 | 客户端处理建议 |
 |---|---|---|---|
-| `mediaedge.invalid_request` | `400` / `422` | `purpose` 为空或未注册、`fileSizeBytes <= 0`、`partNumber` 超出 `1–10000`、`parts` 为空、底层分片校验不匹配或路径参数为空 | 核对用途枚举、分片序号边界及各分片回传的 `ETag` 完整性 |
+| `mediaedge.invalid_request` | `400` / `422` | `purpose` 为空或未注册、`fileSizeBytes <= 0`、`partNumber` 超出 `1–10000`、批量签发为空或重复、`parts` 为空或路径参数为空 | 核对用途枚举、分片序号边界及各分片回传的 `ETag` 完整性 |
+| `mediaedge.unsupported_media_type` | `422` | `contentType` 不在当前 `purpose` 运行时配置允许的 MIME 列表中 | 先读取 `GET /api/v1/media/upload-policy` 中的 `allowedMimes` 在前端预检文件类型 |
+| `mediaedge.file_too_large` | `413` | `fileSizeBytes` 超出当前账号等级在该 `purpose` 下的 `maxFileBytes` 上限 | 读取 `GET /api/v1/media/upload-policy` 在上传前提示等级体积上限 |
 | `mediaedge.invalid_token` | `401` | 本地直传 `PUT` 或对象下载 `GET` 的路径签名令牌为空、签名校验失败、字节长度越界或令牌已过期 | 重新向原业务端点或分片 `parts` 端点申请新的预签名 URL |
 | `mediaedge.forbidden` | `403` | 当前登录账号并非目标分片会话 `uploadId` 的创建者 | 校验当前登录身份，不为其他账号的会话续传或完结 |
 | `mediaedge.not_found` | `404` | 分片会话不存在、会话已完成/已中止、下载对象不存在或图片衍生元数据尚未生成 | 分片会话失效时重新初始化；衍生元数据 `404` 时回退渲染原图并延迟重试 |

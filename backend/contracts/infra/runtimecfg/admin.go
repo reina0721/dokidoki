@@ -152,6 +152,14 @@ type AdminStore interface {
 	SetKillSwitch(ctx context.Context, key string, active bool, actorAccountID, reason string) (FeatureFlag, error)
 }
 
+// KeyringController is an optional capability on AdminStore supporting zero-downtime
+// online master-key keyring rotation and live ControlStore migration/export.
+type KeyringController interface {
+	KeyringInfo() (activeKeyID string, loadedKeyIDs []string, lastRotatedAt int64)
+	RotateKey(ctx context.Context, newKeyID, newRawMasterKey, actorAccountID, note string) (reencrypted int, err error)
+	MigrateBackend(ctx context.Context, target any, actorAccountID, note string) (migratedNamespaces int, migratedFlags int, err error)
+}
+
 // CloneValues returns a JSON-safe deep copy of src.
 func CloneValues(src map[string]any) map[string]any {
 	if len(src) == 0 {

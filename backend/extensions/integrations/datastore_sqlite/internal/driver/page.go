@@ -17,7 +17,7 @@ type selection struct {
 }
 
 func selectCandidates(meta *collectionMeta, filter datastore.Filter, nowMs int64) selection {
-	p := compilePushdownWhereWithPK(filter, meta.PrimaryKey)
+	p := compilePushdownWhereWithMeta(filter, meta)
 	from := " FROM " + quoteIdent(meta.TableName) + " WHERE (_expires_at IS NULL OR _expires_at > ?) AND (" + p.where + ")"
 	return selection{table: quoteIdent(meta.TableName), source: from, args: append([]any{nowMs}, p.args...), recheck: p.recheck}
 }

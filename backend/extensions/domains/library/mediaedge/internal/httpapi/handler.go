@@ -4,14 +4,19 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/quota"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/mediaedge/internal/locales"
 )
@@ -29,11 +34,13 @@ type MultipartSession = struct {
 }
 
 type PartGrant = struct {
-	PartNumber int32
-	UploadURL  string
-	Method     string
-	Headers    map[string]string
-	ExpiresAt  int64
+	PartNumber    int32
+	UploadURL     string
+	RelayURL      string
+	TransportMode string
+	Method        string
+	Headers       map[string]string
+	ExpiresAt     int64
 }
 
 type CompletedPartInput = struct {
@@ -51,6 +58,7 @@ type CompletedUpload = struct {
 type MultipartManager interface {
 	InitMultipart(ctx context.Context, owner, purpose, contentType string, declaredBytes int64) (MultipartSession, error)
 	PresignPart(ctx context.Context, owner, uploadID string, partNumber int32) (PartGrant, error)
+	PresignPartsBatch(ctx context.Context, owner, uploadID string, partNumbers []int32) ([]PartGrant, error)
 	CompleteMultipart(ctx context.Context, owner, uploadID string, parts []CompletedPartInput) (CompletedUpload, error)
 	AbortMultipart(ctx context.Context, owner, uploadID string) error
 }
@@ -85,26 +93,87 @@ type LocalTokens interface {
 	VerifyDownload(token string) (key, contentType, disposition string, err error)
 }
 
+type AccountSummary = struct {
+	AccountID string
+	UID       int64
+	Email     string
+	Roles     []string
+	CreatedAt int64
+}
+
+type AccountDirectory interface {
+	ByAccountID(ctx context.Context, accountID string) (AccountSummary, bool, error)
+}
+
 type Handler struct {
-	auth        Guard
-	resp        transport.Responder
-	multipart   MultipartManager
-	metadata    MetadataReader
-	objects     objectstore.Store
-	localTokens LocalTokens
-	admission   admission.Policy
+	auth         Guard
+	resp         transport.Responder
+	multipart    MultipartManager
+	metadata     MetadataReader
+	objects      objectstore.Store
+	localTokens  LocalTokens
+	admission    admission.Policy
+	accounts     AccountDirectory
+	entitlements entitlement.Evaluator
+	uploadPolicy func() quota.UploadPolicy
 }
 
 func NewHandler(auth Guard, resp transport.Responder, mp MultipartManager, meta MetadataReader, obj objectstore.Store, lt LocalTokens, adm admission.Policy) *Handler {
 	return &Handler{
-		auth:        auth,
-		resp:        resp,
-		multipart:   mp,
-		metadata:    meta,
-		objects:     obj,
-		localTokens: lt,
-		admission:   adm,
+		auth:         auth,
+		resp:         resp,
+		multipart:    mp,
+		metadata:     meta,
+		objects:      obj,
+		localTokens:  lt,
+		admission:    adm,
+		uploadPolicy: quota.BindUploadPolicy(nil),
 	}
+}
+
+func (h *Handler) WithRuntimeConfig(reader runtimecfg.Reader) *Handler {
+	h.uploadPolicy = quota.BindUploadPolicy(reader)
+	return h
+}
+
+func (h *Handler) WithTierResolvers(accounts AccountDirectory, entitlements entitlement.Evaluator) *Handler {
+	h.accounts = accounts
+	h.entitlements = entitlements
+	return h
+}
+
+func (h *Handler) resolveTier(ctx context.Context, p *access.Principal) string {
+	if p == nil || p.AccountID == "" {
+		return quota.TierMember
+	}
+	var roles []string
+	if h.accounts != nil {
+		if acc, found, err := h.accounts.ByAccountID(ctx, p.AccountID); err == nil && found {
+			roles = append(roles, acc.Roles...)
+		}
+	}
+	if h.entitlements != nil {
+		if pol, err := h.entitlements.GetPlaybackPolicy(ctx, p.AccountID, "", ""); err == nil && pol.IsVIP {
+			roles = append(roles, quota.TierVIP)
+		}
+	}
+	return quota.ClassifyTier(roles)
+}
+
+func (h *Handler) policy() quota.UploadPolicy {
+	if h.uploadPolicy != nil {
+		return h.uploadPolicy()
+	}
+	return quota.DefaultUploadPolicy()
+}
+
+type uploadPolicyResp struct {
+	Tier                     string                                 `json:"tier"`
+	UploadTransportMode      string                                 `json:"uploadTransportMode"`
+	DefaultPartSizeBytes     int64                                  `json:"defaultPartSizeBytes"`
+	MaxBatchSignParts        int                                    `json:"maxBatchSignParts"`
+	StreamIdleTimeoutSeconds int                                    `json:"streamIdleTimeoutSeconds"`
+	Purposes                 map[string]quota.EffectivePurposeQuota `json:"purposes"`
 }
 
 type initMultipartReq struct {
@@ -114,22 +183,34 @@ type initMultipartReq struct {
 }
 
 type initMultipartResp struct {
-	UploadID  string `json:"uploadId"`
-	AssetKey  string `json:"assetKey"`
-	Purpose   string `json:"purpose"`
-	ExpiresAt string `json:"expiresAt"`
+	UploadID          string `json:"uploadId"`
+	AssetKey          string `json:"assetKey"`
+	Purpose           string `json:"purpose"`
+	PartSizeBytes     int64  `json:"partSizeBytes"`
+	MaxBatchSignParts int    `json:"maxBatchSignParts"`
+	ExpiresAt         string `json:"expiresAt"`
 }
 
 type partReq struct {
 	PartNumber int32 `json:"partNumber"`
 }
 
+type batchPartsReq struct {
+	PartNumbers []int32 `json:"partNumbers"`
+}
+
 type partResp struct {
-	PartNumber int32             `json:"partNumber"`
-	UploadURL  string            `json:"uploadUrl"`
-	Method     string            `json:"method"`
-	Headers    map[string]string `json:"headers,omitempty"`
-	ExpiresAt  string            `json:"expiresAt"`
+	PartNumber    int32             `json:"partNumber"`
+	UploadURL     string            `json:"uploadUrl"`
+	RelayURL      string            `json:"relayUrl,omitempty"`
+	TransportMode string            `json:"transportMode,omitempty"`
+	Method        string            `json:"method"`
+	Headers       map[string]string `json:"headers,omitempty"`
+	ExpiresAt     string            `json:"expiresAt"`
+}
+
+type batchPartsResp struct {
+	Items []partResp `json:"items"`
 }
 
 type completePartDTO struct {
@@ -173,6 +254,34 @@ type assetMetadataResp struct {
 	UpdatedAt string       `json:"updatedAt"`
 }
 
+func (h *Handler) GetUploadPolicy() http.HandlerFunc {
+	return h.auth.Optional(func(w http.ResponseWriter, r *http.Request, p *access.Principal) {
+		tier := h.resolveTier(r.Context(), p)
+		pol := h.policy()
+		defaultPart := pol.DefaultPartSizeBytes
+		if defaultPart <= 0 {
+			defaultPart = 8 * quota.MiB
+		}
+		maxBatch := pol.MaxBatchSignParts
+		if maxBatch <= 0 {
+			maxBatch = 50
+		}
+		idleSec := pol.StreamIdleTimeoutSeconds
+		if idleSec <= 0 {
+			idleSec = 60
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		h.resp.OK(w, r, uploadPolicyResp{
+			Tier:                     tier,
+			UploadTransportMode:      h.effectiveGlobalTransportMode(pol),
+			DefaultPartSizeBytes:     defaultPart,
+			MaxBatchSignParts:        maxBatch,
+			StreamIdleTimeoutSeconds: idleSec,
+			Purposes:                 pol.ResolveAllForTier(tier),
+		})
+	})
+}
+
 func (h *Handler) InitMultipart() http.HandlerFunc {
 	return h.auth.RequireActiveSession(func(w http.ResponseWriter, r *http.Request, p access.Principal) {
 		var req initMultipartReq
@@ -181,6 +290,21 @@ func (h *Handler) InitMultipart() http.HandlerFunc {
 		}
 		if strings.TrimSpace(req.Purpose) == "" || req.FileSizeBytes <= 0 {
 			transport.WriteError(h.resp, w, r, locales.Catalog(), http.StatusUnprocessableEntity, "mediaedge.invalid_request", nil)
+			return
+		}
+		pol := h.policy()
+		tier := h.resolveTier(r.Context(), &p)
+		eff, ok := pol.ResolveForTier(req.Purpose, tier)
+		if !ok {
+			transport.WriteError(h.resp, w, r, locales.Catalog(), http.StatusUnprocessableEntity, "mediaedge.invalid_request", nil)
+			return
+		}
+		if strings.TrimSpace(req.ContentType) != "" && !eff.AllowsMIME(req.ContentType) {
+			transport.WriteError(h.resp, w, r, locales.Catalog(), http.StatusUnprocessableEntity, "mediaedge.unsupported_media_type", nil)
+			return
+		}
+		if eff.MaxFileBytes > 0 && req.FileSizeBytes > eff.MaxFileBytes {
+			transport.WriteError(h.resp, w, r, locales.Catalog(), http.StatusRequestEntityTooLarge, "mediaedge.file_too_large", nil)
 			return
 		}
 		release, originOK, allowed, retryAfter := admission.BeginSigningWithRetry(r.Context(), h.admission, admission.VerifiedUUID(p.AccountID))
@@ -197,12 +321,18 @@ func (h *Handler) InitMultipart() http.HandlerFunc {
 			h.writeMultipartError(w, r, err)
 			return
 		}
+		maxBatch := pol.MaxBatchSignParts
+		if maxBatch <= 0 {
+			maxBatch = 50
+		}
 		w.Header().Set("Cache-Control", "no-store")
 		h.resp.Created(w, r, initMultipartResp{
-			UploadID:  sess.UploadID,
-			AssetKey:  sess.AssetKey,
-			Purpose:   sess.Purpose,
-			ExpiresAt: time.UnixMilli(sess.ExpiresAt).UTC().Format(time.RFC3339),
+			UploadID:          sess.UploadID,
+			AssetKey:          sess.AssetKey,
+			Purpose:           sess.Purpose,
+			PartSizeBytes:     eff.PartSizeBytes,
+			MaxBatchSignParts: maxBatch,
+			ExpiresAt:         time.UnixMilli(sess.ExpiresAt).UTC().Format(time.RFC3339),
 		})
 	})
 }
@@ -224,14 +354,114 @@ func (h *Handler) PresignPart() http.HandlerFunc {
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
-		h.resp.Created(w, r, partResp{
-			PartNumber: grant.PartNumber,
-			UploadURL:  grant.UploadURL,
-			Method:     grant.Method,
-			Headers:    grant.Headers,
-			ExpiresAt:  time.UnixMilli(grant.ExpiresAt).UTC().Format(time.RFC3339),
-		})
+		h.resp.Created(w, r, h.resolvePartRespForRequest(r, grant))
 	})
+}
+
+func (h *Handler) PresignPartsBatch() http.HandlerFunc {
+	return h.auth.RequireActiveSession(func(w http.ResponseWriter, r *http.Request, p access.Principal) {
+		uploadID := r.PathValue("uploadId")
+		var req batchPartsReq
+		if !h.resp.Decode(w, r, &req) {
+			return
+		}
+		maxBatch := h.policy().MaxBatchSignParts
+		if maxBatch <= 0 {
+			maxBatch = 50
+		}
+		if uploadID == "" || len(req.PartNumbers) == 0 || len(req.PartNumbers) > maxBatch {
+			transport.WriteError(h.resp, w, r, locales.Catalog(), http.StatusUnprocessableEntity, "mediaedge.invalid_request", nil)
+			return
+		}
+		seen := make(map[int32]struct{}, len(req.PartNumbers))
+		for _, pn := range req.PartNumbers {
+			if pn < 1 || pn > 10000 {
+				transport.WriteError(h.resp, w, r, locales.Catalog(), http.StatusUnprocessableEntity, "mediaedge.invalid_request", nil)
+				return
+			}
+			if _, dup := seen[pn]; dup {
+				transport.WriteError(h.resp, w, r, locales.Catalog(), http.StatusUnprocessableEntity, "mediaedge.invalid_request", nil)
+				return
+			}
+			seen[pn] = struct{}{}
+		}
+		grants, err := h.multipart.PresignPartsBatch(r.Context(), p.AccountID, uploadID, req.PartNumbers)
+		if err != nil {
+			h.writeMultipartError(w, r, err)
+			return
+		}
+		items := make([]partResp, 0, len(grants))
+		for _, g := range grants {
+			items = append(items, h.resolvePartRespForRequest(r, g))
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		h.resp.Created(w, r, batchPartsResp{Items: items})
+	})
+}
+
+func (h *Handler) effectiveGlobalTransportMode(pol quota.UploadPolicy) string {
+	if ti, ok := h.objects.(objectstore.TransportInspector); ok {
+		if storeMode := strings.TrimSpace(ti.ConfiguredTransportMode()); storeMode != "" {
+			return objectstore.NormalizeTransportMode(storeMode)
+		}
+	}
+	return objectstore.NormalizeTransportMode(pol.UploadTransportMode)
+}
+
+func (h *Handler) resolvePartRespForRequest(r *http.Request, grant PartGrant) partResp {
+	mode := strings.TrimSpace(grant.TransportMode)
+	if mode == "" {
+		mode = h.effectiveGlobalTransportMode(h.policy())
+	} else {
+		mode = objectstore.NormalizeTransportMode(mode)
+	}
+	uploadURL := grant.UploadURL
+	relayURL := grant.RelayURL
+	headers := grant.Headers
+	method := grant.Method
+	if method == "" {
+		method = http.MethodPut
+	}
+
+	if relayURL != "" && (mode == objectstore.TransportProxy || (mode == objectstore.TransportAuto && shouldProactivelyRelayUpload(r, uploadURL))) {
+		uploadURL = relayURL
+		mode = objectstore.TransportProxy
+		headers = nil
+		method = http.MethodPut
+	} else if mode == objectstore.TransportDirect {
+		relayURL = ""
+	}
+
+	return partResp{
+		PartNumber:    grant.PartNumber,
+		UploadURL:     uploadURL,
+		RelayURL:      relayURL,
+		TransportMode: mode,
+		Method:        method,
+		Headers:       headers,
+		ExpiresAt:     time.UnixMilli(grant.ExpiresAt).UTC().Format(time.RFC3339),
+	}
+}
+
+func shouldProactivelyRelayUpload(r *http.Request, directURL string) bool {
+	if strings.HasPrefix(directURL, "/") {
+		return false
+	}
+	u, err := url.Parse(directURL)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	// 1. HTTPS web page -> plain HTTP storage endpoint would be hard-blocked by browser Mixed-Content rules.
+	reqHTTPS := r != nil && (r.TLS != nil || strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https"))
+	if reqHTTPS && strings.EqualFold(u.Scheme, "http") {
+		return true
+	}
+	// 2. Internal single-label container host (e.g. http://minio:9000) is unreachable from an external browser.
+	targetHost := strings.ToLower(u.Hostname())
+	if targetHost != "" && net.ParseIP(targetHost) == nil && !strings.Contains(targetHost, ".") && targetHost != "localhost" {
+		return true
+	}
+	return false
 }
 
 func (h *Handler) CompleteMultipart() http.HandlerFunc {
@@ -278,6 +508,38 @@ func (h *Handler) AbortMultipart() http.HandlerFunc {
 	})
 }
 
+type idleDeadlineReader struct {
+	src        io.Reader
+	idleWindow time.Duration
+	extend     func(time.Time)
+	lastExtend time.Time
+}
+
+func (r *idleDeadlineReader) Read(p []byte) (int, error) {
+	now := time.Now()
+	if now.Sub(r.lastExtend) >= time.Second {
+		r.lastExtend = now
+		r.extend(now.Add(r.idleWindow))
+	}
+	n, err := r.src.Read(p)
+	if n > 0 {
+		nowAfter := time.Now()
+		if nowAfter.Sub(r.lastExtend) >= time.Second {
+			r.lastExtend = nowAfter
+			r.extend(nowAfter.Add(r.idleWindow))
+		}
+	}
+	return n, err
+}
+
+func (h *Handler) streamIdleWindow() time.Duration {
+	sec := h.policy().StreamIdleTimeoutSeconds
+	if sec < 10 {
+		sec = 60
+	}
+	return time.Duration(sec) * time.Second
+}
+
 func (h *Handler) DirectUpload() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token := r.PathValue("token")
@@ -286,10 +548,15 @@ func (h *Handler) DirectUpload() http.HandlerFunc {
 			return
 		}
 		rc := http.NewResponseController(w)
-		// Best-effort deadline extension for streaming local part uploads; unsupported ResponseWriters keep default deadlines.
-		_ = rc.SetReadDeadline(time.Now().Add(5 * time.Minute))
-		_ = rc.SetWriteDeadline(time.Now().Add(5 * time.Minute)) // Matching write deadline for upload response.
-		etag, written, err := h.localTokens.VerifyAndWriteUpload(r.Context(), token, r.Body, r.ContentLength)
+		idle := h.streamIdleWindow()
+		extend := func(dl time.Time) {
+			// Best-effort idle-resetting deadline for streaming local uploads; unsupported ResponseWriters keep default deadlines.
+			_ = rc.SetReadDeadline(dl)
+			_ = rc.SetWriteDeadline(dl)
+		}
+		extend(time.Now().Add(idle))
+		body := &idleDeadlineReader{src: r.Body, idleWindow: idle, extend: extend, lastExtend: time.Now()}
+		etag, written, err := h.localTokens.VerifyAndWriteUpload(r.Context(), token, body, r.ContentLength)
 		if err != nil {
 			if errors.Is(err, objectstore.ErrUnavailable) {
 				transport.WriteError(h.resp, w, r, locales.Catalog(), http.StatusServiceUnavailable, "mediaedge.unavailable", nil)
@@ -316,8 +583,12 @@ func (h *Handler) DownloadObject() http.HandlerFunc {
 			return
 		}
 		rc := http.NewResponseController(w)
-		// Best-effort deadline extension for streaming media range downloads.
-		_ = rc.SetWriteDeadline(time.Now().Add(5 * time.Minute))
+		idle := h.streamIdleWindow()
+		extend := func(dl time.Time) {
+			// Best-effort idle-resetting deadline for streaming media range downloads.
+			_ = rc.SetWriteDeadline(dl)
+		}
+		extend(time.Now().Add(idle))
 		var startPtr, endPtr *int64
 		if rangeHdr := r.Header.Get("Range"); strings.HasPrefix(rangeHdr, "bytes=") {
 			if s, e, ok := parseSingleByteRange(strings.TrimPrefix(rangeHdr, "bytes=")); ok {
@@ -360,8 +631,9 @@ func (h *Handler) DownloadObject() http.HandlerFunc {
 		} else {
 			w.WriteHeader(http.StatusOK)
 		}
+		streamReader := &idleDeadlineReader{src: got.Body, idleWindow: idle, extend: extend, lastExtend: time.Now()}
 		// Client disconnects mid-stream are expected for range video playback.
-		_, _ = io.Copy(w, got.Body)
+		_, _ = io.Copy(w, streamReader)
 	}
 }
 
@@ -414,6 +686,15 @@ func (h *Handler) writeMultipartError(w http.ResponseWriter, r *http.Request, er
 	case errors.Is(err, objectstore.ErrOwnershipMismatch):
 		transport.WriteError(h.resp, w, r, locales.Catalog(), http.StatusForbidden, "mediaedge.forbidden", nil)
 	default:
+		msg := err.Error()
+		if strings.Contains(msg, "exceeds configured quota") {
+			transport.WriteError(h.resp, w, r, locales.Catalog(), http.StatusRequestEntityTooLarge, "mediaedge.file_too_large", nil)
+			return
+		}
+		if strings.Contains(msg, "content type is not allowed") {
+			transport.WriteError(h.resp, w, r, locales.Catalog(), http.StatusUnprocessableEntity, "mediaedge.unsupported_media_type", nil)
+			return
+		}
 		transport.WriteError(h.resp, w, r, locales.Catalog(), http.StatusUnprocessableEntity, "mediaedge.invalid_request", nil)
 	}
 }

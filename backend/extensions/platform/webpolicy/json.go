@@ -5,6 +5,8 @@ import (
 	"net/http"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/quota"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/internal/codec"
 	"github.com/reina0721/dokidoki/backend/extensions/platform/webpolicy/internal/responder"
@@ -20,6 +22,11 @@ type ListWriter interface {
 	RunBounded(http.ResponseWriter, *http.Request, transport.Responder, func())
 }
 
+type JSONInputs struct {
+	Settings   ListSettings
+	RuntimeCfg runtimecfg.Reader
+}
+
 type JSONOutputs struct {
 	Responder transport.Responder
 	Lists     ListWriter
@@ -30,8 +37,21 @@ func BindJSON() (result JSONOutputs, err error) {
 }
 
 func BindBoundedJSON(cfg ListSettings) (result JSONOutputs, err error) {
+	return BindDynamicJSON(JSONInputs{Settings: cfg})
+}
+
+func BindDynamicJSON(in JSONInputs) (result JSONOutputs, err error) {
+	var resp transport.Responder
+	if in.RuntimeCfg != nil {
+		getUpload := quota.BindUploadPolicy(in.RuntimeCfg)
+		resp = responder.NewWithDynamicMaxBytes(func() int64 {
+			return getUpload().DefaultJSONMaxBytes
+		})
+	} else {
+		resp = responder.New()
+	}
 	return JSONOutputs{
-		Responder: responder.New(),
-		Lists:     codec.NewLists(cfg),
+		Responder: resp,
+		Lists:     codec.NewLists(in.Settings),
 	}, nil
 }

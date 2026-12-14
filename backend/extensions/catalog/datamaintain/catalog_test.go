@@ -44,7 +44,7 @@ func TestMaintenanceSelectionAndServerSeparation(t *testing.T) {
 		for _, entry := range u.Contributes {
 			switch entry.Slot {
 			case "runtimecfg.schemas":
-				if id != "system.storage.sync" || !slices.Equal(entry.IDs, []string{"system.topology"}) {
+				if id != "system.storage.sync" || !slices.Equal(entry.IDs, []string{"system.topology", "system.backup.policy", "system.migrations"}) {
 					t.Fatal("unexpected maintenance configuration schema", id, entry.IDs)
 				}
 				bySlot[entry.Slot] = append(bySlot[entry.Slot], entry.IDs...)

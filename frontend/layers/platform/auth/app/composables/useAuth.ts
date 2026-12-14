@@ -87,6 +87,9 @@ export interface SetupEndpointInput {
   database?: string
   username?: string
   password?: string
+  tlsCa?: string
+  tlsCert?: string
+  tlsKey?: string
   maxPoolSize?: number
   timeout?: string
   options?: Record<string, string>
@@ -99,6 +102,10 @@ export interface SetupProbeResult {
   reachable: boolean
   latencyMs: number
   error?: string
+  stage?: 'address' | 'network' | 'tls' | 'auth' | 'target' | 'ready'
+  hintCode?: string
+  hint?: string
+  effectiveOptions?: Record<string, string>
   details?: Record<string, string>
 }
 
@@ -109,6 +116,11 @@ export interface SetupStoreSummary {
   locality: string
   target?: string
   database?: string
+  username?: string
+  hasSecret?: boolean
+  hasTls?: boolean
+  hasTlsKey?: boolean
+  options?: Record<string, string>
   bootstrap?: boolean
 }
 
@@ -123,6 +135,7 @@ export interface SetupTopologyResponse {
       jobs?: string
       audit?: string
       cache?: string
+      ratelimit?: string
       blob?: string
       pubsub?: string
       search?: string

@@ -18,8 +18,10 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/mediaproc"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/quota"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/internal/naming"
+	"golang.org/x/sync/errgroup"
 )
 
 const JobKindProcessImage = "assets.process_image"
@@ -68,14 +70,37 @@ type PurposeUploads struct {
 	ImageAdapter api.ImageAdapter
 	Journal      api.Journal
 	Enqueuer     jobs.Enqueuer
+	UploadPolicy func() quota.UploadPolicy
+}
+
+func (p PurposeUploads) policy() quota.UploadPolicy {
+	if p.UploadPolicy != nil {
+		return p.UploadPolicy()
+	}
+	return quota.DefaultUploadPolicy()
 }
 
 func (p PurposeUploads) SignDirectUpload(ctx context.Context, owner, purpose, contentType string, maxBytes int64) (api.DirectUploadGrant, error) {
 	if owner == "" || !validPurpose(purpose) {
 		return api.DirectUploadGrant{}, errors.New("invalid upload owner or purpose")
 	}
+	pol := p.policy()
+	if eff, ok := pol.ResolveForTier(purpose, quota.TierAdmin); ok {
+		if strings.TrimSpace(contentType) != "" && !eff.AllowsMIME(contentType) {
+			return api.DirectUploadGrant{}, api.ErrUnsupportedMediaType
+		}
+		if maxBytes <= 0 {
+			maxBytes = eff.MaxFileBytes
+		} else if eff.MaxFileBytes > 0 && maxBytes > eff.MaxFileBytes {
+			return api.DirectUploadGrant{}, api.ErrQuotaExceeded
+		}
+	}
 	now := clock.Now(p.Clock).UTC()
-	ttl := 660 * time.Second
+	ttlSec := pol.DirectSignTTLSeconds
+	if ttlSec <= 0 {
+		ttlSec = 660
+	}
+	ttl := time.Duration(ttlSec) * time.Second
 	expiry := now.Add(ttl)
 	safeOwner := strings.NewReplacer("/", "-", "\\", "-", "?", "-", "#", "-").Replace(owner)
 	name, err := naming.Name(purpose+"-"+safeOwner, now, entropy.Reader(p.Random))
@@ -101,11 +126,23 @@ func (p PurposeUploads) SignDirectUpload(ctx context.Context, owner, purpose, co
 		})
 		signErr = err
 		if err == nil {
+			uploadURL := pg.URL
+			headers := pg.Headers
+			method := pg.Method
+			effectiveMode := strings.TrimSpace(pg.TransportMode)
+			if effectiveMode == "" {
+				effectiveMode = objectstore.NormalizeTransportMode(pol.UploadTransportMode)
+			}
+			if effectiveMode == objectstore.TransportProxy && pg.RelayURL != "" {
+				uploadURL = pg.RelayURL
+				headers = nil
+				method = "PUT"
+			}
 			grant = api.DirectUploadGrant{
 				AssetKey:  name,
-				UploadURL: pg.URL,
-				Method:    pg.Method,
-				Headers:   pg.Headers,
+				UploadURL: uploadURL,
+				Method:    method,
+				Headers:   headers,
 				ExpiresAt: pg.ExpiresAt.UnixMilli(),
 			}
 			if grant.Method == "" {
@@ -179,11 +216,19 @@ func (p PurposeUploads) EnqueueImageProcess(ctx context.Context, in api.ImagePro
 }
 
 type MultipartService struct {
-	Clock    clock.Source
-	Random   io.Reader
-	Store    api.MultipartStore
-	Objects  objectstore.Store
-	Enqueuer jobs.Enqueuer
+	Clock        clock.Source
+	Random       io.Reader
+	Store        api.MultipartStore
+	Objects      objectstore.Store
+	Enqueuer     jobs.Enqueuer
+	UploadPolicy func() quota.UploadPolicy
+}
+
+func (m MultipartService) policy() quota.UploadPolicy {
+	if m.UploadPolicy != nil {
+		return m.UploadPolicy()
+	}
+	return quota.DefaultUploadPolicy()
 }
 
 func (m MultipartService) InitMultipart(ctx context.Context, owner, purpose, contentType string, declaredBytes int64) (api.MultipartSession, error) {
@@ -196,8 +241,21 @@ func (m MultipartService) InitMultipart(ctx context.Context, owner, purpose, con
 	if m.Objects == nil {
 		return api.MultipartSession{}, objectstore.ErrUnavailable
 	}
+	pol := m.policy()
+	if eff, ok := pol.ResolveForTier(purpose, quota.TierAdmin); ok {
+		if strings.TrimSpace(contentType) != "" && !eff.AllowsMIME(contentType) {
+			return api.MultipartSession{}, api.ErrUnsupportedMediaType
+		}
+		if eff.MaxFileBytes > 0 && declaredBytes > eff.MaxFileBytes {
+			return api.MultipartSession{}, api.ErrQuotaExceeded
+		}
+	}
 	now := clock.Now(m.Clock).UTC()
-	expiry := now.Add(6 * time.Hour)
+	sessHours := pol.MultipartSessionHours
+	if sessHours <= 0 {
+		sessHours = 6
+	}
+	expiry := now.Add(time.Duration(sessHours) * time.Hour)
 	safeOwner := strings.NewReplacer("/", "-", "\\", "-", "?", "-", "#", "-").Replace(owner)
 	key, err := naming.Name(purpose+"-"+safeOwner, now, entropy.Reader(m.Random))
 	if err != nil {
@@ -240,6 +298,14 @@ func (m MultipartService) InitMultipart(ctx context.Context, owner, purpose, con
 	}, nil
 }
 
+func (m MultipartService) partTTL() time.Duration {
+	mins := m.policy().PartSignTTLMinutes
+	if mins <= 0 {
+		mins = 30
+	}
+	return time.Duration(mins) * time.Minute
+}
+
 func (m MultipartService) PresignPart(ctx context.Context, owner, uploadID string, partNumber int32) (api.PartGrant, error) {
 	if partNumber < 1 || partNumber > 10000 {
 		return api.PartGrant{}, errors.New("partNumber must be between 1 and 10000")
@@ -257,7 +323,7 @@ func (m MultipartService) PresignPart(ctx context.Context, owner, uploadID strin
 	if sess.Owner != owner {
 		return api.PartGrant{}, objectstore.ErrOwnershipMismatch
 	}
-	grant, err := m.Objects.PresignUploadPart(ctx, sess.ObjectKey, sess.ProviderUploadID, partNumber, 30*time.Minute)
+	grant, err := m.Objects.PresignUploadPart(ctx, sess.ObjectKey, sess.ProviderUploadID, partNumber, m.partTTL())
 	if err != nil {
 		return api.PartGrant{}, err
 	}
@@ -266,12 +332,72 @@ func (m MultipartService) PresignPart(ctx context.Context, owner, uploadID strin
 		method = "PUT"
 	}
 	return api.PartGrant{
-		PartNumber: partNumber,
-		UploadURL:  grant.URL,
-		Method:     method,
-		Headers:    grant.Headers,
-		ExpiresAt:  grant.ExpiresAt.UnixMilli(),
+		PartNumber:    partNumber,
+		UploadURL:     grant.URL,
+		RelayURL:      grant.RelayURL,
+		TransportMode: grant.TransportMode,
+		Method:        method,
+		Headers:       grant.Headers,
+		ExpiresAt:     grant.ExpiresAt.UnixMilli(),
 	}, nil
+}
+
+func (m MultipartService) PresignPartsBatch(ctx context.Context, owner, uploadID string, partNumbers []int32) ([]api.PartGrant, error) {
+	maxBatch := m.policy().MaxBatchSignParts
+	if maxBatch <= 0 {
+		maxBatch = 50
+	}
+	if len(partNumbers) == 0 || len(partNumbers) > maxBatch {
+		return nil, fmt.Errorf("partNumbers length must be between 1 and %d", maxBatch)
+	}
+	seen := make(map[int32]struct{}, len(partNumbers))
+	for _, pn := range partNumbers {
+		if pn < 1 || pn > 10000 {
+			return nil, errors.New("partNumber must be between 1 and 10000")
+		}
+		if _, dup := seen[pn]; dup {
+			return nil, errors.New("duplicate partNumber in batch")
+		}
+		seen[pn] = struct{}{}
+	}
+	if m.Objects == nil {
+		return nil, objectstore.ErrUnavailable
+	}
+	sess, found, err := m.Store.FindMultipartSession(ctx, uploadID)
+	if err != nil {
+		return nil, err
+	}
+	if !found || sess.Status != "open" {
+		return nil, objectstore.ErrNotFound
+	}
+	if sess.Owner != owner {
+		return nil, objectstore.ErrOwnershipMismatch
+	}
+	grantsMap, err := objectstore.PresignPartsBatch(ctx, m.Objects, sess.ObjectKey, sess.ProviderUploadID, partNumbers, m.partTTL())
+	if err != nil {
+		return nil, err
+	}
+	out := make([]api.PartGrant, 0, len(partNumbers))
+	for _, pn := range partNumbers {
+		g, ok := grantsMap[pn]
+		if !ok {
+			return nil, fmt.Errorf("missing signed grant for part %d", pn)
+		}
+		method := g.Method
+		if method == "" {
+			method = "PUT"
+		}
+		out = append(out, api.PartGrant{
+			PartNumber:    pn,
+			UploadURL:     g.URL,
+			RelayURL:      g.RelayURL,
+			TransportMode: g.TransportMode,
+			Method:        method,
+			Headers:       g.Headers,
+			ExpiresAt:     g.ExpiresAt.UnixMilli(),
+		})
+	}
+	return out, nil
 }
 
 type ImageProcessPayload struct {
@@ -492,33 +618,42 @@ func ImageProcessHandler(st api.MetadataStore, objects objectstore.Store, proc m
 			if err != nil {
 				return err
 			}
-			variants := make([]api.ImageVariantRecord, 0, len(res.Variants))
-			for _, v := range res.Variants {
-				vf, err := os.Open(v.Path)
-				if err != nil {
-					return err
-				}
-				key := fmt.Sprintf("variants/%s/%s.%s", p.AssetKey, v.Preset, v.Format)
-				ct := "image/" + v.Format
-				_, putErr := objects.PutObject(ctx, objectstore.PutInput{
-					Key:          key,
-					Body:         vf,
-					Size:         v.Bytes,
-					ContentType:  ct,
-					CacheControl: "public, max-age=31536000, immutable",
+			variants := make([]api.ImageVariantRecord, len(res.Variants))
+			g, gCtx := errgroup.WithContext(ctx)
+			g.SetLimit(4)
+			for idx, variantSpec := range res.Variants {
+				i, v := idx, variantSpec
+				g.Go(func() error {
+					vf, openErr := os.Open(v.Path)
+					if openErr != nil {
+						return openErr
+					}
+					key := fmt.Sprintf("variants/%s/%s.%s", p.AssetKey, v.Preset, v.Format)
+					ct := "image/" + v.Format
+					_, putErr := objects.PutObject(gCtx, objectstore.PutInput{
+						Key:          key,
+						Body:         vf,
+						Size:         v.Bytes,
+						ContentType:  ct,
+						CacheControl: "public, max-age=31536000, immutable",
+					})
+					closeErr := vf.Close()
+					if putErr != nil || closeErr != nil {
+						return errors.Join(putErr, closeErr)
+					}
+					variants[i] = api.ImageVariantRecord{
+						Preset: v.Preset,
+						Format: v.Format,
+						Width:  v.Width,
+						Height: v.Height,
+						Key:    key,
+						Bytes:  v.Bytes,
+					}
+					return nil
 				})
-				closeErr := vf.Close()
-				if putErr != nil || closeErr != nil {
-					return errors.Join(putErr, closeErr)
-				}
-				variants = append(variants, api.ImageVariantRecord{
-					Preset: v.Preset,
-					Format: v.Format,
-					Width:  v.Width,
-					Height: v.Height,
-					Key:    key,
-					Bytes:  v.Bytes,
-				})
+			}
+			if err := g.Wait(); err != nil {
+				return err
 			}
 
 			var scrubbedKey string

@@ -30,6 +30,10 @@ func (g stubGuard) RequirePermission(_ string, fn func(http.ResponseWriter, *htt
 	return func(w http.ResponseWriter, r *http.Request) { fn(w, r, g.principal) }
 }
 
+func (g stubGuard) RequireBearerOnly(_ string, fn func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { fn(w, r, g.principal) }
+}
+
 type stubResponder struct{}
 
 func (stubResponder) Decode(w http.ResponseWriter, r *http.Request, out any) bool {

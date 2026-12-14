@@ -1878,6 +1878,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/runtime-config/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List persisted panoramic backup snapshots newest-first */
+        get: operations["runtimeConfigListBackups"];
+        put?: never;
+        /** Capture an online panoramic snapshot across control-plane config, datastores, and content-addressed blobs */
+        post: operations["runtimeConfigCreateBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/runtime-config/backups/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read automated panoramic backup, WAL streaming, retention, and pre-update hook settings */
+        get: operations["runtimeConfigGetBackupPolicy"];
+        /** Update automated panoramic backup, retention, and pre-update safety hook policy */
+        put: operations["runtimeConfigUpdateBackupPolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/runtime-config/backups/{backupId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify archive SHA-256 digests and restore a panoramic backup snapshot (Bearer-only) */
+        post: operations["runtimeConfigRestoreBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/runtime-config/bindings": {
         parameters: {
             query?: never;
@@ -1892,6 +1945,109 @@ export interface paths {
          */
         put: operations["runtimeConfigUpdateStorageBindings"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/runtime-config/clones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List recent sanitized environment clone executions */
+        get: operations["runtimeConfigListClones"];
+        put?: never;
+        /** Execute a skeleton, sliced, or full sanitized environment clone into an isolated target endpoint (Bearer-only) */
+        post: operations["runtimeConfigStartClone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/runtime-config/control-store/migrate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Migrate the control-plane ConfigStore live to a remote PostgreSQL/MongoDB endpoint and write bootstrap.json (Bearer-only) */
+        post: operations["runtimeConfigMigrateControlStore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/runtime-config/explorer/collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List active datastore collections with live document counts and declared indexes for High-Sec diagnostics (Bearer-only) */
+        get: operations["runtimeConfigListExplorerCollections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/runtime-config/explorer/query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Execute a strictly read-only, bounded inspection query with automatic sensitive-field redaction (Bearer-only) */
+        post: operations["runtimeConfigQueryExplorerRecords"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/runtime-config/keyring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect active and historical master envelope encryption keys in the control plane */
+        get: operations["runtimeConfigGetKeyringStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/runtime-config/keyring/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rotate the control-plane envelope master key online and re-encrypt all sensitive fields (Bearer-only) */
+        post: operations["runtimeConfigRotateMasterKey"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1931,6 +2087,41 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/runtime-config/migrations/{migrationId}/control": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pause, resume, adjust bandwidth throttle, cancel, or roll back a storage migration */
+        post: operations["runtimeConfigControlStorageMigration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/runtime-config/pools/{poolId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Create or update an autonomous StoragePool (primary, read replicas, standbys, cold archive, or dual-read fallback) */
+        put: operations["runtimeConfigUpsertStoragePool"];
+        post?: never;
+        /** Delete an unreferenced virtual StoragePool from the topology */
+        delete: operations["runtimeConfigDeleteStoragePool"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2000,6 +2191,23 @@ export interface paths {
         post?: never;
         /** Delete an unreferenced dynamic storage endpoint from the topology */
         delete: operations["runtimeConfigDeleteStorageEndpoint"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/runtime-config/stores/{storeId}/cordon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Isolate or restore read-replica/fallback traffic on a physical storage node */
+        post: operations["runtimeConfigCordonStorageEndpoint"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2471,7 +2679,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Trigger atomic generation switch for an upgrade or rollback with readiness auto-recovery */
+        /** Execute barrier staging, ordered multi-target batch switching, and readiness auto-rollback */
         post: operations["systemUpdateApplyRelease"];
         delete?: never;
         options?: never;
@@ -2488,7 +2696,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Fetch signed channel index and evaluate upgrade and rollback compatibility */
+        /** Fetch signed update index and evaluate multi-target compatibility, rollout, and policy gates */
         post: operations["systemUpdateCheckReleases"];
         delete?: never;
         options?: never;
@@ -2503,8 +2711,76 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List historical upgrade and rollback operations */
+        /** List historical multi-target upgrade and rollback operations */
         get: operations["systemUpdateListOperations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/system-update/operations/{operationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read detailed per-target status and lifecycle phase receipts for one update operation */
+        get: operations["systemUpdateGetOperation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/system-update/operations/{operationId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Request cooperative cancellation of an active update operation before irreversible daemon switch */
+        post: operations["systemUpdateCancelOperation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/system-update/operations/{operationId}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stream live Server-Sent Events for an update operation across all 8 lifecycle stages */
+        get: operations["systemUpdateStreamOperationEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/system-update/scripts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List host-provisioned executable lifecycle scripts available in UPDATE_SCRIPTS_DIR */
+        get: operations["systemUpdateListScripts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2520,9 +2796,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read sanitized update feed source configuration and trusted public key IDs */
+        /** Read sanitized update source configuration, rollout node ID, and trusted public key IDs */
         get: operations["systemUpdateGetSource"];
-        /** Save custom update feed URL, channel, and optional private mirror credentials */
+        /** Save custom update source URL, channel, and optional private feed credentials */
         put: operations["systemUpdateSaveSource"];
         post?: never;
         delete?: never;
@@ -2540,7 +2816,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Dry-run validate a candidate update feed URL against the Update Feed v1 contract */
+        /** Dry-run validate a candidate update source URL against Universal Update Schema v2 */
         post: operations["systemUpdateVerifySource"];
         delete?: never;
         options?: never;
@@ -2557,7 +2833,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Download, verify, and unpack a release generation into local staging without restarting */
+        /** Download, verify, and unpack release artifacts across active targets without switching */
         post: operations["systemUpdateStageRelease"];
         delete?: never;
         options?: never;
@@ -2572,11 +2848,46 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read host update runtime mode, active version, and cached rollback generations */
+        /** Read host update runtime mode, active version, managed daemons, and cached generations */
         get: operations["systemUpdateGetStatus"];
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/system-update/targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List dynamically configured service update targets, drivers, and lifecycle hooks */
+        get: operations["systemUpdateListTargets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/system-update/targets/{targetId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Create or update an update target, execution driver, script hooks, or remote webhook settings */
+        put: operations["systemUpdateUpsertTarget"];
+        post?: never;
+        /** Delete a persisted custom update target */
+        delete: operations["systemUpdateDeleteTarget"];
         options?: never;
         head?: never;
         patch?: never;
@@ -9174,6 +9485,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/media/multipart-uploads/{uploadId}/parts/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Issue presigned upload grants for multiple multipart chunks in a single round-trip */
+        post: operations["mediaEdgePresignMultipartPartsBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/media/objects/{token}": {
         parameters: {
             query?: never;
@@ -9183,6 +9511,23 @@ export interface paths {
         };
         /** Stream an object or single byte range from the local storage driver using a signed download token */
         get: operations["mediaEdgeDownloadObject"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media/upload-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Resolve live upload size, MIME whitelist, chunk size, and batch presigning limits for the current user tier */
+        get: operations["mediaEdgeGetUploadPolicy"];
         put?: never;
         post?: never;
         delete?: never;
@@ -11091,6 +11436,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system-update/hooks/{operationId}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit HMAC-authenticated lifecycle phase receipt from a remote webhook update agent */
+        post: operations["systemUpdatePostRemoteFeedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system-update/lifecycle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read sanitized public update lifecycle state and active target bundle versions */
+        get: operations["systemUpdateGetPublicLifecycle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tags": {
         parameters: {
             query?: never;
@@ -12660,6 +13039,23 @@ export interface paths {
         };
         /** Check process liveness without external dependency probes */
         get: operations["probesGetLiveness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/hosted-ui/{targetId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Serve immutable active static asset from a backend-hosted directory target */
+        get: operations["systemUpdateServeHostedBundle"];
         put?: never;
         post?: never;
         delete?: never;
@@ -16510,6 +16906,12 @@ export interface components {
             /** Format: int64 */
             bytes: number;
         };
+        MediaEdgeBatchPartGrantsData: {
+            items: components["schemas"]["MediaEdgePartGrantData"][];
+        };
+        MediaEdgeBatchPresignPartsRequest: {
+            partNumbers: number[];
+        };
         MediaEdgeCompleteMultipartData: {
             /** Format: uuid */
             uploadId: string;
@@ -16531,17 +16933,30 @@ export interface components {
             /** Format: int64 */
             sizeBytes: number;
         };
+        MediaEdgeEffectivePurposeQuota: {
+            purpose: string;
+            /** Format: int64 */
+            maxFileBytes: number;
+            allowedMimes: string[];
+            /** Format: int64 */
+            partSizeBytes: number;
+            /** Format: int64 */
+            dailyQuotaBytes: number;
+        };
         MediaEdgeInitMultipartData: {
             /** Format: uuid */
             uploadId: string;
             assetKey: string;
             purpose: string;
+            /** Format: int64 */
+            partSizeBytes: number;
+            maxBatchSignParts: number;
             /** Format: date-time */
             expiresAt: string;
         };
         MediaEdgeInitMultipartRequest: {
             /** @enum {string} */
-            purpose: "avatar" | "profile-banner" | "video-cover" | "group-cover" | "favorite-cover" | "circle-icon" | "circle-banner" | "circle-image" | "topic-cover" | "banner-image" | "watermark-image" | "moment-image" | "moment-live-video" | "article-cover" | "article-image" | "comment-image" | "collection-cover" | "subtitle-file" | "video-stream" | "data-export" | "studio-report" | "appeal-evidence" | "copyright-evidence";
+            purpose: "avatar" | "profile-banner" | "video-cover" | "group-cover" | "favorite-cover" | "circle-icon" | "circle-banner" | "circle-image" | "topic-cover" | "banner-image" | "watermark-image" | "moment-image" | "moment-live-video" | "article-cover" | "article-image" | "comment-image" | "collection-cover" | "subtitle-file" | "video-stream" | "data-export" | "studio-report" | "appeal-evidence" | "copyright-evidence" | "illustration-image" | "manga-page" | "photo-original" | "qa-image" | "wiki-image" | "poll-image" | "form-attachment" | "form-export" | "commerce-cover" | "commerce-asset" | "merch-image" | "promo-creative";
             /** @description Declared MIME type for the target object (for example video/mp4 or image/jpeg). */
             contentType?: string;
             /**
@@ -16555,6 +16970,13 @@ export interface components {
             partNumber: number;
             /** Format: uri */
             uploadUrl: string;
+            /**
+             * Format: uri
+             * @description Same-origin server streaming relay URL (/api/v1/media/direct/{token}) used automatically when CORS or network barriers block direct uploads.
+             */
+            relayUrl?: string;
+            /** @enum {string} */
+            transportMode?: "auto" | "proxy" | "direct";
             method: string;
             headers?: {
                 [key: string]: string;
@@ -16565,6 +16987,22 @@ export interface components {
         MediaEdgePresignPartRequest: {
             /** Format: int32 */
             partNumber: number;
+        };
+        MediaEdgeUploadPolicyData: {
+            /** @enum {string} */
+            tier: "member" | "creator" | "vip" | "admin";
+            /**
+             * @description Effective upload transport strategy (auto direct-first with same-origin relay fallback, proxy same-origin server relay, or direct presigned PUT).
+             * @enum {string}
+             */
+            uploadTransportMode: "auto" | "proxy" | "direct";
+            /** Format: int64 */
+            defaultPartSizeBytes: number;
+            maxBatchSignParts: number;
+            streamIdleTimeoutSeconds: number;
+            purposes: {
+                [key: string]: components["schemas"]["MediaEdgeEffectivePurposeQuota"];
+            };
         };
         ModerationAction: {
             actionId: string;
@@ -21317,12 +21755,58 @@ export interface components {
             };
             items: components["schemas"]["SpaceWorkSummary"][];
         };
+        StorageBackupPolicy: {
+            enabled: boolean;
+            cronSchedule: string;
+            includeBlobs: boolean;
+            verifyAfterBackup: boolean;
+            walStreamEnabled: boolean;
+            walStreamIntervalMs: number;
+            targetBlobStoreId?: string;
+            retainCount: number;
+            preUpdateHook: boolean;
+        };
+        StorageBackupRecord: {
+            id: string;
+            label?: string;
+            trigger: string;
+            /** @enum {string} */
+            state: "running" | "verifying" | "completed" | "failed";
+            keyFingerprint?: string;
+            includedStores: string[];
+            totalCollections: number;
+            /** Format: int64 */
+            totalDocuments: number;
+            /** Format: int64 */
+            blobObjects: number;
+            /** Format: int64 */
+            blobBytes: number;
+            /** Format: int64 */
+            archiveSizeBytes: number;
+            archiveLocation?: string;
+            verifiedRestore: boolean;
+            checksumSha256?: string;
+            error?: string;
+            actorAccountId?: string;
+            /** Format: int64 */
+            createdAt: number;
+            /** Format: int64 */
+            completedAt?: number;
+        };
+        StorageBackupRequestInput: {
+            label?: string;
+            includeBlobs?: boolean;
+            verifyRestore?: boolean;
+            targetBlobStoreId?: string;
+            trigger?: string;
+        };
         StorageBindings: {
             config: string;
             audit?: string;
             jobs?: string;
             blob?: string;
             cache?: string;
+            ratelimit?: string;
             pubsub?: string;
             search?: string;
             default?: string;
@@ -21338,6 +21822,63 @@ export interface components {
             domainSearch?: {
                 [key: string]: string;
             };
+        };
+        StorageCloneRequestInput: {
+            /** @enum {string} */
+            mode: "skeleton" | "sliced" | "full";
+            sourceBackupId?: string;
+            targetEndpoint: components["schemas"]["StorageEndpointInput"];
+            sliceDays?: number;
+            samplePercent?: number;
+            sanitizePii?: boolean;
+            quarantineSideEffects?: boolean;
+            note?: string;
+        };
+        StorageCloneStatus: {
+            id: string;
+            /** @enum {string} */
+            mode: "skeleton" | "sliced" | "full";
+            /** @enum {string} */
+            state: "running" | "completed" | "failed";
+            targetDriver: string;
+            targetSummary: string;
+            clonedCollections: number;
+            /** Format: int64 */
+            clonedDocuments: number;
+            /** Format: int64 */
+            anonymizedRecords: number;
+            quarantinedIntegrations?: string[];
+            error?: string;
+            actorAccountId?: string;
+            /** Format: int64 */
+            startedAt: number;
+            /** Format: int64 */
+            completedAt?: number;
+        };
+        StorageControlMigrationActionInput: {
+            /** @enum {string} */
+            action: "pause" | "resume" | "cancel" | "rollback";
+            /** Format: int64 */
+            throttleBytesPerSec?: number;
+        };
+        StorageControlMigrationInput: {
+            targetEndpoint: components["schemas"]["StorageEndpointInput"];
+            changeNote?: string;
+        };
+        StorageControlMigrationResult: {
+            previousStoreId: string;
+            activeStoreId: string;
+            activeDriver: string;
+            activeTarget: string;
+            migratedNamespaces: number;
+            migratedFlags: number;
+            beaconPath: string;
+            /** Format: int64 */
+            switchedAt: number;
+        };
+        StorageCordonStoreInput: {
+            cordoned: boolean;
+            changeNote?: string;
         };
         StorageEndpointInput: {
             id?: string;
@@ -21363,20 +21904,79 @@ export interface components {
                 [key: string]: string;
             };
         };
+        StorageExplorerCollectionSummary: {
+            owner: string;
+            storeId: string;
+            driver: string;
+            collection: string;
+            /** Format: int64 */
+            count: number;
+            indexes: string[];
+        };
+        StorageExplorerQueryInput: {
+            owner?: string;
+            collection: string;
+            recordId?: string;
+            filterKey?: string;
+            filterVal?: string;
+            limit?: number;
+            offset?: number;
+        };
+        StorageExplorerQueryResult: {
+            owner: string;
+            storeId: string;
+            driver: string;
+            collection: string;
+            /** Format: int64 */
+            total: number;
+            redactedFields: number;
+            records: {
+                [key: string]: unknown;
+            }[];
+        };
+        StorageKeyRotationResult: {
+            previousKeyId: string;
+            activeKeyId: string;
+            reencryptedCount: number;
+            /** Format: int64 */
+            rotatedAt: number;
+        };
+        StorageKeyringStatus: {
+            activeKeyId: string;
+            loadedKeyIds: string[];
+            encryptedNamespaces: number;
+            /** Format: int64 */
+            lastRotatedAt?: number;
+        };
         StorageMigrationStatus: {
             id: string;
             /** @enum {string} */
-            scopeKind: "extension" | "group" | "role";
+            scopeKind: "extension" | "group" | "role" | "domain_blob";
             target: string;
             sourceStoreId: string;
             targetStoreId: string;
             copyOnly?: boolean;
+            shadowVerify?: boolean;
+            includeBlobs?: boolean;
             /** @enum {string} */
-            state: "pending" | "preparing" | "copying" | "freezing" | "verifying" | "cutting_over" | "completed" | "failed";
+            state: "pending" | "preparing" | "copying" | "catching_up" | "freezing" | "verifying" | "cutting_over" | "completed" | "paused" | "rolled_back" | "canceled" | "failed";
             totalCollections: number;
             completedCollections: number;
             /** Format: int64 */
             copiedDocuments: number;
+            /** Format: int64 */
+            incrementalCaughtUp?: number;
+            /** Format: int64 */
+            shadowMismatches?: number;
+            /** Format: int64 */
+            blobCopiedObjects?: number;
+            /** Format: int64 */
+            blobCopiedBytes?: number;
+            /** Format: int64 */
+            throttleBytesPerSec?: number;
+            canRollback?: boolean;
+            /** Format: int64 */
+            rollbackDeadline?: number;
             verifiedChecksum?: string;
             error?: string;
             actorAccountId?: string;
@@ -21387,6 +21987,35 @@ export interface components {
             /** Format: int64 */
             completedAt?: number;
         };
+        StorageNodeHealthView: {
+            storeId: string;
+            driver: string;
+            /** @enum {string} */
+            kind: "relational" | "document" | "blob" | "ephemeral" | "search";
+            /** @enum {string} */
+            state: "healthy" | "degraded" | "cordoned" | "warming";
+            ewmaLatencyMs: number;
+            errorRate: number;
+            /** Format: int64 */
+            totalCalls: number;
+            manualCordon?: boolean;
+            diskUsedPct?: number;
+            /** Format: int64 */
+            diskFreeBytes?: number;
+            lastError?: string;
+            /** Format: int64 */
+            lastCheckedAt?: number;
+        };
+        StoragePool: {
+            id: string;
+            /** @enum {string} */
+            kind: "relational" | "document" | "blob" | "ephemeral" | "search";
+            primary: string;
+            readReplicas?: string[];
+            standbys?: string[];
+            coldStoreId?: string;
+            fallbackReadStoreId?: string;
+        };
         StorageProbeResult: {
             storeId?: string;
             driver: string;
@@ -21396,9 +22025,20 @@ export interface components {
             /** Format: int64 */
             latencyMs: number;
             error?: string;
+            /** @enum {string} */
+            stage?: "address" | "network" | "tls" | "auth" | "target" | "ready";
+            hintCode?: string;
+            hint?: string;
+            effectiveOptions?: {
+                [key: string]: string;
+            };
             details?: {
                 [key: string]: string;
             };
+        };
+        StorageRotateKeyringInput: {
+            newKeyId?: string;
+            changeNote?: string;
         };
         StorageSlotStatus: {
             slot: string;
@@ -21414,7 +22054,7 @@ export interface components {
         };
         StorageStartMigrationInput: {
             /** @enum {string} */
-            scopeKind: "extension" | "group" | "role";
+            scopeKind: "extension" | "group" | "role" | "domain_blob";
             target: string;
             targetStoreId: string;
             /**
@@ -21422,6 +22062,12 @@ export interface components {
              * @default false
              */
             copyOnly: boolean;
+            /** @default false */
+            shadowVerify: boolean;
+            /** @default false */
+            includeBlobs: boolean;
+            /** Format: int64 */
+            throttleBytesPerSec?: number;
         };
         StorageStoreSummary: {
             id: string;
@@ -21431,11 +22077,14 @@ export interface components {
             /** @enum {string} */
             locality: "embedded_local" | "network_shared";
             database?: string;
+            username?: string;
             target?: string;
             /** Format: int64 */
             maxPoolSize?: number;
             timeout?: string;
             hasSecret?: boolean;
+            hasTls?: boolean;
+            hasTlsKey?: boolean;
             options?: {
                 [key: string]: string;
             };
@@ -21447,12 +22096,24 @@ export interface components {
             /** @enum {string} */
             clusterMode: "single_node" | "stateless_ha";
             stores: components["schemas"]["StorageStoreSummary"][];
+            pools?: components["schemas"]["StoragePool"][];
+            nodeHealth?: components["schemas"]["StorageNodeHealthView"][];
             bindings: components["schemas"]["StorageBindings"];
             slots?: components["schemas"]["StorageSlotStatus"][];
+        };
+        StorageUpdateBackupPolicyInput: {
+            policy: components["schemas"]["StorageBackupPolicy"];
+            changeNote?: string;
         };
         StorageUpdateBindingsInput: {
             bindings: components["schemas"]["StorageBindings"];
             forceNonEmpty?: boolean;
+            /** Format: int64 */
+            expectedVersion?: number;
+            changeNote?: string;
+        };
+        StorageUpsertPoolInput: {
+            pool: components["schemas"]["StoragePool"];
             /** Format: int64 */
             expectedVersion?: number;
             changeNote?: string;
@@ -22739,6 +23400,8 @@ export interface components {
             /** @enum {string} */
             action: "upgrade" | "rollback";
             version: string;
+            targetIds?: string[];
+            bypassRollout?: boolean;
         };
         SystemUpdateCandidate: {
             version: string;
@@ -22748,13 +23411,24 @@ export interface components {
             action: "none" | "upgrade" | "rollback";
             allowed: boolean;
             /** @enum {string} */
-            blockReason?: "already_active" | "upgrade_base_too_old" | "rollback_blocked_by_schema" | "target_missing" | "host_not_managed";
+            blockReason?: "already_active" | "upgrade_base_too_old" | "blocked_source_version" | "release_retracted" | "rollout_ineligible" | "incompatible_peer" | "rollback_blocked_by_schema" | "target_missing" | "ambiguous_resource" | "host_not_managed";
+            urgency?: string;
+            breaking: boolean;
+            requiresManualApproval: boolean;
+            rolloutPercentage: number;
+            rolloutEligible: boolean;
+            allowManualBypass: boolean;
+            retracted: boolean;
+            retractReason?: string;
+            redirectVersion?: string;
+            steppingStone?: string;
             minUpgradeFrom?: string;
             minRollbackVersion?: string;
             migrationNotice?: string;
             releaseNote?: string;
             targetAvailable: boolean;
             locallyCached: boolean;
+            matchedTargets: components["schemas"]["SystemUpdateTargetMatch"][];
         };
         SystemUpdateCheckResult: {
             channel: string;
@@ -22763,6 +23437,22 @@ export interface components {
             activeVersion: string;
             targetPlatform: string;
             releases: components["schemas"]["SystemUpdateCandidate"][];
+        };
+        SystemUpdateHookBinding: {
+            scriptId: string;
+            timeoutSeconds?: number;
+            /** @enum {string} */
+            onFailure?: "abort_and_rollback" | "warn_continue";
+            env?: {
+                [key: string]: string;
+            };
+        };
+        SystemUpdateLifecycleHooks: {
+            beforeSwitch?: components["schemas"]["SystemUpdateHookBinding"];
+            apply?: components["schemas"]["SystemUpdateHookBinding"];
+            afterSwitch?: components["schemas"]["SystemUpdateHookBinding"];
+            validateService?: components["schemas"]["SystemUpdateHookBinding"];
+            rollback?: components["schemas"]["SystemUpdateHookBinding"];
         };
         SystemUpdateOffsetMeta: {
             page: {
@@ -22777,18 +23467,118 @@ export interface components {
             operationId: string;
             /** @enum {string} */
             action: "upgrade" | "rollback";
+            channel?: string;
             fromVersion: string;
             targetVersion: string;
             status: string;
+            currentBatch: number;
+            totalBatches: number;
+            percent: number;
+            cancelRequested: boolean;
+            lastReceiptSeq: number;
             failureReason?: string;
             /** Format: uuid */
             actorAccountId: string;
+            targets: components["schemas"]["SystemUpdateTargetProgress"][];
+            receipts: components["schemas"]["SystemUpdatePhaseReceipt"][];
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
             completedAt?: string;
         };
+        SystemUpdatePhaseReceipt: {
+            operationId: string;
+            targetId: string;
+            component: string;
+            driver?: string;
+            seq: number;
+            /** @enum {string} */
+            phase: "preflight" | "fetching" | "verifying_artifact" | "staging" | "draining" | "switching" | "verifying_health" | "post_switch" | "rolling_back" | "verifying_rollback";
+            /** @enum {string} */
+            status: "running" | "succeeded" | "warning" | "skipped" | "failed";
+            percent?: number;
+            downloadedBytes?: number;
+            totalBytes?: number;
+            speedBytesPerSec?: number;
+            stepCurrent?: number;
+            stepTotal?: number;
+            activeUrl?: string;
+            exitCode?: number | null;
+            probeStreak?: string;
+            observedVersion?: string;
+            reasonCode?: string;
+            summary?: string;
+            leaseSeconds?: number;
+            /** Format: date-time */
+            timestamp: string;
+            durationMs?: number;
+        };
+        SystemUpdatePublicLifecycle: {
+            /** @enum {string} */
+            state: "idle" | "updating" | "restarting" | "rolled_back";
+            serverVersion: string;
+            /** @enum {string} */
+            reloadHint: "none" | "soft_navigation" | "hard_reload" | "maintenance_curtain";
+            targets: components["schemas"]["SystemUpdatePublicTargetVersion"][];
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        SystemUpdatePublicTargetVersion: {
+            targetId: string;
+            component: string;
+            version?: string;
+            /** @enum {string} */
+            reloadHint: "none" | "soft_navigation" | "hard_reload" | "maintenance_curtain";
+        };
+        SystemUpdateRemoteFeedbackInput: {
+            targetId: string;
+            seq: number;
+            /** @enum {string} */
+            phase: "preflight" | "fetching" | "verifying_artifact" | "staging" | "draining" | "switching" | "verifying_health" | "post_switch" | "rolling_back" | "verifying_rollback";
+            /** @enum {string} */
+            status: "running" | "succeeded" | "warning" | "skipped" | "failed";
+            percent?: number;
+            downloadedBytes?: number;
+            totalBytes?: number;
+            speedBytesPerSec?: number;
+            stepCurrent?: number;
+            stepTotal?: number;
+            observedVersion?: string;
+            reasonCode?: string;
+            summary?: string;
+            leaseSeconds?: number;
+        };
+        SystemUpdateRemoteWebhook: {
+            applyWebhookUrl?: string;
+            rollbackWebhookUrl?: string;
+            statusProbeUrl?: string;
+            versionProbeUrl?: string;
+            versionJsonPath?: string;
+            /** @enum {string} */
+            authMode?: "none" | "hmac_secret" | "secret_ref";
+            secretResource?: string;
+            hasHmacSecret: boolean;
+        };
+        SystemUpdateRemoteWebhookInput: {
+            applyWebhookUrl: string;
+            rollbackWebhookUrl?: string;
+            statusProbeUrl?: string;
+            versionProbeUrl?: string;
+            versionJsonPath?: string;
+            /** @enum {string} */
+            authMode?: "none" | "hmac_secret" | "secret_ref";
+            hmacSecret?: string;
+            secretResource?: string;
+        };
+        SystemUpdateScriptDescriptor: {
+            id: string;
+            filename: string;
+            sizeBytes: number;
+            /** Format: date-time */
+            updatedAt: string;
+        };
         SystemUpdateSource: {
+            nodeId?: string;
             /** @enum {string} */
             mode: "default" | "custom" | "disabled";
             effectiveUrl?: string;
@@ -22822,8 +23612,11 @@ export interface components {
             sequence: number;
             latestVersion: string;
             matchedKeyId: string;
+            effectiveBaseUrl?: string;
             targetPlatform: string;
             targetPresent: boolean;
+            matchedTargetCount: number;
+            activeTargetCount: number;
             releaseCount: number;
         };
         SystemUpdateStageInput: {
@@ -22836,6 +23629,19 @@ export interface components {
             archiveSha256: string;
             archiveBytes: number;
             binaryCount: number;
+            targets: components["schemas"]["SystemUpdateStagedTarget"][];
+        };
+        SystemUpdateStagedTarget: {
+            targetId: string;
+            component: string;
+            driver: string;
+            resourceId?: string;
+            format?: string;
+            sha256?: string;
+            sizeBytes: number;
+            binaryCount: number;
+            usedUrl?: string;
+            alreadyCached: boolean;
         };
         SystemUpdateStatus: {
             /** @enum {string} */
@@ -22844,6 +23650,8 @@ export interface components {
                 version: string;
                 channel: string;
                 revision: string;
+                component?: string;
+                profile?: string;
                 os: string;
                 arch: string;
                 goVersion: string;
@@ -22851,6 +23659,7 @@ export interface components {
             activeVersion: string;
             activeMinRollback?: string;
             previousVersion?: string;
+            managedDaemons?: string[];
             phase: string;
             pendingVersion?: string;
             pendingOperationId?: string;
@@ -22859,6 +23668,101 @@ export interface components {
             lastRolledBackFrom?: string;
             lastFailureReason?: string;
             cachedVersions: string[];
+            bundleHostingReady: boolean;
+            scriptsAvailable: number;
+        };
+        SystemUpdateStreamFrame: {
+            seq: number;
+            /** @enum {string} */
+            event: "snapshot" | "phase_receipt" | "handover_restarting" | "completed";
+            operation: components["schemas"]["SystemUpdateOperation"];
+            receipt?: components["schemas"]["SystemUpdatePhaseReceipt"];
+        };
+        SystemUpdateTarget: {
+            targetId: string;
+            displayName: string;
+            component: string;
+            /** @enum {string} */
+            driver: "disabled" | "observe_only" | "managed_daemon" | "hosted_directory" | "custom_script" | "remote_webhook";
+            batchOrder: number;
+            currentVersion?: string;
+            previousVersion?: string;
+            cachedVersions: string[];
+            persisted: boolean;
+            matchProfile?: string;
+            matchOs?: string;
+            matchArch?: string;
+            matchLabels?: {
+                [key: string]: string;
+            };
+            managedDaemons?: string[];
+            serveStatic: boolean;
+            spaFallback: boolean;
+            /** @enum {string} */
+            reloadHint: "none" | "soft_navigation" | "hard_reload" | "maintenance_curtain";
+            retainGenerations?: number;
+            remote?: components["schemas"]["SystemUpdateRemoteWebhook"];
+            hooks?: components["schemas"]["SystemUpdateLifecycleHooks"];
+            updatedByAccountId?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        SystemUpdateTargetInput: {
+            displayName?: string;
+            component: string;
+            /** @enum {string} */
+            driver: "disabled" | "observe_only" | "managed_daemon" | "hosted_directory" | "custom_script" | "remote_webhook";
+            batchOrder?: number;
+            currentVersion?: string;
+            matchProfile?: string;
+            matchOs?: string;
+            matchArch?: string;
+            matchLabels?: {
+                [key: string]: string;
+            };
+            managedDaemons?: string[];
+            serveStatic?: boolean;
+            spaFallback?: boolean;
+            /** @enum {string} */
+            reloadHint?: "none" | "soft_navigation" | "hard_reload" | "maintenance_curtain";
+            retainGenerations?: number;
+            remote?: components["schemas"]["SystemUpdateRemoteWebhookInput"];
+            hooks?: components["schemas"]["SystemUpdateLifecycleHooks"];
+        };
+        SystemUpdateTargetMatch: {
+            targetId: string;
+            component: string;
+            driver: string;
+            matched: boolean;
+            resourceId?: string;
+            resourceVersion?: string;
+            format?: string;
+            sizeBytes?: number;
+            locallyCached: boolean;
+        };
+        SystemUpdateTargetProgress: {
+            targetId: string;
+            component: string;
+            driver: string;
+            batchIndex: number;
+            fromVersion?: string;
+            targetVersion?: string;
+            resourceId?: string;
+            /** @enum {string} */
+            phase: "preflight" | "fetching" | "verifying_artifact" | "staging" | "draining" | "switching" | "verifying_health" | "post_switch" | "rolling_back" | "verifying_rollback";
+            status: string;
+            percent: number;
+            downloadedBytes?: number;
+            totalBytes?: number;
+            speedBytesPerSec?: number;
+            activeUrl?: string;
+            observedVersion?: string;
+            reasonCode?: string;
+            summary?: string;
+            /** Format: date-time */
+            leaseExpiresAt?: string;
+            /** Format: date-time */
+            updatedAt: string;
         };
         TagsCreateRequest: {
             /** @description Canonical BCP-47 fallback locale; defaults to names[0].locale when omitted or blank. */
@@ -28747,6 +29651,152 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    runtimeConfigListBackups: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Panoramic backup snapshot records */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StorageBackupRecord"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    runtimeConfigCreateBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageBackupRequestInput"];
+            };
+        };
+        responses: {
+            /** @description Panoramic backup snapshot created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StorageBackupRecord"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    runtimeConfigGetBackupPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current panoramic backup policy */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StorageBackupPolicy"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    runtimeConfigUpdateBackupPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageUpdateBackupPolicyInput"];
+            };
+        };
+        responses: {
+            /** @description Updated panoramic backup policy */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StorageBackupPolicy"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    runtimeConfigRestoreBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                backupId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Panoramic backup verified and restored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StorageBackupRecord"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     runtimeConfigUpdateStorageBindings: {
         parameters: {
             query?: never;
@@ -28776,6 +29826,214 @@ export interface operations {
             403: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    runtimeConfigListClones: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sanitized environment clone executions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StorageCloneStatus"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    runtimeConfigStartClone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageCloneRequestInput"];
+            };
+        };
+        responses: {
+            /** @description Sanitized clone completed */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StorageCloneStatus"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    runtimeConfigMigrateControlStore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageControlMigrationInput"];
+            };
+        };
+        responses: {
+            /** @description Control-plane store migrated and cross-process bootstrap beacon updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StorageControlMigrationResult"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    runtimeConfigListExplorerCollections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active collection summaries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StorageExplorerCollectionSummary"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    runtimeConfigQueryExplorerRecords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageExplorerQueryInput"];
+            };
+        };
+        responses: {
+            /** @description Redacted collection records */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StorageExplorerQueryResult"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    runtimeConfigGetKeyringStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Master keyring status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StorageKeyringStatus"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    runtimeConfigRotateMasterKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageRotateKeyringInput"];
+            };
+        };
+        responses: {
+            /** @description Master key rotated and encrypted credentials re-sealed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StorageKeyRotationResult"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             429: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
@@ -28867,6 +30125,111 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    runtimeConfigControlStorageMigration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                migrationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageControlMigrationActionInput"];
+            };
+        };
+        responses: {
+            /** @description Updated migration status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StorageMigrationStatus"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    runtimeConfigUpsertStoragePool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                poolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageUpsertPoolInput"];
+            };
+        };
+        responses: {
+            /** @description Updated redacted storage topology view */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StorageTopologyView"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    runtimeConfigDeleteStoragePool: {
+        parameters: {
+            query?: {
+                expectedVersion?: number;
+                changeNote?: string;
+            };
+            header?: never;
+            path: {
+                poolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Updated redacted storage topology view */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StorageTopologyView"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };
@@ -29016,6 +30379,41 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    runtimeConfigCordonStorageEndpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageCordonStoreInput"];
+            };
+        };
+        responses: {
+            /** @description Updated node health and cordon status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["StorageNodeHealthView"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             422: components["responses"]["Error"];
             429: components["responses"]["Error"];
             503: components["responses"]["Error"];
@@ -30155,7 +31553,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Generation switch scheduled with host supervisor */
+            /** @description Update operation initiated */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -30185,7 +31583,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Evaluated channel releases */
+            /** @description Evaluated channel releases across configured targets */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -30234,6 +31632,118 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    systemUpdateGetOperation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Update operation snapshot and phase receipt log */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SystemUpdateOperation"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    systemUpdateCancelOperation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancellation flag recorded on operation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SystemUpdateOperation"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    systemUpdateStreamOperationEvents: {
+        parameters: {
+            query?: {
+                afterSeq?: number;
+            };
+            header?: {
+                "Last-Event-ID"?: string;
+            };
+            path: {
+                operationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description SSE stream emitting snapshot, phase_receipt, handover_restarting, and completed frames */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["SystemUpdateStreamFrame"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    systemUpdateListScripts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Discovered allowlisted lifecycle scripts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SystemUpdateScriptDescriptor"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     systemUpdateGetSource: {
         parameters: {
             query?: never;
@@ -30243,7 +31753,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Sanitized update feed configuration */
+            /** @description Sanitized update source configuration */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -30272,7 +31782,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Updated feed source configuration */
+            /** @description Updated source configuration */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -30303,7 +31813,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Feed contract and signature verification succeeded */
+            /** @description Update source contract, signature, and target resource matching succeeded */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -30336,7 +31846,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Release staged and verified on local disk */
+            /** @description Release resources staged and verified on local disk */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -30379,6 +31889,90 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    systemUpdateListTargets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Configured or synthesized update targets ordered by batch execution sequence */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SystemUpdateTarget"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    systemUpdateUpsertTarget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                targetId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SystemUpdateTargetInput"];
+            };
+        };
+        responses: {
+            /** @description Saved update target configuration */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SystemUpdateTarget"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    systemUpdateDeleteTarget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                targetId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Update target deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };
@@ -45175,6 +46769,7 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            413: components["responses"]["Error"];
             422: components["responses"]["Error"];
             429: components["responses"]["Error"];
             503: components["responses"]["Error"];
@@ -45278,6 +46873,42 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    mediaEdgePresignMultipartPartsBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Multipart upload session UUIDv7 returned by session initialization. */
+                uploadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediaEdgeBatchPresignPartsRequest"];
+            };
+        };
+        responses: {
+            /** @description Batch presigned part upload grants issued */
+            201: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MediaEdgeBatchPartGrantsData"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
     mediaEdgeDownloadObject: {
         parameters: {
             query?: never;
@@ -45320,6 +46951,30 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    mediaEdgeGetUploadPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Effective upload quota policy resolved for current principal tier */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["MediaEdgeUploadPolicyData"];
+                    };
+                };
+            };
             503: components["responses"]["Error"];
         };
     };
@@ -49557,6 +51212,64 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    systemUpdatePostRemoteFeedback: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-DokiDoki-Timestamp": string;
+                "X-DokiDoki-Signature": string;
+            };
+            path: {
+                operationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SystemUpdateRemoteFeedbackInput"];
+            };
+        };
+        responses: {
+            /** @description Recorded phase receipt and renewed target phase lease */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SystemUpdatePhaseReceipt"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    systemUpdateGetPublicLifecycle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sanitized client lifecycle and version skew metadata */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SystemUpdatePublicLifecycle"];
+                    };
+                };
+            };
+            503: components["responses"]["Error"];
+        };
+    };
     tagsSearch: {
         parameters: {
             query?: {
@@ -53309,6 +55022,33 @@ export interface operations {
                     "application/json": components["schemas"]["ProbesLivenessResponse"];
                 };
             };
+        };
+    };
+    systemUpdateServeHostedBundle: {
+        parameters: {
+            query?: {
+                path?: string;
+            };
+            header?: never;
+            path: {
+                targetId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Hosted static bundle asset with X-DokiDoki-Bundle-Version header */
+            200: {
+                headers: {
+                    "X-DokiDoki-Bundle-Version"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
         };
     };
     probesGetReadiness: {

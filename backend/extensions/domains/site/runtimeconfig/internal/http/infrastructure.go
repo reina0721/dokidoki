@@ -65,10 +65,13 @@ type updateBindingsRequest struct {
 }
 
 type startMigrationRequest struct {
-	ScopeKind     string `json:"scopeKind"`
-	Target        string `json:"target"`
-	TargetStoreID string `json:"targetStoreId"`
-	CopyOnly      bool   `json:"copyOnly,omitempty"`
+	ScopeKind           string `json:"scopeKind"`
+	Target              string `json:"target"`
+	TargetStoreID       string `json:"targetStoreId"`
+	CopyOnly            bool   `json:"copyOnly,omitempty"`
+	ShadowVerify        bool   `json:"shadowVerify,omitempty"`
+	IncludeBlobs        bool   `json:"includeBlobs,omitempty"`
+	ThrottleBytesPerSec int64  `json:"throttleBytesPerSec,omitempty"`
 }
 
 func (h Handlers) enrichTopologyView(view storageport.TopologyView) storageport.TopologyView {
@@ -398,13 +401,13 @@ func (h Handlers) startMigration(w http.ResponseWriter, r *http.Request, p acces
 
 	var fieldErrs []transport.FieldError
 	switch scopeKind {
-	case "extension", "group", "role":
+	case "extension", "group", "role", "domain_blob":
 	default:
 		fieldErrs = append(fieldErrs, transport.FieldError{
 			Field:   "scopeKind",
 			Code:    "validation.invalid_enum",
-			Params:  map[string]any{"allowed": []string{"extension", "group", "role"}},
-			Message: "scopeKind must be extension, group, or role",
+			Params:  map[string]any{"allowed": []string{"extension", "group", "role", "domain_blob"}},
+			Message: "scopeKind must be extension, group, role, or domain_blob",
 		})
 	}
 	if !migrationTargetRe.MatchString(target) {
@@ -427,10 +430,13 @@ func (h Handlers) startMigration(w http.ResponseWriter, r *http.Request, p acces
 	}
 
 	req := storageport.MigrationRequest{
-		ScopeKind:     scopeKind,
-		Target:        target,
-		TargetStoreID: targetStoreID,
-		CopyOnly:      body.CopyOnly,
+		ScopeKind:           scopeKind,
+		Target:              target,
+		TargetStoreID:       targetStoreID,
+		CopyOnly:            body.CopyOnly,
+		ShadowVerify:        body.ShadowVerify,
+		IncludeBlobs:        body.IncludeBlobs,
+		ThrottleBytesPerSec: body.ThrottleBytesPerSec,
 	}
 	status, err := h.Manager.StartMigration(r.Context(), req, p.AccountID)
 	ev := audit.Event{
@@ -610,7 +616,7 @@ func validateEndpointInput(in endpointInput, fieldPrefix string, skipIDCheck boo
 		}
 	}
 
-	if driver != "" && driver != "memory" && driver != "inmemory" && uri == "" && pathVal == "" && len(opts) == 0 {
+	if driver != "" && driver != "memory" && driver != "inmemory" && driver != "embedded" && uri == "" && pathVal == "" && len(opts) == 0 {
 		errs = append(errs, transport.FieldError{
 			Field:   fieldPrefix + "uri",
 			Code:    "validation.required",
@@ -678,6 +684,7 @@ func normalizeBindings(in storageport.Bindings) (storageport.Bindings, []transpo
 		Jobs:         strings.TrimSpace(in.Jobs),
 		Blob:         strings.TrimSpace(in.Blob),
 		Cache:        strings.TrimSpace(in.Cache),
+		RateLimit:    strings.TrimSpace(in.RateLimit),
 		PubSub:       strings.TrimSpace(in.PubSub),
 		Search:       strings.TrimSpace(in.Search),
 		Default:      strings.TrimSpace(in.Default),
@@ -762,11 +769,7 @@ func redactedAuditTarget(storeID string, ep storageport.Endpoint) string {
 }
 
 func isSecretKeyName(key string) bool {
-	lk := strings.ToLower(key)
-	return strings.Contains(lk, "secret") ||
-		strings.Contains(lk, "token") ||
-		strings.Contains(lk, "key") ||
-		strings.Contains(lk, "password")
+	return storageport.IsSensitiveStorageOptionKey(key)
 }
 
 func collectEndpointSecrets(ep storageport.Endpoint) []string {
@@ -815,6 +818,18 @@ func sanitizeProbeResult(res storageport.ProbeResult, ep storageport.Endpoint) s
 	secrets := collectEndpointSecrets(ep)
 	out := res
 	out.Error = scrubSecretText(res.Error, secrets)
+	out.Hint = scrubSecretText(res.Hint, secrets)
+	if len(res.EffectiveOptions) > 0 {
+		eff := make(map[string]string, len(res.EffectiveOptions))
+		for k, v := range res.EffectiveOptions {
+			if isSecretKeyName(k) && v != "" {
+				eff[k] = redactedMask
+			} else {
+				eff[k] = scrubSecretText(v, secrets)
+			}
+		}
+		out.EffectiveOptions = eff
+	}
 	if len(res.Details) > 0 {
 		clean := make(map[string]string, len(res.Details))
 		for k, v := range res.Details {

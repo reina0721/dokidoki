@@ -17,6 +17,12 @@
           "slot": "datastore.schemas",
           "major": 1,
           "ids": ["eventbus"]
+        },
+        {
+          "to": "in.RuntimeSchemas",
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": ["system.async.policy"]
         }
       ]
     },
@@ -30,6 +36,13 @@
           "name": "datastore.registry",
           "range": "1.0",
           "to": "in.Registry"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.RuntimeCfg"
         },
         {
           "name": "time.clock",

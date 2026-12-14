@@ -40,7 +40,7 @@ func TestParseZeroConfigSingleNodeSynthesizesIsolatedDefaultTopology(t *testing.
 		{storageport.RoleBlob, "blob_local", "local", storageport.KindBlob, storageport.LocalityEmbeddedLocal, filepath.Join(customDir, "blobs")},
 		{storageport.RoleCache, "cache_local", "memory", storageport.KindEphemeral, storageport.LocalityEmbeddedLocal, ""},
 		{storageport.RolePubSub, "pubsub_local", "memory", storageport.KindEphemeral, storageport.LocalityEmbeddedLocal, ""},
-		{storageport.RoleSearch, "search_local", "embedded", storageport.KindSearch, storageport.LocalityEmbeddedLocal, ""},
+		{storageport.RoleSearch, "search_local", "embedded", storageport.KindSearch, storageport.LocalityEmbeddedLocal, filepath.Join(customDir, "search")},
 	}
 	for _, w := range wants {
 		ep, ok := settings.Topology.ResolveRole(w.role)

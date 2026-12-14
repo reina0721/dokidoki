@@ -25,6 +25,7 @@ type HTTPInputs struct {
 	Admin      runtimecfg.AdminStore
 	Topology   storageport.Router
 	Manager    storageport.Manager
+	Governance storageport.GovernanceManager
 	SetupState SetupState
 	Guard      Guard
 	Responder  transport.Responder
@@ -41,6 +42,7 @@ func RegisterHTTP(in HTTPInputs) error {
 		Admin:      in.Admin,
 		Topology:   in.Topology,
 		Manager:    in.Manager,
+		Governance: in.Governance,
 		SetupState: in.SetupState,
 		Guard:      in.Guard,
 		Responder:  in.Responder,

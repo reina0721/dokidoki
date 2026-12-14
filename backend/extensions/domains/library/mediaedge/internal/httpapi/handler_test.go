@@ -63,6 +63,13 @@ func (stubMultipart) InitMultipart(_ context.Context, _, purpose, _ string, _ in
 func (stubMultipart) PresignPart(_ context.Context, _, _ string, partNumber int32) (PartGrant, error) {
 	return PartGrant{PartNumber: partNumber, UploadURL: "https://example.test/part", Method: http.MethodPut, ExpiresAt: time.Now().Add(time.Hour).UnixMilli()}, nil
 }
+func (stubMultipart) PresignPartsBatch(_ context.Context, _, _ string, partNumbers []int32) ([]PartGrant, error) {
+	out := make([]PartGrant, 0, len(partNumbers))
+	for _, pn := range partNumbers {
+		out = append(out, PartGrant{PartNumber: pn, UploadURL: "https://example.test/part", Method: http.MethodPut, ExpiresAt: time.Now().Add(time.Hour).UnixMilli()})
+	}
+	return out, nil
+}
 func (stubMultipart) CompleteMultipart(_ context.Context, _, uploadID string, _ []CompletedPartInput) (CompletedUpload, error) {
 	return CompletedUpload{UploadID: uploadID, AssetKey: "k-1", ETag: `"abc"`, Size: 10}, nil
 }
@@ -116,8 +123,10 @@ func (stubObjects) GetObject(_ context.Context, in objectstore.GetInput) (object
 func TestMediaEdgeEndpoints(t *testing.T) {
 	h := NewHandler(stubGuard{}, stubResponder{}, stubMultipart{}, stubMeta{}, stubObjects{}, stubTokens{}, nil)
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/media/upload-policy", h.GetUploadPolicy())
 	mux.HandleFunc("POST /api/v1/media/multipart-uploads", h.InitMultipart())
 	mux.HandleFunc("POST /api/v1/media/multipart-uploads/{uploadId}/parts", h.PresignPart())
+	mux.HandleFunc("POST /api/v1/media/multipart-uploads/{uploadId}/parts/batch", h.PresignPartsBatch())
 	mux.HandleFunc("POST /api/v1/media/multipart-uploads/{uploadId}/complete", h.CompleteMultipart())
 	mux.HandleFunc("DELETE /api/v1/media/multipart-uploads/{uploadId}", h.AbortMultipart())
 	mux.HandleFunc("PUT /api/v1/media/direct/{token}", h.DirectUpload())
@@ -152,5 +161,37 @@ func TestMediaEdgeEndpoints(t *testing.T) {
 	r.ServeHTTP(rec4, req4)
 	if rec4.Code != http.StatusOK || !strings.Contains(rec4.Body.String(), `"blurhash":"L00000"`) {
 		t.Fatalf("metadata status=%d body=%s", rec4.Code, rec4.Body.String())
+	}
+
+	// Verify upload-policy endpoint resolves member tier and purposes.
+	reqPol := httptest.NewRequest(http.MethodGet, "/api/v1/media/upload-policy", nil)
+	recPol := httptest.NewRecorder()
+	r.ServeHTTP(recPol, reqPol)
+	if recPol.Code != http.StatusOK || !strings.Contains(recPol.Body.String(), `"tier":"member"`) || !strings.Contains(recPol.Body.String(), `"video-stream"`) {
+		t.Fatalf("upload-policy status=%d body=%s", recPol.Code, recPol.Body.String())
+	}
+
+	// Verify batch part presigning issues multiple part grants in one round-trip.
+	reqBatch := httptest.NewRequest(http.MethodPost, "/api/v1/media/multipart-uploads/up-1/parts/batch", strings.NewReader(`{"partNumbers":[1,2,3]}`))
+	recBatch := httptest.NewRecorder()
+	r.ServeHTTP(recBatch, reqBatch)
+	if recBatch.Code != http.StatusCreated || !strings.Contains(recBatch.Body.String(), `"partNumber":3`) {
+		t.Fatalf("batch presign status=%d body=%s", recBatch.Code, recBatch.Body.String())
+	}
+
+	// Verify member tier file size cap rejects oversized avatar upload with 413.
+	reqTooLarge := httptest.NewRequest(http.MethodPost, "/api/v1/media/multipart-uploads", strings.NewReader(`{"purpose":"avatar","contentType":"image/png","fileSizeBytes":999999999}`))
+	recTooLarge := httptest.NewRecorder()
+	r.ServeHTTP(recTooLarge, reqTooLarge)
+	if recTooLarge.Code != http.StatusRequestEntityTooLarge || !strings.Contains(recTooLarge.Body.String(), "mediaedge.file_too_large") {
+		t.Fatalf("expected 413 file_too_large, got status=%d body=%s", recTooLarge.Code, recTooLarge.Body.String())
+	}
+
+	// Verify MIME whitelist rejects executable contentType for avatar purpose with 422.
+	reqBadMime := httptest.NewRequest(http.MethodPost, "/api/v1/media/multipart-uploads", strings.NewReader(`{"purpose":"avatar","contentType":"application/x-msdownload","fileSizeBytes":1024}`))
+	recBadMime := httptest.NewRecorder()
+	r.ServeHTTP(recBadMime, reqBadMime)
+	if recBadMime.Code != http.StatusUnprocessableEntity || !strings.Contains(recBadMime.Body.String(), "mediaedge.unsupported_media_type") {
+		t.Fatalf("expected 422 unsupported_media_type, got status=%d body=%s", recBadMime.Code, recBadMime.Body.String())
 	}
 }

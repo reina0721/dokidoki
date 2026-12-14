@@ -39,6 +39,40 @@
           "from": "result.Factory",
           "name": "hotcache.factory",
           "version": "1.0.0"
+        },
+        {
+          "from": "result.Applier",
+          "name": "hotcache.policy-applier",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "system.hotcache.policy",
+      "register": "RegisterPolicy",
+      "unitSink": "in.Units",
+      "requires": [
+        {
+          "to": "in.Applier",
+          "name": "hotcache.policy-applier",
+          "range": "1.0"
+        },
+        {
+          "to": "in.RuntimeCfg",
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        }
+      ],
+      "contributes": [
+        {
+          "to": "in.Schemas",
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "system.cache.policy"
+          ]
         }
       ]
     }

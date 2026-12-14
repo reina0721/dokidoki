@@ -47,7 +47,8 @@ func (plan migrationPlan) recoverSequences(ctx context.Context, c *Coordinator, 
 // Seed callbacks use a private proxy pinned to the unpublished destination.
 // Borrowing the generation leaves ownership of the backend with the caller.
 func (c *Coordinator) seedBackend(ctx context.Context, b datastoreport.Backend, slots []*scopeSlot) error {
-	gen := newPoolGeneration(0, storageport.Endpoint{ID: b.EndpointID()}, b)
+	ep := storageport.Endpoint{ID: b.EndpointID()}
+	gen := newPoolGeneration(0, storageport.ResolvedPool{PoolID: ep.ID, Primary: ep}, b, nil)
 	defer gen.startDrain()
 	for _, sc := range c.schemaList() {
 		if sc.Spec.Seed == nil {

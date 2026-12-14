@@ -156,7 +156,37 @@ func (h Handlers) setupApplyTopology(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var view storageport.TopologyView
+	currentConfigID := strings.TrimSpace(h.Manager.RedactedView().Bindings.Config)
+	targetConfigID := strings.TrimSpace(body.Bindings.Config)
+	if targetConfigID == "" {
+		targetConfigID = currentConfigID
+	}
+
+	// If First-Run Setup Wizard specifies a custom/remote Control DB endpoint, migrate ConfigStore
+	// and write <DATA_DIR>/bootstrap.json before registering the remaining runtime slots.
+	var migratedConfigID string
 	for _, ep := range endpoints {
+		if ep.ID != targetConfigID {
+			continue
+		}
+		if gov := h.governance(); gov != nil {
+			if _, err := gov.MigrateControlStore(r.Context(), storageport.ControlMigrationRequest{
+				TargetEndpoint: ep,
+				ChangeNote:     note,
+			}, "setup-wizard"); err != nil {
+				h.writeSetupTopologyErr(w, r, err)
+				return
+			}
+			migratedConfigID = ep.ID
+			view = h.Manager.RedactedView()
+		}
+		break
+	}
+
+	for _, ep := range endpoints {
+		if ep.ID == migratedConfigID {
+			continue
+		}
 		next, err := h.Manager.UpsertEndpoint(r.Context(), ep, nil, "setup-wizard", note)
 		if err != nil {
 			h.writeSetupTopologyErr(w, r, err)
@@ -169,6 +199,7 @@ func (h Handlers) setupApplyTopology(w http.ResponseWriter, r *http.Request) {
 		body.Bindings.Jobs != "" ||
 		body.Bindings.Audit != "" ||
 		body.Bindings.Cache != "" ||
+		body.Bindings.RateLimit != "" ||
 		body.Bindings.Blob != "" ||
 		body.Bindings.PubSub != "" ||
 		body.Bindings.Search != "" ||
@@ -189,6 +220,9 @@ func (h Handlers) setupApplyTopology(w http.ResponseWriter, r *http.Request) {
 		}
 		if body.Bindings.Cache != "" {
 			merged.Cache = body.Bindings.Cache
+		}
+		if body.Bindings.RateLimit != "" {
+			merged.RateLimit = body.Bindings.RateLimit
 		}
 		if body.Bindings.Blob != "" {
 			merged.Blob = body.Bindings.Blob

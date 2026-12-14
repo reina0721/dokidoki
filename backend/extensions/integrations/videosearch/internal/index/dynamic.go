@@ -7,13 +7,15 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"runtime"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/pool"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 	"github.com/reina0721/dokidoki/backend/extensions/integrations/videosearch/api"
 	"github.com/reina0721/dokidoki/backend/extensions/integrations/videosearch/internal/deployment"
@@ -29,88 +31,25 @@ const (
 	defaultDrainTimeout = 15 * time.Second
 )
 
-type videoGen struct {
-	gen           uint64
-	storeID       string
-	driver        string
-	fingerprint   string
-	reader        api.CandidateReader
-	writer        api.ProjectionWriter
-	stopDiscovery func(context.Context) error
-
-	refs      atomic.Int64
-	draining  atomic.Bool
-	doneCh    chan struct{}
-	doneOnce  sync.Once
-	closeOnce sync.Once
-	closeErr  error
+type videoPorts struct {
+	storeID     string
+	driver      string
+	fingerprint string
+	reader      api.CandidateReader
+	writer      api.ProjectionWriter
+	exporter    func() []api.Projection
+	closeFn     func(context.Context) error
 }
 
-func newVideoGen(gen uint64, storeID, driver, fp string, reader api.CandidateReader, writer api.ProjectionWriter, stopFn func(context.Context) error) *videoGen {
-	return &videoGen{
-		gen:           gen,
-		storeID:       storeID,
-		driver:        driver,
-		fingerprint:   fp,
-		reader:        reader,
-		writer:        writer,
-		stopDiscovery: stopFn,
-		doneCh:        make(chan struct{}),
-	}
-}
-
-func (g *videoGen) acquire() bool {
-	if g == nil || g.draining.Load() {
-		return false
-	}
-	g.refs.Add(1)
-	if g.draining.Load() {
-		g.release()
-		return false
-	}
-	return true
-}
-
-func (g *videoGen) release() {
-	if g == nil {
-		return
-	}
-	if g.refs.Add(-1) == 0 && g.draining.Load() {
-		g.doneOnce.Do(func() { close(g.doneCh) })
-	}
-}
-
-func (g *videoGen) startDrain() {
-	if g == nil {
-		return
-	}
-	g.draining.Store(true)
-	if g.refs.Load() == 0 {
-		g.doneOnce.Do(func() { close(g.doneCh) })
-	}
-}
-
-func (g *videoGen) stop(ctx context.Context) error {
-	if g == nil || g.stopDiscovery == nil {
-		return nil
-	}
-	g.closeOnce.Do(func() {
-		g.closeErr = g.stopDiscovery(ctx)
-	})
-	return g.closeErr
-}
-
-// Dynamic manages topology-driven hot-swapping for videosearch across embedded,
-// Meilisearch, and Elasticsearch/OpenSearch backends.
+// Dynamic manages topology-driven hot-swapping for videosearch across persistent embedded,
+// Meilisearch, and Elasticsearch/OpenSearch backends via contracts/infra/pool.EpochPool.
 type Dynamic struct {
 	baseCfg    deployment.AccessSettings
 	httpClient *http.Client
 	gate       dependency.Gate
 	topology   storage.Router
 
-	active    atomic.Pointer[videoGen]
-	closed    atomic.Bool
-	quiescing atomic.Bool
+	pool *pool.EpochPool[videoPorts]
 
 	swapMu     sync.Mutex
 	swapCtx    context.Context
@@ -118,37 +57,35 @@ type Dynamic struct {
 
 	unsubMu sync.Mutex
 	unsub   func()
-
-	statusMu sync.RWMutex
-	nextGen  uint64
-	draining map[uint64]*videoGen
-
-	drainWG  sync.WaitGroup
-	stopCh   chan struct{}
-	stopOnce sync.Once
 }
 
 // NewDynamic builds a hot-swappable video search coordinator without performing network I/O.
 func NewDynamic(cfg deployment.AccessSettings, httpClient *http.Client, gate dependency.Gate, topology storage.Router) (*Dynamic, error) {
 	swapCtx, swapCancel := context.WithCancel(context.Background())
+	epool := pool.New[videoPorts](pool.Options{
+		Slot:         storage.RoleSearch,
+		Scope:        "videosearch",
+		DrainTimeout: defaultDrainTimeout,
+	})
 	d := &Dynamic{
 		baseCfg:    cfg,
 		httpClient: httpClient,
 		gate:       gate,
 		topology:   topology,
+		pool:       epool,
 		swapCtx:    swapCtx,
 		swapCancel: swapCancel,
-		draining:   make(map[uint64]*videoGen),
-		stopCh:     make(chan struct{}),
 	}
 
-	initGen, err := d.buildFallbackGen(1)
+	initPorts, err := d.buildFallbackPorts()
 	if err != nil {
 		swapCancel()
 		return nil, err
 	}
-	d.nextGen = 1
-	d.active.Store(initGen)
+	if _, err := d.pool.Swap(initPorts.storeID, initPorts.driver, initPorts.fingerprint, initPorts, initPorts.closeFn); err != nil {
+		swapCancel()
+		return nil, err
+	}
 	return d, nil
 }
 
@@ -162,13 +99,17 @@ func (d *Dynamic) ProjectionWriter() api.ProjectionWriter {
 	return dynamicProjectionView{d: d}
 }
 
-// Open reconciles the current RoleSearch topology binding and subscribes to live updates
-// (preferring pre-publication SubscribePrepare).
+// SlotStatuses reports live active generation and draining diagnostics for videosearch.
+func (d *Dynamic) SlotStatuses() []storage.SlotStatus {
+	return []storage.SlotStatus{d.pool.Status(driverEmbedded)}
+}
+
+// Open reconciles the current RoleSearch topology binding and subscribes to live updates.
 func (d *Dynamic) Open(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if d.closed.Load() || d.quiescing.Load() {
+	if d.pool.Quiescing() {
 		return errors.New("video search is closed")
 	}
 	if d.topology == nil {
@@ -190,7 +131,7 @@ func (d *Dynamic) Open(ctx context.Context) error {
 		top = d.topology.Snapshot()
 	}
 
-	if ep, ok := top.ResolveRole(storage.RoleSearch); ok {
+	if ep, ok := resolveVideoSearchTopology(top); ok {
 		if err := d.applyTarget(ctx, ep, true); err != nil {
 			if unsub != nil {
 				unsub()
@@ -202,7 +143,7 @@ func (d *Dynamic) Open(ctx context.Context) error {
 		unsub = d.topology.Subscribe(d.onTopologyChanged)
 	}
 	d.unsubMu.Lock()
-	if d.closed.Load() || d.quiescing.Load() {
+	if d.pool.Quiescing() {
 		d.unsubMu.Unlock()
 		unsub()
 	} else {
@@ -214,145 +155,126 @@ func (d *Dynamic) Open(ctx context.Context) error {
 
 // Quiesce unsubscribes from topology updates, stops discovery, and drains active generations.
 func (d *Dynamic) Quiesce(ctx context.Context) error {
-	d.quiescing.Store(true)
 	d.unsubscribe()
 	d.swapCancel()
-
-	d.swapMu.Lock()
-	d.closed.Store(true)
-	gens := d.snapshotGenerationsLocked()
-	d.swapMu.Unlock()
-
-	for _, g := range gens {
-		g.startDrain()
-	}
-	var errs []error
-	for _, g := range gens {
-		if err := g.stop(ctx); err != nil {
-			errs = append(errs, err)
-		}
-		select {
-		case <-g.doneCh:
-		case <-ctx.Done():
-			errs = append(errs, ctx.Err())
-		}
-	}
-	if err := d.waitDrainWorkers(ctx); err != nil {
-		errs = append(errs, err)
-	}
-	return errors.Join(errs...)
+	return d.pool.Close(ctx)
 }
 
 // Close ensures quiescence and releases all generation resources.
 func (d *Dynamic) Close(ctx context.Context) error {
-	err := d.Quiesce(ctx)
-	d.stopOnce.Do(func() { close(d.stopCh) })
-	_ = d.waitDrainWorkers(ctx) // Drain workers exit on stopCh during shutdown.
-	return err
+	d.unsubscribe()
+	d.swapCancel()
+	return d.pool.Close(ctx)
 }
 
 func (d *Dynamic) prepareTopology(ctx context.Context, top storage.Topology) (storage.PreparedTopology, error) {
-	if d.quiescing.Load() || d.closed.Load() {
+	if d.pool.Quiescing() {
 		return storage.PreparedTopology{}, errors.New("video search is closed")
 	}
-	ep, ok := top.ResolveRole(storage.RoleSearch)
+	ep, ok := resolveVideoSearchTopology(top)
 	var (
-		nextGen *videoGen
-		err     error
+		nextPorts videoPorts
+		err       error
 	)
 	if !ok {
-		nextGen, err = d.buildFallbackGen(0)
+		nextPorts, err = d.buildFallbackPorts()
 	} else {
-		nextGen, err = d.buildEndpointGen(ctx, 0, ep)
+		nextPorts, err = d.buildEndpointPorts(ctx, ep)
 	}
 	if err != nil {
+		d.pool.RecordSwapError(err)
 		return storage.PreparedTopology{}, err
 	}
-	if cur := d.active.Load(); cur != nil && cur.fingerprint == nextGen.fingerprint {
-		_ = nextGen.stop(context.Background()) // Candidate matches active generation; stop unused discovery loop.
+	if d.pool.MatchesFingerprint(nextPorts.fingerprint) {
+		if nextPorts.closeFn != nil {
+			_ = nextPorts.closeFn(context.Background())
+		}
 		return storage.PreparedTopology{}, nil
 	}
+	d.seedCandidateFromActive(ctx, nextPorts.writer)
 
 	var committed atomic.Bool
 	return storage.PreparedTopology{
 		Commit: func() {
 			d.swapMu.Lock()
 			defer d.swapMu.Unlock()
-			if d.quiescing.Load() || d.closed.Load() {
+			if d.pool.Quiescing() {
 				return
 			}
-			d.statusMu.Lock()
-			d.nextGen++
-			nextGen.gen = d.nextGen
-			d.statusMu.Unlock()
-
-			prev := d.active.Swap(nextGen)
-			committed.Store(true)
-			if prev != nil {
-				d.scheduleDrain(prev)
+			if _, swapErr := d.pool.Swap(nextPorts.storeID, nextPorts.driver, nextPorts.fingerprint, nextPorts, nextPorts.closeFn); swapErr == nil {
+				committed.Store(true)
 			}
 		},
 		Release: func() {
-			if !committed.Load() {
-				_ = nextGen.stop(context.Background()) // Aborted candidate topology; stop unused discovery loop.
+			if !committed.Load() && nextPorts.closeFn != nil {
+				_ = nextPorts.closeFn(context.Background())
 			}
 		},
 	}, nil
 }
 
 func (d *Dynamic) onTopologyChanged(top storage.Topology) {
-	if d.quiescing.Load() || d.closed.Load() {
+	if d.pool.Quiescing() {
 		return
 	}
 	ctx, cancel := context.WithTimeout(d.swapCtx, defaultSwapTimeout)
 	defer cancel()
-	ep, ok := top.ResolveRole(storage.RoleSearch)
-	_ = d.applyTarget(ctx, ep, ok) // Preserve active generation when a dynamic swap probe fails.
+	ep, ok := resolveVideoSearchTopology(top)
+	_ = d.applyTarget(ctx, ep, ok)
 }
 
 func (d *Dynamic) applyTarget(ctx context.Context, ep storage.Endpoint, fromTopology bool) error {
 	d.swapMu.Lock()
 	defer d.swapMu.Unlock()
-	if d.quiescing.Load() || d.closed.Load() {
+	if d.pool.Quiescing() {
 		return errors.New("video search is closed")
 	}
 
-	d.statusMu.RLock()
-	nextID := d.nextGen + 1
-	d.statusMu.RUnlock()
-
 	var (
-		nextGen *videoGen
-		err     error
+		nextPorts videoPorts
+		err       error
 	)
 	if !fromTopology {
-		nextGen, err = d.buildFallbackGen(nextID)
+		nextPorts, err = d.buildFallbackPorts()
 	} else {
-		nextGen, err = d.buildEndpointGen(ctx, nextID, ep)
+		nextPorts, err = d.buildEndpointPorts(ctx, ep)
 	}
 	if err != nil {
+		d.pool.RecordSwapError(err)
 		return err
 	}
-	if cur := d.active.Load(); cur != nil && cur.fingerprint == nextGen.fingerprint {
+	if d.pool.MatchesFingerprint(nextPorts.fingerprint) {
+		if nextPorts.closeFn != nil {
+			_ = nextPorts.closeFn(context.Background())
+		}
 		return nil
 	}
-
-	d.statusMu.Lock()
-	d.nextGen = nextID
-	d.statusMu.Unlock()
-
-	prev := d.active.Swap(nextGen)
-	if prev != nil {
-		d.scheduleDrain(prev)
-	}
-	return nil
+	d.seedCandidateFromActive(ctx, nextPorts.writer)
+	_, err = d.pool.Swap(nextPorts.storeID, nextPorts.driver, nextPorts.fingerprint, nextPorts, nextPorts.closeFn)
+	return err
 }
 
-func (d *Dynamic) buildFallbackGen(genID uint64) (*videoGen, error) {
+func (d *Dynamic) seedCandidateFromActive(ctx context.Context, nextWriter api.ProjectionWriter) {
+	if nextWriter == nil {
+		return
+	}
+	cur, _, ok := d.pool.Peek()
+	if !ok || cur.exporter == nil {
+		return
+	}
+	for _, proj := range cur.exporter() {
+		if ctx.Err() != nil {
+			return
+		}
+		_ = nextWriter.Publish(ctx, proj)
+	}
+}
+
+func (d *Dynamic) buildFallbackPorts() (videoPorts, error) {
 	if hasExplicitStaticConfig(d.baseCfg) {
 		r, err := Bind(d.baseCfg.Read, d.httpClient, d.gate)
 		if err != nil {
-			return nil, err
+			return videoPorts{}, err
 		}
 		w := r
 		if d.baseCfg.Split {
@@ -364,15 +286,29 @@ func (d *Dynamic) buildFallbackGen(genID uint64) (*videoGen, error) {
 			w = r.WithWriteTransport(transport.New(s.Hosts, s.User, s.Password, rt))
 		}
 		fp := strings.Join([]string{"env", driverElasticsearch, d.baseCfg.Read.Hosts, d.baseCfg.Read.Index, d.baseCfg.Read.User}, "\x00")
-		return newVideoGen(genID, "env-elasticsearch", driverElasticsearch, fp, r.CandidateReader(), w.ProjectionWriter(), r.StopDiscovery), nil
+		return videoPorts{
+			storeID:     "env-elasticsearch",
+			driver:      driverElasticsearch,
+			fingerprint: fp,
+			reader:      r.CandidateReader(),
+			writer:      w.ProjectionWriter(),
+			closeFn:     r.StopDiscovery,
+		}, nil
 	}
 
 	emb := NewEmbeddedVideoIndex()
-	fp := "embedded-default\x00" + driverEmbedded
-	return newVideoGen(genID, "embedded-default", driverEmbedded, fp, emb.CandidateReader(), emb.ProjectionWriter(), nil), nil
+	return videoPorts{
+		storeID:     "embedded-default",
+		driver:      driverEmbedded,
+		fingerprint: "embedded-default\x00" + driverEmbedded,
+		reader:      emb.CandidateReader(),
+		writer:      emb.ProjectionWriter(),
+		exporter:    emb.ExportProjections,
+		closeFn:     emb.Close,
+	}, nil
 }
 
-func (d *Dynamic) buildEndpointGen(ctx context.Context, genID uint64, ep storage.Endpoint) (*videoGen, error) {
+func (d *Dynamic) buildEndpointPorts(ctx context.Context, ep storage.Endpoint) (videoPorts, error) {
 	driver := normalizeDriver(ep.Driver)
 	storeID := strings.TrimSpace(ep.ID)
 	if storeID == "" {
@@ -382,9 +318,32 @@ func (d *Dynamic) buildEndpointGen(ctx context.Context, genID uint64, ep storage
 
 	switch driver {
 	case driverEmbedded:
-		emb := NewEmbeddedVideoIndex()
-		fp := strings.Join([]string{storeID, driverEmbedded, indexName}, "\x00")
-		return newVideoGen(genID, storeID, driverEmbedded, fp, emb.CandidateReader(), emb.ProjectionWriter(), nil), nil
+		persistDir := strings.TrimSpace(ep.Path)
+		if persistDir != "" {
+			persistDir = filepath.Join(persistDir, "video")
+		}
+		maxDocs := DefaultMaxVideoDocs
+		if ep.Options != nil {
+			if rawMax := strings.TrimSpace(ep.Options["max_docs"]); rawMax != "" {
+				if parsed, pErr := strconv.Atoi(rawMax); pErr == nil && parsed > 0 {
+					maxDocs = parsed
+				}
+			}
+		}
+		emb, err := NewEmbeddedVideoIndexWithConfig(persistDir, maxDocs)
+		if err != nil {
+			return videoPorts{}, fmt.Errorf("videosearch: open embedded store %q: %w", persistDir, err)
+		}
+		fp := strings.Join([]string{storeID, driverEmbedded, persistDir, indexName, strconv.Itoa(maxDocs)}, "\x00")
+		return videoPorts{
+			storeID:     storeID,
+			driver:      driverEmbedded,
+			fingerprint: fp,
+			reader:      emb.CandidateReader(),
+			writer:      emb.ProjectionWriter(),
+			exporter:    emb.ExportProjections,
+			closeFn:     emb.Close,
+		}, nil
 
 	case driverMeilisearch:
 		endpoints := parseHTTPURIs(ep.URI)
@@ -392,16 +351,25 @@ func (d *Dynamic) buildEndpointGen(ctx context.Context, genID uint64, ep storage
 			endpoints = parseHTTPURIs(ep.Options["endpoints"])
 		}
 		if len(endpoints) == 0 {
-			return nil, errors.New("videosearch: meilisearch endpoint requires valid HTTP(S) URI")
+			return videoPorts{}, errors.New("videosearch: meilisearch endpoint requires valid HTTP(S) URI")
 		}
 		apiKey := firstNonEmpty(ep.Password, ep.Options["apiKey"], ep.Options["masterKey"])
-		hc := d.effectiveHTTPClient()
+		hc, tlsDigest, hcErr := d.buildEndpointHTTPClient(ep)
+		if hcErr != nil {
+			return videoPorts{}, hcErr
+		}
 		if err := probeRemoteSearch(ctx, hc, endpoints, "/health", "", apiKey, true); err != nil {
-			return nil, err
+			return videoPorts{}, err
 		}
 		ms := NewMeiliVideoIndex(endpoints, indexName, apiKey, hc, d.gate)
-		fp := strings.Join([]string{storeID, driverMeilisearch, strings.Join(endpoints, ","), indexName, apiKey}, "\x00")
-		return newVideoGen(genID, storeID, driverMeilisearch, fp, ms.CandidateReader(), ms.ProjectionWriter(), nil), nil
+		fp := strings.Join([]string{storeID, driverMeilisearch, strings.Join(endpoints, ","), indexName, apiKey, tlsDigest}, "\x00")
+		return videoPorts{
+			storeID:     storeID,
+			driver:      driverMeilisearch,
+			fingerprint: fp,
+			reader:      ms.CandidateReader(),
+			writer:      ms.ProjectionWriter(),
+		}, nil
 
 	case driverElasticsearch, driverOpenSearch:
 		endpoints := parseHTTPURIs(ep.URI)
@@ -409,22 +377,32 @@ func (d *Dynamic) buildEndpointGen(ctx context.Context, genID uint64, ep storage
 			endpoints = parseHTTPURIs(ep.Options["endpoints"])
 		}
 		if len(endpoints) == 0 {
-			return nil, fmt.Errorf("videosearch: %s endpoint requires valid HTTP(S) URI", driver)
+			return videoPorts{}, fmt.Errorf("videosearch: %s endpoint requires valid HTTP(S) URI", driver)
 		}
-		hc := d.effectiveHTTPClient()
+		hc, tlsDigest, hcErr := d.buildEndpointHTTPClient(ep)
+		if hcErr != nil {
+			return videoPorts{}, hcErr
+		}
 		if err := probeRemoteSearch(ctx, hc, endpoints, "/", strings.TrimSpace(ep.Username), ep.Password, false); err != nil {
-			return nil, err
+			return videoPorts{}, err
 		}
 		esClient := transport.NewOptionalAuth(strings.Join(endpoints, ","), strings.TrimSpace(ep.Username), ep.Password, hc.Transport)
 		if esClient == nil {
-			return nil, fmt.Errorf("videosearch: failed to construct %s transport", driver)
+			return videoPorts{}, fmt.Errorf("videosearch: failed to construct %s transport", driver)
 		}
 		idx := NewGated(indexName, esClient, d.gate)
-		fp := strings.Join([]string{storeID, driver, strings.Join(endpoints, ","), indexName, ep.Username, ep.Password}, "\x00")
-		return newVideoGen(genID, storeID, driver, fp, idx.CandidateReader(), idx.ProjectionWriter(), idx.StopDiscovery), nil
+		fp := strings.Join([]string{storeID, driver, strings.Join(endpoints, ","), indexName, ep.Username, ep.Password, tlsDigest}, "\x00")
+		return videoPorts{
+			storeID:     storeID,
+			driver:      driver,
+			fingerprint: fp,
+			reader:      idx.CandidateReader(),
+			writer:      idx.ProjectionWriter(),
+			closeFn:     idx.StopDiscovery,
+		}, nil
 
 	default:
-		return nil, fmt.Errorf("videosearch: unsupported search driver %q", ep.Driver)
+		return videoPorts{}, fmt.Errorf("videosearch: unsupported search driver %q", ep.Driver)
 	}
 }
 
@@ -499,7 +477,7 @@ func probeRemoteSearch(ctx context.Context, hc *http.Client, endpoints []string,
 			continue
 		}
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
-		_ = resp.Body.Close() // Drain and close probe response body.
+		_ = resp.Body.Close() // HTTP probe body was drained; transport recycles connection automatically.
 		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 			return nil
 		}
@@ -511,69 +489,88 @@ func probeRemoteSearch(ctx context.Context, hc *http.Client, endpoints []string,
 	return lastErr
 }
 
-func (d *Dynamic) effectiveHTTPClient() *http.Client {
-	if d.httpClient != nil {
-		return d.httpClient
-	}
-	return &http.Client{Timeout: defaultSwapTimeout}
-}
-
-func (d *Dynamic) scheduleDrain(old *videoGen) {
-	old.startDrain()
-	if old.refs.Load() == 0 {
-		stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		_ = old.stop(stopCtx) // Drained generation has no active callers; release discovery immediately.
-		cancel()
-		return
-	}
-	d.statusMu.Lock()
-	d.draining[old.gen] = old
-	d.statusMu.Unlock()
-
-	d.drainWG.Add(1)
-	go func() {
-		defer d.drainWG.Done()
-		timer := time.NewTimer(defaultDrainTimeout)
-		defer timer.Stop()
-		select {
-		case <-old.doneCh:
-		case <-d.stopCh:
-		case <-timer.C:
+func resolveVideoSearchTopology(top storage.Topology) (storage.Endpoint, bool) {
+	for _, key := range []string{"library.videos", "videos", "video"} {
+		if id := strings.TrimSpace(top.Bindings.DomainSearch[key]); id != "" {
+			if ep, ok := top.Stores[id]; ok {
+				return ep, true
+			}
 		}
-		stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		_ = old.stop(stopCtx) // Drained generation settled or timed out; release discovery.
-		cancel()
-		d.statusMu.Lock()
-		delete(d.draining, old.gen)
-		d.statusMu.Unlock()
-	}()
+	}
+	return top.ResolveRole(storage.RoleSearch)
 }
 
-func (d *Dynamic) snapshotGenerationsLocked() []*videoGen {
-	var gens []*videoGen
-	if cur := d.active.Load(); cur != nil {
-		gens = append(gens, cur)
+func (d *Dynamic) buildEndpointHTTPClient(ep storage.Endpoint) (*http.Client, string, error) {
+	timeout := defaultSwapTimeout
+	if strings.TrimSpace(ep.Timeout) != "" {
+		parsed, err := time.ParseDuration(strings.TrimSpace(ep.Timeout))
+		if err != nil || parsed <= 0 {
+			return nil, "", fmt.Errorf("videosearch: invalid timeout %q", ep.Timeout)
+		}
+		timeout = parsed
 	}
-	d.statusMu.RLock()
-	for _, g := range d.draining {
-		gens = append(gens, g)
+	endpoints := parseHTTPURIs(ep.URI)
+	if len(endpoints) == 0 && ep.Options != nil {
+		endpoints = parseHTTPURIs(ep.Options["endpoints"])
 	}
-	d.statusMu.RUnlock()
-	return gens
-}
-
-func (d *Dynamic) waitDrainWorkers(ctx context.Context) error {
-	done := make(chan struct{})
-	go func() {
-		d.drainWG.Wait()
-		close(done)
-	}()
-	select {
-	case <-done:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
+	var defaultHost string
+	var hasHTTPS bool
+	for _, raw := range endpoints {
+		if u, err := url.Parse(raw); err == nil {
+			if defaultHost == "" {
+				defaultHost = u.Host
+			}
+			if strings.EqualFold(u.Scheme, "https") {
+				hasHTTPS = true
+			}
+		}
 	}
+	mode := storage.ResolveTLSMode(ep)
+	forceTLS := hasHTTPS || mode == storage.TLSModeInsecure || mode == storage.TLSModeVerifyFull
+	if mode == storage.TLSModeDisable {
+		forceTLS = false
+	}
+	tlsCfg, _, err := storage.BuildClientTLSConfig(ep, defaultHost, forceTLS)
+	if err != nil {
+		return nil, "", err
+	}
+	tlsDigest := string(mode) + "|" + ep.TLSCA + "|" + ep.TLSCert + "|" + strconv.FormatBool(tlsCfg != nil)
+	if d.httpClient != nil && tlsCfg == nil && ep.MaxPoolSize == 0 && strings.TrimSpace(ep.Timeout) == "" {
+		return d.httpClient, tlsDigest, nil
+	}
+	var baseTr *http.Transport
+	if d.httpClient != nil {
+		if tr, ok := d.httpClient.Transport.(*http.Transport); ok && tr != nil {
+			baseTr = tr.Clone()
+		}
+	}
+	if baseTr == nil {
+		if dt, ok := http.DefaultTransport.(*http.Transport); ok && dt != nil {
+			baseTr = dt.Clone()
+		} else {
+			baseTr = &http.Transport{}
+		}
+	}
+	if tlsCfg != nil {
+		baseTr.TLSClientConfig = tlsCfg
+	}
+	if ep.MaxPoolSize > 0 {
+		poolCap := int(ep.MaxPoolSize)
+		baseTr.MaxIdleConnsPerHost = poolCap
+		if baseTr.MaxIdleConns < poolCap {
+			baseTr.MaxIdleConns = poolCap
+		}
+	}
+	out := &http.Client{
+		Transport: baseTr,
+		Timeout:   timeout,
+	}
+	if d.httpClient != nil && d.httpClient.Transport != nil {
+		if _, isStd := d.httpClient.Transport.(*http.Transport); !isStd && tlsCfg == nil {
+			out.Transport = d.httpClient.Transport
+		}
+	}
+	return out, tlsDigest, nil
 }
 
 func (d *Dynamic) unsubscribe() {
@@ -586,65 +583,51 @@ func (d *Dynamic) unsubscribe() {
 	}
 }
 
-func (d *Dynamic) acquire() (*videoGen, error) {
-	for {
-		if d.closed.Load() {
-			return nil, errors.New("video search is closed")
-		}
-		g := d.active.Load()
-		if g == nil {
-			return nil, errors.New("video search is unconfigured")
-		}
-		if g.acquire() {
-			return g, nil
-		}
-		runtime.Gosched()
+func (d *Dynamic) acquire() (*pool.PinnedLease[videoPorts], error) {
+	lease, err := d.pool.Acquire()
+	if err != nil {
+		return nil, errors.New("video search is closed")
 	}
+	return lease, nil
 }
 
 type dynamicCandidateView struct{ d *Dynamic }
 
 func (v dynamicCandidateView) Enabled() bool {
-	if v.d.closed.Load() {
-		return false
-	}
-	g := v.d.active.Load()
-	return g != nil && g.reader != nil && g.reader.Enabled()
+	p, _, ok := v.d.pool.Peek()
+	return ok && p.reader != nil && p.reader.Enabled()
 }
 
 func (v dynamicCandidateView) Candidates(ctx context.Context, in api.Query) (api.Candidates, error) {
-	g, err := v.d.acquire()
+	lease, err := v.d.acquire()
 	if err != nil {
 		return api.Candidates{}, err
 	}
-	defer g.release()
-	return g.reader.Candidates(ctx, in)
+	defer lease.Release()
+	return lease.Value().reader.Candidates(ctx, in)
 }
 
 type dynamicProjectionView struct{ d *Dynamic }
 
 func (v dynamicProjectionView) Enabled() bool {
-	if v.d.closed.Load() {
-		return false
-	}
-	g := v.d.active.Load()
-	return g != nil && g.writer != nil && g.writer.Enabled()
+	p, _, ok := v.d.pool.Peek()
+	return ok && p.writer != nil && p.writer.Enabled()
 }
 
 func (v dynamicProjectionView) Publish(ctx context.Context, p api.Projection) error {
-	g, err := v.d.acquire()
+	lease, err := v.d.acquire()
 	if err != nil {
 		return err
 	}
-	defer g.release()
-	return g.writer.Publish(ctx, p)
+	defer lease.Release()
+	return lease.Value().writer.Publish(ctx, p)
 }
 
 func (v dynamicProjectionView) Delete(ctx context.Context, id int64) error {
-	g, err := v.d.acquire()
+	lease, err := v.d.acquire()
 	if err != nil {
 		return err
 	}
-	defer g.release()
-	return g.writer.Delete(ctx, id)
+	defer lease.Release()
+	return lease.Value().writer.Delete(ctx, id)
 }

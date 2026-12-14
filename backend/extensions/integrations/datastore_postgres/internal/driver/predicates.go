@@ -50,6 +50,9 @@ func (w *whereCompiler) compileEq(field string, val any) (string, bool, error) {
 		}
 		return `"_id" = ` + w.addArg(fmt.Sprint(val)), true, nil
 	}
+	if sql, exact, hit := w.tryCompileProjected(field, datastore.OpEq, val, nil); hit {
+		return sql, exact, nil
+	}
 	value, err := jsonbValueExpr(field)
 	if err != nil {
 		return "", false, err
@@ -97,6 +100,9 @@ func (w *whereCompiler) compileIn(field string, vals []any) (string, bool, error
 		}
 		return `"_id" = ANY(` + w.addArg(ids) + "::text[])", true, nil
 	}
+	if sql, exact, hit := w.tryCompileProjected(field, datastore.OpIn, nil, vals); hit {
+		return sql, exact, nil
+	}
 	stringsOnly := make([]string, 0, len(vals))
 	for _, v := range vals {
 		s, ok := v.(string)
@@ -135,6 +141,9 @@ func (w *whereCompiler) compileRange(field string, op datastore.CmpOp, val any) 
 			return `"_id" COLLATE "C" ` + cmp + " " + w.addArg(s), true, nil
 		}
 		return "FALSE", true, nil
+	}
+	if sql, exact, hit := w.tryCompileProjected(field, op, val, nil); hit {
+		return sql, exact, nil
 	}
 	value, err := jsonbValueExpr(field)
 	if err != nil {

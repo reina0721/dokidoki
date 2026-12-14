@@ -65,27 +65,36 @@ func isS3Driver(driver string) bool {
 func Build(cfg config.Settings, borrowedHTTP *http.Client, gate dependency.Gate, clk clock.Source, rnd io.Reader) *Bundle {
 	if isS3Driver(cfg.Driver) {
 		pathStyle := cfg.PathStyle
-		if strings.EqualFold(strings.TrimSpace(cfg.Driver), config.DriverMinIO) && !pathStyle {
-			pathStyle = true
+		if !cfg.PathStyleExplicit && !pathStyle {
+			pathStyle = config.ShouldDefaultPathStyle(cfg.Driver, cfg.Endpoint)
 		}
 		region := cfg.Region
 		if region == "" && strings.EqualFold(strings.TrimSpace(cfg.Driver), config.DriverR2) {
 			region = "auto"
 		}
 		st := s3driver.New(s3driver.Options{
-			Endpoint:        cfg.Endpoint,
-			Bucket:          cfg.Bucket,
-			Region:          region,
-			AccessKeyID:     cfg.AccessKeyID,
-			SecretAccessKey: cfg.SecretAccessKey,
-			PathStyle:       pathStyle,
-			HTTPClient:      borrowedHTTP,
-			Gate:            gate,
-			Clock:           clk,
+			Endpoint:         cfg.Endpoint,
+			Bucket:           cfg.Bucket,
+			Region:           region,
+			AccessKeyID:      cfg.AccessKeyID,
+			SecretAccessKey:  cfg.SecretAccessKey,
+			PathStyle:        pathStyle,
+			AutoCreateBucket: cfg.AutoCreateBucket,
+			UploadMode:       cfg.UploadMode,
+			PublicBaseURL:    cfg.PublicBaseURL,
+			SigningSecret:    cfg.SigningSecret,
+			SSE:              cfg.SSE,
+			SSEKMSKeyID:      cfg.SSEKMSKeyID,
+			MaxPoolSize:      cfg.MaxPoolSize,
+			Timeout:          cfg.Timeout,
+			TLSConfig:        cfg.TLSConfig,
+			HTTPClient:       borrowedHTTP,
+			Gate:             gate,
+			Clock:            clk,
 		})
 		return &Bundle{
 			Store:       st,
-			LocalTokens: disabledLocalTokens{},
+			LocalTokens: st,
 			openFn:      st.Open,
 			verifyFn:    st.HeadBucket,
 			closeFn:     st.Close,

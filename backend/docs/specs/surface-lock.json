@@ -107,6 +107,11 @@
       "unit": "domains.riskcontrol.http"
     },
     {
+      "route": "DELETE /api/v1/admin/runtime-config/pools/{poolId}",
+      "leaf": "extensions/domains/site/runtimeconfig",
+      "unit": "domains.runtimeconfig.http"
+    },
+    {
       "route": "DELETE /api/v1/admin/runtime-config/stores/{storeId}",
       "leaf": "extensions/domains/site/runtimeconfig",
       "unit": "domains.runtimeconfig.http"
@@ -130,6 +135,11 @@
       "route": "DELETE /api/v1/admin/site/placements/{placementId}",
       "leaf": "extensions/domains/site/operations",
       "unit": "domains.operations.http"
+    },
+    {
+      "route": "DELETE /api/v1/admin/system-update/targets/{targetId}",
+      "leaf": "extensions/domains/site/systemupdate",
+      "unit": "domains.systemupdate.http"
     },
     {
       "route": "DELETE /api/v1/admin/tags/{tagId}",
@@ -807,6 +817,31 @@
       "unit": "domains.riskcontrol.http"
     },
     {
+      "route": "GET /api/v1/admin/runtime-config/backups",
+      "leaf": "extensions/domains/site/runtimeconfig",
+      "unit": "domains.runtimeconfig.http"
+    },
+    {
+      "route": "GET /api/v1/admin/runtime-config/backups/policy",
+      "leaf": "extensions/domains/site/runtimeconfig",
+      "unit": "domains.runtimeconfig.http"
+    },
+    {
+      "route": "GET /api/v1/admin/runtime-config/clones",
+      "leaf": "extensions/domains/site/runtimeconfig",
+      "unit": "domains.runtimeconfig.http"
+    },
+    {
+      "route": "GET /api/v1/admin/runtime-config/explorer/collections",
+      "leaf": "extensions/domains/site/runtimeconfig",
+      "unit": "domains.runtimeconfig.http"
+    },
+    {
+      "route": "GET /api/v1/admin/runtime-config/keyring",
+      "leaf": "extensions/domains/site/runtimeconfig",
+      "unit": "domains.runtimeconfig.http"
+    },
+    {
       "route": "GET /api/v1/admin/runtime-config/migrations",
       "leaf": "extensions/domains/site/runtimeconfig",
       "unit": "domains.runtimeconfig.http"
@@ -882,12 +917,32 @@
       "unit": "domains.systemupdate.http"
     },
     {
+      "route": "GET /api/v1/admin/system-update/operations/{operationId}",
+      "leaf": "extensions/domains/site/systemupdate",
+      "unit": "domains.systemupdate.http"
+    },
+    {
+      "route": "GET /api/v1/admin/system-update/operations/{operationId}/events",
+      "leaf": "extensions/domains/site/systemupdate",
+      "unit": "domains.systemupdate.http"
+    },
+    {
+      "route": "GET /api/v1/admin/system-update/scripts",
+      "leaf": "extensions/domains/site/systemupdate",
+      "unit": "domains.systemupdate.http"
+    },
+    {
       "route": "GET /api/v1/admin/system-update/source",
       "leaf": "extensions/domains/site/systemupdate",
       "unit": "domains.systemupdate.http"
     },
     {
       "route": "GET /api/v1/admin/system-update/status",
+      "leaf": "extensions/domains/site/systemupdate",
+      "unit": "domains.systemupdate.http"
+    },
+    {
+      "route": "GET /api/v1/admin/system-update/targets",
       "leaf": "extensions/domains/site/systemupdate",
       "unit": "domains.systemupdate.http"
     },
@@ -1832,6 +1887,11 @@
       "unit": "domains.mediaedge.http"
     },
     {
+      "route": "GET /api/v1/media/upload-policy",
+      "leaf": "extensions/domains/library/mediaedge",
+      "unit": "domains.mediaedge.http"
+    },
+    {
       "route": "GET /api/v1/moments",
       "leaf": "extensions/domains/community/moments",
       "unit": "domains.moments.http"
@@ -2142,6 +2202,11 @@
       "unit": "domains.studio.http"
     },
     {
+      "route": "GET /api/v1/system-update/lifecycle",
+      "leaf": "extensions/domains/site/systemupdate",
+      "unit": "domains.systemupdate.http"
+    },
+    {
       "route": "GET /api/v1/tags",
       "leaf": "extensions/domains/video/tags",
       "unit": "domains.tags.http"
@@ -2425,6 +2490,11 @@
       "route": "GET /healthz",
       "leaf": "extensions/domains/site/probes",
       "unit": "domains.probes.http"
+    },
+    {
+      "route": "GET /hosted-ui/{targetId}",
+      "leaf": "extensions/domains/site/systemupdate",
+      "unit": "domains.systemupdate.http"
     },
     {
       "route": "GET /readyz",
@@ -2982,7 +3052,42 @@
       "unit": "domains.riskcontrol.http"
     },
     {
+      "route": "POST /api/v1/admin/runtime-config/backups",
+      "leaf": "extensions/domains/site/runtimeconfig",
+      "unit": "domains.runtimeconfig.http"
+    },
+    {
+      "route": "POST /api/v1/admin/runtime-config/backups/{backupId}/restore",
+      "leaf": "extensions/domains/site/runtimeconfig",
+      "unit": "domains.runtimeconfig.http"
+    },
+    {
+      "route": "POST /api/v1/admin/runtime-config/clones",
+      "leaf": "extensions/domains/site/runtimeconfig",
+      "unit": "domains.runtimeconfig.http"
+    },
+    {
+      "route": "POST /api/v1/admin/runtime-config/control-store/migrate",
+      "leaf": "extensions/domains/site/runtimeconfig",
+      "unit": "domains.runtimeconfig.http"
+    },
+    {
+      "route": "POST /api/v1/admin/runtime-config/explorer/query",
+      "leaf": "extensions/domains/site/runtimeconfig",
+      "unit": "domains.runtimeconfig.http"
+    },
+    {
+      "route": "POST /api/v1/admin/runtime-config/keyring/rotate",
+      "leaf": "extensions/domains/site/runtimeconfig",
+      "unit": "domains.runtimeconfig.http"
+    },
+    {
       "route": "POST /api/v1/admin/runtime-config/migrations",
+      "leaf": "extensions/domains/site/runtimeconfig",
+      "unit": "domains.runtimeconfig.http"
+    },
+    {
+      "route": "POST /api/v1/admin/runtime-config/migrations/{migrationId}/control",
       "leaf": "extensions/domains/site/runtimeconfig",
       "unit": "domains.runtimeconfig.http"
     },
@@ -2993,6 +3098,11 @@
     },
     {
       "route": "POST /api/v1/admin/runtime-config/stores/probe",
+      "leaf": "extensions/domains/site/runtimeconfig",
+      "unit": "domains.runtimeconfig.http"
+    },
+    {
+      "route": "POST /api/v1/admin/runtime-config/stores/{storeId}/cordon",
       "leaf": "extensions/domains/site/runtimeconfig",
       "unit": "domains.runtimeconfig.http"
     },
@@ -3063,6 +3173,11 @@
     },
     {
       "route": "POST /api/v1/admin/system-update/check",
+      "leaf": "extensions/domains/site/systemupdate",
+      "unit": "domains.systemupdate.http"
+    },
+    {
+      "route": "POST /api/v1/admin/system-update/operations/{operationId}/cancel",
       "leaf": "extensions/domains/site/systemupdate",
       "unit": "domains.systemupdate.http"
     },
@@ -3847,6 +3962,11 @@
       "unit": "domains.mediaedge.http"
     },
     {
+      "route": "POST /api/v1/media/multipart-uploads/{uploadId}/parts/batch",
+      "leaf": "extensions/domains/library/mediaedge",
+      "unit": "domains.mediaedge.http"
+    },
+    {
       "route": "POST /api/v1/moments",
       "leaf": "extensions/domains/community/moments",
       "unit": "domains.moments.http"
@@ -4127,6 +4247,11 @@
       "unit": "domains.studio.http"
     },
     {
+      "route": "POST /api/v1/system-update/hooks/{operationId}/feedback",
+      "leaf": "extensions/domains/site/systemupdate",
+      "unit": "domains.systemupdate.http"
+    },
+    {
       "route": "POST /api/v1/tags",
       "leaf": "extensions/domains/video/tags",
       "unit": "domains.tags.http"
@@ -4342,7 +4467,17 @@
       "unit": "domains.rbac.http"
     },
     {
+      "route": "PUT /api/v1/admin/runtime-config/backups/policy",
+      "leaf": "extensions/domains/site/runtimeconfig",
+      "unit": "domains.runtimeconfig.http"
+    },
+    {
       "route": "PUT /api/v1/admin/runtime-config/bindings",
+      "leaf": "extensions/domains/site/runtimeconfig",
+      "unit": "domains.runtimeconfig.http"
+    },
+    {
+      "route": "PUT /api/v1/admin/runtime-config/pools/{poolId}",
       "leaf": "extensions/domains/site/runtimeconfig",
       "unit": "domains.runtimeconfig.http"
     },
@@ -4368,6 +4503,11 @@
     },
     {
       "route": "PUT /api/v1/admin/system-update/source",
+      "leaf": "extensions/domains/site/systemupdate",
+      "unit": "domains.systemupdate.http"
+    },
+    {
+      "route": "PUT /api/v1/admin/system-update/targets/{targetId}",
       "leaf": "extensions/domains/site/systemupdate",
       "unit": "domains.systemupdate.http"
     },
@@ -4861,7 +5001,7 @@
     },
     {
       "leaf": "extensions/domains/library/mediaedge",
-      "sha256": "00200e5426226b285d6d5dfa409186ba9ac6d9965913c481c278ecc66819cdc4"
+      "sha256": "f9ad22963f00bf53425a1732cc5e571eaf32d54d93316704a3a56b6084347f22"
     },
     {
       "leaf": "extensions/domains/realtime/gateway",
@@ -4889,7 +5029,7 @@
     },
     {
       "leaf": "extensions/domains/site/runtimeconfig",
-      "sha256": "6720cc32ae60f0eceaf9938be275e58f94e784659d201e87eecc68f420f2b887"
+      "sha256": "dffdb8bdcb4b3bbfc119a07a42e047523dd4c82520e9e55e4bc4cc993c26132b"
     },
     {
       "leaf": "extensions/domains/site/secrets",
@@ -4897,7 +5037,7 @@
     },
     {
       "leaf": "extensions/domains/site/systemupdate",
-      "sha256": "f386dbbcb6b84ac11ad727904f60c55a632527261fdcbcd676bd935394fc65bb"
+      "sha256": "1f4e7ab38b99c9322e03d92b7e52aa7b31da321906fef6e78755e5118994e032"
     },
     {
       "leaf": "extensions/domains/video/collections",
@@ -5518,9 +5658,12 @@
       "leaf": "extensions/system/releasehost",
       "unit": "system.releasehost.agent",
       "keys": [
+        "DATA_DIR",
+        "UPDATE_BUNDLE_ROOT_DIR",
         "UPDATE_RETAIN_GENERATIONS",
         "UPDATE_ROOT_DIR",
         "UPDATE_RUNTIME_MODE",
+        "UPDATE_SCRIPTS_DIR",
         "UPDATE_TRUSTED_PUBLIC_KEYS"
       ]
     },
@@ -5531,10 +5674,12 @@
         "UPDATE_DRAIN_TIMEOUT",
         "UPDATE_ENABLE_INDEX_WORKER",
         "UPDATE_HEALTH_TIMEOUT",
+        "UPDATE_MANAGED_DAEMONS",
         "UPDATE_POLL_INTERVAL",
         "UPDATE_READY_URL",
         "UPDATE_RETAIN_GENERATIONS",
         "UPDATE_ROOT_DIR",
+        "UPDATE_SCRIPTS_DIR",
         "UPDATE_TLS_INSECURE_LOOPBACK",
         "UPDATE_TRUSTED_PUBLIC_KEYS"
       ]
@@ -5808,6 +5953,13 @@
       ]
     },
     {
+      "leaf": "extensions/domains/site/systemupdate",
+      "unit": "domains.systemupdate.schema",
+      "ids": [
+        "systemupdate"
+      ]
+    },
+    {
       "leaf": "extensions/domains/video/danmaku",
       "unit": "domains.danmaku.schema",
       "ids": [
@@ -5916,13 +6068,30 @@
       "leaf": "extensions/platform/webpolicy",
       "unit": "platform.webpolicy",
       "ids": [
+        "platform.upload.policy",
         "platform.webpolicy"
+      ]
+    },
+    {
+      "leaf": "extensions/system/eventbus",
+      "unit": "system.eventbus.schema",
+      "ids": [
+        "system.async.policy"
+      ]
+    },
+    {
+      "leaf": "extensions/system/hotcache",
+      "unit": "system.hotcache.policy",
+      "ids": [
+        "system.cache.policy"
       ]
     },
     {
       "leaf": "extensions/system/storage",
       "unit": "system.storage.sync",
       "ids": [
+        "system.backup.policy",
+        "system.migrations",
         "system.topology"
       ]
     }
@@ -11470,6 +11639,7 @@
         "customFeedUrl",
         "lastSequence",
         "mode",
+        "nodeId",
         "secretResource",
         "updatedAt",
         "updatedByAccountId"
@@ -11482,13 +11652,47 @@
       "fields": [
         "action",
         "actorAccountId",
+        "cancelRequested",
+        "channel",
         "completedAt",
         "createdAt",
+        "currentBatch",
         "failureReason",
         "fromVersion",
+        "lastReceiptSeq",
         "operationId",
+        "percent",
+        "receiptsJson",
         "status",
-        "targetVersion"
+        "targetVersion",
+        "targetsJson",
+        "totalBatches"
+      ]
+    },
+    {
+      "leaf": "extensions/domains/site/systemupdate",
+      "pkg": "extensions/domains/site/systemupdate/internal/store",
+      "struct": "targetDocument",
+      "fields": [
+        "batchOrder",
+        "component",
+        "currentVersion",
+        "displayName",
+        "driver",
+        "hooksJson",
+        "managedDaemonsJson",
+        "matchArch",
+        "matchLabelsJson",
+        "matchOs",
+        "matchProfile",
+        "reloadHint",
+        "remoteJson",
+        "retainGenerations",
+        "serveStatic",
+        "spaFallback",
+        "targetId",
+        "updatedAt",
+        "updatedByAccountId"
       ]
     },
     {

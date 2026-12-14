@@ -20,6 +20,7 @@ type indexPlan struct {
 
 var plans = []indexPlan{
 	{id: "system-update.config-key", collection: "system-update-config", keys: []string{"configKey"}, unique: true},
+	{id: "system-update.target-id", collection: "system-update-targets", keys: []string{"targetId"}, unique: true},
 	{id: "system-update.operation-id", collection: "system-update-operations", keys: []string{"operationId"}, unique: true},
 	{id: "system-update.operations-timeline", collection: "system-update-operations", keys: []string{"createdAt", "operationId"}},
 }

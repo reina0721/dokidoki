@@ -7,6 +7,7 @@ import (
 	"math"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/maypok86/otter/v2"
@@ -14,6 +15,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/quota"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/kernel/operation"
 	"golang.org/x/sync/singleflight"
@@ -39,7 +41,8 @@ func LoadSettings(ctx context.Context, section config.Section) (Settings, error)
 }
 
 type Factory struct {
-	enabled    bool
+	envEnabled atomic.Bool
+	polEnabled atomic.Bool
 	now        func() time.Time
 	observer   telemetry.Observer
 	counter    telemetry.Counter
@@ -49,6 +52,7 @@ type Factory struct {
 
 	mu         sync.Mutex
 	closed     bool
+	policy     quota.CachePolicy
 	namespaces []*namespace
 	wg         sync.WaitGroup
 }
@@ -69,15 +73,34 @@ func NewFactory(cfg Settings, clk clock.Source, obs telemetry.Observer) *Factory
 		}
 	}
 	rootCtx, rootCancel := context.WithCancel(context.Background())
-	return &Factory{
-		enabled:    cfg.Enabled,
+	f := &Factory{
 		now:        now,
 		observer:   obs,
 		counter:    counter,
 		registrar:  registrar,
 		rootCtx:    rootCtx,
 		rootCancel: rootCancel,
+		policy:     quota.DefaultCachePolicy(),
 	}
+	f.envEnabled.Store(cfg.Enabled)
+	f.polEnabled.Store(true)
+	return f
+}
+
+// ApplyPolicy dynamically updates global and per-namespace cache budgets from system.cache.policy.
+func (f *Factory) ApplyPolicy(p quota.CachePolicy) {
+	f.polEnabled.Store(p.Enabled)
+	f.mu.Lock()
+	f.policy = p
+	list := append([]*namespace(nil), f.namespaces...)
+	f.mu.Unlock()
+	for _, ns := range list {
+		ns.applyPolicy(p)
+	}
+}
+
+func (f *Factory) isEnabled() bool {
+	return f.envEnabled.Load() && f.polEnabled.Load()
 }
 
 type otterClock struct {
@@ -105,13 +128,17 @@ type flightResult struct {
 }
 
 type namespace struct {
-	factory       *Factory
-	name          string
-	maxEntries    int
-	weighted      bool
-	maxEntryBytes int64
-	defaultTTL    time.Duration
-	loadTimeout   time.Duration
+	factory        *Factory
+	name           string
+	baseMaxEntries int
+	baseMaxBytes   int64
+	baseDefaultTTL time.Duration
+	maxEntries     atomic.Int64
+	nsEnabled      atomic.Bool
+	weighted       bool
+	maxEntryBytes  int64
+	defaultTTLNano atomic.Int64
+	loadTimeoutNs  atomic.Int64
 
 	cache *otter.Cache[string, cachedItem]
 	sf    singleflight.Group
@@ -120,6 +147,37 @@ type namespace struct {
 	purgeGen uint64
 	inFlight map[string]int
 	keyGen   map[string]uint64
+}
+
+func (n *namespace) applyPolicy(p quota.CachePolicy) {
+	rule := p.ResolveNamespace(n.name, n.baseMaxEntries, n.baseMaxBytes, n.baseDefaultTTL)
+	n.nsEnabled.Store(rule.Enabled)
+	n.maxEntries.Store(int64(rule.MaxEntries))
+	n.defaultTTLNano.Store(int64(rule.DefaultTTL))
+	if rule.LoadTimeout > 0 {
+		n.loadTimeoutNs.Store(int64(rule.LoadTimeout))
+	}
+	if !rule.Enabled {
+		n.Purge()
+		return
+	}
+	n.trimToMaxEntries(context.Background())
+}
+
+func (n *namespace) activeEnabled() bool {
+	return n.factory.isEnabled() && n.nsEnabled.Load()
+}
+
+func (n *namespace) activeDefaultTTL() time.Duration {
+	return time.Duration(n.defaultTTLNano.Load())
+}
+
+func (n *namespace) activeLoadTimeout() time.Duration {
+	d := time.Duration(n.loadTimeoutNs.Load())
+	if d <= 0 {
+		return 5 * time.Second
+	}
+	return d
 }
 
 func (f *Factory) Namespace(spec hotcache.Spec) (hotcache.Namespace, error) {
@@ -145,16 +203,20 @@ func (f *Factory) Namespace(spec hotcache.Spec) (hotcache.Namespace, error) {
 	}
 
 	ns := &namespace{
-		factory:       f,
-		name:          spec.Name,
-		maxEntries:    spec.MaxEntries,
-		weighted:      weighted,
-		maxEntryBytes: maxEntryBytes,
-		defaultTTL:    spec.DefaultTTL,
-		loadTimeout:   loadTimeout,
-		inFlight:      make(map[string]int),
-		keyGen:        make(map[string]uint64),
+		factory:        f,
+		name:           spec.Name,
+		baseMaxEntries: spec.MaxEntries,
+		baseMaxBytes:   spec.MaxBytes,
+		baseDefaultTTL: spec.DefaultTTL,
+		weighted:       weighted,
+		maxEntryBytes:  maxEntryBytes,
+		inFlight:       make(map[string]int),
+		keyGen:         make(map[string]uint64),
 	}
+	ns.nsEnabled.Store(true)
+	ns.maxEntries.Store(int64(spec.MaxEntries))
+	ns.defaultTTLNano.Store(int64(spec.DefaultTTL))
+	ns.loadTimeoutNs.Store(int64(loadTimeout))
 
 	opts := &otter.Options[string, cachedItem]{
 		Clock: otterClock{now: f.now},
@@ -162,8 +224,8 @@ func (f *Factory) Namespace(spec hotcache.Spec) (hotcache.Namespace, error) {
 			if e.Value.ttl > 0 {
 				return e.Value.ttl
 			}
-			if ns.defaultTTL > 0 {
-				return ns.defaultTTL
+			if d := ns.activeDefaultTTL(); d > 0 {
+				return d
 			}
 			return time.Nanosecond
 		}),
@@ -294,13 +356,13 @@ func (n *namespace) normalizeWeight(raw int64) (int64, bool) {
 	return raw, true
 }
 
-// enforceEntryCapWhenWeighted trims coldest entries if a byte-weighted namespace
-// exceeds Spec.MaxEntries while total byte weight is still within Spec.MaxBytes.
-func (n *namespace) enforceEntryCapWhenWeighted(ctx context.Context) {
-	if !n.weighted {
+// trimToMaxEntries trims coldest entries when a namespace exceeds its active entry cap.
+func (n *namespace) trimToMaxEntries(ctx context.Context) {
+	capEntries := int(n.maxEntries.Load())
+	if capEntries <= 0 {
 		return
 	}
-	excess := n.cache.EstimatedSize() - n.maxEntries
+	excess := n.cache.EstimatedSize() - capEntries
 	if excess <= 0 {
 		return
 	}
@@ -322,8 +384,12 @@ func (n *namespace) enforceEntryCapWhenWeighted(ctx context.Context) {
 	}
 }
 
+func (n *namespace) enforceEntryCapWhenWeighted(ctx context.Context) {
+	n.trimToMaxEntries(ctx)
+}
+
 func (n *namespace) Get(ctx context.Context, key string) (any, bool) {
-	if !n.factory.enabled {
+	if !n.activeEnabled() {
 		return nil, false
 	}
 	it, ok := n.cache.GetIfPresent(key)
@@ -335,12 +401,12 @@ func (n *namespace) Get(ctx context.Context, key string) (any, bool) {
 }
 
 func (n *namespace) Set(ctx context.Context, key string, entry hotcache.Entry) {
-	if !n.factory.enabled {
+	if !n.activeEnabled() {
 		return
 	}
 	ttl := entry.TTL
 	if ttl == 0 {
-		ttl = n.defaultTTL
+		ttl = n.activeDefaultTTL()
 	}
 	if ttl <= 0 {
 		return
@@ -379,7 +445,7 @@ func (n *namespace) Purge() {
 
 func (n *namespace) GetOrLoad(ctx context.Context, key string, load func(context.Context) (hotcache.Entry, error)) (any, error) {
 	start := n.factory.now()
-	if !n.factory.enabled {
+	if !n.activeEnabled() {
 		entry, err := load(ctx)
 		if err != nil {
 			n.record(ctx, "error", n.factory.now().Sub(start))
@@ -432,7 +498,7 @@ func (n *namespace) GetOrLoad(ctx context.Context, key string, load func(context
 		startKeyGen := n.keyGen[key]
 		n.genMu.Unlock()
 
-		loadCtx, cancel := context.WithTimeout(loadBase, n.loadTimeout)
+		loadCtx, cancel := context.WithTimeout(loadBase, n.activeLoadTimeout())
 		defer cancel()
 
 		var entry hotcache.Entry
@@ -458,7 +524,7 @@ func (n *namespace) GetOrLoad(ctx context.Context, key string, load func(context
 			default:
 				ttl := entry.TTL
 				if ttl == 0 {
-					ttl = n.defaultTTL
+					ttl = n.activeDefaultTTL()
 				}
 				if ttl <= 0 {
 					outcome = "bypass"
@@ -466,7 +532,7 @@ func (n *namespace) GetOrLoad(ctx context.Context, key string, load func(context
 					outcome = "oversize"
 				} else {
 					n.cache.Set(key, cachedItem{value: entry.Value, bytes: size, ttl: ttl})
-					trimWeighted = n.weighted
+					trimWeighted = true
 					outcome = "load"
 				}
 			}

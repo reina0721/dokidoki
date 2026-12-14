@@ -17,6 +17,9 @@
       "config": [
         "UPDATE_RUNTIME_MODE",
         "UPDATE_ROOT_DIR",
+        "UPDATE_BUNDLE_ROOT_DIR",
+        "UPDATE_SCRIPTS_DIR",
+        "DATA_DIR",
         "UPDATE_TRUSTED_PUBLIC_KEYS",
         "UPDATE_RETAIN_GENERATIONS"
       ],
@@ -46,12 +49,14 @@
       "settings": "in.Settings",
       "config": [
         "UPDATE_ROOT_DIR",
+        "UPDATE_SCRIPTS_DIR",
         "UPDATE_TRUSTED_PUBLIC_KEYS",
         "UPDATE_READY_URL",
         "UPDATE_HEALTH_TIMEOUT",
         "UPDATE_DRAIN_TIMEOUT",
         "UPDATE_POLL_INTERVAL",
         "UPDATE_RETAIN_GENERATIONS",
+        "UPDATE_MANAGED_DAEMONS",
         "UPDATE_ENABLE_INDEX_WORKER",
         "UPDATE_TLS_INSECURE_LOOPBACK"
       ],

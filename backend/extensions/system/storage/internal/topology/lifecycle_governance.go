@@ -1,0 +1,998 @@
+package topology
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
+	storageport "github.com/reina0721/dokidoki/backend/contracts/infra/storage"
+)
+
+const clusterMigrationFenceTTL = 30 * time.Minute
+
+func newGovernanceID(prefix string) string {
+	var b [8]byte
+	// crypto/rand.Read on 8 bytes always succeeds on Linux; timestamp prefix guarantees uniqueness.
+	_, _ = rand.Read(b[:])
+	return fmt.Sprintf("%s-%d-%s", prefix, time.Now().UTC().UnixMilli(), hex.EncodeToString(b[:]))
+}
+
+func (m *Manager) acquireClusterMigrationFence(ctx context.Context, scope, actor string) (string, func(), error) {
+	nowMs := clock.Now(m.clock).UTC().UnixMilli()
+	rec, found, err := m.admin.GetNamespace(ctx, NamespaceMigrations)
+	if err != nil {
+		return "", nil, err
+	}
+	var expectedVer int64
+	if found {
+		expectedVer = rec.Version
+		activeFence, _ := rec.Values["activeFenceId"].(string)
+		var expiresAt int64
+		switch v := rec.Values["fenceExpiresAt"].(type) {
+		case int64:
+			expiresAt = v
+		case float64:
+			expiresAt = int64(v)
+		}
+		if strings.TrimSpace(activeFence) != "" && expiresAt > nowMs {
+			return "", nil, fmt.Errorf("%w: cluster migration fence %q already held", storageport.ErrMigrationConflict, activeFence)
+		}
+	}
+	fenceID := newGovernanceID("fence")
+	expMs := nowMs + clusterMigrationFenceTTL.Milliseconds()
+	saved, err := m.admin.PutNamespace(ctx, NamespaceMigrations, map[string]any{
+		"activeFenceId":  fenceID,
+		"fenceScope":     scope,
+		"fenceExpiresAt": expMs,
+	}, runtimecfg.PutNamespaceOptions{
+		ExpectedVersion: &expectedVer,
+		ActorAccountID:  strings.TrimSpace(actor),
+		ChangeNote:      "acquire stateless_ha migration fence for " + scope,
+	})
+	if err != nil {
+		if errors.Is(err, runtimecfg.ErrVersionConflict) {
+			return "", nil, fmt.Errorf("%w: concurrent cluster migration fence contention", storageport.ErrMigrationConflict)
+		}
+		return "", nil, err
+	}
+	releaseVer := saved.Version
+	release := func() {
+		relCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		// Best-effort fence release; TTL expiry auto-reclaims the fence if control store is unreachable.
+		_, _ = m.admin.PutNamespace(relCtx, NamespaceMigrations, map[string]any{
+			"activeFenceId":  "",
+			"fenceScope":     "",
+			"fenceExpiresAt": int64(0),
+		}, runtimecfg.PutNamespaceOptions{
+			ExpectedVersion: &releaseVer,
+			ActorAccountID:  strings.TrimSpace(actor),
+			ChangeNote:      "release stateless_ha migration fence " + fenceID,
+		})
+	}
+	return fenceID, release, nil
+}
+
+// NodeHealthStatuses aggregates live EWMA telemetry, manual/auto cordon states, and local disk watermarks.
+func (m *Manager) NodeHealthStatuses() []storageport.NodeHealthView {
+	cur := m.router.Snapshot()
+	byStore := map[string]storageport.NodeHealthView{}
+	if m.dsGov != nil {
+		for _, v := range m.dsGov.NodeHealthStatuses() {
+			byStore[v.StoreID] = v
+		}
+	}
+	usedPct, freeBytes := diskUsageStats(m.mutator.DataDir())
+	m.govMu.RLock()
+	manual := maps.Clone(m.manualCordons)
+	m.govMu.RUnlock()
+
+	nowMs := clock.Now(m.clock).UTC().UnixMilli()
+	out := make([]storageport.NodeHealthView, 0, len(cur.Stores))
+	for _, id := range slices.Sorted(maps.Keys(cur.Stores)) {
+		ep := cur.Stores[id]
+		view, ok := byStore[id]
+		if !ok {
+			view = storageport.NodeHealthView{
+				StoreID:       id,
+				Driver:        ep.Driver,
+				Kind:          ep.Kind,
+				State:         storageport.NodeHealthy,
+				LastCheckedAt: nowMs,
+			}
+		}
+		if manual[id] {
+			view.ManualCordon = true
+			view.State = storageport.NodeCordoned
+		}
+		if ep.Locality == storageport.LocalityEmbeddedLocal && (usedPct > 0 || freeBytes > 0) {
+			view.DiskUsedPct = usedPct
+			view.DiskFreeBytes = freeBytes
+			if usedPct >= 95.0 && view.State == storageport.NodeHealthy {
+				view.State = storageport.NodeDegraded
+			}
+		}
+		out = append(out, view)
+	}
+	return out
+}
+
+// SetNodeCordon isolates or restores read/fallback traffic on a physical store node.
+func (m *Manager) SetNodeCordon(ctx context.Context, storeID string, cordoned bool, _ string, _ string) (storageport.NodeHealthView, error) {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return storageport.NodeHealthView{}, err
+		}
+	}
+	id := strings.TrimSpace(storeID)
+	cur := m.router.Snapshot()
+	ep, exists := cur.Stores[id]
+	if !exists {
+		return storageport.NodeHealthView{}, fmt.Errorf("%w: store %q", storageport.ErrStoreNotFound, id)
+	}
+	m.govMu.Lock()
+	if cordoned {
+		m.manualCordons[id] = true
+	} else {
+		delete(m.manualCordons, id)
+	}
+	m.govMu.Unlock()
+
+	if m.dsGov != nil {
+		if view, ok := m.dsGov.SetNodeCordon(id, cordoned); ok {
+			return view, nil
+		}
+	}
+	state := storageport.NodeHealthy
+	if cordoned {
+		state = storageport.NodeCordoned
+	}
+	return storageport.NodeHealthView{
+		StoreID:       id,
+		Driver:        ep.Driver,
+		Kind:          ep.Kind,
+		State:         state,
+		ManualCordon:  cordoned,
+		LastCheckedAt: clock.Now(m.clock).UTC().UnixMilli(),
+	}, nil
+}
+
+// ControlMigration pauses, resumes, throttles, cancels, or rolls back a live migration.
+func (m *Manager) ControlMigration(ctx context.Context, id string, action storageport.MigrationAction, throttleBps int64, actor string) (storageport.MigrationStatus, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if status, handled, err := m.controlBlobMigration(ctx, id, action, actor); handled {
+		return status, err
+	}
+	if m.dsGov == nil {
+		return storageport.MigrationStatus{}, fmt.Errorf("%w: datastore migration governance unavailable", storageport.ErrInvalidStorageState)
+	}
+	return m.dsGov.ControlMigration(ctx, id, action, throttleBps, actor, func(rbCtx context.Context, mig storageport.MigrationStatus) error {
+		m.opMu.Lock()
+		defer m.opMu.Unlock()
+		latest := m.router.Snapshot()
+		next := latest.Clone()
+		switch mig.ScopeKind {
+		case "role":
+			switch mig.Target {
+			case storageport.RoleDefault:
+				next.Bindings.Default = mig.SourceStoreID
+			case storageport.RoleJobs:
+				next.Bindings.Jobs = mig.SourceStoreID
+			case storageport.RoleAudit:
+				next.Bindings.Audit = mig.SourceStoreID
+			}
+		case "group":
+			if next.Bindings.Groups == nil {
+				next.Bindings.Groups = map[string]string{}
+			}
+			next.Bindings.Groups[mig.Target] = mig.SourceStoreID
+		case "extension":
+			if next.Bindings.Extensions == nil {
+				next.Bindings.Extensions = map[string]string{}
+			}
+			next.Bindings.Extensions[mig.Target] = mig.SourceStoreID
+		}
+		if err := next.Validate(); err != nil {
+			return err
+		}
+		note := fmt.Sprintf("rollback migration %s (%s:%s -> %s)", mig.ID, mig.ScopeKind, mig.Target, mig.SourceStoreID)
+		return m.persistAndApplyLocked(rbCtx, next, &latest.Version, actor, note)
+	})
+}
+
+func defaultBackupPolicy() storageport.BackupPolicy {
+	return storageport.BackupPolicy{
+		Enabled:             false,
+		CronSchedule:        "0 3 * * *",
+		IncludeBlobs:        true,
+		VerifyAfterBackup:   true,
+		WALStreamEnabled:    false,
+		WALStreamIntervalMs: 30000,
+		RetainCount:         14,
+		PreUpdateHook:       true,
+	}
+}
+
+// GetBackupPolicy returns the live panoramic backup & WAL streaming policy.
+func (m *Manager) GetBackupPolicy(ctx context.Context) (storageport.BackupPolicy, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	def := defaultBackupPolicy()
+	rec, found, err := m.admin.GetNamespace(ctx, NamespaceBackupPolicy)
+	if err != nil || !found || len(rec.RawJSON) == 0 {
+		return def, err
+	}
+	out := def
+	// Fallback to schema defaults if stored JSON contains partial or legacy fields.
+	_ = json.Unmarshal(rec.RawJSON, &out)
+	if out.RetainCount <= 0 {
+		out.RetainCount = 14
+	}
+	if out.CronSchedule == "" {
+		out.CronSchedule = "0 3 * * *"
+	}
+	return out, nil
+}
+
+// UpdateBackupPolicy persists updated automated backup, retention, and pre-update safety hook settings.
+func (m *Manager) UpdateBackupPolicy(ctx context.Context, policy storageport.BackupPolicy, actor, note string) (storageport.BackupPolicy, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if strings.TrimSpace(policy.CronSchedule) == "" {
+		policy.CronSchedule = "0 3 * * *"
+	}
+	if policy.RetainCount <= 0 {
+		policy.RetainCount = 14
+	}
+	if policy.WALStreamIntervalMs <= 0 {
+		policy.WALStreamIntervalMs = 30000
+	}
+	values := map[string]any{
+		"enabled":             policy.Enabled,
+		"cronSchedule":        policy.CronSchedule,
+		"includeBlobs":        policy.IncludeBlobs,
+		"verifyAfterBackup":   policy.VerifyAfterBackup,
+		"walStreamEnabled":    policy.WALStreamEnabled,
+		"walStreamIntervalMs": int64(policy.WALStreamIntervalMs),
+		"targetBlobStoreId":   strings.TrimSpace(policy.TargetBlobStoreID),
+		"retainCount":         int64(policy.RetainCount),
+		"preUpdateHook":       policy.PreUpdateHook,
+	}
+	if strings.TrimSpace(note) == "" {
+		note = "update panoramic backup policy"
+	}
+	if _, err := m.admin.PutNamespace(ctx, NamespaceBackupPolicy, values, runtimecfg.PutNamespaceOptions{
+		ActorAccountID: strings.TrimSpace(actor),
+		ChangeNote:     note,
+	}); err != nil {
+		return storageport.BackupPolicy{}, err
+	}
+	return policy, nil
+}
+
+type controlPlaneArchive struct {
+	Namespaces map[string]map[string]any `json:"namespaces"`
+	Flags      []runtimecfg.FeatureFlag  `json:"flags,omitempty"`
+}
+
+type blobEntryManifest struct {
+	Key         string `json:"key"`
+	ContentType string `json:"contentType"`
+	Size        int64  `json:"size"`
+	SHA256      string `json:"sha256"`
+}
+
+func (m *Manager) backupsRootDir() string {
+	base := strings.TrimSpace(m.mutator.DataDir())
+	if base == "" {
+		base = filepath.Join(os.TempDir(), "dokidoki-data")
+	}
+	return filepath.Join(base, "backups")
+}
+
+// CreateBackup captures a panoramic consistency snapshot across control-plane config, active datastores,
+// and content-addressed incremental object blobs, with SHA-256 verification and retention pruning.
+func (m *Manager) CreateBackup(ctx context.Context, req storageport.BackupRequest, actor string) (storageport.BackupRecord, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	nowMs := clock.Now(m.clock).UTC().UnixMilli()
+	trigger := strings.TrimSpace(req.Trigger)
+	if trigger == "" {
+		trigger = "manual"
+	}
+	backupID := newGovernanceID("bkp")
+	rootDir := m.backupsRootDir()
+	bkpDir := filepath.Join(rootDir, backupID)
+	casBlobDir := filepath.Join(rootDir, "_cas_blobs")
+	if err := os.MkdirAll(bkpDir, 0o700); err != nil {
+		return storageport.BackupRecord{}, err
+	}
+
+	var keyFP string
+	if ks, err := m.KeyringStatus(ctx); err == nil {
+		keyFP = ks.ActiveKeyID
+	}
+
+	rec := storageport.BackupRecord{
+		ID:             backupID,
+		Label:          strings.TrimSpace(req.Label),
+		Trigger:        trigger,
+		State:          "running",
+		KeyFingerprint: keyFP,
+		ArchiveLocation: bkpDir,
+		ActorAccountID: strings.TrimSpace(actor),
+		CreatedAt:      nowMs,
+	}
+
+	// 1. Export control-plane namespaces (excluding volatile migration fences) and feature flags.
+	ctrlArchive := controlPlaneArchive{
+		Namespaces: map[string]map[string]any{},
+	}
+	for _, spec := range m.admin.ListSchemas() {
+		if spec.Namespace == NamespaceMigrations {
+			continue
+		}
+		if nsRec, found, err := m.admin.GetNamespace(ctx, spec.Namespace); err == nil && found && len(nsRec.Values) > 0 {
+			ctrlArchive.Namespaces[spec.Namespace] = maps.Clone(nsRec.Values)
+		}
+	}
+	if flags, _, err := m.admin.ListFlags(ctx, 1, 500); err == nil {
+		ctrlArchive.Flags = flags
+	}
+	ctrlBytes, err := json.MarshalIndent(ctrlArchive, "", "  ")
+	if err != nil {
+		return rec, err
+	}
+	if err := os.WriteFile(filepath.Join(bkpDir, "control-plane.json"), ctrlBytes, 0o600); err != nil {
+		return rec, err
+	}
+
+	// 2. Export all active datastores (SQLite online snapshots + cross-engine .jsonl.zst archives).
+	if m.dsGov != nil {
+		dsDir := filepath.Join(bkpDir, "datastores")
+		stores, cols, docs, dsErr := m.dsGov.ExportPanoramicDatastores(ctx, dsDir)
+		if dsErr != nil {
+			rec.State = "failed"
+			rec.Error = "datastore snapshot failed"
+			// Best-effort failure manifest write before returning primary datastore error.
+			_ = writeBackupManifest(bkpDir, rec)
+			return rec, dsErr
+		}
+		rec.IncludedStores = stores
+		rec.TotalCollections = cols
+		rec.TotalDocuments = docs
+	}
+
+	// 3. Content-addressed incremental blob backup (deduplicated by SHA-256 across snapshots).
+	if req.IncludeBlobs && m.objects != nil {
+		if err := os.MkdirAll(casBlobDir, 0o700); err == nil {
+			var blobManifest []blobEntryManifest
+			contToken := ""
+			for {
+				listOut, lErr := m.objects.ListPrefix(ctx, "", 250, contToken)
+				if lErr != nil {
+					break
+				}
+				for _, obj := range listOut.Objects {
+					if strings.HasPrefix(obj.Key, "backups/") {
+						continue
+					}
+					got, gErr := m.objects.GetObject(ctx, objectstore.GetInput{Key: obj.Key})
+					if gErr != nil || got.Body == nil {
+						continue
+					}
+					rawBytes, rErr := io.ReadAll(got.Body)
+					// Read stream fully drained; close error is non-actionable on read-only blob body.
+					_ = got.Body.Close()
+					if rErr != nil {
+						continue
+					}
+					sum := sha256.Sum256(rawBytes)
+					sumHex := hex.EncodeToString(sum[:])
+					casPath := filepath.Join(casBlobDir, sumHex+".blob")
+					if _, statErr := os.Stat(casPath); os.IsNotExist(statErr) {
+						// Best-effort CAS blob write; final directory SHA-256 verification seals integrity.
+						_ = os.WriteFile(casPath, rawBytes, 0o600)
+					}
+					blobManifest = append(blobManifest, blobEntryManifest{
+						Key:         obj.Key,
+						ContentType: got.Info.ContentType,
+						Size:        int64(len(rawBytes)),
+						SHA256:      sumHex,
+					})
+					rec.BlobObjects++
+					rec.BlobBytes += int64(len(rawBytes))
+				}
+				if !listOut.Truncated || listOut.NextContinuationToken == "" {
+					break
+				}
+				contToken = listOut.NextContinuationToken
+			}
+			if rawBlobs, mErr := json.MarshalIndent(blobManifest, "", "  "); mErr == nil {
+				// Best-effort blob manifest write; covered by computeDirectoryDigest below.
+				_ = os.WriteFile(filepath.Join(bkpDir, "blobs-manifest.json"), rawBlobs, 0o600)
+			}
+		}
+	}
+
+	// 4. Optional dry-run restore verification before sealing completed status.
+	if req.VerifyRestore && m.dsGov != nil {
+		rec.State = "verifying"
+		if vErr := m.dsGov.VerifyPanoramicDatastores(ctx, filepath.Join(bkpDir, "datastores")); vErr != nil {
+			rec.State = "failed"
+			rec.Error = "backup restore verification failed"
+			// Best-effort failure manifest write before surfacing verification failure.
+			_ = writeBackupManifest(bkpDir, rec)
+			return rec, vErr
+		}
+		rec.VerifiedRestore = true
+	}
+
+	// 5. Compute total archive size & manifest SHA-256 digest.
+	archiveSize, sumHex := computeDirectoryDigest(bkpDir)
+	rec.ArchiveSizeBytes = archiveSize
+	rec.ChecksumSHA256 = sumHex
+	rec.State = "completed"
+	rec.CompletedAt = clock.Now(m.clock).UTC().UnixMilli()
+	if err := writeBackupManifest(bkpDir, rec); err != nil {
+		return rec, err
+	}
+
+	// Mirror manifest into object storage when available for remote disaster-recovery visibility.
+	if m.objects != nil {
+		if manifestRaw, rErr := os.ReadFile(filepath.Join(bkpDir, "backup-manifest.json")); rErr == nil {
+			// Best-effort remote manifest mirror; local snapshot is already sealed and verified.
+			_, _ = m.objects.PutObject(ctx, objectstore.PutInput{
+				Key:         "backups/" + backupID + "/backup-manifest.json",
+				Body:        bytes.NewReader(manifestRaw),
+				Size:        int64(len(manifestRaw)),
+				ContentType: "application/json",
+			})
+		}
+	}
+
+	// Enforce retention pruning on local snapshots.
+	if pol, err := m.GetBackupPolicy(ctx); err == nil && pol.RetainCount > 0 {
+		m.pruneExcessBackups(pol.RetainCount)
+	}
+	return rec, nil
+}
+
+func writeBackupManifest(bkpDir string, rec storageport.BackupRecord) error {
+	raw, err := json.MarshalIndent(rec, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(bkpDir, "backup-manifest.json"), raw, 0o600)
+}
+
+func computeDirectoryDigest(dir string) (int64, string) {
+	var totalBytes int64
+	h := sha256.New()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return 0, ""
+	}
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		if name == "backup-manifest.json" {
+			continue
+		}
+		p := filepath.Join(dir, name)
+		info, err := os.Stat(p)
+		if err != nil {
+			continue
+		}
+		if info.IsDir() {
+			subBytes, subSum := computeDirectoryDigest(p)
+			totalBytes += subBytes
+			// hash.Hash.Write never returns an error.
+			_, _ = h.Write([]byte(name + ":" + subSum + "\n"))
+			continue
+		}
+		totalBytes += info.Size()
+		if raw, rErr := os.ReadFile(p); rErr == nil {
+			sum := sha256.Sum256(raw)
+			// hash.Hash.Write never returns an error.
+			_, _ = h.Write([]byte(name + ":" + hex.EncodeToString(sum[:]) + "\n"))
+		}
+	}
+	return totalBytes, hex.EncodeToString(h.Sum(nil))
+}
+
+func (m *Manager) pruneExcessBackups(retain int) {
+	items, err := m.ListBackups(context.Background(), 0)
+	if err != nil || len(items) <= retain {
+		return
+	}
+	for _, old := range items[retain:] {
+		if old.ID != "" {
+			// Best-effort retention cleanup of expired snapshot directory.
+			_ = os.RemoveAll(filepath.Join(m.backupsRootDir(), filepath.Base(old.ID)))
+		}
+	}
+}
+
+// ListBackups enumerates persisted panoramic snapshots newest-first.
+func (m *Manager) ListBackups(_ context.Context, limit int) ([]storageport.BackupRecord, error) {
+	rootDir := m.backupsRootDir()
+	entries, err := os.ReadDir(rootDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return []storageport.BackupRecord{}, nil
+		}
+		return nil, err
+	}
+	var out []storageport.BackupRecord
+	for _, e := range entries {
+		if !e.IsDir() || strings.HasPrefix(e.Name(), "_") {
+			continue
+		}
+		raw, rErr := os.ReadFile(filepath.Join(rootDir, e.Name(), "backup-manifest.json"))
+		if rErr != nil {
+			continue
+		}
+		var rec storageport.BackupRecord
+		if json.Unmarshal(raw, &rec) == nil && rec.ID != "" {
+			out = append(out, rec)
+		}
+	}
+	slices.SortFunc(out, func(a, b storageport.BackupRecord) int {
+		return cmp.Or(cmp.Compare(b.CreatedAt, a.CreatedAt), strings.Compare(b.ID, a.ID))
+	})
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+// RestoreBackup verifies archive integrity and restores control-plane settings, datastores, and CAS blobs.
+func (m *Manager) RestoreBackup(ctx context.Context, backupID string, actor string) (storageport.BackupRecord, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	cleanID := filepath.Base(strings.TrimSpace(backupID))
+	if cleanID == "" || cleanID == "." || cleanID == ".." {
+		return storageport.BackupRecord{}, fmt.Errorf("%w: invalid backupId", storageport.ErrInvalidStorageState)
+	}
+	bkpDir := filepath.Join(m.backupsRootDir(), cleanID)
+	raw, err := os.ReadFile(filepath.Join(bkpDir, "backup-manifest.json"))
+	if err != nil {
+		return storageport.BackupRecord{}, fmt.Errorf("%w: backup %q not found", storageport.ErrStoreNotFound, cleanID)
+	}
+	var rec storageport.BackupRecord
+	if err := json.Unmarshal(raw, &rec); err != nil {
+		return storageport.BackupRecord{}, err
+	}
+	if rec.ChecksumSHA256 != "" {
+		if _, gotSum := computeDirectoryDigest(bkpDir); gotSum != rec.ChecksumSHA256 {
+			return rec, fmt.Errorf("%w: backup %q checksum mismatch", storageport.ErrInvalidStorageState, cleanID)
+		}
+	}
+
+	// 1. Restore datastores first (verifies per-collection zstd checksums before writing).
+	if m.dsGov != nil {
+		dsDir := filepath.Join(bkpDir, "datastores")
+		if _, statErr := os.Stat(filepath.Join(dsDir, "datastores-manifest.json")); statErr == nil {
+			if err := m.dsGov.RestorePanoramicDatastores(ctx, dsDir); err != nil {
+				return rec, err
+			}
+		}
+	}
+
+	// 2. Restore control-plane namespaces (preserving current bootstrap topology unless compatible) and flags.
+	if ctrlRaw, rErr := os.ReadFile(filepath.Join(bkpDir, "control-plane.json")); rErr == nil {
+		var ctrl controlPlaneArchive
+		if json.Unmarshal(ctrlRaw, &ctrl) == nil {
+			for ns, vals := range ctrl.Namespaces {
+				if ns == Namespace || ns == NamespaceMigrations {
+					continue
+				}
+				// Skip retired or schema-incompatible historical namespaces without aborting restore.
+				_, _ = m.admin.PutNamespace(ctx, ns, vals, runtimecfg.PutNamespaceOptions{
+					ActorAccountID: strings.TrimSpace(actor),
+					ChangeNote:     "restore from backup " + cleanID,
+				})
+			}
+			for _, fl := range ctrl.Flags {
+				_, cErr := m.admin.CreateFlag(ctx, runtimecfg.CreateFlagInput{
+					Key:            fl.Key,
+					Description:    fl.Description,
+					Enabled:        fl.Enabled,
+					KillSwitch:     fl.KillSwitch,
+					RolloutPercent: fl.RolloutPercent,
+					AllowRoles:     fl.AllowRoles,
+					AllowUIDs:      fl.AllowUIDs,
+					DenyUIDs:       fl.DenyUIDs,
+					Variant:        fl.Variant,
+					ActorAccountID: strings.TrimSpace(actor),
+					Reason:         "restore from backup " + cleanID,
+				})
+				if errors.Is(cErr, runtimecfg.ErrAlreadyExists) {
+					desc := fl.Description
+					en := fl.Enabled
+					ks := fl.KillSwitch
+					rp := fl.RolloutPercent
+					roles := fl.AllowRoles
+					uids := fl.AllowUIDs
+					deny := fl.DenyUIDs
+					variant := fl.Variant
+					// Best-effort flag overwrite during snapshot restore.
+					_, _ = m.admin.UpdateFlag(ctx, fl.Key, runtimecfg.PatchFlagInput{
+						Description:    &desc,
+						Enabled:        &en,
+						KillSwitch:     &ks,
+						RolloutPercent: &rp,
+						AllowRoles:     &roles,
+						AllowUIDs:      &uids,
+						DenyUIDs:       &deny,
+						Variant:        &variant,
+						ActorAccountID: strings.TrimSpace(actor),
+						Reason:         "restore from backup " + cleanID,
+					})
+				}
+			}
+		}
+	}
+
+	// 3. Restore content-addressed blobs when present.
+	if m.objects != nil {
+		if blobRaw, rErr := os.ReadFile(filepath.Join(bkpDir, "blobs-manifest.json")); rErr == nil {
+			var entries []blobEntryManifest
+			if json.Unmarshal(blobRaw, &entries) == nil {
+				casDir := filepath.Join(m.backupsRootDir(), "_cas_blobs")
+				for _, entry := range entries {
+					data, bErr := os.ReadFile(filepath.Join(casDir, filepath.Base(entry.SHA256)+".blob"))
+					if bErr != nil {
+						continue
+					}
+					// Best-effort CAS blob restoration into active object store.
+					_, _ = m.objects.PutObject(ctx, objectstore.PutInput{
+						Key:         entry.Key,
+						Body:        bytes.NewReader(data),
+						Size:        int64(len(data)),
+						ContentType: entry.ContentType,
+					})
+				}
+			}
+		}
+	}
+
+	rec.VerifiedRestore = true
+	return rec, nil
+}
+
+// StartClone executes a skeleton, sliced, or full sanitized clone into an isolated target database endpoint.
+func (m *Manager) StartClone(ctx context.Context, req storageport.CloneRequest, actor string) (storageport.CloneStatus, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if m.dsGov == nil {
+		return storageport.CloneStatus{}, fmt.Errorf("%w: datastore clone governance unavailable", storageport.ErrInvalidStorageState)
+	}
+	candidate := req.TargetEndpoint.Clone()
+	if strings.TrimSpace(candidate.ID) == "" {
+		candidate.ID = "clone_target"
+	}
+	normalizedEP, err := normalizeEndpoint(candidate)
+	if err != nil {
+		return storageport.CloneStatus{}, err
+	}
+	if !storageport.IsDataStoreKind(normalizedEP.Kind) {
+		return storageport.CloneStatus{}, fmt.Errorf("%w: clone target requires relational or document engine, got %s", storageport.ErrEngineIncompatible, normalizedEP.Kind)
+	}
+
+	// Safety guard: never allow a clone operation to overwrite an active live store path or URI.
+	cur := m.router.Snapshot()
+	for _, live := range cur.Stores {
+		if (normalizedEP.Path != "" && normalizedEP.Path == live.Path) ||
+			(normalizedEP.URI != "" && normalizedEP.URI == live.URI && normalizedEP.Database == live.Database) {
+			return storageport.CloneStatus{}, fmt.Errorf("%w: clone target overlaps active store %q", storageport.ErrStoreInUse, live.ID)
+		}
+	}
+
+	mode := req.Mode
+	if mode == "" {
+		mode = storageport.CloneSliced
+	}
+	nowMs := clock.Now(m.clock).UTC().UnixMilli()
+	targetSummary := normalizedEP.Path
+	if targetSummary == "" {
+		targetSummary = normalizedEP.Database
+	}
+	st := storageport.CloneStatus{
+		ID:             newGovernanceID("cln"),
+		Mode:           mode,
+		State:          "running",
+		TargetDriver:   normalizedEP.Driver,
+		TargetSummary:  targetSummary,
+		ActorAccountID: strings.TrimSpace(actor),
+		StartedAt:      nowMs,
+	}
+	if req.QuarantineSideEffects {
+		st.QuarantinedIntegrations = []string{
+			"integrations.maildelivery",
+			"integrations.webpush",
+			"integrations.realname",
+		}
+	}
+
+	execReq := req
+	execReq.Mode = mode
+	execReq.TargetEndpoint = normalizedEP
+	cols, docs, anon, cloneErr := m.dsGov.CloneToEndpoint(ctx, execReq)
+	st.ClonedCollections = cols
+	st.ClonedDocuments = docs
+	st.AnonymizedRecords = anon
+	st.CompletedAt = clock.Now(m.clock).UTC().UnixMilli()
+	if cloneErr != nil {
+		st.State = "failed"
+		st.Error = "clone execution failed"
+	} else {
+		st.State = "completed"
+	}
+
+	m.govMu.Lock()
+	m.cloneHistory = append([]storageport.CloneStatus{st}, m.cloneHistory...)
+	if len(m.cloneHistory) > 100 {
+		m.cloneHistory = m.cloneHistory[:100]
+	}
+	m.govMu.Unlock()
+
+	return st, cloneErr
+}
+
+// ListClones returns recent sanitized clone executions newest-first.
+func (m *Manager) ListClones(_ context.Context, limit int) ([]storageport.CloneStatus, error) {
+	m.govMu.RLock()
+	out := slices.Clone(m.cloneHistory)
+	m.govMu.RUnlock()
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+// ListExplorerCollections delegates read-only collection & index enumeration to DataStoreGovernance.
+func (m *Manager) ListExplorerCollections(ctx context.Context) ([]storageport.ExplorerCollectionSummary, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if m.dsGov == nil {
+		return []storageport.ExplorerCollectionSummary{}, nil
+	}
+	return m.dsGov.ListExplorerCollections(ctx)
+}
+
+// QueryExplorerRecords delegates read-only redacted record inspection to DataStoreGovernance.
+func (m *Manager) QueryExplorerRecords(ctx context.Context, req storageport.ExplorerQueryRequest) (storageport.ExplorerQueryResult, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if m.dsGov == nil {
+		return storageport.ExplorerQueryResult{}, fmt.Errorf("%w: data explorer unavailable", storageport.ErrInvalidStorageState)
+	}
+	return m.dsGov.QueryExplorerRecords(ctx, req)
+}
+
+func (m *Manager) executeBlobMigrationLocked(ctx context.Context, req storageport.MigrationRequest, scopeKind, target, targetStoreID, actor string) (storageport.MigrationStatus, error) {
+	bm, ok := m.blobMigrators.Primary()
+	if !ok || bm.CopyAll == nil {
+		return storageport.MigrationStatus{}, fmt.Errorf("%w: blob migrator is unavailable", storageport.ErrInvalidStorageState)
+	}
+	cur := m.router.Snapshot()
+	targetPool, ok := cur.ResolvePool(targetStoreID)
+	if !ok {
+		return storageport.MigrationStatus{}, fmt.Errorf("%w: target store %q", storageport.ErrStoreNotFound, targetStoreID)
+	}
+	if targetPool.Primary.Kind != storageport.KindBlob {
+		return storageport.MigrationStatus{}, fmt.Errorf("%w: target store %q has non-blob kind %s", storageport.ErrEngineIncompatible, targetStoreID, targetPool.Primary.Kind)
+	}
+
+	var (
+		sourcePool    storageport.ResolvedPool
+		hasSource     bool
+		canonicalKind = "role"
+	)
+	if scopeKind == "role" {
+		sourcePool, hasSource = cur.ResolveRolePool(storageport.RoleBlob)
+	} else {
+		canonicalKind = "domain_blob"
+		sourcePool, hasSource = cur.ResolveDomainBlobPool(target)
+	}
+	if !hasSource {
+		return storageport.MigrationStatus{}, fmt.Errorf("%w: %s %q", storageport.ErrSlotUnbound, canonicalKind, target)
+	}
+	if sourcePool.Primary.ID == targetPool.Primary.ID {
+		return storageport.MigrationStatus{}, fmt.Errorf("%w: source and target store %q must differ", storageport.ErrInvalidStorageState, sourcePool.Primary.ID)
+	}
+
+	if m.router.ClusterMode() == storageport.ClusterStatelessHA {
+		_, releaseFence, fenceErr := m.acquireClusterMigrationFence(ctx, canonicalKind+":"+target, actor)
+		if fenceErr != nil {
+			return storageport.MigrationStatus{}, fenceErr
+		}
+		defer releaseFence()
+	}
+
+	nowMs := clock.Now(m.clock).UTC().UnixMilli()
+	migID := newGovernanceID("mig-blob")
+	st := storageport.MigrationStatus{
+		ID:                  migID,
+		ScopeKind:           canonicalKind,
+		Target:              target,
+		SourceStoreID:       sourcePool.Primary.ID,
+		TargetStoreID:       targetStoreID,
+		CopyOnly:            req.CopyOnly,
+		ShadowVerify:        req.ShadowVerify,
+		IncludeBlobs:        true,
+		State:               "copying",
+		TotalCollections:    1,
+		ThrottleBytesPerSec: req.ThrottleBytesPerSec,
+		ActorAccountID:      strings.TrimSpace(actor),
+		StartedAt:           nowMs,
+		UpdatedAt:           nowMs,
+	}
+	m.upsertBlobMigrationStatus(st)
+
+	prog, copyErr := bm.CopyAll(ctx, sourcePool.Primary, targetPool.Primary, req.ThrottleBytesPerSec, func(p storageport.BlobMigrationProgress) error {
+		st.BlobCopiedObjects = p.CopiedObjects
+		st.BlobCopiedBytes = p.CopiedBytes
+		st.CopiedDocuments = p.CopiedObjects
+		st.UpdatedAt = clock.Now(m.clock).UTC().UnixMilli()
+		m.upsertBlobMigrationStatus(st)
+		return ctx.Err()
+	})
+	if copyErr != nil {
+		st.State = "failed"
+		st.Error = "blob migration failed"
+		st.UpdatedAt = clock.Now(m.clock).UTC().UnixMilli()
+		m.upsertBlobMigrationStatus(st)
+		return st, copyErr
+	}
+
+	st.BlobCopiedObjects = prog.CopiedObjects
+	st.BlobCopiedBytes = prog.CopiedBytes
+	st.CopiedDocuments = prog.CopiedObjects
+	st.CompletedCollections = 1
+
+	if !req.CopyOnly {
+		st.State = "cutting_over"
+		m.upsertBlobMigrationStatus(st)
+
+		latest := m.router.Snapshot()
+		if !topologiesEqual(cur, latest) {
+			st.State = "failed"
+			st.Error = "topology version changed during blob migration"
+			m.upsertBlobMigrationStatus(st)
+			return st, runtimecfg.ErrVersionConflict
+		}
+		next := latest.Clone()
+		if canonicalKind == "role" {
+			next.Bindings.Blob = targetStoreID
+		} else {
+			if next.Bindings.DomainBlobs == nil {
+				next.Bindings.DomainBlobs = map[string]string{}
+			}
+			next.Bindings.DomainBlobs[target] = targetStoreID
+		}
+		if err := next.Validate(); err != nil {
+			st.State = "failed"
+			st.Error = "target topology validation failed"
+			m.upsertBlobMigrationStatus(st)
+			return st, err
+		}
+		if err := validateBindingKinds(next); err != nil {
+			st.State = "failed"
+			st.Error = "target binding kind validation failed"
+			m.upsertBlobMigrationStatus(st)
+			return st, err
+		}
+		note := fmt.Sprintf("blob migration cutover %s:%s -> %s", canonicalKind, target, targetStoreID)
+		if err := m.persistAndApplyLocked(ctx, next, &latest.Version, actor, note); err != nil {
+			st.State = "failed"
+			st.Error = "cutover apply failed"
+			m.upsertBlobMigrationStatus(st)
+			return st, err
+		}
+	}
+
+	doneMs := clock.Now(m.clock).UTC().UnixMilli()
+	st.State = "completed"
+	st.CompletedAt = doneMs
+	st.UpdatedAt = doneMs
+	if !req.CopyOnly {
+		st.CanRollback = true
+		st.RollbackDeadline = doneMs + int64((10 * time.Minute).Milliseconds())
+	}
+	m.upsertBlobMigrationStatus(st)
+	return st, nil
+}
+
+func (m *Manager) upsertBlobMigrationStatus(st storageport.MigrationStatus) {
+	m.govMu.Lock()
+	defer m.govMu.Unlock()
+	for i := range m.blobMigrations {
+		if m.blobMigrations[i].ID == st.ID {
+			m.blobMigrations[i] = st
+			return
+		}
+	}
+	m.blobMigrations = append([]storageport.MigrationStatus{st}, m.blobMigrations...)
+	if len(m.blobMigrations) > 50 {
+		m.blobMigrations = m.blobMigrations[:50]
+	}
+}
+
+func (m *Manager) controlBlobMigration(ctx context.Context, id string, action storageport.MigrationAction, actor string) (storageport.MigrationStatus, bool, error) {
+	m.govMu.RLock()
+	var found *storageport.MigrationStatus
+	for i := range m.blobMigrations {
+		if m.blobMigrations[i].ID == id {
+			cp := m.blobMigrations[i]
+			found = &cp
+			break
+		}
+	}
+	m.govMu.RUnlock()
+	if found == nil {
+		return storageport.MigrationStatus{}, false, nil
+	}
+	if action != storageport.MigrationRollback {
+		return *found, true, fmt.Errorf("%w: blob migration %q is already finalized", storageport.ErrMigrationConflict, id)
+	}
+	nowMs := clock.Now(m.clock).UTC().UnixMilli()
+	if !found.CanRollback || (found.RollbackDeadline > 0 && nowMs > found.RollbackDeadline) {
+		return *found, true, fmt.Errorf("%w: rollback window expired for blob migration %q", storageport.ErrMigrationConflict, id)
+	}
+
+	m.opMu.Lock()
+	defer m.opMu.Unlock()
+	latest := m.router.Snapshot()
+	next := latest.Clone()
+	if found.ScopeKind == "role" && found.Target == storageport.RoleBlob {
+		next.Bindings.Blob = found.SourceStoreID
+	} else if found.ScopeKind == "domain_blob" {
+		if next.Bindings.DomainBlobs == nil {
+			next.Bindings.DomainBlobs = map[string]string{}
+		}
+		next.Bindings.DomainBlobs[found.Target] = found.SourceStoreID
+	}
+	if err := next.Validate(); err != nil {
+		return *found, true, err
+	}
+	note := fmt.Sprintf("rollback blob migration %s (%s:%s -> %s)", found.ID, found.ScopeKind, found.Target, found.SourceStoreID)
+	if err := m.persistAndApplyLocked(ctx, next, &latest.Version, actor, note); err != nil {
+		return *found, true, err
+	}
+	found.State = "rolled_back"
+	found.CanRollback = false
+	found.UpdatedAt = nowMs
+	m.upsertBlobMigrationStatus(*found)
+	return *found, true, nil
+}

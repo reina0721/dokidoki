@@ -31,12 +31,17 @@ func TestInspectionOwnsItsIndexPlan(t *testing.T) {
 			uniqueEnforced[f.ID] = true
 		}
 	}
-	for _, want := range []string{"system-update.config-key", "system-update.operation-id", "system-update.operations-timeline"} {
+	for _, want := range []string{
+		"system-update.config-key",
+		"system-update.target-id",
+		"system-update.operation-id",
+		"system-update.operations-timeline",
+	} {
 		if !present[want] {
 			t.Fatalf("expected index.present for %q, findings=%+v", want, findings)
 		}
 	}
-	if !uniqueEnforced["system-update.config-key"] || !uniqueEnforced["system-update.operation-id"] {
+	if !uniqueEnforced["system-update.config-key"] || !uniqueEnforced["system-update.target-id"] || !uniqueEnforced["system-update.operation-id"] {
 		t.Fatalf("expected unique enforcement findings, got %+v", findings)
 	}
 }

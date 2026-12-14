@@ -1,6 +1,8 @@
 {
   "mediaedge.signing_denied": "媒体上传请求过于频繁，请稍后重试。",
   "mediaedge.invalid_request": "媒体上传请求参数无效。",
+  "mediaedge.file_too_large": "文件体积超出当前账号等级允许的上传上限。",
+  "mediaedge.unsupported_media_type": "当前上传用途不支持该文件格式。",
   "mediaedge.not_found": "未找到对应的上传会话或媒体资产。",
   "mediaedge.forbidden": "你无权操作该上传会话。",
   "mediaedge.invalid_token": "上传或下载签名令牌无效或已过期。",

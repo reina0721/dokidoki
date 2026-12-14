@@ -29,13 +29,36 @@ func migrationFixture(t *testing.T, mode storageport.ClusterMode) (*topology.Dyn
 	return router, adm, mig, mgr
 }
 
-func TestMigrationClusterRefusesBeforeExecutor(t *testing.T) {
+func TestMigrationStatelessHAFencingAndLocalControlRejection(t *testing.T) {
+	// 1. stateless_ha with embedded_local control store MUST refuse before executor.
 	for _, copyOnly := range []bool{true, false} {
-		_, adm, mig, mgr := migrationFixture(t, storageport.ClusterStatelessHA)
-		_, err := mgr.StartMigration(t.Context(), storageport.MigrationRequest{ScopeKind: "role", Target: "default", TargetStoreID: "next", CopyOnly: copyOnly}, "admin")
+		top := baseSingleNodeTopology()
+		top.ClusterMode = storageport.ClusterStatelessHA
+		for _, id := range []string{"data_local", "next"} {
+			top.Stores[id] = storageport.Endpoint{ID: id, Kind: storageport.KindRelational, Locality: storageport.LocalityNetworkShared, Driver: "postgresql", URI: "postgresql://pg/" + id}
+		}
+		r := topology.NewDynamicRouter(top)
+		adm := newFakeControlAdmin()
+		mig := &fakeMigrator{}
+		mgr, err := topology.NewManager(topology.ManagerOptions{Router: r, Mutator: r, Admin: adm, Migrator: mig})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		_, err = mgr.StartMigration(t.Context(), storageport.MigrationRequest{ScopeKind: "role", Target: "default", TargetStoreID: "next", CopyOnly: copyOnly}, "admin")
 		if !errors.Is(err, storageport.ErrMigrationClusterUnsafe) || mig.lastSrc != "" || len(adm.docs) > 0 {
 			t.Errorf("copyOnly=%v err=%v executor=%q writes=%d", copyOnly, err, mig.lastSrc, len(adm.docs))
 		}
+	}
+
+	// 2. stateless_ha with network_shared control store acquires CAS fence in system.migrations, executes migration, and cuts over!
+	r, adm, mig, mgr := migrationFixture(t, storageport.ClusterStatelessHA)
+	st, err := mgr.StartMigration(t.Context(), storageport.MigrationRequest{ScopeKind: "role", Target: "default", TargetStoreID: "next"}, "admin")
+	if err != nil || st.State != "completed" || mig.lastSrc != "data_local" || r.Snapshot().Bindings.Default != "next" {
+		t.Fatalf("fenced stateless_ha migration failed: st=%+v err=%v default=%s", st, err, r.Snapshot().Bindings.Default)
+	}
+	if fenceVal, _ := adm.docs[topology.NamespaceMigrations].Values["activeFenceId"].(string); fenceVal != "" {
+		t.Fatalf("expected migration fence to be released after cutover, got %q", fenceVal)
 	}
 }
 

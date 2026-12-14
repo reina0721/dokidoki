@@ -1,8 +1,12 @@
 package index
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -14,8 +18,12 @@ import (
 )
 
 const (
-	embeddedMaxResults = 200
-	maxHeteronymCombos = 8
+	embeddedMaxResults      = 200
+	maxHeteronymCombos      = 8
+	DefaultMaxVideoDocs     = 100000
+	videoJournalCompactStep = 1024
+	videoSnapFile           = "videosearch.snap.json"
+	videoJournalFile        = "videosearch.journal.jsonl"
 )
 
 type embeddedVideoDoc struct {
@@ -24,19 +32,205 @@ type embeddedVideoDoc struct {
 	description string
 	tags        string
 	pinyin      string
+	raw         api.Projection
 }
 
-// EmbeddedVideoIndex is a zero-config, thread-safe in-memory CJK/Pinyin video search backend.
+type videoJournalEntry struct {
+	Op         string          `json:"op"` // "publish" | "delete"
+	VideoID    int64           `json:"videoId"`
+	Title      json.RawMessage `json:"title,omitempty"`
+	Desc       json.RawMessage `json:"description,omitempty"`
+	Tags       json.RawMessage `json:"tags,omitempty"`
+}
+
+// EmbeddedVideoIndex is a zero-config, thread-safe CJK/Pinyin video search backend
+// with optional crash-safe snapshot + journal persistence and bounded resident capacity.
 type EmbeddedVideoIndex struct {
-	mu   sync.RWMutex
-	docs map[int64]embeddedVideoDoc
+	mu          sync.RWMutex
+	docs        map[int64]embeddedVideoDoc
+	order       []int64
+	maxDocs     int
+	persistDir  string
+	journalOps  int
+	journalFile *os.File
 }
 
-// NewEmbeddedVideoIndex constructs an empty in-memory CJK/Pinyin video index.
+// NewEmbeddedVideoIndex constructs an in-memory CJK/Pinyin video index bounded by DefaultMaxVideoDocs
+// without performing any filesystem I/O at registration time.
 func NewEmbeddedVideoIndex() *EmbeddedVideoIndex {
 	return &EmbeddedVideoIndex{
-		docs: make(map[int64]embeddedVideoDoc),
+		docs:    make(map[int64]embeddedVideoDoc),
+		maxDocs: DefaultMaxVideoDocs,
 	}
+}
+
+// NewEmbeddedVideoIndexWithConfig constructs an EmbeddedVideoIndex backed by optional disk persistence under persistDir.
+func NewEmbeddedVideoIndexWithConfig(persistDir string, maxDocs int) (*EmbeddedVideoIndex, error) {
+	if maxDocs <= 0 {
+		maxDocs = DefaultMaxVideoDocs
+	}
+	e := &EmbeddedVideoIndex{
+		docs:       make(map[int64]embeddedVideoDoc),
+		maxDocs:    maxDocs,
+		persistDir: strings.TrimSpace(persistDir),
+	}
+	if e.persistDir != "" {
+		if err := e.openPersistence(); err != nil {
+			return nil, err
+		}
+	}
+	return e, nil
+}
+
+func (e *EmbeddedVideoIndex) openPersistence() error {
+	if err := os.MkdirAll(e.persistDir, 0o750); err != nil {
+		return err
+	}
+	snapPath := filepath.Join(e.persistDir, videoSnapFile)
+	if raw, err := os.ReadFile(snapPath); err == nil && len(raw) > 0 {
+		var entries []videoJournalEntry
+		if json.Unmarshal(raw, &entries) == nil {
+			for _, ent := range entries {
+				_ = e.applyProjectionLocked(api.Projection{
+					VideoID:     ent.VideoID,
+					Title:       ent.Title,
+					Description: ent.Desc,
+					Tags:        ent.Tags,
+				})
+			}
+		}
+	}
+	jPath := filepath.Join(e.persistDir, videoJournalFile)
+	if f, err := os.Open(jPath); err == nil {
+		sc := bufio.NewScanner(f)
+		sc.Buffer(make([]byte, 64<<10), 8<<20)
+		for sc.Scan() {
+			var ent videoJournalEntry
+			if json.Unmarshal(sc.Bytes(), &ent) != nil {
+				continue
+			}
+			switch ent.Op {
+			case "publish":
+				_ = e.applyProjectionLocked(api.Projection{
+					VideoID:     ent.VideoID,
+					Title:       ent.Title,
+					Description: ent.Desc,
+					Tags:        ent.Tags,
+				})
+			case "delete":
+				delete(e.docs, ent.VideoID)
+			}
+			e.journalOps++
+		}
+		_ = f.Close() // Read-only journal handle is closed after replay; descriptor holds no unflushed writes.
+	}
+	jf, err := os.OpenFile(jPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return err
+	}
+	e.journalFile = jf
+	if e.journalOps >= videoJournalCompactStep {
+		_ = e.compactLocked()
+	}
+	return nil
+}
+
+// Close flushes and closes any open persistence journal handle.
+func (e *EmbeddedVideoIndex) Close(_ context.Context) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.journalFile != nil {
+		f := e.journalFile
+		e.journalFile = nil
+		return f.Close()
+	}
+	return nil
+}
+
+// ExportProjections returns all active video projections for zero-downtime live engine migration.
+func (e *EmbeddedVideoIndex) ExportProjections() []api.Projection {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	out := make([]api.Projection, 0, len(e.docs))
+	for _, d := range e.docs {
+		out = append(out, api.Projection{
+			VideoID:     d.raw.VideoID,
+			Title:       slices.Clone(d.raw.Title),
+			Description: slices.Clone(d.raw.Description),
+			Tags:        slices.Clone(d.raw.Tags),
+		})
+	}
+	return out
+}
+
+func (e *EmbeddedVideoIndex) appendJournalLocked(ent videoJournalEntry) {
+	if e.journalFile == nil {
+		return
+	}
+	raw, err := json.Marshal(ent)
+	if err != nil {
+		return
+	}
+	raw = append(raw, '\n')
+	_, _ = e.journalFile.Write(raw)
+	e.journalOps++
+	if e.journalOps >= videoJournalCompactStep {
+		_ = e.compactLocked()
+	}
+}
+
+func (e *EmbeddedVideoIndex) compactLocked() error {
+	if e.persistDir == "" {
+		return nil
+	}
+	entries := make([]videoJournalEntry, 0, len(e.docs))
+	for _, d := range e.docs {
+		entries = append(entries, videoJournalEntry{
+			Op:      "publish",
+			VideoID: d.raw.VideoID,
+			Title:   d.raw.Title,
+			Desc:    d.raw.Description,
+			Tags:    d.raw.Tags,
+		})
+	}
+	encoded, err := json.Marshal(entries)
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(e.persistDir, ".videosnap-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	_ = tmp.Chmod(0o600)
+	if _, err := tmp.Write(encoded); err != nil {
+		_ = tmp.Close()        // Unrenamed temp snapshot is discarded right below on write failure.
+		_ = os.Remove(tmpName) // Leftover temporary snapshot file holds no committed state.
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()        // Unrenamed temp snapshot is discarded right below on sync failure.
+		_ = os.Remove(tmpName) // Leftover temporary snapshot file holds no committed state.
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpName) // Unrenamed temporary snapshot file holds no committed state.
+		return err
+	}
+	snapPath := filepath.Join(e.persistDir, videoSnapFile)
+	if err := os.Rename(tmpName, snapPath); err != nil {
+		_ = os.Remove(tmpName) // Rename failed; existing snapshot remains intact and temp file is unused.
+		return err
+	}
+	if e.journalFile != nil {
+		_ = e.journalFile.Close() // Snapshot already persisted atomically before rotating journal file.
+		jPath := filepath.Join(e.persistDir, videoJournalFile)
+		if jf, openErr := os.OpenFile(jPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600); openErr == nil {
+			e.journalFile = jf
+			e.journalOps = 0
+		}
+	}
+	return nil
 }
 
 // CandidateReader returns a read-only view that does not expose ProjectionWriter methods.
@@ -66,10 +260,7 @@ func (v embeddedProjectionView) Delete(ctx context.Context, id int64) error {
 	return v.idx.deleteDoc(ctx, id)
 }
 
-func (e *EmbeddedVideoIndex) publish(ctx context.Context, p api.Projection) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
+func (e *EmbeddedVideoIndex) applyProjectionLocked(p api.Projection) error {
 	title, err := decodeTextField(p.Title)
 	if err != nil {
 		return err
@@ -82,16 +273,49 @@ func (e *EmbeddedVideoIndex) publish(ctx context.Context, p api.Projection) erro
 	if err != nil {
 		return err
 	}
-	doc := embeddedVideoDoc{
+	if _, exists := e.docs[p.VideoID]; !exists {
+		for e.maxDocs > 0 && len(e.docs) >= e.maxDocs && len(e.order) > 0 {
+			evictID := e.order[0]
+			e.order = e.order[1:]
+			if _, present := e.docs[evictID]; present {
+				delete(e.docs, evictID)
+				break
+			}
+		}
+		e.order = append(e.order, p.VideoID)
+	}
+	e.docs[p.VideoID] = embeddedVideoDoc{
 		videoID:     p.VideoID,
 		title:       strings.ToLower(title),
 		description: strings.ToLower(desc),
 		tags:        strings.ToLower(strings.Join(tags, " ")),
 		pinyin:      buildVideoPinyin(title, desc, tags),
+		raw: api.Projection{
+			VideoID:     p.VideoID,
+			Title:       slices.Clone(p.Title),
+			Description: slices.Clone(p.Description),
+			Tags:        slices.Clone(p.Tags),
+		},
+	}
+	return nil
+}
+
+func (e *EmbeddedVideoIndex) publish(ctx context.Context, p api.Projection) error {
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	e.mu.Lock()
-	e.docs[p.VideoID] = doc
-	e.mu.Unlock()
+	defer e.mu.Unlock()
+	if err := e.applyProjectionLocked(p); err != nil {
+		return err
+	}
+	e.appendJournalLocked(videoJournalEntry{
+		Op:      "publish",
+		VideoID: p.VideoID,
+		Title:   slices.Clone(p.Title),
+		Desc:    slices.Clone(p.Description),
+		Tags:    slices.Clone(p.Tags),
+	})
 	return nil
 }
 
@@ -101,6 +325,7 @@ func (e *EmbeddedVideoIndex) deleteDoc(ctx context.Context, id int64) error {
 	}
 	e.mu.Lock()
 	delete(e.docs, id)
+	e.appendJournalLocked(videoJournalEntry{Op: "delete", VideoID: id})
 	e.mu.Unlock()
 	return nil
 }
@@ -146,7 +371,6 @@ func (e *EmbeddedVideoIndex) candidates(ctx context.Context, in api.Query) (api.
 
 func scoreEmbeddedVideo(doc embeddedVideoDoc, kw string, terms []string) int {
 	combined := doc.title + "\n" + doc.tags + "\n" + doc.pinyin + "\n" + doc.description
-	// Match ES simple_query_string default_operator: "and" across whitespace-separated terms.
 	for _, term := range terms {
 		if !strings.Contains(combined, term) {
 			return 0
@@ -202,7 +426,6 @@ func decodeTextField(raw json.RawMessage) (string, error) {
 	if err := json.Unmarshal(raw, &s); err == nil {
 		return s, nil
 	}
-	// Validate JSON syntax even if non-string JSON value was provided.
 	var anyVal any
 	if err := json.Unmarshal(raw, &anyVal); err != nil {
 		return "", err

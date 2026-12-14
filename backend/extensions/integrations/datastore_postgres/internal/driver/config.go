@@ -3,10 +3,6 @@ package driver
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
-	"encoding/base64"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"math"
@@ -15,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 )
@@ -79,16 +76,18 @@ func BuildPoolConfig(ep storage.Endpoint) (*pgxpool.Config, time.Duration, error
 		poolCfg.ConnConfig.RuntimeParams["application_name"] = defaultAppName
 	}
 
-	tlsCfg, err := buildClientTLS(ep.TLSCA, ep.TLSCert, ep.TLSKey, poolCfg.ConnConfig.Host)
-	if err != nil {
-		return nil, 0, err
-	}
-	if tlsCfg != nil {
-		if serverName := strings.TrimSpace(ep.Options["tls_server_name"]); serverName != "" {
-			tlsCfg.ServerName = serverName
+	mode := storage.ResolveTLSMode(ep)
+	hasCustomTLS := strings.TrimSpace(ep.TLSCA) != "" || strings.TrimSpace(ep.TLSCert) != "" || strings.TrimSpace(ep.TLSKey) != ""
+	if mode == storage.TLSModeDisable && !hasCustomTLS {
+		poolCfg.ConnConfig.TLSConfig = nil
+		poolCfg.ConnConfig.Fallbacks = nil
+	} else if mode == storage.TLSModeInsecure || mode == storage.TLSModeVerifyFull || hasCustomTLS {
+		tlsCfg, _, err := storage.BuildClientTLSConfig(ep, poolCfg.ConnConfig.Host, true)
+		if err != nil {
+			return nil, 0, err
 		}
 		poolCfg.ConnConfig.TLSConfig = tlsCfg
-		// Prevent pgx from silently falling back to cleartext when explicit TLS material is configured.
+		// Prevent pgx from silently falling back to cleartext when explicit TLS mode/material is configured.
 		poolCfg.ConnConfig.Fallbacks = nil
 	}
 
@@ -129,82 +128,11 @@ func applyEndpointOptions(poolCfg *pgxpool.Config, opts map[string]string) error
 				return fmt.Errorf("invalid option pool_health_check_period %q", rawVal)
 			}
 			poolCfg.HealthCheckPeriod = d
-		case "tls_server_name":
-			// Handled after TLS configuration assembly.
+		case "tls_server_name", "tlsservername", "tlsmode", "tls_mode", "sslmode", "tlalowselfsigned", "tlsinsecureskipverify":
+			// Handled by storage.BuildClientTLSConfig.
 		}
 	}
 	return nil
-}
-
-func buildClientTLS(ca, cert, key, host string) (*tls.Config, error) {
-	ca = strings.TrimSpace(ca)
-	cert = strings.TrimSpace(cert)
-	key = strings.TrimSpace(key)
-	if ca == "" && cert == "" && key == "" {
-		return nil, nil
-	}
-	if (cert == "") != (key == "") {
-		return nil, errors.New("postgresql tls requires both tlsCert and tlsKey for client authentication")
-	}
-
-	cfg := &tls.Config{
-		MinVersion: tls.VersionTLS12,
-		ServerName: host,
-	}
-
-	if ca != "" {
-		caPEM, err := decodePEMMaterial(ca)
-		if err != nil {
-			return nil, fmt.Errorf("invalid postgresql tlsCa: %w", err)
-		}
-		roots := x509.NewCertPool()
-		if !roots.AppendCertsFromPEM(caPEM) {
-			return nil, errors.New("invalid postgresql tlsCa: no valid PEM certificates found")
-		}
-		cfg.RootCAs = roots
-	}
-
-	if cert != "" && key != "" {
-		certPEM, err := decodePEMMaterial(cert)
-		if err != nil {
-			return nil, fmt.Errorf("invalid postgresql tlsCert: %w", err)
-		}
-		keyPEM, err := decodePEMMaterial(key)
-		if err != nil {
-			return nil, fmt.Errorf("invalid postgresql tlsKey: %w", err)
-		}
-		pair, err := tls.X509KeyPair(certPEM, keyPEM)
-		if err != nil {
-			return nil, fmt.Errorf("invalid postgresql client tls keypair: %w", err)
-		}
-		cfg.Certificates = []tls.Certificate{pair}
-	}
-
-	return cfg, nil
-}
-
-func decodePEMMaterial(raw string) ([]byte, error) {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return nil, errors.New("empty PEM material")
-	}
-	if strings.Contains(trimmed, "-----BEGIN ") {
-		if block, _ := pem.Decode([]byte(trimmed)); block == nil {
-			return nil, errors.New("malformed PEM block")
-		}
-		return []byte(trimmed), nil
-	}
-	decoded, err := base64.StdEncoding.DecodeString(trimmed)
-	if err != nil {
-		decoded, err = base64.RawStdEncoding.DecodeString(trimmed)
-		if err != nil {
-			return nil, errors.New("value is neither PEM nor valid base64")
-		}
-	}
-	if block, _ := pem.Decode(decoded); block == nil {
-		return nil, errors.New("decoded base64 payload does not contain a PEM block")
-	}
-	return decoded, nil
 }
 
 // Probe tests live connectivity, authentication, and server readiness for a PostgreSQL endpoint.
@@ -218,12 +146,18 @@ func Probe(ctx context.Context, ep storage.Endpoint) storage.ProbeResult {
 		StoreID: ep.ID,
 		Driver:  canonicalDriverName,
 		Kind:    kind,
+		EffectiveOptions: map[string]string{
+			"tlsMode": string(storage.ResolveTLSMode(ep)),
+		},
 	}
 
 	poolCfg, timeout, err := BuildPoolConfig(ep)
 	if err != nil {
 		res.LatencyMs = time.Since(start).Milliseconds()
 		res.Error = sanitizeError(err, ep.Password)
+		res.Stage = storage.ProbeStageAddress
+		res.HintCode = "postgres_invalid_config"
+		res.Hint = "PostgreSQL 连接地址、连接池参数或 TLS 证书格式无效，请检查 URI 与 PEM 证书内容。"
 		return res
 	}
 
@@ -237,6 +171,7 @@ func Probe(ctx context.Context, ep storage.Endpoint) storage.ProbeResult {
 	if err != nil {
 		res.LatencyMs = time.Since(start).Milliseconds()
 		res.Error = sanitizeError(err, ep.Password)
+		classifyPostgresProbeError(err, &res)
 		return res
 	}
 	defer func() {
@@ -249,16 +184,53 @@ func Probe(ctx context.Context, ep storage.Endpoint) storage.ProbeResult {
 	if err := conn.QueryRow(probeCtx, `SELECT current_database(), current_setting('server_version')`).Scan(&dbName, &serverVersion); err != nil {
 		res.LatencyMs = time.Since(start).Milliseconds()
 		res.Error = sanitizeError(err, ep.Password)
+		classifyPostgresProbeError(err, &res)
 		return res
 	}
 
 	res.Reachable = true
+	res.Stage = storage.ProbeStageReady
 	res.LatencyMs = time.Since(start).Milliseconds()
 	res.Details = map[string]string{
 		"database":      dbName,
 		"serverVersion": serverVersion,
 	}
 	return res
+}
+
+func classifyPostgresProbeError(err error, res *storage.ProbeResult) {
+	if err == nil || res == nil {
+		return
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		switch pgErr.Code {
+		case "28P01", "28000":
+			res.Stage = storage.ProbeStageAuth
+			res.HintCode = "postgres_auth_failed"
+			res.Hint = "PostgreSQL 账号或密码认证失败（" + pgErr.Code + "），请核对用户名密码及服务端 pg_hba.conf 远端放行规则。"
+			return
+		case "3D000":
+			res.Stage = storage.ProbeStageTarget
+			res.HintCode = "postgres_database_not_found"
+			res.Hint = "目标数据库不存在（3D000），请先在 PostgreSQL 中创建该 Database 或核对数据库名称。"
+			return
+		}
+	}
+	lower := strings.ToLower(err.Error())
+	if strings.Contains(lower, "ssl is not enabled on the server") || strings.Contains(lower, "server does not support ssl") {
+		res.Stage = storage.ProbeStageTLS
+		res.HintCode = "tls_not_supported_by_server"
+		res.Hint = "目标 PostgreSQL 未开启 SSL/TLS，请将 SSL/TLS 模式切换为「自动协商 (auto)」或「明文直连 (disable)」。"
+		return
+	}
+	if strings.Contains(lower, "no pg_hba.conf entry") {
+		res.Stage = storage.ProbeStageAuth
+		res.HintCode = "postgres_hba_rejected"
+		res.Hint = "服务端 pg_hba.conf 拒绝了当前来源 IP 或 SSL 连接方式，请放行该客户端网段或切换匹配的 SSL/TLS 模式。"
+		return
+	}
+	res.Stage, res.HintCode, res.Hint = storage.ClassifyProbeTransportError(err)
 }
 
 func sanitizeError(err error, secret string) string {

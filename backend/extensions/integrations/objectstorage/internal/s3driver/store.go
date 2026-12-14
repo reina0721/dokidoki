@@ -3,9 +3,11 @@ package s3driver
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -20,7 +22,9 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
+	"github.com/reina0721/dokidoki/backend/extensions/integrations/objectstorage/internal/localdriver"
 )
 
 const (
@@ -31,44 +35,103 @@ const (
 )
 
 type Options struct {
-	Endpoint        string
-	Bucket          string
-	Region          string
-	AccessKeyID     string
-	SecretAccessKey string
-	PathStyle       bool
-	HTTPClient      *http.Client
-	Gate            dependency.Gate
-	Clock           clock.Source
+	Endpoint         string
+	Bucket           string
+	Region           string
+	AccessKeyID      string
+	SecretAccessKey  string
+	PathStyle        bool
+	AutoCreateBucket bool
+	UploadMode       string
+	PublicBaseURL    string
+	SigningSecret    string
+	SSE              string
+	SSEKMSKeyID      string
+	MaxPoolSize      int
+	Timeout          time.Duration
+	TLSConfig        *tls.Config
+	HTTPClient       *http.Client
+	Gate             dependency.Gate
+	Clock            clock.Source
 }
 
 type Store struct {
-	bucket    string
-	client    *s3.Client
-	presigner *s3.PresignClient
-	gate      dependency.Gate
-	clock     clock.Source
+	endpoint         string
+	bucket           string
+	region           string
+	autoCreateBucket bool
+	uploadMode       string
+	publicBaseURL    string
+	sse              string
+	sseKMSKeyID      string
+	relayKey         []byte
+	client           *s3.Client
+	presigner        *s3.PresignClient
+	gate             dependency.Gate
+	clock            clock.Source
+}
+
+func cloneConfiguredTransport(base http.RoundTripper, tlsCfg *tls.Config, maxPool int) http.RoundTripper {
+	if tlsCfg == nil && maxPool <= 0 {
+		return base
+	}
+	var ht *http.Transport
+	if existing, ok := base.(*http.Transport); ok && existing != nil {
+		ht = existing.Clone()
+	} else if def, ok := http.DefaultTransport.(*http.Transport); ok && def != nil {
+		ht = def.Clone()
+	} else {
+		ht = &http.Transport{}
+	}
+	if tlsCfg != nil {
+		ht.TLSClientConfig = tlsCfg.Clone()
+	}
+	if maxPool > 0 {
+		ht.MaxIdleConnsPerHost = maxPool
+		ht.MaxConnsPerHost = maxPool
+		if maxPool > ht.MaxIdleConns {
+			ht.MaxIdleConns = maxPool * 2
+		}
+	}
+	return ht
 }
 
 func New(opts Options) *Store {
+	uploadMode := strings.ToLower(strings.TrimSpace(opts.UploadMode))
+	if uploadMode != "" {
+		uploadMode = objectstore.NormalizeTransportMode(uploadMode)
+	}
 	st := &Store{
-		bucket: strings.TrimSpace(opts.Bucket),
-		gate:   opts.Gate,
-		clock:  opts.Clock,
+		endpoint:         strings.TrimSpace(opts.Endpoint),
+		bucket:           strings.TrimSpace(opts.Bucket),
+		region:           strings.TrimSpace(opts.Region),
+		autoCreateBucket: opts.AutoCreateBucket,
+		uploadMode:       uploadMode,
+		publicBaseURL:    strings.TrimRight(strings.TrimSpace(opts.PublicBaseURL), "/"),
+		sse:              strings.TrimSpace(opts.SSE),
+		sseKMSKeyID:      strings.TrimSpace(opts.SSEKMSKeyID),
+		relayKey:         deriveRelayKey(opts.SigningSecret, opts.Endpoint, opts.Bucket, opts.AccessKeyID, opts.SecretAccessKey),
+		gate:             opts.Gate,
+		clock:            opts.Clock,
 	}
 	if st.bucket == "" || opts.AccessKeyID == "" || opts.SecretAccessKey == "" || opts.HTTPClient == nil {
 		return st
 	}
 
-	region := strings.TrimSpace(opts.Region)
+	region := st.region
 	if region == "" {
 		region = defaultRegion
 	}
 
-	// Borrow transport and timeout without replaying signed headers or cookies across redirects.
+	timeout := opts.HTTPClient.Timeout
+	if opts.Timeout > 0 {
+		timeout = opts.Timeout
+	}
+
+	// Borrow transport and apply store-scoped TLS / pool sizing without mutating shared pools.
 	httpClient := &http.Client{
-		Transport: opts.HTTPClient.Transport,
-		Timeout:   opts.HTTPClient.Timeout,
+		Transport: cloneConfiguredTransport(opts.HTTPClient.Transport, opts.TLSConfig, opts.MaxPoolSize),
+		Timeout:   timeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
@@ -82,8 +145,8 @@ func New(opts Options) *Store {
 		RequestChecksumCalculation: aws.RequestChecksumCalculationWhenRequired,
 		ResponseChecksumValidation: aws.ResponseChecksumValidationWhenRequired,
 	}
-	if ep := strings.TrimSpace(opts.Endpoint); ep != "" {
-		s3Opts.BaseEndpoint = aws.String(ep)
+	if st.endpoint != "" {
+		s3Opts.BaseEndpoint = aws.String(st.endpoint)
 	}
 
 	client := s3.New(s3Opts)
@@ -92,13 +155,17 @@ func New(opts Options) *Store {
 	return st
 }
 
+func (s *Store) ConfiguredTransportMode() string { return s.uploadMode }
+func (s *Store) RawEndpointURL() string          { return s.endpoint }
+
 func (s *Store) DriverName() string { return "s3" }
 
 func (s *Store) Open(context.Context) error { return nil }
 
 func (s *Store) Close() error { return nil }
 
-// HeadBucket verifies bucket reachability and credentials against the configured S3 endpoint.
+// HeadBucket verifies bucket reachability and credentials against the configured S3 endpoint,
+// automatically creating the bucket first when AutoCreateBucket is enabled and the bucket does not yet exist.
 func (s *Store) HeadBucket(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -106,13 +173,191 @@ func (s *Store) HeadBucket(ctx context.Context) error {
 	if err := s.configured(); err != nil {
 		return err
 	}
-	return s.runGated(ctx, func(callCtx context.Context) (bool, error) {
+	err := s.runGated(ctx, func(callCtx context.Context) (bool, error) {
 		_, callErr := s.client.HeadBucket(callCtx, &s3.HeadBucketInput{
 			Bucket: aws.String(s.bucket),
 		})
+		if callErr != nil && s.autoCreateBucket && isBucketMissingError(callErr) {
+			if createErr := s.createBucketRaw(callCtx); createErr == nil {
+				_, callErr = s.client.HeadBucket(callCtx, &s3.HeadBucketInput{
+					Bucket: aws.String(s.bucket),
+				})
+			}
+		}
 		mapped, failed := mapS3Error(callErr)
 		return failed, mapped
 	})
+	return err
+}
+
+func (s *Store) createBucketRaw(ctx context.Context) error {
+	in := &s3.CreateBucketInput{
+		Bucket: aws.String(s.bucket),
+	}
+	// Only attach LocationConstraint on official regional AWS endpoints outside us-east-1;
+	// MinIO, RustFS, R2, and us-east-1 reject or ignore region constraints.
+	if s.endpoint == "" && s.region != "" && s.region != defaultRegion && !strings.EqualFold(s.region, "auto") {
+		in.CreateBucketConfiguration = &types.CreateBucketConfiguration{
+			LocationConstraint: types.BucketLocationConstraint(s.region),
+		}
+	}
+	_, err := s.client.CreateBucket(ctx, in)
+	if err != nil {
+		var owned *types.BucketAlreadyOwnedByYou
+		var exists *types.BucketAlreadyExists
+		if errors.As(err, &owned) || errors.As(err, &exists) {
+			return nil
+		}
+	}
+	return err
+}
+
+func isBucketMissingError(err error) bool {
+	if err == nil {
+		return false
+	}
+	var notFound *types.NotFound
+	var noBucket *types.NoSuchBucket
+	if errors.As(err, &notFound) || errors.As(err, &noBucket) {
+		return true
+	}
+	var respErr *smithyhttp.ResponseError
+	if errors.As(err, &respErr) && respErr.HTTPStatusCode() == http.StatusNotFound {
+		return true
+	}
+	var apiErr smithy.APIError
+	if errors.As(err, &apiErr) {
+		switch apiErr.ErrorCode() {
+		case "NoSuchBucket", "NotFound":
+			return true
+		}
+	}
+	return false
+}
+
+// ProbeDiagnosis holds unmasked 5-stage admin probe diagnostics before secret scrubbing.
+type ProbeDiagnosis struct {
+	Reachable     bool
+	Stage         string
+	HintCode      string
+	Hint          string
+	Error         string
+	BucketCreated bool
+	BucketMissing bool
+}
+
+// DiagnoseProbe performs an unmasked administrator connectivity check against the S3 endpoint,
+// reporting exact DNS/TCP/TLS/Auth/Bucket stage failures without swallowing details behind C-end HTTPFailure.
+func (s *Store) DiagnoseProbe(ctx context.Context) ProbeDiagnosis {
+	if err := ctx.Err(); err != nil {
+		return ProbeDiagnosis{Stage: storage.ProbeStageNetwork, HintCode: "context_canceled", Error: err.Error()}
+	}
+	if err := s.configured(); err != nil {
+		return ProbeDiagnosis{
+			Stage:    storage.ProbeStageAddress,
+			HintCode: "incomplete_config",
+			Hint:     "请完整填写存储桶名称（Bucket）、Access Key ID 与 Secret Access Key。",
+			Error:    err.Error(),
+		}
+	}
+
+	_, callErr := s.client.HeadBucket(ctx, &s3.HeadBucketInput{
+		Bucket: aws.String(s.bucket),
+	})
+	bucketCreated := false
+	if callErr != nil && s.autoCreateBucket && isBucketMissingError(callErr) {
+		if createErr := s.createBucketRaw(ctx); createErr == nil {
+			bucketCreated = true
+			_, callErr = s.client.HeadBucket(ctx, &s3.HeadBucketInput{
+				Bucket: aws.String(s.bucket),
+			})
+		} else {
+			callErr = createErr
+		}
+	}
+	if callErr == nil {
+		return ProbeDiagnosis{
+			Reachable:     true,
+			Stage:         storage.ProbeStageReady,
+			BucketCreated: bucketCreated,
+		}
+	}
+
+	var apiErr smithy.APIError
+	apiCode := ""
+	apiMsg := ""
+	if errors.As(callErr, &apiErr) {
+		apiCode = apiErr.ErrorCode()
+		apiMsg = apiErr.ErrorMessage()
+	}
+
+	var respErr *smithyhttp.ResponseError
+	if errors.As(callErr, &respErr) {
+		status := respErr.HTTPStatusCode()
+		switch {
+		case status == http.StatusNotFound || apiCode == "NoSuchBucket" || apiCode == "NotFound":
+			return ProbeDiagnosis{
+				Stage:         storage.ProbeStageTarget,
+				HintCode:      "bucket_not_found",
+				BucketMissing: true,
+				Hint:          fmt.Sprintf("已成功连上对象存储服务，但存储桶 %q 尚不存在。请核对已有桶名，或开启「桶不存在时自动创建」开关。", s.bucket),
+				Error:         fmt.Sprintf("bucket %q does not exist (HTTP 404 %s)", s.bucket, apiCode),
+			}
+		case status == http.StatusForbidden || status == http.StatusUnauthorized:
+			hint := "访问密钥鉴权被拒绝：请核对 Access Key ID、Secret Access Key 是否正确，以及该密钥是否拥有此存储桶的读写权限（时间偏差超过 15 分钟也会导致签名失效）。"
+			switch apiCode {
+			case "InvalidAccessKeyId":
+				hint = "Access Key ID 不存在：请核对所填的 Access Key ID 是否正确。"
+			case "SignatureDoesNotMatch":
+				hint = "Secret Access Key 签名不匹配：请重新核对 Secret Access Key，并检查 Region 区域设置。"
+			case "RequestTimeTooSkewed":
+				hint = "服务器系统时钟与对象存储时间偏差过大（超过 15 分钟），请同步 NTP 时间。"
+			}
+			detail := fmt.Sprintf("authentication rejected (HTTP %d", status)
+			if apiCode != "" {
+				detail += " " + apiCode
+			}
+			if apiMsg != "" {
+				detail += ": " + apiMsg
+			}
+			detail += ")"
+			return ProbeDiagnosis{
+				Stage:    storage.ProbeStageAuth,
+				HintCode: "auth_denied",
+				Hint:     hint,
+				Error:    detail,
+			}
+		case status == http.StatusMovedPermanently || status == http.StatusTemporaryRedirect || status == http.StatusPermanentRedirect:
+			return ProbeDiagnosis{
+				Stage:    storage.ProbeStageTarget,
+				HintCode: "region_or_endpoint_redirect",
+				Hint:     "存储桶区域（Region）或 Endpoint 地址发生了重定向：请核对存储桶实际所在的 Region（自建存储通常填 auto 或 us-east-1）及 Path-Style 开关。",
+				Error:    fmt.Sprintf("endpoint redirected (HTTP %d %s)", status, apiCode),
+			}
+		case status == http.StatusBadRequest:
+			return ProbeDiagnosis{
+				Stage:    storage.ProbeStageTarget,
+				HintCode: "bad_s3_request",
+				Hint:     "请求格式被服务端拒绝（HTTP 400）：常见于 Region 名称不被该服务端接受（建议填 auto 或 us-east-1）或未开启 Path-Style。",
+				Error:    fmt.Sprintf("bad request (HTTP 400 %s %s)", apiCode, apiMsg),
+			}
+		default:
+			return ProbeDiagnosis{
+				Stage:    storage.ProbeStageNetwork,
+				HintCode: "upstream_http_error",
+				Hint:     fmt.Sprintf("对象存储服务端返回 HTTP %d 异常，请检查远端服务运行状态。", status),
+				Error:    fmt.Sprintf("HTTP %d %s %s", status, apiCode, apiMsg),
+			}
+		}
+	}
+
+	stage, code, hint := storage.ClassifyProbeTransportError(callErr)
+	return ProbeDiagnosis{
+		Stage:    stage,
+		HintCode: code,
+		Hint:     hint,
+		Error:    callErr.Error(),
+	}
 }
 
 func (s *Store) configured() error {
@@ -170,6 +415,7 @@ func (s *Store) PutObject(ctx context.Context, in objectstore.PutInput) (objects
 	if len(in.Metadata) > 0 {
 		input.Metadata = in.Metadata
 	}
+	s.applyPutSSE(input)
 
 	var out *s3.PutObjectOutput
 	err := s.runGated(ctx, func(callCtx context.Context) (bool, error) {
@@ -371,11 +617,51 @@ func (s *Store) PresignPut(ctx context.Context, in objectstore.PresignInput) (ob
 	if err != nil {
 		return objectstore.PresignGrant{}, err
 	}
+	expTime := clock.Now(s.clock).UTC().Add(expires)
+	signedHeaders := flattenSignedHeaders(req.SignedHeader)
+
+	var relayURL string
+	if token, tErr := s.signRelayToken(localdriver.LocalTokenClaims{
+		Action:      relayActionPut,
+		Key:         in.Key,
+		ContentType: strings.TrimSpace(in.ContentType),
+		Disposition: strings.TrimSpace(in.ContentDisposition),
+		MaxBytes:    in.MaxBytes,
+		ExpiresAt:   expTime.Unix(),
+	}); tErr == nil {
+		relayURL = "/api/v1/media/direct/" + token
+	}
+
+	if s.uploadMode == objectstore.TransportProxy && relayURL != "" {
+		relayHeaders := map[string]string{}
+		if ct := strings.TrimSpace(in.ContentType); ct != "" {
+			relayHeaders["Content-Type"] = ct
+		}
+		return objectstore.PresignGrant{
+			URL:           relayURL,
+			RelayURL:      relayURL,
+			TransportMode: objectstore.TransportProxy,
+			Method:        http.MethodPut,
+			Headers:       relayHeaders,
+			ExpiresAt:     expTime,
+		}, nil
+	}
+	if s.uploadMode == objectstore.TransportDirect {
+		return objectstore.PresignGrant{
+			URL:           req.URL,
+			TransportMode: objectstore.TransportDirect,
+			Method:        req.Method,
+			Headers:       signedHeaders,
+			ExpiresAt:     expTime,
+		}, nil
+	}
 	return objectstore.PresignGrant{
-		URL:       req.URL,
-		Method:    req.Method,
-		Headers:   flattenSignedHeaders(req.SignedHeader),
-		ExpiresAt: clock.Now(s.clock).UTC().Add(expires),
+		URL:           req.URL,
+		RelayURL:      relayURL,
+		TransportMode: s.uploadMode,
+		Method:        req.Method,
+		Headers:       signedHeaders,
+		ExpiresAt:     expTime,
 	}, nil
 }
 
@@ -405,11 +691,40 @@ func (s *Store) PresignGet(ctx context.Context, in objectstore.PresignInput) (ob
 	if err != nil {
 		return objectstore.PresignGrant{}, err
 	}
+	expTime := clock.Now(s.clock).UTC().Add(expires)
+	var relayURL string
+	if token, tErr := s.signRelayToken(localdriver.LocalTokenClaims{
+		Action:      relayActionGet,
+		Key:         in.Key,
+		ContentType: strings.TrimSpace(in.ContentType),
+		Disposition: strings.TrimSpace(in.ContentDisposition),
+		ExpiresAt:   expTime.Unix(),
+	}); tErr == nil {
+		relayURL = "/api/v1/media/objects/" + token
+	}
+	if s.uploadMode == objectstore.TransportProxy && relayURL != "" {
+		return objectstore.PresignGrant{
+			URL:           relayURL,
+			RelayURL:      relayURL,
+			TransportMode: objectstore.TransportProxy,
+			Method:        http.MethodGet,
+			Headers:       map[string]string{},
+			ExpiresAt:     expTime,
+		}, nil
+	}
+	getURL := req.URL
+	if s.publicBaseURL != "" {
+		if rewritten, ok := rewritePublicObjectURL(s.publicBaseURL, in.Key); ok {
+			getURL = rewritten
+		}
+	}
 	return objectstore.PresignGrant{
-		URL:       req.URL,
-		Method:    req.Method,
-		Headers:   flattenSignedHeaders(req.SignedHeader),
-		ExpiresAt: clock.Now(s.clock).UTC().Add(expires),
+		URL:           getURL,
+		RelayURL:      relayURL,
+		TransportMode: s.uploadMode,
+		Method:        req.Method,
+		Headers:       flattenSignedHeaders(req.SignedHeader),
+		ExpiresAt:     expTime,
 	}, nil
 }
 
@@ -431,6 +746,7 @@ func (s *Store) InitMultipart(ctx context.Context, key, contentType string) (obj
 	if ct := strings.TrimSpace(contentType); ct != "" {
 		input.ContentType = aws.String(ct)
 	}
+	s.applyMultipartSSE(input)
 
 	var out *s3.CreateMultipartUploadOutput
 	err := s.runGated(ctx, func(callCtx context.Context) (bool, error) {
@@ -472,11 +788,46 @@ func (s *Store) PresignUploadPart(ctx context.Context, key, uploadID string, par
 	if err != nil {
 		return objectstore.PresignGrant{}, err
 	}
+	expTime := clock.Now(s.clock).UTC().Add(ttl)
+	signedHeaders := flattenSignedHeaders(req.SignedHeader)
+
+	var relayURL string
+	if token, tErr := s.signRelayToken(localdriver.LocalTokenClaims{
+		Action:     relayActionPart,
+		Key:        key,
+		UploadID:   uploadID,
+		PartNumber: partNumber,
+		ExpiresAt:  expTime.Unix(),
+	}); tErr == nil {
+		relayURL = "/api/v1/media/direct/" + token
+	}
+
+	if s.uploadMode == objectstore.TransportProxy && relayURL != "" {
+		return objectstore.PresignGrant{
+			URL:           relayURL,
+			RelayURL:      relayURL,
+			TransportMode: objectstore.TransportProxy,
+			Method:        http.MethodPut,
+			Headers:       map[string]string{},
+			ExpiresAt:     expTime,
+		}, nil
+	}
+	if s.uploadMode == objectstore.TransportDirect {
+		return objectstore.PresignGrant{
+			URL:           req.URL,
+			TransportMode: objectstore.TransportDirect,
+			Method:        req.Method,
+			Headers:       signedHeaders,
+			ExpiresAt:     expTime,
+		}, nil
+	}
 	return objectstore.PresignGrant{
-		URL:       req.URL,
-		Method:    req.Method,
-		Headers:   flattenSignedHeaders(req.SignedHeader),
-		ExpiresAt: clock.Now(s.clock).UTC().Add(ttl),
+		URL:           req.URL,
+		RelayURL:      relayURL,
+		TransportMode: s.uploadMode,
+		Method:        req.Method,
+		Headers:       signedHeaders,
+		ExpiresAt:     expTime,
 	}, nil
 }
 
@@ -577,6 +928,42 @@ func normalizeTTL(d time.Duration) time.Duration {
 		return defaultPresignTTL
 	}
 	return d
+}
+
+func (s *Store) applyPutSSE(in *s3.PutObjectInput) {
+	switch strings.ToLower(s.sse) {
+	case "aes256", "s3":
+		in.ServerSideEncryption = types.ServerSideEncryptionAes256
+	case "aws:kms", "kms":
+		in.ServerSideEncryption = types.ServerSideEncryptionAwsKms
+		if s.sseKMSKeyID != "" {
+			in.SSEKMSKeyId = aws.String(s.sseKMSKeyID)
+		}
+	}
+}
+
+func (s *Store) applyMultipartSSE(in *s3.CreateMultipartUploadInput) {
+	switch strings.ToLower(s.sse) {
+	case "aes256", "s3":
+		in.ServerSideEncryption = types.ServerSideEncryptionAes256
+	case "aws:kms", "kms":
+		in.ServerSideEncryption = types.ServerSideEncryptionAwsKms
+		if s.sseKMSKeyID != "" {
+			in.SSEKMSKeyId = aws.String(s.sseKMSKeyID)
+		}
+	}
+}
+
+func rewritePublicObjectURL(publicBase, key string) (string, bool) {
+	u, err := url.Parse(publicBase)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return "", false
+	}
+	escapedSegments := strings.Split(key, "/")
+	for i, seg := range escapedSegments {
+		escapedSegments[i] = url.PathEscape(seg)
+	}
+	return strings.TrimRight(publicBase, "/") + "/" + strings.Join(escapedSegments, "/"), true
 }
 
 func trimETag(etag string) string {

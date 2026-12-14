@@ -123,8 +123,8 @@ func TestZeroConfigSchemaAndLiveHotReload(t *testing.T) {
 	if len(schemas.specs) != 1 || schemas.specs[0].Namespace != "integrations.releasefeed" {
 		t.Fatalf("unexpected schemas: %+v", schemas.specs)
 	}
-	if feed.DefaultBaseURL() != "" || len(feed.TrustedKeyIDs()) != 0 {
-		t.Fatalf("expected empty defaults, got url=%q keys=%v", feed.DefaultBaseURL(), feed.TrustedKeyIDs())
+	if feed.DefaultFeedURL() != "" || len(feed.TrustedKeyIDs()) != 0 {
+		t.Fatalf("expected empty defaults, got url=%q keys=%v", feed.DefaultFeedURL(), feed.TrustedKeyIDs())
 	}
 
 	pub, _, err := ed25519.GenerateKey(rand.Reader)
@@ -134,15 +134,16 @@ func TestZeroConfigSchemaAndLiveHotReload(t *testing.T) {
 	keyID := release.KeyID(pub)
 	keySpec := keyID + ":" + base64.StdEncoding.EncodeToString(pub)
 	rcfg.snapshot("integrations.releasefeed").push(map[string]any{
-		"default_feed_url":      "https://updates.example.test/releases/",
-		"trusted_public_keys":   keySpec,
-		"allowed_private_cidrs": []string{"127.0.0.0/8"},
-		"allow_insecure_http":   false,
-		"max_bundle_bytes":      int64(64 << 20),
+		"default_feed_url":       "https://updates.example.test/ops/ota?tenant=prod",
+		"trusted_public_keys":    keySpec,
+		"allowed_private_cidrs":  []string{"127.0.0.0/8"},
+		"allow_insecure_http":    false,
+		"max_bundle_bytes":       int64(64 << 20),
+		"per_url_retry_attempts": 3,
 	})
 
-	if feed.DefaultBaseURL() != "https://updates.example.test/releases/" {
-		t.Fatalf("hot-reloaded DefaultBaseURL = %q", feed.DefaultBaseURL())
+	if feed.DefaultFeedURL() != "https://updates.example.test/ops/ota?tenant=prod" {
+		t.Fatalf("hot-reloaded DefaultFeedURL = %q", feed.DefaultFeedURL())
 	}
 	if !slices.Equal(feed.TrustedKeyIDs(), []string{keyID}) {
 		t.Fatalf("hot-reloaded TrustedKeyIDs = %v, want [%s]", feed.TrustedKeyIDs(), keyID)

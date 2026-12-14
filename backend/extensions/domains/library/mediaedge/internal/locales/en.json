@@ -1,6 +1,8 @@
 {
   "mediaedge.signing_denied": "Too many media upload requests. Please try again later.",
   "mediaedge.invalid_request": "The media upload request parameters are invalid.",
+  "mediaedge.file_too_large": "The file exceeds the maximum upload size allowed for your account tier.",
+  "mediaedge.unsupported_media_type": "The file format is not supported for this upload purpose.",
   "mediaedge.not_found": "The requested upload session or media asset was not found.",
   "mediaedge.forbidden": "You do not have permission to access this upload session.",
   "mediaedge.invalid_token": "The upload or download token is invalid or has expired.",

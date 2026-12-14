@@ -2,10 +2,13 @@ package config
 
 import (
 	"context"
+	"crypto/tls"
+	"net"
 	"net/url"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
@@ -20,17 +23,59 @@ const (
 )
 
 type Settings struct {
-	Driver          string
-	Endpoint        string
-	Bucket          string
-	Region          string
-	AccessKeyID     string
-	SecretAccessKey string
-	PathStyle       bool
-	LocalRoot       string
-	PublicBaseURL   string
-	SigningSecret   string
-	Budget          dependency.Policy
+	Driver           string
+	Endpoint         string
+	Bucket           string
+	Region           string
+	AccessKeyID      string
+	SecretAccessKey  string
+	PathStyle        bool
+	PathStyleExplicit bool
+	AutoCreateBucket bool
+	UploadMode       string // "" (inherit) | "auto" | "proxy" | "direct"
+	SSE              string // "" | "AES256" | "aws:kms"
+	SSEKMSKeyID      string
+	SoftQuotaGB      int64
+	LocalRoot        string
+	PublicBaseURL    string
+	SigningSecret    string
+	Timeout          time.Duration
+	MaxPoolSize      int
+	TLSConfig        *tls.Config
+	TLSFingerprint   string
+	Budget           dependency.Policy
+}
+
+// ShouldDefaultPathStyle returns true whenever an S3-compatible endpoint should default to
+// Path-Style addressing (<endpoint>/<bucket>/<key>) rather than Virtual-Hosted subdomain
+// addressing (<bucket>.<endpoint>/<key>). Custom ports (e.g. :9000), IP literals, single-label
+// container hosts, and non-AWS/R2 custom/NAT domains automatically default to Path-Style.
+func ShouldDefaultPathStyle(driver, rawEndpoint string) bool {
+	drv := strings.ToLower(strings.TrimSpace(driver))
+	if drv == DriverMinIO {
+		return true
+	}
+	ep := strings.TrimSpace(rawEndpoint)
+	if ep == "" {
+		return false
+	}
+	u, err := url.Parse(ep)
+	if err != nil || u.Host == "" {
+		return true
+	}
+	host := strings.ToLower(u.Hostname())
+	port := u.Port()
+	if port != "" && port != "80" && port != "443" {
+		return true
+	}
+	if net.ParseIP(host) != nil || !strings.Contains(host, ".") {
+		return true
+	}
+	if strings.HasSuffix(host, ".amazonaws.com") || strings.HasSuffix(host, ".amazonaws.com.cn") || strings.HasSuffix(host, ".r2.cloudflarestorage.com") {
+		return false
+	}
+	// Self-hosted RustFS, MinIO, Garage, SeaweedFS, Ceph, or NAT-forwarded gateways default safely to Path-Style.
+	return true
 }
 
 func Load(ctx context.Context, s configport.Section) (Settings, error) {
@@ -68,12 +113,20 @@ func Load(ctx context.Context, s configport.Section) (Settings, error) {
 	secretAccessKey = strings.TrimSpace(secretAccessKey)
 
 	var pathStyle bool
+	var pathStyleExplicit bool
 	if rawPathStyle, ok := s.Lookup("OBJECT_STORAGE_PATH_STYLE"); ok && strings.TrimSpace(rawPathStyle) != "" {
-		parsed, err := strconv.ParseBool(strings.TrimSpace(rawPathStyle))
-		if err != nil {
-			return Settings{}, configport.InvalidField(s, "OBJECT_STORAGE_PATH_STYLE")
+		trimmedPS := strings.TrimSpace(rawPathStyle)
+		if !strings.EqualFold(trimmedPS, "auto") {
+			parsed, err := strconv.ParseBool(trimmedPS)
+			if err != nil {
+				return Settings{}, configport.InvalidField(s, "OBJECT_STORAGE_PATH_STYLE")
+			}
+			pathStyle = parsed
+			pathStyleExplicit = true
 		}
-		pathStyle = parsed
+	}
+	if !pathStyleExplicit {
+		pathStyle = ShouldDefaultPathStyle(driver, endpoint)
 	}
 
 	localRoot, _ := s.Lookup("OBJECT_STORAGE_LOCAL_ROOT")
@@ -102,17 +155,18 @@ func Load(ctx context.Context, s configport.Section) (Settings, error) {
 	}
 
 	return Settings{
-		Driver:          driver,
-		Endpoint:        endpoint,
-		Bucket:          bucket,
-		Region:          region,
-		AccessKeyID:     accessKeyID,
-		SecretAccessKey: secretAccessKey,
-		PathStyle:       pathStyle,
-		LocalRoot:       localRoot,
-		PublicBaseURL:   publicBaseURL,
-		SigningSecret:   signingSecret,
-		Budget:          budget,
+		Driver:            driver,
+		Endpoint:          endpoint,
+		Bucket:            bucket,
+		Region:            region,
+		AccessKeyID:       accessKeyID,
+		SecretAccessKey:   secretAccessKey,
+		PathStyle:         pathStyle,
+		PathStyleExplicit: pathStyleExplicit,
+		LocalRoot:         localRoot,
+		PublicBaseURL:     publicBaseURL,
+		SigningSecret:     signingSecret,
+		Budget:            budget,
 	}, ctx.Err()
 }
 

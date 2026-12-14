@@ -2,7 +2,13 @@ package api
 
 import (
 	"context"
+	"errors"
 	"time"
+)
+
+var (
+	ErrQuotaExceeded        = errors.New("upload file size exceeds configured quota")
+	ErrUnsupportedMediaType = errors.New("upload content type is not allowed for purpose")
 )
 
 type DirectUploadGrant = struct {
@@ -104,11 +110,13 @@ type MultipartSession = struct {
 }
 
 type PartGrant = struct {
-	PartNumber int32
-	UploadURL  string
-	Method     string
-	Headers    map[string]string
-	ExpiresAt  int64
+	PartNumber    int32
+	UploadURL     string
+	RelayURL      string
+	TransportMode string
+	Method        string
+	Headers       map[string]string
+	ExpiresAt     int64
 }
 
 type CompletedPartInput = struct {
@@ -126,6 +134,7 @@ type CompletedUpload = struct {
 type MultipartManager interface {
 	InitMultipart(ctx context.Context, owner, purpose, contentType string, declaredBytes int64) (MultipartSession, error)
 	PresignPart(ctx context.Context, owner, uploadID string, partNumber int32) (PartGrant, error)
+	PresignPartsBatch(ctx context.Context, owner, uploadID string, partNumbers []int32) ([]PartGrant, error)
 	CompleteMultipart(ctx context.Context, owner, uploadID string, parts []CompletedPartInput) (CompletedUpload, error)
 	AbortMultipart(ctx context.Context, owner, uploadID string) error
 }

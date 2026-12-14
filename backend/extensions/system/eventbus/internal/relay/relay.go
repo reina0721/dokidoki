@@ -13,6 +13,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	datastoreport "github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	eventbusport "github.com/reina0721/dokidoki/backend/contracts/infra/eventbus"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/quota"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/realtime"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
@@ -42,6 +43,7 @@ type Options struct {
 	Broker            realtime.Broker
 	Clock             clock.Source
 	Logger            *slog.Logger
+	AsyncPolicy       func() quota.AsyncPolicy
 	PollInterval      time.Duration
 	LeaseDuration     time.Duration
 	BaseBackoff       time.Duration
@@ -61,6 +63,7 @@ type Relay struct {
 	clock             clock.Source
 	waiter            clock.Waiter
 	logger            *slog.Logger
+	asyncPolicy       func() quota.AsyncPolicy
 	pollInterval      time.Duration
 	leaseDuration     time.Duration
 	baseBackoff       time.Duration
@@ -136,6 +139,7 @@ func New(opts Options) *Relay {
 		clock:             opts.Clock,
 		waiter:            waiter,
 		logger:            opts.Logger,
+		asyncPolicy:       opts.AsyncPolicy,
 		pollInterval:      pollInterval,
 		leaseDuration:     leaseDuration,
 		baseBackoff:       baseBackoff,
@@ -411,7 +415,34 @@ func (r *Relay) subscriptionList() []ScopedSubscription {
 	return r.subscribers.Snapshot()
 }
 
+func (r *Relay) activePollBounds() (active, idleMax time.Duration, batchLimit, maxRetries int) {
+	active = r.pollInterval
+	idleMax = r.pollInterval
+	batchLimit = r.batchLimit
+	maxRetries = r.defaultMaxRetries
+	if r.asyncPolicy != nil {
+		p := r.asyncPolicy()
+		if p.OutboxActivePollMs > 0 {
+			active = time.Duration(p.OutboxActivePollMs) * time.Millisecond
+		}
+		if p.OutboxIdleMaxPollMs > 0 {
+			idleMax = time.Duration(p.OutboxIdleMaxPollMs) * time.Millisecond
+		}
+		if idleMax < active {
+			idleMax = active
+		}
+		if p.OutboxBatchLimit > 0 {
+			batchLimit = p.OutboxBatchLimit
+		}
+		if p.OutboxMaxRetries > 0 {
+			maxRetries = p.OutboxMaxRetries
+		}
+	}
+	return active, idleMax, batchLimit, maxRetries
+}
+
 func (r *Relay) runLoop(loopCtx, deliverCtx context.Context) {
+	var idleStreak int
 	for loopCtx.Err() == nil {
 		processed, hitBatchLimit, err := r.sweepAll(loopCtx, deliverCtx)
 		if err != nil && loopCtx.Err() == nil {
@@ -420,39 +451,61 @@ func (r *Relay) runLoop(loopCtx, deliverCtx context.Context) {
 		if loopCtx.Err() != nil {
 			return
 		}
-		if hitBatchLimit && processed > 0 {
-			continue
+		if processed > 0 {
+			idleStreak = 0
+			if hitBatchLimit {
+				continue
+			}
+		} else if idleStreak < 10 {
+			idleStreak++
 		}
-		if err := r.waitNext(loopCtx); err != nil {
+
+		activeWait, idleMaxWait, _, _ := r.activePollBounds()
+		waitDur := activeWait
+		if idleStreak > 1 && idleMaxWait > activeWait {
+			shift := min(idleStreak-1, 8)
+			waitDur = activeWait * time.Duration(1<<shift)
+			if waitDur > idleMaxWait {
+				waitDur = idleMaxWait
+			}
+		}
+		nudged, wErr := r.waitNextDuration(loopCtx, waitDur)
+		if wErr != nil {
 			return
+		}
+		if nudged {
+			idleStreak = 0
 		}
 	}
 }
 
-func (r *Relay) waitNext(ctx context.Context) error {
+func (r *Relay) waitNextDuration(ctx context.Context, waitDur time.Duration) (bool, error) {
 	if err := ctx.Err(); err != nil {
-		return err
+		return false, err
 	}
 	if r.waiter == nil {
-		timer := time.NewTimer(r.pollInterval)
+		timer := time.NewTimer(waitDur)
 		defer timer.Stop()
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return false, ctx.Err()
 		case <-r.nudgeCh:
-			return nil
+			return true, nil
 		case <-timer.C:
-			return nil
+			return false, nil
 		}
 	}
 
 	waitCtx, cancelWait := context.WithCancel(ctx)
 	waitDone := make(chan error, 1)
 	go func() {
-		waitDone <- r.waiter.Wait(waitCtx, r.pollInterval)
+		waitDone <- r.waiter.Wait(waitCtx, waitDur)
 	}()
 
-	var retErr error
+	var (
+		nudged bool
+		retErr error
+	)
 	select {
 	case err := <-waitDone:
 		cancelWait()
@@ -462,6 +515,7 @@ func (r *Relay) waitNext(ctx context.Context) error {
 			retErr = err
 		}
 	case <-r.nudgeCh:
+		nudged = true
 		cancelWait()
 		<-waitDone
 	case <-ctx.Done():
@@ -469,7 +523,7 @@ func (r *Relay) waitNext(ctx context.Context) error {
 		<-waitDone
 		retErr = ctx.Err()
 	}
-	return retErr
+	return nudged, retErr
 }
 
 // SweepOnce performs one bounded sweep across all unique active stores.
@@ -487,6 +541,7 @@ func (r *Relay) sweepAll(claimCtx, deliverCtx context.Context) (int, bool, error
 	total := 0
 	hitLimit := false
 	var errs []error
+	_, _, batchLimit, _ := r.activePollBounds()
 
 	for _, st := range stores {
 		if claimCtx.Err() != nil {
@@ -494,7 +549,7 @@ func (r *Relay) sweepAll(claimCtx, deliverCtx context.Context) (int, bool, error
 		}
 
 		perStore := 0
-		for range r.batchLimit {
+		for range batchLimit {
 			if claimCtx.Err() != nil {
 				break
 			}
@@ -515,7 +570,7 @@ func (r *Relay) sweepAll(claimCtx, deliverCtx context.Context) (int, bool, error
 				errs = append(errs, err)
 			}
 		}
-		if perStore >= r.batchLimit {
+		if perStore >= batchLimit {
 			hitLimit = true
 		}
 	}
@@ -575,13 +630,14 @@ func (r *Relay) dispatchAndSettle(deliverCtx context.Context, producerStore data
 	var dispatchErrs []error
 	effectiveMaxRetries := 0
 
+	_, _, _, defaultMaxRetries := r.activePollBounds()
 	for _, sub := range subs {
 		ev := rec.toEvent()
 		if err := r.deliverToSubscriber(deliverCtx, producerStore, sub, ev); err != nil {
 			dispatchErrs = append(dispatchErrs, fmt.Errorf("subscriber %s: %w", sub.Sub.ID, err))
 			limit := sub.Sub.MaxRetries
 			if limit <= 0 {
-				limit = r.defaultMaxRetries
+				limit = defaultMaxRetries
 			}
 			if limit > effectiveMaxRetries {
 				effectiveMaxRetries = limit

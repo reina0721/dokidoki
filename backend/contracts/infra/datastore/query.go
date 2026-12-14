@@ -257,16 +257,18 @@ func Desc(field string) SortField { return SortField{Field: field, Desc: true} }
 
 // FindOneOptions configures single-document lookup.
 type FindOneOptions struct {
-	Sort       []SortField
-	Projection []string
+	Sort        []SortField
+	Projection  []string
+	ReadPrimary bool // forces primary node read when read replicas are configured
 }
 
 // FindOptions configures multi-document lookup with pagination and sort.
 type FindOptions struct {
-	Sort       []SortField
-	Limit      int64
-	Skip       int64
-	Projection []string
+	Sort        []SortField
+	Limit       int64
+	Skip        int64
+	Projection  []string
+	ReadPrimary bool // forces primary node read when read replicas are configured
 }
 
 // FindOneAndUpdateOptions configures atomic find-and-modify operations.

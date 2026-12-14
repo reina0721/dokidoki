@@ -24,6 +24,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/video/videos/internal/locales"
+	"golang.org/x/sync/errgroup"
 )
 
 const (
@@ -598,16 +599,35 @@ func hydrateVideoList(ctx context.Context, rows []api.Video, profiles ProfileCar
 			}
 		}
 	}
-	var cards map[string]ProfileCard
-	if profiles != nil && len(authorIDs) > 0 {
-		if c, err := profiles.BatchByAccountIDs(ctx, authorIDs); err == nil {
-			cards = c
+	var (
+		cards           map[string]ProfileCard
+		dealDisclosures map[string]WorkDisclosure
+	)
+	if profiles != nil && len(authorIDs) > 0 && disclosures != nil && len(disclosureKeys) > 0 {
+		g, gCtx := errgroup.WithContext(ctx)
+		g.Go(func() error {
+			if c, err := profiles.BatchByAccountIDs(gCtx, authorIDs); err == nil {
+				cards = c
+			}
+			return nil
+		})
+		g.Go(func() error {
+			if d, err := disclosures.BatchWorkDisclosures(gCtx, disclosureKeys); err == nil {
+				dealDisclosures = d
+			}
+			return nil
+		})
+		_ = g.Wait()
+	} else {
+		if profiles != nil && len(authorIDs) > 0 {
+			if c, err := profiles.BatchByAccountIDs(ctx, authorIDs); err == nil {
+				cards = c
+			}
 		}
-	}
-	var dealDisclosures map[string]WorkDisclosure
-	if disclosures != nil && len(disclosureKeys) > 0 {
-		if d, err := disclosures.BatchWorkDisclosures(ctx, disclosureKeys); err == nil {
-			dealDisclosures = d
+		if disclosures != nil && len(disclosureKeys) > 0 {
+			if d, err := disclosures.BatchWorkDisclosures(ctx, disclosureKeys); err == nil {
+				dealDisclosures = d
+			}
 		}
 	}
 	out := make([]VideoData, 0, len(rows))
@@ -672,37 +692,69 @@ func (h Handlers) getVideo(w http.ResponseWriter, r *http.Request, viewer *acces
 		v.Visibility == api.VisibilityVIPOnly ||
 		v.Visibility == api.VisibilityPaid
 	disallowAI := false
-	if h.Privacy != nil && v.AuthorAccountID != "" {
-		if priv, pErr := h.Privacy.InteractionPrivacy(r.Context(), v.AuthorAccountID); pErr == nil {
-			disallowSearch = disallowSearch || priv.DisallowSearchIndexing
-			disallowAI = priv.DisallowAICrawling
-		}
-	}
-	transport.ApplyIndexingHeaders(w.Header(), disallowSearch, disallowAI)
-
-	hydrated := hydrateVideoList(r.Context(), []api.Video{v}, h.Profiles, h.Disclosures)
-	dto := hydrated[0]
 	var viewerID string
 	if viewer != nil {
 		viewerID = viewer.AccountID
 	}
+
+	var (
+		privSearch  bool
+		privAI      bool
+		hydrated    []VideoData
+		voteSummary *VoteSummaryData
+		isFollowing bool
+		isBlocked   bool
+	)
+	g, gCtx := errgroup.WithContext(r.Context())
+	if h.Privacy != nil && v.AuthorAccountID != "" {
+		g.Go(func() error {
+			if priv, pErr := h.Privacy.InteractionPrivacy(gCtx, v.AuthorAccountID); pErr == nil {
+				privSearch = priv.DisallowSearchIndexing
+				privAI = priv.DisallowAICrawling
+			}
+			return nil
+		})
+	}
+	g.Go(func() error {
+		hydrated = hydrateVideoList(gCtx, []api.Video{v}, h.Profiles, h.Disclosures)
+		return nil
+	})
 	if h.Votes != nil && v.Status == api.StatusPublished {
-		if up, down, vVote, e := h.Votes.Summary(r.Context(), v.VideoUUID, viewerID); e == nil {
-			dto.Votes = &VoteSummaryData{Upvotes: up, Downvotes: down, ViewerVote: vVote}
-		}
+		g.Go(func() error {
+			if up, down, vVote, e := h.Votes.Summary(gCtx, v.VideoUUID, viewerID); e == nil {
+				voteSummary = &VoteSummaryData{Upvotes: up, Downvotes: down, ViewerVote: vVote}
+			}
+			return nil
+		})
 	}
 	if viewerID != "" && v.AuthorAccountID != "" && viewerID != v.AuthorAccountID {
 		if h.Following != nil {
-			if ok, e := h.Following.IsFollowing(r.Context(), viewerID, v.AuthorAccountID); e == nil {
-				dto.IsFollowing = ok
-			}
+			g.Go(func() error {
+				if ok, e := h.Following.IsFollowing(gCtx, viewerID, v.AuthorAccountID); e == nil {
+					isFollowing = ok
+				}
+				return nil
+			})
 		}
 		if h.Relations != nil {
-			if blocked, byOther, _, e := h.Relations.BlockRelations(r.Context(), viewerID, v.AuthorAccountID, v.AuthorUID); e == nil {
-				dto.IsBlocked = blocked || byOther
-			}
+			g.Go(func() error {
+				if blocked, byOther, _, e := h.Relations.BlockRelations(gCtx, viewerID, v.AuthorAccountID, v.AuthorUID); e == nil {
+					isBlocked = blocked || byOther
+				}
+				return nil
+			})
 		}
 	}
+	_ = g.Wait()
+
+	disallowSearch = disallowSearch || privSearch
+	disallowAI = privAI
+	transport.ApplyIndexingHeaders(w.Header(), disallowSearch, disallowAI)
+
+	dto := hydrated[0]
+	dto.Votes = voteSummary
+	dto.IsFollowing = isFollowing
+	dto.IsBlocked = isBlocked
 	h.Responder.OK(w, r, dto)
 }
 

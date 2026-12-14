@@ -23,6 +23,14 @@ func compilePushdownWhere(f datastore.Filter) predicate {
 }
 
 func compilePushdownWhereWithPK(f datastore.Filter, pk string) predicate {
+	return compilePushdownWhereWithMeta(f, &collectionMeta{PrimaryKey: pk})
+}
+
+func compilePushdownWhereWithMeta(f datastore.Filter, meta *collectionMeta) predicate {
+	pk := "_id"
+	if meta != nil && meta.PrimaryKey != "" {
+		pk = meta.PrimaryKey
+	}
 	if f.IsEmpty() {
 		return predicate{where: "1"}
 	}
@@ -39,7 +47,7 @@ func compilePushdownWhereWithPK(f datastore.Filter, pk string) predicate {
 			join = " OR "
 		}
 		for _, child := range f.Children {
-			p := compilePushdownWhereWithPK(child, pk)
+			p := compilePushdownWhereWithMeta(child, meta)
 			clauses = append(clauses, "("+p.where+")")
 			args = append(args, p.args...)
 			if p.recheck == "1" {
@@ -54,6 +62,11 @@ func compilePushdownWhereWithPK(f datastore.Filter, pk string) predicate {
 		return predicate{where: strings.Join(clauses, join), args: args, recheck: strings.Join(checks, " OR ")}
 	case datastore.OpFieldCmp:
 		return fieldComparison(f)
+	}
+	if col, hasProjected := meta.lookupProjectedColumn(f.Field); hasProjected {
+		if p, ok := compileProjectedPredicate(f, col); ok {
+			return p
+		}
 	}
 	// Primary-key fast path for _id equality/membership inside arbitrary compound filters.
 	if f.Field == "_id" && pk == "_id" {

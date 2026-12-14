@@ -279,6 +279,156 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/runtime-config/stores/{storeId}/cordon:
+    post:
+      operationId: runtimeConfigCordonStorageEndpoint
+      summary: Isolate or restore read-replica/fallback traffic on a physical storage node
+      tags: [admin, runtime-config, infrastructure]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: storeId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 48
+            pattern: '^[a-z][a-z0-9_-]{1,47}$'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorageCordonStoreInput'
+      responses:
+        "200":
+          description: Updated node health and cordon status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorageNodeHealthView'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/runtime-config/pools/{poolId}:
+    put:
+      operationId: runtimeConfigUpsertStoragePool
+      summary: Create or update an autonomous StoragePool (primary, read replicas, standbys, cold archive, or dual-read fallback)
+      tags: [admin, runtime-config, infrastructure]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: poolId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 48
+            pattern: '^[a-z][a-z0-9_-]{1,47}$'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorageUpsertPoolInput'
+      responses:
+        "200":
+          description: Updated redacted storage topology view
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorageTopologyView'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: runtimeConfigDeleteStoragePool
+      summary: Delete an unreferenced virtual StoragePool from the topology
+      tags: [admin, runtime-config, infrastructure]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: poolId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 48
+            pattern: '^[a-z][a-z0-9_-]{1,47}$'
+        - name: expectedVersion
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+        - name: changeNote
+          in: query
+          schema:
+            type: string
+            maxLength: 300
+      responses:
+        "200":
+          description: Updated redacted storage topology view
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorageTopologyView'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/runtime-config/bindings:
     put:
       operationId: runtimeConfigUpdateStorageBindings
@@ -314,6 +464,106 @@ paths:
         "409":
           $ref: '#/components/responses/Error'
         "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/runtime-config/control-store/migrate:
+    post:
+      operationId: runtimeConfigMigrateControlStore
+      summary: Migrate the control-plane ConfigStore live to a remote PostgreSQL/MongoDB endpoint and write bootstrap.json (Bearer-only)
+      tags: [admin, runtime-config, infrastructure]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorageControlMigrationInput'
+      responses:
+        "200":
+          description: Control-plane store migrated and cross-process bootstrap beacon updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorageControlMigrationResult'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/runtime-config/keyring:
+    get:
+      operationId: runtimeConfigGetKeyringStatus
+      summary: Inspect active and historical master envelope encryption keys in the control plane
+      tags: [admin, runtime-config, infrastructure]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Master keyring status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorageKeyringStatus'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/runtime-config/keyring/rotate:
+    post:
+      operationId: runtimeConfigRotateMasterKey
+      summary: Rotate the control-plane envelope master key online and re-encrypt all sensitive fields (Bearer-only)
+      tags: [admin, runtime-config, infrastructure]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorageRotateKeyringInput'
+      responses:
+        "200":
+          description: Master key rotated and encrypted credentials re-sealed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorageKeyRotationResult'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
           $ref: '#/components/responses/Error'
         "429":
           $ref: '#/components/responses/Error'
@@ -431,6 +681,369 @@ paths:
         "404":
           $ref: '#/components/responses/Error'
         "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/runtime-config/migrations/{migrationId}/control:
+    post:
+      operationId: runtimeConfigControlStorageMigration
+      summary: Pause, resume, adjust bandwidth throttle, cancel, or roll back a storage migration
+      tags: [admin, runtime-config, infrastructure]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: migrationId
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+            pattern: '^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorageControlMigrationActionInput'
+      responses:
+        "200":
+          description: Updated migration status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorageMigrationStatus'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/runtime-config/backups/policy:
+    get:
+      operationId: runtimeConfigGetBackupPolicy
+      summary: Read automated panoramic backup, WAL streaming, retention, and pre-update hook settings
+      tags: [admin, runtime-config, infrastructure]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Current panoramic backup policy
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorageBackupPolicy'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: runtimeConfigUpdateBackupPolicy
+      summary: Update automated panoramic backup, retention, and pre-update safety hook policy
+      tags: [admin, runtime-config, infrastructure]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorageUpdateBackupPolicyInput'
+      responses:
+        "200":
+          description: Updated panoramic backup policy
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorageBackupPolicy'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/runtime-config/backups:
+    get:
+      operationId: runtimeConfigListBackups
+      summary: List persisted panoramic backup snapshots newest-first
+      tags: [admin, runtime-config, infrastructure]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: Panoramic backup snapshot records
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StorageBackupRecord'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: runtimeConfigCreateBackup
+      summary: Capture an online panoramic snapshot across control-plane config, datastores, and content-addressed blobs
+      tags: [admin, runtime-config, infrastructure]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorageBackupRequestInput'
+      responses:
+        "201":
+          description: Panoramic backup snapshot created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorageBackupRecord'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/runtime-config/backups/{backupId}/restore:
+    post:
+      operationId: runtimeConfigRestoreBackup
+      summary: Verify archive SHA-256 digests and restore a panoramic backup snapshot (Bearer-only)
+      tags: [admin, runtime-config, infrastructure]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: backupId
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+      responses:
+        "200":
+          description: Panoramic backup verified and restored
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorageBackupRecord'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/runtime-config/clones:
+    get:
+      operationId: runtimeConfigListClones
+      summary: List recent sanitized environment clone executions
+      tags: [admin, runtime-config, infrastructure]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: Sanitized environment clone executions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StorageCloneStatus'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: runtimeConfigStartClone
+      summary: Execute a skeleton, sliced, or full sanitized environment clone into an isolated target endpoint (Bearer-only)
+      tags: [admin, runtime-config, infrastructure]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorageCloneRequestInput'
+      responses:
+        "201":
+          description: Sanitized clone completed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorageCloneStatus'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/runtime-config/explorer/collections:
+    get:
+      operationId: runtimeConfigListExplorerCollections
+      summary: List active datastore collections with live document counts and declared indexes for High-Sec diagnostics (Bearer-only)
+      tags: [admin, runtime-config, infrastructure]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Active collection summaries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StorageExplorerCollectionSummary'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/runtime-config/explorer/query:
+    post:
+      operationId: runtimeConfigQueryExplorerRecords
+      summary: Execute a strictly read-only, bounded inspection query with automatic sensitive-field redaction (Bearer-only)
+      tags: [admin, runtime-config, infrastructure]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorageExplorerQueryInput'
+      responses:
+        "200":
+          description: Redacted collection records
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StorageExplorerQueryResult'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "429":
           $ref: '#/components/responses/Error'
         "503":
           $ref: '#/components/responses/Error'
@@ -989,6 +1602,8 @@ components:
           enum: [embedded_local, network_shared]
         database:
           type: string
+        username:
+          type: string
         target:
           type: string
         maxPoolSize:
@@ -998,6 +1613,10 @@ components:
         timeout:
           type: string
         hasSecret:
+          type: boolean
+        hasTls:
+          type: boolean
+        hasTlsKey:
           type: boolean
         options:
           type: object
@@ -1020,6 +1639,8 @@ components:
         blob:
           type: string
         cache:
+          type: string
+        ratelimit:
           type: string
         pubsub:
           type: string
@@ -1081,6 +1702,14 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/StorageStoreSummary'
+        pools:
+          type: array
+          items:
+            $ref: '#/components/schemas/StoragePool'
+        nodeHealth:
+          type: array
+          items:
+            $ref: '#/components/schemas/StorageNodeHealthView'
         bindings:
           $ref: '#/components/schemas/StorageBindings'
         slots:
@@ -1151,6 +1780,17 @@ components:
           format: int64
         error:
           type: string
+        stage:
+          type: string
+          enum: [address, network, tls, auth, target, ready]
+        hintCode:
+          type: string
+        hint:
+          type: string
+        effectiveOptions:
+          type: object
+          additionalProperties:
+            type: string
         details:
           type: object
           additionalProperties:
@@ -1189,7 +1829,7 @@ components:
       properties:
         scopeKind:
           type: string
-          enum: [extension, group, role]
+          enum: [extension, group, role, domain_blob]
         target:
           type: string
           maxLength: 128
@@ -1203,6 +1843,16 @@ components:
           type: boolean
           default: false
           description: Copy source records without freezing writes, deleting target-only records or switching bindings. Existing records with the same key can be overwritten.
+        shadowVerify:
+          type: boolean
+          default: false
+        includeBlobs:
+          type: boolean
+          default: false
+        throttleBytesPerSec:
+          type: integer
+          format: int64
+          minimum: 0
     StorageMigrationStatus:
       type: object
       required: [id, scopeKind, target, sourceStoreId, targetStoreId, state, totalCollections, completedCollections, copiedDocuments, startedAt, updatedAt]
@@ -1211,7 +1861,7 @@ components:
           type: string
         scopeKind:
           type: string
-          enum: [extension, group, role]
+          enum: [extension, group, role, domain_blob]
         target:
           type: string
         sourceStoreId:
@@ -1220,14 +1870,38 @@ components:
           type: string
         copyOnly:
           type: boolean
+        shadowVerify:
+          type: boolean
+        includeBlobs:
+          type: boolean
         state:
           type: string
-          enum: [pending, preparing, copying, freezing, verifying, cutting_over, completed, failed]
+          enum: [pending, preparing, copying, catching_up, freezing, verifying, cutting_over, completed, paused, rolled_back, canceled, failed]
         totalCollections:
           type: integer
         completedCollections:
           type: integer
         copiedDocuments:
+          type: integer
+          format: int64
+        incrementalCaughtUp:
+          type: integer
+          format: int64
+        shadowMismatches:
+          type: integer
+          format: int64
+        blobCopiedObjects:
+          type: integer
+          format: int64
+        blobCopiedBytes:
+          type: integer
+          format: int64
+        throttleBytesPerSec:
+          type: integer
+          format: int64
+        canRollback:
+          type: boolean
+        rollbackDeadline:
           type: integer
           format: int64
         verifiedChecksum:
@@ -1485,3 +2159,370 @@ components:
         changeNote:
           type: string
           maxLength: 300
+    StoragePool:
+      type: object
+      required: [id, kind, primary]
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [relational, document, blob, ephemeral, search]
+        primary:
+          type: string
+        readReplicas:
+          type: array
+          items:
+            type: string
+        standbys:
+          type: array
+          items:
+            type: string
+        coldStoreId:
+          type: string
+        fallbackReadStoreId:
+          type: string
+    StorageUpsertPoolInput:
+      type: object
+      required: [pool]
+      properties:
+        pool:
+          $ref: '#/components/schemas/StoragePool'
+        expectedVersion:
+          type: integer
+          format: int64
+        changeNote:
+          type: string
+          maxLength: 300
+    StorageNodeHealthView:
+      type: object
+      required: [storeId, driver, kind, state, ewmaLatencyMs, errorRate, totalCalls]
+      properties:
+        storeId:
+          type: string
+        driver:
+          type: string
+        kind:
+          type: string
+          enum: [relational, document, blob, ephemeral, search]
+        state:
+          type: string
+          enum: [healthy, degraded, cordoned, warming]
+        ewmaLatencyMs:
+          type: number
+        errorRate:
+          type: number
+        totalCalls:
+          type: integer
+          format: int64
+        manualCordon:
+          type: boolean
+        diskUsedPct:
+          type: number
+        diskFreeBytes:
+          type: integer
+          format: int64
+        lastError:
+          type: string
+        lastCheckedAt:
+          type: integer
+          format: int64
+    StorageCordonStoreInput:
+      type: object
+      required: [cordoned]
+      properties:
+        cordoned:
+          type: boolean
+        changeNote:
+          type: string
+          maxLength: 300
+    StorageControlMigrationInput:
+      type: object
+      required: [targetEndpoint]
+      properties:
+        targetEndpoint:
+          $ref: '#/components/schemas/StorageEndpointInput'
+        changeNote:
+          type: string
+          maxLength: 300
+    StorageControlMigrationResult:
+      type: object
+      required: [previousStoreId, activeStoreId, activeDriver, activeTarget, migratedNamespaces, migratedFlags, beaconPath, switchedAt]
+      properties:
+        previousStoreId:
+          type: string
+        activeStoreId:
+          type: string
+        activeDriver:
+          type: string
+        activeTarget:
+          type: string
+        migratedNamespaces:
+          type: integer
+        migratedFlags:
+          type: integer
+        beaconPath:
+          type: string
+        switchedAt:
+          type: integer
+          format: int64
+    StorageKeyringStatus:
+      type: object
+      required: [activeKeyId, loadedKeyIds, encryptedNamespaces]
+      properties:
+        activeKeyId:
+          type: string
+        loadedKeyIds:
+          type: array
+          items:
+            type: string
+        encryptedNamespaces:
+          type: integer
+        lastRotatedAt:
+          type: integer
+          format: int64
+    StorageRotateKeyringInput:
+      type: object
+      properties:
+        newKeyId:
+          type: string
+        changeNote:
+          type: string
+          maxLength: 300
+    StorageKeyRotationResult:
+      type: object
+      required: [previousKeyId, activeKeyId, reencryptedCount, rotatedAt]
+      properties:
+        previousKeyId:
+          type: string
+        activeKeyId:
+          type: string
+        reencryptedCount:
+          type: integer
+        rotatedAt:
+          type: integer
+          format: int64
+    StorageControlMigrationActionInput:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [pause, resume, cancel, rollback]
+        throttleBytesPerSec:
+          type: integer
+          format: int64
+    StorageBackupPolicy:
+      type: object
+      required: [enabled, cronSchedule, includeBlobs, verifyAfterBackup, walStreamEnabled, walStreamIntervalMs, retainCount, preUpdateHook]
+      properties:
+        enabled:
+          type: boolean
+        cronSchedule:
+          type: string
+        includeBlobs:
+          type: boolean
+        verifyAfterBackup:
+          type: boolean
+        walStreamEnabled:
+          type: boolean
+        walStreamIntervalMs:
+          type: integer
+        targetBlobStoreId:
+          type: string
+        retainCount:
+          type: integer
+        preUpdateHook:
+          type: boolean
+    StorageUpdateBackupPolicyInput:
+      type: object
+      required: [policy]
+      properties:
+        policy:
+          $ref: '#/components/schemas/StorageBackupPolicy'
+        changeNote:
+          type: string
+          maxLength: 300
+    StorageBackupRequestInput:
+      type: object
+      properties:
+        label:
+          type: string
+        includeBlobs:
+          type: boolean
+        verifyRestore:
+          type: boolean
+        targetBlobStoreId:
+          type: string
+        trigger:
+          type: string
+    StorageBackupRecord:
+      type: object
+      required: [id, trigger, state, includedStores, totalCollections, totalDocuments, blobObjects, blobBytes, archiveSizeBytes, verifiedRestore, createdAt]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        trigger:
+          type: string
+        state:
+          type: string
+          enum: [running, verifying, completed, failed]
+        keyFingerprint:
+          type: string
+        includedStores:
+          type: array
+          items:
+            type: string
+        totalCollections:
+          type: integer
+        totalDocuments:
+          type: integer
+          format: int64
+        blobObjects:
+          type: integer
+          format: int64
+        blobBytes:
+          type: integer
+          format: int64
+        archiveSizeBytes:
+          type: integer
+          format: int64
+        archiveLocation:
+          type: string
+        verifiedRestore:
+          type: boolean
+        checksumSha256:
+          type: string
+        error:
+          type: string
+        actorAccountId:
+          type: string
+        createdAt:
+          type: integer
+          format: int64
+        completedAt:
+          type: integer
+          format: int64
+    StorageCloneRequestInput:
+      type: object
+      required: [mode, targetEndpoint]
+      properties:
+        mode:
+          type: string
+          enum: [skeleton, sliced, full]
+        sourceBackupId:
+          type: string
+        targetEndpoint:
+          $ref: '#/components/schemas/StorageEndpointInput'
+        sliceDays:
+          type: integer
+        samplePercent:
+          type: integer
+        sanitizePii:
+          type: boolean
+        quarantineSideEffects:
+          type: boolean
+        note:
+          type: string
+    StorageCloneStatus:
+      type: object
+      required: [id, mode, state, targetDriver, targetSummary, clonedCollections, clonedDocuments, anonymizedRecords, startedAt]
+      properties:
+        id:
+          type: string
+        mode:
+          type: string
+          enum: [skeleton, sliced, full]
+        state:
+          type: string
+          enum: [running, completed, failed]
+        targetDriver:
+          type: string
+        targetSummary:
+          type: string
+        clonedCollections:
+          type: integer
+        clonedDocuments:
+          type: integer
+          format: int64
+        anonymizedRecords:
+          type: integer
+          format: int64
+        quarantinedIntegrations:
+          type: array
+          items:
+            type: string
+        error:
+          type: string
+        actorAccountId:
+          type: string
+        startedAt:
+          type: integer
+          format: int64
+        completedAt:
+          type: integer
+          format: int64
+    StorageExplorerCollectionSummary:
+      type: object
+      required: [owner, storeId, driver, collection, count, indexes]
+      properties:
+        owner:
+          type: string
+        storeId:
+          type: string
+        driver:
+          type: string
+        collection:
+          type: string
+        count:
+          type: integer
+          format: int64
+        indexes:
+          type: array
+          items:
+            type: string
+    StorageExplorerQueryInput:
+      type: object
+      required: [collection]
+      properties:
+        owner:
+          type: string
+        collection:
+          type: string
+        recordId:
+          type: string
+        filterKey:
+          type: string
+        filterVal:
+          type: string
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+        offset:
+          type: integer
+          minimum: 0
+    StorageExplorerQueryResult:
+      type: object
+      required: [owner, storeId, driver, collection, total, redactedFields, records]
+      properties:
+        owner:
+          type: string
+        storeId:
+          type: string
+        driver:
+          type: string
+        collection:
+          type: string
+        total:
+          type: integer
+          format: int64
+        redactedFields:
+          type: integer
+        records:
+          type: array
+          items:
+            type: object
+            additionalProperties: true

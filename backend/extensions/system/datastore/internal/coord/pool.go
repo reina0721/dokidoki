@@ -14,6 +14,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	datastoreport "github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/pool"
 	storageport "github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
@@ -36,83 +37,95 @@ type Options struct {
 	WarmupBudget time.Duration
 }
 
-// poolGeneration represents one opened physical datastore.Backend pinned by a
-// monotonic generation counter and lock-free reference counting.
-type poolGeneration struct {
-	gen              uint64
-	endpoint         storageport.Endpoint
-	backend          datastoreport.Backend
-	refs             atomic.Int64
-	draining         atomic.Bool
-	doneCh           chan struct{}
-	doneOnce         sync.Once
-	backendCloseOnce sync.Once
-	closeErr         error
+type generationResources struct {
+	primary  datastoreport.Backend
+	replicas []replicaBackend
 }
 
-func newPoolGeneration(gen uint64, ep storageport.Endpoint, backend datastoreport.Backend) *poolGeneration {
+// poolGeneration represents one opened physical datastore.Backend (plus optional StoragePool
+// read replicas) backed by contracts/infra/pool.Handle for lock-free reference counting.
+type poolGeneration struct {
+	gen      uint64
+	poolSpec storageport.ResolvedPool
+	endpoint storageport.Endpoint
+	backend  datastoreport.Backend
+	replicas []replicaBackend
+	handle   *pool.Handle[*generationResources]
+}
+
+func newPoolGeneration(gen uint64, poolSpec storageport.ResolvedPool, backend datastoreport.Backend, replicas []replicaBackend) *poolGeneration {
+	ep := poolSpec.Primary.Clone()
+	if poolSpec.PoolID == "" {
+		poolSpec.PoolID = ep.ID
+	}
+	res := &generationResources{
+		primary:  backend,
+		replicas: slices.Clone(replicas),
+	}
+	closeFn := func(ctx context.Context) error {
+		var errs []error
+		if backend != nil {
+			if err := backend.Close(ctx); err != nil {
+				errs = append(errs, err)
+			}
+		}
+		for _, rep := range replicas {
+			if rep.backend != nil {
+				if err := rep.backend.Close(ctx); err != nil {
+					errs = append(errs, err)
+				}
+			}
+		}
+		return errors.Join(errs...)
+	}
 	return &poolGeneration{
 		gen:      gen,
-		endpoint: ep.Clone(),
+		poolSpec: poolSpec,
+		endpoint: ep,
 		backend:  backend,
-		doneCh:   make(chan struct{}),
+		replicas: slices.Clone(replicas),
+		handle:   pool.NewHandle(gen, ep.ID, ep.Driver, poolSpec.PoolID, res, closeFn),
 	}
 }
 
-// acquire atomically checks !draining and increments refs without race windows.
+// acquire atomically checks !draining and increments refs via contracts/infra/pool.Handle.
 func (g *poolGeneration) acquire() bool {
-	if g == nil || g.draining.Load() {
-		return false
-	}
-	g.refs.Add(1)
-	if g.draining.Load() {
-		g.release()
-		return false
-	}
-	return true
+	return g != nil && g.handle.TryAcquire()
 }
 
-// release decrements refs and signals doneCh once draining && refs == 0.
+// release decrements refs and signals Done() once draining && refs == 0.
 func (g *poolGeneration) release() {
-	if g == nil {
-		return
-	}
-	if g.refs.Add(-1) == 0 && g.draining.Load() {
-		g.doneOnce.Do(func() { close(g.doneCh) })
+	if g != nil {
+		g.handle.Release()
 	}
 }
 
-// startDrain forbids new acquisitions and closes doneCh immediately if refs == 0.
+// startDrain forbids new acquisitions and closes Done() immediately if refs == 0.
 func (g *poolGeneration) startDrain() {
-	if g == nil {
-		return
-	}
-	g.draining.Store(true)
-	if g.refs.Load() == 0 {
-		g.doneOnce.Do(func() { close(g.doneCh) })
+	if g != nil {
+		g.handle.StartDrain()
 	}
 }
 
 func (g *poolGeneration) closeBackend(ctx context.Context) error {
-	if g == nil || g.backend == nil {
+	if g == nil || g.handle == nil {
 		return nil
 	}
-	g.backendCloseOnce.Do(func() {
-		g.closeErr = g.backend.Close(ctx)
-	})
-	return g.closeErr
+	return g.handle.CloseResource(ctx)
 }
 
 // scopeSlot holds the active EpochPool pointer, write-freeze barrier, and swap
 // diagnostics for one owning extension scope.
 type scopeSlot struct {
 	owner       string
+	coord       *Coordinator
 	active      atomic.Pointer[poolGeneration]
 	publication *sync.RWMutex
 	closed      atomic.Bool
 	freezeCount atomic.Int32
 	writeFrozen atomic.Bool
 	inFlightW   atomic.Int64
+	lastWriteMs atomic.Int64
 	writeZeroCh chan struct{}
 	proxy       *proxyStore
 
@@ -294,6 +307,7 @@ type Coordinator struct {
 	closeTimeout time.Duration
 
 	migrator *DataMigrator
+	health   *healthTracker
 
 	nextGen          atomic.Uint64
 	initialized      atomic.Bool
@@ -353,6 +367,7 @@ func New(opts Options) *Coordinator {
 		slots:         map[string]*scopeSlot{},
 		activeByStore: map[string]*poolGeneration{},
 		drainingGens:  map[uint64]*poolGeneration{},
+		health:        newHealthTracker(),
 	}
 	c.migrator = newDataMigrator(c)
 	return c
@@ -380,6 +395,7 @@ func (c *Coordinator) getOrCreateSlot(scope spi.ConsumerScope) *scopeSlot {
 	slot, ok := c.slots[owner]
 	if !ok {
 		slot = newScopeSlot(scope, owner)
+		slot.coord = c
 		slot.publication = &c.mu
 		if c.admissionStopped.Load() {
 			slot.closed.Store(true)
@@ -440,11 +456,11 @@ func (c *Coordinator) StoreForScope(scope spi.ConsumerScope) (datastoreport.Stor
 		return slot.proxy, nil
 	}
 	top := c.router.Snapshot()
-	ep, slotName, err := resolveScope(top, slot.snapshotScope())
+	rp, slotName, err := resolveScopePool(top, slot.snapshotScope())
 	if err != nil {
 		return nil, err
 	}
-	gen, err := c.ensureGenerationLocked(c.swapCtx, ep, []*scopeSlot{slot})
+	gen, err := c.ensureGenerationLocked(c.swapCtx, rp, []*scopeSlot{slot})
 	if err != nil {
 		return nil, err
 	}
@@ -453,7 +469,7 @@ func (c *Coordinator) StoreForScope(scope spi.ConsumerScope) (datastoreport.Stor
 	slot.slotName = slotName
 	slot.mu.Unlock()
 	c.mu.Lock()
-	c.activeByStore[ep.ID] = gen
+	c.activeByStore[rp.PoolID] = gen
 	c.mu.Unlock()
 	return slot.proxy, nil
 }
@@ -511,35 +527,35 @@ func (c *Coordinator) Init(ctx context.Context, res host.ResourceScope, _ host.T
 
 	type resolvedSlot struct {
 		slot     *scopeSlot
-		ep       storageport.Endpoint
+		rp       storageport.ResolvedPool
 		slotName string
 	}
 	resolved := make([]resolvedSlot, 0, len(slots))
-	byStoreID := map[string]storageport.Endpoint{}
+	byPoolID := map[string]storageport.ResolvedPool{}
 	for _, slot := range slots {
-		ep, slotName, err := resolveScope(top, slot.snapshotScope())
+		rp, slotName, err := resolveScopePool(top, slot.snapshotScope())
 		if err != nil {
 			return fmt.Errorf("datastore scope %q: %w", slot.owner, err)
 		}
-		resolved = append(resolved, resolvedSlot{slot: slot, ep: ep, slotName: slotName})
-		byStoreID[ep.ID] = ep
+		resolved = append(resolved, resolvedSlot{slot: slot, rp: rp, slotName: slotName})
+		byPoolID[rp.PoolID] = rp
 	}
 
 	opened := map[string]*poolGeneration{}
-	for _, storeID := range slices.Sorted(maps.Keys(byStoreID)) {
-		ep := byStoreID[storeID]
-		gen, err := c.openAndPing(ctx, ep)
+	for _, poolID := range slices.Sorted(maps.Keys(byPoolID)) {
+		rp := byPoolID[poolID]
+		gen, err := c.openAndPing(ctx, rp)
 		if err != nil {
 			return err
 		}
-		opened[storeID] = gen
+		opened[poolID] = gen
 		c.mu.Lock()
-		c.activeByStore[storeID] = gen
+		c.activeByStore[poolID] = gen
 		c.mu.Unlock()
 	}
 
 	for _, r := range resolved {
-		gen := opened[r.ep.ID]
+		gen := opened[r.rp.PoolID]
 		r.slot.active.Store(gen)
 		r.slot.mu.Lock()
 		r.slot.slotName = r.slotName
@@ -550,7 +566,7 @@ func (c *Coordinator) Init(ctx context.Context, res host.ResourceScope, _ host.T
 	for _, id := range slices.Sorted(maps.Keys(opened)) {
 		var members []*scopeSlot
 		for _, item := range resolved {
-			if item.ep.ID == id {
+			if item.rp.PoolID == id {
 				members = append(members, item.slot)
 			}
 		}
@@ -609,7 +625,7 @@ func (c *Coordinator) Quiesce(ctx context.Context) error {
 	var errs []error
 	for _, g := range gens {
 		select {
-		case <-g.doneCh:
+		case <-g.handle.Done():
 		case <-ctx.Done():
 			errs = append(errs, fmt.Errorf("datastore generation %d (%s) still draining: %w", g.gen, g.endpoint.ID, ctx.Err()))
 		}
@@ -645,7 +661,7 @@ func (c *Coordinator) Close(ctx context.Context) error {
 
 	for _, g := range gens {
 		select {
-		case <-g.doneCh:
+		case <-g.handle.Done():
 		case <-ctx.Done():
 		}
 	}
@@ -769,12 +785,15 @@ func (c *Coordinator) SlotStatuses() []storageport.SlotStatus {
 
 // ensureGenerationLocked reuses an active matching generation or opens, pings,
 // and ensures all SchemaSpecs for targetSlots on a brand-new generation.
-func (c *Coordinator) ensureGenerationLocked(ctx context.Context, ep storageport.Endpoint, targetSlots []*scopeSlot) (*poolGeneration, error) {
+func (c *Coordinator) ensureGenerationLocked(ctx context.Context, rp storageport.ResolvedPool, targetSlots []*scopeSlot) (*poolGeneration, error) {
+	if rp.PoolID == "" {
+		rp.PoolID = rp.Primary.ID
+	}
 	c.mu.RLock()
-	existing := c.activeByStore[ep.ID]
+	existing := c.activeByStore[rp.PoolID]
 	c.mu.RUnlock()
 
-	if existing != nil && !existing.draining.Load() && endpointEqual(existing.endpoint, ep) {
+	if existing != nil && !existing.handle.Draining() && resolvedPoolEqual(existing.poolSpec, rp) {
 		if existing.acquire() {
 			err := existing.backend.Ping(ctx)
 			if err == nil {
@@ -788,7 +807,7 @@ func (c *Coordinator) ensureGenerationLocked(ctx context.Context, ep storageport
 		}
 	}
 
-	gen, err := c.openAndPing(ctx, ep)
+	gen, err := c.openAndPing(ctx, rp)
 	if err != nil {
 		return nil, err
 	}
@@ -801,7 +820,7 @@ func (c *Coordinator) ensureGenerationLocked(ctx context.Context, ep storageport
 	return gen, nil
 }
 
-func (c *Coordinator) openAndPing(ctx context.Context, ep storageport.Endpoint) (*poolGeneration, error) {
+func (c *Coordinator) openSingleBackend(ctx context.Context, ep storageport.Endpoint) (datastoreport.Backend, error) {
 	plugin, ok := c.drivers.Lookup(ep.Driver)
 	if !ok {
 		return nil, fmt.Errorf("datastore driver %q is not registered for store %q", ep.Driver, ep.ID)
@@ -813,13 +832,41 @@ func (c *Coordinator) openAndPing(ctx context.Context, ep storageport.Endpoint) 
 	if backend == nil {
 		return nil, fmt.Errorf("datastore driver %q returned nil backend for store %q", ep.Driver, ep.ID)
 	}
+	started := time.Now()
 	if err := backend.Ping(ctx); err != nil {
+		c.health.record(ep, time.Since(started), err, c.now().UnixMilli(), false)
 		closeCtx, cancel := context.WithTimeout(context.Background(), c.closeTimeout)
 		_ = backend.Close(closeCtx) // best-effort close of unhealthy backend while returning primary Ping error
 		cancel()
 		return nil, fmt.Errorf("ping datastore %q (%s): %w", ep.ID, ep.Driver, err)
 	}
-	return newPoolGeneration(c.nextGen.Add(1), ep, backend), nil
+	c.health.record(ep, time.Since(started), nil, c.now().UnixMilli(), false)
+	return backend, nil
+}
+
+func (c *Coordinator) openAndPing(ctx context.Context, rp storageport.ResolvedPool) (*poolGeneration, error) {
+	if rp.PoolID == "" {
+		rp.PoolID = rp.Primary.ID
+	}
+	primaryBackend, err := c.openSingleBackend(ctx, rp.Primary)
+	if err != nil {
+		return nil, err
+	}
+	var replicas []replicaBackend
+	for _, repEP := range rp.ReadReplicas {
+		if endpointEqual(repEP, rp.Primary) {
+			continue
+		}
+		repBackend, repErr := c.openSingleBackend(ctx, repEP)
+		if repErr != nil {
+			// Degraded read replicas are skipped during pool open rather than taking down primary traffic.
+			c.logWarn("datastore read replica unavailable during open; falling back to primary",
+				"poolId", rp.PoolID, "replicaId", repEP.ID, "error", repErr)
+			continue
+		}
+		replicas = append(replicas, replicaBackend{endpoint: repEP.Clone(), backend: repBackend})
+	}
+	return newPoolGeneration(c.nextGen.Add(1), rp, primaryBackend, replicas), nil
 }
 
 func (c *Coordinator) ensureSchemasForSlots(ctx context.Context, backend datastoreport.Backend, targetSlots []*scopeSlot) error {
@@ -866,15 +913,15 @@ func (c *Coordinator) drainAndCloseGeneration(g *poolGeneration) {
 	defer timer.Stop()
 
 	select {
-	case <-g.doneCh:
+	case <-g.handle.Done():
 	case <-c.stopCh:
 		select {
-		case <-g.doneCh:
+		case <-g.handle.Done():
 		case <-timer.C:
 		}
 	case <-timer.C:
 		c.logWarn("datastore generation drain timed out",
-			"storeId", g.endpoint.ID, "generation", g.gen, "remainingRefs", g.refs.Load())
+			"storeId", g.endpoint.ID, "generation", g.gen, "remainingRefs", g.handle.Refs())
 	}
 
 	closeCtx, cancel := context.WithTimeout(context.Background(), c.closeTimeout)

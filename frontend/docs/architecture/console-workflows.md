@@ -35,9 +35,9 @@
 | `/identity/decorations` | 装扮目录、可用状态和维护。 |
 | `/identity/invitations` | 邀请记录与发放。 |
 | `/site/runtime-config` | 按命名空间编辑配置、识别本地锁定字段和查看修订。 |
-| `/site/storage-topology` | 绑定、存储实例、候选探测、版本与迁移进度。 |
+| `/site/storage-topology` | 9 角色绑定、物理存储节点探测、自治存储池与主密钥轮换、动态配额与上传矩阵、带暂停/回退的在线跨引擎迁移、全景快照备份与三档脱敏克隆、高安只读脱敏数据诊断器。 |
 | `/site/feature-flags` | 配置清单、开关编辑与熔断操作。 |
-| `/site/system-update` | 版本、来源、更新与回退。 |
+| `/site/system-update` | 万能更新源、多目标驱动与脚本钩子编排、版本兼容矩阵及 8 阶段实时回执时间线。 |
 | `/site/audit-logs` | 审计检索、事件详情与受保护导出。 |
 | `/site/secrets` | 受保护的白名单密钥查看与重新锁定。 |
 | `/site/operations` | 展示位、文档、活动、工单、站点状态及运维操作。 |

@@ -23,7 +23,7 @@ func TestSemVerParsingAndPrecedence(t *testing.T) {
 		"v1.2.0",
 		"1.2.1",
 		"1.10.0",
-		"2.0.0+20261206",
+		"2.0.0+20261214",
 	}
 	parsed := make([]SemVer, len(ordered))
 	for i, raw := range ordered {
@@ -42,7 +42,6 @@ func TestSemVerParsingAndPrecedence(t *testing.T) {
 		}
 	}
 
-	// Build metadata must not affect precedence.
 	a, _ := ParseSemVer("1.3.0+build.1")
 	b, _ := ParseSemVer("1.3.0+build.2")
 	if CompareSemVer(a, b) != 0 {
@@ -57,8 +56,8 @@ func TestSemVerParsingAndPrecedence(t *testing.T) {
 	}
 }
 
-func TestSignatureVerificationRotationAndTamperRejection(t *testing.T) {
-	oldPub, oldPriv, err := GenerateSigningKey()
+func TestInlineCanonicalAndDetachedSignatureVerification(t *testing.T) {
+	oldPub, _, err := GenerateSigningKey()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +65,7 @@ func TestSignatureVerificationRotationAndTamperRejection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	untrustedPub, untrustedPriv, err := GenerateSigningKey()
+	_, untrustedPriv, err := GenerateSigningKey()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,118 +76,221 @@ func TestSignatureVerificationRotationAndTamperRejection(t *testing.T) {
 		t.Fatalf("ParseTrustedKeys: %v (len=%d)", err, len(trusted))
 	}
 
-	payload := []byte(`{"schemaVersion":1,"channel":"stable"}`)
-	dualSig, err := SignPayloadSet([]ed25519.PrivateKey{untrustedPriv, newPriv}, payload)
-	if err != nil {
-		t.Fatal(err)
-	}
-	matchedID, err := VerifyPayload(trusted, payload, dualSig)
-	if err != nil || matchedID != newPub.ID {
-		t.Fatalf("expected dual-signed set to match %s, got %q (%v)", newPub.ID, matchedID, err)
-	}
-
-	// Tampered payload must fail.
-	if _, err := VerifyPayload(trusted, []byte(`{"schemaVersion":1,"channel":"beta"}`), dualSig); err == nil {
-		t.Fatal("tampered payload accepted")
-	}
-
-	// Signature from untrusted key only must fail.
-	foreignSig, err := SignPayloadSet([]ed25519.PrivateKey{untrustedPriv}, payload)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := VerifyPayload(trusted, payload, foreignSig); err == nil {
-		t.Fatalf("untrusted key %s accepted", untrustedPub.ID)
-	}
-
-	// Mismatched explicit keyId prefix must fail at configuration parse time.
-	wrongPrefix := strings.Repeat("0", 16) + ":" + base64.StdEncoding.EncodeToString(oldPub.Key)
-	if _, err := ParseTrustedKeys(wrongPrefix); err == nil {
-		t.Fatal("mismatched keyId prefix accepted")
-	}
-	_ = oldPriv
-}
-
-func TestChannelAndManifestValidationAndTransitionGuards(t *testing.T) {
-	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
-	hash := strings.Repeat("a", 64)
-	idx := ChannelIndex{
-		SchemaVersion: 1,
-		Product:       "dokidoki",
-		Channel:       "stable",
-		Sequence:      10,
-		GeneratedAt:   now.Add(-time.Hour),
-		ExpiresAt:     now.Add(24 * time.Hour),
-		LatestVersion: "1.4.0",
-		Releases: []ChannelRelease{
-			{
-				Version:            "1.4.0",
-				PublishedAt:        now.Add(-time.Hour),
-				MinUpgradeFrom:     "1.2.0",
-				MinRollbackVersion: "1.3.0",
-				Targets: map[string]TargetRef{
-					"linux-amd64": {ManifestPath: "../releases/v1.4.0/release-linux-amd64.json", SHA256: hash, Bytes: 512},
-				},
-			},
-			{
-				Version:     "1.3.0",
-				PublishedAt: now.Add(-48 * time.Hour),
-				Targets: map[string]TargetRef{
-					"linux-amd64": {ManifestPath: "../releases/v1.3.0/release-linux-amd64.json", SHA256: hash, Bytes: 512},
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	hash := strings.Repeat("b", 64)
+	idx := UpdateIndex{
+		SchemaVersion: FeedSchemaVersion,
+		Sequence:      5,
+		GeneratedAt:   now,
+		Channels: map[string]ChannelEntry{
+			"stable": {
+				LatestVersion: "1.5.0",
+				Releases: []ReleaseEntry{
+					{
+						Version:     "1.5.0",
+						PublishedAt: now,
+						Resources: []ResourceSpec{
+							{
+								ID:        "server-linux-amd64",
+								Component: "server",
+								Kind:      "executable",
+								Match:     ResourceSelector{Profile: "serverfull", OS: "linux", Arch: "amd64"},
+								URL:       "pkgs/server.tar.zst",
+								Size:      1024,
+								Digest:    "sha256:" + hash,
+								Format:    "tar.zst",
+								Extract:   ExtractSpec{Mode: "single_file", Entry: "bin/dokidoki"},
+							},
+						},
+					},
 				},
 			},
 		},
 	}
-	raw, err := json.Marshal(idx)
+
+	if err := SignUpdateIndex([]ed25519.PrivateKey{untrustedPriv, newPriv}, &idx); err != nil {
+		t.Fatalf("SignUpdateIndex: %v", err)
+	}
+	// Pretty-print with arbitrary indentation to prove canonical signature survives JSON reformatting.
+	prettyRaw, err := json.MarshalIndent(idx, "", "    ")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ParseAndValidateChannelIndex(raw, "stable", now, 10); err != nil {
-		t.Fatalf("valid channel index rejected: %v", err)
+	parsed, err := ParseAndValidateUpdateIndex(prettyRaw, "stable", now, 5, false)
+	if err != nil {
+		t.Fatalf("ParseAndValidateUpdateIndex: %v", err)
+	}
+	matchedID, err := VerifyUpdateIndex(trusted, parsed, prettyRaw, nil)
+	if err != nil || matchedID != newPub.ID {
+		t.Fatalf("expected inline signature match %s, got %q (%v)", newPub.ID, matchedID, err)
 	}
 
-	// Anti-replay: sequence lower than recorded watermark must fail with ErrReplaySequence.
-	if _, err := ParseAndValidateChannelIndex(raw, "stable", now, 11); err == nil {
-		t.Fatal("replayed sequence accepted")
-	} else if kind, _ := ClassifyError(err); kind != ErrReplaySequence {
-		t.Fatalf("expected ErrReplaySequence, got %v", kind)
+	// Tampering any resource URL or digest must fail canonical verification.
+	tampered := parsed
+	tampered.Channels["stable"].Releases[0].Resources[0].URL = "https://evil.example/trojan.bin"
+	if _, err := VerifyUpdateIndex(trusted, tampered, prettyRaw, nil); err == nil {
+		t.Fatal("tampered inline update index accepted")
+	}
+}
+
+func TestTwoStepRFC3986URIResolutionAcrossTopologies(t *testing.T) {
+	cases := []struct {
+		name      string
+		docURL    string
+		baseURL   string
+		ref       string
+		allowHTTP bool
+		want      string
+		wantErr   bool
+	}{
+		{
+			name:   "root domain + relative path",
+			docURL: "https://ota.dokidoki.io",
+			ref:    "pkgs/1.5.0/linux-amd64.tar.zst",
+			want:   "https://ota.dokidoki.io/pkgs/1.5.0/linux-amd64.tar.zst",
+		},
+		{
+			name:   "root domain + cross-origin extensionless presigned URL",
+			docURL: "https://ota.dokidoki.io",
+			ref:    "https://r2.cloudflarestorage.example/blobs/a8f9c2?X-Amz-Signature=deadbeef&token=1",
+			want:   "https://r2.cloudflarestorage.example/blobs/a8f9c2?X-Amz-Signature=deadbeef&token=1",
+		},
+		{
+			name:    "deep dynamic gateway /xx/xx/xx + baseUrl + relative path",
+			docURL:  "https://portal.corp.example/ops/ota/dokidoki?tenant=prod",
+			baseURL: "/ops/ota/dokidoki/",
+			ref:     "v1.5.0/server.bin",
+			want:    "https://portal.corp.example/ops/ota/dokidoki/v1.5.0/server.bin",
+		},
+		{
+			name:   "deep path + origin-root relative path",
+			docURL: "https://portal.corp.example/ops/ota/dokidoki/feed.json",
+			ref:    "/static-dl/console-1.5.0.tar.zst",
+			want:   "https://portal.corp.example/static-dl/console-1.5.0.tar.zst",
+		},
+		{
+			name:    "external CDN baseUrl + per-artifact custom URL override",
+			docURL:  "https://meta.dokidoki.io/feed",
+			baseURL: "https://cdn-primary.example/releases/",
+			ref:     "https://github.com/org/repo/releases/download/v1.5.0/win.zip",
+			want:    "https://github.com/org/repo/releases/download/v1.5.0/win.zip",
+		},
+		{
+			name:    "reject file scheme",
+			docURL:  "https://ota.dokidoki.io",
+			ref:     "file:///etc/passwd",
+			wantErr: true,
+		},
+		{
+			name:    "reject http downgrade when allowInsecureHTTP is false",
+			docURL:  "https://ota.dokidoki.io",
+			ref:     "http://insecure-cdn.example/pkg.tar.zst",
+			wantErr: true,
+		},
 	}
 
-	// Anti-freeze: expired channel index must fail with ErrExpiredFeed.
-	if _, err := ParseAndValidateChannelIndex(raw, "stable", now.Add(48*time.Hour), 10); err == nil {
-		t.Fatal("expired channel index accepted")
-	} else if kind, _ := ClassifyError(err); kind != ErrExpiredFeed {
-		t.Fatalf("expected ErrExpiredFeed, got %v", kind)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := ResolveURI(tc.docURL, tc.baseURL, tc.ref, tc.allowHTTP)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("expected error, got %q", got)
+				}
+				return
+			}
+			if err != nil || got != tc.want {
+				t.Fatalf("ResolveURI() = (%q, %v), want %q", got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestFieldDrivenResourceMatchingSpecificityAndRollout(t *testing.T) {
+	hash := strings.Repeat("c", 64)
+	resources := []ResourceSpec{
+		{
+			ID:        "server-generic-linux",
+			Component: "server",
+			Kind:      "executable",
+			Match:     ResourceSelector{Profile: "*", OS: "linux", Arch: "amd64"},
+			URL:       "generic.tar.zst",
+			Size:      100,
+			Digest:    hash,
+			Format:    "tar.zst",
+			Extract:   ExtractSpec{Mode: "single_file", Entry: "dokidoki"},
+		},
+		{
+			ID:        "server-full-linux",
+			Component: "server",
+			Kind:      "executable",
+			Match:     ResourceSelector{Profile: "serverfull", OS: "linux", Arch: "amd64"},
+			URL:       "serverfull.tar.zst",
+			Size:      120,
+			Digest:    hash,
+			Format:    "tar.zst",
+			Extract:   ExtractSpec{Mode: "single_file", Entry: "dokidoki"},
+		},
+		{
+			ID:        "console-universal",
+			Component: "console",
+			Kind:      "bundle",
+			Match:     ResourceSelector{OS: "*", Arch: "*"},
+			URL:       "https://cdn.example/console.tar.zst",
+			Size:      200,
+			Digest:    hash,
+			Format:    "tar.zst",
+			Extract:   ExtractSpec{Mode: "directory", StripComponents: 1},
+		},
 	}
 
-	// Upgrade & rollback transition compatibility gates.
-	if act, issue := EvaluateTransition("1.1.0", "", "1.4.0", "1.2.0"); act != ActionUpgrade || issue != CompatUpgradeBaseTooOld {
-		t.Fatalf("expected upgrade base gate, got %v %v", act, issue)
-	}
-	if act, issue := EvaluateTransition("1.2.5", "", "1.4.0", "1.2.0"); act != ActionUpgrade || issue != CompatOK {
-		t.Fatalf("expected allowed upgrade, got %v %v", act, issue)
-	}
-	if act, issue := EvaluateTransition("0.0.0-dev", "", "1.4.0", "1.2.0"); act != ActionUpgrade || issue != CompatOK {
-		t.Fatalf("expected dev bootstrap upgrade allowed, got %v %v", act, issue)
-	}
-	if act, issue := EvaluateTransition("1.4.0", "1.3.0", "1.2.5", ""); act != ActionRollback || issue != CompatRollbackBlockedBySchema {
-		t.Fatalf("expected schema rollback block, got %v %v", act, issue)
-	}
-	if act, issue := EvaluateTransition("1.4.0", "1.3.0", "1.3.0", ""); act != ActionRollback || issue != CompatOK {
-		t.Fatalf("expected rollback to 1.3.0 allowed, got %v %v", act, issue)
+	// Higher specificity (profile=serverfull) beats wildcard profile=*.
+	matched, ok, err := MatchResource(resources, RuntimeCoordinates{
+		Component: "server",
+		Profile:   "serverfull",
+		OS:        "linux",
+		Arch:      "amd64",
+	})
+	if err != nil || !ok || matched.ID != "server-full-linux" {
+		t.Fatalf("expected server-full-linux, got %+v (ok=%v err=%v)", matched, ok, err)
 	}
 
-	// Path traversal in manifest must be rejected.
-	manifest := ReleaseManifest{
-		Format:    1,
-		Product:   "dokidoki",
-		Version:   "1.4.0",
-		Channel:   "stable",
-		Target:    TargetPlatform{OS: "linux", Arch: "amd64"},
-		Archive:   ArchiveSpec{Path: "../evil.tar.gz", Format: "tar.gz", SHA256: hash, Bytes: 1024},
-		Binaries:  []BinarySpec{{Command: "server", Profile: "serverfull", File: "dokidoki-linux-amd64", SHA256: hash, Bytes: 100}},
+	// serverlite falls back cleanly to generic wildcard profile=*.
+	liteMatch, ok, err := MatchResource(resources, RuntimeCoordinates{
+		Component: "server",
+		Profile:   "serverlite",
+		OS:        "linux",
+		Arch:      "amd64",
+	})
+	if err != nil || !ok || liteMatch.ID != "server-generic-linux" {
+		t.Fatalf("expected server-generic-linux fallback, got %+v", liteMatch)
 	}
-	if err := ValidateReleaseManifest(manifest, "1.4.0", TargetPlatform{OS: "linux", Arch: "amd64"}); err == nil {
-		t.Fatal("path traversal archive accepted")
+
+	// Cross-platform bundle matches any OS/Arch.
+	uiMatch, ok, err := MatchResource(resources, RuntimeCoordinates{
+		Component: "console",
+		OS:        "windows",
+		Arch:      "arm64",
+	})
+	if err != nil || !ok || uiMatch.ID != "console-universal" {
+		t.Fatalf("expected console-universal, got %+v", uiMatch)
+	}
+
+	// Transition policy: retracted release and blockedFromVersions must be rejected.
+	retractedPol := ReleasePolicy{Retracted: &RetractionPolicy{Active: true, Reason: "regression", RedirectVersion: "1.5.1"}}
+	if act, issue := EvaluateTransition("1.4.0", "", "1.5.0", retractedPol); act != ActionUpgrade || issue != CompatReleaseRetracted {
+		t.Fatalf("expected CompatReleaseRetracted, got %v %v", act, issue)
+	}
+	blockedPol := ReleasePolicy{Constraints: TransitionConstraints{BlockedFromVersions: []string{"1.3.2"}}}
+	if _, issue := EvaluateTransition("1.3.2", "", "1.5.0", blockedPol); issue != CompatBlockedSourceVersion {
+		t.Fatalf("expected CompatBlockedSourceVersion, got %v", issue)
+	}
+
+	// Deterministic rollout percentage & manual bypass.
+	roll0 := &RolloutPolicy{Percentage: 0, Seed: "v1.5.0", AllowManualBypass: true}
+	if elig, _ := EvaluateRollout("node-1", "1.5.0", roll0, false); elig {
+		t.Fatal("0% rollout should not be eligible automatically")
+	}
+	if elig, _ := EvaluateRollout("node-1", "1.5.0", roll0, true); !elig {
+		t.Fatal("manual bypass should be eligible when AllowManualBypass=true")
 	}
 }

@@ -2,7 +2,7 @@
 
 [← 文档中心](../README.md) · [⇄ 管理台待建勾选池](console-features-unimplemented.md) · [后端已实现清单](backend-features-implemented.md) · [前端架构文档](../../../frontend/docs/README.md)
 
-当前仓库 [`frontend/`](../../../frontend/README.md) 已完成管理控制台宿主 [`apps/console`](../../../frontend/apps/console/nuxt.config.ts)、6 个共享基础包、4 个平台层、7 个纵向自治业务域以及 11 项前端静态/构建架构守卫，全量对接后端现有 235 个 `/api/v1/admin/*` 接口与探针/认证前置契约（`GET /api/v1/me/permissions`、`POST /api/v1/auth/elevate`）。
+当前仓库 [`frontend/`](../../../frontend/README.md) 已完成管理控制台宿主 [`apps/console`](../../../frontend/apps/console/nuxt.config.ts)、6 个共享基础包、4 个平台层、7 个纵向自治业务域以及 11 项前端静态/构建架构守卫，全量对接后端现有 242 个 `/api/v1/admin/*` 接口与探针/认证前置契约（`GET /api/v1/me/permissions`、`POST /api/v1/auth/elevate`）。
 
 ---
 
@@ -16,7 +16,7 @@
 | 三 | 社区结构、圈子版务、标签百科与题库管理 | 4 | `frontend/layers/domains/{community,video,identity}` |
 | 四 | 站点运营、征稿活动、文化靓号与商业化清结算后台 | 6 | `frontend/layers/domains/{site,community,commerce}` |
 | 五 | RBAC 权限、邀请码、安全审计、BI 驾驶舱与系统运维台 | 7 | `frontend/layers/domains/{identity,site,overview,community}` |
-| **合计** | **工程底座 + 5 大后台管理域** | **33** | **覆盖 235 / 235 存量后端管理端点** |
+| **合计** | **工程底座 + 5 大后台管理域** | **33** | **覆盖 242 / 242 存量后端管理端点** |
 
 ---
 
@@ -77,8 +77,8 @@
 - [x] **邀请码溯源反查与违规吊销界面**（[`identity/invitations.vue`](../../../frontend/layers/domains/identity/app/pages/identity/invitations.vue)）
 - [x] **不可篡改安全审计日志 High-Sec 检索与 SHA-256 校验导出界面**（[`site/audit-logs.vue`](../../../frontend/layers/domains/site/app/pages/site/audit-logs.vue)：浏览器端 Web Crypto 校验 `X-Export-SHA256` 摘要）
 - [x] **全站服务探针总览与 BI 数据驾驶舱**（[`overview/app/pages/index.vue`](../../../frontend/layers/domains/overview/app/pages/index.vue) + [`overview/analytics.vue`](../../../frontend/layers/domains/overview/app/pages/overview/analytics.vue)：浮雕 KPI 卡片、`/healthz` `/readyz` 探针卡与 7 个 `/api/v1/admin/bi/*` 洞察与汇总重算接口）
-- [x] **动态运行时配置（49 命名空间）与特性开关（Feature Flags）控制台**（[`site/runtime-config.vue`](../../../frontend/layers/domains/site/app/pages/site/runtime-config.vue) + [`site/feature-flags.vue`](../../../frontend/layers/domains/site/app/pages/site/feature-flags.vue)：`lockedLocal` 只读标记、版本回滚、全局重载与秒级 Kill-Switch）
-- [x] **宿主机多代际平滑自更新控制中心与受控密钥只读检视面板**（[`site/system-update.vue`](../../../frontend/layers/domains/site/app/pages/site/system-update.vue) + [`site/secrets.vue`](../../../frontend/layers/domains/site/app/pages/site/secrets.vue)：High-Sec 隔离通道、纯内存只读掩码显示与 `APPLY` 二次确认）
+- [x] **动态运行时配置（51 命名空间）与特性开关（Feature Flags）控制台**（[`site/runtime-config.vue`](../../../frontend/layers/domains/site/app/pages/site/runtime-config.vue) + [`site/feature-flags.vue`](../../../frontend/layers/domains/site/app/pages/site/feature-flags.vue)：`lockedLocal` 只读标记、版本回滚、全局重载与秒级 Kill-Switch）
+- [x] **万能更新源多目标编排、白名单脚本钩子与 8 阶段实时 SSE 自更新控制中心及受控密钥只读检视面板**（[`site/system-update.vue`](../../../frontend/layers/domains/site/app/pages/site/system-update.vue) + [`site/secrets.vue`](../../../frontend/layers/domains/site/app/pages/site/secrets.vue)：支持 6 类角色中立更新驱动与脚本钩子动态配置、`handover_restarting` 自动续连 SSE 进度面板、High-Sec 隔离通道、纯内存只读掩码显示与 `APPLY` 二次确认）
 - [x] **动态多存储拓扑、连通性探测、按域热切换与跨引擎在线迁移控制台**（[`site/storage-topology.vue`](../../../frontend/layers/domains/site/app/pages/site/storage-topology.vue) + [`community/search-ops.vue`](../../../frontend/layers/domains/community/app/pages/community/search-ops.vue)：8 逻辑角色拓扑编排、探测、热绑定、跨引擎迁移进度跟踪，以及搜索同义词/热词/文档索引与翻译缓存运维）
 
 ---

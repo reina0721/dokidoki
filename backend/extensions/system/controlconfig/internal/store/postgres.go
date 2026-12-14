@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
+	storageport "github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 )
 
 const pgNotifyChannel = "dokidoki_controlcfg_events"
@@ -22,21 +24,90 @@ const pgNotifyChannel = "dokidoki_controlcfg_events"
 // using transactional LISTEN/NOTIFY + monotonic BIGSERIAL change_seq events.
 type PostgresBackend struct {
 	dsn  string
+	ep   storageport.Endpoint
 	mu   sync.RWMutex
 	pool *pgxpool.Pool
 }
 
 func NewPostgresBackend(dsn string) *PostgresBackend {
-	return &PostgresBackend{dsn: strings.TrimSpace(dsn)}
+	trimmed := strings.TrimSpace(dsn)
+	return &PostgresBackend{
+		dsn: trimmed,
+		ep:  storageport.Endpoint{Driver: "postgresql", URI: trimmed},
+	}
+}
+
+func NewPostgresBackendFromEndpoint(ep storageport.Endpoint) *PostgresBackend {
+	cloned := ep.Clone()
+	cloned.URI = strings.TrimSpace(cloned.URI)
+	return &PostgresBackend{
+		dsn: cloned.URI,
+		ep:  cloned,
+	}
+}
+
+func (b *PostgresBackend) buildPoolConfig() (*pgxpool.Config, error) {
+	rawURI := strings.TrimSpace(b.ep.URI)
+	if rawURI == "" {
+		rawURI = strings.TrimSpace(b.dsn)
+	}
+	if rawURI == "" {
+		return nil, errors.New("postgresql control store URI is required")
+	}
+	cfg, err := pgxpool.ParseConfig(rawURI)
+	if err != nil {
+		return nil, fmt.Errorf("parse postgresql control store URI: %w", err)
+	}
+	if user := strings.TrimSpace(b.ep.Username); user != "" {
+		cfg.ConnConfig.User = user
+	}
+	if b.ep.Password != "" {
+		cfg.ConnConfig.Password = b.ep.Password
+	}
+	if db := strings.TrimSpace(b.ep.Database); db != "" {
+		cfg.ConnConfig.Database = db
+	}
+	if rawTimeout := strings.TrimSpace(b.ep.Timeout); rawTimeout != "" {
+		d, tErr := time.ParseDuration(rawTimeout)
+		if tErr != nil || d <= 0 {
+			return nil, fmt.Errorf("invalid postgresql control store timeout %q", b.ep.Timeout)
+		}
+		cfg.ConnConfig.ConnectTimeout = d
+	}
+	if b.ep.MaxPoolSize > 0 && b.ep.MaxPoolSize <= math.MaxInt32 {
+		cfg.MaxConns = int32(b.ep.MaxPoolSize)
+	}
+	mode := storageport.ResolveTLSMode(b.ep)
+	switch mode {
+	case storageport.TLSModeDisable:
+		if strings.TrimSpace(b.ep.TLSCA) == "" && strings.TrimSpace(b.ep.TLSCert) == "" && strings.TrimSpace(b.ep.TLSKey) == "" {
+			cfg.ConnConfig.TLSConfig = nil
+			cfg.ConnConfig.Fallbacks = nil
+		}
+	case storageport.TLSModeInsecure, storageport.TLSModeVerifyFull:
+		tlsCfg, _, tlsErr := storageport.BuildClientTLSConfig(b.ep, cfg.ConnConfig.Host, true)
+		if tlsErr != nil {
+			return nil, tlsErr
+		}
+		cfg.ConnConfig.TLSConfig = tlsCfg
+		cfg.ConnConfig.Fallbacks = nil
+	default:
+		if strings.TrimSpace(b.ep.TLSCA) != "" || strings.TrimSpace(b.ep.TLSCert) != "" || strings.TrimSpace(b.ep.TLSKey) != "" {
+			tlsCfg, _, tlsErr := storageport.BuildClientTLSConfig(b.ep, cfg.ConnConfig.Host, true)
+			if tlsErr != nil {
+				return nil, tlsErr
+			}
+			cfg.ConnConfig.TLSConfig = tlsCfg
+			cfg.ConnConfig.Fallbacks = nil
+		}
+	}
+	return cfg, nil
 }
 
 func (b *PostgresBackend) Open(ctx context.Context) error {
-	if b.dsn == "" {
-		return errors.New("postgresql control store URI is required")
-	}
-	cfg, err := pgxpool.ParseConfig(b.dsn)
+	cfg, err := b.buildPoolConfig()
 	if err != nil {
-		return fmt.Errorf("parse postgresql control store URI: %w", err)
+		return err
 	}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
@@ -536,7 +607,17 @@ func (b *PostgresBackend) WatchPush(ctx context.Context, onWakeup func(seq int64
 		if ctx.Err() != nil {
 			return nil
 		}
-		conn, err := pgx.Connect(ctx, b.dsn)
+		poolCfg, cfgErr := b.buildPoolConfig()
+		if cfgErr != nil {
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-time.After(backoff):
+				backoff = min(backoff*2, 5*time.Second)
+				continue
+			}
+		}
+		conn, err := pgx.ConnectConfig(ctx, poolCfg.ConnConfig)
 		if err != nil {
 			select {
 			case <-ctx.Done():

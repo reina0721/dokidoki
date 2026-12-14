@@ -41,6 +41,7 @@ func InitMetaTablesDDL() []string {
 			`PRIMARY KEY ("owner", "seq_key")` +
 			`)`,
 		`ALTER TABLE "` + metaCollectionsTable + `" ADD COLUMN IF NOT EXISTS "index_directory" JSONB NOT NULL DEFAULT '{}'::jsonb`,
+		`ALTER TABLE "` + metaCollectionsTable + `" ADD COLUMN IF NOT EXISTS "projected_columns" JSONB NOT NULL DEFAULT '[]'::jsonb`,
 	}
 }
 
@@ -184,7 +185,7 @@ func deriveIndexName(spec datastore.IndexSpec) string {
 const pgGuardArrPrefix = "_ga_idx_"
 
 func isPGGuardIndexName(idxName string) bool {
-	return strings.HasPrefix(idxName, pgGuardArrPrefix)
+	return strings.HasPrefix(idxName, pgGuardArrPrefix) || strings.HasPrefix(idxName, pgProjIndexPrefix)
 }
 
 func guardArrayIndexIdent(tableName, field string) string {
@@ -253,6 +254,11 @@ func CompileCollectionDDL(spec datastore.CollectionSpec) ([]string, error) {
 			quotedTable,
 		),
 	}
+	_, projDDLs, err := compileProjectedColumnsDDL(tableName, spec.Columns)
+	if err != nil {
+		return nil, err
+	}
+	stmts = append(stmts, projDDLs...)
 
 	seenStmt := map[string]bool{}
 	hasTTLIndex := false
@@ -607,6 +613,7 @@ type CompiledWhere struct {
 
 type whereCompiler struct {
 	args []any
+	meta *collectionMeta
 }
 
 func (w *whereCompiler) addArg(v any) string {
@@ -616,13 +623,18 @@ func (w *whereCompiler) addArg(v any) string {
 
 // CompileFilter compiles an engine-neutral Filter into a sound, parameterized PostgreSQL WHERE clause.
 func CompileFilter(f datastore.Filter) (CompiledWhere, error) {
+	return CompileFilterWithMeta(f, nil)
+}
+
+// CompileFilterWithMeta compiles f using optional projected physical column metadata when available.
+func CompileFilterWithMeta(f datastore.Filter, meta *collectionMeta) (CompiledWhere, error) {
 	if err := ValidateFilter(f); err != nil {
 		return CompiledWhere{}, err
 	}
 	if f.IsEmpty() {
 		return CompiledWhere{SQL: "TRUE", Exact: true}, nil
 	}
-	wc := &whereCompiler{}
+	wc := &whereCompiler{meta: meta}
 	sql, exact, err := wc.compile(f)
 	if err != nil {
 		return CompiledWhere{}, err
@@ -635,7 +647,12 @@ func CompileFilter(f datastore.Filter) (CompiledWhere, error) {
 
 // CompileFilterWithTTL compiles f combined with the collection TTL liveness guard.
 func CompileFilterWithTTL(f datastore.Filter) (CompiledWhere, error) {
-	c, err := CompileFilter(f)
+	return CompileFilterWithTTLMeta(f, nil)
+}
+
+// CompileFilterWithTTLMeta compiles f combined with TTL liveness and projected physical column metadata.
+func CompileFilterWithTTLMeta(f datastore.Filter, meta *collectionMeta) (CompiledWhere, error) {
+	c, err := CompileFilterWithMeta(f, meta)
 	if err != nil {
 		return CompiledWhere{}, err
 	}

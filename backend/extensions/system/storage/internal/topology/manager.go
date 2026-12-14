@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	storageport "github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 )
@@ -153,31 +154,41 @@ func (c *SlotReporterCollection) Snapshot() []storageport.SlotStatusReporter {
 
 // ManagerOptions configures Manager construction.
 type ManagerOptions struct {
-	Router        storageport.Router
-	Mutator       RouterMutator
-	Admin         runtimecfg.AdminStore
-	Migrator      storageport.MigrationExecutor
-	Clock         clock.Source
-	Probers       *ProberCollection
-	SlotReporters *SlotReporterCollection
+	Router         storageport.Router
+	Mutator        RouterMutator
+	Admin          runtimecfg.AdminStore
+	Migrator       storageport.MigrationExecutor
+	DataGovernance storageport.DataStoreGovernance
+	Objects        objectstore.Store
+	BlobMigrators  *BlobMigratorCollection
+	Clock          clock.Source
+	Probers        *ProberCollection
+	SlotReporters  *SlotReporterCollection
 }
 
-// Manager implements storage.Manager for dynamic Console storage orchestration,
-// live endpoint probing, binding mutation with anti-split-brain & non-empty guards,
-// and coordinated cross-engine live migrations.
+// Manager implements storage.GovernanceManager for dynamic Console storage orchestration,
+// live endpoint probing, StoragePools, remote control-store migration, keyring rotation,
+// panoramic backups, stateless_ha live migrations, sanitized clones, and High-Sec Data Explorer.
 type Manager struct {
 	router        storageport.Router
 	mutator       RouterMutator
 	admin         runtimecfg.AdminStore
 	migrator      storageport.MigrationExecutor
+	dsGov         storageport.DataStoreGovernance
+	objects       objectstore.Store
+	blobMigrators *BlobMigratorCollection
 	clock         clock.Source
 	probers       *ProberCollection
 	slotReporters *SlotReporterCollection
 
-	opMu sync.Mutex
+	opMu           sync.Mutex
+	govMu          sync.RWMutex
+	manualCordons  map[string]bool
+	cloneHistory   []storageport.CloneStatus
+	blobMigrations []storageport.MigrationStatus
 }
 
-var _ storageport.Manager = (*Manager)(nil)
+var _ storageport.GovernanceManager = (*Manager)(nil)
 
 // NewManager constructs a Manager without performing I/O.
 func NewManager(opts ManagerOptions) (*Manager, error) {
@@ -197,9 +208,13 @@ func NewManager(opts ManagerOptions) (*Manager, error) {
 		mutator:       opts.Mutator,
 		admin:         opts.Admin,
 		migrator:      opts.Migrator,
+		dsGov:         opts.DataGovernance,
+		objects:       opts.Objects,
+		blobMigrators: opts.BlobMigrators,
 		clock:         opts.Clock,
 		probers:       probers,
 		slotReporters: reporters,
+		manualCordons: map[string]bool{},
 	}, nil
 }
 
@@ -251,6 +266,7 @@ func (m *Manager) RedactedView() storageport.TopologyView {
 	for {
 		view := m.router.RedactedView()
 		view.Slots = m.SlotStatuses()
+		view.NodeHealth = m.NodeHealthStatuses()
 		if m.router.Snapshot().Version != view.Version {
 			continue
 		}
@@ -469,6 +485,24 @@ func (m *Manager) UpdateBindings(ctx context.Context, bindings storageport.Bindi
 			}
 		}
 	}
+	if !forceNonEmpty {
+		if bm, ok := m.blobMigrators.Primary(); ok && bm.HasObjects != nil {
+			oldBlobID := effectiveRoleStoreID(cur, storageport.RoleBlob)
+			newBlobID := effectiveRoleStoreID(next, storageport.RoleBlob)
+			if oldBlobID != "" && oldBlobID != newBlobID {
+				if oldPool, ok := cur.ResolveRolePool(storageport.RoleBlob); ok {
+					hasObjs, err := bm.HasObjects(ctx, oldPool.Primary)
+					if err != nil {
+						return storageport.TopologyView{}, err
+					}
+					if hasObjs {
+						return storageport.TopologyView{}, fmt.Errorf("%w: role %q contains persisted objects; run live migration or set forceNonEmpty",
+							storageport.ErrMigrationRequired, storageport.RoleBlob)
+					}
+				}
+			}
+		}
+	}
 
 	if err := m.persistAndApplyLocked(ctx, next, expectedVersion, actor, note); err != nil {
 		return storageport.TopologyView{}, err
@@ -486,15 +520,16 @@ func (m *Manager) StartMigration(ctx context.Context, req storageport.MigrationR
 		return storageport.MigrationStatus{}, err
 	}
 	if m.router.ClusterMode() == storageport.ClusterStatelessHA {
-		return storageport.MigrationStatus{}, storageport.ErrMigrationClusterUnsafe
+		snap := m.router.Snapshot()
+		cfgEP, ok := snap.Stores[m.bootstrapConfigID(snap)]
+		if !ok || cfgEP.Locality != storageport.LocalityNetworkShared {
+			return storageport.MigrationStatus{}, storageport.ErrMigrationClusterUnsafe
+		}
 	}
 	if !m.opMu.TryLock() {
 		return storageport.MigrationStatus{}, storageport.ErrMigrationConflict
 	}
 	defer m.opMu.Unlock()
-	if m.migrator == nil {
-		return storageport.MigrationStatus{}, fmt.Errorf("%w: datastore migrator is unavailable", storageport.ErrInvalidStorageState)
-	}
 
 	scopeKind := strings.ToLower(strings.TrimSpace(req.ScopeKind))
 	target := strings.TrimSpace(req.Target)
@@ -504,6 +539,12 @@ func (m *Manager) StartMigration(ctx context.Context, req storageport.MigrationR
 	}
 	if targetStoreID == "" {
 		return storageport.MigrationStatus{}, fmt.Errorf("%w: targetStoreId is required", storageport.ErrInvalidStorageState)
+	}
+	if (scopeKind == "role" && target == storageport.RoleBlob) || scopeKind == "domain_blob" || scopeKind == "domainblob" {
+		return m.executeBlobMigrationLocked(ctx, req, scopeKind, target, targetStoreID, actor)
+	}
+	if m.migrator == nil {
+		return storageport.MigrationStatus{}, fmt.Errorf("%w: datastore migrator is unavailable", storageport.ErrInvalidStorageState)
 	}
 	switch scopeKind {
 	case "extension", "group":
@@ -535,10 +576,22 @@ func (m *Manager) StartMigration(ctx context.Context, req storageport.MigrationR
 	}
 
 	normalizedReq := storageport.MigrationRequest{
-		ScopeKind:     scopeKind,
-		Target:        target,
-		TargetStoreID: targetStoreID,
-		CopyOnly:      req.CopyOnly,
+		ScopeKind:           scopeKind,
+		Target:              target,
+		TargetStoreID:       targetStoreID,
+		CopyOnly:            req.CopyOnly,
+		ShadowVerify:        req.ShadowVerify,
+		IncludeBlobs:        req.IncludeBlobs,
+		ThrottleBytesPerSec: req.ThrottleBytesPerSec,
+	}
+
+	if m.router.ClusterMode() == storageport.ClusterStatelessHA {
+		fenceID, releaseFence, fenceErr := m.acquireClusterMigrationFence(ctx, scopeKind+":"+target, actor)
+		if fenceErr != nil {
+			return storageport.MigrationStatus{}, fenceErr
+		}
+		defer releaseFence()
+		normalizedReq.ClusterFenceID = fenceID
 	}
 
 	onCutover := func(cutCtx context.Context) error {
@@ -591,7 +644,7 @@ func (m *Manager) StartMigration(ctx context.Context, req storageport.MigrationR
 	return m.migrator.ExecuteMigration(ctx, normalizedReq, sourceStoreID, strings.TrimSpace(actor), onCutover)
 }
 
-// GetMigration looks up one migration status by ID via the registered MigrationExecutor.
+// GetMigration looks up one migration status by ID across blob and datastore migrators.
 func (m *Manager) GetMigration(ctx context.Context, id string) (storageport.MigrationStatus, bool, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -599,13 +652,21 @@ func (m *Manager) GetMigration(ctx context.Context, id string) (storageport.Migr
 	if err := ctx.Err(); err != nil {
 		return storageport.MigrationStatus{}, false, err
 	}
+	m.govMu.RLock()
+	for _, item := range m.blobMigrations {
+		if item.ID == id {
+			m.govMu.RUnlock()
+			return item, true, nil
+		}
+	}
+	m.govMu.RUnlock()
 	if m.migrator == nil {
 		return storageport.MigrationStatus{}, false, nil
 	}
 	return m.migrator.GetMigration(ctx, id)
 }
 
-// ListMigrations returns recent migration statuses via the registered MigrationExecutor.
+// ListMigrations returns recent migration statuses merged across blob and datastore migrators.
 func (m *Manager) ListMigrations(ctx context.Context, limit int) ([]storageport.MigrationStatus, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -613,10 +674,30 @@ func (m *Manager) ListMigrations(ctx context.Context, limit int) ([]storageport.
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if m.migrator == nil {
-		return nil, nil
+	var dsItems []storageport.MigrationStatus
+	if m.migrator != nil {
+		var err error
+		dsItems, err = m.migrator.ListMigrations(ctx, limit)
+		if err != nil {
+			return nil, err
+		}
 	}
-	return m.migrator.ListMigrations(ctx, limit)
+	m.govMu.RLock()
+	blobItems := slices.Clone(m.blobMigrations)
+	m.govMu.RUnlock()
+	if len(blobItems) == 0 {
+		return dsItems, nil
+	}
+	merged := make([]storageport.MigrationStatus, 0, len(dsItems)+len(blobItems))
+	merged = append(merged, blobItems...)
+	merged = append(merged, dsItems...)
+	slices.SortFunc(merged, func(a, b storageport.MigrationStatus) int {
+		return cmp.Or(cmp.Compare(b.StartedAt, a.StartedAt), strings.Compare(b.ID, a.ID))
+	})
+	if limit > 0 && len(merged) > limit {
+		merged = merged[:limit]
+	}
+	return merged, nil
 }
 
 func (m *Manager) bootstrapConfigID(cur storageport.Topology) string {
@@ -744,11 +825,7 @@ func normalizeEndpoint(ep storageport.Endpoint) (storageport.Endpoint, error) {
 }
 
 func isSensitiveOptionKey(k string) bool {
-	lk := strings.ToLower(k)
-	return strings.Contains(lk, "secret") ||
-		strings.Contains(lk, "token") ||
-		strings.Contains(lk, "key") ||
-		strings.Contains(lk, "password")
+	return storageport.IsSensitiveStorageOptionKey(k)
 }
 
 func mergePreservedSecrets(incoming, existing storageport.Endpoint) storageport.Endpoint {
@@ -802,6 +879,7 @@ func normalizeBindings(b storageport.Bindings) storageport.Bindings {
 		Jobs:         strings.TrimSpace(b.Jobs),
 		Blob:         strings.TrimSpace(b.Blob),
 		Cache:        strings.TrimSpace(b.Cache),
+		RateLimit:    strings.TrimSpace(b.RateLimit),
 		PubSub:       strings.TrimSpace(b.PubSub),
 		Search:       strings.TrimSpace(b.Search),
 		Default:      strings.TrimSpace(b.Default),
@@ -817,10 +895,11 @@ func validateBindingKinds(top storageport.Topology) error {
 		if storeID == "" {
 			return nil
 		}
-		ep, ok := top.Stores[storeID]
+		resolved, ok := top.ResolvePool(storeID)
 		if !ok {
-			return fmt.Errorf("%w: slot %q references unknown store %q", storageport.ErrStoreNotFound, slot, storeID)
+			return fmt.Errorf("%w: slot %q references unknown store or pool %q", storageport.ErrStoreNotFound, slot, storeID)
 		}
+		ep := resolved.Primary
 		if !storageport.IsDataStoreKind(ep.Kind) {
 			return fmt.Errorf("%w: slot %q requires relational or document store, got %q (kind=%s)",
 				storageport.ErrEngineIncompatible, slot, ep.ID, ep.Kind)
@@ -831,10 +910,11 @@ func validateBindingKinds(top storageport.Topology) error {
 		if storeID == "" {
 			return nil
 		}
-		ep, ok := top.Stores[storeID]
+		resolved, ok := top.ResolvePool(storeID)
 		if !ok {
-			return fmt.Errorf("%w: slot %q references unknown store %q", storageport.ErrStoreNotFound, slot, storeID)
+			return fmt.Errorf("%w: slot %q references unknown store or pool %q", storageport.ErrStoreNotFound, slot, storeID)
 		}
+		ep := resolved.Primary
 		if ep.Kind != want {
 			return fmt.Errorf("%w: slot %q requires %s store, got %q (kind=%s)",
 				storageport.ErrEngineIncompatible, slot, want, ep.ID, ep.Kind)
@@ -856,6 +936,9 @@ func validateBindingKinds(top storageport.Topology) error {
 		return err
 	}
 	if err := checkKind(storageport.RoleCache, top.Bindings.Cache, storageport.KindEphemeral); err != nil {
+		return err
+	}
+	if err := checkKind(storageport.RoleRateLimit, top.Bindings.RateLimit, storageport.KindEphemeral); err != nil {
 		return err
 	}
 	if err := checkKind(storageport.RolePubSub, top.Bindings.PubSub, storageport.KindEphemeral); err != nil {

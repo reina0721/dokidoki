@@ -15,6 +15,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/hotcache"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/pool"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/realtime"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	storageport "github.com/reina0721/dokidoki/backend/contracts/infra/storage"
@@ -170,8 +171,11 @@ type Service struct {
 	clusterMode   storageport.ClusterMode
 	dataDir       string
 	masterKeyID   string
+	backends      map[string]runtimecfg.BackendPlugin
+	writeMu       sync.RWMutex
+	backendMu     sync.RWMutex
 	endpoint      storageport.Endpoint
-	backend       Backend
+	backendPool   *pool.EpochPool[Backend]
 	schemas       *schemas.Collection
 	localPolicy   configport.LocalKeyPolicy
 	boxMu         sync.Mutex
@@ -207,8 +211,8 @@ func OpenBackend(ep storageport.Endpoint, plugins map[string]runtimecfg.BackendP
 	switch drv {
 	case "sqlite":
 		return NewSQLiteBackend(ep.Path), nil
-	case "postgresql", "postgres":
-		return NewPostgresBackend(ep.URI), nil
+	case "postgresql", "postgres", "pg":
+		return NewPostgresBackendFromEndpoint(ep), nil
 	default:
 		return nil, fmt.Errorf("unsupported control store driver %q", ep.Driver)
 	}
@@ -258,18 +262,26 @@ func NewService(opts Options) (*Service, error) {
 	if dataDir == "" {
 		dataDir = DefaultDataDir
 	}
+	bp := pool.New[Backend](pool.Options{Slot: storageport.RoleConfig, Scope: "system.controlconfig"})
+	_, _ = bp.Swap(opts.Endpoint.ID, opts.Endpoint.Driver, opts.Endpoint.ID+":"+opts.Endpoint.Driver, backend, func(closeCtx context.Context) error {
+		if backend == nil {
+			return nil
+		}
+		return backend.Close(closeCtx)
+	})
 	svc := &Service{
-		clusterMode:  clusterMode,
-		dataDir:      dataDir,
-		masterKeyID:  strings.TrimSpace(opts.Settings.MasterKeyID),
-		endpoint:     opts.Endpoint.Clone(),
-		backend:      backend,
-		schemas:      col,
-		localPolicy:  opts.LocalPolicy,
-		box:          box,
-		broker:       opts.Broker,
-		clock:        opts.Clock,
-		logger:       opts.Logger,
+		clusterMode:     clusterMode,
+		dataDir:         dataDir,
+		masterKeyID:     strings.TrimSpace(opts.Settings.MasterKeyID),
+		backends:        opts.Backends,
+		endpoint:        opts.Endpoint.Clone(),
+		backendPool:     bp,
+		schemas:         col,
+		localPolicy:     opts.LocalPolicy,
+		box:             box,
+		broker:          opts.Broker,
+		clock:           opts.Clock,
+		logger:          opts.Logger,
 		syncInterval:    syncInterval,
 		snapshots:       map[string]*liveRawSnapshot{},
 		dirtyNamespaces: map[string]int64{},
@@ -298,8 +310,8 @@ func NewService(opts Options) (*Service, error) {
 	return svc, nil
 }
 
-// ensureBox returns the active AES-256-GCM envelope box, lazily loading or generating
-// <dataDir>/master.key on single_node deployments when CONFIG_MASTER_KEY is unset.
+// ensureBox returns the active AES-256-GCM envelope keyring box, lazily loading or generating
+// <dataDir>/keyring.json (or migrating <dataDir>/master.key) on single_node deployments.
 func (s *Service) ensureBox() (*ctrlcrypto.Box, error) {
 	s.boxMu.Lock()
 	defer s.boxMu.Unlock()
@@ -309,16 +321,27 @@ func (s *Service) ensureBox() (*ctrlcrypto.Box, error) {
 	if s.clusterMode == storageport.ClusterStatelessHA {
 		return nil, fmt.Errorf("%w: stateless_ha cluster mode requires an explicit cluster-shared CONFIG_MASTER_KEY", ctrlcrypto.ErrMissingMasterKey)
 	}
-	rawKey, err := ctrlcrypto.LoadOrGenerateMasterKey(s.dataDir)
-	if err != nil {
-		return nil, err
-	}
-	box, err := ctrlcrypto.NewBox(s.masterKeyID, rawKey)
+	box, err := ctrlcrypto.LoadOrGenerateKeyring(s.dataDir, s.masterKeyID)
 	if err != nil {
 		return nil, err
 	}
 	s.box = box
 	return s.box, nil
+}
+
+func (s *Service) activeEndpoint() storageport.Endpoint {
+	s.backendMu.RLock()
+	ep := s.endpoint
+	s.backendMu.RUnlock()
+	return ep
+}
+
+func (s *Service) acquireBackend() (Backend, func(), error) {
+	lease, err := s.backendPool.Acquire()
+	if err != nil {
+		return nil, func() {}, runtimecfg.ErrUnavailable
+	}
+	return lease.Value(), lease.Release, nil
 }
 
 func schemaHasSensitiveFields(spec runtimecfg.SchemaSpec) bool {
@@ -345,18 +368,29 @@ func (s *Service) Unit(id string) host.Unit {
 			if _, err := s.ensureBox(); err != nil {
 				return err
 			}
-			if err := s.backend.Open(ctx); err != nil {
+			b, rel, err := s.acquireBackend()
+			if err != nil {
 				return err
+			}
+			openErr := b.Open(ctx)
+			rel()
+			if openErr != nil {
+				return openErr
 			}
 			if err := res.Defer("controlconfig-backend", func(closeCtx context.Context) error {
 				s.readyOK.Store(false)
-				return s.backend.Close(closeCtx)
+				return s.backendPool.Close(closeCtx)
 			}); err != nil {
-				return errors.Join(err, s.backend.Close(ctx))
+				return errors.Join(err, s.backendPool.Close(ctx))
 			}
 			s.syncMu.Lock()
 			defer s.syncMu.Unlock()
-			seq, err := s.backend.LatestChangeSeq(ctx)
+			b, rel, err = s.acquireBackend()
+			if err != nil {
+				return err
+			}
+			seq, err := b.LatestChangeSeq(ctx)
+			rel()
 			if err != nil {
 				return err
 			}
@@ -388,13 +422,17 @@ func (s *Service) Unit(id string) host.Unit {
 					return err
 				}
 			}
-			if watcher, ok := s.backend.(PushWatcher); ok {
-				if err := tasks.Go("controlconfig-push-watcher", false, func(runCtx context.Context) error {
-					return watcher.WatchPush(runCtx, func(_ int64) {
-						s.signalWakeup()
-					})
-				}); err != nil {
-					return err
+			if b, rel, err := s.acquireBackend(); err == nil {
+				watcher, ok := b.(PushWatcher)
+				rel()
+				if ok {
+					if err := tasks.Go("controlconfig-push-watcher", false, func(runCtx context.Context) error {
+						return watcher.WatchPush(runCtx, func(_ int64) {
+							s.signalWakeup()
+						})
+					}); err != nil {
+						return err
+					}
 				}
 			}
 			return tasks.Go("controlconfig-sync-loop", false, s.runSyncLoop)
@@ -406,7 +444,12 @@ func (s *Service) Ping(ctx context.Context) error {
 	if !s.readyOK.Load() {
 		return runtimecfg.ErrUnavailable
 	}
-	return s.backend.Ping(ctx)
+	b, rel, err := s.acquireBackend()
+	if err != nil {
+		return err
+	}
+	defer rel()
+	return b.Ping(ctx)
 }
 
 func (s *Service) signalWakeup() {
@@ -509,9 +552,14 @@ func (s *Service) recordDirtyLocked(ns string, seq int64) {
 
 func (s *Service) syncLocked(ctx context.Context) (runtimecfg.ClusterStatus, error) {
 	const pageSize = 256
+	b, rel, err := s.acquireBackend()
+	if err != nil {
+		return s.ClusterStatus(), err
+	}
+	defer rel()
 	for {
 		after := s.scannedSeq.Load()
-		events, err := s.backend.ListChangeEventsSince(ctx, after, pageSize)
+		events, err := b.ListChangeEventsSince(ctx, after, pageSize)
 		if err != nil {
 			return s.ClusterStatus(), err
 		}
@@ -627,11 +675,12 @@ func (s *Service) LookupSchema(namespace string) (runtimecfg.SchemaSpec, bool) {
 }
 
 func (s *Service) ClusterStatus() runtimecfg.ClusterStatus {
+	ep := s.activeEndpoint()
 	return runtimecfg.ClusterStatus{
 		AppliedSeq:      s.appliedSeq.Load(),
 		RestartRequired: s.restartRequired.Load(),
-		StoreID:         s.endpoint.ID,
-		Driver:          s.endpoint.Driver,
+		StoreID:         ep.ID,
+		Driver:          ep.Driver,
 	}
 }
 
@@ -665,7 +714,12 @@ func (s *Service) SubscribeNamespace(namespace string) runtimecfg.RawSnapshot {
 }
 
 func (s *Service) loadDecryptedRaw(ctx context.Context, namespace string) ([]byte, int64, bool, error) {
-	rec, found, err := s.backend.GetNamespace(ctx, namespace)
+	b, rel, err := s.acquireBackend()
+	if err != nil {
+		return nil, 0, false, err
+	}
+	rec, found, err := b.GetNamespace(ctx, namespace)
+	rel()
 	if err != nil || !found {
 		return nil, 0, found, err
 	}
@@ -719,7 +773,12 @@ func (s *Service) Evaluate(ctx context.Context, key string, subject runtimecfg.F
 		return runtimecfg.FlagResult{Key: key, Enabled: false, Reason: "not_found"}, nil
 	}
 	entry, err := hotcache.GetOrLoad(ctx, s.flagsCache, key, func(loadCtx context.Context) (cachedFlag, error) {
-		flag, found, loadErr := s.backend.GetFlag(loadCtx, key)
+		b, rel, acqErr := s.acquireBackend()
+		if acqErr != nil {
+			return cachedFlag{}, acqErr
+		}
+		flag, found, loadErr := b.GetFlag(loadCtx, key)
+		rel()
 		if loadErr != nil {
 			return cachedFlag{}, loadErr
 		}
@@ -738,7 +797,12 @@ func (s *Service) GetNamespace(ctx context.Context, namespace string) (runtimecf
 	if !schemas.ValidNamespace(namespace) {
 		return runtimecfg.NamespaceRecord{}, false, runtimecfg.ErrInvalidInput
 	}
-	rec, found, err := s.backend.GetNamespace(ctx, namespace)
+	b, rel, err := s.acquireBackend()
+	if err != nil {
+		return runtimecfg.NamespaceRecord{}, false, err
+	}
+	rec, found, err := b.GetNamespace(ctx, namespace)
+	rel()
 	if err != nil || !found {
 		return rec, found, err
 	}
@@ -765,8 +829,16 @@ func (s *Service) PutNamespace(ctx context.Context, namespace string, values map
 			return runtimecfg.NamespaceRecord{}, err
 		}
 	}
-	cur, found, err := s.backend.GetNamespace(ctx, namespace)
+	s.writeMu.RLock()
+	b, rel, err := s.acquireBackend()
 	if err != nil {
+		s.writeMu.RUnlock()
+		return runtimecfg.NamespaceRecord{}, err
+	}
+	cur, found, err := b.GetNamespace(ctx, namespace)
+	if err != nil {
+		rel()
+		s.writeMu.RUnlock()
 		return runtimecfg.NamespaceRecord{}, err
 	}
 	var existing map[string]any
@@ -777,13 +849,19 @@ func (s *Service) PutNamespace(ctx context.Context, namespace string, values map
 	}
 	sealedValues, reloadMode, issues, err := schemas.ValidateAndSeal(spec, values, existing, s.localPolicy, box)
 	if err != nil {
+		rel()
+		s.writeMu.RUnlock()
 		return runtimecfg.NamespaceRecord{}, err
 	}
 	if len(issues) > 0 {
+		rel()
+		s.writeMu.RUnlock()
 		return runtimecfg.NamespaceRecord{}, &runtimecfg.ValidationError{Issues: issues}
 	}
 	raw, err := json.Marshal(sealedValues)
 	if err != nil {
+		rel()
+		s.writeMu.RUnlock()
 		return runtimecfg.NamespaceRecord{}, runtimecfg.ErrInvalidInput
 	}
 	now := s.nowMillis()
@@ -808,9 +886,13 @@ func (s *Service) PutNamespace(ctx context.Context, namespace string, values map
 		CreatedAtMilli: now,
 	}
 	if opts.ExpectedVersion != nil && *opts.ExpectedVersion != cur.Version {
+		rel()
+		s.writeMu.RUnlock()
 		return runtimecfg.NamespaceRecord{}, runtimecfg.ErrVersionConflict
 	}
-	seq, err := s.backend.SaveNamespace(ctx, rec, rev, &cur.Version, reloadMode)
+	seq, err := b.SaveNamespace(ctx, rec, rev, &cur.Version, reloadMode)
+	rel()
+	s.writeMu.RUnlock()
 	if err != nil {
 		return runtimecfg.NamespaceRecord{}, err
 	}
@@ -831,7 +913,12 @@ func (s *Service) ListNamespaceRevisions(ctx context.Context, namespace string, 
 	if pageSize < 1 || pageSize > 100 {
 		pageSize = 20
 	}
-	revs, total, err := s.backend.ListNamespaceRevisions(ctx, namespace, page, pageSize)
+	b, rel, err := s.acquireBackend()
+	if err != nil {
+		return nil, 0, err
+	}
+	revs, total, err := b.ListNamespaceRevisions(ctx, namespace, page, pageSize)
+	rel()
 	if err != nil {
 		return nil, 0, err
 	}
@@ -857,15 +944,27 @@ func (s *Service) RollbackNamespace(ctx context.Context, namespace string, targe
 			return runtimecfg.NamespaceRecord{}, fmt.Errorf("%w: %s.%s", runtimecfg.ErrFieldLockedLocal, namespace, f.Key)
 		}
 	}
-	target, found, err := s.backend.GetNamespaceRevision(ctx, namespace, targetVersion)
+	s.writeMu.RLock()
+	b, rel, err := s.acquireBackend()
 	if err != nil {
+		s.writeMu.RUnlock()
+		return runtimecfg.NamespaceRecord{}, err
+	}
+	target, found, err := b.GetNamespaceRevision(ctx, namespace, targetVersion)
+	if err != nil {
+		rel()
+		s.writeMu.RUnlock()
 		return runtimecfg.NamespaceRecord{}, err
 	}
 	if !found {
+		rel()
+		s.writeMu.RUnlock()
 		return runtimecfg.NamespaceRecord{}, runtimecfg.ErrRevisionNotFound
 	}
-	cur, hasCur, err := s.backend.GetNamespace(ctx, namespace)
+	cur, hasCur, err := b.GetNamespace(ctx, namespace)
 	if err != nil {
+		rel()
+		s.writeMu.RUnlock()
 		return runtimecfg.NamespaceRecord{}, err
 	}
 	nextVersion := target.Version + 1
@@ -876,6 +975,8 @@ func (s *Service) RollbackNamespace(ctx context.Context, namespace string, targe
 	if len(raw) == 0 {
 		raw, err = json.Marshal(target.Values)
 		if err != nil {
+			rel()
+			s.writeMu.RUnlock()
 			return runtimecfg.NamespaceRecord{}, err
 		}
 	}
@@ -901,7 +1002,9 @@ func (s *Service) RollbackNamespace(ctx context.Context, namespace string, targe
 		RestoredFrom:   targetVersion,
 		CreatedAtMilli: now,
 	}
-	seq, err := s.backend.SaveNamespace(ctx, rec, rev, &cur.Version, runtimecfg.ReloadHot)
+	seq, err := b.SaveNamespace(ctx, rec, rev, &cur.Version, runtimecfg.ReloadHot)
+	rel()
+	s.writeMu.RUnlock()
 	if err != nil {
 		return runtimecfg.NamespaceRecord{}, err
 	}
@@ -920,14 +1023,24 @@ func (s *Service) ListFlags(ctx context.Context, page, pageSize int) ([]runtimec
 	if pageSize < 1 || pageSize > 100 {
 		pageSize = 20
 	}
-	return s.backend.ListFlags(ctx, page, pageSize)
+	b, rel, err := s.acquireBackend()
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rel()
+	return b.ListFlags(ctx, page, pageSize)
 }
 
 func (s *Service) GetFlag(ctx context.Context, key string) (runtimecfg.FeatureFlag, bool, error) {
 	if !schemas.ValidFlagKey(key) {
 		return runtimecfg.FeatureFlag{}, false, runtimecfg.ErrInvalidInput
 	}
-	return s.backend.GetFlag(ctx, key)
+	b, rel, err := s.acquireBackend()
+	if err != nil {
+		return runtimecfg.FeatureFlag{}, false, err
+	}
+	defer rel()
+	return b.GetFlag(ctx, key)
 }
 
 func (s *Service) CreateFlag(ctx context.Context, in runtimecfg.CreateFlagInput) (runtimecfg.FeatureFlag, error) {
@@ -955,7 +1068,15 @@ func (s *Service) CreateFlag(ctx context.Context, in runtimecfg.CreateFlagInput)
 		Key: key, Version: 1, Snapshot: flag, ActorAccountID: in.ActorAccountID,
 		Action: "create", Reason: strings.TrimSpace(in.Reason), CreatedAtMilli: now,
 	}
-	seq, err := s.backend.InsertFlag(ctx, flag, rev)
+	s.writeMu.RLock()
+	b, rel, err := s.acquireBackend()
+	if err != nil {
+		s.writeMu.RUnlock()
+		return runtimecfg.FeatureFlag{}, err
+	}
+	seq, err := b.InsertFlag(ctx, flag, rev)
+	rel()
+	s.writeMu.RUnlock()
 	if err != nil {
 		return runtimecfg.FeatureFlag{}, err
 	}
@@ -970,11 +1091,21 @@ func (s *Service) UpdateFlag(ctx context.Context, key string, in runtimecfg.Patc
 	if !schemas.ValidFlagKey(key) {
 		return runtimecfg.FeatureFlag{}, runtimecfg.ErrInvalidInput
 	}
-	cur, found, err := s.backend.GetFlag(ctx, key)
+	s.writeMu.RLock()
+	b, rel, err := s.acquireBackend()
 	if err != nil {
+		s.writeMu.RUnlock()
+		return runtimecfg.FeatureFlag{}, err
+	}
+	cur, found, err := b.GetFlag(ctx, key)
+	if err != nil {
+		rel()
+		s.writeMu.RUnlock()
 		return runtimecfg.FeatureFlag{}, err
 	}
 	if !found {
+		rel()
+		s.writeMu.RUnlock()
 		return runtimecfg.FeatureFlag{}, runtimecfg.ErrNotFound
 	}
 	prevVer := cur.Version
@@ -989,6 +1120,8 @@ func (s *Service) UpdateFlag(ctx context.Context, key string, in runtimecfg.Patc
 	}
 	if in.RolloutPercent != nil {
 		if *in.RolloutPercent < 0 || *in.RolloutPercent > 100 {
+			rel()
+			s.writeMu.RUnlock()
 			return runtimecfg.FeatureFlag{}, runtimecfg.ErrInvalidInput
 		}
 		cur.RolloutPercent = *in.RolloutPercent
@@ -1013,7 +1146,9 @@ func (s *Service) UpdateFlag(ctx context.Context, key string, in runtimecfg.Patc
 		Key: key, Version: cur.Version, Snapshot: cur, ActorAccountID: in.ActorAccountID,
 		Action: "update", Reason: strings.TrimSpace(in.Reason), CreatedAtMilli: now,
 	}
-	seq, err := s.backend.SaveFlag(ctx, cur, rev, &prevVer)
+	seq, err := b.SaveFlag(ctx, cur, rev, &prevVer)
+	rel()
+	s.writeMu.RUnlock()
 	if err != nil {
 		return runtimecfg.FeatureFlag{}, err
 	}
@@ -1028,11 +1163,21 @@ func (s *Service) DeleteFlag(ctx context.Context, key, actorAccountID, reason st
 	if !schemas.ValidFlagKey(key) {
 		return runtimecfg.ErrInvalidInput
 	}
-	cur, found, err := s.backend.GetFlag(ctx, key)
+	s.writeMu.RLock()
+	b, rel, err := s.acquireBackend()
 	if err != nil {
+		s.writeMu.RUnlock()
+		return err
+	}
+	cur, found, err := b.GetFlag(ctx, key)
+	if err != nil {
+		rel()
+		s.writeMu.RUnlock()
 		return err
 	}
 	if !found {
+		rel()
+		s.writeMu.RUnlock()
 		return runtimecfg.ErrNotFound
 	}
 	now := s.nowMillis()
@@ -1040,7 +1185,9 @@ func (s *Service) DeleteFlag(ctx context.Context, key, actorAccountID, reason st
 		Key: key, Version: cur.Version + 1, Snapshot: cur, ActorAccountID: actorAccountID,
 		Action: "delete", Reason: strings.TrimSpace(reason), CreatedAtMilli: now,
 	}
-	seq, err := s.backend.DeleteFlag(ctx, key, rev)
+	seq, err := b.DeleteFlag(ctx, key, rev)
+	rel()
+	s.writeMu.RUnlock()
 	if err != nil {
 		return err
 	}
@@ -1052,11 +1199,21 @@ func (s *Service) SetKillSwitch(ctx context.Context, key string, active bool, ac
 	if !schemas.ValidFlagKey(key) {
 		return runtimecfg.FeatureFlag{}, runtimecfg.ErrInvalidInput
 	}
-	cur, found, err := s.backend.GetFlag(ctx, key)
+	s.writeMu.RLock()
+	b, rel, err := s.acquireBackend()
 	if err != nil {
+		s.writeMu.RUnlock()
+		return runtimecfg.FeatureFlag{}, err
+	}
+	cur, found, err := b.GetFlag(ctx, key)
+	if err != nil {
+		rel()
+		s.writeMu.RUnlock()
 		return runtimecfg.FeatureFlag{}, err
 	}
 	if !found {
+		rel()
+		s.writeMu.RUnlock()
 		return runtimecfg.FeatureFlag{}, runtimecfg.ErrNotFound
 	}
 	prevVer := cur.Version
@@ -1069,7 +1226,9 @@ func (s *Service) SetKillSwitch(ctx context.Context, key string, active bool, ac
 		Key: key, Version: cur.Version, Snapshot: cur, ActorAccountID: actorAccountID,
 		Action: "kill_switch", Reason: strings.TrimSpace(reason), CreatedAtMilli: now,
 	}
-	seq, err := s.backend.SaveFlag(ctx, cur, rev, &prevVer)
+	seq, err := b.SaveFlag(ctx, cur, rev, &prevVer)
+	rel()
+	s.writeMu.RUnlock()
 	if err != nil {
 		return runtimecfg.FeatureFlag{}, err
 	}

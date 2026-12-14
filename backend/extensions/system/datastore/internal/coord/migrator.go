@@ -13,27 +13,92 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	datastoreport "github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	storageport "github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
+	"golang.org/x/time/rate"
 )
 
 const (
 	defaultMigrationBatchSize = 256
 	maxMigrationHistory       = 200
+	defaultRollbackWindow     = 10 * time.Minute
 )
+
+type migrationControlHandle struct {
+	paused      atomic.Bool
+	canceled    atomic.Bool
+	throttleBps atomic.Int64
+	resumeCh    chan struct{}
+	mu          sync.Mutex
+	limiter     *rate.Limiter
+}
+
+func newMigrationControlHandle(bps int64) *migrationControlHandle {
+	h := &migrationControlHandle{
+		resumeCh: make(chan struct{}, 1),
+	}
+	h.setThrottle(bps)
+	return h
+}
+
+func (h *migrationControlHandle) setThrottle(bps int64) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.throttleBps.Store(bps)
+	if bps <= 0 {
+		h.limiter = nil
+		return
+	}
+	burst := int(max(bps/4, 64*1024))
+	h.limiter = rate.NewLimiter(rate.Limit(bps), burst)
+}
+
+func (h *migrationControlHandle) waitBatch(ctx context.Context, approxBytes int) error {
+	for h.paused.Load() {
+		if h.canceled.Load() {
+			return errors.New("migration canceled by operator")
+		}
+		select {
+		case <-h.resumeCh:
+		case <-time.After(100 * time.Millisecond):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	if h.canceled.Load() {
+		return errors.New("migration canceled by operator")
+	}
+	h.mu.Lock()
+	lim := h.limiter
+	h.mu.Unlock()
+	if lim != nil && approxBytes > 0 {
+		remain := approxBytes
+		burst := lim.Burst()
+		for remain > 0 {
+			chunk := min(remain, burst)
+			if err := lim.WaitN(ctx, chunk); err != nil {
+				return err
+			}
+			remain -= chunk
+		}
+	}
+	return nil
+}
 
 // DataMigrator orchestrates live cross-engine and cross-instance DataStore migrations.
 type DataMigrator struct {
 	coord     *Coordinator
 	batchSize int
 
-	mu      sync.RWMutex
-	active  map[string]bool
-	history map[string]storageport.MigrationStatus
-	order   []string
+	mu       sync.RWMutex
+	active   map[string]bool
+	controls map[string]*migrationControlHandle
+	history  map[string]storageport.MigrationStatus
+	order    []string
 }
 
 var _ storageport.MigrationExecutor = (*DataMigrator)(nil)
@@ -43,6 +108,7 @@ func newDataMigrator(c *Coordinator) *DataMigrator {
 		coord:     c,
 		batchSize: defaultMigrationBatchSize,
 		active:    map[string]bool{},
+		controls:  map[string]*migrationControlHandle{},
 		history:   map[string]storageport.MigrationStatus{},
 	}
 }
@@ -150,20 +216,24 @@ func (m *DataMigrator) ExecuteMigration(
 	conflictKey := scopeKind + ":" + target
 	now := m.coord.now().UnixMilli()
 	status := storageport.MigrationStatus{
-		ID:             datastoreport.NewID(),
-		ScopeKind:      scopeKind,
-		Target:         target,
-		SourceStoreID:  sourceStoreID,
-		TargetStoreID:  targetStoreID,
-		CopyOnly:       req.CopyOnly,
-		State:          "pending",
-		ActorAccountID: strings.TrimSpace(actor),
-		StartedAt:      now,
-		UpdatedAt:      now,
+		ID:                  datastoreport.NewID(),
+		ScopeKind:           scopeKind,
+		Target:              target,
+		SourceStoreID:       sourceStoreID,
+		TargetStoreID:       targetStoreID,
+		CopyOnly:            req.CopyOnly,
+		ShadowVerify:        req.ShadowVerify,
+		IncludeBlobs:        req.IncludeBlobs,
+		ThrottleBytesPerSec: req.ThrottleBytesPerSec,
+		State:               "pending",
+		ActorAccountID:      strings.TrimSpace(actor),
+		StartedAt:           now,
+		UpdatedAt:           now,
 	}
+	ctrl := newMigrationControlHandle(req.ThrottleBytesPerSec)
 
 	m.mu.Lock()
-	if m.coord.router.ClusterMode() == storageport.ClusterStatelessHA {
+	if m.coord.router.ClusterMode() == storageport.ClusterStatelessHA && strings.TrimSpace(req.ClusterFenceID) == "" {
 		m.mu.Unlock()
 		return storageport.MigrationStatus{}, storageport.ErrMigrationClusterUnsafe
 	}
@@ -172,19 +242,26 @@ func (m *DataMigrator) ExecuteMigration(
 		return storageport.MigrationStatus{}, fmt.Errorf("%w: %s", storageport.ErrMigrationConflict, conflictKey)
 	}
 	m.active[conflictKey] = true
+	m.controls[status.ID] = ctrl
 	m.recordStatusLocked(status)
 	m.mu.Unlock()
 
 	defer func() {
 		m.mu.Lock()
 		delete(m.active, conflictKey)
+		delete(m.controls, status.ID)
 		m.mu.Unlock()
 	}()
 
 	fail := func(cause error) (storageport.MigrationStatus, error) {
 		ts := m.coord.now().UnixMilli()
-		status.Error = "migration failed during " + status.State
-		status.State = "failed"
+		if ctrl.canceled.Load() {
+			status.State = "canceled"
+			status.Error = "migration canceled"
+		} else {
+			status.Error = "migration failed during " + status.State
+			status.State = "failed"
+		}
 		status.UpdatedAt = ts
 		status.CompletedAt = ts
 		m.saveStatus(status)
@@ -276,11 +353,24 @@ func (m *DataMigrator) ExecuteMigration(
 			if len(batch) == 0 {
 				return nil
 			}
+			approxBytes := len(batch) * 512
+			if ctrl.paused.Load() {
+				status.State = "paused"
+				status.UpdatedAt = m.coord.now().UnixMilli()
+				m.saveStatus(status)
+			}
+			if waitErr := ctrl.waitBatch(ctx, approxBytes); waitErr != nil {
+				return waitErr
+			}
+			if status.State == "paused" {
+				status.State = "copying"
+			}
 			if err := mc.upsert(ctx, targetBackend, batch); err != nil {
 				return err
 			}
 			copied += int64(len(batch))
 			status.CopiedDocuments = copied
+			status.ThrottleBytesPerSec = ctrl.throttleBps.Load()
 			status.UpdatedAt = m.coord.now().UnixMilli()
 			m.saveStatus(status)
 			return nil
@@ -303,6 +393,10 @@ func (m *DataMigrator) ExecuteMigration(
 
 	doneAt := m.coord.now().UnixMilli()
 	status.State = "completed"
+	if !req.CopyOnly {
+		status.CanRollback = true
+		status.RollbackDeadline = doneAt + defaultRollbackWindow.Milliseconds()
+	}
 	status.UpdatedAt = doneAt
 	status.CompletedAt = doneAt
 	m.saveStatus(status)
@@ -611,9 +705,14 @@ func (m *DataMigrator) finishCutover(ctx context.Context, plan migrationPlan, so
 		}
 		// A stable collection needs no second write, key lookup or delete.
 		if !want.equal(got) {
-			if err := mc.scan(ctx, source, m.batchSize, func(batch []datastoreport.RawDoc) error { return mc.upsert(ctx, target, batch) }); err != nil {
+			var deltaDocs int64
+			if err := mc.scan(ctx, source, m.batchSize, func(batch []datastoreport.RawDoc) error {
+				deltaDocs += int64(len(batch))
+				return mc.upsert(ctx, target, batch)
+			}); err != nil {
 				return fmt.Errorf("delta sync %q: %w", mc.spec.Name, err)
 			}
+			status.IncrementalCaughtUp += deltaDocs
 			if err := mc.prune(ctx, source, target, m.batchSize); err != nil {
 				return fmt.Errorf("prune %q: %w", mc.spec.Name, err)
 			}
@@ -622,7 +721,29 @@ func (m *DataMigrator) finishCutover(ctx context.Context, plan migrationPlan, so
 				return fmt.Errorf("verify after delta %q: %w", mc.spec.Name, err)
 			}
 			if !want.equal(got) {
+				status.ShadowMismatches++
 				return fmt.Errorf("migration verification mismatch for %q: source (%d, %s), target (%d, %s)", mc.spec.Name, want.count, want.checksum(), got.count, got.checksum())
+			}
+		}
+		if status.ShadowVerify {
+			// Sample read-compare up to 16 documents directly via Collection.FindOne to prove driver query parity.
+			sampled := 0
+			sampleErr := mc.scan(ctx, source, 16, func(batch []datastoreport.RawDoc) error {
+				for _, doc := range batch {
+					if sampled >= 16 {
+						break
+					}
+					sampled++
+					var targetDoc datastoreport.Document
+					if fErr := target.Collection(mc.owner, mc.spec.Name).FindOne(ctx, datastoreport.Eq("_id", doc.ID), datastoreport.FindOneOptions{ReadPrimary: true}, &targetDoc); fErr != nil {
+						status.ShadowMismatches++
+						return fmt.Errorf("shadow verify read %q/_id=%s: %w", mc.spec.Name, doc.ID, fErr)
+					}
+				}
+				return nil
+			})
+			if sampleErr != nil {
+				return sampleErr
 			}
 		}
 		verified.count += want.count

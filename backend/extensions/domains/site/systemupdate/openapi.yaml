@@ -1,8 +1,111 @@
 paths:
+  /api/v1/system-update/lifecycle:
+    get:
+      operationId: systemUpdateGetPublicLifecycle
+      summary: Read sanitized public update lifecycle state and active target bundle versions
+      tags: [system-update]
+      security: []
+      responses:
+        "200":
+          description: Sanitized client lifecycle and version skew metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SystemUpdatePublicLifecycle'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/system-update/hooks/{operationId}/feedback:
+    post:
+      operationId: systemUpdatePostRemoteFeedback
+      summary: Submit HMAC-authenticated lifecycle phase receipt from a remote webhook update agent
+      tags: [system-update]
+      security: []
+      parameters:
+        - name: operationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-DokiDoki-Timestamp
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-DokiDoki-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SystemUpdateRemoteFeedbackInput'
+      responses:
+        "200":
+          description: Recorded phase receipt and renewed target phase lease
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SystemUpdatePhaseReceipt'
+        "401":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /hosted-ui/{targetId}:
+    get:
+      operationId: systemUpdateServeHostedBundle
+      summary: Serve immutable active static asset from a backend-hosted directory target
+      tags: [system-update]
+      security: []
+      parameters:
+        - name: targetId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: path
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Hosted static bundle asset with X-DokiDoki-Bundle-Version header
+          headers:
+            X-DokiDoki-Bundle-Version:
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/admin/system-update/status:
     get:
       operationId: systemUpdateGetStatus
-      summary: Read host update runtime mode, active version, and cached rollback generations
+      summary: Read host update runtime mode, active version, managed daemons, and cached generations
       tags: [admin, system-update]
       security:
         - sessionCookie: []
@@ -28,14 +131,14 @@ paths:
   /api/v1/admin/system-update/source:
     get:
       operationId: systemUpdateGetSource
-      summary: Read sanitized update feed source configuration and trusted public key IDs
+      summary: Read sanitized update source configuration, rollout node ID, and trusted public key IDs
       tags: [admin, system-update]
       security:
         - sessionCookie: []
         - bearerAuth: []
       responses:
         "200":
-          description: Sanitized update feed configuration
+          description: Sanitized update source configuration
           content:
             application/json:
               schema:
@@ -52,7 +155,7 @@ paths:
           $ref: '#/components/responses/Error'
     put:
       operationId: systemUpdateSaveSource
-      summary: Save custom update feed URL, channel, and optional private mirror credentials
+      summary: Save custom update source URL, channel, and optional private feed credentials
       tags: [admin, system-update]
       security:
         - bearerAuth: []
@@ -64,7 +167,7 @@ paths:
               $ref: '#/components/schemas/SystemUpdateSourceInput'
       responses:
         "200":
-          description: Updated feed source configuration
+          description: Updated source configuration
           content:
             application/json:
               schema:
@@ -87,7 +190,7 @@ paths:
   /api/v1/admin/system-update/source/verify:
     post:
       operationId: systemUpdateVerifySource
-      summary: Dry-run validate a candidate update feed URL against the Update Feed v1 contract
+      summary: Dry-run validate a candidate update source URL against Universal Update Schema v2
       tags: [admin, system-update]
       security:
         - bearerAuth: []
@@ -99,7 +202,7 @@ paths:
               $ref: '#/components/schemas/SystemUpdateSourceInput'
       responses:
         "200":
-          description: Feed contract and signature verification succeeded
+          description: Update source contract, signature, and target resource matching succeeded
           content:
             application/json:
               schema:
@@ -123,17 +226,141 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
-  /api/v1/admin/system-update/check:
-    post:
-      operationId: systemUpdateCheckReleases
-      summary: Fetch signed channel index and evaluate upgrade and rollback compatibility
+  /api/v1/admin/system-update/targets:
+    get:
+      operationId: systemUpdateListTargets
+      summary: List dynamically configured service update targets, drivers, and lifecycle hooks
       tags: [admin, system-update]
       security:
         - sessionCookie: []
         - bearerAuth: []
       responses:
         "200":
-          description: Evaluated channel releases
+          description: Configured or synthesized update targets ordered by batch execution sequence
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SystemUpdateTarget'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/system-update/targets/{targetId}:
+    put:
+      operationId: systemUpdateUpsertTarget
+      summary: Create or update an update target, execution driver, script hooks, or remote webhook settings
+      tags: [admin, system-update]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: targetId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SystemUpdateTargetInput'
+      responses:
+        "200":
+          description: Saved update target configuration
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SystemUpdateTarget'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: systemUpdateDeleteTarget
+      summary: Delete a persisted custom update target
+      tags: [admin, system-update]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: targetId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Update target deleted
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "422":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/system-update/scripts:
+    get:
+      operationId: systemUpdateListScripts
+      summary: List host-provisioned executable lifecycle scripts available in UPDATE_SCRIPTS_DIR
+      tags: [admin, system-update]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Discovered allowlisted lifecycle scripts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SystemUpdateScriptDescriptor'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/system-update/check:
+    post:
+      operationId: systemUpdateCheckReleases
+      summary: Fetch signed update index and evaluate multi-target compatibility, rollout, and policy gates
+      tags: [admin, system-update]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Evaluated channel releases across configured targets
           content:
             application/json:
               schema:
@@ -158,7 +385,7 @@ paths:
   /api/v1/admin/system-update/stage:
     post:
       operationId: systemUpdateStageRelease
-      summary: Download, verify, and unpack a release generation into local staging without restarting
+      summary: Download, verify, and unpack release artifacts across active targets without switching
       tags: [admin, system-update]
       security:
         - bearerAuth: []
@@ -170,7 +397,7 @@ paths:
               $ref: '#/components/schemas/SystemUpdateStageInput'
       responses:
         "200":
-          description: Release staged and verified on local disk
+          description: Release resources staged and verified on local disk
           content:
             application/json:
               schema:
@@ -199,7 +426,7 @@ paths:
   /api/v1/admin/system-update/apply:
     post:
       operationId: systemUpdateApplyRelease
-      summary: Trigger atomic generation switch for an upgrade or rollback with readiness auto-recovery
+      summary: Execute barrier staging, ordered multi-target batch switching, and readiness auto-rollback
       tags: [admin, system-update]
       security:
         - bearerAuth: []
@@ -211,7 +438,7 @@ paths:
               $ref: '#/components/schemas/SystemUpdateApplyInput'
       responses:
         "201":
-          description: Generation switch scheduled with host supervisor
+          description: Update operation initiated
           content:
             application/json:
               schema:
@@ -240,7 +467,7 @@ paths:
   /api/v1/admin/system-update/operations:
     get:
       operationId: systemUpdateListOperations
-      summary: List historical upgrade and rollback operations
+      summary: List historical multi-target upgrade and rollback operations
       tags: [admin, system-update]
       security:
         - sessionCookie: []
@@ -283,6 +510,119 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/admin/system-update/operations/{operationId}:
+    get:
+      operationId: systemUpdateGetOperation
+      summary: Read detailed per-target status and lifecycle phase receipts for one update operation
+      tags: [admin, system-update]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: operationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Update operation snapshot and phase receipt log
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SystemUpdateOperation'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/system-update/operations/{operationId}/events:
+    get:
+      operationId: systemUpdateStreamOperationEvents
+      summary: Stream live Server-Sent Events for an update operation across all 8 lifecycle stages
+      tags: [admin, system-update]
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - name: operationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: afterSeq
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+        - name: Last-Event-ID
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: SSE stream emitting snapshot, phase_receipt, handover_restarting, and completed frames
+          content:
+            text/event-stream:
+              schema:
+                $ref: '#/components/schemas/SystemUpdateStreamFrame'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/admin/system-update/operations/{operationId}/cancel:
+    post:
+      operationId: systemUpdateCancelOperation
+      summary: Request cooperative cancellation of an active update operation before irreversible daemon switch
+      tags: [admin, system-update]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: operationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Cancellation flag recorded on operation
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SystemUpdateOperation'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "409":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
 components:
   schemas:
     SystemUpdateOffsetMeta:
@@ -301,9 +641,44 @@ components:
               type: integer
             hasMore:
               type: boolean
+
+    SystemUpdatePublicTargetVersion:
+      type: object
+      required: [targetId, component, reloadHint]
+      properties:
+        targetId:
+          type: string
+        component:
+          type: string
+        version:
+          type: string
+        reloadHint:
+          type: string
+          enum: [none, soft_navigation, hard_reload, maintenance_curtain]
+
+    SystemUpdatePublicLifecycle:
+      type: object
+      required: [state, serverVersion, reloadHint, targets, updatedAt]
+      properties:
+        state:
+          type: string
+          enum: [idle, updating, restarting, rolled_back]
+        serverVersion:
+          type: string
+        reloadHint:
+          type: string
+          enum: [none, soft_navigation, hard_reload, maintenance_curtain]
+        targets:
+          type: array
+          items:
+            $ref: '#/components/schemas/SystemUpdatePublicTargetVersion'
+        updatedAt:
+          type: string
+          format: date-time
+
     SystemUpdateStatus:
       type: object
-      required: [mode, stamp, activeVersion, phase, cachedVersions]
+      required: [mode, stamp, activeVersion, phase, cachedVersions, bundleHostingReady, scriptsAvailable]
       properties:
         mode:
           type: string
@@ -318,6 +693,10 @@ components:
               type: string
             revision:
               type: string
+            component:
+              type: string
+            profile:
+              type: string
             os:
               type: string
             arch:
@@ -330,6 +709,10 @@ components:
           type: string
         previousVersion:
           type: string
+        managedDaemons:
+          type: array
+          items:
+            type: string
         phase:
           type: string
         pendingVersion:
@@ -347,10 +730,17 @@ components:
           type: array
           items:
             type: string
+        bundleHostingReady:
+          type: boolean
+        scriptsAvailable:
+          type: integer
+
     SystemUpdateSource:
       type: object
       required: [mode, channel, authMode, hasCredentials, trustedKeyIds, lastSequence]
       properties:
+        nodeId:
+          type: string
         mode:
           type: string
           enum: [default, custom, disabled]
@@ -376,6 +766,7 @@ components:
         updatedAt:
           type: string
           format: date-time
+
     SystemUpdateSourceInput:
       type: object
       required: [mode]
@@ -399,9 +790,10 @@ components:
           type: string
           maxLength: 128
           pattern: '^[a-z0-9][a-z0-9._-]{0,127}$'
+
     SystemUpdateSourceVerification:
       type: object
-      required: [channel, sequence, latestVersion, matchedKeyId, targetPlatform, targetPresent, releaseCount]
+      required: [channel, sequence, latestVersion, matchedKeyId, targetPlatform, targetPresent, matchedTargetCount, activeTargetCount, releaseCount]
       properties:
         channel:
           type: string
@@ -411,12 +803,231 @@ components:
           type: string
         matchedKeyId:
           type: string
+        effectiveBaseUrl:
+          type: string
         targetPlatform:
           type: string
         targetPresent:
           type: boolean
+        matchedTargetCount:
+          type: integer
+        activeTargetCount:
+          type: integer
         releaseCount:
           type: integer
+
+    SystemUpdateHookBinding:
+      type: object
+      required: [scriptId]
+      properties:
+        scriptId:
+          type: string
+        timeoutSeconds:
+          type: integer
+        onFailure:
+          type: string
+          enum: [abort_and_rollback, warn_continue]
+        env:
+          type: object
+          additionalProperties:
+            type: string
+
+    SystemUpdateLifecycleHooks:
+      type: object
+      properties:
+        beforeSwitch:
+          $ref: '#/components/schemas/SystemUpdateHookBinding'
+        apply:
+          $ref: '#/components/schemas/SystemUpdateHookBinding'
+        afterSwitch:
+          $ref: '#/components/schemas/SystemUpdateHookBinding'
+        validateService:
+          $ref: '#/components/schemas/SystemUpdateHookBinding'
+        rollback:
+          $ref: '#/components/schemas/SystemUpdateHookBinding'
+
+    SystemUpdateRemoteWebhookInput:
+      type: object
+      required: [applyWebhookUrl]
+      properties:
+        applyWebhookUrl:
+          type: string
+        rollbackWebhookUrl:
+          type: string
+        statusProbeUrl:
+          type: string
+        versionProbeUrl:
+          type: string
+        versionJsonPath:
+          type: string
+        authMode:
+          type: string
+          enum: [none, hmac_secret, secret_ref]
+        hmacSecret:
+          type: string
+        secretResource:
+          type: string
+
+    SystemUpdateRemoteWebhook:
+      type: object
+      required: [hasHmacSecret]
+      properties:
+        applyWebhookUrl:
+          type: string
+        rollbackWebhookUrl:
+          type: string
+        statusProbeUrl:
+          type: string
+        versionProbeUrl:
+          type: string
+        versionJsonPath:
+          type: string
+        authMode:
+          type: string
+          enum: [none, hmac_secret, secret_ref]
+        secretResource:
+          type: string
+        hasHmacSecret:
+          type: boolean
+
+    SystemUpdateTargetInput:
+      type: object
+      required: [component, driver]
+      properties:
+        displayName:
+          type: string
+        component:
+          type: string
+        driver:
+          type: string
+          enum: [disabled, observe_only, managed_daemon, hosted_directory, custom_script, remote_webhook]
+        batchOrder:
+          type: integer
+        currentVersion:
+          type: string
+        matchProfile:
+          type: string
+        matchOs:
+          type: string
+        matchArch:
+          type: string
+        matchLabels:
+          type: object
+          additionalProperties:
+            type: string
+        managedDaemons:
+          type: array
+          items:
+            type: string
+        serveStatic:
+          type: boolean
+        spaFallback:
+          type: boolean
+        reloadHint:
+          type: string
+          enum: [none, soft_navigation, hard_reload, maintenance_curtain]
+        retainGenerations:
+          type: integer
+        remote:
+          $ref: '#/components/schemas/SystemUpdateRemoteWebhookInput'
+        hooks:
+          $ref: '#/components/schemas/SystemUpdateLifecycleHooks'
+
+    SystemUpdateTarget:
+      type: object
+      required: [targetId, displayName, component, driver, batchOrder, cachedVersions, persisted, serveStatic, spaFallback, reloadHint]
+      properties:
+        targetId:
+          type: string
+        displayName:
+          type: string
+        component:
+          type: string
+        driver:
+          type: string
+          enum: [disabled, observe_only, managed_daemon, hosted_directory, custom_script, remote_webhook]
+        batchOrder:
+          type: integer
+        currentVersion:
+          type: string
+        previousVersion:
+          type: string
+        cachedVersions:
+          type: array
+          items:
+            type: string
+        persisted:
+          type: boolean
+        matchProfile:
+          type: string
+        matchOs:
+          type: string
+        matchArch:
+          type: string
+        matchLabels:
+          type: object
+          additionalProperties:
+            type: string
+        managedDaemons:
+          type: array
+          items:
+            type: string
+        serveStatic:
+          type: boolean
+        spaFallback:
+          type: boolean
+        reloadHint:
+          type: string
+          enum: [none, soft_navigation, hard_reload, maintenance_curtain]
+        retainGenerations:
+          type: integer
+        remote:
+          $ref: '#/components/schemas/SystemUpdateRemoteWebhook'
+        hooks:
+          $ref: '#/components/schemas/SystemUpdateLifecycleHooks'
+        updatedByAccountId:
+          type: string
+        updatedAt:
+          type: string
+          format: date-time
+
+    SystemUpdateScriptDescriptor:
+      type: object
+      required: [id, filename, sizeBytes, updatedAt]
+      properties:
+        id:
+          type: string
+        filename:
+          type: string
+        sizeBytes:
+          type: integer
+        updatedAt:
+          type: string
+          format: date-time
+
+    SystemUpdateTargetMatch:
+      type: object
+      required: [targetId, component, driver, matched, locallyCached]
+      properties:
+        targetId:
+          type: string
+        component:
+          type: string
+        driver:
+          type: string
+        matched:
+          type: boolean
+        resourceId:
+          type: string
+        resourceVersion:
+          type: string
+        format:
+          type: string
+        sizeBytes:
+          type: integer
+        locallyCached:
+          type: boolean
+
     SystemUpdateCheckResult:
       type: object
       required: [channel, sequence, latestVersion, activeVersion, targetPlatform, releases]
@@ -435,9 +1046,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/SystemUpdateCandidate'
+
     SystemUpdateCandidate:
       type: object
-      required: [version, publishedAt, action, allowed, targetAvailable, locallyCached]
+      required: [version, publishedAt, action, allowed, breaking, requiresManualApproval, rolloutPercentage, rolloutEligible, allowManualBypass, retracted, targetAvailable, locallyCached, matchedTargets]
       properties:
         version:
           type: string
@@ -451,7 +1063,27 @@ components:
           type: boolean
         blockReason:
           type: string
-          enum: [already_active, upgrade_base_too_old, rollback_blocked_by_schema, target_missing, host_not_managed]
+          enum: [already_active, upgrade_base_too_old, blocked_source_version, release_retracted, rollout_ineligible, incompatible_peer, rollback_blocked_by_schema, target_missing, ambiguous_resource, host_not_managed]
+        urgency:
+          type: string
+        breaking:
+          type: boolean
+        requiresManualApproval:
+          type: boolean
+        rolloutPercentage:
+          type: integer
+        rolloutEligible:
+          type: boolean
+        allowManualBypass:
+          type: boolean
+        retracted:
+          type: boolean
+        retractReason:
+          type: string
+        redirectVersion:
+          type: string
+        steppingStone:
+          type: string
         minUpgradeFrom:
           type: string
         minRollbackVersion:
@@ -464,15 +1096,46 @@ components:
           type: boolean
         locallyCached:
           type: boolean
+        matchedTargets:
+          type: array
+          items:
+            $ref: '#/components/schemas/SystemUpdateTargetMatch'
+
     SystemUpdateStageInput:
       type: object
       required: [version]
       properties:
         version:
           type: string
+
+    SystemUpdateStagedTarget:
+      type: object
+      required: [targetId, component, driver, sizeBytes, binaryCount, alreadyCached]
+      properties:
+        targetId:
+          type: string
+        component:
+          type: string
+        driver:
+          type: string
+        resourceId:
+          type: string
+        format:
+          type: string
+        sha256:
+          type: string
+        sizeBytes:
+          type: integer
+        binaryCount:
+          type: integer
+        usedUrl:
+          type: string
+        alreadyCached:
+          type: boolean
+
     SystemUpdateStagedRelease:
       type: object
-      required: [version, channel, targetPlatform, archiveSha256, archiveBytes, binaryCount]
+      required: [version, channel, targetPlatform, archiveSha256, archiveBytes, binaryCount, targets]
       properties:
         version:
           type: string
@@ -486,6 +1149,11 @@ components:
           type: integer
         binaryCount:
           type: integer
+        targets:
+          type: array
+          items:
+            $ref: '#/components/schemas/SystemUpdateStagedTarget'
+
     SystemUpdateApplyInput:
       type: object
       required: [action, version]
@@ -495,9 +1163,115 @@ components:
           enum: [upgrade, rollback]
         version:
           type: string
+        targetIds:
+          type: array
+          items:
+            type: string
+        bypassRollout:
+          type: boolean
+
+    SystemUpdateTargetProgress:
+      type: object
+      required: [targetId, component, driver, batchIndex, phase, status, percent, updatedAt]
+      properties:
+        targetId:
+          type: string
+        component:
+          type: string
+        driver:
+          type: string
+        batchIndex:
+          type: integer
+        fromVersion:
+          type: string
+        targetVersion:
+          type: string
+        resourceId:
+          type: string
+        phase:
+          type: string
+          enum: [preflight, fetching, verifying_artifact, staging, draining, switching, verifying_health, post_switch, rolling_back, verifying_rollback]
+        status:
+          type: string
+        percent:
+          type: integer
+        downloadedBytes:
+          type: integer
+        totalBytes:
+          type: integer
+        speedBytesPerSec:
+          type: integer
+        activeUrl:
+          type: string
+        observedVersion:
+          type: string
+        reasonCode:
+          type: string
+        summary:
+          type: string
+        leaseExpiresAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    SystemUpdatePhaseReceipt:
+      type: object
+      required: [operationId, targetId, component, seq, phase, status, timestamp]
+      properties:
+        operationId:
+          type: string
+        targetId:
+          type: string
+        component:
+          type: string
+        driver:
+          type: string
+        seq:
+          type: integer
+        phase:
+          type: string
+          enum: [preflight, fetching, verifying_artifact, staging, draining, switching, verifying_health, post_switch, rolling_back, verifying_rollback]
+        status:
+          type: string
+          enum: [running, succeeded, warning, skipped, failed]
+        percent:
+          type: integer
+        downloadedBytes:
+          type: integer
+        totalBytes:
+          type: integer
+        speedBytesPerSec:
+          type: integer
+        stepCurrent:
+          type: integer
+        stepTotal:
+          type: integer
+        activeUrl:
+          type: string
+        exitCode:
+          type: integer
+          nullable: true
+        probeStreak:
+          type: string
+        observedVersion:
+          type: string
+        reasonCode:
+          type: string
+        summary:
+          type: string
+        leaseSeconds:
+          type: integer
+        timestamp:
+          type: string
+          format: date-time
+        durationMs:
+          type: integer
+
     SystemUpdateOperation:
       type: object
-      required: [operationId, action, fromVersion, targetVersion, status, actorAccountId, createdAt]
+      required: [operationId, action, fromVersion, targetVersion, status, currentBatch, totalBatches, percent, cancelRequested, lastReceiptSeq, actorAccountId, targets, receipts, createdAt]
       properties:
         operationId:
           type: string
@@ -505,20 +1279,92 @@ components:
         action:
           type: string
           enum: [upgrade, rollback]
+        channel:
+          type: string
         fromVersion:
           type: string
         targetVersion:
           type: string
         status:
           type: string
+        currentBatch:
+          type: integer
+        totalBatches:
+          type: integer
+        percent:
+          type: integer
+        cancelRequested:
+          type: boolean
+        lastReceiptSeq:
+          type: integer
         failureReason:
           type: string
         actorAccountId:
           type: string
           format: uuid
+        targets:
+          type: array
+          items:
+            $ref: '#/components/schemas/SystemUpdateTargetProgress'
+        receipts:
+          type: array
+          items:
+            $ref: '#/components/schemas/SystemUpdatePhaseReceipt'
         createdAt:
           type: string
           format: date-time
         completedAt:
           type: string
           format: date-time
+
+    SystemUpdateStreamFrame:
+      type: object
+      required: [seq, event, operation]
+      properties:
+        seq:
+          type: integer
+        event:
+          type: string
+          enum: [snapshot, phase_receipt, handover_restarting, completed]
+        operation:
+          $ref: '#/components/schemas/SystemUpdateOperation'
+        receipt:
+          $ref: '#/components/schemas/SystemUpdatePhaseReceipt'
+
+    SystemUpdateRemoteFeedbackInput:
+      type: object
+      required: [targetId, seq, phase, status]
+      properties:
+        targetId:
+          type: string
+        seq:
+          type: integer
+          minimum: 1
+        phase:
+          type: string
+          enum: [preflight, fetching, verifying_artifact, staging, draining, switching, verifying_health, post_switch, rolling_back, verifying_rollback]
+        status:
+          type: string
+          enum: [running, succeeded, warning, skipped, failed]
+        percent:
+          type: integer
+          minimum: 0
+          maximum: 100
+        downloadedBytes:
+          type: integer
+        totalBytes:
+          type: integer
+        speedBytesPerSec:
+          type: integer
+        stepCurrent:
+          type: integer
+        stepTotal:
+          type: integer
+        observedVersion:
+          type: string
+        reasonCode:
+          type: string
+        summary:
+          type: string
+        leaseSeconds:
+          type: integer

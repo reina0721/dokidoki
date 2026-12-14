@@ -1,13 +1,19 @@
 package store
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
+	"github.com/klauspost/compress/zstd"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/quota"
 )
 
 const EventsCollection = "audit-events"
@@ -114,9 +120,30 @@ func (d eventDocument) toFact() audit.Fact {
 }
 
 type datastorePrimary struct {
-	ds    datastore.Store
-	days  int
-	clock clock.Source
+	ds          datastore.Store
+	days        int
+	clock       clock.Source
+	objects     objectstore.Store
+	asyncPolicy func() quota.AsyncPolicy
+}
+
+func (p *datastorePrimary) retentionDays() int {
+	if p.asyncPolicy != nil {
+		if d := p.asyncPolicy().AuditHotRetentionDays; d > 0 {
+			return d
+		}
+	}
+	return p.days
+}
+
+func (p *datastorePrimary) coldArchiveEnabled() bool {
+	if p.objects == nil {
+		return false
+	}
+	if p.asyncPolicy != nil {
+		return p.asyncPolicy().AuditColdArchiveEnabled
+	}
+	return true
 }
 
 func setupDatastore(ds datastore.Store, cfg Settings, source clock.Source) (*datastorePrimary, error) {
@@ -134,7 +161,7 @@ func (p *datastorePrimary) put(ctx context.Context, f audit.Fact) error {
 	if p == nil || p.ds == nil {
 		return errors.New("audit datastore unavailable")
 	}
-	doc := entry(f, p.days, clock.Now(p.clock))
+	doc := entry(f, p.retentionDays(), clock.Now(p.clock))
 	opCtx := p.ds.DetachTx(ctx)
 	col := p.ds.Collection(EventsCollection)
 
@@ -161,6 +188,54 @@ func (p *datastorePrimary) pruneExpired(ctx context.Context) {
 	}
 	now := clock.Now(p.clock).UTC()
 	opCtx := p.ds.DetachTx(ctx)
+	col := p.ds.Collection(EventsCollection)
+	if p.coldArchiveEnabled() {
+		var expired []eventDocument
+		if err := col.Find(opCtx, datastore.Lte("expiresAt", now), datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Asc("expiresAt")},
+			Limit: 256,
+		}, &expired); err != nil || len(expired) == 0 {
+			return
+		}
+		var rawBuf bytes.Buffer
+		zw, err := zstd.NewWriter(&rawBuf)
+		if err != nil {
+			return
+		}
+		ids := make([]string, 0, len(expired))
+		for _, item := range expired {
+			line, mErr := json.Marshal(item)
+			if mErr != nil {
+				// Release zstd encoder buffer on JSON marshal abort.
+				_ = zw.Close()
+				return
+			}
+			if _, wErr := zw.Write(append(line, '\n')); wErr != nil {
+				// Release zstd encoder buffer on in-memory write abort.
+				_ = zw.Close()
+				return
+			}
+			ids = append(ids, item.ID)
+		}
+		if err := zw.Close(); err != nil {
+			return
+		}
+		archiveKey := fmt.Sprintf("audit-archives/%s/audit-%d-%s.jsonl.zst",
+			now.Format("2006/01/02"), now.UnixMilli(), datastore.NewID())
+		payload := rawBuf.Bytes()
+		if _, err := p.objects.PutObject(opCtx, objectstore.PutInput{
+			Key:         archiveKey,
+			Body:        bytes.NewReader(payload),
+			Size:        int64(len(payload)),
+			ContentType: "application/zstd",
+		}); err != nil {
+			// Retain hot audit records until cold object storage upload succeeds.
+			return
+		}
+		// Best-effort hot table purge after durable cold archive upload; idempotent on next sweep.
+		_, _ = col.DeleteMany(opCtx, datastore.In("_id", ids))
+		return
+	}
 	// Best-effort retention sweep; transient failures retry on the next replay ticker pass.
-	_, _ = p.ds.Collection(EventsCollection).DeleteMany(opCtx, datastore.Lte("expiresAt", now))
+	_, _ = col.DeleteMany(opCtx, datastore.Lte("expiresAt", now))
 }

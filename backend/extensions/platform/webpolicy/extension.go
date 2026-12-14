@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/config"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/quota"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/telemetry"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
@@ -64,6 +65,9 @@ type LayerInputs struct {
 func BindAdmission(in LayerInputs) error {
 	if in.Schemas != nil {
 		if err := in.Schemas.AddSchema(runtimepolicy.SchemaSpec()); err != nil {
+			return err
+		}
+		if err := in.Schemas.AddSchema(quota.UploadPolicySchemaSpec()); err != nil {
 			return err
 		}
 	}

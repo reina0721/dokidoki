@@ -5,10 +5,15 @@ import (
 	"errors"
 	"io"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/quota"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/api"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/internal/naming"
 )
 
 type Request = struct {
@@ -20,10 +25,19 @@ type StreamAdapter interface {
 	Reserve(context.Context, Request) (Grant, error)
 }
 type Streams struct {
-	Adapter StreamAdapter
-	Journal api.Journal
-	Clock   clock.Source
-	Random  io.Reader
+	Objects      objectstore.Store
+	Adapter      StreamAdapter
+	Journal      api.Journal
+	Clock        clock.Source
+	Random       io.Reader
+	UploadPolicy func() quota.UploadPolicy
+}
+
+func (s Streams) policy() quota.UploadPolicy {
+	if s.UploadPolicy != nil {
+		return s.UploadPolicy()
+	}
+	return quota.DefaultUploadPolicy()
 }
 
 // The historical protocol reveals the media identity only to the browser after
@@ -32,16 +46,65 @@ func (s Streams) ReserveFor(ctx context.Context, owner int64, request Request) (
 	if request.ByteCount == nil || *request.ByteCount <= 0 {
 		return "", api.ErrInvalidByteCount
 	}
+	pol := s.policy()
+	if eff, ok := pol.ResolveForTier("video-stream", quota.TierAdmin); ok && eff.MaxFileBytes > 0 && *request.ByteCount > eff.MaxFileBytes {
+		return "", api.ErrQuotaExceeded
+	}
 	id, err := entropy.UUIDv7(s.Random)
 	if err != nil {
 		return "", err
 	}
-	r := api.Reservation{ID: id, Owner: strconv.FormatInt(owner, 10), Purpose: "video-stream", Created: clock.Now(s.Clock), DeclaredBytes: request.ByteCount}
+	now := clock.Now(s.Clock).UTC()
+	ownerStr := strconv.FormatInt(owner, 10)
+	r := api.Reservation{ID: id, Owner: ownerStr, Purpose: "video-stream", Created: now, DeclaredBytes: request.ByteCount}
 	if err := s.Journal.Reserve(ctx, r); err != nil {
 		return "", err
 	}
-	grant, callErr := s.Adapter.Reserve(ctx, request)
-	ok := callErr == nil && grant.Destination != ""
+
+	var (
+		destination string
+		callErr     error
+	)
+	if s.Adapter != nil {
+		grant, aErr := s.Adapter.Reserve(ctx, request)
+		if aErr == nil && grant.Destination != "" {
+			destination = grant.Destination
+		} else {
+			callErr = aErr
+		}
+	}
+	if destination == "" && ctx.Err() == nil && s.Objects != nil {
+		ttlSec := pol.DirectSignTTLSeconds
+		if ttlSec <= 0 {
+			ttlSec = 1800
+		}
+		ttl := time.Duration(ttlSec) * time.Second
+		key, nErr := naming.Name("video-stream-"+ownerStr, now, entropy.Reader(s.Random))
+		if nErr != nil {
+			callErr = nErr
+		} else {
+			pg, pErr := s.Objects.PresignPut(ctx, objectstore.PresignInput{
+				Key:      key,
+				Expires:  ttl,
+				MaxBytes: *request.ByteCount,
+			})
+			callErr = pErr
+			if pErr == nil {
+				destination = pg.URL
+				effectiveMode := strings.TrimSpace(pg.TransportMode)
+				if effectiveMode == "" {
+					effectiveMode = objectstore.NormalizeTransportMode(pol.UploadTransportMode)
+				}
+				if effectiveMode == objectstore.TransportProxy && pg.RelayURL != "" {
+					destination = pg.RelayURL
+				}
+			}
+		}
+	} else if destination == "" && callErr == nil {
+		callErr = objectstore.ErrUnavailable
+	}
+
+	ok := callErr == nil && destination != ""
 	if err := finish(ctx, s.Journal, r.ID, ok); err != nil {
 		return "", err
 	}
@@ -51,5 +114,5 @@ func (s Streams) ReserveFor(ctx context.Context, owner int64, request Request) (
 	if !ok {
 		return "", errors.New("missing upload destination")
 	}
-	return grant.Destination, nil
+	return destination, nil
 }

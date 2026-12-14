@@ -42,22 +42,43 @@ import type {
   SiteOperationsUpdateEditorialDocInput,
   SiteOperationsUpdateIncidentInput,
   SiteOperationsUpdatePlacementInput,
+  StorageBackupPolicy,
+  StorageBackupRecord,
+  StorageCloneStatus,
+  StorageControlMigrationInput,
+  StorageControlMigrationResult,
+  StorageCordonStoreInput,
+  StorageCreateBackupInput,
   StorageEndpointInput,
+  StorageExplorerCollectionSummary,
+  StorageExplorerQueryInput,
+  StorageExplorerQueryResult,
+  StorageKeyRotationResult,
+  StorageKeyringStatus,
+  StorageMigrateControlStoreInput,
   StorageMigrationStatus,
+  StorageNodeHealthView,
   StorageProbeResult,
+  StorageRotateKeyringInput,
+  StorageStartCloneInput,
   StorageStartMigrationInput,
   StorageTopologyView,
+  StorageUpdateBackupPolicyInput,
   StorageUpdateBindingsInput,
+  StorageUpsertPoolInput,
   StorageUpsertStoreInput,
   SystemUpdateApplyInput,
   SystemUpdateCheckResult,
   SystemUpdateOperation,
+  SystemUpdateScriptDescriptor,
   SystemUpdateSource,
   SystemUpdateSourceInput,
   SystemUpdateSourceVerification,
   SystemUpdateStageInput,
   SystemUpdateStagedRelease,
   SystemUpdateStatus,
+  SystemUpdateTarget,
+  SystemUpdateTargetInput,
 } from '../types/site.ts'
 
 export class HighSecCancelledError extends Error {
@@ -217,6 +238,153 @@ export function useSiteApi() {
       })
     },
 
+    cordonStorageEndpoint(
+      storeId: string,
+      body: StorageCordonStoreInput,
+    ): Promise<StorageNodeHealthView> {
+      return client.requestData<StorageNodeHealthView>(
+        `/api/v1/admin/runtime-config/stores/${enc(storeId)}/cordon`,
+        { method: 'POST', body },
+      )
+    },
+
+    upsertStoragePool(
+      poolId: string,
+      body: StorageUpsertPoolInput,
+    ): Promise<StorageTopologyView> {
+      return client.requestData<StorageTopologyView>(
+        `/api/v1/admin/runtime-config/pools/${enc(poolId)}`,
+        { method: 'PUT', body },
+      )
+    },
+
+    deleteStoragePool(
+      poolId: string,
+      query?: { expectedVersion?: number; changeNote?: string },
+    ): Promise<StorageTopologyView> {
+      return client.requestData<StorageTopologyView>(
+        `/api/v1/admin/runtime-config/pools/${enc(poolId)}`,
+        { method: 'DELETE', query },
+      )
+    },
+
+    async migrateControlStore(
+      body: StorageMigrateControlStoreInput,
+    ): Promise<StorageControlMigrationResult> {
+      await requireHighSec()
+      return client.requestData<StorageControlMigrationResult>(
+        '/api/v1/admin/runtime-config/control-store/migrate',
+        { method: 'POST', highSec: true, body },
+      )
+    },
+
+    getKeyringStatus(signal?: AbortSignal): Promise<StorageKeyringStatus> {
+      return client.requestData<StorageKeyringStatus>(
+        '/api/v1/admin/runtime-config/keyring',
+        { signal, noDedup: true },
+      )
+    },
+
+    async rotateMasterKey(
+      body: StorageRotateKeyringInput = {},
+    ): Promise<StorageKeyRotationResult> {
+      await requireHighSec()
+      return client.requestData<StorageKeyRotationResult>(
+        '/api/v1/admin/runtime-config/keyring/rotate',
+        { method: 'POST', highSec: true, body },
+      )
+    },
+
+    controlStorageMigration(
+      migrationId: string,
+      body: StorageControlMigrationInput,
+    ): Promise<StorageMigrationStatus> {
+      return client.requestData<StorageMigrationStatus>(
+        `/api/v1/admin/runtime-config/migrations/${enc(migrationId)}/control`,
+        { method: 'POST', body },
+      )
+    },
+
+    getBackupPolicy(signal?: AbortSignal): Promise<StorageBackupPolicy> {
+      return client.requestData<StorageBackupPolicy>(
+        '/api/v1/admin/runtime-config/backups/policy',
+        { signal },
+      )
+    },
+
+    updateBackupPolicy(
+      body: StorageUpdateBackupPolicyInput,
+    ): Promise<StorageBackupPolicy> {
+      return client.requestData<StorageBackupPolicy>(
+        '/api/v1/admin/runtime-config/backups/policy',
+        { method: 'PUT', body },
+      )
+    },
+
+    createStorageBackup(body: StorageCreateBackupInput): Promise<StorageBackupRecord> {
+      return client.requestData<StorageBackupRecord>(
+        '/api/v1/admin/runtime-config/backups',
+        { method: 'POST', body },
+      )
+    },
+
+    listStorageBackups(
+      query?: { limit?: number },
+      signal?: AbortSignal,
+    ): Promise<StorageBackupRecord[]> {
+      return client.requestData<StorageBackupRecord[]>(
+        '/api/v1/admin/runtime-config/backups',
+        { query, signal },
+      )
+    },
+
+    async restoreStorageBackup(backupId: string): Promise<StorageBackupRecord> {
+      await requireHighSec()
+      return client.requestData<StorageBackupRecord>(
+        `/api/v1/admin/runtime-config/backups/${enc(backupId)}/restore`,
+        { method: 'POST', highSec: true },
+      )
+    },
+
+    async startStorageClone(body: StorageStartCloneInput): Promise<StorageCloneStatus> {
+      await requireHighSec()
+      return client.requestData<StorageCloneStatus>(
+        '/api/v1/admin/runtime-config/clones',
+        { method: 'POST', highSec: true, body },
+      )
+    },
+
+    listStorageClones(
+      query?: { limit?: number },
+      signal?: AbortSignal,
+    ): Promise<StorageCloneStatus[]> {
+      return client.requestData<StorageCloneStatus[]>(
+        '/api/v1/admin/runtime-config/clones',
+        { query, signal },
+      )
+    },
+
+    async listExplorerCollections(
+      signal?: AbortSignal,
+    ): Promise<StorageExplorerCollectionSummary[]> {
+      await requireHighSec()
+      return client.requestData<StorageExplorerCollectionSummary[]>(
+        '/api/v1/admin/runtime-config/explorer/collections',
+        { signal, highSec: true, noDedup: true },
+      )
+    },
+
+    async queryExplorerRecords(
+      body: StorageExplorerQueryInput,
+      signal?: AbortSignal,
+    ): Promise<StorageExplorerQueryResult> {
+      await requireHighSec()
+      return client.requestData<StorageExplorerQueryResult>(
+        '/api/v1/admin/runtime-config/explorer/query',
+        { method: 'POST', highSec: true, body, signal },
+      )
+    },
+
     // =========================================================================
     // 3. Feature Flags (5 admin routes)
     // =========================================================================
@@ -299,7 +467,7 @@ export function useSiteApi() {
     },
 
     // =========================================================================
-    // 5. System Update (8 admin routes — 4 write routes High-Sec)
+    // 5. System Update (15 admin routes — 7 write routes High-Sec)
     // =========================================================================
     getSystemUpdateStatus(signal?: AbortSignal): Promise<SystemUpdateStatus> {
       return client.requestData<SystemUpdateStatus>('/api/v1/admin/system-update/status', {
@@ -313,6 +481,42 @@ export function useSiteApi() {
       })
     },
 
+    listSystemUpdateTargets(signal?: AbortSignal): Promise<SystemUpdateTarget[]> {
+      return client.requestData<SystemUpdateTarget[]>('/api/v1/admin/system-update/targets', {
+        signal,
+      })
+    },
+
+    async upsertSystemUpdateTarget(
+      targetId: string,
+      body: SystemUpdateTargetInput,
+    ): Promise<SystemUpdateTarget> {
+      await requireHighSec()
+      return client.requestData<SystemUpdateTarget>(
+        `/api/v1/admin/system-update/targets/${enc(targetId)}`,
+        {
+          method: 'PUT',
+          highSec: true,
+          body,
+        },
+      )
+    },
+
+    async deleteSystemUpdateTarget(targetId: string): Promise<void> {
+      await requireHighSec()
+      await client.request<void>(`/api/v1/admin/system-update/targets/${enc(targetId)}`, {
+        method: 'DELETE',
+        highSec: true,
+      })
+    },
+
+    listSystemUpdateScripts(signal?: AbortSignal): Promise<SystemUpdateScriptDescriptor[]> {
+      return client.requestData<SystemUpdateScriptDescriptor[]>(
+        '/api/v1/admin/system-update/scripts',
+        { signal },
+      )
+    },
+
     listSystemUpdateOperations(
       query?: { page?: number; pageSize?: number },
       signal?: AbortSignal,
@@ -321,6 +525,32 @@ export function useSiteApi() {
         query,
         signal,
       })
+    },
+
+    getSystemUpdateOperation(
+      operationId: string,
+      signal?: AbortSignal,
+    ): Promise<SystemUpdateOperation> {
+      return client.requestData<SystemUpdateOperation>(
+        `/api/v1/admin/system-update/operations/${enc(operationId)}`,
+        { signal, noDedup: true },
+      )
+    },
+
+    getSystemUpdateOperationEventsUrl(operationId: string, afterSeq?: number): string {
+      const base = `/api/v1/admin/system-update/operations/${enc(operationId)}/events`
+      return afterSeq && afterSeq > 0 ? `${base}?afterSeq=${afterSeq}` : base
+    },
+
+    async cancelSystemUpdateOperation(operationId: string): Promise<SystemUpdateOperation> {
+      await requireHighSec()
+      return client.requestData<SystemUpdateOperation>(
+        `/api/v1/admin/system-update/operations/${enc(operationId)}/cancel`,
+        {
+          method: 'POST',
+          highSec: true,
+        },
+      )
     },
 
     checkSystemUpdateReleases(): Promise<SystemUpdateCheckResult> {

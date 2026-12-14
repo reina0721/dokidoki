@@ -2,8 +2,10 @@ package broker
 
 import (
 	"context"
+	"crypto/tls"
 	"strconv"
 	"strings"
+	"time"
 
 	configport "github.com/reina0721/dokidoki/backend/contracts/infra/config"
 )
@@ -18,9 +20,14 @@ const (
 type Settings struct {
 	Driver        string
 	Addr          string
+	Username      string
 	Password      string
 	DB            int
 	ChannelPrefix string
+	MaxPoolSize   int
+	Timeout       time.Duration
+	TLSConfig     *tls.Config
+	TLSDigest     string
 }
 
 // Load reads and validates declared pub/sub configuration keys.

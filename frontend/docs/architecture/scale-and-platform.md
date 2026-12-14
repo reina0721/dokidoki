@@ -81,9 +81,9 @@ cd ../frontend && pnpm run sync:openapi
 - **跨标签页状态同步**：登录、登出或被服务端踢出会话（例如管理员角色被撤销触发全端下线）时，通过 `BroadcastChannel('dokidoki:auth')` 广播状态变更至同源所有标签页。
 - **401 原位重登保护**：常规接口突发 `401 auth.unauthenticated` 时，不粗暴整页跳转清空审核员已填写的驳回理由或动态配置草稿，而是弹出**模态重登窗**（支持密码 + TOTP/邮件 2FA + Passkey），验证成功后自动重放被中断的请求并保留页面上下文。
 
-### 2. 11 条 `RequireBearerOnly` 高敏接口的零 XSS 提权闭环
+### 2. 14 条 `RequireBearerOnly` 高敏接口的零 XSS 提权闭环
 
-后端共 11 条高敏路由（`site/secrets` 1 条、`site/auditquery` 2 条、`site/systemupdate` 写操作 4 条、`commerce/monetization` 金融账本 4 条）强制经过 `RequireBearerOnly`——既拒收 `dokidoki_session` Cookie，也拒收 `dk_pat_` 个人令牌，并绕过 15 秒 L1 缓存直查主库。
+后端共 14 条高敏路由（`site/secrets` 1 条、`site/auditquery` 2 条、`site/systemupdate` 写操作 7 条、`commerce/monetization` 金融账本 4 条）强制经过 `RequireBearerOnly`——既拒收 `dokidoki_session` Cookie，也拒收 `dk_pat_` 个人令牌，并绕过 15 秒 L1 缓存直查主库。
 
 Phase 0A 先在 Go 后端 `domains/identity/accounts` 全量落地 `POST /api/v1/auth/elevate` 短期提权契约，再与 Console Nitro BFF 形成零 XSS 双重防线：
 

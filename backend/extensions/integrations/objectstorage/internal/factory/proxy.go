@@ -1,13 +1,18 @@
 package factory
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
+	"net/url"
 	"path/filepath"
-	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -17,82 +22,110 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/dependency"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/pool"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 	"github.com/reina0721/dokidoki/backend/extensions/integrations/objectstorage/internal/config"
 )
 
 const (
-	defaultSwapTimeout  = 15 * time.Second
-	defaultDrainTimeout = 30 * time.Second
-	defaultLocalStoreID = "local-default"
-	envStoreID          = "env-objectstorage"
+	defaultSwapTimeout       = 15 * time.Second
+	defaultDrainTimeout      = 30 * time.Second
+	defaultLocalStoreID      = "local-default"
+	envStoreID               = "env-objectstorage"
+	maxLazyBackfillBytes     = 32 << 20 // 32 MiB inline lazy backfill cap
 )
 
-type blobGen struct {
-	gen         uint64
-	storeID     string
-	driver      string
-	fingerprint string
-	bundle      *Bundle
-	refs        atomic.Int64
-	draining    atomic.Bool
-	doneCh      chan struct{}
-	doneOnce    sync.Once
-	closeOnce   sync.Once
-	closeErr    error
+type blobPoolBundle struct {
+	primary  *Bundle
+	fallback *Bundle            // migration dual-read fallback source
+	cold     *Bundle            // cold-tier archive fallback store
+	domains  map[string]*Bundle // per-domain overrides from Bindings.DomainBlobs
 }
 
-func newBlobGen(gen uint64, storeID, driver, fp string, bundle *Bundle) *blobGen {
-	return &blobGen{
-		gen:         gen,
-		storeID:     storeID,
-		driver:      driver,
-		fingerprint: fp,
-		bundle:      bundle,
-		doneCh:      make(chan struct{}),
-	}
-}
-
-func (g *blobGen) acquire() bool {
-	if g == nil || g.draining.Load() {
-		return false
-	}
-	g.refs.Add(1)
-	if g.draining.Load() {
-		g.release()
-		return false
-	}
-	return true
-}
-
-func (g *blobGen) release() {
-	if g == nil {
-		return
-	}
-	if g.refs.Add(-1) == 0 && g.draining.Load() {
-		g.doneOnce.Do(func() { close(g.doneCh) })
-	}
-}
-
-func (g *blobGen) startDrain() {
-	if g == nil {
-		return
-	}
-	g.draining.Store(true)
-	if g.refs.Load() == 0 {
-		g.doneOnce.Do(func() { close(g.doneCh) })
-	}
-}
-
-func (g *blobGen) closeBundle() error {
-	if g == nil || g.bundle == nil {
+func (b *blobPoolBundle) close(context.Context) error {
+	if b == nil {
 		return nil
 	}
-	g.closeOnce.Do(func() {
-		g.closeErr = g.bundle.Close()
-	})
-	return g.closeErr
+	var errs []error
+	if b.primary != nil {
+		errs = append(errs, b.primary.Close())
+	}
+	if b.fallback != nil {
+		errs = append(errs, b.fallback.Close())
+	}
+	if b.cold != nil {
+		errs = append(errs, b.cold.Close())
+	}
+	for _, k := range slices.Sorted(maps.Keys(b.domains)) {
+		if db := b.domains[k]; db != nil {
+			errs = append(errs, db.Close())
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// bundleForKey resolves any matching per-domain override bundle from Bindings.DomainBlobs
+// based on the object key's purpose/domain prefix, falling back cleanly to b.primary.
+func (b *blobPoolBundle) bundleForKey(key string) *Bundle {
+	if b == nil {
+		return nil
+	}
+	if len(b.domains) == 0 || key == "" {
+		return b.primary
+	}
+	for _, candidate := range domainCandidatesForObjectKey(key) {
+		if db := b.domains[candidate]; db != nil {
+			return db
+		}
+	}
+	return b.primary
+}
+
+func domainCandidatesForObjectKey(key string) []string {
+	prefix := key
+	if slash := strings.IndexByte(prefix, '/'); slash > 0 {
+		prefix = prefix[:slash]
+	}
+	// Strip trailing "-<owner>" or timestamp segments from purpose-prefixed asset keys.
+	purpose := prefix
+	for _, known := range []string{
+		"profile-banner", "video-cover", "video-stream", "subtitle-file", "group-cover",
+		"favorite-cover", "circle-icon", "circle-banner", "circle-image", "topic-cover",
+		"banner-image", "watermark-image", "moment-image", "moment-live-video",
+		"article-cover", "article-image", "comment-image", "collection-cover",
+		"illustration-image", "manga-page", "photo-original", "qa-image", "wiki-image",
+		"poll-image", "form-attachment", "form-export", "commerce-cover", "commerce-asset",
+		"merch-image", "promo-creative", "data-export", "studio-report", "appeal-evidence",
+		"copyright-evidence", "audit-archives", "avatar", "backups",
+	} {
+		if prefix == known || strings.HasPrefix(prefix, known+"-") {
+			purpose = known
+			break
+		}
+	}
+	candidates := []string{purpose, "domains." + purpose}
+	switch purpose {
+	case "avatar", "profile-banner":
+		candidates = append(candidates, "profiles", "domains.profiles", "identity")
+	case "video-cover", "video-stream", "subtitle-file":
+		candidates = append(candidates, "videos", "domains.videos", "video")
+	case "group-cover":
+		candidates = append(candidates, "groups", "domains.groups", "community")
+	case "circle-icon", "circle-banner", "circle-image":
+		candidates = append(candidates, "circles", "domains.circles", "community")
+	case "moment-image", "moment-live-video":
+		candidates = append(candidates, "moments", "domains.moments", "community")
+	case "article-cover", "article-image":
+		candidates = append(candidates, "articles", "domains.articles", "content")
+	case "illustration-image", "manga-page", "photo-original":
+		candidates = append(candidates, "creative", "domains.illustrations")
+	case "commerce-cover", "commerce-asset", "merch-image", "promo-creative":
+		candidates = append(candidates, "commerce")
+	case "audit-archives":
+		candidates = append(candidates, "audit", "auditstore", "system.auditstore")
+	}
+	return candidates
 }
 
 type runtimeOverrides struct {
@@ -111,8 +144,8 @@ type ProxyOptions struct {
 	RuntimeCfg runtimecfg.Reader
 }
 
-// Proxy manages dynamic topology-driven hot-swapping for RoleBlob with atomic
-// generation cutover and reference-counted draining.
+// Proxy manages dynamic topology-driven hot-swapping and tiered/dual-read StoragePool
+// routing for RoleBlob via contracts/infra/pool.EpochPool.
 type Proxy struct {
 	baseCfg    config.Settings
 	httpClient *http.Client
@@ -122,9 +155,7 @@ type Proxy struct {
 	topology   storage.Router
 	runtimeCfg runtimecfg.Reader
 
-	active    atomic.Pointer[blobGen]
-	closed    atomic.Bool
-	quiescing atomic.Bool
+	pool *pool.EpochPool[*blobPoolBundle]
 
 	swapMu     sync.Mutex
 	swapCtx    context.Context
@@ -132,21 +163,15 @@ type Proxy struct {
 
 	unsubMu sync.Mutex
 	unsub   func()
-
-	statusMu      sync.RWMutex
-	nextGen       uint64
-	draining      map[uint64]*blobGen
-	lastSwapError string
-	lastSwapAt    int64
-
-	drainWG  sync.WaitGroup
-	stopCh   chan struct{}
-	stopOnce sync.Once
 }
 
 // NewProxy constructs a hot-swappable blob proxy without performing I/O or spawning goroutines.
 func NewProxy(opts ProxyOptions) *Proxy {
 	swapCtx, swapCancel := context.WithCancel(context.Background())
+	var nowFn func() time.Time
+	if opts.Clock != nil {
+		nowFn = opts.Clock.Now
+	}
 	return &Proxy{
 		baseCfg:    opts.Settings,
 		httpClient: opts.HTTP,
@@ -155,10 +180,14 @@ func NewProxy(opts ProxyOptions) *Proxy {
 		random:     opts.Random,
 		topology:   opts.Topology,
 		runtimeCfg: opts.RuntimeCfg,
+		pool: pool.New[*blobPoolBundle](pool.Options{
+			Slot:         storage.RoleBlob,
+			Scope:        "objectstorage",
+			DrainTimeout: defaultDrainTimeout,
+			Now:          nowFn,
+		}),
 		swapCtx:    swapCtx,
 		swapCancel: swapCancel,
-		draining:   map[uint64]*blobGen{},
-		stopCh:     make(chan struct{}),
 	}
 }
 
@@ -172,37 +201,50 @@ func (p *Proxy) LocalTokens() LocalTokenHandler {
 	return tokenView{p: p}
 }
 
+func resolveBlobPoolFromTopology(top storage.Topology) (storage.ResolvedPool, bool) {
+	if rp, ok := top.ResolveRolePool(storage.RoleBlob); ok {
+		return rp, true
+	}
+	if ep, ok := top.ResolveRole(storage.RoleBlob); ok {
+		return storage.ResolvedPool{PoolID: ep.ID, Primary: ep}, true
+	}
+	return storage.ResolvedPool{}, false
+}
+
 // Open activates the initial blob adapter from storage.topology (or zero-config local default)
-// and subscribes to live topology updates (preferring pre-publication SubscribePrepare).
+// and subscribes to live topology updates.
 func (p *Proxy) Open(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if p.closed.Load() || p.quiescing.Load() {
+	if p.pool.Quiescing() {
 		return objectstore.ErrUnavailable
 	}
 
 	var (
-		ep           storage.Endpoint
+		top          storage.Topology
+		rp           storage.ResolvedPool
 		hasTop       bool
 		verifyRemote bool
 		unsub        func()
 	)
 	if p.topology != nil {
 		if pr, ok := p.topology.(storage.PreparingRouter); ok {
-			top, u, err := pr.SubscribePrepare(p.prepareTopology)
+			t, u, err := pr.SubscribePrepare(p.prepareTopology)
 			if err != nil {
 				return err
 			}
+			top = t
 			unsub = u
-			ep, hasTop = top.ResolveRole(storage.RoleBlob)
+			rp, hasTop = resolveBlobPoolFromTopology(top)
 			verifyRemote = hasTop
 		} else {
-			ep, hasTop = p.topology.ResolveRole(storage.RoleBlob)
+			top = p.topology.Snapshot()
+			rp, hasTop = resolveBlobPoolFromTopology(top)
 			verifyRemote = hasTop
 		}
 	}
-	if err := p.applyTarget(ctx, ep, hasTop, verifyRemote); err != nil {
+	if err := p.applyTargetPool(ctx, top, rp, hasTop, verifyRemote); err != nil {
 		if unsub != nil {
 			unsub()
 		}
@@ -214,7 +256,7 @@ func (p *Proxy) Open(ctx context.Context) error {
 			unsub = p.topology.Subscribe(p.onTopologyChanged)
 		}
 		p.unsubMu.Lock()
-		if p.closed.Load() || p.quiescing.Load() {
+		if p.pool.Quiescing() {
 			p.unsubMu.Unlock()
 			unsub()
 		} else {
@@ -225,120 +267,37 @@ func (p *Proxy) Open(ctx context.Context) error {
 	return nil
 }
 
-// Quiesce unsubscribes from topology updates, stops new admission, and waits for
-// all in-flight operations to drain.
+// Quiesce unsubscribes from topology updates, stops new admission, and waits for in-flight streams to drain.
 func (p *Proxy) Quiesce(ctx context.Context) error {
-	p.quiescing.Store(true)
 	p.unsubscribe()
 	p.swapCancel()
-
-	p.swapMu.Lock()
-	p.closed.Store(true)
-	gens := p.snapshotGenerationsLocked()
-	p.swapMu.Unlock()
-
-	for _, g := range gens {
-		g.startDrain()
-	}
-
-	var errs []error
-	for _, g := range gens {
-		select {
-		case <-g.doneCh:
-		case <-ctx.Done():
-			errs = append(errs, ctx.Err())
-		}
-	}
-	if err := p.waitDrainWorkers(ctx); err != nil {
-		errs = append(errs, err)
-	}
-	return errors.Join(errs...)
+	return p.pool.Quiesce(ctx)
 }
 
 // Close ensures quiescence and closes every active and draining adapter cleanly.
 func (p *Proxy) Close(ctx context.Context) error {
-	p.quiescing.Store(true)
 	p.unsubscribe()
 	p.swapCancel()
-
-	p.swapMu.Lock()
-	p.closed.Store(true)
-	gens := p.snapshotGenerationsLocked()
-	p.active.Store(nil)
-	p.statusMu.Lock()
-	clear(p.draining)
-	p.statusMu.Unlock()
-	p.swapMu.Unlock()
-
-	for _, g := range gens {
-		g.startDrain()
-	}
-	p.stopOnce.Do(func() { close(p.stopCh) })
-
-	for _, g := range gens {
-		select {
-		case <-g.doneCh:
-		case <-ctx.Done():
-		}
-	}
-	_ = p.waitDrainWorkers(ctx) // Drain workers exit on stopCh; errors are non-fatal during shutdown.
-
-	var errs []error
-	for _, g := range gens {
-		if err := g.closeBundle(); err != nil {
-			errs = append(errs, err)
-		}
-	}
-	return errors.Join(errs...)
+	return p.pool.Close(ctx)
 }
 
 // SlotStatuses reports live active generation and draining diagnostics for RoleBlob.
 func (p *Proxy) SlotStatuses() []storage.SlotStatus {
-	cur := p.active.Load()
-	p.statusMu.RLock()
-	st := storage.SlotStatus{
-		Slot:                storage.RoleBlob,
-		Scope:               "objectstorage",
-		DrainingGenerations: len(p.draining),
-		LastSwapError:       p.lastSwapError,
-		LastSwapAt:          p.lastSwapAt,
-	}
-	p.statusMu.RUnlock()
-	if cur != nil {
-		st.StoreID = cur.storeID
-		st.Driver = cur.driver
-		st.ActiveGeneration = cur.gen
-	} else {
-		st.Driver = p.fallbackDriver()
-	}
-	return []storage.SlotStatus{st}
+	return []storage.SlotStatus{p.pool.Status(p.fallbackDriver())}
 }
 
 func (p *Proxy) prepareTopology(ctx context.Context, top storage.Topology) (storage.PreparedTopology, error) {
-	if p.quiescing.Load() || p.closed.Load() {
+	if p.pool.Quiescing() {
 		return storage.PreparedTopology{}, objectstore.ErrUnavailable
 	}
-	ep, ok := top.ResolveRole(storage.RoleBlob)
-	targetCfg, storeID, driver, err := p.resolveTarget(ctx, ep, ok)
+	rp, ok := resolveBlobPoolFromTopology(top)
+	poolBundle, storeID, driver, fp, err := p.warmPoolBundle(ctx, top, rp, ok, ok)
 	if err != nil {
-		p.recordSwapError(err)
-		return storage.PreparedTopology{}, err
-	}
-	fp := settingsFingerprint(storeID, driver, targetCfg)
-	if cur := p.active.Load(); cur != nil && cur.fingerprint == fp {
-		return storage.PreparedTopology{}, nil
-	}
-
-	bundle := Build(targetCfg, p.httpClient, p.gate, p.clock, p.random)
-	if err := bundle.Open(ctx); err != nil {
-		p.recordSwapError(err)
-		return storage.PreparedTopology{}, errors.Join(err, bundle.Close())
-	}
-	if ok {
-		if err := bundle.Verify(ctx); err != nil {
-			p.recordSwapError(err)
-			return storage.PreparedTopology{}, errors.Join(err, bundle.Close())
+		if errors.Is(err, errSameBlobFingerprint) {
+			return storage.PreparedTopology{}, nil
 		}
+		p.pool.RecordSwapError(err)
+		return storage.PreparedTopology{}, err
 	}
 
 	var committed atomic.Bool
@@ -346,83 +305,173 @@ func (p *Proxy) prepareTopology(ctx context.Context, top storage.Topology) (stor
 		Commit: func() {
 			p.swapMu.Lock()
 			defer p.swapMu.Unlock()
-			if p.quiescing.Load() || p.closed.Load() {
+			if p.pool.Quiescing() {
 				return
 			}
-			p.statusMu.Lock()
-			p.nextGen++
-			genID := p.nextGen
-			p.lastSwapError = ""
-			p.lastSwapAt = clock.Now(p.clock).UnixMilli()
-			p.statusMu.Unlock()
-
-			next := newBlobGen(genID, storeID, driver, fp, bundle)
-			prev := p.active.Swap(next)
-			committed.Store(true)
-			if prev != nil {
-				p.scheduleDrain(prev)
+			if _, swapErr := p.pool.Swap(storeID, driver, fp, poolBundle, poolBundle.close); swapErr == nil {
+				committed.Store(true)
 			}
 		},
 		Release: func() {
 			if !committed.Load() {
-				_ = bundle.Close() // Aborted candidate topology; release warmed bundle cleanly.
+				_ = poolBundle.close(context.Background()) // Candidate pool was never swapped into active admission.
 			}
 		},
 	}, nil
 }
 
+var errSameBlobFingerprint = errors.New("same blob fingerprint")
+
 func (p *Proxy) onTopologyChanged(top storage.Topology) {
-	if p.quiescing.Load() || p.closed.Load() {
+	if p.pool.Quiescing() {
 		return
 	}
 	ctx, cancel := context.WithTimeout(p.swapCtx, defaultSwapTimeout)
 	defer cancel()
-	ep, ok := top.ResolveRole(storage.RoleBlob)
-	_ = p.applyTarget(ctx, ep, ok, ok) // Swap failures are recorded in SlotStatus while preserving the active generation.
+	rp, ok := resolveBlobPoolFromTopology(top)
+	_ = p.applyTargetPool(ctx, top, rp, ok, ok)
 }
 
-func (p *Proxy) applyTarget(ctx context.Context, ep storage.Endpoint, fromTopology bool, verifyRemote bool) error {
+func (p *Proxy) applyTargetPool(ctx context.Context, top storage.Topology, rp storage.ResolvedPool, fromTopology bool, verifyRemote bool) error {
 	p.swapMu.Lock()
 	defer p.swapMu.Unlock()
-	if p.quiescing.Load() || p.closed.Load() {
+	if p.pool.Quiescing() {
 		return objectstore.ErrUnavailable
 	}
 
-	targetCfg, storeID, driver, err := p.resolveTarget(ctx, ep, fromTopology)
+	poolBundle, storeID, driver, fp, err := p.warmPoolBundle(ctx, top, rp, fromTopology, verifyRemote)
 	if err != nil {
-		p.recordSwapError(err)
+		if errors.Is(err, errSameBlobFingerprint) {
+			return nil
+		}
+		p.pool.RecordSwapError(err)
 		return err
 	}
-	fp := settingsFingerprint(storeID, driver, targetCfg)
-	if cur := p.active.Load(); cur != nil && cur.fingerprint == fp {
-		return nil
+	_, err = p.pool.Swap(storeID, driver, fp, poolBundle, poolBundle.close)
+	return err
+}
+
+func (p *Proxy) warmPoolBundle(ctx context.Context, top storage.Topology, rp storage.ResolvedPool, fromTopology bool, verifyRemote bool) (*blobPoolBundle, string, string, string, error) {
+	primCfg, storeID, driver, err := p.resolveTarget(ctx, rp.Primary, fromTopology)
+	if err != nil {
+		return nil, "", "", "", err
+	}
+	fpParts := []string{settingsFingerprint(storeID, driver, primCfg)}
+
+	var fbCfg *config.Settings
+	if fromTopology && rp.FallbackRead != nil {
+		cfg, fbDrv, fbErr := p.resolveEndpointOnly(ctx, *rp.FallbackRead)
+		if fbErr != nil {
+			return nil, "", "", "", fbErr
+		}
+		fbCfg = &cfg
+		fpParts = append(fpParts, "fb:"+settingsFingerprint(rp.FallbackRead.ID, fbDrv, cfg))
+	}
+	var coldCfg *config.Settings
+	if fromTopology && rp.ColdStore != nil {
+		cfg, cDrv, cErr := p.resolveEndpointOnly(ctx, *rp.ColdStore)
+		if cErr != nil {
+			return nil, "", "", "", cErr
+		}
+		coldCfg = &cfg
+		fpParts = append(fpParts, "cold:"+settingsFingerprint(rp.ColdStore.ID, cDrv, cfg))
 	}
 
-	bundle := Build(targetCfg, p.httpClient, p.gate, p.clock, p.random)
-	if err := bundle.Open(ctx); err != nil {
-		p.recordSwapError(err)
-		return errors.Join(err, bundle.Close())
+	type domainTarget struct {
+		domain string
+		id     string
+		drv    string
+		cfg    config.Settings
 	}
-	if verifyRemote {
-		if err := bundle.Verify(ctx); err != nil {
-			p.recordSwapError(err)
-			return errors.Join(err, bundle.Close())
+	var domainTargets []domainTarget
+	if fromTopology && len(top.Bindings.DomainBlobs) > 0 {
+		for _, dom := range slices.Sorted(maps.Keys(top.Bindings.DomainBlobs)) {
+			targetID := strings.TrimSpace(top.Bindings.DomainBlobs[dom])
+			if targetID == "" {
+				continue
+			}
+			domRP, ok := top.ResolvePool(targetID)
+			if !ok {
+				continue
+			}
+			cfg, dDrv, dErr := p.resolveEndpointOnly(ctx, domRP.Primary)
+			if dErr != nil {
+				return nil, "", "", "", dErr
+			}
+			fpParts = append(fpParts, "dom:"+dom+"="+settingsFingerprint(domRP.Primary.ID, dDrv, cfg))
+			domainTargets = append(domainTargets, domainTarget{domain: dom, id: domRP.Primary.ID, drv: dDrv, cfg: cfg})
 		}
 	}
 
-	p.statusMu.Lock()
-	p.nextGen++
-	genID := p.nextGen
-	p.lastSwapError = ""
-	p.lastSwapAt = clock.Now(p.clock).UnixMilli()
-	p.statusMu.Unlock()
-
-	next := newBlobGen(genID, storeID, driver, fp, bundle)
-	prev := p.active.Swap(next)
-	if prev != nil {
-		p.scheduleDrain(prev)
+	fp := strings.Join(fpParts, "\x01")
+	if p.pool.MatchesFingerprint(fp) {
+		return nil, storeID, driver, fp, errSameBlobFingerprint
 	}
-	return nil
+
+	openOne := func(cfg config.Settings, verify bool) (*Bundle, error) {
+		b := Build(cfg, p.httpClient, p.gate, p.clock, p.random)
+		if oErr := b.Open(ctx); oErr != nil {
+			return nil, errors.Join(oErr, b.Close())
+		}
+		if verify {
+			if vErr := b.Verify(ctx); vErr != nil {
+				return nil, errors.Join(vErr, b.Close())
+			}
+		}
+		return b, nil
+	}
+
+	primBundle, err := openOne(primCfg, verifyRemote)
+	if err != nil {
+		return nil, "", "", "", err
+	}
+	res := &blobPoolBundle{primary: primBundle}
+	if fbCfg != nil {
+		fbBundle, fbErr := openOne(*fbCfg, verifyRemote)
+		if fbErr != nil {
+			_ = res.close(context.Background()) // Rollback already opened primary bundle before aborting swap.
+			return nil, "", "", "", fbErr
+		}
+		res.fallback = fbBundle
+	}
+	if coldCfg != nil {
+		cBundle, cErr := openOne(*coldCfg, verifyRemote)
+		if cErr != nil {
+			_ = res.close(context.Background()) // Rollback already opened bundles before aborting swap.
+			return nil, "", "", "", cErr
+		}
+		res.cold = cBundle
+	}
+	if len(domainTargets) > 0 {
+		res.domains = make(map[string]*Bundle, len(domainTargets))
+		for _, dt := range domainTargets {
+			dBundle, dErr := openOne(dt.cfg, verifyRemote)
+			if dErr != nil {
+				_ = res.close(context.Background()) // Rollback opened bundles when a domainBlobs target fails verification.
+				return nil, "", "", "", dErr
+			}
+			res.domains[dt.domain] = dBundle
+		}
+	}
+	return res, storeID, driver, fp, nil
+}
+
+func (p *Proxy) resolveEndpointOnly(ctx context.Context, ep storage.Endpoint) (config.Settings, string, error) {
+	cfg, drv, err := EndpointToSettings(ep, p.baseCfg)
+	if err != nil {
+		return config.Settings{}, "", err
+	}
+	if p.runtimeCfg != nil {
+		if ov, _, lErr := runtimecfg.Load(ctx, p.runtimeCfg, "objectstorage", runtimeOverrides{}); lErr == nil {
+			if cfg.PublicBaseURL == "" && ov.PublicBaseURL != "" {
+				cfg.PublicBaseURL = strings.TrimRight(strings.TrimSpace(ov.PublicBaseURL), "/")
+			}
+			if cfg.SigningSecret == "" && ov.SigningSecret != "" {
+				cfg.SigningSecret = strings.TrimSpace(ov.SigningSecret)
+			}
+		}
+	}
+	return cfg, drv, nil
 }
 
 func (p *Proxy) resolveTarget(ctx context.Context, ep storage.Endpoint, fromTopology bool) (config.Settings, string, string, error) {
@@ -479,8 +528,28 @@ func EndpointToSettings(ep storage.Endpoint, base config.Settings) (config.Setti
 		driver = config.DriverLocal
 	}
 	cfg := base
+	if ep.Timeout != "" {
+		d, err := time.ParseDuration(strings.TrimSpace(ep.Timeout))
+		if err != nil || d <= 0 {
+			return config.Settings{}, "", fmt.Errorf("invalid blob timeout %q", ep.Timeout)
+		}
+		cfg.Timeout = d
+	}
+	if ep.MaxPoolSize > 0 {
+		if ep.MaxPoolSize > 4096 {
+			cfg.MaxPoolSize = 4096
+		} else {
+			cfg.MaxPoolSize = int(ep.MaxPoolSize)
+		}
+	}
+	if rawQuota := firstNonEmpty(ep.Options["softQuotaGb"], ep.Options["soft_quota_gb"]); rawQuota != "" {
+		if parsed, err := strconv.ParseInt(rawQuota, 10, 64); err == nil && parsed >= 0 {
+			cfg.SoftQuotaGB = parsed
+		}
+	}
+
 	switch driver {
-	case "local", "fs", "filesystem":
+	case "local", "local_fs", "fs", "filesystem":
 		cfg.Driver = config.DriverLocal
 		root := firstNonEmpty(ep.Path, ep.Options["root"], ep.Options["localRoot"], ep.Options["local_root"], base.LocalRoot, config.DefaultLocalRoot)
 		cfg.LocalRoot = filepath.Clean(root)
@@ -497,15 +566,45 @@ func EndpointToSettings(ep storage.Endpoint, base config.Settings) (config.Setti
 		}
 		cfg.AccessKeyID = firstNonEmpty(ep.Username, ep.Options["accessKeyId"], ep.Options["access_key_id"], base.AccessKeyID)
 		cfg.SecretAccessKey = firstNonEmpty(ep.Password, ep.Options["secretAccessKey"], ep.Options["secret_access_key"], base.SecretAccessKey)
-		if rawPS := firstNonEmpty(ep.Options["pathStyle"], ep.Options["path_style"]); rawPS != "" {
+		cfg.PublicBaseURL = strings.TrimRight(firstNonEmpty(ep.Options["publicBaseUrl"], ep.Options["public_base_url"], base.PublicBaseURL), "/")
+		cfg.SigningSecret = firstNonEmpty(ep.Options["signingSecret"], ep.Options["signing_secret"], base.SigningSecret)
+		cfg.UploadMode = strings.ToLower(firstNonEmpty(ep.Options["uploadMode"], ep.Options["upload_mode"]))
+		cfg.SSE = firstNonEmpty(ep.Options["sse"], ep.Options["serverSideEncryption"])
+		cfg.SSEKMSKeyID = firstNonEmpty(ep.Options["sseKmsKeyId"], ep.Options["sse_kms_key_id"])
+
+		if rawAutoCreate := firstNonEmpty(ep.Options["autoCreateBucket"], ep.Options["auto_create_bucket"]); rawAutoCreate != "" {
+			if parsed, err := strconv.ParseBool(rawAutoCreate); err == nil {
+				cfg.AutoCreateBucket = parsed
+			}
+		}
+
+		rawPS := firstNonEmpty(ep.Options["pathStyle"], ep.Options["path_style"])
+		if rawPS != "" && !strings.EqualFold(rawPS, "auto") {
 			parsed, err := strconv.ParseBool(rawPS)
 			if err != nil {
 				return config.Settings{}, "", fmt.Errorf("invalid blob pathStyle option %q: %w", rawPS, err)
 			}
 			cfg.PathStyle = parsed
-		} else if driver == config.DriverMinIO {
-			cfg.PathStyle = true
+			cfg.PathStyleExplicit = true
+		} else {
+			cfg.PathStyle = config.ShouldDefaultPathStyle(driver, cfg.Endpoint)
+			cfg.PathStyleExplicit = false
 		}
+
+		var hostForSNI string
+		isHTTPS := strings.HasPrefix(strings.ToLower(cfg.Endpoint), "https://") || cfg.Endpoint == ""
+		if cfg.Endpoint != "" {
+			if u, err := url.Parse(cfg.Endpoint); err == nil {
+				hostForSNI = u.Host
+			}
+		}
+		tlsCfg, tlsMode, tlsErr := storage.BuildClientTLSConfig(ep, hostForSNI, isHTTPS)
+		if tlsErr != nil {
+			return config.Settings{}, "", tlsErr
+		}
+		cfg.TLSConfig = tlsCfg
+		h := sha256.Sum256([]byte(string(tlsMode) + "\x00" + ep.TLSCA + "\x00" + ep.TLSCert + "\x00" + ep.TLSKey))
+		cfg.TLSFingerprint = hex.EncodeToString(h[:8])
 		return cfg, driver, nil
 	default:
 		return config.Settings{}, "", fmt.Errorf("unsupported blob storage driver %q", ep.Driver)
@@ -523,9 +622,16 @@ func settingsFingerprint(storeID, driver string, cfg config.Settings) string {
 		cfg.AccessKeyID,
 		cfg.SecretAccessKey,
 		strconv.FormatBool(cfg.PathStyle),
+		strconv.FormatBool(cfg.AutoCreateBucket),
+		cfg.UploadMode,
+		cfg.SSE,
+		cfg.SSEKMSKeyID,
 		cfg.LocalRoot,
 		cfg.PublicBaseURL,
 		cfg.SigningSecret,
+		cfg.Timeout.String(),
+		strconv.Itoa(cfg.MaxPoolSize),
+		cfg.TLSFingerprint,
 	}, "\x00")
 }
 
@@ -538,60 +644,6 @@ func firstNonEmpty(vals ...string) string {
 	return ""
 }
 
-func (p *Proxy) scheduleDrain(old *blobGen) {
-	old.startDrain()
-	if old.refs.Load() == 0 {
-		_ = old.closeBundle() // Drained generation has zero active callers; close immediately.
-		return
-	}
-	p.statusMu.Lock()
-	p.draining[old.gen] = old
-	p.statusMu.Unlock()
-
-	p.drainWG.Add(1)
-	go func() {
-		defer p.drainWG.Done()
-		timer := time.NewTimer(defaultDrainTimeout)
-		defer timer.Stop()
-		select {
-		case <-old.doneCh:
-		case <-p.stopCh:
-		case <-timer.C:
-		}
-		_ = old.closeBundle() // Generation drain settled or timed out; release underlying root/client.
-		p.statusMu.Lock()
-		delete(p.draining, old.gen)
-		p.statusMu.Unlock()
-	}()
-}
-
-func (p *Proxy) snapshotGenerationsLocked() []*blobGen {
-	var gens []*blobGen
-	if cur := p.active.Load(); cur != nil {
-		gens = append(gens, cur)
-	}
-	p.statusMu.RLock()
-	for _, g := range p.draining {
-		gens = append(gens, g)
-	}
-	p.statusMu.RUnlock()
-	return gens
-}
-
-func (p *Proxy) waitDrainWorkers(ctx context.Context) error {
-	done := make(chan struct{})
-	go func() {
-		p.drainWG.Wait()
-		close(done)
-	}()
-	select {
-	case <-done:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-}
-
 func (p *Proxy) unsubscribe() {
 	p.unsubMu.Lock()
 	fn := p.unsub
@@ -602,13 +654,6 @@ func (p *Proxy) unsubscribe() {
 	}
 }
 
-func (p *Proxy) recordSwapError(err error) {
-	p.statusMu.Lock()
-	p.lastSwapError = err.Error()
-	p.lastSwapAt = clock.Now(p.clock).UnixMilli()
-	p.statusMu.Unlock()
-}
-
 func (p *Proxy) fallbackDriver() string {
 	if p.baseCfg.Driver != "" {
 		return p.baseCfg.Driver
@@ -616,20 +661,12 @@ func (p *Proxy) fallbackDriver() string {
 	return config.DriverLocal
 }
 
-func (p *Proxy) acquire() (*blobGen, error) {
-	for {
-		if p.closed.Load() {
-			return nil, objectstore.ErrUnavailable
-		}
-		g := p.active.Load()
-		if g == nil {
-			return nil, objectstore.ErrUnavailable
-		}
-		if g.acquire() {
-			return g, nil
-		}
-		runtime.Gosched()
+func (p *Proxy) acquire() (*pool.PinnedLease[*blobPoolBundle], error) {
+	lease, err := p.pool.Acquire()
+	if err != nil {
+		return nil, objectstore.ErrUnavailable
 	}
+	return lease, nil
 }
 
 type refReadCloser struct {
@@ -646,155 +683,315 @@ func (r *refReadCloser) Close() error {
 
 type storeView struct{ p *Proxy }
 
+var (
+	_ objectstore.BatchPartPresigner = storeView{}
+	_ objectstore.TransportInspector = storeView{}
+)
+
+func (v storeView) ConfiguredTransportMode() string {
+	if b, _, ok := v.p.pool.Peek(); ok && b != nil && b.primary != nil {
+		if ti, ok := b.primary.Store.(objectstore.TransportInspector); ok {
+			return ti.ConfiguredTransportMode()
+		}
+	}
+	return ""
+}
+
+func (v storeView) RawEndpointURL() string {
+	if b, _, ok := v.p.pool.Peek(); ok && b != nil && b.primary != nil {
+		if ti, ok := b.primary.Store.(objectstore.TransportInspector); ok {
+			return ti.RawEndpointURL()
+		}
+	}
+	return ""
+}
+
 func (v storeView) DriverName() string {
-	if g := v.p.active.Load(); g != nil && g.bundle != nil {
-		return g.bundle.Store.DriverName()
+	if b, _, ok := v.p.pool.Peek(); ok && b != nil && b.primary != nil {
+		return b.primary.Store.DriverName()
 	}
 	return v.p.fallbackDriver()
 }
 
 func (v storeView) PutObject(ctx context.Context, in objectstore.PutInput) (objectstore.ObjectInfo, error) {
-	g, err := v.p.acquire()
+	lease, err := v.p.acquire()
 	if err != nil {
 		return objectstore.ObjectInfo{}, err
 	}
-	defer g.release()
-	return g.bundle.Store.PutObject(ctx, in)
+	defer lease.Release()
+	return lease.Value().bundleForKey(in.Key).Store.PutObject(ctx, in)
 }
 
 func (v storeView) GetObject(ctx context.Context, in objectstore.GetInput) (objectstore.GetOutput, error) {
-	g, err := v.p.acquire()
+	lease, err := v.p.acquire()
 	if err != nil {
 		return objectstore.GetOutput{}, err
 	}
-	out, err := g.bundle.Store.GetObject(ctx, in)
-	if err != nil {
-		g.release()
-		return objectstore.GetOutput{}, err
-	}
-	if out.Body == nil {
-		g.release()
+	b := lease.Value()
+	target := b.bundleForKey(in.Key)
+	out, err := target.Store.GetObject(ctx, in)
+	if err == nil {
+		if out.Body == nil {
+			lease.Release()
+			return out, nil
+		}
+		out.Body = &refReadCloser{ReadCloser: out.Body, release: lease.Release}
 		return out, nil
 	}
-	out.Body = &refReadCloser{ReadCloser: out.Body, release: g.release}
-	return out, nil
+	// Transparent dual-read fallback (default primary when domain override was added later, migration source, or cold tier).
+	if errors.Is(err, objectstore.ErrNotFound) {
+		var altPrimary *Bundle
+		if target != b.primary {
+			altPrimary = b.primary
+		}
+		for _, candidate := range []struct {
+			bundle   *Bundle
+			backfill bool
+		}{
+			{bundle: altPrimary, backfill: false},
+			{bundle: b.fallback, backfill: in.Start == nil && in.End == nil},
+			{bundle: b.cold, backfill: false},
+		} {
+			if candidate.bundle == nil {
+				continue
+			}
+			fbOut, fbErr := candidate.bundle.Store.GetObject(ctx, in)
+			if fbErr == nil {
+				if candidate.backfill && fbOut.Body != nil && fbOut.ContentLength > 0 && fbOut.ContentLength <= maxLazyBackfillBytes {
+					rawBytes, readErr := io.ReadAll(io.LimitReader(fbOut.Body, maxLazyBackfillBytes+1))
+					_ = fbOut.Body.Close() // Stream payload was read into memory for lazy backfill and response replay.
+					if readErr == nil && int64(len(rawBytes)) <= maxLazyBackfillBytes {
+						_, _ = target.Store.PutObject(ctx, objectstore.PutInput{
+							Key:         in.Key,
+							Body:        bytes.NewReader(rawBytes),
+							Size:        int64(len(rawBytes)),
+							ContentType: fbOut.Info.ContentType,
+						})
+						lease.Release()
+						fbOut.Body = io.NopCloser(bytes.NewReader(rawBytes))
+						return fbOut, nil
+					}
+				}
+				if fbOut.Body == nil {
+					lease.Release()
+					return fbOut, nil
+				}
+				fbOut.Body = &refReadCloser{ReadCloser: fbOut.Body, release: lease.Release}
+				return fbOut, nil
+			}
+		}
+	}
+	lease.Release()
+	return objectstore.GetOutput{}, err
 }
 
 func (v storeView) HeadObject(ctx context.Context, key string) (objectstore.ObjectInfo, error) {
-	g, err := v.p.acquire()
+	lease, err := v.p.acquire()
 	if err != nil {
 		return objectstore.ObjectInfo{}, err
 	}
-	defer g.release()
-	return g.bundle.Store.HeadObject(ctx, key)
+	defer lease.Release()
+	b := lease.Value()
+	target := b.bundleForKey(key)
+	info, err := target.Store.HeadObject(ctx, key)
+	if err == nil || !errors.Is(err, objectstore.ErrNotFound) {
+		return info, err
+	}
+	if target != b.primary && b.primary != nil {
+		if pInfo, pErr := b.primary.Store.HeadObject(ctx, key); pErr == nil {
+			return pInfo, nil
+		}
+	}
+	if b.fallback != nil {
+		if fbInfo, fbErr := b.fallback.Store.HeadObject(ctx, key); fbErr == nil {
+			return fbInfo, nil
+		}
+	}
+	if b.cold != nil {
+		if cInfo, cErr := b.cold.Store.HeadObject(ctx, key); cErr == nil {
+			return cInfo, nil
+		}
+	}
+	return info, err
 }
 
 func (v storeView) DeleteObject(ctx context.Context, key string) error {
-	g, err := v.p.acquire()
+	lease, err := v.p.acquire()
 	if err != nil {
 		return err
 	}
-	defer g.release()
-	return g.bundle.Store.DeleteObject(ctx, key)
+	defer lease.Release()
+	b := lease.Value()
+	target := b.bundleForKey(key)
+	err = target.Store.DeleteObject(ctx, key)
+	if target != b.primary && b.primary != nil {
+		_ = b.primary.Store.DeleteObject(ctx, key)
+	}
+	if b.fallback != nil {
+		_ = b.fallback.Store.DeleteObject(ctx, key)
+	}
+	if b.cold != nil {
+		_ = b.cold.Store.DeleteObject(ctx, key)
+	}
+	return err
 }
 
 func (v storeView) ListPrefix(ctx context.Context, prefix string, maxKeys int, continuationToken string) (objectstore.ListOutput, error) {
-	g, err := v.p.acquire()
+	lease, err := v.p.acquire()
 	if err != nil {
 		return objectstore.ListOutput{}, err
 	}
-	defer g.release()
-	return g.bundle.Store.ListPrefix(ctx, prefix, maxKeys, continuationToken)
+	defer lease.Release()
+	return lease.Value().bundleForKey(prefix).Store.ListPrefix(ctx, prefix, maxKeys, continuationToken)
 }
 
 func (v storeView) PresignPut(ctx context.Context, in objectstore.PresignInput) (objectstore.PresignGrant, error) {
-	g, err := v.p.acquire()
+	lease, err := v.p.acquire()
 	if err != nil {
 		return objectstore.PresignGrant{}, err
 	}
-	defer g.release()
-	return g.bundle.Store.PresignPut(ctx, in)
+	defer lease.Release()
+	return lease.Value().bundleForKey(in.Key).Store.PresignPut(ctx, in)
 }
 
 func (v storeView) PresignGet(ctx context.Context, in objectstore.PresignInput) (objectstore.PresignGrant, error) {
-	g, err := v.p.acquire()
+	lease, err := v.p.acquire()
 	if err != nil {
 		return objectstore.PresignGrant{}, err
 	}
-	defer g.release()
-	return g.bundle.Store.PresignGet(ctx, in)
+	defer lease.Release()
+	return lease.Value().bundleForKey(in.Key).Store.PresignGet(ctx, in)
 }
 
 func (v storeView) InitMultipart(ctx context.Context, key, contentType string) (objectstore.MultipartInit, error) {
-	g, err := v.p.acquire()
+	lease, err := v.p.acquire()
 	if err != nil {
 		return objectstore.MultipartInit{}, err
 	}
-	defer g.release()
-	return g.bundle.Store.InitMultipart(ctx, key, contentType)
+	defer lease.Release()
+	return lease.Value().bundleForKey(key).Store.InitMultipart(ctx, key, contentType)
 }
 
 func (v storeView) PresignUploadPart(ctx context.Context, key, uploadID string, partNumber int32, expires time.Duration) (objectstore.PresignGrant, error) {
-	g, err := v.p.acquire()
+	lease, err := v.p.acquire()
 	if err != nil {
 		return objectstore.PresignGrant{}, err
 	}
-	defer g.release()
-	return g.bundle.Store.PresignUploadPart(ctx, key, uploadID, partNumber, expires)
+	defer lease.Release()
+	return lease.Value().bundleForKey(key).Store.PresignUploadPart(ctx, key, uploadID, partNumber, expires)
+}
+
+func (v storeView) PresignUploadPartsBatch(ctx context.Context, key, uploadID string, partNumbers []int32, expires time.Duration) (map[int32]objectstore.PresignGrant, error) {
+	lease, err := v.p.acquire()
+	if err != nil {
+		return nil, err
+	}
+	defer lease.Release()
+	return objectstore.PresignPartsBatch(ctx, lease.Value().bundleForKey(key).Store, key, uploadID, partNumbers, expires)
 }
 
 func (v storeView) CompleteMultipart(ctx context.Context, key, uploadID string, parts []objectstore.CompletedPart) (objectstore.ObjectInfo, error) {
-	g, err := v.p.acquire()
+	lease, err := v.p.acquire()
 	if err != nil {
 		return objectstore.ObjectInfo{}, err
 	}
-	defer g.release()
-	return g.bundle.Store.CompleteMultipart(ctx, key, uploadID, parts)
+	defer lease.Release()
+	return lease.Value().bundleForKey(key).Store.CompleteMultipart(ctx, key, uploadID, parts)
 }
 
 func (v storeView) AbortMultipart(ctx context.Context, key, uploadID string) error {
-	g, err := v.p.acquire()
+	lease, err := v.p.acquire()
 	if err != nil {
 		return err
 	}
-	defer g.release()
-	return g.bundle.Store.AbortMultipart(ctx, key, uploadID)
+	defer lease.Release()
+	return lease.Value().bundleForKey(key).Store.AbortMultipart(ctx, key, uploadID)
 }
 
 type tokenView struct{ p *Proxy }
 
+func (b *blobPoolBundle) allTokenBundles() []*Bundle {
+	if b == nil {
+		return nil
+	}
+	out := make([]*Bundle, 0, 1+len(b.domains)+1)
+	if b.primary != nil {
+		out = append(out, b.primary)
+	}
+	for _, k := range slices.Sorted(maps.Keys(b.domains)) {
+		if db := b.domains[k]; db != nil && db != b.primary {
+			out = append(out, db)
+		}
+	}
+	if b.fallback != nil && b.fallback != b.primary {
+		out = append(out, b.fallback)
+	}
+	return out
+}
+
 func (v tokenView) VerifyToken(token string, now time.Time) (LocalTokenClaims, error) {
-	g, err := v.p.acquire()
+	lease, err := v.p.acquire()
 	if err != nil {
 		return LocalTokenClaims{}, err
 	}
-	defer g.release()
-	return g.bundle.LocalTokens.VerifyToken(token, now)
+	defer lease.Release()
+	var lastErr error
+	for _, bundle := range lease.Value().allTokenBundles() {
+		claims, cErr := bundle.LocalTokens.VerifyToken(token, now)
+		if cErr == nil {
+			return claims, nil
+		}
+		lastErr = cErr
+	}
+	if lastErr != nil {
+		return LocalTokenClaims{}, lastErr
+	}
+	return LocalTokenClaims{}, objectstore.ErrUnavailable
 }
 
 func (v tokenView) VerifyAndWriteUpload(ctx context.Context, token string, r io.Reader, size int64) (string, int64, error) {
-	g, err := v.p.acquire()
+	lease, err := v.p.acquire()
 	if err != nil {
 		return "", 0, err
 	}
-	defer g.release()
-	return g.bundle.LocalTokens.VerifyAndWriteUpload(ctx, token, r, size)
+	defer lease.Release()
+	now := time.Time{}
+	if v.p.clock != nil {
+		now = v.p.clock.Now()
+	}
+	for _, bundle := range lease.Value().allTokenBundles() {
+		if _, cErr := bundle.LocalTokens.VerifyToken(token, now); cErr == nil {
+			return bundle.LocalTokens.VerifyAndWriteUpload(ctx, token, r, size)
+		}
+	}
+	return lease.Value().primary.LocalTokens.VerifyAndWriteUpload(ctx, token, r, size)
 }
 
 func (v tokenView) VerifyDownload(token string) (string, string, string, error) {
-	g, err := v.p.acquire()
+	lease, err := v.p.acquire()
 	if err != nil {
 		return "", "", "", err
 	}
-	defer g.release()
-	return g.bundle.LocalTokens.VerifyDownload(token)
+	defer lease.Release()
+	var lastErr error
+	for _, bundle := range lease.Value().allTokenBundles() {
+		key, ct, cd, cErr := bundle.LocalTokens.VerifyDownload(token)
+		if cErr == nil {
+			return key, ct, cd, nil
+		}
+		lastErr = cErr
+	}
+	if lastErr != nil {
+		return "", "", "", lastErr
+	}
+	return "", "", "", objectstore.ErrUnavailable
 }
 
 func (v tokenView) PutMultipartPart(ctx context.Context, key, uploadID string, partNumber int32, r io.Reader) (string, error) {
-	g, err := v.p.acquire()
+	lease, err := v.p.acquire()
 	if err != nil {
 		return "", err
 	}
-	defer g.release()
-	return g.bundle.LocalTokens.PutMultipartPart(ctx, key, uploadID, partNumber, r)
+	defer lease.Release()
+	return lease.Value().bundleForKey(key).LocalTokens.PutMultipartPart(ctx, key, uploadID, partNumber, r)
 }

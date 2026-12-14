@@ -22,9 +22,17 @@ func (b *Broker) openNATS(ctx context.Context) error {
 		return err
 	}
 
-	opts := make([]nats.Option, 0, 2)
-	if b.cfg.Password != "" {
+	opts := make([]nats.Option, 0, 4)
+	if b.cfg.Username != "" && b.cfg.Password != "" {
+		opts = append(opts, nats.UserInfo(b.cfg.Username, b.cfg.Password))
+	} else if b.cfg.Password != "" {
 		opts = append(opts, nats.Token(b.cfg.Password))
+	}
+	if b.cfg.TLSConfig != nil {
+		opts = append(opts, nats.Secure(b.cfg.TLSConfig))
+	}
+	if b.cfg.Timeout > 0 {
+		opts = append(opts, nats.Timeout(b.cfg.Timeout))
 	}
 	if deadline, ok := callCtx.Deadline(); ok {
 		remaining := time.Until(deadline)

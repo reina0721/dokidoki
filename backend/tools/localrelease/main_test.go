@@ -183,7 +183,7 @@ func TestValidateLicensesEnforcesPermissiveAllowlist(t *testing.T) {
 	}
 }
 
-func TestPublishFeedEmitsSignedMultiVersionStaticContract(t *testing.T) {
+func TestPublishFeedEmitsSignedUniversalSchemaV2Contract(t *testing.T) {
 	dir := t.TempDir()
 	distDir := filepath.Join(dir, "dist")
 	feedDir := filepath.Join(dir, "feed")
@@ -216,13 +216,17 @@ func TestPublishFeedEmitsSignedMultiVersionStaticContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
 
 	for i, ver := range []string{"1.2.0", "1.3.0"} {
 		err := publishFeed(distDir, []target{tg}, feedOptions{
 			Dir:                feedDir,
 			Version:            ver,
 			Channel:            "stable",
+			Component:          "dokidoki-server",
+			ArchiveFormat:      "tar.zst",
+			BaseURL:            "https://cdn.example.com/dokidoki/",
+			RolloutPercentage:  50,
 			MinRollbackVersion: "1.2.0",
 			Now:                now.Add(time.Duration(i) * time.Hour),
 		}, []ed25519.PrivateKey{priv})
@@ -231,41 +235,33 @@ func TestPublishFeedEmitsSignedMultiVersionStaticContract(t *testing.T) {
 		}
 	}
 
-	chBytes, err := os.ReadFile(filepath.Join(feedDir, "channels", "stable.json"))
+	idxBytes, err := os.ReadFile(filepath.Join(feedDir, "index.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	chSig, err := os.ReadFile(filepath.Join(feedDir, "channels", "stable.json.sig"))
+	idx, err := release.ParseAndValidateUpdateIndex(idxBytes, "stable", now.Add(2*time.Hour), 2, true)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("update index validation failed: %v", err)
 	}
-	if _, err := release.VerifyPayload([]release.PublicKey{pub}, chBytes, chSig); err != nil {
-		t.Fatalf("channel signature verify failed: %v", err)
+	keyID, err := release.VerifyUpdateIndex([]release.PublicKey{pub}, idx, idxBytes, nil)
+	if err != nil || keyID != pub.ID {
+		t.Fatalf("inline signature verify failed: keyID=%q err=%v", keyID, err)
 	}
-	idx, err := release.ParseAndValidateChannelIndex(chBytes, "stable", now.Add(2*time.Hour), 2)
-	if err != nil {
-		t.Fatalf("channel index validation failed: %v", err)
+	ch := idx.Channels["stable"]
+	if idx.Sequence != 2 || ch.LatestVersion != "1.3.0" || len(ch.Releases) != 2 {
+		t.Fatalf("unexpected update index state: %+v", idx)
 	}
-	if idx.Sequence != 2 || idx.LatestVersion != "1.3.0" || len(idx.Releases) != 2 {
-		t.Fatalf("unexpected channel index state: %+v", idx)
+	matched, ok, err := release.MatchResource(ch.Releases[0].Resources, release.RuntimeCoordinates{
+		Component: "dokidoki-server",
+		Profile:   "serverfull",
+		OS:        "linux",
+		Arch:      "amd64",
+	})
+	if err != nil || !ok || matched.Format != "tar.zst" {
+		t.Fatalf("expected tar.zst resource match, got ok=%v res=%+v err=%v", ok, matched, err)
 	}
-
-	rmBytes, err := os.ReadFile(filepath.Join(feedDir, "releases", "v1.3.0", "release-linux-amd64.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	rmSig, err := os.ReadFile(filepath.Join(feedDir, "releases", "v1.3.0", "release-linux-amd64.json.sig"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := release.VerifyPayload([]release.PublicKey{pub}, rmBytes, rmSig); err != nil {
-		t.Fatalf("release manifest signature verify failed: %v", err)
-	}
-	rm, err := release.ParseAndValidateReleaseManifest(rmBytes, "1.3.0", release.TargetPlatform{OS: "linux", Arch: "amd64"})
-	if err != nil {
-		t.Fatalf("release manifest validation failed: %v", err)
-	}
-	if rm.Archive.Path != "bundle-linux-amd64.tar.gz" || len(rm.Binaries) != 1 {
-		t.Fatalf("unexpected release manifest: %+v", rm)
+	resolved, err := release.ResolveCandidateURIs("https://ota.example.com", idx.BaseURL, matched.URL, matched.URLs, false)
+	if err != nil || len(resolved) != 1 || resolved[0] != "https://cdn.example.com/dokidoki/v1.3.0/dokidoki-server-linux-amd64.tar.zst" {
+		t.Fatalf("unexpected resolved URL: %+v err=%v", resolved, err)
 	}
 }

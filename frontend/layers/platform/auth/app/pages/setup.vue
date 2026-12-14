@@ -4,6 +4,7 @@ import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import {
   DkOptionCard,
   DkBadge,
+  DkBanner,
   DkButton,
   DkElevatedCard,
   DkField,
@@ -22,8 +23,13 @@ import {
   buildSetupEndpointInput,
   createDefaultDrafts,
   describeDraftTarget,
+  hydrateStructuredFromUri,
+  isInProcessMemoryDriver,
+  isLocalOrEmbeddedDriver,
+  resolveEffectiveUri,
   resolveStoreForRole,
   type SetupEndpointCategory,
+  type SetupRoleKey,
   type SetupSlotProbeState,
 } from '../composables/setupTopology.ts'
 import {
@@ -103,6 +109,8 @@ const auditDbStore = computed(() => resolveStoreForRole(topology.value, 'audit')
 const blobStore = computed(() => resolveStoreForRole(topology.value, 'blob'))
 const cacheStore = computed(() => resolveStoreForRole(topology.value, 'cache'))
 const pubsubStore = computed(() => resolveStoreForRole(topology.value, 'pubsub'))
+const searchStore = computed(() => resolveStoreForRole(topology.value, 'search'))
+const ratelimitStore = computed(() => resolveStoreForRole(topology.value, 'ratelimit'))
 
 const recommendedDbCards = computed(() => [
   {
@@ -190,6 +198,29 @@ const recommendedAuxCards = computed(() => [
       locality: pubsubStore.value?.locality || 'embedded_local',
     } as SetupEndpointInput,
   },
+  {
+    key: 'search',
+    title: t('auth.setup.roleSearchTitle'),
+    badge: !searchStore.value || searchStore.value.driver === 'embedded' ? 'Embedded Persistent' : searchStore.value.driver,
+    target: searchStore.value?.target || './data/search',
+    endpoint: {
+      driver: searchStore.value?.driver || 'embedded',
+      kind: searchStore.value?.kind || 'search',
+      locality: searchStore.value?.locality || 'embedded_local',
+      path: searchStore.value?.target || './data/search',
+    } as SetupEndpointInput,
+  },
+  {
+    key: 'ratelimit',
+    title: t('auth.setup.roleRatelimitTitle'),
+    badge: !ratelimitStore.value || ratelimitStore.value.driver === 'memory' ? 'Memory (Sliding Window)' : ratelimitStore.value.driver,
+    target: ratelimitStore.value?.target || 'in-process',
+    endpoint: {
+      driver: ratelimitStore.value?.driver || 'memory',
+      kind: ratelimitStore.value?.kind || 'ephemeral',
+      locality: ratelimitStore.value?.locality || 'embedded_local',
+    } as SetupEndpointInput,
+  },
 ])
 
 const emailValid = computed(() => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminForm.email.trim()))
@@ -200,25 +231,29 @@ const adminFormValid = computed(() => emailValid.value && usernameValid.value &&
 
 function hydrateDraftsFromTopology(topo: SetupTopologyResponse | null) {
   if (!topo?.topology) return
-  const roles: Array<{ key: keyof typeof drafts; role: 'default' | 'jobs' | 'audit' | 'blob' | 'cache' | 'pubsub' }> = [
-    { key: 'default', role: 'default' },
-    { key: 'jobs', role: 'jobs' },
-    { key: 'audit', role: 'audit' },
-    { key: 'blob', role: 'blob' },
-    { key: 'cache', role: 'cache' },
-    { key: 'pubsub', role: 'pubsub' },
+  const roles: readonly SetupRoleKey[] = [
+    'config',
+    'default',
+    'jobs',
+    'audit',
+    'blob',
+    'cache',
+    'pubsub',
+    'search',
+    'ratelimit',
   ]
-  for (const { key, role } of roles) {
+  for (const role of roles) {
     const store = resolveStoreForRole(topo, role)
     if (!store) continue
-    drafts[key].driver = store.driver || drafts[key].driver
-    if (store.driver === 'sqlite' || store.driver === 'local') {
-      if (store.target) drafts[key].path = store.target
-    } else if (store.target) {
-      drafts[key].uri = store.target
+    drafts[role].driver = store.driver || drafts[role].driver
+    if (isLocalOrEmbeddedDriver(store.driver)) {
+      if (store.target) drafts[role].path = store.target
+    } else if (store.target && store.target !== '<redacted>') {
+      drafts[role].uri = store.target
+      Object.assign(drafts[role], hydrateStructuredFromUri(drafts[role]))
     }
     if (store.database) {
-      drafts[key].database = store.database
+      drafts[role].database = store.database
     }
   }
 }
@@ -354,41 +389,56 @@ function handlePrev() {
   }
 }
 
-function buildCustomTopologyChanges(): { stores: SetupEndpointInput[]; bindings: Record<string, string> } {
+const CUSTOM_ROLE_ENTRIES: ReadonlyArray<{
+  role: SetupRoleKey
+  category: SetupEndpointCategory
+}> = [
+  { role: 'config', category: 'datastore' },
+  { role: 'default', category: 'datastore' },
+  { role: 'jobs', category: 'datastore' },
+  { role: 'audit', category: 'datastore' },
+  { role: 'blob', category: 'blob' },
+  { role: 'cache', category: 'cache' },
+  { role: 'pubsub', category: 'pubsub' },
+  { role: 'search', category: 'search' },
+  { role: 'ratelimit', category: 'ratelimit' },
+]
+
+function buildCustomTopologyChanges(): {
+  stores: SetupEndpointInput[]
+  bindings: Record<string, string>
+  changedRoles: Array<{ role: SetupRoleKey; category: SetupEndpointCategory; endpoint: SetupEndpointInput }>
+} {
   const stores: SetupEndpointInput[] = []
   const bindings: Record<string, string> = {}
-  const entries: Array<{
-    role: 'default' | 'jobs' | 'audit' | 'blob' | 'cache' | 'pubsub'
-    category: SetupEndpointCategory
-  }> = [
-    { role: 'default', category: 'datastore' },
-    { role: 'jobs', category: 'datastore' },
-    { role: 'audit', category: 'datastore' },
-    { role: 'blob', category: 'blob' },
-    { role: 'cache', category: 'cache' },
-    { role: 'pubsub', category: 'pubsub' },
-  ]
-  for (const { role, category } of entries) {
+  const changedRoles: Array<{ role: SetupRoleKey; category: SetupEndpointCategory; endpoint: SetupEndpointInput }> = []
+
+  for (const { role, category } of CUSTOM_ROLE_ENTRIES) {
     const draft = drafts[role]
     const current = resolveStoreForRole(topology.value, role)
     const currentDriver = current?.driver ?? ''
     const currentTarget = current?.target ?? ''
-    const nextTarget = draft.driver === 'sqlite' || draft.driver === 'local'
+    const nextTarget = isLocalOrEmbeddedDriver(draft.driver)
       ? draft.path.trim()
-      : draft.driver === 'memory'
+      : isInProcessMemoryDriver(draft.driver)
         ? ''
-        : draft.uri.trim()
+        : resolveEffectiveUri(draft)
     const unchanged = current
       && currentDriver === draft.driver
-      && (draft.driver === 'memory' || currentTarget === nextTarget)
+      && (isInProcessMemoryDriver(draft.driver) || currentTarget === nextTarget)
       && !draft.password
-    if (unchanged) continue
+      && !draft.tlsCa
+    const isDefaultOptionalUnbound = !current
+      && ((role === 'search' && draft.driver === 'embedded')
+        || (role === 'ratelimit' && draft.driver === 'memory'))
+    if (unchanged || isDefaultOptionalUnbound) continue
 
     const ep = buildSetupEndpointInput(draft, category, true)
     stores.push(ep)
     bindings[role] = draft.storeId
+    changedRoles.push({ role, category, endpoint: ep })
   }
-  return { stores, bindings }
+  return { stores, bindings, changedRoles }
 }
 
 async function handleFinish() {
@@ -400,8 +450,15 @@ async function handleFinish() {
   submitting.value = true
   try {
     if (topologyMode.value === 'custom') {
-      const { stores, bindings } = buildCustomTopologyChanges()
-      if (stores.length > 0) {
+      const { stores, bindings, changedRoles } = buildCustomTopologyChanges()
+      if (changedRoles.length > 0) {
+        const probeOutcomes = await Promise.all(
+          changedRoles.map(({ role, endpoint }) => probeEndpointKey(`custom_${role}`, endpoint)),
+        )
+        if (!probeOutcomes.every(Boolean)) {
+          toast.warning(t('auth.setup.probePartialFailed'))
+          return
+        }
         await applySetupTopology({
           stores,
           bindings,
@@ -437,8 +494,8 @@ const summaryDbRows = computed(() => {
   return [
     {
       role: t('auth.setup.roleConfigTitle'),
-      driver: t('auth.setup.roleConfigBadge'),
-      target: configStore.value?.target || './data/control.db',
+      driver: drafts.config.driver,
+      target: describeDraftTarget(drafts.config, 'datastore'),
     },
     {
       role: t('auth.setup.roleDefaultTitle'),
@@ -481,6 +538,16 @@ const summaryAuxRows = computed(() => {
       role: t('auth.setup.rolePubsubTitle'),
       driver: drafts.pubsub.driver,
       target: describeDraftTarget(drafts.pubsub, 'pubsub'),
+    },
+    {
+      role: t('auth.setup.roleSearchTitle'),
+      driver: drafts.search.driver,
+      target: describeDraftTarget(drafts.search, 'search'),
+    },
+    {
+      role: t('auth.setup.roleRatelimitTitle'),
+      driver: drafts.ratelimit.driver,
+      target: describeDraftTarget(drafts.ratelimit, 'ratelimit'),
     },
   ]
 })
@@ -632,18 +699,23 @@ const registrationPolicyLabel = computed(() =>
 
             <!-- Custom Multi-Engine Topology Editors -->
             <div v-else class="dk-setup-editors">
-              <div class="dk-setup-tier0-banner">
-                <DkIcon name="lock" :size="16" />
-                <div>
-                  <div class="dk-setup-tier0-banner__top">
-                    <strong>{{ t('auth.setup.roleConfigTitle') }}</strong>
-                    <DkBadge tone="neutral" size="sm">{{ t('auth.setup.roleConfigBadge') }}</DkBadge>
-                    <code>{{ configStore?.target || './data/control.db' }}</code>
-                  </div>
-                  <p class="dk-setup-tier0-banner__desc">{{ t('auth.setup.tier0Notice') }}</p>
-                </div>
-              </div>
+              <DkBanner
+                tone="info"
+                icon="shield-check"
+                :title="t('auth.setup.controlUnlockedTitle')"
+              >
+                {{ t('auth.setup.tier0Notice') }}
+              </DkBanner>
 
+              <SetupEndpointEditor
+                v-model="drafts.config"
+                :title="t('auth.setup.roleConfigTitle')"
+                :subtitle="t('auth.setup.roleConfigSub')"
+                role-tag="config"
+                category="datastore"
+                :probe-state="probes.custom_config"
+                @probe="probeCustomSlot('config', 'datastore')"
+              />
               <SetupEndpointEditor
                 v-model="drafts.default"
                 :title="t('auth.setup.roleDefaultTitle')"
@@ -749,6 +821,24 @@ const registrationPolicyLabel = computed(() =>
                 category="pubsub"
                 :probe-state="probes.custom_pubsub"
                 @probe="probeCustomSlot('pubsub', 'pubsub')"
+              />
+              <SetupEndpointEditor
+                v-model="drafts.search"
+                :title="t('auth.setup.roleSearchTitle')"
+                :subtitle="t('auth.setup.roleSearchSub')"
+                role-tag="search"
+                category="search"
+                :probe-state="probes.custom_search"
+                @probe="probeCustomSlot('search', 'search')"
+              />
+              <SetupEndpointEditor
+                v-model="drafts.ratelimit"
+                :title="t('auth.setup.roleRatelimitTitle')"
+                :subtitle="t('auth.setup.roleRatelimitSub')"
+                role-tag="ratelimit"
+                category="ratelimit"
+                :probe-state="probes.custom_ratelimit"
+                @probe="probeCustomSlot('ratelimit', 'ratelimit')"
               />
             </div>
           </section>

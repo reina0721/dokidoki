@@ -3,16 +3,20 @@
 package crypto
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -20,6 +24,7 @@ const (
 	prefix          = "enc:v1:"
 	defaultKeyID    = "k1"
 	masterKeyFile   = "master.key"
+	keyringFile     = "keyring.json"
 	masterKeyLength = 32
 )
 
@@ -157,15 +162,140 @@ func readMasterKeyFile(keyPath string) (string, bool, error) {
 	return trimmed, true, nil
 }
 
-// Box encrypts and decrypts sensitive configuration field values with key rotation awareness.
-type Box struct {
-	keyID string
-	aead  cipher.AEAD
+type persistedKeyring struct {
+	ActiveKeyID   string            `json:"activeKeyId"`
+	Keys          map[string]string `json:"keys"`
+	LastRotatedAt int64             `json:"lastRotatedAt,omitempty"`
 }
 
-// NewBox constructs a Box from rawMasterKey. If rawMasterKey is empty, the returned Box
-// operates in disabled mode and rejects encryption/decryption of sensitive fields cleanly
-// unless a master key is provided.
+// GenerateRandomKey generates a cryptographically random 32-byte base64-encoded master key.
+func GenerateRandomKey() (string, error) {
+	var keyBytes [masterKeyLength]byte
+	if _, err := rand.Read(keyBytes[:]); err != nil {
+		return "", fmt.Errorf("generate master key bytes: %w", err)
+	}
+	return base64.StdEncoding.EncodeToString(keyBytes[:]), nil
+}
+
+// LoadOrGenerateKeyring loads <dataDir>/keyring.json if present, or migrates from
+// <dataDir>/master.key (generating one if absent) into an initialized multi-key Box.
+func LoadOrGenerateKeyring(dataDir, defaultID string) (*Box, error) {
+	dir := strings.TrimSpace(dataDir)
+	if dir == "" {
+		dir = "./data"
+	}
+	krPath := filepath.Join(dir, keyringFile)
+	if raw, err := os.ReadFile(krPath); err == nil && len(bytes.TrimSpace(raw)) > 0 {
+		var kr persistedKeyring
+		if jErr := json.Unmarshal(raw, &kr); jErr == nil && len(kr.Keys) > 0 {
+			box, bErr := NewKeyringBox(kr.ActiveKeyID, kr.Keys, kr.LastRotatedAt)
+			if bErr == nil && box.Enabled() {
+				return box, nil
+			}
+		}
+	}
+	rawKey, err := LoadOrGenerateMasterKey(dir)
+	if err != nil {
+		return nil, err
+	}
+	id := strings.TrimSpace(defaultID)
+	if id == "" {
+		id = defaultKeyID
+	}
+	return NewBox(id, rawKey)
+}
+
+// PersistKeyring writes the Box's active and historical keys atomically to <dataDir>/keyring.json (0600)
+// and updates <dataDir>/master.key to the active key so single-key tools remain compatible.
+func PersistKeyring(dataDir string, b *Box) error {
+	if b == nil || !b.Enabled() {
+		return ErrMissingMasterKey
+	}
+	dir := strings.TrimSpace(dataDir)
+	if dir == "" {
+		dir = "./data"
+	}
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return err
+	}
+	b.mu.RLock()
+	kr := persistedKeyring{
+		ActiveKeyID:   b.keyID,
+		Keys:          make(map[string]string, len(b.rawKeys)),
+		LastRotatedAt: b.rotatedAt,
+	}
+	for k, v := range b.rawKeys {
+		kr.Keys[k] = v
+	}
+	activeRaw := b.rawKeys[b.keyID]
+	b.mu.RUnlock()
+
+	encoded, err := json.MarshalIndent(kr, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := writePrivateFileAtomic(dir, filepath.Join(dir, keyringFile), append(encoded, '\n')); err != nil {
+		return err
+	}
+	if activeRaw != "" {
+		// Best-effort legacy single-key file mirror; keyring.json is already atomically persisted.
+		_ = writePrivateFileAtomic(dir, filepath.Join(dir, masterKeyFile), []byte(activeRaw+"\n"))
+	}
+	return nil
+}
+
+func writePrivateFileAtomic(dir, finalPath string, data []byte) error {
+	tmp, err := createPrivateKeyFile(dir)
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	cleanup := func() {
+		// Best-effort removal of uncommitted temp key file on error paths.
+		_ = os.Remove(tmpPath)
+	}
+	if err := tmp.Chmod(0o600); err != nil {
+		// Close temp file handle before removing it on Chmod failure.
+		_ = tmp.Close()
+		cleanup()
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		// Close temp file handle before removing it on Write failure.
+		_ = tmp.Close()
+		cleanup()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		// Close temp file handle before removing it on Sync failure.
+		_ = tmp.Close()
+		cleanup()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		cleanup()
+		return err
+	}
+	if err := os.Rename(tmpPath, finalPath); err != nil {
+		cleanup()
+		return err
+	}
+	return os.Chmod(finalPath, 0o600)
+}
+
+// Box encrypts and decrypts sensitive configuration field values with multi-key rotation support.
+type Box struct {
+	mu        sync.RWMutex
+	keyID     string
+	aead      cipher.AEAD
+	ring      map[string]cipher.AEAD
+	rawKeys   map[string]string
+	order     []string
+	rotatedAt int64
+}
+
+// NewBox constructs a Box from rawMasterKey (also supporting comma-separated "id:key,id2:key2" rings).
+// If rawMasterKey is empty, the returned Box operates in disabled mode.
 func NewBox(keyID, rawMasterKey string) (*Box, error) {
 	trimmed := strings.TrimSpace(rawMasterKey)
 	if trimmed == "" {
@@ -175,16 +305,73 @@ func NewBox(keyID, rawMasterKey string) (*Box, error) {
 	if id == "" {
 		id = defaultKeyID
 	}
-	key := deriveKey(trimmed)
-	block, err := aes.NewCipher(key[:])
-	if err != nil {
-		return nil, err
+	// Support inline multi-key ring specification "k1:base64,k2:base64" for stateless clusters.
+	if strings.Contains(trimmed, ",") && strings.Contains(trimmed, ":") {
+		keys := map[string]string{}
+		var lastID string
+		for part := range strings.SplitSeq(trimmed, ",") {
+			kid, kval, ok := strings.Cut(strings.TrimSpace(part), ":")
+			kid = strings.TrimSpace(kid)
+			kval = strings.TrimSpace(kval)
+			if ok && kid != "" && kval != "" {
+				keys[kid] = kval
+				lastID = kid
+			}
+		}
+		if len(keys) > 0 {
+			active := id
+			if _, exists := keys[active]; !exists {
+				active = lastID
+			}
+			return NewKeyringBox(active, keys, 0)
+		}
 	}
-	aead, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, err
+	return NewKeyringBox(id, map[string]string{id: trimmed}, 0)
+}
+
+// NewKeyringBox constructs a multi-key Box with activeKeyID for sealing and all keys available for opening.
+func NewKeyringBox(activeKeyID string, rawKeys map[string]string, rotatedAt int64) (*Box, error) {
+	if len(rawKeys) == 0 {
+		return &Box{}, nil
 	}
-	return &Box{keyID: id, aead: aead}, nil
+	ring := make(map[string]cipher.AEAD, len(rawKeys))
+	copiedRaw := make(map[string]string, len(rawKeys))
+	order := make([]string, 0, len(rawKeys))
+	for rawID, rawSecret := range rawKeys {
+		kid := strings.TrimSpace(rawID)
+		sec := strings.TrimSpace(rawSecret)
+		if kid == "" || sec == "" {
+			continue
+		}
+		key := deriveKey(sec)
+		block, err := aes.NewCipher(key[:])
+		if err != nil {
+			return nil, err
+		}
+		aead, err := cipher.NewGCM(block)
+		if err != nil {
+			return nil, err
+		}
+		ring[kid] = aead
+		copiedRaw[kid] = sec
+		order = append(order, kid)
+	}
+	if len(ring) == 0 {
+		return &Box{}, nil
+	}
+	slices.Sort(order)
+	active := strings.TrimSpace(activeKeyID)
+	if _, ok := ring[active]; !ok {
+		active = order[len(order)-1]
+	}
+	return &Box{
+		keyID:     active,
+		aead:      ring[active],
+		ring:      ring,
+		rawKeys:   copiedRaw,
+		order:     order,
+		rotatedAt: rotatedAt,
+	}, nil
 }
 
 func deriveKey(raw string) [32]byte {
@@ -203,7 +390,63 @@ func deriveKey(raw string) [32]byte {
 
 // Enabled reports whether a master key is configured.
 func (b *Box) Enabled() bool {
-	return b != nil && b.aead != nil
+	if b == nil {
+		return false
+	}
+	b.mu.RLock()
+	ok := b.aead != nil
+	b.mu.RUnlock()
+	return ok
+}
+
+// Info returns the currently active key ID, sorted loaded key IDs, and last rotation timestamp.
+func (b *Box) Info() (activeKeyID string, keyIDs []string, rotatedAt int64) {
+	if b == nil {
+		return "", nil, 0
+	}
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	return b.keyID, slices.Clone(b.order), b.rotatedAt
+}
+
+// ActivateKey adds (newKeyID, rawMasterKey) to the keyring and promotes it to active sealing key
+// while keeping all previous keys loaded so existing ciphertexts remain readable during rotation.
+func (b *Box) ActivateKey(newKeyID, rawMasterKey string, rotatedAt int64) error {
+	if b == nil {
+		return ErrMissingMasterKey
+	}
+	kid := strings.TrimSpace(newKeyID)
+	sec := strings.TrimSpace(rawMasterKey)
+	if kid == "" || sec == "" {
+		return ErrMissingMasterKey
+	}
+	key := deriveKey(sec)
+	block, err := aes.NewCipher(key[:])
+	if err != nil {
+		return err
+	}
+	aead, err := cipher.NewGCM(block)
+	if err != nil {
+		return err
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.ring == nil {
+		b.ring = map[string]cipher.AEAD{}
+	}
+	if b.rawKeys == nil {
+		b.rawKeys = map[string]string{}
+	}
+	b.ring[kid] = aead
+	b.rawKeys[kid] = sec
+	if !slices.Contains(b.order, kid) {
+		b.order = append(b.order, kid)
+		slices.Sort(b.order)
+	}
+	b.keyID = kid
+	b.aead = aead
+	b.rotatedAt = rotatedAt
+	return nil
 }
 
 // IsEncrypted reports whether s carries the envelope ciphertext prefix.
@@ -211,34 +454,76 @@ func IsEncrypted(s string) bool {
 	return strings.HasPrefix(s, prefix)
 }
 
+// IsSealedWithActive reports whether value is already encrypted with the current active key ID.
+func (b *Box) IsSealedWithActive(value string) bool {
+	if !IsEncrypted(value) || b == nil {
+		return false
+	}
+	rest := strings.TrimPrefix(value, prefix)
+	kid, _, ok := strings.Cut(rest, ":")
+	if !ok {
+		return false
+	}
+	b.mu.RLock()
+	active := b.keyID
+	b.mu.RUnlock()
+	return kid == active
+}
+
 // Encrypt seals plaintext into an authenticated envelope token using namespace+field as AAD.
 func (b *Box) Encrypt(namespace, fieldKey, plaintext string) (string, error) {
 	if plaintext == "" || IsEncrypted(plaintext) {
 		return plaintext, nil
 	}
-	if !b.Enabled() {
+	if b == nil {
 		return "", ErrMissingMasterKey
 	}
-	nonce := make([]byte, b.aead.NonceSize())
+	b.mu.RLock()
+	aead := b.aead
+	kid := b.keyID
+	b.mu.RUnlock()
+	if aead == nil {
+		return "", ErrMissingMasterKey
+	}
+	nonce := make([]byte, aead.NonceSize())
 	if _, err := rand.Read(nonce); err != nil {
 		return "", err
 	}
 	aad := []byte(namespace + ":" + fieldKey)
-	sealed := b.aead.Seal(nonce, nonce, []byte(plaintext), aad)
-	return fmt.Sprintf("%s%s:%s", prefix, b.keyID, base64.RawURLEncoding.EncodeToString(sealed)), nil
+	sealed := aead.Seal(nonce, nonce, []byte(plaintext), aad)
+	return fmt.Sprintf("%s%s:%s", prefix, kid, base64.RawURLEncoding.EncodeToString(sealed)), nil
 }
 
-// Decrypt opens an authenticated envelope token bound to namespace+field AAD.
-// Unencrypted legacy values pass through untouched so existing rows remain readable.
+// Reencrypt opens value using any key in the keyring and reseals it with the active key.
+func (b *Box) Reencrypt(namespace, fieldKey, value string) (string, bool, error) {
+	if value == "" || !IsEncrypted(value) {
+		return value, false, nil
+	}
+	if b.IsSealedWithActive(value) {
+		return value, false, nil
+	}
+	plain, err := b.Decrypt(namespace, fieldKey, value)
+	if err != nil {
+		return "", false, err
+	}
+	resealed, err := b.Encrypt(namespace, fieldKey, plain)
+	if err != nil {
+		return "", false, err
+	}
+	return resealed, true, nil
+}
+
+// Decrypt opens an authenticated envelope token bound to namespace+field AAD,
+// consulting the token's embedded keyID first and falling back across historical keys in the ring.
 func (b *Box) Decrypt(namespace, fieldKey, value string) (string, error) {
 	if !IsEncrypted(value) {
 		return value, nil
 	}
-	if !b.Enabled() {
+	if b == nil {
 		return "", ErrMissingMasterKey
 	}
 	rest := strings.TrimPrefix(value, prefix)
-	_, encoded, ok := strings.Cut(rest, ":")
+	kid, encoded, ok := strings.Cut(rest, ":")
 	if !ok || encoded == "" {
 		return "", ErrInvalidCiphertext
 	}
@@ -246,14 +531,38 @@ func (b *Box) Decrypt(namespace, fieldKey, value string) (string, error) {
 	if err != nil {
 		return "", ErrInvalidCiphertext
 	}
-	nsize := b.aead.NonceSize()
-	if len(raw) <= nsize {
-		return "", ErrInvalidCiphertext
-	}
 	aad := []byte(namespace + ":" + fieldKey)
-	plain, err := b.aead.Open(nil, raw[:nsize], raw[nsize:], aad)
-	if err != nil {
-		return "", ErrInvalidCiphertext
+
+	b.mu.RLock()
+	var candidates []cipher.AEAD
+	if exact, hasExact := b.ring[kid]; hasExact && exact != nil {
+		candidates = append(candidates, exact)
+	} else if b.aead != nil && kid == b.keyID {
+		candidates = append(candidates, b.aead)
 	}
-	return string(plain), nil
+	for _, id := range b.order {
+		if id != kid {
+			if c := b.ring[id]; c != nil {
+				candidates = append(candidates, c)
+			}
+		}
+	}
+	if len(candidates) == 0 && b.aead != nil {
+		candidates = append(candidates, b.aead)
+	}
+	b.mu.RUnlock()
+
+	if len(candidates) == 0 {
+		return "", ErrMissingMasterKey
+	}
+	for _, c := range candidates {
+		nsize := c.NonceSize()
+		if len(raw) <= nsize {
+			continue
+		}
+		if plain, openErr := c.Open(nil, raw[:nsize], raw[nsize:], aad); openErr == nil {
+			return string(plain), nil
+		}
+	}
+	return "", ErrInvalidCiphertext
 }

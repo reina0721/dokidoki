@@ -3,39 +3,73 @@ package issue
 import (
 	"context"
 	"errors"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
-	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
-	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/internal/naming"
 	"io"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entropy"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/quota"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/api"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/internal/naming"
 )
 
 type Images struct {
-	Clock   clock.Source
-	Random  io.Reader
-	Adapter api.ImageAdapter
-	Journal api.Journal
+	Clock        clock.Source
+	Random       io.Reader
+	Objects      objectstore.Store
+	Adapter      api.ImageAdapter
+	Journal      api.Journal
+	UploadPolicy func() quota.UploadPolicy
+}
+
+func (s Images) policy() quota.UploadPolicy {
+	if s.UploadPolicy != nil {
+		return s.UploadPolicy()
+	}
+	return quota.DefaultUploadPolicy()
 }
 
 func (s Images) AvatarUpload(ctx context.Context, uid int64) (string, string, error) {
 	return s.sign(ctx, "avatar", strconv.FormatInt(uid, 10), naming.Avatar(uid))
 }
+
 func (s Images) VideoCover(ctx context.Context, uid int64) (string, string, error) {
 	return s.sign(ctx, "video-cover", strconv.FormatInt(uid, 10), naming.VideoCover(uid))
 }
+
 func (s Images) GroupCover(ctx context.Context, id string) (string, string, error) {
 	return s.sign(ctx, "group-cover", id, naming.GroupCover(id))
 }
+
 func (s Images) sign(ctx context.Context, purpose, owner, prefix string) (string, string, error) {
-	if err := s.Adapter.CheckImage(ctx); err != nil {
-		return "", "", err
+	useExternalAdapter := false
+	var adapterCheckErr error
+	if s.Adapter != nil {
+		adapterCheckErr = s.Adapter.CheckImage(ctx)
+		if adapterCheckErr == nil {
+			useExternalAdapter = true
+		} else if ctx.Err() != nil {
+			return "", "", adapterCheckErr
+		}
 	}
+	if !useExternalAdapter && s.Objects == nil {
+		if adapterCheckErr != nil {
+			return "", "", adapterCheckErr
+		}
+		return "", "", objectstore.ErrUnavailable
+	}
+
+	pol := s.policy()
+	ttlSec := pol.DirectSignTTLSeconds
+	if ttlSec <= 0 {
+		ttlSec = 660
+	}
+	ttl := time.Duration(ttlSec) * time.Second
 	now := clock.Now(s.Clock).UTC()
-	expiry := now.Add(660 * time.Second)
+	expiry := now.Add(ttl)
 	name, err := naming.Name(prefix, now, entropy.Reader(s.Random))
 	if err != nil {
 		return "", "", errors.New("Images direct upload unavailable")
@@ -43,11 +77,46 @@ func (s Images) sign(ctx context.Context, purpose, owner, prefix string) (string
 	if name == "" || len(name) > 512 || strings.ContainsAny(name, "/?#\\") || now.IsZero() || !expiry.After(now) {
 		return "", "", errors.New("invalid upload reservation")
 	}
-	r := api.Reservation{ID: name, Name: name, Owner: owner, Purpose: purpose, Created: now, Expires: expiry}
+
+	var maxBytes int64
+	if eff, ok := pol.ResolveForTier(purpose, quota.TierAdmin); ok && eff.MaxFileBytes > 0 {
+		maxBytes = eff.MaxFileBytes
+	}
+	var declared *int64
+	if maxBytes > 0 {
+		declared = &maxBytes
+	}
+
+	r := api.Reservation{ID: name, Name: name, Owner: owner, Purpose: purpose, DeclaredBytes: declared, Created: now, Expires: expiry}
 	if err = s.Journal.Reserve(ctx, r); err != nil {
 		return "", "", err
 	}
-	destination, signErr := s.Adapter.SignImage(ctx, name, expiry)
+
+	var (
+		destination string
+		signErr     error
+	)
+	if useExternalAdapter {
+		destination, signErr = s.Adapter.SignImage(ctx, name, expiry)
+	} else {
+		pg, pErr := s.Objects.PresignPut(ctx, objectstore.PresignInput{
+			Key:      name,
+			Expires:  ttl,
+			MaxBytes: maxBytes,
+		})
+		signErr = pErr
+		if pErr == nil {
+			destination = pg.URL
+			effectiveMode := strings.TrimSpace(pg.TransportMode)
+			if effectiveMode == "" {
+				effectiveMode = objectstore.NormalizeTransportMode(pol.UploadTransportMode)
+			}
+			if effectiveMode == objectstore.TransportProxy && pg.RelayURL != "" {
+				destination = pg.RelayURL
+			}
+		}
+	}
+
 	issued := signErr == nil && destination != ""
 	if err = finish(ctx, s.Journal, r.ID, issued); err != nil {
 		return "", "", err

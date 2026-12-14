@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -78,12 +79,11 @@ func (s *Supervisor) prepare(ctx context.Context, res host.ResourceScope, _ host
 			return err
 		}
 	}
-	for _, sub := range []string{"releases", "intents", "staging"} {
+	for _, sub := range []string{"releases", "intents", "staging", "operations"} {
 		if err := os.MkdirAll(filepath.Join(s.settings.RootDir, sub), 0755); err != nil {
 			return err
 		}
 	}
-	// Clean any leftover transient staging artifacts from interrupted downloads.
 	if entries, err := os.ReadDir(filepath.Join(s.settings.RootDir, "staging")); err == nil {
 		for _, e := range entries {
 			if err := os.RemoveAll(filepath.Join(s.settings.RootDir, "staging", e.Name())); err != nil {
@@ -99,12 +99,13 @@ func (s *Supervisor) prepare(ctx context.Context, res host.ResourceScope, _ host
 			return errors.New("no verified release generation installed under UPDATE_ROOT_DIR/releases")
 		}
 		st = PersistedState{
-			Format:        stateFormat,
-			ActiveVersion: cached[0],
-			Phase:         release.PhaseIdle,
+			Format:         stateFormat,
+			ActiveVersion:  cached[0],
+			ManagedDaemons: normalizeDaemonList(s.settings.ManagedDaemons, nil),
+			Phase:          release.PhaseIdle,
 		}
 	}
-	m, err := verifyInstalledGeneration(
+	rec, err := verifyInstalledGeneration(
 		filepath.Join(s.settings.RootDir, "releases", st.ActiveVersion),
 		st.ActiveVersion,
 		s.settings.TrustedKeys,
@@ -114,7 +115,8 @@ func (s *Supervisor) prepare(ctx context.Context, res host.ResourceScope, _ host
 		return err
 	}
 	st.Format = stateFormat
-	st.ActiveMinRollback = m.MinRollbackVersion
+	st.ActiveMinRollback = rec.MinRollbackVersion
+	st.ManagedDaemons = normalizeDaemonList(st.ManagedDaemons, s.settings.ManagedDaemons)
 	if st.Phase == "" || st.Phase == release.PhaseVerifyingHealth || st.Phase == release.PhasePendingSwitch {
 		st.Phase = release.PhaseIdle
 	}
@@ -133,10 +135,10 @@ func (s *Supervisor) quiesce(ctx context.Context) error {
 }
 
 func (s *Supervisor) loop(ctx context.Context) error {
-	if _, err := s.bootGeneration(s.state.ActiveVersion); err != nil {
+	if _, err := s.bootGeneration(s.state.ActiveVersion, s.state.ManagedDaemons); err != nil {
 		return err
 	}
-	if err := s.waitUntilHealthy(ctx, s.settings.HealthTimeout); err != nil {
+	if _, err := s.waitUntilHealthy(ctx, s.settings.HealthTimeout, nil); err != nil {
 		s.stopCurrentChildren(context.Background())
 		return err
 	}
@@ -160,7 +162,6 @@ func (s *Supervisor) loop(ctx context.Context) error {
 				s.executeSwitch(ctx, intent)
 				continue
 			}
-			// If an active child exited unexpectedly outside a switch, terminate supervisor so OS service manager records failure or restarts cleanly.
 			if exited := s.anyChildExited(); exited != nil {
 				return exited
 			}
@@ -176,7 +177,7 @@ func (s *Supervisor) readPendingIntent() (release.SwitchIntent, bool) {
 	}
 	var intent release.SwitchIntent
 	if err := json.Unmarshal(data, &intent); err != nil || intent.TargetVersion == "" {
-		// Removing a corrupt intent file prevents repeating the invalid parse on subsequent ticks.
+		// Unlinking malformed pending.json prevents endlessly re-evaluating a corrupt file on subsequent ticks.
 		_ = os.Remove(p)
 		_ = s.persistState(func(st *PersistedState) {
 			st.Phase = release.PhaseFailed
@@ -191,6 +192,37 @@ func (s *Supervisor) executeSwitch(ctx context.Context, intent release.SwitchInt
 	pendingPath := filepath.Join(s.settings.RootDir, "intents", "pending.json")
 	previousActive := s.state.ActiveVersion
 	previousMinRollback := s.state.ActiveMinRollback
+	previousDaemons := normalizeDaemonList(s.state.ManagedDaemons, s.settings.ManagedDaemons)
+	targetDaemons := normalizeDaemonList(intent.ManagedDaemons, previousDaemons)
+
+	targetID := intent.TargetID
+	if targetID == "" {
+		targetID = "server"
+	}
+	component := intent.Component
+	if component == "" {
+		component = "server"
+	}
+
+	var seq uint64 = 100
+	emitReceipt := func(phase release.ExecutionPhase, status release.PhaseStatus, mutate func(*release.PhaseReceipt)) {
+		seq++
+		rec := release.PhaseReceipt{
+			OperationID: intent.OperationID,
+			TargetID:    targetID,
+			Component:   component,
+			Driver:      release.DriverManagedDaemon,
+			Seq:         seq,
+			Phase:       phase,
+			Status:      status,
+			Timestamp:   s.now(),
+		}
+		if mutate != nil {
+			mutate(&rec)
+		}
+		// Receipt journaling is best-effort observability and must never block self-healing rollback.
+		_ = appendOperationReceipt(s.settings.RootDir, rec)
+	}
 
 	_ = s.persistState(func(st *PersistedState) {
 		st.Phase = release.PhasePendingSwitch
@@ -198,10 +230,16 @@ func (s *Supervisor) executeSwitch(ctx context.Context, intent release.SwitchInt
 		st.PendingOperationID = intent.OperationID
 	})
 
+	verifyStart := s.now()
 	targetDir := filepath.Join(s.settings.RootDir, "releases", intent.TargetVersion)
-	candManifest, err := verifyInstalledGeneration(targetDir, intent.TargetVersion, s.settings.TrustedKeys, true)
+	candRec, err := verifyInstalledGeneration(targetDir, intent.TargetVersion, s.settings.TrustedKeys, true)
 	if err != nil {
-		// Clearing pending.json acknowledges that this switch intent was rejected before draining children.
+		emitReceipt(release.ExecPhaseVerifyingArtifact, release.PhaseStatusFailed, func(r *release.PhaseReceipt) {
+			r.ReasonCode = "signature_or_checksum_verification_failed"
+			r.Summary = "staged generation failed cryptographic verification"
+			r.DurationMs = s.now().Sub(verifyStart).Milliseconds()
+		})
+		// Removing pending.json settles the rejected intent before stopping running children.
 		_ = os.Remove(pendingPath)
 		_ = s.persistState(func(st *PersistedState) {
 			st.Phase = release.PhaseFailed
@@ -211,38 +249,144 @@ func (s *Supervisor) executeSwitch(ctx context.Context, intent release.SwitchInt
 		})
 		return
 	}
+	emitReceipt(release.ExecPhaseVerifyingArtifact, release.PhaseStatusSucceeded, func(r *release.PhaseReceipt) {
+		r.Percent = 100
+		r.Summary = fmt.Sprintf("verified generation %s (%d binaries)", intent.TargetVersion, len(candRec.Binaries))
+		r.DurationMs = s.now().Sub(verifyStart).Milliseconds()
+	})
+
+	// Optional beforeSwitch lifecycle script hook runs BEFORE draining the active generation!
+	if intent.Hooks != nil && intent.Hooks.BeforeSwitch != nil && intent.Hooks.BeforeSwitch.ScriptID != "" {
+		hookRes, hookErr := s.runLifecycleHook(ctx, intent, targetID, component, previousActive, targetDir, release.ExecPhaseStaging, *intent.Hooks.BeforeSwitch, &seq)
+		if hookErr != nil && intent.Hooks.BeforeSwitch.OnFailure != release.HookFailWarnContinue {
+			emitReceipt(release.ExecPhaseStaging, release.PhaseStatusFailed, func(r *release.PhaseReceipt) {
+				r.ExitCode = &hookRes.ExitCode
+				r.ReasonCode = "before_switch_hook_failed"
+				r.Summary = hookRes.Summary
+				r.DurationMs = hookRes.DurationMs
+			})
+			// Old generation is still alive; abort switch cleanly without downtime.
+			_ = os.Remove(pendingPath)
+			_ = s.persistState(func(st *PersistedState) {
+				st.Phase = release.PhaseFailed
+				st.PendingVersion = ""
+				st.PendingOperationID = ""
+				st.LastFailureReason = "before_switch_hook_failed"
+			})
+			return
+		}
+	}
 
 	// 1. Drain current active generation to quiescence.
+	drainStart := s.now()
+	emitReceipt(release.ExecPhaseDraining, release.PhaseStatusRunning, func(r *release.PhaseReceipt) {
+		r.Summary = fmt.Sprintf("draining generation %s", previousActive)
+	})
 	drainCtx, cancelDrain := context.WithTimeout(ctx, s.settings.DrainTimeout)
 	s.stopCurrentChildren(drainCtx)
 	cancelDrain()
 	if ctx.Err() != nil {
 		return
 	}
+	emitReceipt(release.ExecPhaseDraining, release.PhaseStatusSucceeded, func(r *release.PhaseReceipt) {
+		r.Percent = 100
+		r.Summary = fmt.Sprintf("quiesced generation %s", previousActive)
+		r.DurationMs = s.now().Sub(drainStart).Milliseconds()
+	})
 
 	// 2. Boot candidate generation and run health-gated readiness checks.
 	_ = s.persistState(func(st *PersistedState) {
 		st.Phase = release.PhaseVerifyingHealth
 	})
 
-	_, bootErr := s.bootGeneration(intent.TargetVersion)
+	switchStart := s.now()
+	_, bootErr := s.bootGeneration(intent.TargetVersion, targetDaemons)
 	var healthErr error
-	if bootErr == nil {
-		healthErr = s.waitUntilHealthy(ctx, s.settings.HealthTimeout)
-	} else {
+	var reason string
+
+	if bootErr != nil {
 		healthErr = bootErr
+		reason = "candidate_spawn_failed"
+		emitReceipt(release.ExecPhaseSwitching, release.PhaseStatusFailed, func(r *release.PhaseReceipt) {
+			r.ReasonCode = reason
+			r.Summary = "failed spawning candidate daemon processes"
+			r.DurationMs = s.now().Sub(switchStart).Milliseconds()
+		})
+	} else {
+		emitReceipt(release.ExecPhaseSwitching, release.PhaseStatusSucceeded, func(r *release.PhaseReceipt) {
+			r.Percent = 100
+			r.Summary = fmt.Sprintf("spawned %d managed daemon(s) for %s", len(targetDaemons), intent.TargetVersion)
+			r.DurationMs = s.now().Sub(switchStart).Milliseconds()
+		})
+
+		healthStart := s.now()
+		lastReportedStreak := 0
+		_, healthErr = s.waitUntilHealthy(ctx, s.settings.HealthTimeout, func(streak int) {
+			if streak > lastReportedStreak {
+				lastReportedStreak = streak
+				emitReceipt(release.ExecPhaseVerifyingHealth, release.PhaseStatusRunning, func(r *release.PhaseReceipt) {
+					r.ProbeStreak = fmt.Sprintf("%d/%d", streak, consecutiveReadyProbes)
+					r.Percent = (streak * 100) / consecutiveReadyProbes
+					r.Summary = fmt.Sprintf("readiness probe streak %d/%d", streak, consecutiveReadyProbes)
+				})
+			}
+		})
+		if healthErr != nil {
+			reason = "readiness_probe_timeout"
+			if errors.Is(healthErr, errChildExitedEarly) {
+				reason = "candidate_exited_early"
+			}
+			emitReceipt(release.ExecPhaseVerifyingHealth, release.PhaseStatusFailed, func(r *release.PhaseReceipt) {
+				r.ReasonCode = reason
+				r.Summary = fmt.Sprintf("candidate %s failed health gate (%s)", intent.TargetVersion, reason)
+				r.DurationMs = s.now().Sub(healthStart).Milliseconds()
+			})
+		} else if intent.Hooks != nil && intent.Hooks.ValidateService != nil && intent.Hooks.ValidateService.ScriptID != "" {
+			vRes, vErr := s.runLifecycleHook(ctx, intent, targetID, component, previousActive, targetDir, release.ExecPhaseVerifyingHealth, *intent.Hooks.ValidateService, &seq)
+			if vErr != nil && intent.Hooks.ValidateService.OnFailure != release.HookFailWarnContinue {
+				healthErr = vErr
+				reason = "validate_service_hook_failed"
+				emitReceipt(release.ExecPhaseVerifyingHealth, release.PhaseStatusFailed, func(r *release.PhaseReceipt) {
+					r.ExitCode = &vRes.ExitCode
+					r.ReasonCode = reason
+					r.Summary = vRes.Summary
+					r.DurationMs = vRes.DurationMs
+				})
+			} else {
+				emitReceipt(release.ExecPhaseVerifyingHealth, release.PhaseStatusSucceeded, func(r *release.PhaseReceipt) {
+					r.Percent = 100
+					r.ProbeStreak = fmt.Sprintf("%d/%d", consecutiveReadyProbes, consecutiveReadyProbes)
+					r.ObservedVersion = intent.TargetVersion
+					r.Summary = "readiness probes and custom service validation succeeded"
+					r.DurationMs = s.now().Sub(healthStart).Milliseconds()
+				})
+			}
+		} else {
+			emitReceipt(release.ExecPhaseVerifyingHealth, release.PhaseStatusSucceeded, func(r *release.PhaseReceipt) {
+				r.Percent = 100
+				r.ProbeStreak = fmt.Sprintf("%d/%d", consecutiveReadyProbes, consecutiveReadyProbes)
+				r.ObservedVersion = intent.TargetVersion
+				r.Summary = "candidate passed consecutive readiness probes"
+				r.DurationMs = s.now().Sub(healthStart).Milliseconds()
+			})
+		}
 	}
 
 	now := s.now()
 	if healthErr == nil {
-		// Clearing pending.json marks the switch intent settled after readiness succeeds.
+		postStart := s.now()
+		if intent.Hooks != nil && intent.Hooks.AfterSwitch != nil && intent.Hooks.AfterSwitch.ScriptID != "" {
+			_, _ = s.runLifecycleHook(ctx, intent, targetID, component, previousActive, targetDir, release.ExecPhasePostSwitch, *intent.Hooks.AfterSwitch, &seq)
+		}
+		// Settling pending.json commits the active generation after readiness verification passes.
 		_ = os.Remove(pendingPath)
 		_ = s.persistState(func(st *PersistedState) {
 			if previousActive != intent.TargetVersion {
 				st.PreviousVersion = previousActive
 			}
 			st.ActiveVersion = intent.TargetVersion
-			st.ActiveMinRollback = candManifest.MinRollbackVersion
+			st.ActiveMinRollback = candRec.MinRollbackVersion
+			st.ManagedDaemons = targetDaemons
 			st.Phase = release.PhaseSucceeded
 			st.PendingVersion = ""
 			st.PendingOperationID = ""
@@ -251,29 +395,71 @@ func (s *Supervisor) executeSwitch(ctx context.Context, intent release.SwitchInt
 			st.LastFailureReason = ""
 		})
 		pruneGenerations(s.settings.RootDir, s.settings.RetainGenerations, intent.TargetVersion, previousActive)
+		emitReceipt(release.ExecPhasePostSwitch, release.PhaseStatusSucceeded, func(r *release.PhaseReceipt) {
+			r.Percent = 100
+			r.ObservedVersion = intent.TargetVersion
+			r.Summary = fmt.Sprintf("committed active generation %s", intent.TargetVersion)
+			r.DurationMs = s.now().Sub(postStart).Milliseconds()
+		})
 		return
 	}
 
-	// 3. Automatic Self-Healing Rollback: stop broken candidate and restore previous generation!
+	// 3. Automatic Self-Healing Rollback: stop broken candidate, run rollback hook if configured, and restore previous generation!
+	rbStart := s.now()
+	emitReceipt(release.ExecPhaseRollingBack, release.PhaseStatusRunning, func(r *release.PhaseReceipt) {
+		r.ReasonCode = reason
+		r.Summary = fmt.Sprintf("stopping failed candidate %s and restoring %s", intent.TargetVersion, previousActive)
+	})
 	rollbackDrainCtx, cancelRbDrain := context.WithTimeout(context.Background(), 5*time.Second)
 	s.stopCurrentChildren(rollbackDrainCtx)
 	cancelRbDrain()
 
-	reason := "readiness_probe_timeout"
-	if bootErr != nil {
-		reason = "candidate_spawn_failed"
-	} else if errors.Is(healthErr, errChildExitedEarly) {
-		reason = "candidate_exited_early"
+	if intent.Hooks != nil && intent.Hooks.Rollback != nil && intent.Hooks.Rollback.ScriptID != "" {
+		prevDir := filepath.Join(s.settings.RootDir, "releases", previousActive)
+		_, _ = s.runLifecycleHook(ctx, intent, targetID, component, intent.TargetVersion, prevDir, release.ExecPhaseRollingBack, *intent.Hooks.Rollback, &seq)
 	}
 
 	// Clearing pending.json prevents re-triggering the failed candidate after rollback completes.
 	_ = os.Remove(pendingPath)
-	_, _ = s.bootGeneration(previousActive)
-	_ = s.waitUntilHealthy(ctx, s.settings.HealthTimeout)
+	_, rbBootErr := s.bootGeneration(previousActive, previousDaemons)
+	emitReceipt(release.ExecPhaseRollingBack, release.PhaseStatusSucceeded, func(r *release.PhaseReceipt) {
+		r.Percent = 100
+		r.Summary = fmt.Sprintf("re-spawned previous generation %s", previousActive)
+		r.DurationMs = s.now().Sub(rbStart).Milliseconds()
+	})
+
+	rbVerifyStart := s.now()
+	var rbHealthErr error
+	if rbBootErr != nil {
+		rbHealthErr = rbBootErr
+	} else {
+		_, rbHealthErr = s.waitUntilHealthy(ctx, s.settings.HealthTimeout, nil)
+	}
+	if rbHealthErr == nil {
+		emitReceipt(release.ExecPhaseVerifyingRollback, release.PhaseStatusSucceeded, func(r *release.PhaseReceipt) {
+			r.Percent = 100
+			r.ObservedVersion = previousActive
+			r.ReasonCode = reason
+			r.Summary = fmt.Sprintf("rollback generation %s verified healthy", previousActive)
+			r.DurationMs = s.now().Sub(rbVerifyStart).Milliseconds()
+		})
+	} else {
+		emitReceipt(release.ExecPhaseVerifyingRollback, release.PhaseStatusFailed, func(r *release.PhaseReceipt) {
+			r.ReasonCode = "rollback_readiness_failed"
+			r.Summary = fmt.Sprintf("rollback generation %s failed readiness probe", previousActive)
+			r.DurationMs = s.now().Sub(rbVerifyStart).Milliseconds()
+		})
+	}
+
 	_ = s.persistState(func(st *PersistedState) {
 		st.ActiveVersion = previousActive
 		st.ActiveMinRollback = previousMinRollback
-		st.Phase = release.PhaseRolledBack
+		st.ManagedDaemons = previousDaemons
+		if rbHealthErr == nil {
+			st.Phase = release.PhaseRolledBack
+		} else {
+			st.Phase = release.PhaseFailed
+		}
 		st.PendingVersion = ""
 		st.PendingOperationID = ""
 		st.LastTransitionAt = &now
@@ -282,47 +468,74 @@ func (s *Supervisor) executeSwitch(ctx context.Context, intent release.SwitchInt
 	})
 }
 
+func (s *Supervisor) runLifecycleHook(
+	ctx context.Context,
+	intent release.SwitchIntent,
+	targetID, component, fromVer, activeDir string,
+	phase release.ExecutionPhase,
+	binding release.HookBinding,
+	seq *uint64,
+) (release.ScriptExecResult, error) {
+	return runAllowlistedScript(ctx, s.settings.ScriptsDir, s.now, release.ScriptExecRequest{
+		OperationID:   intent.OperationID,
+		TargetID:      targetID,
+		Component:     component,
+		Action:        intent.Action,
+		Phase:         phase,
+		FromVersion:   fromVer,
+		TargetVersion: intent.TargetVersion,
+		ActiveDir:     activeDir,
+		ExtractedDir:  activeDir,
+		Binding:       binding,
+		OnPhaseReceipt: func(r release.PhaseReceipt) {
+			*seq++
+			r.Seq = *seq
+			r.Driver = release.DriverManagedDaemon
+			// Best-effort hook sub-progress persistence into the operation's NDJSON journal.
+			_ = appendOperationReceipt(s.settings.RootDir, r)
+		},
+	})
+}
+
 var errChildExitedEarly = errors.New("candidate process exited during health gate")
 
-func (s *Supervisor) bootGeneration(version string) (release.ReleaseManifest, error) {
+func (s *Supervisor) bootGeneration(version string, managedDaemons []string) (release.GenerationRecord, error) {
 	genDir := filepath.Join(s.settings.RootDir, "releases", version)
-	m, err := verifyInstalledGeneration(genDir, version, s.settings.TrustedKeys, false)
+	rec, err := verifyInstalledGeneration(genDir, version, s.settings.TrustedKeys, false)
 	if err != nil {
-		return release.ReleaseManifest{}, err
+		return release.GenerationRecord{}, err
 	}
-	var serverFile, workerFile string
-	for _, b := range m.Binaries {
-		switch b.Command {
-		case "server":
-			serverFile = b.File
-		case "video-index-worker":
-			workerFile = b.File
-		}
-	}
-	if serverFile == "" {
-		return release.ReleaseManifest{}, errors.New("server binary missing in generation")
+	daemons := normalizeDaemonList(managedDaemons, s.settings.ManagedDaemons)
+	byCommand := make(map[string]string, len(rec.Binaries))
+	for _, b := range rec.Binaries {
+		byCommand[b.Command] = b.File
 	}
 
 	var spawned []*managedProc
-	srvProc, err := spawnChild("server", filepath.Join(genDir, serverFile))
-	if err != nil {
-		return release.ReleaseManifest{}, err
-	}
-	spawned = append(spawned, srvProc)
-
-	if s.settings.EnableIndexWorker && workerFile != "" {
-		wProc, err := spawnChild("video-index-worker", filepath.Join(genDir, workerFile))
+	for _, cmdName := range daemons {
+		binFile, ok := byCommand[cmdName]
+		if !ok {
+			if cmdName == "server" {
+				stopProcs(context.Background(), spawned)
+				return release.GenerationRecord{}, errors.New("server binary missing in generation")
+			}
+			continue
+		}
+		proc, err := spawnChild(cmdName, filepath.Join(genDir, binFile))
 		if err != nil {
 			stopProcs(context.Background(), spawned)
-			return release.ReleaseManifest{}, err
+			return release.GenerationRecord{}, err
 		}
-		spawned = append(spawned, wProc)
+		spawned = append(spawned, proc)
+	}
+	if len(spawned) == 0 {
+		return release.GenerationRecord{}, errors.New("no managed daemon binary matched in generation")
 	}
 
 	s.mu.Lock()
 	s.children = spawned
 	s.mu.Unlock()
-	return m, nil
+	return rec, nil
 }
 
 func spawnChild(name, exePath string) (*managedProc, error) {
@@ -340,7 +553,7 @@ func spawnChild(name, exePath string) (*managedProc, error) {
 	return &managedProc{name: name, cmd: cmd, doneCh: done}, nil
 }
 
-func (s *Supervisor) waitUntilHealthy(ctx context.Context, timeout time.Duration) error {
+func (s *Supervisor) waitUntilHealthy(ctx context.Context, timeout time.Duration, onStreak func(int)) (int, error) {
 	deadline := time.NewTimer(timeout)
 	defer deadline.Stop()
 	ticker := time.NewTicker(100 * time.Millisecond)
@@ -349,21 +562,24 @@ func (s *Supervisor) waitUntilHealthy(ctx context.Context, timeout time.Duration
 	streaks := 0
 	for {
 		if exited := s.anyChildExited(); exited != nil {
-			return errChildExitedEarly
+			return streaks, errChildExitedEarly
 		}
 		if s.probeReady(ctx) {
 			streaks++
+			if onStreak != nil {
+				onStreak(streaks)
+			}
 			if streaks >= consecutiveReadyProbes {
-				return nil
+				return streaks, nil
 			}
 		} else {
 			streaks = 0
 		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return streaks, ctx.Err()
 		case <-deadline.C:
-			return errors.New("readiness probe timed out")
+			return streaks, errors.New("readiness probe timed out")
 		case <-ticker.C:
 		}
 	}
@@ -421,6 +637,7 @@ func (s *Supervisor) stopCurrentChildren(ctx context.Context) {
 func stopProcs(ctx context.Context, children []*managedProc) {
 	for _, ch := range children {
 		if ch.cmd != nil && ch.cmd.Process != nil {
+			// Best-effort graceful signal before waiting or escalating to Kill on drain deadline.
 			_ = sendGracefulStop(ch.cmd.Process)
 		}
 	}

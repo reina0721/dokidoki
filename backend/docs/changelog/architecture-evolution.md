@@ -52,8 +52,8 @@
 ### ADR-07：阶段一社区业务闭环与单机高并发底座
 - 完整架构决策、备选方案与权衡边界见独立归档：[2026-12-06-phase1-closed-loop-and-hot-concurrency.md](adr/2026-12-06-phase1-closed-loop-and-hot-concurrency.md)。
 
-### ADR-08：契约驱动的通用自我更新、多代际切换与就绪门禁自动回退
-- 完整架构决策、备选方案与权衡边界见独立归档：[2026-12-06-generic-self-update-and-health-rollback.md](adr/2026-12-06-generic-self-update-and-health-rollback.md)。
+### ADR-08：万能更新源 Schema v2、角色中立多目标驱动、白名单脚本钩子与统一生命周期回执
+- 完整架构决策、备选方案与权衡边界见独立归档：[2026-12-14-universal-schema-script-hooks-and-lifecycle-receipts.md](adr/2026-12-14-universal-schema-script-hooks-and-lifecycle-receipts.md)。
 
 ### ADR-09：异步任务队列、独立媒体处理进程与多体裁社区内容/互动底座
 - 完整架构决策、备选方案与权衡边界见独立归档：[2026-12-06-media-worker-jobs-and-polymorphic-community-foundations.md](adr/2026-12-06-media-worker-jobs-and-polymorphic-community-foundations.md)。
@@ -69,6 +69,9 @@
 
 ### ADR-13：零配置启动、动态基础设施控制面与引擎无关多存储架构
 - 完整架构决策、备选方案与权衡边界见独立归档：[2026-12-08-stalwart-zero-config-dynamic-datastore.md](adr/2026-12-08-stalwart-zero-config-dynamic-datastore.md)。
+
+### ADR-14：自治存储池、远端控制库引导信标、混合列投影、动态配额与数据生命周期治理
+- 完整架构决策、备选方案与权衡边界见独立归档：[2026-12-14-autonomous-storage-pool-and-data-governance.md](adr/2026-12-14-autonomous-storage-pool-and-data-governance.md)。
 
 ---
 

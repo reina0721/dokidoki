@@ -17,10 +17,26 @@ import (
 const maxJSONBodyBytes = 1 << 20 // 1 MiB
 
 // Responder writes uniform modern JSON envelopes and strictly decodes JSON bodies.
-type Responder struct{}
+type Responder struct {
+	maxBytesFn func() int64
+}
 
-// New constructs a stateless modern Responder.
+// New constructs a stateless modern Responder with default 1 MiB body limit.
 func New() Responder { return Responder{} }
+
+// NewWithDynamicMaxBytes constructs a Responder governed by a live dynamic JSON body limit getter.
+func NewWithDynamicMaxBytes(fn func() int64) Responder {
+	return Responder{maxBytesFn: fn}
+}
+
+func (resp Responder) effectiveMaxBytes() int64 {
+	if resp.maxBytesFn != nil {
+		if n := resp.maxBytesFn(); n > 0 {
+			return n
+		}
+	}
+	return maxJSONBodyBytes
+}
 
 func (Responder) OK(w http.ResponseWriter, r *http.Request, data any, meta ...*transport.Meta) {
 	writeSuccess(w, r, http.StatusOK, data, firstMeta(meta))
@@ -91,7 +107,7 @@ func (resp Responder) Decode(w http.ResponseWriter, r *http.Request, dst any) bo
 		transport.WriteError(resp, w, r, locales.Catalog(), http.StatusBadRequest, "http.bad_request", nil)
 		return false
 	}
-	limited := http.MaxBytesReader(w, r.Body, maxJSONBodyBytes)
+	limited := http.MaxBytesReader(w, r.Body, resp.effectiveMaxBytes())
 	dec := json.NewDecoder(limited)
 	dec.DisallowUnknownFields()
 	err := dec.Decode(dst)

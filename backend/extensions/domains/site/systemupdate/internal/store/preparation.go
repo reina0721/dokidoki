@@ -4,6 +4,7 @@ import "github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 
 const (
 	ConfigCollection     = "system-update-config"
+	TargetsCollection    = "system-update-targets"
 	OperationsCollection = "system-update-operations"
 )
 
@@ -21,6 +22,17 @@ func Schema() datastore.SchemaSpec {
 					{
 						Name:   "system_update_config_key_unique",
 						Keys:   []datastore.IndexKey{datastore.AscKey("configKey")},
+						Unique: true,
+					},
+				},
+			},
+			{
+				Name:       TargetsCollection,
+				PrimaryKey: "_id",
+				Indexes: []datastore.IndexSpec{
+					{
+						Name:   "system_update_target_id_unique",
+						Keys:   []datastore.IndexKey{datastore.AscKey("targetId")},
 						Unique: true,
 					},
 				},

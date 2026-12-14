@@ -3,92 +3,80 @@ package store
 import (
 	"bytes"
 	"context"
-	"sync"
+	"math"
 	"time"
+
+	"github.com/maypok86/otter/v2"
 )
 
-const defaultMemMaxEntries = 10000
+const (
+	defaultMemMaxEntries = 32768
+	noExpiryTTL          = 100 * 365 * 24 * time.Hour
+)
 
-type memEntry struct {
-	value     []byte
-	expiresAt time.Time // zero means no expiration
+type otterEntry struct {
+	value []byte
+	ttl   time.Duration
 }
 
+// memStore wraps otter/v2 lock-free W-TinyLFU in-memory cache, eliminating coarse
+// map-mutex contention and random eviction drops under high concurrency.
 type memStore struct {
-	mu         sync.RWMutex
-	maxEntries int
-	items      map[string]memEntry
+	cache *otter.Cache[string, otterEntry]
 }
 
 func newMemStore(maxEntries int) *memStore {
 	if maxEntries <= 0 {
 		maxEntries = defaultMemMaxEntries
 	}
-	return &memStore{
-		maxEntries: maxEntries,
-		items:      make(map[string]memEntry),
+	opts := &otter.Options[string, otterEntry]{
+		MaximumSize: maxEntries,
+		ExpiryCalculator: otter.ExpiryWritingFunc(func(e otter.Entry[string, otterEntry]) time.Duration {
+			if e.Value.ttl <= 0 {
+				return noExpiryTTL
+			}
+			if e.Value.ttl > time.Duration(math.MaxInt64/2) {
+				return noExpiryTTL
+			}
+			return e.Value.ttl
+		}),
 	}
+	c, err := otter.New(opts)
+	if err != nil {
+		// Fallback to minimal valid options if custom size was rejected.
+		c, _ = otter.New(&otter.Options[string, otterEntry]{MaximumSize: defaultMemMaxEntries})
+	}
+	return &memStore{cache: c}
 }
 
 func (m *memStore) Get(ctx context.Context, key string) ([]byte, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, false, err
 	}
-	if key == "" {
+	if key == "" || m == nil || m.cache == nil {
 		return nil, false, nil
 	}
-	now := time.Now()
-	m.mu.RLock()
-	entry, ok := m.items[key]
-	m.mu.RUnlock()
+	it, ok := m.cache.GetIfPresent(key)
 	if !ok {
 		return nil, false, nil
 	}
-	if !entry.expiresAt.IsZero() && !now.Before(entry.expiresAt) {
-		m.mu.Lock()
-		if cur, exists := m.items[key]; exists && !cur.expiresAt.IsZero() && !now.Before(cur.expiresAt) {
-			delete(m.items, key)
-		}
-		m.mu.Unlock()
-		return nil, false, nil
-	}
-	return bytes.Clone(entry.value), true, nil
+	return bytes.Clone(it.value), true, nil
 }
 
 func (m *memStore) Set(ctx context.Context, key string, value []byte, ttl time.Duration) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if key == "" {
+	if key == "" || m == nil || m.cache == nil {
 		return nil
 	}
 	if ttl < 0 {
 		return ErrInvalidTTL
 	}
-	var exp time.Time
-	now := time.Now()
-	if ttl > 0 {
-		exp = now.Add(ttl)
-	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if _, exists := m.items[key]; !exists && len(m.items) >= m.maxEntries {
-		for k, v := range m.items {
-			if !v.expiresAt.IsZero() && !now.Before(v.expiresAt) {
-				delete(m.items, k)
-			}
-		}
-		if len(m.items) >= m.maxEntries {
-			for k := range m.items {
-				delete(m.items, k)
-				break
-			}
-		}
-	}
-	m.items[key] = memEntry{
-		value:     bytes.Clone(value),
-		expiresAt: exp,
-	}
+	m.cache.Set(key, otterEntry{
+		value: bytes.Clone(value),
+		ttl:   ttl,
+	})
 	return nil
 }
 
@@ -96,22 +84,22 @@ func (m *memStore) Delete(ctx context.Context, keys ...string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if len(keys) == 0 {
+	if len(keys) == 0 || m == nil || m.cache == nil {
 		return nil
 	}
-	m.mu.Lock()
 	for _, k := range keys {
 		if k != "" {
-			delete(m.items, k)
+			m.cache.Invalidate(k)
 		}
 	}
-	m.mu.Unlock()
 	return nil
 }
 
 func (m *memStore) Close() error {
-	m.mu.Lock()
-	clear(m.items)
-	m.mu.Unlock()
+	if m == nil || m.cache == nil {
+		return nil
+	}
+	m.cache.StopAllGoroutines()
+	m.cache.InvalidateAll()
 	return nil
 }

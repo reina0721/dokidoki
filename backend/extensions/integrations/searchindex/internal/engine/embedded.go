@@ -1,9 +1,13 @@
 package engine
 
 import (
+	"bufio"
 	"context"
+	"encoding/json"
 	"maps"
 	"math"
+	"os"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -14,20 +18,295 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/search"
 )
 
-// EmbeddedEngine is a zero-dependency, thread-safe in-memory full-text,
-// CJK/Pinyin, synonym, filter, and hybrid cosine-vector search engine.
-type EmbeddedEngine struct {
-	mu       sync.RWMutex
-	docs     map[string]search.Document
-	synonyms map[string][]string
+const (
+	DefaultMaxEmbeddedDocs = 100000
+	journalCompactEvery    = 1024
+	snapFileName           = "searchindex.snap.json"
+	journalFileName        = "searchindex.journal.jsonl"
+)
+
+type embeddedJournalOp struct {
+	Op       string           `json:"op"` // "upsert" | "delete" | "synonyms"
+	Doc      *search.Document `json:"doc,omitempty"`
+	Kind     string           `json:"kind,omitempty"`
+	ID       string           `json:"id,omitempty"`
+	Synonyms []string         `json:"synonyms,omitempty"`
 }
 
-// NewEmbedded constructs an empty in-memory CJK/Pinyin search engine.
+type embeddedSnapshotDoc struct {
+	Synonyms []string          `json:"synonyms,omitempty"`
+	Docs     []search.Document `json:"docs"`
+}
+
+// EmbeddedEngine is a zero-dependency, thread-safe full-text, CJK/Pinyin, synonym,
+// inverted-postings, hybrid cosine-vector search engine with optional crash-safe
+// disk persistence and bounded memory eviction.
+type EmbeddedEngine struct {
+	mu           sync.RWMutex
+	docs         map[string]search.Document
+	docTokens    map[string][]string
+	postings     map[string]map[string]struct{}
+	rawSynonyms  []string
+	synonyms     map[string][]string
+	maxDocs      int
+	persistDir   string
+	journalOps   int
+	journalFile  *os.File
+}
+
+// NewEmbedded constructs an in-memory CJK/Pinyin search engine bounded by DefaultMaxEmbeddedDocs
+// without performing any filesystem I/O at registration time.
 func NewEmbedded() *EmbeddedEngine {
 	return &EmbeddedEngine{
-		docs:     make(map[string]search.Document),
-		synonyms: make(map[string][]string),
+		docs:      make(map[string]search.Document),
+		docTokens: make(map[string][]string),
+		postings:  make(map[string]map[string]struct{}),
+		synonyms:  make(map[string][]string),
+		maxDocs:   DefaultMaxEmbeddedDocs,
 	}
+}
+
+// NewEmbeddedWithConfig constructs an EmbeddedEngine backed by optional crash-safe snapshot + journal
+// persistence under persistDir and bounded to maxDocs resident documents.
+func NewEmbeddedWithConfig(persistDir string, maxDocs int) (*EmbeddedEngine, error) {
+	if maxDocs <= 0 {
+		maxDocs = DefaultMaxEmbeddedDocs
+	}
+	e := &EmbeddedEngine{
+		docs:       make(map[string]search.Document),
+		docTokens:  make(map[string][]string),
+		postings:   make(map[string]map[string]struct{}),
+		synonyms:   make(map[string][]string),
+		maxDocs:    maxDocs,
+		persistDir: strings.TrimSpace(persistDir),
+	}
+	if e.persistDir != "" {
+		if err := e.openPersistence(); err != nil {
+			return nil, err
+		}
+	}
+	return e, nil
+}
+
+func (e *EmbeddedEngine) openPersistence() error {
+	if err := os.MkdirAll(e.persistDir, 0o750); err != nil {
+		return err
+	}
+	snapPath := filepath.Join(e.persistDir, snapFileName)
+	if raw, err := os.ReadFile(snapPath); err == nil && len(raw) > 0 {
+		var snap embeddedSnapshotDoc
+		if json.Unmarshal(raw, &snap) == nil {
+			e.rawSynonyms = slices.Clone(snap.Synonyms)
+			e.synonyms = parseSynonymRules(snap.Synonyms)
+			for _, d := range snap.Docs {
+				e.indexDocLocked(d)
+			}
+		}
+	}
+	jPath := filepath.Join(e.persistDir, journalFileName)
+	if f, err := os.Open(jPath); err == nil {
+		sc := bufio.NewScanner(f)
+		sc.Buffer(make([]byte, 64<<10), 8<<20)
+		for sc.Scan() {
+			var op embeddedJournalOp
+			if json.Unmarshal(sc.Bytes(), &op) != nil {
+				continue
+			}
+			switch op.Op {
+			case "upsert":
+				if op.Doc != nil {
+					e.indexDocLocked(*op.Doc)
+				}
+			case "delete":
+				e.removeDocLocked(compositeDocID(op.Kind, op.ID))
+			case "synonyms":
+				e.rawSynonyms = slices.Clone(op.Synonyms)
+				e.synonyms = parseSynonymRules(op.Synonyms)
+			}
+			e.journalOps++
+		}
+		_ = f.Close() // Read-only journal handle is closed after replay; descriptor holds no unflushed writes.
+	}
+	jf, err := os.OpenFile(jPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return err
+	}
+	e.journalFile = jf
+	if e.journalOps >= journalCompactEvery {
+		_ = e.compactLocked()
+	}
+	return nil
+}
+
+// Close compacts pending journal entries and closes any open persistence journal handle.
+func (e *EmbeddedEngine) Close(_ context.Context) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.persistDir != "" && e.journalOps > 0 {
+		_ = e.compactLocked()
+	}
+	if e.journalFile != nil {
+		f := e.journalFile
+		e.journalFile = nil
+		return f.Close()
+	}
+	return nil
+}
+
+// ExportSnapshot returns a deep copy of all indexed documents and synonym rules for live engine migration.
+func (e *EmbeddedEngine) ExportSnapshot() ([]search.Document, []string) {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	docs := make([]search.Document, 0, len(e.docs))
+	for _, d := range e.docs {
+		docs = append(docs, cloneDocument(d))
+	}
+	return docs, slices.Clone(e.rawSynonyms)
+}
+
+func (e *EmbeddedEngine) appendJournalLocked(op embeddedJournalOp) {
+	if e.journalFile == nil {
+		return
+	}
+	raw, err := json.Marshal(op)
+	if err != nil {
+		return
+	}
+	raw = append(raw, '\n')
+	_, _ = e.journalFile.Write(raw)
+	e.journalOps++
+	if e.journalOps >= journalCompactEvery {
+		_ = e.compactLocked()
+	}
+}
+
+func (e *EmbeddedEngine) compactLocked() error {
+	if e.persistDir == "" {
+		return nil
+	}
+	snap := embeddedSnapshotDoc{
+		Synonyms: slices.Clone(e.rawSynonyms),
+		Docs:     make([]search.Document, 0, len(e.docs)),
+	}
+	for _, d := range e.docs {
+		snap.Docs = append(snap.Docs, d)
+	}
+	encoded, err := json.Marshal(snap)
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(e.persistDir, ".searchsnap-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	_ = tmp.Chmod(0o600)
+	if _, err := tmp.Write(encoded); err != nil {
+		_ = tmp.Close()        // Unrenamed temp snapshot is discarded right below on write failure.
+		_ = os.Remove(tmpName) // Leftover temporary snapshot file holds no committed state.
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()        // Unrenamed temp snapshot is discarded right below on sync failure.
+		_ = os.Remove(tmpName) // Leftover temporary snapshot file holds no committed state.
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpName) // Unrenamed temporary snapshot file holds no committed state.
+		return err
+	}
+	snapPath := filepath.Join(e.persistDir, snapFileName)
+	if err := os.Rename(tmpName, snapPath); err != nil {
+		_ = os.Remove(tmpName) // Rename failed; existing snapshot remains intact and temp file is unused.
+		return err
+	}
+	if e.journalFile != nil {
+		_ = e.journalFile.Close() // Snapshot already persisted atomically before rotating journal file.
+		jPath := filepath.Join(e.persistDir, journalFileName)
+		jf, openErr := os.OpenFile(jPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+		if openErr == nil {
+			e.journalFile = jf
+			e.journalOps = 0
+		}
+	}
+	return nil
+}
+
+func (e *EmbeddedEngine) indexDocLocked(doc search.Document) {
+	stored := cloneDocument(doc)
+	if strings.TrimSpace(stored.Pinyin) == "" {
+		stored.Pinyin = BuildPinyin(stored.Title, stored.Tags)
+	}
+	key := compositeDocID(stored.Kind, stored.ID)
+	if _, exists := e.docs[key]; exists {
+		e.removeDocPostingsLocked(key)
+	} else if e.maxDocs > 0 && len(e.docs) >= e.maxDocs {
+		e.evictOldestLocked()
+	}
+	e.docs[key] = stored
+	toks := tokenizeDocumentForPostings(stored)
+	e.docTokens[key] = toks
+	for _, tok := range toks {
+		set := e.postings[tok]
+		if set == nil {
+			set = make(map[string]struct{})
+			e.postings[tok] = set
+		}
+		set[key] = struct{}{}
+	}
+}
+
+func (e *EmbeddedEngine) removeDocPostingsLocked(key string) {
+	for _, tok := range e.docTokens[key] {
+		if set := e.postings[tok]; set != nil {
+			delete(set, key)
+			if len(set) == 0 {
+				delete(e.postings, tok)
+			}
+		}
+	}
+	delete(e.docTokens, key)
+}
+
+func (e *EmbeddedEngine) removeDocLocked(key string) {
+	if _, exists := e.docs[key]; !exists {
+		return
+	}
+	e.removeDocPostingsLocked(key)
+	delete(e.docs, key)
+}
+
+func (e *EmbeddedEngine) evictOldestLocked() {
+	var victimKey string
+	var victimTs int64
+	first := true
+	for k, d := range e.docs {
+		if first || d.PublishedAt < victimTs || (d.PublishedAt == victimTs && k < victimKey) {
+			victimKey = k
+			victimTs = d.PublishedAt
+			first = false
+		}
+	}
+	if !first {
+		e.removeDocLocked(victimKey)
+	}
+}
+
+func tokenizeDocumentForPostings(doc search.Document) []string {
+	combined := doc.Title + "\n" + strings.Join(doc.Tags, " ") + "\n" + doc.Pinyin + "\n" + doc.Body
+	toks := tokenizeSearchText(combined)
+	// Also include whitespace-separated pinyin syllables/acronyms.
+	seen := make(map[string]bool, len(toks)+8)
+	for _, t := range toks {
+		seen[t] = true
+	}
+	for field := range strings.FieldsSeq(strings.ToLower(doc.Pinyin)) {
+		if field != "" && !seen[field] {
+			seen[field] = true
+			toks = append(toks, field)
+		}
+	}
+	return toks
 }
 
 func (e *EmbeddedEngine) Enabled() bool { return true }
@@ -38,7 +317,9 @@ func (e *EmbeddedEngine) EnsureSchema(ctx context.Context, synonyms []string) er
 	}
 	synMap := parseSynonymRules(synonyms)
 	e.mu.Lock()
+	e.rawSynonyms = slices.Clone(synonyms)
 	e.synonyms = synMap
+	e.appendJournalLocked(embeddedJournalOp{Op: "synonyms", Synonyms: slices.Clone(synonyms)})
 	e.mu.Unlock()
 	return nil
 }
@@ -50,13 +331,10 @@ func (e *EmbeddedEngine) Upsert(ctx context.Context, doc search.Document) error 
 	if strings.TrimSpace(doc.Kind) == "" || strings.TrimSpace(doc.ID) == "" {
 		return ErrInvalidDocument
 	}
-	stored := cloneDocument(doc)
-	if strings.TrimSpace(stored.Pinyin) == "" {
-		stored.Pinyin = BuildPinyin(stored.Title, stored.Tags)
-	}
-	key := compositeDocID(stored.Kind, stored.ID)
 	e.mu.Lock()
-	e.docs[key] = stored
+	e.indexDocLocked(doc)
+	stored := e.docs[compositeDocID(doc.Kind, doc.ID)]
+	e.appendJournalLocked(embeddedJournalOp{Op: "upsert", Doc: &stored})
 	e.mu.Unlock()
 	return nil
 }
@@ -70,7 +348,8 @@ func (e *EmbeddedEngine) Delete(ctx context.Context, kind, id string) error {
 	}
 	key := compositeDocID(kind, id)
 	e.mu.Lock()
-	delete(e.docs, key)
+	e.removeDocLocked(key)
+	e.appendJournalLocked(embeddedJournalOp{Op: "delete", Kind: kind, ID: id})
 	e.mu.Unlock()
 	return nil
 }
@@ -90,17 +369,54 @@ func (e *EmbeddedEngine) Search(ctx context.Context, q search.Query) (search.Sea
 		pageSize = maxPageSize
 	}
 	from := (page - 1) * pageSize
+	kw := strings.TrimSpace(q.Keyword)
 
 	e.mu.RLock()
-	docs := make([]search.Document, 0, len(e.docs))
-	for _, d := range e.docs {
-		docs = append(docs, d)
-	}
 	synMap := e.synonyms
-	e.mu.RUnlock()
-
-	kw := strings.TrimSpace(q.Keyword)
 	tokens := expandQueryTokens(tokenizeSearchText(kw), synMap)
+
+	var docs []search.Document
+	if kw != "" && len(q.Vector) == 0 && len(tokens) > 0 {
+		candidateKeys := make(map[string]struct{})
+		for _, tok := range tokens {
+			if set := e.postings[tok]; len(set) > 0 {
+				for k := range set {
+					candidateKeys[k] = struct{}{}
+				}
+			}
+		}
+		// Substring queries (e.g. partial ASCII word prefix like "doki" matching "dokidoki") may not
+		// match exact whole-word posting keys; fall back to full scan only when postings yield fewer
+		// candidates or substring scan is needed, while hitting O(K) postings when posting hits exist
+		// and all tokens are CJK unigrams/bigrams or exact words.
+		needSubstringFallback := false
+		kwLower := strings.ToLower(kw)
+		for _, r := range kwLower {
+			if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+				needSubstringFallback = true
+				break
+			}
+		}
+		if !needSubstringFallback {
+			docs = make([]search.Document, 0, len(candidateKeys))
+			for k := range candidateKeys {
+				if d, ok := e.docs[k]; ok {
+					docs = append(docs, d)
+				}
+			}
+		} else {
+			docs = make([]search.Document, 0, len(e.docs))
+			for _, d := range e.docs {
+				docs = append(docs, d)
+			}
+		}
+	} else {
+		docs = make([]search.Document, 0, len(e.docs))
+		for _, d := range e.docs {
+			docs = append(docs, d)
+		}
+	}
+	e.mu.RUnlock()
 
 	type scored struct {
 		doc      search.Document

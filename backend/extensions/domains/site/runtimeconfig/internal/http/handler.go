@@ -42,6 +42,7 @@ var (
 type Guard interface {
 	Optional(func(http.ResponseWriter, *http.Request, *access.Principal)) http.HandlerFunc
 	RequirePermission(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
+	RequireBearerOnly(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 }
 
 // Handlers binds all HTTP routes owned by domains.runtimeconfig.
@@ -49,6 +50,7 @@ type Handlers struct {
 	Admin      runtimecfg.AdminStore
 	Topology   storageport.Router
 	Manager    storageport.Manager
+	Governance storageport.GovernanceManager
 	SetupState SetupState
 	Guard      Guard
 	Responder  transport.Responder
@@ -195,6 +197,33 @@ func (h Handlers) Register(routes transport.Routes) error {
 			Handle:         h.Guard.RequirePermission(PermConfigWrite, h.deleteStore),
 		},
 		{
+			ID:             "POST /api/v1/admin/runtime-config/stores/{storeId}/cordon",
+			Method:         http.MethodPost,
+			Path:           "/api/v1/admin/runtime-config/stores/{storeId}/cordon",
+			OperationOwner: "runtimeconfig",
+			OperationName:  "POST /api/v1/admin/runtime-config/stores/{storeId}/cordon",
+			Permission:     PermConfigWrite,
+			Handle:         h.Guard.RequirePermission(PermConfigWrite, h.cordonStore),
+		},
+		{
+			ID:             "PUT /api/v1/admin/runtime-config/pools/{poolId}",
+			Method:         http.MethodPut,
+			Path:           "/api/v1/admin/runtime-config/pools/{poolId}",
+			OperationOwner: "runtimeconfig",
+			OperationName:  "PUT /api/v1/admin/runtime-config/pools/{poolId}",
+			Permission:     PermConfigWrite,
+			Handle:         h.Guard.RequirePermission(PermConfigWrite, h.upsertPool),
+		},
+		{
+			ID:             "DELETE /api/v1/admin/runtime-config/pools/{poolId}",
+			Method:         http.MethodDelete,
+			Path:           "/api/v1/admin/runtime-config/pools/{poolId}",
+			OperationOwner: "runtimeconfig",
+			OperationName:  "DELETE /api/v1/admin/runtime-config/pools/{poolId}",
+			Permission:     PermConfigWrite,
+			Handle:         h.Guard.RequirePermission(PermConfigWrite, h.deletePool),
+		},
+		{
 			ID:             "PUT /api/v1/admin/runtime-config/bindings",
 			Method:         http.MethodPut,
 			Path:           "/api/v1/admin/runtime-config/bindings",
@@ -202,6 +231,33 @@ func (h Handlers) Register(routes transport.Routes) error {
 			OperationName:  "PUT /api/v1/admin/runtime-config/bindings",
 			Permission:     PermConfigWrite,
 			Handle:         h.Guard.RequirePermission(PermConfigWrite, h.updateBindings),
+		},
+		{
+			ID:             "POST /api/v1/admin/runtime-config/control-store/migrate",
+			Method:         http.MethodPost,
+			Path:           "/api/v1/admin/runtime-config/control-store/migrate",
+			OperationOwner: "runtimeconfig",
+			OperationName:  "POST /api/v1/admin/runtime-config/control-store/migrate",
+			Permission:     PermConfigWrite,
+			Handle:         h.Guard.RequireBearerOnly(PermConfigWrite, h.migrateControlStore),
+		},
+		{
+			ID:             "GET /api/v1/admin/runtime-config/keyring",
+			Method:         http.MethodGet,
+			Path:           "/api/v1/admin/runtime-config/keyring",
+			OperationOwner: "runtimeconfig",
+			OperationName:  "GET /api/v1/admin/runtime-config/keyring",
+			Permission:     PermConfigRead,
+			Handle:         h.Guard.RequirePermission(PermConfigRead, h.getKeyringStatus),
+		},
+		{
+			ID:             "POST /api/v1/admin/runtime-config/keyring/rotate",
+			Method:         http.MethodPost,
+			Path:           "/api/v1/admin/runtime-config/keyring/rotate",
+			OperationOwner: "runtimeconfig",
+			OperationName:  "POST /api/v1/admin/runtime-config/keyring/rotate",
+			Permission:     PermConfigWrite,
+			Handle:         h.Guard.RequireBearerOnly(PermConfigWrite, h.rotateMasterKey),
 		},
 		{
 			ID:             "POST /api/v1/admin/runtime-config/migrations",
@@ -229,6 +285,96 @@ func (h Handlers) Register(routes transport.Routes) error {
 			OperationName:  "GET /api/v1/admin/runtime-config/migrations/{migrationId}",
 			Permission:     PermConfigRead,
 			Handle:         h.Guard.RequirePermission(PermConfigRead, h.getMigration),
+		},
+		{
+			ID:             "POST /api/v1/admin/runtime-config/migrations/{migrationId}/control",
+			Method:         http.MethodPost,
+			Path:           "/api/v1/admin/runtime-config/migrations/{migrationId}/control",
+			OperationOwner: "runtimeconfig",
+			OperationName:  "POST /api/v1/admin/runtime-config/migrations/{migrationId}/control",
+			Permission:     PermConfigWrite,
+			Handle:         h.Guard.RequirePermission(PermConfigWrite, h.controlMigration),
+		},
+		{
+			ID:             "GET /api/v1/admin/runtime-config/backups/policy",
+			Method:         http.MethodGet,
+			Path:           "/api/v1/admin/runtime-config/backups/policy",
+			OperationOwner: "runtimeconfig",
+			OperationName:  "GET /api/v1/admin/runtime-config/backups/policy",
+			Permission:     PermConfigRead,
+			Handle:         h.Guard.RequirePermission(PermConfigRead, h.getBackupPolicy),
+		},
+		{
+			ID:             "PUT /api/v1/admin/runtime-config/backups/policy",
+			Method:         http.MethodPut,
+			Path:           "/api/v1/admin/runtime-config/backups/policy",
+			OperationOwner: "runtimeconfig",
+			OperationName:  "PUT /api/v1/admin/runtime-config/backups/policy",
+			Permission:     PermConfigWrite,
+			Handle:         h.Guard.RequirePermission(PermConfigWrite, h.updateBackupPolicy),
+		},
+		{
+			ID:             "POST /api/v1/admin/runtime-config/backups",
+			Method:         http.MethodPost,
+			Path:           "/api/v1/admin/runtime-config/backups",
+			OperationOwner: "runtimeconfig",
+			OperationName:  "POST /api/v1/admin/runtime-config/backups",
+			Permission:     PermConfigWrite,
+			Handle:         h.Guard.RequirePermission(PermConfigWrite, h.createBackup),
+		},
+		{
+			ID:             "GET /api/v1/admin/runtime-config/backups",
+			Method:         http.MethodGet,
+			Path:           "/api/v1/admin/runtime-config/backups",
+			OperationOwner: "runtimeconfig",
+			OperationName:  "GET /api/v1/admin/runtime-config/backups",
+			Permission:     PermConfigRead,
+			Handle:         h.Guard.RequirePermission(PermConfigRead, h.listBackups),
+		},
+		{
+			ID:             "POST /api/v1/admin/runtime-config/backups/{backupId}/restore",
+			Method:         http.MethodPost,
+			Path:           "/api/v1/admin/runtime-config/backups/{backupId}/restore",
+			OperationOwner: "runtimeconfig",
+			OperationName:  "POST /api/v1/admin/runtime-config/backups/{backupId}/restore",
+			Permission:     PermConfigWrite,
+			Handle:         h.Guard.RequireBearerOnly(PermConfigWrite, h.restoreBackup),
+		},
+		{
+			ID:             "POST /api/v1/admin/runtime-config/clones",
+			Method:         http.MethodPost,
+			Path:           "/api/v1/admin/runtime-config/clones",
+			OperationOwner: "runtimeconfig",
+			OperationName:  "POST /api/v1/admin/runtime-config/clones",
+			Permission:     PermConfigWrite,
+			Handle:         h.Guard.RequireBearerOnly(PermConfigWrite, h.startClone),
+		},
+		{
+			ID:             "GET /api/v1/admin/runtime-config/clones",
+			Method:         http.MethodGet,
+			Path:           "/api/v1/admin/runtime-config/clones",
+			OperationOwner: "runtimeconfig",
+			OperationName:  "GET /api/v1/admin/runtime-config/clones",
+			Permission:     PermConfigRead,
+			Handle:         h.Guard.RequirePermission(PermConfigRead, h.listClones),
+		},
+		{
+			ID:             "GET /api/v1/admin/runtime-config/explorer/collections",
+			Method:         http.MethodGet,
+			Path:           "/api/v1/admin/runtime-config/explorer/collections",
+			OperationOwner: "runtimeconfig",
+			OperationName:  "GET /api/v1/admin/runtime-config/explorer/collections",
+			Permission:     PermConfigRead,
+			Handle:         h.Guard.RequireBearerOnly(PermConfigRead, h.listExplorerCollections),
+		},
+		{
+			ID:             "POST /api/v1/admin/runtime-config/explorer/query",
+			Method:         http.MethodPost,
+			Path:           "/api/v1/admin/runtime-config/explorer/query",
+			OperationOwner: "runtimeconfig",
+			OperationName:  "POST /api/v1/admin/runtime-config/explorer/query",
+			Permission:     PermConfigRead,
+			Handle:         h.Guard.RequireBearerOnly(PermConfigRead, h.queryExplorerRecords),
 		},
 		{
 			ID:             "POST /api/v1/admin/runtime-config/reload",
