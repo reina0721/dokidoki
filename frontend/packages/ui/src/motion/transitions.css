@@ -205,3 +205,34 @@
     opacity: 0.44;
   }
 }
+
+/* 6. KIRAKIRA-Cerasus Day/Night Circular View Transition Layering
+   Light is always the top circular aperture:
+   - 'spread' (dark -> light): ::view-transition-new(root) sits on top and radiates circle(0px -> endRadius)
+   - 'contract' (light -> dark): ::view-transition-old(root) sits on top and contracts circle(endRadius -> 0px) */
+:root[data-dk-theme-vt]::view-transition {
+  pointer-events: none;
+}
+:root[data-dk-theme-vt]::view-transition-group(root) {
+  animation: none;
+}
+:root[data-dk-theme-vt]::view-transition-image-pair(root) {
+  isolation: isolate;
+}
+:root[data-dk-theme-vt]::view-transition-old(root),
+:root[data-dk-theme-vt]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+  display: block;
+}
+:root[data-dk-theme-vt='spread']::view-transition-old(root),
+:root[data-dk-theme-vt='contract']::view-transition-new(root) {
+  z-index: 1;
+}
+:root[data-dk-theme-vt='spread']::view-transition-new(root) {
+  z-index: 2147483647;
+  clip-path: circle(0px at var(--dk-vt-x, 50%) var(--dk-vt-y, 50%));
+}
+:root[data-dk-theme-vt='contract']::view-transition-old(root) {
+  z-index: 2147483647;
+}

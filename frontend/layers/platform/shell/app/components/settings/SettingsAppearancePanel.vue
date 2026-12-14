@@ -201,6 +201,7 @@ const showSurfaceGroup = computed(() =>
           :key="item.value"
           variant="media"
           name="appearance-theme"
+          :ripple="false"
           :value="item.value"
           :title="item.label"
           :model-value="visualSettings.themeType"

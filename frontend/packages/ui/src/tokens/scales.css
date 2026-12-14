@@ -83,6 +83,7 @@
   --dk-ease-out-spring: cubic-bezier(0.16, 1, 0.3, 1);
   --dk-ease-out-back: cubic-bezier(0.175, 0.885, 0.32, 1.275);
   --dk-ease-in-out-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+  --dk-ease-view-transition: cubic-bezier(0.75, 0, 0, 1);
   --dk-ease-emphasized: linear(
     0, 0.002, 0.01 3.6%, 0.034, 0.074 9.1%, 0.128 11.4%, 0.194 13.4%, 0.271 15%,
     0.344 16.1%, 0.544, 0.66 20.6%, 0.717 22.4%, 0.765 24.6%, 0.808 27.3%, 0.845 30.4%,
@@ -97,6 +98,7 @@
   --dk-duration-fast: calc(155ms * var(--dk-motion-scale));
   --dk-duration-base: calc(185ms * var(--dk-motion-scale));
   --dk-duration-spatial: calc(230ms * var(--dk-motion-scale));
+  --dk-duration-view-transition: calc(300ms * var(--dk-motion-scale));
   --dk-duration-shimmer: 1450ms;
   --dk-dwell-progress-min: 260ms;
 

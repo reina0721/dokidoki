@@ -58,6 +58,12 @@ export {
   type RippleOptions,
 } from './motion-ripple/directive.ts'
 export {
+  installThemeTransitionOriginTracker,
+  resolveThemeTransitionOrigin,
+  type EffectiveThemeScheme,
+  type ThemeTransitionOrigin,
+} from './motion/theme-view-transition.ts'
+export {
   useAsyncVisualState,
   type AsyncVisualState,
   type AsyncVisualStateOptions,

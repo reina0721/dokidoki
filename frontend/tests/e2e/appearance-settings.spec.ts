@@ -1,5 +1,27 @@
+import { inflateSync } from 'node:zlib'
 import { expect, test, type Page } from '@playwright/test'
 import { mockConsole, selectConsoleLocale } from './mock-console.ts'
+
+async function samplePixelLuminance(page: Page, x: number, y: number): Promise<number> {
+  const png = await page.screenshot({
+    clip: { x: Math.round(x), y: Math.round(y), width: 1, height: 1 },
+  })
+  const idatChunks: Buffer[] = []
+  let offset = 8
+  while (offset + 8 <= png.length) {
+    const length = png.readUInt32BE(offset)
+    const type = png.toString('ascii', offset + 4, offset + 8)
+    if (type === 'IDAT') {
+      idatChunks.push(png.subarray(offset + 8, offset + 8 + length))
+    }
+    offset += 12 + length
+  }
+  const scanline = inflateSync(Buffer.concat(idatChunks))
+  const r = scanline[1] ?? 0
+  const g = scanline[2] ?? 0
+  const b = scanline[3] ?? 0
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
+}
 
 async function openAppearance(page: Page) {
   await page.getByRole('button', { name: 'Appearance', exact: true }).click()
@@ -292,4 +314,186 @@ test('login page theme button cycles through system, light, and dark modes', asy
   await toggle.click()
   await page.emulateMedia({ colorScheme: 'dark' })
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+})
+
+test('KIRAKIRA circular day/night View Transition contracts old light layer into click point on dark switch, spreads new light layer on light switch, honors keyboard focus origin, and mutes under reducedMotion', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const pageErrors: string[] = []
+  page.on('pageerror', err => pageErrors.push(err.message))
+
+  await page.addInitScript(() => {
+    const records: Array<{
+      clipPath: string[]
+      duration: number
+      easing: string
+      pseudoElement: string
+      directionAttr: string
+    }> = []
+    const paused: Animation[] = []
+    const win = window as unknown as {
+      dkVtRecords: typeof records
+      dkPausedVtAnims: Animation[]
+      dkPauseVtAtMs?: number
+      dkResumeVt: () => void
+    }
+    win.dkVtRecords = records
+    win.dkPausedVtAnims = paused
+    win.dkResumeVt = () => {
+      while (paused.length) {
+        try {
+          paused.pop()?.finish()
+        } catch {
+          // Ignore already-finished animations
+        }
+      }
+    }
+    const origAnimate = Element.prototype.animate
+    Element.prototype.animate = function (keyframes, options) {
+      const anim = origAnimate.call(this, keyframes, options)
+      if (
+        this === document.documentElement
+        && options
+        && typeof options === 'object'
+        && 'pseudoElement' in options
+        && typeof options.pseudoElement === 'string'
+        && options.pseudoElement.startsWith('::view-transition-')
+      ) {
+        const kf = keyframes as { clipPath?: string[] } | null
+        records.push({
+          clipPath: Array.isArray(kf?.clipPath) ? [...kf.clipPath] : [],
+          duration: Number(options.duration ?? 0),
+          easing: String(options.easing ?? ''),
+          pseudoElement: options.pseudoElement,
+          directionAttr: document.documentElement.dataset.dkThemeVt ?? '',
+        })
+        if (typeof win.dkPauseVtAtMs === 'number') {
+          anim.pause()
+          anim.currentTime = win.dkPauseVtAtMs
+          paused.push(anim)
+        }
+      }
+      return anim
+    }
+  })
+
+  await mockConsole(page, 'authenticated', { '/api/v1/me/settings': { locale: 'zh-Hans', themeType: 'light' } })
+  await page.goto('/settings/appearance')
+  const center = page.locator('[data-dk-settings-center]')
+  await expect(center).toBeVisible()
+
+  const darkCard = center.getByRole('radio', { name: '深色', exact: true })
+  const lightCard = center.getByRole('radio', { name: '浅色', exact: true })
+  const darkBox = (await darkCard.boundingBox())!
+  const lightBox = (await lightCard.boundingBox())!
+
+  // 1. Light -> Dark: contracts ::view-transition-old(root) inward toward clicked Dark card center
+  await darkCard.click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect.poll(() =>
+    page.evaluate(() => (window as unknown as { dkVtRecords: unknown[] }).dkVtRecords.length),
+  ).toBe(1)
+
+  const contractRec = await page.evaluate(
+    () => (window as unknown as { dkVtRecords: Array<Record<string, unknown>> }).dkVtRecords[0]!,
+  )
+  expect(contractRec.pseudoElement).toBe('::view-transition-old(root)')
+  expect(contractRec.directionAttr).toBe('contract')
+  expect(contractRec.duration).toBe(300)
+  expect(contractRec.easing).toBe('cubic-bezier(0.75, 0, 0, 1)')
+  const contractEnd = (contractRec.clipPath as string[])[1]!
+  const endMatch = /circle\(0px at ([\d.]+)px ([\d.]+)px\)/.exec(contractEnd)
+  expect(endMatch).not.toBeNull()
+  expect(Number(endMatch![1])).toBeGreaterThanOrEqual(darkBox.x)
+  expect(Number(endMatch![1])).toBeLessThanOrEqual(darkBox.x + darkBox.width)
+  expect(Number(endMatch![2])).toBeGreaterThanOrEqual(darkBox.y)
+  expect(Number(endMatch![2])).toBeLessThanOrEqual(darkBox.y + darkBox.height)
+
+  // Wait for transition cleanup -> data-dk-theme-vt removed and zero finished pseudo animations retained
+  await expect(page.locator('html')).not.toHaveAttribute('data-dk-theme-vt')
+  const retainedAfterContract = await page.evaluate(() =>
+    document.documentElement
+      .getAnimations()
+      .filter(a => a.effect instanceof KeyframeEffect && a.effect.pseudoElement?.startsWith('::view-transition-'))
+      .length,
+  )
+  expect(retainedAfterContract).toBe(0)
+
+  // 2. Dark -> Light (immediately after Light -> Dark): pause mid-spread (t=115ms / 300ms) and verify
+  //    ::view-transition-old(root) is completely unclipped ('none') with intact dark pixels outside the expanding circle
+  await page.evaluate(() => {
+    ;(window as unknown as { dkPauseVtAtMs?: number }).dkPauseVtAtMs = 115
+  })
+  await lightCard.click()
+  await expect.poll(() =>
+    page.evaluate(() => (window as unknown as { dkPausedVtAnims: unknown[] }).dkPausedVtAnims.length),
+  ).toBe(1)
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+
+  const midSpreadState = await page.evaluate(() => {
+    const oldStyle = getComputedStyle(document.documentElement, '::view-transition-old(root)')
+    const newStyle = getComputedStyle(document.documentElement, '::view-transition-new(root)')
+    return {
+      oldClipPath: oldStyle.clipPath,
+      newClipPath: newStyle.clipPath,
+      oldZIndex: oldStyle.zIndex,
+      newZIndex: newStyle.zIndex,
+    }
+  })
+  expect(midSpreadState.oldClipPath).toBe('none')
+  expect(midSpreadState.oldZIndex).toBe('1')
+  expect(midSpreadState.newZIndex).toBe('2147483647')
+  expect(midSpreadState.newClipPath).toMatch(/^circle\([\d.]+px at /)
+
+  const outerDarkLum = await samplePixelLuminance(page, 24, 860)
+  const innerLightLum = await samplePixelLuminance(page, lightBox.x + lightBox.width / 2, lightBox.y - 10)
+  expect(outerDarkLum).toBeLessThan(0.2)
+  expect(innerLightLum).toBeGreaterThan(0.75)
+
+  await page.evaluate(() => {
+    const win = window as unknown as { dkPauseVtAtMs?: number; dkResumeVt: () => void }
+    win.dkPauseVtAtMs = undefined
+    win.dkResumeVt()
+  })
+
+  const spreadRec = await page.evaluate(
+    () => (window as unknown as { dkVtRecords: Array<Record<string, unknown>> }).dkVtRecords[1]!,
+  )
+  expect(spreadRec.pseudoElement).toBe('::view-transition-new(root)')
+  expect(spreadRec.directionAttr).toBe('spread')
+  const spreadStart = (spreadRec.clipPath as string[])[0]!
+  const startMatch = /circle\(0px at ([\d.]+)px ([\d.]+)px\)/.exec(spreadStart)
+  expect(startMatch).not.toBeNull()
+  expect(Number(startMatch![1])).toBeGreaterThanOrEqual(lightBox.x)
+  expect(Number(startMatch![1])).toBeLessThanOrEqual(lightBox.x + lightBox.width)
+  expect(Number(startMatch![2])).toBeGreaterThanOrEqual(lightBox.y)
+  expect(Number(startMatch![2])).toBeLessThanOrEqual(lightBox.y + lightBox.height)
+
+  await expect(page.locator('html')).not.toHaveAttribute('data-dk-theme-vt')
+
+  // 3. Keyboard ArrowRight on Light card activates Dark card from Dark card's geometric center (never (0, 0)!)
+  await lightCard.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect.poll(() =>
+    page.evaluate(() => (window as unknown as { dkVtRecords: unknown[] }).dkVtRecords.length),
+  ).toBe(3)
+  const kbdRec = await page.evaluate(
+    () => (window as unknown as { dkVtRecords: Array<Record<string, unknown>> }).dkVtRecords[2]!,
+  )
+  const kbdMatch = /circle\(0px at ([\d.]+)px ([\d.]+)px\)/.exec((kbdRec.clipPath as string[])[1]!)
+  expect(kbdMatch).not.toBeNull()
+  expect(Math.abs(Number(kbdMatch![1]) - (darkBox.x + darkBox.width / 2))).toBeLessThanOrEqual(2)
+  expect(Math.abs(Number(kbdMatch![2]) - (darkBox.y + darkBox.height / 2))).toBeLessThanOrEqual(2)
+
+  await expect(page.locator('html')).not.toHaveAttribute('data-dk-theme-vt')
+
+  // 4. Reduced motion suppresses circular View Transition completely (0 new animation records)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await lightCard.click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  const countAfterReduced = await page.evaluate(
+    () => (window as unknown as { dkVtRecords: unknown[] }).dkVtRecords.length,
+  )
+  expect(countAfterReduced).toBe(3)
+  expect(pageErrors).toEqual([])
 })

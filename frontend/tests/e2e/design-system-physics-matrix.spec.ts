@@ -62,19 +62,22 @@ test('exact geometric center clicks trigger unoccluded water ripples across medi
   await expect(activeSidebarLink).toBeVisible()
   await expect(activeSidebarLink).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
 
-  // 2. Settings Center (/settings/appearance): media theme cards, palette cards, media radius cards, and left vertical tabs
+  // 2. Settings Center (/settings/appearance): theme mode cards suppress local ripple for full-viewport circular View Transition,
+  //    while palette cards, radius cards, and left vertical tabs spawn crisp water ripples
   await page.goto('/settings/appearance')
   const darkThemeCard = page.getByRole('radio', { name: '深色', exact: true })
   await pressGeometricCenter(page, darkThemeCard, async () => {
-    const wrapper = darkThemeCard.locator(':scope > .ripple-wrapper')
-    await expect(wrapper.locator(':scope > .ripple-circle')).toHaveCount(1)
-    await expect(wrapper).toHaveCSS('z-index', '4')
+    await expect(darkThemeCard.locator('.ripple-circle')).toHaveCount(0)
     await expect(darkThemeCard).toHaveCSS('scale', /^(1|none)$/)
   })
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(page.locator('html')).not.toHaveAttribute('data-dk-theme-vt')
 
   const skyPaletteCard = page.getByRole('radio', { name: /天空蓝/ })
   await pressGeometricCenter(page, skyPaletteCard, async () => {
-    await expect(skyPaletteCard.locator(':scope > .ripple-wrapper > .ripple-circle')).toHaveCount(1)
+    const wrapper = skyPaletteCard.locator(':scope > .ripple-wrapper')
+    await expect(wrapper.locator(':scope > .ripple-circle')).toHaveCount(1)
+    await expect(wrapper).toHaveCSS('z-index', '4')
   })
 
   const softRadiusCard = page.getByRole('radio', { name: '温润圆融 (1.35x)', exact: true })

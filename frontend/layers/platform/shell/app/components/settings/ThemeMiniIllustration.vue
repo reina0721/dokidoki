@@ -109,7 +109,7 @@ defineProps<{
 }
 
 .dk-theme-illus__scene--split {
-  clip-path: polygon(0 0, 62% 0, 38% 100%, 0 100%);
+  clip-path: polygon(0 0, 75% 0, 25% 100%, 0 100%);
 }
 
 .dk-theme-illus__rail {

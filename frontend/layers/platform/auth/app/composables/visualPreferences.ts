@@ -177,6 +177,7 @@ export function createVisualPreferences() {
     explicitGuestFields?: readonly VisualSettingKey[]
     updateGuest?: boolean
     guestValues?: Preferences
+    animateTheme?: boolean
   } = {}): Promise<void> {
     const previous = settings.value
     const next = Object.assign({}, confirmed, ...pending) as UserVisualSettings
@@ -189,6 +190,7 @@ export function createVisualPreferences() {
       explicitGuestFields: options.explicitGuestFields,
       updateGuest: options.updateGuest,
       guestValues: options.guestValues,
+      animateTheme: options.animateTheme,
     })
     const regionChanged =
       next.locale !== previous.locale
@@ -232,6 +234,7 @@ export function createVisualPreferences() {
       accountId: storedOwner ?? null,
       persist: false,
       systemReducedMotion: systemReducedMotion.value,
+      animateTheme: false,
     })
     await Promise.resolve(
       initConsoleI18n({
@@ -282,6 +285,7 @@ export function createVisualPreferences() {
             updateGuest: true,
             guestValues: warmGuest,
             explicitGuestFields: WARM_HANDOFF_KEYS,
+            animateTheme: false,
           })
           broadcastPreferences('guest')
         } else {
@@ -293,7 +297,7 @@ export function createVisualPreferences() {
             defaults: DEFAULT_VISUAL_SETTINGS,
           })
           revision++
-          void render({ syncRegion: true, persist: false })
+          void render({ syncRegion: true, persist: false, animateTheme: false })
         }
       } else {
         const cached = readVisualSettingsMirror(accountId)
@@ -309,6 +313,7 @@ export function createVisualPreferences() {
         void render({
           syncRegion: Object.keys(cached).length > 0 || Boolean(leftover),
           persist: false,
+          animateTheme: false,
         })
       }
     }
@@ -361,7 +366,7 @@ export function createVisualPreferences() {
       return update(adoptionPatch as Preferences)
     }
 
-    const regionPromise = render({ syncRegion: true, persist: true })
+    const regionPromise = render({ syncRegion: true, persist: true, animateTheme: false })
     broadcastPreferences('account')
     return regionPromise
   }
@@ -460,6 +465,7 @@ export function createVisualPreferences() {
         accountId: owner ?? null,
         persist: false,
         systemReducedMotion: systemReducedMotion.value,
+        animateTheme: false,
       })
     }
 
@@ -469,6 +475,7 @@ export function createVisualPreferences() {
       accountId: owner ?? null,
       persist: false,
       systemReducedMotion: systemReducedMotion.value,
+      animateTheme: false,
     })
 
     colorMedia.addEventListener('change', applySystemMode)
@@ -488,7 +495,7 @@ export function createVisualPreferences() {
         const mirror = storage.accounts[owner]?.values
         if (!mirror || !Object.keys(mirror).length) return
         confirmed = resolveAccountSettings(mirror, deviceEnv.timezone)
-        void render({ syncRegion: true, persist: false })
+        void render({ syncRegion: true, persist: false, animateTheme: false })
       } else {
         confirmed = resolveGuestPreferences({
           guestValues: storage.guest.values,
@@ -496,7 +503,7 @@ export function createVisualPreferences() {
           device: deviceEnv,
           defaults: DEFAULT_VISUAL_SETTINGS,
         })
-        void render({ syncRegion: true, persist: false })
+        void render({ syncRegion: true, persist: false, animateTheme: false })
       }
     }
 

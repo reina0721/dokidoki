@@ -12,6 +12,7 @@ export const DK_EASINGS = {
   outSmooth: 'cubic-bezier(0.1, 0.9, 0.2, 1)',
   outBack: 'cubic-bezier(0.175, 0.885, 0.32, 1.275)',
   inOutSmooth: 'cubic-bezier(0.4, 0, 0.2, 1)',
+  viewTransition: 'cubic-bezier(0.75, 0, 0, 1)',
   exit: 'cubic-bezier(0.3, 0, 1, 1)',
 } as const
 

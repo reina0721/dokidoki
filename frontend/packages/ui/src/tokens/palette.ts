@@ -18,6 +18,14 @@ import type {
 } from '@dokidoki/contracts'
 
 import {
+  canRunThemeCircleViewTransition,
+  cancelActiveThemeViewTransition,
+  coalesceSameThemeDomUpdate,
+  getScheduledThemeMode,
+  installThemeTransitionOriginTracker,
+  runThemeCircleViewTransition,
+} from '../motion/theme-view-transition.ts'
+import {
   LEGACY_GUEST_THEME_STORAGE_KEY,
   LEGACY_LOCALE_STORAGE_KEY,
   LEGACY_PREFERENCE_COOKIE_KEY,
@@ -827,50 +835,79 @@ export function applyVisualSettingsToDocument(
   const nextColoredSidebar = settings.coloredSidebar ? 'true' : 'false'
 
   if (typeof document !== 'undefined') {
+    installThemeTransitionOriginTracker(document)
     const root = document.documentElement
-    const prevTheme = root.dataset.theme
+    const domTheme = root.dataset.theme === 'dark' || root.dataset.theme === 'light' ? root.dataset.theme : undefined
+    const prevTheme = getScheduledThemeMode(document) ?? domTheme
     const prevPrimary = root.style.getPropertyValue('--md-sys-color-primary').trim().toLowerCase()
     const prevColoredSidebar = root.dataset.coloredSidebar
-    const paletteChanged =
+    const themeFlipped = Boolean(prevTheme) && prevTheme !== nextTheme
+    const seedOrSidebarChanged =
       Boolean(prevTheme)
-      && (prevTheme !== nextTheme
-        || (prevPrimary !== '' && prevPrimary !== tokens['--md-sys-color-primary']?.toLowerCase())
+      && !themeFlipped
+      && ((prevPrimary !== '' && prevPrimary !== tokens['--md-sys-color-primary']?.toLowerCase())
         || (prevColoredSidebar !== undefined && prevColoredSidebar !== nextColoredSidebar))
 
-    if (effectiveReducedMotion || root.dataset.booting === 'true' || !animateTheme) {
+    const clearThemeTransitionMarker = () => {
       if (themeTransitionTimer !== undefined) {
         clearTimeout(themeTransitionTimer)
         themeTransitionTimer = undefined
       }
       delete root.dataset.themeTransitioning
-    } else if (paletteChanged) {
-      root.dataset.themeTransitioning = 'true'
-      if (themeTransitionTimer !== undefined) {
-        clearTimeout(themeTransitionTimer)
-      }
-      themeTransitionTimer = setTimeout(() => {
-        themeTransitionTimer = undefined
-        if (typeof document !== 'undefined') {
-          delete document.documentElement.dataset.themeTransitioning
-        }
-      }, 220)
     }
 
-    for (const [k, v] of Object.entries(tokens)) {
-      root.style.setProperty(k, v)
+    const applyDomChanges = () => {
+      for (const [k, v] of Object.entries(tokens)) {
+        root.style.setProperty(k, v)
+      }
+      root.dataset.theme = nextTheme
+      root.dataset.sharp = settings.sharpAppearanceMode ? 'true' : 'false'
+      if (settings.sharpAppearanceMode) {
+        root.dataset.radius = 'sharp'
+      } else if (root.dataset.radius === 'sharp') {
+        const savedRadius = readPreferenceStorage().workbench.radiusPreset
+        root.dataset.radius = savedRadius === 'sharp' ? 'default' : savedRadius
+      }
+      root.dataset.flat = settings.flatAppearanceMode ? 'true' : 'false'
+      root.dataset.coloredSidebar = nextColoredSidebar
+      root.dataset.reducedMotion = effectiveReducedMotion ? 'true' : 'false'
+      root.style.colorScheme = nextTheme
     }
-    root.dataset.theme = nextTheme
-    root.dataset.sharp = settings.sharpAppearanceMode ? 'true' : 'false'
-    if (settings.sharpAppearanceMode) {
-      root.dataset.radius = 'sharp'
-    } else if (root.dataset.radius === 'sharp') {
-      const savedRadius = readPreferenceStorage().workbench.radiusPreset
-      root.dataset.radius = savedRadius === 'sharp' ? 'default' : savedRadius
+
+    if (effectiveReducedMotion || root.dataset.booting === 'true') {
+      clearThemeTransitionMarker()
+      cancelActiveThemeViewTransition(document, false)
+      applyDomChanges()
+    } else if (!animateTheme) {
+      clearThemeTransitionMarker()
+      if (!coalesceSameThemeDomUpdate(document, nextTheme, applyDomChanges)) {
+        cancelActiveThemeViewTransition(document, false)
+        applyDomChanges()
+      }
+    } else if (themeFlipped && canRunThemeCircleViewTransition(document)) {
+      clearThemeTransitionMarker()
+      runThemeCircleViewTransition({
+        doc: document,
+        targetTheme: nextTheme,
+        applyDomChanges,
+      })
+    } else if (coalesceSameThemeDomUpdate(document, nextTheme, applyDomChanges)) {
+      clearThemeTransitionMarker()
+    } else {
+      if (themeFlipped || seedOrSidebarChanged) {
+        root.dataset.themeTransitioning = 'true'
+        if (themeTransitionTimer !== undefined) {
+          clearTimeout(themeTransitionTimer)
+        }
+        themeTransitionTimer = setTimeout(() => {
+          themeTransitionTimer = undefined
+          if (typeof document !== 'undefined') {
+            delete document.documentElement.dataset.themeTransitioning
+          }
+        }, 220)
+      }
+      applyDomChanges()
     }
-    root.dataset.flat = settings.flatAppearanceMode ? 'true' : 'false'
-    root.dataset.coloredSidebar = nextColoredSidebar
-    root.dataset.reducedMotion = effectiveReducedMotion ? 'true' : 'false'
-    root.style.colorScheme = nextTheme
   }
 
   if (!persist) return

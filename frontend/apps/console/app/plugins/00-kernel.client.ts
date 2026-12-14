@@ -12,9 +12,11 @@ import {
 import { bindApiClientHooks } from '@dokidoki/platform-data'
 import { useConsoleI18n } from '@dokidoki/platform-i18n'
 import { bootConsoleKernel, useShellUiStore } from '@dokidoki/platform-shell'
+import { installThemeTransitionOriginTracker } from '@dokidoki/ui'
 
 export default defineNuxtPlugin(async (nuxtApp) => {
   const runtimeConfig = useRuntimeConfig()
+  nuxtApp.vueApp.onUnmount(installThemeTransitionOriginTracker())
   await initConsolePreferences(String(runtimeConfig.public?.defaultLocale || 'zh-Hans'))
   nuxtApp.vueApp.onUnmount(initSystemAppearance())
   nuxtApp.vueApp.onUnmount(initPreferenceSyncListener(() => {

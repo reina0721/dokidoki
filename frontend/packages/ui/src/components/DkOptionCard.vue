@@ -14,6 +14,7 @@ const props = withDefaults(
     icon?: string
     badge?: string
     variant?: 'row' | 'media'
+    ripple?: boolean
     disabled?: boolean
   }>(),
   {
@@ -22,6 +23,7 @@ const props = withDefaults(
     icon: undefined,
     badge: undefined,
     variant: 'row',
+    ripple: true,
     disabled: false,
   },
 )
@@ -36,7 +38,7 @@ const descId = useId()
 const checked = computed(() => props.modelValue === props.value)
 
 const rippleBinding = computed(() => ({
-  disabled: props.disabled,
+  disabled: props.disabled || !props.ripple,
   overlay: props.variant === 'media',
 }))
 

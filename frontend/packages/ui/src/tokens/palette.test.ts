@@ -237,4 +237,34 @@ describe('first paint appearance and v2 preference storage', () => {
       vi.useRealTimers()
     }
   })
+
+  it('delegates day/night flips to document.startViewTransition while keeping data-theme-transitioning for same-mode seed changes', () => {
+    const startVt = vi.fn((cb: () => void) => {
+      cb()
+      return {
+        ready: Promise.resolve(),
+        finished: Promise.resolve(),
+        skipTransition: vi.fn(),
+      }
+    })
+    ;(document as Document & { startViewTransition?: unknown }).startViewTransition = startVt
+    try {
+      document.documentElement.removeAttribute('data-booting')
+      applyVisualSettingsToDocument({ themeType: 'light', themeColor: '#f06e8e', reducedMotion: false })
+      expect(startVt).not.toHaveBeenCalled()
+
+      // Same-mode seed change -> smooth 220ms surface transition, no full-screen View Transition
+      applyVisualSettingsToDocument({ themeType: 'light', themeColor: '#3b82f6', reducedMotion: false })
+      expect(startVt).not.toHaveBeenCalled()
+      expect(document.documentElement.dataset.themeTransitioning).toBe('true')
+
+      // Day -> Night flip -> circular View Transition, data-theme-transitioning cleared so snapshots stay crisp
+      applyVisualSettingsToDocument({ themeType: 'dark', themeColor: '#3b82f6', reducedMotion: false })
+      expect(startVt).toHaveBeenCalledTimes(1)
+      expect(document.documentElement.dataset.themeTransitioning).toBeUndefined()
+      expect(document.documentElement.dataset.theme).toBe('dark')
+    } finally {
+      delete (document as Document & { startViewTransition?: unknown }).startViewTransition
+    }
+  })
 })
