@@ -142,7 +142,11 @@ func runModule(ctx context.Context, root, evidence, module, name string, opts ru
 	if len(pkgs) > 0 {
 		args = append(args, pkgs...)
 	} else if opts.race && module == "." {
-		args = append(args, "./cmd/...", "./extensions/...", "./tests/compat/...")
+		timeout := "20m"
+		if runtime.GOOS == "windows" {
+			timeout = "30m"
+		}
+		args = append(args, "-timeout="+timeout, "./cmd/...", "./extensions/...", "./tests/compat/...")
 	} else if opts.skipCold && module == "." {
 		args = append(args, "./cmd/...", "./extensions/...", "./tools/...", "./tests/arch", "./tests/compat/...", "./tests/support/...")
 	} else {

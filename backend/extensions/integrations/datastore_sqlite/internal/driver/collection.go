@@ -385,6 +385,34 @@ func (c *sqliteCollection) FindOneAndUpdate(ctx context.Context, filter datastor
 		return err
 	}
 
+	// Fast lock-free WAL read pre-check for non-upsert polls outside explicit transactions
+	// (such as idle background job queue claimers) to avoid acquiring exclusive BEGIN IMMEDIATE
+	// file write locks when zero rows match.
+	if !opts.Upsert {
+		if _, inTx, txErr := c.backend.txFromContext(ctx, c.owner); txErr == nil && !inTx {
+			hasCandidate := true
+			preErr := c.backend.withReadConn(ctx, c.owner, func(q sqlExecQuerier, stx *sqliteTx) error {
+				meta := c.backend.lookupMeta(c.name, stx)
+				if meta == nil {
+					hasCandidate = false
+					return nil
+				}
+				n, countErr := countMatchingRows(ctx, q, meta, filter, time.Now().UTC().UnixMilli())
+				if countErr != nil {
+					return countErr
+				}
+				hasCandidate = n > 0
+				return nil
+			})
+			if preErr != nil {
+				return preErr
+			}
+			if !hasCandidate {
+				return datastore.ErrNotFound
+			}
+		}
+	}
+
 	var resultDoc datastore.Document
 	hasResult := false
 

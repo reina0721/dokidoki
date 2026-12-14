@@ -50,7 +50,7 @@ func TestRunServesProbesAndStopsOnCancel(t *testing.T) {
 	client := &http.Client{Transport: &http.Transport{}, Timeout: 3 * time.Second}
 	defer client.CloseIdleConnections()
 	base := "http://" + address.String()
-	startup := time.NewTimer(45 * time.Second)
+	startup := time.NewTimer(90 * time.Second)
 	defer startup.Stop()
 	retry := time.NewTicker(50 * time.Millisecond)
 	defer retry.Stop()

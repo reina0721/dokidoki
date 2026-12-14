@@ -302,12 +302,12 @@ func resolveSQLiteBusyTimeout(ep storage.Endpoint) string {
 			}
 		}
 	}
-	return "10000"
+	return "30000"
 }
 
 func applyInitPragmas(ctx context.Context, db *sql.DB, isMemory bool, busyTimeout string) error {
 	if busyTimeout == "" {
-		busyTimeout = "10000"
+		busyTimeout = "30000"
 	}
 	pragmas := []string{
 		"PRAGMA busy_timeout=" + busyTimeout + ";",

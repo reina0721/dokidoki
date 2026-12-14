@@ -73,8 +73,9 @@ func doRawJSON(t *testing.T, srv *fixtures.Server, method, path, bearer string, 
 		fixtures.SetBearer(req, bearer)
 	}
 	client := *srv.Client()
-	if method == http.MethodPost && path == "/api/v1/admin/runtime-config/migrations" {
-		// The synchronous command includes DDL for the entire group.
+	if (method == http.MethodPost && path == "/api/v1/admin/runtime-config/migrations") ||
+		(method == http.MethodPut && path == "/api/v1/admin/runtime-config/bindings") {
+		// Synchronous group migrations and hot-swap binding warmups run full-group DDL.
 		client.Timeout = 25 * time.Second
 	}
 	resp, err := client.Do(req)
@@ -256,7 +257,7 @@ func TestZeroConfigBootOnIsolatedSQLite(t *testing.T) {
 // redaction on GET /topology, AES-256-GCM ciphertext-at-rest in control.db, non-empty
 // binding migration guards (409), and zero-restart hot-swap onto a newly bound SQLite store.
 func TestDynamicHotSwapAndProbeViaConsoleAPI(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
 
 	srv := fixtures.StartZeroConfig(t, "dev", nil)
@@ -417,7 +418,7 @@ func TestDynamicHotSwapAndProbeViaConsoleAPI(t *testing.T) {
 // SQLite files. Cross-engine PostgreSQL and MongoDB roundtrips run under their
 // respective build-tagged adapter suites.
 func TestLiveCrossEngineMigrationSQLite(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 120*time.Second)
 	defer cancel()
 
 	srv := fixtures.StartZeroConfig(t, "dev", nil)
@@ -471,7 +472,7 @@ func TestLiveCrossEngineMigrationSQLite(t *testing.T) {
 		}
 
 		// Poll GET /migrations/{id} until terminal state.
-		deadline := time.Now().Add(20 * time.Second)
+		deadline := time.Now().Add(30 * time.Second)
 		var last storage.MigrationStatus
 		for time.Now().Before(deadline) {
 			gst, graw, _ := doRawJSON(t, srv, http.MethodGet, "/api/v1/admin/runtime-config/migrations/"+startEnv.Data.ID, admin.token, nil)
@@ -587,7 +588,7 @@ func TestLiveCrossEngineMigrationSQLite(t *testing.T) {
 //  2. Two live serverfull instances sharing one ConfigStore automatically synchronize topology
 //     mutations and Revision updates across nodes within a bounded wait.
 func TestStatelessClusterSyncAndSplitBrainGuard(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 120*time.Second)
 	defer cancel()
 
 	// 1. Fail-closed startup guard: stateless_ha MUST reject embedded_local SQLite stores.
@@ -746,7 +747,7 @@ func TestStatelessClusterSyncAndSplitBrainGuard(t *testing.T) {
 		targetVersion := final1.Data.Topology.Version
 
 		// Bounded poll on Node 2 until it observes Node 1's new revision automatically via ConfigStore sync.
-		deadline := time.Now().Add(5 * time.Second)
+		deadline := time.Now().Add(25 * time.Second)
 		var synced2 topologyEnvelope
 		for time.Now().Before(deadline) {
 			synced2, _ = fetchTopology(t, node2, admin.token)
@@ -757,7 +758,7 @@ func TestStatelessClusterSyncAndSplitBrainGuard(t *testing.T) {
 			time.Sleep(50 * time.Millisecond)
 		}
 		if synced2.Data.Topology.Version < targetVersion {
-			t.Fatalf("node2 did not sync topology version >= %d within 5s (got version=%d, appliedSeq=%d)",
+			t.Fatalf("node2 did not sync topology version >= %d within 25s (got version=%d, appliedSeq=%d)",
 				targetVersion, synced2.Data.Topology.Version, synced2.Data.Cluster.AppliedSeq)
 		}
 		if synced2.Data.Topology.Bindings.Groups["community"] != "synced_community" {

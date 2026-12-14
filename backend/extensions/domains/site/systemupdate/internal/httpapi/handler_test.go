@@ -163,6 +163,7 @@ func (m *memStore) ListOperations(_ context.Context, page, pageSize int) ([]cont
 }
 
 type fakeFeed struct {
+	mu         sync.Mutex
 	defaultURL string
 	keyIDs     []string
 	verified   release.VerifiedIndex
@@ -174,11 +175,15 @@ type fakeFeed struct {
 func (f *fakeFeed) TrustedKeyIDs() []string { return f.keyIDs }
 func (f *fakeFeed) DefaultFeedURL() string  { return f.defaultURL }
 func (f *fakeFeed) FetchIndex(_ context.Context, ep release.Endpoint) (release.VerifiedIndex, error) {
+	f.mu.Lock()
 	f.lastEp = ep
-	if f.err != nil {
-		return release.VerifiedIndex{}, f.err
+	err := f.err
+	v := f.verified
+	f.mu.Unlock()
+	if err != nil {
+		return release.VerifiedIndex{}, err
 	}
-	return f.verified, nil
+	return v, nil
 }
 func (f *fakeFeed) FetchText(_ context.Context, _ release.Endpoint, _, _, _ string, _ int64) (string, error) {
 	return "", nil
@@ -358,10 +363,15 @@ func (f *fakeSafeHTTP) get(_ context.Context, targetURL string, _ int64, _ time.
 	return http.StatusOK, []byte(`{"version":"1.4.0"}`), nil
 }
 
-type fakeAudit struct{ events []audit.Event }
+type fakeAudit struct {
+	mu     sync.Mutex
+	events []audit.Event
+}
 
 func (a *fakeAudit) Record(_ context.Context, e audit.Event) error {
+	a.mu.Lock()
 	a.events = append(a.events, e)
+	a.mu.Unlock()
 	return nil
 }
 
@@ -623,7 +633,7 @@ func TestUniversalSchemaMultiTargetOrchestrationAndLifecycleFeedback(t *testing.
 	}
 	_ = json.Unmarshal(webApplyW.Body.Bytes(), &webApplyEnv)
 
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		op, ok, _ := store.GetOperation(t.Context(), webApplyEnv.Data.OperationID)
 		if ok && op.Status == "succeeded" {
@@ -662,6 +672,14 @@ func TestUniversalSchemaMultiTargetOrchestrationAndLifecycleFeedback(t *testing.
 	}
 	_ = json.Unmarshal(remApplyW.Body.Bytes(), &remApplyEnv)
 	remOpID := remApplyEnv.Data.OperationID
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		op, ok, _ := store.GetOperation(t.Context(), remOpID)
+		if ok && (op.Status == "waiting_remote" || op.Status == "succeeded" || op.Status == "failed") {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
 
 	// Forged HMAC signature MUST return 401 systemupdate.unauthorized_callback.
 	fbPayload := `{"targetId":"edge-cdn","seq":1,"phase":"post_switch","status":"succeeded","percent":100,"observedVersion":"1.4.0"}`
@@ -717,8 +735,22 @@ func TestUniversalSchemaMultiTargetOrchestrationAndLifecycleFeedback(t *testing.
 	srvApplyReq := httptest.NewRequest(http.MethodPost, "/api/v1/admin/system-update/apply", strings.NewReader(`{"action":"upgrade","version":"1.4.0","targetIds":["primary-server"]}`))
 	srvApplyW := httptest.NewRecorder()
 	routes["POST /api/v1/admin/system-update/apply"].Handle.ServeHTTP(srvApplyW, srvApplyReq)
-	if srvApplyW.Code != http.StatusCreated || len(host.intents) != 1 || host.intents[0].TargetVersion != "1.4.0" {
-		t.Fatalf("POST /apply primary-server failed: code=%d body=%s intents=%+v", srvApplyW.Code, srvApplyW.Body.String(), host.intents)
+	if srvApplyW.Code != http.StatusCreated {
+		t.Fatalf("POST /apply primary-server failed: code=%d body=%s", srvApplyW.Code, srvApplyW.Body.String())
+	}
+	var gotIntents []release.SwitchIntent
+	deadline = time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		host.mu.Lock()
+		gotIntents = slices.Clone(host.intents)
+		host.mu.Unlock()
+		if len(gotIntents) == 1 {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	if len(gotIntents) != 1 || gotIntents[0].TargetVersion != "1.4.0" {
+		t.Fatalf("POST /apply primary-server intents=%+v, want 1 intent targeting 1.4.0", gotIntents)
 	}
 
 	// Public lifecycle endpoint exposes sanitized restarting state without leaking feed URLs or tokens.

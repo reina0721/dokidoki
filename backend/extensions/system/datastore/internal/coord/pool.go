@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	defaultWarmupTimeout = 10 * time.Second
+	defaultWarmupTimeout = 25 * time.Second
 	defaultDrainTimeout  = 30 * time.Second
 	defaultCloseTimeout  = 5 * time.Second
 )
@@ -901,7 +901,7 @@ func (c *Coordinator) schemaList() []ScopedSchema {
 func (c *Coordinator) warmupContext(parent context.Context, ep storageport.Endpoint) (context.Context, context.CancelFunc) {
 	budget := c.warmupBudget
 	if ep.Timeout != "" {
-		if d, err := time.ParseDuration(ep.Timeout); err == nil && d > 0 {
+		if d, err := time.ParseDuration(ep.Timeout); err == nil && d > budget {
 			budget = d
 		}
 	}
