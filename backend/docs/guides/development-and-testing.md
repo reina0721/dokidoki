@@ -63,7 +63,7 @@ make prepare
 | **Tier 4 · 外置存储适配器** | 修改 PostgreSQL 或 MongoDB 驱动、跨引擎迁移及最小权限隔离用例 | 对应外置引擎容器 | PostgreSQL：`make verify-postgres`（需 `DOKIDOKI_TEST_POSTGRES_URI`）<br>MongoDB：`make verify-mongo`（需 `DOKIDOKI_TEST_MONGODB_URI` 与 `DOKIDOKI_TEST_MONGOD_EXE`） |
 
 ### 本地零外库默认测试与可选外置适配器
-全站 64 个业务域、控制面（`system/controlconfig`）、队列（`system/jobs`）、审计（`system/auditstore`）、事件总线（`system/eventbus`）、`cmd/server`、`cmd/server-lite` 以及 `tests/compat` 默认使用内嵌纯 Go SQLite（`t.TempDir()` 隔离文件），无需启动 Docker 或任何外部数据库即可直接通过 `make verify`、`make race` 与 `make verify-cold`。
+全站业务域、控制面（`system/controlconfig`）、队列（`system/jobs`）、审计（`system/auditstore`）、事件总线（`system/eventbus`）、`cmd/server`、`cmd/dokidoki-ops` 以及 `tests/compat` 默认使用内嵌纯 Go SQLite（`t.TempDir()` 隔离文件），无需启动 Docker 或任何外部数据库即可直接通过 `make verify`、`make race` 与 `make verify-cold`。
 
 修改特定外置数据库驱动或跨引擎迁移逻辑时，可通过 [`compose.dev.yaml`](../../compose.dev.yaml) 按需拉起与 CI（[`.github/workflows/backend.yml`](../../../.github/workflows/backend.yml)）一致的 PostgreSQL 17 或 MongoDB 8.0 实例，并运行对应构建标签套件（`-tags postgres` 或 `-tags mongodb`）：
 

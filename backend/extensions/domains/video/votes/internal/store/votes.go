@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
@@ -17,14 +18,7 @@ const (
 	maxVoteUpsertRetries   = 4
 )
 
-type ResolvedVideo = struct {
-	VideoUUID       string
-	VideoID         int64
-	ShortCode       string
-	AuthorAccountID string
-	AuthorUID       int64
-	Published       bool
-}
+type ResolvedVideo = domain.ResolvedVideo
 
 type VideoResolver interface {
 	Resolve(ctx context.Context, ref string) (ResolvedVideo, bool, error)

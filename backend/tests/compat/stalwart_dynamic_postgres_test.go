@@ -86,11 +86,11 @@ func TestDynamicMigrationSQLitePostgresRoundtrip(t *testing.T) {
 		t.Helper()
 		mst, mraw, _ := doRawJSON(t, srv, http.MethodPost, "/api/v1/admin/runtime-config/migrations", admin.token, map[string]any{
 			"scopeKind":     "group",
-			"scopeId":       "community",
+			"target":        "community",
 			"targetStoreId": targetStoreID,
 			"copyOnly":      false,
 		})
-		if mst != http.StatusAccepted {
+		if mst != http.StatusOK {
 			t.Fatalf("POST /migrations -> %s status=%d body=%s", targetStoreID, mst, mraw)
 		}
 		var startEnv struct {
@@ -99,7 +99,7 @@ func TestDynamicMigrationSQLitePostgresRoundtrip(t *testing.T) {
 		if err := json.Unmarshal(mraw, &startEnv); err != nil || startEnv.Data.ID == "" {
 			t.Fatalf("decode migration start: %v raw=%s", err, mraw)
 		}
-		deadline := time.Now().Add(20 * time.Second)
+		deadline := time.Now().Add(30 * time.Second)
 		for time.Now().Before(deadline) {
 			gst, graw, _ := doRawJSON(t, srv, http.MethodGet, "/api/v1/admin/runtime-config/migrations/"+startEnv.Data.ID, admin.token, nil)
 			if gst != http.StatusOK {

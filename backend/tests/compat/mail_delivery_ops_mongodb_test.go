@@ -27,12 +27,12 @@ func isDeniedReceiptRead(err error) bool {
 
 func TestMailDeliveryReviewCommandHasOnlyReceiptAccess(t *testing.T) {
 	work := mongotest.PrivateDir(t)
-	name := "mail-delivery-ops"
+	name := "dokidoki-ops"
 	if runtime.GOOS == "windows" {
 		name += ".exe"
 	}
 	bin := filepath.Join(work, name)
-	build := exec.CommandContext(t.Context(), "go", "build", "-trimpath", "-o", bin, "./cmd/mail-delivery-ops")
+	build := exec.CommandContext(t.Context(), "go", "build", "-trimpath", "-o", bin, "./cmd/dokidoki-ops")
 	build.Dir = filepath.Join("..", "..")
 	build.Env = testcheckout.BuildEnv()
 	if out, err := build.CombinedOutput(); err != nil {
@@ -91,15 +91,16 @@ func TestMailDeliveryReviewCommandHasOnlyReceiptAccess(t *testing.T) {
 	}
 	call := func(account, key, action, id string, revision int, wantOK bool) result {
 		t.Helper()
-		cmd := exec.CommandContext(t.Context(), bin)
-		cmd.Dir = work
-		cmd.Env = append(testcheckout.RuntimeEnv(), "DATA_DIR="+filepath.Join(work, "data"), "DATABASE_URI="+replica.CredentialURI(db.Name(), account, key), "DATABASE_NAME="+db.Name(), "VERIFICATION_DELIVERY_ACTION="+action, "VERIFICATION_DELIVERY_BEFORE="+before)
+		cliArgs := []string{"mail-delivery", "--action", action, "--before", before}
 		if id != "" {
-			cmd.Env = append(cmd.Env, "VERIFICATION_DELIVERY_ID="+id)
+			cliArgs = append(cliArgs, "--id", id)
 		}
 		if revision != 0 {
-			cmd.Env = append(cmd.Env, "VERIFICATION_DELIVERY_REVISION="+strconv.Itoa(revision))
+			cliArgs = append(cliArgs, "--revision", strconv.Itoa(revision))
 		}
+		cmd := exec.CommandContext(t.Context(), bin, cliArgs...)
+		cmd.Dir = work
+		cmd.Env = append(testcheckout.RuntimeEnv(), "DATA_DIR="+filepath.Join(work, "data"), "DATABASE_URI="+replica.CredentialURI(db.Name(), account, key), "DATABASE_NAME="+db.Name())
 		var stdout, stderr bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
 		err := cmd.Run()

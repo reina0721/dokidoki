@@ -919,18 +919,6 @@ func (s *Service) ApplyRelease(ctx context.Context, actorAccountID string, in Ap
 		return Result[OperationRecord]{Outcome: OutcomeOperationBusy}
 	}
 
-	if reqAct == release.ActionUpgrade && s.StorageGov != nil {
-		if pol, polErr := s.StorageGov.GetBackupPolicy(ctx); polErr == nil && pol.PreUpdateHook {
-			_, _ = s.StorageGov.CreateBackup(ctx, storageport.BackupRequest{
-				Label:             "pre-upgrade-" + canonVer,
-				IncludeBlobs:      pol.IncludeBlobs,
-				VerifyRestore:     pol.VerifyAfterBackup,
-				TargetBlobStoreID: pol.TargetBlobStoreID,
-				Trigger:           "pre_update",
-			}, actorAccountID)
-		}
-	}
-
 	hostSt, err := s.Host.Status(ctx)
 	if err != nil {
 		return Result[OperationRecord]{Outcome: OutcomeServiceUnavailable, Err: err}
@@ -1025,6 +1013,24 @@ func (s *Service) ApplyRelease(ctx context.Context, actorAccountID string, in Ap
 	if cand.Action != reqAct {
 		event.Outcome = audit.Denied
 		return Result[OperationRecord]{Outcome: OutcomeActionDirectionMismatch}
+	}
+
+	if reqAct == release.ActionUpgrade && s.StorageGov != nil && !in.SkipPreUpdateBackup {
+		pol, polErr := s.StorageGov.GetBackupPolicy(ctx)
+		if polErr != nil {
+			return Result[OperationRecord]{Outcome: OutcomePreUpdateBackupFailed, Err: polErr}
+		}
+		if pol.PreUpdateHook {
+			if _, bkpErr := s.StorageGov.CreateBackup(ctx, storageport.BackupRequest{
+				Label:             "pre-upgrade-" + canonVer,
+				IncludeBlobs:      pol.IncludeBlobs,
+				VerifyRestore:     pol.VerifyAfterBackup,
+				TargetBlobStoreID: pol.TargetBlobStoreID,
+				Trigger:           "pre_update",
+			}, actorAccountID); bkpErr != nil {
+				return Result[OperationRecord]{Outcome: OutcomePreUpdateBackupFailed, Err: bkpErr}
+			}
+		}
 	}
 
 	now := s.now()

@@ -14,11 +14,13 @@ import (
 	"unicode/utf8"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/search"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/search/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/search/internal/config"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/search/internal/registry"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/search/internal/textnorm"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/search/internal/vision"
 )
@@ -35,14 +37,13 @@ const (
 )
 
 // JobPayload carries one async indexing task on jobs.handlers@1 ("search.index-document").
-// No json tags are declared outside internal/http; Go matches exported fields deterministically.
 type JobPayload struct {
-	Action        string
-	Kind          string
-	ID            string
-	Document      search.Document
-	ImageBase64   string
-	FeatureVector []float32
+	Action        string          `json:"action"`
+	Kind          string          `json:"kind"`
+	ID            string          `json:"id"`
+	Document      search.Document `json:"document"`
+	ImageBase64   string          `json:"imageBase64,omitempty"`
+	FeatureVector []float32       `json:"featureVector,omitempty"`
 }
 
 // Service implements api.Indexer (search.indexer@1) and async document index job execution.
@@ -78,14 +79,17 @@ func (s *Service) UpsertDocumentWithMedia(ctx context.Context, doc search.Docume
 	}
 	if s.IndexClient != nil && s.IndexClient.Enabled() {
 		if err := s.IndexClient.Upsert(ctx, enrichedDoc); err != nil {
-			if cfg.DegradeToLocal && s.Jobs != nil {
+			if s.Jobs != nil {
+				// Always persist a durable retry job when external indexing fails so local and external projections converge.
 				_ = s.enqueueRetry(ctx, JobPayload{
 					Action:   ActionUpsert,
 					Kind:     enrichedDoc.Kind,
 					ID:       enrichedDoc.ID,
 					Document: enrichedDoc,
 				})
-				return nil
+				if cfg.DegradeToLocal {
+					return nil
+				}
 			}
 			if !cfg.DegradeToLocal {
 				return err
@@ -116,13 +120,15 @@ func (s *Service) DeleteDocument(ctx context.Context, kind, id string) error {
 	}
 	if s.IndexClient != nil && s.IndexClient.Enabled() {
 		if err := s.IndexClient.Delete(ctx, normKind, cleanID); err != nil {
-			if cfg.DegradeToLocal && s.Jobs != nil {
+			if s.Jobs != nil {
 				_ = s.enqueueRetry(ctx, JobPayload{
 					Action: ActionDelete,
 					Kind:   normKind,
 					ID:     cleanID,
 				})
-				return nil
+				if cfg.DegradeToLocal {
+					return nil
+				}
 			}
 			if !cfg.DegradeToLocal {
 				return err
@@ -130,6 +136,176 @@ func (s *Service) DeleteDocument(ctx context.Context, kind, id string) error {
 		}
 	}
 	return nil
+}
+
+// ReindexReport summarizes one offline bulk reindex sweep across local documents and search.sources@1.
+type ReindexReport struct {
+	ReindexedDocuments int
+	QueuedRetries      int
+}
+
+// ReindexExternal backfills unindexed domain items from search.sources@1 into local projections
+// and streams cursor-paginated batches of local SearchDocuments to external search.index@1.
+func (s *Service) ReindexExternal(ctx context.Context, kinds []string, sources *registry.Registry) (ReindexReport, error) {
+	if s.Store == nil {
+		return ReindexReport{}, api.ErrUnavailable
+	}
+	if s.IndexClient == nil || !s.IndexClient.Enabled() {
+		return ReindexReport{}, api.ErrIndexDisabled
+	}
+
+	var cleanKinds []string
+	for _, raw := range kinds {
+		norm, ok := api.NormalizeKind(raw)
+		if !ok || norm == api.KindAll {
+			continue
+		}
+		if !slices.Contains(cleanKinds, norm) {
+			cleanKinds = append(cleanKinds, norm)
+		}
+	}
+
+	// 1. Pull candidate items from registered search.sources@1 contributors so any rows created
+	// while search was offline are materialized in search-documents before external push.
+	if sources != nil {
+		for _, src := range sources.ForKinds(cleanKinds) {
+			if src.SearchLocal == nil {
+				continue
+			}
+			items, err := src.SearchLocal(ctx, content.SearchFallbackQuery{Limit: 500})
+			if err != nil {
+				continue
+			}
+			for _, it := range items {
+				if strings.TrimSpace(it.ID) == "" || strings.TrimSpace(it.Title) == "" {
+					continue
+				}
+				if _, exists, gErr := s.Store.GetDocument(ctx, src.Kind, it.ID); gErr == nil && exists {
+					continue
+				}
+				var extra map[string]any
+				if it.ShortCode != "" {
+					extra = map[string]any{extraShortCode: it.ShortCode}
+				}
+				if it.CoverURL != "" {
+					if extra == nil {
+						extra = map[string]any{}
+					}
+					extra[extraCoverURL] = it.CoverURL
+				}
+				localDoc, _, eErr := s.EnrichDocument(ctx, search.Document{
+					ID:              it.ID,
+					Kind:            src.Kind,
+					Title:           it.Title,
+					Body:            it.Snippet,
+					Tags:            it.Tags,
+					AuthorAccountID: it.AuthorAccountID,
+					AuthorUID:       it.AuthorUID,
+					Partition:       it.Partition,
+					HasSubtitles:    it.HasSubtitles,
+					DurationSeconds: it.DurationSeconds,
+					Views:           it.Views,
+					DanmakuCount:    it.DanmakuCount,
+					FavoriteCount:   it.FavoriteCount,
+					PublishedAt:     it.PublishedAt,
+					Extra:           extra,
+				}, "", nil, false)
+				if eErr == nil {
+					_ = s.Store.UpsertDocument(ctx, localDoc)
+				}
+			}
+		}
+	}
+
+	// 2. Cursor-scan local search-documents and push each projection to external search.index@1.
+	const batchSize = 200
+	var report ReindexReport
+	cursor := ""
+	for {
+		if err := ctx.Err(); err != nil {
+			return report, err
+		}
+		batch, err := s.Store.ScanDocuments(ctx, cleanKinds, cursor, batchSize)
+		if err != nil {
+			return report, err
+		}
+		if len(batch) == 0 {
+			break
+		}
+		for _, d := range batch {
+			cursor = d.DocKey
+			extDoc := toExternalDocument(d)
+			if err := s.IndexClient.Upsert(ctx, extDoc); err != nil {
+				if s.Jobs != nil {
+					if qErr := s.enqueueRetry(ctx, JobPayload{
+						Action:   ActionUpsert,
+						Kind:     extDoc.Kind,
+						ID:       extDoc.ID,
+						Document: extDoc,
+					}); qErr == nil {
+						report.QueuedRetries++
+						continue
+					}
+				}
+				return report, err
+			}
+			report.ReindexedDocuments++
+		}
+		if len(batch) < batchSize {
+			break
+		}
+	}
+	return report, nil
+}
+
+func toExternalDocument(d api.SearchDocument) search.Document {
+	extra := maps.Clone(d.Extra)
+	if d.ShortCode != "" {
+		if extra == nil {
+			extra = map[string]any{}
+		}
+		extra[extraShortCode] = d.ShortCode
+	}
+	if d.CoverURL != "" {
+		if extra == nil {
+			extra = map[string]any{}
+		}
+		extra[extraCoverURL] = d.CoverURL
+	}
+	if len(d.Topics) > 0 {
+		if extra == nil {
+			extra = map[string]any{}
+		}
+		extra[extraTopics] = slices.Clone(d.Topics)
+	}
+	if len(d.FeatureVector) > 0 {
+		if extra == nil {
+			extra = map[string]any{}
+		}
+		extra[extraFeatureVec] = slices.Clone(d.FeatureVector)
+	}
+	return search.Document{
+		ID:              d.ID,
+		Kind:            d.Kind,
+		Title:           d.Title,
+		Body:            d.Body,
+		Tags:            slices.Clone(d.Tags),
+		Pinyin:          d.Pinyin,
+		AuthorAccountID: d.AuthorAccountID,
+		AuthorUID:       d.AuthorUID,
+		Partition:       d.Partition,
+		SubPartition:    d.SubPartition,
+		HasSubtitles:    d.HasSubtitles,
+		DurationSeconds: d.DurationSeconds,
+		Views:           d.Views,
+		DanmakuCount:    d.DanmakuCount,
+		FavoriteCount:   d.FavoriteCount,
+		HotScore:        d.HotScore,
+		PublishedAt:     d.PublishedAt,
+		Embedding:       slices.Clone(d.Embedding),
+		ImageHash:       d.ImageHash,
+		Extra:           extra,
+	}
 }
 
 // EnqueueUpsert queues an asynchronous "search.index-document" upsert job.

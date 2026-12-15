@@ -13,6 +13,8 @@ import (
 	ctrlcrypto "github.com/reina0721/dokidoki/backend/extensions/system/controlconfig/internal/crypto"
 )
 
+const ControlRedirectNamespace = "system.control_redirect"
+
 var _ runtimecfg.KeyringController = (*Service)(nil)
 
 // KeyringInfo returns active and loaded envelope encryption key identifiers and last rotation timestamp.
@@ -50,17 +52,24 @@ func (s *Service) RotateKey(ctx context.Context, newKeyID, newRawMasterKey, acto
 		return 0, fmt.Errorf("%w: new key ID %q matches currently active key", runtimecfg.ErrInvalidInput, kid)
 	}
 	secret := strings.TrimSpace(newRawMasterKey)
-	if secret == "" {
-		secret, err = ctrlcrypto.GenerateRandomKey()
-		if err != nil {
+	now := s.nowMillis()
+	if s.clusterMode == storageport.ClusterStatelessHA {
+		if secret != "" || !box.HasKey(kid) {
+			return 0, fmt.Errorf("%w: stateless_ha rejects volatile single-node RAM key generation; pre-distribute a shared CONFIG_MASTER_KEY ring or external KMS key across all replicas before rotating", storageport.ErrInvalidStorageState)
+		}
+		if err := box.PromoteLoadedKey(kid, now); err != nil {
 			return 0, err
 		}
-	}
-	now := s.nowMillis()
-	if err := box.ActivateKey(kid, secret, now); err != nil {
-		return 0, err
-	}
-	if s.clusterMode == storageport.ClusterSingleNode {
+	} else {
+		if secret == "" {
+			secret, err = ctrlcrypto.GenerateRandomKey()
+			if err != nil {
+				return 0, err
+			}
+		}
+		if err := box.ActivateKey(kid, secret, now); err != nil {
+			return 0, err
+		}
 		if err := ctrlcrypto.PersistKeyring(s.dataDir, box); err != nil {
 			return 0, err
 		}
@@ -324,6 +333,12 @@ func (s *Service) MigrateBackend(ctx context.Context, target any, actorAccountID
 		return 0, 0, err
 	}
 
+	// Write encrypted redirect marker into the retiring control store BEFORE swapping backendPool
+	// so sibling OS processes polling curBackend discover the new control store immediately.
+	if err := s.writeControlRedirectRecord(ctx, curBackend, ep, actor, changeNote, now); err != nil {
+		return 0, 0, fmt.Errorf("persist control redirect marker: %w", err)
+	}
+
 	if _, err := s.backendPool.Swap(ep.ID, ep.Driver, ep.ID+":"+ep.Driver, nextBackend, func(closeCtx context.Context) error {
 		return nextBackend.Close(closeCtx)
 	}); err != nil {
@@ -333,11 +348,95 @@ func (s *Service) MigrateBackend(ctx context.Context, target any, actorAccountID
 	s.endpoint = ep.Clone()
 	s.backendMu.Unlock()
 	committed = true
+	s.signalPushRebind()
+	s.notifyControlEndpointObservers(ep.Clone())
 
+	clear(s.dirtyNamespaces)
 	s.scannedSeq.Store(seq)
 	s.appliedSeq.Store(seq)
 	if err := s.hydrateAllSnapshots(ctx); err != nil {
 		return migratedNS, migratedFlags, errors.Join(errors.New("control store swapped with snapshot refresh warning"), err)
 	}
 	return migratedNS, migratedFlags, nil
+}
+
+func (s *Service) writeControlRedirectRecord(ctx context.Context, dst Backend, targetEP storageport.Endpoint, actor, note string, now int64) error {
+	epJSON, err := json.Marshal(targetEP)
+	if err != nil {
+		return err
+	}
+	encodedPayload := string(epJSON)
+	if box, bErr := s.ensureBox(); bErr == nil && box != nil && box.Enabled() {
+		sealed, encErr := box.Encrypt(ControlRedirectNamespace, "endpoint_json", encodedPayload)
+		if encErr != nil {
+			return encErr
+		}
+		encodedPayload = sealed
+	}
+	existing, found, err := dst.GetNamespace(ctx, ControlRedirectNamespace)
+	if err != nil {
+		return err
+	}
+	var expectedVer int64
+	nextVer := int64(1)
+	if found {
+		expectedVer = existing.Version
+		nextVer = existing.Version + 1
+	}
+	vals := map[string]any{
+		"endpoint_json": encodedPayload,
+		"switched_at":   now,
+	}
+	rawJSON, err := json.Marshal(vals)
+	if err != nil {
+		return err
+	}
+	rec := runtimecfg.NamespaceRecord{
+		Namespace:      ControlRedirectNamespace,
+		Version:        nextVer,
+		Values:         vals,
+		RawJSON:        rawJSON,
+		UpdatedBy:      actor,
+		ChangeNote:     note,
+		UpdatedAtMilli: now,
+	}
+	rev := runtimecfg.NamespaceRevision{
+		Namespace:      ControlRedirectNamespace,
+		Version:        nextVer,
+		Values:         runtimecfg.CloneValues(vals),
+		RawJSON:        slices.Clone(rawJSON),
+		ActorAccountID: actor,
+		ChangeNote:     note,
+		Action:         "update",
+		CreatedAtMilli: now,
+	}
+	_, err = dst.SaveNamespace(ctx, rec, rev, &expectedVer, runtimecfg.ReloadHot)
+	return err
+}
+
+func (s *Service) decodeControlRedirectRecord(rec runtimecfg.NamespaceRecord) (storageport.Endpoint, bool) {
+	rawField, ok := rec.Values["endpoint_json"].(string)
+	if !ok || strings.TrimSpace(rawField) == "" {
+		return storageport.Endpoint{}, false
+	}
+	plain := rawField
+	if ctrlcrypto.IsEncrypted(rawField) {
+		box, err := s.ensureBox()
+		if err != nil || box == nil {
+			return storageport.Endpoint{}, false
+		}
+		dec, err := box.Decrypt(ControlRedirectNamespace, "endpoint_json", rawField)
+		if err != nil {
+			return storageport.Endpoint{}, false
+		}
+		plain = dec
+	}
+	var ep storageport.Endpoint
+	if err := json.Unmarshal([]byte(plain), &ep); err != nil {
+		return storageport.Endpoint{}, false
+	}
+	if strings.TrimSpace(ep.ID) == "" || strings.TrimSpace(ep.Driver) == "" {
+		return storageport.Endpoint{}, false
+	}
+	return ep, true
 }

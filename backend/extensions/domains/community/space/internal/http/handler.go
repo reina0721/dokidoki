@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"net/http"
 	"slices"
 	"strconv"
@@ -31,13 +32,7 @@ const (
 )
 
 // AccountSummary structurally matches accounts.directory@1.
-type AccountSummary = struct {
-	AccountID string
-	UID       int64
-	Email     string
-	Roles     []string
-	CreatedAt int64
-}
+type AccountSummary = domain.AccountSummary
 
 // AccountDirectory structurally matches accounts.directory@1.
 type AccountDirectory interface {
@@ -48,16 +43,7 @@ type AccountDirectory interface {
 }
 
 // InteractionPrivacy structurally matches profiles.interaction-privacy@1.
-type InteractionPrivacy = struct {
-	TimelineRange                string
-	AllowDirectMessage           string
-	AllowMention                 string
-	DefaultOriginalImageDownload string
-	DefaultWatermarkEnabled      bool
-	WatermarkText                string
-	DisallowSearchIndexing       bool
-	DisallowAICrawling           bool
-}
+type InteractionPrivacy = domain.InteractionPrivacy
 
 // InteractionPrivacyReader structurally matches profiles.interaction-privacy@1.
 type InteractionPrivacyReader interface {

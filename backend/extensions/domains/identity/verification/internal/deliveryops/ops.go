@@ -26,15 +26,39 @@ const (
 )
 
 type Settings struct {
+	Disabled   bool
 	Action, ID string
 	Before     time.Time
 	Revision   int64
+}
+
+func validReceiptID(value string) bool {
+	if value == "" || strings.ToLower(value) != value {
+		return false
+	}
+	if len(value) == 24 {
+		if value == "000000000000000000000000" {
+			return false
+		}
+		_, err := hex.DecodeString(value)
+		return err == nil
+	}
+	if len(value) == 36 && value != "00000000-0000-0000-0000-000000000000" &&
+		value[8] == '-' && value[13] == '-' && value[18] == '-' && value[23] == '-' {
+		compact := value[:8] + value[9:13] + value[14:18] + value[19:23] + value[24:]
+		_, err := hex.DecodeString(compact)
+		return err == nil
+	}
+	return false
 }
 
 func Load(ctx context.Context, s config.Section) (Settings, error) {
 	cfg := Settings{Action: "list"}
 	if s == nil {
 		return cfg, ctx.Err()
+	}
+	if target, ok := s.Lookup("OPS_TARGET"); ok && strings.TrimSpace(target) != "" && strings.TrimSpace(target) != "mail-delivery" {
+		return Settings{Disabled: true}, ctx.Err()
 	}
 	if value, ok := s.Lookup(actionKey); ok {
 		if value != "list" && value != "acknowledge" {
@@ -50,8 +74,7 @@ func Load(ctx context.Context, s config.Section) (Settings, error) {
 		cfg.Before = timestamp.UTC()
 	}
 	if value, ok := s.Lookup(idKey); ok {
-		_, err := hex.DecodeString(value)
-		if err != nil || len(value) != 24 || strings.ToLower(value) != value || value == "000000000000000000000000" {
+		if !validReceiptID(value) {
 			return cfg, &config.FieldError{Field: idKey}
 		}
 		cfg.ID = value

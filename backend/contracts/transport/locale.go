@@ -3,33 +3,25 @@ package transport
 import (
 	"context"
 	"net/http"
-	"slices"
 	"strings"
+
+	"github.com/reina0721/dokidoki/backend/contracts/expression"
 )
 
 // DefaultLocale is the hard fallback locale when a request omits language
 // preferences or requests untranslated locales (Decision D2).
-const DefaultLocale = "en"
-
-type acceptedLocalesKey struct{}
+const DefaultLocale = expression.DefaultLocale
 
 // WithAcceptedLocales attaches an ordered preference list of canonical BCP-47
 // locale tags (ending with DefaultLocale) to ctx.
 func WithAcceptedLocales(ctx context.Context, locales []string) context.Context {
-	if len(locales) == 0 {
-		return context.WithValue(ctx, acceptedLocalesKey{}, []string{DefaultLocale})
-	}
-	copied := slices.Clone(locales)
-	return context.WithValue(ctx, acceptedLocalesKey{}, copied)
+	return expression.WithAcceptedLocales(ctx, locales)
 }
 
 // AcceptedLocales returns the request's negotiated locale preference chain,
 // guaranteed to contain at least DefaultLocale.
 func AcceptedLocales(ctx context.Context) []string {
-	if locales, ok := ctx.Value(acceptedLocalesKey{}).([]string); ok && len(locales) > 0 {
-		return locales
-	}
-	return []string{DefaultLocale}
+	return expression.AcceptedLocales(ctx)
 }
 
 // MergeVary appends header tokens to Vary case-insensitively without duplicates

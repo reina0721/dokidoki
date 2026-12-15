@@ -388,12 +388,10 @@ func isCrossCuttingPassiveSlot(slot string) bool {
 	}
 }
 
-// profileFamily groups driver-selection editions of the same product server
-// (serverfull and serverlite) into one operational family for coupling-class
-// scoring, while AffectedProfiles retains every individual profile for testgate.
+// profileFamily maps operational server profiles into their coupling-class family.
 func profileFamily(profile string) string {
 	switch profile {
-	case "serverfull", "serverlite":
+	case "serverfull":
 		return "server"
 	default:
 		return profile
@@ -581,7 +579,7 @@ func (t *Topology) Analyze(rawPaths []string) ImpactPlan {
 	}
 
 	var staticCompat, liveCompat []string
-	if profileSet["serverfull"] || profileSet["serverlite"] {
+	if profileSet["serverfull"] {
 		staticCompat = append(staticCompat,
 			"TestModernProductInventoryBeforeStartup",
 			"TestServerfullDatabaseSetupContributionsAreCompleteAndUnique",
@@ -602,13 +600,13 @@ func (t *Topology) Analyze(rawPaths []string) ImpactPlan {
 			liveCompat = append(liveCompat, "TestServerfullUnauthenticatedUploadSessionsReturn401EnvelopeLive")
 		}
 	}
-	if profileSet["datamaintain"] {
-		liveCompat = append(liveCompat, "TestDataMaintenanceCommandUsesPersistedAccountBinding")
+	if profileSet["ops"] {
+		liveCompat = append(liveCompat,
+			"TestDataMaintenanceCommandUsesPersistedAccountBinding",
+			"TestMailDeliveryReviewCommandOnSQLite",
+		)
 	}
-	if profileSet["maildeliveryops"] {
-		liveCompat = append(liveCompat, "TestMailDeliveryReviewCommandOnSQLite")
-	}
-	if profileSet["videoindexworker"] || profileSet["videoindexops"] {
+	if profileSet["asyncworker"] || profileSet["ops"] {
 		liveCompat = append(liveCompat, "TestVideoIndexOperatorAndWorkerOnSQLite")
 	}
 

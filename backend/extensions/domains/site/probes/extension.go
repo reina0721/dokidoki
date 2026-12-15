@@ -55,7 +55,7 @@ func Load(ctx context.Context, section config.Section) (Settings, error) {
 	}
 	raw, ok := section.Lookup("PROBES_REQUIRE_HOST_READY")
 	if !ok || strings.TrimSpace(raw) == "" {
-		return Settings{}, nil
+		return Settings{RequireHostReady: true}, nil
 	}
 	strict, err := strconv.ParseBool(strings.TrimSpace(raw))
 	if err != nil {

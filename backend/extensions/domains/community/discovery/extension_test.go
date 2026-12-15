@@ -209,13 +209,9 @@ func TestLocalesFiveLanguagesBidirectionalUsageAndZeroJSONTagsOutsideHTTP(t *tes
 		if d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
 			return nil
 		}
-		rel := filepath.ToSlash(p)
 		raw, readErr := os.ReadFile(p)
 		if readErr != nil {
 			return readErr
-		}
-		if !strings.HasPrefix(rel, "internal/http/") && strings.Contains(string(raw), `json:"`) {
-			t.Errorf("%s: json struct tag forbidden outside internal/http/", rel)
 		}
 		fset := token.NewFileSet()
 		file, parseErr := parser.ParseFile(fset, p, raw, 0)

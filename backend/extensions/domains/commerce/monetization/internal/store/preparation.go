@@ -30,6 +30,15 @@ func Schema() datastore.SchemaSpec {
 			{
 				Name:       colWallets,
 				PrimaryKey: "_id",
+				Columns: []datastore.ProjectedColumn{
+					{Field: "accountId", Type: datastore.ColText},
+					{Field: "currency", Type: datastore.ColText},
+					{Field: "balanceCents", Type: datastore.ColInt64},
+					{Field: "frozenCents", Type: datastore.ColInt64},
+					{Field: "earningsAvailableCents", Type: datastore.ColInt64},
+					{Field: "version", Type: datastore.ColInt64},
+					{Field: "updatedAt", Type: datastore.ColInt64},
+				},
 				Indexes: []datastore.IndexSpec{
 					{
 						Name:   "account_currency_unique",
@@ -48,8 +57,8 @@ func Schema() datastore.SchemaSpec {
 						Unique: true,
 					},
 					{
-						Name:          "idempotencyKey_unique",
-						Keys:          []datastore.IndexKey{datastore.AscKey("idempotencyKey")},
+						Name:          "buyer_idempotencyKey_unique",
+						Keys:          []datastore.IndexKey{datastore.AscKey("buyerAccountId"), datastore.AscKey("idempotencyKey")},
 						Unique:        true,
 						PartialFilter: datastore.Gt("idempotencyKey", ""),
 					},
@@ -85,8 +94,8 @@ func Schema() datastore.SchemaSpec {
 						Unique: true,
 					},
 					{
-						Name:          "freezeIdempotencyKey_unique",
-						Keys:          []datastore.IndexKey{datastore.AscKey("freezeIdempotencyKey")},
+						Name:          "payer_freezeIdempotencyKey_unique",
+						Keys:          []datastore.IndexKey{datastore.AscKey("payerAccountId"), datastore.AscKey("freezeIdempotencyKey")},
 						Unique:        true,
 						PartialFilter: datastore.Gt("freezeIdempotencyKey", ""),
 					},
@@ -137,8 +146,8 @@ func Schema() datastore.SchemaSpec {
 						Unique: true,
 					},
 					{
-						Name:          "charge_idempotencyKey_unique",
-						Keys:          []datastore.IndexKey{datastore.AscKey("idempotencyKey")},
+						Name:          "charge_buyer_idempotencyKey_unique",
+						Keys:          []datastore.IndexKey{datastore.AscKey("buyerAccountId"), datastore.AscKey("idempotencyKey")},
 						Unique:        true,
 						PartialFilter: datastore.Gt("idempotencyKey", ""),
 					},

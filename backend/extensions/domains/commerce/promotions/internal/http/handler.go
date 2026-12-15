@@ -6,6 +6,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"net/http"
 	"strconv"
 	"strings"
@@ -44,16 +45,11 @@ type Guard interface {
 	RequireSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 	RequireActiveSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 	RequirePermission(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
+	RequireBearerOnly(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 }
 
 // AccountSummary structurally matches accounts.directory@1.0.0.
-type AccountSummary = struct {
-	AccountID string
-	UID       int64
-	Email     string
-	Roles     []string
-	CreatedAt int64
-}
+type AccountSummary = domain.AccountSummary
 
 // AccountDirectory structurally matches accounts.directory@1.0.0.
 type AccountDirectory interface {
@@ -64,15 +60,7 @@ type AccountDirectory interface {
 }
 
 // ProfileCard structurally matches profiles.cards@1.0.0.
-type ProfileCard = struct {
-	AccountID string
-	UID       int64
-	Username  string
-	Nickname  string
-	Avatar    string
-	Signature string
-	Gender    string
-}
+type ProfileCard = domain.ProfileCard
 
 // ProfileCards structurally matches profiles.cards@1.0.0.
 type ProfileCards interface {
@@ -81,13 +69,7 @@ type ProfileCards interface {
 }
 
 // DirectUploadGrant structurally matches assets.purpose-upload@1.0.0.
-type DirectUploadGrant = struct {
-	AssetKey  string
-	UploadURL string
-	Method    string
-	Headers   map[string]string
-	ExpiresAt int64
-}
+type DirectUploadGrant = domain.DirectUploadGrant
 
 // PurposeUploadSigner structurally matches assets.purpose-upload@1.0.0.
 type PurposeUploadSigner interface {
@@ -124,7 +106,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodPost, Path: "/api/v1/brand-deals/{dealId}/accept", Handle: h.Guard.RequireActiveSession(h.acceptDeliverable)},
 		{Method: http.MethodPost, Path: "/api/v1/brand-deals/{dealId}/dispute", Handle: h.Guard.RequireActiveSession(h.disputeDeal)},
 		{Method: http.MethodPost, Path: "/api/v1/brand-deals/{dealId}/cancel", Handle: h.Guard.RequireActiveSession(h.cancelDeal)},
-		{Method: http.MethodPost, Path: "/api/v1/admin/brand-deals/{dealId}/resolve", Permission: permPromotionsWrite, Handle: h.Guard.RequirePermission(permPromotionsWrite, h.adminResolveDeal)},
+		{Method: http.MethodPost, Path: "/api/v1/admin/brand-deals/{dealId}/resolve", Permission: permPromotionsWrite, Handle: h.Guard.RequireBearerOnly(permPromotionsWrite, h.adminResolveDeal)},
 
 		// Self-Serve Native Feed Promotions & Negative Feedback
 		{Method: http.MethodPost, Path: "/api/v1/promotions/creative-upload-sessions", Handle: h.Guard.RequireActiveSession(h.createCreativeUploadSession)},

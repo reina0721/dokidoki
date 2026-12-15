@@ -22,7 +22,7 @@ func TestRequiredPrimaryAndPrivateReadinessPolicy(t *testing.T) {
 	for _, tc := range []struct {
 		key, value string
 		want       bool
-	}{{"OTHER", "true", false}, {"PROBES_REQUIRE_HOST_READY", "false", false}, {"PROBES_REQUIRE_HOST_READY", "true", true}} {
+	}{{"OTHER", "true", true}, {"PROBES_REQUIRE_HOST_READY", "false", false}, {"PROBES_REQUIRE_HOST_READY", "true", true}} {
 		got, err := Load(t.Context(), configValues{tc.key: tc.value})
 		if err != nil || got.RequireHostReady != tc.want {
 			t.Fatal(got, err)

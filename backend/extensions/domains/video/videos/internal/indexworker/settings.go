@@ -10,8 +10,9 @@ import (
 
 type Settings struct{ Poll, AttemptTimeout, InventoryInterval time.Duration }
 type OpsSettings struct {
-	Action string
-	ID     int64
+	Disabled bool
+	Action   string
+	ID       int64
 }
 
 const (
@@ -61,11 +62,19 @@ func (s Settings) validate(lease time.Duration) error {
 }
 
 func LoadOps(ctx context.Context, section config.Section) (OpsSettings, error) {
-	action, _ := section.Lookup(actionKey)
+	if section != nil {
+		if target, ok := section.Lookup("OPS_TARGET"); ok && target != "" && target != "search-index" {
+			return OpsSettings{Disabled: true}, ctx.Err()
+		}
+	}
+	var action, id string
+	if section != nil {
+		action, _ = section.Lookup(actionKey)
+		id, _ = section.Lookup(idKey)
+	}
 	if action == "" {
 		action = "status"
 	}
-	id, _ := section.Lookup(idKey)
 	s := OpsSettings{Action: action}
 	if id != "" {
 		n, err := strconv.ParseInt(id, 10, 64)

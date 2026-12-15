@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
 )
@@ -57,14 +58,7 @@ var (
 
 // ResolvedVideo is the unnamed struct alias exposed via videos.resolver@1 so
 // votes, comments, danmaku, and favorites resolve {videoRef} without importing videos/api.
-type ResolvedVideo = struct {
-	VideoUUID       string
-	VideoID         int64
-	ShortCode       string
-	AuthorAccountID string
-	AuthorUID       int64
-	Published       bool
-}
+type ResolvedVideo = domain.ResolvedVideo
 
 type Resolver interface {
 	Resolve(ctx context.Context, ref string) (ResolvedVideo, bool, error)
@@ -73,23 +67,7 @@ type Resolver interface {
 // VideoAccessInfo is the unnamed struct alias exposed via videos.access@1.0.0 so
 // interactive, collections, and sibling leaves evaluate fine-grained video access
 // without importing videos/api.
-type VideoAccessInfo = struct {
-	VideoUUID         string
-	VideoID           int64
-	ShortCode         string
-	AuthorAccountID   string
-	AuthorUID         int64
-	CoCreatorIDs      []string
-	Status            string // "draft", "pending", "rejected", "scheduled", "published"
-	Visibility        string // "public", "followers_only", "unlisted", "password", "private", "sponsors_only", "vip_only", "paid"
-	AgeRating         string
-	YouthPoolApproved bool
-	DurationSeconds   float64
-	PartIDs           []string
-	PartLinks         map[string]string
-	CommentPolicyMode string
-	CommentMinDays    int
-}
+type VideoAccessInfo = domain.VideoAccessInfo
 
 type VideoAccessReader interface {
 	ResolveAccess(ctx context.Context, ref string) (VideoAccessInfo, bool, error)
@@ -97,15 +75,7 @@ type VideoAccessReader interface {
 }
 
 // VideoCard is the unnamed struct alias exposed via videos.cards@1.
-type VideoCard = struct {
-	VideoUUID       string
-	VideoID         int64
-	Title           string
-	Cover           string
-	Duration        float64
-	AuthorAccountID string
-	AuthorUID       int64
-}
+type VideoCard = domain.VideoCard
 
 type Cards interface {
 	BatchByRefs(ctx context.Context, refs []string) (map[string]VideoCard, error)
@@ -222,68 +192,68 @@ type Video struct {
 }
 
 type CreateDraftInput struct {
-	AuthorAccountID    string
-	AuthorUID          int64
-	SaveAsDraft        bool
-	ScheduledPublishAt int64
+	AuthorAccountID             string
+	AuthorUID                   int64
+	SaveAsDraft                 bool
+	ScheduledPublishAt          int64
 	Visibility                  string
 	RequiredTierID              string
 	IsTrialPreview              bool
 	ContainsCommercialPromotion bool
 	DisclosureLabel             string
 	Password                    string
-	AgeRating          string
-	YouthPoolApproved  bool
-	CommentPolicy      *CommentPolicy
-	IPRegion           *IPRegion
-	Format             string
-	AspectWidth        int
-	AspectHeight       int
-	ExpiresAt          int64
-	Title              string
-	Description        string
-	Cover              string
-	Category           string
-	Partition          string
-	SubPartition       string
-	Copyright          string
-	OriginalAuthor     string
-	OriginalLink       string
-	Duration           float64
-	TagIDs             []int64
-	Parts              []VideoPart
-	Now                int64
+	AgeRating                   string
+	YouthPoolApproved           bool
+	CommentPolicy               *CommentPolicy
+	IPRegion                    *IPRegion
+	Format                      string
+	AspectWidth                 int
+	AspectHeight                int
+	ExpiresAt                   int64
+	Title                       string
+	Description                 string
+	Cover                       string
+	Category                    string
+	Partition                   string
+	SubPartition                string
+	Copyright                   string
+	OriginalAuthor              string
+	OriginalLink                string
+	Duration                    float64
+	TagIDs                      []int64
+	Parts                       []VideoPart
+	Now                         int64
 }
 
 type UpdateVideoInput struct {
-	VideoUUID         string
-	ActorAccountID    string
+	VideoUUID                   string
+	ActorAccountID              string
 	Visibility                  *string
 	RequiredTierID              *string
 	IsTrialPreview              *bool
 	ContainsCommercialPromotion *bool
 	DisclosureLabel             *string
 	Password                    *string
-	AgeRating         *string
-	YouthPoolApproved *bool
-	CommentPolicy     *CommentPolicy
-	Format            *string
-	AspectWidth       *int
-	AspectHeight      *int
-	ExpiresAt         *int64
-	Title             *string
-	Description       *string
-	Cover             *string
-	Category          *string
-	Partition         *string
-	SubPartition      *string
-	Copyright         *string
-	OriginalAuthor    *string
-	OriginalLink      *string
-	Duration          *float64
-	TagIDs            *[]int64
-	Parts             *[]VideoPart
-	Now               int64
+	AgeRating                   *string
+	YouthPoolApproved           *bool
+	CommentPolicy               *CommentPolicy
+	Format                      *string
+	AspectWidth                 *int
+	AspectHeight                *int
+	ExpiresAt                   *int64
+	Title                       *string
+	Description                 *string
+	Cover                       *string
+	Category                    *string
+	Partition                   *string
+	SubPartition                *string
+	Copyright                   *string
+	OriginalAuthor              *string
+	OriginalLink                *string
+	Duration                    *float64
+	TagIDs                      *[]int64
+	Parts                       *[]VideoPart
+	Now                         int64
 }
 
 type ApproveInput struct {

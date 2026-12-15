@@ -14,7 +14,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -165,45 +164,6 @@ func semanticName(f *types.Func) string {
 func wireShape(name string) bool {
 	for _, s := range []string{"DTO", "Reply", "Response"} {
 		if strings.HasSuffix(name, s) {
-			return true
-		}
-	}
-	return false
-}
-
-func jsonResult(t types.Type, owner string) bool {
-	seen := map[types.Type]bool{}
-	for {
-		t = semanticType(t)
-		if t == nil || seen[t] {
-			return false
-		}
-		seen[t] = true
-		if n, ok := t.(*types.Named); ok && n.Obj().Pkg() != nil {
-			base, _ := domainOwner(n.Obj().Pkg().Path())
-			if base != owner {
-				return false
-			}
-		}
-		switch v := t.Underlying().(type) {
-		case *types.Slice:
-			t = v.Elem()
-			continue
-		case *types.Array:
-			t = v.Elem()
-			continue
-		case *types.Map:
-			t = v.Elem()
-			continue
-		}
-		break
-	}
-	s, ok := t.Underlying().(*types.Struct)
-	if !ok {
-		return false
-	}
-	for field := range s.NumFields() {
-		if v, ok := reflect.StructTag(s.Tag(field)).Lookup("json"); ok && strings.Split(v, ",")[0] != "-" {
 			return true
 		}
 	}

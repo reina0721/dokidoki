@@ -13,6 +13,7 @@ import (
 )
 
 type AccountOpsSettings = accountops.Settings
+type AccountOpsPATRevoker = accountops.PATRevoker
 
 func LoadAccountOps(ctx context.Context, section config.Section) (AccountOpsSettings, error) {
 	return accountops.Load(ctx, section)
@@ -23,11 +24,15 @@ type AccountOpsInputs struct {
 	Settings    AccountOpsSettings
 	Credentials api.CredentialStore
 	Passwords   *Passwords
+	PATs        AccountOpsPATRevoker
 	Audit       audit.Recorder
 	Clock       clock.Source
 }
 
 func BindAccountOps(in AccountOpsInputs) error {
+	if in.Settings.Disabled {
+		return nil
+	}
 	if in.Credentials == nil {
 		return os.ErrInvalid
 	}
@@ -35,6 +40,7 @@ func BindAccountOps(in AccountOpsInputs) error {
 		Settings:  in.Settings,
 		Store:     in.Credentials,
 		Passwords: in.Passwords.accountWork(),
+		PATs:      in.PATs,
 		Audit:     in.Audit,
 		Clock:     in.Clock,
 		Output:    os.Stdout,

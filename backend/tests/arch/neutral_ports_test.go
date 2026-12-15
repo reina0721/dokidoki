@@ -439,9 +439,9 @@ func allowedConnectionUse(pkg, symbol, op string) bool {
 func ownsProtocolWord(pkg, symbol, value string) bool {
 	switch value {
 	case "Tus-Resumable":
-		return pkg == product+"/extensions/integrations/videoupload/internal/client"
+		return pkg == product+"/extensions/integrations/objectstorage/internal/videoupload"
 	case "Upload-Length", "Upload-Metadata":
-		return pkg == product+"/extensions/integrations/videoupload/internal/client" || pkg == product+"/extensions/domains/video/videos/internal/httpapi" && symbol == "AdmitStream"
+		return pkg == product+"/extensions/integrations/objectstorage/internal/videoupload" || pkg == product+"/extensions/domains/video/videos/internal/httpapi" && symbol == "AdmitStream"
 	case "_source", "_doc", "_delete_by_query":
 		return under(pkg, product+"/extensions/integrations/videosearch/internal")
 	}

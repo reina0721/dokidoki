@@ -124,6 +124,27 @@
       ]
     },
     {
+      "id": "domains.favorites.repair",
+      "register": "RegisterRepairs",
+      "contributes": [
+        {
+          "to": "in.Out",
+          "slot": "maintenance.repair",
+          "major": 1,
+          "ids": [
+            "favorites.subscribers"
+          ]
+        }
+      ],
+      "requires": [
+        {
+          "name": "datastore.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ]
+    },
+    {
       "id": "domains.favorites.repository",
       "register": "BindRepository",
       "requires": [

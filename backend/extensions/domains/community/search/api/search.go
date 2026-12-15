@@ -308,6 +308,7 @@ type Store interface {
 	DeleteDocument(ctx context.Context, kind, id string) (bool, error)
 	GetDocument(ctx context.Context, kind, id string) (SearchDocument, bool, error)
 	ListDocuments(ctx context.Context, filter DocumentFilter) ([]SearchDocument, error)
+	ScanDocuments(ctx context.Context, kinds []string, afterDocKey string, limit int) ([]SearchDocument, error)
 
 	ListSynonyms(ctx context.Context, onlyEnabled bool) ([]SynonymGroup, error)
 	ReplaceSynonyms(ctx context.Context, groups []SynonymGroup, nowMillis int64) ([]SynonymGroup, error)

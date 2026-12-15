@@ -93,10 +93,14 @@ func TestMongoStoreDoubleEntryCoinConcurrentOverdraftAndIdempotency(t *testing.T
 	}
 }
 
+type fixedTestClock struct{ now time.Time }
+
+func (c fixedTestClock) Now() time.Time { return c.now }
+
 func TestMongoStoreEndToEndAllSixItemsAndLifecycle(t *testing.T) {
-	ctx, _, st := newTestStore(t, Dependencies{})
 	day1 := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC).UnixMilli()
 	day3 := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC).UnixMilli()
+	ctx, _, st := newTestStore(t, Dependencies{Clock: fixedTestClock{now: time.UnixMilli(day3).UTC()}})
 
 	// 1. EXP daily cap & LV0 -> LV1 promotion.
 	for i := range 4 {

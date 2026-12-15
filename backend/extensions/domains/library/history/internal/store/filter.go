@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"strings"
 	"time"
 
@@ -11,15 +12,7 @@ import (
 )
 
 // ProfileCard matches profiles.cards@1 via unnamed struct alias (zero cross-domain Go import).
-type ProfileCard = struct {
-	AccountID string
-	UID       int64
-	Username  string
-	Nickname  string
-	Avatar    string
-	Signature string
-	Gender    string
-}
+type ProfileCard = domain.ProfileCard
 
 type ProfileCards interface {
 	BatchByAccountIDs(ctx context.Context, accountIDs []string) (map[string]ProfileCard, error)
@@ -27,15 +20,7 @@ type ProfileCards interface {
 }
 
 // VideoCard matches videos.cards@1 via unnamed struct alias.
-type VideoCard = struct {
-	VideoUUID       string
-	VideoID         int64
-	Title           string
-	Cover           string
-	Duration        float64
-	AuthorAccountID string
-	AuthorUID       int64
-}
+type VideoCard = domain.VideoCard
 
 type VideoCards interface {
 	BatchByRefs(ctx context.Context, refs []string) (map[string]VideoCard, error)

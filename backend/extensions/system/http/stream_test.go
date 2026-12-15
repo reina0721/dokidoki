@@ -108,7 +108,7 @@ func TestStreamDisabledWhenPortEmpty(t *testing.T) {
 		t.Fatal(err)
 	}
 	sink := new(capturedUnit)
-	if err := BindStream(StreamInputs{
+	if _, err := BindStream(StreamInputs{
 		Units:      sink,
 		Settings:   cfg,
 		Routes:     NewStreamRoutes(),
@@ -255,7 +255,7 @@ func TestStreamRouteStaysAliveAndReverseQuiesceDrainsBeforeWait(t *testing.T) {
 	var logs bytes.Buffer
 	sink := new(capturedUnit)
 	const wantGrace = 3 * time.Second
-	if err := BindStream(StreamInputs{
+	if _, err := BindStream(StreamInputs{
 		Units:      sink,
 		Settings:   StreamSettings{Address: "127.0.0.1:0", TLSMode: "proxy", DrainGrace: wantGrace},
 		Routes:     routes,
@@ -421,7 +421,7 @@ func TestStreamReverseQuiesceForceCancelsStubbornHandlerAndReturnsNil(t *testing
 
 	var logs bytes.Buffer
 	sink := new(capturedUnit)
-	if err := BindStream(StreamInputs{
+	if _, err := BindStream(StreamInputs{
 		Units:      sink,
 		Settings:   StreamSettings{Address: "127.0.0.1:0", TLSMode: "proxy", DrainGrace: 80 * time.Millisecond},
 		Routes:     routes,
@@ -529,5 +529,125 @@ func TestStreamRoutesRejectConflictsAndEquivalentPatterns(t *testing.T) {
 	}
 	if _, err := routes.Build(); err == nil || !strings.Contains(err.Error(), "owner.a") || !strings.Contains(err.Error(), "owner.b") {
 		t.Fatalf("expected equivalent chi pattern conflict naming both owners, got %v", err)
+	}
+}
+
+func TestStreamAttachedToPrimaryAcceptWhenPortEmpty(t *testing.T) {
+	drainSignal := make(chan struct{})
+	handlerReady := make(chan struct{})
+
+	streamRoutes := NewStreamRoutes()
+	if err := streamRoutes.AddOwnedStreamRoute("domains.gateway", transport.StreamRoute{
+		ID:             "GET /api/v1/realtime/sse",
+		Method:         "GET",
+		Path:           "/api/v1/realtime/sse",
+		OperationOwner: "gateway",
+		OperationName:  "GET /api/v1/realtime/sse",
+		Handle: stdhttp.HandlerFunc(func(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+			flusher, ok := w.(stdhttp.Flusher)
+			if !ok {
+				stdhttp.Error(w, "missing flusher", stdhttp.StatusInternalServerError)
+				return
+			}
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.WriteHeader(stdhttp.StatusOK)
+			fmt.Fprint(w, "event:connected\n")
+			flusher.Flush()
+			close(handlerReady)
+
+			select {
+			case <-drainSignal:
+				fmt.Fprint(w, "event:reconnect\n")
+				flusher.Flush()
+			case <-r.Context().Done():
+			}
+		}),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	hooks := NewDrainHooks()
+	if err := hooks.AddDrainHook(realtime.DrainHook{
+		ID: "realtime-gateway",
+		Drain: func(context.Context, time.Duration) error {
+			close(drainSignal)
+			return nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	streamCfg, err := LoadStream(t.Context(), config.Values{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	streamSink := new(capturedUnit)
+	attached, err := BindStream(StreamInputs{
+		Units:      streamSink,
+		Settings:   streamCfg,
+		Routes:     streamRoutes,
+		DrainHooks: hooks,
+		Logger:     slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	if err != nil {
+		t.Fatalf("BindStream empty port: %v", err)
+	}
+	if len(attached.Routes) != 1 || attached.Drain == nil {
+		t.Fatalf("expected attached stream routes and drain hook, got %+v", attached)
+	}
+
+	var logs bytes.Buffer
+	acceptSink := new(capturedUnit)
+	if err := Bind(Inputs{
+		Units:          acceptSink,
+		Settings:       Settings{Address: "127.0.0.1:0", TLSMode: "proxy"},
+		Routes:         NewRoutes(),
+		Layers:         NewLayers(),
+		AttachedStream: attached,
+		Logger:         slog.New(slog.NewJSONHandler(&logs, nil)),
+	}); err != nil {
+		t.Fatalf("Bind primary listener with attached stream: %v", err)
+	}
+
+	app, err := host.New(host.Plan{
+		Units: []host.Unit{streamSink.unit, acceptSink.unit},
+		Edges: []host.Edge{{From: streamSink.unit.ID, To: acceptSink.unit.ID, Reason: "attached stream"}},
+	}, host.Options{ShutdownTimeout: 5 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	var logRec struct{ Address string }
+	if err := json.Unmarshal(logs.Bytes(), &logRec); err != nil || logRec.Address == "" {
+		t.Fatalf("parse primary listener address from logs %q: %v", logs.String(), err)
+	}
+
+	client := &stdhttp.Client{Transport: &stdhttp.Transport{}}
+	defer client.CloseIdleConnections()
+	resp, err := client.Get("http://" + logRec.Address + "/api/v1/realtime/sse")
+	if err != nil {
+		t.Fatalf("GET attached SSE route on primary listener: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != stdhttp.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+
+	reader := bufio.NewReader(resp.Body)
+	firstLine, err := reader.ReadString('\n')
+	if err != nil || strings.TrimSpace(firstLine) != "event:connected" {
+		t.Fatalf("first SSE line = %q, err = %v", firstLine, err)
+	}
+	<-handlerReady
+
+	if err := app.Stop(context.Background()); err != nil {
+		t.Fatalf("app.Stop: %v", err)
+	}
+	secondLine, err := reader.ReadString('\n')
+	if err != nil || strings.TrimSpace(secondLine) != "event:reconnect" {
+		t.Fatalf("second SSE line after primary drain = %q, err = %v", secondLine, err)
 	}
 }

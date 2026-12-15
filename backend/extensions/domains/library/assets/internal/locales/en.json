@@ -1,0 +1,4 @@
+{
+  "assets.file_quota_exceeded": "The file exceeds the maximum upload size allowed for your account tier.",
+  "assets.daily_quota_exceeded": "Your account's daily upload byte quota for today (UTC) has been exhausted."
+}

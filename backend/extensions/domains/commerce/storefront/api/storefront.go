@@ -6,6 +6,7 @@ package api
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"strings"
 )
 
@@ -34,10 +35,10 @@ const (
 	ChapterTargetVideo   = "video"
 
 	// Decoration mall SKU bundle types and order statuses.
-	BundleTypeSet          = "set"
-	BundleTypeAvatarFrame  = "avatar_frame"
-	BundleTypeStickerPack  = "sticker_pack"
-	BundleTypeSingle       = "single"
+	BundleTypeSet         = "set"
+	BundleTypeAvatarFrame = "avatar_frame"
+	BundleTypeStickerPack = "sticker_pack"
+	BundleTypeSingle      = "single"
 
 	MallOrderStatusPaid         = "paid"
 	MallOrderStatusGranted      = "granted"
@@ -80,49 +81,49 @@ const (
 	ScheduleIDShowcaseSweep          = "storefront.showcase-reservation-sweep-schedule"
 
 	// Validation bounds.
-	MaxTitleRunes       = 120
-	MaxSummaryRunes     = 2000
-	MaxAddressRunes     = 500
-	MaxTrackingRunes    = 120
+	MaxTitleRunes        = 120
+	MaxSummaryRunes      = 2000
+	MaxAddressRunes      = 500
+	MaxTrackingRunes     = 120
 	MaxChaptersPerCourse = 200
-	MaxImagesPerProduct = 12
-	MaxOrderQuantity    = 99
-	MaxUploadBytesImage = 10 << 20  // 10 MiB
-	MaxUploadBytesAsset = 512 << 20 // 512 MiB
+	MaxImagesPerProduct  = 12
+	MaxOrderQuantity     = 99
+	MaxUploadBytesImage  = 10 << 20  // 10 MiB
+	MaxUploadBytesAsset  = 512 << 20 // 512 MiB
 )
 
 var (
-	ErrDisabled                 = errors.New("storefront disabled by runtime config")
-	ErrInvalidInput             = errors.New("invalid storefront input")
-	ErrForbidden                = errors.New("storefront action forbidden")
-	ErrAssetOwnershipMismatch   = errors.New("asset ownership mismatch")
-	ErrInsufficientFunds        = errors.New("insufficient wallet funds")
-	ErrSettlementFailed         = errors.New("settlement execution failed")
-	ErrPlanNotFound             = errors.New("vip plan not found")
-	ErrPlanInactive             = errors.New("vip plan is inactive")
-	ErrSubscriptionNotFound     = errors.New("vip subscription not found")
-	ErrCouponNotFound           = errors.New("discount coupon not found")
-	ErrCouponUnavailable        = errors.New("discount coupon is already used, expired, or currency-mismatched")
-	ErrOfferingNotFound         = errors.New("paid offering not found")
-	ErrOfferingNotPublished     = errors.New("paid offering is not published")
-	ErrAlreadyPurchased         = errors.New("offering already purchased")
-	ErrCannotBuyOwnOffering     = errors.New("creator cannot purchase own offering")
-	ErrChapterNotFound          = errors.New("course chapter not found")
-	ErrOfferingNotOwned         = errors.New("offering is not owned and chapter is not a trial preview")
-	ErrSKUNotFound              = errors.New("mall decoration sku not found")
-	ErrSKUInactive              = errors.New("mall decoration sku is inactive")
-	ErrOutOfStock               = errors.New("item is out of stock")
-	ErrInvalidDecorationItems   = errors.New("invalid or inactive decoration items")
-	ErrProductNotFound          = errors.New("showcase product not found")
-	ErrProductInactive          = errors.New("showcase product is inactive")
-	ErrProductLimitReached      = errors.New("creator showcase product limit reached")
-	ErrProductHasActiveOrders   = errors.New("showcase product has active reserved orders")
-	ErrCannotBuyOwnProduct      = errors.New("creator cannot purchase own showcase product")
-	ErrOrderNotFound            = errors.New("showcase order not found")
-	ErrOrderExpired             = errors.New("showcase order reservation has expired")
-	ErrInvalidOrderTransition   = errors.New("invalid showcase order status transition")
-	ErrDigitalDownloadUnavail   = errors.New("digital download unavailable for this order")
-	ErrStorageUnavailable       = errors.New("storefront storage unavailable")
+	ErrDisabled               = errors.New("storefront disabled by runtime config")
+	ErrInvalidInput           = errors.New("invalid storefront input")
+	ErrForbidden              = errors.New("storefront action forbidden")
+	ErrAssetOwnershipMismatch = errors.New("asset ownership mismatch")
+	ErrInsufficientFunds      = errors.New("insufficient wallet funds")
+	ErrSettlementFailed       = errors.New("settlement execution failed")
+	ErrPlanNotFound           = errors.New("vip plan not found")
+	ErrPlanInactive           = errors.New("vip plan is inactive")
+	ErrSubscriptionNotFound   = errors.New("vip subscription not found")
+	ErrCouponNotFound         = errors.New("discount coupon not found")
+	ErrCouponUnavailable      = errors.New("discount coupon is already used, expired, or currency-mismatched")
+	ErrOfferingNotFound       = errors.New("paid offering not found")
+	ErrOfferingNotPublished   = errors.New("paid offering is not published")
+	ErrAlreadyPurchased       = errors.New("offering already purchased")
+	ErrCannotBuyOwnOffering   = errors.New("creator cannot purchase own offering")
+	ErrChapterNotFound        = errors.New("course chapter not found")
+	ErrOfferingNotOwned       = errors.New("offering is not owned and chapter is not a trial preview")
+	ErrSKUNotFound            = errors.New("mall decoration sku not found")
+	ErrSKUInactive            = errors.New("mall decoration sku is inactive")
+	ErrOutOfStock             = errors.New("item is out of stock")
+	ErrInvalidDecorationItems = errors.New("invalid or inactive decoration items")
+	ErrProductNotFound        = errors.New("showcase product not found")
+	ErrProductInactive        = errors.New("showcase product is inactive")
+	ErrProductLimitReached    = errors.New("creator showcase product limit reached")
+	ErrProductHasActiveOrders = errors.New("showcase product has active reserved orders")
+	ErrCannotBuyOwnProduct    = errors.New("creator cannot purchase own showcase product")
+	ErrOrderNotFound          = errors.New("showcase order not found")
+	ErrOrderExpired           = errors.New("showcase order reservation has expired")
+	ErrInvalidOrderTransition = errors.New("invalid showcase order status transition")
+	ErrDigitalDownloadUnavail = errors.New("digital download unavailable for this order")
+	ErrStorageUnavailable     = errors.New("storefront storage unavailable")
 )
 
 // ValidOfferingKind reports whether kind is a supported paid content offering kind.
@@ -183,73 +184,22 @@ func NormalizeID(raw string) string {
 // --- Narrow Cross-Leaf Consumed Ports (unnamed struct aliases; ZERO cross-leaf Go imports) ---
 
 // SettlementLeg structurally matches commerce.settlement@1.0.0.
-type SettlementLeg = struct {
-	RecipientAccountID string
-	Role               string
-	AmountCents        int64
-}
+type SettlementLeg = domain.SettlementLeg
 
 // ChargeBuyerInput structurally matches commerce.settlement@1.0.0.
-type ChargeBuyerInput = struct {
-	OrderID            string
-	BuyerAccountID     string
-	RecipientAccountID string
-	WorkKind           string
-	WorkID             string
-	Category           string
-	AmountCents        int64
-	Currency           string
-	CommissionBps      int
-	ExtraSplit         []SettlementLeg
-	IdempotencyKey     string
-	Now                int64
-}
+type ChargeBuyerInput = domain.ChargeBuyerInput
 
 // SettlementResult structurally matches commerce.settlement@1.0.0.
-type SettlementResult = struct {
-	TxID              string
-	OrderID           string
-	Status            string
-	GrossCents        int64
-	PlatformFeeCents  int64
-	NetCents          int64
-	Currency          string
-	BuyerBalanceAfter int64
-	SplitApplied      bool
-	Idempotent        bool
-}
+type SettlementResult = domain.SettlementResult
 
 // EscrowFreezeInput structurally matches commerce.settlement@1.0.0.
-type EscrowFreezeInput = struct {
-	EscrowID       string
-	PayerAccountID string
-	Category       string
-	RefID          string
-	AmountCents    int64
-	Currency       string
-	IdempotencyKey string
-	Now            int64
-}
+type EscrowFreezeInput = domain.EscrowFreezeInput
 
 // EscrowReleaseInput structurally matches commerce.settlement@1.0.0.
-type EscrowReleaseInput = struct {
-	EscrowID           string
-	RecipientAccountID string
-	WorkKind           string
-	WorkID             string
-	CommissionBps      int
-	AmountCents        int64
-	IdempotencyKey     string
-	Now                int64
-}
+type EscrowReleaseInput = domain.EscrowReleaseInput
 
 // EscrowRefundInput structurally matches commerce.settlement@1.0.0.
-type EscrowRefundInput = struct {
-	EscrowID       string
-	AmountCents    int64
-	IdempotencyKey string
-	Now            int64
-}
+type EscrowRefundInput = domain.EscrowRefundInput
 
 // SettlementPort structurally matches commerce.settlement@1.0.0.
 type SettlementPort interface {
@@ -296,34 +246,13 @@ type DecorationGrantPort interface {
 }
 
 // CoinTransferInput structurally matches growth.coins@1.0.0.
-type CoinTransferInput = struct {
-	AccountID      string
-	Counterparty   string
-	Amount         int64
-	Reason         string
-	RefKind        string
-	RefID          string
-	IdempotencyKey string
-	Now            int64
-}
+type CoinTransferInput = domain.CoinTransferInput
 
 // CoinTransferResult structurally matches growth.coins@1.0.0.
-type CoinTransferResult = struct {
-	EntryID      string
-	TxID         string
-	BalanceAfter int64
-	Idempotent   bool
-}
+type CoinTransferResult = domain.CoinTransferResult
 
 // CoinBalance structurally matches growth.coins@1.0.0.
-type CoinBalance = struct {
-	AccountID     string
-	Balance       int64
-	TotalCredited int64
-	TotalDebited  int64
-	Version       int64
-	UpdatedAt     int64
-}
+type CoinBalance = domain.CoinBalance
 
 // CoinLedgerPort structurally matches growth.coins@1.0.0.
 type CoinLedgerPort interface {
@@ -344,13 +273,7 @@ type AnalyticsCollectorSink interface {
 }
 
 // AccountSummary structurally matches accounts.directory@1.0.0.
-type AccountSummary = struct {
-	AccountID string
-	UID       int64
-	Email     string
-	Roles     []string
-	CreatedAt int64
-}
+type AccountSummary = domain.AccountSummary
 
 // AccountDirectory structurally matches accounts.directory@1.0.0.
 type AccountDirectory interface {
@@ -361,15 +284,7 @@ type AccountDirectory interface {
 }
 
 // ProfileCard structurally matches profiles.cards@1.0.0.
-type ProfileCard = struct {
-	AccountID string
-	UID       int64
-	Username  string
-	Nickname  string
-	Avatar    string
-	Signature string
-	Gender    string
-}
+type ProfileCard = domain.ProfileCard
 
 // ProfileCards structurally matches profiles.cards@1.0.0.
 type ProfileCards interface {
@@ -378,13 +293,7 @@ type ProfileCards interface {
 }
 
 // DirectUploadGrant structurally matches assets.purpose-upload@1.0.0.
-type DirectUploadGrant = struct {
-	AssetKey  string
-	UploadURL string
-	Method    string
-	Headers   map[string]string
-	ExpiresAt int64
-}
+type DirectUploadGrant = domain.DirectUploadGrant
 
 // PurposeUploadSigner structurally matches assets.purpose-upload@1.0.0.
 type PurposeUploadSigner interface {
@@ -399,33 +308,10 @@ type AssetReferences interface {
 }
 
 // NoticeEvent structurally matches notifications.inbox@1.0.0.
-type NoticeEvent = struct {
-	RecipientAccountID string
-	Category           string
-	EventType          string
-	ActorAccountID     string
-	ActorUID           int64
-	TargetKind         string
-	TargetID           string
-	Title              string
-	Summary            string
-	LinkPath           string
-	Priority           string
-}
+type NoticeEvent = domain.NoticeEvent
 
 // FanoutEvent structurally matches notifications.inbox@1.0.0.
-type FanoutEvent = struct {
-	AuthorAccountID       string
-	AuthorUID             int64
-	EventType             string
-	TargetKind            string
-	TargetID              string
-	Title                 string
-	Summary               string
-	LinkPath              string
-	ExplicitSubscriberIDs []string
-	UseSpecialFollowers   bool
-}
+type FanoutEvent = domain.FanoutEvent
 
 // NotificationInbox structurally matches notifications.inbox@1.0.0.
 type NotificationInbox interface {

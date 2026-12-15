@@ -87,7 +87,7 @@ func (s *proxyStore) WithinTx(ctx context.Context, fn func(txCtx context.Context
 		return fn(ctx)
 	}
 
-	if err := s.slot.beginWrite(); err != nil {
+	if err := s.slot.beginWrite(ctx); err != nil {
 		return err
 	}
 	defer s.slot.endWrite()
@@ -175,7 +175,7 @@ func (s *proxyStore) acquireOp(ctx context.Context, isWrite bool) (*poolGenerati
 	}
 
 	if isWrite {
-		if err := s.slot.beginWrite(); err != nil {
+		if err := s.slot.beginWrite(ctx); err != nil {
 			return nil, nil, nil, err
 		}
 	}

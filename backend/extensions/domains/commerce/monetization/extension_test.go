@@ -251,7 +251,6 @@ func TestAllTenUnitRegistrationsAndStructuralPorts(t *testing.T) {
 		t.Fatal(err)
 	}
 	eval, err := monetization.BindEntitlements(monetization.EntitlementsInputs{
-		Store:     storeOut.Store,
 		Providers: providers,
 	})
 	if err != nil || eval == nil {

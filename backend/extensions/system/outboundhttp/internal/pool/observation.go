@@ -69,3 +69,19 @@ func (t *observedTransport) CloseIdleConnections() {
 		closer.CloseIdleConnections()
 	}
 }
+
+// WithHTTPTransport clones the observed wrapper while transforming the underlying *http.Transport,
+// ensuring socket-level DialContext/Control guards are never stripped by telemetry decoration.
+func (t *observedTransport) WithHTTPTransport(mapFn func(*http.Transport) *http.Transport) (http.RoundTripper, bool) {
+	if ht, ok := t.next.(*http.Transport); ok {
+		return &observedTransport{next: mapFn(ht), observer: t.observer}, true
+	}
+	if nested, ok := t.next.(interface {
+		WithHTTPTransport(func(*http.Transport) *http.Transport) (http.RoundTripper, bool)
+	}); ok {
+		if mapped, changed := nested.WithHTTPTransport(mapFn); changed {
+			return &observedTransport{next: mapped, observer: t.observer}, true
+		}
+	}
+	return t, false
+}

@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"time"
 )
 
@@ -197,15 +198,7 @@ type ExportBundle struct {
 }
 
 // VideoCard structurally matches videos.cards@1 via unnamed struct alias.
-type VideoCard = struct {
-	VideoUUID       string
-	VideoID         int64
-	Title           string
-	Cover           string
-	Duration        float64
-	AuthorAccountID string
-	AuthorUID       int64
-}
+type VideoCard = domain.VideoCard
 
 // VideoCards structurally matches videos.cards@1.
 type VideoCards interface {
@@ -213,15 +206,7 @@ type VideoCards interface {
 }
 
 // ProfileCard structurally matches profiles.cards@1 via unnamed struct alias.
-type ProfileCard = struct {
-	AccountID string
-	UID       int64
-	Username  string
-	Nickname  string
-	Avatar    string
-	Signature string
-	Gender    string
-}
+type ProfileCard = domain.ProfileCard
 
 // ProfileCards structurally matches profiles.cards@1.
 type ProfileCards interface {

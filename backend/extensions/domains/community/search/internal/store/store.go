@@ -182,6 +182,42 @@ func (s *SearchStore) ListDocuments(ctx context.Context, f api.DocumentFilter) (
 	return out, nil
 }
 
+// ScanDocuments streams stored search projections in deterministic ascending docKey order
+// for offline bulk reindexing without unbounded offset pagination.
+func (s *SearchStore) ScanDocuments(ctx context.Context, kinds []string, afterDocKey string, limit int) ([]api.SearchDocument, error) {
+	ds, err := s.ds()
+	if err != nil {
+		return nil, err
+	}
+	if limit <= 0 || limit > 1000 {
+		limit = 250
+	}
+	var clauses []datastore.Filter
+	if len(kinds) > 0 {
+		clauses = append(clauses, datastore.In("kind", kinds))
+	}
+	if trimmed := strings.TrimSpace(afterDocKey); trimmed != "" {
+		clauses = append(clauses, datastore.Gt("docKey", trimmed))
+	}
+	var rawDocs []searchDocumentDoc
+	if err := ds.Collection(documentsCollection).Find(
+		ctx,
+		datastore.And(clauses...),
+		datastore.FindOptions{
+			Sort:  []datastore.SortField{datastore.Asc("docKey")},
+			Limit: int64(limit),
+		},
+		&rawDocs,
+	); err != nil {
+		return nil, err
+	}
+	out := make([]api.SearchDocument, 0, len(rawDocs))
+	for _, d := range rawDocs {
+		out = append(out, toAPIDocument(d))
+	}
+	return out, nil
+}
+
 // ListSynonyms returns persisted synonym groups ordered by groupId.
 func (s *SearchStore) ListSynonyms(ctx context.Context, onlyEnabled bool) ([]api.SynonymGroup, error) {
 	ds, err := s.ds()

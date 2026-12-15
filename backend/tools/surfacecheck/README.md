@@ -1,6 +1,6 @@
 # surfacecheck
 
-`surfacecheck` 静态扫描全部扩展叶的 HTTP 路由贡献、`openapi.yaml` 摘要、环境变量配置键、`runtimecfg.schemas` 命名空间、`datastore.schemas` 持久化集合定义及引擎中立 `store` 结构体字段标签，维护确定性快照锁 `backend/docs/specs/surface-lock.json`。
+`surfacecheck` 静态扫描全部扩展叶的 HTTP 路由贡献、`openapi.yaml` 摘要、环境变量配置键、`runtimecfg.schemas` 命名空间与 `datastore.schemas` 持久化集合定义，维护外部契约确定性快照锁 `backend/docs/specs/surface-lock.json`（扩展叶内部私有 `store` 结构体字段实现不纳入外部表面锁）。
 
 ## 命令
 

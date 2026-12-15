@@ -22,11 +22,12 @@ type report struct {
 
 func maintain(t testing.TB, ctx context.Context, bin, dir, uri, mode, repair string, wantExit int) report {
 	t.Helper()
-	cmd := child(ctx, bin, dir)
-	cmd.Env = append(cmd.Env, "DATABASE_URI="+uri, "DATABASE_NAME="+dbName, "MAINTENANCE_MODE="+mode)
+	args := []string{"maintenance", "--mode", mode}
 	if repair != "" {
-		cmd.Env = append(cmd.Env, "MAINTENANCE_REPAIR="+repair)
+		args = append(args, "--repair", repair)
 	}
+	cmd := child(ctx, bin, dir, args...)
+	cmd.Env = append(cmd.Env, "DATABASE_URI="+uri, "DATABASE_NAME="+dbName)
 	var out limitBuffer
 	cmd.Stdout = &out
 	err := cmd.Run()

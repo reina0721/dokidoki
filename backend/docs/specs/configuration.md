@@ -14,10 +14,10 @@
 # 在 backend/ 下查看在线服务 serverfull 的全部配置键、所属单元与读取函数
 ./tools/go run ./tools/extcatalog config -profile serverfull
 
-# 查看离线维护、媒体转码工作器或视频索引守护进程的配置键
-./tools/go run ./tools/extcatalog config -profile datamaintain
+# 查看统一离线运维、媒体转码工作器或异步守护进程的配置键
+./tools/go run ./tools/extcatalog config -profile ops
 ./tools/go run ./tools/extcatalog config -profile mediaworker
-./tools/go run ./tools/extcatalog config -profile videoindexworker
+./tools/go run ./tools/extcatalog config -profile asyncworker
 ```
 
 ---
@@ -33,7 +33,7 @@
 | `SERVER_TLS_MODE` | `direct` | `direct` 直接终止 HTTPS；置于受信 HTTPS 反向代理后时设为 `proxy` 监听纯 HTTP。 |
 | `SSL_CERT`、`SSL_KEY` | 空 | `SERVER_TLS_MODE=direct` 时指定的 PEM 证书与私钥文件路径。 |
 | `CORS_ALLOWED_ORIGINS`、`SERVER_ROOT_URL` | 空 | 逗号分隔的完整允许 Origin（如 `https://app.example.org,https://console.example.org`）及站点根域名。 |
-| `PROBES_REQUIRE_HOST_READY` | `false` | 默认 `/readyz` 按依赖主库就绪作答并上报 `readiness.compare` 指标；设为 `true` 时在宿主启动未完或进入排空阶段提前返回 `503`。 |
+| `PROBES_REQUIRE_HOST_READY` | `true` | 默认在宿主启动未完或收到信号进入 `Quiescing` 排空阶段时 `/readyz` 立即返回 `503` 摘牌；设为 `false` 时仅按依赖主库就绪作答并上报 `readiness.compare` 指标。 |
 | `LOG_LEVEL` | `info` | 默认结构化日志级别（`debug` / `info` / `warn` / `error`）。 |
 
 ### 2. 多库存储拓扑与控制面引导（`system/storage` · `system/controlconfig`）
@@ -78,13 +78,13 @@
 | `TELEMETRY_TRACE_ENDPOINT`、`TELEMETRY_TRACE_SAMPLE_RATIO` | 空、`0.1` | Zipkin v2 追踪接收端点 URL 与本地根采样比例。 |
 | `TELEMETRY_TRUSTED_PEERS`、`TELEMETRY_TRACE_ORIGINS` | 空 | 允许承接上游 `traceparent` 的可信对端 CIDR 与允许透传追踪头的出站目标 Origin 白名单。 |
 
-### 5. 十九路外部集成与通道熔断策略（`integrations/*` · `system/dependency`）
+### 5. 十七路外部集成与通道熔断策略（`integrations/*` · `system/dependency`）
 
 | 配置键 | 所属集成 | 用途与边界说明 |
 |---|---|---|
-| `IMAGE_UPLOAD_ENDPOINT`、`IMAGE_UPLOAD_BEARER_TOKEN` | `imageupload` | 图片直传创建端点与 Bearer 凭据（签发 URL 默认有效期 660 秒）。 |
-| `VIDEO_UPLOAD_ENDPOINT`、`VIDEO_UPLOAD_BEARER_TOKEN` | `videoupload` | 视频 TUS 可续传会话创建端点与 Bearer 凭据。 |
-| `OBJECT_STORAGE_DRIVER`、`OBJECT_STORAGE_ENDPOINT`、`OBJECT_STORAGE_REGION`、`OBJECT_STORAGE_BUCKET`、`OBJECT_STORAGE_ACCESS_KEY_ID`、`OBJECT_STORAGE_SECRET_ACCESS_KEY`、`OBJECT_STORAGE_PATH_STYLE`、`OBJECT_STORAGE_PUBLIC_BASE_URL`、`OBJECT_STORAGE_LOCAL_ROOT`、`OBJECT_STORAGE_SIGNING_SECRET` | `objectstorage` | 统一对象存储驱动（`local` / `s3` / `disabled`）；`s3` 兼容 AWS S3、Cloudflare R2 与 MinIO，`local` 使用本机私有目录与 HMAC 签名令牌经 `library/mediaedge` 流式读写。 |
+| `IMAGE_UPLOAD_ENDPOINT`、`IMAGE_UPLOAD_BEARER_TOKEN` | `objectstorage`（`image-upload`） | 图片直传创建端点与 Bearer 凭据（签发 URL 默认有效期 660 秒）。 |
+| `VIDEO_UPLOAD_ENDPOINT`、`VIDEO_UPLOAD_BEARER_TOKEN` | `objectstorage`（`video-upload`） | 视频 TUS 可续传会话创建端点与 Bearer 凭据。 |
+| `OBJECT_STORAGE_DRIVER`、`OBJECT_STORAGE_ENDPOINT`、`OBJECT_STORAGE_REGION`、`OBJECT_STORAGE_BUCKET`、`OBJECT_STORAGE_ACCESS_KEY_ID`、`OBJECT_STORAGE_SECRET_ACCESS_KEY`、`OBJECT_STORAGE_PATH_STYLE`、`OBJECT_STORAGE_PUBLIC_BASE_URL`、`OBJECT_STORAGE_LOCAL_ROOT`、`OBJECT_STORAGE_SIGNING_SECRET` | `objectstorage`（`store`） | 统一对象存储驱动（`local` / `s3` / `disabled`）；`s3` 兼容 AWS S3、Cloudflare R2 与 MinIO，`local` 使用本机私有目录与 HMAC 签名令牌经 `library/mediaedge` 流式读写。 |
 | `MEDIAPROC_FFMPEG_BIN`、`MEDIAPROC_FFPROBE_BIN`、`MEDIAPROC_MAX_PIXELS`、`MEDIAPROC_THREADS` | `mediaproc` | 仅 `media-worker` 读取：本地 `ffmpeg`/`ffprobe` 可执行路径、防解压炸弹像素上限与转码线程数。 |
 | `ASR_DRIVER`、`ASR_CLI_BIN`、`ASR_CLI_MODEL_PATH`、`ASR_HTTP_ENDPOINT`、`ASR_HTTP_API_KEY`、`ASR_MODEL` | `speechasr` | 仅 `media-worker` 读取：语音识别驱动（`disabled` / `cli` / `http`）与本地模型或 HTTP 转写端点配置。 |
 | `GEOIP_MMDB_PATH` | `geoip` | 离线 MMDB IP 属地数据库路径；留空时优雅降级为空查询。 |
@@ -119,12 +119,13 @@
 | `RELATIONSHIPS_MAX_FOLLOWING` | `2000`（`server`） | 单账号最大关注数上限，保护关注动态流纯读扩散查询预算。 |
 | `FEEDGROUPS_MAX_MEMBERS` | `500`（`server`） | 单个动态关注分组允许包含的最大作者数上限。 |
 | `HISTORY_WATCH_MODE` | `coalesce`（`server`） | 观看历史写入模式：`coalesce` 合并同主体同日高频进度并在确认后返回，`sync` 逐次同步直写。 |
-| `MAINTENANCE_MODE`、`MAINTENANCE_REPORT` | `data-maintenance` | 离线维护动作选择（`inspect` / `plan` / `apply` / `verify` / `retention`）及指定保留报表（如 `assets` 盘点）。 |
-| `VIDEO_INDEX_REPAIR_HOLD`、`LEASE`、`BACKOFF`、`MAX_BACKOFF`、`MAX_ATTEMPTS`、`POLL`、`ATTEMPT_TIMEOUT`、`INVENTORY_INTERVAL` | `server` / `video-index-worker` | 持久视频索引恢复账本的持有窗口、租约时长（须满足 `ATTEMPT_TIMEOUT < LEASE`）、指数退避与库存核对周期。 |
-| `VIDEO_INDEX_REPAIR_ACTION`、`VIDEO_INDEX_REPAIR_ID` | `video-index-ops` | 索引运维单次命令动作（`status` / `manual` / `inventory` / `replay`）及人工重放目标记录 ID。 |
-| `ACCOUNTS_OPS_ACTION`、`ACCOUNTS_OPS_UID`、`ACCOUNTS_OPS_EMAIL`、`ACCOUNTS_OPS_GRANT_SUPER_ADMIN`、`ACCOUNTS_OPS_NEW_PASSWORD`、`ACCOUNTS_OPS_RESET_2FA`、`ACCOUNTS_OPS_NOTE` | `account-ops` | 离线应急账号命令动作（`inspect` 默认 / `recover`）、目标 `uid` 或绑定邮箱（二选一）、是否补授 `super_admin` 角色、可选重置 Argon2id 密码、是否解绑损坏的二步验证因子及审计备注。 |
+| `OPS_TARGET` | 空（`dokidoki-ops` 首参数自动注入） | 统一离线运维入口目标子命令（`account` / `maintenance` / `search-index` / `mail-delivery`）；`account` 与 `maintenance` 按引导绑定水合控制面配置库，`search-index` 与 `mail-delivery` 保持只读水合不写入未初始化的 `control.db`。 |
+| `MAINTENANCE_MODE`、`MAINTENANCE_REPAIR`、`MAINTENANCE_REPORT` | `dokidoki-ops`（`maintenance`） | 离线维护动作选择（`inspect` / `plan` / `apply` / `verify` / `retention`）、指定修复项及保留报表（如 `assets` 盘点）。 |
+| `VIDEO_INDEX_REPAIR_HOLD`、`LEASE`、`BACKOFF`、`MAX_BACKOFF`、`MAX_ATTEMPTS`、`POLL`、`ATTEMPT_TIMEOUT`、`INVENTORY_INTERVAL` | `server` / `async-worker` | 持久视频索引恢复账本的持有窗口、租约时长（须满足 `ATTEMPT_TIMEOUT < LEASE`）、指数退避与库存核对周期。 |
+| `VIDEO_INDEX_REPAIR_ACTION`、`VIDEO_INDEX_REPAIR_ID` | `dokidoki-ops`（`search-index`） | 索引运维单次命令动作（`status` / `manual` / `inventory` / `replay`）及人工重放目标记录 ID。 |
+| `ACCOUNTS_OPS_ACTION`、`ACCOUNTS_OPS_UID`、`ACCOUNTS_OPS_EMAIL`、`ACCOUNTS_OPS_GRANT_SUPER_ADMIN`、`ACCOUNTS_OPS_NEW_PASSWORD`、`ACCOUNTS_OPS_RESET_2FA`、`ACCOUNTS_OPS_NOTE` | `dokidoki-ops`（`account`） | 离线应急账号命令动作（`inspect` 默认 / `recover`）、目标 `uid` 或绑定邮箱、是否补授 `super_admin` 角色、重置密码（推荐 CLI `--password-stdin`）、是否解绑二步验证（联动吊销会话与 PAT）及审计备注。 |
 | `UPDATE_RUNTIME_MODE`、`UPDATE_ROOT_DIR`、`UPDATE_BUNDLE_ROOT_DIR`、`UPDATE_SCRIPTS_DIR`、`UPDATE_RETAIN_GENERATIONS` | `server` / `system-updater` | 更新运行模式（`auto` 默认无宿主机目录时进入 `advisory` 模式，`managed` 启用守护进程代际切换，`disabled` 关闭）、宿主机代际目录根路径、托管静态资源多代际目录（未显式配置时回退 `<DATA_DIR>/hosted-bundles`）、宿主机白名单生命周期脚本目录及保留历史代际上限（默认 `3`）。 |
-| `UPDATE_READY_URL`、`UPDATE_HEALTH_TIMEOUT`、`UPDATE_DRAIN_TIMEOUT`、`UPDATE_POLL_INTERVAL`、`UPDATE_MANAGED_DAEMONS`、`UPDATE_ENABLE_INDEX_WORKER`、`UPDATE_TLS_INSECURE_LOOPBACK` | `system-updater` | 环回就绪探测地址（默认 `http://127.0.0.1:30000/readyz`）、新代际健康门禁窗口（默认 `30s`）、优雅排空等待预算（默认 `25s`）、切换意图轮询周期、同代际托管守护进程可执行名列表（默认 `dokidoki`）、兼容附加 `video-index-worker` 开关及本机自签证书环回探测开关。 |
+| `UPDATE_READY_URL`、`UPDATE_HEALTH_TIMEOUT`、`UPDATE_DRAIN_TIMEOUT`、`UPDATE_POLL_INTERVAL`、`UPDATE_MANAGED_DAEMONS`、`UPDATE_ENABLE_INDEX_WORKER`、`UPDATE_TLS_INSECURE_LOOPBACK` | `system-updater` | 环回就绪探测地址（默认 `http://127.0.0.1:30000/readyz`）、新代际健康门禁窗口（默认 `30s`）、优雅排空等待预算（默认 `25s`）、切换意图轮询周期、同代际托管守护进程可执行名列表（默认 `dokidoki`）、兼容附加 `async-worker` 开关及本机自签证书环回探测开关。 |
 
 ---
 

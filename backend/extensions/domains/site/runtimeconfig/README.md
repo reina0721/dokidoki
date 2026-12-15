@@ -10,23 +10,23 @@
 |---|---|---|---|
 | `GET /api/v1/admin/runtime-config/schemas` | `RequirePermission` + `admin.runtimeconfig.read` | 只读 · `Cache-Control: no-store` | 列出所有已通过 `runtimecfg.schemas@1` 注册的动态配置命名空间 Schema（含 `group`、`reloadMode`、`lockedLocal` 及内置 `security.headers`） |
 | `GET /api/v1/admin/runtime-config/topology` | `RequirePermission` + `admin.runtimeconfig.read` | 只读 · `Cache-Control: no-store` | 巡检脱敏后的多库存储拓扑（`version`、`clusterMode`、`stores`、`bindings`、实时 `slots` 代际与排空状态）及控制面集群同步水位（`appliedSeq`、`restartRequired`、`storeId`、`driver`）；当 `storage.manager@1` 未启用时自动回退至 `storage.topology@1` |
-| `POST /api/v1/admin/runtime-config/stores/probe` | `RequirePermission` + `admin.runtimeconfig.write`（Cookie 写校验 `Origin`） | 只读探活 · `admission.Guarded` 限流 | 在落库前对候选物理存储端点发起在线连通性与延迟探活，返回脱敏后的 `ProbeResult`（不落库且绝不回显凭据） |
-| `PUT /api/v1/admin/runtime-config/stores/{storeId}` | `RequirePermission` + `admin.runtimeconfig.write`（Cookie 写校验 `Origin`） | 支持 `expectedVersion` 乐观锁 · `admission.Guarded` 限流 | 新增或更新命名物理存储端点，写入高敏审计 `admin.infrastructure.store.upsert`（仅记录脱敏目标）并返回最新脱敏拓扑 |
-| `DELETE /api/v1/admin/runtime-config/stores/{storeId}` | `RequirePermission` + `admin.runtimeconfig.write`（Cookie 写校验 `Origin`） | 不读取请求体 · 可选查询参数 `expectedVersion` / `changeNote` · `admission.Guarded` 限流 | 删除未被任何绑定引用的非引导物理存储端点，写入高敏审计 `admin.infrastructure.store.delete` 并返回最新脱敏拓扑 |
-| `POST /api/v1/admin/runtime-config/stores/{storeId}/cordon` | `RequirePermission` + `admin.runtimeconfig.write`（Cookie 写校验 `Origin`） | 幂等状态切换 · `admission.Guarded` 限流 | 手动隔离（Cordon）或恢复单物理节点读流量，从库隔离后自动无损回退至主库 |
-| `PUT /api/v1/admin/runtime-config/pools/{poolId}` | `RequirePermission` + `admin.runtimeconfig.write`（Cookie 写校验 `Origin`） | 支持 `expectedVersion` 乐观锁 · `admission.Guarded` 限流 | 创建或更新虚拟自治存储池（主库 + 只读从库 + 备库 + 冷归档桶 + 双读回源桶） |
-| `DELETE /api/v1/admin/runtime-config/pools/{poolId}` | `RequirePermission` + `admin.runtimeconfig.write`（Cookie 写校验 `Origin`） | 支持 `expectedVersion` 乐观锁 · `admission.Guarded` 限流 | 删除未被拓扑绑定引用的虚拟存储池 |
-| `PUT /api/v1/admin/runtime-config/bindings` | `RequirePermission` + `admin.runtimeconfig.write`（Cookie 写校验 `Origin`） | 支持 `expectedVersion` 乐观锁 · `admission.Guarded` 限流 | 更新逻辑角色（含 `ratelimit`）、业务域组及扩展叶的物理存储或存储池绑定并触发热切换 |
+| `POST /api/v1/admin/runtime-config/stores/probe` | `RequireBearerOnly` + `admin.runtimeconfig.write` | 高危直查鉴权 · 只读探活 · `admission.Guarded` 限流 | 在落库前对候选物理存储端点发起在线连通性与延迟探活，返回脱敏后的 `ProbeResult`（不落库且绝不回显凭据） |
+| `PUT /api/v1/admin/runtime-config/stores/{storeId}` | `RequireBearerOnly` + `admin.runtimeconfig.write` | 高危直查鉴权 · 支持 `expectedVersion` 乐观锁 · `admission.Guarded` 限流 | 新增或更新命名物理存储端点，写入高敏审计 `admin.infrastructure.store.upsert`（仅记录脱敏目标）并返回最新脱敏拓扑 |
+| `DELETE /api/v1/admin/runtime-config/stores/{storeId}` | `RequireBearerOnly` + `admin.runtimeconfig.write` | 高危直查鉴权 · 不读取请求体 · 可选查询参数 `expectedVersion` / `changeNote` · `admission.Guarded` 限流 | 删除未被任何绑定引用的非引导物理存储端点，写入高敏审计 `admin.infrastructure.store.delete` 并返回最新脱敏拓扑 |
+| `POST /api/v1/admin/runtime-config/stores/{storeId}/cordon` | `RequireBearerOnly` + `admin.runtimeconfig.write` | 高危直查鉴权 · 幂等状态切换 · `admission.Guarded` 限流 | 手动隔离（Cordon）或恢复单物理节点读流量，从库隔离后自动无损回退至主库 |
+| `PUT /api/v1/admin/runtime-config/pools/{poolId}` | `RequireBearerOnly` + `admin.runtimeconfig.write` | 高危直查鉴权 · 支持 `expectedVersion` 乐观锁 · `admission.Guarded` 限流 | 创建或更新虚拟自治存储池（主库 + 只读从库 + 备库 + 冷归档桶 + 双读回源桶） |
+| `DELETE /api/v1/admin/runtime-config/pools/{poolId}` | `RequireBearerOnly` + `admin.runtimeconfig.write` | 高危直查鉴权 · 支持 `expectedVersion` 乐观锁 · `admission.Guarded` 限流 | 删除未被拓扑绑定引用的虚拟存储池 |
+| `PUT /api/v1/admin/runtime-config/bindings` | `RequireBearerOnly` + `admin.runtimeconfig.write` | 高危直查鉴权 · 支持 `expectedVersion` 乐观锁 · `admission.Guarded` 限流 | 更新逻辑角色（含 `ratelimit`）、业务域组及扩展叶的物理存储或存储池绑定并触发热切换 |
 | `POST /api/v1/admin/runtime-config/control-store/migrate` | `RequireBearerOnly` + `admin.runtimeconfig.write` | 高危直查鉴权 · `admission.Guarded` 限流 | 在线将控制面配置库迁移至远程 PostgreSQL / MongoDB 并原子更新 `<DATA_DIR>/bootstrap.json` 跨进程引导信标 |
 | `GET /api/v1/admin/runtime-config/keyring` | `RequirePermission` + `admin.runtimeconfig.read` | 只读 · `Cache-Control: no-store` | 查看控制面主密钥环当前活跃密钥 ID、历史解密密钥列表与上次轮换时间 |
 | `POST /api/v1/admin/runtime-config/keyring/rotate` | `RequireBearerOnly` + `admin.runtimeconfig.write` | 高危直查鉴权 · `admission.Guarded` 限流 | 在线零停机轮换主密钥环并重加密控制面全部敏感凭据字段 |
-| `POST /api/v1/admin/runtime-config/migrations` | `RequirePermission` + `admin.runtimeconfig.write`（Cookie 写校验 `Origin`） | 作用域互斥（`stateless_ha` 自动申请控制面分布式租约锁）· `admission.Guarded` 限流 | 按扩展叶、域组或角色在线迁移数据（支持 `shadowVerify` 影子读比对与 `throttleBytesPerSec` 带宽限速） |
+| `POST /api/v1/admin/runtime-config/migrations` | `RequireBearerOnly` + `admin.runtimeconfig.write` | 高危直查鉴权 · 作用域互斥（`stateless_ha` 自动申请控制面分布式租约锁）· `admission.Guarded` 限流 | 按扩展叶、域组或角色在线迁移数据（支持 `shadowVerify` 影子读比对与 `throttleBytesPerSec` 带宽限速） |
 | `GET /api/v1/admin/runtime-config/migrations` | `RequirePermission` + `admin.runtimeconfig.read` | 只读 · `?limit=50`（范围 `1..100`）· `Cache-Control: no-store` | 查询近期存储在线迁移任务列表与进度状态 |
 | `GET /api/v1/admin/runtime-config/migrations/{migrationId}` | `RequirePermission` + `admin.runtimeconfig.read` | 只读 · `Cache-Control: no-store` | 查询单个存储迁移任务的实时状态机阶段、已复制文档数、增量追平数与校验摘要 |
-| `POST /api/v1/admin/runtime-config/migrations/{migrationId}/control` | `RequirePermission` + `admin.runtimeconfig.write`（Cookie 写校验 `Origin`） | 状态机指令 · `admission.Guarded` 限流 | 对在线迁移执行暂停（`pause`）、继续（`resume`）、动态调速、取消（`cancel`）或窗口期一键回切（`rollback`） |
+| `POST /api/v1/admin/runtime-config/migrations/{migrationId}/control` | `RequireBearerOnly` + `admin.runtimeconfig.write` | 高危直查鉴权 · 状态机指令 · `admission.Guarded` 限流 | 对在线迁移执行暂停（`pause`）、继续（`resume`）、动态调速、取消（`cancel`）或窗口期一键回切（`rollback`） |
 | `GET /api/v1/admin/runtime-config/backups/policy` | `RequirePermission` + `admin.runtimeconfig.read` | 只读 · `Cache-Control: no-store` | 读取全景定时快照、保留份数与系统升级前自动备份策略 |
-| `PUT /api/v1/admin/runtime-config/backups/policy` | `RequirePermission` + `admin.runtimeconfig.write`（Cookie 写校验 `Origin`） | 幂等覆盖 · `admission.Guarded` 限流 | 更新全景定时备份、保留策略与升级前置快照开关 |
-| `POST /api/v1/admin/runtime-config/backups` | `RequirePermission` + `admin.runtimeconfig.write`（Cookie 写校验 `Origin`） | 非幂等 · `admission.Guarded` 限流 | 创建跨控制库、业务库与内容寻址增量对象附件的全景一致性备份快照（可选恢复演练校验） |
+| `PUT /api/v1/admin/runtime-config/backups/policy` | `RequireBearerOnly` + `admin.runtimeconfig.write` | 高危直查鉴权 · 幂等覆盖 · `admission.Guarded` 限流 | 更新全景定时备份、保留策略与升级前置快照开关 |
+| `POST /api/v1/admin/runtime-config/backups` | `RequireBearerOnly` + `admin.runtimeconfig.write` | 高危直查鉴权 · 非幂等 · `admission.Guarded` 限流 | 创建跨控制库、业务库与内容寻址增量对象附件的全景一致性备份快照（可选恢复演练校验） |
 | `GET /api/v1/admin/runtime-config/backups` | `RequirePermission` + `admin.runtimeconfig.read` | 只读 · `Cache-Control: no-store` | 列出已持久化的全景备份快照清单与 SHA-256 校验摘要 |
 | `POST /api/v1/admin/runtime-config/backups/{backupId}/restore` | `RequireBearerOnly` + `admin.runtimeconfig.write` | 高危直查鉴权 · `admission.Guarded` 限流 | 校验 SHA-256 完整性后恢复指定全景备份快照 |
 | `POST /api/v1/admin/runtime-config/clones` | `RequireBearerOnly` + `admin.runtimeconfig.write` | 高危直查鉴权 · `admission.Guarded` 限流 | 向隔离目标库执行骨架（`skeleton`）、时间切片（`sliced`）或全量（`full`）脱敏克隆与外发通道沙箱隔离 |
@@ -35,9 +35,9 @@
 | `POST /api/v1/admin/runtime-config/explorer/query` | `RequireBearerOnly` + `admin.runtimeconfig.read` | 高危只读 · 强制敏感字段掩码 `[REDACTED]` | 在线只读检索集合记录（自动递归脱敏密码哈希、密钥、令牌与证件字段） |
 | `POST /api/v1/admin/runtime-config/reload` | `RequirePermission` + `admin.runtimeconfig.write`（Cookie 写校验 `Origin`） | 幂等同步触发 · `admission.Guarded` 限流 | 强制本节点立即追平 `change_seq` 水位并向无状态集群广播唤醒信号 |
 | `GET /api/v1/admin/runtime-config/{namespace}` | `RequirePermission` + `admin.runtimeconfig.read` | 只读 · `Cache-Control: no-store` | 读取指定命名空间的当前生效值、默认值、版本号及 Schema（敏感字段掩码为 `"********"`） |
-| `PUT /api/v1/admin/runtime-config/{namespace}` | `RequirePermission` + `admin.runtimeconfig.write`（Cookie 写校验 `Origin`） | 支持 `expectedVersion` 乐观锁 · `admission.Guarded` 限流 | 按 Schema 与 `local-keys` 策略校验并更新命名空间配置，追加不可变历史修订并推送集群增量同步 |
+| `PUT /api/v1/admin/runtime-config/{namespace}` | `RequireBearerOnly` + `admin.runtimeconfig.write` | 高危直查鉴权 · 支持 `expectedVersion` 乐观锁 · `admission.Guarded` 限流 | 按 Schema 与 `local-keys` 策略校验并更新命名空间配置，追加不可变历史修订并推送集群增量同步 |
 | `GET /api/v1/admin/runtime-config/{namespace}/revisions` | `RequirePermission` + `admin.runtimeconfig.read` | 只读 · `Cache-Control: no-store` | 分页查询命名空间的不可变修订流水（含 `update` 与 `rollback` 动作） |
-| `POST /api/v1/admin/runtime-config/{namespace}/rollback` | `RequirePermission` + `admin.runtimeconfig.write`（Cookie 写校验 `Origin`） | 非幂等追加回滚修订 · `admission.Guarded` 限流 | 将指定命名空间恢复到历史修订 `targetVersion`，生成带 `restoredFrom` 的新版本号 |
+| `POST /api/v1/admin/runtime-config/{namespace}/rollback` | `RequireBearerOnly` + `admin.runtimeconfig.write` | 高危直查鉴权 · 非幂等追加回滚修订 · `admission.Guarded` 限流 | 将指定命名空间恢复到历史修订 `targetVersion`，生成带 `restoredFrom` 的新版本号 |
 | `GET /api/v1/admin/feature-flags` | `RequirePermission` + `admin.featureflags.read` | 只读 · `Cache-Control: no-store` | 分页查询全站特性开关定义与定向灰度规则 |
 | `POST /api/v1/admin/feature-flags` | `RequirePermission` + `admin.featureflags.write`（Cookie 写校验 `Origin`） | 非幂等 · `admission.Guarded` 限流 | 创建新的特性开关并初始化版本 `1` |
 | `PATCH /api/v1/admin/feature-flags/{key}` | `RequirePermission` + `admin.featureflags.write`（Cookie 写校验 `Origin`） | 局部幂等更新 · `admission.Guarded` 限流 | 按需修改开关总闸、比例灰度、白名单/黑名单 `uid`、角色列表或实验 `variant` |

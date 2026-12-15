@@ -803,6 +803,9 @@ func (w *whereCompiler) compile(f datastore.Filter) (string, bool, error) {
 		return "NOT COALESCE((" + sql + "), FALSE)", true, nil
 
 	case datastore.OpExists:
+		if hasNumericPathSegment(f.Field) {
+			return "TRUE", false, nil
+		}
 		want, _ := f.Value.(bool)
 		valExpr, err := jsonbValueExpr(f.Field)
 		if err != nil {
@@ -843,6 +846,9 @@ func (w *whereCompiler) compile(f datastore.Filter) (string, bool, error) {
 		return w.compileLike(f.Field, fmt.Sprint(f.Value), false, f.CaseInsensitive)
 
 	case datastore.OpElemMatch:
+		if hasNumericPathSegment(f.Field) {
+			return "TRUE", false, nil
+		}
 		parts := strings.Split(f.Field, ".")
 		valExpr, err := jsonbValueExpr(f.Field)
 		if err != nil {
@@ -879,6 +885,9 @@ func (w *whereCompiler) compileLike(field, pattern string, prefixOnly, caseInsen
 	if field == "_id" {
 		ph := w.addArg(likeArg)
 		return fmt.Sprintf(`"_id" %s %s ESCAPE '\'`, op, ph), !caseInsensitive, nil
+	}
+	if hasNumericPathSegment(field) {
+		return "TRUE", false, nil
 	}
 	textExpr, err := jsonbTextExpr(field)
 	if err != nil {

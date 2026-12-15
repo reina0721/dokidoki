@@ -60,6 +60,9 @@ func TestAssetReportUsesScopedReadIdentityAndCannotDestroy(t *testing.T) {
 		"removed-visual-works",
 		"manga-series",
 		"wiki-entries",
+		"user-data-exports",
+		"video-transcode-jobs",
+		"video-renditions",
 	}
 	now := time.Now().UTC().Add(-time.Hour)
 	_, e := db.Collection(names[0]).InsertOne(ctx, bson.M{"status": "issuing-unknown", "createdAt": now, "expiresAt": now, "legacy": private})

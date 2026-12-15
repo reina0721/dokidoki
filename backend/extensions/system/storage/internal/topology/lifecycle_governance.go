@@ -24,7 +24,11 @@ import (
 	storageport "github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 )
 
-const clusterMigrationFenceTTL = 30 * time.Minute
+const (
+	clusterMigrationFenceTTL    = 30 * time.Minute
+	clusterWriteFreezeTTL       = 2 * time.Minute
+	defaultFreezePropagationGap = 80 * time.Millisecond
+)
 
 func newGovernanceID(prefix string) string {
 	var b [8]byte
@@ -33,37 +37,27 @@ func newGovernanceID(prefix string) string {
 	return fmt.Sprintf("%s-%d-%s", prefix, time.Now().UTC().UnixMilli(), hex.EncodeToString(b[:]))
 }
 
+func (m *Manager) nextGovernanceID(prefix string) string {
+	var b [8]byte
+	// crypto/rand.Read on 8 bytes always succeeds on Linux; clock-sourced prefix preserves test ordering.
+	_, _ = rand.Read(b[:])
+	return fmt.Sprintf("%s-%d-%s", prefix, clock.Now(m.clock).UTC().UnixMilli(), hex.EncodeToString(b[:]))
+}
+
 func (m *Manager) acquireClusterMigrationFence(ctx context.Context, scope, actor string) (string, func(), error) {
 	nowMs := clock.Now(m.clock).UTC().UnixMilli()
-	rec, found, err := m.admin.GetNamespace(ctx, NamespaceMigrations)
-	if err != nil {
-		return "", nil, err
-	}
-	var expectedVer int64
-	if found {
-		expectedVer = rec.Version
-		activeFence, _ := rec.Values["activeFenceId"].(string)
-		var expiresAt int64
-		switch v := rec.Values["fenceExpiresAt"].(type) {
-		case int64:
-			expiresAt = v
-		case float64:
-			expiresAt = int64(v)
-		}
-		if strings.TrimSpace(activeFence) != "" && expiresAt > nowMs {
-			return "", nil, fmt.Errorf("%w: cluster migration fence %q already held", storageport.ErrMigrationConflict, activeFence)
-		}
-	}
-	fenceID := newGovernanceID("fence")
+	fenceID := m.nextGovernanceID("fence")
 	expMs := nowMs + clusterMigrationFenceTTL.Milliseconds()
-	saved, err := m.admin.PutNamespace(ctx, NamespaceMigrations, map[string]any{
-		"activeFenceId":  fenceID,
-		"fenceScope":     scope,
-		"fenceExpiresAt": expMs,
-	}, runtimecfg.PutNamespaceOptions{
-		ExpectedVersion: &expectedVer,
-		ActorAccountID:  strings.TrimSpace(actor),
-		ChangeNote:      "acquire stateless_ha migration fence for " + scope,
+	err := m.updateMigrationsNamespaceCAS(ctx, actor, "acquire stateless_ha migration fence for "+scope, func(vals map[string]any) error {
+		activeFence, _ := vals["activeFenceId"].(string)
+		expiresAt := asInt64(vals["fenceExpiresAt"])
+		if strings.TrimSpace(activeFence) != "" && expiresAt > nowMs {
+			return fmt.Errorf("%w: cluster migration fence %q already held", storageport.ErrMigrationConflict, activeFence)
+		}
+		vals["activeFenceId"] = fenceID
+		vals["fenceScope"] = scope
+		vals["fenceExpiresAt"] = expMs
+		return nil
 	})
 	if err != nil {
 		if errors.Is(err, runtimecfg.ErrVersionConflict) {
@@ -71,22 +65,97 @@ func (m *Manager) acquireClusterMigrationFence(ctx context.Context, scope, actor
 		}
 		return "", nil, err
 	}
-	releaseVer := saved.Version
 	release := func() {
 		relCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		// Best-effort fence release; TTL expiry auto-reclaims the fence if control store is unreachable.
-		_, _ = m.admin.PutNamespace(relCtx, NamespaceMigrations, map[string]any{
-			"activeFenceId":  "",
-			"fenceScope":     "",
-			"fenceExpiresAt": int64(0),
-		}, runtimecfg.PutNamespaceOptions{
-			ExpectedVersion: &releaseVer,
-			ActorAccountID:  strings.TrimSpace(actor),
-			ChangeNote:      "release stateless_ha migration fence " + fenceID,
+		_ = m.updateMigrationsNamespaceCAS(relCtx, actor, "release stateless_ha migration fence "+fenceID, func(vals map[string]any) error {
+			curFence, _ := vals["activeFenceId"].(string)
+			if curFence != fenceID {
+				return errSkipCASMutation
+			}
+			vals["activeFenceId"] = ""
+			vals["fenceScope"] = ""
+			vals["fenceExpiresAt"] = int64(0)
+			return nil
 		})
 	}
 	return fenceID, release, nil
+}
+
+func (m *Manager) makeClusterWriteFreezeHook(actor string) func(ctx context.Context, freeze storageport.WriteFreeze) (func(context.Context), error) {
+	return func(ctx context.Context, freeze storageport.WriteFreeze) (func(context.Context), error) {
+		nowMs := clock.Now(m.clock).UTC().UnixMilli()
+		token := strings.TrimSpace(freeze.Token)
+		if token == "" {
+			token = m.nextGovernanceID("wfreeze")
+		}
+		expMs := freeze.ExpiresAt
+		if expMs <= nowMs {
+			expMs = nowMs + clusterWriteFreezeTTL.Milliseconds()
+		}
+		owners := slices.Clone(freeze.SharedOwners)
+		if owners == nil {
+			owners = []string{}
+		}
+		err := m.updateMigrationsNamespaceCAS(ctx, actor, fmt.Sprintf("publish write freeze %s for %s:%s", token, freeze.ScopeKind, freeze.Target), func(vals map[string]any) error {
+			vals["freezeToken"] = token
+			vals["freezeScopeKind"] = freeze.ScopeKind
+			vals["freezeTarget"] = freeze.Target
+			vals["freezeSourceStoreId"] = freeze.SourceStoreID
+			vals["freezeSharedOwners"] = owners
+			vals["freezeExpiresAt"] = expMs
+			return nil
+		})
+		if err != nil {
+			if errors.Is(err, runtimecfg.ErrNotFound) && m.router.ClusterMode() != storageport.ClusterStatelessHA {
+				return func(context.Context) {}, nil
+			}
+			return nil, err
+		}
+
+		waitDur := defaultFreezePropagationGap
+		if m.freezePropagationWait != nil {
+			waitDur = *m.freezePropagationWait
+		}
+		if waitDur > 0 {
+			timer := time.NewTimer(waitDur)
+			select {
+			case <-timer.C:
+			case <-ctx.Done():
+				timer.Stop()
+				// Best-effort clear of aborted write freeze before returning context cancellation.
+				_ = m.clearClusterWriteFreeze(context.Background(), token, actor)
+				return nil, ctx.Err()
+			}
+		}
+
+		return func(unfreezeCtx context.Context) {
+			if unfreezeCtx == nil || unfreezeCtx.Err() != nil {
+				var cancel context.CancelFunc
+				unfreezeCtx, cancel = context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+			}
+			// Best-effort unfreeze; topology swap and TTL expiry also release sibling writers.
+			_ = m.clearClusterWriteFreeze(unfreezeCtx, token, actor)
+		}, nil
+	}
+}
+
+func (m *Manager) clearClusterWriteFreeze(ctx context.Context, token, actor string) error {
+	return m.updateMigrationsNamespaceCAS(ctx, actor, "clear write freeze "+token, func(vals map[string]any) error {
+		curToken, _ := vals["freezeToken"].(string)
+		if curToken != token {
+			return errSkipCASMutation
+		}
+		vals["freezeToken"] = ""
+		vals["freezeScopeKind"] = ""
+		vals["freezeTarget"] = ""
+		vals["freezeSourceStoreId"] = ""
+		vals["freezeSharedOwners"] = []string{}
+		vals["freezeExpiresAt"] = int64(0)
+		return nil
+	})
 }
 
 // NodeHealthStatuses aggregates live EWMA telemetry, manual/auto cordon states, and local disk watermarks.
@@ -96,6 +165,14 @@ func (m *Manager) NodeHealthStatuses() []storageport.NodeHealthView {
 	if m.dsGov != nil {
 		for _, v := range m.dsGov.NodeHealthStatuses() {
 			byStore[v.StoreID] = v
+		}
+	}
+	blobQuotas := map[string]storageport.BlobQuotaStatus{}
+	if qr, ok := m.objects.(storageport.BlobQuotaReporter); ok {
+		for _, qs := range qr.BlobQuotaStatuses() {
+			if qs.StoreID != "" {
+				blobQuotas[qs.StoreID] = qs
+			}
 		}
 	}
 	usedPct, freeBytes := diskUsageStats(m.mutator.DataDir())
@@ -126,6 +203,16 @@ func (m *Manager) NodeHealthStatuses() []storageport.NodeHealthView {
 			view.DiskFreeBytes = freeBytes
 			if usedPct >= 95.0 && view.State == storageport.NodeHealthy {
 				view.State = storageport.NodeDegraded
+			}
+		}
+		if bq, hasQuota := blobQuotas[id]; hasQuota && bq.SoftQuotaBytes > 0 {
+			view.DiskUsedPct = bq.UsedPct
+			view.DiskFreeBytes = bq.FreeBytes
+			if (bq.Exceeded || bq.UsedPct >= 95.0) && view.State == storageport.NodeHealthy {
+				view.State = storageport.NodeDegraded
+			}
+			if bq.Exceeded && view.LastError == "" {
+				view.LastError = "soft quota exceeded"
 			}
 		}
 		out = append(out, view)
@@ -220,18 +307,16 @@ func (m *Manager) ControlMigration(ctx context.Context, id string, action storag
 
 func defaultBackupPolicy() storageport.BackupPolicy {
 	return storageport.BackupPolicy{
-		Enabled:             false,
-		CronSchedule:        "0 3 * * *",
-		IncludeBlobs:        true,
-		VerifyAfterBackup:   true,
-		WALStreamEnabled:    false,
-		WALStreamIntervalMs: 30000,
-		RetainCount:         14,
-		PreUpdateHook:       true,
+		Enabled:           false,
+		CronSchedule:      "0 3 * * *",
+		IncludeBlobs:      true,
+		VerifyAfterBackup: true,
+		RetainCount:       14,
+		PreUpdateHook:     true,
 	}
 }
 
-// GetBackupPolicy returns the live panoramic backup & WAL streaming policy.
+// GetBackupPolicy returns the live panoramic scheduled backup policy.
 func (m *Manager) GetBackupPolicy(ctx context.Context) (storageport.BackupPolicy, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -258,25 +343,24 @@ func (m *Manager) UpdateBackupPolicy(ctx context.Context, policy storageport.Bac
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	if strings.TrimSpace(policy.CronSchedule) == "" {
+	policy.CronSchedule = strings.TrimSpace(policy.CronSchedule)
+	if policy.CronSchedule == "" {
 		policy.CronSchedule = "0 3 * * *"
+	}
+	if _, err := ParseCronSchedule(policy.CronSchedule); err != nil {
+		return storageport.BackupPolicy{}, fmt.Errorf("%w: invalid cronSchedule %q: %v", storageport.ErrInvalidStorageState, policy.CronSchedule, err)
 	}
 	if policy.RetainCount <= 0 {
 		policy.RetainCount = 14
 	}
-	if policy.WALStreamIntervalMs <= 0 {
-		policy.WALStreamIntervalMs = 30000
-	}
 	values := map[string]any{
-		"enabled":             policy.Enabled,
-		"cronSchedule":        policy.CronSchedule,
-		"includeBlobs":        policy.IncludeBlobs,
-		"verifyAfterBackup":   policy.VerifyAfterBackup,
-		"walStreamEnabled":    policy.WALStreamEnabled,
-		"walStreamIntervalMs": int64(policy.WALStreamIntervalMs),
-		"targetBlobStoreId":   strings.TrimSpace(policy.TargetBlobStoreID),
-		"retainCount":         int64(policy.RetainCount),
-		"preUpdateHook":       policy.PreUpdateHook,
+		"enabled":           policy.Enabled,
+		"cronSchedule":      policy.CronSchedule,
+		"includeBlobs":      policy.IncludeBlobs,
+		"verifyAfterBackup": policy.VerifyAfterBackup,
+		"targetBlobStoreId": strings.TrimSpace(policy.TargetBlobStoreID),
+		"retainCount":       int64(policy.RetainCount),
+		"preUpdateHook":     policy.PreUpdateHook,
 	}
 	if strings.TrimSpace(note) == "" {
 		note = "update panoramic backup policy"
@@ -321,7 +405,7 @@ func (m *Manager) CreateBackup(ctx context.Context, req storageport.BackupReques
 	if trigger == "" {
 		trigger = "manual"
 	}
-	backupID := newGovernanceID("bkp")
+	backupID := m.nextGovernanceID("bkp")
 	rootDir := m.backupsRootDir()
 	bkpDir := filepath.Join(rootDir, backupID)
 	casBlobDir := filepath.Join(rootDir, "_cas_blobs")
@@ -474,7 +558,11 @@ func (m *Manager) CreateBackup(ctx context.Context, req storageport.BackupReques
 
 	// Enforce retention pruning on local snapshots.
 	if pol, err := m.GetBackupPolicy(ctx); err == nil && pol.RetainCount > 0 {
-		m.pruneExcessBackups(pol.RetainCount)
+		if trigger == "auto_scheduled" || trigger == "scheduled" {
+			m.pruneScheduledBackups(ctx, pol.RetainCount)
+		} else {
+			m.pruneExcessBackups(pol.RetainCount)
+		}
 	}
 	return rec, nil
 }
@@ -893,6 +981,16 @@ func (m *Manager) executeBlobMigrationLocked(ctx context.Context, req storagepor
 			return st, runtimecfg.ErrVersionConflict
 		}
 		next := latest.Clone()
+		// When migrating into a StoragePool whose FallbackReadStoreID is unset, automatically
+		// wire FallbackReadStoreID to the previous source primary so concurrent uploads completing
+		// during CopyAll never 404 after cutover.
+		if pool, isPool := next.Pools[targetStoreID]; isPool && strings.TrimSpace(pool.FallbackReadStoreID) == "" &&
+			sourcePool.Primary.ID != "" && sourcePool.Primary.ID != pool.Primary {
+			if _, srcExists := next.Stores[sourcePool.Primary.ID]; srcExists {
+				pool.FallbackReadStoreID = sourcePool.Primary.ID
+				next.Pools[targetStoreID] = pool
+			}
+		}
 		if canonicalKind == "role" {
 			next.Bindings.Blob = targetStoreID
 		} else {
@@ -919,6 +1017,21 @@ func (m *Manager) executeBlobMigrationLocked(ctx context.Context, req storagepor
 			st.Error = "cutover apply failed"
 			m.upsertBlobMigrationStatus(st)
 			return st, err
+		}
+
+		// Run a post-cutover delta pass over sourcePool.Primary after new writes have switched to
+		// targetPool.Primary so any concurrent uploads that landed during Pass 1 are caught up.
+		st.State = "catching_up"
+		m.upsertBlobMigrationStatus(st)
+		if deltaProg, deltaErr := bm.CopyAll(ctx, sourcePool.Primary, targetPool.Primary, req.ThrottleBytesPerSec, nil); deltaErr == nil {
+			if deltaProg.CopiedObjects > st.BlobCopiedObjects {
+				st.IncrementalCaughtUp = deltaProg.CopiedObjects - st.BlobCopiedObjects
+				st.BlobCopiedObjects = deltaProg.CopiedObjects
+				st.CopiedDocuments = deltaProg.CopiedObjects
+			}
+			if deltaProg.CopiedBytes > st.BlobCopiedBytes {
+				st.BlobCopiedBytes = deltaProg.CopiedBytes
+			}
 		}
 	}
 

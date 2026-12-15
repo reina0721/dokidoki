@@ -30,9 +30,8 @@ func Schema() datastore.SchemaSpec {
 						Unique: true,
 					},
 					{
-						Name:   "names_primaryName_unique",
-						Keys:   []datastore.IndexKey{datastore.MultikeyKey("names.primaryName")},
-						Unique: true,
+						Name: "names_primaryName",
+						Keys: []datastore.IndexKey{datastore.MultikeyKey("names.primaryName")},
 					},
 					{
 						Name: "mergedIntoTagId",

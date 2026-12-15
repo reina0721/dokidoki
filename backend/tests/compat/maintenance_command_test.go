@@ -19,12 +19,12 @@ import (
 func buildMaintenanceCommand(t *testing.T) (string, string) {
 	t.Helper()
 	work := testcheckout.PrivateDir(t)
-	name := "data-maintenance"
+	name := "dokidoki-ops"
 	if runtime.GOOS == "windows" {
 		name += ".exe"
 	}
 	binary := filepath.Join(work, name)
-	build := exec.CommandContext(t.Context(), "go", "build", "-trimpath", "-o", binary, "./cmd/data-maintenance")
+	build := exec.CommandContext(t.Context(), "go", "build", "-trimpath", "-o", binary, "./cmd/dokidoki-ops")
 	build.Dir = filepath.Join("..", "..")
 	build.Env = testcheckout.BuildEnv()
 	if output, err := build.CombinedOutput(); err != nil {
@@ -85,9 +85,9 @@ func TestDataMaintenanceCommandUsesPersistedAccountBinding(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, binary)
+	cmd := exec.CommandContext(ctx, binary, "maintenance", "--mode", "apply", "--repair", "accounts.uid")
 	cmd.Dir = work
-	cmd.Env = append(testcheckout.RuntimeEnv(), "DATA_DIR="+dataDir, "MAINTENANCE_MODE=apply", "MAINTENANCE_REPAIR=accounts.uid")
+	cmd.Env = append(testcheckout.RuntimeEnv(), "DATA_DIR="+dataDir)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("offline account repair failed: %v (%d bytes)", err, len(out))
 	}

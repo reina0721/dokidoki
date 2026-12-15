@@ -29,7 +29,7 @@ jobs:
         run: make surface-check
       - name: Check documentation links, anchors, and budgets
         run: make doccheck
-      - name: Build local binaries (including server-lite) and inspect dependencies
+      - name: Build 6 deliverable binaries (including dokidoki-ops) and inspect dependencies
         run: make release-audit
 
   core-race:

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
 	"net/http"
 	"net/url"
@@ -140,6 +141,7 @@ type ProxyOptions struct {
 	Gate       dependency.Gate
 	Clock      clock.Source
 	Random     io.Reader
+	Logger     *slog.Logger
 	Topology   storage.Router
 	RuntimeCfg runtimecfg.Reader
 }
@@ -152,6 +154,7 @@ type Proxy struct {
 	gate       dependency.Gate
 	clock      clock.Source
 	random     io.Reader
+	logger     *slog.Logger
 	topology   storage.Router
 	runtimeCfg runtimecfg.Reader
 
@@ -178,6 +181,7 @@ func NewProxy(opts ProxyOptions) *Proxy {
 		gate:       opts.Gate,
 		clock:      opts.Clock,
 		random:     opts.Random,
+		logger:     opts.Logger,
 		topology:   opts.Topology,
 		runtimeCfg: opts.RuntimeCfg,
 		pool: pool.New[*blobPoolBundle](pool.Options{
@@ -359,21 +363,35 @@ func (p *Proxy) warmPoolBundle(ctx context.Context, top storage.Topology, rp sto
 	fpParts := []string{settingsFingerprint(storeID, driver, primCfg)}
 
 	var fbCfg *config.Settings
-	if fromTopology && rp.FallbackRead != nil {
-		cfg, fbDrv, fbErr := p.resolveEndpointOnly(ctx, *rp.FallbackRead)
+	var fbStoreID string
+	fbEP := rp.FallbackRead
+	if fromTopology && fbEP == nil {
+		prevID := strings.TrimSpace(p.pool.Status("").StoreID)
+		if prevID != "" && prevID != storeID {
+			if prevEP, stillExists := top.Stores[prevID]; stillExists && prevEP.Kind == storage.KindBlob {
+				cp := prevEP.Clone()
+				fbEP = &cp
+			}
+		}
+	}
+	if fromTopology && fbEP != nil {
+		cfg, fbDrv, fbErr := p.resolveEndpointOnly(ctx, *fbEP)
 		if fbErr != nil {
 			return nil, "", "", "", fbErr
 		}
 		fbCfg = &cfg
-		fpParts = append(fpParts, "fb:"+settingsFingerprint(rp.FallbackRead.ID, fbDrv, cfg))
+		fbStoreID = fbEP.ID
+		fpParts = append(fpParts, "fb:"+settingsFingerprint(fbEP.ID, fbDrv, cfg))
 	}
 	var coldCfg *config.Settings
+	var coldStoreID string
 	if fromTopology && rp.ColdStore != nil {
 		cfg, cDrv, cErr := p.resolveEndpointOnly(ctx, *rp.ColdStore)
 		if cErr != nil {
 			return nil, "", "", "", cErr
 		}
 		coldCfg = &cfg
+		coldStoreID = rp.ColdStore.ID
 		fpParts = append(fpParts, "cold:"+settingsFingerprint(rp.ColdStore.ID, cDrv, cfg))
 	}
 
@@ -408,8 +426,9 @@ func (p *Proxy) warmPoolBundle(ctx context.Context, top storage.Topology, rp sto
 		return nil, storeID, driver, fp, errSameBlobFingerprint
 	}
 
-	openOne := func(cfg config.Settings, verify bool) (*Bundle, error) {
+	openOne := func(targetStoreID string, cfg config.Settings, verify bool) (*Bundle, error) {
 		b := Build(cfg, p.httpClient, p.gate, p.clock, p.random)
+		b.AttachQuotaTracker(targetStoreID, cfg.EffectiveSoftQuotaBytes(), p.logger)
 		if oErr := b.Open(ctx); oErr != nil {
 			return nil, errors.Join(oErr, b.Close())
 		}
@@ -421,13 +440,13 @@ func (p *Proxy) warmPoolBundle(ctx context.Context, top storage.Topology, rp sto
 		return b, nil
 	}
 
-	primBundle, err := openOne(primCfg, verifyRemote)
+	primBundle, err := openOne(storeID, primCfg, verifyRemote)
 	if err != nil {
 		return nil, "", "", "", err
 	}
 	res := &blobPoolBundle{primary: primBundle}
 	if fbCfg != nil {
-		fbBundle, fbErr := openOne(*fbCfg, verifyRemote)
+		fbBundle, fbErr := openOne(fbStoreID, *fbCfg, verifyRemote)
 		if fbErr != nil {
 			_ = res.close(context.Background()) // Rollback already opened primary bundle before aborting swap.
 			return nil, "", "", "", fbErr
@@ -435,7 +454,7 @@ func (p *Proxy) warmPoolBundle(ctx context.Context, top storage.Topology, rp sto
 		res.fallback = fbBundle
 	}
 	if coldCfg != nil {
-		cBundle, cErr := openOne(*coldCfg, verifyRemote)
+		cBundle, cErr := openOne(coldStoreID, *coldCfg, verifyRemote)
 		if cErr != nil {
 			_ = res.close(context.Background()) // Rollback already opened bundles before aborting swap.
 			return nil, "", "", "", cErr
@@ -445,7 +464,7 @@ func (p *Proxy) warmPoolBundle(ctx context.Context, top storage.Topology, rp sto
 	if len(domainTargets) > 0 {
 		res.domains = make(map[string]*Bundle, len(domainTargets))
 		for _, dt := range domainTargets {
-			dBundle, dErr := openOne(dt.cfg, verifyRemote)
+			dBundle, dErr := openOne(dt.id, dt.cfg, verifyRemote)
 			if dErr != nil {
 				_ = res.close(context.Background()) // Rollback opened bundles when a domainBlobs target fails verification.
 				return nil, "", "", "", dErr
@@ -547,6 +566,11 @@ func EndpointToSettings(ep storage.Endpoint, base config.Settings) (config.Setti
 			cfg.SoftQuotaGB = parsed
 		}
 	}
+	if rawQuotaBytes := firstNonEmpty(ep.Options["softQuotaBytes"], ep.Options["soft_quota_bytes"]); rawQuotaBytes != "" {
+		if parsed, err := strconv.ParseInt(rawQuotaBytes, 10, 64); err == nil && parsed >= 0 {
+			cfg.SoftQuotaBytes = parsed
+		}
+	}
 
 	switch driver {
 	case "local", "local_fs", "fs", "filesystem":
@@ -631,6 +655,7 @@ func settingsFingerprint(storeID, driver string, cfg config.Settings) string {
 		cfg.SigningSecret,
 		cfg.Timeout.String(),
 		strconv.Itoa(cfg.MaxPoolSize),
+		strconv.FormatInt(cfg.EffectiveSoftQuotaBytes(), 10),
 		cfg.TLSFingerprint,
 	}, "\x00")
 }
@@ -686,7 +711,33 @@ type storeView struct{ p *Proxy }
 var (
 	_ objectstore.BatchPartPresigner = storeView{}
 	_ objectstore.TransportInspector = storeView{}
+	_ storage.BlobQuotaReporter      = storeView{}
 )
+
+func (v storeView) BlobQuotaStatuses() []storage.BlobQuotaStatus {
+	b, _, ok := v.p.pool.Peek()
+	if !ok || b == nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	var out []storage.BlobQuotaStatus
+	collect := func(bundle *Bundle) {
+		if bundle == nil {
+			return
+		}
+		if st, has := bundle.QuotaStatus(); has && st.StoreID != "" && !seen[st.StoreID] {
+			seen[st.StoreID] = true
+			out = append(out, st)
+		}
+	}
+	collect(b.primary)
+	for _, dom := range slices.Sorted(maps.Keys(b.domains)) {
+		collect(b.domains[dom])
+	}
+	collect(b.fallback)
+	collect(b.cold)
+	return out
+}
 
 func (v storeView) ConfiguredTransportMode() string {
 	if b, _, ok := v.p.pool.Peek(); ok && b != nil && b.primary != nil {

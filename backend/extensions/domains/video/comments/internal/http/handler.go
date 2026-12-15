@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"io"
 	"net/http"
 	"regexp"
@@ -22,11 +23,11 @@ import (
 )
 
 const (
-	commentImageMaxBytes int64 = 10 << 20
-	maxCommentTextRunes        = 2000
-	maxCommentImages           = 4
-	defaultPreviewReplies      = 3
-	maxPreviewReplies          = 5
+	commentImageMaxBytes  int64 = 10 << 20
+	maxCommentTextRunes         = 2000
+	maxCommentImages            = 4
+	defaultPreviewReplies       = 3
+	maxPreviewReplies           = 5
 )
 
 var validTargetTypeRe = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
@@ -39,13 +40,7 @@ type Guard interface {
 }
 
 // DirectUploadGrant structurally matches assets.purpose-upload@1.0.0.
-type DirectUploadGrant = struct {
-	AssetKey  string
-	UploadURL string
-	Method    string
-	Headers   map[string]string
-	ExpiresAt int64
-}
+type DirectUploadGrant = domain.DirectUploadGrant
 
 type PurposeUploadSigner interface {
 	SignDirectUpload(ctx context.Context, owner, purpose, contentType string, maxBytes int64) (DirectUploadGrant, error)

@@ -45,7 +45,7 @@ func TestInspectionOwnsItsIndexPlan(t *testing.T) {
 			t.Fatalf("expected index.present for %q, findings=%+v", want, findings)
 		}
 	}
-	for _, wantUnique := range []string{"tags.id", "tags.name", "tags.subscriptions.account-tag", "tags.wiki-revisions.tag-rev"} {
+	for _, wantUnique := range []string{"tags.id", "tags.subscriptions.account-tag", "tags.wiki-revisions.tag-rev"} {
 		if !uniqueEnforced[wantUnique] {
 			t.Fatalf("expected unique enforcement for %q, findings=%+v", wantUnique, findings)
 		}

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/admission"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
@@ -227,8 +229,8 @@ func TestProfilesModernSettingsReducedMotionAndI18n(t *testing.T) {
 	if err := h.Register(routes); err != nil {
 		t.Fatal(err)
 	}
-	if len(routes) != 26 {
-		t.Fatalf("expected 26 modern profiles routes, got %d", len(routes))
+	if len(routes) != 27 {
+		t.Fatalf("expected 27 modern profiles routes, got %d", len(routes))
 	}
 
 	// 1. PATCH /api/v1/me/settings emits dotted privacy keys so partial patches never clobber!
@@ -455,5 +457,75 @@ func TestProfilesAdminGovernanceGuardrails(t *testing.T) {
 	routes["POST /api/v1/admin/users/{uid}/profile/clear"].ServeHTTP(rec, req)
 	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"profiles.self_action_forbidden"`) {
 		t.Fatalf("expected 409 profiles.self_action_forbidden, got %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+type stubAvatarSigner struct {
+	url string
+	key string
+	err error
+}
+
+func (s stubAvatarSigner) AvatarUpload(_ context.Context, _ int64) (string, string, error) {
+	return s.url, s.key, s.err
+}
+
+type denySigningAdmission struct{}
+
+func (denySigningAdmission) Begin(context.Context, admission.Class, admission.Subject) (func(), bool) {
+	return func() {}, false
+}
+func (denySigningAdmission) AllowOrigin(context.Context, admission.Class) bool {
+	return false
+}
+
+func TestProfilesAvatarUploadSessionHandler(t *testing.T) {
+	routes := fakeRoutes{}
+	h := Handlers{
+		Store:        &fakeStore{},
+		Guard:        fakeGuard{principal: access.Principal{AccountID: "acct-1", UID: 10}},
+		Responder:    stubResponder{},
+		AvatarUpload: stubAvatarSigner{url: "https://upload.example/avatar", key: "avatars/10/a.png"},
+	}
+	if err := h.Register(routes); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	routes["POST /api/v1/avatars/upload-sessions"].ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/avatars/upload-sessions", nil))
+	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"avatars/10/a.png"`) {
+		t.Fatalf("expected 201 avatar upload grant, got %d %s", rec.Code, rec.Body.String())
+	}
+
+	routesDenied := fakeRoutes{}
+	hDenied := Handlers{
+		Store:        &fakeStore{},
+		Guard:        fakeGuard{principal: access.Principal{AccountID: "acct-1", UID: 10}},
+		Responder:    stubResponder{},
+		Admission:    denySigningAdmission{},
+		AvatarUpload: stubAvatarSigner{url: "https://upload.example/avatar", key: "avatars/10/a.png"},
+	}
+	if err := hDenied.Register(routesDenied); err != nil {
+		t.Fatal(err)
+	}
+	recDenied := httptest.NewRecorder()
+	routesDenied["POST /api/v1/avatars/upload-sessions"].ServeHTTP(recDenied, httptest.NewRequest(http.MethodPost, "/api/v1/avatars/upload-sessions", nil))
+	if recDenied.Code != http.StatusTooManyRequests || !strings.Contains(recDenied.Body.String(), `"avatars.signing_denied"`) {
+		t.Fatalf("expected 429 avatars.signing_denied, got %d %s", recDenied.Code, recDenied.Body.String())
+	}
+
+	routesFail := fakeRoutes{}
+	hFail := Handlers{
+		Store:        &fakeStore{},
+		Guard:        fakeGuard{principal: access.Principal{AccountID: "acct-1", UID: 10}},
+		Responder:    stubResponder{},
+		AvatarUpload: stubAvatarSigner{err: errors.New("upstream down")},
+	}
+	if err := hFail.Register(routesFail); err != nil {
+		t.Fatal(err)
+	}
+	recFail := httptest.NewRecorder()
+	routesFail["POST /api/v1/avatars/upload-sessions"].ServeHTTP(recFail, httptest.NewRequest(http.MethodPost, "/api/v1/avatars/upload-sessions", nil))
+	if recFail.Code != http.StatusServiceUnavailable || !strings.Contains(recFail.Body.String(), `"avatars.signing_failed"`) {
+		t.Fatalf("expected 503 avatars.signing_failed, got %d %s", recFail.Code, recFail.Body.String())
 	}
 }

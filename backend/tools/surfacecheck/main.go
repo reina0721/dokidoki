@@ -1,7 +1,6 @@
 // Command surfacecheck maintains and verifies backend/docs/specs/surface-lock.json
 // across HTTP routes, OpenAPI fragments, declared configuration keys,
-// runtimecfg.schemas namespaces, datastore.schemas units, and persisted store
-// struct tags.
+// runtimecfg.schemas namespaces, and datastore.schemas units.
 package main
 
 import (
@@ -125,12 +124,11 @@ func runSurfaceCLI(args []string, stdout, stderr io.Writer) int {
 	enc := json.NewEncoder(stdout)
 	enc.SetIndent("", "  ")
 	_ = enc.Encode(map[string]any{
-		"recorded":        filepath.ToSlash(targetLock),
-		"httpRoutes":      len(current.HTTPRoutes),
-		"configUnits":     len(current.ConfigUnits),
-		"runtimeSchemas":  len(current.RuntimeSchemas),
-		"dbSetups":        len(current.DBSetups),
-		"persistedModels": len(current.PersistedModels),
+		"recorded":       filepath.ToSlash(targetLock),
+		"httpRoutes":     len(current.HTTPRoutes),
+		"configUnits":    len(current.ConfigUnits),
+		"runtimeSchemas": len(current.RuntimeSchemas),
+		"dbSetups":       len(current.DBSetups),
 	})
 	return 0
 }

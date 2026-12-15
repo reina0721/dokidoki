@@ -2,10 +2,14 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -196,7 +200,18 @@ type Service struct {
 	syncMu          sync.Mutex
 	dirtyNamespaces map[string]int64 // namespace -> earliest unapplied journal seq (0 for manual/reload)
 	wakeCh          chan struct{}
+	pushRebindCh    chan struct{}
 	readyOK         atomic.Bool
+	fastSyncUntilMs atomic.Int64
+
+	followBeacon     bool
+	lastBeaconModNs  int64
+	lastBeaconSize   int64
+	lastBeaconDigest [32]byte
+
+	endpointWatchMu     sync.Mutex
+	nextEndpointWatchID uint64
+	endpointWatchers    map[uint64]func(storageport.Endpoint)
 }
 
 // OpenBackend instantiates the matching ConfigStore driver from a storage.Endpoint,
@@ -283,9 +298,12 @@ func NewService(opts Options) (*Service, error) {
 		clock:           opts.Clock,
 		logger:          opts.Logger,
 		syncInterval:    syncInterval,
-		snapshots:       map[string]*liveRawSnapshot{},
-		dirtyNamespaces: map[string]int64{},
-		wakeCh:          make(chan struct{}, 1),
+		snapshots:        map[string]*liveRawSnapshot{},
+		dirtyNamespaces:  map[string]int64{},
+		wakeCh:           make(chan struct{}, 1),
+		pushRebindCh:     make(chan struct{}, 1),
+		followBeacon:     clusterMode == storageport.ClusterSingleNode && opts.Backend == nil && opts.Endpoint.ID != "control_env",
+		endpointWatchers: map[uint64]func(storageport.Endpoint){},
 	}
 	if opts.HotCache != nil {
 		nsCache, err := opts.HotCache.Namespace(hotcache.Spec{
@@ -385,9 +403,22 @@ func (s *Service) Unit(id string) host.Unit {
 			}
 			s.syncMu.Lock()
 			defer s.syncMu.Unlock()
+			if _, err := s.checkBeaconRedirectLocked(ctx); err != nil && s.logger != nil {
+				s.logger.Warn("bootstrap beacon redirect check failed during init", "error", err)
+			}
 			b, rel, err = s.acquireBackend()
 			if err != nil {
 				return err
+			}
+			if redirRec, hasRedir, rErr := b.GetNamespace(ctx, ControlRedirectNamespace); rErr == nil && hasRedir {
+				if targetEP, ok := s.decodeControlRedirectRecord(redirRec); ok && !controlEndpointsEqual(s.activeEndpoint(), targetEP) {
+					rel()
+					if err := s.followControlEndpointLocked(ctx, targetEP); err != nil {
+						return err
+					}
+					s.readyOK.Store(true)
+					return nil
+				}
 			}
 			seq, err := b.LatestChangeSeq(ctx)
 			rel()
@@ -422,18 +453,8 @@ func (s *Service) Unit(id string) host.Unit {
 					return err
 				}
 			}
-			if b, rel, err := s.acquireBackend(); err == nil {
-				watcher, ok := b.(PushWatcher)
-				rel()
-				if ok {
-					if err := tasks.Go("controlconfig-push-watcher", false, func(runCtx context.Context) error {
-						return watcher.WatchPush(runCtx, func(_ int64) {
-							s.signalWakeup()
-						})
-					}); err != nil {
-						return err
-					}
-				}
+			if err := tasks.Go("controlconfig-push-watcher", false, s.runPushWatchLoop); err != nil {
+				return err
 			}
 			return tasks.Go("controlconfig-sync-loop", false, s.runSyncLoop)
 		},
@@ -459,8 +480,116 @@ func (s *Service) signalWakeup() {
 	}
 }
 
+func (s *Service) signalPushRebind() {
+	select {
+	case s.pushRebindCh <- struct{}{}:
+	default:
+	}
+	s.signalWakeup()
+}
+
+// WatchControlEndpoint registers fn to be notified whenever the active control-plane backend
+// endpoint switches (either locally via MigrateBackend or by following a sibling redirect/beacon).
+func (s *Service) WatchControlEndpoint(fn func(ep storageport.Endpoint)) func() {
+	if s == nil || fn == nil {
+		return func() {}
+	}
+	s.endpointWatchMu.Lock()
+	s.nextEndpointWatchID++
+	id := s.nextEndpointWatchID
+	s.endpointWatchers[id] = fn
+	s.endpointWatchMu.Unlock()
+
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			s.endpointWatchMu.Lock()
+			delete(s.endpointWatchers, id)
+			s.endpointWatchMu.Unlock()
+		})
+	}
+}
+
+func (s *Service) notifyControlEndpointObservers(ep storageport.Endpoint) {
+	s.endpointWatchMu.Lock()
+	watchers := make([]func(storageport.Endpoint), 0, len(s.endpointWatchers))
+	for _, fn := range s.endpointWatchers {
+		watchers = append(watchers, fn)
+	}
+	s.endpointWatchMu.Unlock()
+	for _, fn := range watchers {
+		fn(ep.Clone())
+	}
+}
+
+func (s *Service) runPushWatchLoop(runCtx context.Context) error {
+	for {
+		if runCtx.Err() != nil {
+			return nil
+		}
+		b, rel, err := s.acquireBackend()
+		if err != nil {
+			select {
+			case <-runCtx.Done():
+				return nil
+			case <-s.pushRebindCh:
+				continue
+			case <-time.After(100 * time.Millisecond):
+				continue
+			}
+		}
+		watcher, ok := b.(PushWatcher)
+		if !ok {
+			rel()
+			select {
+			case <-runCtx.Done():
+				return nil
+			case <-s.pushRebindCh:
+				continue
+			}
+		}
+		watchCtx, cancelWatch := context.WithCancel(runCtx)
+		doneCh := make(chan struct{})
+		go func() {
+			defer close(doneCh)
+			// WatchPush exit is supervised below via doneCh and runCtx cancellation.
+			_ = watcher.WatchPush(watchCtx, func(_ int64) {
+				s.signalWakeup()
+			})
+		}()
+		select {
+		case <-runCtx.Done():
+			cancelWatch()
+			<-doneCh
+			rel()
+			return nil
+		case <-s.pushRebindCh:
+			cancelWatch()
+			<-doneCh
+			rel()
+		case <-doneCh:
+			cancelWatch()
+			rel()
+			select {
+			case <-runCtx.Done():
+				return nil
+			case <-s.pushRebindCh:
+			case <-time.After(100 * time.Millisecond):
+			}
+		}
+	}
+}
+
+func (s *Service) effectiveSyncInterval() time.Duration {
+	if s.fastSyncUntilMs.Load() > s.nowMillis() {
+		return min(s.syncInterval, 50*time.Millisecond)
+	}
+	return s.syncInterval
+}
+
 func (s *Service) runSyncLoop(ctx context.Context) error {
-	ticker := time.NewTicker(s.syncInterval)
+	curInterval := s.effectiveSyncInterval()
+	ticker := time.NewTicker(curInterval)
 	defer ticker.Stop()
 	for {
 		select {
@@ -471,6 +600,10 @@ func (s *Service) runSyncLoop(ctx context.Context) error {
 		}
 		if _, err := s.SyncNow(ctx); err != nil && ctx.Err() == nil && s.logger != nil {
 			s.logger.Warn("control configuration synchronization failed", "appliedSeq", s.appliedSeq.Load(), "error", err)
+		}
+		if nextInterval := s.effectiveSyncInterval(); nextInterval != curInterval {
+			curInterval = nextInterval
+			ticker.Reset(curInterval)
 		}
 	}
 }
@@ -502,6 +635,16 @@ func (s *Service) refreshNamespaceSnapshot(ctx context.Context, namespace string
 	raw, ver, found, err := s.loadDecryptedRaw(ctx, namespace)
 	if err != nil {
 		return err
+	}
+	if found && namespace == "system.migrations" && len(raw) > 0 {
+		var migState struct {
+			ActiveFenceID string `json:"activeFenceId"`
+			FreezeToken   string `json:"freezeToken"`
+		}
+		if json.Unmarshal(raw, &migState) == nil &&
+			(strings.TrimSpace(migState.ActiveFenceID) != "" || strings.TrimSpace(migState.FreezeToken) != "") {
+			s.fastSyncUntilMs.Store(s.nowMillis() + 60_000)
+		}
 	}
 	snap := s.snapshots[namespace]
 	if snap == nil {
@@ -550,13 +693,126 @@ func (s *Service) recordDirtyLocked(ns string, seq int64) {
 	}
 }
 
+func controlEndpointsEqual(a, b storageport.Endpoint) bool {
+	return strings.TrimSpace(a.ID) == strings.TrimSpace(b.ID) &&
+		strings.EqualFold(strings.TrimSpace(a.Driver), strings.TrimSpace(b.Driver)) &&
+		strings.TrimSpace(a.URI) == strings.TrimSpace(b.URI) &&
+		strings.TrimSpace(a.Path) == strings.TrimSpace(b.Path) &&
+		strings.TrimSpace(a.Database) == strings.TrimSpace(b.Database) &&
+		strings.TrimSpace(a.Username) == strings.TrimSpace(b.Username) &&
+		a.Password == b.Password &&
+		maps.Equal(a.Options, b.Options)
+}
+
+func (s *Service) checkBeaconRedirectLocked(ctx context.Context) (bool, error) {
+	if !s.followBeacon || strings.TrimSpace(s.dataDir) == "" {
+		return false, nil
+	}
+	beaconFile := filepath.Join(s.dataDir, "bootstrap.json")
+	info, err := os.Stat(beaconFile)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return false, nil
+		}
+		return false, err
+	}
+	modNs := info.ModTime().UnixNano()
+	sz := info.Size()
+	if modNs == s.lastBeaconModNs && sz == s.lastBeaconSize {
+		return false, nil
+	}
+	raw, err := os.ReadFile(beaconFile)
+	if err != nil {
+		return false, err
+	}
+	digest := sha256.Sum256(raw)
+	s.lastBeaconModNs = modNs
+	s.lastBeaconSize = sz
+	if digest == s.lastBeaconDigest {
+		return false, nil
+	}
+	s.lastBeaconDigest = digest
+
+	var beacon storageport.BootstrapBeacon
+	if err := json.Unmarshal(raw, &beacon); err != nil {
+		return false, err
+	}
+	targetEP := beacon.ControlEndpoint
+	if strings.TrimSpace(targetEP.ID) == "" || strings.TrimSpace(targetEP.Driver) == "" {
+		return false, nil
+	}
+	if controlEndpointsEqual(s.activeEndpoint(), targetEP) {
+		return false, nil
+	}
+	if err := s.followControlEndpointLocked(ctx, targetEP); err != nil {
+		// Reset stat watermark so the next sync tick retries if target was momentarily unreachable.
+		s.lastBeaconModNs = 0
+		s.lastBeaconSize = 0
+		s.lastBeaconDigest = [32]byte{}
+		return false, err
+	}
+	return true, nil
+}
+
+func (s *Service) followControlEndpointLocked(ctx context.Context, nextEP storageport.Endpoint) error {
+	nextBackend, err := OpenBackend(nextEP, s.backends)
+	if err != nil {
+		return err
+	}
+	if err := nextBackend.Open(ctx); err != nil {
+		return err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			// Close unactivated candidate control backend when sibling follow fails pre-swap.
+			_ = nextBackend.Close(context.Background())
+		}
+	}()
+	if err := nextBackend.Ping(ctx); err != nil {
+		return err
+	}
+	seq, err := nextBackend.LatestChangeSeq(ctx)
+	if err != nil {
+		return err
+	}
+	if _, err := s.backendPool.Swap(nextEP.ID, nextEP.Driver, nextEP.ID+":"+nextEP.Driver, nextBackend, func(closeCtx context.Context) error {
+		return nextBackend.Close(closeCtx)
+	}); err != nil {
+		return err
+	}
+	s.backendMu.Lock()
+	s.endpoint = nextEP.Clone()
+	s.backendMu.Unlock()
+	committed = true
+	s.signalPushRebind()
+	s.notifyControlEndpointObservers(nextEP.Clone())
+
+	clear(s.dirtyNamespaces)
+	s.scannedSeq.Store(seq)
+	s.appliedSeq.Store(seq)
+	return s.hydrateAllSnapshots(ctx)
+}
+
 func (s *Service) syncLocked(ctx context.Context) (runtimecfg.ClusterStatus, error) {
+	if swapped, bErr := s.checkBeaconRedirectLocked(ctx); swapped || bErr != nil {
+		return s.ClusterStatus(), bErr
+	}
 	const pageSize = 256
 	b, rel, err := s.acquireBackend()
 	if err != nil {
 		return s.ClusterStatus(), err
 	}
-	defer rel()
+	released := false
+	releaseOnce := func() {
+		if !released {
+			released = true
+			rel()
+		}
+	}
+	defer releaseOnce()
+
+	var redirectTarget *storageport.Endpoint
 	for {
 		after := s.scannedSeq.Load()
 		events, err := b.ListChangeEventsSince(ctx, after, pageSize)
@@ -577,6 +833,15 @@ func (s *Service) syncLocked(ctx context.Context) (runtimecfg.ClusterStatus, err
 			}
 			switch ev.Kind {
 			case "namespace":
+				if ev.TargetKey == ControlRedirectNamespace {
+					if redirRec, hasRedir, rErr := b.GetNamespace(ctx, ControlRedirectNamespace); rErr == nil && hasRedir {
+						if ep, ok := s.decodeControlRedirectRecord(redirRec); ok && !controlEndpointsEqual(s.activeEndpoint(), ep) {
+							cp := ep.Clone()
+							redirectTarget = &cp
+						}
+					}
+					continue
+				}
 				if s.settingsCache != nil {
 					s.settingsCache.Delete(ev.TargetKey)
 				}
@@ -592,9 +857,15 @@ func (s *Service) syncLocked(ctx context.Context) (runtimecfg.ClusterStatus, err
 		if maxSeq > after {
 			s.scannedSeq.Store(maxSeq)
 		}
-		if len(events) < pageSize {
+		if redirectTarget != nil || len(events) < pageSize {
 			break
 		}
+	}
+
+	if redirectTarget != nil {
+		releaseOnce()
+		err := s.followControlEndpointLocked(ctx, *redirectTarget)
+		return s.ClusterStatus(), err
 	}
 
 	dirty := make([]string, 0, len(s.dirtyNamespaces))

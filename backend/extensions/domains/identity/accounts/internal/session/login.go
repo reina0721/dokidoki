@@ -502,11 +502,12 @@ func (s *Accounts) CancelDeactivation(ctx context.Context, in signin.CancelDeact
 	}
 }
 
-// ElevateSession re-verifies credentials and optional 2FA for an authenticated account
-// and mints a dedicated short-lived Bearer session without altering browser cookies.
+// ElevateSession re-verifies credentials (or TOTP/email verification proof for passwordless
+// accounts) for an authenticated account and mints a dedicated short-lived elevated Bearer
+// session without altering browser cookies.
 func (s *Accounts) ElevateSession(ctx context.Context, in signin.ElevateInput) signin.Result {
 	accountID := strings.TrimSpace(in.AccountID)
-	if accountID == "" || in.Password == "" {
+	if accountID == "" {
 		return signin.Result{Decision: signin.InvalidInput}
 	}
 	if len(in.Password) > credentials.MaxPasswordBytes {
@@ -519,8 +520,10 @@ func (s *Accounts) ElevateSession(ctx context.Context, in signin.ElevateInput) s
 	defer release()
 
 	record, err := s.Store.ByAccountID(ctx, accountID)
-	if api.IsMissing(err) || record.IsAnonymized() || record.Password == "" {
-		s.Passwords.DummyCompare(ctx, in.Password)
+	if api.IsMissing(err) || record.IsAnonymized() {
+		if in.Password != "" && s.Passwords != nil {
+			s.Passwords.DummyCompare(ctx, in.Password)
+		}
 		return signin.Result{Decision: signin.AccountMissing}
 	}
 	if err != nil {
@@ -528,18 +531,6 @@ func (s *Accounts) ElevateSession(ctx context.Context, in signin.ElevateInput) s
 	}
 	if record.UUID == "" || record.UID == nil {
 		return signin.Result{Decision: signin.CredentialsIncomplete}
-	}
-	if err := s.Passwords.Compare(ctx, record.Password, in.Password); err != nil {
-		if fault.Is(err, credentials.ErrPasswordMismatch) {
-			audit.Emit(ctx, s.Audit, audit.Event{
-				Action:  audit.Define("accounts.session.elevate"),
-				Actor:   audit.UUID(record.UUID),
-				Object:  audit.Ref("account", record.UUID),
-				Outcome: audit.Denied,
-			})
-			return signin.Result{Decision: signin.PasswordMismatch, Email: record.Email}
-		}
-		return signin.Result{Decision: signin.PasswordCheckFailed, Cause: err}
 	}
 	now := clock.Now(s.Clock).UnixMilli()
 	if record.IsMemorialized() {
@@ -557,37 +548,105 @@ func (s *Accounts) ElevateSession(ctx context.Context, in signin.ElevateInput) s
 	}
 
 	factor := "none"
-	switch record.Factor {
-	case "totp":
-		factor = "totp"
-		if in.OTP == "" {
-			return signin.Result{Decision: signin.TOTPRequired, Factor: factor}
+	if record.Password != "" {
+		if in.Password == "" {
+			return signin.Result{Decision: signin.InvalidInput}
 		}
-		if err = s.Proofs.VerifyLoginTOTP(ctx, record.UUID, record.Token, in.OTP); err != nil {
-			audit.Emit(ctx, s.Audit, audit.Event{
-				Action:  audit.Define("accounts.session.elevate"),
-				Actor:   audit.UUID(record.UUID),
-				Object:  audit.Ref("account", record.UUID),
-				Outcome: audit.Denied,
-			})
-			return signin.Result{Decision: signin.TOTPFailed, Factor: factor, Cause: err}
+		if s.Passwords == nil {
+			return signin.Result{Decision: signin.PasswordCheckFailed}
 		}
-	case "email":
-		factor = "email"
-		if in.Code == "" {
-			return signin.Result{Decision: signin.EmailCodeRequired, Factor: factor}
+		if err := s.Passwords.Compare(ctx, record.Password, in.Password); err != nil {
+			if fault.Is(err, credentials.ErrPasswordMismatch) {
+				audit.Emit(ctx, s.Audit, audit.Event{
+					Action:  audit.Define("accounts.session.elevate"),
+					Actor:   audit.UUID(record.UUID),
+					Object:  audit.Ref("account", record.UUID),
+					Outcome: audit.Denied,
+				})
+				return signin.Result{Decision: signin.PasswordMismatch, Email: record.Email}
+			}
+			return signin.Result{Decision: signin.PasswordCheckFailed, Cause: err}
 		}
-		if len(in.Code) != 6 {
-			return signin.Result{Decision: signin.EmailCodeMalformed, Factor: factor}
+		switch record.Factor {
+		case "totp":
+			factor = "totp"
+			if in.OTP == "" {
+				return signin.Result{Decision: signin.TOTPRequired, Factor: factor}
+			}
+			if s.Proofs == nil {
+				return signin.Result{Decision: signin.SessionCreateFailed}
+			}
+			if err = s.Proofs.VerifyLoginTOTP(ctx, record.UUID, record.Token, in.OTP); err != nil {
+				audit.Emit(ctx, s.Audit, audit.Event{
+					Action:  audit.Define("accounts.session.elevate"),
+					Actor:   audit.UUID(record.UUID),
+					Object:  audit.Ref("account", record.UUID),
+					Outcome: audit.Denied,
+				})
+				return signin.Result{Decision: signin.TOTPFailed, Factor: factor, Cause: err}
+			}
+		case "email":
+			factor = "email"
+			if in.Code == "" {
+				return signin.Result{Decision: signin.EmailCodeRequired, Factor: factor}
+			}
+			if len(in.Code) != 6 {
+				return signin.Result{Decision: signin.EmailCodeMalformed, Factor: factor}
+			}
+			if s.Proofs == nil {
+				return signin.Result{Decision: signin.SessionCreateFailed}
+			}
+			if err = s.Proofs.VerifyEmail(ctx, record.EmailLower, in.Code, "login"); err != nil {
+				audit.Emit(ctx, s.Audit, audit.Event{
+					Action:  audit.Define("accounts.session.elevate"),
+					Actor:   audit.UUID(record.UUID),
+					Object:  audit.Ref("account", record.UUID),
+					Outcome: audit.Denied,
+				})
+				return signin.Result{Decision: signin.EmailProofFailed, Factor: factor, Cause: err}
+			}
 		}
-		if err = s.Proofs.VerifyEmail(ctx, record.EmailLower, in.Code, "login"); err != nil {
-			audit.Emit(ctx, s.Audit, audit.Event{
-				Action:  audit.Define("accounts.session.elevate"),
-				Actor:   audit.UUID(record.UUID),
-				Object:  audit.Ref("account", record.UUID),
-				Outcome: audit.Denied,
-			})
-			return signin.Result{Decision: signin.EmailProofFailed, Factor: factor, Cause: err}
+	} else {
+		// Passwordless account (e.g. Passkey-only or Magic-Link-only): verify supplied TOTP or
+		// email login verification code, or guide caller to Passkey / verification-code step-up.
+		switch {
+		case (record.Factor == "totp" || record.Token != "") && in.OTP != "":
+			factor = "totp"
+			if s.Proofs == nil {
+				return signin.Result{Decision: signin.SessionCreateFailed}
+			}
+			if err = s.Proofs.VerifyLoginTOTP(ctx, record.UUID, record.Token, in.OTP); err != nil {
+				audit.Emit(ctx, s.Audit, audit.Event{
+					Action:  audit.Define("accounts.session.elevate"),
+					Actor:   audit.UUID(record.UUID),
+					Object:  audit.Ref("account", record.UUID),
+					Outcome: audit.Denied,
+				})
+				return signin.Result{Decision: signin.TOTPFailed, Factor: factor, Cause: err}
+			}
+		case record.EmailLower != "" && in.Code != "":
+			factor = "email"
+			if len(in.Code) != 6 {
+				return signin.Result{Decision: signin.EmailCodeMalformed, Factor: factor}
+			}
+			if s.Proofs == nil {
+				return signin.Result{Decision: signin.SessionCreateFailed}
+			}
+			if err = s.Proofs.VerifyEmail(ctx, record.EmailLower, in.Code, "login"); err != nil {
+				audit.Emit(ctx, s.Audit, audit.Event{
+					Action:  audit.Define("accounts.session.elevate"),
+					Actor:   audit.UUID(record.UUID),
+					Object:  audit.Ref("account", record.UUID),
+					Outcome: audit.Denied,
+				})
+				return signin.Result{Decision: signin.EmailProofFailed, Factor: factor, Cause: err}
+			}
+		case record.Factor == "totp":
+			return signin.Result{Decision: signin.TOTPRequired, Factor: "totp"}
+		case record.Factor == "email":
+			return signin.Result{Decision: signin.EmailCodeRequired, Factor: "email"}
+		default:
+			return signin.Result{Decision: signin.PasswordlessStepUpRequired, Email: record.Email}
 		}
 	}
 
@@ -597,6 +656,7 @@ func (s *Accounts) ElevateSession(ctx context.Context, in signin.ElevateInput) s
 	}
 	expiresAt := now + ElevatedSessionTTL.Milliseconds()
 	meta := normalizeSessionMeta(in.SessionMeta, in.UserAgent, in.DeviceFingerprint)
+	meta.SessionKind = api.SessionKindElevated
 	var sessionID string
 	if secStore, hasSec := s.Store.(api.SessionSecurityStore); hasSec {
 		sessionID, err = secStore.CreateSessionWithMeta(ctx, record.UUID, *record.UID, rawToken, meta, now, expiresAt)

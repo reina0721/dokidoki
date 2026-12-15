@@ -93,9 +93,14 @@ func (s *MonetizationStore) CreateCharge(ctx context.Context, in api.CreateCharg
 			return colErr
 		}
 
-		// Idempotency check by idempotencyKey.
+		// Account-scoped idempotency check by (buyerAccountId, idempotencyKey).
 		var existing chargeDoc
-		findErr := chargeCol.FindOne(txCtx, datastore.Eq("idempotencyKey", idemKey), datastore.FindOneOptions{}, &existing)
+		findErr := chargeCol.FindOne(
+			txCtx,
+			datastore.And(datastore.Eq("buyerAccountId", buyer), datastore.Eq("idempotencyKey", idemKey)),
+			datastore.FindOneOptions{},
+			&existing,
+		)
 		if findErr == nil {
 			if existing.BuyerAccountID != buyer || existing.RecipientAccountID != recipient || existing.AmountCents != in.AmountCents ||
 				existing.Currency != cur || existing.PayMode != payMode || existing.WorkKind != workKind || existing.WorkID != workID ||

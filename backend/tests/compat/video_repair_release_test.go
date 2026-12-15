@@ -17,7 +17,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 	"github.com/reina0721/dokidoki/backend/extensions/assemble"
-	"github.com/reina0721/dokidoki/backend/extensions/catalog/videoindexworker"
+	"github.com/reina0721/dokidoki/backend/extensions/catalog/asyncworker"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
@@ -25,15 +25,15 @@ import (
 
 func TestVideoIndexOperatorAndWorkerOnSQLite(t *testing.T) {
 	work := testcheckout.PrivateDir(t)
-	binary := filepath.Join(work, "video-index-ops")
+	binary := filepath.Join(work, "dokidoki-ops")
 	if runtime.GOOS == "windows" {
 		binary += ".exe"
 	}
-	build := exec.CommandContext(t.Context(), "go", "build", "-trimpath", "-o", binary, "./cmd/video-index-ops")
+	build := exec.CommandContext(t.Context(), "go", "build", "-trimpath", "-o", binary, "./cmd/dokidoki-ops")
 	build.Dir = filepath.Join("..", "..")
 	build.Env = testcheckout.BuildEnv()
 	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build video-index-ops: %v\n%s", err, out)
+		t.Fatalf("build dokidoki-ops: %v\n%s", err, out)
 	}
 
 	dataDir := filepath.Join(work, "data")
@@ -61,17 +61,18 @@ func TestVideoIndexOperatorAndWorkerOnSQLite(t *testing.T) {
 		t.Fatalf("seed removed-video: %v", err)
 	}
 
-	operator := func(action string) {
+	operator := func(action string) string {
 		t.Helper()
-		child := exec.CommandContext(t.Context(), binary)
+		child := exec.CommandContext(t.Context(), binary, "search-index", "--action", action)
 		child.Dir = work
-		child.Env = append(testcheckout.RuntimeEnv(), "DATA_DIR="+dataDir, "VIDEO_INDEX_REPAIR_ACTION="+action)
+		child.Env = append(testcheckout.RuntimeEnv(), "DATA_DIR="+dataDir)
 		out, err := child.CombinedOutput()
 		if err != nil || !json.Valid(bytes.TrimSpace(out)) {
 			t.Fatalf("operator %s failed: err=%v out=%s", action, err, out)
 		}
+		return string(bytes.TrimSpace(out))
 	}
-	operator("status")
+	_ = operator("status")
 
 	var published, archived atomic.Bool
 	archived.Store(true)
@@ -133,7 +134,7 @@ func TestVideoIndexOperatorAndWorkerOnSQLite(t *testing.T) {
 		"VIDEO_INDEX_REPAIR_ATTEMPT_TIMEOUT":   "2s",
 		"VIDEO_INDEX_REPAIR_INVENTORY_INTERVAL": "80ms",
 	}
-	plan, err := assemble.Build(t.Context(), videoindexworker.Catalog(), func(_ context.Context, keys []string) (map[string]string, error) {
+	plan, err := assemble.Build(t.Context(), asyncworker.Catalog(), func(_ context.Context, keys []string) (map[string]string, error) {
 		out := make(map[string]string, len(keys))
 		for _, k := range keys {
 			if v, ok := cfgMap[k]; ok {
@@ -143,30 +144,30 @@ func TestVideoIndexOperatorAndWorkerOnSQLite(t *testing.T) {
 		return out, nil
 	})
 	if err != nil {
-		t.Fatalf("assemble videoindexworker: %v", err)
+		t.Fatalf("assemble asyncworker: %v", err)
 	}
 	app, err := host.New(plan, host.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := app.Start(t.Context()); err != nil {
-		t.Fatalf("start videoindexworker: %v", err)
+		t.Fatalf("start asyncworker: %v", err)
 	}
 	defer func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
 		if err := app.Stop(ctx); err != nil {
-			t.Errorf("stop videoindexworker: %v", err)
+			t.Errorf("stop asyncworker: %v", err)
 		}
 	}()
 
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
 		if published.Load() && !archived.Load() {
-			operator("status")
+			_ = operator("status")
 			return
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
-	t.Fatalf("inventory recovery did not complete on SQLite: published=%t archived=%t", published.Load(), archived.Load())
+	t.Fatalf("inventory recovery did not complete on SQLite: published=%t archived=%t status=%s", published.Load(), archived.Load(), operator("status"))
 }

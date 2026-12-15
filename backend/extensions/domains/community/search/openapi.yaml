@@ -376,10 +376,21 @@ paths:
     post:
       operationId: searchAdminSyncSchema
       tags: [community, search, admin]
-      summary: Synchronize external search index schema and active synonym rules (admin.search.manage)
+      summary: Synchronize external search index schema, active synonym rules, and optional bulk reindex (admin.search.manage)
       security:
         - sessionCookie: []
         - bearerAuth: []
+      parameters:
+        - name: reindex
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
       responses:
         "200":
           description: External search index schema synchronized
@@ -996,6 +1007,10 @@ components:
         synced:
           type: boolean
         synonymRulesCount:
+          type: integer
+        reindexedDocuments:
+          type: integer
+        queuedRetries:
           type: integer
     SearchSynonymGroup:
       type: object

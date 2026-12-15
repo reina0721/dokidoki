@@ -22,7 +22,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 	"github.com/reina0721/dokidoki/backend/extensions/assemble"
 	"github.com/reina0721/dokidoki/backend/extensions/catalog/serverfull"
-	"github.com/reina0721/dokidoki/backend/extensions/catalog/serverlite"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 	"github.com/reina0721/dokidoki/backend/tests/compat/fixtures"
 	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
@@ -49,7 +48,16 @@ func seedRuntimeConfigAdmin(t *testing.T, ctx context.Context, store datastore.S
 	}); err != nil {
 		t.Fatalf("seed runtimeconfig admin role: %v", err)
 	}
-	return seedUserWithSession(t, ctx, store, uid, []string{roleName})
+	u := seedUserWithSession(t, ctx, store, uid, []string{roleName})
+	if _, err := store.Collection("user_sessions").UpdateOne(
+		ctx,
+		datastore.Eq("accountId", u.accountID),
+		datastore.NewMutation().Set("sessionKind", "elevated"),
+		false,
+	); err != nil {
+		t.Fatalf("elevate runtimeconfig admin session: %v", err)
+	}
+	return u
 }
 
 func doRawJSON(t *testing.T, srv *fixtures.Server, method, path, bearer string, payload any) (int, []byte, map[string]any) {
@@ -75,8 +83,8 @@ func doRawJSON(t *testing.T, srv *fixtures.Server, method, path, bearer string, 
 	client := *srv.Client()
 	if (method == http.MethodPost && path == "/api/v1/admin/runtime-config/migrations") ||
 		(method == http.MethodPut && path == "/api/v1/admin/runtime-config/bindings") {
-		// Synchronous group migrations and hot-swap binding warmups run full-group DDL.
-		client.Timeout = 25 * time.Second
+		// Synchronous group migrations and hot-swap binding warmups run full-group DDL (including under -race).
+		client.Timeout = 45 * time.Second
 	}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -162,11 +170,6 @@ func randomMasterKey(t *testing.T) string {
 // (control.db, data.db, jobs.db, audit.db) plus 0600 master.key, pass /healthz and
 // /readyz, and serve real business writes/reads and live topology inspection.
 func TestZeroConfigBootOnIsolatedSQLite(t *testing.T) {
-	// Confirm serverlite omits MongoDB driver from its compiled catalog selection.
-	if slices.Contains(serverlite.Catalog().Profile.Selected, "integrations.datastore-mongo.driver") {
-		t.Fatal("serverlite catalog must not select integrations.datastore-mongo.driver")
-	}
-
 	verifyRelease := func(t *testing.T, name string, srv *fixtures.Server) {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
@@ -246,10 +249,6 @@ func TestZeroConfigBootOnIsolatedSQLite(t *testing.T) {
 	t.Run("serverfull", func(t *testing.T) {
 		srv := fixtures.StartZeroConfig(t, "dev", nil)
 		verifyRelease(t, "serverfull", srv)
-	})
-	t.Run("serverlite", func(t *testing.T) {
-		srv := fixtures.StartLite(t, "dev", nil)
-		verifyRelease(t, "serverlite", srv)
 	})
 }
 

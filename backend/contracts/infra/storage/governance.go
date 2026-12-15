@@ -347,17 +347,15 @@ type BackupRecord struct {
 	CompletedAt       int64    `json:"completedAt,omitempty"`
 }
 
-// BackupPolicy configures automated scheduled backups, WAL streaming to S3, and retention pruning.
+// BackupPolicy configures automated scheduled backups, target storage, and retention pruning.
 type BackupPolicy struct {
-	Enabled             bool   `json:"enabled"`
-	CronSchedule        string `json:"cronSchedule"`
-	IncludeBlobs        bool   `json:"includeBlobs"`
-	VerifyAfterBackup   bool   `json:"verifyAfterBackup"`
-	WALStreamEnabled    bool   `json:"walStreamEnabled"`
-	WALStreamIntervalMs int    `json:"walStreamIntervalMs"`
-	TargetBlobStoreID   string `json:"targetBlobStoreId,omitempty"`
-	RetainCount         int    `json:"retainCount"`
-	PreUpdateHook       bool   `json:"preUpdateHook"`
+	Enabled           bool   `json:"enabled"`
+	CronSchedule      string `json:"cronSchedule"`
+	IncludeBlobs      bool   `json:"includeBlobs"`
+	VerifyAfterBackup bool   `json:"verifyAfterBackup"`
+	TargetBlobStoreID string `json:"targetBlobStoreId,omitempty"`
+	RetainCount       int    `json:"retainCount"`
+	PreUpdateHook     bool   `json:"preUpdateHook"`
 }
 
 // CloneMode classifies the granularity of an environment clone.
@@ -450,7 +448,7 @@ type GovernanceManager interface {
 	// Live Migration v2 Lifecycle Control (Pause / Resume / Cancel / Rollback)
 	ControlMigration(ctx context.Context, id string, action MigrationAction, throttleBps int64, actor string) (MigrationStatus, error)
 
-	// Panoramic Snapshots, WAL Streaming Policy & Restore
+	// Panoramic Snapshots, Scheduled Backup Policy & Restore
 	GetBackupPolicy(ctx context.Context) (BackupPolicy, error)
 	UpdateBackupPolicy(ctx context.Context, policy BackupPolicy, actor, note string) (BackupPolicy, error)
 	CreateBackup(ctx context.Context, req BackupRequest, actor string) (BackupRecord, error)
@@ -499,4 +497,53 @@ type BlobMigrator struct {
 // BlobMigratorSink collects passive BlobMigrator contributions during assembly.
 type BlobMigratorSink interface {
 	AddBlobMigrator(BlobMigrator) error
+}
+
+// WriteFreeze coordinates cross-process datastore write fencing via controlconfig before Stage 4
+// final delta verification, sequence floor transfer, and topology cutover.
+type WriteFreeze struct {
+	Token         string   `json:"token"`
+	ScopeKind     string   `json:"scopeKind"`
+	Target        string   `json:"target"`
+	SourceStoreID string   `json:"sourceStoreId"`
+	SharedOwners  []string `json:"sharedOwners,omitempty"`
+	ExpiresAt     int64    `json:"expiresAt"`
+}
+
+// Active reports whether f represents a live non-expired write freeze at nowMs.
+func (f WriteFreeze) Active(nowMs int64) bool {
+	return strings.TrimSpace(f.Token) != "" &&
+		strings.TrimSpace(f.SourceStoreID) != "" &&
+		(f.ExpiresAt <= 0 || f.ExpiresAt > nowMs)
+}
+
+// Clone returns an isolated deep copy of f.
+func (f WriteFreeze) Clone() WriteFreeze {
+	out := f
+	if f.SharedOwners != nil {
+		out.SharedOwners = slices.Clone(f.SharedOwners)
+	}
+	return out
+}
+
+// WriteFreezeRouter is implemented by DynamicRouter so system.datastore can fence and drain
+// sibling-process writes on a retiring SourceStoreID synchronously when controlconfig syncs.
+type WriteFreezeRouter interface {
+	Router
+	SubscribeWriteFreeze(fn func(ctx context.Context, freeze WriteFreeze) error) (initial WriteFreeze, unsubscribe func())
+}
+
+// BlobQuotaStatus summarizes live tracked byte usage against an object store's configured SoftQuotaGB.
+type BlobQuotaStatus struct {
+	StoreID        string
+	UsedBytes      int64
+	SoftQuotaBytes int64
+	UsedPct        float64
+	FreeBytes      int64
+	Exceeded       bool
+}
+
+// BlobQuotaReporter is optionally implemented by objectstore.Store facades to expose SoftQuotaGB telemetry.
+type BlobQuotaReporter interface {
+	BlobQuotaStatuses() []BlobQuotaStatus
 }

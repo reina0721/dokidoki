@@ -156,3 +156,86 @@ func TestAccountRegistrationAtomicMongo(t *testing.T) {
 	checkCount("user-settings", datastore.In("UUID", []string{"member-a", "member-b"}), 1)
 	checkCount(invitations, datastore.And(datastore.Eq("invitationCode", code), datastore.Ne("assignee", nil)), 1)
 }
+
+func TestStaleBootstrapCrashSelfHealsOnRetry(t *testing.T) {
+	ctx := t.Context()
+	auxSchema := datastore.SchemaSpec{
+		ID: "accounts.atomicity.selfheal",
+		Collections: []datastore.CollectionSpec{
+			{
+				Name: "user-invitation-codes",
+				Indexes: []datastore.IndexSpec{
+					{Name: "invitationCode_1", Keys: []datastore.IndexKey{datastore.AscKey("invitationCode")}, Unique: true},
+				},
+			},
+			{
+				Name: "user-infos",
+				Indexes: []datastore.IndexSpec{
+					{Name: "username_1", Keys: []datastore.IndexKey{datastore.AscKey("username")}, Unique: true},
+				},
+			},
+			{
+				Name: "user-settings",
+				Indexes: []datastore.IndexSpec{
+					{Name: "UUID_1", Keys: []datastore.IndexKey{datastore.AscKey("UUID")}, Unique: true},
+				},
+			},
+		},
+	}
+	ds := datastoretest.NewStore(t, "domains.accounts", accountstore.Schema(), auxSchema)
+	claims := datastoreClaims{ds: ds}
+	profiles := datastoreProfiles{ds: ds}
+	acctStore := accountstore.New(ds)
+	reg := registration.Accounts{Store: acctStore, Invitations: claims, Profiles: profiles}
+
+	const code = "KIRA-CRASH-0001"
+	staleUID := int64(501)
+	// Simulate a mid-flight process crash after Step 1 (provisional account inserted)
+	// and Step 2 (invitation claimed), before Step 3/4 (profile seeded & bootstrap finalized).
+	if err := ds.Collection("user-auths").InsertOne(ctx, map[string]any{
+		"UUID":                  "crashed-uuid",
+		"uid":                   staleUID,
+		"email":                 "retry@example.test",
+		"emailLowerCase":        "retry@example.test",
+		"token":                 "crashed-token",
+		"userDataBootstrapHint": "bootstrap:" + code,
+		"roles":                 []string{"user"},
+		"authenticatorType":     "none",
+		"userCreateDateTime":    int64(1_000_000),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ds.Collection("user-invitation-codes").InsertOne(ctx, map[string]any{
+		"invitationCode": code,
+		"disabled":       false,
+		"assignee":       staleUID,
+		"assigneeUUID":   "crashed-uuid",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Unfinalized provisional account must NOT be resolvable for login.
+	if _, err := acctStore.ByEmail(ctx, "retry@example.test"); err == nil {
+		t.Fatal("expected provisional bootstrap account to be hidden from ByEmail login")
+	}
+
+	// Retrying after the 30s stale bootstrap window automatically releases the claimed invitation,
+	// deletes the zombie account row, and completes registration cleanly.
+	retryNow := int64(1_000_000 + 60_000)
+	uid, sid, err := reg.Persist(ctx, api.Credentials{
+		UUID:       "recovered-uuid",
+		Email:      "retry@example.test",
+		EmailLower: "retry@example.test",
+		Token:      "recovered-token",
+		Roles:      []string{"user"},
+		Factor:     "none",
+		Created:    retryNow,
+	}, "recovered-user", nil, code, "test-agent", retryNow+3600_000)
+	if err != nil || uid <= 0 || sid == "" {
+		t.Fatalf("expected retry after crash to self-heal and succeed, got uid=%d sid=%q err=%v", uid, sid, err)
+	}
+	cred, err := acctStore.ByEmail(ctx, "retry@example.test")
+	if err != nil || cred.UUID != "recovered-uuid" || cred.Hint != "" {
+		t.Fatalf("expected finalized recovered account, got cred=%+v err=%v", cred, err)
+	}
+}

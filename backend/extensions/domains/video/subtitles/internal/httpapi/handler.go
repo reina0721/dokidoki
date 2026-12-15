@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"io"
 	"net/http"
 	"slices"
@@ -48,23 +49,7 @@ type Guard interface {
 }
 
 // VideoAccessInfo matches videos.access@1.0.0 via unnamed struct alias (zero cross-leaf Go import).
-type VideoAccessInfo = struct {
-	VideoUUID         string
-	VideoID           int64
-	ShortCode         string
-	AuthorAccountID   string
-	AuthorUID         int64
-	CoCreatorIDs      []string
-	Status            string
-	Visibility        string
-	AgeRating         string
-	YouthPoolApproved bool
-	DurationSeconds   float64
-	PartIDs           []string
-	PartLinks         map[string]string
-	CommentPolicyMode string
-	CommentMinDays    int
-}
+type VideoAccessInfo = domain.VideoAccessInfo
 
 type VideoAccessReader interface {
 	ResolveAccess(ctx context.Context, ref string) (VideoAccessInfo, bool, error)

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"net/http"
 	"strconv"
 	"strings"
@@ -34,13 +35,7 @@ type ListGuard interface {
 }
 
 // DirectUploadGrant structurally matches assets.purpose-upload@1.0.0.
-type DirectUploadGrant = struct {
-	AssetKey  string
-	UploadURL string
-	Method    string
-	Headers   map[string]string
-	ExpiresAt int64
-}
+type DirectUploadGrant = domain.DirectUploadGrant
 
 // PurposeUploadSigner structurally matches assets.purpose-upload@1.0.0.
 type PurposeUploadSigner interface {

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"io"
 	"math"
 	"net"
@@ -43,55 +44,26 @@ type Guard interface {
 	CheckCompliance(w http.ResponseWriter, r *http.Request, principal *access.Principal, contentRating string, youthApproved bool) (access.ComplianceDecision, bool)
 }
 
-type ProfileCard = struct {
-	AccountID string
-	UID       int64
-	Username  string
-	Nickname  string
-	Avatar    string
-	Signature string
-	Gender    string
-}
+type ProfileCard = domain.ProfileCard
 
 type ProfileCards interface {
 	BatchByAccountIDs(ctx context.Context, accountIDs []string) (map[string]ProfileCard, error)
 	BatchByUIDs(ctx context.Context, uids []int64) (map[int64]ProfileCard, error)
 }
 
-type UserPreferences = struct {
-	Locale        string
-	Timezone      string
-	UnitSystem    string
-	ReducedMotion bool
-	NoViewHistory bool
-}
+type UserPreferences = domain.UserPreferences
 
 type PreferencesReader interface {
 	PreferencesByAccountID(ctx context.Context, accountID string) (UserPreferences, bool, error)
 }
 
-type InteractionPrivacy = struct {
-	TimelineRange                string
-	AllowDirectMessage           string
-	AllowMention                 string
-	DefaultOriginalImageDownload string
-	DefaultWatermarkEnabled      bool
-	WatermarkText                string
-	DisallowSearchIndexing       bool
-	DisallowAICrawling           bool
-}
+type InteractionPrivacy = domain.InteractionPrivacy
 
 type InteractionPrivacyReader interface {
 	InteractionPrivacy(ctx context.Context, accountID string) (InteractionPrivacy, error)
 }
 
-type AccountSummary = struct {
-	AccountID string
-	UID       int64
-	Email     string
-	Roles     []string
-	CreatedAt int64
-}
+type AccountSummary = domain.AccountSummary
 
 type AccountDirectory interface {
 	ByAccountID(ctx context.Context, accountID string) (AccountSummary, bool, error)
@@ -156,13 +128,7 @@ type StreamReserver interface {
 }
 
 // WorkDisclosure structurally matches promotions.disclosures@1.0.0 without cross-leaf imports.
-type WorkDisclosure = struct {
-	ContainsCommercialPromotion bool
-	DisclosureLabel             string
-	BrandDealID                 string
-	BrandName                   string
-	Locked                      bool
-}
+type WorkDisclosure = domain.WorkDisclosure
 
 // DisclosureReader structurally matches promotions.disclosures@1.0.0 without cross-leaf imports.
 type DisclosureReader interface {
@@ -170,14 +136,7 @@ type DisclosureReader interface {
 }
 
 // ResolvedTagCard structurally matches tags.resolve@1.0.0 without cross-leaf imports.
-type ResolvedTagCard = struct {
-	TagID           int64
-	CanonicalTagID  int64
-	DefaultLocale   string
-	DisplayName     string
-	MergedIntoTagID int64
-	Locked          bool
-}
+type ResolvedTagCard = domain.ResolvedTagCard
 
 // TagResolver structurally matches tags.resolve@1.0.0 without cross-leaf imports.
 type TagResolver interface {
@@ -1043,27 +1002,27 @@ func (h Handlers) createDraft(w http.ResponseWriter, r *http.Request, p access.P
 		ContainsCommercialPromotion: in.ContainsCommercialPromotion,
 		DisclosureLabel:             disclosureLabel,
 		Password:                    in.Password,
-		AgeRating:          ageRating,
-		YouthPoolApproved:  in.YouthPoolApproved,
-		CommentPolicy:      cp,
-		IPRegion:           resolveIPRegion(r, h.PeerExtractor, h.GeoIP),
-		Format:             format,
-		AspectWidth:        in.AspectWidth,
-		AspectHeight:       in.AspectHeight,
-		ExpiresAt:          expiresAt,
-		Title:              title,
-		Description:        desc,
-		Cover:              strings.TrimSpace(in.Cover),
-		Category:           category,
-		Partition:          partition,
-		SubPartition:       subPartition,
-		Copyright:          strings.TrimSpace(in.Copyright),
-		OriginalAuthor:     strings.TrimSpace(in.OriginalAuthor),
-		OriginalLink:       strings.TrimSpace(in.OriginalLink),
-		Duration:           in.Duration,
-		TagIDs:             tagIDs,
-		Parts:              parts,
-		Now:                nowMs,
+		AgeRating:                   ageRating,
+		YouthPoolApproved:           in.YouthPoolApproved,
+		CommentPolicy:               cp,
+		IPRegion:                    resolveIPRegion(r, h.PeerExtractor, h.GeoIP),
+		Format:                      format,
+		AspectWidth:                 in.AspectWidth,
+		AspectHeight:                in.AspectHeight,
+		ExpiresAt:                   expiresAt,
+		Title:                       title,
+		Description:                 desc,
+		Cover:                       strings.TrimSpace(in.Cover),
+		Category:                    category,
+		Partition:                   partition,
+		SubPartition:                subPartition,
+		Copyright:                   strings.TrimSpace(in.Copyright),
+		OriginalAuthor:              strings.TrimSpace(in.OriginalAuthor),
+		OriginalLink:                strings.TrimSpace(in.OriginalLink),
+		Duration:                    in.Duration,
+		TagIDs:                      tagIDs,
+		Parts:                       parts,
+		Now:                         nowMs,
 	})
 	if errors.Is(err, api.ErrInvalidInput) {
 		h.writeErr(w, r, http.StatusUnprocessableEntity, "videos.invalid_input")

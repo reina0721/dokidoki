@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -51,6 +52,7 @@ type Inputs struct {
 	Gates         dependency.Factory
 	Clock         clock.Source
 	Random        io.Reader
+	Logger        *slog.Logger
 	Topology      storage.Router
 	RuntimeCfg    runtimecfg.Reader
 	Probers       storage.ProberSink
@@ -75,6 +77,7 @@ func Bind(in Inputs) (ports Outputs, err error) {
 		Gate:       gate,
 		Clock:      in.Clock,
 		Random:     in.Random,
+		Logger:     in.Logger,
 		Topology:   in.Topology,
 		RuntimeCfg: in.RuntimeCfg,
 	})

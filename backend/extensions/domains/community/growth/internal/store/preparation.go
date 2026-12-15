@@ -185,6 +185,14 @@ func Schema() datastore.SchemaSpec {
 			},
 			{
 				Name: colCoinAccounts,
+				Columns: []datastore.ProjectedColumn{
+					{Field: "accountId", Type: datastore.ColText},
+					{Field: "balance", Type: datastore.ColInt64},
+					{Field: "totalCredited", Type: datastore.ColInt64},
+					{Field: "totalDebited", Type: datastore.ColInt64},
+					{Field: "version", Type: datastore.ColInt64},
+					{Field: "updatedAt", Type: datastore.ColInt64},
+				},
 				Indexes: []datastore.IndexSpec{
 					{
 						Name:   "coin_accountId_unique",

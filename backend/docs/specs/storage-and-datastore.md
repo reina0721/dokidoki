@@ -35,7 +35,7 @@
 所有持久化业务叶、`system/jobs`、`system/auditstore` 与 `system/eventbus` 仅消费 `datastore.store@1` 并向 `datastore.schemas@1` 贡献声明式表/集合定义：
 
 - **协调宿主**：[`extensions/system/datastore`](../../extensions/system/datastore/extension.json) 按编译期注入的 `spi.ConsumerScope{UnitID, ManifestID, Group}` 为每个扩展叶分配作用域隔离的 `datastore.Store` 代理。
-- **可插拔驱动**：[`integrations/datastore_sqlite`](../../extensions/integrations/datastore_sqlite/extension.json)（纯 Go `modernc.org/sqlite`）、[`integrations/datastore_postgres`](../../extensions/integrations/datastore_postgres/extension.json)（纯 Go `pgx/v5` JSONB + B-Tree 表达式/部分唯一/GIN 多键索引）与 [`integrations/datastore_mongo`](../../extensions/integrations/datastore_mongo/extension.json)（原生文档驱动）经被动槽 `datastore.drivers@1` 与 `storage.probers@1` 注册。选集 [`serverlite`](../../extensions/catalog/serverlite/profile.json) 不选入 `datastore_mongo`，编译产物零 `mongo-driver` 依赖即可运行全部 64 个业务域。
+- **可插拔驱动**：[`integrations/datastore_sqlite`](../../extensions/integrations/datastore_sqlite/extension.json)（纯 Go `modernc.org/sqlite`）、[`integrations/datastore_postgres`](../../extensions/integrations/datastore_postgres/extension.json)（纯 Go `pgx/v5` JSONB + B-Tree 表达式/部分唯一/GIN 多键索引）与 [`integrations/datastore_mongo`](../../extensions/integrations/datastore_mongo/extension.json)（原生文档驱动）经被动槽 `datastore.drivers@1` 与 `storage.probers@1` 注册；业务域、平台层与 `system/*` 编排器编译产物零第三方驱动 SDK 依赖。
 
 ### 2. 规范结构体标签与查询/变更语义
 

@@ -1,0 +1,45 @@
+export { default as HighSecSessionBanner } from './components/HighSecSessionBanner.vue'
+export { default as HighSecElevateModal } from './components/HighSecElevateModal.vue'
+export { default as ReauthModal } from './components/ReauthModal.vue'
+export {
+  applySetupTopology,
+  bootstrapAuthSession,
+  clearAuthState,
+  dismissForcedLogoutNotice,
+  fetchSetupStatus,
+  fetchSetupTopology,
+  handleAccountFrozenLogout,
+  initAuthBroadcastListener,
+  initConsolePreferences,
+  initPreferenceSyncListener,
+  initSystemAppearance,
+  initializeFirstAdmin,
+  loginWithPassword,
+  logoutSession,
+  notifyWorkbenchPreferencesChanged,
+  onAuthReauthenticated,
+  onAuthSessionCleared,
+  probeSetupEndpoint,
+  reauthenticateInPlace,
+  refreshGovernancePolicy,
+  resetConsolePreferences,
+  sendLoginEmailCode,
+  triggerInPlaceReauth,
+  updateLocalVisualSettings,
+  useAuth,
+  type BootstrapAuthOptions,
+  type SetupEndpointInput,
+  type SetupProbeResult,
+  type SetupStoreSummary,
+  type SetupTopologyResponse,
+} from './composables/useAuth.ts'
+export {
+  cancelHighSecPrompt,
+  getActiveHighSecNonce,
+  lockHighSec,
+  promptHighSecElevation,
+  refreshHighSecStatus,
+  submitHighSecElevation,
+  useHighSec,
+} from './composables/useHighSec.ts'
+export { usePermission } from './composables/usePermission.ts'

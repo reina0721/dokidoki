@@ -117,29 +117,9 @@ func importViolation(file, dep string, standard map[string]bool) string {
 		if !standard[dep] && local != "extensions/catalog/serverfull" {
 			return "select backend/extensions/catalog/serverfull in backend/cmd/server; put resource setup in the owning extension"
 		}
-	case under(file, "cmd/server-lite") && !strings.HasSuffix(file, "_test.go"):
-		if !standard[dep] && local != "extensions/catalog/serverlite" {
-			return "select backend/extensions/catalog/serverlite in backend/cmd/server-lite; put resource setup in the owning extension"
-		}
-	case under(file, "cmd/data-maintenance") && !strings.HasSuffix(file, "_test.go"):
-		if !standard[dep] && local != "extensions/catalog/datamaintain" {
-			return "select backend/extensions/catalog/datamaintain in backend/cmd/data-maintenance; keep database operations in the owning extension"
-		}
-	case under(file, "cmd/video-index-worker") && !strings.HasSuffix(file, "_test.go"):
-		if !standard[dep] && local != "extensions/catalog/videoindexworker" {
-			return "select backend/extensions/catalog/videoindexworker in backend/cmd/video-index-worker"
-		}
-	case under(file, "cmd/video-index-ops") && !strings.HasSuffix(file, "_test.go"):
-		if !standard[dep] && local != "extensions/catalog/videoindexops" {
-			return "select backend/extensions/catalog/videoindexops in backend/cmd/video-index-ops"
-		}
-	case under(file, "cmd/mail-delivery-ops") && !strings.HasSuffix(file, "_test.go"):
-		if !standard[dep] && local != "extensions/catalog/maildeliveryops" {
-			return "select backend/extensions/catalog/maildeliveryops in backend/cmd/mail-delivery-ops"
-		}
-	case under(file, "cmd/account-ops") && !strings.HasSuffix(file, "_test.go"):
-		if !standard[dep] && local != "extensions/catalog/accountops" {
-			return "select backend/extensions/catalog/accountops in backend/cmd/account-ops"
+	case under(file, "cmd/dokidoki-ops") && !strings.HasSuffix(file, "_test.go"):
+		if !standard[dep] && local != "extensions/catalog/ops" {
+			return "select backend/extensions/catalog/ops in backend/cmd/dokidoki-ops; keep database operations in the owning extension"
 		}
 	case under(file, "cmd/system-updater") && !strings.HasSuffix(file, "_test.go"):
 		if !standard[dep] && local != "extensions/catalog/systemupdater" {

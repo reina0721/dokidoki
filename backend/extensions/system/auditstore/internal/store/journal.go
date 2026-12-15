@@ -24,6 +24,10 @@ type journal struct {
 }
 
 func openJournal(cfg Settings) (*journal, error) {
+	return openJournalWithMode(cfg, false)
+}
+
+func openJournalWithMode(cfg Settings, allowRoleRebind bool) (*journal, error) {
 	dir := filepath.Dir(cfg.Journal)
 	canonical, err := filepath.EvalSymlinks(dir)
 	if err != nil || canonical != dir {
@@ -46,6 +50,7 @@ func openJournal(cfg Settings) (*journal, error) {
 	}
 	info, err = os.Lstat(cfg.Journal)
 	if err != nil || !info.Mode().IsRegular() || !privateFile(cfg.Journal, info) {
+		// Best-effort close on invalid post-open file permission check.
 		_ = db.Close()
 		return nil, errJournal
 	}
@@ -60,7 +65,9 @@ func openJournal(cfg Settings) (*journal, error) {
 		}
 		name := []byte("database")
 		if stored := meta.Get(name); stored != nil && string(stored) != cfg.Destination {
-			return errJournal
+			if !allowRoleRebind {
+				return errJournal
+			}
 		}
 		if b.Sequence() > uint64(cfg.Capacity) {
 			return errFull
@@ -68,10 +75,12 @@ func openJournal(cfg Settings) (*journal, error) {
 		return meta.Put(name, []byte(cfg.Destination))
 	})
 	if err != nil {
+		// Failed initialization returns errJournal directly; best-effort handle release leaves no partial journal attached.
 		_ = db.Close()
 		return nil, errJournal
 	}
 	if err := syncDirectory(dir); err != nil {
+		// Directory fsync failed before returning a journal handle; best-effort close releases file lock cleanly.
 		_ = db.Close()
 		return nil, errJournal
 	}

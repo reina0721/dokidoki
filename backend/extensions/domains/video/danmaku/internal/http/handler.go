@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"io"
 	"math"
 	"net/http"
@@ -57,13 +58,7 @@ type PermissionChecker interface {
 	AllowedPermission(context.Context, access.Principal, string) (bool, error)
 }
 
-type AccountSummary = struct {
-	AccountID string
-	UID       int64
-	Email     string
-	Roles     []string
-	CreatedAt int64
-}
+type AccountSummary = domain.AccountSummary
 
 type AccountDirectory interface {
 	ByAccountID(ctx context.Context, accountID string) (AccountSummary, bool, error)

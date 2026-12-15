@@ -74,6 +74,7 @@ func (s *Accounts) Register(ctx context.Context, in api.RegistrationInput) api.R
 		return res
 	}
 	defer release()
+	s.reapStaleBootstrapForEmail(ctx, in.Email, clock.Now(s.Clock).UnixMilli())
 	mode := api.RegistrationModeInviteOnly
 	var policyStore api.RegistrationPolicyStore
 	if ps, ok := s.Store.(api.RegistrationPolicyStore); ok {

@@ -21,7 +21,7 @@ func TestMediaUploadSessionRoutesAndAssetCapabilitiesWiredInServerfull(t *testin
 		t.Fatal(err)
 	}
 	for _, pair := range []struct{ consumer, cap, provider string }{
-		{"domains.avatars.http", "assets.avatar@1", "domains.assets.avatars"},
+		{"domains.profiles.http", "assets.avatar@1", "domains.assets.avatars"},
 		{"domains.feedgroups.http", "assets.group-cover@1", "domains.assets.covers"},
 		{"domains.videos.http", "assets.video-cover@1", "domains.assets.covers"},
 		{"domains.videos.http", "assets.video-stream@2", "domains.assets.streams"},

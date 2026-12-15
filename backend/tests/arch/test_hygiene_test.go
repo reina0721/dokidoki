@@ -363,9 +363,7 @@ func TestDefaultBuildZeroExternalDBCoupling(t *testing.T) {
 		"./extensions/system/...",
 		"./extensions/platform/...",
 		"./extensions/domains/...",
-		"./cmd/server-lite",
 		"./tests/archcold/...",
-		"./tests/compat/fixtures",
 		"./tests/support/datastoretest",
 	}
 	out := goOutput(t, root, append([]string{"list", "-mod=readonly", "-deps", "-test", "-f", "{{.ImportPath}}"}, zeroTransitiveTargets...)...)

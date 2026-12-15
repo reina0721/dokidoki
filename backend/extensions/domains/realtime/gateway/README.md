@@ -59,6 +59,7 @@ Cookie: dokidoki_session=<opaque-session>
 
 2. **第二步：携带票据建立 WebSocket 或 SSE 连接**
    - 连接 URL：`GET /api/v1/realtime/ws?ticket=<ticket>&channels=room:lobby`（查询参数同时兼容 `channel`、`channels`、`room`，支持逗号分隔追加公开频道，合并后总数仍受 `16` 个上限约束）。
+   - 单体零配置模式下（未设置 `REALTIME_LISTEN_PORT`），`/api/v1/realtime/ws` 与 `/api/v1/realtime/sse` 自动挂载在主站 HTTP 监听端口上；独立部署 `cmd/realtime-gateway` 时，通过无状态 HMAC-SHA256 签名票据（优先读取 `REALTIME_TICKET_SECRET`，其次由 `CONFIG_MASTER_KEY` 域分离派生，本地同机共享 `DATA_DIR/.realtime-ticket.key`）跨进程验签并执行单次核销防重放。
    - `Origin` 白名单：优先读取 `site/runtimeconfig` 的 `realtime.gateway` 动态配置，未配置时回退环境变量 `REALTIME_ALLOWED_ORIGINS` 或 `admission.Interaction` 同源策略。
 
 ### 流式下行帧、客户端控制帧与停机平滑重连

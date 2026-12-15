@@ -13,6 +13,7 @@
       "register": "BindMaintenance",
       "load": "Load",
       "config": [
+        "OPS_TARGET",
         "MAINTENANCE_MODE",
         "MAINTENANCE_REPAIR",
         "MAINTENANCE_REPORT"

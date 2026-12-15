@@ -15,10 +15,16 @@ import (
 )
 
 type Settings struct {
+	Disabled             bool
 	Mode, Repair, Report string
 }
 
 func Load(ctx context.Context, s config.Section) (Settings, error) {
+	if s != nil {
+		if target, ok := s.Lookup("OPS_TARGET"); ok && target != "" && target != "maintenance" {
+			return Settings{Disabled: true}, ctx.Err()
+		}
+	}
 	const modeKey = "MAINTENANCE_MODE"
 	mode, set := s.Lookup(modeKey)
 	if !set {

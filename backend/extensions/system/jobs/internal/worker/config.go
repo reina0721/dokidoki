@@ -29,6 +29,7 @@ type GeneralSettings struct {
 
 // MediaSettings configures the dedicated media queue worker pool.
 type MediaSettings struct {
+	Enabled      bool
 	Concurrency  int
 	PollInterval time.Duration
 }
@@ -91,11 +92,22 @@ func LoadMediaSettings(ctx context.Context, section config.Section) (MediaSettin
 		return MediaSettings{}, err
 	}
 	result := MediaSettings{
+		Enabled:      true,
 		Concurrency:  DefaultMediaConcurrency,
 		PollInterval: DefaultPollInterval,
 	}
 	if section == nil {
 		return result, ctx.Err()
+	}
+
+	rawEnabled, _ := section.Lookup("JOBS_MEDIA_ENABLED")
+	switch strings.ToLower(strings.TrimSpace(rawEnabled)) {
+	case "", "true", "1", "yes", "on":
+		result.Enabled = true
+	case "false", "0", "no", "off":
+		result.Enabled = false
+	default:
+		return MediaSettings{}, &config.FieldError{Field: "JOBS_MEDIA_ENABLED"}
 	}
 
 	rawConcurrency, _ := section.Lookup("JOBS_MEDIA_CONCURRENCY")

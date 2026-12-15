@@ -20,6 +20,7 @@ import (
 const (
 	DefaultRetentionDays   = 180
 	DefaultJournalCapacity = 10000
+	LogicalAuditRole       = "audit"
 )
 
 type Settings struct {
@@ -98,16 +99,15 @@ func (s *Store) Open(_ context.Context, ds datastore.Store) error {
 	var j *journal
 	if s.settings.Journal != "" {
 		cfg := s.settings
-		if cfg.Destination == "" {
-			cfg.Destination = strings.TrimSpace(ds.StoreID())
-			if cfg.Destination == "" {
-				cfg.Destination = "default"
-			}
+		allowRoleRebind := false
+		if strings.TrimSpace(cfg.Destination) == "" {
+			cfg.Destination = LogicalAuditRole
+			allowRoleRebind = true
 		}
 		if cfg.Capacity <= 0 {
 			cfg.Capacity = DefaultJournalCapacity
 		}
-		j, err = openJournal(cfg)
+		j, err = openJournalWithMode(cfg, allowRoleRebind)
 		if err != nil {
 			return err
 		}

@@ -66,8 +66,6 @@ func AsyncPolicySchemaSpec() runtimecfg.SchemaSpec {
 			{Key: "outboxMaxRetries", Type: runtimecfg.TypeInt, Default: int64(def.OutboxMaxRetries), Min: f64(1), Max: f64(50), HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "outbox", DescriptionKey: "system.async.policy.outboxMaxRetries"},
 			{Key: "auditHotRetentionDays", Type: runtimecfg.TypeInt, Default: int64(def.AuditHotRetentionDays), Min: f64(7), Max: f64(3650), HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "ilm", DescriptionKey: "system.async.policy.auditHotRetentionDays"},
 			{Key: "auditColdArchiveEnabled", Type: runtimecfg.TypeBool, Default: def.AuditColdArchiveEnabled, HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "ilm", DescriptionKey: "system.async.policy.auditColdArchiveEnabled"},
-			{Key: "blobAutoTierThresholdPct", Type: runtimecfg.TypeInt, Default: int64(def.BlobAutoTierThresholdPct), Min: f64(50), Max: f64(99), HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "ilm", DescriptionKey: "system.async.policy.blobAutoTierThresholdPct"},
-			{Key: "blobColdAgeDays", Type: runtimecfg.TypeInt, Default: int64(def.BlobColdAgeDays), Min: f64(1), Max: f64(3650), HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "ilm", DescriptionKey: "system.async.policy.blobColdAgeDays"},
 		},
 	}
 }

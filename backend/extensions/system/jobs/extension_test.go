@@ -38,7 +38,7 @@ func TestManifestResolvesWithDatastoreCoordinator(t *testing.T) {
 	if err := manifestfile.Read("extension.json", &jobsManifest); err != nil {
 		t.Fatalf("read extension.json: %v", err)
 	}
-	if jobsManifest.Format != spi.NamedFormat || jobsManifest.ID != "system.jobs" || len(jobsManifest.Units) != 5 {
+	if jobsManifest.Format != spi.NamedFormat || jobsManifest.ID != "system.jobs" || len(jobsManifest.Units) != 6 {
 		t.Fatalf("unexpected manifest header: format=%d id=%q units=%d", jobsManifest.Format, jobsManifest.ID, len(jobsManifest.Units))
 	}
 
@@ -112,6 +112,7 @@ func TestManifestResolvesWithDatastoreCoordinator(t *testing.T) {
 			"system.jobs.schema",
 			"system.jobs.enqueuer",
 			"system.jobs.general-worker",
+			"system.jobs.attached-media-worker",
 			"system.jobs.heavy-worker",
 			"platform.batch.worker",
 		},
@@ -147,13 +148,14 @@ func TestBindingsRegisterCleanlyWithoutIO(t *testing.T) {
 		t.Fatal(err)
 	}
 	genUnits := &fakeUnitSink{}
-	if err := jobs.BindGeneralWorker(jobs.GeneralWorkerInputs{
+	sharedHandlers, err := jobs.BindGeneralWorker(jobs.GeneralWorkerInputs{
 		Units:     genUnits,
 		Settings:  genSettings,
 		Store:     dummyStore{},
 		Handlers:  jobs.NewHandlers(),
 		Schedules: jobs.NewSchedules(),
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatalf("BindGeneralWorker: %v", err)
 	}
 	if len(genUnits.units) != 1 || genUnits.units[0].ID != "system.jobs.general-worker" {
@@ -164,6 +166,19 @@ func TestBindingsRegisterCleanlyWithoutIO(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	attachedMediaUnits := &fakeUnitSink{}
+	if err := jobs.BindAttachedMediaWorker(jobs.MediaWorkerInputs{
+		Units:    attachedMediaUnits,
+		Settings: mediaSettings,
+		Store:    dummyStore{},
+		Handlers: sharedHandlers,
+	}); err != nil {
+		t.Fatalf("BindAttachedMediaWorker: %v", err)
+	}
+	if len(attachedMediaUnits.units) != 1 || attachedMediaUnits.units[0].ID != "system.jobs.attached-media-worker" {
+		t.Fatalf("unexpected attached media units: %+v", attachedMediaUnits.units)
+	}
+
 	mediaUnits := &fakeUnitSink{}
 	if err := jobs.BindMediaWorker(jobs.MediaWorkerInputs{
 		Units:    mediaUnits,

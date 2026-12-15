@@ -28,6 +28,10 @@ services:
     image: mongo:8.0.38@sha256:9441accde1ef1963cd2c03f8b375d0e68fd0eec1ee087fb5735a4a688023e4f4
     container_name: dokidoki-dev-mongo
     command: ["--bind_ip_all", "--replSet", "dokidoki-test"]
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
     ports:
       - "127.0.0.1:27017:27017"
     volumes:

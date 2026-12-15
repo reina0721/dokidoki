@@ -111,7 +111,78 @@ func RegisterSync(in SyncInputs) error {
 	return nil
 }
 
+type HydrateSettings struct {
+	SeedIfMissing bool
+}
+
+func LoadHydrateSettings(ctx context.Context, section configport.Section) (HydrateSettings, error) {
+	if err := ctx.Err(); err != nil {
+		return HydrateSettings{}, err
+	}
+	target := ""
+	if section != nil {
+		v, _ := section.Lookup("OPS_TARGET")
+		target = v
+	}
+	switch target {
+	case "search-index", "mail-delivery":
+		return HydrateSettings{SeedIfMissing: false}, nil
+	default:
+		return HydrateSettings{SeedIfMissing: true}, nil
+	}
+}
+
+type HydrateInputs struct {
+	Units    spi.UnitSink
+	Settings HydrateSettings
+	Topology storageport.Router
+	Mutator  RouterMutator
+	Reader   runtimecfg.Reader
+	Admin    runtimecfg.AdminStore
+	Logger   *slog.Logger
+	Schemas  runtimecfg.SchemaSink
+}
+
+func RegisterHydrate(in HydrateInputs) error {
+	if in.Topology == nil || in.Mutator == nil || in.Reader == nil {
+		return errors.New("system.storage.hydrate requires storage.topology, storage.router-mutator, and runtimecfg.reader")
+	}
+	if in.Schemas != nil {
+		for _, spec := range []runtimecfg.SchemaSpec{
+			topology.SchemaSpec(),
+			topology.BackupPolicySchemaSpec(),
+			topology.MigrationsSchemaSpec(),
+		} {
+			if err := in.Schemas.AddSchema(spec); err != nil {
+				return err
+			}
+		}
+	}
+	var admin runtimecfg.AdminStore
+	if in.Settings.SeedIfMissing {
+		admin = in.Admin
+	}
+	syncer := topology.NewSyncer(topology.SyncOptions{
+		Router:  in.Topology,
+		Mutator: in.Mutator,
+		Reader:  in.Reader,
+		Admin:   admin,
+		Logger:  in.Logger,
+	})
+	if in.Units != nil {
+		if err := in.Units.Add(host.Unit{
+			ID:      "system.storage.hydrate",
+			Init:    syncer.Init,
+			Quiesce: syncer.Quiesce,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 type ManagerInputs struct {
+	Units          spi.UnitSink
 	Topology       storageport.Router
 	Mutator        RouterMutator
 	Admin          runtimecfg.AdminStore
@@ -120,6 +191,7 @@ type ManagerInputs struct {
 	Objects        objectstore.Store
 	BlobMigrators  *BlobMigrators
 	Clock          clock.Source
+	Logger         *slog.Logger
 	Probers        *Probers
 	SlotReporters  *SlotReporters
 }
@@ -139,11 +211,22 @@ func RegisterManager(in ManagerInputs) (result ManagerOutputs, err error) {
 		Objects:        in.Objects,
 		BlobMigrators:  in.BlobMigrators,
 		Clock:          in.Clock,
+		Logger:         in.Logger,
 		Probers:        in.Probers,
 		SlotReporters:  in.SlotReporters,
 	})
 	if err != nil {
 		return ManagerOutputs{}, err
+	}
+	if in.Units != nil {
+		if err := in.Units.Add(host.Unit{
+			ID: "system.storage.manager",
+			Background: func(_ context.Context, _ host.ResourceScope, tasks host.TaskScope) error {
+				return tasks.Go("storage-backup-scheduler", false, mgr.RunBackupScheduler)
+			},
+		}); err != nil {
+			return ManagerOutputs{}, err
+		}
 	}
 	return ManagerOutputs{
 		Manager:    mgr,

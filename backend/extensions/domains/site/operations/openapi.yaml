@@ -585,9 +585,8 @@ paths:
     post:
       operationId: operationsAdminSettleContest
       tags: [site, operations, contests, admin]
-      summary: Deterministically rank entries, write idempotent reward ledger rows, and credit optional growth coins (audited)
+      summary: Deterministically rank entries, write idempotent reward ledger rows, and credit optional growth coins (RequireBearerOnly step-up, audited)
       security:
-        - sessionCookie: []
         - bearerAuth: []
       parameters:
         - name: contestId

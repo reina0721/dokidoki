@@ -18,6 +18,7 @@
 | `GET /api/v1/users/availability` | `Optional`（已登录时自动排除本人当前用户名） | 只读 · `admission.Lookup` 限流 | 校验经 NFC 归一化后的 `username` 格式合法性及是否可用 |
 | `GET /api/v1/onboarding/recommendations` | `Optional` | 只读 · `Cache-Control: no-store` | 获取冷启动引导完成态、推荐兴趣标签与活跃创作者卡片 |
 | `PUT /api/v1/me/onboarding` | `RequireActiveSession`（非禁言；校验 `Origin`） | 幂等 · `admission.Guarded` 限流 | 保存至多 `20` 个兴趣标签、标记完成引导并批量关注至多 `20` 位推荐创作者 |
+| `POST /api/v1/avatars/upload-sessions` | `RequireActiveSession`（非禁言；同源 `Origin` 签名校验） | 非幂等 · `admission.Signing` 限流 · `Cache-Control: no-store` | 为当前登录账号的公开 `uid` 签发一次性个人头像存储直传授权（`uploadUrl` 与 `assetKey`） |
 | `POST /api/v1/me/banner/upload-sessions` | `RequireActiveSession`（强制同源 `Origin` 签名校验） | 非幂等 · `admission.Signing` 限流 | 签发空间主页横幅图片（`image/*`，上限 `10 MiB`）的存储直传授权 |
 | `PUT /api/v1/me/space/pinned-works` | `RequireActiveSession`（非禁言；校验 `Origin`） | 幂等 · `admission.Guarded` 限流 | 配置本人空间主页至多 `3` 部置顶代表作（支持 `video`、`moment`、`article`） |
 | `GET /api/v1/me/external-links` | `RequireSession` | 只读 · `Cache-Control: no-store` | 查看本人的外部链接列表及专属 DNS TXT / `rel="me"` 验真令牌 |
@@ -41,9 +42,9 @@
 
 ### 个人资料三态局部更新与横幅直传裁剪编排
 
-- **横幅直传与绑定两步时序**：
-  1. 调用 `POST /api/v1/me/banner/upload-sessions`（无请求体，须携带受信任站点 `Origin` 头）：获取 `201 Created` 返回的 `assetKey`、`uploadUrl`、可选签名 `method`/`headers` 及过期时间 `expiresAt`（单文件最大 `10 MiB`，MIME 限定 `image/*`）。
-  2. 客户端将图片字节直传至存储边缘 `uploadUrl` 成功后，调用 `PATCH /api/v1/me/profile` 提交 `bannerImage: "<assetKey>"` 与可选焦点裁剪参数 `bannerCrop`（`focusX`、`focusY` 取值 `[0, 1]`，`zoom` 取值 `[1, 4]`）。服务端在事务内绑定资产引用计数并主动失效 `profiles.cards@1` 资料卡 L1 缓存。
+- **头像与横幅直传绑定两步时序**：
+  1. 头像上传调用 `POST /api/v1/avatars/upload-sessions`（无请求体，携带同源 `Origin`），获取 `201 Created` 返回的 `uploadUrl` 与 `assetKey`；横幅上传调用 `POST /api/v1/me/banner/upload-sessions`（无请求体，携带受信任站点 `Origin` 头），获取 `201 Created` 返回的 `assetKey`、`uploadUrl`、可选签名 `method`/`headers` 及过期时间 `expiresAt`（单文件最大 `10 MiB`，MIME 限定 `image/*`）。
+  2. 客户端将图片字节直传至存储边缘 `uploadUrl` 成功后，调用 `PATCH /api/v1/me/profile` 提交 `avatar: "<assetKey>"` 或 `bannerImage: "<assetKey>"` 与可选焦点裁剪参数 `bannerCrop`（`focusX`、`focusY` 取值 `[0, 1]`，`zoom` 取值 `[1, 4]`）。服务端在事务内绑定资产引用计数并主动失效 `profiles.cards@1` 资料卡 L1 缓存。
 - **`PATCH /api/v1/me/profile` 三态语义与字段边界**：
   - 所有字段采用 `Optional[T]` 三态解码：**省略字段**表示保持数据库原值；**显式传 `null`**（或空字符串）表示清空该字段；**传入非空值**表示更新。唯一例外是 `username` 必填存在且不可置为 `null`（传 `null` 返回 `422 profiles.invalid_username`）。
   - `username` 经 Unicode NFC 归一化后按码点计 `1–20` 个字符，允许拉丁字母、数字、中日韩统一表意文字、假名、谚文及不连续/非首尾的 `-`、`_` 分隔符；`nickname` 上限 `40` 字符，`signature` 上限 `300` 字符，`gender` 上限 `32` 字符，`birthday` 格式固定为 `YYYY-MM-DD`。
@@ -228,3 +229,5 @@ Cookie: dokidoki_session=<opaque-session>
 | `profiles.privilege_hierarchy_denied` | `403` | `accounts.enforcePrivilegeHierarchy` 开启时，非 `super_admin` 越级修改或清空高阶管理员资料 | 提示当前账号层级不足 |
 | `profiles.admin_role_unassign_required` | `409` | `accounts.adminTargetActionPolicy` 为 `require_role_unassign` 时直接清空持有管理角色目标的资料 | 引导先在 RBAC 卸除目标管理角色 |
 | `profiles.service_unavailable` | `503` | 资料存储或依赖服务暂时不可用 | 保留本地未保存草稿并提示稍后重试 |
+| `avatars.signing_denied` | `429` | `POST /api/v1/avatars/upload-sessions` 请求 `Origin` 未通过上传签名准入策略或触发 `admission.Signing` 速率上限（附 `Retry-After` 头） | 核对同源 `Origin` 请求头，读取 `Retry-After` 秒数退避后再试 |
+| `avatars.signing_failed` | `503` | 下游 `assets.avatar@1` 图像存储提供方不可用或签发头像直传会话失败 | 保留用户本地裁剪好的图像缓冲区，提示上传服务暂不可用并允许稍后重试 |

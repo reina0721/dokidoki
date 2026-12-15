@@ -1,6 +1,0 @@
-dist
-node_modules
-.tanstack
-pnpm-lock.yaml
-src/lib/contract.gen.d.ts
-src/routeTree.gen.ts

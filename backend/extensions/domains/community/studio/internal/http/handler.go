@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"io"
 	"net/http"
 	"strconv"
@@ -38,14 +39,7 @@ type Guard interface {
 }
 
 // ResolvedVideo structurally matches videos.resolver@1 without importing videos/api.
-type ResolvedVideo = struct {
-	VideoUUID       string
-	VideoID         int64
-	ShortCode       string
-	AuthorAccountID string
-	AuthorUID       int64
-	Published       bool
-}
+type ResolvedVideo = domain.ResolvedVideo
 
 // VideoResolver structurally matches videos.resolver@1.
 type VideoResolver interface {
@@ -59,13 +53,7 @@ type VideoStudioPort interface {
 }
 
 // DirectUploadGrant structurally matches assets.purpose-upload@1.
-type DirectUploadGrant = struct {
-	AssetKey  string
-	UploadURL string
-	Method    string
-	Headers   map[string]string
-	ExpiresAt int64
-}
+type DirectUploadGrant = domain.DirectUploadGrant
 
 // PurposeUploadSigner structurally matches assets.purpose-upload@1.
 type PurposeUploadSigner interface {

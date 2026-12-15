@@ -22,6 +22,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/access"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/audit"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/release"
+	storageport "github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 	"github.com/reina0721/dokidoki/backend/contracts/transport"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/site/systemupdate/internal/control"
 )
@@ -780,4 +781,123 @@ func TestUniversalSchemaMultiTargetOrchestrationAndLifecycleFeedback(t *testing.
 
 func peerBlockedReqWithLocale(r *http.Request) *http.Request {
 	return r.WithContext(transport.WithAcceptedLocales(r.Context(), []string{"zh-Hans"}))
+}
+
+type failingPreUpdateBackuper struct {
+	calls int
+}
+
+func (f *failingPreUpdateBackuper) GetBackupPolicy(context.Context) (storageport.BackupPolicy, error) {
+	return storageport.BackupPolicy{PreUpdateHook: true}, nil
+}
+
+func (f *failingPreUpdateBackuper) CreateBackup(context.Context, storageport.BackupRequest, string) (storageport.BackupRecord, error) {
+	f.calls++
+	return storageport.BackupRecord{}, io.ErrUnexpectedEOF
+}
+
+func TestPreUpdateBackupFailClosedAndEmergencyBypass(t *testing.T) {
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	hash := strings.Repeat("c", 64)
+	exp := now.Add(24 * time.Hour)
+
+	feed := &fakeFeed{
+		keyIDs: []string{"0123456789abcdef"},
+		bundle: []byte("bundle"),
+		verified: release.VerifiedIndex{
+			Channel:         "stable",
+			LatestVersion:   "1.4.0",
+			EffectiveDocURL: "https://mirror.example.org/ota/index",
+			EffectiveBase:   "https://cdn.example.org/dokidoki/",
+			MatchedKeyID:    "0123456789abcdef",
+			Index: release.UpdateIndex{
+				SchemaVersion: 2,
+				Product:       "dokidoki",
+				Sequence:      1,
+				GeneratedAt:   now,
+				ExpiresAt:     &exp,
+			},
+			Releases: []release.ReleaseEntry{
+				{
+					Version:     "1.4.0",
+					PublishedAt: now,
+					Resources: []release.ResourceSpec{
+						{
+							ID:        "srv-bin",
+							Component: "server",
+							Kind:      "executable",
+							Match:     release.ResourceSelector{OS: runtime.GOOS, Arch: runtime.GOARCH},
+							URL:       "v1.4.0/server.tar.zst",
+							Size:      6,
+							Digest:    "sha256:" + hash,
+							Format:    "tar.zst",
+							Extract: release.ExtractSpec{
+								Mode:     "multi_binary",
+								Binaries: []release.BinarySpec{{Command: "server", File: "dokidoki", SHA256: hash, Bytes: 6}},
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+	host := &fakeHost{
+		tempRoot: t.TempDir(),
+		status: release.HostStatus{
+			Mode:           release.ModeManaged,
+			ActiveVersion:  "1.3.0",
+			Phase:          release.PhaseIdle,
+			CachedVersions: []string{"1.3.0", "1.4.0"},
+		},
+		cached: map[string]release.GenerationRecord{
+			"1.4.0": {Version: "1.4.0"},
+		},
+	}
+	store := &memStore{
+		hasCfg: true,
+		cfg: control.SourceRecord{
+			Mode:          "custom",
+			CustomFeedURL: "https://mirror.example.org/ota/index",
+			Channel:       "stable",
+			AuthMode:      "none",
+		},
+	}
+	backuper := &failingPreUpdateBackuper{}
+	svc := &control.Service{
+		Store:      store,
+		Feed:       feed,
+		Host:       host,
+		StorageGov: backuper,
+		Audit:      &fakeAudit{},
+		Random:     rand.Reader,
+	}
+
+	routes := routeMap{}
+	guard := testGuard{principal: access.Principal{AccountID: "0194f000-0000-7000-8000-000000000099", UID: 1, AuthMethod: access.AuthBearer}}
+	if err := Register(routes, svc, guard, testResponder{}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Default upgrade apply MUST fail closed with 409 systemupdate.pre_update_backup_failed when backup fails.
+	reqFail := httptest.NewRequest(http.MethodPost, "/api/v1/admin/system-update/apply", strings.NewReader(
+		`{"action":"upgrade","version":"1.4.0"}`,
+	))
+	wFail := httptest.NewRecorder()
+	routes["POST /api/v1/admin/system-update/apply"].Handle.ServeHTTP(wFail, reqFail)
+	if wFail.Code != http.StatusConflict || !strings.Contains(wFail.Body.String(), `"systemupdate.pre_update_backup_failed"`) {
+		t.Fatalf("expected 409 systemupdate.pre_update_backup_failed, got code=%d body=%s", wFail.Code, wFail.Body.String())
+	}
+	if backuper.calls != 1 || len(host.intents) != 0 {
+		t.Fatalf("expected 1 failed backup call and 0 host switch intents, got calls=%d intents=%d", backuper.calls, len(host.intents))
+	}
+
+	// 2. Explicit skipPreUpdateBackup=true emergency override allows upgrade to proceed.
+	reqBypass := httptest.NewRequest(http.MethodPost, "/api/v1/admin/system-update/apply", strings.NewReader(
+		`{"action":"upgrade","version":"1.4.0","skipPreUpdateBackup":true}`,
+	))
+	wBypass := httptest.NewRecorder()
+	routes["POST /api/v1/admin/system-update/apply"].Handle.ServeHTTP(wBypass, reqBypass)
+	if wBypass.Code != http.StatusCreated {
+		t.Fatalf("expected 201 Created with skipPreUpdateBackup=true, got code=%d body=%s", wBypass.Code, wBypass.Body.String())
+	}
 }

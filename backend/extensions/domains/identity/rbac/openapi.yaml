@@ -96,10 +96,9 @@ paths:
           $ref: '#/components/responses/Error'
     post:
       operationId: rbacCreatePermission
-      summary: Register a new logical RBAC permission code
+      summary: Register a new logical RBAC permission code (RequireBearerOnly step-up)
       tags: [identity, rbac, admin]
       security:
-        - sessionCookie: []
         - bearerAuth: []
       requestBody:
         required: true
@@ -134,10 +133,9 @@ paths:
   /api/v1/admin/rbac/permissions/{permissionId}:
     delete:
       operationId: rbacDeletePermission
-      summary: Delete an unassigned logical RBAC permission by UUIDv7
+      summary: Delete an unassigned logical RBAC permission by UUIDv7 (RequireBearerOnly step-up)
       tags: [identity, rbac, admin]
       security:
-        - sessionCookie: []
         - bearerAuth: []
       parameters:
         - name: permissionId
@@ -226,10 +224,9 @@ paths:
           $ref: '#/components/responses/Error'
     post:
       operationId: rbacCreateRole
-      summary: Create a new RBAC role
+      summary: Create a new RBAC role (RequireBearerOnly step-up)
       tags: [identity, rbac, admin]
       security:
-        - sessionCookie: []
         - bearerAuth: []
       requestBody:
         required: true
@@ -264,10 +261,9 @@ paths:
   /api/v1/admin/rbac/roles/{roleId}:
     delete:
       operationId: rbacDeleteRole
-      summary: Delete an RBAC role by UUIDv7
+      summary: Delete an RBAC role by UUIDv7 (RequireBearerOnly step-up)
       tags: [identity, rbac, admin]
       security:
-        - sessionCookie: []
         - bearerAuth: []
       parameters:
         - name: roleId
@@ -295,10 +291,9 @@ paths:
   /api/v1/admin/rbac/roles/{roleId}/permissions:
     put:
       operationId: rbacSetRolePermissions
-      summary: Atomically replace logical permission codes assigned to an RBAC role
+      summary: Atomically replace logical permission codes assigned to an RBAC role (RequireBearerOnly step-up)
       tags: [identity, rbac, admin]
       security:
-        - sessionCookie: []
         - bearerAuth: []
       parameters:
         - name: roleId
@@ -376,10 +371,9 @@ paths:
           $ref: '#/components/responses/Error'
     put:
       operationId: rbacSetUserRoles
-      summary: Atomically replace RBAC roles assigned to a user by UID
+      summary: Atomically replace RBAC roles assigned to a user by UID (RequireBearerOnly step-up)
       tags: [identity, rbac, admin]
       security:
-        - sessionCookie: []
         - bearerAuth: []
       parameters:
         - name: uid

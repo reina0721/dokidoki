@@ -20,7 +20,6 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
 	"github.com/reina0721/dokidoki/backend/extensions/assemble"
 	"github.com/reina0721/dokidoki/backend/extensions/catalog/serverfull"
-	"github.com/reina0721/dokidoki/backend/extensions/catalog/serverlite"
 	"github.com/reina0721/dokidoki/backend/tools/extcatalog/manifestfile"
 )
 
@@ -194,19 +193,18 @@ func TestStorageOrchestratorIsEngineAgnostic(t *testing.T) {
 	}
 }
 
-// TestServerLiteZeroMongoBinaryClosure proves that the full-featured serverlite
-// release catalog (all 64 business domains + Console + SQLite + PostgreSQL) compiles
-// with literally zero bytes of go.mongodb.org/mongo-driver in its dependency closure.
-func TestServerLiteZeroMongoBinaryClosure(t *testing.T) {
+// TestCoreLayersZeroMongoBinaryClosure proves that all business domains, platform leaves,
+// and system orchestrators compile with literally zero bytes of go.mongodb.org/mongo-driver
+// in their dependency closure.
+func TestCoreLayersZeroMongoBinaryClosure(t *testing.T) {
 	root := projectRoot(t)
-	// Negative control: verify mongoDepsInClosure catches mongo-driver leakage.
 	if leaks := mongoDepsInClosure([]string{"context", "go.mongodb.org/mongo-driver/v2/bson"}); len(leaks) != 1 {
 		t.Fatalf("negative control failed: expected 1 mongo leak, got %v", leaks)
 	}
 
-	out := goOutput(t, root, "list", "-mod=readonly", "-deps", "./extensions/catalog/serverlite")
+	out := goOutput(t, root, "list", "-mod=readonly", "-deps", "./extensions/domains/...", "./extensions/platform/...", "./extensions/system/...")
 	if leaks := mongoDepsInClosure(strings.Fields(string(out))); len(leaks) > 0 {
-		t.Fatalf("serverlite binary closure unexpectedly links MongoDB driver: %v", leaks)
+		t.Fatalf("core neutral layers unexpectedly link MongoDB driver: %v", leaks)
 	}
 }
 
@@ -318,12 +316,9 @@ func TestPureSQLCoreControlPlaneResolvesWithoutDocstore(t *testing.T) {
 		}
 	}
 
-	// Empty-env assembly proof for both serverlite and serverfull.
+	// Empty-env assembly proof for serverfull.
 	emptyCfg := func(_ context.Context, _ []string) (map[string]string, error) {
 		return map[string]string{}, nil
-	}
-	if _, err := assemble.Build(t.Context(), serverlite.Catalog(), emptyCfg); err != nil {
-		t.Fatalf("serverlite failed empty-env assembly: %v", err)
 	}
 	if _, err := assemble.Build(t.Context(), serverfull.Catalog(), emptyCfg); err != nil {
 		t.Fatalf("serverfull failed empty-env assembly: %v", err)

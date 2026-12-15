@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"io"
 	"math"
 	"net/http"
@@ -55,13 +56,7 @@ type Guard interface {
 }
 
 // BlockRuleSet structurally matches blocking.content-policy@1.
-type BlockRuleSet = struct {
-	Viewer      string
-	Authors     []*string
-	Tags        []float64
-	Keywords    []string
-	Expressions []*string
-}
+type BlockRuleSet = domain.BlockRuleSet
 
 // ContentPolicy structurally matches blocking.content-policy@1.
 type ContentPolicy interface {
@@ -70,14 +65,7 @@ type ContentPolicy interface {
 }
 
 // ResolvedTagCard structurally matches tags.resolve@1.0.0.
-type ResolvedTagCard = struct {
-	TagID           int64
-	CanonicalTagID  int64
-	DefaultLocale   string
-	DisplayName     string
-	MergedIntoTagID int64
-	Locked          bool
-}
+type ResolvedTagCard = domain.ResolvedTagCard
 
 // TagResolver structurally matches tags.resolve@1.0.0.
 type TagResolver interface {
@@ -87,38 +75,10 @@ type TagResolver interface {
 }
 
 // PromotionRequest structurally matches promotions.feed-injector@1.0.0.
-type PromotionRequest = struct {
-	Surface         string // "for_you" | "following_feed"
-	ViewerAccountID string
-	Partition       string
-	Kind            string
-	YouthOnly       bool
-	ViewerIsVIP     bool
-	PageLimit       int
-	PageOffset      int
-	OrganicKeys     []string
-	BlockedAuthors  []string
-	BlockedTags     []string
-	BlockedTopics   []string
-	ExcludedKeys    []string
-}
+type PromotionRequest = domain.PromotionRequest
 
 // PromotedSlot structurally matches promotions.feed-injector@1.0.0.
-type PromotedSlot = struct {
-	InsertIndex     int
-	CampaignID      string
-	CreativeID      string
-	AdvertiserUID   int64
-	TargetKind      string
-	TargetID        string
-	Title           string
-	Summary         string
-	CoverURL        string
-	LandingURL      string
-	Badge           string
-	DisclosureText  string
-	ImpressionToken string
-}
+type PromotedSlot = domain.PromotedSlot
 
 // FeedPromotionInjector structurally matches promotions.feed-injector@1.0.0.
 type FeedPromotionInjector interface {
@@ -126,13 +86,7 @@ type FeedPromotionInjector interface {
 }
 
 // UserPreferences structurally matches profiles.preferences@1.
-type UserPreferences = struct {
-	Locale        string
-	Timezone      string
-	UnitSystem    string
-	ReducedMotion bool
-	NoViewHistory bool
-}
+type UserPreferences = domain.UserPreferences
 
 // PreferencesReader structurally matches profiles.preferences@1.
 type PreferencesReader interface {
@@ -152,13 +106,7 @@ type InterestPreferencesReader interface {
 }
 
 // AccountSummary structurally matches accounts.directory@1.
-type AccountSummary = struct {
-	AccountID string
-	UID       int64
-	Email     string
-	Roles     []string
-	CreatedAt int64
-}
+type AccountSummary = domain.AccountSummary
 
 // AccountDirectory structurally matches accounts.directory@1.
 type AccountDirectory interface {
@@ -169,15 +117,7 @@ type AccountDirectory interface {
 }
 
 // ProfileCard structurally matches profiles.cards@1.
-type ProfileCard = struct {
-	AccountID string
-	UID       int64
-	Username  string
-	Nickname  string
-	Avatar    string
-	Signature string
-	Gender    string
-}
+type ProfileCard = domain.ProfileCard
 
 // ProfileCards structurally matches profiles.cards@1.
 type ProfileCards interface {

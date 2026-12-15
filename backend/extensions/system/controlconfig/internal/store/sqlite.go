@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	_ "modernc.org/sqlite"
@@ -556,4 +557,50 @@ func (b *SQLiteBackend) ListChangeEventsSince(ctx context.Context, afterSeq int6
 		events = append(events, ev)
 	}
 	return events, rows.Err()
+}
+
+type sqliteFileStamp struct {
+	mainModNs int64
+	mainSize  int64
+	walModNs  int64
+	walSize   int64
+}
+
+func statSQLiteFiles(path string) sqliteFileStamp {
+	var st sqliteFileStamp
+	if info, err := os.Stat(path); err == nil {
+		st.mainModNs = info.ModTime().UnixNano()
+		st.mainSize = info.Size()
+	}
+	if info, err := os.Stat(path + "-wal"); err == nil {
+		st.walModNs = info.ModTime().UnixNano()
+		st.walSize = info.Size()
+	}
+	return st
+}
+
+// WatchPush monitors the local SQLite database and WAL file metadata every 50ms with zero SQL
+// read locks when idle, waking sibling single_node processes promptly on control-plane commits.
+func (b *SQLiteBackend) WatchPush(ctx context.Context, onWakeup func(seq int64)) error {
+	if b.path == "" || b.path == ":memory:" || strings.HasPrefix(b.path, "file::memory:") {
+		<-ctx.Done()
+		return nil
+	}
+	prev := statSQLiteFiles(b.path)
+	ticker := time.NewTicker(50 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+			cur := statSQLiteFiles(b.path)
+			if cur != prev {
+				prev = cur
+				if onWakeup != nil {
+					onWakeup(0)
+				}
+			}
+		}
+	}
 }

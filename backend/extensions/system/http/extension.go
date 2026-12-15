@@ -30,17 +30,27 @@ func NewErrorHandlers() *ErrorHandlers                             { return &Err
 func Load(ctx context.Context, s config.Section) (Settings, error) { return transporttls.Load(ctx, s) }
 
 type Inputs struct {
-	Units         spi.UnitSink
-	Settings      Settings
-	Routes        *Routes
-	Layers        *Layers
-	ErrorHandlers *ErrorHandlers
-	Logger        *slog.Logger
-	Observer      telemetry.Observer
+	Units          spi.UnitSink
+	Settings       Settings
+	Routes         *Routes
+	Layers         *Layers
+	ErrorHandlers  *ErrorHandlers
+	AttachedStream AttachedStream
+	Logger         *slog.Logger
+	Observer       telemetry.Observer
 }
 
 func Bind(in Inputs) error {
-	handler, err := in.Routes.BuildWithErrors(in.Layers, in.ErrorHandlers)
+	routes := in.Routes
+	if routes == nil {
+		routes = NewRoutes()
+	}
+	for _, ar := range in.AttachedStream.Routes {
+		if err := routes.AddOwnedRoute(ar.Owner, ar.Route); err != nil {
+			return err
+		}
+	}
+	handler, err := routes.BuildWithErrors(in.Layers, in.ErrorHandlers)
 	if err != nil {
 		return err
 	}
@@ -49,16 +59,16 @@ func Bind(in Inputs) error {
 		case interface {
 			RegisterOperationsForOwner(string, []operation.Info) error
 		}:
-			if err := registry.RegisterOperationsForOwner("system.http.accept", in.Routes.Operations()); err != nil {
+			if err := registry.RegisterOperationsForOwner("system.http.accept", routes.Operations()); err != nil {
 				return err
 			}
 		case interface{ RegisterOperations([]operation.Info) error }:
-			if err := registry.RegisterOperations(in.Routes.Operations()); err != nil {
+			if err := registry.RegisterOperations(routes.Operations()); err != nil {
 				return err
 			}
 		}
 	}
-	return registerListener(in.Units, in.Settings, handler, in.Logger, "system.http.accept", in.Observer)
+	return registerHTTPListenerWithPreDrain(in.Units, in.Settings, handler, in.Logger, "system.http.accept", in.Observer, nil, in.AttachedStream.Drain)
 }
 
 func registerListener(out spi.UnitSink, cfg Settings, handler stdhttp.Handler, log *slog.Logger, owner string, observer telemetry.Observer) error {
@@ -66,11 +76,18 @@ func registerListener(out spi.UnitSink, cfg Settings, handler stdhttp.Handler, l
 }
 
 func registerHTTPListener(out spi.UnitSink, cfg Settings, handler stdhttp.Handler, log *slog.Logger, owner string, observer telemetry.Observer, controlCA *x509.CertPool) error {
+	return registerHTTPListenerWithPreDrain(out, cfg, handler, log, owner, observer, controlCA, nil)
+}
+
+func registerHTTPListenerWithPreDrain(out spi.UnitSink, cfg Settings, handler stdhttp.Handler, log *slog.Logger, owner string, observer telemetry.Observer, controlCA *x509.CertPool, preDrain func(context.Context) error) error {
 	var server *listener.Server
 	private := owner == "system.http.metrics" || controlCA != nil
 	stop := func(ctx context.Context) error {
 		if server == nil {
 			return nil
+		}
+		if preDrain != nil {
+			_ = preDrain(ctx)
 		}
 		start := time.Now()
 		err := server.Stop(ctx)

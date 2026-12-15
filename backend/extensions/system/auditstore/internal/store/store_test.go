@@ -230,3 +230,63 @@ func TestJournalRecoveryAndReplayOverDatastore(t *testing.T) {
 		t.Fatalf("recovery did not restore admission: count=%d err=%v", n, err)
 	}
 }
+
+func TestOpenJournalSurvivesAuditRoleMigrationAcrossPhysicalStoreIDs(t *testing.T) {
+	ctx := t.Context()
+	journalPath := filepath.Join(privateDir(t), "audit.journal")
+
+	// Simulate legacy journal bound to physical StoreID "audit_local" with a queued pending fact.
+	legacyJournal, err := openJournal(Settings{
+		Destination: "audit_local",
+		Journal:     journalPath,
+		Capacity:    16,
+	})
+	if err != nil {
+		t.Fatalf("open legacy journal: %v", err)
+	}
+	queued := fact(42)
+	if err := legacyJournal.add(queued); err != nil {
+		t.Fatalf("queue fact in legacy journal: %v", err)
+	}
+	if err := legacyJournal.db.Close(); err != nil {
+		t.Fatalf("close legacy journal: %v", err)
+	}
+
+	// Next boot after online migration of RoleAudit from "audit_local" to "audit_pg".
+	migratedDS := newMemStore("system.auditstore", "audit_pg", Schema())
+	s := New(Settings{Journal: journalPath, Days: 30}, nil, nil)
+	if err := s.Open(ctx, migratedDS); err != nil {
+		t.Fatalf("Open after RoleAudit migration (audit_local -> audit_pg) failed: %v", err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	workerCtx, stopWorker := context.WithCancel(ctx)
+	workerDone := make(chan struct{})
+	go func() {
+		defer close(workerDone)
+		_ = s.RunJournal(workerCtx)
+	}()
+
+	if _, err := s.replay(ctx, ""); err != nil {
+		stopWorker()
+		<-workerDone
+		t.Fatalf("replay queued journal fact into migrated audit_pg: %v", err)
+	}
+	if n, err := migratedDS.Collection(EventsCollection).Count(ctx, datastore.All()); err != nil || n != 1 {
+		stopWorker()
+		<-workerDone
+		t.Fatalf("expected queued fact replayed into audit_pg, got count=%d err=%v", n, err)
+	}
+
+	// Subsequent restart against a third store ID ("audit_cluster_pg") also succeeds cleanly.
+	stopWorker()
+	<-workerDone
+	if err := s.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	clusterDS := newMemStore("system.auditstore", "audit_cluster_pg", Schema())
+	s2 := New(Settings{Journal: journalPath, Days: 30}, nil, nil)
+	if err := s2.Open(ctx, clusterDS); err != nil {
+		t.Fatalf("Open on audit_cluster_pg failed: %v", err)
+	}
+	t.Cleanup(func() { _ = s2.Close() })
+}

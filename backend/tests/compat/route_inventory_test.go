@@ -69,7 +69,6 @@ func TestModernProductInventoryBeforeStartup(t *testing.T) {
 	}
 	for _, unit := range []string{
 		"domains.accounts.http",
-		"domains.avatars.http",
 		"domains.invitations.http",
 		"domains.profiles.http",
 		"domains.rbac.http",

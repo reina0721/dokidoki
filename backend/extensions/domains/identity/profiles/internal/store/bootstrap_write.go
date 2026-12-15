@@ -13,9 +13,8 @@ type Registration struct{ Store datastore.Store }
 
 func (Registration) NormalizeUsername(name string) string { return profile.NormalizeUsername(name) }
 
-// Seed writes the initial profile and settings documents in profiles' own routed store,
-// decoupled from accounts' database transaction. If user-settings insertion fails, the
-// newly inserted user-infos document is immediately rolled back inside profiles' store.
+// Seed writes the initial profile and settings documents atomically inside profiles' own
+// routed store, decoupled from accounts' database transaction.
 func (s Registration) Seed(ctx context.Context, uuid string, uid int64, username string, nickname *string, created int64) error {
 	if s.Store == nil {
 		return errors.New("profile database unavailable")
@@ -34,25 +33,37 @@ func (s Registration) Seed(ctx context.Context, uuid string, uid int64, username
 	if nickname != nil {
 		info["userNickname"] = *nickname
 	}
-	infosCol := s.Store.Collection("user-infos")
-	settingsCol := s.Store.Collection("user-settings")
-	if err := infosCol.InsertOne(opCtx, info); err != nil {
-		return err
+	return s.Store.WithinTx(opCtx, func(tx context.Context) error {
+		if err := s.Store.Collection("user-infos").InsertOne(tx, info); err != nil {
+			return err
+		}
+		return s.Store.Collection("user-settings").InsertOne(tx, datastore.Document{
+			"UUID":           uuid,
+			"uid":            uid,
+			"locale":         "en",
+			"timezone":       "UTC",
+			"unitSystem":     "metric",
+			"reducedMotion":  false,
+			"themeType":      "system",
+			"privacy":        datastore.Document{},
+			"editDateTime":   created,
+			"createDateTime": created,
+		})
+	})
+}
+
+// RollbackSeed removes partially seeded profile documents for an aborted registration compensation.
+func (s Registration) RollbackSeed(ctx context.Context, uuid string, uid int64) error {
+	if s.Store == nil || uuid == "" {
+		return nil
 	}
-	if err := settingsCol.InsertOne(opCtx, datastore.Document{
-		"UUID":           uuid,
-		"uid":            uid,
-		"locale":         "en",
-		"timezone":       "UTC",
-		"unitSystem":     "metric",
-		"reducedMotion":  false,
-		"themeType":      "system",
-		"privacy":        datastore.Document{},
-		"editDateTime":   created,
-		"createDateTime": created,
-	}); err != nil {
-		_, _ = infosCol.DeleteOne(context.WithoutCancel(opCtx), datastore.And(datastore.Eq("UUID", uuid), datastore.Eq("uid", uid)))
-		return err
-	}
-	return nil
+	opCtx := s.Store.DetachTx(context.WithoutCancel(ctx))
+	return s.Store.WithinTx(opCtx, func(tx context.Context) error {
+		_, err1 := s.Store.Collection("user-settings").DeleteOne(tx, datastore.Eq("UUID", uuid))
+		_, err2 := s.Store.Collection("user-infos").DeleteOne(tx, datastore.And(datastore.Eq("UUID", uuid), datastore.Eq("uid", uid)))
+		if err1 != nil {
+			return err1
+		}
+		return err2
+	})
 }

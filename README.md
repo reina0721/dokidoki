@@ -30,7 +30,7 @@
 ```mermaid
 flowchart TB
     subgraph Clients["接入端"]
-        Web["web · 社区前端"]
+        Frontend["frontend · 社区客户端 (待建)"]
         Console["console · 管理控制台"]
         Open["开放接口 · PAT / Webhook / RSS / 联邦"]
     end
@@ -86,10 +86,10 @@ make run
 
 | 路径 | 说明 |
 |---|---|
-| [`backend/`](backend/README.md) | Go 微内核、共享契约、四象限扩展模块、10 个可交付进程与统一构建工具 |
-| [`frontend/`](frontend/README.md) | Nuxt 4 + Vue 3 前端 Monorepo（`apps/console` 管理控制台、共享微内核/契约/MD3 UI 底座与纵向自治业务域，未来承载 `apps/web` 社区前台） |
-| [`console/`](console/README.md) | 基于 Shadcn Admin 的独立参考控制台，连接后端查询用户，提供工作台、表格与响应式导航的交互示例。[本地监听与后端配置](console/README.md#本地开发配置) |
-| [`dev-scaffold/`](dev-scaffold/README.md) | 跨平台一端一容器本地开发脚手架（集中注入各端连接配置，托管 Go 后端源码变动增量重编热重启与前端 HMR） |
+| [`backend/`](backend/README.md) | Go 微内核、共享契约、四象限扩展模块、可交付服务与运维进程及统一构建工具 |
+| [`console/`](console/README.md) | Nuxt 4 + Vue 3 专职管理控制台（Nitro 同源流式与高敏提权 BFF、Reka UI + Material Design 涟漪设计系统、OpenAPI 强类型客户端与 7 大治理业务域） |
+| `frontend/` | 社区用户客户端预留目录（当前仅存放防忘备忘，尚未建立工程架构骨架） |
+| [`dev-scaffold/`](dev-scaffold/README.md) | 跨平台一端一容器本地开发脚手架（集中注入各端连接配置，托管 Go 后端源码变动增量重编热重启与控制台 HMR） |
 | [`.devcontainer/`](.devcontainer/devcontainer.json) | 容器化 Linux 开发环境配置 |
 | [`.github/workflows/`](.github/workflows/backend.yml) | 前后端独立路径持续集成验证、竞态检测、架构守卫与文档检查 |
 
@@ -99,5 +99,5 @@ make run
 
 - **日常开发与运维**：[开发与测试](backend/docs/guides/development-and-testing.md) · [运行维护与发布](backend/docs/guides/operations-and-release.md)
 - **接口、存储与配置**：[HTTP 协议与认证权限](backend/docs/specs/http-and-auth.md) · [多语言与表达](backend/docs/specs/i18n-and-expression.md) · [存储拓扑与持久契约](backend/docs/specs/storage-and-datastore.md) · [业务域目录](backend/docs/specs/domain-catalog.md) · [运行配置字典](backend/docs/specs/configuration.md)
-- **底层架构**：[模块与发行架构](backend/docs/architecture/overview.md) · [微内核与生命周期](backend/docs/architecture/kernel-and-lifecycle.md) · [单叶自治与绑定协议](backend/docs/architecture/extension-autonomy.md) · [数据存储与外部集成](backend/docs/architecture/data-and-integrations.md) · [前端架构文档](frontend/docs/README.md)
+- **底层架构**：[模块与发行架构](backend/docs/architecture/overview.md) · [微内核与生命周期](backend/docs/architecture/kernel-and-lifecycle.md) · [单叶自治与绑定协议](backend/docs/architecture/extension-autonomy.md) · [数据存储与外部集成](backend/docs/architecture/data-and-integrations.md) · [控制台架构文档](console/docs/README.md)
 - **功能进度与演进记录**：[后端已实现清单](backend/docs/plans/backend-features-implemented.md) · [后端待建清单](backend/docs/plans/backend-features-unimplemented.md) · [架构演进与决策记录](backend/docs/changelog/architecture-evolution.md) · [文档总索引](backend/docs/README.md)

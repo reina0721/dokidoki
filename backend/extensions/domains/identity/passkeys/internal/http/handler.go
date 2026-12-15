@@ -28,15 +28,17 @@ import (
 )
 
 const (
-	maxLabelRunes           = 64
-	maxRequestBodyBytes     = 64 << 10
-	defaultSessionCookieTTL = 30 * 24 * time.Hour
+	maxLabelRunes             = 64
+	maxRequestBodyBytes       = 64 << 10
+	defaultSessionCookieTTL   = 30 * 24 * time.Hour
+	defaultElevatedSessionTTL = 15 * time.Minute
 )
 
 var (
 	auditPasskeyRegister     = audit.Define("passkeys.register")
 	auditPasskeyDelete       = audit.Define("passkeys.delete")
 	auditPasskeyLogin        = audit.Define("passkeys.login")
+	auditPasskeyElevate      = audit.Define("passkeys.elevate")
 	auditPasskeyCloneWarning = audit.Define("passkeys.clone_warning")
 )
 
@@ -78,6 +80,8 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodDelete, Path: "/api/v1/me/passkeys/{credentialId}", Handle: h.Guard.RequireActiveSession(h.deleteMyPasskey)},
 		{Method: http.MethodPost, Path: "/api/v1/auth/passkeys/login/begin", Handle: http.HandlerFunc(h.loginBegin)},
 		{Method: http.MethodPost, Path: "/api/v1/auth/passkeys/login/finish", Handle: http.HandlerFunc(h.loginFinish)},
+		{Method: http.MethodPost, Path: "/api/v1/auth/passkeys/elevate/begin", Handle: h.Guard.RequireSession(h.elevateBegin)},
+		{Method: http.MethodPost, Path: "/api/v1/auth/passkeys/elevate/finish", Handle: h.Guard.RequireSession(h.elevateFinish)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
 		rt.OperationOwner = "passkeys"
@@ -732,6 +736,231 @@ func (h Handlers) loginFinish(w http.ResponseWriter, r *http.Request) {
 			SessionID:    res.SessionID,
 			Factor:       "passkey",
 			ExpiresAt:    formatRFC3339Millis(res.ExpiresAt),
+			CredentialID: assertion.CredentialID,
+		})
+	case api.SessionDecisionAccountBanned:
+		if res.BannedUntil != nil && *res.BannedUntil > 0 {
+			h.writeErrParams(w, r, http.StatusForbidden, "passkeys.account_banned_until", map[string]any{
+				"until": formatRFC3339Millis(*res.BannedUntil),
+			})
+		} else {
+			h.writeErr(w, r, http.StatusForbidden, "passkeys.account_banned")
+		}
+	case api.SessionDecisionAccountMemorialized:
+		h.writeErr(w, r, http.StatusForbidden, "passkeys.account_memorialized")
+	case api.SessionDecisionAccountDeactivating:
+		h.writeErr(w, r, http.StatusForbidden, "passkeys.account_deactivating")
+	case api.SessionDecisionAccountMissing:
+		h.writeErr(w, r, http.StatusUnauthorized, "passkeys.verification_failed")
+	default:
+		h.writeErr(w, r, http.StatusServiceUnavailable, "passkeys.unavailable")
+	}
+}
+
+func (h Handlers) elevateBegin(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	release, ok := h.admitInteraction(w, r, p.AccountID)
+	if !ok {
+		return
+	}
+	defer release()
+
+	if p.AuthMethod == access.AuthPAT {
+		h.writeErr(w, r, http.StatusForbidden, "passkeys.session_required")
+		return
+	}
+	if h.Store == nil || h.SessionIssuer == nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "passkeys.unavailable")
+		return
+	}
+	var empty struct{}
+	if !h.decodeOptionalJSON(w, r, &empty) {
+		return
+	}
+
+	cfg := h.settings(r.Context())
+	if !cfg.Enabled {
+		h.writeErr(w, r, http.StatusForbidden, "passkeys.disabled")
+		return
+	}
+
+	creds, err := h.Store.ListCredentialsByAccount(r.Context(), p.AccountID)
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "passkeys.unavailable")
+		return
+	}
+	if len(creds) == 0 {
+		h.writeErr(w, r, http.StatusNotFound, "passkeys.no_credentials")
+		return
+	}
+
+	name, displayName := h.resolveUserDisplay(r.Context(), p.AccountID, p.UID)
+	begin, err := fido.BeginLogin(h.rpConfig(cfg), fido.UserInfo{
+		AccountID:   p.AccountID,
+		Name:        name,
+		DisplayName: displayName,
+		Credentials: creds,
+	})
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "passkeys.unavailable")
+		return
+	}
+
+	now := h.now()
+	expiresAt := now.Add(time.Duration(cfg.ChallengeTTLSeconds) * time.Second)
+	ch, err := h.Store.CreateChallenge(r.Context(), api.ChallengeKindElevate, p.AccountID, string(begin.SessionDataJSON), expiresAt, now.UnixMilli())
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "passkeys.unavailable")
+		return
+	}
+
+	h.Responder.OK(w, r, beginCeremonyResponse{
+		ChallengeID: ch.ChallengeID,
+		PublicKey:   json.RawMessage(begin.PublicKeyJSON),
+		ExpiresAt:   ch.ExpiresAt.UTC().Format(time.RFC3339),
+	})
+}
+
+func (h Handlers) elevateFinish(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	release, ok := h.admitInteraction(w, r, p.AccountID)
+	if !ok {
+		return
+	}
+	defer release()
+
+	if p.AuthMethod == access.AuthPAT {
+		h.writeErr(w, r, http.StatusForbidden, "passkeys.session_required")
+		return
+	}
+	if h.Store == nil || h.SessionIssuer == nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "passkeys.unavailable")
+		return
+	}
+
+	cfg := h.settings(r.Context())
+	if !cfg.Enabled {
+		h.writeErr(w, r, http.StatusForbidden, "passkeys.disabled")
+		return
+	}
+
+	var req elevateFinishRequest
+	if !h.decodeRequiredJSON(w, r, &req) {
+		return
+	}
+	challengeID := strings.TrimSpace(req.ChallengeID)
+	credJSON := bytes.TrimSpace(req.Credential)
+	if challengeID == "" || len(credJSON) == 0 || credJSON[0] != '{' {
+		h.writeErr(w, r, http.StatusBadRequest, "passkeys.invalid_input")
+		return
+	}
+
+	now := h.now()
+	ch, err := h.Store.ConsumeChallenge(r.Context(), challengeID, api.ChallengeKindElevate, p.AccountID, now)
+	if err != nil {
+		if errors.Is(err, api.ErrChallengeInvalid) {
+			h.writeErr(w, r, http.StatusBadRequest, "passkeys.challenge_invalid")
+			return
+		}
+		h.writeErr(w, r, http.StatusServiceUnavailable, "passkeys.unavailable")
+		return
+	}
+
+	creds, err := h.Store.ListCredentialsByAccount(r.Context(), p.AccountID)
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "passkeys.unavailable")
+		return
+	}
+	if len(creds) == 0 {
+		h.writeErr(w, r, http.StatusUnauthorized, "passkeys.verification_failed")
+		return
+	}
+
+	assertion, err := fido.FinishLogin(h.rpConfig(cfg), fido.UserInfo{
+		AccountID:   p.AccountID,
+		Name:        p.AccountID,
+		DisplayName: p.AccountID,
+		Credentials: creds,
+	}, ch.SessionDataJSON, credJSON)
+	if err != nil {
+		if errors.Is(err, fido.ErrMisconfigured) {
+			h.writeErr(w, r, http.StatusServiceUnavailable, "passkeys.unavailable")
+			return
+		}
+		h.writeErr(w, r, http.StatusUnauthorized, "passkeys.verification_failed")
+		return
+	}
+	if assertion.AccountID != p.AccountID {
+		h.writeErr(w, r, http.StatusUnauthorized, "passkeys.verification_failed")
+		return
+	}
+
+	nowMs := now.UnixMilli()
+	if assertion.CloneWarning {
+		_ = h.Store.RecordAssertion(r.Context(), api.AssertionUpdate{
+			CredentialID: assertion.CredentialID,
+			SignCount:    assertion.SignCount,
+			CloneWarning: true,
+			BackupState:  assertion.BackupState,
+			UserPresent:  assertion.UserPresent,
+			UserVerified: assertion.UserVerified,
+			LastUsedAt:   0,
+		})
+		_ = audit.Emit(r.Context(), h.Audit, audit.Event{
+			Action:  auditPasskeyCloneWarning,
+			Actor:   audit.UUID(p.AccountID),
+			Object:  audit.Ref("passkey", assertion.CredentialID),
+			Outcome: audit.Denied,
+		})
+		h.writeErr(w, r, http.StatusForbidden, "passkeys.cloned_credential")
+		return
+	}
+
+	if err := h.Store.RecordAssertion(r.Context(), api.AssertionUpdate{
+		CredentialID: assertion.CredentialID,
+		SignCount:    assertion.SignCount,
+		CloneWarning: false,
+		BackupState:  assertion.BackupState,
+		UserPresent:  assertion.UserPresent,
+		UserVerified: assertion.UserVerified,
+		LastUsedAt:   nowMs,
+	}); err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "passkeys.unavailable")
+		return
+	}
+
+	meta := extractSessionMeta(r, h.PeerExtractor, h.GeoIP, req.DeviceFingerprint)
+	res, err := h.SessionIssuer.IssueElevatedSession(r.Context(), api.SessionIssueInput{
+		AccountID: p.AccountID,
+		Factor:    "passkey",
+		Locale:    preferredLocale(r),
+		Meta:      meta,
+	})
+	if err != nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "passkeys.unavailable")
+		return
+	}
+
+	switch res.Decision {
+	case api.SessionDecisionAuthenticated:
+		ttlSeconds := (res.ExpiresAt - nowMs) / 1000
+		if ttlSeconds <= 0 {
+			ttlSeconds = int64(defaultElevatedSessionTTL / time.Second)
+		}
+		_ = audit.Emit(r.Context(), h.Audit, audit.Event{
+			Action:  auditPasskeyElevate,
+			Actor:   audit.UUID(res.AccountID),
+			Object:  audit.Ref("passkey", assertion.CredentialID),
+			Outcome: audit.Succeeded,
+		})
+		h.Responder.Created(w, r, elevatedSessionData{
+			AccountID:    res.AccountID,
+			UID:          res.UID,
+			SessionID:    res.SessionID,
+			BearerToken:  res.RawToken,
+			Factor:       "passkey",
+			ExpiresAt:    formatRFC3339Millis(res.ExpiresAt),
+			TTLSeconds:   ttlSeconds,
 			CredentialID: assertion.CredentialID,
 		})
 	case api.SessionDecisionAccountBanned:

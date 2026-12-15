@@ -36,7 +36,7 @@ func ownsSDK(pkg, dep string) bool {
 	case under(dep, "github.com/aws/aws-sdk-go"), under(dep, "github.com/aws/aws-sdk-go-v2"):
 		return private && (owner == "extensions/integrations/secretreader" || owner == "extensions/integrations/objectstorage")
 	case under(dep, "github.com/cloudflare/cloudflare-go"):
-		return private && (owner == "extensions/integrations/imageupload" || owner == "extensions/integrations/videoupload")
+		return private && owner == "extensions/integrations/objectstorage"
 	case under(dep, "github.com/elastic/elastic-transport-go"), under(dep, "github.com/elastic/go-elasticsearch"):
 		return private && owner == "extensions/integrations/videosearch"
 	case under(dep, "github.com/redis/go-redis"), under(dep, "github.com/gomodule/redigo"), under(dep, "github.com/rueian/rueidis"), under(dep, "github.com/nats-io"):

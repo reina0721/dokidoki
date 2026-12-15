@@ -6,6 +6,7 @@ package api
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"strings"
 )
 
@@ -215,34 +216,13 @@ type ExpAwarder interface {
 // CoinTransferInput is an unnamed struct alias exposed via growth.coins@1 so
 // sibling leaves (such as community/reactions) can mirror credits and debits
 // into the unified double-entry coin ledger without cross-leaf imports.
-type CoinTransferInput = struct {
-	AccountID      string
-	Counterparty   string
-	Amount         int64
-	Reason         string
-	RefKind        string
-	RefID          string
-	IdempotencyKey string
-	Now            int64
-}
+type CoinTransferInput = domain.CoinTransferInput
 
 // CoinTransferResult is an unnamed struct alias returned by growth.coins@1.
-type CoinTransferResult = struct {
-	EntryID      string
-	TxID         string
-	BalanceAfter int64
-	Idempotent   bool
-}
+type CoinTransferResult = domain.CoinTransferResult
 
 // CoinBalance is an unnamed struct alias describing a user's unified virtual coin account.
-type CoinBalance = struct {
-	AccountID     string
-	Balance       int64
-	TotalCredited int64
-	TotalDebited  int64
-	Version       int64
-	UpdatedAt     int64
-}
+type CoinBalance = domain.CoinBalance
 
 // CoinLedger is the narrow cross-leaf port provided as growth.coins@1.0.0.
 type CoinLedger interface {

@@ -275,7 +275,13 @@ func (m *Manager) RotateMasterKey(ctx context.Context, newKeyID string, actor, n
 	m.opMu.Lock()
 	defer m.opMu.Unlock()
 
-	prevID, _, _ := kc.KeyringInfo()
+	prevID, loadedIDs, _ := kc.KeyringInfo()
+	if m.router.ClusterMode() == storageport.ClusterStatelessHA {
+		candidateID := strings.TrimSpace(newKeyID)
+		if candidateID == "" || !slices.Contains(loadedIDs, candidateID) {
+			return storageport.KeyRotationResult{}, fmt.Errorf("%w: stateless_ha rejects volatile single-node RAM key generation; pre-distribute a shared CONFIG_MASTER_KEY ring or external KMS key across all replicas before rotating", storageport.ErrInvalidStorageState)
+		}
+	}
 	reencrypted, err := kc.RotateKey(ctx, newKeyID, "", actor, note)
 	if err != nil {
 		return storageport.KeyRotationResult{}, err

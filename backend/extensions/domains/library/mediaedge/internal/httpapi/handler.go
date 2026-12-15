@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"io"
 	"net"
 	"net/http"
@@ -93,13 +94,7 @@ type LocalTokens interface {
 	VerifyDownload(token string) (key, contentType, disposition string, err error)
 }
 
-type AccountSummary = struct {
-	AccountID string
-	UID       int64
-	Email     string
-	Roles     []string
-	CreatedAt int64
-}
+type AccountSummary = domain.AccountSummary
 
 type AccountDirectory interface {
 	ByAccountID(ctx context.Context, accountID string) (AccountSummary, bool, error)

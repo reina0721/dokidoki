@@ -42,29 +42,11 @@ func TestSurfaceCheckDiffAndUpgradeGate(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(leafDir, "openapi.yaml"), []byte("paths:\n  /api/v1/votes:\n    post: {}\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	modelV1 := `package store
-
-type voteMeta struct {
-	Source string ` + "`store:\"source\"`" + `
-}
-
-type voteDoc struct {
-	ID      string   ` + "`store:\"_id\"`" + `
-	VideoID int64    ` + "`store:\"video_id\"`" + `
-	Score   int      ` + "`store:\"score\"`" + `
-	Meta    voteMeta ` + "`store:\",inline\"`" + `
-	Ignored string   ` + "`store:\"-\"`" + `
-}
-`
-	modelFile := filepath.Join(leafDir, "internal", "store", "doc.go")
-	if err := os.WriteFile(modelFile, []byte(modelV1), 0644); err != nil {
-		t.Fatal(err)
-	}
 
 	lockPath := filepath.Join(dir, "docs", "specs", "surface-lock.json")
 	var stdout, stderr bytes.Buffer
 
-	// 1. Initial record succeeds and captures routes, runtimeSchemas, dbSetups, and persistedModels.
+	// 1. Initial record succeeds and captures external routes, config keys, runtimeSchemas, and dbSetups.
 	if code := runSurfaceCLI([]string{"record", "-root", dir, "-lock", lockPath}, &stdout, &stderr); code != 0 {
 		t.Fatalf("initial record failed (%d): %s", code, stderr.String())
 	}
@@ -76,27 +58,30 @@ type voteDoc struct {
 	if err := json.Unmarshal(rawLock, &recorded); err != nil {
 		t.Fatal(err)
 	}
-	if len(recorded.DBSetups) != 1 || len(recorded.RuntimeSchemas) != 1 || len(recorded.PersistedModels) != 2 {
-		t.Fatalf("unexpected recorded surface counts: dbSetups=%d runtimeSchemas=%d persistedModels=%d",
-			len(recorded.DBSetups), len(recorded.RuntimeSchemas), len(recorded.PersistedModels))
+	if len(recorded.HTTPRoutes) != 1 || len(recorded.DBSetups) != 1 || len(recorded.RuntimeSchemas) != 1 {
+		t.Fatalf("unexpected recorded surface counts: routes=%d dbSetups=%d runtimeSchemas=%d",
+			len(recorded.HTTPRoutes), len(recorded.DBSetups), len(recorded.RuntimeSchemas))
 	}
 
-	// 2. Check passes on unchanged tree.
+	// 2. Check passes on unchanged tree and ignores internal Go struct changes.
+	if err := os.WriteFile(filepath.Join(leafDir, "internal", "store", "doc.go"), []byte("package store\ntype voteDoc struct { Internal int `store:\"internal\"` }\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
 	stdout.Reset()
 	stderr.Reset()
 	if code := runSurfaceCLI([]string{"check", "-root", dir, "-lock", lockPath}, &stdout, &stderr); code != 0 {
 		t.Fatalf("check failed (%d): %s", code, stderr.String())
 	}
 
-	// 3. Additive store field causes SURFACE_DRIFT on check, but record succeeds without upgrade guide.
-	modelAdditive := strings.Replace(modelV1, "Score   int      `store:\"score\"`", "Score   int      `store:\"score\"`\n\tWeight  int      `store:\"weight,omitempty\"`", 1)
-	if err := os.WriteFile(modelFile, []byte(modelAdditive), 0644); err != nil {
+	// 3. Additive HTTP route causes SURFACE_DRIFT on check, and record succeeds without upgrade guide.
+	manifestAdditive := strings.Replace(manifestV1, `"POST /api/v1/votes"`, `"POST /api/v1/votes", "GET /api/v1/votes"`, 1)
+	if err := os.WriteFile(manifestFile, []byte(manifestAdditive), 0644); err != nil {
 		t.Fatal(err)
 	}
 	stdout.Reset()
 	stderr.Reset()
 	if code := runSurfaceCLI([]string{"check", "-root", dir, "-lock", lockPath}, &stdout, &stderr); code == 0 || !strings.Contains(stderr.String(), "SURFACE_DRIFT") {
-		t.Fatalf("expected SURFACE_DRIFT on additive field, got code=%d stderr=%s", code, stderr.String())
+		t.Fatalf("expected SURFACE_DRIFT on additive route, got code=%d stderr=%s", code, stderr.String())
 	}
 	stdout.Reset()
 	stderr.Reset()
@@ -104,9 +89,8 @@ type voteDoc struct {
 		t.Fatalf("additive record should succeed without upgrade guide: %s", stderr.String())
 	}
 
-	// 4. Negative control: renaming store field "score" -> "points" is BREAKING; record without -upgrade-guide fails.
-	modelBreaking := strings.Replace(modelAdditive, "`store:\"score\"`", "`store:\"points\"`", 1)
-	if err := os.WriteFile(modelFile, []byte(modelBreaking), 0644); err != nil {
+	// 4. Negative control: removing an HTTP route is BREAKING; record without -upgrade-guide fails.
+	if err := os.WriteFile(manifestFile, []byte(manifestV1), 0644); err != nil {
 		t.Fatal(err)
 	}
 	stdout.Reset()
@@ -116,11 +100,11 @@ type voteDoc struct {
 	}
 
 	// 5. Supplying a valid bounded upgrade guide unlocks recording the breaking change.
-	guidePath := filepath.Join(dir, "docs", "changelog", "upgrades", "v1-vote-points.md")
+	guidePath := filepath.Join(dir, "docs", "changelog", "upgrades", "v1-vote-routes.md")
 	if err := os.MkdirAll(filepath.Dir(guidePath), 0755); err != nil {
 		t.Fatal(err)
 	}
-	guideBody := "# Vote Store Field Migration\n\n## 变更\n\n`voteDoc.score` 重命名为 `points`。\n\n## 迁移\n\n运行离线投影迁移脚本后再切换新二进制。\n\n## 回切与双向兼容\n\n过渡期双写 `score` 与 `points`，确认稳定前保留旧字段以支持进程回切。\n"
+	guideBody := "# Vote Route Migration\n\n## 变更\n\n移除 `GET /api/v1/votes` 路由。\n\n## 迁移\n\n客户端改用作品详情内嵌的投票汇总字段。\n\n## 回切与双向兼容\n\n回滚二进制即可恢复旧路由，持久化数据零破坏。\n"
 	if err := os.WriteFile(guidePath, []byte(guideBody), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -143,30 +127,5 @@ type voteDoc struct {
 	}
 	if !strings.Contains(stdout.String(), `"surface": "runtime-schema"`) || !strings.Contains(stdout.String(), `"surface": "db-setup"`) {
 		t.Fatalf("expected both runtime-schema and db-setup diffs, got:\n%s", stdout.String())
-	}
-}
-
-func TestSurfaceLockUnmarshalLegacyBSONModels(t *testing.T) {
-	raw := `{
-  "schema": 1,
-  "httpRoutes": [],
-  "openAPIFiles": [],
-  "configUnits": [],
-  "dbSetups": [],
-  "bsonModels": [
-    {
-      "leaf": "extensions/domains/video/votes",
-      "pkg": "extensions/domains/video/votes/internal/store",
-      "struct": "voteDoc",
-      "fields": ["_id", "score"]
-    }
-  ]
-}`
-	var lock SurfaceLock
-	if err := json.Unmarshal([]byte(raw), &lock); err != nil {
-		t.Fatal(err)
-	}
-	if len(lock.PersistedModels) != 1 || lock.PersistedModels[0].Struct != "voteDoc" {
-		t.Fatalf("expected legacy bsonModels fallback to populate PersistedModels, got %+v", lock.PersistedModels)
 	}
 }

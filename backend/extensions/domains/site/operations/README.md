@@ -21,7 +21,7 @@
 | `PATCH /api/v1/admin/contests/{contestId}` | `RequirePermission` + `admin.operations.manage`（Cookie 写校验 `Origin`） | 局部幂等更新 | 按活动 `UUIDv7` 更新活动状态、时间窗、权重或奖励阶梯 |
 | `POST /api/v1/admin/contests/{contestId}/sync-entries` | `RequirePermission` + `admin.operations.manage`（Cookie 写校验 `Origin`） | 批量幂等同步 | 按活动标签交集批量自动收录候选作品或刷新既有参赛作品的人气分 |
 | `POST /api/v1/admin/contests/{contestId}/entries/{entryId}/score` | `RequirePermission` + `admin.operations.manage`（Cookie 写校验 `Origin`） | 幂等覆写评分 | 录入评委打分（及可选人气分修正）并实时重算加权综合分 `finalScore` |
-| `POST /api/v1/admin/contests/{contestId}/settle` | `RequirePermission` + `admin.operations.manage`（Cookie 写校验 `Origin`） | 幂等结算与补发 | 固化全量作品最终名次，写入不可变奖励台账并通过 `growth.coins@1` 幂等发放虚拟币 |
+| `POST /api/v1/admin/contests/{contestId}/settle` | `RequireBearerOnly` + `admin.operations.manage`（`Bearer-Only` 提权会话直查主库） | 幂等结算与补发 | 固化全量作品最终名次，写入不可变奖励台账并通过 `growth.coins@1` 幂等发放虚拟币 |
 | `GET /api/v1/admin/contests/{contestId}/rewards` | `RequirePermission` + `admin.operations.manage` | 只读 · `Cache-Control: no-store` | 查询指定征稿活动的不可变获奖发放台账与虚拟币入账状态 |
 | `GET /api/v1/site/announcements` | `Optional`（公开可读） | 只读 · `60s` 缓存 + 强 `ETag`/`304` | 按分类与语言分页查询已发布的官方站点公告 |
 | `GET /api/v1/site/announcements/{docId}` | `Optional`（公开可读） | 只读 · `60s` 缓存 + 强 `ETag`/`304` | 按文档 `UUIDv7` 获取单篇已发布公告全文 |
@@ -65,7 +65,7 @@
   1. **建赛（`POST /api/v1/admin/contests`）**：指定 `judgeWeightPercent`（`[0, 100]`，人气权重自动互补为 `100 - judgeWeightPercent`）及不重叠的 `rewardTiers`（如第 `1..1` 名、`2..3` 名、`4..10` 名）；
   2. **投稿与标签同步**：活动处于 `status="open"` 且在 `[startAt, endAt)` 窗口内时，非禁言创作者通过 `POST /api/v1/contests/{contestId}/entries` 自主投稿（单用户上限由动态配置 `contestMaxEntriesPerUser` 控制，默认 `5` 件），或由运营通过 `POST .../sync-entries`（单批 `1–200` 条）按标签交集自动收录；
   3. **评委打分（`POST .../entries/{entryId}/score`）**：在 `settled`/`archived` 之前录入 `judgeScore`，综合分按 `finalScore = round4((popularityScore * (100 - judgeWeightPercent) + judgeScore * judgeWeightPercent) / 100)` 实时重算；同分时依次按 `judgeScore DESC`、`popularityScore DESC`、`submittedAt ASC`、`id ASC` 确定性破平；
-  4. **幂等结算（`POST .../settle`）**：锁定全量作品 `1..N` 名次，对命中 `rewardTiers` 的作品写入 `(contestId, entryId)` 唯一奖励台账，并以幂等键 `contest_reward:<contestId>:<entryId>` 调用 `growth.coins@1` 从 `system:treasury` 划拨虚拟币。若首次结算时虚拟币账本暂未就绪（`creditStatus: "skipped_no_ledger"` 或 `"failed"`），重复调用 `settle` 仅对未入账条目安全补发，已入账条目计入 `alreadyIssued`，绝不双花。
+  4. **高敏幂等结算（`POST .../settle`，`RequireBearerOnly`）**：管理员先完成二次提权获取短期 `Bearer` 令牌后调用该 `Bearer-Only` 隔离路由，锁定全量作品 `1..N` 名次，对命中 `rewardTiers` 的作品写入 `(contestId, entryId)` 唯一奖励台账，并以幂等键 `contest_reward:<contestId>:<entryId>` 调用 `growth.coins@1` 从 `system:treasury` 划拨虚拟币。若首次结算时虚拟币账本暂未就绪（`creditStatus: "skipped_no_ledger"` 或 `"failed"`），重复调用 `settle` 仅对未入账条目安全补发，已入账条目计入 `alreadyIssued`，绝不双花。
 
 请求示例（创建带两档奖励的主题征稿并结算）：
 

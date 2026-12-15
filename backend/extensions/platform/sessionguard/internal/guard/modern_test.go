@@ -14,25 +14,38 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/platform/sessionguard/internal/cookie"
 )
 
-func TestRequireBearerOnlyRejectsCookiesAndPreservesCORS(t *testing.T) {
-	resolver := access.SessionResolver(func(_ context.Context, tok string) (access.Principal, bool, error) {
-		if tok == "valid-admin" {
+func TestRequireBearerOnlyRejectsCookiesInteractiveSessionsAndPreservesCORS(t *testing.T) {
+	interactiveResolver := access.SessionResolver(func(_ context.Context, tok string) (access.Principal, bool, error) {
+		switch tok {
+		case "interactive-admin", "elevated-admin":
 			return access.Principal{AccountID: "0194f000-0000-7000-8000-000000000001", UID: 1, SessionID: "s1"}, true, nil
-		}
-		if tok == "valid-user" {
+		case "interactive-user", "elevated-user":
 			return access.Principal{AccountID: "0194f000-0000-7000-8000-000000000002", UID: 2, SessionID: "s2"}, true, nil
+		}
+		return access.Principal{}, false, nil
+	})
+	elevatedDirectResolver := access.DirectSessionResolver(func(_ context.Context, tok string) (access.Principal, bool, error) {
+		switch tok {
+		case "elevated-admin":
+			return access.Principal{AccountID: "0194f000-0000-7000-8000-000000000001", UID: 1, SessionID: "s-elev-1"}, true, nil
+		case "elevated-user":
+			return access.Principal{AccountID: "0194f000-0000-7000-8000-000000000002", UID: 2, SessionID: "s-elev-2"}, true, nil
 		}
 		return access.Principal{}, false, nil
 	})
 	perms := access.PermissionCheck(func(_ context.Context, p access.Principal, perm string) (bool, error) {
 		return p.UID == 1 && perm == "admin.secrets.read", nil
 	})
-	auth := NewModernAuth(resolver, perms, nil, nil, nil)
+	auth := NewModernAuthWithOptions(Options{
+		Resolver:       interactiveResolver,
+		DirectResolver: elevatedDirectResolver,
+		PermCheck:      perms,
+	})
 
 	var called bool
 	h := auth.RequireBearerOnly("admin.secrets.read", func(w http.ResponseWriter, _ *http.Request, p access.Principal) {
 		called = true
-		if p.AuthMethod != access.AuthBearer || p.UID != 1 {
+		if p.AuthMethod != access.AuthBearer || p.UID != 1 || p.SessionID != "s-elev-1" {
 			t.Errorf("unexpected principal %+v", p)
 		}
 		w.WriteHeader(http.StatusOK)
@@ -40,7 +53,7 @@ func TestRequireBearerOnlyRejectsCookiesAndPreservesCORS(t *testing.T) {
 
 	// 1. Cookie-only request must return 401 auth.bearer_required and preserve CORS headers!
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/secrets/staging", nil)
-	req.AddCookie(&http.Cookie{Name: cookie.SessionCookieName, Value: "valid-admin"})
+	req.AddCookie(&http.Cookie{Name: cookie.SessionCookieName, Value: "interactive-admin"})
 	req = req.WithContext(transport.WithAcceptedLocales(req.Context(), []string{"zh-Hans", "en"}))
 	w := httptest.NewRecorder()
 	w.Header().Set("Access-Control-Allow-Origin", "https://console.example.com")
@@ -53,9 +66,46 @@ func TestRequireBearerOnlyRejectsCookiesAndPreservesCORS(t *testing.T) {
 		t.Fatalf("expected auth.bearer_required, got %+v (%v)", env, err)
 	}
 
-	// 2. Bearer without permission must return 403 auth.forbidden and preserve CORS headers!
+	// 2. Ordinary interactive 30-day session replayed in Authorization: Bearer must be rejected with 401!
+	//    (Even though the exact same token passes normal RequirePermission!)
+	reqPerm := httptest.NewRequest(http.MethodGet, "/api/v1/admin/normal", nil)
+	reqPerm.Header.Set("Authorization", "Bearer interactive-admin")
+	wPerm := httptest.NewRecorder()
+	auth.RequirePermission("admin.secrets.read", func(w http.ResponseWriter, _ *http.Request, _ access.Principal) {
+		w.WriteHeader(http.StatusOK)
+	}).ServeHTTP(wPerm, reqPerm)
+	if wPerm.Code != http.StatusOK {
+		t.Fatalf("expected interactive Bearer to still pass normal RequirePermission, got %d", wPerm.Code)
+	}
+
+	reqReplay := httptest.NewRequest(http.MethodGet, "/api/v1/admin/secrets/staging", nil)
+	reqReplay.Header.Set("Authorization", "Bearer interactive-admin")
+	wReplay := httptest.NewRecorder()
+	wReplay.Header().Set("Access-Control-Allow-Origin", "https://console.example.com")
+	h.ServeHTTP(wReplay, reqReplay)
+	if called || wReplay.Code != http.StatusUnauthorized || wReplay.Header().Get("Access-Control-Allow-Origin") != "https://console.example.com" {
+		t.Fatalf("interactive Bearer replay on RequireBearerOnly must fail 401: called=%v code=%d", called, wReplay.Code)
+	}
+	if err := json.Unmarshal(wReplay.Body.Bytes(), &env); err != nil || env.Error.Code != "auth.unauthenticated" {
+		t.Fatalf("expected auth.unauthenticated on interactive Bearer replay, got %+v (%v)", env, err)
+	}
+
+	// 3. Fail-closed when DirectResolver is not wired (must NEVER fall back to interactive Resolver).
+	authWithoutDirect := NewModernAuth(interactiveResolver, perms, nil, nil, nil)
+	reqNoDirect := httptest.NewRequest(http.MethodGet, "/api/v1/admin/secrets/staging", nil)
+	reqNoDirect.Header.Set("Authorization", "Bearer interactive-admin")
+	wNoDirect := httptest.NewRecorder()
+	authWithoutDirect.RequireBearerOnly("admin.secrets.read", func(w http.ResponseWriter, _ *http.Request, _ access.Principal) {
+		t.Error("RequireBearerOnly fell back to interactive SessionResolver without DirectResolver")
+		w.WriteHeader(http.StatusOK)
+	}).ServeHTTP(wNoDirect, reqNoDirect)
+	if wNoDirect.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503 when DirectResolver is unwired, got %d", wNoDirect.Code)
+	}
+
+	// 4. Elevated Bearer without permission must return 403 auth.forbidden and preserve CORS headers!
 	req2 := httptest.NewRequest(http.MethodGet, "/api/v1/admin/secrets/staging", nil)
-	req2.Header.Set("Authorization", "Bearer valid-user")
+	req2.Header.Set("Authorization", "Bearer elevated-user")
 	w2 := httptest.NewRecorder()
 	w2.Header().Set("Access-Control-Allow-Origin", "https://console.example.com")
 	h.ServeHTTP(w2, req2)
@@ -66,9 +116,9 @@ func TestRequireBearerOnlyRejectsCookiesAndPreservesCORS(t *testing.T) {
 		t.Fatalf("expected auth.forbidden, got %+v (%v)", env, err)
 	}
 
-	// 3. Valid Bearer + permission succeeds.
+	// 5. Valid elevated Bearer + permission succeeds.
 	req3 := httptest.NewRequest(http.MethodGet, "/api/v1/admin/secrets/staging", nil)
-	req3.Header.Set("Authorization", "Bearer valid-admin")
+	req3.Header.Set("Authorization", "Bearer elevated-admin")
 	w3 := httptest.NewRecorder()
 	h.ServeHTTP(w3, req3)
 	if !called || w3.Code != http.StatusOK {

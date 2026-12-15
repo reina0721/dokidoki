@@ -10,6 +10,9 @@ const (
 	MemorialCommentsOpen          = "open"
 	MemorialCommentsFollowersOnly = "followers_only"
 	MemorialCommentsClosed        = "closed"
+
+	SessionKindInteractive = "interactive"
+	SessionKindElevated    = "elevated"
 )
 
 // AccountLifecycle is the narrow cross-leaf projection exposed via accounts.lifecycle@1.0.0.
@@ -27,7 +30,9 @@ type Lifecycle interface {
 	BatchLifecycle(ctx context.Context, accountIDs []string) (map[string]AccountLifecycle, error)
 }
 
-// SessionMeta captures non-PII client network, offline GeoIP, and device attributes for a session.
+// SessionMeta captures non-PII client network, offline GeoIP, device attributes, and session kind.
+// An empty SessionKind or SessionKindInteractive represents an ordinary 30-day login session;
+// SessionKindElevated represents a short-lived 15-minute step-up Bearer session.
 type SessionMeta struct {
 	UserAgent         string
 	MaskedIP          string
@@ -36,6 +41,7 @@ type SessionMeta struct {
 	GeoRegion         string
 	GeoCity           string
 	DeviceFingerprint string
+	SessionKind       string
 }
 
 // SessionSignal captures prior login signals used for anomalous-login detection.

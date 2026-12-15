@@ -19,12 +19,18 @@ import (
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 )
 
-const consecutiveReadyProbes = 3
+const (
+	consecutiveReadyProbes = 3
+	maxCrashRestarts       = 5
+	crashRestartWindow     = 2 * time.Minute
+)
 
 type managedProc struct {
-	name   string
-	cmd    *exec.Cmd
-	doneCh chan error
+	name         string
+	exePath      string
+	cmd          *exec.Cmd
+	doneCh       chan error
+	restartTimes []time.Time
 }
 
 type Supervisor struct {
@@ -162,7 +168,8 @@ func (s *Supervisor) loop(ctx context.Context) error {
 				s.executeSwitch(ctx, intent)
 				continue
 			}
-			if exited := s.anyChildExited(); exited != nil {
+			if exited := s.healExitedChildren(ctx); exited != nil {
+				s.stopCurrentChildren(context.Background())
 				return exited
 			}
 		}
@@ -550,7 +557,7 @@ func spawnChild(name, exePath string) (*managedProc, error) {
 		done <- cmd.Wait()
 		close(done)
 	}()
-	return &managedProc{name: name, cmd: cmd, doneCh: done}, nil
+	return &managedProc{name: name, exePath: exePath, cmd: cmd, doneCh: done}, nil
 }
 
 func (s *Supervisor) waitUntilHealthy(ctx context.Context, timeout time.Duration, onStreak func(int)) (int, error) {
@@ -621,6 +628,60 @@ func (s *Supervisor) anyChildExited() error {
 			}
 			return errors.New("managed daemon exited prematurely with code 0")
 		default:
+		}
+	}
+	return nil
+}
+
+// healExitedChildren respawns individual crashed managed daemons in place without
+// killing healthy sibling processes, escalating only when a daemon exceeds maxCrashRestarts
+// within crashRestartWindow.
+func (s *Supervisor) healExitedChildren(ctx context.Context) error {
+	s.mu.Lock()
+	snapshot := make([]*managedProc, len(s.children))
+	copy(snapshot, s.children)
+	s.mu.Unlock()
+
+	now := s.now()
+	serverRespawned := false
+	for idx, ch := range snapshot {
+		select {
+		case exitErr := <-ch.doneCh:
+			var recent []time.Time
+			for _, ts := range ch.restartTimes {
+				if now.Sub(ts) <= crashRestartWindow {
+					recent = append(recent, ts)
+				}
+			}
+			if len(recent) >= maxCrashRestarts {
+				if exitErr != nil {
+					return fmt.Errorf("managed daemon %q exceeded crash loop budget (%d/%d): %w", ch.name, len(recent), maxCrashRestarts, exitErr)
+				}
+				return fmt.Errorf("managed daemon %q exceeded crash loop budget (%d/%d)", ch.name, len(recent), maxCrashRestarts)
+			}
+			replacement, err := spawnChild(ch.name, ch.exePath)
+			if err != nil {
+				return fmt.Errorf("respawn managed daemon %q: %w", ch.name, err)
+			}
+			replacement.restartTimes = append(recent, now)
+			s.mu.Lock()
+			if idx < len(s.children) && s.children[idx] == ch {
+				s.children[idx] = replacement
+			} else {
+				s.mu.Unlock()
+				stopProcs(context.Background(), []*managedProc{replacement})
+				continue
+			}
+			s.mu.Unlock()
+			if ch.name == "server" {
+				serverRespawned = true
+			}
+		default:
+		}
+	}
+	if serverRespawned {
+		if _, err := s.waitUntilHealthy(ctx, s.settings.HealthTimeout, nil); err != nil {
+			return fmt.Errorf("respawned server failed readiness recovery: %w", err)
 		}
 	}
 	return nil

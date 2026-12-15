@@ -5,6 +5,7 @@ package visibility
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
@@ -22,16 +23,7 @@ type BlockRelations interface {
 }
 
 // InteractionPrivacy structurally matches profiles.interaction-privacy@1.0.0.
-type InteractionPrivacy = struct {
-	TimelineRange                string
-	AllowDirectMessage           string
-	AllowMention                 string
-	DefaultOriginalImageDownload string
-	DefaultWatermarkEnabled      bool
-	WatermarkText                string
-	DisallowSearchIndexing       bool
-	DisallowAICrawling           bool
-}
+type InteractionPrivacy = domain.InteractionPrivacy
 
 // InteractionPrivacyReader structurally matches profiles.interaction-privacy@1.0.0.
 type InteractionPrivacyReader interface {

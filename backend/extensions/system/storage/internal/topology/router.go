@@ -18,6 +18,7 @@ import (
 type RouterMutator interface {
 	ApplyContext(ctx context.Context, next storageport.Topology) error
 	PersistAndApply(ctx context.Context, next storageport.Topology, persist func() (bool, error)) error
+	ApplyWriteFreeze(ctx context.Context, freeze storageport.WriteFreeze) error
 	BootstrapConfigStoreID() string
 	RebindBootstrapConfig(ep storageport.Endpoint) error
 	DataDir() string
@@ -41,14 +42,20 @@ type DynamicRouter struct {
 	preparers     map[uint64]func(context.Context, storageport.Topology) (storageport.PreparedTopology, error)
 	nextPrepareID uint64
 
+	freezeMu      sync.Mutex
+	currentFreeze storageport.WriteFreeze
+	nextFreezeID  uint64
+	freezeSubs    map[uint64]func(context.Context, storageport.WriteFreeze) error
+
 	subMu       sync.Mutex
 	nextSubID   uint64
 	subscribers map[uint64]func(storageport.Topology)
 }
 
 var (
-	_ storageport.Router = (*DynamicRouter)(nil)
-	_ RouterMutator      = (*DynamicRouter)(nil)
+	_ storageport.Router            = (*DynamicRouter)(nil)
+	_ storageport.WriteFreezeRouter = (*DynamicRouter)(nil)
+	_ RouterMutator                 = (*DynamicRouter)(nil)
 )
 
 // NewDynamicRouter constructs a DynamicRouter pinned to initial's Tier-0 bootstrap
@@ -77,6 +84,7 @@ func NewDynamicRouterWithDataDir(initial storageport.Topology, dataDir string) *
 		bootstrapConfigID:    cp.Bindings.Config,
 		subscribers:          map[uint64]func(storageport.Topology){},
 		preparers:            map[uint64]func(context.Context, storageport.Topology) (storageport.PreparedTopology, error){},
+		freezeSubs:           map[uint64]func(context.Context, storageport.WriteFreeze) error{},
 	}
 	if cp.Bindings.Config != "" {
 		if ep, ok := cp.Stores[cp.Bindings.Config]; ok {
@@ -258,6 +266,53 @@ func (r *DynamicRouter) SubscribePrepare(fn func(context.Context, storageport.To
 		delete(r.preparers, id)
 		r.applyMu.Unlock()
 	}, nil
+}
+
+// SubscribeWriteFreeze registers fn to receive synchronous cross-process write-freeze updates.
+func (r *DynamicRouter) SubscribeWriteFreeze(fn func(context.Context, storageport.WriteFreeze) error) (storageport.WriteFreeze, func()) {
+	if r == nil || fn == nil {
+		return storageport.WriteFreeze{}, func() {}
+	}
+	r.freezeMu.Lock()
+	r.nextFreezeID++
+	id := r.nextFreezeID
+	r.freezeSubs[id] = fn
+	initial := r.currentFreeze.Clone()
+	r.freezeMu.Unlock()
+
+	var once sync.Once
+	return initial, func() {
+		once.Do(func() {
+			r.freezeMu.Lock()
+			delete(r.freezeSubs, id)
+			r.freezeMu.Unlock()
+		})
+	}
+}
+
+// ApplyWriteFreeze synchronously delivers a cross-process write freeze (or clear) to all subscribers.
+func (r *DynamicRouter) ApplyWriteFreeze(ctx context.Context, freeze storageport.WriteFreeze) error {
+	if r == nil {
+		return storageport.ErrInvalidStorageState
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	r.freezeMu.Lock()
+	r.currentFreeze = freeze.Clone()
+	ids := slices.Sorted(maps.Keys(r.freezeSubs))
+	cbs := make([]func(context.Context, storageport.WriteFreeze) error, 0, len(ids))
+	for _, id := range ids {
+		cbs = append(cbs, r.freezeSubs[id])
+	}
+	r.freezeMu.Unlock()
+
+	for _, cb := range cbs {
+		if err := cb(ctx, freeze.Clone()); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (r *DynamicRouter) Apply(next storageport.Topology) error {

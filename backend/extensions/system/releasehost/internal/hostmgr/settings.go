@@ -217,8 +217,8 @@ func parseManagedDaemons(s configport.Section, enableIndexWorker bool) ([]string
 	if len(out) == 0 {
 		out = []string{"server"}
 	}
-	if enableIndexWorker && !slices.Contains(out, "video-index-worker") {
-		out = append(out, "video-index-worker")
+	if enableIndexWorker && !slices.Contains(out, "async-worker") {
+		out = append(out, "async-worker")
 	}
 	return out, nil
 }

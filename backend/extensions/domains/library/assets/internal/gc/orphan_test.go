@@ -408,3 +408,99 @@ func TestOrphanGCFailsClosedOnReferenceScanError(t *testing.T) {
 		t.Fatalf("fail-closed violation: deleted objects despite reference scan error: %v", objects.deleted)
 	}
 }
+
+func TestOrphanGCNeverDeletesSystemBackupsAuditArchivesDataExportsOrTranscodedMedia(t *testing.T) {
+	t0 := time.Date(2026, 12, 10, 3, 0, 0, 0, time.UTC)
+	oldTime := t0.Add(-72 * time.Hour)
+
+	clk := &fixedClock{now: t0}
+	repo := newMemRepo()
+	// Even if a pre-upgrade candidate table mistakenly contained a protected key matured past graceHours,
+	// Round 1 & Round 2 MUST rescue it rather than deleting it!
+	repo.candidates["renditions/vid-legacy/main/720p/seg_0001.m4s"] = Candidate{
+		ObjectKey:   "renditions/vid-legacy/main/720p/seg_0001.m4s",
+		Size:        4096,
+		Round:       1,
+		FirstSeenAt: oldTime,
+		LastSeenAt:  oldTime,
+	}
+
+	protectedKeys := []string{
+		"renditions/vid-legacy/main/720p/seg_0001.m4s",
+		"renditions/vid-0194/main/master.m3u8",
+		"renditions/vid-0194/main/1080p/seg_0000.ts",
+		"sprites/vid-0194/main/timeline.vtt",
+		"sprites/vid-0194/main/sheet_0.jpg",
+		"covers/vid-0194/main/candidate_0.jpg",
+		"backups/bkp-1765000000-abcd/backup-manifest.json",
+		"audit-archives/2026/12/events-001.jsonl.zst",
+		"data-exports/acc-01/export-99.zip",
+		"_cas_blobs/deadbeef.blob",
+	}
+
+	items := make([]objectstore.ObjectInfo, 0, len(protectedKeys)+2)
+	for _, k := range protectedKeys {
+		items = append(items, objectstore.ObjectInfo{Key: k, Size: 2048, LastModified: oldTime})
+	}
+	items = append(items,
+		objectstore.ObjectInfo{Key: "avatar/acc-live/current.webp", Size: 512, LastModified: oldTime},
+		objectstore.ObjectInfo{Key: "avatar/acc-abandoned/stale-upload.webp", Size: 768, LastModified: oldTime},
+	)
+
+	objects := newMemObjectStore(items...)
+	src := &fakeSource{}
+	src.SetKeys("avatar/acc-live/current.webp")
+
+	sweeper := Sweeper{
+		Repo:    repo,
+		Objects: objects,
+		Sources: []media.Source{{ID: "profiles", Reader: src}},
+		RuntimeCfg: &fakeRuntimeCfg{
+			policy: Policy{
+				Enabled:           true,
+				DryRun:            false,
+				GraceHours:        24,
+				BatchLimit:        200,
+				MinObjectAgeHours: 2,
+			},
+		},
+		Clock: clk,
+	}
+
+	// Pass 1: marks ONLY genuine unreferenced user upload ("avatar/acc-abandoned/stale-upload.webp")
+	// and rescues the pre-existing protected candidate.
+	sum1, err := sweeper.Run(t.Context(), nil)
+	if err != nil {
+		t.Fatalf("pass 1 failed: %v", err)
+	}
+	if sum1.Deleted != 0 || len(objects.deleted) != 0 {
+		t.Fatalf("pass 1 must not delete anything: summary=%+v deleted=%v", sum1, objects.deleted)
+	}
+	if sum1.MarkedCandidates != 1 {
+		t.Fatalf("expected only 1 genuine orphan upload marked, got %d (candidates=%+v)", sum1.MarkedCandidates, repo.candidates)
+	}
+	for _, pk := range protectedKeys {
+		if _, exists := repo.candidates[pk]; exists {
+			t.Fatalf("protected key %q must never remain in orphan candidates", pk)
+		}
+	}
+
+	// Advance past 24h grace window and run Pass 2 with DryRun=false:
+	// ONLY the genuine unreferenced user upload is deleted; all system/derived prefixes survive 100%!
+	clk.Advance(26 * time.Hour)
+	sum2, err := sweeper.Run(t.Context(), nil)
+	if err != nil {
+		t.Fatalf("pass 2 failed: %v", err)
+	}
+	if sum2.Deleted != 1 || !slices.Equal(objects.deleted, []string{"avatar/acc-abandoned/stale-upload.webp"}) {
+		t.Fatalf("expected solely stale-upload.webp deleted, got summary=%+v deleted=%v", sum2, objects.deleted)
+	}
+	for _, pk := range protectedKeys {
+		if _, ok := objects.objects[pk]; !ok {
+			t.Fatalf("CRITICAL DATA LOSS: protected object %q was deleted by orphan_gc!", pk)
+		}
+	}
+	if _, ok := objects.objects["avatar/acc-live/current.webp"]; !ok {
+		t.Fatal("live referenced avatar was deleted")
+	}
+}

@@ -2,7 +2,7 @@
 
 [← 文档中心](../README.md) · [⇄ 后端待建勾选池](backend-features-unimplemented.md) · [用户前端待建池](web-features-unimplemented.md) · [管理台待建池](console-features-unimplemented.md)
 
-本文档归档当前仓库 [`backend/`](../../../backend/README.md) 已真实落盘的全部服务端业务、接口契约、存储、检索、风控与运维底座能力，与 [后端待建勾选池](backend-features-unimplemented.md) 保持 **16 大能力域 1:1 章节对齐**。客户端页面与纯前端交互归口于独立的 `web` 与 `console` 清单，不与后端底账混排。
+本文档归档当前仓库 [`backend/`](../../../backend/README.md) 已真实落盘的全部服务端业务、接口契约、存储、检索、风控与运维底座能力，与 [后端待建勾选池](backend-features-unimplemented.md) 保持 **16 大能力域 1:1 章节对齐**。客户端页面与纯前端交互归口于独立的 `frontend` 与 `console` 清单，不与后端底账混排。
 
 ---
 
@@ -10,23 +10,23 @@
 
 | 序号 | 一级能力域 | 已实现 `[x]` | 已落盘核心模块 |
 |---:|---|---:|---|
-| 一 | 账号体系、身份认证与账户安全 | 21 | `identity/{accounts,verification,invitations,compliance,dataexport,passkeys}`、`integrations/{maildelivery,geoip,realname}`、`system/jobs`、`cmd/mail-delivery-ops` |
-| 二 | 个人主页、身份形象与用户偏好设置 | 15 | `identity/{profiles,avatars,badges,decorations}`、`community/space`、`library/assets`、`system/outboundhttp` |
+| 一 | 账号体系、身份认证与账户安全 | 21 | `identity/{accounts,verification,invitations,compliance,dataexport,passkeys}`、`integrations/{maildelivery,geoip,realname}`、`system/jobs`、`cmd/dokidoki-ops` |
+| 二 | 个人主页、身份形象与用户偏好设置 | 15 | `identity/{profiles,badges,decorations}`、`community/space`、`library/assets`、`system/outboundhttp` |
 | 三 | 多元内容载体（视频/图文/专栏/圈子/问答/条目/音频/共创） | 35 | `video/{videos,interactive,collections}`、`community/{moments,articles,circles,feed,visualworks,qa,wiki,cocreate}` |
-| 四 | 媒体上传、转码处理与播放阅读服务端支撑 | 12 | `integrations/{objectstorage,mediaproc,speechasr,videoupload,imageupload}`、`library/{assets,mediaedge,history}`、`video/{videos,transcode,subtitles}`、`cmd/media-worker` |
+| 四 | 媒体上传、转码处理与播放阅读服务端支撑 | 12 | `integrations/{objectstorage,mediaproc,speechasr}`、`library/{assets,mediaedge,history}`、`video/{videos,transcode,subtitles}`、`cmd/media-worker` |
 | 五 | 内容互动、情感表态与弹幕服务端 | 25 | `video/{comments,votes,danmaku}`、`community/reactions`、`site/oembed` |
 | 六 | 直播、语聊派对与实时同屏服务端 | 0 | — |
 | 七 | 个人资料库、收藏夹与消费历史沉淀 | 11 | `library/{favorites,history,bookmarks,assets}` |
 | 八 | 社交关系链、内容屏蔽与即时通讯（IM） | 9 | `community/{relationships,feedgroups,blocking}`、`platform/patterncheck` |
 | 九 | 全渠道消息通知与订阅推送服务端 | 9 | `community/notifications`、`realtime/gateway`、`platform/realtimehub`、`integrations/{webpush,pubsub,maildelivery}`、`cmd/{realtime-gateway,async-worker}` |
 | 十 | 信息流分发、个性化推荐与榜单服务 | 11 | `community/{feed,discovery}`、`video/videos`、`cmd/async-worker` |
-| 十一 | 全站综合搜索、多语言标签与话题服务 | 11 | `community/{search,topics}`、`integrations/{searchindex,embedding,videosearch}`、`video/tags`、`cmd/video-index-{worker,ops}` |
+| 十一 | 全站综合搜索、多语言标签与话题服务 | 11 | `community/{search,topics}`、`integrations/{searchindex,embedding,videosearch}`、`video/tags`、`cmd/{async-worker,dokidoki-ops}` |
 | 十二 | 创作者工作台（Creator Studio）与数据洞察服务 | 12 | `community/studio`、`video/videos`、`cmd/async-worker` |
 | 十三 | 社区文化、成长激励与荣誉装扮服务 | 11 | `community/{growth,vanity,playgrounds}`、`identity/accounts`、`video/videos`、`platform/sessionguard` |
 | 十四 | 商业化生态与创作者变现清结算服务 | 10 | `commerce/{monetization,storefront,promotions}`、`contracts/infra/{billing,entitlement}`、`identity/decorations`、`community/riskcontrol`、`site/analytics`、`cmd/async-worker` |
 | 十五 | 社区治理、信任安全（Trust & Safety）与风控防刷 | 16 | `community/{moderation,riskcontrol}`、`platform/{contentfilter,sessionguard,webpolicy}`、`integrations/captcha`、`site/runtimeconfig` |
 | 十六 | 国际化、运营配置、开放平台、管理鉴权与高可用运维底座 | 27 | `site/{runtimeconfig,operations,auditquery,analytics,secrets,systemupdate}`、`identity/{pats,rbac}`、`community/{translation,openplatform,federation}`、`platform/{realtimehub,cachecoord}`、`integrations/{pubsub,cachestore,ratestore,translate}`、`library/assets`、`cmd/{realtime-gateway,async-worker}` |
-| **合计** | **16 大后端能力域** | **235** | **四象限 108 个扩展叶 + 9 个可执行进程** |
+| **合计** | **16 大后端能力域** | **235** | **四象限 105 个扩展叶 + 6 个可执行进程** |
 
 ---
 
@@ -48,7 +48,7 @@
 - [x] **TOTP 动态口令验证器两步绑定、登录挑战核验与解绑接口**（[`identity/verification`](../../extensions/domains/identity/verification) 标准 RFC 6238 `otpauth://` 签发确认、登录挑战与每日错误锁定）
 - [x] **2FA 一次性备用验证码与主恢复码签发及单次 CAS 核销**（[`identity/verification`](../../extensions/domains/identity/verification) 启用 TOTP 时返回 5 枚 6 位单次备用码与 1 枚 24 位重置主恢复码，主恢复码登录自动重置损坏的 TOTP 设备）
 - [x] **邮箱二次验证（Email 2FA）开启、登录挑战与解绑接口**（[`identity/verification`](../../extensions/domains/identity/verification) 支持与 TOTP 互斥切换）
-- [x] **多场景邮件验证码限频预留与持久投递收据对账**（[`identity/verification`](../../extensions/domains/identity/verification) + [`integrations/maildelivery`](../../extensions/integrations/maildelivery) + [`cmd/mail-delivery-ops`](../../cmd/mail-delivery-ops) 覆盖注册、登录、改密、找回密码、换绑邮箱、关闭 2FA 场景，55 秒冷却与每日配额门控，SMTP 强制 STARTTLS）
+- [x] **多场景邮件验证码限频预留与持久投递收据对账**（[`identity/verification`](../../extensions/domains/identity/verification) + [`integrations/maildelivery`](../../extensions/integrations/maildelivery) + [`cmd/dokidoki-ops`](../../cmd/dokidoki-ops) 覆盖注册、登录、改密、找回密码、换绑邮箱、关闭 2FA 场景，55 秒冷却与每日配额门控，SMTP 强制 STARTTLS）
 
 ### 1.4 会话管理、凭据变更与账户生命周期
 - [x] **内外用户主键解耦底座（内部不可变 UUIDv7 `accountId` + 公开正整数 `uid`）**（[`identity/accounts`](../../extensions/domains/identity/accounts) 全站跨叶外键绑定 `accountId`）
@@ -67,7 +67,7 @@
 
 ### 2.1 个人资料与空间主页服务
 - [x] **公开个人资料读写接口与多语种用户名规范化查重**（[`identity/profiles`](../../extensions/domains/identity/profiles) 支持 1–20 字符拉丁/中日韩 `username` NFC 唯一校验、`nickname`、`avatar`、`bannerImage` 字段、`signature`、`gender` 与 `birthday`，含 L1 资料卡缓存）
-- [x] **个人头像受控直传预签名会话接口与资产原子挂载**（[`identity/avatars`](../../extensions/domains/identity/avatars) `POST /api/v1/avatars/upload-sessions` + [`library/assets`](../../extensions/domains/library/assets)）
+- [x] **个人头像受控直传预签名会话接口与资产原子挂载**（[`identity/profiles`](../../extensions/domains/identity/profiles) `POST /api/v1/avatars/upload-sessions` + [`library/assets`](../../extensions/domains/library/assets)）
 - [x] **个人主页背景头图（Banner）专用直传上传会话签发与裁切焦点元数据存储**（[`identity/profiles`](../../extensions/domains/identity/profiles) `POST /api/v1/me/banner-upload-sessions`、`PATCH /api/v1/me/profile` 校验 `profile-banner` 资产所有权并存储归一化焦点坐标 `focalX`/`focalY`/`zoom`）
 - [x] **个人空间代表作与置顶内容配置接口（支持置顶指定视频、图文动态或专栏文章）**（[`identity/profiles`](../../extensions/domains/identity/profiles) + [`community/space`](../../extensions/domains/community/space) `PUT /api/v1/me/pinned-works`、`GET /api/v1/users/{uid}` 校验作品归属并在读取时实时水合可见性）
 - [x] **单用户空间内跨体裁已发布内容检索与分栏聚合查询接口**（[`community/space`](../../extensions/domains/community/space) `GET /api/v1/users/{uid}/works` 通过 `space.works@1` 聚合视频、图文动态、长文专栏与圈子帖，支持 `?kind=`、`?q=`、`?sort=` 与时间线范围裁剪）
@@ -144,8 +144,8 @@
 ## 四、媒体上传、转码处理与播放阅读服务端支撑
 
 ### 4.1 媒体上传签发、对象存储与云端转码管线
-- [x] **标准 TUS 1.0.0 视频分片断点续传直传会话签发接口**（[`video/videos`](../../extensions/domains/video/videos) `POST /api/v1/videos/upload-sessions` + [`integrations/videoupload`](../../extensions/integrations/videoupload)）
-- [x] **图片（头像、视频封面、关注分组封面、收藏夹封面等）受控直传预签名授权与两阶段预约对账账本**（[`library/assets`](../../extensions/domains/library/assets) + [`integrations/imageupload`](../../extensions/integrations/imageupload) 660 秒短期上传令牌与业务事务归属强校验）
+- [x] **标准 TUS 1.0.0 视频分片断点续传直传会话签发接口**（[`video/videos`](../../extensions/domains/video/videos) `POST /api/v1/videos/upload-sessions` + [`integrations/objectstorage`](../../extensions/integrations/objectstorage)）
+- [x] **图片（头像、视频封面、关注分组封面、收藏夹封面等）受控直传预签名授权与两阶段预约对账账本**（[`library/assets`](../../extensions/domains/library/assets) + [`integrations/objectstorage`](../../extensions/integrations/objectstorage) 660 秒短期上传令牌与业务事务归属强校验）
 - [x] **S3 / Cloudflare R2 / MinIO 标准分片预签名直传与本地私有化磁盘存储多驱动可插拔适配**（[`integrations/objectstorage`](../../extensions/integrations/objectstorage) + [`library/assets`](../../extensions/domains/library/assets) + [`library/mediaedge`](../../extensions/domains/library/mediaedge) 基于 `aws-sdk-go-v2/service/s3` 与本地 HMAC 签名直传/Range 流式路由 `/api/v1/media/{multipart-uploads*,direct/*,objects/*,assets/*}`）
 - [x] **异步音视频转码 Worker 管线（FFmpeg 多分辨率 360p–4K 60fps、H.264/HEVC/AV1 转码及 HLS `.m3u8` / DASH `.mpd` 自适应清单生成）**（[`integrations/mediaproc`](../../extensions/integrations/mediaproc) + [`video/transcode`](../../extensions/domains/video/transcode) + [`cmd/media-worker`](../../cmd/media-worker) `/api/v1/videos/{videoRef}/transcode*` 与 `/playback` 清单查询）
 - [x] **HDR 色彩元数据保留、EBU R128 响度均衡及独立纯音频流（Audio-only 供后台省流听视频）与多音轨封装**（[`integrations/mediaproc`](../../extensions/integrations/mediaproc) + [`video/transcode`](../../extensions/domains/video/transcode) 自动探测 HDR10/HLG 色彩空间与双通/单通 `loudnorm`，产出 `audioOnlyManifestKey` 与多音轨变体）
@@ -277,7 +277,7 @@
 ## 十一、全站综合搜索、多语言标签与话题服务
 
 ### 11.1 跨体裁检索与搜索增强服务
-- [x] **基于 Elasticsearch 的视频关键词全文检索接口（标题 `^3`、标签 `^2`、简介加权相关性排序，故障安全 `503`）及持久意向后台索引对账守护进程**（[`integrations/videosearch`](../../extensions/integrations/videosearch) + [`cmd/video-index-worker`](../../cmd/video-index-worker) + [`cmd/video-index-ops`](../../cmd/video-index-ops)）
+- [x] **基于 Elasticsearch 的视频关键词全文检索接口（标题 `^3`、标签 `^2`、简介加权相关性排序，故障安全 `503`）及持久意向后台索引对账守护进程**（[`integrations/videosearch`](../../extensions/integrations/videosearch) + [`cmd/async-worker`](../../cmd/async-worker) + [`cmd/dokidoki-ops`](../../cmd/dokidoki-ops)）
 - [x] **跨体裁统一搜索索引与多索引联邦查询（覆盖视频、图文动态、长文专栏、问答、圈子帖、用户、公开收藏夹、直播间与条目库）**（[`community/search`](../../extensions/domains/community/search) + [`integrations/searchindex`](../../extensions/integrations/searchindex) `GET /api/v1/search` 接收 `search.sources@1` 覆盖 11 类体裁联邦检索与权限后置过滤）
 - [x] **Elasticsearch 索引 Schema 自动化管理与中日韩分词（ICU / IK）、同义词、拼音前缀补全（Autocomplete）及拼写纠错建议接口**（[`community/search`](../../extensions/domains/community/search) + [`integrations/searchindex`](../../extensions/integrations/searchindex) 基于 `go-pinyin`、`gojianfan` 与 `levenshtein` 提供 `GET /api/v1/search/suggest` 及 `/api/v1/admin/search/synonyms*` 与索引 Schema 自动同步）
 - [x] **搜索多维过滤与排序扩展（支持发布时间区间、时长档位、分区、字幕有无过滤，以及综合/播放/最新/弹幕/收藏排序）**（[`community/search`](../../extensions/domains/community/search) `GET /api/v1/search` 支持多维过滤与五维排序）
@@ -412,13 +412,13 @@
 ### 16.5 高可用缓存、多副本协同、自动回收与平滑自更新底座
 - [x] **单实例有界内存热点缓存（`otter/v2` + `singleflight` 防击穿 + 代际围栏防脏回填）**（[`system/hotcache`](../../extensions/system/hotcache)）
 - [x] **外部依赖超时控制、最大并发信号量与 `gobreaker` 熔断器门控**（[`system/dependency`](../../extensions/system/dependency) + [`system/outboundhttp`](../../extensions/system/outboundhttp)）
-- [x] **离线数据库索引漂移巡检、发号序列与预聚合计数断点续跑修复、留存统计与跨叶孤儿媒体资产盘点 CLI**（[`cmd/data-maintenance`](../../cmd/data-maintenance) 及备份恢复演练 [`tools/recoverydrill`](../../tools/recoverydrill)）
+- [x] **离线数据库索引漂移巡检、发号序列与预聚合计数断点续跑修复、留存统计与跨叶孤儿媒体资产盘点 CLI**（[`cmd/dokidoki-ops`](../../cmd/dokidoki-ops) 及备份恢复演练 [`tools/recoverydrill`](../../tools/recoverydrill)）
 - [x] **进程存活（`/healthz`）与写主库就绪探针（`/readyz`）、Prometheus 指标、W3C 分布式追踪（Zipkin v2 导出）及 mTLS 审计租约动态日志调级**（[`site/probes`](../../extensions/domains/site/probes)、[`system/observability`](../../extensions/system/observability)、[`system/telemetry`](../../extensions/system/telemetry)、[`system/http`](../../extensions/system/http)）
 - [x] **基于 Universal Update Source Schema v2 离线 Ed25519 多签验签的角色中立多目标自更新编排、6 类可插拔驱动（受管多守护进程/后端托管静态包热切/宿主机白名单脚本钩子/远端 HMAC Webhook）、`/readyz` 自愈回退与 8 阶段 `PhaseReceipt` 实时 SSE 控制面**（[`site/systemupdate`](../../extensions/domains/site/systemupdate) + [`integrations/releasefeed`](../../extensions/integrations/releasefeed) + [`system/releasehost`](../../extensions/system/releasehost) + [`cmd/system-updater`](../../cmd/system-updater) + [`tools/localrelease`](../../tools/localrelease)）
 - [x] **双架构（`linux/amd64`、`linux/arm64`）确定性零 CGO 构建、离线 `govulncheck` 源码与二进制符号漏洞扫描、CycloneDX SBOM 及宽松开源许可证门禁**（[`tools/localrelease`](../../tools/localrelease)）
 - [x] **多副本分布式适配器（跨节点二级缓存 `integrations/cachestore`、跨节点分布式限流 `integrations/ratestore`、跨实例消息背板 `integrations/pubsub` 与异步重任务 Worker）**（[`integrations/cachestore`](../../extensions/integrations/cachestore) + [`platform/cachecoord`](../../extensions/platform/cachecoord)、[`integrations/ratestore`](../../extensions/integrations/ratestore)、[`integrations/pubsub`](../../extensions/integrations/pubsub) + [`platform/realtimehub`](../../extensions/platform/realtimehub) + [`cmd/realtime-gateway`](../../cmd/realtime-gateway)、[`system/jobs`](../../extensions/system/jobs) `heavy-worker` + [`cmd/async-worker`](../../cmd/async-worker)，默认单机零外部中间件开箱即用，配置后零代码切换多副本）
 - [x] **孤儿媒体文件两轮零误判影子盘点后定时自动回收销毁守护任务**（[`library/assets`](../../extensions/domains/library/assets) `domains.assets.orphan-gc` + `domains.assets.orphan-gc-schema` 默认 `dryRun: true` 两轮零误判快照确认后再调用对象存储安全销毁）
-- [x] **零配置四库隔离 SQLite 启动、引擎无关 `datastore` 三路可插拔驱动（SQLite / PostgreSQL / MongoDB）、Console 动态存储探针/无停机热切/跨引擎在线数据迁移与本地事务发件箱事件总线底座**（[`system/storage`](../../extensions/system/storage)、[`system/datastore`](../../extensions/system/datastore)、[`system/eventbus`](../../extensions/system/eventbus)、[`integrations/datastore_sqlite`](../../extensions/integrations/datastore_sqlite)、[`integrations/datastore_postgres`](../../extensions/integrations/datastore_postgres)、[`integrations/datastore_mongo`](../../extensions/integrations/datastore_mongo)、[`site/runtimeconfig`](../../extensions/domains/site/runtimeconfig) `/api/v1/admin/runtime-config/{topology,stores/probe,stores/{storeId},bindings,migrations*}` 及零 Mongo 依赖发行选集 [`catalog/serverlite`](../../extensions/catalog/serverlite)）
+- [x] **零配置四库隔离 SQLite 启动、引擎无关 `datastore` 三路可插拔驱动（SQLite / PostgreSQL / MongoDB）、Console 动态存储探针/无停机热切/跨引擎在线数据迁移与本地事务发件箱事件总线底座**（[`system/storage`](../../extensions/system/storage)、[`system/datastore`](../../extensions/system/datastore)、[`system/eventbus`](../../extensions/system/eventbus)、[`integrations/datastore_sqlite`](../../extensions/integrations/datastore_sqlite)、[`integrations/datastore_postgres`](../../extensions/integrations/datastore_postgres)、[`integrations/datastore_mongo`](../../extensions/integrations/datastore_mongo)、[`site/runtimeconfig`](../../extensions/domains/site/runtimeconfig) `/api/v1/admin/runtime-config/{topology,stores/probe,stores/{storeId},bindings,migrations*}` 及主选集 [`catalog/serverfull`](../../extensions/catalog/serverfull)）
 
 ---
 

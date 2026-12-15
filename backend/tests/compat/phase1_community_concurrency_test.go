@@ -19,7 +19,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 	"github.com/reina0721/dokidoki/backend/extensions/assemble"
-	"github.com/reina0721/dokidoki/backend/extensions/catalog/datamaintain"
+	"github.com/reina0721/dokidoki/backend/extensions/catalog/ops"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 	"github.com/reina0721/dokidoki/backend/tests/compat/fixtures"
 	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
@@ -732,13 +732,27 @@ func TestPhase1DataMaintainCounterAndFloorReconciliation(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Seed drifted favorites subscriberCount vs favorite-subscriptions.
+	if err := store.Collection("favorites").InsertOne(ctx, datastore.Document{
+		"_id": "fav-1", "favoritesId": int64(101), "ownerAccountId": "acc-1", "creator": int64(1), "title": "Anime", "visibility": "public", "subscriberCount": int64(42), "createdAt": now, "updatedAt": now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Collection("favorite-subscriptions").InsertMany(ctx, []any{
+		datastore.Document{"_id": "sub-1", "favoriteId": int64(101), "subscriberAccountId": "acc-2", "createdAt": now},
+		datastore.Document{"_id": "sub-2", "favoriteId": int64(101), "subscriberAccountId": "acc-3", "createdAt": now},
+	}, true); err != nil {
+		t.Fatal(err)
+	}
+
 	runMaintain := func(mode, repair string) error {
 		inputs := map[string]string{
 			"DATA_DIR":           dataDir,
+			"OPS_TARGET":         "maintenance",
 			"MAINTENANCE_MODE":   mode,
 			"MAINTENANCE_REPAIR": repair,
 		}
-		plan, err := assemble.Build(ctx, datamaintain.Catalog(), func(_ context.Context, keys []string) (map[string]string, error) {
+		plan, err := assemble.Build(ctx, ops.Catalog(), func(_ context.Context, keys []string) (map[string]string, error) {
 			out := make(map[string]string, len(keys))
 			for _, k := range keys {
 				if v, ok := inputs[k]; ok {
@@ -762,7 +776,7 @@ func TestPhase1DataMaintainCounterAndFloorReconciliation(t *testing.T) {
 		return stopErr
 	}
 
-	for _, repair := range []string{"relationships.counters", "votes.counters", "comments.uuidfloor", "comments.votecounters"} {
+	for _, repair := range []string{"relationships.counters", "votes.counters", "comments.uuidfloor", "comments.votecounters", "favorites.subscribers"} {
 		if err := runMaintain("plan", repair); err != nil {
 			t.Fatalf("plan %s failed: %v", repair, err)
 		}

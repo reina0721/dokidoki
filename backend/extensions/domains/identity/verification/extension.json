@@ -317,6 +317,7 @@
       "register": "BindDeliveryOps",
       "load": "LoadDeliveryOps",
       "config": [
+        "OPS_TARGET",
         "VERIFICATION_DELIVERY_ACTION",
         "VERIFICATION_DELIVERY_BEFORE",
         "VERIFICATION_DELIVERY_ID",

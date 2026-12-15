@@ -14,6 +14,11 @@ type BannerCropData struct {
 	Zoom   float64 `json:"zoom"`
 }
 
+type AvatarUploadGrantData struct {
+	UploadURL string `json:"uploadUrl"`
+	AssetKey  string `json:"assetKey"`
+}
+
 type UpdateProfileRequest struct {
 	Username    transport.Optional[string]         `json:"username"`
 	Nickname    transport.Optional[string]         `json:"nickname"`

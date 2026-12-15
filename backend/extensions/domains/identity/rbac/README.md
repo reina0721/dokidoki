@@ -2,7 +2,7 @@
 
 [← 业务域目录](../../../../docs/specs/domain-catalog.md) · [HTTP 协议与认证规范](../../../../docs/specs/http-and-auth.md) · [OpenAPI 契约](openapi.yaml)
 
-管理全站逻辑权限码字典、角色定义、角色权限绑定与用户角色授予，并向 `sessionguard` 注入常规 L1 缓存权限核验（`sessionguard.permission-check`）与高敏直查主库权限核验（`sessionguard.direct-permission-check`）。
+管理全站逻辑权限码字典、角色定义、角色权限绑定与用户角色授予，所有权限、角色与用户角色写操作均强制经由 `RequireBearerOnly`（`Bearer-Only` 高敏二次提权隔离通道）执行，并向 `sessionguard` 注入常规 L1 缓存权限核验（`sessionguard.permission-check`）与高敏直查主库权限核验（`sessionguard.direct-permission-check`）。
 
 ## 接口与鉴权
 
@@ -10,14 +10,14 @@
 |---|---|---|---|
 | `GET /api/v1/me/permissions` | `RequireSession`（交互式会话 Cookie 或会话 Bearer，拒收 `dk_pat_` PAT） | 只读 · `Cache-Control: no-store` | 查询当前登录账号生效角色名及展开、去重并排序后的逻辑权限码全集，供控制台按权限渲染导航与操作按钮 |
 | `GET /api/v1/admin/rbac/permissions` | `RequirePermission` + `admin.rbac.permissions.read` | 只读 · `Cache-Control: no-store` | 按关键字与分类筛选并分页查询逻辑权限码字典，实时聚合计算 `assigned` 是否已被角色引用 |
-| `POST /api/v1/admin/rbac/permissions` | `RequirePermission` + `admin.rbac.permissions.write`（Cookie 写校验同源 `Origin`） | 非幂等 · 写审计 `rbac.permission.create` | 注册新的点分逻辑权限码 |
-| `DELETE /api/v1/admin/rbac/permissions/{permissionId}` | `RequirePermission` + `admin.rbac.permissions.write`（Cookie 写校验同源 `Origin`） | 非幂等（重复删除返回 `404`）· 写审计 `rbac.permission.delete` | 按 `UUIDv7` 删除未被任何角色绑定的逻辑权限码 |
+| `POST /api/v1/admin/rbac/permissions` | `RequireBearerOnly` + `admin.rbac.permissions.write`（`Bearer-Only` 提权会话直查主库） | 非幂等 · 写审计 `rbac.permission.create` | 注册新的点分逻辑权限码 |
+| `DELETE /api/v1/admin/rbac/permissions/{permissionId}` | `RequireBearerOnly` + `admin.rbac.permissions.write`（`Bearer-Only` 提权会话直查主库） | 非幂等（重复删除返回 `404`）· 写审计 `rbac.permission.delete` | 按 `UUIDv7` 删除未被任何角色绑定的逻辑权限码 |
 | `GET /api/v1/admin/rbac/roles` | `RequirePermission` + `admin.rbac.roles.read` | 只读 · `Cache-Control: no-store` | 按关键字与分类筛选并分页查询角色及其绑定的权限码列表 |
-| `POST /api/v1/admin/rbac/roles` | `RequirePermission` + `admin.rbac.roles.write`（Cookie 写校验同源 `Origin`） | 非幂等 · 写审计 `rbac.role.create` | 创建新角色（初始 `permissions` 为空数组） |
-| `DELETE /api/v1/admin/rbac/roles/{roleId}` | `RequirePermission` + `admin.rbac.roles.write`（Cookie 写校验同源 `Origin`） | 非幂等（重复删除返回 `404`）· 写审计 `rbac.role.delete` | 按 `UUIDv7` 删除指定角色并清空全站权限缓存 |
-| `PUT /api/v1/admin/rbac/roles/{roleId}/permissions` | `RequirePermission` + `admin.rbac.roles.write`（Cookie 写校验同源 `Origin`） | 幂等全量替换 · 写审计 `rbac.role.permissions.set` | 在单事务内锁定校验权限码存在性并全量替换角色的权限集合 |
+| `POST /api/v1/admin/rbac/roles` | `RequireBearerOnly` + `admin.rbac.roles.write`（`Bearer-Only` 提权会话直查主库） | 非幂等 · 写审计 `rbac.role.create` | 创建新角色（初始 `permissions` 为空数组） |
+| `DELETE /api/v1/admin/rbac/roles/{roleId}` | `RequireBearerOnly` + `admin.rbac.roles.write`（`Bearer-Only` 提权会话直查主库） | 非幂等（重复删除返回 `404`）· 写审计 `rbac.role.delete` | 按 `UUIDv7` 删除指定角色并清空全站权限缓存 |
+| `PUT /api/v1/admin/rbac/roles/{roleId}/permissions` | `RequireBearerOnly` + `admin.rbac.roles.write`（`Bearer-Only` 提权会话直查主库） | 幂等全量替换 · 写审计 `rbac.role.permissions.set` | 在单事务内锁定校验权限码存在性并全量替换角色的权限集合 |
 | `GET /api/v1/admin/users/{uid}/roles` | `RequirePermission` + `admin.rbac.users.read` | 只读 · `Cache-Control: no-store` | 按公开正整数 `uid` 查询账号当前角色名列表与完整角色详情 |
-| `PUT /api/v1/admin/users/{uid}/roles` | `RequirePermission` + `admin.rbac.users.write`（Cookie 写校验同源 `Origin`） | 幂等全量替换 · 写审计 `rbac.user.roles.set` | 校验目标角色存在性后调用 `accounts.roles` 原子替换用户角色，发生角色撤权时即时吊销该账号全部活跃会话 |
+| `PUT /api/v1/admin/users/{uid}/roles` | `RequireBearerOnly` + `admin.rbac.users.write`（`Bearer-Only` 提权会话直查主库） | 幂等全量替换 · 写审计 `rbac.user.roles.set` | 校验目标角色存在性后调用 `accounts.roles` 原子替换用户角色，发生角色撤权时即时吊销该账号全部活跃会话 |
 
 ## 能力详解与调用示例
 
@@ -29,6 +29,7 @@
 ### 权限码、角色与绑定生命周期
 
 - **调用时序与寻址约定**：
+  0. 所有 6 条 RBAC 写接口均受 `RequireBearerOnly` 保护，调用前须先经 `POST /api/v1/auth/elevate` 或 `POST /api/v1/auth/passkeys/elevate/{begin,finish}` 获取 `15` 分钟短期提权 `bearerToken`（不接受浏览器 Cookie 或常规 `30` 天登录会话令牌）；
   1. 先调用 `POST /api/v1/admin/rbac/permissions` 注册逻辑权限码，`code` 须匹配 `^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$`（全小写字母、数字或下划线组成的至少两段点分标识符，如 `admin.badges.write`）；可选 `color` 须匹配 6 位十六进制颜色 `#RRGGBB`；
   2. 调用 `POST /api/v1/admin/rbac/roles` 创建角色，记录响应中的 `roleId`（`UUIDv7`）与唯一 `name`；
   3. 调用 `PUT /api/v1/admin/rbac/roles/{roleId}/permissions` 传入目标权限码全集（服务端自动裁剪首尾空白并按出现顺序去重，传空数组 `[]` 表示清空该角色的全部权限）；

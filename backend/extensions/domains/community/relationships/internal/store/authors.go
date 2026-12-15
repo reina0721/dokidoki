@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
@@ -18,13 +19,7 @@ const (
 )
 
 // Consumer-owned unnamed struct aliases (zero cross-domain Go imports).
-type AccountSummary = struct {
-	AccountID string
-	UID       int64
-	Email     string
-	Roles     []string
-	CreatedAt int64
-}
+type AccountSummary = domain.AccountSummary
 
 type AccountDirectory interface {
 	ByAccountID(ctx context.Context, accountID string) (AccountSummary, bool, error)
@@ -33,15 +28,7 @@ type AccountDirectory interface {
 	BatchByUIDs(ctx context.Context, uids []int64) (map[int64]AccountSummary, error)
 }
 
-type ProfileCard = struct {
-	AccountID string
-	UID       int64
-	Username  string
-	Nickname  string
-	Avatar    string
-	Signature string
-	Gender    string
-}
+type ProfileCard = domain.ProfileCard
 
 type ProfileCards interface {
 	BatchByAccountIDs(ctx context.Context, accountIDs []string) (map[string]ProfileCard, error)
@@ -57,13 +44,7 @@ type BlockRelations interface {
 }
 
 // BlockRuleSet structurally matches blocking.content-policy@1.0.0.
-type BlockRuleSet = struct {
-	Viewer      string
-	Authors     []*string
-	Tags        []float64
-	Keywords    []string
-	Expressions []*string
-}
+type BlockRuleSet = domain.BlockRuleSet
 
 // ContentPolicy structurally matches blocking.content-policy@1.0.0.
 type ContentPolicy interface {

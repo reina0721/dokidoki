@@ -1047,3 +1047,67 @@ func TestRefundInsufficientEarningsPolicyAndLegacyReplayCompat(t *testing.T) {
 		t.Fatalf("legacy escrowOpDoc without requestedAmount must replay idempotently, got %+v err=%v", replayRel, err)
 	}
 }
+
+func TestAccountScopedIdempotencyKeyPreventsCrossBuyerCollision(t *testing.T) {
+	ctx, _, st := newTestStore(t, Dependencies{})
+	now := int64(1822000000000)
+
+	for _, acct := range []string{"buyer-alpha", "buyer-beta"} {
+		if _, err := st.AdminCreditWallet(ctx, api.AdminCreditInput{
+			TargetAccountID: acct,
+			AmountCents:     5000,
+			Currency:        "CNY",
+			IdempotencyKey:  "topup-" + acct,
+			Now:             now,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Buyer Alpha uses client-chosen idempotencyKey "client-req-001".
+	chAlpha, err := st.CreateCharge(ctx, api.CreateChargeInput{
+		BuyerAccountID:     "buyer-alpha",
+		BuyerUID:           101,
+		RecipientAccountID: "creator-x",
+		RecipientUID:       201,
+		AmountCents:        500,
+		Currency:           "CNY",
+		PayMode:            api.PayModeWallet,
+		IdempotencyKey:     "client-req-001",
+		Now:                now + 10,
+	}, nil)
+	if err != nil || chAlpha.Idempotent {
+		t.Fatalf("alpha initial charge failed: %+v err=%v", chAlpha, err)
+	}
+
+	// Buyer Beta independently uses the exact same idempotencyKey "client-req-001" -> MUST NOT collide with Alpha!
+	chBeta, err := st.CreateCharge(ctx, api.CreateChargeInput{
+		BuyerAccountID:     "buyer-beta",
+		BuyerUID:           102,
+		RecipientAccountID: "creator-y",
+		RecipientUID:       202,
+		AmountCents:        800,
+		Currency:           "CNY",
+		PayMode:            api.PayModeWallet,
+		IdempotencyKey:     "client-req-001",
+		Now:                now + 20,
+	}, nil)
+	if err != nil || chBeta.Idempotent || chBeta.Charge.OrderID == chAlpha.Charge.OrderID {
+		t.Fatalf("beta charge with identical idempotencyKey should succeed independently, got %+v err=%v", chBeta, err)
+	}
+
+	// Same buyer Alpha reusing "client-req-001" with altered amount MUST still fail with ErrIdempotencyConflict.
+	if _, err := st.CreateCharge(ctx, api.CreateChargeInput{
+		BuyerAccountID:     "buyer-alpha",
+		BuyerUID:           101,
+		RecipientAccountID: "creator-x",
+		RecipientUID:       201,
+		AmountCents:        900,
+		Currency:           "CNY",
+		PayMode:            api.PayModeWallet,
+		IdempotencyKey:     "client-req-001",
+		Now:                now + 30,
+	}, nil); !errors.Is(err, api.ErrIdempotencyConflict) {
+		t.Fatalf("expected ErrIdempotencyConflict for same buyer altered replay, got %v", err)
+	}
+}

@@ -102,14 +102,21 @@ func BindStore(in StoreInputs) (out StoreOutputs, err error) {
 }
 
 type EntitlementProviderInputs struct {
-	Store      api.Store
+	Store      datastore.Store
 	RuntimeCfg runtimecfg.Reader
 	Clock      clock.Source
 	Providers  entitlement.ProviderSink
 }
 
 func RegisterEntitlementProvider(in EntitlementProviderInputs) error {
-	return in.Providers.AddEntitlementProvider(contributions.NewEntitlementProvider(in.Store, in.RuntimeCfg, in.Clock))
+	st, err := store.New(in.Store, store.Dependencies{
+		RuntimeCfg: in.RuntimeCfg,
+		Clock:      in.Clock,
+	})
+	if err != nil {
+		return err
+	}
+	return in.Providers.AddEntitlementProvider(contributions.NewEntitlementProvider(st, in.RuntimeCfg, in.Clock))
 }
 
 type RouteInputs struct {

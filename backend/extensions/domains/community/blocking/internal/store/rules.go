@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"strconv"
 	"time"
 
@@ -14,13 +15,7 @@ import (
 )
 
 // Consumer-owned unnamed struct aliases (zero cross-domain Go imports).
-type AccountSummary = struct {
-	AccountID string
-	UID       int64
-	Email     string
-	Roles     []string
-	CreatedAt int64
-}
+type AccountSummary = domain.AccountSummary
 
 type AccountDirectory interface {
 	ByAccountID(ctx context.Context, accountID string) (AccountSummary, bool, error)
@@ -29,15 +24,7 @@ type AccountDirectory interface {
 	BatchByUIDs(ctx context.Context, uids []int64) (map[int64]AccountSummary, error)
 }
 
-type ProfileCard = struct {
-	AccountID string
-	UID       int64
-	Username  string
-	Nickname  string
-	Avatar    string
-	Signature string
-	Gender    string
-}
+type ProfileCard = domain.ProfileCard
 
 type ProfileCards interface {
 	BatchByAccountIDs(ctx context.Context, accountIDs []string) (map[string]ProfileCard, error)
@@ -55,14 +42,7 @@ type TagCards interface {
 }
 
 // ResolvedTagCard structurally matches tags.resolve@1.0.0 without cross-leaf Go imports.
-type ResolvedTagCard = struct {
-	TagID           int64
-	CanonicalTagID  int64
-	DefaultLocale   string
-	DisplayName     string
-	MergedIntoTagID int64
-	Locked          bool
-}
+type ResolvedTagCard = domain.ResolvedTagCard
 
 // TagResolver structurally matches tags.resolve@1.0.0 without cross-leaf Go imports.
 type TagResolver interface {

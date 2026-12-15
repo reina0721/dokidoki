@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reina0721/dokidoki/backend/extensions/catalog/datamaintain"
+	"github.com/reina0721/dokidoki/backend/extensions/catalog/ops"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -24,7 +24,7 @@ import (
 //go:embed views.json
 var plans []byte
 
-var binary = flag.String("retention-cli", "", "optional real data-maintenance binary")
+var binary = flag.String("retention-cli", "", "optional real dokidoki-ops binary")
 
 const private = "synthetic-private-retention-marker"
 
@@ -32,7 +32,7 @@ func TestMaintenanceChild(t *testing.T) {
 	if os.Getenv("RETENTION_CHILD") != "1" {
 		return
 	}
-	if datamaintain.Run(context.Background(), os.Stderr) != nil {
+	if ops.RunWithOverrides(context.Background(), map[string]string{"OPS_TARGET": "maintenance"}, os.Stderr) != nil {
 		os.Exit(1)
 	}
 	os.Exit(0)
@@ -55,6 +55,11 @@ func command(t *testing.T, uri, owner string, want int) result {
 	if exe == "" {
 		exe, _ = os.Executable()
 		args = []string{"-test.run=^TestMaintenanceChild$"}
+	} else {
+		args = []string{"maintenance", "--mode", "retention"}
+		if owner != "" {
+			args = append(args, "--report", owner)
+		}
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()

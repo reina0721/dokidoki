@@ -20,8 +20,8 @@ description: Use on every feature discussion, requirement clarification, backlog
 
 全形态综合社区能力按三个独立子工程拆分为正交清单，严禁混排捆绑：
 - **后端服务（`backend/`）**：[已实现清单](../../../backend/docs/plans/backend-features-implemented.md) ↔ [待建勾选池](../../../backend/docs/plans/backend-features-unimplemented.md)
-- **社区用户前端（`web/`）**：[待建勾选池](../../../backend/docs/plans/web-features-unimplemented.md)（首批落地后建同目录 `web-features-implemented.md`）
-- **管理控制台（`console/`）**：[待建勾选池](../../../backend/docs/plans/console-features-unimplemented.md)（首批落地后建同目录 `console-features-implemented.md`）
+- **社区用户前端（`frontend/`，当前仅存个人备忘、尚未建工程骨架）**：[待建勾选池](../../../backend/docs/plans/web-features-unimplemented.md)
+- **管理控制台（`console/`）**：[已实现清单](../../../backend/docs/plans/console-features-implemented.md) ↔ [待建勾选池](../../../backend/docs/plans/console-features-unimplemented.md)
 
 执行纪律：
 1. **单端独立响应**：各待建池静息态保持 100% 未勾选（`- [ ]`）。用户在某一端待建池勾选 `[x]` 时，仅实施该端能力（如勾选后端项只改 `backend/` 并导出标准 OpenAPI 3.1 契约，不强行捆绑开发前端或管理台）。
@@ -31,8 +31,8 @@ description: Use on every feature discussion, requirement clarification, backlog
 
 1. **后端缺底层支撑时，主动下沉升级底座**：
    - 若所选功能缺少底层原语、跨叶窄接口、异步守护进程或受现有架构制约，严禁在业务叶内硬塞耦合逻辑或丑陋绕路；主动联动 [dokidoki-seam-refactor](../dokidoki-seam-refactor/SKILL.md) 先设计并落地底层契约/架构升级，再构建上层业务叶。
-2. **前端 `web/` 与管理台 `console/` 未立骨架前硬熔断**：
-   - 只要仓库根目录尚未建立正式验收通过的 `web/` 或 `console/` 架构底座（即对应待建池 **「零、工程架构与底座立项」**：单向模块边界、设计系统、OpenAPI 自动类型生成管线、统一会话/多语言/高敏 `Bearer` 隔离层及前端静态架构守卫），即便后续业务页面被勾选，**绝对禁止临时跑脚手架拼凑散乱页面速成交差**。
+2. **用户前端 `frontend/` 与管理台 `console/` 未立骨架前硬熔断**：
+   - 只要对应子工程尚未建立正式验收通过的架构底座（即待建池 **「零、工程架构与底座立项」**：单向模块边界、设计系统、OpenAPI 自动类型生成管线、统一会话/多语言/高敏 `Bearer` 隔离层及前端静态架构守卫；注意 `frontend/` 当前仅存放个人备忘，不属于已立工程骨架），即便后续业务页面被勾选，**绝对禁止临时跑脚手架拼凑散乱页面速成交差**。
    - 遇到未立骨架即被勾选业务页时，必须先按第零章标准把该子工程的架构骨架与静态守卫扎实建好（或明确用大白话告知需先立前端底座），绝不牺牲长期可维护性换取短期页面速成。
 
 ## 4. 一步到位无手尾收口

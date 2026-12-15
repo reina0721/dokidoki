@@ -28,6 +28,13 @@
           "optional": true,
           "fallback": "empty",
           "to": "in.Observer"
+        },
+        {
+          "name": "http.stream.attached",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.AttachedStream"
         }
       ],
       "accepts": [
@@ -171,7 +178,14 @@
       ],
       "unitSink": "in.Units",
       "settings": "in.Settings",
-      "loadMode": "section"
+      "loadMode": "section",
+      "provides": [
+        {
+          "name": "http.stream.attached",
+          "version": "1.0.0",
+          "from": "attached"
+        }
+      ]
     }
   ]
 }

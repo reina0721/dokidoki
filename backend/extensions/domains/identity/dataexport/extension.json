@@ -170,6 +170,27 @@
           ]
         }
       ]
+    },
+    {
+      "id": "domains.dataexport.assets",
+      "register": "RegisterAssets",
+      "requires": [
+        {
+          "to": "in.Store",
+          "name": "datastore.store",
+          "range": "1.0"
+        }
+      ],
+      "contributes": [
+        {
+          "to": "in.Out",
+          "slot": "assets.uses",
+          "major": 1,
+          "ids": [
+            "dataexport"
+          ]
+        }
+      ]
     }
   ]
 }

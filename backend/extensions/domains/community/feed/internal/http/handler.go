@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"math"
 	"net/http"
 	"slices"
@@ -74,15 +75,7 @@ type MomentAuthorFeed interface {
 	CursorByAuthors(ctx context.Context, viewerAccountID string, authorAccountIDs []string, beforeTime int64, beforeID string, limit int) ([]MomentFeedItem, bool, error)
 }
 
-type ProfileCard = struct {
-	AccountID string
-	UID       int64
-	Username  string
-	Nickname  string
-	Avatar    string
-	Signature string
-	Gender    string
-}
+type ProfileCard = domain.ProfileCard
 
 type ProfileCards interface {
 	BatchByAccountIDs(ctx context.Context, accountIDs []string) (map[string]ProfileCard, error)
@@ -94,13 +87,7 @@ type AliasReader interface {
 	BatchAliases(ctx context.Context, viewerAccountID string, targetAccountIDs []string) (map[string]string, error)
 }
 
-type BlockRuleSet = struct {
-	Viewer      string
-	Authors     []*string
-	Tags        []float64
-	Keywords    []string
-	Expressions []*string
-}
+type BlockRuleSet = domain.BlockRuleSet
 
 type ContentPolicy interface {
 	ForAccount(context.Context, string) (BlockRuleSet, error)
@@ -108,14 +95,7 @@ type ContentPolicy interface {
 }
 
 // ResolvedTagCard structurally matches tags.resolve@1.0.0.
-type ResolvedTagCard = struct {
-	TagID           int64
-	CanonicalTagID  int64
-	DefaultLocale   string
-	DisplayName     string
-	MergedIntoTagID int64
-	Locked          bool
-}
+type ResolvedTagCard = domain.ResolvedTagCard
 
 // TagResolver structurally matches tags.resolve@1.0.0.
 type TagResolver interface {
@@ -125,38 +105,10 @@ type TagResolver interface {
 }
 
 // PromotionRequest structurally matches promotions.feed-injector@1.0.0.
-type PromotionRequest = struct {
-	Surface         string // "for_you" | "following_feed"
-	ViewerAccountID string
-	Partition       string
-	Kind            string
-	YouthOnly       bool
-	ViewerIsVIP     bool
-	PageLimit       int
-	PageOffset      int
-	OrganicKeys     []string
-	BlockedAuthors  []string
-	BlockedTags     []string
-	BlockedTopics   []string
-	ExcludedKeys    []string
-}
+type PromotionRequest = domain.PromotionRequest
 
 // PromotedSlot structurally matches promotions.feed-injector@1.0.0.
-type PromotedSlot = struct {
-	InsertIndex     int
-	CampaignID      string
-	CreativeID      string
-	AdvertiserUID   int64
-	TargetKind      string
-	TargetID        string
-	Title           string
-	Summary         string
-	CoverURL        string
-	LandingURL      string
-	Badge           string
-	DisclosureText  string
-	ImpressionToken string
-}
+type PromotedSlot = domain.PromotedSlot
 
 // FeedPromotionInjector structurally matches promotions.feed-injector@1.0.0.
 type FeedPromotionInjector interface {

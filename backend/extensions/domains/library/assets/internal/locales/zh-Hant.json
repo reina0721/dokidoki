@@ -1,0 +1,4 @@
+{
+  "assets.file_quota_exceeded": "檔案大小超出目前帳號等級允許的上傳上限。",
+  "assets.daily_quota_exceeded": "目前帳號今日（UTC）上傳流量配額已用盡。"
+}

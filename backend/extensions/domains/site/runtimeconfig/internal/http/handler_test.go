@@ -296,3 +296,98 @@ func TestConsoleHTTPFacadeTopologyReloadCASAndLocalLock(t *testing.T) {
 		t.Fatalf("evaluate = %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+type bearerEnforcingGuard struct {
+	principal access.Principal
+}
+
+func (g bearerEnforcingGuard) Optional(fn func(http.ResponseWriter, *http.Request, *access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { fn(w, r, &g.principal) }
+}
+
+func (g bearerEnforcingGuard) RequirePermission(_ string, fn func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { fn(w, r, g.principal) }
+}
+
+func (g bearerEnforcingGuard) RequireBearerOnly(_ string, fn func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		authHeader := strings.TrimSpace(r.Header.Get("Authorization"))
+		if !strings.HasPrefix(authHeader, "Bearer ") || strings.TrimSpace(strings.TrimPrefix(authHeader, "Bearer ")) == "" {
+			writeJSON(w, http.StatusUnauthorized, map[string]any{
+				"error": map[string]any{"code": "auth.bearer_required", "message": "Bearer token required"},
+			})
+			return
+		}
+		fn(w, r, g.principal)
+	}
+}
+
+func TestHighRiskInfrastructureAndConfigRoutesRequireBearerOnly(t *testing.T) {
+	admin := &stubAdmin{
+		schemas: map[string]runtimecfg.SchemaSpec{
+			"security.headers": api.DefaultSecurityHeadersSchema(),
+		},
+		records: map[string]runtimecfg.NamespaceRecord{
+			"security.headers": {Namespace: "security.headers", Version: 1, Values: map[string]any{"frameOptions": "SAMEORIGIN"}},
+		},
+		flags:  map[string]runtimecfg.FeatureFlag{},
+		status: runtimecfg.ClusterStatus{AppliedSeq: 1, StoreID: "control_local", Driver: "sqlite"},
+	}
+	mgr := newFakeStorageManager(storageport.ClusterSingleNode)
+	mux := chi.NewRouter()
+	h := httpapi.Handlers{
+		Admin:     admin,
+		Manager:   mgr,
+		Guard:     bearerEnforcingGuard{principal: access.Principal{AccountID: "01940010-1a2b-7000-8000-000000000001", UID: 1}},
+		Responder: stubResponder{},
+	}
+	if err := h.Register(&muxRoutes{mux: mux}); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+
+	bearerOnlyRoutes := []struct {
+		method string
+		path   string
+		body   string
+	}{
+		{http.MethodPost, "/api/v1/admin/runtime-config/stores/probe", `{"driver":"postgresql","uri":"postgres://pg:5432/db"}`},
+		{http.MethodPut, "/api/v1/admin/runtime-config/stores/pg_new", `{"endpoint":{"driver":"postgresql","uri":"postgres://pg:5432/db"}}`},
+		{http.MethodDelete, "/api/v1/admin/runtime-config/stores/pg_new", ""},
+		{http.MethodPost, "/api/v1/admin/runtime-config/stores/main_mongo/cordon", `{"cordoned":true}`},
+		{http.MethodPut, "/api/v1/admin/runtime-config/pools/pool_main", `{"pool":{"id":"pool_main","kind":"document","primary":"main_mongo"}}`},
+		{http.MethodDelete, "/api/v1/admin/runtime-config/pools/pool_main", ""},
+		{http.MethodPut, "/api/v1/admin/runtime-config/bindings", `{"bindings":{"config":"control_local","default":"main_mongo"}}`},
+		{http.MethodPost, "/api/v1/admin/runtime-config/migrations", `{"scopeKind":"extension","target":"domains.accounts","targetStoreId":"pg_target","copyOnly":true}`},
+		{http.MethodPost, "/api/v1/admin/runtime-config/migrations/mig_0001/control", `{"action":"pause"}`},
+		{http.MethodPut, "/api/v1/admin/runtime-config/backups/policy", `{"policy":{"enabled":true,"cronSchedule":"0 3 * * *","includeBlobs":false,"verifyAfterBackup":true,"retainCount":7,"preUpdateHook":true}}`},
+		{http.MethodPost, "/api/v1/admin/runtime-config/backups", `{"label":"manual"}`},
+		{http.MethodPut, "/api/v1/admin/runtime-config/security.headers", `{"values":{"frameOptions":"DENY"}}`},
+		{http.MethodPost, "/api/v1/admin/runtime-config/security.headers/rollback", `{"targetVersion":1}`},
+	}
+
+	for _, tc := range bearerOnlyRoutes {
+		// Cookie-only request without Authorization: Bearer must be rejected by RequireBearerOnly.
+		cookieReq := httptest.NewRequest(tc.method, tc.path, bytes.NewBufferString(tc.body))
+		cookieReq.Header.Set("Cookie", "dokidoki_session=cookie-token")
+		if tc.body != "" {
+			cookieReq.Header.Set("Content-Type", "application/json")
+		}
+		cookieRec := httptest.NewRecorder()
+		mux.ServeHTTP(cookieRec, cookieReq)
+		if cookieRec.Code != http.StatusUnauthorized || !strings.Contains(cookieRec.Body.String(), "auth.bearer_required") {
+			t.Fatalf("%s %s allowed non-Bearer request: status=%d body=%s", tc.method, tc.path, cookieRec.Code, cookieRec.Body.String())
+		}
+
+		// Request with Authorization: Bearer passes the guard and reaches the handler.
+		bearerReq := httptest.NewRequest(tc.method, tc.path, bytes.NewBufferString(tc.body))
+		bearerReq.Header.Set("Authorization", "Bearer session-bearer-token")
+		if tc.body != "" {
+			bearerReq.Header.Set("Content-Type", "application/json")
+		}
+		bearerRec := httptest.NewRecorder()
+		mux.ServeHTTP(bearerRec, bearerReq)
+		if bearerRec.Code == http.StatusUnauthorized {
+			t.Fatalf("%s %s rejected valid Bearer request: status=%d body=%s", tc.method, tc.path, bearerRec.Code, bearerRec.Body.String())
+		}
+	}
+}

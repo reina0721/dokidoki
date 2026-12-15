@@ -358,7 +358,7 @@ func TestWave1AccountsFullFlowMongo(t *testing.T) {
 
 	routes := wave1Routes{}
 	guard := wave1Guard{
-		resolve: storeOut.Credentials.ResolveSessionDirect,
+		resolve: storeOut.Credentials.ResolveSession,
 		admin:   access.Principal{AccountID: "admin-root", UID: 999, SessionID: "admin-sess"},
 	}
 	if err := accounts.BindHTTPSources(accounts.HTTPInputs{
@@ -550,6 +550,27 @@ func TestWave1AccountsFullFlowMongo(t *testing.T) {
 		"", aliceCookie, map[string]string{"PATH:sessionId": newSessionID})
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"trusted":false`) {
 		t.Fatalf("untrust session failed: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Step-up elevation token isolation: ordinary cookie token rejected by ResolveSessionDirect;
+	// elevated token from POST /api/v1/auth/elevate passes ResolveSessionDirect and does NOT pollute /api/v1/me/sessions!
+	if _, directOK, dErr := storeOut.Credentials.ResolveSessionDirect(ctx, aliceCookie.Value); dErr != nil || directOK {
+		t.Fatalf("ordinary login session token must be rejected by ResolveSessionDirect: directOK=%v err=%v", directOK, dErr)
+	}
+	rec, elevBody := doReq("POST /api/v1/auth/elevate", "POST", "/api/v1/auth/elevate",
+		`{"password":"secret-password-1","deviceFingerprint":"fp-elev-1"}`, aliceCookie, nil)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("elevate failed: %d %s", rec.Code, rec.Body.String())
+	}
+	elevData := elevBody["data"].(map[string]any)
+	elevToken := elevData["bearerToken"].(string)
+	elevSessionID := elevData["sessionId"].(string)
+	if elevP, directOK, dErr := storeOut.Credentials.ResolveSessionDirect(ctx, elevToken); dErr != nil || !directOK || elevP.SessionID != elevSessionID {
+		t.Fatalf("expected elevated token to pass ResolveSessionDirect: p=%+v ok=%v err=%v", elevP, directOK, dErr)
+	}
+	rec, _ = doReq("GET /api/v1/me/sessions", "GET", "/api/v1/me/sessions", "", aliceCookie, nil)
+	if rec.Code != 200 || strings.Contains(rec.Body.String(), elevSessionID) {
+		t.Fatalf("elevated session %q leaked into GET /api/v1/me/sessions: %s", elevSessionID, rec.Body.String())
 	}
 
 	// --- Feature #4: Email Magic Link Verify ---

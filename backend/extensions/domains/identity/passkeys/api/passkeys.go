@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"time"
 )
 
@@ -13,6 +14,8 @@ const (
 	ChallengeKindRegistration = "registration"
 	// ChallengeKindLogin identifies a credential assertion ceremony challenge.
 	ChallengeKindLogin = "login"
+	// ChallengeKindElevate identifies an authenticated step-up elevation ceremony challenge.
+	ChallengeKindElevate = "elevate"
 
 	// SessionDecision values matching accounts.session-issuer@1.0.0.
 	SessionDecisionAuthenticated       = "authenticated"
@@ -124,17 +127,12 @@ type IdentifierAccount = struct {
 // SessionIssuer structurally matches accounts.session-issuer@1.0.0.
 type SessionIssuer interface {
 	IssueVerifiedSession(ctx context.Context, in SessionIssueInput) (SessionIssueResult, error)
+	IssueElevatedSession(ctx context.Context, in SessionIssueInput) (SessionIssueResult, error)
 	LookupByIdentifier(ctx context.Context, identifier string) (IdentifierAccount, bool, error)
 }
 
 // AccountSummary structurally matches accounts.directory@1 via unnamed struct alias.
-type AccountSummary = struct {
-	AccountID string
-	UID       int64
-	Email     string
-	Roles     []string
-	CreatedAt int64
-}
+type AccountSummary = domain.AccountSummary
 
 // AccountDirectory structurally matches the subset of accounts.directory@1 needed for passkey registration display.
 type AccountDirectory interface {

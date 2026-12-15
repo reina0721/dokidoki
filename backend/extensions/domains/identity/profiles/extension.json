@@ -114,6 +114,7 @@
             "POST /api/v1/admin/users/{uid}/profile/clear",
             "GET /api/v1/onboarding/recommendations",
             "PUT /api/v1/me/onboarding",
+            "POST /api/v1/avatars/upload-sessions",
             "POST /api/v1/me/banner/upload-sessions",
             "PUT /api/v1/me/space/pinned-works",
             "GET /api/v1/me/external-links",
@@ -176,6 +177,13 @@
           "range": "1.0",
           "optional": true,
           "fallback": "local"
+        },
+        {
+          "to": "in.AvatarUpload",
+          "name": "assets.avatar",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
         },
         {
           "to": "in.PurposeUpload",

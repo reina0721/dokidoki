@@ -34,6 +34,12 @@ type loginFinishRequest struct {
 	DeviceFingerprint  string          `json:"deviceFingerprint,omitempty"`
 }
 
+type elevateFinishRequest struct {
+	ChallengeID       string          `json:"challengeId"`
+	Credential        json.RawMessage `json:"credential"`
+	DeviceFingerprint string          `json:"deviceFingerprint,omitempty"`
+}
+
 type passkeyItemDTO struct {
 	CredentialID    string   `json:"credentialId"`
 	Label           string   `json:"label"`
@@ -58,6 +64,17 @@ type authSessionData struct {
 	SessionID    string `json:"sessionId"`
 	Factor       string `json:"factor"`
 	ExpiresAt    string `json:"expiresAt"`
+	CredentialID string `json:"credentialId"`
+}
+
+type elevatedSessionData struct {
+	AccountID    string `json:"accountId"`
+	UID          int64  `json:"uid"`
+	SessionID    string `json:"sessionId"`
+	BearerToken  string `json:"bearerToken"`
+	Factor       string `json:"factor"`
+	ExpiresAt    string `json:"expiresAt"`
+	TTLSeconds   int64  `json:"ttlSeconds"`
 	CredentialID string `json:"credentialId"`
 }
 

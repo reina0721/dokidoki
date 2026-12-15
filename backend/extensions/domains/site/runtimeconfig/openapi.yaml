@@ -143,10 +143,9 @@ paths:
   /api/v1/admin/runtime-config/stores/probe:
     post:
       operationId: runtimeConfigProbeStorageEndpoint
-      summary: Probe live connectivity and latency of a candidate storage endpoint without persisting it
+      summary: Probe live connectivity and latency of a candidate storage endpoint without persisting it (Bearer-only)
       tags: [admin, runtime-config, infrastructure]
       security:
-        - sessionCookie: []
         - bearerAuth: []
       requestBody:
         required: true
@@ -181,10 +180,9 @@ paths:
   /api/v1/admin/runtime-config/stores/{storeId}:
     put:
       operationId: runtimeConfigUpsertStorageEndpoint
-      summary: Create or update a named physical storage endpoint in the dynamic topology
+      summary: Create or update a named physical storage endpoint in the dynamic topology (Bearer-only)
       tags: [admin, runtime-config, infrastructure]
       security:
-        - sessionCookie: []
         - bearerAuth: []
       parameters:
         - name: storeId
@@ -228,10 +226,9 @@ paths:
           $ref: '#/components/responses/Error'
     delete:
       operationId: runtimeConfigDeleteStorageEndpoint
-      summary: Delete an unreferenced dynamic storage endpoint from the topology
+      summary: Delete an unreferenced dynamic storage endpoint from the topology (Bearer-only)
       tags: [admin, runtime-config, infrastructure]
       security:
-        - sessionCookie: []
         - bearerAuth: []
       parameters:
         - name: storeId
@@ -282,10 +279,9 @@ paths:
   /api/v1/admin/runtime-config/stores/{storeId}/cordon:
     post:
       operationId: runtimeConfigCordonStorageEndpoint
-      summary: Isolate or restore read-replica/fallback traffic on a physical storage node
+      summary: Isolate or restore read-replica/fallback traffic on a physical storage node (Bearer-only)
       tags: [admin, runtime-config, infrastructure]
       security:
-        - sessionCookie: []
         - bearerAuth: []
       parameters:
         - name: storeId
@@ -331,10 +327,9 @@ paths:
   /api/v1/admin/runtime-config/pools/{poolId}:
     put:
       operationId: runtimeConfigUpsertStoragePool
-      summary: Create or update an autonomous StoragePool (primary, read replicas, standbys, cold archive, or dual-read fallback)
+      summary: Create or update an autonomous StoragePool (primary, read replicas, standbys, cold archive, or dual-read fallback) (Bearer-only)
       tags: [admin, runtime-config, infrastructure]
       security:
-        - sessionCookie: []
         - bearerAuth: []
       parameters:
         - name: poolId
@@ -378,10 +373,9 @@ paths:
           $ref: '#/components/responses/Error'
     delete:
       operationId: runtimeConfigDeleteStoragePool
-      summary: Delete an unreferenced virtual StoragePool from the topology
+      summary: Delete an unreferenced virtual StoragePool from the topology (Bearer-only)
       tags: [admin, runtime-config, infrastructure]
       security:
-        - sessionCookie: []
         - bearerAuth: []
       parameters:
         - name: poolId
@@ -433,10 +427,9 @@ paths:
     put:
       operationId: runtimeConfigUpdateStorageBindings
       description: All affected datastore pools must prepare successfully before persistence. Warmup failure returns HTTP 503 and leaves the previous bindings in effect.
-      summary: Update logical role, domain group, and extension storage bindings with hot-swap safety checks
+      summary: Update logical role, domain group, and extension storage bindings with hot-swap safety checks (Bearer-only)
       tags: [admin, runtime-config, infrastructure]
       security:
-        - sessionCookie: []
         - bearerAuth: []
       requestBody:
         required: true
@@ -610,10 +603,9 @@ paths:
     post:
       operationId: runtimeConfigStartStorageMigration
       description: Single-writer deployments only. The stateless_ha mode rejects every migration with HTTP 409 (runtimeconfig.migration_cluster_unsafe), including copyOnly. Full migrations prepare all affected pools before updating the binding. A failed warmup returns HTTP 503 and retains the original binding.
-      summary: Start a controlled online cross-engine or cross-instance storage migration
+      summary: Start a controlled online cross-engine or cross-instance storage migration (Bearer-only)
       tags: [admin, runtime-config, infrastructure]
       security:
-        - sessionCookie: []
         - bearerAuth: []
       requestBody:
         required: true
@@ -688,10 +680,9 @@ paths:
   /api/v1/admin/runtime-config/migrations/{migrationId}/control:
     post:
       operationId: runtimeConfigControlStorageMigration
-      summary: Pause, resume, adjust bandwidth throttle, cancel, or roll back a storage migration
+      summary: Pause, resume, adjust bandwidth throttle, cancel, or roll back a storage migration (Bearer-only)
       tags: [admin, runtime-config, infrastructure]
       security:
-        - sessionCookie: []
         - bearerAuth: []
       parameters:
         - name: migrationId
@@ -738,7 +729,7 @@ paths:
   /api/v1/admin/runtime-config/backups/policy:
     get:
       operationId: runtimeConfigGetBackupPolicy
-      summary: Read automated panoramic backup, WAL streaming, retention, and pre-update hook settings
+      summary: Read automated panoramic backup, retention, and pre-update hook settings
       tags: [admin, runtime-config, infrastructure]
       security:
         - sessionCookie: []
@@ -762,10 +753,9 @@ paths:
           $ref: '#/components/responses/Error'
     put:
       operationId: runtimeConfigUpdateBackupPolicy
-      summary: Update automated panoramic backup, retention, and pre-update safety hook policy
+      summary: Update automated panoramic backup, retention, and pre-update safety hook policy (Bearer-only)
       tags: [admin, runtime-config, infrastructure]
       security:
-        - sessionCookie: []
         - bearerAuth: []
       requestBody:
         required: true
@@ -836,10 +826,9 @@ paths:
           $ref: '#/components/responses/Error'
     post:
       operationId: runtimeConfigCreateBackup
-      summary: Capture an online panoramic snapshot across control-plane config, datastores, and content-addressed blobs
+      summary: Capture an online panoramic snapshot across control-plane config, datastores, and content-addressed blobs (Bearer-only)
       tags: [admin, runtime-config, infrastructure]
       security:
-        - sessionCookie: []
         - bearerAuth: []
       requestBody:
         required: true
@@ -1116,10 +1105,9 @@ paths:
     put:
       operationId: runtimeConfigPutNamespace
       description: The system.topology namespace is managed by storage APIs. Generic writes return HTTP 409 (runtimeconfig.topology_managed).
-      summary: Validate and update a runtime configuration namespace and append an immutable revision
+      summary: Validate and update a runtime configuration namespace and append an immutable revision (Bearer-only)
       tags: [admin, runtime-config]
       security:
-        - sessionCookie: []
         - bearerAuth: []
       parameters:
         - name: namespace
@@ -1222,10 +1210,9 @@ paths:
     post:
       operationId: runtimeConfigRollbackNamespace
       description: The system.topology namespace is managed by storage APIs. Generic rollbacks return HTTP 409 (runtimeconfig.topology_managed).
-      summary: Roll back a runtime configuration namespace to a previous immutable revision
+      summary: Roll back a runtime configuration namespace to a previous immutable revision (Bearer-only)
       tags: [admin, runtime-config]
       security:
-        - sessionCookie: []
         - bearerAuth: []
       parameters:
         - name: namespace
@@ -2314,7 +2301,7 @@ components:
           format: int64
     StorageBackupPolicy:
       type: object
-      required: [enabled, cronSchedule, includeBlobs, verifyAfterBackup, walStreamEnabled, walStreamIntervalMs, retainCount, preUpdateHook]
+      required: [enabled, cronSchedule, includeBlobs, verifyAfterBackup, retainCount, preUpdateHook]
       properties:
         enabled:
           type: boolean
@@ -2324,10 +2311,6 @@ components:
           type: boolean
         verifyAfterBackup:
           type: boolean
-        walStreamEnabled:
-          type: boolean
-        walStreamIntervalMs:
-          type: integer
         targetBlobStoreId:
           type: string
         retainCount:

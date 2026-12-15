@@ -106,6 +106,59 @@
           "afterContributors": true,
           "to": "in.Schedules"
         }
+      ],
+      "provides": [
+        {
+          "from": "handlers",
+          "name": "jobs.registered-handlers",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "system.jobs.attached-media-worker",
+      "register": "BindAttachedMediaWorker",
+      "load": "LoadMediaSettings",
+      "loadMode": "section",
+      "settings": "in.Settings",
+      "unitSink": "in.Units",
+      "config": [
+        "JOBS_MEDIA_ENABLED",
+        "JOBS_MEDIA_CONCURRENCY",
+        "JOBS_MEDIA_POLL_INTERVAL"
+      ],
+      "requires": [
+        {
+          "to": "in.Store",
+          "name": "datastore.store",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Handlers",
+          "name": "jobs.registered-handlers",
+          "range": "1.0"
+        },
+        {
+          "to": "in.Clock",
+          "name": "time.clock",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Logger",
+          "name": "telemetry.logger",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.Observer",
+          "name": "telemetry.observe",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        }
       ]
     },
     {
@@ -116,6 +169,7 @@
       "settings": "in.Settings",
       "unitSink": "in.Units",
       "config": [
+        "JOBS_MEDIA_ENABLED",
         "JOBS_MEDIA_CONCURRENCY",
         "JOBS_MEDIA_POLL_INTERVAL"
       ],

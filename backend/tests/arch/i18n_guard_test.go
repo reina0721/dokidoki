@@ -24,6 +24,8 @@ func leafLocaleNamespace(relOwner string) string {
 		return "auth"
 	case "extensions/platform/validation":
 		return "validation"
+	case "extensions/domains/identity/profiles":
+		return "profiles,avatars"
 	default:
 		return filepath.Base(relOwner)
 	}
@@ -114,9 +116,10 @@ func TestDecentralizedLeafLocalesParityAndBidirectionalUsage(t *testing.T) {
 				if unqErr != nil || !codeRe.MatchString(val) {
 					return true
 				}
-				// Ignore telemetry signal/metric names such as "http.server" or "admission.rate".
+				// Ignore telemetry signal/metric names, runtimecfg namespaces, and async job kinds.
 				switch val {
-				case "http.server", "http.client", "http.drain", "admission.rate", "admission.origin":
+				case "http.server", "http.client", "http.drain", "admission.rate", "admission.origin",
+					"assets.gc", "assets.orphan_gc", "assets.process_image":
 					return true
 				}
 				used[val] = true

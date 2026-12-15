@@ -52,7 +52,7 @@ func TestDataMaintenanceCommandUsesOnlySelectedDatabaseWork(t *testing.T) {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, binary)
+		cmd := exec.CommandContext(ctx, binary, "maintenance")
 		cmd.Dir = work
 		cmd.Env = append(testcheckout.RuntimeEnv(), "DATA_DIR="+filepath.Join(work, control), "DATABASE_URI="+replica.CredentialURI(dbName, actor, secret), "DATABASE_NAME="+dbName)
 		if mode != "" {

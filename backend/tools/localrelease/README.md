@@ -21,7 +21,7 @@
 
 ## 产物清单、构建隔离与审计边界
 
-1. **产物命名与校验**：每个目标平台在 `backend/dist/` 下产出十一个独立可执行文件（`server` 前缀为 `dokidoki-<os>-<arch>`，其余 `server-lite`、`realtime-gateway`、`async-worker`、`media-worker`、`data-maintenance`、`video-index-worker`、`video-index-ops`、`mail-delivery-ops`、`account-ops`、`system-updater` 按各自命令名加平台后缀，Windows 附 `.exe`）及 `release-<os>-<arch>.json`。上线或回切前先核对 `Binaries[].SHA256` 再启动进程。
+1. **产物命名与校验**：每个目标平台在 `backend/dist/` 下产出六个独立可执行文件（`server` 前缀为 `dokidoki-<os>-<arch>`，其余 `realtime-gateway`、`async-worker`、`media-worker`、`system-updater`、`dokidoki-ops` 按各自命令名加平台后缀，Windows 附 `.exe`）及 `release-<os>-<arch>.json`。上线或回切前先核对 `Binaries[].SHA256` 再启动进程。
 2. **万能更新源索引与归档签发**：`-publish-feed` 在目标目录生成带内联规范化 Ed25519 多重签名（以及外置 `.sig` 备选签名）的 `index.json`，可将 `index.json` 直接挂载在任意根域名（如 `https://ota.example.com`）或任意深层路由上；支持 `-archive-format tar.zst|tar.gz|zip`、`-base-url` 相对/跨站下载基准、`-rollout` 灰度放量比例、`-split-manifests` 分通道外链清单以及 `-extra-resource` 多服务资源同源编排。
 3. **源码闭包指纹（`SourceSHA256`）**：清单记录当前 Git `Revision`、`Dirty` 状态，以及按该命令真实编译闭包内全部 Go/汇编/`embed` 文件、三模块 `go.mod`、`backend/go.sum` 与对应 `profile.json` 计算的 `SourceSHA256`、`ProfileSHA256`、`BindingSHA256`。构建前后两次重算，构建期间源文件发生变动立即报错退出。
 4. **确定性编译参数**：每个目标先通过 `extcatalog check`，再以只读模块、`CGO_ENABLED=0`、`-trimpath`、`-buildvcs=false`、`-ldflags=-w` 编译（基线指令集 `amd64 v1` 与 `arm64 v8.0`），剥离 DWARF 调试段并保留符号表供静态漏洞调用图分析。[容器多阶段构建定义](../../Dockerfile) · [本地 Go 工作区](../devgo/main.go)

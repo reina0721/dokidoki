@@ -62,6 +62,7 @@
       "settings": "in.Settings",
       "unitSink": "in.Units",
       "config": [
+        "OPS_TARGET",
         "ACCOUNTS_OPS_ACTION",
         "ACCOUNTS_OPS_UID",
         "ACCOUNTS_OPS_EMAIL",
@@ -79,6 +80,13 @@
         {
           "to": "in.Passwords",
           "name": "accounts.passwords",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty"
+        },
+        {
+          "to": "in.PATs",
+          "name": "pats.store",
           "range": "1.0",
           "optional": true,
           "fallback": "empty"

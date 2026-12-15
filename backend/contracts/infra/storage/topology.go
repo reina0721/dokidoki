@@ -535,14 +535,15 @@ type SlotReporterSink interface {
 
 // MigrationRequest specifies a controlled online cross-engine or cross-instance data migration.
 type MigrationRequest struct {
-	ScopeKind           string `json:"scopeKind"` // "extension" | "group" | "role"
-	Target              string `json:"target"`    // e.g. "domains.accounts", "community", "jobs", "audit", "default", "blob"
-	TargetStoreID       string `json:"targetStoreId"`
-	CopyOnly            bool   `json:"copyOnly,omitempty"`
-	ShadowVerify        bool   `json:"shadowVerify,omitempty"`
-	IncludeBlobs        bool   `json:"includeBlobs,omitempty"`
-	ThrottleBytesPerSec int64  `json:"throttleBytesPerSec,omitempty"`
-	ClusterFenceID      string `json:"-"`
+	ScopeKind           string                                                                     `json:"scopeKind"` // "extension" | "group" | "role"
+	Target              string                                                                     `json:"target"`    // e.g. "domains.accounts", "community", "jobs", "audit", "default", "blob"
+	TargetStoreID       string                                                                     `json:"targetStoreId"`
+	CopyOnly            bool                                                                       `json:"copyOnly,omitempty"`
+	ShadowVerify        bool                                                                       `json:"shadowVerify,omitempty"`
+	IncludeBlobs        bool                                                                       `json:"includeBlobs,omitempty"`
+	ThrottleBytesPerSec int64                                                                      `json:"throttleBytesPerSec,omitempty"`
+	ClusterFenceID      string                                                                     `json:"-"`
+	OnFreeze            func(ctx context.Context, freeze WriteFreeze) (func(context.Context), error) `json:"-"`
 }
 
 // MigrationStatus tracks the deterministic state machine of one cross-engine live migration.

@@ -4,15 +4,23 @@ import (
 	"errors"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
 	port "github.com/reina0721/dokidoki/backend/contracts/infra/maintenance"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/media"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/quota"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/runtimecfg"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/api"
 	storage "github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/internal/maintenance"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/internal/store"
 )
 
 type StoreInputs struct {
-	Store datastore.Store
+	Store        datastore.Store
+	Objects      objectstore.Store
+	RuntimeCfg   runtimecfg.Reader
+	Accounts     api.AccountDirectory
+	Entitlements entitlement.Evaluator
 }
 
 type StoreOutputs struct {
@@ -22,7 +30,11 @@ type StoreOutputs struct {
 }
 
 func BindStore(in StoreInputs) (out StoreOutputs, err error) {
-	repository := store.New(in.Store)
+	repository := store.New(in.Store).WithDirectUploadVerifier(
+		in.Objects,
+		quota.BindUploadPolicy(in.RuntimeCfg),
+		api.TierResolver{Accounts: in.Accounts, Entitlements: in.Entitlements},
+	)
 	return StoreOutputs{repository, repository, repository}, nil
 }
 

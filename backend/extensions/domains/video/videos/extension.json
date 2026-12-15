@@ -902,6 +902,7 @@
       "register": "BindIndexOps",
       "load": "LoadIndexOps",
       "config": [
+        "OPS_TARGET",
         "VIDEO_INDEX_REPAIR_ACTION",
         "VIDEO_INDEX_REPAIR_ID"
       ],

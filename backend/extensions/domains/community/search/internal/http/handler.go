@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"io"
 	"net/http"
 	"strconv"
@@ -55,14 +56,7 @@ type Guard interface {
 }
 
 // ResolvedVideo structurally matches videos.resolver@1.
-type ResolvedVideo = struct {
-	VideoUUID       string
-	VideoID         int64
-	ShortCode       string
-	AuthorAccountID string
-	AuthorUID       int64
-	Published       bool
-}
+type ResolvedVideo = domain.ResolvedVideo
 
 // VideoResolver structurally matches videos.resolver@1.
 type VideoResolver interface {
@@ -70,13 +64,7 @@ type VideoResolver interface {
 }
 
 // UserPreferences structurally matches profiles.preferences@1.
-type UserPreferences = struct {
-	Locale        string
-	Timezone      string
-	UnitSystem    string
-	ReducedMotion bool
-	NoViewHistory bool
-}
+type UserPreferences = domain.UserPreferences
 
 // PreferencesReader structurally matches profiles.preferences@1.
 type PreferencesReader interface {

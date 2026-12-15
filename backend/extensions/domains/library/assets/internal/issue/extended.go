@@ -71,6 +71,7 @@ type PurposeUploads struct {
 	Journal      api.Journal
 	Enqueuer     jobs.Enqueuer
 	UploadPolicy func() quota.UploadPolicy
+	Tier         api.TierResolver
 }
 
 func (p PurposeUploads) policy() quota.UploadPolicy {
@@ -85,15 +86,18 @@ func (p PurposeUploads) SignDirectUpload(ctx context.Context, owner, purpose, co
 		return api.DirectUploadGrant{}, errors.New("invalid upload owner or purpose")
 	}
 	pol := p.policy()
-	if eff, ok := pol.ResolveForTier(purpose, quota.TierAdmin); ok {
+	tier, owners := p.Tier.ResolveIdentity(ctx, owner)
+	var dailyBytes int64
+	if eff, ok := pol.ResolveForTier(purpose, tier); ok {
 		if strings.TrimSpace(contentType) != "" && !eff.AllowsMIME(contentType) {
 			return api.DirectUploadGrant{}, api.ErrUnsupportedMediaType
 		}
 		if maxBytes <= 0 {
 			maxBytes = eff.MaxFileBytes
 		} else if eff.MaxFileBytes > 0 && maxBytes > eff.MaxFileBytes {
-			return api.DirectUploadGrant{}, api.ErrQuotaExceeded
+			return api.DirectUploadGrant{}, api.NewFileQuotaError(ctx)
 		}
+		dailyBytes = eff.DailyQuotaBytes
 	}
 	now := clock.Now(p.Clock).UTC()
 	ttlSec := pol.DirectSignTTLSeconds
@@ -112,7 +116,7 @@ func (p PurposeUploads) SignDirectUpload(ctx context.Context, owner, purpose, co
 		declared = &maxBytes
 	}
 	r := api.Reservation{ID: name, Name: name, Owner: owner, Purpose: purpose, DeclaredBytes: declared, Created: now, Expires: expiry}
-	if err := p.Journal.Reserve(ctx, r); err != nil {
+	if err := reserveWithDailyQuota(ctx, p.Journal, r, owners, dailyBytes); err != nil {
 		return api.DirectUploadGrant{}, err
 	}
 	var grant api.DirectUploadGrant
@@ -177,6 +181,52 @@ func (p PurposeUploads) SignDirectUpload(ctx context.Context, owner, purpose, co
 	return grant, nil
 }
 
+// ConfirmDirectUpload stats a completed direct upload in object storage and verifies
+// its actual stored byte size against both the reservation's declaredBytes and the
+// caller's tier MaxFileBytes. Oversized objects are deleted immediately.
+func (p PurposeUploads) ConfirmDirectUpload(ctx context.Context, owner, assetKey string) (objectstore.ObjectInfo, error) {
+	if strings.TrimSpace(owner) == "" || strings.TrimSpace(assetKey) == "" {
+		return objectstore.ObjectInfo{}, errors.New("owner and assetKey are required")
+	}
+	if p.Objects == nil {
+		return objectstore.ObjectInfo{}, objectstore.ErrUnavailable
+	}
+	var declaredLimit int64
+	var purpose string
+	if qj, ok := p.Journal.(api.DailyQuotaJournal); ok {
+		res, found, err := qj.LookupReservation(ctx, assetKey)
+		if err != nil {
+			return objectstore.ObjectInfo{}, err
+		}
+		if found {
+			if res.Owner != "" && res.Owner != owner {
+				return objectstore.ObjectInfo{}, api.ErrOwnershipMismatch
+			}
+			purpose = res.Purpose
+			if res.DeclaredBytes != nil && *res.DeclaredBytes > 0 {
+				declaredLimit = *res.DeclaredBytes
+			}
+		}
+	}
+	info, err := p.Objects.HeadObject(ctx, assetKey)
+	if err != nil {
+		return objectstore.ObjectInfo{}, err
+	}
+	var tierLimit int64
+	if purpose != "" {
+		tier := p.Tier.ResolveOwnerTier(ctx, owner)
+		if eff, ok := p.policy().ResolveForTier(purpose, tier); ok && eff.MaxFileBytes > 0 {
+			tierLimit = eff.MaxFileBytes
+		}
+	}
+	if (declaredLimit > 0 && info.Size > declaredLimit) || (tierLimit > 0 && info.Size > tierLimit) {
+		purgeOversizedObject(ctx, p.Objects, assetKey)
+		abortReservation(ctx, p.Journal, assetKey)
+		return objectstore.ObjectInfo{}, api.NewFileQuotaError(ctx)
+	}
+	return info, nil
+}
+
 // EnqueueImageProcess submits an explicit image-processing job for an uploaded image asset.
 func (p PurposeUploads) EnqueueImageProcess(ctx context.Context, in api.ImageProcessEnqueueInput) (string, error) {
 	if strings.TrimSpace(in.AssetKey) == "" {
@@ -190,6 +240,31 @@ func (p PurposeUploads) EnqueueImageProcess(ctx context.Context, in api.ImagePro
 	}
 	if p.Enqueuer == nil {
 		return "", jobs.ErrUnavailable
+	}
+	if p.Objects != nil {
+		if info, hErr := p.Objects.HeadObject(ctx, in.AssetKey); hErr == nil {
+			var declaredLimit int64
+			if qj, ok := p.Journal.(api.DailyQuotaJournal); ok {
+				if res, found, lErr := qj.LookupReservation(ctx, in.AssetKey); lErr == nil && found {
+					if res.Owner != "" && res.Owner != in.Owner {
+						return "", api.ErrOwnershipMismatch
+					}
+					if res.DeclaredBytes != nil && *res.DeclaredBytes > 0 {
+						declaredLimit = *res.DeclaredBytes
+					}
+				}
+			}
+			var tierLimit int64
+			tier := p.Tier.ResolveOwnerTier(ctx, in.Owner)
+			if eff, ok := p.policy().ResolveForTier(in.Purpose, tier); ok && eff.MaxFileBytes > 0 {
+				tierLimit = eff.MaxFileBytes
+			}
+			if (declaredLimit > 0 && info.Size > declaredLimit) || (tierLimit > 0 && info.Size > tierLimit) {
+				purgeOversizedObject(ctx, p.Objects, in.AssetKey)
+				abortReservation(ctx, p.Journal, in.AssetKey)
+				return "", api.NewFileQuotaError(ctx)
+			}
+		}
 	}
 	payload, err := json.Marshal(ImageProcessPayload{
 		AssetKey:          in.AssetKey,
@@ -222,6 +297,7 @@ type MultipartService struct {
 	Objects      objectstore.Store
 	Enqueuer     jobs.Enqueuer
 	UploadPolicy func() quota.UploadPolicy
+	Tier         api.TierResolver
 }
 
 func (m MultipartService) policy() quota.UploadPolicy {
@@ -242,13 +318,16 @@ func (m MultipartService) InitMultipart(ctx context.Context, owner, purpose, con
 		return api.MultipartSession{}, objectstore.ErrUnavailable
 	}
 	pol := m.policy()
-	if eff, ok := pol.ResolveForTier(purpose, quota.TierAdmin); ok {
+	tier, owners := m.Tier.ResolveIdentity(ctx, owner)
+	var dailyBytes int64
+	if eff, ok := pol.ResolveForTier(purpose, tier); ok {
 		if strings.TrimSpace(contentType) != "" && !eff.AllowsMIME(contentType) {
 			return api.MultipartSession{}, api.ErrUnsupportedMediaType
 		}
 		if eff.MaxFileBytes > 0 && declaredBytes > eff.MaxFileBytes {
-			return api.MultipartSession{}, api.ErrQuotaExceeded
+			return api.MultipartSession{}, api.NewFileQuotaError(ctx)
 		}
+		dailyBytes = eff.DailyQuotaBytes
 	}
 	now := clock.Now(m.Clock).UTC()
 	sessHours := pol.MultipartSessionHours
@@ -266,7 +345,7 @@ func (m MultipartService) InitMultipart(ctx context.Context, owner, purpose, con
 		return api.MultipartSession{}, err
 	}
 	r := api.Reservation{ID: key, Name: key, Owner: owner, Purpose: purpose, DeclaredBytes: &declaredBytes, Created: now, Expires: expiry}
-	if err := m.Store.Reserve(ctx, r); err != nil {
+	if err := reserveWithDailyQuota(ctx, m.Store, r, owners, dailyBytes); err != nil {
 		return api.MultipartSession{}, err
 	}
 	initRes, initErr := m.Objects.InitMultipart(ctx, key, contentType)
@@ -436,6 +515,29 @@ func (m MultipartService) CompleteMultipart(ctx context.Context, owner, uploadID
 	if err != nil {
 		return api.CompletedUpload{}, err
 	}
+	actualSize := info.Size
+	if hInfo, hErr := m.Objects.HeadObject(ctx, sess.ObjectKey); hErr == nil {
+		if hInfo.Size > actualSize {
+			actualSize = hInfo.Size
+		}
+		if info.ETag == "" {
+			info.ETag = hInfo.ETag
+		}
+	}
+	info.Size = actualSize
+
+	var maxFileBytes int64
+	tier := m.Tier.ResolveOwnerTier(ctx, sess.Owner)
+	if eff, ok := m.policy().ResolveForTier(sess.Purpose, tier); ok && eff.MaxFileBytes > 0 {
+		maxFileBytes = eff.MaxFileBytes
+	}
+	if (sess.DeclaredBytes > 0 && actualSize > sess.DeclaredBytes) || (maxFileBytes > 0 && actualSize > maxFileBytes) {
+		purgeOversizedObject(ctx, m.Objects, sess.ObjectKey)
+		_, _ = m.Store.MarkMultipartStatus(ctx, uploadID, "open", "aborted") // Best-effort session abort after oversized object purge.
+		abortReservation(ctx, m.Store, sess.ObjectKey)
+		return api.CompletedUpload{}, api.NewFileQuotaError(ctx)
+	}
+
 	if _, err := m.Store.MarkMultipartStatus(ctx, uploadID, "open", "completed"); err != nil {
 		return api.CompletedUpload{}, err
 	}
@@ -475,6 +577,7 @@ func (m MultipartService) AbortMultipart(ctx context.Context, owner, uploadID st
 		return err
 	}
 	_, err = m.Store.MarkMultipartStatus(ctx, uploadID, "open", "aborted")
+	abortReservation(ctx, m.Store, sess.ObjectKey)
 	return err
 }
 
@@ -543,6 +646,11 @@ func toAPIEXIF(in *mediaproc.EXIFMetadata) *api.AssetEXIF {
 
 // ImageProcessHandler handles async image derivative generation (EXIF, palette, scrubbing, BlurHash, AVIF/WebP).
 func ImageProcessHandler(st api.MetadataStore, objects objectstore.Store, proc mediaproc.Processor, clk clock.Source) jobs.HandlerSpec {
+	return ImageProcessHandlerWithQuota(st, objects, proc, clk, nil, api.TierResolver{})
+}
+
+// ImageProcessHandlerWithQuota enforces post-upload object size bounds against reservation and user-tier quotas before processing.
+func ImageProcessHandlerWithQuota(st api.MetadataStore, objects objectstore.Store, proc mediaproc.Processor, clk clock.Source, uploadPolicy func() quota.UploadPolicy, tierResolver api.TierResolver) jobs.HandlerSpec {
 	return jobs.HandlerSpec{
 		ID:    "assets.process-image",
 		Queue: jobs.QueueMedia,
@@ -568,6 +676,25 @@ func ImageProcessHandler(st api.MetadataStore, objects objectstore.Store, proc m
 			}
 			applyImageProcessDefaults(&p, rawFields)
 
+			var maxAllowed int64
+			pol := quota.DefaultUploadPolicy()
+			if uploadPolicy != nil {
+				pol = uploadPolicy()
+			}
+			if p.Purpose != "" {
+				tier := tierResolver.ResolveOwnerTier(ctx, p.Owner)
+				if eff, ok := pol.ResolveForTier(p.Purpose, tier); ok && eff.MaxFileBytes > 0 {
+					maxAllowed = eff.MaxFileBytes
+				}
+			}
+			if qj, ok := st.(api.DailyQuotaJournal); ok {
+				if res, found, lErr := qj.LookupReservation(ctx, p.AssetKey); lErr == nil && found && res.DeclaredBytes != nil && *res.DeclaredBytes > 0 {
+					if maxAllowed == 0 || *res.DeclaredBytes < maxAllowed {
+						maxAllowed = *res.DeclaredBytes
+					}
+				}
+			}
+
 			workDir, err := os.MkdirTemp("", "dokidoki-imgproc-*")
 			if err != nil {
 				return err
@@ -580,17 +707,32 @@ func ImageProcessHandler(st api.MetadataStore, objects objectstore.Store, proc m
 			if err != nil {
 				return err
 			}
+			if maxAllowed > 0 && got.Info.Size > maxAllowed {
+				_ = got.Body.Close() // Close oversized source stream before purging object.
+				purgeOversizedObject(ctx, objects, p.AssetKey)
+				abortReservation(ctx, st, p.AssetKey)
+				return api.NewFileQuotaError(ctx)
+			}
 			inPath := filepath.Join(workDir, "source")
 			f, err := os.Create(inPath)
 			if err != nil {
 				_ = got.Body.Close() // Closing unread stream before returning file-create error.
 				return err
 			}
-			_, copyErr := io.Copy(f, got.Body)
+			var srcReader io.Reader = got.Body
+			if maxAllowed > 0 {
+				srcReader = io.LimitReader(got.Body, maxAllowed+1)
+			}
+			copiedBytes, copyErr := io.Copy(f, srcReader)
 			closeBodyErr := got.Body.Close()
 			closeFileErr := f.Close()
 			if copyErr != nil || closeBodyErr != nil || closeFileErr != nil {
 				return errors.Join(copyErr, closeBodyErr, closeFileErr)
+			}
+			if maxAllowed > 0 && copiedBytes > maxAllowed {
+				purgeOversizedObject(ctx, objects, p.AssetKey)
+				abortReservation(ctx, st, p.AssetKey)
+				return api.NewFileQuotaError(ctx)
 			}
 			outDir := filepath.Join(workDir, "out")
 			if err := os.MkdirAll(outDir, 0o700); err != nil {

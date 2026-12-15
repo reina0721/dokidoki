@@ -324,9 +324,14 @@ func (s *MonetizationStore) SubscribeSponsorship(ctx context.Context, in api.Sub
 			return colErr
 		}
 
-		// Idempotent replay check before charging.
+		// Account-scoped idempotent replay check before charging.
 		var existingOrder paymentOrderDoc
-		ordErr := orderCol.FindOne(txCtx, datastore.Eq("idempotencyKey", idemKey), datastore.FindOneOptions{}, &existingOrder)
+		ordErr := orderCol.FindOne(
+			txCtx,
+			datastore.And(datastore.Eq("buyerAccountId", subscriber), datastore.Eq("idempotencyKey", idemKey)),
+			datastore.FindOneOptions{},
+			&existingOrder,
+		)
 		if ordErr == nil {
 			if existingOrder.BuyerAccountID != subscriber || existingOrder.RecipientAccountID != creator || existingOrder.Category != api.CategorySponsorship ||
 				(existingOrder.WorkID != "" && existingOrder.WorkID != tierID) {
@@ -609,9 +614,14 @@ func (s *MonetizationStore) RenewSponsorship(ctx context.Context, subscriberAcco
 			return api.ErrForbidden
 		}
 
-		// Idempotent replay check.
+		// Account-scoped idempotent replay check.
 		var existingOrder paymentOrderDoc
-		ordErr := orderCol.FindOne(txCtx, datastore.Eq("idempotencyKey", idemKey), datastore.FindOneOptions{}, &existingOrder)
+		ordErr := orderCol.FindOne(
+			txCtx,
+			datastore.And(datastore.Eq("buyerAccountId", subscriber), datastore.Eq("idempotencyKey", idemKey)),
+			datastore.FindOneOptions{},
+			&existingOrder,
+		)
 		if ordErr == nil {
 			if existingOrder.BuyerAccountID != subscriber || existingOrder.RecipientAccountID != existing.CreatorAccountID ||
 				existingOrder.Category != api.CategorySponsorship || (existingOrder.WorkID != "" && existingOrder.WorkID != id) {

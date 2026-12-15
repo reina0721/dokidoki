@@ -75,7 +75,7 @@ function readMarkdown(filename, snapshot) {
 const names = git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', '*.md'])
   .split('\0')
   .filter(Boolean)
-  .filter(p => !isIgnoredAgentRuntimePath(posix(p)));
+  .filter(p => !isIgnoredAgentRuntimePath(posix(p), root));
 if (fs.existsSync(path.join(root, 'AGENTS.md'))) names.push('AGENTS.md');
 const files = [...new Set(names)].sort().map(p => path.join(root, p)).filter(p => fs.existsSync(p));
 const docBudgets = loadBudgets(toolDir);

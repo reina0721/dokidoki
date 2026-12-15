@@ -35,6 +35,9 @@ type Inputs struct {
 }
 
 func BindMaintenance(in Inputs) error {
+	if in.Settings.Disabled {
+		return nil
+	}
 	unit, err := maintenance.Job(in.Settings, in.Runner, in.Inspections, in.Repairs, in.Reports, os.Stdout)
 	if err != nil {
 		return err

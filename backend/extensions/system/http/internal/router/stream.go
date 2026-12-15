@@ -12,6 +12,12 @@ import (
 
 const streamRouteOwner = "system.http.stream"
 
+// OwnedStreamRoute pairs a streaming route declaration with its contributing owner.
+type OwnedStreamRoute struct {
+	Owner string
+	Route transport.StreamRoute
+}
+
 // StreamRoutes collects long-lived streaming routes ("transport.stream.routes@1").
 type StreamRoutes struct {
 	items  []transport.StreamRoute
@@ -19,6 +25,21 @@ type StreamRoutes struct {
 }
 
 func (*StreamRoutes) StreamRouteID(r transport.StreamRoute) string { return r.ID }
+
+// Items returns registered streaming routes paired with their owners in registration order.
+func (r *StreamRoutes) Items() []OwnedStreamRoute {
+	if r == nil || len(r.items) == 0 {
+		return nil
+	}
+	out := make([]OwnedStreamRoute, 0, len(r.items))
+	for _, item := range r.items {
+		out = append(out, OwnedStreamRoute{
+			Owner: r.owners[item.ID],
+			Route: item,
+		})
+	}
+	return out
+}
 
 func (r *StreamRoutes) AddStreamRoute(v transport.StreamRoute) error {
 	return r.AddOwnedStreamRoute(v.OperationOwner, v)

@@ -22,8 +22,9 @@ type ObjectStoreCollection struct {
 }
 
 var (
-	_ objectstore.ProviderSink = (*ObjectStoreCollection)(nil)
-	_ objectstore.Store        = (*ObjectStoreCollection)(nil)
+	_ objectstore.ProviderSink      = (*ObjectStoreCollection)(nil)
+	_ objectstore.Store             = (*ObjectStoreCollection)(nil)
+	_ storageport.BlobQuotaReporter = (*ObjectStoreCollection)(nil)
 )
 
 // NewObjectStoreCollection constructs an empty ObjectStoreCollection.
@@ -175,6 +176,27 @@ func (c *ObjectStoreCollection) UploadPartStream(ctx context.Context, key, uploa
 		return "", objectstore.ErrUnavailable
 	}
 	return up.UploadPartStream(ctx, key, uploadID, partNumber, body, size)
+}
+
+// BlobQuotaStatuses aggregates SoftQuotaGB usage telemetry across all registered object stores.
+func (c *ObjectStoreCollection) BlobQuotaStatuses() []storageport.BlobQuotaStatus {
+	if c == nil {
+		return nil
+	}
+	c.mu.RLock()
+	stores := make([]objectstore.Store, 0, len(c.byID))
+	for _, st := range c.byID {
+		stores = append(stores, st)
+	}
+	c.mu.RUnlock()
+
+	var out []storageport.BlobQuotaStatus
+	for _, st := range stores {
+		if qr, ok := st.(storageport.BlobQuotaReporter); ok {
+			out = append(out, qr.BlobQuotaStatuses()...)
+		}
+	}
+	return out
 }
 
 // BlobMigratorCollection gathers online blob migrators contributed passively to slot "storage.blob-migrators@1".

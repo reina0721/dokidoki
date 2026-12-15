@@ -138,12 +138,12 @@ func ErrorBody(w http.ResponseWriter,err error){http.Error(w,err.Error(),500)}
 		sym := f.symbol[strings.LastIndex(f.symbol, ".")+1:]
 		bySymbol[sym] = append(bySymbol[sym], f.rule)
 	}
-	for _, symbol := range []string{"Alias", "LegacyDTO", "Folded", "Escaped", "RawLiteral", "Formatted", "PrintError", "RawError", "Detail", "Notice", "Stored", "Mutated", "Dictionary", "FormatAlias", "Closure", "Swapped", "Indirect", "Report", "Wire", "Labeled", "LabeledList", "Direct", "Web", "StatusCode", "RawUpstream", "FinalWriter", "ErrorBody"} {
+	for _, symbol := range []string{"Alias", "LegacyDTO", "Folded", "Escaped", "RawLiteral", "Formatted", "PrintError", "RawError", "Detail", "Notice", "Stored", "Mutated", "Dictionary", "FormatAlias", "Closure", "Swapped", "Indirect", "Report", "Wire", "Direct", "Web", "StatusCode", "RawUpstream", "FinalWriter", "ErrorBody"} {
 		if len(bySymbol[symbol]) == 0 {
 			t.Errorf("missed illegal %s: %v", symbol, bySymbol)
 		}
 	}
-	for _, symbol := range []string{"Choose", "Technical", "Safe", "Audit", "Input", "Echo", "Status", "Redacted", "Marshaled", "Resource", "UserText"} {
+	for _, symbol := range []string{"Choose", "Technical", "Safe", "Audit", "Input", "Echo", "Status", "Redacted", "Labeled", "LabeledList", "Marshaled", "Resource", "UserText"} {
 		if rules := bySymbol[symbol]; len(rules) > 0 {
 			t.Errorf("false positive %s: %s", symbol, strings.Join(rules, ", "))
 		}

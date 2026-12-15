@@ -2,7 +2,7 @@
 
 [← 业务域目录](../../../../docs/specs/domain-catalog.md) · [HTTP 协议与认证规范](../../../../docs/specs/http-and-auth.md) · [OpenAPI 契约](openapi.yaml)
 
-管理基于 FIDO2 / WebAuthn 标准的通行密钥（Passkey）注册、列表查询、备注重命名、吊销删除与无密码登录验签，通过一次性原子挑战与认证器签名计数器克隆检测保障凭据安全，经由 `accounts.session-issuer@1` 签发标准交互式登录会话，并向系统贡献数据导出、账号注销清理与只读索引巡检。
+管理基于 FIDO2 / WebAuthn 标准的通行密钥（Passkey）注册、列表查询、备注重命名、吊销删除、无密码登录验签与高敏二次提权（Step-Up Elevation），通过一次性原子挑战与认证器签名计数器克隆检测保障凭据安全，经由 `accounts.session-issuer@1` 签发标准交互式登录会话及 `15` 分钟独立 `Bearer` 提权令牌，并向系统贡献数据导出、账号注销清理与只读索引巡检。
 
 ## 接口与鉴权
 
@@ -15,6 +15,8 @@
 | `DELETE /api/v1/me/passkeys/{credentialId}` | `RequireActiveSession`（非禁言；需交互式登录会话，不接受 PAT；Cookie 写校验 `Origin`） | 非幂等（重复删除或不存在返回 `404`）· `admission.Interaction` 限流 | 吊销并删除当前账号名下的指定通行密钥并记录审计日志 |
 | `POST /api/v1/auth/passkeys/login/begin` | 公开匿名端点（校验 `admission.Login` `Origin`） | 非幂等 · `admission.Login` 限流 · `Cache-Control: no-store` | 签发一次性登录挑战，支持空 `identifier` 的免用户名可发现登录或按邮箱/UID/用户名限定的非可发现登录 |
 | `POST /api/v1/auth/passkeys/login/finish` | 公开匿名端点（校验 `admission.Login` `Origin`） | 非幂等 · `admission.Login` 限流 · `Cache-Control: no-store` | 原子核销登录挑战、验证 FIDO2 断言签名与克隆计数器，签发 `dokidoki_session` 会话 Cookie 并返回会话信息 |
+| `POST /api/v1/auth/passkeys/elevate/begin` | `RequireSession`（需交互式登录会话，不接受 PAT；Cookie 写校验 `Origin`） | 非幂等 · `admission.Interaction` 限流 · `Cache-Control: no-store` | 针对当前已登录账号名下的已绑定通行密钥签发专用一次性二次提权挑战（`kind = "elevate"`） |
+| `POST /api/v1/auth/passkeys/elevate/finish` | `RequireSession`（需交互式登录会话，不接受 PAT；Cookie 写校验 `Origin`） | 非幂等 · `admission.Interaction` 限流 · `Cache-Control: no-store` | 原子核销本人二次提权挑战、校验 FIDO2 断言与克隆计数器，签发 `15` 分钟高敏 `bearerToken`（不覆写浏览器 `dokidoki_session` Cookie）并记录 `passkeys.elevate` 审计 |
 
 ## 能力详解与调用示例
 
@@ -151,6 +153,30 @@ Origin: https://dokidoki.example
     "sessionId": "019b1e8f-22c4-7d11-a012-445566778899",
     "factor": "passkey",
     "expiresAt": "2027-01-07T00:32:10Z",
+    "credentialId": "Y3JlZC0wMQ"
+  }
+}
+```
+
+### 通行密钥高敏二次提权（Step-Up Elevation）
+
+- **适用场景与仪式隔离**：无密码（Passkey-only）或绑定了通行密钥的管理员访问全站 `RequireBearerOnly` 高危路由（如 RBAC 角色与权限变更、密钥库检视、审计检索、商单仲裁放款与征稿奖金结算）前，无须设置传统密码即可完成硬件/生物识别二次提权：
+  1. 已登录会话调用 `POST /api/v1/auth/passkeys/elevate/begin`（若当前账号尚未绑定任何通行密钥则返回 `404 passkeys.no_credentials`），服务端生成限定当前账号 `allowCredentials` 的 `kind = "elevate"` 挑战（与公开 `login` 挑战严格隔离，禁止跨仪式或跨账号混用）。
+  2. 浏览器完成 `navigator.credentials.get({ publicKey })` 后调用 `POST /api/v1/auth/passkeys/elevate/finish`。
+  3. 服务端校验断言签名、账号归属与克隆计数器后，委托 `accounts.session-issuer@1.IssueElevatedSession` 签发有效期 `15` 分钟（`ttlSeconds: 900`）的独立 `sessionKind="elevated"` `bearerToken`，**不修改浏览器 `dokidoki_session` Cookie，也不混入 `GET /api/v1/me/sessions` 设备列表**，写入 `passkeys.elevate` 审计并返回 `201 Created`。
+
+提权完成响应示例（`201 Created`）：
+
+```json
+{
+  "data": {
+    "accountId": "acct-1",
+    "uid": 1001,
+    "sessionId": "019b1e90-33d5-7e22-b123-556677889900",
+    "bearerToken": "elev_opaque_step_up_token",
+    "factor": "passkey",
+    "expiresAt": "2026-12-08T00:47:10Z",
+    "ttlSeconds": 900,
     "credentialId": "Y3JlZC0wMQ"
   }
 }

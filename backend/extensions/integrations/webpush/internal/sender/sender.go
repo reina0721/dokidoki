@@ -51,9 +51,22 @@ type compiledState struct {
 	fcmKey     *rsa.PrivateKey
 }
 
+type SafeWebDoer interface {
+	DoNoRedirect(*http.Request) (*http.Response, error)
+}
+
+type noRedirectWebPushClient struct {
+	safe SafeWebDoer
+}
+
+func (c noRedirectWebPushClient) Do(req *http.Request) (*http.Response, error) {
+	return c.safe.DoNoRedirect(req)
+}
+
 type Adapter struct {
 	base     Settings
 	http     *http.Client
+	webSafe  SafeWebDoer
 	clock    clock.Source
 	gate     dependency.Gate
 	reader   runtimecfg.Reader
@@ -101,6 +114,11 @@ func New(s Settings, httpClient *http.Client, clk clock.Source) *Adapter {
 		clock: clk,
 	}
 	a.state.Store(compileState(a.base))
+	return a
+}
+
+func (a *Adapter) WithSafeWebClient(safe SafeWebDoer) *Adapter {
+	a.webSafe = safe
 	return a
 }
 
@@ -165,12 +183,18 @@ func (a *Adapter) SendWeb(ctx context.Context, sub push.WebSubscription, msg pus
 	if st.settings.VAPIDPublicKey == "" || st.settings.VAPIDPrivateKey == "" {
 		return ErrChannelNotConfigured
 	}
-	if a.http == nil {
+	if a.webSafe == nil && a.http == nil {
 		return ErrHTTPClientUnavailable
 	}
 	endpoint := strings.TrimSpace(sub.Endpoint)
 	if !validHTTPURL(endpoint) || strings.TrimSpace(sub.P256dh) == "" || strings.TrimSpace(sub.Auth) == "" {
 		return ErrInvalidSubscription
+	}
+	if a.webSafe != nil {
+		parsed, parseErr := url.Parse(endpoint)
+		if parseErr != nil || !strings.EqualFold(parsed.Scheme, "https") || parsed.Host == "" {
+			return ErrInvalidSubscription
+		}
 	}
 
 	parent := ctx
@@ -187,9 +211,13 @@ func (a *Adapter) SendWeb(ctx context.Context, sub push.WebSubscription, msg pus
 		return fmt.Errorf("%w: %v", ErrDeliveryFailed, err)
 	}
 
+	var webClient webpush.HTTPClient = a.http
+	if a.webSafe != nil {
+		webClient = noRedirectWebPushClient{safe: a.webSafe}
+	}
 	subscriber := normalizeVAPIDSubscriber(st.settings.VAPIDSubject)
 	opts := &webpush.Options{
-		HTTPClient:      a.http,
+		HTTPClient:      webClient,
 		Subscriber:      subscriber,
 		Topic:           strings.TrimSpace(msg.Tag),
 		TTL:             defaultWebPushTTL,

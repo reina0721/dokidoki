@@ -54,6 +54,7 @@ type Guard interface {
 	RequireSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 	RequireActiveSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 	RequirePermission(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
+	RequireBearerOnly(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 }
 
 // WorkLookup structurally matches space.work-lookup@1.0.0.
@@ -137,7 +138,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodPatch, Path: "/api/v1/admin/contests/{contestId}", Permission: permOperationsManage, Handle: h.Guard.RequirePermission(permOperationsManage, h.adminUpdateContest)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/contests/{contestId}/sync-entries", Permission: permOperationsManage, Handle: h.Guard.RequirePermission(permOperationsManage, h.adminSyncContestEntries)},
 		{Method: http.MethodPost, Path: "/api/v1/admin/contests/{contestId}/entries/{entryId}/score", Permission: permOperationsManage, Handle: h.Guard.RequirePermission(permOperationsManage, h.adminScoreContestEntry)},
-		{Method: http.MethodPost, Path: "/api/v1/admin/contests/{contestId}/settle", Permission: permOperationsManage, Handle: h.Guard.RequirePermission(permOperationsManage, h.adminSettleContest)},
+		{Method: http.MethodPost, Path: "/api/v1/admin/contests/{contestId}/settle", Permission: permOperationsManage, Handle: h.Guard.RequireBearerOnly(permOperationsManage, h.adminSettleContest)},
 		{Method: http.MethodGet, Path: "/api/v1/admin/contests/{contestId}/rewards", Permission: permOperationsManage, Handle: h.Guard.RequirePermission(permOperationsManage, h.adminListContestRewards)},
 
 		// 3A. Official Announcements, User Changelogs & Help Center Docs

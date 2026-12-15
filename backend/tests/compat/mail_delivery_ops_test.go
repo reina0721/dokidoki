@@ -17,16 +17,16 @@ import (
 
 func TestMailDeliveryReviewCommandOnSQLite(t *testing.T) {
 	work := testcheckout.PrivateDir(t)
-	name := "mail-delivery-ops"
+	name := "dokidoki-ops"
 	if runtime.GOOS == "windows" {
 		name += ".exe"
 	}
 	bin := filepath.Join(work, name)
-	build := exec.CommandContext(t.Context(), "go", "build", "-trimpath", "-o", bin, "./cmd/mail-delivery-ops")
+	build := exec.CommandContext(t.Context(), "go", "build", "-trimpath", "-o", bin, "./cmd/dokidoki-ops")
 	build.Dir = filepath.Join("..", "..")
 	build.Env = testcheckout.BuildEnv()
 	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build mail-delivery-ops: %v\n%s", err, out)
+		t.Fatalf("build dokidoki-ops: %v\n%s", err, out)
 	}
 
 	dataDir := filepath.Join(work, "data")
@@ -42,7 +42,7 @@ func TestMailDeliveryReviewCommandOnSQLite(t *testing.T) {
 	})
 	at := time.Now().UTC().Add(-time.Hour).Truncate(time.Millisecond)
 	before := at.Add(time.Minute).Format(time.RFC3339Nano)
-	id := datastore.NewID()
+	id := "0194a1b0-7c42-7000-8a10-3d2e1f004b12"
 	if err := ds.Collection("verification-delivery-statements").InsertOne(t.Context(), datastore.Document{
 		"_id":         id,
 		"kind":        "general",
@@ -65,22 +65,19 @@ func TestMailDeliveryReviewCommandOnSQLite(t *testing.T) {
 	}
 	call := func(action, rid string, rev int) result {
 		t.Helper()
-		cmd := exec.CommandContext(t.Context(), bin)
-		cmd.Dir = work
-		cmd.Env = append(testcheckout.RuntimeEnv(),
-			"DATA_DIR="+dataDir,
-			"VERIFICATION_DELIVERY_ACTION="+action,
-			"VERIFICATION_DELIVERY_BEFORE="+before,
-		)
+		cliArgs := []string{"mail-delivery", "--action", action, "--before", before}
 		if rid != "" {
-			cmd.Env = append(cmd.Env, "VERIFICATION_DELIVERY_ID="+rid)
+			cliArgs = append(cliArgs, "--id", rid)
 		}
 		if rev != 0 {
-			cmd.Env = append(cmd.Env, "VERIFICATION_DELIVERY_REVISION="+strconv.Itoa(rev))
+			cliArgs = append(cliArgs, "--revision", strconv.Itoa(rev))
 		}
+		cmd := exec.CommandContext(t.Context(), bin, cliArgs...)
+		cmd.Dir = work
+		cmd.Env = append(testcheckout.RuntimeEnv(), "DATA_DIR="+dataDir)
 		out, err := cmd.CombinedOutput()
 		if err != nil {
-			t.Fatalf("mail-delivery-ops %s failed: %v\n%s", action, err, out)
+			t.Fatalf("dokidoki-ops mail-delivery %s failed: %v\n%s", action, err, out)
 		}
 		var res result
 		if err := json.Unmarshal(out, &res); err != nil {

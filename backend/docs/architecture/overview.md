@@ -31,7 +31,7 @@ flowchart LR
 
 ```text
 backend/extensions/
-├── catalog/             # 12 个独立发行包（含零 Mongo 的 serverlite），各含 profile.json 与 catalog_gen.go
+├── catalog/             # 7 个静态发行包（含 minimal 基准），各含 profile.json 与 catalog_gen.go
 ├── assemble/            # 将选集声明翻译为 kernel 执行计划，执行图预检、作用域派发与错误归属诊断
 ├── system/              # 【象限 1：系统宿主层 · 16 叶】进程配置、多库存储路由、引擎无关存储池、事件总线、动态控制面、监听、缓存与遥测底座
 │   ├── config/          #   环境变量、.env 与结构化引导文件（CONFIG_FILE：TOML/YAML/JSON）读取及按扩展切片隔离
@@ -60,21 +60,19 @@ backend/extensions/
 │   ├── realtimehub/     #   64 分片无全局锁动态房间中心、有界发送缓冲、慢消费者熔断踢出与跨节点背板桥接
 │   ├── cachecoord/      #   L1 + 可选远端 L2 缓存协调与跨节点失效广播器
 │   └── contentfilter/   #   Aho-Corasick + 简繁与 NFKC 归一化四级分级敏感词热更新引擎
-├── domains/             # 【象限 3：核心业务域层 · 7 大类 64 叶】全部业务状态机、路由、词条与仓储（100% 引擎无关）
-│   ├── identity/        #   accounts / verification / profiles / rbac / invitations / avatars / compliance / dataexport / badges / decorations / pats / passkeys（12 叶）
+├── domains/             # 【象限 3：核心业务域层 · 7 大类 62 叶】全部业务状态机、路由、词条与仓储（100% 引擎无关）
+│   ├── identity/        #   accounts / verification / profiles / rbac / invitations / compliance / dataexport / badges / decorations / pats / passkeys（11 叶）
 │   ├── community/       #   blocking / relationships / feedgroups / feed / space / moments / articles / reactions / circles / notifications / discovery / search / topics / studio / growth / vanity / playgrounds / moderation / riskcontrol / translation / openplatform / federation / visualworks / qa / wiki / cocreate（26 叶）
 │   ├── library/         #   assets / favorites / history / mediaedge / bookmarks（5 叶）
 │   ├── video/           #   videos / tags / votes / comments / danmaku / interactive / collections / transcode / subtitles（9 叶）
 │   ├── site/            #   probes / secrets / systemupdate / runtimeconfig / oembed / operations / auditquery / analytics（8 叶）
 │   ├── realtime/        #   gateway（1 叶：WebSocket / SSE 票据签发、鉴权与房间路由）
 │   └── commerce/        #   monetization / storefront / promotions（3 叶：结算账本、权益守卫、VIP/课程/商城/橱窗与商单/原生推广）
-└── integrations/        # 【象限 4：外部集成与存储驱动层 · 22 叶】封装上游供应商协议、数据库驱动 SDK 与凭据边界
+└── integrations/        # 【象限 4：外部集成与存储驱动层 · 20 叶】封装上游供应商协议、数据库驱动 SDK 与凭据边界
     ├── datastore_sqlite/    # 纯 Go SQLite（modernc.org/sqlite，WAL，零外部依赖）数据存储驱动与连通性探针
     ├── datastore_postgres/  # 纯 Go PostgreSQL（pgx/v5，JSONB + GIN/表达式索引）数据存储驱动与连通性探针
     ├── datastore_mongo/     # 原生 MongoDB 数据存储驱动、连通性探针与集群控制面后端插件
-    ├── imageupload/         # 图片直传 URL 签发适配
-    ├── videoupload/         # 视频 TUS 可续传会话创建适配
-    ├── objectstorage/       # 标准 S3/R2/MinIO 分片预签名与本机私有磁盘存储多驱动适配（支持运行期热切换）
+    ├── objectstorage/       # 标准 S3/R2/MinIO 分片预签名、本机私有磁盘存储与图片/视频 TUS 直传会话多驱动适配（支持运行期热切换）
     ├── mediaproc/           # FFmpeg/FFprobe 多码率 CMAF 转码、HDR/响度均衡、抽帧/雪碧图与多档衍生图处理适配
     ├── speechasr/           # 本地 CLI / HTTP 语音识别（ASR）字幕转写适配
     ├── geoip/               # 离线 MMDB 省/国家地区级 IP 属地查询适配
@@ -97,23 +95,18 @@ backend/extensions/
 
 ---
 
-## 三、十二份静态发行选集与十一个进程入口
+## 三、七份静态发行选集与六个进程入口
 
-111 份扩展清单共声明 523 个单元。`serverfull` 选入 449 个，`serverlite` 选入 447 个。扩展树按依赖闭包组装出 **12 份静态发行选集（Profile）**，对应 `cmd/` 下的 **11 个独立可执行命令** 与 1 个空选集基准（`minimal`）：
+扩展树按依赖闭包组装出 **7 份静态发行选集（Profile）**，对应 `cmd/` 下的 **6 个独立可执行命令** 与 1 个空选集基准（`minimal`）：
 
 | 发行选集（`extensions/catalog/`） | 对应进程入口（`cmd/`） | 部署角色与最小闭包特征 |
 |---|---|---|
-| [`serverfull`](../../extensions/catalog/serverfull/profile.json) | [`cmd/server`](../../cmd/server/main.go) | 完整在线 API 服务：零外部依赖启动（默认 4 份隔离 SQLite + 本地文件 + 内存缓存/背板 + 内置检索），同时内置 SQLite / PostgreSQL / MongoDB 三路可插拔驱动、`system/eventbus`、Console 动态基础设施编排、全量 64 业务域与全部在线集成（零离线维护扫描器）。 |
-| [`serverlite`](../../extensions/catalog/serverlite/profile.json) | [`cmd/server-lite`](../../cmd/server-lite/main.go) | 零 MongoDB 全功能在线选集：装配全部 64 个业务域、Console 控制面与 SQLite + PostgreSQL 驱动，完全不选入 `datastore_mongo`，二进制依赖闭包内零字节 `mongo-driver` 即可运行全站全部业务。 |
-| [`realtimegateway`](../../extensions/catalog/realtimegateway/profile.json) | [`cmd/realtime-gateway`](../../cmd/realtime-gateway/main.go) | 独立实时长连接网关：仅装载 `system.http.stream`、`platform/realtimehub`、`domains/realtime/gateway`、独立 `controlconfig`、轻量会话校验与 `integrations/pubsub`，可按在线人数独立水平扩缩容。 |
-| [`asyncworker`](../../extensions/catalog/asyncworker/profile.json) | [`cmd/async-worker`](../../cmd/async-worker/main.go) | 独立异步重任务守护进程：仅装载 `system.jobs.heavy-worker`、`controlconfig`、`system/datastore` 及三路驱动与全站后台聚合工作单元，**零 HTTP 监听代码进入二进制**。 |
+| [`serverfull`](../../extensions/catalog/serverfull/profile.json) | [`cmd/server`](../../cmd/server/main.go) | 完整在线 API 服务：零外部依赖启动（默认 4 份隔离 SQLite + 本地文件 + 内存缓存/背板 + 内置检索 + 全队列与同端口实时流兜底），同时内置 SQLite / PostgreSQL / MongoDB 三路可插拔驱动、`system/eventbus`、Console 动态基础设施编排与全量业务域。 |
+| [`realtimegateway`](../../extensions/catalog/realtimegateway/profile.json) | [`cmd/realtime-gateway`](../../cmd/realtime-gateway/main.go) | 独立实时长连接网关：装载 `system.http.stream`、`platform/realtimehub`、`domains/realtime/gateway`（HMAC-SHA256 无状态秒验票）、独立 `controlconfig` 与 `integrations/pubsub`，可按在线人数独立水平扩缩容。 |
+| [`asyncworker`](../../extensions/catalog/asyncworker/profile.json) | [`cmd/async-worker`](../../cmd/async-worker/main.go) | 独立异步重任务与搜索索引对账守护进程：装载 `system.jobs.heavy-worker`、`domains.videos.index-worker`、`controlconfig`、`system/datastore` 及三路驱动与全站后台聚合工作单元，**零 HTTP 监听代码进入二进制**。 |
 | [`mediaworker`](../../extensions/catalog/mediaworker/profile.json) | [`cmd/media-worker`](../../cmd/media-worker/main.go) | 独立重型媒体处理守护进程：仅装载 `system.jobs.media-worker`、`system/datastore`、`objectstorage`、`mediaproc`、`speechasr` 及媒体转码/派生/ASR 工作单元，**零 HTTP 监听代码进入二进制**。 |
-| [`datamaintain`](../../extensions/catalog/datamaintain/profile.json) | [`cmd/data-maintenance`](../../cmd/data-maintenance/main.go) | 一次性离线维护工具从 `system.controlconfig.store` 读取持久化拓扑，经 `system.storage.sync` 同步绑定，装载 `system/storage`、`system/datastore`（含引擎无关 `repair-runner`）与各域贡献的索引诊断、受控序列与预聚合计数对账、保留期与跨叶资产盘点动作，**零 HTTP 监听代码进入二进制**。 |
-| [`videoindexworker`](../../extensions/catalog/videoindexworker/profile.json) | [`cmd/video-index-worker`](../../cmd/video-index-worker/main.go) | 后台视频索引对账守护进程：仅装载 `system/datastore`、标签词典、`videosearch` 写端口与视频域持久索引意图恢复器，收到信号优雅排空。 |
-| [`videoindexops`](../../extensions/catalog/videoindexops/profile.json) | [`cmd/video-index-ops`](../../cmd/video-index-ops/main.go) | 视频索引单次运维命令：查询积压状态、登记库存或人工触发重放后立即退出。 |
-| [`maildeliveryops`](../../extensions/catalog/maildeliveryops/profile.json) | [`cmd/mail-delivery-ops`](../../cmd/mail-delivery-ops/main.go) | 邮件投递账本核查命令：分页核对未决投递收据并按版本人工确认，**不链接 SMTP 发送器与 HTTP 服务**。 |
-| [`accountops`](../../extensions/catalog/accountops/profile.json) | [`cmd/account-ops`](../../cmd/account-ops/main.go) | 账号离线应急破冰命令：自动读取 `controlconfig` 拓扑，核查活跃 `super_admin` 水位或直接调用通用存储机制解除误纪念化/封禁/2FA 锁死并落盘持久审计，**零 HTTP 监听代码进入二进制**。 |
-| [`systemupdater`](../../extensions/catalog/systemupdater/profile.json) | [`cmd/system-updater`](../../cmd/system-updater/main.go) | 宿主机多代际切换与自愈守护进程：仅装载配置、时钟与本地代际监督器，独立验签、排空切换并轮询 `/readyz` 实现启动失败秒级自动回退，**零数据库驱动与零公网监听**。 |
+| [`systemupdater`](../../extensions/catalog/systemupdater/profile.json) | [`cmd/system-updater`](../../cmd/system-updater/main.go) | 宿主机多代际切换与单子进程自愈守护进程：仅装载配置、时钟与本地代际监督器，独立验签、排空切换并轮询 `/readyz` 实现启动失败秒级自动回退，**零数据库驱动与零公网监听**。 |
+| [`ops`](../../extensions/catalog/ops/profile.json) | [`cmd/dokidoki-ops`](../../cmd/dokidoki-ops/main.go) | 统一离线运维与应急破冰 CLI：自动读取 `controlconfig` 动态拓扑，通过标准子命令（`account`、`maintenance`、`mail-delivery`、`search-index`）执行超管破冰恢复（联动吊销会话与 PAT）、索引诊断与序列/计数对账、邮件收据核查及搜索索引重放，**零 HTTP 监听与零 SMTP 发送器代码进入二进制**。 |
 | [`minimal`](../../extensions/catalog/minimal/profile.json) | *（无独立进程，用于测试与门禁）* | 空选集基准：证明移除全部业务域、HTTP 与数据库后，微内核与装配骨架依然零依赖自足编译与启停。 |
 
 ---

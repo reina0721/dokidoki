@@ -22,7 +22,7 @@ description: >-
 
 ## 2. 子工程入口结构（`<subproject>/README.md`）
 
-子工程入口（如 `backend/README.md`、`web/README.md`、`console/README.md`）只聚焦该子工程日常研发所需的最短路径：
+子工程入口（如 `backend/README.md`、`console/README.md`、以及未来正式立项后的 `frontend/README.md`）只聚焦该子工程日常研发所需的最短路径：
 
 1. 一段两句以内的子工程架构与交付物概述；
 2. `## 快速开始` 与 `## 常用命令`（统一默认 Linux 原生命令，单列清晰呈现，表格严禁遗留 `—` 空白缺口）；

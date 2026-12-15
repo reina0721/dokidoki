@@ -21,8 +21,8 @@
 - **并发请求合并与 `2s` 预算（防探测风暴）**：
   - 每个宿主实例仅运行一个受监管的后台探测协程，单次检查硬预算为 `2s`（`readiness.Budget`）；
   - 同一时刻到达的多个并发 `/readyz` 请求共享同一次在途依赖探测（Single-flight Coalescing），不会对数据库叠加并发 Ping；若所有等待中的 HTTP 调用方均提前断开，该次在途探测上下文会自动取消。
-- **宿主优雅停机联动（`PROBES_REQUIRE_HOST_READY`）**：
-  - 配置项 `PROBES_REQUIRE_HOST_READY=true` 开启后，`/readyz` 在执行依赖检查前后均会核验宿主就绪视图；
+- **宿主优雅停机联动（`PROBES_REQUIRE_HOST_READY`，默认 `true`）**：
+  - `PROBES_REQUIRE_HOST_READY` 默认开启（`true`），`/readyz` 在执行依赖检查前后均会核验宿主就绪视图；
   - 一旦宿主收到停机信号进入关准入排空阶段（Drain），即使底层数据库仍可连通，`/readyz` 也会立即切换为 `503 Service Unavailable`，引导上游网关将该节点摘除流量池，随后再记录 `readiness.compare` 遥测信号。
 
 请求与响应示例（存活探针）：

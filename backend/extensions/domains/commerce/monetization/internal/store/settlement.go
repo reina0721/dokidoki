@@ -183,7 +183,12 @@ func (s *MonetizationStore) AdminCreditWallet(ctx context.Context, in api.AdminC
 		}
 
 		var existing paymentOrderDoc
-		findErr := orderCol.FindOne(txCtx, datastore.Eq("idempotencyKey", idemKey), datastore.FindOneOptions{}, &existing)
+		findErr := orderCol.FindOne(
+			txCtx,
+			datastore.And(datastore.Eq("buyerAccountId", api.SystemAccountTopup), datastore.Eq("idempotencyKey", idemKey)),
+			datastore.FindOneOptions{},
+			&existing,
+		)
 		if findErr == nil {
 			if existing.RecipientAccountID != acct || existing.GrossCents != in.AmountCents || existing.Currency != cur || existing.PayMode != api.PayModeAdminCredit {
 				return api.ErrIdempotencyConflict
@@ -450,10 +455,15 @@ func (s *MonetizationStore) chargeBuyerTx(txCtx context.Context, p chargeBuyerPa
 	if err != nil {
 		return api.SettlementResult{}, err
 	}
-	// Idempotency checks by idempotencyKey and explicit orderID.
+	// Account-scoped idempotency checks by (buyerAccountId, idempotencyKey) and explicit orderID.
 	if p.idempotencyKey != "" {
 		var existing paymentOrderDoc
-		findErr := orderCol.FindOne(txCtx, datastore.Eq("idempotencyKey", p.idempotencyKey), datastore.FindOneOptions{}, &existing)
+		findErr := orderCol.FindOne(
+			txCtx,
+			datastore.And(datastore.Eq("buyerAccountId", p.buyerAccountID), datastore.Eq("idempotencyKey", p.idempotencyKey)),
+			datastore.FindOneOptions{},
+			&existing,
+		)
 		if findErr == nil {
 			ok, mErr := p.matchesTx(txCtx, splitLedgerCol, existing, splitHash)
 			if mErr != nil {
@@ -522,7 +532,12 @@ func (s *MonetizationStore) chargeBuyerTx(txCtx context.Context, p chargeBuyerPa
 		// committed and exhausted the buyer's wallet. Re-check idempotency before failing.
 		if p.idempotencyKey != "" {
 			var existing paymentOrderDoc
-			if fErr := orderCol.FindOne(txCtx, datastore.Eq("idempotencyKey", p.idempotencyKey), datastore.FindOneOptions{}, &existing); fErr == nil {
+			if fErr := orderCol.FindOne(
+				txCtx,
+				datastore.And(datastore.Eq("buyerAccountId", p.buyerAccountID), datastore.Eq("idempotencyKey", p.idempotencyKey)),
+				datastore.FindOneOptions{},
+				&existing,
+			); fErr == nil {
 				ok, mErr := p.matchesTx(txCtx, splitLedgerCol, existing, splitHash)
 				if mErr != nil {
 					return api.SettlementResult{}, mErr
@@ -695,7 +710,12 @@ func (s *MonetizationStore) FreezeEscrow(ctx context.Context, in api.EscrowFreez
 
 		if idemKey != "" {
 			var existing escrowDoc
-			findErr := escrowCol.FindOne(txCtx, datastore.Eq("freezeIdempotencyKey", idemKey), datastore.FindOneOptions{}, &existing)
+			findErr := escrowCol.FindOne(
+				txCtx,
+				datastore.And(datastore.Eq("payerAccountId", payer), datastore.Eq("freezeIdempotencyKey", idemKey)),
+				datastore.FindOneOptions{},
+				&existing,
+			)
 			if findErr == nil {
 				return freezeReplay(existing)
 			}
@@ -749,7 +769,12 @@ func (s *MonetizationStore) FreezeEscrow(ctx context.Context, in api.EscrowFreez
 		if errors.Is(debErr, datastore.ErrNotFound) {
 			if idemKey != "" {
 				var existing escrowDoc
-				if fErr := escrowCol.FindOne(txCtx, datastore.Eq("freezeIdempotencyKey", idemKey), datastore.FindOneOptions{}, &existing); fErr == nil {
+				if fErr := escrowCol.FindOne(
+					txCtx,
+					datastore.And(datastore.Eq("payerAccountId", payer), datastore.Eq("freezeIdempotencyKey", idemKey)),
+					datastore.FindOneOptions{},
+					&existing,
+				); fErr == nil {
 					return freezeReplay(existing)
 				} else if !errors.Is(fErr, datastore.ErrNotFound) {
 					return fErr

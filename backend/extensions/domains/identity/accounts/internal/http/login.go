@@ -200,6 +200,8 @@ func (e endpoints) writeSignInResult(w stdhttp.ResponseWriter, r *stdhttp.Reques
 		e.writeError(w, r, stdhttp.StatusUnauthorized, "accounts.email_code_required", nil)
 	case signin.EmailCodeMalformed, signin.EmailProofFailed:
 		e.writeError(w, r, stdhttp.StatusUnauthorized, "accounts.email_code_invalid", nil)
+	case signin.PasswordlessStepUpRequired:
+		e.writeError(w, r, stdhttp.StatusConflict, "accounts.passwordless_step_up_required", nil)
 	default:
 		e.writeError(w, r, stdhttp.StatusServiceUnavailable, "accounts.service_unavailable", nil)
 	}

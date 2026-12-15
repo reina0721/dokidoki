@@ -597,9 +597,6 @@ func (b *semanticBody) run(report bool) semanticSummary {
 				b.note("business function returns an HTTP DTO/reply")
 			}
 		}
-		if jsonResult(t, b.u.owner) {
-			b.note("business function returns a JSON-tagged record")
-		}
 	}
 	return b.result
 }

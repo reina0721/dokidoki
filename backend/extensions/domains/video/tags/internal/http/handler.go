@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -52,13 +53,7 @@ type WorkLookup interface {
 }
 
 // BlockRuleSet structurally matches blocking.content-policy@1.
-type BlockRuleSet = struct {
-	Viewer      string
-	Authors     []*string
-	Tags        []float64
-	Keywords    []string
-	Expressions []*string
-}
+type BlockRuleSet = domain.BlockRuleSet
 
 // ContentPolicy structurally matches blocking.content-policy@1.
 type ContentPolicy interface {

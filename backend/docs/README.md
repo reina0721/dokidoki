@@ -6,7 +6,7 @@
 
 | 文档 | 内容 |
 |---|---|
-| [模块与发行架构](architecture/overview.md) | 三个本地 Go 模块单向依赖关系、四象限 111 个扩展叶职责划分、11 份静态发行 `profile`（含零 MongoDB 的 `serverlite`）与 9 个进程映射。 |
+| [模块与发行架构](architecture/overview.md) | 三个本地 Go 模块单向依赖关系、四象限自治扩展叶职责划分、7 份静态发行 `profile` 与 6 个进程映射。 |
 | [微内核与生命周期](architecture/kernel-and-lifecycle.md) | `graph` 拓扑排序与环诊断、`bind` 强类型短寿命绑定槽、`host` 状态机与 `Defer` 逆序资源回收、三类上下文边界与停机排空。 |
 | [单叶自治与绑定协议](architecture/extension-autonomy.md) | Manifest Format 2（`to`/`from` 具名绑定）、能力与集合贡献槽、单叶目录结构、单元拆分条件与隔离构建检查。 |
 | [数据存储与外部集成](architecture/data-and-integrations.md) | `system/storage` 动态多库路由、`system/datastore` 引擎无关存储池与在线跨引擎迁移、三路可插拔存储驱动（SQLite / PostgreSQL / MongoDB）、`system/eventbus` 事务发件箱、`system/controlconfig` 控制面及外部集成熔断隔离。 |
@@ -32,12 +32,12 @@
 
 | 文档 | 内容 |
 |---|---|
-| [接口收官与联调看板](plans/active-modernization.md) | 后端终验核对项，以及 `web`、`console` 客户端接入与接口对齐清单。 |
-| [前端架构文档](../../frontend/docs/README.md) | 面向管理控制台与未来社区前台的 Nuxt 4 Monorepo、微内核扩展协议、大体量底座、MD3 涟漪设计系统与架构守卫文档索引。 |
+| [接口收官与联调看板](plans/active-modernization.md) | 后端终验核对项，以及 `frontend`、`console` 客户端接入与接口对齐清单。 |
+| [控制台架构文档](../../console/docs/README.md) | 专职管理控制台（`console/`）架构、大体量底座、Reka UI + KIRAKIRA 涟漪设计系统与架构守卫文档索引。 |
 | [后端已实现功能清单](plans/backend-features-implemented.md) | `backend/` 已落地的服务端业务、商业化、风控治理、开放平台、动态多存储控制面与运维能力清单。 |
 | [后端待建功能勾选池](plans/backend-features-unimplemented.md) | 后端待建能力清单（剩余 36 项）。 |
-| [社区前端 `web` 待建功能勾选池](plans/web-features-unimplemented.md) | 面向用户与创作者的前端页面、播放器/阅读器与交互待建清单。 |
-| [管理控制台 `console` 已实现功能清单](plans/console-features-implemented.md) | `frontend/` 已落地的管理控制台架构底座与覆盖全部 242 个后端管理端点的 7 大业务域清单。 |
+| [社区用户前端 `frontend` 待建功能勾选池](plans/web-features-unimplemented.md) | 面向用户与创作者的前端页面、播放器/阅读器与交互待建清单（当前尚未建工程骨架）。 |
+| [管理控制台 `console` 已实现功能清单](plans/console-features-implemented.md) | `console/` 已落地的管理控制台架构底座与覆盖全部存量后端管理端点的 7 大业务域清单。 |
 | [管理控制台 `console` 待建功能勾选池](plans/console-features-unimplemented.md) | 管理控制台待建能力清单（剩余 4 项后端依赖扩展）。 |
 
 ## 演进与决策（`changelog/`）
@@ -57,4 +57,5 @@
 | [升级指南：多库存储拓扑与控制面配置](changelog/upgrades/v1-multi-store-and-control-plane.md) | 控制面独立配置库迁移与回切兼容说明。 |
 | [升级指南：引擎无关持久层与动态基础设施控制面](changelog/upgrades/v2-engine-agnostic-datastore.md) | 持久层切换至 `datastore` 与 `store:` 规范标签、审计/队列单元收口及跨引擎迁移兼容说明。 |
 | [访问控制与存储升级](changelog/upgrades/v3-access-and-storage.md) | 个人令牌与圈子订阅兼容边界、序列升级、事件状态和回切顺序。 |
+| [进程收敛、提权隔离与存储治理升级](changelog/upgrades/v4-architecture-consolidation.md) | 六进程收敛、`dokidoki-ops` 子命令切换、二次提权令牌隔离、无状态实时票据与存储策略兼容说明。 |
 | [历史清退对照台账](changelog/legacy-retirement-ledger.md) | 旧环境变量、旧监控指标、旧 Cookie 与旧路由清退对照表。 |

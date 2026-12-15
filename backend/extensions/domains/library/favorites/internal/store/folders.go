@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"io"
 	"strconv"
 	"strings"
@@ -28,28 +29,13 @@ const (
 )
 
 // Consumer-owned unnamed struct aliases (zero cross-domain Go imports).
-type ResolvedVideo = struct {
-	VideoUUID       string
-	VideoID         int64
-	ShortCode       string
-	AuthorAccountID string
-	AuthorUID       int64
-	Published       bool
-}
+type ResolvedVideo = domain.ResolvedVideo
 
 type VideoResolver interface {
 	Resolve(ctx context.Context, ref string) (ResolvedVideo, bool, error)
 }
 
-type VideoCard = struct {
-	VideoUUID       string
-	VideoID         int64
-	Title           string
-	Cover           string
-	Duration        float64
-	AuthorAccountID string
-	AuthorUID       int64
-}
+type VideoCard = domain.VideoCard
 
 type VideoCards interface {
 	BatchByRefs(ctx context.Context, refs []string) (map[string]VideoCard, error)
@@ -67,13 +53,7 @@ type AssetReferences interface {
 	Detach(ctx context.Context, owner, purpose, entity, slot string) error
 }
 
-type AccountSummary = struct {
-	AccountID string
-	UID       int64
-	Email     string
-	Roles     []string
-	CreatedAt int64
-}
+type AccountSummary = domain.AccountSummary
 
 type AccountDirectory interface {
 	ByAccountID(ctx context.Context, accountID string) (AccountSummary, bool, error)

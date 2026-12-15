@@ -127,7 +127,7 @@ func TestAllElevenUnitsAndContractParity(t *testing.T) {
 	}
 
 	var ents entitlementSink
-	if err := storefront.RegisterEntitlementProvider(storefront.EntitlementProviderInputs{Store: storeOut.Store, Providers: &ents}); err != nil || len(ents.items) != 1 || ents.items[0].Name != "storefront" {
+	if err := storefront.RegisterEntitlementProvider(storefront.EntitlementProviderInputs{Store: ds, Providers: &ents}); err != nil || len(ents.items) != 1 || ents.items[0].Name != "storefront" {
 		t.Fatalf("RegisterEntitlementProvider: %+v err=%v", ents.items, err)
 	}
 

@@ -15,6 +15,7 @@
   "accounts.totp_invalid": "The TOTP verification code is invalid.",
   "accounts.email_code_required": "An email verification code is required to complete sign-in.",
   "accounts.email_code_invalid": "The email verification code is invalid or malformed.",
+  "accounts.passwordless_step_up_required": "This passwordless account has no password set. Complete step-up elevation with a Passkey or submit an email/TOTP verification code.",
   "accounts.email_unchanged": "The new email address must differ from the current email address.",
   "accounts.old_email_mismatch": "The current email address does not match your account.",
   "accounts.old_password_invalid": "The current password is incorrect.",

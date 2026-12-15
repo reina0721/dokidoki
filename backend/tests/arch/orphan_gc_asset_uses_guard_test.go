@@ -13,7 +13,7 @@ import (
 
 func orphanGCAssetUsesViolations(assetUnits []string, profiles map[string][]string) []string {
 	var issues []string
-	requiredProfiles := []string{"asyncworker", "datamaintain"}
+	requiredProfiles := []string{"serverfull", "asyncworker", "ops"}
 	for _, profileID := range requiredProfiles {
 		selected, ok := profiles[profileID]
 		if !ok {
@@ -39,8 +39,9 @@ func TestOrphanGCAndInventoryCoverAllAssetUsesContributors(t *testing.T) {
 	neg := orphanGCAssetUsesViolations(
 		[]string{"domains.visualworks.assets", "domains.cocreate.assets"},
 		map[string][]string{
-			"asyncworker":  {"domains.visualworks.assets"},
-			"datamaintain": {"domains.visualworks.assets", "domains.cocreate.assets"},
+			"serverfull":  {"domains.visualworks.assets", "domains.cocreate.assets"},
+			"asyncworker": {"domains.visualworks.assets"},
+			"ops":         {"domains.visualworks.assets", "domains.cocreate.assets"},
 		},
 	)
 	if len(neg) != 1 || !strings.Contains(neg[0], "domains.cocreate.assets") {
@@ -76,7 +77,7 @@ func TestOrphanGCAndInventoryCoverAllAssetUsesContributors(t *testing.T) {
 	}
 
 	profiles := map[string][]string{}
-	for _, profileID := range []string{"asyncworker", "datamaintain"} {
+	for _, profileID := range []string{"serverfull", "asyncworker", "ops"} {
 		var p spi.Profile
 		pPath := filepath.Join(root, "extensions", "catalog", profileID, "profile.json")
 		if err := manifestfile.Read(pPath, &p); err != nil {

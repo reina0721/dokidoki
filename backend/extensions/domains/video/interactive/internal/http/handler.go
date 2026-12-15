@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"net/http"
 	"slices"
 	"strings"
@@ -17,23 +18,7 @@ import (
 )
 
 // VideoAccessInfo structurally matches videos.access@1.0.0 without cross-leaf imports.
-type VideoAccessInfo = struct {
-	VideoUUID         string
-	VideoID           int64
-	ShortCode         string
-	AuthorAccountID   string
-	AuthorUID         int64
-	CoCreatorIDs      []string
-	Status            string
-	Visibility        string
-	AgeRating         string
-	YouthPoolApproved bool
-	DurationSeconds   float64
-	PartIDs           []string
-	PartLinks         map[string]string
-	CommentPolicyMode string
-	CommentMinDays    int
-}
+type VideoAccessInfo = domain.VideoAccessInfo
 
 type VideoAccessReader interface {
 	ResolveAccess(ctx context.Context, ref string) (VideoAccessInfo, bool, error)

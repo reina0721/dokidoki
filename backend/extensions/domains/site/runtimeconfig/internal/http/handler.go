@@ -176,7 +176,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 			OperationOwner: "runtimeconfig",
 			OperationName:  "POST /api/v1/admin/runtime-config/stores/probe",
 			Permission:     PermConfigWrite,
-			Handle:         h.Guard.RequirePermission(PermConfigWrite, h.probeStore),
+			Handle:         h.Guard.RequireBearerOnly(PermConfigWrite, h.probeStore),
 		},
 		{
 			ID:             "PUT /api/v1/admin/runtime-config/stores/{storeId}",
@@ -185,7 +185,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 			OperationOwner: "runtimeconfig",
 			OperationName:  "PUT /api/v1/admin/runtime-config/stores/{storeId}",
 			Permission:     PermConfigWrite,
-			Handle:         h.Guard.RequirePermission(PermConfigWrite, h.upsertStore),
+			Handle:         h.Guard.RequireBearerOnly(PermConfigWrite, h.upsertStore),
 		},
 		{
 			ID:             "DELETE /api/v1/admin/runtime-config/stores/{storeId}",
@@ -194,7 +194,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 			OperationOwner: "runtimeconfig",
 			OperationName:  "DELETE /api/v1/admin/runtime-config/stores/{storeId}",
 			Permission:     PermConfigWrite,
-			Handle:         h.Guard.RequirePermission(PermConfigWrite, h.deleteStore),
+			Handle:         h.Guard.RequireBearerOnly(PermConfigWrite, h.deleteStore),
 		},
 		{
 			ID:             "POST /api/v1/admin/runtime-config/stores/{storeId}/cordon",
@@ -203,7 +203,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 			OperationOwner: "runtimeconfig",
 			OperationName:  "POST /api/v1/admin/runtime-config/stores/{storeId}/cordon",
 			Permission:     PermConfigWrite,
-			Handle:         h.Guard.RequirePermission(PermConfigWrite, h.cordonStore),
+			Handle:         h.Guard.RequireBearerOnly(PermConfigWrite, h.cordonStore),
 		},
 		{
 			ID:             "PUT /api/v1/admin/runtime-config/pools/{poolId}",
@@ -212,7 +212,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 			OperationOwner: "runtimeconfig",
 			OperationName:  "PUT /api/v1/admin/runtime-config/pools/{poolId}",
 			Permission:     PermConfigWrite,
-			Handle:         h.Guard.RequirePermission(PermConfigWrite, h.upsertPool),
+			Handle:         h.Guard.RequireBearerOnly(PermConfigWrite, h.upsertPool),
 		},
 		{
 			ID:             "DELETE /api/v1/admin/runtime-config/pools/{poolId}",
@@ -221,7 +221,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 			OperationOwner: "runtimeconfig",
 			OperationName:  "DELETE /api/v1/admin/runtime-config/pools/{poolId}",
 			Permission:     PermConfigWrite,
-			Handle:         h.Guard.RequirePermission(PermConfigWrite, h.deletePool),
+			Handle:         h.Guard.RequireBearerOnly(PermConfigWrite, h.deletePool),
 		},
 		{
 			ID:             "PUT /api/v1/admin/runtime-config/bindings",
@@ -230,7 +230,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 			OperationOwner: "runtimeconfig",
 			OperationName:  "PUT /api/v1/admin/runtime-config/bindings",
 			Permission:     PermConfigWrite,
-			Handle:         h.Guard.RequirePermission(PermConfigWrite, h.updateBindings),
+			Handle:         h.Guard.RequireBearerOnly(PermConfigWrite, h.updateBindings),
 		},
 		{
 			ID:             "POST /api/v1/admin/runtime-config/control-store/migrate",
@@ -266,7 +266,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 			OperationOwner: "runtimeconfig",
 			OperationName:  "POST /api/v1/admin/runtime-config/migrations",
 			Permission:     PermConfigWrite,
-			Handle:         h.Guard.RequirePermission(PermConfigWrite, h.startMigration),
+			Handle:         h.Guard.RequireBearerOnly(PermConfigWrite, h.startMigration),
 		},
 		{
 			ID:             "GET /api/v1/admin/runtime-config/migrations",
@@ -293,7 +293,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 			OperationOwner: "runtimeconfig",
 			OperationName:  "POST /api/v1/admin/runtime-config/migrations/{migrationId}/control",
 			Permission:     PermConfigWrite,
-			Handle:         h.Guard.RequirePermission(PermConfigWrite, h.controlMigration),
+			Handle:         h.Guard.RequireBearerOnly(PermConfigWrite, h.controlMigration),
 		},
 		{
 			ID:             "GET /api/v1/admin/runtime-config/backups/policy",
@@ -311,7 +311,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 			OperationOwner: "runtimeconfig",
 			OperationName:  "PUT /api/v1/admin/runtime-config/backups/policy",
 			Permission:     PermConfigWrite,
-			Handle:         h.Guard.RequirePermission(PermConfigWrite, h.updateBackupPolicy),
+			Handle:         h.Guard.RequireBearerOnly(PermConfigWrite, h.updateBackupPolicy),
 		},
 		{
 			ID:             "POST /api/v1/admin/runtime-config/backups",
@@ -320,7 +320,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 			OperationOwner: "runtimeconfig",
 			OperationName:  "POST /api/v1/admin/runtime-config/backups",
 			Permission:     PermConfigWrite,
-			Handle:         h.Guard.RequirePermission(PermConfigWrite, h.createBackup),
+			Handle:         h.Guard.RequireBearerOnly(PermConfigWrite, h.createBackup),
 		},
 		{
 			ID:             "GET /api/v1/admin/runtime-config/backups",
@@ -401,7 +401,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 			OperationOwner: "runtimeconfig",
 			OperationName:  "PUT /api/v1/admin/runtime-config/{namespace}",
 			Permission:     PermConfigWrite,
-			Handle:         h.Guard.RequirePermission(PermConfigWrite, h.putNamespace),
+			Handle:         h.Guard.RequireBearerOnly(PermConfigWrite, h.putNamespace),
 		},
 		{
 			ID:             "GET /api/v1/admin/runtime-config/{namespace}/revisions",
@@ -419,7 +419,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 			OperationOwner: "runtimeconfig",
 			OperationName:  "POST /api/v1/admin/runtime-config/{namespace}/rollback",
 			Permission:     PermConfigWrite,
-			Handle:         h.Guard.RequirePermission(PermConfigWrite, h.rollbackNamespace),
+			Handle:         h.Guard.RequireBearerOnly(PermConfigWrite, h.rollbackNamespace),
 		},
 		{
 			ID:             "GET /api/v1/admin/feature-flags",

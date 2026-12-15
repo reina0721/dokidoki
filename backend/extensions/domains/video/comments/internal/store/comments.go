@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
@@ -22,28 +23,13 @@ const (
 	millisPerDay                = int64(86400 * 1000)
 )
 
-type ResolvedVideo = struct {
-	VideoUUID       string
-	VideoID         int64
-	ShortCode       string
-	AuthorAccountID string
-	AuthorUID       int64
-	Published       bool
-}
+type ResolvedVideo = domain.ResolvedVideo
 
 type VideoResolver interface {
 	Resolve(ctx context.Context, ref string) (ResolvedVideo, bool, error)
 }
 
-type ProfileCard = struct {
-	AccountID string
-	UID       int64
-	Username  string
-	Nickname  string
-	Avatar    string
-	Signature string
-	Gender    string
-}
+type ProfileCard = domain.ProfileCard
 
 type ProfileCards interface {
 	BatchByAccountIDs(ctx context.Context, accountIDs []string) (map[string]ProfileCard, error)
@@ -63,16 +49,7 @@ type UsernameLookup interface {
 }
 
 // InteractionPrivacy structurally matches profiles.interaction-privacy@1.0.0.
-type InteractionPrivacy = struct {
-	TimelineRange                string
-	AllowDirectMessage           string
-	AllowMention                 string
-	DefaultOriginalImageDownload string
-	DefaultWatermarkEnabled      bool
-	WatermarkText                string
-	DisallowSearchIndexing       bool
-	DisallowAICrawling           bool
-}
+type InteractionPrivacy = domain.InteractionPrivacy
 
 type InteractionPrivacyReader interface {
 	InteractionPrivacy(ctx context.Context, accountID string) (InteractionPrivacy, error)

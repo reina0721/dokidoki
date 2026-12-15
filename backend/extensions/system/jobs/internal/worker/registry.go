@@ -72,7 +72,9 @@ func (h *Handlers) AddHandler(spec jobs.HandlerSpec) error {
 	return nil
 }
 
-// SealForQueue seals the registry and returns handlers matching targetQueue keyed by kind.
+// SealForQueue seals the registry against further additions and returns handlers
+// matching targetQueue keyed by kind. Multiple worker units sharing a sealed
+// registry (e.g. general + attached-media) may safely extract their own queue.
 func (h *Handlers) SealForQueue(targetQueue string) map[string]jobs.HandlerSpec {
 	if h == nil {
 		return nil
@@ -87,8 +89,6 @@ func (h *Handlers) SealForQueue(targetQueue string) map[string]jobs.HandlerSpec 
 			out[spec.Kind] = spec
 		}
 	}
-	h.byID = nil
-	h.byRoute = nil
 	return out
 }
 

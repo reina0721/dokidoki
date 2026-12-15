@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"maps"
 	"slices"
 	"strings"
@@ -78,14 +79,7 @@ type Cards interface {
 // ResolvedTagCard is the unnamed struct alias exposed via tags.resolve@1.0.0 so
 // sibling leaves resolve canonical merges, localized names, and lock state
 // without importing video/tags/api.
-type ResolvedTagCard = struct {
-	TagID           int64
-	CanonicalTagID  int64
-	DefaultLocale   string
-	DisplayName     string
-	MergedIntoTagID int64
-	Locked          bool
-}
+type ResolvedTagCard = domain.ResolvedTagCard
 
 // TagResolver is provided by domains.tags.repository as capability tags.resolve@1.0.0.
 type TagResolver interface {

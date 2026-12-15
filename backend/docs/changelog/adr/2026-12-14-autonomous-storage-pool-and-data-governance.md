@@ -31,7 +31,7 @@ Status: implemented
 4. **运行时动态配额中心与反串行加速（[`contracts/infra/quota`](../../../contracts/infra/quota/policy.go) + [`platform/cachecoord`](../../../extensions/platform/cachecoord/extension.go) + [`library/mediaedge`](../../../extensions/domains/library/mediaedge/extension.go)）**：
    - 新增 `system.cache.policy`、`platform.upload.policy`（含 `member`/`creator`/`vip`/`admin` 四档身份 × 35 类用途配额与 MIME 矩阵，对外暴露 `GET /api/v1/media/upload-policy` 及滑动空闲流超时）与 `system.async.policy`（事务发件箱空闲指数退避轮询、任务保留期与审计日志 `.jsonl.zst` 冷归档）。
    - `platform/cachecoord` 采用有界异步队列回填远端 L2、连续失败自动旁路熔断与单往返并发 `DEL+PUBLISH`；`mediaedge` 新增单次最多 500 片的批量分片预签名（`POST /api/v1/media/multipart-uploads/{uploadId}/parts/batch`），前端 `@dokidoki/api-sdk` 提供配额预检并发分片上传器；衍生图上传与 `feed`/`videos` 跨域只读水合改为 `errgroup` 有界并发扇出。
-5. **全景备份、`stateless_ha` 分布式租约迁移、三档脱敏克隆与高安只读数据诊断（[`domains/site/runtimeconfig`](../../../extensions/domains/site/runtimeconfig/extension.go) + [`frontend/layers/domains/site`](../../../../frontend/layers/domains/site/app/pages/site/storage-topology.vue)）**：
+5. **全景备份、`stateless_ha` 分布式租约迁移、三档脱敏克隆与高安只读数据诊断（[`domains/site/runtimeconfig`](../../../extensions/domains/site/runtimeconfig/extension.go) + [`console/domains/site`](../../../../console/domains/site/pages/site/storage-topology.vue)）**：
    - 全景备份一次性归档控制面配置、各持久化库快照/`.jsonl.zst` 流与内容寻址增量对象文件，生成 SHA-256 清单并支持沙盒恢复校验与 `systemupdate` 升级前自动备份钩子。
    - `stateless_ha` 在线迁移通过 `system.migrations` CAS 分布式互斥租约协调单节点执行，支持 `golang.org/x/time/rate` 带宽限速、暂停/续传/取消、切流前影子抽检与切流后 10 分钟一键回退。
    - 提供 `skeleton`/`sliced`/`full` 三档环境克隆（禁止覆盖线上活跃节点、流式匿名化 PII 字段并自动隔离 SMTP/Webhook/Push/支付副作用）及强制 `RequireBearerOnly` 与服务端递归 `[REDACTED]` 脱敏的只读数据诊断器，前后端管理工作台与 5 语种词条全量同步。
@@ -47,7 +47,7 @@ Status: implemented
 - **正向收益**：首次向导与运行期控制台均可直连或热迁远端控制库，支持主从读写分离、冷热分层、无硬编码动态配额治理、全景快照恢复、高可用在线迁移与安全沙盒克隆。
 - **持续约束与守卫**：
   - [`storage_sovereignty_test.go`](../../../tests/arch/storage_sovereignty_test.go) 持续核验七路动态宿主统一依赖 `contracts/infra/pool`、`system/{storage,datastore,eventbus,jobs,auditstore}` 零数据库驱动依赖，以及 `DefaultLocalKeyPatterns` 不锁死动态配额与备份命名空间；
-  - [`site.test.ts`](../../../../frontend/layers/domains/site/tests/site.test.ts) 与 [`runtime-config-catalog.test.ts`](../../../../frontend/layers/domains/site/tests/runtime-config-catalog.test.ts) 持续校验前端 75 条管理路由接线、16 条高安路由守卫及全量运行时配置命名空间的五语种完备性。
+  - [`site.test.ts`](../../../../console/domains/site/tests/site.test.ts) 与 [`runtime-config-catalog.test.ts`](../../../../console/domains/site/tests/runtime-config-catalog.test.ts) 持续校验前端 75 条管理路由接线、16 条高安路由守卫及全量运行时配置命名空间的五语种完备性。
 
 ---
 

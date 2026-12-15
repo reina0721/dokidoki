@@ -525,9 +525,8 @@ paths:
     post:
       operationId: promotionsAdminResolveDeal
       tags: [commerce, promotions, admin]
-      summary: Administratively resolve a disputed brand deal by releasing or refunding escrow
+      summary: Administratively resolve a disputed brand deal by releasing or refunding escrow (RequireBearerOnly step-up)
       security:
-        - sessionCookie: []
         - bearerAuth: []
       parameters:
         - name: dealId

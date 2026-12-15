@@ -60,9 +60,10 @@ type IdentifierAccount = struct {
 	Roles     []string
 }
 
-// SessionIssuer exposes cross-leaf verified session issuance and identifier lookup
-// via accounts.session-issuer@1.0.0.
+// SessionIssuer exposes cross-leaf verified session issuance, step-up elevated Bearer
+// session issuance, and identifier lookup via accounts.session-issuer@1.0.0.
 type SessionIssuer interface {
 	IssueVerifiedSession(ctx context.Context, in SessionIssueInput) (SessionIssueResult, error)
+	IssueElevatedSession(ctx context.Context, in SessionIssueInput) (SessionIssueResult, error)
 	LookupByIdentifier(ctx context.Context, identifier string) (IdentifierAccount, bool, error)
 }

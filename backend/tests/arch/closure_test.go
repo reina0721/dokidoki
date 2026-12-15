@@ -104,12 +104,7 @@ func TestFinalProductBuildClosures(t *testing.T) {
 			for _, release := range []struct{ profile, entry string }{
 				{"minimal", "./extensions/catalog/minimal"},
 				{"serverfull", "./cmd/server"},
-				{"serverlite", "./cmd/server-lite"},
-				{"datamaintain", "./cmd/data-maintenance"},
-				{"videoindexworker", "./cmd/video-index-worker"},
-				{"videoindexops", "./cmd/video-index-ops"},
-				{"maildeliveryops", "./cmd/mail-delivery-ops"},
-				{"accountops", "./cmd/account-ops"},
+				{"ops", "./cmd/dokidoki-ops"},
 				{"systemupdater", "./cmd/system-updater"},
 				{"mediaworker", "./cmd/media-worker"},
 				{"realtimegateway", "./cmd/realtime-gateway"},

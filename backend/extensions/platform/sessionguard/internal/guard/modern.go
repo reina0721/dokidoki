@@ -210,9 +210,10 @@ func (a *Auth) RequirePermission(permission string, next func(http.ResponseWrite
 	}
 }
 
-// RequireBearerOnly enforces non-cookie Authorization: Bearer authentication + RBAC permission.
-// Explicitly routes through bypass-cache primary resolvers when wired.
-// Cookie-only requests are explicitly rejected with 401 auth.bearer_required.
+// RequireBearerOnly enforces non-cookie Authorization: Bearer authentication using an
+// elevated step-up session (via DirectSessionResolver) + direct RBAC permission verification.
+// Cookie-only requests are explicitly rejected with 401 auth.bearer_required, and ordinary
+// interactive login sessions are rejected by DirectSessionResolver.
 func (a *Auth) RequireBearerOnly(permission string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token, hasBearer := cookie.ReadBearer(r)
@@ -225,21 +226,12 @@ func (a *Auth) RequireBearerOnly(permission string, next func(http.ResponseWrite
 			a.writeModernError(w, r, http.StatusUnauthorized, "auth.unauthenticated", nil)
 			return
 		}
-		var (
-			principal access.Principal
-			valid     bool
-			err       error
-		)
-		switch {
-		case a.directResolver != nil:
-			principal, valid, err = a.directResolver(r.Context(), token)
-		case a.resolver != nil:
-			principal, valid, err = a.resolver(r.Context(), token)
-		default:
+		if a.directResolver == nil {
 			a.recordRejection(r.Context(), sessionDecision, audit.Failed)
 			a.writeModernError(w, r, http.StatusServiceUnavailable, "auth.unavailable", nil)
 			return
 		}
+		principal, valid, err := a.directResolver(r.Context(), token)
 		if err != nil {
 			a.recordRejection(r.Context(), sessionDecision, audit.Failed)
 			a.writeModernError(w, r, http.StatusServiceUnavailable, "auth.unavailable", nil)

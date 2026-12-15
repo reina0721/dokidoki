@@ -5,10 +5,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
@@ -154,32 +156,38 @@ func (c *SlotReporterCollection) Snapshot() []storageport.SlotStatusReporter {
 
 // ManagerOptions configures Manager construction.
 type ManagerOptions struct {
-	Router         storageport.Router
-	Mutator        RouterMutator
-	Admin          runtimecfg.AdminStore
-	Migrator       storageport.MigrationExecutor
-	DataGovernance storageport.DataStoreGovernance
-	Objects        objectstore.Store
-	BlobMigrators  *BlobMigratorCollection
-	Clock          clock.Source
-	Probers        *ProberCollection
-	SlotReporters  *SlotReporterCollection
+	Router                storageport.Router
+	Mutator               RouterMutator
+	Admin                 runtimecfg.AdminStore
+	Migrator              storageport.MigrationExecutor
+	DataGovernance        storageport.DataStoreGovernance
+	Objects               objectstore.Store
+	BlobMigrators         *BlobMigratorCollection
+	Clock                 clock.Source
+	Logger                *slog.Logger
+	Probers               *ProberCollection
+	SlotReporters         *SlotReporterCollection
+	SchedulerInterval     time.Duration
+	FreezePropagationWait *time.Duration
 }
 
 // Manager implements storage.GovernanceManager for dynamic Console storage orchestration,
 // live endpoint probing, StoragePools, remote control-store migration, keyring rotation,
 // panoramic backups, stateless_ha live migrations, sanitized clones, and High-Sec Data Explorer.
 type Manager struct {
-	router        storageport.Router
-	mutator       RouterMutator
-	admin         runtimecfg.AdminStore
-	migrator      storageport.MigrationExecutor
-	dsGov         storageport.DataStoreGovernance
-	objects       objectstore.Store
-	blobMigrators *BlobMigratorCollection
-	clock         clock.Source
-	probers       *ProberCollection
-	slotReporters *SlotReporterCollection
+	router                storageport.Router
+	mutator               RouterMutator
+	admin                 runtimecfg.AdminStore
+	migrator              storageport.MigrationExecutor
+	dsGov                 storageport.DataStoreGovernance
+	objects               objectstore.Store
+	blobMigrators         *BlobMigratorCollection
+	clock                 clock.Source
+	logger                *slog.Logger
+	probers               *ProberCollection
+	slotReporters         *SlotReporterCollection
+	schedulerInterval     time.Duration
+	freezePropagationWait *time.Duration
 
 	opMu           sync.Mutex
 	govMu          sync.RWMutex
@@ -204,17 +212,20 @@ func NewManager(opts ManagerOptions) (*Manager, error) {
 		reporters = NewSlotReporterCollection()
 	}
 	return &Manager{
-		router:        opts.Router,
-		mutator:       opts.Mutator,
-		admin:         opts.Admin,
-		migrator:      opts.Migrator,
-		dsGov:         opts.DataGovernance,
-		objects:       opts.Objects,
-		blobMigrators: opts.BlobMigrators,
-		clock:         opts.Clock,
-		probers:       probers,
-		slotReporters: reporters,
-		manualCordons: map[string]bool{},
+		router:            opts.Router,
+		mutator:           opts.Mutator,
+		admin:             opts.Admin,
+		migrator:          opts.Migrator,
+		dsGov:             opts.DataGovernance,
+		objects:           opts.Objects,
+		blobMigrators:     opts.BlobMigrators,
+		clock:             opts.Clock,
+		logger:            opts.Logger,
+		probers:               probers,
+		slotReporters:         reporters,
+		schedulerInterval:     opts.SchedulerInterval,
+		freezePropagationWait: opts.FreezePropagationWait,
+		manualCordons:         map[string]bool{},
 	}, nil
 }
 
@@ -592,6 +603,9 @@ func (m *Manager) StartMigration(ctx context.Context, req storageport.MigrationR
 		}
 		defer releaseFence()
 		normalizedReq.ClusterFenceID = fenceID
+	}
+	if !normalizedReq.CopyOnly {
+		normalizedReq.OnFreeze = m.makeClusterWriteFreezeHook(actor)
 	}
 
 	onCutover := func(cutCtx context.Context) error {

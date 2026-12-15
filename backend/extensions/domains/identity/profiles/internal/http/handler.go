@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"io"
 	"math"
 	"net/http"
@@ -27,22 +28,16 @@ import (
 )
 
 const (
-	bannerMaxBytes        int64 = 10 << 20
-	maxOnboardingTags           = 20
-	maxOnboardingFollows        = 20
-	maxPinnedWorks              = 3
-	maxExternalLinks            = 10
-	jobKindNamespace            = "profiles"
-	jobKindVerifyExtLink        = jobKindNamespace + ".verify_extlink"
+	bannerMaxBytes       int64 = 10 << 20
+	maxOnboardingTags          = 20
+	maxOnboardingFollows       = 20
+	maxPinnedWorks             = 3
+	maxExternalLinks           = 10
+	jobKindNamespace           = "profiles"
+	jobKindVerifyExtLink       = jobKindNamespace + ".verify_extlink"
 )
 
-type AccountSummary = struct {
-	AccountID string
-	UID       int64
-	Email     string
-	Roles     []string
-	CreatedAt int64
-}
+type AccountSummary = domain.AccountSummary
 
 type AccountDirectory interface {
 	ByAccountID(ctx context.Context, accountID string) (AccountSummary, bool, error)
@@ -51,12 +46,10 @@ type AccountDirectory interface {
 	BatchByUIDs(ctx context.Context, uids []int64) (map[int64]AccountSummary, error)
 }
 
-type DirectUploadGrant = struct {
-	AssetKey  string
-	UploadURL string
-	Method    string
-	Headers   map[string]string
-	ExpiresAt int64
+type DirectUploadGrant = domain.DirectUploadGrant
+
+type AvatarUploadSigner interface {
+	AvatarUpload(ctx context.Context, uid int64) (string, string, error)
 }
 
 type PurposeUploadSigner interface {
@@ -86,6 +79,7 @@ type Handlers struct {
 	Audit         audit.Recorder
 	Admission     admission.Policy
 	Clock         clock.Source
+	AvatarUpload  AvatarUploadSigner
 	PurposeUpload PurposeUploadSigner
 	PeerExtractor geoip.PeerExtractor
 	GeoIP         geoip.Lookup
@@ -111,6 +105,7 @@ func (h Handlers) Register(routes transport.Routes) error {
 		{Method: http.MethodPost, Path: "/api/v1/admin/users/{uid}/profile/clear", Permission: "admin.users.write", Handle: h.Guard.RequirePermission("admin.users.write", h.adminClear)},
 		{Method: http.MethodGet, Path: "/api/v1/onboarding/recommendations", Handle: h.Guard.Optional(h.getOnboardingRecommendations)},
 		{Method: http.MethodPut, Path: "/api/v1/me/onboarding", Handle: h.Guard.RequireActiveSession(h.completeOnboarding)},
+		{Method: http.MethodPost, Path: "/api/v1/avatars/upload-sessions", Handle: h.Guard.RequireActiveSession(h.createAvatarUploadSession)},
 		{Method: http.MethodPost, Path: "/api/v1/me/banner/upload-sessions", Handle: h.Guard.RequireActiveSession(h.createBannerUploadSession)},
 		{Method: http.MethodPut, Path: "/api/v1/me/space/pinned-works", Handle: h.Guard.RequireActiveSession(h.putPinnedWorks)},
 		{Method: http.MethodGet, Path: "/api/v1/me/external-links", Handle: h.Guard.RequireSession(h.getMyExternalLinks)},
@@ -438,6 +433,37 @@ func (h Handlers) createBannerUploadSession(w http.ResponseWriter, r *http.Reque
 		Headers:   grant.Headers,
 		ExpiresAt: expiresAt,
 	})
+}
+
+func (h Handlers) createAvatarUploadSession(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	w.Header().Set("Cache-Control", "no-store")
+	if h.AvatarUpload == nil {
+		h.writeErr(w, r, http.StatusServiceUnavailable, "avatars.signing_failed")
+		return
+	}
+	subject := admission.VerifiedUUID(p.AccountID)
+	if p.AccountID == "" && p.UID > 0 {
+		subject = admission.VerifiedUID(p.UID)
+	}
+	release, originOK, allowed, retryAfter := admission.BeginSigningWithRetry(r.Context(), h.Admission, subject)
+	if !originOK || !allowed {
+		if retryAfter < 1 {
+			retryAfter = 1
+		}
+		transport.WriteRetryAfterError(h.Responder, w, r, locales.Catalog(), http.StatusTooManyRequests, retryAfter, "avatars.signing_denied", nil)
+		return
+	}
+	defer release()
+	url, key, err := h.AvatarUpload.AvatarUpload(r.Context(), p.UID)
+	if err != nil || url == "" || key == "" {
+		if err != nil {
+			transport.ReportResult(r.Context(), transport.Failure(err))
+		}
+		h.writeErr(w, r, http.StatusServiceUnavailable, "avatars.signing_failed")
+		return
+	}
+	transport.ReportResult(r.Context(), transport.Succeeded)
+	h.Responder.Created(w, r, AvatarUploadGrantData{UploadURL: url, AssetKey: key})
 }
 
 func (h Handlers) putPinnedWorks(w http.ResponseWriter, r *http.Request, p access.Principal) {

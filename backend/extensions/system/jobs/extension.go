@@ -71,12 +71,12 @@ type GeneralWorkerInputs struct {
 	Schedules *Schedules
 }
 
-func BindGeneralWorker(in GeneralWorkerInputs) error {
+func BindGeneralWorker(in GeneralWorkerInputs) (handlers *Handlers, err error) {
 	if in.Units == nil {
-		return errors.New("system.jobs.general-worker requires unit sink")
+		return nil, errors.New("system.jobs.general-worker requires unit sink")
 	}
 	if in.Store == nil {
-		return errors.New("system.jobs.general-worker requires datastore.store")
+		return nil, errors.New("system.jobs.general-worker requires datastore.store")
 	}
 	backend := store.New(in.Store, in.Clock)
 	unit, err := worker.Unit(
@@ -90,6 +90,38 @@ func BindGeneralWorker(in GeneralWorkerInputs) error {
 		backend,
 		in.Handlers,
 		in.Schedules,
+		in.Clock,
+		in.Logger,
+		in.Observer,
+	)
+	if err != nil {
+		return nil, err
+	}
+	if err := in.Units.Add(unit); err != nil {
+		return nil, err
+	}
+	return in.Handlers, nil
+}
+
+func BindAttachedMediaWorker(in MediaWorkerInputs) error {
+	if in.Units == nil {
+		return errors.New("system.jobs.attached-media-worker requires unit sink")
+	}
+	if in.Store == nil {
+		return errors.New("system.jobs.attached-media-worker requires datastore.store")
+	}
+	backend := store.New(in.Store, in.Clock)
+	unit, err := worker.Unit(
+		worker.Options{
+			UnitID:       "system.jobs.attached-media-worker",
+			Queue:        jobsport.QueueMedia,
+			Enabled:      in.Settings.Enabled,
+			Concurrency:  in.Settings.Concurrency,
+			PollInterval: in.Settings.PollInterval,
+		},
+		backend,
+		in.Handlers,
+		nil,
 		in.Clock,
 		in.Logger,
 		in.Observer,
@@ -122,7 +154,7 @@ func BindMediaWorker(in MediaWorkerInputs) error {
 		worker.Options{
 			UnitID:       "system.jobs.media-worker",
 			Queue:        jobsport.QueueMedia,
-			Enabled:      true,
+			Enabled:      in.Settings.Enabled,
 			Concurrency:  in.Settings.Concurrency,
 			PollInterval: in.Settings.PollInterval,
 		},

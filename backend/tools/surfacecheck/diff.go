@@ -9,9 +9,9 @@ import (
 
 // SurfaceChange classifies one difference between baseline and current surface locks.
 type SurfaceChange struct {
-	Surface  string `json:"surface"`  // http-route | openapi | config | runtime-schema | db-setup | persisted-model
+	Surface  string `json:"surface"`  // http-route | openapi | config | runtime-schema | db-setup
 	Kind     string `json:"kind"`     // added | removed | modified
-	Breaking bool   `json:"breaking"` // true when an existing wire/config/persistence contract shrinks or mutates
+	Breaking bool   `json:"breaking"` // true when an existing wire/config/schema contract shrinks or mutates
 	Subject  string `json:"subject"`
 	Detail   string `json:"detail"`
 }
@@ -266,62 +266,6 @@ func DiffSurface(before, after SurfaceLock) DiffReport {
 				Breaking: false,
 				Subject:  unit,
 				Detail:   fmt.Sprintf("datastore.schemas unit %q added (%v)", unit, newIDs),
-			})
-		}
-	}
-
-	// 6. Persisted store document models
-	beforeModels := map[string]PersistedModelSurface{}
-	for _, m := range before.PersistedModels {
-		beforeModels[m.Pkg+"."+m.Struct] = m
-	}
-	afterModels := map[string]PersistedModelSurface{}
-	for _, m := range after.PersistedModels {
-		afterModels[m.Pkg+"."+m.Struct] = m
-	}
-	for id, oldM := range beforeModels {
-		newM, ok := afterModels[id]
-		if !ok {
-			changes = append(changes, SurfaceChange{
-				Surface:  "persisted-model",
-				Kind:     "removed",
-				Breaking: true,
-				Subject:  id,
-				Detail:   fmt.Sprintf("persisted store struct %q removed (fields: %v)", id, oldM.Fields),
-			})
-			continue
-		}
-		for _, f := range oldM.Fields {
-			if !slices.Contains(newM.Fields, f) {
-				changes = append(changes, SurfaceChange{
-					Surface:  "persisted-model",
-					Kind:     "removed",
-					Breaking: true,
-					Subject:  id + "." + f,
-					Detail:   fmt.Sprintf("persisted store field %q removed or renamed on %s", f, id),
-				})
-			}
-		}
-		for _, f := range newM.Fields {
-			if !slices.Contains(oldM.Fields, f) {
-				changes = append(changes, SurfaceChange{
-					Surface:  "persisted-model",
-					Kind:     "added",
-					Breaking: false,
-					Subject:  id + "." + f,
-					Detail:   fmt.Sprintf("persisted store field %q added on %s", f, id),
-				})
-			}
-		}
-	}
-	for id, newM := range afterModels {
-		if _, ok := beforeModels[id]; !ok {
-			changes = append(changes, SurfaceChange{
-				Surface:  "persisted-model",
-				Kind:     "added",
-				Breaking: false,
-				Subject:  id,
-				Detail:   fmt.Sprintf("persisted store struct %q added (fields: %v)", id, newM.Fields),
 			})
 		}
 	}

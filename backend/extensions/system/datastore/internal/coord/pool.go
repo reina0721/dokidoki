@@ -21,20 +21,22 @@ import (
 )
 
 const (
-	defaultWarmupTimeout = 25 * time.Second
-	defaultDrainTimeout  = 30 * time.Second
-	defaultCloseTimeout  = 5 * time.Second
+	defaultWarmupTimeout     = 25 * time.Second
+	defaultDrainTimeout      = 30 * time.Second
+	defaultCloseTimeout      = 5 * time.Second
+	defaultFreezeParkTimeout = 2 * time.Second
 )
 
 // Options configures a Coordinator instance.
 type Options struct {
-	Topology     storageport.Router
-	Clock        clock.Source
-	Logger       *slog.Logger
-	Drivers      *DriverCollection
-	Schemas      *SchemaCollection
-	DrainTimeout time.Duration
-	WarmupBudget time.Duration
+	Topology          storageport.Router
+	Clock             clock.Source
+	Logger            *slog.Logger
+	Drivers           *DriverCollection
+	Schemas           *SchemaCollection
+	DrainTimeout      time.Duration
+	WarmupBudget      time.Duration
+	FreezeParkTimeout time.Duration
 }
 
 type generationResources struct {
@@ -117,17 +119,24 @@ func (g *poolGeneration) closeBackend(ctx context.Context) error {
 // scopeSlot holds the active EpochPool pointer, write-freeze barrier, and swap
 // diagnostics for one owning extension scope.
 type scopeSlot struct {
-	owner       string
-	coord       *Coordinator
-	active      atomic.Pointer[poolGeneration]
-	publication *sync.RWMutex
-	closed      atomic.Bool
-	freezeCount atomic.Int32
-	writeFrozen atomic.Bool
-	inFlightW   atomic.Int64
-	lastWriteMs atomic.Int64
-	writeZeroCh chan struct{}
-	proxy       *proxyStore
+	owner            string
+	coord            *Coordinator
+	active           atomic.Pointer[poolGeneration]
+	publication      *sync.RWMutex
+	closed           atomic.Bool
+	freezeCount      atomic.Int32
+	writeFrozen      atomic.Bool
+	remoteFrozenHint atomic.Bool
+	inFlightW        atomic.Int64
+	lastWriteMs      atomic.Int64
+	writeZeroCh      chan struct{}
+	proxy            *proxyStore
+
+	freezeMu              sync.Mutex
+	remoteFreezeToken     string
+	remoteFreezeStoreID   string
+	remoteFreezeExpiresAt int64
+	freezeWakeCh          chan struct{}
 
 	mu            sync.RWMutex
 	scope         spi.ConsumerScope
@@ -139,11 +148,12 @@ type scopeSlot struct {
 
 func newScopeSlot(scope spi.ConsumerScope, owner string) *scopeSlot {
 	s := &scopeSlot{
-		owner:       owner,
-		scope:       scope,
-		slotName:    "datastore",
-		writeZeroCh: make(chan struct{}, 1),
-		draining:    map[uint64]struct{}{},
+		owner:        owner,
+		scope:        scope,
+		slotName:     "datastore",
+		writeZeroCh:  make(chan struct{}, 1),
+		freezeWakeCh: make(chan struct{}),
+		draining:     map[uint64]struct{}{},
 	}
 	s.proxy = &proxyStore{owner: owner, slot: s}
 	return s
@@ -178,20 +188,128 @@ func (s *scopeSlot) acquire() (*poolGeneration, error) {
 	}
 }
 
-func (s *scopeSlot) beginWrite() error {
-	if s.writeFrozen.Load() {
-		return datastoreport.ErrWriteFrozen
+func (s *scopeSlot) nowMillis() int64 {
+	if s.coord != nil {
+		return s.coord.now().UnixMilli()
 	}
-	s.inFlightW.Add(1)
-	if s.writeFrozen.Load() {
-		s.endWrite()
-		return datastoreport.ErrWriteFrozen
+	return time.Now().UTC().UnixMilli()
+}
+
+func (s *scopeSlot) freezeParkWindow() time.Duration {
+	if s.coord != nil && s.coord.freezeParkTimeout > 0 {
+		return s.coord.freezeParkTimeout
+	}
+	return defaultFreezeParkTimeout
+}
+
+func (s *scopeSlot) wakeFreezeWaiters() {
+	s.freezeMu.Lock()
+	close(s.freezeWakeCh)
+	s.freezeWakeCh = make(chan struct{})
+	s.freezeMu.Unlock()
+}
+
+func (s *scopeSlot) remoteFreezeState(nowMs int64) (bool, chan struct{}) {
+	if !s.remoteFrozenHint.Load() {
+		return false, nil
+	}
+	s.freezeMu.Lock()
+	defer s.freezeMu.Unlock()
+	if s.remoteFreezeToken == "" || s.remoteFreezeStoreID == "" || (s.remoteFreezeExpiresAt > 0 && nowMs >= s.remoteFreezeExpiresAt) {
+		s.remoteFreezeToken = ""
+		s.remoteFreezeStoreID = ""
+		s.remoteFreezeExpiresAt = 0
+		s.remoteFrozenHint.Store(false)
+		return false, nil
+	}
+	g := s.active.Load()
+	if g == nil || g.endpoint.ID != s.remoteFreezeStoreID {
+		return false, nil
+	}
+	return true, s.freezeWakeCh
+}
+
+func (s *scopeSlot) setRemoteFreeze(ctx context.Context, token, sourceStoreID string, expiresAt int64) error {
+	s.freezeMu.Lock()
+	s.remoteFreezeToken = token
+	s.remoteFreezeStoreID = sourceStoreID
+	s.remoteFreezeExpiresAt = expiresAt
+	active := token != "" && sourceStoreID != "" && (expiresAt <= 0 || expiresAt > s.nowMillis())
+	s.remoteFrozenHint.Store(active)
+	close(s.freezeWakeCh)
+	s.freezeWakeCh = make(chan struct{})
+	s.freezeMu.Unlock()
+
+	if !active || s.freezeCount.Load() > 0 {
+		return nil
+	}
+	if g := s.active.Load(); g == nil || g.endpoint.ID != sourceStoreID {
+		return nil
+	}
+	for s.inFlightW.Load() > 0 {
+		if g := s.active.Load(); g == nil || g.endpoint.ID != sourceStoreID {
+			return nil
+		}
+		select {
+		case <-s.writeZeroCh:
+		case <-time.After(5 * time.Millisecond):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
 	return nil
 }
 
+func (s *scopeSlot) beginWrite(ctx context.Context) error {
+	if s.writeFrozen.Load() {
+		return datastoreport.ErrWriteFrozen
+	}
+	if !s.remoteFrozenHint.Load() {
+		s.inFlightW.Add(1)
+		if !s.writeFrozen.Load() && !s.remoteFrozenHint.Load() {
+			return nil
+		}
+		s.endWrite()
+	}
+
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	timer := time.NewTimer(s.freezeParkWindow())
+	defer timer.Stop()
+
+	for {
+		if s.writeFrozen.Load() {
+			return datastoreport.ErrWriteFrozen
+		}
+		if s.closed.Load() {
+			return datastoreport.ErrUnavailable
+		}
+		frozen, waitCh := s.remoteFreezeState(s.nowMillis())
+		if !frozen {
+			s.inFlightW.Add(1)
+			if s.writeFrozen.Load() {
+				s.endWrite()
+				return datastoreport.ErrWriteFrozen
+			}
+			if stillFrozen, _ := s.remoteFreezeState(s.nowMillis()); !stillFrozen {
+				return nil
+			}
+			s.endWrite()
+			continue
+		}
+		select {
+		case <-waitCh:
+		case <-timer.C:
+			return datastoreport.ErrWriteFrozen
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
 func (s *scopeSlot) endWrite() {
-	if s.inFlightW.Add(-1) == 0 && s.writeFrozen.Load() {
+	if s.inFlightW.Add(-1) == 0 && (s.writeFrozen.Load() || s.remoteFrozenHint.Load()) {
 		select {
 		case s.writeZeroCh <- struct{}{}:
 		default:
@@ -297,14 +415,15 @@ func (s *scopeSlot) status() storageport.SlotStatus {
 // Coordinator orchestrates deduplicated physical DataStore pools, zero-downtime
 // topology hot-swaps, scoped proxies, readiness probes, and live migrations.
 type Coordinator struct {
-	router       storageport.Router
-	clock        clock.Source
-	logger       *slog.Logger
-	drivers      *DriverCollection
-	schemas      *SchemaCollection
-	drainTimeout time.Duration
-	warmupBudget time.Duration
-	closeTimeout time.Duration
+	router            storageport.Router
+	clock             clock.Source
+	logger            *slog.Logger
+	drivers           *DriverCollection
+	schemas           *SchemaCollection
+	drainTimeout      time.Duration
+	warmupBudget      time.Duration
+	closeTimeout      time.Duration
+	freezeParkTimeout time.Duration
 
 	migrator *DataMigrator
 	health   *healthTracker
@@ -343,6 +462,10 @@ func New(opts Options) *Coordinator {
 	if warmupBudget <= 0 {
 		warmupBudget = defaultWarmupTimeout
 	}
+	freezeParkTimeout := opts.FreezeParkTimeout
+	if freezeParkTimeout <= 0 {
+		freezeParkTimeout = defaultFreezeParkTimeout
+	}
 	drivers := opts.Drivers
 	if drivers == nil {
 		drivers = NewDriverCollection()
@@ -353,14 +476,15 @@ func New(opts Options) *Coordinator {
 	}
 	swapCtx, swapCancel := context.WithCancel(context.Background())
 	c := &Coordinator{
-		router:        opts.Topology,
-		clock:         opts.Clock,
-		logger:        opts.Logger,
-		drivers:       drivers,
-		schemas:       schemas,
-		drainTimeout:  drainTimeout,
-		warmupBudget:  warmupBudget,
-		closeTimeout:  defaultCloseTimeout,
+		router:            opts.Topology,
+		clock:             opts.Clock,
+		logger:            opts.Logger,
+		drivers:           drivers,
+		schemas:           schemas,
+		drainTimeout:      drainTimeout,
+		warmupBudget:      warmupBudget,
+		closeTimeout:      defaultCloseTimeout,
+		freezeParkTimeout: freezeParkTimeout,
 		swapCtx:       swapCtx,
 		swapCancel:    swapCancel,
 		stopCh:        make(chan struct{}),
@@ -513,8 +637,20 @@ func (c *Coordinator) Init(ctx context.Context, res host.ResourceScope, _ host.T
 		unsub = c.router.Subscribe(c.onTopologyChanged)
 		top = c.router.Snapshot()
 	}
+	var unsubFreeze func()
+	var initialFreeze storageport.WriteFreeze
+	if freezeRouter, ok := c.router.(storageport.WriteFreezeRouter); ok {
+		initialFreeze, unsubFreeze = freezeRouter.SubscribeWriteFreeze(c.applyWriteFreeze)
+	}
 	c.unsubMu.Lock()
-	c.unsubFn = unsub
+	c.unsubFn = func() {
+		if unsubFreeze != nil {
+			unsubFreeze()
+		}
+		if unsub != nil {
+			unsub()
+		}
+	}
 	c.unsubMu.Unlock()
 
 	c.mu.RLock()
@@ -589,7 +725,55 @@ func (c *Coordinator) Init(ctx context.Context, res host.ResourceScope, _ host.T
 		}
 	}
 
+	if initialFreeze.Active(c.now().UnixMilli()) {
+		if err := c.applyWriteFreeze(ctx, initialFreeze); err != nil {
+			return err
+		}
+	}
+
 	c.initialized.Store(true)
+	return nil
+}
+
+func (c *Coordinator) applyWriteFreeze(ctx context.Context, freeze storageport.WriteFreeze) error {
+	nowMs := c.now().UnixMilli()
+	active := freeze.Active(nowMs)
+	top := c.router.Snapshot()
+
+	c.mu.RLock()
+	owners := slices.Sorted(maps.Keys(c.slots))
+	slots := make([]*scopeSlot, 0, len(owners))
+	for _, owner := range owners {
+		slots = append(slots, c.slots[owner])
+	}
+	c.mu.RUnlock()
+
+	if !active {
+		for _, slot := range slots {
+			if err := slot.setRemoteFreeze(ctx, "", "", 0); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	sharedSet := make(map[string]bool, len(freeze.SharedOwners))
+	for _, o := range freeze.SharedOwners {
+		sharedSet[o] = true
+	}
+
+	for _, slot := range slots {
+		matches := sharedSet[slot.owner] || scopeMatchesTarget(top, slot.snapshotScope(), freeze.ScopeKind, freeze.Target)
+		if matches {
+			if err := slot.setRemoteFreeze(ctx, freeze.Token, freeze.SourceStoreID, freeze.ExpiresAt); err != nil {
+				return err
+			}
+		} else {
+			if err := slot.setRemoteFreeze(ctx, "", "", 0); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
 }
 

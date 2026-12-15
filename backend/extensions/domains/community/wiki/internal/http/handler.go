@@ -4,6 +4,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"io"
 	"net/http"
 	"slices"
@@ -54,14 +55,7 @@ type PermissionChecker interface {
 }
 
 // ResolvedTagCard structurally matches tags.resolve@1 without cross-leaf imports.
-type ResolvedTagCard = struct {
-	TagID           int64
-	CanonicalTagID  int64
-	DefaultLocale   string
-	DisplayName     string
-	MergedIntoTagID int64
-	Locked          bool
-}
+type ResolvedTagCard = domain.ResolvedTagCard
 
 // TagResolver structurally matches tags.resolve@1 without cross-leaf imports.
 type TagResolver interface {
@@ -71,15 +65,7 @@ type TagResolver interface {
 }
 
 // ProfileCard structurally matches profiles.cards@1.
-type ProfileCard = struct {
-	AccountID string
-	UID       int64
-	Username  string
-	Nickname  string
-	Avatar    string
-	Signature string
-	Gender    string
-}
+type ProfileCard = domain.ProfileCard
 
 // ProfileCards structurally matches profiles.cards@1.
 type ProfileCards interface {
@@ -88,13 +74,7 @@ type ProfileCards interface {
 }
 
 // DirectUploadGrant structurally matches assets.purpose-upload@1.
-type DirectUploadGrant = struct {
-	AssetKey  string
-	UploadURL string
-	Method    string
-	Headers   map[string]string
-	ExpiresAt int64
-}
+type DirectUploadGrant = domain.DirectUploadGrant
 
 // PurposeUploadSigner structurally matches assets.purpose-upload@1.
 type PurposeUploadSigner interface {

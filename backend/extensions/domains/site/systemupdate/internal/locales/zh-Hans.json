@@ -33,6 +33,7 @@
   "systemupdate.operation_busy": "当前已有正在执行的预下载或版本切换任务。",
   "systemupdate.operation_not_cancellable": "该更新操作已进入守护进程移交或已处于终态，无法取消。",
   "systemupdate.operation_not_found": "未找到指定的系统更新操作单。",
+  "systemupdate.pre_update_backup_failed": "升级前安全备份执行失败，请先修复备份存储健康状态或显式开启紧急跳过。",
   "systemupdate.release_retracted": "该版本已被更新源策略标记为撤回停用。",
   "systemupdate.rollback_blocked_by_schema": "由于包含不可逆的数据结构变更，禁止回退到 {minRollbackVersion} 以下的版本。",
   "systemupdate.rollout_hold": "当前节点尚未命中该版本的灰度放量比例桶位。",

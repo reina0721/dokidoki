@@ -33,6 +33,7 @@
   "systemupdate.operation_busy": "目前已有另一項系統更新或版本切換作業正在進行中。",
   "systemupdate.operation_not_cancellable": "此更新作業已進入守護行程移交或已達終態，無法取消。",
   "systemupdate.operation_not_found": "找不到指定的系統更新作業單。",
+  "systemupdate.pre_update_backup_failed": "升級前安全備份執行失敗，請先修復備份儲存健康狀態或顯式開啟緊急略過。",
   "systemupdate.release_retracted": "此版本已被更新源策略標記為撤回停用。",
   "systemupdate.rollback_blocked_by_schema": "由於包含不可逆的結構描述變更，禁止回退至 {minRollbackVersion} 以下的版本。",
   "systemupdate.rollout_hold": "目前節點尚未命中此版本的分階段灰度放量比例。",

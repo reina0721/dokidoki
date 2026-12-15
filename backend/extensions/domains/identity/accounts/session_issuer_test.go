@@ -49,6 +49,7 @@ type siblingIdentifierAccount = struct {
 
 type siblingSessionIssuer interface {
 	IssueVerifiedSession(ctx context.Context, in siblingSessionIssueInput) (siblingSessionIssueResult, error)
+	IssueElevatedSession(ctx context.Context, in siblingSessionIssueInput) (siblingSessionIssueResult, error)
 	LookupByIdentifier(ctx context.Context, identifier string) (siblingIdentifierAccount, bool, error)
 }
 
@@ -123,5 +124,20 @@ func TestBindSessionIssuerStructuralCompatibility(t *testing.T) {
 	}
 	if res.Decision != "authenticated" || res.AccountID != "acct-bound" || res.UID != 88 || res.SessionID != "sess-bound-1" || res.RawToken == "" {
 		t.Fatalf("unexpected IssueVerifiedSession result: %+v", res)
+	}
+
+	elevRes, err := sibling.IssueElevatedSession(t.Context(), siblingSessionIssueInput{
+		AccountID: acct.AccountID,
+		Factor:    "passkey",
+		Locale:    "en",
+		Meta: siblingSessionIssueMeta{
+			UserAgent: "SiblingElevateTest/1.0",
+		},
+	})
+	if err != nil {
+		t.Fatalf("IssueElevatedSession via sibling port failed: %v", err)
+	}
+	if elevRes.Decision != "authenticated" || elevRes.ExpiresAt != now.Add(15*time.Minute).UnixMilli() || elevRes.RawToken == "" {
+		t.Fatalf("unexpected IssueElevatedSession result: %+v", elevRes)
 	}
 }

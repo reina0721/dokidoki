@@ -70,6 +70,7 @@ const (
 	NotDeactivating
 	MagicLinkInvalid
 	MagicLinkUnavailable
+	PasswordlessStepUpRequired
 	SessionCreateFailed
 )
 

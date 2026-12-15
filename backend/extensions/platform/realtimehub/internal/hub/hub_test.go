@@ -3,6 +3,7 @@ package hub_test
 import (
 	"context"
 	"errors"
+	"runtime"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -202,8 +203,12 @@ func TestSlowConsumerIsolation100Fast1Stalled(t *testing.T) {
 		if err := h.PublishRoom(t.Context(), roomKey, "danmaku.new", payload); err != nil {
 			t.Fatalf("publish %d: %v", i, err)
 		}
-		if i%32 == 31 {
-			time.Sleep(time.Millisecond)
+		if i%16 == 15 {
+			for _, s := range fastSessions {
+				for len(s.Send) > 16 {
+					runtime.Gosched()
+				}
+			}
 		}
 	}
 

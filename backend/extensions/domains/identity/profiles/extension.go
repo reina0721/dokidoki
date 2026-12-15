@@ -18,6 +18,7 @@ import (
 
 type Operations = api.Store
 type Guard = httpapi.Guard
+type AvatarUploadSigner = httpapi.AvatarUploadSigner
 type PurposeUploadSigner = httpapi.PurposeUploadSigner
 type SafeHTTPClient = extlink.SafeFetcher
 type GovernanceGuard = httpapi.GovernanceGuard
@@ -45,6 +46,7 @@ type RouteInputs struct {
 	Audit         audit.Recorder
 	Admission     admission.Policy
 	Clock         clock.Source
+	AvatarUpload  AvatarUploadSigner
 	PurposeUpload PurposeUploadSigner
 	PeerExtractor geoip.PeerExtractor
 	GeoIP         geoip.Lookup
@@ -63,6 +65,7 @@ func BindRoutes(in RouteInputs) error {
 		Audit:         in.Audit,
 		Admission:     in.Admission,
 		Clock:         in.Clock,
+		AvatarUpload:  in.AvatarUpload,
 		PurposeUpload: in.PurposeUpload,
 		PeerExtractor: in.PeerExtractor,
 		GeoIP:         in.GeoIP,

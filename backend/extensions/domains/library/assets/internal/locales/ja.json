@@ -1,0 +1,4 @@
+{
+  "assets.file_quota_exceeded": "ファイルサイズが現在のアカウントランクで許可されている上限を超えています。",
+  "assets.daily_quota_exceeded": "本日のアカウントの1日あたりアップロード容量上限（UTC）に達しました。"
+}

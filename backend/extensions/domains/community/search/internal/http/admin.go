@@ -60,6 +60,44 @@ func (h Handlers) adminSyncSchema(w http.ResponseWriter, r *http.Request, p acce
 		return
 	}
 
+	var reindexedDocs, queuedRetries int
+	if qReindex := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("reindex"))); qReindex == "true" || qReindex == "1" {
+		if h.Store != nil {
+			svc := &indexing.Service{
+				Store:       h.Store,
+				IndexClient: h.IndexClient,
+				Embedder:    h.Embedder,
+				Jobs:        h.Jobs,
+				RuntimeCfg:  h.RuntimeCfg,
+				Clock:       h.Clock,
+			}
+			var filterKinds []string
+			if rawKind := strings.TrimSpace(r.URL.Query().Get("kind")); rawKind != "" {
+				normKind, ok := api.NormalizeKind(rawKind)
+				if !ok {
+					h.writeErr(w, r, http.StatusUnprocessableEntity, "search.invalid_kind")
+					return
+				}
+				if normKind != api.KindAll {
+					filterKinds = []string{normKind}
+				}
+			}
+			rep, rErr := svc.ReindexExternal(ctx, filterKinds, h.Sources)
+			if rErr != nil {
+				_ = audit.Emit(ctx, h.Audit, audit.Event{
+					Action:  auditActionSchemaSync,
+					Actor:   actor,
+					Object:  obj,
+					Outcome: audit.Failed,
+				})
+				h.writeErr(w, r, http.StatusServiceUnavailable, "search.index_unavailable")
+				return
+			}
+			reindexedDocs = rep.ReindexedDocuments
+			queuedRetries = rep.QueuedRetries
+		}
+	}
+
 	_ = audit.Emit(ctx, h.Audit, audit.Event{
 		Action:  auditActionSchemaSync,
 		Actor:   actor,
@@ -67,8 +105,10 @@ func (h Handlers) adminSyncSchema(w http.ResponseWriter, r *http.Request, p acce
 		Outcome: audit.Succeeded,
 	})
 	h.Responder.OK(w, r, SchemaSyncResponseDTO{
-		Synced:            true,
-		SynonymRulesCount: len(lines),
+		Synced:             true,
+		SynonymRulesCount:  len(lines),
+		ReindexedDocuments: reindexedDocs,
+		QueuedRetries:      queuedRetries,
 	})
 }
 

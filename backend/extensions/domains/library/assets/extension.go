@@ -6,6 +6,7 @@ import (
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
+	"github.com/reina0721/dokidoki/backend/contracts/infra/entitlement"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/mediaproc"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/objectstore"
@@ -16,13 +17,17 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/library/assets/internal/store"
 )
 
+type AccountDirectory = api.AccountDirectory
+
 type ImageInputs struct {
-	Clock      clock.Source
-	Random     io.Reader
-	Objects    objectstore.Store
-	Adapter    api.ImageAdapter
-	Journal    api.Journal
-	RuntimeCfg runtimecfg.Reader
+	Clock        clock.Source
+	Random       io.Reader
+	Objects      objectstore.Store
+	Adapter      api.ImageAdapter
+	Journal      api.Journal
+	RuntimeCfg   runtimecfg.Reader
+	Accounts     AccountDirectory
+	Entitlements entitlement.Evaluator
 }
 type Avatar interface {
 	AvatarUpload(context.Context, int64) (string, string, error)
@@ -36,6 +41,7 @@ func BindAvatar(in ImageInputs) (avatar Avatar, err error) {
 		Clock:        in.Clock,
 		Random:       in.Random,
 		UploadPolicy: quota.BindUploadPolicy(in.RuntimeCfg),
+		Tier:         api.TierResolver{Accounts: in.Accounts, Entitlements: in.Entitlements},
 	}, nil
 }
 
@@ -56,6 +62,7 @@ func BindCovers(in ImageInputs) (out Covers, err error) {
 		Clock:        in.Clock,
 		Random:       in.Random,
 		UploadPolicy: quota.BindUploadPolicy(in.RuntimeCfg),
+		Tier:         api.TierResolver{Accounts: in.Accounts, Entitlements: in.Entitlements},
 	}
 	return Covers{Group: svc, Video: svc}, nil
 }
@@ -64,12 +71,14 @@ type Streams interface {
 	ReserveFor(context.Context, int64, issue.Request) (string, error)
 }
 type StreamInputs struct {
-	Objects    objectstore.Store
-	Adapter    issue.StreamAdapter
-	Journal    api.Journal
-	Clock      clock.Source
-	Random     io.Reader
-	RuntimeCfg runtimecfg.Reader
+	Objects      objectstore.Store
+	Adapter      issue.StreamAdapter
+	Journal      api.Journal
+	Clock        clock.Source
+	Random       io.Reader
+	RuntimeCfg   runtimecfg.Reader
+	Accounts     AccountDirectory
+	Entitlements entitlement.Evaluator
 }
 
 func BindStreams(in StreamInputs) (stream Streams, err error) {
@@ -80,6 +89,7 @@ func BindStreams(in StreamInputs) (stream Streams, err error) {
 		Clock:        in.Clock,
 		Random:       in.Random,
 		UploadPolicy: quota.BindUploadPolicy(in.RuntimeCfg),
+		Tier:         api.TierResolver{Accounts: in.Accounts, Entitlements: in.Entitlements},
 	}, nil
 }
 
@@ -91,6 +101,8 @@ type PurposeInputs struct {
 	Journal      api.Journal
 	Enqueuer     jobs.Enqueuer
 	RuntimeCfg   runtimecfg.Reader
+	Accounts     AccountDirectory
+	Entitlements entitlement.Evaluator
 }
 
 type PurposeOutputs struct {
@@ -107,6 +119,7 @@ func BindPurpose(in PurposeInputs) (out PurposeOutputs, err error) {
 		Journal:      in.Journal,
 		Enqueuer:     in.Enqueuer,
 		UploadPolicy: quota.BindUploadPolicy(in.RuntimeCfg),
+		Tier:         api.TierResolver{Accounts: in.Accounts, Entitlements: in.Entitlements},
 	}
 	return PurposeOutputs{
 		Purpose:    svc,
@@ -115,12 +128,14 @@ func BindPurpose(in PurposeInputs) (out PurposeOutputs, err error) {
 }
 
 type MultipartInputs struct {
-	Store      datastore.Store
-	Objects    objectstore.Store
-	Enqueuer   jobs.Enqueuer
-	RuntimeCfg runtimecfg.Reader
-	Clock      clock.Source
-	Random     io.Reader
+	Store        datastore.Store
+	Objects      objectstore.Store
+	Enqueuer     jobs.Enqueuer
+	RuntimeCfg   runtimecfg.Reader
+	Accounts     AccountDirectory
+	Entitlements entitlement.Evaluator
+	Clock        clock.Source
+	Random       io.Reader
 }
 
 func BindMultipart(in MultipartInputs) (mp api.MultipartManager, err error) {
@@ -131,17 +146,23 @@ func BindMultipart(in MultipartInputs) (mp api.MultipartManager, err error) {
 		Objects:      in.Objects,
 		Enqueuer:     in.Enqueuer,
 		UploadPolicy: quota.BindUploadPolicy(in.RuntimeCfg),
+		Tier:         api.TierResolver{Accounts: in.Accounts, Entitlements: in.Entitlements},
 	}, nil
 }
 
 type ImageWorkerInputs struct {
-	Store     datastore.Store
-	Objects   objectstore.Store
-	Processor mediaproc.Processor
-	Clock     clock.Source
-	Handlers  jobs.HandlerSink
+	Store        datastore.Store
+	Objects      objectstore.Store
+	Processor    mediaproc.Processor
+	RuntimeCfg   runtimecfg.Reader
+	Accounts     AccountDirectory
+	Entitlements entitlement.Evaluator
+	Clock        clock.Source
+	Handlers     jobs.HandlerSink
 }
 
 func RegisterImageWorker(in ImageWorkerInputs) error {
-	return in.Handlers.AddHandler(issue.ImageProcessHandler(store.New(in.Store), in.Objects, in.Processor, in.Clock))
+	tier := api.TierResolver{Accounts: in.Accounts, Entitlements: in.Entitlements}
+	st := store.New(in.Store).WithDirectUploadVerifier(in.Objects, quota.BindUploadPolicy(in.RuntimeCfg), tier)
+	return in.Handlers.AddHandler(issue.ImageProcessHandlerWithQuota(st, in.Objects, in.Processor, in.Clock, quota.BindUploadPolicy(in.RuntimeCfg), tier))
 }

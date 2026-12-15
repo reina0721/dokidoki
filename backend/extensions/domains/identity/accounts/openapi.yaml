@@ -111,7 +111,7 @@ paths:
     post:
       operationId: accountsElevateSession
       tags: [identity, auth]
-      summary: Re-verify current password and optional second factor to mint a short-lived Bearer session for RequireBearerOnly endpoints without altering session cookies
+      summary: Re-verify current password (or TOTP/email verification proof for passwordless accounts) to mint a short-lived elevated Bearer session for RequireBearerOnly endpoints without altering session cookies
       security:
         - sessionCookie: []
         - bearerAuth: []
@@ -138,6 +138,8 @@ paths:
         "401":
           $ref: '#/components/responses/Error'
         "403":
+          $ref: '#/components/responses/Error'
+        "409":
           $ref: '#/components/responses/Error'
         "422":
           $ref: '#/components/responses/Error'
@@ -961,19 +963,18 @@ components:
 
     AccountsElevateSessionRequest:
       type: object
-      required: [password]
       additionalProperties: false
       properties:
         password:
           type: string
-          minLength: 1
           maxLength: 1024
+          description: Current account password (required when the account has a password set; omit for passwordless accounts elevating with totpCode or verificationCode).
         totpCode:
           type: string
-          description: Six-digit TOTP code or single-use recovery code when account 2FA factor is totp.
+          description: Six-digit TOTP code or single-use recovery code when account 2FA factor is totp (or for passwordless accounts with TOTP enrolled).
         verificationCode:
           type: string
-          description: Six-digit email verification code (action=login) when account 2FA factor is email.
+          description: Six-digit email verification code (action=login) when account 2FA factor is email (or for passwordless accounts elevating via email code).
         deviceFingerprint:
           type: string
 

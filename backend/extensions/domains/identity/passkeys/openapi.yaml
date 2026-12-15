@@ -244,6 +244,81 @@ paths:
         "503":
           $ref: '#/components/responses/Error'
 
+  /api/v1/auth/passkeys/elevate/begin:
+    post:
+      operationId: passkeysElevateBegin
+      tags: [identity, passkeys]
+      summary: Issue a single-use FIDO2 WebAuthn step-up elevation challenge bound to the authenticated session account
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        "200":
+          description: Single-use elevation challenge and PublicKeyCredentialRequestOptions scoped to the caller's passkeys
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PasskeyBeginCeremonyData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "404":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
+  /api/v1/auth/passkeys/elevate/finish:
+    post:
+      operationId: passkeysElevateFinish
+      tags: [identity, passkeys]
+      summary: Verify a WebAuthn step-up assertion and issue a short-lived 15-minute elevated Bearer token for RequireBearerOnly endpoints without altering session cookies
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyElevateFinishRequest'
+      responses:
+        "201":
+          description: Short-lived elevated Bearer session issued without altering browser session cookies
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PasskeyElevatedSessionData'
+        "400":
+          $ref: '#/components/responses/Error'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
 components:
   schemas:
     PasskeyBeginCeremonyData:
@@ -390,3 +465,47 @@ components:
         credentialId:
           type: string
           description: Base64url identifier of the passkey credential used to authenticate.
+
+    PasskeyElevateFinishRequest:
+      type: object
+      required: [challengeId, credential]
+      additionalProperties: false
+      properties:
+        challengeId:
+          type: string
+          minLength: 1
+          description: Single-use elevation challenge identifier returned by POST /api/v1/auth/passkeys/elevate/begin.
+        credential:
+          type: object
+          additionalProperties: true
+          description: Browser PublicKeyCredential assertion response serialized as JSON.
+        deviceFingerprint:
+          type: string
+          description: Optional client device fingerprint recorded on the elevated session.
+
+    PasskeyElevatedSessionData:
+      type: object
+      required: [accountId, uid, sessionId, bearerToken, factor, expiresAt, ttlSeconds, credentialId]
+      properties:
+        accountId:
+          type: string
+        uid:
+          type: integer
+          format: int64
+        sessionId:
+          type: string
+        bearerToken:
+          type: string
+          description: Dedicated 15-minute step-up Bearer token accepted by RequireBearerOnly endpoints.
+        factor:
+          type: string
+          enum: [passkey]
+        expiresAt:
+          type: string
+          format: date-time
+        ttlSeconds:
+          type: integer
+          format: int64
+        credentialId:
+          type: string
+          description: Base64url identifier of the passkey credential used for step-up verification.

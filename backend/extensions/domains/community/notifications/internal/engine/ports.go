@@ -5,6 +5,7 @@ package engine
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/notifications/api"
 )
@@ -15,16 +16,7 @@ type BlockingRelations interface {
 }
 
 // InteractionPrivacy structurally matches profiles.interaction-privacy@1.
-type InteractionPrivacy = struct {
-	TimelineRange                string
-	AllowDirectMessage           string
-	AllowMention                 string
-	DefaultOriginalImageDownload string
-	DefaultWatermarkEnabled      bool
-	WatermarkText                string
-	DisallowSearchIndexing       bool
-	DisallowAICrawling           bool
-}
+type InteractionPrivacy = domain.InteractionPrivacy
 
 // InteractionPrivacyReader structurally matches profiles.interaction-privacy@1.
 type InteractionPrivacyReader interface {
@@ -32,13 +24,7 @@ type InteractionPrivacyReader interface {
 }
 
 // UserPreferences structurally matches profiles.preferences@1.
-type UserPreferences = struct {
-	Locale        string
-	Timezone      string
-	UnitSystem    string
-	ReducedMotion bool
-	NoViewHistory bool
-}
+type UserPreferences = domain.UserPreferences
 
 // ProfilePreferences structurally matches profiles.preferences@1.
 type ProfilePreferences interface {
@@ -62,13 +48,7 @@ type SpecialFollowers interface {
 }
 
 // AccountSummary structurally matches accounts.directory@1.
-type AccountSummary = struct {
-	AccountID string
-	UID       int64
-	Email     string
-	Roles     []string
-	CreatedAt int64
-}
+type AccountSummary = domain.AccountSummary
 
 // AccountDirectory structurally matches accounts.directory@1.
 type AccountDirectory interface {

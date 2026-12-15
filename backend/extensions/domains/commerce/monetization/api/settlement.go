@@ -2,77 +2,28 @@
 // data structures, and sentinel errors owned by domains.monetization.
 package api
 
+import "github.com/reina0721/dokidoki/backend/contracts/domain"
+
 import "context"
 
 // SettlementLeg represents one explicit net-revenue split recipient leg passed to ChargeBuyer.
 // Declared as an unnamed struct alias so sibling leaves bind statically without importing monetization/api.
-type SettlementLeg = struct {
-	RecipientAccountID string
-	Role               string
-	AmountCents        int64
-}
+type SettlementLeg = domain.SettlementLeg
 
 // ChargeBuyerInput carries parameters for an atomic buyer-to-recipient settlement debit.
-type ChargeBuyerInput = struct {
-	OrderID            string
-	BuyerAccountID     string
-	RecipientAccountID string
-	WorkKind           string
-	WorkID             string
-	Category           string
-	AmountCents        int64
-	Currency           string
-	CommissionBps      int
-	ExtraSplit         []SettlementLeg
-	IdempotencyKey     string
-	Now                int64
-}
+type ChargeBuyerInput = domain.ChargeBuyerInput
 
 // SettlementResult summarizes one atomic settlement, escrow freeze, release, or refund.
-type SettlementResult = struct {
-	TxID              string
-	OrderID           string
-	Status            string
-	GrossCents        int64
-	PlatformFeeCents  int64
-	NetCents          int64
-	Currency          string
-	BuyerBalanceAfter int64
-	SplitApplied      bool
-	Idempotent        bool
-}
+type SettlementResult = domain.SettlementResult
 
 // EscrowFreezeInput freezes prepaid funds from a payer wallet into a dedicated escrow hold.
-type EscrowFreezeInput = struct {
-	EscrowID       string
-	PayerAccountID string
-	Category       string
-	RefID          string
-	AmountCents    int64
-	Currency       string
-	IdempotencyKey string
-	Now            int64
-}
+type EscrowFreezeInput = domain.EscrowFreezeInput
 
 // EscrowReleaseInput releases all or part of a held escrow to a recipient or co-creator split.
-type EscrowReleaseInput = struct {
-	EscrowID           string
-	RecipientAccountID string
-	WorkKind           string
-	WorkID             string
-	CommissionBps      int
-	AmountCents        int64
-	IdempotencyKey     string
-	Now                int64
-}
+type EscrowReleaseInput = domain.EscrowReleaseInput
 
 // EscrowRefundInput refunds all or part of a held escrow back to the payer wallet.
-type EscrowRefundInput = struct {
-	EscrowID       string
-	AmountCents    int64
-	IdempotencyKey string
-	Now            int64
-}
+type EscrowRefundInput = domain.EscrowRefundInput
 
 // SettlementPort is the narrow cross-leaf port provided as "commerce.settlement@1.0.0".
 type SettlementPort interface {

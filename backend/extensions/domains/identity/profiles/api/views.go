@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 )
 
 var (
@@ -17,15 +18,7 @@ var (
 // ProfileCard is the narrow public projection exposed via profiles.cards@1 so sibling
 // domains (comments, history, blocking, relationships, feed, videos) hydrate users
 // without reading user-infos directly.
-type ProfileCard = struct {
-	AccountID string
-	UID       int64
-	Username  string
-	Nickname  string
-	Avatar    string
-	Signature string
-	Gender    string
-}
+type ProfileCard = domain.ProfileCard
 
 type Cards interface {
 	BatchByAccountIDs(ctx context.Context, accountIDs []string) (map[string]ProfileCard, error)
@@ -37,13 +30,7 @@ type CardInvalidator interface {
 }
 
 // UserPreferences is the narrow read-only preference view exposed via profiles.preferences@1.
-type UserPreferences = struct {
-	Locale        string
-	Timezone      string
-	UnitSystem    string
-	ReducedMotion bool
-	NoViewHistory bool
-}
+type UserPreferences = domain.UserPreferences
 
 type Preferences interface {
 	PreferencesByAccountID(ctx context.Context, accountID string) (UserPreferences, bool, error)

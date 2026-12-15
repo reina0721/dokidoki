@@ -194,7 +194,7 @@ func testEndpoint(t testing.TB) storage.Endpoint {
 			Driver:   "postgresql",
 			Kind:     storage.KindRelational,
 			Locality: storage.LocalityNetworkShared,
-			URI:      uri,
+			URI:      isolatePostgresTestURI(t, uri),
 		}
 	default:
 		return storage.Endpoint{

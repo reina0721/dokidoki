@@ -15,6 +15,7 @@
   "accounts.totp_invalid": "TOTP認証コードが無効です。",
   "accounts.email_code_required": "ログインを完了するにはメール認証コードが必要です。",
   "accounts.email_code_invalid": "メール認証コードが無効または形式不正です。",
+  "accounts.passwordless_step_up_required": "このパスワードレスアカウントにはパスワードが設定されていません。パスキー（Passkey）またはメール／TOTP認証コードでステップアップ認証を実行してください。",
   "accounts.email_unchanged": "新しいメールアドレスは現在のアドレスと異なる必要があります。",
   "accounts.old_email_mismatch": "現在のメールアドレスがアカウントと一致しません。",
   "accounts.old_password_invalid": "現在のパスワードが正しくありません。",

@@ -86,20 +86,49 @@ func (s *Store) accounts() datastore.Collection {
 	return s.store.Collection("user-auths")
 }
 
+const (
+	BootstrapHintPrefix        = "bootstrap:"
+	StaleBootstrapWindowMillis = int64(30_000)
+)
+
+func isPendingBootstrap(hint string) bool {
+	return strings.HasPrefix(hint, BootstrapHintPrefix)
+}
+
 func (s *Store) HasAnyAccount(ctx context.Context) (bool, error) {
 	var row struct {
 		UUID string `store:"UUID"`
+		Hint string `store:"userDataBootstrapHint"`
 	}
 	err := s.accounts().FindOne(
 		ctx,
-		datastore.All(),
+		datastore.Ne("userDataBootstrapHint", ""),
+		datastore.FindOneOptions{},
+		&row,
+	)
+	// Fast path: check any finalized account without pending bootstrap prefix.
+	err = s.accounts().FindOne(
+		ctx,
+		datastore.Eq("userDataBootstrapHint", ""),
 		datastore.FindOneOptions{Projection: []string{"UUID"}},
 		&row,
 	)
-	if errors.Is(err, datastore.ErrNotFound) {
-		return false, nil
+	if err == nil {
+		return true, nil
 	}
-	return err == nil, err
+	if !errors.Is(err, datastore.ErrNotFound) {
+		return false, err
+	}
+	var docs []document
+	if fErr := s.accounts().Find(ctx, datastore.All(), datastore.FindOptions{Limit: 16}, &docs); fErr != nil {
+		return false, fErr
+	}
+	for _, d := range docs {
+		if !isPendingBootstrap(d.Hint) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (s *Store) EmailExists(ctx context.Context, email string) (bool, error) {
@@ -121,6 +150,9 @@ func (s *Store) EmailExists(ctx context.Context, email string) (bool, error) {
 func (s *Store) ByEmail(ctx context.Context, email string) (api.Credentials, error) {
 	var account document
 	err := s.accounts().FindOne(ctx, datastore.Eq("emailLowerCase", strings.ToLower(email)), datastore.FindOneOptions{}, &account)
+	if err == nil && isPendingBootstrap(account.Hint) {
+		return api.Credentials{}, absentAccount{datastore.ErrNotFound}
+	}
 	return api.Credentials(account), normalizeMissing(err)
 }
 
@@ -130,6 +162,9 @@ func (s *Store) ByUID(ctx context.Context, uid int64) (api.Credentials, error) {
 	}
 	var account document
 	err := s.accounts().FindOne(ctx, datastore.Eq("uid", uid), datastore.FindOneOptions{}, &account)
+	if err == nil && isPendingBootstrap(account.Hint) {
+		return api.Credentials{}, absentAccount{datastore.ErrNotFound}
+	}
 	return api.Credentials(account), normalizeMissing(err)
 }
 
@@ -139,6 +174,9 @@ func (s *Store) BySession(ctx context.Context, uuid, token string) (api.Credenti
 	}
 	var account document
 	err := s.accounts().FindOne(ctx, datastore.And(datastore.Eq("UUID", uuid), datastore.Eq("token", token)), datastore.FindOneOptions{}, &account)
+	if err == nil && isPendingBootstrap(account.Hint) {
+		return api.Credentials{}, absentAccount{datastore.ErrNotFound}
+	}
 	return api.Credentials(account), normalizeMissing(err)
 }
 
@@ -187,6 +225,46 @@ func (s *Store) InsertAccount(ctx context.Context, a api.Credentials) error {
 		return err
 	}
 	return s.accounts().InsertOne(ctx, document(a))
+}
+
+// FinalizeRegistration clears the provisional bootstrap marker once cross-leaf profile seeding succeeds.
+func (s *Store) FinalizeRegistration(ctx context.Context, accountID string) error {
+	if err := s.requireTransaction(ctx); err != nil {
+		return err
+	}
+	res, err := s.accounts().UpdateOne(
+		ctx,
+		datastore.Eq("UUID", accountID),
+		datastore.NewMutation().Set("userDataBootstrapHint", ""),
+		false,
+	)
+	if err != nil {
+		return err
+	}
+	if res.Matched != 1 {
+		return absentAccount{datastore.ErrNotFound}
+	}
+	return nil
+}
+
+// FindStaleBootstrapByEmail inspects whether an interrupted mid-flight registration left a stale provisional row.
+func (s *Store) FindStaleBootstrapByEmail(ctx context.Context, email string, nowMillis int64) (accountID string, uid int64, inviteCode string, found bool, err error) {
+	var account document
+	err = s.accounts().FindOne(ctx, datastore.Eq("emailLowerCase", strings.ToLower(email)), datastore.FindOneOptions{}, &account)
+	if errors.Is(err, datastore.ErrNotFound) {
+		return "", 0, "", false, nil
+	}
+	if err != nil || !isPendingBootstrap(account.Hint) {
+		return "", 0, "", false, err
+	}
+	if nowMillis > 0 && account.Created > nowMillis-StaleBootstrapWindowMillis {
+		return "", 0, "", false, nil
+	}
+	var resolvedUID int64
+	if account.UID != nil {
+		resolvedUID = *account.UID
+	}
+	return account.UUID, resolvedUID, strings.TrimPrefix(account.Hint, BootstrapHintPrefix), true, nil
 }
 
 // RollbackRegistration removes a newly created account and its initial sessions

@@ -317,6 +317,42 @@ func TestIssueVerifiedSessionFallbackBasicStore(t *testing.T) {
 	}
 }
 
+func TestIssueElevatedSessionMintsIsolated15MinuteBearerAndAudits(t *testing.T) {
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	rec := newTestAccount("acct-elev-1", 9001, "admin@example.test", "super_admin")
+	st := &fullIssuerStore{byID: map[string]api.Credentials{rec.UUID: rec}}
+	aud := &issuerAuditCapture{}
+
+	svc := &Accounts{
+		Clock: fixedClock{now},
+		Audit: aud,
+		Store: st,
+	}
+
+	res, err := svc.IssueElevatedSession(t.Context(), api.SessionIssueInput{
+		AccountID: rec.UUID,
+		Factor:    "passkey",
+		Locale:    "en",
+		Meta: api.SessionIssueMeta{
+			UserAgent:         "DokiAdmin/1.0",
+			DeviceFingerprint: " fp-passkey-1 ",
+		},
+	})
+	if err != nil {
+		t.Fatalf("IssueElevatedSession failed: %v", err)
+	}
+	wantExp := now.UnixMilli() + ElevatedSessionTTL.Milliseconds()
+	if res.Decision != api.SessionDecisionAuthenticated || res.ExpiresAt != wantExp || res.RawToken == "" {
+		t.Fatalf("unexpected elevated result: %+v wantExp=%d", res, wantExp)
+	}
+	if len(st.createdMeta) != 1 || st.createdMeta[0].meta.SessionKind != api.SessionKindElevated || st.createdMeta[0].meta.DeviceFingerprint != "fp-passkey-1" {
+		t.Fatalf("expected SessionKind=%q persisted, got %+v", api.SessionKindElevated, st.createdMeta)
+	}
+	if len(aud.events) != 1 || aud.events[0].Action.String() != "accounts.session.elevate" || aud.events[0].Outcome != audit.Succeeded {
+		t.Fatalf("expected accounts.session.elevate audit event, got %+v", aud.events)
+	}
+}
+
 func TestIssueVerifiedSessionAccountMissingCases(t *testing.T) {
 	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
 	anon := newTestAccount("acct-anon", 2001, "deleted@anonymized.invalid")

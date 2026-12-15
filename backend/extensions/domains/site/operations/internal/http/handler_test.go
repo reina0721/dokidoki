@@ -123,6 +123,24 @@ func (g *fakeGuard) RequirePermission(perm string, next func(http.ResponseWriter
 	}
 }
 
+func (g *fakeGuard) RequireBearerOnly(perm string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		g.mu.Lock()
+		p := g.principal
+		allowed := g.perms[perm]
+		g.mu.Unlock()
+		if p == nil || p.AuthMethod != access.AuthBearer {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if !allowed {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		next(w, r, *p)
+	}
+}
+
 type testResponder struct{}
 
 func (testResponder) Decode(w http.ResponseWriter, r *http.Request, dst any) bool {
@@ -1403,7 +1421,14 @@ func TestContestWeightedScoringAndIdempotentRewardSettlement(t *testing.T) {
 		t.Fatalf("scoring failed: %d / %d", rrScore1.Code, rrScore2.Code)
 	}
 
-	// First settlement issues 2 rewards (1500 coins total) and credits growth.coins@1.
+	// Non-Bearer (cookie-only) admin session is rejected with 401 on RequireBearerOnly contest settlement!
+	rrSettleCookie := env.do(t, http.MethodPost, "/api/v1/admin/contests/"+contestID+"/settle", nil, nil)
+	if rrSettleCookie.Code != http.StatusUnauthorized {
+		t.Fatalf("cookie-only settle status=%d want 401", rrSettleCookie.Code)
+	}
+
+	// Elevated Bearer admin session settles the contest: issues 2 rewards (1500 coins total) and credits growth.coins@1.
+	env.guard.setPrincipal(&access.Principal{AccountID: "admin-1", UID: 1, AuthMethod: access.AuthBearer}, permOperationsManage)
 	rrSettle1 := env.do(t, http.MethodPost, "/api/v1/admin/contests/"+contestID+"/settle", nil, nil)
 	if rrSettle1.Code != http.StatusOK {
 		t.Fatalf("settle1 status=%d body=%s", rrSettle1.Code, rrSettle1.Body.String())

@@ -294,3 +294,75 @@ func TestFCMOAuth2AndSendDeviceMockHTTP(t *testing.T) {
 		t.Fatalf("unexpected aps block: %+v", apnsDoc["aps"])
 	}
 }
+
+type stubSafeWebDoer struct {
+	client *http.Client
+	calls  atomic.Int32
+}
+
+func (s *stubSafeWebDoer) DoNoRedirect(req *http.Request) (*http.Response, error) {
+	s.calls.Add(1)
+	noRedir := *s.client
+	noRedir.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	return noRedir.Do(req)
+}
+
+func TestWebPushSafeClientEnforcesHTTPSAndBlocksRedirects(t *testing.T) {
+	priv, pub, err := webpush.GenerateVAPIDKeys()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var redirectedTargetHit atomic.Bool
+	tlsSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/redirect":
+			w.Header().Set("Location", "http://169.254.169.254/latest/meta-data/")
+			w.WriteHeader(http.StatusTemporaryRedirect)
+		case "/secret":
+			redirectedTargetHit.Store(true)
+			w.WriteHeader(http.StatusCreated)
+		default:
+			w.WriteHeader(http.StatusCreated)
+		}
+	}))
+	defer tlsSrv.Close()
+
+	cfg, err := Load(t.Context(), configport.Values{
+		"PUSH_VAPID_PUBLIC_KEY":  pub,
+		"PUSH_VAPID_PRIVATE_KEY": priv,
+		"PUSH_VAPID_SUBJECT":     "mailto:ops@dokidoki.example",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	safeStub := &stubSafeWebDoer{client: tlsSrv.Client()}
+	adapter := New(cfg, nil, fixedClock{now: time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)}).WithSafeWebClient(safeStub)
+
+	// 1. Plain HTTP endpoint must be rejected before any network call when SafeWebClient is wired.
+	httpSub := generateBrowserSubscription(t, "http://push.example/sub/insecure")
+	if err := adapter.SendWeb(t.Context(), httpSub, push.WebMessage{Title: "Hi"}); !errors.Is(err, ErrInvalidSubscription) {
+		t.Fatalf("expected ErrInvalidSubscription for http:// endpoint, got %v", err)
+	}
+	if safeStub.calls.Load() != 0 {
+		t.Fatalf("expected 0 network calls for rejected http:// endpoint, got %d", safeStub.calls.Load())
+	}
+
+	// 2. 307 redirect to internal metadata IP must not be followed and must fail delivery.
+	redirSub := generateBrowserSubscription(t, tlsSrv.URL+"/redirect")
+	if err := adapter.SendWeb(t.Context(), redirSub, push.WebMessage{Title: "Hi"}); !errors.Is(err, ErrDeliveryFailed) {
+		t.Fatalf("expected ErrDeliveryFailed on 307 redirect, got %v", err)
+	}
+	if redirectedTargetHit.Load() {
+		t.Fatal("redirect target should never be followed by SafeWebClient")
+	}
+
+	// 3. Direct HTTPS delivery succeeds via SafeWebClient.DoNoRedirect.
+	okSub := generateBrowserSubscription(t, tlsSrv.URL+"/ok")
+	if err := adapter.SendWeb(t.Context(), okSub, push.WebMessage{Title: "Hi"}); err != nil {
+		t.Fatalf("expected valid https WebPush delivery to succeed, got %v", err)
+	}
+}

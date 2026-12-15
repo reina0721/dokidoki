@@ -205,11 +205,14 @@ func (d *testAccountDirectory) ByAccountID(_ context.Context, accountID string) 
 }
 
 type testSessionIssuer struct {
-	mu          sync.Mutex
-	byIdent     map[string]api.IdentifierAccount
-	nextResult  api.SessionIssueResult
-	lastInput   api.SessionIssueInput
-	issueCalled int
+	mu                sync.Mutex
+	byIdent           map[string]api.IdentifierAccount
+	nextResult        api.SessionIssueResult
+	nextElevateResult api.SessionIssueResult
+	lastInput         api.SessionIssueInput
+	lastElevateInput  api.SessionIssueInput
+	issueCalled       int
+	elevateCalled     int
 }
 
 func (s *testSessionIssuer) IssueVerifiedSession(_ context.Context, in api.SessionIssueInput) (api.SessionIssueResult, error) {
@@ -217,6 +220,17 @@ func (s *testSessionIssuer) IssueVerifiedSession(_ context.Context, in api.Sessi
 	defer s.mu.Unlock()
 	s.lastInput = in
 	s.issueCalled++
+	return s.nextResult, nil
+}
+
+func (s *testSessionIssuer) IssueElevatedSession(_ context.Context, in api.SessionIssueInput) (api.SessionIssueResult, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lastElevateInput = in
+	s.elevateCalled++
+	if s.nextElevateResult.Decision != "" {
+		return s.nextElevateResult, nil
+	}
 	return s.nextResult, nil
 }
 
@@ -703,7 +717,103 @@ func TestPasskeysHTTPFullCeremonyLifecycleCloneProtectionAndExport(t *testing.T)
 		t.Fatalf("discoverable login/finish failed: status=%d body=%s", w.Code, w.Body.String())
 	}
 
-	// 9. Clone warning (signCount regresses 3 -> 2) -> 403 passkeys.cloned_credential + audit + NO session issued
+	// 8b. Step-up elevation via Passkey (elevate/begin -> elevate/finish):
+	//     - Cross-ceremony replay (login challenge sent to elevate/finish) must fail 400 passkeys.challenge_invalid!
+	//     - Cross-account replay (acct-2 attempting to consume acct-1's elevate challenge) must fail 400 passkeys.challenge_invalid!
+	//     - Valid assertion mints 15-minute elevated Bearer token (201 Created) via IssueElevatedSession WITHOUT touching Set-Cookie!
+	w = httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/auth/passkeys/login/begin", bytes.NewBufferString(`{"identifier":"alice@dokidoki.example"}`)))
+	var crossLoginEnv struct {
+		Data beginCeremonyResponse `json:"data"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &crossLoginEnv)
+	crossAssert := auth.buildAssertionJSON(t, crossLoginEnv.Data.PublicKey, 4, false)
+	crossBody, _ := json.Marshal(map[string]any{"challengeId": crossLoginEnv.Data.ChallengeID, "credential": crossAssert})
+	w = httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/auth/passkeys/elevate/finish", bytes.NewReader(crossBody)))
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "passkeys.challenge_invalid") {
+		t.Fatalf("expected cross-ceremony login->elevate replay to fail 400 challenge_invalid, got status=%d body=%s", w.Code, w.Body.String())
+	}
+
+	// Account with zero registered passkeys calling elevate/begin -> 404 passkeys.no_credentials
+	guard.Set(access.Principal{AccountID: "acct-no-passkey", UID: 2002, AuthMethod: access.AuthCookie, SessionID: "sess-2"})
+	w = httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/auth/passkeys/elevate/begin", nil))
+	if w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), "passkeys.no_credentials") {
+		t.Fatalf("expected 404 passkeys.no_credentials on elevate/begin without passkeys, got status=%d body=%s", w.Code, w.Body.String())
+	}
+	guard.Set(access.Principal{AccountID: "acct-1", UID: 1001, AuthMethod: access.AuthCookie, SessionID: "sess-0"})
+
+	// Cross-account challenge binding: acct-1 begins elevation, acct-2 tries to finish it -> 400 challenge_invalid
+	w = httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/auth/passkeys/elevate/begin", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("elevate/begin failed: status=%d body=%s", w.Code, w.Body.String())
+	}
+	var hijackedElevEnv struct {
+		Data beginCeremonyResponse `json:"data"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &hijackedElevEnv)
+	hijackAssert := auth.buildAssertionJSON(t, hijackedElevEnv.Data.PublicKey, 4, false)
+	hijackBody, _ := json.Marshal(map[string]any{"challengeId": hijackedElevEnv.Data.ChallengeID, "credential": hijackAssert})
+	guard.Set(access.Principal{AccountID: "acct-2", UID: 2002, AuthMethod: access.AuthCookie, SessionID: "sess-2"})
+	w = httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/auth/passkeys/elevate/finish", bytes.NewReader(hijackBody)))
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "passkeys.challenge_invalid") {
+		t.Fatalf("expected cross-account elevate/finish to fail 400 challenge_invalid, got status=%d body=%s", w.Code, w.Body.String())
+	}
+	guard.Set(access.Principal{AccountID: "acct-1", UID: 1001, AuthMethod: access.AuthCookie, SessionID: "sess-0"})
+
+	// Happy-path Passkey step-up elevation for passwordless / passkey admin (signCount 3 -> 4)
+	cookiesBeforeElevate := len(cookies.tokens)
+	issuer.nextElevateResult = api.SessionIssueResult{
+		Decision:  api.SessionDecisionAuthenticated,
+		AccountID: "acct-1",
+		UID:       1001,
+		SessionID: "sess-elevated-passkey-1",
+		RawToken:  "elevated-bearer-passkey-token-1",
+		ExpiresAt: baseTime.Add(15 * time.Minute).UnixMilli(),
+	}
+	w = httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/auth/passkeys/elevate/begin", nil))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "allowCredentials") {
+		t.Fatalf("elevate/begin failed: status=%d body=%s", w.Code, w.Body.String())
+	}
+	var elevBeginEnv struct {
+		Data beginCeremonyResponse `json:"data"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &elevBeginEnv)
+	elevAssert := auth.buildAssertionJSON(t, elevBeginEnv.Data.PublicKey, 4, false)
+	elevFinishBody, _ := json.Marshal(map[string]any{
+		"challengeId":       elevBeginEnv.Data.ChallengeID,
+		"credential":        elevAssert,
+		"deviceFingerprint": "fp-admin-passkey",
+	})
+	w = httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/auth/passkeys/elevate/finish", bytes.NewReader(elevFinishBody)))
+	if w.Code != http.StatusCreated || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Set-Cookie") != "" {
+		t.Fatalf("elevate/finish failed: status=%d set-cookie=%q body=%s", w.Code, w.Header().Get("Set-Cookie"), w.Body.String())
+	}
+	if len(cookies.tokens) != cookiesBeforeElevate {
+		t.Fatalf("elevate/finish must NEVER overwrite dokidoki_session cookie: before=%d after=%d", cookiesBeforeElevate, len(cookies.tokens))
+	}
+	var elevRespEnv struct {
+		Data elevatedSessionData `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &elevRespEnv); err != nil {
+		t.Fatalf("decode elevate/finish: %v", err)
+	}
+	if elevRespEnv.Data.BearerToken != "elevated-bearer-passkey-token-1" ||
+		elevRespEnv.Data.TTLSeconds != 900 ||
+		elevRespEnv.Data.Factor != "passkey" ||
+		elevRespEnv.Data.CredentialID != credID ||
+		issuer.elevateCalled != 1 ||
+		issuer.lastElevateInput.Meta.DeviceFingerprint != "fp-admin-passkey" {
+		t.Fatalf("unexpected elevate/finish payload: %+v elevateCalled=%d", elevRespEnv.Data, issuer.elevateCalled)
+	}
+	issuer.nextElevateResult = api.SessionIssueResult{}
+
+	// 9. Clone warning (signCount regresses 4 -> 2) -> 403 passkeys.cloned_credential + audit + NO session issued
 	prevIssues := issuer.issueCalled
 	w = httptest.NewRecorder()
 	mux.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/auth/passkeys/login/begin", nil))

@@ -33,6 +33,7 @@
   "systemupdate.operation_busy": "別のシステム更新または切り替え処理が既に進行中です。",
   "systemupdate.operation_not_cancellable": "この更新処理は既にデーモン引き継ぎ中または完了状態のためキャンセルできません。",
   "systemupdate.operation_not_found": "指定された更新オペレーションが見つかりません。",
+  "systemupdate.pre_update_backup_failed": "アップグレード前の安全バックアップに失敗しました。バックアップストレージを確認するか、明示的にスキップを指定してください。",
   "systemupdate.release_retracted": "このリリースは更新ソースポリシーにより取り下げられています。",
   "systemupdate.rollback_blocked_by_schema": "不可逆なスキーマ変更があるため、{minRollbackVersion} より前のバージョンへのロールバックはできません。",
   "systemupdate.rollout_hold": "このインスタンスは段階的ロールアウト比率の対象にまだ含まれていません。",

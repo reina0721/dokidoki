@@ -15,6 +15,7 @@
   "accounts.totp_invalid": "TOTP 验证码无效。",
   "accounts.email_code_required": "需要提供邮箱验证码以完成登录。",
   "accounts.email_code_invalid": "邮箱验证码无效或格式错误。",
+  "accounts.passwordless_step_up_required": "该无密码账号未设置登录密码，请使用通行密钥（Passkey）或提交邮箱/TOTP 验证码完成高敏二次提权。",
   "accounts.email_unchanged": "新邮箱不能与当前邮箱相同。",
   "accounts.old_email_mismatch": "当前邮箱与账号不匹配。",
   "accounts.old_password_invalid": "当前密码不正确。",

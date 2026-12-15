@@ -255,7 +255,7 @@ func (s Sweeper) Run(ctx context.Context, heartbeat func(context.Context, int, s
 		if err := ctx.Err(); err != nil {
 			return summary, err
 		}
-		if isObjectReferenced(live, cand.ObjectKey) {
+		if IsProtectedObjectKey(cand.ObjectKey) || isObjectReferenced(live, cand.ObjectKey) {
 			if err := s.Repo.DeleteOrphanCandidate(ctx, cand.ObjectKey); err != nil {
 				return summary, err
 			}
@@ -280,7 +280,7 @@ func (s Sweeper) Run(ctx context.Context, heartbeat func(context.Context, int, s
 		}
 		for _, obj := range listOut.Objects {
 			summary.ScannedObjects++
-			if obj.Key == "" {
+			if obj.Key == "" || IsProtectedObjectKey(obj.Key) {
 				continue
 			}
 			if isObjectReferenced(live, obj.Key) {
@@ -338,7 +338,7 @@ func (s Sweeper) Run(ctx context.Context, heartbeat func(context.Context, int, s
 		if err := ctx.Err(); err != nil {
 			return summary, err
 		}
-		if isObjectReferenced(freshLive, cand.ObjectKey) {
+		if IsProtectedObjectKey(cand.ObjectKey) || isObjectReferenced(freshLive, cand.ObjectKey) {
 			if err := s.Repo.DeleteOrphanCandidate(ctx, cand.ObjectKey); err != nil {
 				return summary, err
 			}
@@ -487,11 +487,48 @@ func (s Sweeper) collectLiveFingerprints(ctx context.Context, now time.Time) (ma
 	return live, nil
 }
 
-// isObjectReferenced checks direct object key fingerprint and derivative parent protection
-// for image variants stored under "variants/<parentKey>/<preset>.<format>".
+var protectedObjectPrefixes = []string{
+	"backups/",
+	"audit-archives/",
+	"data-exports/",
+	"renditions/",
+	"sprites/",
+	"covers/",
+}
+
+// IsProtectedObjectKey reports whether objectKey belongs to a non-asset system archive or derived
+// media prefix (panoramic backups, cold audit archives, user data exports, transcoded HLS/DASH
+// renditions, timeline sprites, candidate covers, or internal dot/underscore metadata) that must
+// never be marked or deleted by orphan_gc.
+func IsProtectedObjectKey(objectKey string) bool {
+	cleaned := strings.TrimLeft(strings.TrimSpace(objectKey), "/")
+	if cleaned == "" {
+		return true
+	}
+	if strings.HasPrefix(cleaned, ".") || strings.HasPrefix(cleaned, "_") {
+		return true
+	}
+	for _, p := range protectedObjectPrefixes {
+		if strings.HasPrefix(cleaned, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// isObjectReferenced checks direct object key fingerprint, ancestor directory prefix fingerprints
+// (such as "renditions/<videoUuid>/"), and derivative parent protection for image variants stored
+// under "variants/<parentKey>/<preset>.<format>".
 func isObjectReferenced(live map[string]struct{}, objectKey string) bool {
 	if _, ok := live[media.Fingerprint(objectKey)]; ok {
 		return true
+	}
+	for idx := 0; idx < len(objectKey); idx++ {
+		if objectKey[idx] == '/' {
+			if _, prefixLive := live[media.Fingerprint(objectKey[:idx+1])]; prefixLive {
+				return true
+			}
+		}
 	}
 	if rest, ok := strings.CutPrefix(objectKey, "variants/"); ok {
 		if idx := strings.LastIndexByte(rest, '/'); idx > 0 {

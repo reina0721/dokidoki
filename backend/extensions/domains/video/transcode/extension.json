@@ -195,6 +195,27 @@
           "to": "in.Out"
         }
       ]
+    },
+    {
+      "id": "domains.transcode.assets",
+      "register": "RegisterAssets",
+      "requires": [
+        {
+          "name": "datastore.store",
+          "range": "1.0",
+          "to": "in.Store"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "assets.uses",
+          "major": 1,
+          "ids": [
+            "transcode"
+          ],
+          "to": "in.Out"
+        }
+      ]
     }
   ]
 }

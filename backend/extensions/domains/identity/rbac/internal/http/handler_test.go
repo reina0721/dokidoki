@@ -17,14 +17,28 @@ type fakeRoutes map[string]http.Handler
 
 func (f fakeRoutes) AddRoute(r transport.Route) error { f[r.ID] = r.Handle; return nil }
 
-type fakeGuard struct{ principal access.Principal }
+type fakeGuard struct {
+	principal   access.Principal
+	bearerPerms []string
+}
 
-func (g fakeGuard) RequireSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+func (g *fakeGuard) RequireSession(next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.principal) }
 }
 
-func (g fakeGuard) RequirePermission(_ string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+func (g *fakeGuard) RequirePermission(_ string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) { next(w, r, g.principal) }
+}
+
+func (g *fakeGuard) RequireBearerOnly(perm string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	g.bearerPerms = append(g.bearerPerms, perm)
+	return func(w http.ResponseWriter, r *http.Request) {
+		if g.principal.AuthMethod != access.AuthBearer {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		next(w, r, g.principal)
+	}
 }
 
 type stubResponder struct{}
@@ -103,13 +117,37 @@ func (f fakeRepo) SetUserRoles(context.Context, int64, []string, int64) error { 
 
 func TestRBACModernHTTPContractsAndI18n(t *testing.T) {
 	routes := fakeRoutes{}
-	h := New(fakeRepo{deletePermErr: api.ErrRBACAssigned}, fakeGuard{principal: access.Principal{AccountID: "admin-1", UID: 1}}, stubResponder{}, nil, nil)
+	guard := &fakeGuard{principal: access.Principal{AccountID: "admin-1", UID: 1, AuthMethod: access.AuthBearer}}
+	h := New(fakeRepo{deletePermErr: api.ErrRBACAssigned}, guard, stubResponder{}, nil, nil)
 	if err := h.Register(routes); err != nil {
 		t.Fatal(err)
 	}
 	if len(routes) != 10 {
 		t.Fatalf("expected 10 modern RBAC routes, got %d", len(routes))
 	}
+	if len(guard.bearerPerms) != 6 {
+		t.Fatalf("expected all 6 RBAC mutation routes guarded by RequireBearerOnly, got %d (%v)", len(guard.bearerPerms), guard.bearerPerms)
+	}
+
+	// Non-Bearer (cookie-only) requests on RBAC mutation endpoints must be rejected with 401!
+	guard.principal.AuthMethod = access.AuthCookie
+	for _, tc := range []struct {
+		key, method, path, body string
+	}{
+		{"POST /api/v1/admin/rbac/permissions", http.MethodPost, "/api/v1/admin/rbac/permissions", `{"code":"admin.x.y"}`},
+		{"DELETE /api/v1/admin/rbac/permissions/{permissionId}", http.MethodDelete, "/api/v1/admin/rbac/permissions/p1", ""},
+		{"POST /api/v1/admin/rbac/roles", http.MethodPost, "/api/v1/admin/rbac/roles", `{"name":"ops"}`},
+		{"DELETE /api/v1/admin/rbac/roles/{roleId}", http.MethodDelete, "/api/v1/admin/rbac/roles/r1", ""},
+		{"PUT /api/v1/admin/rbac/roles/{roleId}/permissions", http.MethodPut, "/api/v1/admin/rbac/roles/r1/permissions", `{"permissions":[]}`},
+		{"PUT /api/v1/admin/users/{uid}/roles", http.MethodPut, "/api/v1/admin/users/7/roles", `{"roles":["user"]}`},
+	} {
+		recCookie := httptest.NewRecorder()
+		routes[tc.key].ServeHTTP(recCookie, httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body)))
+		if recCookie.Code != http.StatusUnauthorized {
+			t.Fatalf("%s with non-Bearer auth = %d, want 401", tc.key, recCookie.Code)
+		}
+	}
+	guard.principal.AuthMethod = access.AuthBearer
 
 	// 0. Self effective permissions -> 200 OK with sorted deduplicated permissions and no-store
 	recSelf := httptest.NewRecorder()
@@ -186,7 +224,7 @@ func TestRBACGovernanceGuardrails(t *testing.T) {
 	routes := fakeRoutes{}
 	h := New(
 		roleRepoWithLookup{role: api.RoleRecord{RoleID: "r-super", Name: "super_admin"}},
-		fakeGuard{principal: access.Principal{AccountID: "admin-1", UID: 1}},
+		&fakeGuard{principal: access.Principal{AccountID: "admin-1", UID: 1, AuthMethod: access.AuthBearer}},
 		stubResponder{},
 		nil,
 		nil,

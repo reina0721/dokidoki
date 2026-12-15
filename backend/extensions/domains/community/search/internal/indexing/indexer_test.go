@@ -11,10 +11,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/reina0721/dokidoki/backend/contracts/infra/content"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/jobs"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/search"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/search/api"
 	"github.com/reina0721/dokidoki/backend/extensions/domains/community/search/internal/indexing"
+	"github.com/reina0721/dokidoki/backend/extensions/domains/community/search/internal/registry"
 )
 
 type memDocStore struct {
@@ -35,6 +37,36 @@ func (m *memDocStore) DeleteDocument(_ context.Context, kind, id string) (bool, 
 	_, ok := m.docs[k]
 	delete(m.docs, k)
 	return ok, nil
+}
+
+func (m *memDocStore) GetDocument(_ context.Context, kind, id string) (api.SearchDocument, bool, error) {
+	k := api.MakeDocKey(kind, id)
+	doc, ok := m.docs[k]
+	return doc, ok, nil
+}
+
+func (m *memDocStore) ScanDocuments(_ context.Context, _ []string, afterDocKey string, limit int) ([]api.SearchDocument, error) {
+	var keys []string
+	for k := range m.docs {
+		if k > afterDocKey {
+			keys = append(keys, k)
+		}
+	}
+	for i := 0; i < len(keys); i++ {
+		for j := i + 1; j < len(keys); j++ {
+			if keys[j] < keys[i] {
+				keys[i], keys[j] = keys[j], keys[i]
+			}
+		}
+	}
+	if limit > 0 && len(keys) > limit {
+		keys = keys[:limit]
+	}
+	out := make([]api.SearchDocument, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, m.docs[k])
+	}
+	return out, nil
 }
 
 type stubEmbedder struct {
@@ -172,5 +204,28 @@ func TestIndexerEnrichesPinyinEmbeddingImageHashAndRetriesOnFailure(t *testing.T
 	}
 	if len(idxClient.upserted) != 2 {
 		t.Fatalf("expected retried upsert to reach external index, got %d", len(idxClient.upserted))
+	}
+
+	// Verify offline bulk ReindexExternal pulls missing items from search.sources@1 and pushes all local projections.
+	sources := registry.NewSources()
+	if err := sources.AddSearchSource(content.SearchSource{
+		Kind: api.KindArticle,
+		SearchLocal: func(context.Context, content.SearchFallbackQuery) ([]content.SearchItem, error) {
+			return []content.SearchItem{{
+				Kind:  api.KindArticle,
+				ID:    "art-77",
+				Title: "Backfilled Article",
+			}}, nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	idxClient.upserted = nil
+	rep, err := svc.ReindexExternal(context.Background(), nil, sources.Seal())
+	if err != nil {
+		t.Fatalf("ReindexExternal: %v", err)
+	}
+	if rep.ReindexedDocuments != 3 || len(idxClient.upserted) != 3 {
+		t.Fatalf("expected 3 documents reindexed (2 videos + 1 backfilled article), got report=%+v upserted=%d", rep, len(idxClient.upserted))
 	}
 }

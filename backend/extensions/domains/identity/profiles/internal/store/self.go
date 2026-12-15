@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"slices"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
@@ -11,13 +12,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/extensions/domains/identity/profiles/api"
 )
 
-type AccountSummary = struct {
-	AccountID string
-	UID       int64
-	Email     string
-	Roles     []string
-	CreatedAt int64
-}
+type AccountSummary = domain.AccountSummary
 
 type AccountDirectory interface {
 	ByAccountID(ctx context.Context, accountID string) (AccountSummary, bool, error)

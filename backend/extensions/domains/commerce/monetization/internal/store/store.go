@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"strings"
 	"time"
 
@@ -17,10 +18,10 @@ import (
 )
 
 const (
-	maxTxDupRetries  = 4
-	maxKeyRunes      = 128
-	sponsorshipDays  = 30
-	millisPerDay     = int64(24 * time.Hour / time.Millisecond)
+	maxTxDupRetries = 4
+	maxKeyRunes     = 128
+	sponsorshipDays = 30
+	millisPerDay    = int64(24 * time.Hour / time.Millisecond)
 
 	topicOrderSettled     = "commerce.order.settled"
 	topicSplitDistributed = "commerce.split.distributed"
@@ -44,23 +45,7 @@ type TrustSignalReader interface {
 }
 
 // VideoAccessInfo structurally matches videos.access@1.0.0 without cross-leaf imports.
-type VideoAccessInfo = struct {
-	VideoUUID         string
-	VideoID           int64
-	ShortCode         string
-	AuthorAccountID   string
-	AuthorUID         int64
-	CoCreatorIDs      []string
-	Status            string
-	Visibility        string
-	AgeRating         string
-	YouthPoolApproved bool
-	DurationSeconds   float64
-	PartIDs           []string
-	PartLinks         map[string]string
-	CommentPolicyMode string
-	CommentMinDays    int
-}
+type VideoAccessInfo = domain.VideoAccessInfo
 
 // VideoAccessReader structurally matches videos.access@1.0.0.
 type VideoAccessReader interface {
@@ -69,33 +54,10 @@ type VideoAccessReader interface {
 }
 
 // NoticeEvent structurally matches notifications.inbox@1.0.0 without cross-leaf imports.
-type NoticeEvent = struct {
-	RecipientAccountID string
-	Category           string
-	EventType          string
-	ActorAccountID     string
-	ActorUID           int64
-	TargetKind         string
-	TargetID           string
-	Title              string
-	Summary            string
-	LinkPath           string
-	Priority           string
-}
+type NoticeEvent = domain.NoticeEvent
 
 // FanoutEvent structurally matches notifications.inbox@1.0.0 without cross-leaf imports.
-type FanoutEvent = struct {
-	AuthorAccountID       string
-	AuthorUID             int64
-	EventType             string
-	TargetKind            string
-	TargetID              string
-	Title                 string
-	Summary               string
-	LinkPath              string
-	ExplicitSubscriberIDs []string
-	UseSpecialFollowers   bool
-}
+type FanoutEvent = domain.FanoutEvent
 
 // NotificationInbox structurally matches notifications.inbox@1.0.0.
 type NotificationInbox interface {

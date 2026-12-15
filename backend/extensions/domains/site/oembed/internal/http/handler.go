@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"html"
 	"math"
 	"net/http"
@@ -35,15 +36,7 @@ var (
 )
 
 // VideoCard matches videos.cards@1 via unnamed struct alias (zero cross-leaf Go import).
-type VideoCard = struct {
-	VideoUUID       string
-	VideoID         int64
-	Title           string
-	Cover           string
-	Duration        float64
-	AuthorAccountID string
-	AuthorUID       int64
-}
+type VideoCard = domain.VideoCard
 
 type VideoCards interface {
 	BatchByRefs(ctx context.Context, refs []string) (map[string]VideoCard, error)

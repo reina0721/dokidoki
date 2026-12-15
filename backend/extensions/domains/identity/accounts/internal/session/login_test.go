@@ -115,6 +115,39 @@ func TestLoginPropagatesCanceledProofWithoutSession(t *testing.T) {
 	}
 }
 
+type recordedSecurityAccount struct {
+	recordedAccount
+	lastMeta api.SessionMeta
+}
+
+func (s *recordedSecurityAccount) CreateSessionWithMeta(_ context.Context, _ string, _ int64, _ string, meta api.SessionMeta, _, expiresAt int64) (string, error) {
+	s.sessions++
+	s.lastExpiresAt = expiresAt
+	s.lastMeta = meta
+	return "0194a1b2-0000-7000-8000-000000000002", nil
+}
+func (s *recordedSecurityAccount) ListRecentSessionSignals(context.Context, string, int) ([]api.SessionSignal, error) {
+	return nil, nil
+}
+func (s *recordedSecurityAccount) SetSessionTrusted(context.Context, string, string, bool, int64) (bool, error) {
+	return false, nil
+}
+
+type staticProof struct{}
+
+func (staticProof) VerifyEmail(_ context.Context, _, code, purpose string) error {
+	if code == "654321" && purpose == "login" {
+		return nil
+	}
+	return errors.New("bad email code")
+}
+func (staticProof) VerifyLoginTOTP(_ context.Context, _, _, otp string) error {
+	if otp == "112233" {
+		return nil
+	}
+	return errors.New("bad totp")
+}
+
 func TestElevateSessionIssuesShortLivedBearerAndEnforcesCredentials(t *testing.T) {
 	pw, err := credentials.NewPasswords(credentials.PasswordSettings{MemoryKiB: 1024, Time: 1, Threads: 1}, nil)
 	if err != nil {
@@ -125,8 +158,18 @@ func TestElevateSessionIssuesShortLivedBearerAndEnforcesCredentials(t *testing.T
 		t.Fatal(err)
 	}
 	uid := int64(9)
-	st := &recordedAccount{credential: api.Credentials{UUID: "0194a1b2-0000-7000-8000-000000000009", UID: &uid, Email: "admin@example.test", Password: hash, Factor: "none"}}
-	s := Accounts{Passwords: pw, Store: st}
+	st := &recordedSecurityAccount{
+		recordedAccount: recordedAccount{
+			credential: api.Credentials{UUID: "0194a1b2-0000-7000-8000-000000000009", UID: &uid, Email: "admin@example.test", EmailLower: "admin@example.test", Password: hash, Factor: "none"},
+		},
+	}
+	s := Accounts{Passwords: pw, Store: st, Proofs: staticProof{}}
+
+	// Empty password on password-configured account -> InvalidInput (cannot bypass password with email code!)
+	noPw := s.ElevateSession(t.Context(), signin.ElevateInput{AccountID: st.credential.UUID, Code: "654321"})
+	if noPw.Decision != signin.InvalidInput || st.sessions != 0 {
+		t.Fatalf("expected InvalidInput when password omitted on password account, got %+v", noPw)
+	}
 
 	// Wrong password rejected without minting session
 	bad := s.ElevateSession(t.Context(), signin.ElevateInput{AccountID: st.credential.UUID, Password: "wrong"})
@@ -134,12 +177,35 @@ func TestElevateSessionIssuesShortLivedBearerAndEnforcesCredentials(t *testing.T
 		t.Fatalf("expected PasswordMismatch, got %+v sessions=%d", bad, st.sessions)
 	}
 
-	// Valid password mints dedicated short-lived session (15 minutes TTL)
+	// Valid password mints dedicated short-lived elevated session (15 minutes TTL, SessionKind="elevated")
 	ok := s.ElevateSession(t.Context(), signin.ElevateInput{AccountID: st.credential.UUID, Password: "admin-secret"})
 	if ok.Decision != signin.Authenticated || ok.Token == "" || ok.SessionID == "" || st.sessions != 1 {
 		t.Fatalf("expected Authenticated elevated session, got %+v sessions=%d", ok, st.sessions)
 	}
+	if st.lastMeta.SessionKind != api.SessionKindElevated {
+		t.Fatalf("expected SessionKind=%q, got %q", api.SessionKindElevated, st.lastMeta.SessionKind)
+	}
 	if ok.ExpiresAt != st.lastExpiresAt || ok.ExpiresAt <= 0 {
 		t.Fatalf("expected matching short-lived ExpiresAt, got %d vs %d", ok.ExpiresAt, st.lastExpiresAt)
+	}
+
+	// Passwordless account (Password == ""): without code returns PasswordlessStepUpRequired; with email/TOTP code succeeds!
+	pwlessStore := &recordedSecurityAccount{
+		recordedAccount: recordedAccount{
+			credential: api.Credentials{UUID: "0194a1b2-0000-7000-8000-000000000010", UID: &uid, Email: "passkey-admin@example.test", EmailLower: "passkey-admin@example.test", Password: "", Factor: "none", Token: "totp-secret"},
+		},
+	}
+	pwlessSvc := Accounts{Store: pwlessStore, Proofs: staticProof{}} // Note: Passwords is nil, proving zero nil-deref!
+	guided := pwlessSvc.ElevateSession(t.Context(), signin.ElevateInput{AccountID: pwlessStore.credential.UUID})
+	if guided.Decision != signin.PasswordlessStepUpRequired || pwlessStore.sessions != 0 {
+		t.Fatalf("expected PasswordlessStepUpRequired, got %+v", guided)
+	}
+	viaEmail := pwlessSvc.ElevateSession(t.Context(), signin.ElevateInput{AccountID: pwlessStore.credential.UUID, Code: "654321"})
+	if viaEmail.Decision != signin.Authenticated || viaEmail.Factor != "email" || pwlessStore.lastMeta.SessionKind != api.SessionKindElevated {
+		t.Fatalf("expected passwordless email step-up to succeed with elevated kind, got %+v meta=%+v", viaEmail, pwlessStore.lastMeta)
+	}
+	viaTOTP := pwlessSvc.ElevateSession(t.Context(), signin.ElevateInput{AccountID: pwlessStore.credential.UUID, OTP: "112233"})
+	if viaTOTP.Decision != signin.Authenticated || viaTOTP.Factor != "totp" || pwlessStore.sessions != 2 {
+		t.Fatalf("expected passwordless TOTP step-up to succeed, got %+v sessions=%d", viaTOTP, pwlessStore.sessions)
 	}
 }

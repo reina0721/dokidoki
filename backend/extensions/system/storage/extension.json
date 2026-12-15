@@ -106,8 +106,63 @@
       ]
     },
     {
+      "id": "system.storage.hydrate",
+      "register": "RegisterHydrate",
+      "load": "LoadHydrateSettings",
+      "loadMode": "section",
+      "settings": "in.Settings",
+      "unitSink": "in.Units",
+      "config": [
+        "OPS_TARGET"
+      ],
+      "requires": [
+        {
+          "name": "storage.topology",
+          "range": "1.0",
+          "to": "in.Topology"
+        },
+        {
+          "name": "storage.router-mutator",
+          "range": "1.0",
+          "to": "in.Mutator"
+        },
+        {
+          "name": "runtimecfg.reader",
+          "range": "1.0",
+          "to": "in.Reader"
+        },
+        {
+          "name": "runtimecfg.admin",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Admin"
+        },
+        {
+          "name": "telemetry.logger",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Logger"
+        }
+      ],
+      "contributes": [
+        {
+          "slot": "runtimecfg.schemas",
+          "major": 1,
+          "ids": [
+            "system.topology",
+            "system.backup.policy",
+            "system.migrations"
+          ],
+          "to": "in.Schemas"
+        }
+      ]
+    },
+    {
       "id": "system.storage.manager",
       "register": "RegisterManager",
+      "unitSink": "in.Units",
       "afterIfSelected": [
         "system.storage.sync"
       ],
@@ -161,6 +216,13 @@
           "optional": true,
           "fallback": "local",
           "to": "in.Clock"
+        },
+        {
+          "name": "telemetry.logger",
+          "range": "1.0",
+          "optional": true,
+          "fallback": "empty",
+          "to": "in.Logger"
         },
         {
           "name": "storage.prober-registry",

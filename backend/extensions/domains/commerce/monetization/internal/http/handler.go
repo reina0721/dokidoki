@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"net/http"
 	"strconv"
 
@@ -24,10 +25,10 @@ const (
 )
 
 var (
-	auditWalletAdminCredit      = audit.Define("monetization.wallet.admin_credit")
-	auditRefundDisputeResolve   = audit.Define("monetization.refund_dispute.resolve")
-	auditIncentiveTelemetry     = audit.Define("monetization.incentives.telemetry")
-	auditIncentiveRun           = audit.Define("monetization.incentives.run")
+	auditWalletAdminCredit    = audit.Define("monetization.wallet.admin_credit")
+	auditRefundDisputeResolve = audit.Define("monetization.refund_dispute.resolve")
+	auditIncentiveTelemetry   = audit.Define("monetization.incentives.telemetry")
+	auditIncentiveRun         = audit.Define("monetization.incentives.run")
 )
 
 // Guard structurally matches sessionguard.decisions@1.0.0.
@@ -39,13 +40,7 @@ type Guard interface {
 }
 
 // AccountSummary structurally matches accounts.directory@1.0.0.
-type AccountSummary = struct {
-	AccountID string
-	UID       int64
-	Email     string
-	Roles     []string
-	CreatedAt int64
-}
+type AccountSummary = domain.AccountSummary
 
 // AccountDirectory structurally matches accounts.directory@1.0.0.
 type AccountDirectory interface {
@@ -56,15 +51,7 @@ type AccountDirectory interface {
 }
 
 // ProfileCard structurally matches profiles.cards@1.0.0.
-type ProfileCard = struct {
-	AccountID string
-	UID       int64
-	Username  string
-	Nickname  string
-	Avatar    string
-	Signature string
-	Gender    string
-}
+type ProfileCard = domain.ProfileCard
 
 // ProfileCards structurally matches profiles.cards@1.0.0.
 type ProfileCards interface {

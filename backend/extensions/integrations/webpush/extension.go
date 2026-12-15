@@ -23,9 +23,14 @@ func SchemaSpec() runtimecfg.SchemaSpec {
 	return senderimpl.SchemaSpec()
 }
 
+type SafeDoer interface {
+	DoNoRedirect(*http.Request) (*http.Response, error)
+}
+
 type Inputs struct {
 	Settings   Settings
 	Client     *http.Client
+	SafeClient SafeDoer
 	Clock      clock.Source
 	Gates      dependency.Factory
 	RuntimeCfg runtimecfg.Reader
@@ -42,5 +47,5 @@ func Bind(in Inputs) (sender push.Sender, err error) {
 	if err != nil {
 		return nil, err
 	}
-	return senderimpl.New(in.Settings, in.Client, in.Clock).WithGate(gate).WithRuntimeCfg(in.RuntimeCfg), nil
+	return senderimpl.New(in.Settings, in.Client, in.Clock).WithSafeWebClient(in.SafeClient).WithGate(gate).WithRuntimeCfg(in.RuntimeCfg), nil
 }

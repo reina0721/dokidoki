@@ -20,7 +20,7 @@ import (
 	"github.com/reina0721/dokidoki/backend/contracts/infra/datastore"
 	"github.com/reina0721/dokidoki/backend/contracts/infra/storage"
 	"github.com/reina0721/dokidoki/backend/extensions/assemble"
-	"github.com/reina0721/dokidoki/backend/extensions/catalog/serverlite"
+	"github.com/reina0721/dokidoki/backend/extensions/catalog/serverfull"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 	"github.com/reina0721/dokidoki/backend/tests/support/datastoretest"
 )
@@ -91,14 +91,14 @@ func StartZeroConfig(t testing.TB, environment string, integration map[string]st
 	return server
 }
 
-// OpenZeroConfig boots serverlite on isolated embedded SQLite files and returns
+// OpenZeroConfig boots serverfull on isolated embedded SQLite files and returns
 // an explicit stop hook.
 func OpenZeroConfig(t testing.TB, environment string, integration map[string]string) (*Server, func()) {
 	t.Helper()
-	return openCatalog(t, serverlite.Catalog(), environment, "", "", integration)
+	return openCatalog(t, serverfull.Catalog(), environment, "", "", integration)
 }
 
-// StartLite boots the zero-Mongo serverlite catalog on isolated embedded SQLite.
+// StartLite boots serverfull on isolated embedded SQLite for zero-config compatibility callers.
 func StartLite(t testing.TB, environment string, integration map[string]string) *Server {
 	t.Helper()
 	server, stop := OpenLite(t, environment, integration)
@@ -106,10 +106,10 @@ func StartLite(t testing.TB, environment string, integration map[string]string) 
 	return server
 }
 
-// OpenLite boots serverlite on isolated embedded SQLite and returns an explicit stop hook.
+// OpenLite boots serverfull on isolated embedded SQLite and returns an explicit stop hook.
 func OpenLite(t testing.TB, environment string, integration map[string]string) (*Server, func()) {
 	t.Helper()
-	return openCatalog(t, serverlite.Catalog(), environment, "", "", integration)
+	return openCatalog(t, serverfull.Catalog(), environment, "", "", integration)
 }
 
 func openCatalog(t testing.TB, catalog assemble.Catalog, environment, dbURI, dbName string, integration map[string]string) (*Server, func()) {

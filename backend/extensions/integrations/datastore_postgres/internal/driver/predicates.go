@@ -53,6 +53,9 @@ func (w *whereCompiler) compileEq(field string, val any) (string, bool, error) {
 	if sql, exact, hit := w.tryCompileProjected(field, datastore.OpEq, val, nil); hit {
 		return sql, exact, nil
 	}
+	if hasNumericPathSegment(field) {
+		return "TRUE", false, nil
+	}
 	value, err := jsonbValueExpr(field)
 	if err != nil {
 		return "", false, err
@@ -103,6 +106,9 @@ func (w *whereCompiler) compileIn(field string, vals []any) (string, bool, error
 	if sql, exact, hit := w.tryCompileProjected(field, datastore.OpIn, nil, vals); hit {
 		return sql, exact, nil
 	}
+	if hasNumericPathSegment(field) {
+		return "TRUE", false, nil
+	}
 	stringsOnly := make([]string, 0, len(vals))
 	for _, v := range vals {
 		s, ok := v.(string)
@@ -144,6 +150,9 @@ func (w *whereCompiler) compileRange(field string, op datastore.CmpOp, val any) 
 	}
 	if sql, exact, hit := w.tryCompileProjected(field, op, val, nil); hit {
 		return sql, exact, nil
+	}
+	if hasNumericPathSegment(field) {
+		return "TRUE", false, nil
 	}
 	value, err := jsonbValueExpr(field)
 	if err != nil {

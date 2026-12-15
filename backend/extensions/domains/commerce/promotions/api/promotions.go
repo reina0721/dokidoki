@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"net/url"
 	"slices"
 	"strings"
@@ -110,38 +111,10 @@ var (
 // --- Exported Cross-Leaf Ports (unnamed struct aliases for zero-import static binding) ---
 
 // PromotionRequest carries feed context for selecting transparent native promoted slots.
-type PromotionRequest = struct {
-	Surface         string // "for_you" | "following_feed"
-	ViewerAccountID string
-	Partition       string
-	Kind            string
-	YouthOnly       bool
-	ViewerIsVIP     bool
-	PageLimit       int
-	PageOffset      int
-	OrganicKeys     []string
-	BlockedAuthors  []string
-	BlockedTags     []string
-	BlockedTopics   []string
-	ExcludedKeys    []string
-}
+type PromotionRequest = domain.PromotionRequest
 
 // PromotedSlot is one native promoted card injected at InsertIndex in a feed response.
-type PromotedSlot = struct {
-	InsertIndex     int
-	CampaignID      string
-	CreativeID      string
-	AdvertiserUID   int64
-	TargetKind      string
-	TargetID        string
-	Title           string
-	Summary         string
-	CoverURL        string
-	LandingURL      string
-	Badge           string // "sponsored" | "promoted"
-	DisclosureText  string
-	ImpressionToken string
-}
+type PromotedSlot = domain.PromotedSlot
 
 // FeedPromotionInjector is provided as "promotions.feed-injector@1.0.0" for feed & discovery leaves.
 type FeedPromotionInjector interface {
@@ -149,13 +122,7 @@ type FeedPromotionInjector interface {
 }
 
 // WorkDisclosure carries mandatory commercial sponsorship disclosure state for one work.
-type WorkDisclosure = struct {
-	ContainsCommercialPromotion bool
-	DisclosureLabel             string
-	BrandDealID                 string
-	BrandName                   string
-	Locked                      bool
-}
+type WorkDisclosure = domain.WorkDisclosure
 
 // DisclosureReader is provided as "promotions.disclosures@1.0.0" for content leaves.
 type DisclosureReader interface {
@@ -165,73 +132,22 @@ type DisclosureReader interface {
 // --- Upstream Narrow Port Aliases ---
 
 // SettlementLeg matches commerce.settlement@1.0.0.
-type SettlementLeg = struct {
-	RecipientAccountID string
-	Role               string
-	AmountCents        int64
-}
+type SettlementLeg = domain.SettlementLeg
 
 // ChargeBuyerInput matches commerce.settlement@1.0.0.
-type ChargeBuyerInput = struct {
-	OrderID            string
-	BuyerAccountID     string
-	RecipientAccountID string
-	WorkKind           string
-	WorkID             string
-	Category           string
-	AmountCents        int64
-	Currency           string
-	CommissionBps      int
-	ExtraSplit         []SettlementLeg
-	IdempotencyKey     string
-	Now                int64
-}
+type ChargeBuyerInput = domain.ChargeBuyerInput
 
 // SettlementResult matches commerce.settlement@1.0.0.
-type SettlementResult = struct {
-	TxID              string
-	OrderID           string
-	Status            string
-	GrossCents        int64
-	PlatformFeeCents  int64
-	NetCents          int64
-	Currency          string
-	BuyerBalanceAfter int64
-	SplitApplied      bool
-	Idempotent        bool
-}
+type SettlementResult = domain.SettlementResult
 
 // EscrowFreezeInput matches commerce.settlement@1.0.0.
-type EscrowFreezeInput = struct {
-	EscrowID       string
-	PayerAccountID string
-	Category       string
-	RefID          string
-	AmountCents    int64
-	Currency       string
-	IdempotencyKey string
-	Now            int64
-}
+type EscrowFreezeInput = domain.EscrowFreezeInput
 
 // EscrowReleaseInput matches commerce.settlement@1.0.0.
-type EscrowReleaseInput = struct {
-	EscrowID           string
-	RecipientAccountID string
-	WorkKind           string
-	WorkID             string
-	CommissionBps      int
-	AmountCents        int64
-	IdempotencyKey     string
-	Now                int64
-}
+type EscrowReleaseInput = domain.EscrowReleaseInput
 
 // EscrowRefundInput matches commerce.settlement@1.0.0.
-type EscrowRefundInput = struct {
-	EscrowID       string
-	AmountCents    int64
-	IdempotencyKey string
-	Now            int64
-}
+type EscrowRefundInput = domain.EscrowRefundInput
 
 // SettlementPort structurally matches commerce.settlement@1.0.0.
 type SettlementPort interface {

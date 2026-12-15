@@ -27,7 +27,11 @@ func TestDecentralizedLeafLocaleCatalogsRenderAndFallbackToEnglish(t *testing.T)
 		leafName := filepath.Base(filepath.Dir(filepath.Dir(dir)))
 		t.Run(leafName, func(t *testing.T) {
 			fsys := os.DirFS(dir)
-			cat := expression.LazyCatalog(leafName, fsys)
+			prefix := leafName
+			if prefix == "profiles" {
+				prefix = "profiles,avatars"
+			}
+			cat := expression.LazyCatalog(prefix, fsys)
 			keys, err := cat.Validate()
 			if err != nil {
 				t.Fatalf("catalog %s failed validation: %v", leafName, err)

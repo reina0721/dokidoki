@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"net/http"
 	"slices"
 	"strconv"
@@ -29,23 +30,7 @@ const (
 )
 
 // VideoAccessInfo structurally matches videos.access@1.0.0.
-type VideoAccessInfo = struct {
-	VideoUUID         string
-	VideoID           int64
-	ShortCode         string
-	AuthorAccountID   string
-	AuthorUID         int64
-	CoCreatorIDs      []string
-	Status            string
-	Visibility        string
-	AgeRating         string
-	YouthPoolApproved bool
-	DurationSeconds   float64
-	PartIDs           []string
-	PartLinks         map[string]string
-	CommentPolicyMode string
-	CommentMinDays    int
-}
+type VideoAccessInfo = domain.VideoAccessInfo
 
 type VideoAccessReader interface {
 	ResolveAccess(ctx context.Context, ref string) (VideoAccessInfo, bool, error)
@@ -53,42 +38,20 @@ type VideoAccessReader interface {
 }
 
 // VideoCard structurally matches videos.cards@1.0.0.
-type VideoCard = struct {
-	VideoUUID       string
-	VideoID         int64
-	Title           string
-	Cover           string
-	Duration        float64
-	AuthorAccountID string
-	AuthorUID       int64
-}
+type VideoCard = domain.VideoCard
 
 type VideoCards interface {
 	BatchByRefs(ctx context.Context, refs []string) (map[string]VideoCard, error)
 }
 
-type ProfileCard = struct {
-	AccountID string
-	UID       int64
-	Username  string
-	Nickname  string
-	Avatar    string
-	Signature string
-	Gender    string
-}
+type ProfileCard = domain.ProfileCard
 
 type ProfileCards interface {
 	BatchByAccountIDs(ctx context.Context, accountIDs []string) (map[string]ProfileCard, error)
 	BatchByUIDs(ctx context.Context, uids []int64) (map[int64]ProfileCard, error)
 }
 
-type DirectUploadGrant = struct {
-	AssetKey  string
-	UploadURL string
-	Method    string
-	Headers   map[string]string
-	ExpiresAt int64
-}
+type DirectUploadGrant = domain.DirectUploadGrant
 
 type PurposeUploadSigner interface {
 	SignDirectUpload(ctx context.Context, owner, purpose, contentType string, maxBytes int64) (DirectUploadGrant, error)

@@ -18,5 +18,7 @@
   "profiles.self_action_forbidden": "현재 안전 정책에 의해 본인 계정의 프로필을 관리자 권한으로 초기화할 수 없습니다.",
   "profiles.privilege_hierarchy_denied": "현재 권한 계층 정책에 의해 상위 관리자의 프로필을 수정할 수 없습니다.",
   "profiles.admin_role_unassign_required": "관리자 역할을 보유한 대상의 프로필을 초기화하기 전에 RBAC에서 관리자 역할을 먼저 해제해 주세요.",
-  "profiles.service_unavailable": "프로필 서비스를 일시적으로 사용할 수 없습니다. 잠시 후 다시 시도해 주세요."
+  "profiles.service_unavailable": "프로필 서비스를 일시적으로 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.",
+  "avatars.signing_denied": "요청 빈도 또는 출처 제한으로 인해 아바타 업로드 서명이 거부되었습니다.",
+  "avatars.signing_failed": "아바타 업로드 세션을 생성하지 못했습니다. 잠시 후 다시 시도해 주세요."
 }

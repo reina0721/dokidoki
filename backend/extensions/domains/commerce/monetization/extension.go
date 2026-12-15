@@ -107,7 +107,7 @@ func BindStore(in StoreInputs) (out StoreOutputs, err error) {
 }
 
 type EntitlementsInputs struct {
-	Store     api.Store
+	Store     datastore.Store
 	Providers *EntitlementProviders
 	Clock     clock.Source
 }
@@ -117,8 +117,12 @@ func BindEntitlements(in EntitlementsInputs) (result entitlement.Evaluator, err 
 	if providers == nil {
 		providers = NewEntitlementProviders()
 	}
+	var reader entitlements.SponsorshipReader
+	if in.Store != nil {
+		reader = store.New(in.Store, store.Dependencies{Clock: in.Clock})
+	}
 	return &entitlements.Aggregator{
-		Store:     in.Store,
+		Store:     reader,
 		Providers: providers.Seal(),
 		Clock:     in.Clock,
 	}, nil

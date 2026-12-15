@@ -15,6 +15,7 @@
   "accounts.totp_invalid": "TOTP 驗證碼無效。",
   "accounts.email_code_required": "需要提供電子郵件驗證碼以完成登入。",
   "accounts.email_code_invalid": "電子郵件驗證碼無效或格式錯誤。",
+  "accounts.passwordless_step_up_required": "此無密碼帳號未設定登入密碼，請使用通行金鑰（Passkey）或提交電子郵件／TOTP 驗證碼完成高敏二次提權。",
   "accounts.email_unchanged": "新的電子郵件地址不能與目前相同。",
   "accounts.old_email_mismatch": "目前的電子郵件地址與您的帳號不符。",
   "accounts.old_password_invalid": "目前密碼不正確。",

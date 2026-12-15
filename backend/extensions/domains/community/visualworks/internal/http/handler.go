@@ -4,6 +4,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"math"
 	"net/http"
 	"slices"
@@ -57,13 +58,7 @@ type Guard interface {
 }
 
 // DirectUploadGrant structurally matches assets.purpose-upload@1.0.0.
-type DirectUploadGrant = struct {
-	AssetKey  string
-	UploadURL string
-	Method    string
-	Headers   map[string]string
-	ExpiresAt int64
-}
+type DirectUploadGrant = domain.DirectUploadGrant
 
 // PurposeUploadSigner structurally matches assets.purpose-upload@1.0.0.
 type PurposeUploadSigner interface {
@@ -91,14 +86,7 @@ type ImageProcessorEnqueuer interface {
 }
 
 // ResolvedTagCard structurally matches tags.resolve@1.0.0.
-type ResolvedTagCard = struct {
-	TagID           int64
-	CanonicalTagID  int64
-	DefaultLocale   string
-	DisplayName     string
-	MergedIntoTagID int64
-	Locked          bool
-}
+type ResolvedTagCard = domain.ResolvedTagCard
 
 // TagResolver structurally matches tags.resolve@1.0.0.
 type TagResolver interface {
@@ -129,15 +117,7 @@ type TopicEnsurer interface {
 }
 
 // ProfileCard structurally matches profiles.cards@1.0.0.
-type ProfileCard = struct {
-	AccountID string
-	UID       int64
-	Username  string
-	Nickname  string
-	Avatar    string
-	Signature string
-	Gender    string
-}
+type ProfileCard = domain.ProfileCard
 
 // ProfileCards structurally matches profiles.cards@1.0.0.
 type ProfileCards interface {
@@ -146,13 +126,7 @@ type ProfileCards interface {
 }
 
 // BlockRuleSet structurally matches blocking.content-policy@1.0.0.
-type BlockRuleSet = struct {
-	Viewer      string
-	Authors     []*string
-	Tags        []float64
-	Keywords    []string
-	Expressions []*string
-}
+type BlockRuleSet = domain.BlockRuleSet
 
 // ContentPolicy structurally matches blocking.content-policy@1.0.0.
 type ContentPolicy interface {

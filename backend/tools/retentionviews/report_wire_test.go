@@ -85,7 +85,7 @@ func TestDataMaintenanceInspectionAndRetentionWire(t *testing.T) {
 		return out.Bytes(), log.Bytes(), err
 	}
 	for _, tc := range []struct{ owner, mode, digest string }{
-		{"", "inspect", "bc7f8dd3b04de086f28ddb63ac4ccd3671a1833b01b0c40ddcc9126d66e6e8f0"},
+		{"", "inspect", "d77b1cebad0872bfb96ecc64a1a94b2d5982f21632e47318d41fa686603e624c"},
 		{"", "retention", "df372744f983b5f7bf20e1c32a98b28bbeead6de8a368326c81ed376a79c4ba1"},
 		{"accounts", "retention", "0caccf07f28c63b02948ef5b215ae4cf34b8da5b88e02f2614061e41c14dc0aa"},
 		{"comments", "retention", "0063022ba3a69d2b52f4a720ec2c5f285f50a220037b45de8b6e2677179741b1"},
@@ -127,8 +127,8 @@ func TestDataMaintenanceInspectionAndRetentionWire(t *testing.T) {
 					ids = append(ids, f.ID)
 				}
 				uniqueIDs := slices.Compact(slices.Clone(ids))
-				if !slices.IsSorted(ids) || len(uniqueIDs) != 217 {
-					t.Fatalf("expected 217 ordered check IDs, got sorted=%v count=%d", slices.IsSorted(ids), len(uniqueIDs))
+				if !slices.IsSorted(ids) || len(uniqueIDs) != 218 {
+					t.Fatalf("expected 218 ordered check IDs, got sorted=%v count=%d", slices.IsSorted(ids), len(uniqueIDs))
 				}
 			}
 			if tc.owner == "accounts" || tc.mode == "inspect" {

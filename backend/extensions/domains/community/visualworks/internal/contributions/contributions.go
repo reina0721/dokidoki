@@ -6,6 +6,7 @@ package contributions
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,15 +19,7 @@ import (
 const WorkKindVisualWork = "visual_work"
 
 // ProfileCard structurally matches profiles.cards@1.0.0.
-type ProfileCard = struct {
-	AccountID string
-	UID       int64
-	Username  string
-	Nickname  string
-	Avatar    string
-	Signature string
-	Gender    string
-}
+type ProfileCard = domain.ProfileCard
 
 // ProfileCards structurally matches profiles.cards@1.0.0.
 type ProfileCards interface {

@@ -18,5 +18,7 @@
   "profiles.self_action_forbidden": "目前安全策略禁止對目前登入本人執行管理端資料清空。",
   "profiles.privilege_hierarchy_denied": "目前特權層級策略禁止越級修改高階管理員的使用者資料。",
   "profiles.admin_role_unassign_required": "對持有管理角色的目標清空資料前，請先在 RBAC 中移除其管理角色。",
-  "profiles.service_unavailable": "使用者資料服務暫時無法使用，請稍後再試。"
+  "profiles.service_unavailable": "使用者資料服務暫時無法使用，請稍後再試。",
+  "avatars.signing_denied": "由於頻率或來源限制，頭像上傳簽章請求已被拒絕。",
+  "avatars.signing_failed": "建立頭像上傳工作階段失敗，請稍後再試。"
 }

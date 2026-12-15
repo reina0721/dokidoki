@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"slices"
 	"strings"
 	"time"
@@ -20,14 +21,7 @@ const (
 	maxEvictPerEmit            = 50
 )
 
-type ResolvedVideo = struct {
-	VideoUUID       string
-	VideoID         int64
-	ShortCode       string
-	AuthorAccountID string
-	AuthorUID       int64
-	Published       bool
-}
+type ResolvedVideo = domain.ResolvedVideo
 
 type VideoResolver interface {
 	Resolve(ctx context.Context, ref string) (ResolvedVideo, bool, error)

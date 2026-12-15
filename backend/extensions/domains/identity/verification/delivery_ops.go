@@ -25,6 +25,9 @@ type DeliveryOpsInputs struct {
 }
 
 func BindDeliveryOps(in DeliveryOpsInputs) error {
+	if in.Settings.Disabled {
+		return nil
+	}
 	if in.Statements == nil {
 		return os.ErrInvalid
 	}

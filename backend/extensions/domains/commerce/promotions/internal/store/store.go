@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"io"
 	"strings"
 	"time"
@@ -34,13 +35,7 @@ const (
 )
 
 // AccountSummary structurally matches accounts.directory@1.0.0.
-type AccountSummary = struct {
-	AccountID string
-	UID       int64
-	Email     string
-	Roles     []string
-	CreatedAt int64
-}
+type AccountSummary = domain.AccountSummary
 
 // AccountDirectory structurally matches accounts.directory@1.0.0.
 type AccountDirectory interface {
@@ -58,33 +53,10 @@ type AssetReferences interface {
 }
 
 // NoticeEvent structurally matches notifications.inbox@1.0.0.
-type NoticeEvent = struct {
-	RecipientAccountID string
-	Category           string
-	EventType          string
-	ActorAccountID     string
-	ActorUID           int64
-	TargetKind         string
-	TargetID           string
-	Title              string
-	Summary            string
-	LinkPath           string
-	Priority           string
-}
+type NoticeEvent = domain.NoticeEvent
 
 // FanoutEvent structurally matches notifications.inbox@1.0.0.
-type FanoutEvent = struct {
-	AuthorAccountID       string
-	AuthorUID             int64
-	EventType             string
-	TargetKind            string
-	TargetID              string
-	Title                 string
-	Summary               string
-	LinkPath              string
-	ExplicitSubscriberIDs []string
-	UseSpecialFollowers   bool
-}
+type FanoutEvent = domain.FanoutEvent
 
 // NotificationInbox structurally matches notifications.inbox@1.0.0.
 type NotificationInbox interface {

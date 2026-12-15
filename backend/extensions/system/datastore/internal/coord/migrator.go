@@ -384,7 +384,7 @@ func (m *DataMigrator) ExecuteMigration(
 	}
 
 	if !req.CopyOnly {
-		if err := m.finishCutover(ctx, plan, sourceBackend, targetBackend, &status, releaseTargetOnce, onCutover); err != nil {
+		if err := m.finishCutover(ctx, plan, sourceBackend, targetBackend, &status, releaseTargetOnce, req.OnFreeze, onCutover); err != nil {
 			return fail(err)
 		}
 	} else if err := plan.recoverSequences(ctx, m.coord, sourceBackend, targetBackend); err != nil {
@@ -653,7 +653,15 @@ func (m *DataMigrator) acquireBackendForStore(
 	return backend, release, nil
 }
 
-func (m *DataMigrator) finishCutover(ctx context.Context, plan migrationPlan, source, target datastoreport.Backend, status *storageport.MigrationStatus, releaseTarget func(), cutover func(context.Context) error) error {
+func (m *DataMigrator) finishCutover(
+	ctx context.Context,
+	plan migrationPlan,
+	source, target datastoreport.Backend,
+	status *storageport.MigrationStatus,
+	releaseTarget func(),
+	onFreeze func(context.Context, storageport.WriteFreeze) (func(context.Context), error),
+	cutover func(context.Context) error,
+) error {
 	stage := func(name string) {
 		status.State = name
 		status.UpdatedAt = m.coord.now().UnixMilli()
@@ -669,6 +677,7 @@ func (m *DataMigrator) finishCutover(ctx context.Context, plan migrationPlan, so
 		}
 	}()
 	slots := plan.slots
+	var sharedOwners []string
 	if slices.ContainsFunc(plan.collections, func(mc migrationCollection) bool { return mc.spec.OwnerField != "" }) {
 		m.coord.mu.RLock()
 		slots = nil
@@ -676,6 +685,7 @@ func (m *DataMigrator) finishCutover(ctx context.Context, plan migrationPlan, so
 			slot := m.coord.slots[key]
 			if g := slot.active.Load(); g != nil && g.endpoint.ID == status.SourceStoreID {
 				slots = append(slots, slot)
+				sharedOwners = append(sharedOwners, slot.owner)
 			}
 		}
 		m.coord.mu.RUnlock()
@@ -685,6 +695,20 @@ func (m *DataMigrator) finishCutover(ctx context.Context, plan migrationPlan, so
 			return fmt.Errorf("freeze writes for %s: %w", slot.owner, err)
 		}
 		frozen = append(frozen, slot)
+	}
+	if onFreeze != nil {
+		unfreezeCluster, err := onFreeze(ctx, storageport.WriteFreeze{
+			ScopeKind:     status.ScopeKind,
+			Target:        status.Target,
+			SourceStoreID: status.SourceStoreID,
+			SharedOwners:  sharedOwners,
+		})
+		if err != nil {
+			return fmt.Errorf("publish cross-process write freeze: %w", err)
+		}
+		if unfreezeCluster != nil {
+			defer unfreezeCluster(context.Background())
+		}
 	}
 	for _, slot := range plan.slots {
 		if g := slot.active.Load(); g == nil || g.backend != source {

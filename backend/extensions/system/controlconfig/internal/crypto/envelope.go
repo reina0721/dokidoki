@@ -190,6 +190,7 @@ func LoadOrGenerateKeyring(dataDir, defaultID string) (*Box, error) {
 		if jErr := json.Unmarshal(raw, &kr); jErr == nil && len(kr.Keys) > 0 {
 			box, bErr := NewKeyringBox(kr.ActiveKeyID, kr.Keys, kr.LastRotatedAt)
 			if bErr == nil && box.Enabled() {
+				box.SetKeyringDir(dir)
 				return box, nil
 			}
 		}
@@ -202,7 +203,12 @@ func LoadOrGenerateKeyring(dataDir, defaultID string) (*Box, error) {
 	if id == "" {
 		id = defaultKeyID
 	}
-	return NewBox(id, rawKey)
+	box, err := NewBox(id, rawKey)
+	if err != nil {
+		return nil, err
+	}
+	box.SetKeyringDir(dir)
+	return box, nil
 }
 
 // PersistKeyring writes the Box's active and historical keys atomically to <dataDir>/keyring.json (0600)
@@ -237,6 +243,7 @@ func PersistKeyring(dataDir string, b *Box) error {
 	if err := writePrivateFileAtomic(dir, filepath.Join(dir, keyringFile), append(encoded, '\n')); err != nil {
 		return err
 	}
+	b.SetKeyringDir(dir)
 	if activeRaw != "" {
 		// Best-effort legacy single-key file mirror; keyring.json is already atomically persisted.
 		_ = writePrivateFileAtomic(dir, filepath.Join(dir, masterKeyFile), []byte(activeRaw+"\n"))
@@ -285,13 +292,14 @@ func writePrivateFileAtomic(dir, finalPath string, data []byte) error {
 
 // Box encrypts and decrypts sensitive configuration field values with multi-key rotation support.
 type Box struct {
-	mu        sync.RWMutex
-	keyID     string
-	aead      cipher.AEAD
-	ring      map[string]cipher.AEAD
-	rawKeys   map[string]string
-	order     []string
-	rotatedAt int64
+	mu         sync.RWMutex
+	keyID      string
+	aead       cipher.AEAD
+	ring       map[string]cipher.AEAD
+	rawKeys    map[string]string
+	order      []string
+	rotatedAt  int64
+	keyringDir string
 }
 
 // NewBox constructs a Box from rawMasterKey (also supporting comma-separated "id:key,id2:key2" rings).
@@ -407,6 +415,118 @@ func (b *Box) Info() (activeKeyID string, keyIDs []string, rotatedAt int64) {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
 	return b.keyID, slices.Clone(b.order), b.rotatedAt
+}
+
+// SetKeyringDir binds an on-disk keyring directory (<dir>/keyring.json) so Decrypt can
+// transparently reload newly rotated sibling keys on unknown key ID encounters.
+func (b *Box) SetKeyringDir(dir string) {
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	b.keyringDir = strings.TrimSpace(dir)
+	b.mu.Unlock()
+}
+
+// HasKey reports whether kid is currently loaded in the Box's keyring.
+func (b *Box) HasKey(kid string) bool {
+	if b == nil {
+		return false
+	}
+	id := strings.TrimSpace(kid)
+	if id == "" {
+		return false
+	}
+	b.mu.RLock()
+	_, ok := b.ring[id]
+	b.mu.RUnlock()
+	return ok
+}
+
+// PromoteLoadedKey promotes an already-loaded key ID in the ring to active sealing key.
+func (b *Box) PromoteLoadedKey(kid string, rotatedAt int64) error {
+	if b == nil {
+		return ErrMissingMasterKey
+	}
+	id := strings.TrimSpace(kid)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	aead, ok := b.ring[id]
+	if !ok || aead == nil {
+		return ErrMissingMasterKey
+	}
+	b.keyID = id
+	b.aead = aead
+	b.rotatedAt = rotatedAt
+	return nil
+}
+
+func (b *Box) reloadFromDisk() bool {
+	if b == nil {
+		return false
+	}
+	b.mu.RLock()
+	dir := b.keyringDir
+	b.mu.RUnlock()
+	if dir == "" {
+		return false
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, keyringFile))
+	if err != nil || len(bytes.TrimSpace(raw)) == 0 {
+		return false
+	}
+	var kr persistedKeyring
+	if err := json.Unmarshal(raw, &kr); err != nil || len(kr.Keys) == 0 {
+		return false
+	}
+
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.ring == nil {
+		b.ring = map[string]cipher.AEAD{}
+	}
+	if b.rawKeys == nil {
+		b.rawKeys = map[string]string{}
+	}
+	updated := false
+	for rawID, rawSecret := range kr.Keys {
+		kid := strings.TrimSpace(rawID)
+		sec := strings.TrimSpace(rawSecret)
+		if kid == "" || sec == "" {
+			continue
+		}
+		if prevSec, exists := b.rawKeys[kid]; exists && prevSec == sec {
+			continue
+		}
+		key := deriveKey(sec)
+		block, cErr := aes.NewCipher(key[:])
+		if cErr != nil {
+			continue
+		}
+		aead, gErr := cipher.NewGCM(block)
+		if gErr != nil {
+			continue
+		}
+		b.ring[kid] = aead
+		b.rawKeys[kid] = sec
+		if !slices.Contains(b.order, kid) {
+			b.order = append(b.order, kid)
+		}
+		updated = true
+	}
+	if updated {
+		slices.Sort(b.order)
+	}
+	active := strings.TrimSpace(kr.ActiveKeyID)
+	if aead, ok := b.ring[active]; ok && aead != nil && b.keyID != active {
+		b.keyID = active
+		b.aead = aead
+		if kr.LastRotatedAt > b.rotatedAt {
+			b.rotatedAt = kr.LastRotatedAt
+		}
+		updated = true
+	}
+	return updated
 }
 
 // ActivateKey adds (newKeyID, rawMasterKey) to the keyring and promotes it to active sealing key
@@ -534,35 +654,57 @@ func (b *Box) Decrypt(namespace, fieldKey, value string) (string, error) {
 	aad := []byte(namespace + ":" + fieldKey)
 
 	b.mu.RLock()
-	var candidates []cipher.AEAD
-	if exact, hasExact := b.ring[kid]; hasExact && exact != nil {
-		candidates = append(candidates, exact)
-	} else if b.aead != nil && kid == b.keyID {
-		candidates = append(candidates, b.aead)
-	}
-	for _, id := range b.order {
-		if id != kid {
-			if c := b.ring[id]; c != nil {
-				candidates = append(candidates, c)
-			}
-		}
-	}
-	if len(candidates) == 0 && b.aead != nil {
-		candidates = append(candidates, b.aead)
-	}
+	_, knownKid := b.ring[kid]
+	hasKeyringDir := b.keyringDir != ""
 	b.mu.RUnlock()
 
-	if len(candidates) == 0 {
-		return "", ErrMissingMasterKey
+	reloaded := false
+	if !knownKid && hasKeyringDir {
+		b.reloadFromDisk()
+		reloaded = true
 	}
-	for _, c := range candidates {
-		nsize := c.NonceSize()
-		if len(raw) <= nsize {
-			continue
+
+	tryOpen := func() (string, error) {
+		b.mu.RLock()
+		var candidates []cipher.AEAD
+		if exact, hasExact := b.ring[kid]; hasExact && exact != nil {
+			candidates = append(candidates, exact)
+		} else if b.aead != nil && kid == b.keyID {
+			candidates = append(candidates, b.aead)
 		}
-		if plain, openErr := c.Open(nil, raw[:nsize], raw[nsize:], aad); openErr == nil {
-			return string(plain), nil
+		for _, id := range b.order {
+			if id != kid {
+				if c := b.ring[id]; c != nil {
+					candidates = append(candidates, c)
+				}
+			}
 		}
+		if len(candidates) == 0 && b.aead != nil {
+			candidates = append(candidates, b.aead)
+		}
+		b.mu.RUnlock()
+
+		if len(candidates) == 0 {
+			return "", ErrMissingMasterKey
+		}
+		for _, c := range candidates {
+			nsize := c.NonceSize()
+			if len(raw) <= nsize {
+				continue
+			}
+			if plain, openErr := c.Open(nil, raw[:nsize], raw[nsize:], aad); openErr == nil {
+				return string(plain), nil
+			}
+		}
+		return "", ErrInvalidCiphertext
 	}
-	return "", ErrInvalidCiphertext
+
+	plain, err := tryOpen()
+	if err == nil {
+		return plain, nil
+	}
+	if !reloaded && hasKeyringDir && b.reloadFromDisk() {
+		return tryOpen()
+	}
+	return "", err
 }

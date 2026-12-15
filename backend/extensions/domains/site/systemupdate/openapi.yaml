@@ -1169,6 +1169,9 @@ components:
             type: string
         bypassRollout:
           type: boolean
+        skipPreUpdateBackup:
+          type: boolean
+          description: Emergency override to bypass the fail-closed pre-upgrade panoramic backup hook.
 
     SystemUpdateTargetProgress:
       type: object

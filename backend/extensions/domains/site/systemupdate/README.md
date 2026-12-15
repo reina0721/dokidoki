@@ -182,6 +182,7 @@ Content-Type: application/json
 | `systemupdate.rollout_hold` | `409` | 当前节点 `nodeId` 未命中灰度放量比例桶位且未显式开启 `bypassRollout` | 等待放量比例扩大，或在策略允许人工旁路时显式勾选旁路灰度 |
 | `systemupdate.incompatible_peer` | `409` | 协同组件版本不满足 `compatiblePeers` SemVer 范围约束（回传 `params.peer` 与 `params.constraint`） | 同步启用该协同目标一起升级，或先行升级对应外部服务 |
 | `systemupdate.rollback_blocked_by_schema` | `409` | 目标回滚版本低于当前版本的 `activeMinRollback` 下界（`params.minRollbackVersion` 回传下界） | 禁止直接降级二进制，改走向前热修版本 |
+| `systemupdate.pre_update_backup_failed` | `409` | 升级前自动全量备份（`preUpdateHook`）执行失败且未显式传入 `skipPreUpdateBackup` | 排查备份目标存储池空间与连通性，或紧急排障时显式开启跳过升级前备份 |
 | `systemupdate.invalid_source` | `422` | `mode`/`authMode`/`channel` 非法、`customFeedUrl` 含用户信息或锚点、缺少凭据或跨源复用旧令牌 | 按表单校验规则修正更新源配置与逻辑密钥引用 |
 | `systemupdate.invalid_version` | `422` | 版本号不是合法的语义化版本（SemVer） | 提交通道列表返回的规范语义化版本号 |
 | `systemupdate.invalid_target` | `422` | 目标标识、驱动枚举、批次序号、远端 URL 或钩子环境变量参数不合法 | 核对目标表单字段约束并移除保留环境变量名 |

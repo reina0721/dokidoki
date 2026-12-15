@@ -39,6 +39,8 @@ type worker struct {
 	restore   Restorer
 	inventory PageReader
 	waiter    clock.Waiter
+	enabled   func() bool
+	prepared  bool
 
 	mu                  sync.Mutex
 	scheduled, stopping bool
@@ -47,15 +49,26 @@ type worker struct {
 }
 
 func Unit(s Settings, l Ledger, r Restorer, inventory PageReader, waiter clock.Waiter) (host.Unit, error) {
+	return UnitWithEnabled(s, l, r, inventory, waiter, nil)
+}
+
+func UnitWithEnabled(s Settings, l Ledger, r Restorer, inventory PageReader, waiter clock.Waiter, enabled func() bool) (host.Unit, error) {
 	if l == nil || r == nil || inventory == nil {
 		return host.Unit{}, errors.New("missing video index worker dependency")
 	}
 	if err := s.validate(l.LeaseDuration()); err != nil {
 		return host.Unit{}, err
 	}
-	w := &worker{settings: s, ledger: l, restore: r, inventory: inventory, waiter: waiter, drained: make(chan struct{})}
+	w := &worker{settings: s, ledger: l, restore: r, inventory: inventory, waiter: waiter, enabled: enabled, drained: make(chan struct{})}
 	return host.Unit{ID: "domains.videos.index-worker", Init: func(ctx context.Context, _ host.ResourceScope, _ host.TaskScope) error {
-		return l.Prepare(ctx)
+		if w.enabled != nil && !w.enabled() {
+			return nil
+		}
+		if err := l.Prepare(ctx); err != nil {
+			return err
+		}
+		w.prepared = true
+		return nil
 	}, Start: w.start, Quiesce: w.quiesce}, nil
 }
 
@@ -118,6 +131,24 @@ func (w *worker) run(taskCtx context.Context) error {
 func (w *worker) loop(ctx context.Context) error {
 	next := time.Now().Add(w.settings.InventoryInterval)
 	for ctx.Err() == nil {
+		if w.enabled != nil && !w.enabled() {
+			if err := clock.Wait(ctx, w.waiter, w.settings.Poll); err != nil {
+				return err
+			}
+			continue
+		}
+		if !w.prepared {
+			prepCtx, cancel := context.WithTimeout(ctx, w.settings.AttemptTimeout)
+			prepErr := w.ledger.Prepare(prepCtx)
+			cancel()
+			if prepErr != nil {
+				if err := clock.Wait(ctx, w.waiter, w.settings.Poll); err != nil {
+					return err
+				}
+				continue
+			}
+			w.prepared = true
+		}
 		if !time.Now().Before(next) {
 			scan, cancel := context.WithTimeout(ctx, w.settings.AttemptTimeout)
 			_, _ = w.inventory.Page(scan) // an interrupted page retains its checkpoint

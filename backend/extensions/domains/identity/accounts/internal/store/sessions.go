@@ -22,6 +22,7 @@ type sessionDoc struct {
 	SessionID         string    `store:"sessionId"`
 	AccountID         string    `store:"accountId"`
 	UID               int64     `store:"uid"`
+	SessionKind       string    `store:"sessionKind,omitempty"`
 	TokenHash         string    `store:"tokenHash"`
 	UserAgent         string    `store:"userAgent,omitempty"`
 	MaskedIP          string    `store:"maskedIp,omitempty"`
@@ -65,6 +66,7 @@ func (s *Store) CreateSessionWithMeta(ctx context.Context, accountID string, uid
 		SessionID:         sessionID,
 		AccountID:         accountID,
 		UID:               uid,
+		SessionKind:       meta.SessionKind,
 		TokenHash:         credentials.HashSessionToken(rawToken),
 		UserAgent:         meta.UserAgent,
 		MaskedIP:          meta.MaskedIP,
@@ -90,13 +92,14 @@ func (s *Store) ResolveSession(ctx context.Context, rawToken string) (access.Pri
 	if rawToken == "" {
 		return access.Principal{}, false, nil
 	}
-	if s.sessionCache == nil {
-		return s.ResolveSessionDirect(ctx, rawToken)
-	}
 	tokenHash := credentials.HashSessionToken(rawToken)
 	now := s.nowMillis()
+	if s.sessionCache == nil {
+		p, _, found, err := s.loadSessionPrimary(ctx, tokenHash, now, false)
+		return p, found, err
+	}
 	snap, err := hotcache.GetOrLoadWithTTL(ctx, s.sessionCache, tokenHash, func(loadCtx context.Context) (cachedSession, time.Duration, error) {
-		p, exp, found, err := s.loadSessionPrimary(loadCtx, tokenHash, s.nowMillis())
+		p, exp, found, err := s.loadSessionPrimary(loadCtx, tokenHash, s.nowMillis(), false)
 		if err != nil {
 			return cachedSession{}, -1, err
 		}
@@ -121,18 +124,19 @@ func (s *Store) ResolveSession(ctx context.Context, rawToken string) (access.Pri
 	return snap.principal, true, nil
 }
 
-// ResolveSessionDirect verifies a raw opaque session token directly against primary storage,
-// bypassing L1 cache (explicitly wired to sessionguard RequireBearerOnly).
+// ResolveSessionDirect verifies a raw opaque step-up session token directly against primary
+// storage, bypassing L1 cache and accepting only elevated step-up sessions (explicitly wired
+// to sessionguard RequireBearerOnly).
 func (s *Store) ResolveSessionDirect(ctx context.Context, rawToken string) (access.Principal, bool, error) {
 	if rawToken == "" {
 		return access.Principal{}, false, nil
 	}
 	tokenHash := credentials.HashSessionToken(rawToken)
-	p, _, found, err := s.loadSessionPrimary(ctx, tokenHash, s.nowMillis())
+	p, _, found, err := s.loadSessionPrimary(ctx, tokenHash, s.nowMillis(), true)
 	return p, found, err
 }
 
-func (s *Store) loadSessionPrimary(ctx context.Context, tokenHash string, now int64) (access.Principal, int64, bool, error) {
+func (s *Store) loadSessionPrimary(ctx context.Context, tokenHash string, now int64, requireElevated bool) (access.Principal, int64, bool, error) {
 	var doc sessionDoc
 	err := s.sessions().FindOne(
 		ctx,
@@ -149,6 +153,9 @@ func (s *Store) loadSessionPrimary(ctx context.Context, tokenHash string, now in
 	}
 	if err != nil {
 		return access.Principal{}, 0, false, err
+	}
+	if requireElevated && doc.SessionKind != api.SessionKindElevated {
+		return access.Principal{}, 0, false, nil
 	}
 
 	acct, found, err := s.LookupAccessState(ctx, doc.AccountID)
@@ -221,7 +228,8 @@ func (s *Store) LookupAccessState(ctx context.Context, accountID string) (api.Ac
 	return state, true, nil
 }
 
-// ListActiveSessions lists all non-revoked, non-expired sessions for accountID (newest first).
+// ListActiveSessions lists all non-revoked, non-expired interactive device sessions for accountID (newest first),
+// excluding short-lived elevated step-up Bearer tokens.
 func (s *Store) ListActiveSessions(ctx context.Context, accountID string, now int64) ([]api.SessionInfo, error) {
 	if accountID == "" {
 		return []api.SessionInfo{}, nil
@@ -233,6 +241,7 @@ func (s *Store) ListActiveSessions(ctx context.Context, accountID string, now in
 			datastore.Eq("accountId", accountID),
 			datastore.Eq("revokedAt", nil),
 			datastore.Gt("expiresAt", now),
+			datastore.Ne("sessionKind", api.SessionKindElevated),
 		),
 		datastore.FindOptions{
 			Sort:  []datastore.SortField{datastore.Desc("lastSeenAt"), datastore.Desc("createdAt")},
@@ -244,6 +253,9 @@ func (s *Store) ListActiveSessions(ctx context.Context, accountID string, now in
 	}
 	out := make([]api.SessionInfo, 0, len(rows))
 	for _, doc := range rows {
+		if doc.SessionKind == api.SessionKindElevated {
+			continue
+		}
 		out = append(out, api.SessionInfo{
 			SessionID:         doc.SessionID,
 			UserAgent:         doc.UserAgent,
@@ -262,7 +274,7 @@ func (s *Store) ListActiveSessions(ctx context.Context, accountID string, now in
 	return out, nil
 }
 
-// ListRecentSessionSignals returns prior login device and GeoIP signals for anomaly detection.
+// ListRecentSessionSignals returns prior interactive login device and GeoIP signals for anomaly detection.
 func (s *Store) ListRecentSessionSignals(ctx context.Context, accountID string, limit int) ([]api.SessionSignal, error) {
 	if accountID == "" {
 		return nil, nil
@@ -273,9 +285,12 @@ func (s *Store) ListRecentSessionSignals(ctx context.Context, accountID string, 
 	var rows []sessionDoc
 	if err := s.sessions().Find(
 		ctx,
-		datastore.Eq("accountId", accountID),
+		datastore.And(
+			datastore.Eq("accountId", accountID),
+			datastore.Ne("sessionKind", api.SessionKindElevated),
+		),
 		datastore.FindOptions{
-			Projection: []string{"deviceFingerprint", "geoCountry", "geoRegion", "trusted"},
+			Projection: []string{"deviceFingerprint", "geoCountry", "geoRegion", "trusted", "sessionKind"},
 			Sort:       []datastore.SortField{datastore.Desc("createdAt")},
 			Limit:      int64(limit),
 		},
@@ -285,6 +300,9 @@ func (s *Store) ListRecentSessionSignals(ctx context.Context, accountID string, 
 	}
 	out := make([]api.SessionSignal, 0, len(rows))
 	for _, row := range rows {
+		if row.SessionKind == api.SessionKindElevated {
+			continue
+		}
 		out = append(out, api.SessionSignal{
 			DeviceFingerprint: row.DeviceFingerprint,
 			GeoCountry:        row.GeoCountry,
@@ -295,7 +313,7 @@ func (s *Store) ListRecentSessionSignals(ctx context.Context, accountID string, 
 	return out, nil
 }
 
-// SetSessionTrusted marks or unmarks an active owned device session as trusted.
+// SetSessionTrusted marks or unmarks an active owned interactive device session as trusted.
 func (s *Store) SetSessionTrusted(ctx context.Context, accountID, sessionID string, trusted bool, now int64) (bool, error) {
 	if accountID == "" || sessionID == "" {
 		return false, nil
@@ -313,6 +331,7 @@ func (s *Store) SetSessionTrusted(ctx context.Context, accountID, sessionID stri
 			datastore.Eq("sessionId", sessionID),
 			datastore.Eq("revokedAt", nil),
 			datastore.Gt("expiresAt", now),
+			datastore.Ne("sessionKind", api.SessionKindElevated),
 		),
 		mut,
 		false,

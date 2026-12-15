@@ -69,25 +69,38 @@ type ssrfRoundTripper struct {
 	allowInsecureHTTP bool
 }
 
+func attachPermittedDialer(ht *http.Transport, allowed []netip.Prefix) *http.Transport {
+	cloned := ht.Clone()
+	dialer := &net.Dialer{
+		Timeout:   15 * time.Second,
+		KeepAlive: 30 * time.Second,
+		Control: func(_, address string, _ syscall.RawConn) error {
+			ap, err := netip.ParseAddrPort(address)
+			if err != nil || !isPermittedAddr(ap.Addr(), allowed) {
+				return release.NewError(release.ErrBlockedAddress, "blocked dial to non-public address")
+			}
+			return nil
+		},
+	}
+	cloned.DialContext = dialer.DialContext
+	return cloned
+}
+
 func wrapSSRFRoundTripper(base http.RoundTripper, allowed []netip.Prefix, allowInsecure bool) http.RoundTripper {
 	if base == nil {
 		base = http.DefaultTransport
 	}
+	mapFn := func(ht *http.Transport) *http.Transport {
+		return attachPermittedDialer(ht, allowed)
+	}
 	if ht, ok := base.(*http.Transport); ok {
-		cloned := ht.Clone()
-		dialer := &net.Dialer{
-			Timeout:   15 * time.Second,
-			KeepAlive: 30 * time.Second,
-			Control: func(_, address string, _ syscall.RawConn) error {
-				ap, err := netip.ParseAddrPort(address)
-				if err != nil || !isPermittedAddr(ap.Addr(), allowed) {
-					return release.NewError(release.ErrBlockedAddress, "blocked dial to non-public address")
-				}
-				return nil
-			},
+		base = mapFn(ht)
+	} else if mapper, ok := base.(interface {
+		WithHTTPTransport(func(*http.Transport) *http.Transport) (http.RoundTripper, bool)
+	}); ok {
+		if mapped, changed := mapper.WithHTTPTransport(mapFn); changed {
+			base = mapped
 		}
-		cloned.DialContext = dialer.DialContext
-		base = cloned
 	}
 	return ssrfRoundTripper{
 		next:              base,

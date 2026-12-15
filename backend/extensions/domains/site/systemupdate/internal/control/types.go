@@ -32,6 +32,7 @@ const (
 	OutcomeRolloutHold
 	OutcomeIncompatiblePeer
 	OutcomeRollbackBlockedBySchema
+	OutcomePreUpdateBackupFailed
 	OutcomeVersionNotFound
 	OutcomeTargetNotFound
 	OutcomeOperationNotFound
@@ -192,10 +193,11 @@ type StageResult struct {
 }
 
 type ApplyInput struct {
-	Action        string
-	Version       string
-	TargetIDs     []string
-	BypassRollout bool
+	Action              string
+	Version             string
+	TargetIDs           []string
+	BypassRollout       bool
+	SkipPreUpdateBackup bool
 }
 
 type RemoteFeedbackInput struct {

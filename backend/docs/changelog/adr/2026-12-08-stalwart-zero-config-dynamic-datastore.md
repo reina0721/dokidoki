@@ -23,7 +23,7 @@ Status: implemented
 2. **三路对等可插拔存储驱动与零 Mongo 全功能选集（`serverlite`）**：
    - 新增 [`integrations/datastore_sqlite`](../../../extensions/integrations/datastore_sqlite/extension.json)（纯 Go `modernc.org/sqlite`，WAL）、[`integrations/datastore_postgres`](../../../extensions/integrations/datastore_postgres/extension.json)（纯 Go `pgx/v5`，JSONB + 表达式/GIN 索引）与 [`integrations/datastore_mongo`](../../../extensions/integrations/datastore_mongo/extension.json)（原生驱动 + `controlconfig.backends@1` 集群后端插件）。
    - 将全部 64 个业务扩展叶、`system/jobs` 与 `system/auditstore` 100% 迁移至 `datastore.store@1` / `datastore.schemas@1`。
-   - 新增 [`extensions/catalog/serverlite`](../../../extensions/catalog/serverlite/profile.json)，包含全部 64 个业务域与 Console，不选入 `datastore_mongo`，并由 [`tests/arch/storage_sovereignty_test.go`](../../../tests/arch/storage_sovereignty_test.go) 永久锁死 `serverlite` 依赖闭包零 `mongo-driver` 及业务域/平台层零数据库与中间件 SDK。
+   - 新增 `extensions/catalog/serverlite`，包含全部 64 个业务域与 Console，不选入 `datastore_mongo`，并由 [`tests/arch/storage_sovereignty_test.go`](../../../tests/arch/storage_sovereignty_test.go) 永久锁死核心业务域/平台层零数据库与中间件 SDK。
 3. **零配置隔离默认与 Console 动态基础设施控制面**：
    - 空环境变量启动自动在 `DATA_DIR`（默认 `./data`）生成四份物理隔离的 SQLite 文件（`control.db`、`data.db`、`jobs.db`、`audit.db`）、`0600` 权限静态主密钥（`master.key`）及本地对象目录（`blobs/`），配合内存缓存/消息背板与内置检索引擎即可运行全站 100% 业务与 Console。
    - `DefaultLocalKeyPatterns()` 收窄至仅锁定 Tier-0 引导键（`bootstrap.config_store.*`、`bootstrap.master_key`、`bootstrap.cluster_mode`），全面解锁 `store.*`、`storage.*` 与 19 路外部集成动态配置。

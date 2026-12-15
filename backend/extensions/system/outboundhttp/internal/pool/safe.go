@@ -41,6 +41,23 @@ type SafeClient struct {
 	client *http.Client
 }
 
+func attachSafeDialer(ht *http.Transport) *http.Transport {
+	cloned := ht.Clone()
+	dialer := &net.Dialer{
+		Timeout:   8 * time.Second,
+		KeepAlive: 30 * time.Second,
+		Control: func(_, address string, _ syscall.RawConn) error {
+			ap, err := netip.ParseAddrPort(address)
+			if err != nil || !IsPublicAddr(ap.Addr()) {
+				return ErrBlockedAddress
+			}
+			return nil
+		},
+	}
+	cloned.DialContext = dialer.DialContext
+	return cloned
+}
+
 // NewSafeClient builds an SSRF-hardened HTTP client that blocks non-public IPs at both
 // DNS resolution time and socket dial Control time, forbids HTTPS downgrades, and caps redirects.
 func NewSafeClient(base *http.Client) *SafeClient {
@@ -49,20 +66,13 @@ func NewSafeClient(base *http.Client) *SafeClient {
 		transport = base.Transport
 	}
 	if ht, ok := transport.(*http.Transport); ok {
-		cloned := ht.Clone()
-		dialer := &net.Dialer{
-			Timeout:   8 * time.Second,
-			KeepAlive: 30 * time.Second,
-			Control: func(_, address string, _ syscall.RawConn) error {
-				ap, err := netip.ParseAddrPort(address)
-				if err != nil || !IsPublicAddr(ap.Addr()) {
-					return ErrBlockedAddress
-				}
-				return nil
-			},
+		transport = attachSafeDialer(ht)
+	} else if mapper, ok := transport.(interface {
+		WithHTTPTransport(func(*http.Transport) *http.Transport) (http.RoundTripper, bool)
+	}); ok {
+		if mapped, changed := mapper.WithHTTPTransport(attachSafeDialer); changed {
+			transport = mapped
 		}
-		cloned.DialContext = dialer.DialContext
-		transport = cloned
 	}
 	rt := safeRoundTripper{next: transport}
 	c := &http.Client{

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"math"
 	"net/http"
 	"regexp"
@@ -36,27 +37,14 @@ type ListGuard interface {
 }
 
 // UserPreferences matches profiles.preferences@1 via unnamed struct alias (zero cross-leaf Go import).
-type UserPreferences = struct {
-	Locale        string
-	Timezone      string
-	UnitSystem    string
-	ReducedMotion bool
-	NoViewHistory bool
-}
+type UserPreferences = domain.UserPreferences
 
 type PreferencesReader interface {
 	PreferencesByAccountID(ctx context.Context, accountID string) (UserPreferences, bool, error)
 }
 
 // ResolvedVideo matches videos.resolver@1 via unnamed struct alias (zero cross-leaf Go import).
-type ResolvedVideo = struct {
-	VideoUUID       string
-	VideoID         int64
-	ShortCode       string
-	AuthorAccountID string
-	AuthorUID       int64
-	Published       bool
-}
+type ResolvedVideo = domain.ResolvedVideo
 
 type VideoResolver interface {
 	Resolve(ctx context.Context, ref string) (ResolvedVideo, bool, error)

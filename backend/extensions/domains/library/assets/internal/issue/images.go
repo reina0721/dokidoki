@@ -23,6 +23,7 @@ type Images struct {
 	Adapter      api.ImageAdapter
 	Journal      api.Journal
 	UploadPolicy func() quota.UploadPolicy
+	Tier         api.TierResolver
 }
 
 func (s Images) policy() quota.UploadPolicy {
@@ -78,9 +79,13 @@ func (s Images) sign(ctx context.Context, purpose, owner, prefix string) (string
 		return "", "", errors.New("invalid upload reservation")
 	}
 
-	var maxBytes int64
-	if eff, ok := pol.ResolveForTier(purpose, quota.TierAdmin); ok && eff.MaxFileBytes > 0 {
-		maxBytes = eff.MaxFileBytes
+	tier, owners := s.Tier.ResolveIdentity(ctx, owner)
+	var maxBytes, dailyBytes int64
+	if eff, ok := pol.ResolveForTier(purpose, tier); ok {
+		if eff.MaxFileBytes > 0 {
+			maxBytes = eff.MaxFileBytes
+		}
+		dailyBytes = eff.DailyQuotaBytes
 	}
 	var declared *int64
 	if maxBytes > 0 {
@@ -88,7 +93,7 @@ func (s Images) sign(ctx context.Context, purpose, owner, prefix string) (string
 	}
 
 	r := api.Reservation{ID: name, Name: name, Owner: owner, Purpose: purpose, DeclaredBytes: declared, Created: now, Expires: expiry}
-	if err = s.Journal.Reserve(ctx, r); err != nil {
+	if err = reserveWithDailyQuota(ctx, s.Journal, r, owners, dailyBytes); err != nil {
 		return "", "", err
 	}
 
@@ -136,4 +141,33 @@ func finish(ctx context.Context, journal api.Journal, id string, issued bool) er
 	recorded, stop := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer stop()
 	return journal.Finish(recorded, id, issued)
+}
+
+func reserveWithDailyQuota(ctx context.Context, journal api.Journal, r api.Reservation, owners []string, dailyQuotaBytes int64) error {
+	if qj, ok := journal.(api.DailyQuotaJournal); ok {
+		return qj.ReserveWithinDailyQuota(ctx, r, owners, dailyQuotaBytes)
+	}
+	if dailyQuotaBytes > 0 && r.DeclaredBytes != nil && *r.DeclaredBytes > dailyQuotaBytes {
+		return api.NewDailyQuotaError(ctx)
+	}
+	return journal.Reserve(ctx, r)
+}
+
+func abortReservation(ctx context.Context, journal any, id string) {
+	qj, ok := journal.(api.DailyQuotaJournal)
+	if !ok || strings.TrimSpace(id) == "" {
+		return
+	}
+	recorded, stop := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer stop()
+	_ = qj.AbortReservation(recorded, id) // Best-effort reservation status cleanup after abort or quota rejection.
+}
+
+func purgeOversizedObject(ctx context.Context, objects objectstore.Store, key string) {
+	if objects == nil || strings.TrimSpace(key) == "" {
+		return
+	}
+	delCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer stop()
+	_ = objects.DeleteObject(delCtx, key) // Immediate purge of stored object exceeding declared or tier size limit.
 }

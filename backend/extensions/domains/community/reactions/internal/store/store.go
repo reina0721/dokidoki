@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"strings"
 	"time"
 	"unicode"
@@ -23,14 +24,7 @@ const (
 )
 
 // ResolvedVideo structurally matches videos.resolver@1.0.0 without cross-leaf imports.
-type ResolvedVideo = struct {
-	VideoUUID       string
-	VideoID         int64
-	ShortCode       string
-	AuthorAccountID string
-	AuthorUID       int64
-	Published       bool
-}
+type ResolvedVideo = domain.ResolvedVideo
 
 // VideoResolver structurally matches videos.resolver@1.0.0.
 type VideoResolver interface {
@@ -43,13 +37,7 @@ type WorkLookup interface {
 }
 
 // AccountSummary structurally matches accounts.directory@1.0.0.
-type AccountSummary = struct {
-	AccountID string
-	UID       int64
-	Email     string
-	Roles     []string
-	CreatedAt int64
-}
+type AccountSummary = domain.AccountSummary
 
 // AccountDirectory structurally matches accounts.directory@1.0.0.
 type AccountDirectory interface {
@@ -80,34 +68,13 @@ type DefaultVideoFavoriter interface {
 }
 
 // CoinTransferInput structurally matches growth.coins@1.0.0 without cross-leaf imports.
-type CoinTransferInput = struct {
-	AccountID      string
-	Counterparty   string
-	Amount         int64
-	Reason         string
-	RefKind        string
-	RefID          string
-	IdempotencyKey string
-	Now            int64
-}
+type CoinTransferInput = domain.CoinTransferInput
 
 // CoinTransferResult structurally matches growth.coins@1.0.0 without cross-leaf imports.
-type CoinTransferResult = struct {
-	EntryID      string
-	TxID         string
-	BalanceAfter int64
-	Idempotent   bool
-}
+type CoinTransferResult = domain.CoinTransferResult
 
 // CoinBalance structurally matches growth.coins@1.0.0 without cross-leaf imports.
-type CoinBalance = struct {
-	AccountID     string
-	Balance       int64
-	TotalCredited int64
-	TotalDebited  int64
-	Version       int64
-	UpdatedAt     int64
-}
+type CoinBalance = domain.CoinBalance
 
 // CoinLedger structurally matches growth.coins@1.0.0.
 type CoinLedger interface {

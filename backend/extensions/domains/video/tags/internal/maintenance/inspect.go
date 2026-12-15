@@ -21,7 +21,7 @@ type indexPlan struct {
 
 var plans = []indexPlan{
 	{id: "tags.id", collection: "video-tags", keys: []string{"tagId"}, unique: true},
-	{id: "tags.name", collection: "video-tags", keys: []string{"names.primaryName"}, unique: true},
+	{id: "tags.name", collection: "video-tags", keys: []string{"names.primaryName"}},
 	{id: "tags.merged-into", collection: "video-tags", keys: []string{"mergedIntoTagId"}},
 	{id: "tags.parents", collection: "video-tags", keys: []string{"parentTagIds"}},
 	{id: "tags.subscriptions.account-tag", collection: "tag-subscriptions", keys: []string{"accountId", "tagId"}, unique: true},

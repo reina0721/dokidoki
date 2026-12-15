@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/contracts/infra/clock"
@@ -13,34 +14,13 @@ import (
 )
 
 // CoinTransferInput structurally matches growth.coins@1.0.0 without cross-leaf imports.
-type CoinTransferInput = struct {
-	AccountID      string
-	Counterparty   string
-	Amount         int64
-	Reason         string
-	RefKind        string
-	RefID          string
-	IdempotencyKey string
-	Now            int64
-}
+type CoinTransferInput = domain.CoinTransferInput
 
 // CoinTransferResult structurally matches growth.coins@1.0.0 without cross-leaf imports.
-type CoinTransferResult = struct {
-	EntryID      string
-	TxID         string
-	BalanceAfter int64
-	Idempotent   bool
-}
+type CoinTransferResult = domain.CoinTransferResult
 
 // CoinBalance structurally matches growth.coins@1.0.0 without cross-leaf imports.
-type CoinBalance = struct {
-	AccountID     string
-	Balance       int64
-	TotalCredited int64
-	TotalDebited  int64
-	Version       int64
-	UpdatedAt     int64
-}
+type CoinBalance = domain.CoinBalance
 
 // CoinLedger structurally matches growth.coins@1.0.0.
 type CoinLedger interface {

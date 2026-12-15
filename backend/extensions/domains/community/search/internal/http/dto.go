@@ -181,8 +181,10 @@ type HotBoardResponseDTO struct {
 }
 
 type SchemaSyncResponseDTO struct {
-	Synced            bool `json:"synced"`
-	SynonymRulesCount int  `json:"synonymRulesCount"`
+	Synced             bool `json:"synced"`
+	SynonymRulesCount  int  `json:"synonymRulesCount"`
+	ReindexedDocuments int  `json:"reindexedDocuments,omitempty"`
+	QueuedRetries      int  `json:"queuedRetries,omitempty"`
 }
 
 type SynonymGroupDTO struct {

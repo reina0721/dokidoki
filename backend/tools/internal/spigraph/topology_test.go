@@ -141,22 +141,7 @@ func syntheticTopology(t *testing.T) *Topology {
 			},
 		},
 		{
-			Format: 1, ID: "serverlite",
-			Selected: []string{
-				"system.http.accept",
-				"system.datastore.coordinator",
-				"system.controlconfig.store",
-				"domains.accounts.http",
-				"domains.videos.http",
-				"domains.atmosphere.http",
-				"domains.atmosphere.schemas",
-				"domains.stickers.http",
-				"domains.vanity.allocator-policy",
-				"domains.vanity.http",
-			},
-		},
-		{
-			Format: 1, ID: "datamaintain",
+			Format: 1, ID: "ops",
 			Selected: []string{
 				"system.datastore.coordinator",
 				"system.maintenance.run",
@@ -185,8 +170,8 @@ func TestImpactAnalyzerCouplingClasses(t *testing.T) {
 		if len(plan.DownstreamLeaves) != 0 {
 			t.Fatalf("unexpected downstream leaves: %v", plan.DownstreamLeaves)
 		}
-		if !slices.Equal(plan.AffectedProfiles, []string{"serverfull", "serverlite"}) {
-			t.Fatalf("affected profiles = %v, want [serverfull serverlite]", plan.AffectedProfiles)
+		if !slices.Equal(plan.AffectedProfiles, []string{"serverfull"}) {
+			t.Fatalf("affected profiles = %v, want [serverfull]", plan.AffectedProfiles)
 		}
 		if !plan.NeedOpenAPICheck || !slices.Equal(plan.RemovalLeafNames, []string{"atmosphere"}) {
 			t.Fatalf("expected openapi check and single removal target atmosphere, got %+v", plan)
@@ -198,11 +183,11 @@ func TestImpactAnalyzerCouplingClasses(t *testing.T) {
 		if plan.Class != ImpactClassII {
 			t.Fatalf("class = %s, want %s (%+v)", plan.Class, ImpactClassII, plan)
 		}
-		if !slices.Equal(plan.AffectedProfiles, []string{"datamaintain", "serverfull", "serverlite"}) {
-			t.Fatalf("affected profiles = %v, want [datamaintain serverfull serverlite]", plan.AffectedProfiles)
+		if !slices.Equal(plan.AffectedProfiles, []string{"ops", "serverfull"}) {
+			t.Fatalf("affected profiles = %v, want [ops serverfull]", plan.AffectedProfiles)
 		}
 		if !strings.Contains(plan.CompatLiveRun, "TestDataMaintenanceCommandUsesPersistedAccountBinding") {
-			t.Fatalf("expected datamaintain SQLite compat test in CompatLiveRun, got %q", plan.CompatLiveRun)
+			t.Fatalf("expected ops SQLite compat test in CompatLiveRun, got %q", plan.CompatLiveRun)
 		}
 	})
 

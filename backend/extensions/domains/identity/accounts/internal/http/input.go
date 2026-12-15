@@ -31,7 +31,7 @@ type LoginRequest struct {
 }
 
 type ElevateSessionRequest struct {
-	Password          string `json:"password"`
+	Password          string `json:"password,omitempty"`
 	TOTPCode          string `json:"totpCode,omitempty"`
 	VerificationCode  string `json:"verificationCode,omitempty"`
 	DeviceFingerprint string `json:"deviceFingerprint,omitempty"`

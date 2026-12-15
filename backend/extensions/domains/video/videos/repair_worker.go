@@ -31,10 +31,13 @@ type IndexWorkerInputs struct {
 }
 
 func BindIndexWorker(in IndexWorkerInputs) error {
-	if in.IndexIntents == nil || in.Inventory == nil || in.Restore == nil || in.Index == nil || !in.Index.Enabled() {
+	if in.IndexIntents == nil || in.Inventory == nil || in.Restore == nil {
 		return errors.New("video index worker dependencies unavailable")
 	}
-	unit, err := indexworker.Unit(in.Settings, in.IndexIntents, in.Restore, in.Inventory, in.Wait)
+	index := in.Index
+	unit, err := indexworker.UnitWithEnabled(in.Settings, in.IndexIntents, in.Restore, in.Inventory, in.Wait, func() bool {
+		return index != nil && index.Enabled()
+	})
 	if err != nil {
 		return err
 	}
@@ -53,6 +56,9 @@ type IndexOpsInputs struct {
 }
 
 func BindIndexOps(in IndexOpsInputs) error {
+	if in.Settings.Disabled {
+		return nil
+	}
 	if in.IndexIntents == nil || in.Inventory == nil {
 		return errors.New("video index operator dependencies unavailable")
 	}

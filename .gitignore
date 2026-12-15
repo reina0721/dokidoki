@@ -7,7 +7,7 @@
 **/dist/
 
 # Runtime databases, local object storage, and audit spools
-# NOTE: Anchor /data/ and backend/data/ explicitly so frontend/layers/platform/data/ stays tracked.
+# NOTE: Anchor /data/ and backend/data/ explicitly so console/ platform data directories stay tracked.
 /data/
 backend/data/
 blobs/
@@ -59,7 +59,8 @@ npm-debug.log*
 pnpm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-frontend/packages/api-sdk/src/generated/*.tmp
+console/packages/api-sdk/src/generated/*.tmp
+console/sdk/generated/*.tmp
 
 # Local Go workspace, binaries, and profiling outputs
 go.work

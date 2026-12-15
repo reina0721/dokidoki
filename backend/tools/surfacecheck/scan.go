@@ -4,18 +4,10 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
-	"go/ast"
-	"go/parser"
-	"go/token"
-	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/reina0721/dokidoki/backend/contracts/spi"
@@ -23,34 +15,15 @@ import (
 )
 
 // SurfaceLock is the canonical, deterministic snapshot of external HTTP/OpenAPI,
-// runtime configuration, dynamic runtimecfg.schemas, datastore.schemas, and
-// persisted store struct contracts across all leaves.
+// runtime configuration, dynamic runtimecfg.schemas, and datastore.schemas
+// contracts across all leaves.
 type SurfaceLock struct {
-	Schema          int                     `json:"schema"`
-	HTTPRoutes      []RouteSurface          `json:"httpRoutes"`
-	OpenAPIFiles    []OpenAPIDigest         `json:"openAPIFiles"`
-	ConfigUnits     []ConfigUnitSurface     `json:"configUnits"`
-	RuntimeSchemas  []SetupSurface          `json:"runtimeSchemas,omitempty"`
-	DBSetups        []SetupSurface          `json:"dbSetups"`
-	PersistedModels []PersistedModelSurface `json:"persistedModels"`
-}
-
-// UnmarshalJSON decodes both current "persistedModels" and legacy "bsonModels"
-// lock snapshots so diffs across the BSON-to-datastore transition remain exact.
-func (s *SurfaceLock) UnmarshalJSON(data []byte) error {
-	type alias SurfaceLock
-	var raw struct {
-		alias
-		LegacyBSONModels []PersistedModelSurface `json:"bsonModels"`
-	}
-	if err := json.Unmarshal(data, &raw); err != nil {
-		return err
-	}
-	*s = SurfaceLock(raw.alias)
-	if len(s.PersistedModels) == 0 && len(raw.LegacyBSONModels) > 0 {
-		s.PersistedModels = raw.LegacyBSONModels
-	}
-	return nil
+	Schema         int                 `json:"schema"`
+	HTTPRoutes     []RouteSurface      `json:"httpRoutes"`
+	OpenAPIFiles   []OpenAPIDigest     `json:"openAPIFiles"`
+	ConfigUnits    []ConfigUnitSurface `json:"configUnits"`
+	RuntimeSchemas []SetupSurface      `json:"runtimeSchemas,omitempty"`
+	DBSetups       []SetupSurface      `json:"dbSetups"`
 }
 
 type RouteSurface struct {
@@ -76,16 +49,9 @@ type SetupSurface struct {
 	IDs  []string `json:"ids"`
 }
 
-type PersistedModelSurface struct {
-	Leaf   string   `json:"leaf"`
-	Pkg    string   `json:"pkg"`
-	Struct string   `json:"struct"`
-	Fields []string `json:"fields"`
-}
-
-// ScanSurface inspects manifests, OpenAPI fragments, and non-test Go ASTs under backendRoot.
+// ScanSurface inspects manifests and OpenAPI fragments under backendRoot.
 func ScanSurface(backendRoot string) (SurfaceLock, error) {
-	lock := SurfaceLock{Schema: 2}
+	lock := SurfaceLock{Schema: 3}
 
 	var manifestFiles []string
 	for _, pattern := range []string{"extensions/*/*/extension.json", "extensions/domains/*/*/extension.json"} {
@@ -178,117 +144,11 @@ func ScanSurface(backendRoot string) (SurfaceLock, error) {
 				})
 			}
 		}
-
-		models, err := scanLeafPersistedModels(backendRoot, filepath.Dir(mf), leafRel)
-		if err != nil {
-			return SurfaceLock{}, err
-		}
-		lock.PersistedModels = append(lock.PersistedModels, models...)
 	}
 
 	_ = spi.Manifest{}
 	sortSurface(&lock)
 	return lock, nil
-}
-
-func scanLeafPersistedModels(backendRoot, absLeafDir, leafRel string) ([]PersistedModelSurface, error) {
-	type modelKey struct{ pkg, name string }
-	byModel := map[modelKey]map[string]bool{}
-
-	err := filepath.WalkDir(absLeafDir, func(p string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if d.IsDir() {
-			if d.Name() == "testdata" {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !strings.HasSuffix(d.Name(), ".go") || strings.HasSuffix(d.Name(), "_test.go") {
-			return nil
-		}
-		fset := token.NewFileSet()
-		file, err := parser.ParseFile(fset, p, nil, 0)
-		if err != nil {
-			return fmt.Errorf("parse %s: %w", p, err)
-		}
-		relPkg, err := filepath.Rel(backendRoot, filepath.Dir(p))
-		if err != nil {
-			return err
-		}
-		pkgSlash := filepath.ToSlash(relPkg)
-
-		for _, decl := range file.Decls {
-			gd, ok := decl.(*ast.GenDecl)
-			if !ok || gd.Tok != token.TYPE {
-				continue
-			}
-			for _, spec := range gd.Specs {
-				ts, ok := spec.(*ast.TypeSpec)
-				if !ok {
-					continue
-				}
-				st, ok := ts.Type.(*ast.StructType)
-				if !ok || st.Fields == nil {
-					continue
-				}
-				var storeFields []string
-				for _, field := range st.Fields.List {
-					if field.Tag == nil {
-						continue
-					}
-					rawTag, unqErr := strconv.Unquote(field.Tag.Value)
-					if unqErr != nil {
-						continue
-					}
-					storeTag, ok := reflect.StructTag(rawTag).Lookup("store")
-					if !ok {
-						continue
-					}
-					name, opts, _ := strings.Cut(storeTag, ",")
-					name = strings.TrimSpace(name)
-					if name == "-" {
-						continue
-					}
-					if name == "" {
-						if strings.Contains(opts, "inline") {
-							name = "<inline>"
-						} else if len(field.Names) > 0 {
-							name = field.Names[0].Name
-						}
-					}
-					if name != "" {
-						storeFields = append(storeFields, name)
-					}
-				}
-				if len(storeFields) > 0 {
-					mk := modelKey{pkg: pkgSlash, name: ts.Name.Name}
-					if byModel[mk] == nil {
-						byModel[mk] = map[string]bool{}
-					}
-					for _, sf := range storeFields {
-						byModel[mk][sf] = true
-					}
-				}
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	var out []PersistedModelSurface
-	for mk, fset := range byModel {
-		out = append(out, PersistedModelSurface{
-			Leaf:   leafRel,
-			Pkg:    mk.pkg,
-			Struct: mk.name,
-			Fields: slices.Sorted(maps.Keys(fset)),
-		})
-	}
-	return out, nil
 }
 
 func sortSurface(lock *SurfaceLock) {
@@ -321,14 +181,5 @@ func sortSurface(lock *SurfaceLock) {
 			return c
 		}
 		return strings.Compare(a.Unit, b.Unit)
-	})
-	slices.SortFunc(lock.PersistedModels, func(a, b PersistedModelSurface) int {
-		if c := strings.Compare(a.Leaf, b.Leaf); c != 0 {
-			return c
-		}
-		if c := strings.Compare(a.Pkg, b.Pkg); c != 0 {
-			return c
-		}
-		return strings.Compare(a.Struct, b.Struct)
 	})
 }

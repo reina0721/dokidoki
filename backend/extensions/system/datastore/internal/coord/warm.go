@@ -153,6 +153,9 @@ func (b *warmBatch) release() {
 		return
 	}
 	c.mu.Unlock()
+	for _, item := range b.bindings {
+		item.slot.wakeFreezeWaiters()
+	}
 	for _, gen := range b.retired {
 		c.drainWG.Add(1)
 		go func() {

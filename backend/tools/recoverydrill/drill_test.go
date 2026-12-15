@@ -25,7 +25,7 @@ import (
 
 var configPath = flag.String("drill-config", "", "explicit isolated exercise configuration")
 var toolDir = flag.String("drill-tools", "", "directory of verified MongoDB Database Tools")
-var maintenanceExe = flag.String("drill-maintenance", "", "built data-maintenance executable")
+var maintenanceExe = flag.String("drill-maintenance", "", "built dokidoki-ops executable")
 
 func executable(t testing.TB, path string) string {
 	t.Helper()

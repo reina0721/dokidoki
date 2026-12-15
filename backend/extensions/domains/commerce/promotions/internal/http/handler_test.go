@@ -89,6 +89,23 @@ func (g *fakeGuard) RequirePermission(_ string, next func(http.ResponseWriter, *
 		next(w, r, *p)
 	}
 }
+func (g *fakeGuard) RequireBearerOnly(_ string, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		g.mu.Lock()
+		p := g.principal
+		ok := g.allowAdmin
+		g.mu.Unlock()
+		if p == nil || p.AuthMethod != access.AuthBearer {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if !ok {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		next(w, r, *p)
+	}
+}
 
 type testResponder struct{}
 
@@ -539,12 +556,22 @@ func TestHTTPBrandDealsCampaignsEventsFeedbackAndRBAC(t *testing.T) {
 	if rr := doJSON(t, routes.mux, http.MethodPost, "/api/v1/brand-deals/deal-1/dispute", map[string]any{"reason": "Quality issue"}); rr.Code != http.StatusOK {
 		t.Fatalf("dispute status=%d", rr.Code)
 	}
-	if rr := doJSON(t, routes.mux, http.MethodPost, "/api/v1/admin/brand-deals/deal-1/resolve", map[string]any{"action": "refund"}); rr.Code != http.StatusForbidden {
-		t.Fatalf("non-admin resolve status=%d want 403", rr.Code)
+	// Cookie-only (non-Bearer) session rejected with 401 on RequireBearerOnly escrow arbitration;
+	// Bearer without admin permission rejected with 403; elevated Bearer admin succeeds with 200!
+	if rr := doJSON(t, routes.mux, http.MethodPost, "/api/v1/admin/brand-deals/deal-1/resolve", map[string]any{"action": "refund"}); rr.Code != http.StatusUnauthorized {
+		t.Fatalf("cookie-only resolve status=%d want 401", rr.Code)
 	}
-	guard.set(&access.Principal{AccountID: "admin-1", UID: 1}, true)
+	guard.set(&access.Principal{AccountID: "brand-1", UID: 1001, AuthMethod: access.AuthBearer}, false)
+	if rr := doJSON(t, routes.mux, http.MethodPost, "/api/v1/admin/brand-deals/deal-1/resolve", map[string]any{"action": "refund"}); rr.Code != http.StatusForbidden {
+		t.Fatalf("non-admin bearer resolve status=%d want 403", rr.Code)
+	}
+	guard.set(&access.Principal{AccountID: "admin-1", UID: 1, AuthMethod: access.AuthCookie}, true)
+	if rr := doJSON(t, routes.mux, http.MethodPost, "/api/v1/admin/brand-deals/deal-1/resolve", map[string]any{"action": "release", "note": "Valid"}); rr.Code != http.StatusUnauthorized {
+		t.Fatalf("cookie-authenticated admin resolve status=%d want 401", rr.Code)
+	}
+	guard.set(&access.Principal{AccountID: "admin-1", UID: 1, AuthMethod: access.AuthBearer}, true)
 	if rr := doJSON(t, routes.mux, http.MethodPost, "/api/v1/admin/brand-deals/deal-1/resolve", map[string]any{"action": "release", "note": "Valid"}); rr.Code != http.StatusOK {
-		t.Fatalf("admin resolve status=%d", rr.Code)
+		t.Fatalf("elevated admin resolve status=%d", rr.Code)
 	}
 
 	// Self-serve creative upload + campaign lifecycle + admin approval + events + feedback!

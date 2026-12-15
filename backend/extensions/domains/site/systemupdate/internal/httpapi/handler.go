@@ -258,10 +258,11 @@ type stagePayload struct {
 }
 
 type applyRequest struct {
-	Action        string   `json:"action"`
-	Version       string   `json:"version"`
-	TargetIDs     []string `json:"targetIds"`
-	BypassRollout bool     `json:"bypassRollout"`
+	Action              string   `json:"action"`
+	Version             string   `json:"version"`
+	TargetIDs           []string `json:"targetIds"`
+	BypassRollout       bool     `json:"bypassRollout"`
+	SkipPreUpdateBackup bool     `json:"skipPreUpdateBackup"`
 }
 
 type targetProgressPayload struct {
@@ -833,10 +834,11 @@ func Register(routes transport.Routes, svc Controller, guard Guard, resp transpo
 					return
 				}
 				res := svc.ApplyRelease(r.Context(), p.AccountID, control.ApplyInput{
-					Action:        body.Action,
-					Version:       body.Version,
-					TargetIDs:     body.TargetIDs,
-					BypassRollout: body.BypassRollout,
+					Action:              body.Action,
+					Version:             body.Version,
+					TargetIDs:           body.TargetIDs,
+					BypassRollout:       body.BypassRollout,
+					SkipPreUpdateBackup: body.SkipPreUpdateBackup,
 				})
 				if res.Outcome != control.OutcomeOK {
 					writeOutcomeError(resp, w, r, res)
@@ -1268,6 +1270,11 @@ func writeOutcomeError[T any](resp transport.Responder, w http.ResponseWriter, r
 		})
 	case control.OutcomeRollbackBlockedBySchema:
 		transport.WriteError(resp, w, r, cat, http.StatusConflict, "systemupdate.rollback_blocked_by_schema", map[string]any{"minRollbackVersion": res.MinRollbackVersion})
+	case control.OutcomePreUpdateBackupFailed:
+		if res.Err != nil {
+			transport.ReportResult(r.Context(), transport.Failure(res.Err))
+		}
+		transport.WriteError(resp, w, r, cat, http.StatusConflict, "systemupdate.pre_update_backup_failed", nil)
 	case control.OutcomeUntrustedSignature:
 		transport.WriteError(resp, w, r, cat, http.StatusBadGateway, "systemupdate.untrusted_signature", nil)
 	case control.OutcomeFeedExpired:

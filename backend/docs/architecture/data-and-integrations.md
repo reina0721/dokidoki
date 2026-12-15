@@ -11,7 +11,7 @@
 ### 1. 零配置多库存储拓扑、引擎无关持久层与可插拔驱动（`system/storage` + `system/datastore` + `integrations/datastore_*`）
 - **零驱动存储编排层（`system/storage`）**：[`extensions/system/storage`](../../extensions/system/storage/extension.json) 不链接任何数据库或中间件驱动 SDK。单机零配置启动时自动在 `DATA_DIR`（默认 `./data`）下合成四份物理隔离的嵌入式 SQLite 文件（`control.db`、`data.db`、`jobs.db`、`audit.db`）、本地对象目录（`blobs/`）、内存缓存/消息背板与内置检索引擎；同时支持 `CONFIG_FILE`、`STORAGE_TOPOLOGY_JSON`、兼容 `DATABASE_*` 以及 Console 运行期动态增删实例与槽位重绑。在 `CLUSTER_MODE=stateless_ha` 下启动期与运行期均强制拒绝任意 `embedded_local` 存储绑定；`system.storage.readiness` 聚合全部活跃存储宿主贡献的 `storage.probes@1`、`storage.probers@1` 与 `storage.slot-reporters@1`，统一暴露 `storage.write-readiness@1` 供 `/readyz` 与 `system.storage.manager` 使用。
 - **引擎无关结构化存储协调器（`system/datastore`）**：[`extensions/system/datastore`](../../extensions/system/datastore/extension.json) 不链接任何数据库驱动 SDK，按 `extcatalog` 编译期注入的 `spi.ConsumerScope{UnitID, ManifestID, Group}` 执行 `extensions[manifestID] -> groups[group] -> default` 路由，通过纯标准库抽象 [`contracts/infra/datastore`](../../contracts/infra/datastore/datastore.go) 分发 `datastore.store@1`，并在 `Init` 阶段按 `Order`/`Suborder` 执行各叶贡献的 `datastore.schemas@1`（验收见 [`tests/compat/setup_order_test.go`](../../tests/compat/setup_order_test.go)）。底层统一复用 [`contracts/infra/pool`](../../contracts/infra/pool/epoch.go) 代际引用计数池并支持一主多从 `StoragePool`（写后 2 秒主库因果粘滞、EWMA 延迟评分与异常副本自动隔离回退主库）；[`migrator.go`](../../extensions/system/datastore/internal/coord/migrator.go) 与 [`governance.go`](../../extensions/system/datastore/internal/coord/governance.go) 提供带带宽限速、暂停/续传/回退与影子抽检的跨引擎在线迁移、全景备份快照、三档脱敏环境克隆与服务端强制脱敏的只读数据诊断能力。
-- **三路对等可插拔存储驱动（`integrations/datastore_{sqlite,postgres,mongo}`）**：SQLite（纯 Go `modernc.org/sqlite`、WAL 模式、`CGO_ENABLED=0`，[`datastore_sqlite`](../../extensions/integrations/datastore_sqlite/extension.json)）、PostgreSQL（纯 Go `github.com/jackc/pgx/v5`，JSONB + 表达式/部分唯一/GIN 索引，[`datastore_postgres`](../../extensions/integrations/datastore_postgres/extension.json)）与 MongoDB（原生驱动，[`datastore_mongo`](../../extensions/integrations/datastore_mongo/extension.json)）作为完全对等的集成驱动叶经 `datastore.drivers@1` 与 `storage.probers@1` 注入；64 个业务域、9 个平台叶与 `system/{datastore,jobs,auditstore,eventbus}` 零数据库驱动依赖，发行选集 [`serverlite`](../../extensions/catalog/serverlite/profile.json) 在完全移除 `datastore_mongo` 后可运行全部业务能力且二进制依赖闭包内零字节 `mongo-driver`。
+- **三路对等可插拔存储驱动（`integrations/datastore_{sqlite,postgres,mongo}`）**：SQLite（纯 Go `modernc.org/sqlite`、WAL 模式、`CGO_ENABLED=0`，[`datastore_sqlite`](../../extensions/integrations/datastore_sqlite/extension.json)）、PostgreSQL（纯 Go `github.com/jackc/pgx/v5`，JSONB + 表达式/部分唯一/GIN 索引，[`datastore_postgres`](../../extensions/integrations/datastore_postgres/extension.json)）与 MongoDB（原生驱动，[`datastore_mongo`](../../extensions/integrations/datastore_mongo/extension.json)）作为完全对等的集成驱动叶经 `datastore.drivers@1` 与 `storage.probers@1` 注入；全站业务域、9 个平台叶与 `system/{datastore,jobs,auditstore,eventbus}` 零数据库驱动依赖（由 [`storage_sovereignty_test.go`](../../tests/arch/storage_sovereignty_test.go) 永久锁死）。
 - **单叶本地事务防火墙与事务发件箱（`system/eventbus`）**：[`contracts/infra/transaction.Transactor`](../../contracts/infra/transaction/transaction.go) 与 [`contracts/infra/datastore.Store.WithinTx`](../../contracts/infra/datastore/datastore.go) 强制校验事务所有者标签，跨叶嵌套事务立即返回 `transaction.ErrCrossOwnerTransaction`。跨业务域协同统一采用单叶本地原子写 + 事务发件箱（[`extensions/system/eventbus`](../../extensions/system/eventbus/extension.json)，本地 `_outbox_events` 与消费者幂等表 `_inbox_processed`）及补偿 Saga，严禁跨叶共享底层数据库事务。
 - **象限 0 独立动态配置控制面（`system/controlconfig`）**：[`extensions/system/controlconfig`](../../extensions/system/controlconfig/extension.json) 独立于业务数据库运行，默认单文件 SQLite（`<DATA_DIR>/control.db`）并自动生成 `0600` 权限静态加密主密钥（`<DATA_DIR>/master.key`），集群模式支持 PostgreSQL（事务内 `pg_notify` + 独立 `LISTEN`）或经 `controlconfig.backends@1` 注入的专用 MongoDB（`ChangeStream`），结合单调 `change_seq` 变更日志、可选 `integrations.pubsub.controlconfig-wakeup` 推送唤醒、断线水位追赶、AES-256-GCM 凭据加密与无锁 `runtimecfg.Snapshot[T]` 为全站与 Console 动态基础设施编排提供热配置底座。
 
@@ -19,8 +19,7 @@
 - **核心红线**：每个 `datastore` 业务集合有且仅有一个所有者扩展叶（由 [`tests/arch/ownership_test.go`](../../tests/arch/ownership_test.go) 静态核验），**严禁业务叶跨过边界直接查询或关联其他叶的集合**（尤其是严禁任何外部叶直读 `accounts` 的安全凭据集合）。
 - **标准协作模式（先本叶裁剪，再窄端口批量水合）**：
   1. 列表查询先在本叶自有集合内完成过滤、确定性排序与分页裁剪（单页上限 `<= 100` 条逻辑主键 `accountId` / `videoUuid`）；
-  2. 再通过目标域公开的窄只读批量端口（如 `accounts.directory@1`、`profiles.cards@1`、`videos.author-feed@1`、`blocking.content-policy@1`）做单次有界批量补全；
-  3. 仅对确需单次数据库服务端只读聚合的特殊场景，必须在 `internal/projection` 下实现并通过 [`tests/arch/projection_ownership_test.go`](../../tests/arch/projection_ownership_test.go) 的只读静态证明。
+  2. 再通过目标域公开的窄只读批量端口（如 `accounts.directory@1`、`profiles.cards@1`、`videos.author-feed@1`、`blocking.content-policy@1`）做单次有界批量补全。
 
 ---
 
@@ -35,15 +34,13 @@
 
 ---
 
-## 三、十九大中立外部集成与出站故障隔离
+## 三、十七大中立外部集成与出站故障隔离
 
-十九个外部集成叶位于 [`extensions/integrations/`](../../extensions/integrations)，按需借用 [`system/outboundhttp`](../../extensions/system/outboundhttp/extension.go) 的受控连接池，并经 [`system/dependency`](../../extensions/system/dependency/extension.go) 施加通道级超时预算、最大并发数（`maxInFlight`）与连续失败半开熔断器（`failures` + `openFor`）：
+十七个外部集成叶位于 [`extensions/integrations/`](../../extensions/integrations)，按需借用 [`system/outboundhttp`](../../extensions/system/outboundhttp/extension.go) 的受控连接池，并经 [`system/dependency`](../../extensions/system/dependency/extension.go) 施加通道级超时预算、最大并发数（`maxInFlight`）与连续失败半开熔断器（`failures` + `openFor`）：
 
 | 集成扩展叶 | 提供的中立能力端口 | 职责与安全边界 |
 |---|---|---|
-| [`integrations/imageupload`](../../extensions/integrations/imageupload/extension.json) | `media.image-upload@1` | 按资产域预分配的对象名与有效期向上游申请一次性图片直传 URL；Bearer 凭据严格锁死配置源站，上传数据流由客户端直达存储边缘，**零文件字节流经后端 API**。 |
-| [`integrations/videoupload`](../../extensions/integrations/videoupload/extension.json) | `media.resumable-upload@1` | 校验合法正整数文件字节长度，向上游创建 TUS 1.0.0 可续传会话并返回上传地址。 |
-| [`integrations/objectstorage`](../../extensions/integrations/objectstorage/extension.json) | `storage.objects@1`、`storage.local-tokens@1` | 标准 S3/R2/MinIO 分片预签名与本机私有磁盘存储双驱动适配；本机驱动签发 HMAC-SHA256 短效令牌交由 `library/mediaedge` 流式收发（跳过通用超时与 1 MiB 请求体上限）。 |
+| [`integrations/objectstorage`](../../extensions/integrations/objectstorage/extension.json) | `storage.objects@1`、`storage.local-tokens@1`、`media.image-upload@1`、`media.resumable-upload@2` | 标准 S3/R2/MinIO 分片预签名与本机私有磁盘存储双驱动适配，同时统一承载第三方托管图片一次性直传 URL 签发与 TUS 1.0.0 视频可续传会话创建；本机驱动签发 HMAC-SHA256 短效令牌交由 `library/mediaedge` 流式收发（跳过通用超时与 1 MiB 请求体上限），直传流始终**零文件字节流经通用 API 网关**。 |
 | [`integrations/mediaproc`](../../extensions/integrations/mediaproc/extension.json) | `media.processor@1` | 封装 FFmpeg/FFprobe 多分辨率 CMAF HLS/DASH 转码、HDR 色彩透传、EBU R128 响度均衡、独立纯音频流与多音轨、候选封面抽帧、雪碧图 + WebVTT，以及防解压炸弹图片处理（EXIF 归一、BlurHash、AVIF/WebP、版权水印）。 |
 | [`integrations/speechasr`](../../extensions/integrations/speechasr/extension.json) | `asr.transcriber@1` | 可插拔语音识别（本地 CLI / HTTP API）字幕自动转写适配；未配置时优雅降级返回明确不可用状态。 |
 | [`integrations/geoip`](../../extensions/integrations/geoip/extension.json) | `geoip.lookup@1` | 基于离线 MMDB 数据库解析省/国家地区级 IP 属地并支持多语种本地化回退，未配置时零副作用空实现。 |
@@ -82,7 +79,7 @@
    - 关注/粉丝数（`relationship-counters`）、视频赞踩数（`video-vote-counters`）与评论赞踩数（`video-comments.{upvotes,downvotes}`）全部采用写时原子差量维护（并发唯一冲突重试与非负下界保护），读路径零全表计数，并由 `datamaintain` 的 `relationships.counters`、`votes.counters`、`comments.votecounters` 提供全量核对回填。
    - 视频评论楼层号通过 `datastore.Store.NextSequence` 原子递增在事务外预分配后再写评论，避免热门视频并发抢楼下的多文档事务写锁冲突（允许极小概率写失败产生空楼层号，由 `comments.uuidfloor` 对账修复）。
 5. **跨重启持久搜索索引恢复（`videos.index-intents@1`）**：
-   - 视频过审发布、编辑或下架删除在同一 `datastore` 本地事务内写入带代际（Generation）的持久索引意图账本（[`indexrepair/ledger.go`](../../extensions/domains/video/videos/internal/store/indexrepair/ledger.go)）；在线同步写检索引擎若遇超时或进程重启，由独立守护进程 `video-index-worker`（装载 `domains.tags.repository` 水合标签多语词条）按租约领取未决意图对账重放，旧代际迟到写入会被代际锁安全拒收，超限异常转入 `manual` 由 `video-index-ops` 人工核验重放。
+   - 视频过审发布、编辑或下架删除在同一 `datastore` 本地事务内写入带代际（Generation）的持久索引意图账本（[`indexrepair/ledger.go`](../../extensions/domains/video/videos/internal/store/indexrepair/ledger.go)）；在线同步写检索引擎若遇超时或进程重启，由后台守护进程 `async-worker`（装载 `domains.tags.repository` 水合标签多语词条）按租约领取未决意图对账重放，旧代际迟到写入会被代际锁安全拒收，超限异常转入 `manual` 由 `dokidoki-ops search-index` 人工核验重放。
 6. **观看历史分片合并缓冲（`domains/library/history`）**：
    - 默认 `HISTORY_WATCH_MODE=coalesce` 将同一主体、同一目标在自然日内的并发高频观看进度上报合并并在持久化确认（`storage.confirm`）后返回，大幅削减热点视频下的重复写放大；关停时完整排空缓冲，亦可一键切回 `sync` 逐次直写。
 7. **编译期无环屏蔽过滤（`domains/community/blocking` + `domains.relationships.unfollow`）**：

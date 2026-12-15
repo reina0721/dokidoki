@@ -20,6 +20,7 @@ import (
 type Guard interface {
 	RequireSession(func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 	RequirePermission(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
+	RequireBearerOnly(string, func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc
 }
 
 // GovernanceGuard structurally matches accounts.governance-guard@1.0.0.
@@ -50,14 +51,14 @@ func (h *Handler) Register(routes transport.Routes) error {
 	for _, rt := range []transport.Route{
 		{Method: http.MethodGet, Path: "/api/v1/me/permissions", Handle: h.Guard.RequireSession(h.getMyPermissions)},
 		{Method: http.MethodGet, Path: "/api/v1/admin/rbac/permissions", Permission: "admin.rbac.permissions.read", Handle: h.Guard.RequirePermission("admin.rbac.permissions.read", h.listPermissions)},
-		{Method: http.MethodPost, Path: "/api/v1/admin/rbac/permissions", Permission: "admin.rbac.permissions.write", Handle: h.Guard.RequirePermission("admin.rbac.permissions.write", h.createPermission)},
-		{Method: http.MethodDelete, Path: "/api/v1/admin/rbac/permissions/{permissionId}", Permission: "admin.rbac.permissions.write", Handle: h.Guard.RequirePermission("admin.rbac.permissions.write", h.deletePermission)},
+		{Method: http.MethodPost, Path: "/api/v1/admin/rbac/permissions", Permission: "admin.rbac.permissions.write", Handle: h.Guard.RequireBearerOnly("admin.rbac.permissions.write", h.createPermission)},
+		{Method: http.MethodDelete, Path: "/api/v1/admin/rbac/permissions/{permissionId}", Permission: "admin.rbac.permissions.write", Handle: h.Guard.RequireBearerOnly("admin.rbac.permissions.write", h.deletePermission)},
 		{Method: http.MethodGet, Path: "/api/v1/admin/rbac/roles", Permission: "admin.rbac.roles.read", Handle: h.Guard.RequirePermission("admin.rbac.roles.read", h.listRoles)},
-		{Method: http.MethodPost, Path: "/api/v1/admin/rbac/roles", Permission: "admin.rbac.roles.write", Handle: h.Guard.RequirePermission("admin.rbac.roles.write", h.createRole)},
-		{Method: http.MethodDelete, Path: "/api/v1/admin/rbac/roles/{roleId}", Permission: "admin.rbac.roles.write", Handle: h.Guard.RequirePermission("admin.rbac.roles.write", h.deleteRole)},
-		{Method: http.MethodPut, Path: "/api/v1/admin/rbac/roles/{roleId}/permissions", Permission: "admin.rbac.roles.write", Handle: h.Guard.RequirePermission("admin.rbac.roles.write", h.setRolePermissions)},
+		{Method: http.MethodPost, Path: "/api/v1/admin/rbac/roles", Permission: "admin.rbac.roles.write", Handle: h.Guard.RequireBearerOnly("admin.rbac.roles.write", h.createRole)},
+		{Method: http.MethodDelete, Path: "/api/v1/admin/rbac/roles/{roleId}", Permission: "admin.rbac.roles.write", Handle: h.Guard.RequireBearerOnly("admin.rbac.roles.write", h.deleteRole)},
+		{Method: http.MethodPut, Path: "/api/v1/admin/rbac/roles/{roleId}/permissions", Permission: "admin.rbac.roles.write", Handle: h.Guard.RequireBearerOnly("admin.rbac.roles.write", h.setRolePermissions)},
 		{Method: http.MethodGet, Path: "/api/v1/admin/users/{uid}/roles", Permission: "admin.rbac.users.read", Handle: h.Guard.RequirePermission("admin.rbac.users.read", h.getUserRoles)},
-		{Method: http.MethodPut, Path: "/api/v1/admin/users/{uid}/roles", Permission: "admin.rbac.users.write", Handle: h.Guard.RequirePermission("admin.rbac.users.write", h.setUserRoles)},
+		{Method: http.MethodPut, Path: "/api/v1/admin/users/{uid}/roles", Permission: "admin.rbac.users.write", Handle: h.Guard.RequireBearerOnly("admin.rbac.users.write", h.setUserRoles)},
 	} {
 		rt.ID = rt.Method + " " + rt.Path
 		rt.OperationOwner = "rbac"

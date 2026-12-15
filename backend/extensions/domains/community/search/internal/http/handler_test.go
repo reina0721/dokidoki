@@ -300,6 +300,30 @@ func (s *memStore) GetDocument(_ context.Context, kind, id string) (api.SearchDo
 	return d, ok, nil
 }
 
+func (s *memStore) ScanDocuments(_ context.Context, kinds []string, afterDocKey string, limit int) ([]api.SearchDocument, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var keys []string
+	for k, d := range s.docs {
+		if k <= afterDocKey {
+			continue
+		}
+		if len(kinds) > 0 && !slices.Contains(kinds, d.Kind) {
+			continue
+		}
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	if limit > 0 && len(keys) > limit {
+		keys = keys[:limit]
+	}
+	out := make([]api.SearchDocument, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, s.docs[k])
+	}
+	return out, nil
+}
+
 func (s *memStore) ListDocuments(_ context.Context, f api.DocumentFilter) ([]api.SearchDocument, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

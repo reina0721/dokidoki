@@ -33,6 +33,7 @@
   "systemupdate.operation_busy": "Another system update or switch operation is already in progress.",
   "systemupdate.operation_not_cancellable": "This update operation has already entered daemon handover or reached a terminal state.",
   "systemupdate.operation_not_found": "The requested update operation was not found.",
+  "systemupdate.pre_update_backup_failed": "Pre-upgrade safety backup failed; resolve backup storage health or explicitly bypass pre-update backup.",
   "systemupdate.release_retracted": "This release has been retracted by the update source policy.",
   "systemupdate.rollback_blocked_by_schema": "Rolling back below {minRollbackVersion} is blocked due to irreversible schema changes.",
   "systemupdate.rollout_hold": "This instance is not yet eligible under the staged percentage rollout policy.",

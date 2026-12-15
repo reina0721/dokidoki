@@ -1345,7 +1345,8 @@ func (s *VideoStore) ListByAuthor(ctx context.Context, authorAccountID, status s
 	return out, total, nil
 }
 
-// RestoreIndex reconciles the search index projection for one videoId (used by videoindexworker).
+// RestoreIndex reconciles the search index projection for one videoId without holding
+// a database transaction open across external search index HTTP calls.
 func (s *VideoStore) RestoreIndex(ctx context.Context, id int64, fence func(context.Context) error) error {
 	if s.Index == nil || !s.Index.Enabled() {
 		return errors.New("video search repair unavailable")
@@ -1355,21 +1356,32 @@ func (s *VideoStore) RestoreIndex(ctx context.Context, id int64, fence func(cont
 		return err
 	}
 	now := s.nowMillis()
-	return s.withTx(ctx, func(tx context.Context) error {
+	var shouldPublish bool
+	var proj SearchProjection
+	if err := s.withTx(ctx, func(tx context.Context) error {
 		var doc videoDoc
-		err := st.Collection("videos").FindOne(tx, datastore.Eq("videoId", id), datastore.FindOneOptions{}, &doc)
-		found := err == nil
-		if err != nil && !errors.Is(err, datastore.ErrNotFound) {
-			return err
+		findErr := st.Collection("videos").FindOne(tx, datastore.Eq("videoId", id), datastore.FindOneOptions{}, &doc)
+		found := findErr == nil
+		if findErr != nil && !errors.Is(findErr, datastore.ErrNotFound) {
+			return findErr
 		}
 		if fence != nil {
-			if err := fence(tx); err != nil {
-				return err
+			if fenceErr := fence(tx); fenceErr != nil {
+				return fenceErr
 			}
 		}
 		if found && isSearchIndexable(doc, now) {
-			return s.Index.Publish(tx, s.buildProjection(tx, doc))
+			shouldPublish = true
+			proj = s.buildProjection(tx, doc)
+		} else {
+			shouldPublish = false
 		}
-		return s.Index.Delete(tx, id)
-	})
+		return nil
+	}); err != nil {
+		return err
+	}
+	if shouldPublish {
+		return s.Index.Publish(ctx, proj)
+	}
+	return s.Index.Delete(ctx, id)
 }

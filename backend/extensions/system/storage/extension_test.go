@@ -45,8 +45,8 @@ func TestManifestDeclaresFourAcyclicUnitsAndResolvesProfiles(t *testing.T) {
 	if err := manifestfile.Read(filepath.Join(".", "extension.json"), &storageManifest); err != nil {
 		t.Fatalf("read storage extension.json: %v", err)
 	}
-	if len(storageManifest.Units) != 4 {
-		t.Fatalf("expected 4 units in system.storage, got %d", len(storageManifest.Units))
+	if len(storageManifest.Units) != 5 {
+		t.Fatalf("expected 5 units in system.storage, got %d", len(storageManifest.Units))
 	}
 
 	// 1. Minimal profile without controlconfig resolves cleanly (no orphan runtimecfg.schemas contribution).

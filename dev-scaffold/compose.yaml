@@ -51,10 +51,12 @@ services:
       CONTROL_STORE_PASSWORD: ${CONTROL_STORE_PASSWORD:-}
       DATABASE_URI: ${DATABASE_URI:-}
       DATABASE_NAME: ${DATABASE_NAME:-}
-      CORS_ALLOWED_ORIGINS: ${ALLOWED_BROWSER_ORIGINS:-http://localhost:3100,http://127.0.0.1:3100,http://localhost:3101,http://127.0.0.1:3101}
-      ADMISSION_ALLOWED_ORIGINS: ${ALLOWED_BROWSER_ORIGINS:-http://localhost:3100,http://127.0.0.1:3100,http://localhost:3101,http://127.0.0.1:3101}
+      CORS_ALLOWED_ORIGINS: ${ALLOWED_BROWSER_ORIGINS:-http://localhost:3100,http://127.0.0.1:3100}
+      ADMISSION_ALLOWED_ORIGINS: ${ALLOWED_BROWSER_ORIGINS:-http://localhost:3100,http://127.0.0.1:3100}
       ADMISSION_ENFORCE_ORIGIN: ${ADMISSION_ENFORCE_ORIGIN:-login,register,credentials,guarded,interaction}
       ADMISSION_TRUSTED_PROXIES: ${TRUSTED_PROXY_CIDRS:-127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+      JOBS_MEDIA_ENABLED: ${BACKEND_JOBS_MEDIA_ENABLED:-true}
+      JOBS_HEAVY_ENABLED: ${BACKEND_JOBS_HEAVY_ENABLED:-true}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     volumes: *backend-volumes
     networks:
@@ -70,8 +72,8 @@ services:
 
   console:
     build:
-      context: ../frontend
-      dockerfile: ../dev-scaffold/frontend.Dockerfile
+      context: ../console
+      dockerfile: ../dev-scaffold/console.Dockerfile
     depends_on:
       backend:
         condition: service_healthy
@@ -96,37 +98,26 @@ services:
     develop:
       watch:
         - action: sync
-          path: ../frontend
-          target: /workspace/frontend
+          path: ../console
+          target: /workspace/console
           initial_sync: true
           ignore:
             - "**/node_modules/"
             - "**/.nuxt/"
             - "**/.output/"
             - "**/.nitro/"
-            - "**/.turbo/"
             - "**/playwright-report/"
             - "**/test-results/"
-            - apps/console/nuxt.config.ts
-            - packages/nuxt-kit/
+            - nuxt.config.ts
             - docs/
             - tests/
         - action: sync+restart
-          path: ../frontend/apps/console/nuxt.config.ts
-          target: /workspace/frontend/apps/console/nuxt.config.ts
-        - action: sync+restart
-          path: ../frontend/packages/nuxt-kit
-          target: /workspace/frontend/packages/nuxt-kit
-          ignore:
-            - "**/node_modules/"
+          path: ../console/nuxt.config.ts
+          target: /workspace/console/nuxt.config.ts
         - action: rebuild
-          path: ../frontend/package.json
+          path: ../console/package.json
         - action: rebuild
-          path: ../frontend/pnpm-workspace.yaml
-        - action: rebuild
-          path: ../frontend/pnpm-lock.yaml
-        - action: rebuild
-          path: ../frontend/apps/console/package.json
+          path: ../console/pnpm-lock.yaml
 
   realtime-gateway:
     profiles: ["realtime", "full"]
@@ -152,8 +143,8 @@ services:
       CONTROL_STORE_PASSWORD: ${CONTROL_STORE_PASSWORD:-}
       DATABASE_URI: ${DATABASE_URI:-}
       DATABASE_NAME: ${DATABASE_NAME:-}
-      CORS_ALLOWED_ORIGINS: ${ALLOWED_BROWSER_ORIGINS:-http://localhost:3100,http://127.0.0.1:3100,http://localhost:3101,http://127.0.0.1:3101}
-      ADMISSION_ALLOWED_ORIGINS: ${ALLOWED_BROWSER_ORIGINS:-http://localhost:3100,http://127.0.0.1:3100,http://localhost:3101,http://127.0.0.1:3101}
+      CORS_ALLOWED_ORIGINS: ${ALLOWED_BROWSER_ORIGINS:-http://localhost:3100,http://127.0.0.1:3100}
+      ADMISSION_ALLOWED_ORIGINS: ${ALLOWED_BROWSER_ORIGINS:-http://localhost:3100,http://127.0.0.1:3100}
       ADMISSION_TRUSTED_PROXIES: ${TRUSTED_PROXY_CIDRS:-127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     volumes: *backend-volumes
@@ -188,52 +179,31 @@ services:
     develop:
       watch: *backend-watch
 
-  ref-console:
-    profiles: ["ref-console", "full"]
+  media-worker:
+    profiles: ["workers", "full"]
     build:
-      context: ../console
-      dockerfile: ../dev-scaffold/ref-console.Dockerfile
+      context: ../backend
+      dockerfile: ../dev-scaffold/backend.Dockerfile
     depends_on:
       backend:
         condition: service_healthy
-    ports:
-      - "${DOKIDOKI_BIND_ADDR:-127.0.0.1}:${REF_CONSOLE_PORT:-3101}:${REF_CONSOLE_INTERNAL_PORT:-3101}"
     environment:
-      DOKIDOKI_CONSOLE_HOST: 0.0.0.0
-      DOKIDOKI_CONSOLE_PORT: ${REF_CONSOLE_INTERNAL_PORT:-3101}
-      DOKIDOKI_CONSOLE_HMR_PORT: ${REF_CONSOLE_PORT:-3101}
-      DOKIDOKI_BACKEND_ORIGIN: ${BACKEND_INTERNAL_SCHEME:-http}://backend:${BACKEND_INTERNAL_PORT:-30000}
-      DOKIDOKI_BACKEND_INSECURE_TLS: "1"
+      DOKIDOKI_CMD: media-worker
+      SERVER_ENV: dev
+      DATA_DIR: /data
+      CONTROL_STORE_DRIVER: ${CONTROL_STORE_DRIVER:-}
+      CONTROL_STORE_URI: ${CONTROL_STORE_URI:-}
+      CONTROL_STORE_DATABASE: ${CONTROL_STORE_DATABASE:-}
+      CONTROL_STORE_USERNAME: ${CONTROL_STORE_USERNAME:-}
+      CONTROL_STORE_PASSWORD: ${CONTROL_STORE_PASSWORD:-}
+      DATABASE_URI: ${DATABASE_URI:-}
+      DATABASE_NAME: ${DATABASE_NAME:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes: *backend-volumes
     networks:
       - dokidoki_net
     develop:
-      watch:
-        - action: sync
-          path: ../console
-          target: /workspace/console
-          initial_sync: true
-          ignore:
-            - "**/node_modules/"
-            - dist/
-            - examples/
-            - public/examples/
-            - playwright-report/
-            - test-results/
-            - tests/
-        - action: sync+exec
-          path: ../console/examples
-          target: /workspace/console/examples
-          ignore:
-            - "**/node_modules/"
-            - src/routeTree.gen.ts
-          exec:
-            command: pnpm run build:examples
-        - action: rebuild
-          path: ../console/package.json
-        - action: rebuild
-          path: ../console/examples/package.json
-        - action: rebuild
-          path: ../console/pnpm-lock.yaml
+      watch: *backend-watch
 
   postgres:
     profiles: ["postgres", "full"]
@@ -259,6 +229,10 @@ services:
     profiles: ["mongodb", "full"]
     image: mongo:8.0.38@sha256:9441accde1ef1963cd2c03f8b375d0e68fd0eec1ee087fb5735a4a688023e4f4
     command: ["--bind_ip_all", "--replSet", "dokidoki-dev"]
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
     environment:
       MONGO_ADVERTISED_HOST: ${MONGO_ADVERTISED_HOST:-mongodb}
       MONGO_ADVERTISED_PORT: ${MONGO_ADVERTISED_PORT:-27017}

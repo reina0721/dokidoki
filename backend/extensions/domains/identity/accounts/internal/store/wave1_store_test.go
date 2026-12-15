@@ -135,26 +135,56 @@ func TestWave1StoreMongoPoliciesSessionsLifecycleAndMemorial(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateSessionWithMeta: %v", err)
 	}
+	// Ordinary interactive session resolves via ResolveSession, NEVER via ResolveSessionDirect!
+	if p, valid, err := st.ResolveSession(ctx, "sess-raw-1"); err != nil || !valid || p.AccountID != "acct-42" {
+		t.Fatalf("expected interactive session valid via ResolveSession: p=%+v valid=%v err=%v", p, valid, err)
+	}
+	if _, valid, err := st.ResolveSessionDirect(ctx, "sess-raw-1"); err != nil || valid {
+		t.Fatalf("ordinary interactive session must be rejected by ResolveSessionDirect: valid=%v err=%v", valid, err)
+	}
+
+	// Mint an elevated 15m step-up session: passes ResolveSessionDirect, hidden from ListActiveSessions & trust/signals!
+	elevSID, err := st.CreateSessionWithMeta(ctx, "acct-42", 42, "sess-elevated-1", api.SessionMeta{
+		UserAgent:         "DokiAdminConsole/1.0",
+		MaskedIP:          "203.0.113.0/24",
+		GeoCountry:        "JP",
+		GeoRegion:         "Tokyo",
+		DeviceFingerprint: "fp-admin-elev",
+		SessionKind:       api.SessionKindElevated,
+	}, now, now+(15*time.Minute).Milliseconds())
+	if err != nil {
+		t.Fatalf("CreateSessionWithMeta(elevated): %v", err)
+	}
+	if p, valid, err := st.ResolveSessionDirect(ctx, "sess-elevated-1"); err != nil || !valid || p.SessionID != elevSID || p.UID != 42 {
+		t.Fatalf("expected elevated session valid via ResolveSessionDirect: p=%+v valid=%v err=%v", p, valid, err)
+	}
+	if trustOK, err := st.SetSessionTrusted(ctx, "acct-42", elevSID, true, now+1500); err != nil || trustOK {
+		t.Fatalf("elevated session must not be markable as trusted device: trustOK=%v err=%v", trustOK, err)
+	}
+
 	matched, err := st.SetSessionTrusted(ctx, "acct-42", sid, true, now+1000)
 	if err != nil || !matched {
 		t.Fatalf("SetSessionTrusted(true) failed: matched=%v err=%v", matched, err)
 	}
 	listed, err := st.ListActiveSessions(ctx, "acct-42", now+2000)
-	if err != nil || len(listed) != 1 || listed[0].MaskedIP != "203.0.113.0/24" || listed[0].GeoRegion != "Tokyo" || !listed[0].Trusted || listed[0].TrustedAt == nil {
-		t.Fatalf("unexpected listed sessions: %+v err=%v", listed, err)
+	if err != nil || len(listed) != 1 || listed[0].SessionID != sid || listed[0].MaskedIP != "203.0.113.0/24" || listed[0].GeoRegion != "Tokyo" || !listed[0].Trusted || listed[0].TrustedAt == nil {
+		t.Fatalf("expected ListActiveSessions to exclude elevated session and return only interactive device row: %+v err=%v", listed, err)
 	}
 	signals, err := st.ListRecentSessionSignals(ctx, "acct-42", 10)
 	if err != nil || len(signals) != 1 || signals[0].DeviceFingerprint != "fp-device-1" {
-		t.Fatalf("unexpected session signals: %+v err=%v", signals, err)
+		t.Fatalf("expected ListRecentSessionSignals to exclude elevated session: %+v err=%v", signals, err)
 	}
 
-	// 4. Memorialize revokes all sessions & exposes accounts.lifecycle@1.0.0.
+	// 4. Memorialize revokes all sessions (both interactive and elevated) & exposes accounts.lifecycle@1.0.0.
 	memRec, err := st.SetMemorialized(ctx, 42, "In loving memory", api.MemorialCommentsFollowersOnly, "admin-1", now+3000)
 	if err != nil || memRec.LifecycleState != access.LifecycleMemorialized || memRec.MemorialCommentPolicy != api.MemorialCommentsFollowersOnly {
 		t.Fatalf("SetMemorialized failed: %+v err=%v", memRec, err)
 	}
-	if _, valid, err := st.ResolveSessionDirect(ctx, "sess-raw-1"); err != nil || valid {
-		t.Fatalf("expected session revoked on memorialize: valid=%v err=%v", valid, err)
+	if _, valid, err := st.ResolveSession(ctx, "sess-raw-1"); err != nil || valid {
+		t.Fatalf("expected interactive session revoked on memorialize: valid=%v err=%v", valid, err)
+	}
+	if _, valid, err := st.ResolveSessionDirect(ctx, "sess-elevated-1"); err != nil || valid {
+		t.Fatalf("expected elevated session revoked on memorialize: valid=%v err=%v", valid, err)
 	}
 	lc, found, err := st.Lifecycle().GetLifecycle(ctx, "acct-42")
 	if err != nil || !found || lc.State != access.LifecycleMemorialized || lc.MemorialCommentPolicy != api.MemorialCommentsFollowersOnly || lc.MemorializedAt == 0 {
@@ -174,11 +204,11 @@ func TestWave1StoreMongoPoliciesSessionsLifecycleAndMemorial(t *testing.T) {
 	if err != nil || deactRec.LifecycleState != access.LifecycleDeactivating || deactRec.CoolingOffDays != 14 {
 		t.Fatalf("RequestDeactivation failed: %+v err=%v", deactRec, err)
 	}
-	// If a session existed while deactivating (e.g. direct row), ResolveSessionDirect hydrates LifecycleState.
+	// If a session existed while deactivating (e.g. direct row), ResolveSession hydrates LifecycleState.
 	if _, err := st.CreateSession(ctx, "acct-42", 42, "sess-frozen-check", "ua", now+5000, delAt); err != nil {
 		t.Fatal(err)
 	}
-	p, valid, err := st.ResolveSessionDirect(ctx, "sess-frozen-check")
+	p, valid, err := st.ResolveSession(ctx, "sess-frozen-check")
 	if err != nil || !valid || p.LifecycleState != access.LifecycleDeactivating || !p.IsFrozen() {
 		t.Fatalf("expected Principal.LifecycleState=deactivating, got %+v valid=%v err=%v", p, valid, err)
 	}

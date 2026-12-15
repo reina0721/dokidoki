@@ -45,9 +45,9 @@
 
 ---
 
-## 三、`web` 与 `console` 客户端契约对接清单
+## 三、`frontend` 与 `console` 客户端契约对接清单
 
-`web/`（社区前端）与 `console/`（管理控制台）启动时按以下契约与后端对接：
+`frontend/`（社区客户端，待立项建仓）与 `console/`（管理控制台）按以下契约与后端对接：
 
 1. **自动生成客户端类型**：
    - 使用 `./tools/go run ./tools/extcatalog openapi -profile serverfull` 导出的 OpenAPI 3.1 规范生成 TypeScript 请求/响应类型与路由客户端，避免手写重复 DTO。

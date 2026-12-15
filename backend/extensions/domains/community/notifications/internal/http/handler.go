@@ -4,6 +4,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"io"
 	"net/http"
 	"net/url"
@@ -44,15 +45,7 @@ type Guard interface {
 }
 
 // ProfileCard structurally matches profiles.cards@1.
-type ProfileCard = struct {
-	AccountID string
-	UID       int64
-	Username  string
-	Nickname  string
-	Avatar    string
-	Signature string
-	Gender    string
-}
+type ProfileCard = domain.ProfileCard
 
 // ProfileCards structurally matches profiles.cards@1.
 type ProfileCards interface {
@@ -61,13 +54,7 @@ type ProfileCards interface {
 }
 
 // UserPreferences structurally matches profiles.preferences@1.
-type UserPreferences = struct {
-	Locale        string
-	Timezone      string
-	UnitSystem    string
-	ReducedMotion bool
-	NoViewHistory bool
-}
+type UserPreferences = domain.UserPreferences
 
 // ProfilePreferences structurally matches profiles.preferences@1.
 type ProfilePreferences interface {
@@ -75,13 +62,7 @@ type ProfilePreferences interface {
 }
 
 // AccountSummary structurally matches accounts.directory@1.
-type AccountSummary = struct {
-	AccountID string
-	UID       int64
-	Email     string
-	Roles     []string
-	CreatedAt int64
-}
+type AccountSummary = domain.AccountSummary
 
 // AccountDirectory structurally matches accounts.directory@1.
 type AccountDirectory interface {

@@ -15,6 +15,7 @@
   "accounts.totp_invalid": "TOTP 인증 코드가 올바르지 않습니다.",
   "accounts.email_code_required": "로그인을 완료하려면 이메일 인증 코드가 필요합니다.",
   "accounts.email_code_invalid": "이메일 인증 코드가 올바르지 않거나 형식이 잘못되었습니다.",
+  "accounts.passwordless_step_up_required": "이 패스워드리스 계정에는 비밀번호가 설정되어 있지 않습니다. 패스키(Passkey) 또는 이메일/TOTP 인증 코드로 추가 권한 승격을 진행해 주세요.",
   "accounts.email_unchanged": "새 이메일 주소는 현재 이메일 주소와 달라야 합니다.",
   "accounts.old_email_mismatch": "현재 이메일 주소가 계정 정보와 일치하지 않습니다.",
   "accounts.old_password_invalid": "현재 비밀번호가 올바르지 않습니다.",

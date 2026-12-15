@@ -40,6 +40,7 @@ const (
 
 // Settings holds validated environment configuration for domains.accounts.ops.
 type Settings struct {
+	Disabled        bool
 	Action          string
 	UID             int64
 	Email           string
@@ -49,11 +50,19 @@ type Settings struct {
 	Note            string
 }
 
+// PATRevoker structurally matches the revocation method of pats.store@1.0.0.
+type PATRevoker interface {
+	RevokeAllForAccount(ctx context.Context, accountID string, now int64) error
+}
+
 // Load parses and validates break-glass account operation configuration from config.Section.
 func Load(ctx context.Context, s config.Section) (Settings, error) {
 	cfg := Settings{Action: ActionInspect}
 	if s == nil {
 		return cfg, ctx.Err()
+	}
+	if target, ok := s.Lookup("OPS_TARGET"); ok && strings.TrimSpace(target) != "" && strings.TrimSpace(target) != "account" {
+		return Settings{Disabled: true}, ctx.Err()
 	}
 	if raw, ok := s.Lookup(ActionKey); ok {
 		val := strings.ToLower(strings.TrimSpace(raw))
@@ -140,6 +149,7 @@ type Dependencies struct {
 	Settings  Settings
 	Store     api.CredentialStore
 	Passwords *credentials.Passwords
+	PATs      PATRevoker
 	Audit     audit.Recorder
 	Clock     clock.Source
 	Output    io.Writer
@@ -339,6 +349,12 @@ func executeRecovery(ctx context.Context, deps Dependencies, target api.Credenti
 			return changes, err
 		}
 		changes = append(changes, "sessions_revoked")
+		if deps.PATs != nil {
+			if err := deps.PATs.RevokeAllForAccount(ctx, target.UUID, now); err != nil {
+				return changes, err
+			}
+			changes = append(changes, "pats_revoked")
+		}
 	}
 
 	return changes, nil

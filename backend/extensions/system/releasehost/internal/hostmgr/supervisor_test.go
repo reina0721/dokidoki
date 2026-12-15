@@ -25,7 +25,11 @@ import (
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 )
 
-const helperAddrEnv = "DOKIDOKI_TEST_RELEASEHOST_ADDR"
+const (
+	helperAddrEnv         = "DOKIDOKI_TEST_RELEASEHOST_ADDR"
+	companionCountFileEnv = "DOKIDOKI_TEST_COMPANION_COUNT_FILE"
+	companionCrashOnceEnv = "DOKIDOKI_TEST_COMPANION_CRASH_ONCE"
+)
 
 func TestMain(m *testing.M) {
 	if addr := os.Getenv(helperAddrEnv); addr != "" {
@@ -35,10 +39,41 @@ func TestMain(m *testing.M) {
 		}
 		dir := filepath.Dir(exe)
 		if filepath.Base(filepath.Dir(dir)) == "releases" {
+			base := filepath.Base(exe)
+			if len(base) >= 10 && base[:10] == "companion-" {
+				os.Exit(runCompanionHelper())
+			}
 			os.Exit(serveGeneration(addr, filepath.Base(dir)))
 		}
 	}
 	os.Exit(m.Run())
+}
+
+func runCompanionHelper() int {
+	if countFile := os.Getenv(companionCountFileEnv); countFile != "" {
+		f, err := os.OpenFile(countFile, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
+		if err == nil {
+			_, _ = f.WriteString("boot\n")
+			_ = f.Close()
+		}
+	}
+	crashOnce := os.Getenv(companionCrashOnceEnv)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	ticker := time.NewTicker(20 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return 0
+		case <-ticker.C:
+			if crashOnce != "" {
+				if err := os.Remove(crashOnce); err == nil {
+					return 1
+				}
+			}
+		}
+	}
 }
 
 func serveGeneration(addr, ver string) int {
@@ -458,6 +493,185 @@ func TestSupervisorUpgradeAutoRollbackAndLifecycleReceipts(t *testing.T) {
 		t.Fatalf("RequestSwitch 1.0.0: %v", err)
 	}
 	waitForPhase(t, agent, release.PhaseSucceeded, "1.0.0")
+	waitForVersion(t, addr, "1.0.0")
+}
+
+func TestSupervisorRespawnsCrashedCompanionWithoutKillingHealthyServer(t *testing.T) {
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	_ = ln.Close()
+	addr := "127.0.0.1:" + strconv.Itoa(port)
+	t.Setenv(helperAddrEnv, addr)
+
+	rootDir := t.TempDir()
+	countFile := filepath.Join(t.TempDir(), "companion-boots.log")
+	crashFlag := filepath.Join(t.TempDir(), "crash-once.flag")
+	t.Setenv(companionCountFileEnv, countFile)
+	t.Setenv(companionCrashOnceEnv, crashFlag)
+
+	pub, priv, err := release.GenerateSigningKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	trusted := []release.PublicKey{pub}
+
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	binContent, err := os.ReadFile(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tg := hostTarget()
+	srvBin := "dokidoki-" + tg.Name()
+	compBin := "companion-" + tg.Name()
+	if tg.OS == "windows" {
+		srvBin += ".exe"
+		compBin += ".exe"
+	}
+	binSum := sha256.Sum256(binContent)
+	binHash := hex.EncodeToString(binSum[:])
+
+	var archiveBuf bytes.Buffer
+	zw, err := zstd.NewWriter(&archiveBuf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tw := tar.NewWriter(zw)
+	for _, name := range []string{srvBin, compBin} {
+		if err := tw.WriteHeader(&tar.Header{
+			Name:   "bin/" + name,
+			Mode:   0755,
+			Size:   int64(len(binContent)),
+			Format: tar.FormatPAX,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write(binContent); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	archiveBytes := archiveBuf.Bytes()
+	arcSum := sha256.Sum256(archiveBytes)
+
+	resSpec := release.ResourceSpec{
+		ID:        "server-" + tg.Name(),
+		Component: "server",
+		Kind:      "executable",
+		Match:     release.ResourceSelector{Profile: "serverfull", OS: tg.OS, Arch: tg.Arch},
+		URL:       "pkgs/server-" + tg.Name() + ".tar.zst",
+		Size:      int64(len(archiveBytes)),
+		Digest:    "sha256:" + hex.EncodeToString(arcSum[:]),
+		Format:    "tar.zst",
+		Extract: release.ExtractSpec{
+			Mode: "multi_binary",
+			Binaries: []release.BinarySpec{
+				{Command: "server", Profile: "serverfull", File: srvBin, Entry: "bin/" + srvBin, Role: "daemon", SHA256: binHash, Bytes: int64(len(binContent))},
+				{Command: "async-worker", Profile: "asyncworker", File: compBin, Entry: "bin/" + compBin, Role: "daemon", SHA256: binHash, Bytes: int64(len(binContent))},
+			},
+		},
+	}
+
+	agent := NewAgent(AgentSettings{
+		Mode:              "managed",
+		RootDir:           rootDir,
+		TrustedKeys:       trusted,
+		RetainGenerations: 2,
+	}, nil)
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	idx := release.UpdateIndex{
+		SchemaVersion: release.FeedSchemaVersion,
+		Sequence:      1,
+		GeneratedAt:   now,
+		Channels: map[string]release.ChannelEntry{
+			"stable": {
+				LatestVersion: "1.0.0",
+				Releases: []release.ReleaseEntry{{
+					Version:     "1.0.0",
+					PublishedAt: now,
+					Resources:   []release.ResourceSpec{resSpec},
+				}},
+			},
+		},
+	}
+	if err := release.SignUpdateIndex([]ed25519.PrivateKey{priv}, &idx); err != nil {
+		t.Fatal(err)
+	}
+	rawIdx, _ := json.Marshal(idx)
+	if _, err := agent.StageGeneration(t.Context(), release.StageGenerationCommit{
+		Version:            "1.0.0",
+		Channel:            "stable",
+		PublishedAt:        now,
+		MinRollbackVersion: "1.0.0",
+		Resource:           resSpec,
+		SignedIndexRaw:     rawIdx,
+	}, func(dst io.Writer) error {
+		_, wErr := dst.Write(archiveBytes)
+		return wErr
+	}); err != nil {
+		t.Fatalf("StageGeneration: %v", err)
+	}
+
+	supUnit, err := NewSupervisorUnit(SupervisorSettings{
+		RootDir:           rootDir,
+		TrustedKeys:       trusted,
+		ReadyURL:          "http://" + addr + "/readyz",
+		HealthTimeout:     2 * time.Second,
+		DrainTimeout:      3 * time.Second,
+		PollInterval:      60 * time.Millisecond,
+		RetainGenerations: 2,
+		ManagedDaemons:    []string{"server", "async-worker"},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app, err := host.New(host.Plan{Units: []host.Unit{supUnit}}, host.Options{ShutdownTimeout: 5 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Start(t.Context()); err != nil {
+		t.Fatalf("supervisor Start: %v", err)
+	}
+	defer func() {
+		stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = app.Stop(stopCtx)
+	}()
+
+	waitForVersion(t, addr, "1.0.0")
+
+	// Wait for initial 3-streak readiness gate (3 x 100ms) to finish and enter steady-state supervision.
+	time.Sleep(450 * time.Millisecond)
+
+	// Trigger a mid-flight exit of the companion daemon after healthy startup.
+	if err := os.WriteFile(crashFlag, []byte("1"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	deadline := time.Now().Add(5 * time.Second)
+	respawned := false
+	for time.Now().Before(deadline) {
+		raw, err := os.ReadFile(countFile)
+		if err == nil && bytes.Count(raw, []byte("boot\n")) >= 2 {
+			respawned = true
+			break
+		}
+		time.Sleep(40 * time.Millisecond)
+	}
+	if !respawned {
+		t.Fatal("expected crashed async-worker companion to be respawned by supervisor")
+	}
+	// Primary server must remain reachable throughout companion crash & respawn.
 	waitForVersion(t, addr, "1.0.0")
 }
 

@@ -56,3 +56,10 @@ type BackendPlugin struct {
 type BackendSink interface {
 	AddBackend(BackendPlugin) error
 }
+
+// ControlEndpointObserver is optionally implemented by a ConfigStore service so storage.Syncer
+// rebinds DynamicRouter's pinned bootstrap config endpoint when sibling processes follow an
+// online control-store migration without restarting.
+type ControlEndpointObserver interface {
+	WatchControlEndpoint(fn func(ep storageport.Endpoint)) (unsubscribe func())
+}

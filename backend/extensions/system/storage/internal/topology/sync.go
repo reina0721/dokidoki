@@ -84,8 +84,6 @@ func BackupPolicySchemaSpec() runtimecfg.SchemaSpec {
 			{Key: "cronSchedule", Type: runtimecfg.TypeString, Default: "0 3 * * *", HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "backup", DescriptionKey: "system.backup.policy.cronSchedule"},
 			{Key: "includeBlobs", Type: runtimecfg.TypeBool, Default: true, HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "backup", DescriptionKey: "system.backup.policy.includeBlobs"},
 			{Key: "verifyAfterBackup", Type: runtimecfg.TypeBool, Default: true, HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "backup", DescriptionKey: "system.backup.policy.verifyAfterBackup"},
-			{Key: "walStreamEnabled", Type: runtimecfg.TypeBool, Default: false, HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "backup", DescriptionKey: "system.backup.policy.walStreamEnabled"},
-			{Key: "walStreamIntervalMs", Type: runtimecfg.TypeInt, Default: int64(30000), HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "backup", DescriptionKey: "system.backup.policy.walStreamIntervalMs"},
 			{Key: "targetBlobStoreId", Type: runtimecfg.TypeString, Default: "", HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "backup", DescriptionKey: "system.backup.policy.targetBlobStoreId"},
 			{Key: "retainCount", Type: runtimecfg.TypeInt, Default: int64(14), HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "backup", DescriptionKey: "system.backup.policy.retainCount"},
 			{Key: "preUpdateHook", Type: runtimecfg.TypeBool, Default: true, HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "backup", DescriptionKey: "system.backup.policy.preUpdateHook"},
@@ -94,7 +92,7 @@ func BackupPolicySchemaSpec() runtimecfg.SchemaSpec {
 }
 
 // MigrationsSchemaSpec declares the runtimecfg.schemas@1 specification for "system.migrations"
-// used by stateless_ha distributed migration fencing leases.
+// used by distributed migration fencing leases, cross-process write freezes, and scheduled backup CAS slots.
 func MigrationsSchemaSpec() runtimecfg.SchemaSpec {
 	return runtimecfg.SchemaSpec{
 		Namespace: NamespaceMigrations,
@@ -103,6 +101,15 @@ func MigrationsSchemaSpec() runtimecfg.SchemaSpec {
 			{Key: "activeFenceId", Type: runtimecfg.TypeString, Default: "", HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "migration", DescriptionKey: "system.migrations.activeFenceId"},
 			{Key: "fenceScope", Type: runtimecfg.TypeString, Default: "", HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "migration", DescriptionKey: "system.migrations.fenceScope"},
 			{Key: "fenceExpiresAt", Type: runtimecfg.TypeInt, Default: int64(0), HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "migration", DescriptionKey: "system.migrations.fenceExpiresAt"},
+			{Key: "freezeToken", Type: runtimecfg.TypeString, Default: "", HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "migration", DescriptionKey: "system.migrations.freezeToken"},
+			{Key: "freezeScopeKind", Type: runtimecfg.TypeString, Default: "", HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "migration", DescriptionKey: "system.migrations.freezeScopeKind"},
+			{Key: "freezeTarget", Type: runtimecfg.TypeString, Default: "", HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "migration", DescriptionKey: "system.migrations.freezeTarget"},
+			{Key: "freezeSourceStoreId", Type: runtimecfg.TypeString, Default: "", HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "migration", DescriptionKey: "system.migrations.freezeSourceStoreId"},
+			{Key: "freezeSharedOwners", Type: runtimecfg.TypeStringList, Default: []string{}, HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "migration", DescriptionKey: "system.migrations.freezeSharedOwners"},
+			{Key: "freezeExpiresAt", Type: runtimecfg.TypeInt, Default: int64(0), HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "migration", DescriptionKey: "system.migrations.freezeExpiresAt"},
+			{Key: "backupFenceId", Type: runtimecfg.TypeString, Default: "", HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "backup", DescriptionKey: "system.migrations.backupFenceId"},
+			{Key: "backupFenceExpiresAt", Type: runtimecfg.TypeInt, Default: int64(0), HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "backup", DescriptionKey: "system.migrations.backupFenceExpiresAt"},
+			{Key: "backupLastSlotMinute", Type: runtimecfg.TypeInt, Default: int64(0), HotReload: true, ReloadMode: runtimecfg.ReloadHot, Group: "backup", DescriptionKey: "system.migrations.backupLastSlotMinute"},
 		},
 	}
 }
@@ -260,36 +267,77 @@ func (s *Syncer) Init(ctx context.Context, res host.ResourceScope, _ host.TaskSc
 	if s.router == nil || s.mutator == nil || s.reader == nil {
 		return errors.New("system.storage.sync requires router, mutator, and runtimecfg reader")
 	}
+	var unsubs []func()
+	addUnsub := func(fn func()) {
+		if fn != nil {
+			unsubs = append(unsubs, fn)
+		}
+	}
+	bindUnsub := func() {
+		s.unsubMu.Lock()
+		s.unsubFn = func() {
+			for i := len(unsubs) - 1; i >= 0; i-- {
+				unsubs[i]()
+			}
+		}
+		s.unsubMu.Unlock()
+	}
+
+	if obs, ok := s.reader.(runtimecfg.ControlEndpointObserver); ok && obs != nil {
+		addUnsub(obs.WatchControlEndpoint(func(ep storageport.Endpoint) {
+			if err := s.mutator.RebindBootstrapConfig(ep); err != nil && s.logger != nil {
+				s.logger.Warn("failed to rebind router bootstrap config endpoint", "storeId", ep.ID, "error", err)
+			}
+		}))
+	}
+
 	if err := s.hydrateOrSeed(ctx); err != nil {
+		bindUnsub()
+		s.stopWatching()
 		return err
 	}
 	if sp, ok := s.reader.(runtimecfg.SnapshotProvider); ok && sp != nil {
 		rawSnap := sp.SubscribeNamespace(Namespace)
 		if rawSnap != nil {
-			var unsub func()
 			if checked, ok := rawSnap.(runtimecfg.CheckedRawSnapshot); ok {
-				unsub = checked.WatchRawChecked(s.applyRaw)
+				addUnsub(checked.WatchRawChecked(s.applyRaw))
 			} else {
-				unsub = rawSnap.WatchRaw(func(raw []byte, version int64) {
+				addUnsub(rawSnap.WatchRaw(func(raw []byte, version int64) {
 					if err := s.applyRaw(context.Background(), raw, version); err != nil && s.logger != nil {
 						s.logger.Warn("failed to apply synced storage topology update", "version", version, "error", err)
 					}
-				})
+				}))
 			}
-			s.unsubMu.Lock()
-			s.unsubFn = unsub
-			s.unsubMu.Unlock()
+		}
 
-			if res != nil {
-				if err := res.Defer("storage-topology-sync-unsub", func(context.Context) error {
-					s.stopWatching()
-					return nil
-				}); err != nil {
-					s.stopWatching()
-					return err
-				}
+		migSnap := sp.SubscribeNamespace(NamespaceMigrations)
+		if migSnap != nil && migSnap == rawSnap {
+			migSnap = nil
+		}
+		if migSnap != nil {
+			if checked, ok := migSnap.(runtimecfg.CheckedRawSnapshot); ok {
+				addUnsub(checked.WatchRawChecked(s.applyMigrationsRaw))
+			} else {
+				addUnsub(migSnap.WatchRaw(func(raw []byte, version int64) {
+					if err := s.applyMigrationsRaw(context.Background(), raw, version); err != nil && s.logger != nil {
+						s.logger.Warn("failed to apply synced storage write freeze", "version", version, "error", err)
+					}
+				}))
 			}
+		}
 
+		bindUnsub()
+		if res != nil {
+			if err := res.Defer("storage-topology-sync-unsub", func(context.Context) error {
+				s.stopWatching()
+				return nil
+			}); err != nil {
+				s.stopWatching()
+				return err
+			}
+		}
+
+		if rawSnap != nil {
 			// Close any gap between initial GetRaw and WatchRaw registration.
 			if raw, ver := rawSnap.Raw(); len(raw) > 0 && ver > s.router.Snapshot().Version {
 				if err := s.applyRaw(ctx, raw, ver); err != nil {
@@ -298,6 +346,16 @@ func (s *Syncer) Init(ctx context.Context, res host.ResourceScope, _ host.TaskSc
 				}
 			}
 		}
+		if migSnap != nil {
+			if raw, ver := migSnap.Raw(); len(raw) > 0 {
+				if err := s.applyMigrationsRaw(ctx, raw, ver); err != nil {
+					s.stopWatching()
+					return err
+				}
+			}
+		}
+	} else {
+		bindUnsub()
 	}
 	return nil
 }
@@ -371,4 +429,31 @@ func (s *Syncer) applyRaw(ctx context.Context, raw []byte, version int64) error 
 		return err
 	}
 	return s.mutator.ApplyContext(ctx, next)
+}
+
+type persistedMigrationsDoc struct {
+	FreezeToken         string   `json:"freezeToken"`
+	FreezeScopeKind     string   `json:"freezeScopeKind"`
+	FreezeTarget        string   `json:"freezeTarget"`
+	FreezeSourceStoreID string   `json:"freezeSourceStoreId"`
+	FreezeSharedOwners  []string `json:"freezeSharedOwners"`
+	FreezeExpiresAt     int64    `json:"freezeExpiresAt"`
+}
+
+func (s *Syncer) applyMigrationsRaw(ctx context.Context, raw []byte, _ int64) error {
+	if len(raw) == 0 {
+		return s.mutator.ApplyWriteFreeze(ctx, storageport.WriteFreeze{})
+	}
+	var doc persistedMigrationsDoc
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return fmt.Errorf("decode %s document: %w", NamespaceMigrations, err)
+	}
+	return s.mutator.ApplyWriteFreeze(ctx, storageport.WriteFreeze{
+		Token:         strings.TrimSpace(doc.FreezeToken),
+		ScopeKind:     strings.TrimSpace(doc.FreezeScopeKind),
+		Target:        strings.TrimSpace(doc.FreezeTarget),
+		SourceStoreID: strings.TrimSpace(doc.FreezeSourceStoreID),
+		SharedOwners:  doc.FreezeSharedOwners,
+		ExpiresAt:     doc.FreezeExpiresAt,
+	})
 }

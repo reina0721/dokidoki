@@ -1,0 +1,4 @@
+{
+  "assets.file_quota_exceeded": "文件体积超出当前账号等级允许的上传上限。",
+  "assets.daily_quota_exceeded": "当前账号今日（UTC）上传流量配额已用尽。"
+}

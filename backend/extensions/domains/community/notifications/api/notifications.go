@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 )
 
 const (
@@ -154,34 +155,11 @@ func IsFanoutEvent(eventType string) bool {
 
 // NoticeEvent is the unnamed struct alias exported on notifications.inbox@1 so
 // sibling domains emit notifications without importing notifications/api.
-type NoticeEvent = struct {
-	RecipientAccountID string
-	Category           string // "reply", "mention", "interaction", "follow", "subscription", "system"
-	EventType          string // "comment_reply", "mention", "like", "coin", "favorite", "repost", "new_follower", "special_publish", "question_answer", "collection_update", "review_result", "badge_grant", "security_alert", "report_receipt", "penalty", "appeal_result", "system_notice"
-	ActorAccountID     string
-	ActorUID           int64
-	TargetKind         string
-	TargetID           string
-	Title              string
-	Summary            string
-	LinkPath           string
-	Priority           string // "normal" | "critical"
-}
+type NoticeEvent = domain.NoticeEvent
 
 // FanoutEvent is the unnamed struct alias exported on notifications.inbox@1 for
 // asynchronous subscription fanout across special followers or explicit subscribers.
-type FanoutEvent = struct {
-	AuthorAccountID       string
-	AuthorUID             int64
-	EventType             string // "special_publish", "live_start", "question_answer", "collection_update", "anthology_update", "series_update"
-	TargetKind            string
-	TargetID              string
-	Title                 string
-	Summary               string
-	LinkPath              string
-	ExplicitSubscriberIDs []string
-	UseSpecialFollowers   bool
-}
+type FanoutEvent = domain.FanoutEvent
 
 // Inbox is the narrow cross-leaf port provided as "notifications.inbox@1".
 type Inbox interface {

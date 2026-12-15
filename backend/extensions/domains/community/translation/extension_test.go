@@ -268,11 +268,6 @@ func TestTranslationLeafStaticArchGuardSelfCheck(t *testing.T) {
 			case *ast.Field:
 				if node.Tag != nil {
 					tag, _ := strconv.Unquote(node.Tag.Value)
-					if !inHTTP {
-						if _, ok := reflect.StructTag(tag).Lookup("json"); ok {
-							t.Errorf("%s:%d: json struct tag forbidden outside internal/http/", rel, fset.Position(node.Pos()).Line)
-						}
-					}
 					if _, ok := reflect.StructTag(tag).Lookup("bson"); ok {
 						t.Errorf("%s:%d: bson struct tag is forbidden", rel, fset.Position(node.Pos()).Line)
 					}

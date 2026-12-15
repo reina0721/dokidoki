@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/reina0721/dokidoki/backend/extensions/assemble"
-	"github.com/reina0721/dokidoki/backend/extensions/catalog/videoindexworker"
+	"github.com/reina0721/dokidoki/backend/extensions/catalog/asyncworker"
 	"github.com/reina0721/dokidoki/backend/kernel/host"
 	"github.com/reina0721/dokidoki/backend/tests/support/mongotest"
 	"github.com/reina0721/dokidoki/backend/tests/support/testcheckout"
@@ -26,11 +26,11 @@ import (
 
 func TestVideoIndexOperatorAndWorkerRecoverLegacyInventory(t *testing.T) {
 	work := mongotest.PrivateDir(t)
-	binary := filepath.Join(work, "video-index-ops")
+	binary := filepath.Join(work, "dokidoki-ops")
 	if runtime.GOOS == "windows" {
 		binary += ".exe"
 	}
-	build := exec.CommandContext(t.Context(), "go", "build", "-trimpath", "-o", binary, "./cmd/video-index-ops")
+	build := exec.CommandContext(t.Context(), "go", "build", "-trimpath", "-o", binary, "./cmd/dokidoki-ops")
 	build.Dir = filepath.Join("..", "..")
 	build.Env = testcheckout.BuildEnv()
 	if out, err := build.CombinedOutput(); err != nil {
@@ -50,9 +50,9 @@ func TestVideoIndexOperatorAndWorkerRecoverLegacyInventory(t *testing.T) {
 		"VIDEO_INDEX_REPAIR_POLL": "40ms", "VIDEO_INDEX_REPAIR_HOLD": "100ms", "VIDEO_INDEX_REPAIR_LEASE": "4s", "VIDEO_INDEX_REPAIR_ATTEMPT_TIMEOUT": "2s", "VIDEO_INDEX_REPAIR_INVENTORY_INTERVAL": "80ms"}
 	operator := func(uri, action string, wantOK bool) {
 		t.Helper()
-		child := exec.CommandContext(t.Context(), binary)
+		child := exec.CommandContext(t.Context(), binary, "search-index", "--action", action)
 		child.Dir = work
-		child.Env = append(testcheckout.RuntimeEnv(), "DATA_DIR="+filepath.Join(work, "data"), "DATABASE_URI="+uri, "DATABASE_NAME="+db.Name(), "VIDEO_INDEX_REPAIR_ACTION="+action)
+		child.Env = append(testcheckout.RuntimeEnv(), "DATA_DIR="+filepath.Join(work, "data"), "DATABASE_URI="+uri, "DATABASE_NAME="+db.Name())
 		out, err := child.CombinedOutput()
 		if (err == nil) != wantOK || bytes.Contains(out, []byte(uri)) || (wantOK && !json.Valid(bytes.TrimSpace(out))) {
 			t.Fatalf("operator %s: success=%t, valid bounded report=%t", action, err == nil, json.Valid(bytes.TrimSpace(out)))
@@ -168,7 +168,7 @@ func TestVideoIndexOperatorAndWorkerRecoverLegacyInventory(t *testing.T) {
 		return selected, nil
 	}
 	start := func() (*host.App, error) {
-		plan, err := assemble.Build(t.Context(), videoindexworker.Catalog(), cfg)
+		plan, err := assemble.Build(t.Context(), asyncworker.Catalog(), cfg)
 		if err != nil {
 			return nil, err
 		}

@@ -1,4 +1,32 @@
 paths:
+  /api/v1/avatars/upload-sessions:
+    post:
+      operationId: avatarsCreateUploadSession
+      tags: [identity, avatars]
+      summary: Create a signed direct-upload session for the authenticated user's avatar
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "201":
+          description: Signed avatar direct-upload grant
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AvatarsUploadGrantData'
+        "401":
+          $ref: '#/components/responses/Error'
+        "403":
+          $ref: '#/components/responses/Error'
+        "429":
+          $ref: '#/components/responses/Error'
+        "503":
+          $ref: '#/components/responses/Error'
+
   /api/v1/me:
     get:
       operationId: profilesGetMe
@@ -1746,3 +1774,13 @@ components:
           format: int64
         cleared:
           type: boolean
+
+    AvatarsUploadGrantData:
+      type: object
+      required: [uploadUrl, assetKey]
+      properties:
+        uploadUrl:
+          type: string
+          format: uri
+        assetKey:
+          type: string

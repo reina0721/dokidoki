@@ -36,6 +36,7 @@ type Settings struct {
 	SSE              string // "" | "AES256" | "aws:kms"
 	SSEKMSKeyID      string
 	SoftQuotaGB      int64
+	SoftQuotaBytes   int64
 	LocalRoot        string
 	PublicBaseURL    string
 	SigningSecret    string
@@ -44,6 +45,17 @@ type Settings struct {
 	TLSConfig        *tls.Config
 	TLSFingerprint   string
 	Budget           dependency.Policy
+}
+
+// EffectiveSoftQuotaBytes resolves the active soft quota ceiling in bytes (0 = disabled).
+func (s Settings) EffectiveSoftQuotaBytes() int64 {
+	if s.SoftQuotaBytes > 0 {
+		return s.SoftQuotaBytes
+	}
+	if s.SoftQuotaGB > 0 {
+		return s.SoftQuotaGB << 30
+	}
+	return 0
 }
 
 // ShouldDefaultPathStyle returns true whenever an S3-compatible endpoint should default to

@@ -4,6 +4,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"github.com/reina0721/dokidoki/backend/contracts/domain"
 	"io"
 	"math"
 	"net/http"
@@ -36,8 +37,8 @@ const (
 	maxRequiredTierIDLen    = 128
 	maxDisclosureLabelRunes = 120
 	maxSearchQueryRunes     = 100
-	defaultImageMaxBytes = 10 * 1024 * 1024
-	hardImageMaxBytes    = 20 * 1024 * 1024
+	defaultImageMaxBytes    = 10 * 1024 * 1024
+	hardImageMaxBytes       = 20 * 1024 * 1024
 )
 
 // Guard structurally matches sessionguard.decisions@1.
@@ -50,13 +51,7 @@ type Guard interface {
 }
 
 // AccountSummary structurally matches accounts.directory@1.
-type AccountSummary = struct {
-	AccountID string
-	UID       int64
-	Email     string
-	Roles     []string
-	CreatedAt int64
-}
+type AccountSummary = domain.AccountSummary
 
 // AccountDirectory structurally matches accounts.directory@1.
 type AccountDirectory interface {
@@ -67,15 +62,7 @@ type AccountDirectory interface {
 }
 
 // ProfileCard structurally matches profiles.cards@1.
-type ProfileCard = struct {
-	AccountID string
-	UID       int64
-	Username  string
-	Nickname  string
-	Avatar    string
-	Signature string
-	Gender    string
-}
+type ProfileCard = domain.ProfileCard
 
 // ProfileCards structurally matches profiles.cards@1.
 type ProfileCards interface {
@@ -84,16 +71,7 @@ type ProfileCards interface {
 }
 
 // InteractionPrivacy structurally matches profiles.interaction-privacy@1.
-type InteractionPrivacy = struct {
-	TimelineRange                string
-	AllowDirectMessage           string
-	AllowMention                 string
-	DefaultOriginalImageDownload string
-	DefaultWatermarkEnabled      bool
-	WatermarkText                string
-	DisallowSearchIndexing       bool
-	DisallowAICrawling           bool
-}
+type InteractionPrivacy = domain.InteractionPrivacy
 
 // InteractionPrivacyReader structurally matches profiles.interaction-privacy@1.
 type InteractionPrivacyReader interface {
@@ -111,13 +89,7 @@ type BlockingRelations interface {
 }
 
 // DirectUploadGrant structurally matches assets.purpose-upload@1.
-type DirectUploadGrant = struct {
-	AssetKey  string
-	UploadURL string
-	Method    string
-	Headers   map[string]string
-	ExpiresAt int64
-}
+type DirectUploadGrant = domain.DirectUploadGrant
 
 // PurposeUploadSigner structurally matches assets.purpose-upload@1.
 type PurposeUploadSigner interface {
@@ -130,13 +102,7 @@ type EmbedLookup interface {
 }
 
 // BlockRuleSet structurally matches blocking.content-policy@1.0.0.
-type BlockRuleSet = struct {
-	Viewer      string
-	Authors     []*string
-	Tags        []float64
-	Keywords    []string
-	Expressions []*string
-}
+type BlockRuleSet = domain.BlockRuleSet
 
 // ContentPolicy structurally matches blocking.content-policy@1.0.0.
 type ContentPolicy interface {
@@ -145,13 +111,7 @@ type ContentPolicy interface {
 }
 
 // WorkDisclosure structurally matches promotions.disclosures@1.0.0.
-type WorkDisclosure = struct {
-	ContainsCommercialPromotion bool
-	DisclosureLabel             string
-	BrandDealID                 string
-	BrandName                   string
-	Locked                      bool
-}
+type WorkDisclosure = domain.WorkDisclosure
 
 // DisclosureReader structurally matches promotions.disclosures@1.0.0.
 type DisclosureReader interface {
@@ -159,14 +119,7 @@ type DisclosureReader interface {
 }
 
 // ResolvedTagCard structurally matches tags.resolve@1.0.0.
-type ResolvedTagCard = struct {
-	TagID           int64
-	CanonicalTagID  int64
-	DefaultLocale   string
-	DisplayName     string
-	MergedIntoTagID int64
-	Locked          bool
-}
+type ResolvedTagCard = domain.ResolvedTagCard
 
 // TagResolver structurally matches tags.resolve@1.0.0.
 type TagResolver interface {

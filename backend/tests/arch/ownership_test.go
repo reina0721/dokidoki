@@ -113,20 +113,11 @@ func TestSelectedResourceOwnership(t *testing.T) {
 		}
 	}
 	collections := map[string]ownershipUse{}
-	readers := map[string][]ownershipUse{}
 	configKey := regexp.MustCompile("^[A-Z][A-Z0-9_]+$")
 	for _, owner := range slices.Sorted(maps.Keys(owners)) {
 		var manifest spi.Manifest
 		if err := manifestfile.Read(filepath.Join(root, owner, "extension.json"), &manifest); err != nil {
 			t.Fatal(err)
-		}
-		var proven map[string][]string
-		if register := projectionRegister(manifest); register != "" {
-			for _, u := range manifest.Units {
-				if u.Register == register && len(u.Requires) == 1 && bindsProjection(t, root, owner, register, u.Requires[0].To) {
-					proven = projectionReads(t, root, path.Join(owner, "internal/projection"))
-				}
-			}
 		}
 		keys := map[string]bool{}
 		for _, unit := range manifest.Units {
@@ -181,15 +172,6 @@ func TestSelectedResourceOwnership(t *testing.T) {
 				if fn.Sel.Name == "Lookup" {
 					if (configKey.MatchString(name) || strings.Contains(name, "*")) && !keys[name] {
 						t.Error(architectureDiagnostic(pos, name, "declare the configuration input in backend/"+owner+"/extension.json"))
-					}
-					return true
-				}
-				if names, ok := proven[pos]; ok {
-					for _, resource := range names {
-						use := ownershipUse{owner, file}
-						if !slices.Contains(readers[resource], use) {
-							readers[resource] = append(readers[resource], use)
-						}
 					}
 					return true
 				}

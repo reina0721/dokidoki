@@ -1,35 +1,14 @@
 package engine
 
+import "github.com/reina0721/dokidoki/backend/contracts/domain"
+
 import "context"
 
 // NoticeEvent structurally matches notifications.inbox@1 without importing notifications/api.
-type NoticeEvent = struct {
-	RecipientAccountID string
-	Category           string
-	EventType          string
-	ActorAccountID     string
-	ActorUID           int64
-	TargetKind         string
-	TargetID           string
-	Title              string
-	Summary            string
-	LinkPath           string
-	Priority           string
-}
+type NoticeEvent = domain.NoticeEvent
 
 // FanoutEvent structurally matches notifications.inbox@1 without importing notifications/api.
-type FanoutEvent = struct {
-	AuthorAccountID       string
-	AuthorUID             int64
-	EventType             string
-	TargetKind            string
-	TargetID              string
-	Title                 string
-	Summary               string
-	LinkPath              string
-	ExplicitSubscriberIDs []string
-	UseSpecialFollowers   bool
-}
+type FanoutEvent = domain.FanoutEvent
 
 // NotificationInbox structurally matches notifications.inbox@1.
 type NotificationInbox interface {
@@ -38,13 +17,7 @@ type NotificationInbox interface {
 }
 
 // AccountSummary structurally matches accounts.directory@1.
-type AccountSummary = struct {
-	AccountID string
-	UID       int64
-	Email     string
-	Roles     []string
-	CreatedAt int64
-}
+type AccountSummary = domain.AccountSummary
 
 // AccountDirectory structurally matches accounts.directory@1.
 type AccountDirectory interface {

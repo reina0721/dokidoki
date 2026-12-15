@@ -384,7 +384,7 @@ func (p UploadPolicy) EffectiveBandwidthBps(nowUTC time.Time) int64 {
 	return 0
 }
 
-// AsyncPolicy governs background job retention, outbox adaptive backoff, audit cold archiving, and blob auto-tiering.
+// AsyncPolicy governs background job retention, outbox adaptive backoff, and audit cold archiving.
 type AsyncPolicy struct {
 	JobFinishedRetentionDays int  `json:"jobFinishedRetentionDays"`
 	JobMaxAttempts           int  `json:"jobMaxAttempts"`
@@ -394,8 +394,6 @@ type AsyncPolicy struct {
 	OutboxMaxRetries         int  `json:"outboxMaxRetries"`
 	AuditHotRetentionDays    int  `json:"auditHotRetentionDays"`
 	AuditColdArchiveEnabled  bool `json:"auditColdArchiveEnabled"`
-	BlobAutoTierThresholdPct int  `json:"blobAutoTierThresholdPct"`
-	BlobColdAgeDays          int  `json:"blobColdAgeDays"`
 }
 
 // DefaultAsyncPolicy returns production defaults eliminating 250ms idle outbox polling storms.
@@ -409,8 +407,6 @@ func DefaultAsyncPolicy() AsyncPolicy {
 		OutboxMaxRetries:         5,
 		AuditHotRetentionDays:    90,
 		AuditColdArchiveEnabled:  true,
-		BlobAutoTierThresholdPct: 85,
-		BlobColdAgeDays:          90,
 	}
 }
 

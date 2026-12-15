@@ -20,7 +20,7 @@
 | `POST /api/v1/brand-deals/{dealId}/accept` | `RequireActiveSession`（仅品牌方） | 强幂等（按 `dealId` 幂等放款）· 写审计 | 验收交付作品，调用 `ReleaseEscrow` 扣除平台抽成并结算给创作者（联动分账账本） |
 | `POST /api/v1/brand-deals/{dealId}/dispute` | `RequireActiveSession`（商单双方） | 状态机保护 · `admission.Guarded` 限流 | 对托管中或已交付商单发起争议仲裁，暂停到期自动验收 |
 | `POST /api/v1/brand-deals/{dealId}/cancel` | `RequireActiveSession`（仅品牌方，交付前） | 强幂等 · 写审计 | 交付前取消商单；若已冻结托管资金，调用 `RefundEscrow` 全额退回品牌钱包 |
-| `POST /api/v1/admin/brand-deals/{dealId}/resolve` | `RequirePermission` + `admin.commerce.promotions.write` | 状态机保护 · 写审计 | 管理员对 `disputed` 商单执行 `release`（放款创作者）或 `refund`（退款品牌方） |
+| `POST /api/v1/admin/brand-deals/{dealId}/resolve` | `RequireBearerOnly` + `admin.commerce.promotions.write`（`Bearer-Only` 提权会话直查主库） | 状态机保护 · 写审计 | 管理员对 `disputed` 商单执行 `release`（放款创作者）或 `refund`（退款品牌方） |
 | `POST /api/v1/promotions/creative-upload-sessions` | `RequireActiveSession`（校验签发来源） | 非幂等 · `admission.Signing` 限流 | 签发 `promo-creative` 推广素材封面直传授权会话 |
 | `POST /api/v1/promotions/campaigns` | `RequireActiveSession` | 非幂等 · 写审计 | 创建原生信息流推广计划并全额冻结预算托管（开启审核时进入 `pending_review`） |
 | `GET /api/v1/promotions/campaigns` | `RequireSession` | 只读 · `Cache-Control: no-store` | 分页查询当前广告主自有推广计划及消耗/曝光/点击汇总 |
@@ -46,7 +46,7 @@
   2. 创作者调用 `POST /api/v1/brand-deals/briefs/{briefId}/quotes` 提交报价，生成 `quoted` 状态商单；
   3. 品牌方调用 `POST /api/v1/brand-deals/{dealId}/fund` 签约并通过 `commerce.settlement@1.FreezeEscrow` 冻结全额资金（托管编号 `bdeal:<dealId>`），商单进入 `escrow_funded`；
   4. 创作者发布作品后调用 `POST /api/v1/brand-deals/{dealId}/submit-deliverable` 提交 `(workKind, workId)`（`workKind` 支持 `video`、`moment`、`article`、`visual_work`）。服务端在同一数据存储事务内向 `promotions-work-disclosures` 写入唯一键 `<workKind>:<workId>` 的永久锁定记录（`locked: true`），立即失效 L1 `hotcache` 缓存并写入 `autoAcceptAt = now + brandDealAutoAcceptDays`；
-  5. 品牌方调用 `POST /api/v1/brand-deals/{dealId}/accept` 验收，或由后台重任务 `promotions.auto-accept` 在超过 `autoAcceptAt` 后自动验收，调用 `ReleaseEscrow` 附带 `WorkKind`/`WorkID` 与 `brandDealCommissionBps`（默认 `1000` 即 `10%`）完成放款与合创分账；若任一方发起 `dispute`，自动验收暂停并由具备 `admin.commerce.promotions.write` 权限的管理员调用 `POST /api/v1/admin/brand-deals/{dealId}/resolve` 裁决放款或退款。
+  5. 品牌方调用 `POST /api/v1/brand-deals/{dealId}/accept` 验收，或由后台重任务 `promotions.auto-accept` 在超过 `autoAcceptAt` 后自动验收，调用 `ReleaseEscrow` 附带 `WorkKind`/`WorkID` 与 `brandDealCommissionBps`（默认 `1000` 即 `10%`）完成放款与合创分账；若任一方发起 `dispute`，自动验收暂停并由具备 `admin.commerce.promotions.write` 权限的管理员先完成二次提权获取短期 `Bearer` 令牌，再通过 `RequireBearerOnly` 隔离路由 `POST /api/v1/admin/brand-deals/{dealId}/resolve` 裁决放款或退款。
 - **跨叶强制披露查询**：内容域消费 `promotions.disclosures@1.BatchWorkDisclosures(ctx, keys)`，所有已绑定作品持续返回 `containsCommercialPromotion: true`、`locked: true` 与锁定标签，验收后仍不可撤销。
 
 请求示例（提交商单交付作品）：

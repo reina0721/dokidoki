@@ -4,12 +4,17 @@ package hub
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -42,18 +47,80 @@ var (
 // Settings holds static configuration loaded for domains.gateway.engine.
 type Settings struct {
 	AllowedOrigins []string
+	TicketSecret   string
+	MasterKey      string
+	DataDir        string
 }
 
-// LoadSettings parses REALTIME_ALLOWED_ORIGINS from configuration.
+// LoadSettings parses REALTIME_ALLOWED_ORIGINS and cross-process ticket signing configuration.
 func LoadSettings(ctx context.Context, section config.Section) (Settings, error) {
 	if err := ctx.Err(); err != nil {
 		return Settings{}, err
 	}
-	raw, ok := section.Lookup("REALTIME_ALLOWED_ORIGINS")
-	if !ok || strings.TrimSpace(raw) == "" {
+	if section == nil {
 		return Settings{}, nil
 	}
-	return Settings{AllowedOrigins: ParseOriginList(raw)}, nil
+	var out Settings
+	if raw, ok := section.Lookup("REALTIME_ALLOWED_ORIGINS"); ok && strings.TrimSpace(raw) != "" {
+		out.AllowedOrigins = ParseOriginList(raw)
+	}
+	if rawSecret, ok := section.Lookup("REALTIME_TICKET_SECRET"); ok && strings.TrimSpace(rawSecret) != "" {
+		trimmed := strings.TrimSpace(rawSecret)
+		if len(trimmed) < 16 {
+			return Settings{}, &config.FieldError{Field: "REALTIME_TICKET_SECRET"}
+		}
+		out.TicketSecret = trimmed
+	}
+	if master, ok := section.Lookup("CONFIG_MASTER_KEY"); ok && strings.TrimSpace(master) != "" {
+		out.MasterKey = strings.TrimSpace(master)
+	}
+	if dataDir, ok := section.Lookup("DATA_DIR"); ok && strings.TrimSpace(dataDir) != "" {
+		out.DataDir = filepath.Clean(strings.TrimSpace(dataDir))
+	}
+	return out, nil
+}
+
+func resolveTicketSigningKey(s Settings, random io.Reader) ([]byte, error) {
+	if s.TicketSecret != "" {
+		sum := sha256.Sum256([]byte(s.TicketSecret))
+		return sum[:], nil
+	}
+	if s.MasterKey != "" {
+		root := sha256.Sum256([]byte(s.MasterKey))
+		mac := hmac.New(sha256.New, root[:])
+		_, _ = io.WriteString(mac, "dokidoki:realtime:ticket:v1")
+		return mac.Sum(nil), nil
+	}
+	if s.DataDir != "" {
+		if err := os.MkdirAll(s.DataDir, 0700); err != nil {
+			return nil, err
+		}
+		keyFile := filepath.Join(s.DataDir, ".realtime-ticket.key")
+		if raw, err := os.ReadFile(keyFile); err == nil {
+			if decoded, decErr := base64.RawURLEncoding.DecodeString(strings.TrimSpace(string(raw))); decErr == nil && len(decoded) >= 32 {
+				return decoded, nil
+			}
+		}
+		var generated [32]byte
+		if _, err := io.ReadFull(entropy.Reader(random), generated[:]); err != nil {
+			return nil, err
+		}
+		encoded := base64.RawURLEncoding.EncodeToString(generated[:])
+		if f, err := os.OpenFile(keyFile, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600); err == nil {
+			_, writeErr := f.WriteString(encoded + "\n")
+			closeErr := f.Close()
+			if writeErr == nil && closeErr == nil {
+				return generated[:], nil
+			}
+		}
+		if raw, err := os.ReadFile(keyFile); err == nil {
+			if decoded, decErr := base64.RawURLEncoding.DecodeString(strings.TrimSpace(string(raw))); decErr == nil && len(decoded) >= 32 {
+				return decoded, nil
+			}
+		}
+		return generated[:], nil
+	}
+	return nil, nil
 }
 
 // ParseOriginList splits and normalizes a comma-separated origin list.
@@ -134,11 +201,27 @@ type Engine struct {
 
 // NewEngine constructs an Engine without starting background goroutines or I/O.
 func NewEngine(opts Options) (*Engine, error) {
+	var staticKey []byte
+	if opts.Settings.TicketSecret != "" {
+		sum := sha256.Sum256([]byte(opts.Settings.TicketSecret))
+		staticKey = sum[:]
+	} else if opts.Settings.MasterKey != "" {
+		root := sha256.Sum256([]byte(opts.Settings.MasterKey))
+		mac := hmac.New(sha256.New, root[:])
+		_, _ = io.WriteString(mac, "dokidoki:realtime:ticket:v1")
+		staticKey = mac.Sum(nil)
+	}
+	settingsCopy := opts.Settings
+	randomReader := opts.Random
 	tStore, err := tickets.NewStore(tickets.Options{
-		HotCache: opts.HotCache,
-		Clock:    opts.Clock,
-		Random:   opts.Random,
-		TTL:      opts.TicketTTL,
+		HotCache:   opts.HotCache,
+		Clock:      opts.Clock,
+		Random:     opts.Random,
+		SigningKey: staticKey,
+		SigningKeyResolver: func() ([]byte, error) {
+			return resolveTicketSigningKey(settingsCopy, randomReader)
+		},
+		TTL: opts.TicketTTL,
 	})
 	if err != nil {
 		return nil, err

@@ -31,6 +31,7 @@ type Streams struct {
 	Clock        clock.Source
 	Random       io.Reader
 	UploadPolicy func() quota.UploadPolicy
+	Tier         api.TierResolver
 }
 
 func (s Streams) policy() quota.UploadPolicy {
@@ -47,17 +48,22 @@ func (s Streams) ReserveFor(ctx context.Context, owner int64, request Request) (
 		return "", api.ErrInvalidByteCount
 	}
 	pol := s.policy()
-	if eff, ok := pol.ResolveForTier("video-stream", quota.TierAdmin); ok && eff.MaxFileBytes > 0 && *request.ByteCount > eff.MaxFileBytes {
-		return "", api.ErrQuotaExceeded
+	ownerStr := strconv.FormatInt(owner, 10)
+	tier, owners := s.Tier.ResolveIdentity(ctx, ownerStr)
+	var dailyBytes int64
+	if eff, ok := pol.ResolveForTier("video-stream", tier); ok {
+		if eff.MaxFileBytes > 0 && *request.ByteCount > eff.MaxFileBytes {
+			return "", api.NewFileQuotaError(ctx)
+		}
+		dailyBytes = eff.DailyQuotaBytes
 	}
 	id, err := entropy.UUIDv7(s.Random)
 	if err != nil {
 		return "", err
 	}
 	now := clock.Now(s.Clock).UTC()
-	ownerStr := strconv.FormatInt(owner, 10)
 	r := api.Reservation{ID: id, Owner: ownerStr, Purpose: "video-stream", Created: now, DeclaredBytes: request.ByteCount}
-	if err := s.Journal.Reserve(ctx, r); err != nil {
+	if err := reserveWithDailyQuota(ctx, s.Journal, r, owners, dailyBytes); err != nil {
 		return "", err
 	}
 

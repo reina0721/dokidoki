@@ -2,7 +2,7 @@
 
 [← 上一篇：开发与测试](development-and-testing.md) · [文档首页](../README.md)
 
-十一个可交付进程的完整环境变量说明见[运行配置字典](../specs/configuration.md)。
+六个可交付进程的完整环境变量说明见[运行配置字典](../specs/configuration.md)。
 
 ---
 
@@ -12,20 +12,15 @@
 
 | 可执行命令（构建产物前缀） | 发行选集 | 最小数据库/上游身份建议 | 典型运行方式与动作控制 |
 |---|---|---|---|
-| `server`（`dokidoki-*`） | `serverfull` | 默认单机隔离 SQLite；外置模式使用站点业务读写身份（PostgreSQL / MongoDB）+ 各已启用集成的最小作用域凭据 | 常驻在线服务；负载均衡器探测 `GET /healthz`（存活）与 `GET /readyz`（就绪，主库不可写返回 `503`）；单机阶段可通过 `REALTIME_LISTEN_PORT` 可选同机开启流式端口。 |
-| `server-lite` | `serverlite` | 默认单机隔离 SQLite 或外置 PostgreSQL 读写身份（二进制零 `mongo-driver` 依赖） | 与 `server` 提供同等 64 业务域与 Console 能力，面向无需 MongoDB 适配器的纯 SQL 部署。 |
-| `realtime-gateway` | `realtimegateway` | 轻量会话核验只读身份 + 可选 `PUBSUB_*` 背板凭据 | 常驻实时长连接网关；监听 WebSocket/SSE（0 读写超时），停机先发 `Close 1001` 与随机重连抖动再等待连接归零；支持按在线连接数独立水平扩缩容。 |
-| `async-worker` | `asyncworker` | 业务聚合读写身份 + 可选 `OBJECT_STORAGE_*` / `MAIL_DELIVERY_*` / `PUSH_*` 凭据 | 常驻后台重任务守护进程（零 HTTP 监听）；消费 `QueueHeavy` 执行两轮零误判孤儿媒体销毁、榜单衰减、邮件摘要、热搜防刷、报表导出、年度报告、反刷清洗与 BI 留存聚合。 |
-| `media-worker` | `mediaworker` | 媒体作业读写身份 + `OBJECT_STORAGE_*` + 本地 `ffmpeg`/`ffprobe` | 常驻重型媒体处理守护进程（零 HTTP 监听）；独占消费 `media` 队列执行多码率 CMAF 转码、雪碧图、衍生图与 ASR 字幕转写。 |
-| `data-maintenance` | `datamaintain` | 诊断/报表用只读身份；执行 `apply` 修复时临时切换受控写身份 | 单次批处理退出；通过 `MAINTENANCE_MODE` 选择 `inspect`（索引诊断）、`plan` / `apply` / `verify`（序列与预聚合计数对账）或 `retention`（数据保留与资产盘点报告）。 |
-| `video-index-worker` | `videoindexworker` | 视频恢复账本读写身份 + 搜索索引写身份（`VIDEO_SEARCH_WRITE_*`） | 常驻后台守护进程；按租约消费持久意图账本将权威视频投影同步至搜索集群（确保 `VIDEO_INDEX_REPAIR_ATTEMPT_TIMEOUT < VIDEO_INDEX_REPAIR_LEASE`）。 |
-| `video-index-ops` | `videoindexops` | `status` / `manual` 用只读身份；`inventory` / `replay` 用受控写身份 | 单次运维命令退出；设 `VIDEO_INDEX_REPAIR_ACTION=status` 查积压、`manual` 查人工介入分页、`replay` 配合 `VIDEO_INDEX_REPAIR_ID` 重放指定条目。 |
-| `mail-delivery-ops` | `maildeliveryops` | 仅限访问邮件投递记录集合的受限身份（不挂载 SMTP 发信器） | 单次运维命令退出；分页核查状态为 `unknown` 或滞留的投递收据，人工核实后按指定收据 ID、版本与截止时间确认归档。 |
-| `account-ops` | `accountops` | 账号库与持久审计库受控读写身份（零 HTTP 暴露） | 单次运维命令退出；设 `ACCOUNTS_OPS_ACTION=inspect` 核查活跃 `super_admin` 水位或指定账号状态，设 `recover` 配合 `ACCOUNTS_OPS_UID` / `ACCOUNTS_OPS_EMAIL` 离线解除误纪念化/封禁/2FA 锁死并落盘 `accounts.ops.break_glass` 审计记录。 |
-| `system-updater` | `systemupdater` | 零数据库身份（仅持有宿主机 `UPDATE_ROOT_DIR` 目录写权限、可选 `UPDATE_SCRIPTS_DIR` 白名单脚本目录与受信任公钥） | 宿主机多守护进程多代际监督进程；按 `intents/pending.json` 二次校验 Ed25519 签名证明与二进制哈希，执行可选白名单切换钩子，向受管守护进程组发优雅停机信号等待排空后拉起新代际，轮询环回 `/readyz` 未通过时自动切回上一代际并将各阶段 `PhaseReceipt` 追加写入 `operations/<opId>.ndjson`。 |
+| `server`（`dokidoki-*`） | `serverfull` | 默认单机隔离 SQLite；外置模式使用站点业务读写身份（PostgreSQL / MongoDB）+ 各已启用集成的最小作用域凭据 | 常驻在线服务；负载均衡器探测 `GET /healthz`（存活）与 `GET /readyz`（就绪，主库不可写或排空期返回 `503`）；单机未设 `REALTIME_LISTEN_PORT` 时默认同端口挂载 `/api/v1/realtime/{ws,sse}` 并内置消费全队列。 |
+| `realtime-gateway` | `realtimegateway` | 控制面共享票据密钥 + 可选 `PUBSUB_*` 背板凭据 | 常驻实时长连接网关；基于 HMAC-SHA256 短效签名票据无状态秒验，监听 WebSocket/SSE（0 读写超时），停机先发 `Close 1001` 与随机重连抖动再等待连接归零；支持按在线连接数独立水平扩缩容。 |
+| `async-worker` | `asyncworker` | 业务聚合读写身份 + 可选 `OBJECT_STORAGE_*` / `MAIL_DELIVERY_*` / `PUSH_*` / `VIDEO_SEARCH_*` 凭据 | 常驻后台重任务与索引对账守护进程（零 HTTP 监听）；消费 `QueueHeavy`（孤儿媒体回收、榜单衰减、邮件摘要、热搜防刷、报表导出、年度报告、反刷清洗、BI 留存聚合）并按租约对账恢复视频搜索索引。 |
+| `media-worker` | `mediaworker` | 媒体作业读写身份 + `OBJECT_STORAGE_*` + 本地 `ffmpeg`/`ffprobe` | 常驻重型媒体处理守护进程（零 HTTP 监听）；消费 `media` 队列执行多码率 CMAF 转码、雪碧图、衍生图与 ASR 字幕转写。 |
+| `system-updater` | `systemupdater` | 零数据库身份（仅持有宿主机 `UPDATE_ROOT_DIR` 目录写权限、可选 `UPDATE_SCRIPTS_DIR` 白名单脚本目录与受信任公钥） | 宿主机多守护进程多代际监督进程；按 `intents/pending.json` 二次校验 Ed25519 签名证明与二进制哈希，单子进程意外退出独立拉起自愈，切换期轮询环回 `/readyz` 未通过时自动切回上一代际。 |
+| `dokidoki-ops` | `ops` | 按子命令授予最小读写身份（零 HTTP 暴露、零 SMTP 发送器） | 统一离线运维 CLI（支持 `--help`）：`account`（超管水位巡检与离线恢复，支持 `--password-stdin` 并联动吊销会话与 PAT）、`maintenance`（`inspect` / `plan` / `apply` / `verify` / `retention`）、`mail-delivery`（`list` / `acknowledge`）、`search-index`（`status` / `manual` / `inventory` / `replay`）。 |
 
 ### 媒体资产离线盘点报表
-复用 `data-maintenance` 进程，设置 `MAINTENANCE_MODE=retention` 与 `MAINTENANCE_REPORT=assets`，使用只读账号扫描预留账本、引用账本及各业务域贡献的 `assets.uses@1` 引用槽（每页最多 128 槽分页拉取），输出仅含分类计数、最老未决签发秒数与已扫描槽数的脱敏 JSON 报表（验收参考 [`tools/retentionviews/asset_report_test.go`](../../tools/retentionviews/asset_report_test.go)）。
+执行 `dokidoki-ops maintenance --mode retention --report assets`，使用只读账号扫描预留账本、引用账本及各业务域贡献的 `assets.uses@1` 引用槽（每页最多 128 槽分页拉取），输出仅含分类计数、最老未决签发秒数与已扫描槽数的脱敏 JSON 报表（验收参考 [`tools/retentionviews/asset_report_test.go`](../../tools/retentionviews/asset_report_test.go)）。
 
 ---
 
@@ -52,7 +47,7 @@
 3. **观看历史写入模式（`HISTORY_WATCH_MODE`）**：
    - 默认 `coalesce` 合并同主体同日重叠观看上报；若需切回逐次同步直写，先优雅排空当前实例缓冲，再以 `HISTORY_WATCH_MODE=sync` 启动。
 4. **预聚合计数与评论楼层离线对账**：
-   - 存量升级或核查计数漂移时，使用 `data-maintenance` 按顺序运行 `MAINTENANCE_MODE=plan` → `apply` → `verify`，完成 `relationships.counters`、`votes.counters`、`comments.uuidfloor` 与 `comments.votecounters` 的幂等回填与核验。
+   - 存量升级或核查计数漂移时，使用 `dokidoki-ops maintenance --mode plan|apply|verify`，完成 `relationships.counters`、`votes.counters`、`comments.uuidfloor`、`comments.votecounters` 与 `favorites.subscribers` 的幂等回填与核验。
 
 ---
 
@@ -63,12 +58,12 @@
 | 中立信号（`signal`） | 关键操作与结果（`operation` / `outcome`） | 异常信号排查方向 |
 |---|---|---|
 | `http.server` / `http.drain` | HTTP 方法及 `probe`；关注 `server_error`、`timeout`、`panic` 及 `http.drain/shutdown/timeout` | 结合结构化安全日志与 `readiness.compare`（`host_only` / `neither_ready`）排查慢下游或排空阻塞。 |
-| `database.pool` / `database.command` | `checkout`（`timeout` / `error`）、`read` / `write` / `transaction.*` / `commit` / `abort` | `checkout` 等待升高时优先检查目标主库可写状态、慢查询索引（可用 `data-maintenance` 运行只读 `inspect`）与 `DATABASE_MAX_POOL_SIZE`。 |
+| `database.pool` / `database.command` | `checkout`（`timeout` / `error`）、`read` / `write` / `transaction.*` / `commit` / `abort` | `checkout` 等待升高时优先检查目标主库可写状态、慢查询索引（可用 `dokidoki-ops maintenance --mode inspect`）与 `DATABASE_MAX_POOL_SIZE`。 |
 | `dependency.gate` / `http.client` | 五路集成通道的 `limited`（并发满）、`open`（熔断打开）、`timeout`、`failed` | 核查对应上游端点连通性、TLS 证书、凭据有效期及对应 `*_DEPENDENCY_POLICY` 阈值，避免盲目放大全局超时。 |
 | `admission.rate` / `admission.origin` | `login` / `register` / `mail` / `signing` / `credentials` / `guarded` / `interaction` / `lookup`；区分 `would_*` 与实际拦截 | 开启 `enforce` 前先核对 `would_rate` / `would_cross` 是否符合预期代理 CIDR、IP/账号配额与前端 Origin 配置。 |
 | `password.work` / `input.work` | Argon2id `hash` / `compare`（`busy` / `timeout`）；输入 `regexp` / `dto` / `page` / `query_pattern`（`over`） | `password.work` 出现 `busy` 说明突发认证触达 `ACCOUNTS_PASSWORD_MAX_IN_FLIGHT` 保护上限；`input.work` `over` 指示慢分页或复杂查询。 |
 | `read.cache` / `storage.confirm` | L1 缓存 `hit` / `join` / `load` / `superseded` / `oversize`；观看合并 `admit` / `settle` | 监控热读回源合并收益、单条超限旁路与合并写落盘延迟。 |
-| `mail.delivery` / `audit.delivery` / `audit.replay` | 邮件 `send`；审计 `confirmed` / `queued` / `capacity` / `unconfirmed` | 邮件异常配合 `mail-delivery-ops` 核对未决收据；审计出现 `queued` / `capacity` 立即检查审计主库连通性与持久卷空间。 |
+| `mail.delivery` / `audit.delivery` / `audit.replay` | 邮件 `send`；审计 `confirmed` / `queued` / `capacity` / `unconfirmed` | 邮件异常配合 `dokidoki-ops mail-delivery` 核对未决收据；审计出现 `queued` / `capacity` 立即检查审计主库连通性与持久卷空间。 |
 
 ### 隔离灾备与恢复演练
 针对 MongoDB 适配器部署对索引、序列或恢复流程做生产变更前，可在隔离副本集环境参考 [`tools/recoverydrill/isolated.example.json`](../../tools/recoverydrill/isolated.example.json)，通过 `./tools/go drill -policy-file ... -mongod ... -database-tools-dir ... -maintenance-exe ...` 驱动 [`tools/recoverydrill/`](../../tools/recoverydrill) 演练套件完成诊断、修复与回切复核。

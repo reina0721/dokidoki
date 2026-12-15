@@ -18,5 +18,7 @@
   "profiles.self_action_forbidden": "Active safety policy prevents clearing profile fields on your own account.",
   "profiles.privilege_hierarchy_denied": "Active privilege hierarchy policy prevents modifying a higher-privilege administrator's profile.",
   "profiles.admin_role_unassign_required": "Unassign the target account's administrative roles in RBAC before clearing their profile.",
-  "profiles.service_unavailable": "Profile service is temporarily unavailable. Please try again later."
+  "profiles.service_unavailable": "Profile service is temporarily unavailable. Please try again later.",
+  "avatars.signing_denied": "Avatar upload signing was rejected due to rate or origin limits.",
+  "avatars.signing_failed": "Failed to create an avatar upload session. Please try again later."
 }
